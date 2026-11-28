@@ -147,11 +147,7 @@ export fn run() with (Stderr, Environment, Preopens, Process, Client, MonotonicC
         }
         let mut entry = Entry { fix: c.fix, culprit: c.culprit, defect: judged_defect(&judged, c.fix), runs: [] };
         if let Some(e) = earlier.get(c.fix) && e.culprit == entry.culprit && e.defect == entry.defect {
-            for let graded of e.runs {
-                if graded.grade matches { Some(_) } && entry.runs.len() < RUNS {
-                    entry.runs.push(graded);
-                }
-            }
+            entry.runs = e.runs.into_iter().take(RUNS).collect();
         }
         out.entries.push(entry);
     }
@@ -340,26 +336,28 @@ fn earlier_entries(path: &String) -> HashMap<i32, Entry> with Preopens {
 fn report(out: &Baseline) with Stderr {
     let [mut hits, mut graded, mut any_hit, mut findings, mut candidate_hits, mut candidates] = [0, 0, 0, 0, 0, 0];
     for let e of &out.entries {
-        let mut hits_here = 0;
+        let [mut hits_here, mut graded_here] = [0, 0];
         for let r of &e.runs {
             // A run that failed is made again, and counts then.
-            if r.error matches { null } && let Some(g) = &r.grade {
-                graded += 1;
-                findings += r.findings.len();
-                candidates += r.candidates.len();
-                if g.hit {
-                    hits_here += 1;
-                }
-                if r.candidate_grade matches { Some(c) && c.hit } {
-                    candidate_hits += 1;
-                }
+            if r.error matches { Some(_) } {
+                continue;
+            }
+            graded_here += 1;
+            findings += r.findings.len();
+            candidates += r.candidates.len();
+            if r.grade.unwrap().hit {
+                hits_here += 1;
+            }
+            if r.candidate_grade matches { Some(c) && c.hit } {
+                candidate_hits += 1;
             }
         }
         hits += hits_here;
+        graded += graded_here;
         if hits_here > 0 {
             any_hit += 1;
         }
-        eprintln(`#${e.fix}: ${hits_here}/${e.runs.len()}`);
+        eprintln(`#${e.fix}: ${hits_here}/${graded_here}`);
     }
     eprintln(
         `hits: ${hits}/${graded} runs; entries hit at least once: ${any_hit}/${out.entries.len()}; findings: ${findings}; candidates: ${candidates}, a hit among them in ${candidate_hits} runs`,
