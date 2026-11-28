@@ -230,7 +230,11 @@ impl TypeSystem {
             let table = self.type_table.borrow();
             let defs = table.defs();
             let trait_ = defs.parent(callee)?;
-            let sig = &self.signatures.trait_sig(trait_)?.method(defs.name(callee))?.sig;
+            let sig = &self
+                .signatures
+                .trait_sig(trait_)?
+                .method(defs.name(callee))?
+                .sig;
             Some(sig)
         };
         let (decl, first_value) = match self.signatures.method_sig(callee).or_else(trait_method) {

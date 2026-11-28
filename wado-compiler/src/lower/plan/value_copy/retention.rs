@@ -1080,10 +1080,10 @@ impl RefCarrying<'_> {
         self.walk(type_id, &mut CutWalk::new(false), Pointees::Into(&parts))
     }
 
-    /// `type_id` and every type its storage holds in place, newtypes seen
-    /// through.
+    /// `type_id` and every type its storage holds in place, each by its
+    /// representation head.
     fn storage_parts(&self, type_id: TypeId, parts: &mut IndexSet<TypeId>) {
-        let type_id = self.through_newtypes(type_id);
+        let type_id = self.type_table.representation_head(type_id);
         if !parts.insert(type_id) {
             return;
         }
@@ -1101,13 +1101,6 @@ impl RefCarrying<'_> {
         for part in held.unwrap_or_default() {
             self.storage_parts(part, parts);
         }
-    }
-
-    fn through_newtypes(&self, mut type_id: TypeId) -> TypeId {
-        while let ResolvedType::Newtype { base_type, .. } = self.type_table.get(type_id) {
-            type_id = *base_type;
-        }
-        type_id
     }
 
     /// An answer that leans on a type still being walked is memoized only
@@ -1135,7 +1128,7 @@ impl RefCarrying<'_> {
                 Pointees::Any => true,
                 Pointees::Into(parts) => {
                     let pointee = *pointee;
-                    parts.contains(&self.through_newtypes(pointee))
+                    parts.contains(&self.type_table.representation_head(pointee))
                         || self.walk(pointee, walk, pointees)
                 }
             },

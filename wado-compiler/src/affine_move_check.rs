@@ -1738,9 +1738,10 @@ impl MoveWalker<'_, '_> {
     /// the value acts on something. A value affine only for a `&mut` it holds
     /// drops nothing, so a reference into it reads what it read.
     fn carries_drop_glue(&self, ty: TypeId) -> bool {
-        self.sem().carries_drop_glue(ty, self.affine_params, &|def| {
-            self.implements_drop_decl(def)
-        })
+        self.sem()
+            .carries_drop_glue(ty, self.affine_params, &|def| {
+                self.implements_drop_decl(def)
+            })
     }
 
     fn owns_drop_glue(&self, def: AstId) -> bool {

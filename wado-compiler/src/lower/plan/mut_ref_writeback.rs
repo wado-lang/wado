@@ -503,9 +503,8 @@ impl WriteBack<'_> {
         result: TypeId,
         args: &[&mut TirExpr],
     ) -> IndexSet<u32> {
-        let into = |held: TypeId, referent: TypeId| {
-            self.carrying.holds_a_reference_into(held, referent)
-        };
+        let into =
+            |held: TypeId, referent: TypeId| self.carrying.holds_a_reference_into(held, referent);
         let lands_in = |landing: u32, referent: TypeId| match landing {
             RESULT => into(result, referent),
             param => into(args[param as usize].type_id, referent),

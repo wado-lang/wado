@@ -401,6 +401,10 @@ Two items land with the step whose rule they serve:
 - A resource's and `Array`'s type parameter takes an affine argument their
   declarations do not mark `affine`, so nothing checks what such a type does
   with one.
+- `RefMut` is decided per declaration, so a generic `variant` affine only
+  through its arguments, such as `Option<Conn>`, is not `RefMut`: a `&mut` of
+  one is scoped, and a `T: RefMut` bound refuses it. `Option::take` on a field
+  of one still works, through the scoped form's store back.
 
 ## References
 
