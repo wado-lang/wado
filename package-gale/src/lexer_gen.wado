@@ -335,6 +335,9 @@ pub struct LexerDecisions {
     /// The grammar-level `caseInsensitive`, which parser literals inherit.
     pub grammar_ci: bool,
     pub keywords: List<KeywordInfo>,
+    /// Whether the match fns carry action bodies: the grammar runs its lexer
+    /// actions, or a wired `superClass` base receives their calls.
+    pub emits_actions: bool,
     /// The rules whose actions run, in grammar order (`executed_action_rule_names`).
     pub act_rule_names: List<String>,
     pub routes: List<LexerRuleRoute>,
@@ -345,10 +348,11 @@ pub struct LexerDecisions {
     pub surface: LexerSurface,
 }
 
-pub fn settle_lexer(
+pub fn settle_lexer<S: AsStrSlice>(
     grammar: &LoweredGrammar,
     atn_class: HashMap<String, i32>,
     members: &MemberDecls,
+    sc_name: S,
     sc_ops: &List<SuperOp>,
     mode_use: &ModeAttrUse,
 ) -> LexerDecisions {
@@ -368,7 +372,16 @@ pub fn settle_lexer(
     check_lexer_calls_resolve(&grammar.lexer_rules, &routes, &atn_class, &act_rule_names);
     let plans = lexer_matcher_plans(&grammar.lexer_rules, &routes, &grammar.options, &atn_class, &act_rule_names);
     let surface = lexer_surface(!act_rule_names.is_empty(), &grammar.mode_names, members, sc_ops, mode_use);
-    return LexerDecisions { grammar_ci, keywords, act_rule_names, routes, plans, atn_class, surface };
+    return LexerDecisions {
+        grammar_ci,
+        keywords,
+        emits_actions: grammar.lexer_executes_actions || !sc_name.is_empty(),
+        act_rule_names,
+        routes,
+        plans,
+        atn_class,
+        surface,
+    };
 }
 
 pub fn gen_lexer<S: AsStrSlice>(
@@ -381,8 +394,6 @@ pub fn gen_lexer<S: AsStrSlice>(
     sc_ops: &List<SuperOp>,
 ) {
     let lit_tokens = &grammar.lit_tokens;
-    // A superClass base is wired independently of the action language.
-    let ea = grammar.lexer_executes_actions || !sc_name.is_empty();
     if !sc_name.is_empty() {
         gen_super_interface(w, sc_name, sc_ops);
     }
@@ -393,7 +404,7 @@ pub fn gen_lexer<S: AsStrSlice>(
     if !lexer.act_rule_names.is_empty() {
         gen_lexer_apply_fns(w, &grammar.lexer_rules, &grammar.options, &lexer.act_rule_names, has_members, sc_name);
     }
-    gen_lexer_match_fns(w, &grammar.lexer_rules, lexer, &grammar.options, ea, has_members, sc_name);
+    gen_lexer_match_fns(w, &grammar.lexer_rules, lexer, &grammar.options, has_members, sc_name);
     w.write_interned();
     gen_literal_match_fns(w, lit_tokens, lexer.grammar_ci, has_members);
     gen_keyword_classifier_fn(w, &lexer.keywords);
@@ -699,10 +710,10 @@ fn gen_lexer_match_fns<S: AsStrSlice>(
     lexer_rules: &List<LexerRule>,
     lexer: &LexerDecisions,
     grammar_opts: &List<GrammarOption>,
-    ea: bool,
     hm: bool,
     sc_name: S,
 ) {
+    let ea = lexer.emits_actions;
     for let mut i = 0; i < lexer_rules.len(); i += 1 {
         if lexer.routes[i].has_match_fn() {
             gen_lexer_match_fn(

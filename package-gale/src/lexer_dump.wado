@@ -25,7 +25,7 @@ use {
     LexerRepeatPlan,
     LexerElemPlan,
 } from "./lexer_gen.wado";
-use { EmitInputs, lower_for_emit } from "./codegen.wado";
+use { lower_for_emit } from "./codegen.wado";
 use { GenSettings } from "./gen_settings.wado";
 use { HashMap } from "core:collections";
 
@@ -71,8 +71,9 @@ struct DumpOut {
 /// `generate` settles for `gen_lexer`, read out.
 pub fn render_lexer_dump(assembled: &Grammar) -> String {
     let mut grammar = *assembled;
-    let EmitInputs { lowered, lexer, .. } = lower_for_emit(&mut grammar, GenSettings {});
-    let LexerDecisions { routes, plans, atn_class, .. } = lexer;
+    let inputs = lower_for_emit(&mut grammar, GenSettings {});
+    let LexerDecisions { routes, plans, atn_class, .. } = inputs.settle_lexer();
+    let lowered = inputs.lowered;
     let ctx = DumpCtx { rules: lowered.lexer_rules, grammar_opts: lowered.options, routes, atn_class };
 
     let mut o = DumpOut {

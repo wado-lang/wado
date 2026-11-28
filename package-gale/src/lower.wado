@@ -21,8 +21,9 @@
 //! (`Transparent`, `SingleAlt`, `TokenOnly`, `SimpleCst`, `General`),
 //! every Repeat kind (`Star` / `Plus` / `Optional`, greedy and
 //! non-greedy), `Not` complements, and scalar / list (`+=`) Labels.
-//! Multi-alt dispatch is `Direct` for disjoint first-sets or `Tournament`
-//! for overlapping fully-scannable alts.
+//! A multi-alt rule's choice is its `RuleDecision`: token-led where the
+//! first sets are disjoint, and an overlap group's prediction tree where they
+//! are not.
 //!
 //! The tail-position caller-FOLLOW repair is threaded at runtime (a
 //! `FollowArg` per `RuleRef` call site, a `gate_caller_follow` flag per
@@ -483,8 +484,8 @@ fn lower_multi_alt_rule(rule: &ParserRule, ctx: &mut LowerContext) -> MultiAltRu
 ///
 /// * `atom: MultiAltRule` — the non-LR alternatives, lowered
 ///   exactly as a regular multi-alt rule. When only one non-LR alt
-///   exists, this is still a `MultiAltRule` with a single-branch
-///   `Direct` dispatch — emit treats both cases uniformly.
+///   exists, this is still a `MultiAltRule`, deciding among one
+///   alternative — emit treats both cases uniformly.
 /// * `lr_alts: List<LrAlt>` — per-LR-alt metadata: prefix-stripped
 ///   suffix, precedence assignment, conflict-min-precedence, last
 ///   internal self-ref index, suffix first-set, right-associativity.
@@ -1713,8 +1714,8 @@ fn compute_lr_dispatch_data(lr_alts: &List<LrAlt>, suffix_classes: &List<AltClas
 
     // Overlap groups are tolerated here: emit's LR-suffix loop
     // resolves multi-alt groups via scan-dispatch on the suffix
-    // (same scan-tournament pattern as the top-level `Tournament`
-    // dispatch). The GIR carries the groups as-is; correctness
+    // (the scan tournament a rule's contested overlap group runs). The GIR
+    // carries the groups as-is; correctness
     // falls out of emit treating `group.len() > 1` as the cue to
     // generate a scan-and-commit cascade across the group's alts.
     let groups = compute_overlap_groups(&suffix_first_sets);

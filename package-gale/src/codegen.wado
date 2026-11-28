@@ -45,6 +45,7 @@ use {
     translate_attr_types,
 } from "./java2wado.wado";
 use { MemberDecls, member_names, members_present } from "./java2wado/jmembers.wado";
+use { ModeAttrUse } from "./action_translate.wado";
 use {
     lexer_superclass_name,
     parser_superclass_name,
@@ -264,25 +265,46 @@ fn emit_context(lowered: &LoweredGrammar, lctx: LowerContext, atn: &Atn) -> Emit
 }
 
 /// What `generate` settles before it writes anything, and `gale dump` reports
-/// on: the lowered grammar, the context it was lowered in, and the lexer's
-/// decisions.
+/// on: the lowered grammar and the context it was lowered in.
 pub struct EmitInputs {
     pub lowered: LoweredGrammar,
     pub lctx: LowerContext,
-    pub lexer: LexerDecisions,
     pub lexer_members: MemberDecls,
     pub parser_members: MemberDecls,
+    /// Built only where `needs_latn`, and empty otherwise.
     pub latn: LatnResult,
+    pub needs_latn: bool,
     pub num_tokens: i32,
+    /// Which of `$mode`'s fields the lexer bodies name, read before staging
+    /// translated them.
+    pub mode_use: ModeAttrUse,
+}
+
+impl EmitInputs {
+    /// The lexer's decisions, for the two consumers that read them: `generate`
+    /// and `gale dump --lexer`.
+    pub fn settle_lexer(&self) -> LexerDecisions {
+        let mut atn_class = HashMap::<String, i32>::new();
+        for let name of &self.latn.atn_class_rules {
+            if let Some(idx) = self.latn.rule_index.get(*name) {
+                atn_class[*name] = idx;
+            }
+        }
+        return settle_lexer(
+            &self.lowered,
+            atn_class,
+            &self.lexer_members,
+            &self.lctx.settings.superclass_name,
+            &self.lctx.settings.superclass_ops,
+            &self.mode_use,
+        );
+    }
 }
 
 /// `generate`'s prologue: canonicalize, wire the actions, stage the lexer
-/// bodies, lower, and settle the lexer.
+/// bodies, and lower.
 pub fn lower_for_emit(grammar: &mut Grammar, options: GenSettings) -> EmitInputs {
     let token_kinds = canonicalize_for_analysis(grammar);
-    // Lower up-front so CST emission can consume `AltBody.fields` /
-    // `GroupShape` directly. The analysis caches and the tables lowering
-    // interned pass on to the parser emit.
     let lit_tokens = collect_literal_tokens(&grammar.parser_rules);
     let mut diagnostics = Diagnostics {};
     let ActionContext { settings, lexer_members, parser_members } = install_action_context(
@@ -293,7 +315,8 @@ pub fn lower_for_emit(grammar: &mut Grammar, options: GenSettings) -> EmitInputs
     // Read off the `.g4` bodies, which staging is about to translate away.
     let mode_use = lexer_mode_attr_use(grammar);
     // Stage the lexer bodies into Wado on exactly the grammars whose lexer
-    // bodies `gen_lexer` emits (its `ea`), so the emitters splice ready text:
+    // bodies `gen_lexer` emits (`LexerDecisions.emits_actions`), so the
+    // emitters splice ready text:
     // they hold no `Diagnostics`, so a failure reaching one could only panic.
     if lexer_grammar_executes_actions(grammar) || settings.has_superclass() {
         // The call rewrite already turned a body under a wired base into Wado,
@@ -306,41 +329,30 @@ pub fn lower_for_emit(grammar: &mut Grammar, options: GenSettings) -> EmitInputs
         }
     }
     // Lexer ATN: built when a lexer rule's non-greedy body recurses into
-    // itself (the nested-comment class static lexing cannot decide). The
-    // `atn_class` map carries each such rule's `name -> latn rule index`
-    // so the lexer emit routes its `try_*` body to `latn_match`.
-    let mut latn = LatnResult {
-        atn: empty_atn(),
-        rule_index: HashMap::new(),
-        atn_class_rules: [],
+    // itself (the nested-comment class static lexing cannot decide).
+    let needs_latn = grammar_needs_latn(grammar);
+    let latn = if needs_latn {
+        build_latn(grammar);
+    } else {
+        LatnResult {
+            atn: empty_atn(),
+            rule_index: HashMap::new(),
+            atn_class_rules: [],
+        };
     };
-    let mut atn_class = HashMap::<String, i32>::new();
-    if grammar_needs_latn(grammar) {
-        latn = build_latn(grammar);
-        for let name of &latn.atn_class_rules {
-            if let Some(idx) = latn.rule_index.get(*name) {
-                atn_class[*name] = idx;
-            }
-        }
-    }
     // Ahead of lowering, so the snapshot in `LoweredGrammar.diagnostics` that
     // `gale dump` renders holds them.
     warn_lexer_rules(grammar, &settings, &latn.atn_class_rules, &mut diagnostics);
     let num_tokens = token_kinds.len();
     let mut lctx = lower_context(grammar, &lit_tokens, token_kinds, settings, diagnostics);
+    // Lowered up front, so CST emission reads `AltBody.fields` and `GroupShape`,
+    // and the analysis caches and interned tables pass on to the parser emit.
     let lowered = lower(grammar, &lit_tokens, &mut lctx);
-    let lexer = settle_lexer(
-        &lowered,
-        atn_class,
-        &lexer_members,
-        &lctx.settings.superclass_ops,
-        &mode_use,
-    );
-    return EmitInputs { lowered, lctx, lexer, lexer_members, parser_members, latn, num_tokens };
+    return EmitInputs { lowered, lctx, lexer_members, parser_members, latn, needs_latn, num_tokens, mode_use };
 }
 
 pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOutput {
-    let EmitInputs { lowered, lctx, lexer, lexer_members, parser_members, latn, num_tokens } = lower_for_emit(
+    let inputs = lower_for_emit(
         grammar,
         GenSettings {
             prediction: options.prediction,
@@ -348,6 +360,8 @@ pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOu
             fragment_entries: options.fragment_entries,
         },
     );
+    let lexer = inputs.settle_lexer();
+    let EmitInputs { lowered, lctx, lexer_members, parser_members, latn, needs_latn, num_tokens, .. } = inputs;
     // Pre-size the output buffer from the grammar's rule count so the
     // bulk of `String::push_str` calls in `CodeWriter::line` don't
     // trigger `String::grow` doubling events. Empirical Rust*.g4 output
@@ -359,7 +373,6 @@ pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOu
     // grammars also embed it.
     let atn = build_atn_with(grammar, &lowered, num_tokens);
     let mut ctx = emit_context(&lowered, lctx, &atn);
-    let needs_latn = grammar_needs_latn(grammar);
     let emit_follow = ctx.plan.emit_follow;
     let emit_highlight = options.highlight_query matches { Some(_) };
     gen_token_constants(&mut w, &lowered.lexer_rules, &lowered.lit_tokens);
