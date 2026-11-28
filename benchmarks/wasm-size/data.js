@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795878855065,
+  "lastUpdate": 1795879656085,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -83525,6 +83525,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/14715d303c6564279b5149ff18d3f312cca33e59"
         },
         "date": 1795878854028,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7302,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334842,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ae5be753ce30647e5e6f735f8b229e2b456c3b96",
+          "message": "Merge pull request #2799 from wado-lang/gfx/keen-gates-x1n0uk\n\nfeat(eddy): post only findings a test reproduced, from whole-definition searches",
+          "timestamp": "2026-11-29T00:04:34+09:00",
+          "tree_id": "4e1f43c1b6c612119c12a5764a3395f16fa886b6",
+          "url": "https://github.com/wado-lang/wado/commit/ae5be753ce30647e5e6f735f8b229e2b456c3b96"
+        },
+        "date": 1795879655453,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
