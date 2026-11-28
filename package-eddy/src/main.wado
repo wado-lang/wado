@@ -267,11 +267,24 @@ fn last_attempt(records: &String) -> Attempt with (Stderr, Exit, Preopens) {
 /// things.
 fn reviewed_again(earlier: &Reviewed) -> Reviewed {
     let mut again = unreported(earlier);
-    again.searches = [];
-    for let r of &mut again.reproductions {
-        *r = unreported(r);
+    for let steps of [&mut again.searches, &mut again.reproductions] {
+        for let r of steps {
+            *r = unreported(r);
+        }
     }
     return again;
+}
+
+test "a review reported again keeps what did not finish, and nothing it spent" {
+    let spent = Usage { output_tokens: 1 };
+    let earlier = Reviewed {
+        usage: Some(spent),
+        searches: [Reviewed { usage: Some(spent), error: Some("HTTP 400") }, Reviewed { usage: Some(spent) }],
+        reproductions: [Reviewed { usage: Some(spent) }],
+    };
+    let again = reviewed_again(&earlier);
+    assert again.failures() == earlier.failures() && !again.failures().is_empty();
+    assert earlier.spent().output_tokens == 4 && again.spent() == Usage {};
 }
 
 /// `step` with nothing a report added, and nothing spent: the earlier attempt

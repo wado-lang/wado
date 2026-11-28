@@ -342,7 +342,8 @@ fn report(out: &Baseline) with Stderr {
     for let e of &out.entries {
         let mut hits_here = 0;
         for let r of &e.runs {
-            if let Some(g) = &r.grade {
+            // A run whose candidates failed to grade is made again.
+            if r.error matches { null } && let Some(g) = &r.grade {
                 graded += 1;
                 findings += r.findings.len();
                 candidates += r.candidates.len();
