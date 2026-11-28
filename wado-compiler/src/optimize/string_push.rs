@@ -245,12 +245,25 @@ impl AppendFuseRule {
         let arg = arg.expr.as_expr()?;
         // A literal argument keeps its byte length, so it does not open a group
         // — and fusing it leaves the literal's `repr` as the bare packed array
-        // `const_object_globalization` hoists into a module global.
-        let const_len = const_str_len(body, arg);
-        if const_len.is_none() && !is_duplicable_receiver(body, arg) {
-            return None;
-        }
+        // `const_object_globalization` hoists into a module global. One byte is
+        // stored rather than copied out of that global.
+        let const_len = match const_str_bytes(body, arg) {
+            Some(&[byte]) => return Some((recv, Piece::Byte(byte))),
+            Some(bytes) => Some(i32::try_from(bytes.len()).ok()?),
+            None if is_duplicable_receiver(body, arg) => None,
+            None => return None,
+        };
         Some((recv, Piece::Str { arg, const_len }))
+    }
+
+    /// Whether `group` is worth a reservation of its own: two appends share
+    /// one, and a lone one-byte `push_str` turns a copy into a store.
+    fn worth_fusing(&self, body: &Body, group: &[(StmtId, Piece)]) -> bool {
+        match group {
+            [(stmt, Piece::Byte(_))] => self.push_ascii_id != Some(append_callee(body, *stmt)),
+            [_] => false,
+            _ => true,
+        }
     }
 
     /// Build the fused statements for `run`, all appending to `recv`.
@@ -479,7 +492,7 @@ impl Rule for AppendFuseRule {
                 }
             }
             for group in groups(run) {
-                if group.len() < 2 {
+                if !self.worth_fusing(engine.body, &group) {
                     out.extend(group.into_iter().map(|(stmt, _)| stmt));
                     continue;
                 }
@@ -490,7 +503,7 @@ impl Rule for AppendFuseRule {
                         .iter()
                         .map(|&(stmt, _)| append_ceiling(engine.body, stmt))
                         .min()
-                        .expect("a fused group holds two appends"),
+                        .expect("a fused group is not empty"),
                 };
                 let group = group.into_iter().map(|(_, piece)| piece).collect();
                 out.extend(self.emit(engine, recv, group, at));
@@ -505,12 +518,26 @@ impl Rule for AppendFuseRule {
     }
 }
 
-/// The ceiling of the append call `stmt` makes.
-fn append_ceiling(body: &Body, stmt: StmtId) -> Heat {
+/// The append call `stmt` makes.
+fn append_call(body: &Body, stmt: StmtId) -> ExprId {
     let StmtKind::Expr(Operand::Expr(call)) = body.stmts[stmt].kind else {
         unreachable!("an append is a call statement");
     };
-    body.exprs[call].kind.ceiling()
+    call
+}
+
+/// The ceiling of the append call `stmt` makes.
+fn append_ceiling(body: &Body, stmt: StmtId) -> Heat {
+    body.exprs[append_call(body, stmt)].kind.ceiling()
+}
+
+/// The function the append call `stmt` makes calls.
+fn append_callee(body: &Body, stmt: StmtId) -> FuncId {
+    let (_, func_id, _) = body.exprs[append_call(body, stmt)]
+        .kind
+        .as_method_call()
+        .expect("an append is a method call");
+    func_id
 }
 
 /// Where a fused run's statements go, and the ceiling its calls take.
@@ -568,9 +595,9 @@ fn local_operand(engine: &mut Engine, local: u32, span: Span) -> Operand {
     Operand::Expr(engine.alloc_expr(ExprKind::Local { index: local, name }, TypeTable::I32, span))
 }
 
-/// The byte length of a string literal argument, bare or behind one `Ref`, or
-/// `None` when the argument is not one.
-fn const_str_len(body: &Body, arg: ExprId) -> Option<i32> {
+/// The bytes of a string literal argument, bare or behind one `Ref`, or `None`
+/// when the argument is not one.
+fn const_str_bytes(body: &Body, arg: ExprId) -> Option<&[u8]> {
     let literal = match &body.exprs[arg].kind {
         ExprKind::Unary {
             op: NirUnaryOp::Ref,
@@ -591,16 +618,16 @@ fn const_str_len(body: &Body, arg: ExprId) -> Option<i32> {
     let ExprKind::PackedArray(data) = &body.exprs[repr.as_expr()?].kind else {
         return None;
     };
-    let backing = i32::try_from(data.as_bytes()?.len()).ok()?;
+    let bytes = data.as_bytes()?;
     let len = field(SeqField::Len)
         .and_then(|op| body.operand_const_int(op))
-        .and_then(|v| i32::try_from(v).ok())
         .expect("a packed-array literal carries a constant length");
     assert_eq!(
-        len, backing,
+        usize::try_from(len).ok(),
+        Some(bytes.len()),
         "[NIR] string_push: literal length disagrees with its backing array"
     );
-    Some(len)
+    Some(bytes)
 }
 
 /// Whether two duplicable receiver expressions name the same place.
