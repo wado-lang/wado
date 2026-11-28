@@ -207,13 +207,15 @@ fn read(rows: &List<Row>, source: &String) -> List<Definition> {
             }
         }
         if *row matches { _::Token(_) } {
-            for let k of awaiting {
-                out[k].comments = if comments >= 0 { comments } else { start };
+            if comments >= 0 {
+                for let k of awaiting {
+                    out[k].comments = comments;
+                }
             }
             awaiting = [];
             comments = -1;
         } else if role == Role::Definition {
-            out.push(Definition { start, header: -1, end, comments: -1, tested: false });
+            out.push(Definition { start, header: -1, end, comments: start, tested: false });
             open.push(out.len() - 1);
             awaiting.push(out.len() - 1);
         } else {
