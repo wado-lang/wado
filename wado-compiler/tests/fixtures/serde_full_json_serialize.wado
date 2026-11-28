@@ -13,20 +13,20 @@ trait Serialize with () {
 }
 
 // Sub-serializer traits
-trait SerializeSeq with () {
+affine trait SerializeSeq with () {
     fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>;
     fn end(&mut self) -> Result<(), SerializeError>;
 }
 
-trait SerializeStruct with () {
+affine trait SerializeStruct with () {
     fn field<T: Serialize>(&mut self, name: &String, value: &T) -> Result<(), SerializeError>;
     fn end(&mut self) -> Result<(), SerializeError>;
 }
 
 // Serializer trait
-trait Serializer with () {
-    type SeqSerializer: SerializeSeq;
-    type StructSerializer: SerializeStruct;
+affine trait Serializer with () {
+    affine type SeqSerializer: SerializeSeq;
+    affine type StructSerializer: SerializeStruct;
 
     fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError>;
     fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError>;
@@ -55,16 +55,16 @@ impl JsonWriter {
 // happens between `let mut ser = ... { w: self.w }` and the
 // re-assignment because the `String` inside the copy is itself a
 // fresh allocation.
-struct JsonSerializer {
+affine struct JsonSerializer {
     w: &mut JsonWriter,
 }
 
-struct JsonSeqSerializer {
+affine struct JsonSeqSerializer {
     w: &mut JsonWriter,
     count: i32,
 }
 
-struct JsonStructSerializer {
+affine struct JsonStructSerializer {
     w: &mut JsonWriter,
     count: i32,
 }

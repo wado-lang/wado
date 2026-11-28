@@ -26,13 +26,12 @@ impl Counter {
 }
 
 struct Tally {
-    c: &mut Counter,
+    c: Shared<Counter>,
 }
 
 impl Tally {
     fn bump(&self) -> i32 {
-        let t = *self;
-        return t.c.bump();
+        return self.c.bump();
     }
 }
 
@@ -89,9 +88,8 @@ export fn run() with Stdout {
     let r = &mut c;
     assert advance(r) != advance(r);     // no warning: `r` is a `&mut` argument
     assert r.peek() == r.peek();         // warns: a `&self` method writes nothing
-    let mut k = Counter { n: 0 };
-    let t = Tally { c: &mut k };
-    assert t.bump() != t.bump();         // no warning: `t` holds a `&mut`
+    let t = Tally { c: Shared::new(Counter { n: 0 }) };
+    assert t.bump() != t.bump();         // no warning: `t` holds a cell
     let ts: List<Tally> = [t];
     assert bump_first(&ts) != bump_first(&ts); // no warning: an element holds one
     let mut n = 0;

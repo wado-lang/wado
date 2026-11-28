@@ -112,9 +112,11 @@ the same referent.
 
 Only an expected type reborrows. `let b = a;` moves `a`, and
 `let b: &mut T = a;` reborrows it, as in Rust. Both are of a `T` that is
-`RefMut`: a scoped `&mut` binds to no variable. A scrutinee and a `for`'s
-iterable reborrow as well, since a pattern or a loop reaches through the `&mut`
-rather than taking it.
+`RefMut`: a scoped `&mut` binds to no variable. A `return`'s value states the
+function's return type, so it reborrows, as Rust's does. A scrutinee and a
+`for`'s iterable reborrow as well, since a pattern or a loop reaches through
+the `&mut` rather than taking it. A branch's value reborrows where its `if` or
+`match` does, as Rust's coercion sites reach into a branch.
 
 ### A shared cell is a reference
 
@@ -381,13 +383,13 @@ spare a call site. Each step leaves the tree building and its tests passing.
 
 Two items land with the step whose rule they serve:
 
-- [ ] Each error a rule above adds names the rewrite: a by-value `match` for a
+- [x] Each error a rule above adds names the rewrite: a by-value `match` for a
   state machine that assigns the place it matched, a shared cell for a `&mut`
   a variable holds. The error for a scoped `&mut` names `RefMut` as what
   divides the two kinds.
-- [ ] `HashMap` and `TreeMap` offer an accessor that takes a closure and
+- [x] `HashMap` and `TreeMap` offer an accessor that takes a closure and
   updates a value in one lookup, for the counter that Rust writes
-  `*map.entry(k).or_insert(0) += 1`.
+  `*map.entry(k).or_insert(0) += 1`: `map.update(k, 0, |n| *n += 1)`.
 
 ## Known gaps
 
@@ -405,6 +407,10 @@ Two items land with the step whose rule they serve:
   through its arguments, such as `Option<Conn>`, is not `RefMut`: a `&mut` of
   one is scoped, and a `T: RefMut` bound refuses it. `Option::take` on a field
   of one still works, through the scoped form's store back.
+- A `&mut U` handed to a type parameter not declared `affine` is refused, even
+  where `&U` meets every bound, as `buf.push_str(other)` does for an
+  `other: &mut String`. A concrete `&U` parameter takes the same argument.
+  `&*other` passes, and optimizes worse than a `&U` binding does.
 
 ## References
 

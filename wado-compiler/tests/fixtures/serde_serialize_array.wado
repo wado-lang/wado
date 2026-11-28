@@ -10,13 +10,13 @@ trait Serialize with () {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>;
 }
 
-trait SerializeSeq with () {
+affine trait SerializeSeq with () {
     fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>;
     fn end(&mut self) -> Result<(), SerializeError>;
 }
 
-trait Serializer with () {
-    type SeqSerializer: SerializeSeq;
+affine trait Serializer with () {
+    affine type SeqSerializer: SerializeSeq;
 
     fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError>;
     fn serialize_string(&mut self, v: &String) -> Result<(), SerializeError>;
@@ -29,7 +29,7 @@ struct JsonSerializer {
     buf: String,
 }
 
-struct JsonSeqSerializer {
+affine struct JsonSeqSerializer {
     ser: &mut JsonSerializer,
     count: i32,
 }

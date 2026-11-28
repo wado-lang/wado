@@ -161,9 +161,11 @@ Where the expected type is `&mut T`, a `&mut T` reached through a writable
 place is reborrowed: the position takes a second reference to the same
 referent, and the original stays usable. So a `&mut` parameter is handed to two
 calls in a row. The positions that state a type are a call's argument, a
-field's value in a struct literal, an assigned value and an annotated `let`'s
-value. A scrutinee and a `for`'s iterable reborrow too, since a pattern or a
-loop reaches through the `&mut` rather than taking it. `let b = a;` moves `a`,
+field's value in a struct literal, an assigned value, an annotated `let`'s
+value, a `return`'s value and the receiver of a method taking `self`. A scrutinee and a `for`'s iterable reborrow too, since a pattern or a
+loop reaches through the `&mut` rather than taking it. The `&mut` an `if`, a
+`match` or a block yields is reborrowed where the expression is reborrowed, or
+where a field is read or written through it. `let b = a;` moves `a`,
 and `let b: &mut T = a;` reborrows it, as in Rust.
 
 <!-- {"fixture":"mut_ref_affine_reborrow.wado"} -->

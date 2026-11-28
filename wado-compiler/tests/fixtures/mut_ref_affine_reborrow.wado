@@ -15,6 +15,10 @@ impl Cursor {
     fn bump(&mut self) {
         self.at.n += 1;
     }
+
+    fn at(&mut self) -> &mut Counter {
+        return self.at;
+    }
 }
 
 affine variant Slot {
@@ -40,6 +44,33 @@ test "a &mut passed where one is expected is lent, not moved" {
     bump_through(&mut c);
     bump_through(&mut c);
     assert n.n == 6;
+}
+
+test "a branch lends the &mut it yields, as its if is lent" {
+    let mut a = Counter { n: 0 };
+    let mut b = Counter { n: 0 };
+    let ra = &mut a;
+    let rb = &mut b;
+    let pick = builtin::black_box(true);
+    bump(if pick { ra } else { rb });
+    (if pick { ra } else { rb }).n += 1;
+    bump(ra);
+    assert a.n == 3 && b.n == 0;
+}
+
+test "a by-value self lends a &mut receiver" {
+    let mut r = 0..<6;
+    let it = &mut r;
+    assert it.take(2).collect() == [0, 1];
+    assert it.next() == Option::Some(2);
+}
+
+test "a return lends the &mut a holder keeps" {
+    let mut n = Counter { n: 0 };
+    let mut c = Cursor { at: &mut n };
+    bump(c.at());
+    c.bump();
+    assert n.n == 2;
 }
 
 test "a struct holding a &mut moves" {

@@ -63,7 +63,7 @@ type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wir_optimize_unwrap_fresh_elision_edge.wado/run" = fn();  // TypeId(15)
 
-type "functype//wir_optimize_unwrap_fresh_elision_edge.wado/$hole_fmt$wir_optimize_unwrap_fresh_elision_edge.wado/$tmpl$72a42041a31d7898" = fn(i32, i32, i32, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(16)
+type "functype//wir_optimize_unwrap_fresh_elision_edge.wado/$hole_fmt$wir_optimize_unwrap_fresh_elision_edge.wado/$tmpl$72a42041a31d7898" = fn(i32, i32, i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(16)
 
 type "functype//wir_optimize_unwrap_fresh_elision_edge.wado/$cm_export__run" = fn();  // TypeId(17)
 
@@ -85,9 +85,9 @@ type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(25)
 
 type "functype//core:rt/cm_stream_write_raw_all_u8$spec0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(26)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::new" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/format.wado//Formatter";  // TypeId(27)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::new" = fn(ref "core:prelude/string.wado//String") -> ref null "core:prelude/format.wado//Formatter";  // TypeId(27)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref "core:prelude/format.wado//Formatter", bool);  // TypeId(28)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref null "core:prelude/format.wado//Formatter", bool);  // TypeId(28)
 
 type "functype//core:prelude/numeric.wado/i64::abs" = fn(i64) -> i64;  // TypeId(29)
 
@@ -105,9 +105,9 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::wri
 
 type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(36)
 
-type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(37)
+type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(37)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$dae[alt_prefix]" = fn(ref "core:prelude/format.wado//Formatter", bool, i32) -> i32;  // TypeId(38)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$dae[alt_prefix]" = fn(ref null "core:prelude/format.wado//Formatter", bool, i32) -> i32;  // TypeId(38)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<wir_optimize_unwrap_fresh_elision_edge.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec0$sroa[t.h0]$dae[return]" = fn(i32);  // TypeId(39)
 
@@ -596,7 +596,7 @@ fn "wir_optimize_unwrap_fresh_elision_edge.wado/wir_optimize_unwrap_fresh_elisio
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<wir_optimize_unwrap_fresh_elision_edge.wado/$tmpl$72a42041a31d7898,[i32,i32,i32]>"(t) {
     let $load_20: i32;
     let self_14: ref "core:prelude/string.wado//StrSlice";
-    let $temp_inline_core_prelude_reflect_wado_TemplateHole_wir_optimize_unwrap_fresh_elision_edge_wado__tmpl_72a42041a31d7898_i32___fmt_6_0: ref "core:prelude/format.wado//Formatter";
+    let $temp_inline_core_prelude_reflect_wado_TemplateHole_wir_optimize_unwrap_fresh_elision_edge_wado__tmpl_72a42041a31d7898_i32___fmt_6_0: ref null "core:prelude/format.wado//Formatter";
     let $mv_repr_1: ref Array<u8>;
     let $mv_start_2: i32;
     let $mv_end_3: i32;
@@ -733,7 +733,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     let sign_len: i32;
     let prefix_len: i32;
     let self_35: ref "core:prelude/string.wado//String";
-    sign_len = select i32(select i32(is_negative, 1, self.sign_plus), 1, 0);
+    sign_len = select i32((if is_negative -> i32 {
+        1;
+    } else {
+        self.sign_plus;
+    }), 1, 0);
     prefix_len = select i32(self.alternate, 0, 0);
     sign_len = (sign_len + prefix_len) + digit_count;
     if (local.tee $load_2(self.width) <= 0) | (sign_len >= $load_2) {
@@ -904,16 +908,16 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<wir_optimiz
         $sroa_out_repr_310 = $sroa_write_back_314.repr;
     }
     t = $sroa_out_used_311 + t;
-    b124: block {
-        l125: loop {
-            break_if b124 (t - $sroa_out_used_311) < 2;
+    b125: block {
+        l126: loop {
+            break_if b125 (t - $sroa_out_used_311) < 2;
             q = x /u 100_i64;
             tens = local.tee is_negative_65(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
             builtin::array_set_u8($sroa_out_repr_310, t - 1, (48 + is_negative_65) - (tens * 10));
             builtin::array_set_u8($sroa_out_repr_310, t - 2, 48 + tens);
             t = t - 2;
             x = q;
-            continue l125;
+            continue l126;
         };
     };
     if t > $sroa_out_used_311 {

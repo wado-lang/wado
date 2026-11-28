@@ -301,6 +301,18 @@ impl<K: Ord, V> TreeMap<K, V> {
         return value;
     }
 
+    /// Hands `f` the value stored under `key`, `init` inserted first where the
+    /// key is absent, to write in place: one lookup for what Rust writes
+    /// `*map.entry(k).or_insert(0) += 1`.
+    pub fn update(&mut self, key: K, init: V, mut f: fn mut(&mut V) with _) with _ {
+        let mut e = self.place(&key, self.log.count);
+        if e < 0 {
+            e = self.log.count;
+            self.log.push(key, init);
+        }
+        f(&mut self.log.values[e]);
+    }
+
     /// Returns true if the map contains a value for the specified key.
     pub fn contains_key(&self, key: K) -> bool {
         return self.find_index(key) >= 0;

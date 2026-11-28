@@ -109,10 +109,11 @@ enum Position {
     /// A field's base: taking an affine field takes the aggregate holding it,
     /// and reading any other field copies it out.
     Projection,
-    /// What the call's dispatch decides: a by-value `self` consumes.
+    /// What the call's dispatch decides: a by-value `self` consumes, and
+    /// reborrows a `&mut` as an [`Self::Expected`] position does.
     Receiver,
     /// A position whose type is stated: a parameter, a field, an assigned
-    /// place, an annotated `let`. A `&mut` is reborrowed there, so the
+    /// place, an annotated `let`, a `return`. A `&mut` is reborrowed there, so the
     /// original stays usable, as it is where a pattern or a loop reaches
     /// through it: a scrutinee, a `for`'s iterable.
     Expected,
@@ -196,8 +197,34 @@ struct ModeWalk<'f, F> {
 
 impl<F: BodyFacts> ModeWalk<'_, F> {
     fn block(&mut self, block: &Block) {
-        for stmt in &block.stmts {
+        self.valued_block(block, OperandMode::Consume);
+    }
+
+    /// A block whose last statement is its value, evaluated in `mode`: a `&mut`
+    /// it yields where its enclosing expression is reborrowed is reborrowed
+    /// too, as a branch of an `if` or a `match` is.
+    fn valued_block(&mut self, block: &Block, mode: OperandMode) {
+        let Some((tail, init)) = block.stmts.split_last() else {
+            return;
+        };
+        for stmt in init {
             self.stmt(stmt);
+        }
+        match tail {
+            Stmt::Expr(e) => self.expr(&e.expr, self.tail(&e.expr, mode)),
+            Stmt::If(s) => {
+                self.branches(&s.condition, &s.then_block, s.else_block.as_ref(), mode);
+            }
+            Stmt::Match(m) => self.match_arms(&m.expr, &m.arms, mode),
+            Stmt::LabeledBlock(lb) => self.valued_block(&lb.block, mode),
+            _ => self.stmt(tail),
+        }
+    }
+
+    fn tail(&self, value: &Expr, mode: OperandMode) -> OperandMode {
+        match mode {
+            OperandMode::Borrow => self.expected(value),
+            OperandMode::Consume => OperandMode::Consume,
         }
     }
 
@@ -221,7 +248,7 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
             Stmt::Expr(e) => self.expr(&e.expr, Consume),
             Stmt::Return(r) => {
                 if let Some(value) = &r.value {
-                    self.expr(value, Consume);
+                    self.expr(value, self.expected(value));
                 }
             }
             Stmt::TaskReturn(t) => self.expr(&t.value, Consume),
@@ -230,7 +257,9 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
                     self.expr(value, Consume);
                 }
             }
-            Stmt::If(s) => self.branches(&s.condition, &s.then_block, s.else_block.as_ref()),
+            Stmt::If(s) => {
+                self.branches(&s.condition, &s.then_block, s.else_block.as_ref(), Consume);
+            }
             Stmt::While(s) => {
                 self.condition(&s.condition);
                 self.block(&s.body);
@@ -252,7 +281,7 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
                 self.expr(&s.iterable, self.expected(&s.iterable));
                 self.block(&s.body);
             }
-            Stmt::Match(m) => self.match_arms(&m.expr, &m.arms),
+            Stmt::Match(m) => self.match_arms(&m.expr, &m.arms, Consume),
             Stmt::Assert(a) => {
                 self.expr(&a.condition, Borrow);
                 if let Some(message) = &a.message {
@@ -313,23 +342,30 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
         }
     }
 
-    fn branches(&mut self, condition: &Condition, then_block: &Block, else_block: Option<&Block>) {
+    fn branches(
+        &mut self,
+        condition: &Condition,
+        then_block: &Block,
+        else_block: Option<&Block>,
+        mode: OperandMode,
+    ) {
         self.condition(condition);
-        self.block(then_block);
+        self.valued_block(then_block, mode);
         if let Some(eb) = else_block {
-            self.block(eb);
+            self.valued_block(eb, mode);
         }
     }
 
     /// A scrutinee is consumed as an arm is entered, and an arm's body is the
-    /// match's value. A guard sees the arm's bindings by reference.
-    fn match_arms(&mut self, scrutinee: &Expr, arms: &[MatchArm]) {
+    /// match's value, evaluated in `mode`. A guard sees the arm's bindings by
+    /// reference.
+    fn match_arms(&mut self, scrutinee: &Expr, arms: &[MatchArm], mode: OperandMode) {
         self.expr(scrutinee, self.expected(scrutinee));
         for arm in arms {
             if let Some(guard) = &arm.guard {
                 self.expr(guard, OperandMode::Borrow);
             }
-            self.expr(&arm.body, OperandMode::Consume);
+            self.expr(&arm.body, self.tail(&arm.body, mode));
         }
     }
 
@@ -339,14 +375,15 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
             return;
         }
         match expr {
-            Expr::Block(block) => self.block(block),
-            Expr::LabeledBlock(lb) => self.block(&lb.block),
+            Expr::Block(block) => self.valued_block(block, mode),
+            Expr::LabeledBlock(lb) => self.valued_block(&lb.block, mode),
             Expr::If(if_expr) => self.branches(
                 &if_expr.condition,
                 &if_expr.then_block,
                 if_expr.else_block.as_ref(),
+                mode,
             ),
-            Expr::Match(m) => self.match_arms(&m.expr, &m.arms),
+            Expr::Match(m) => self.match_arms(&m.expr, &m.arms, mode),
             Expr::Closure(closure) => self.expr(&closure.body, OperandMode::Consume),
             Expr::WithHandler(w) => {
                 self.operands(expr, mode);
@@ -398,7 +435,7 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
                 }
                 Position::Projection => OperandMode::Borrow,
                 Position::Receiver if self.facts.consumes_receiver(expr.id()) => {
-                    OperandMode::Consume
+                    self.expected(operand)
                 }
                 Position::Receiver => OperandMode::Borrow,
                 Position::Expected => self.expected(operand),

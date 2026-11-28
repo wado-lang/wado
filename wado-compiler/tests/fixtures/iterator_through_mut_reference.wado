@@ -39,7 +39,7 @@ test "an adapter called on a `&mut I` advances the caller's iterator" {
     assert r.next() matches { Some(2) };
 }
 
-fn head<I: Iterator<Item = i32>>(it: I) -> Option<i32> with _ {
+fn head<affine I: Iterator<Item = i32>>(it: I) -> Option<i32> with _ {
     let mut it = it;
     return it.next();
 }
@@ -50,7 +50,7 @@ test "a generic consumer takes `&mut it` as its iterator" {
     assert r.next() matches { Some(1) };
 }
 
-fn sum_to_one<I: Iterator<Item = i32>>(it: I) -> i32 with _ {
+fn sum_to_one<affine I: Iterator<Item = i32>>(it: I) -> i32 with _ {
     let mut sum = 0;
     for let x of it {
         sum += x;
@@ -145,7 +145,7 @@ test "an inherent method answers ahead of the reference's adapter" {
     assert shown(&mut c) == 2;
 }
 
-struct Evens { inner: &mut Counter }
+affine struct Evens { inner: &mut Counter }
 
 impl Iterator for Evens {
     type Item = i32;

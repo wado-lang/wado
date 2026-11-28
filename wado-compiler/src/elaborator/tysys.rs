@@ -192,18 +192,23 @@ impl TypeSystem {
             .position(|member| holds_affine(self, member))
     }
 
-    /// Whether a value of `type_id` reaches a `&mut`, through which a call
-    /// handed it may write without performing an effect: one it is or holds at
-    /// any depth, or one behind a function, whose captures no type shows. A
-    /// resource's state is reached only by its operations, which a callee
-    /// declares.
+    /// Whether a value of `type_id` reaches what a call handed it may write
+    /// through without performing an effect: a `&mut` it is or holds at any
+    /// depth short of a `&`, which grants reading alone; a cell; or a
+    /// function, whose captures no type shows. A resource's state is reached
+    /// only by its operations, which a callee declares.
     pub(crate) fn reaches_mut_ref(&self, type_id: TypeId) -> bool {
         self.reaches(type_id, &|_, resolved| {
             matches!(
                 resolved,
-                ResolvedType::MutRef(_) | ResolvedType::Function { .. }
+                ResolvedType::Shared(_) | ResolvedType::Function { .. }
             )
-        })
+        }) || self.reaches_from(
+            type_id,
+            &|_, resolved| matches!(resolved, ResolvedType::MutRef(_)),
+            Through::MutRefs,
+            &mut IndexSet::default(),
+        )
     }
 
     /// Whether a value of `type_id` may hold a reference: one it is or holds at
@@ -351,13 +356,14 @@ impl TypeSystem {
     /// Whether `type_id`, or a type a value of it holds at any depth, is one
     /// `target` picks.
     fn reaches(&self, type_id: TypeId, target: &dyn Fn(TypeId, &ResolvedType) -> bool) -> bool {
-        self.reaches_from(type_id, target, &mut IndexSet::default())
+        self.reaches_from(type_id, target, Through::AllRefs, &mut IndexSet::default())
     }
 
     fn reaches_from(
         &self,
         type_id: TypeId,
         target: &dyn Fn(TypeId, &ResolvedType) -> bool,
+        through: Through,
         walked: &mut IndexSet<TypeId>,
     ) -> bool {
         let resolved = self.type_table.borrow().get(type_id).clone();
@@ -383,6 +389,7 @@ impl TypeSystem {
             | ResolvedType::PackVar { .. }
             | ResolvedType::Unknown
             | ResolvedType::Error => return false,
+            ResolvedType::Ref(_) if through == Through::MutRefs => return false,
             ResolvedType::Ref(inner) | ResolvedType::BuiltinArray(inner) => vec![inner],
             ResolvedType::Newtype { base_type, .. } => vec![base_type],
             ResolvedType::Tuple(elems) => elems,
@@ -402,7 +409,7 @@ impl TypeSystem {
         }
         reached
             .into_iter()
-            .any(|member| self.reaches_from(member, target, walked))
+            .any(|member| self.reaches_from(member, target, through, walked))
     }
 
     /// The `Type::Case` spelling of the case the resolve walk names at a bare
@@ -1120,6 +1127,15 @@ fn reaches(
 
 /// What a type holds inside a body that declares `affine_params`: each of
 /// them counts as affine.
+/// How far a walk of what a type holds goes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Through {
+    /// Into the referent of every reference.
+    AllRefs,
+    /// Into a `&mut`'s referent, and not a `&`'s.
+    MutRefs,
+}
+
 struct AffineParams<'a> {
     types: &'a TypeSystem,
     affine_params: &'a [TypeId],

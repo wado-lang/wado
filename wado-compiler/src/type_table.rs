@@ -588,6 +588,27 @@ impl TypeTable {
         self.intern_map.get(&spelling).copied()
     }
 
+    /// The `fn mut` type of the `fn` type `ty`, if the table holds it.
+    #[must_use]
+    pub fn find_fn_mut_of(&self, ty: TypeId) -> Option<TypeId> {
+        let ResolvedType::Function {
+            is_mut: false,
+            params,
+            return_type,
+            effects,
+        } = self.get(ty)
+        else {
+            return None;
+        };
+        let spelling = ResolvedType::Function {
+            is_mut: true,
+            params: params.clone(),
+            return_type: *return_type,
+            effects: effects.clone(),
+        };
+        self.intern_map.get(&spelling).copied()
+    }
+
     /// The heap object a value of `ty` is, or reaches first through its
     /// references: the key an access to one of its fields is made under.
     #[must_use]
@@ -2891,10 +2912,11 @@ impl TypeTable {
         })
     }
 
-    /// Whether a value of `ty` reaches a `&mut`, through which a holder of a
-    /// `&` to it may still write: one it is or holds at any depth, or one
-    /// behind a function or resource, whose captures and state no type shows.
-    /// A type whose members are not registered may hold anything, so it does.
+    /// Whether a value of `ty` reaches what its holder may write through: a
+    /// `&mut` it is or holds at any depth short of a `&`, which grants reading
+    /// alone; a cell; or a function or resource, whose captures and state no
+    /// type shows. A type whose members are not registered may hold anything,
+    /// so it does.
     #[must_use]
     pub fn reaches_mut_ref(&self, ty: TypeId) -> bool {
         self.reaches_in(ty, Reach::MutRef, None, &mut IndexSet::default())
@@ -2934,9 +2956,9 @@ impl TypeTable {
         ty: TypeId,
         target: Reach,
         frame: Option<(DefId, &[TypeId])>,
-        walked: &mut IndexSet<(TypeId, Option<DefId>, Vec<TypeId>)>,
+        walked: &mut IndexSet<(TypeId, Reach, Option<DefId>, Vec<TypeId>)>,
     ) -> bool {
-        let bind = |ty: TypeId| match self.get(self.representation_head(ty)) {
+        let bind =|ty: TypeId| match self.get(self.representation_head(ty)) {
             // A parameter `frame` does not bind is free here.
             ResolvedType::TypeParam { id, .. } => frame
                 .filter(|&(template, _)| template == id.owner)
@@ -2953,7 +2975,7 @@ impl TypeTable {
             return true;
         }
         let (template, args) = frame.unzip();
-        if !walked.insert((ty, template, args.unwrap_or_default().to_vec())) {
+        if !walked.insert((ty, target, template, args.unwrap_or_default().to_vec())) {
             return false;
         }
         // `List` is the compiler's, so no struct registers its fields: it is
@@ -2974,6 +2996,10 @@ impl TypeTable {
             | ResolvedType::Flags { .. } => return false,
             ResolvedType::MutRef(_) | ResolvedType::Shared(_) if target == Reach::MutRef => {
                 return true;
+            }
+            ResolvedType::Shared(_) if target == Reach::BeneathRef => return true,
+            ResolvedType::Ref(inner) if target == Reach::MutRef => {
+                return self.reaches_in(*inner, Reach::BeneathRef, frame, walked);
             }
             ResolvedType::Ref(inner)
             | ResolvedType::MutRef(inner)
@@ -8617,9 +8643,14 @@ impl Leaves<'_> {
 }
 
 /// What [`TypeTable::reaches_in`] looks for.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Reach {
+    /// What a callee handed the value may write through: a `&mut`, and what
+    /// [`Self::BeneathRef`] finds beneath a `&`.
     MutRef,
+    /// What a `&` still lets a callee write through: a cell, or a function's
+    /// captures. A `&mut` beneath it grants reading alone.
+    BeneathRef,
     /// An object of this [`TypeTable::object_kind`].
     Object(TypeId),
     /// An object of this kind among the value's data, which a reader reaches

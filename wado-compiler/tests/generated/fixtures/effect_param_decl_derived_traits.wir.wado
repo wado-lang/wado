@@ -62,9 +62,9 @@ type "functype//core:rt/unreachable" = fn();  // TypeId(19)
 
 type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(20)
 
-type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$dae[start,marker]$spec0" = fn(ref Array<i32>, i32, ref "core:prelude/format.wado//Formatter", i32);  // TypeId(21)
+type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$dae[start,marker]$spec0" = fn(ref Array<i32>, i32, ref null "core:prelude/format.wado//Formatter", i32);  // TypeId(21)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref "core:prelude/format.wado//Formatter", bool);  // TypeId(22)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref null "core:prelude/format.wado//Formatter", bool);  // TypeId(22)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(23)
 
@@ -72,11 +72,11 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" 
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(25)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$dae[alt_prefix]" = fn(ref "core:prelude/format.wado//Formatter", bool, i32) -> i32;  // TypeId(26)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$dae[alt_prefix]" = fn(ref null "core:prelude/format.wado//Formatter", bool, i32) -> i32;  // TypeId(26)
 
-type "functype//core:prelude/traits.wado/effect_param_decl_derived_traits.wado/Tag^core:prelude/traits.wado/Inspect::inspect$sroa[self.n]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(27)
+type "functype//core:prelude/traits.wado/effect_param_decl_derived_traits.wado/Tag^core:prelude/traits.wado/Inspect::inspect$sroa[self.n]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(27)
 
-type "functype//core:prelude/traits.wado/effect_param_decl_derived_traits.wado/Box<i32>^core:prelude/traits.wado/Inspect::inspect$sroa[self.v]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(28)
+type "functype//core:prelude/traits.wado/effect_param_decl_derived_traits.wado/Box<i32>^core:prelude/traits.wado/Inspect::inspect$sroa[self.v]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(28)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<effect_param_decl_derived_traits.wado/$tmpl$a884f941744185ed,[effect_param_decl_derived_traits.wado/Box<i32>,bool,bool,core:prelude/string.wado/String]>$spec0" = fn(ref "effect_param_decl_derived_traits.wado//Box<i32>", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(29)
 
@@ -132,7 +132,7 @@ global global:core:prelude/array.wado::$const_obj_165: ref Array<u8> = array.new
 
 fn "effect_param_decl_derived_traits.wado/run"() with Stdout {
     let b_0: ref "effect_param_decl_derived_traits.wado//Box<i32>";
-    let $temp_inline_core_prelude_reflect_wado_TemplateHole_effect_param_decl_derived_traits_wado__tmpl_b94063430ed4a1d1_effect_param_decl_derived_traits_wado_Tag___fmt_36_0: ref "core:prelude/format.wado//Formatter";
+    let $temp_inline_core_prelude_reflect_wado_TemplateHole_effect_param_decl_derived_traits_wado__tmpl_b94063430ed4a1d1_effect_param_decl_derived_traits_wado_Tag___fmt_36_0: ref null "core:prelude/format.wado//Formatter";
     let $cm_pair_7_419: i64;
     let $sroa_$pattern_temp_0_0_13_425: i32;
     let $sroa_$pattern_temp_0_1_14_426: i32;
@@ -835,7 +835,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     let sign_len: i32;
     let prefix_len: i32;
     let self_35: ref "core:prelude/string.wado//String";
-    sign_len = select i32(select i32(is_negative, 1, self.sign_plus), 1, 0);
+    sign_len = select i32((if is_negative -> i32 {
+        1;
+    } else {
+        self.sign_plus;
+    }), 1, 0);
     prefix_len = select i32(self.alternate, 0, 0);
     sign_len = (sign_len + prefix_len) + digit_count;
     if (local.tee $load_2(self.width) <= 0) | (sign_len >= $load_2) {
@@ -967,9 +971,9 @@ fn "core:prelude/traits.wado/effect_param_decl_derived_traits.wado/Tag^core:prel
             new_used_32 = 0;
             start_33 = f.indent;
             $load_6 = local.tee f_15(f.buf).repr;
-            b132: block {
-                l133: loop {
-                    break_if b132 new_used_32 >= start_33;
+            b133: block {
+                l134: loop {
+                    break_if b133 new_used_32 >= start_33;
                     if @unlikely(local.tee new_used_109(f_15.used + 2) > builtin::array_len($load_6)) {
                         cold_path;
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f_15, new_used_109);
@@ -979,7 +983,7 @@ fn "core:prelude/traits.wado/effect_param_decl_derived_traits.wado/Tag^core:prel
                     f_15.used = new_used_109;
                     builtin::array_copy<u8>($load_6, start_110, global:core:prelude/traits.wado::$const_obj_115, 0, 2);
                     new_used_32 = new_used_32 + 1;
-                    continue l133;
+                    continue l134;
                 };
             };
             if @unlikely(local.tee new_used_32(local.tee f_15(f.buf).used + 1) > builtin::array_len(f_15.repr)) {
@@ -1022,9 +1026,9 @@ fn "core:prelude/traits.wado/effect_param_decl_derived_traits.wado/Tag^core:prel
             self = 0;
             new_used_32 = f.indent;
             $load_6 = local.tee f_15(f.buf).repr;
-            b139: block {
-                l140: loop {
-                    break_if b139 self >= new_used_32;
+            b140: block {
+                l141: loop {
+                    break_if b140 self >= new_used_32;
                     if @unlikely(local.tee start_33(f_15.used + 2) > builtin::array_len($load_6)) {
                         cold_path;
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f_15, start_33);
@@ -1034,7 +1038,7 @@ fn "core:prelude/traits.wado/effect_param_decl_derived_traits.wado/Tag^core:prel
                     f_15.used = start_33;
                     builtin::array_copy<u8>($load_6, new_used_109, global:core:prelude/traits.wado::$const_obj_115, 0, 2);
                     self = self + 1;
-                    continue l140;
+                    continue l141;
                 };
             };
             if @unlikely(local.tee self(local.tee f_15(f.buf).used + 1) > builtin::array_len(f_15.repr)) {
@@ -1142,9 +1146,9 @@ fn "core:prelude/traits.wado/effect_param_decl_derived_traits.wado/Box<i32>^core
             new_used_32 = 0;
             start_33 = f.indent;
             $load_6 = local.tee f_15(f.buf).repr;
-            b154: block {
-                l155: loop {
-                    break_if b154 new_used_32 >= start_33;
+            b155: block {
+                l156: loop {
+                    break_if b155 new_used_32 >= start_33;
                     if @unlikely(local.tee new_used_109(f_15.used + 2) > builtin::array_len($load_6)) {
                         cold_path;
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f_15, new_used_109);
@@ -1154,7 +1158,7 @@ fn "core:prelude/traits.wado/effect_param_decl_derived_traits.wado/Box<i32>^core
                     f_15.used = new_used_109;
                     builtin::array_copy<u8>($load_6, start_110, global:core:prelude/traits.wado::$const_obj_115, 0, 2);
                     new_used_32 = new_used_32 + 1;
-                    continue l155;
+                    continue l156;
                 };
             };
             if @unlikely(local.tee new_used_32(local.tee f_15(f.buf).used + 1) > builtin::array_len(f_15.repr)) {
@@ -1197,9 +1201,9 @@ fn "core:prelude/traits.wado/effect_param_decl_derived_traits.wado/Box<i32>^core
             self = 0;
             new_used_32 = f.indent;
             $load_6 = local.tee f_15(f.buf).repr;
-            b161: block {
-                l162: loop {
-                    break_if b161 self >= new_used_32;
+            b162: block {
+                l163: loop {
+                    break_if b162 self >= new_used_32;
                     if @unlikely(local.tee start_33(f_15.used + 2) > builtin::array_len($load_6)) {
                         cold_path;
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f_15, start_33);
@@ -1209,7 +1213,7 @@ fn "core:prelude/traits.wado/effect_param_decl_derived_traits.wado/Box<i32>^core
                     f_15.used = start_33;
                     builtin::array_copy<u8>($load_6, new_used_109, global:core:prelude/traits.wado::$const_obj_115, 0, 2);
                     self = self + 1;
-                    continue l162;
+                    continue l163;
                 };
             };
             if @unlikely(local.tee self(local.tee f_15(f.buf).used + 1) > builtin::array_len(f_15.repr)) {
@@ -1275,7 +1279,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<effect_para
     let $load_0: i32;
     let out_3: ref "core:prelude/string.wado//String";
     let start_72: i32;
-    let $temp_inline_core_prelude_reflect_wado_TemplateHole_effect_param_decl_derived_traits_wado__tmpl_a884f941744185ed_effect_param_decl_derived_traits_wado_Box_i32____fmt_34_0: ref "core:prelude/format.wado//Formatter";
+    let $temp_inline_core_prelude_reflect_wado_TemplateHole_effect_param_decl_derived_traits_wado__tmpl_a884f941744185ed_effect_param_decl_derived_traits_wado_Box_i32____fmt_34_0: ref null "core:prelude/format.wado//Formatter";
     let start_152: i32;
     let $sroa_view_repr_1335: ref Array<u8>;
     out_3 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee $load_0($mv$t$s0.used) + 16) + ($mv$t$s1.used + 16)) + ($mv$t$s2.used + 16)) + ($mv$t$s3.used + 16)), used: 0 };

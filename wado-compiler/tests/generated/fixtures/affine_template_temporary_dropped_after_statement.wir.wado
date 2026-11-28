@@ -54,7 +54,7 @@ type "functype//core:rt/cm_stream_write_raw_all_u8$spec0$sroa[data.repr]$dae[ret
 
 type "functype//core:rt/cm_stream_write_raw_all_u8$spec1$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(19)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref "core:prelude/format.wado//Formatter", bool);  // TypeId(20)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref null "core:prelude/format.wado//Formatter", bool);  // TypeId(20)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(21)
 
@@ -62,9 +62,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" 
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(23)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$dae[alt_prefix]" = fn(ref "core:prelude/format.wado//Formatter", bool, i32) -> i32;  // TypeId(24)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$dae[alt_prefix]" = fn(ref null "core:prelude/format.wado//Formatter", bool, i32) -> i32;  // TypeId(24)
 
-type "functype//core:prelude/traits.wado/affine_template_temporary_dropped_after_statement.wado/Tok^core:prelude/traits.wado/Inspect::inspect$sroa[self.n]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(25)
+type "functype//core:prelude/traits.wado/affine_template_temporary_dropped_after_statement.wado/Tok^core:prelude/traits.wado/Inspect::inspect$sroa[self.n]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(25)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<affine_template_temporary_dropped_after_statement.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(26)
 
@@ -112,7 +112,7 @@ global global:core:prelude/traits.wado::$const_obj_23: ref Array<u8> = array.new
 global global:core:prelude/string.wado::$const_obj_29: ref Array<u8> = array.new_fixed<u8>(100, 114, 111, 112, 32);
 
 fn "affine_template_temporary_dropped_after_statement.wado/run"() with Stdout {
-    let $temp_inline_core_prelude_reflect_wado_TemplateHole_affine_template_temporary_dropped_after_statement_wado__tmpl_9a57ab8c5fc7609c_affine_template_temporary_dropped_after_statement_wado_Tok___fmt_95_0: ref "core:prelude/format.wado//Formatter";
+    let $temp_inline_core_prelude_reflect_wado_TemplateHole_affine_template_temporary_dropped_after_statement_wado__tmpl_9a57ab8c5fc7609c_affine_template_temporary_dropped_after_statement_wado_Tok___fmt_95_0: ref null "core:prelude/format.wado//Formatter";
     let $cm_pair_7_262: i64;
     let $sroa_$pattern_temp_0_0_13_268: i32;
     let $sroa_$pattern_temp_0_1_14_269: i32;
@@ -878,7 +878,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     let sign_len: i32;
     let prefix_len: i32;
     let self_35: ref "core:prelude/string.wado//String";
-    sign_len = select i32(select i32(is_negative, 1, self.sign_plus), 1, 0);
+    sign_len = select i32((if is_negative -> i32 {
+        1;
+    } else {
+        self.sign_plus;
+    }), 1, 0);
     prefix_len = select i32(self.alternate, 0, 0);
     sign_len = (sign_len + prefix_len) + digit_count;
     if (local.tee $load_2(self.width) <= 0) | (sign_len >= $load_2) {
@@ -1010,9 +1014,9 @@ fn "core:prelude/traits.wado/affine_template_temporary_dropped_after_statement.w
             new_used_32 = 0;
             start_33 = f.indent;
             $load_6 = local.tee f_15(f.buf).repr;
-            b149: block {
-                l150: loop {
-                    break_if b149 new_used_32 >= start_33;
+            b150: block {
+                l151: loop {
+                    break_if b150 new_used_32 >= start_33;
                     if @unlikely(local.tee new_used_109(f_15.used + 2) > builtin::array_len($load_6)) {
                         cold_path;
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f_15, new_used_109);
@@ -1022,7 +1026,7 @@ fn "core:prelude/traits.wado/affine_template_temporary_dropped_after_statement.w
                     f_15.used = new_used_109;
                     builtin::array_copy<u8>($load_6, start_110, global:core:prelude/traits.wado::$const_obj_18, 0, 2);
                     new_used_32 = new_used_32 + 1;
-                    continue l150;
+                    continue l151;
                 };
             };
             if @unlikely(local.tee new_used_32(local.tee f_15(f.buf).used + 1) > builtin::array_len(f_15.repr)) {
@@ -1065,9 +1069,9 @@ fn "core:prelude/traits.wado/affine_template_temporary_dropped_after_statement.w
             self = 0;
             new_used_32 = f.indent;
             $load_6 = local.tee f_15(f.buf).repr;
-            b156: block {
-                l157: loop {
-                    break_if b156 self >= new_used_32;
+            b157: block {
+                l158: loop {
+                    break_if b157 self >= new_used_32;
                     if @unlikely(local.tee start_33(f_15.used + 2) > builtin::array_len($load_6)) {
                         cold_path;
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f_15, start_33);
@@ -1077,7 +1081,7 @@ fn "core:prelude/traits.wado/affine_template_temporary_dropped_after_statement.w
                     f_15.used = start_33;
                     builtin::array_copy<u8>($load_6, new_used_109, global:core:prelude/traits.wado::$const_obj_18, 0, 2);
                     self = self + 1;
-                    continue l157;
+                    continue l158;
                 };
             };
             if @unlikely(local.tee self(local.tee f_15(f.buf).used + 1) > builtin::array_len(f_15.repr)) {

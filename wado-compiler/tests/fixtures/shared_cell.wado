@@ -146,12 +146,7 @@ test "a path through a cell is writable under a &" {
 }
 
 test "a field access and a method call read through every cell and reference" {
-    let mut p = Point { x: 1, y: 2 };
-    let through_ref = Shared::new(&mut p);
-    through_ref.x = 5;
-    through_ref.bump();
-    assert p.x == 6;
-
+    let p = Point { x: 6, y: 2 };
     let read_only = Shared::new(&p);
     assert read_only.sum() == 8;
 
@@ -176,25 +171,6 @@ test "a qualified call takes a cell as the receiver it holds" {
     let c = Shared::new(Point { x: 2, y: 3 });
     assert Area::area(&c) == 6;
     assert Area::area(&Shared::new(c)) == 6;
-}
-
-struct Slot {
-    r: &mut Point,
-}
-
-struct Holder {
-    c: Shared<Slot>,
-}
-
-fn poke(h: &Holder) {
-    h.c.r.x = 7;
-}
-
-test "a &mut a cell holds is written under a &" {
-    let mut p = Point { x: 0, y: 0 };
-    let h = Holder { c: Shared::new(Slot { r: &mut p }) };
-    poke(&h);
-    assert p.x == 7;
 }
 
 type Tally = Shared<i32>;

@@ -2020,6 +2020,7 @@ map.get_ref_str(view);        // likewise -> Option<&V>, when copying V would be
 map.remove("key");            // -> bool
 map.try_insert("k", 1);       // insert if absent -> bool
 map.get_or_insert("k", 1);    // the stored value, or the inserted one
+map.update("k", 0, |n| *n += 1);  // write in place, `0` inserted first if absent
 for let [k, v] of map.entries() { println(`${k}=${v}`); }
 
 let sizes = { small: 1, large: 3 } as HashMap<String, i32>;

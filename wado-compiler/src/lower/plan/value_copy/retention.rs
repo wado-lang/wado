@@ -689,10 +689,17 @@ impl TirRefVisitor for MintedTypes<'_> {
             self.type_table.get(expr.type_id),
             ResolvedType::Function { .. }
         ) {
-            self.found.insert(expr.type_id);
+            self.found
+                .extend(callable_as(expr.type_id, self.type_table));
         }
         self.walk_expr(expr);
     }
+}
+
+/// The functor types a value of `type_id` is called as: its own, and the
+/// `fn mut` a `fn` coerces to where one is expected.
+fn callable_as(type_id: TypeId, type_table: &TypeTable) -> impl Iterator<Item = TypeId> {
+    std::iter::once(type_id).chain(type_table.find_fn_mut_of(type_id))
 }
 
 /// What one body's walk contributes beyond its own facts: the row of every
@@ -936,14 +943,18 @@ pub fn compute_retention(
         });
         let mut grew = false;
         for (id, callee_type, row) in round.mints {
-            grew |= rows.merge(callee_type, &row.facts);
+            for as_type in callable_as(callee_type, &type_table) {
+                grew |= rows.merge(as_type, &row.facts);
+            }
             grew |= rows.merge_mint(id, &row);
         }
         for (site, callees) in round.flowed {
             grew |= rows.flow_into(site, &callees);
         }
         for type_id in round.escaping {
-            grew |= rows.escaped.insert(type_id);
+            for as_type in callable_as(type_id, &type_table) {
+                grew |= rows.escaped.insert(as_type);
+            }
         }
         for (key, retained) in round.at_call {
             match rows.at_call.get_mut(&key) {

@@ -914,6 +914,20 @@ test "get_or_insert inserts and returns when absent" {
     assert map.get("a") matches { Some(v) && v == 7 };
 }
 
+test "update writes the stored value in place, inserting a missing key first" {
+    let mut counts: TreeMap<String, i32> = TreeMap::new();
+    for let word of ["b", "a", "b"] as List<String> {
+        counts.update(word, 0, |n| *n += 1);
+    }
+    assert counts["b"] == 2 && counts["a"] == 1;
+
+    let mut groups: TreeMap<i32, List<i32>> = TreeMap::new();
+    for let x of [1, 2, 3] as List<i32> {
+        groups.update(x % 2, [], |xs| xs.push(x));
+    }
+    assert groups[1] == [1, 3] && groups[0] == [2];
+}
+
 test "index assignment still overwrites" {
     let mut map: TreeMap<String, i32> = TreeMap::new();
     map["a"] = 1;

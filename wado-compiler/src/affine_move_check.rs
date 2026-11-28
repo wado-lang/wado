@@ -256,7 +256,7 @@ pub fn check_affine_moves_semantic(sem: &Semantics) -> Vec<AffineMoveError> {
 }
 
 /// The `Drop` trait and the declarations of the types implementing it.
-struct Drops {
+pub(crate) struct Drops {
     /// `None` in `Semantics::empty`, which the language service checks after
     /// a failed load: it declares nothing, so nothing implements `Drop`.
     trait_id: Option<AstId>,
@@ -264,7 +264,7 @@ struct Drops {
 }
 
 impl Drops {
-    fn of(sem: &Semantics) -> Drops {
+    pub(crate) fn of(sem: &Semantics) -> Drops {
         let mut drops = Drops {
             trait_id: sem
                 .types
@@ -284,6 +284,11 @@ impl Drops {
             })
             .collect();
         drops
+    }
+
+    /// Whether the declaration `def` implements `Drop`.
+    pub(crate) fn implements(&self, sem: &Semantics, def: DefId) -> bool {
+        self.implementors.contains(&sem.types.defs().ast_id(def))
     }
 
     fn implemented_by(&self, b: &ImplBlock, sem: &Semantics) -> bool {
@@ -1342,10 +1347,7 @@ impl MoveWalker<'_, '_> {
     }
 
     fn implements_drop_decl(&self, def: DefId) -> bool {
-        self.checker
-            .drops
-            .implementors
-            .contains(&self.sem().types.defs().ast_id(def))
+        self.checker.drops.implements(self.sem(), def)
     }
 
     /// Refuse a by-value `pattern` that moves an affine part out of a value

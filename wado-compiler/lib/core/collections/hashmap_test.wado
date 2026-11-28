@@ -96,6 +96,26 @@ test "try_insert and get_or_insert keep the first value" {
     assert keys_of(&map) == ["a", "b"];
 }
 
+test "update writes the stored value in place, inserting a missing key first" {
+    let mut counts = HashMap::<String, i32>::new();
+    for let word of ["b", "a", "b"] as List<String> {
+        counts.update(word, 0, |n| *n += 1);
+    }
+    assert counts["b"] == 2 && counts["a"] == 1;
+    assert keys_of(&counts) == ["b", "a"];
+
+    let mut groups = HashMap::<i32, List<i32>>::new();
+    let mut calls = 0;
+    for let x of [1, 2, 3] as List<i32> {
+        groups.update(x % 2, [], |xs| {
+            xs.push(x);
+            calls += 1;
+        });
+    }
+    assert groups[1] == [1, 3] && groups[0] == [2];
+    assert calls == 3;
+}
+
 test "clear empties the map" {
     let mut map = HashMap::<String, i32>::new();
     map["a"] = 1;

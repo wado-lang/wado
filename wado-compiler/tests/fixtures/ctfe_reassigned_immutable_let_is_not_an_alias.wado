@@ -11,7 +11,7 @@ struct Count {
     n: i32,
 }
 
-struct Holder {
+affine struct Holder {
     f: &mut &mut Count,
 }
 
@@ -20,7 +20,7 @@ fn make() -> i32 {
     let mut y = Count { n: 7 };
     let mut rx = &mut x;
     let h = Holder { f: &mut rx };
-    let r = *h.f;
+    let r: &mut Count = *h.f;
     *h.f = &mut y;
     r.n += 1;
     return x.n * 100 + y.n;
