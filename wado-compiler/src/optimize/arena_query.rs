@@ -1084,6 +1084,95 @@ pub(super) fn is_pure_operand(body: &Body, op: Operand) -> bool {
     op.as_expr().is_none_or(|e| is_pure_expr(body, e))
 }
 
+/// Binary ops that are pure and total (cannot trap, no side effects), so an
+/// instance can be computed early or once. `Div` / `Mod` are excluded: they
+/// trap on a zero divisor.
+pub(super) fn is_hoistable_binop(op: NirBinaryOp) -> bool {
+    matches!(
+        op,
+        NirBinaryOp::Add
+            | NirBinaryOp::Sub
+            | NirBinaryOp::Mul
+            | NirBinaryOp::Eq
+            | NirBinaryOp::NotEq
+            | NirBinaryOp::NotIdentical
+            | NirBinaryOp::Lt
+            | NirBinaryOp::LtEq
+            | NirBinaryOp::Gt
+            | NirBinaryOp::GtEq
+            | NirBinaryOp::And
+            | NirBinaryOp::Or
+            | NirBinaryOp::BitAnd
+            | NirBinaryOp::BitOr
+            | NirBinaryOp::BitXor
+            | NirBinaryOp::Shl
+            | NirBinaryOp::Shr
+    )
+}
+
+/// Unary ops that are pure and total, the unary counterpart of
+/// [`is_hoistable_binop`]. `Deref` and the reference constructors are not
+/// arithmetic.
+pub(super) fn is_hoistable_unop(op: NirUnaryOp) -> bool {
+    matches!(op, NirUnaryOp::Neg | NirUnaryOp::Not | NirUnaryOp::BitNot)
+}
+
+/// What a pure expression computes, by shape: its locals as the caller maps
+/// them, the fields read off them, and total arithmetic over those. Two equal
+/// shapes are one value where nothing between them writes what they read.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(super) enum PureShape {
+    Local(u32),
+    Value(u32),
+    Field(Box<Self>, u32),
+    Unary(u8, Box<Self>),
+    Binary(u8, Box<Self>, Box<Self>),
+    Cast(TypeId, Box<Self>),
+}
+
+impl PureShape {
+    /// The shape of `op`, with `local` giving each `Local` leaf's, or `None`
+    /// where some part is not one.
+    pub(super) fn of(
+        body: &Body,
+        op: Operand,
+        local: &mut impl FnMut(u32) -> Option<Self>,
+    ) -> Option<Self> {
+        let e = match op {
+            Operand::Expr(e) => e,
+            Operand::Value(v) => return Some(Self::Value(v.index())),
+        };
+        let mut sub = |op: Operand| Self::of(body, op, local).map(Box::new);
+        Some(match &body.exprs[e].kind {
+            ExprKind::Local { index, .. } => return local(*index),
+            ExprKind::FieldAccess {
+                expr, field_index, ..
+            } => Self::Field(sub(*expr)?, *field_index),
+            ExprKind::Binary { left, op, right } if is_hoistable_binop(*op) => {
+                Self::Binary(*op as u8, sub(*left)?, sub(*right)?)
+            }
+            ExprKind::Unary { op, expr } if is_hoistable_unop(*op) => {
+                Self::Unary(*op as u8, sub(*expr)?)
+            }
+            ExprKind::Cast { expr, target_type } => Self::Cast(*target_type, sub(*expr)?),
+            _ => return None,
+        })
+    }
+
+    /// The locals the shape reads.
+    pub(super) fn locals(&self, out: &mut Vec<u32>) {
+        match self {
+            Self::Local(index) => out.push(*index),
+            Self::Value(_) => {}
+            Self::Field(inner, _) | Self::Unary(_, inner) | Self::Cast(_, inner) => inner.locals(out),
+            Self::Binary(_, l, r) => {
+                l.locals(out);
+                r.locals(out);
+            }
+        }
+    }
+}
+
 /// What `S { f: v, .. }.f` at `field_access` projects, when the receiver is the
 /// literal itself and every other field is pure — so dropping the struct with it
 /// discards no side effect.

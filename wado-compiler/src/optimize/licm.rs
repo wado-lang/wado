@@ -28,7 +28,10 @@ use super::gate::{FunctionGate, GatedPass};
 use crate::nir::NirLocal;
 use crate::nir_arena::PatId;
 use crate::nir_value_graph::ValuePool;
-use crate::optimize::arena_query::{is_loop, is_pure_operand, local_available_at, storage_root};
+use crate::optimize::arena_query::{
+    PureShape, is_hoistable_binop, is_hoistable_unop, is_loop, is_pure_operand, local_available_at,
+    storage_root,
+};
 use crate::optimize::condition_implication::eliminate_at_root;
 use crate::optimize::heap_effect::{Effect, HeapEffects, HeapEffectsCache, LazyHeapFrame};
 use crate::optimize::writes::EngineFacts;
@@ -656,7 +659,7 @@ fn preheader_field_hoists(body: &Body, ahead: &[StmtId]) -> Vec<HoistedField> {
 
 /// Turn a later immutable `let` of [`preheader_field_hoists`]'s run that
 /// computes what an earlier one does into a copy of it. Nothing in the run
-/// writes, so equal [`RunValue`]s are equal values. A hoist made while its
+/// writes, so equal [`PureShape`]s are equal values. A hoist made while its
 /// value was still out of sight (inside a range literal a value copy took, or
 /// a contract's `len()`) lands beside the program's own, and a guard reading
 /// one and a check the other never meet.
@@ -691,7 +694,7 @@ fn share_preheader_reads(engine: &mut Engine, ahead: &[StmtId]) -> bool {
         if *is_mut {
             continue;
         }
-        let Some(key) = run.of_operand(body, *value) else {
+        let Some(key) = PureShape::of(body, *value, &mut |local| run.leaf(local)) else {
             continue;
         };
         match run.first.get(&(key.clone(), *type_id)) {
@@ -716,27 +719,16 @@ fn share_preheader_reads(engine: &mut Engine, ahead: &[StmtId]) -> bool {
     changed
 }
 
-/// What a pure value of the run ahead of a loop computes, its run-bound
-/// locals replaced by their own values.
-#[derive(Clone, PartialEq, Eq, Hash)]
-enum RunValue {
-    /// A local the run does not bind.
-    Local(u32),
-    Value(u32),
-    Field(Box<Self>, u32),
-    Unary(u8, Box<Self>),
-    Binary(u8, Box<Self>, Box<Self>),
-    Cast(TypeId, Box<Self>),
-}
-
+/// The run ahead of a loop, numbered: each run-bound local stands for the
+/// value it binds.
 #[derive(Default)]
 struct RunNumbering {
     /// The value each immutable `let` of the run binds.
-    numbered: IndexMap<u32, RunValue>,
+    numbered: IndexMap<u32, PureShape>,
     bound: IndexSet<u32>,
     /// The locals a value reads that the run does not bind.
     outside: IndexSet<u32>,
-    first: IndexMap<(RunValue, TypeId), (u32, String)>,
+    first: IndexMap<(PureShape, TypeId), (u32, String)>,
 }
 
 impl RunNumbering {
@@ -746,40 +738,15 @@ impl RunNumbering {
         !self.outside.contains(&local) && self.bound.insert(local)
     }
 
-    fn of_operand(&mut self, body: &Body, op: Operand) -> Option<RunValue> {
-        match op {
-            Operand::Expr(e) => self.of(body, e),
-            Operand::Value(v) => Some(RunValue::Value(v.index())),
+    fn leaf(&mut self, local: u32) -> Option<PureShape> {
+        match self.numbered.get(&local) {
+            Some(value) => Some(value.clone()),
+            None if self.bound.contains(&local) => None,
+            None => {
+                self.outside.insert(local);
+                Some(PureShape::Local(local))
+            }
         }
-    }
-
-    fn of(&mut self, body: &Body, e: ExprId) -> Option<RunValue> {
-        let boxed = |v: Option<RunValue>| v.map(Box::new);
-        Some(match &body.exprs[e].kind {
-            ExprKind::Local { index, .. } => match self.numbered.get(index) {
-                Some(value) => value.clone(),
-                None if self.bound.contains(index) => return None,
-                None => {
-                    self.outside.insert(*index);
-                    RunValue::Local(*index)
-                }
-            },
-            ExprKind::FieldAccess {
-                expr, field_index, ..
-            } => RunValue::Field(boxed(self.of_operand(body, *expr))?, *field_index),
-            ExprKind::Binary { left, op, right } if is_hoistable_binop(*op) => RunValue::Binary(
-                *op as u8,
-                boxed(self.of_operand(body, *left))?,
-                boxed(self.of_operand(body, *right))?,
-            ),
-            ExprKind::Unary { op, expr } if is_hoistable_unop(*op) => {
-                RunValue::Unary(*op as u8, boxed(self.of_operand(body, *expr))?)
-            }
-            ExprKind::Cast { expr, target_type } => {
-                RunValue::Cast(*target_type, boxed(self.of_operand(body, *expr))?)
-            }
-            _ => return None,
-        })
     }
 }
 
@@ -2282,41 +2249,6 @@ fn find_hoist_candidates(
 // ---------------------------------------------------------------------------
 // Loop-invariant pure-arithmetic hoisting
 // ---------------------------------------------------------------------------
-
-/// Binary ops that are pure and total (cannot trap, no side effects), so a
-/// loop-invariant instance can be speculatively computed once in the
-/// pre-header. `Div` / `Mod` are excluded (trap on a zero divisor — hoisting
-/// out of a possibly-zero-iteration loop could trap where the original would
-/// not).
-fn is_hoistable_binop(op: NirBinaryOp) -> bool {
-    matches!(
-        op,
-        NirBinaryOp::Add
-            | NirBinaryOp::Sub
-            | NirBinaryOp::Mul
-            | NirBinaryOp::Eq
-            | NirBinaryOp::NotEq
-            | NirBinaryOp::NotIdentical
-            | NirBinaryOp::Lt
-            | NirBinaryOp::LtEq
-            | NirBinaryOp::Gt
-            | NirBinaryOp::GtEq
-            | NirBinaryOp::And
-            | NirBinaryOp::Or
-            | NirBinaryOp::BitAnd
-            | NirBinaryOp::BitOr
-            | NirBinaryOp::BitXor
-            | NirBinaryOp::Shl
-            | NirBinaryOp::Shr
-    )
-}
-
-/// Unary ops that are pure and total, the unary counterpart of
-/// [`is_hoistable_binop`]. `Deref` and the reference constructors are not
-/// arithmetic; nothing else can be speculated.
-fn is_hoistable_unop(op: NirUnaryOp) -> bool {
-    matches!(op, NirUnaryOp::Neg | NirUnaryOp::Not | NirUnaryOp::BitNot)
-}
 
 /// Whether `e`'s shape fits the hoistable-arithmetic grammar: a tree of pure,
 /// total ops over `Local` leaves, every cast among them. A promoted

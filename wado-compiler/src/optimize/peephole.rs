@@ -15,6 +15,7 @@ use crate::niri::{build_callee_map, build_ctfe_builtin_map};
 
 use super::aggregate_forward::AggregateForwardRule;
 use super::arena_query::MarkerBuiltins;
+use super::arm_scrutinee::ArmScrutineeRule;
 use super::break_block_splice::BreakBlockSpliceRule;
 use super::closure_devirt::build_closure_devirt;
 use super::const_branch_prune::BranchPruneRule;
@@ -149,6 +150,7 @@ pub(super) fn run_peephole(
                 PeepholeRule::DropValue => &DropValueRule,
                 PeepholeRule::ClosureDevirt => &closure_devirt_rule,
                 PeepholeRule::KnownCase => &known_case_rule,
+                PeepholeRule::ArmScrutinee => &ArmScrutineeRule,
                 PeepholeRule::IdentityCast => &IdentityCastRule,
                 PeepholeRule::IdentityDeref => &IdentityDerefRule,
                 PeepholeRule::FieldThroughRef => &FieldThroughRefRule,
@@ -261,6 +263,8 @@ peephole_rules! {
     /// Ahead of the folding rules: the arms it drops are what leaves a constant
     /// condition and a dead branch for them to reclaim.
     KnownCase = "known_case" on Both,
+    /// Ahead of the folding rules, which take the constants it plants.
+    ArmScrutinee = "arm_scrutinee" on Both,
     /// Ahead of every rule matching on the shape of a value: a cast that
     /// changes no representation is what hides that shape.
     IdentityCast = "identity_cast" on Both,

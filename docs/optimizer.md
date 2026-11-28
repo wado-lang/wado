@@ -206,6 +206,11 @@ Call a closure directly when its callee is known. After `inline` only.
 
 Decide a `match` over a variant whose case is known.
 
+##### `arm_scrutinee`
+
+Inside an arm of an integer `match` or `switch` that one value reaches, fold
+each recomputation of the scrutinee to that value.
+
 ##### `identity_cast`
 
 Drop a cast between types that share one representation.
