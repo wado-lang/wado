@@ -15,6 +15,7 @@ use crate::niri::{build_callee_map, build_ctfe_builtin_map};
 
 use super::aggregate_forward::AggregateForwardRule;
 use super::arena_query::MarkerBuiltins;
+use super::break_block_splice::BreakBlockSpliceRule;
 use super::closure_devirt::build_closure_devirt;
 use super::const_branch_prune::BranchPruneRule;
 use super::const_folding::ConstFoldRule;
@@ -142,6 +143,7 @@ pub(super) fn run_peephole(
                 PeepholeRule::MatchToSwitch => &match_rule,
                 PeepholeRule::RefElim => ref_elim_rule.as_ref().expect("built when enabled"),
                 PeepholeRule::ElideBoxLocal => elide_box_rule.as_ref().expect("built when enabled"),
+                PeepholeRule::BreakBlockSplice => &BreakBlockSpliceRule,
                 PeepholeRule::LabeledBlockFusion => &LabeledBlockFusionRule,
                 PeepholeRule::SlotTempSroa => &SlotTempSroaRule,
                 PeepholeRule::DropValue => &DropValueRule,
@@ -238,6 +240,8 @@ peephole_rules! {
     RefElim = "ref_elim" on Post,
     /// Collapses the cells `sroa_param` and `inline` expose.
     ElideBoxLocal = "elide_box_local" on Post,
+    /// Ahead of the rules reading a block's exits, which it exposes.
+    BreakBlockSplice = "break_block_splice" on Post,
     /// The `Option` / `Result` an inlined helper builds for its if-let or `?`
     /// consumer.
     LabeledBlockFusion = "labeled_block_fusion" on Post,

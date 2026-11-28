@@ -177,6 +177,12 @@ its source. After `inline` only.
 
 Collapse a box bound once and read once into its value. After `inline` only.
 
+##### `break_block_splice`
+
+Turn a `break` that hands over a whole labeled block into that block, its own
+exits breaking to the outer label, so the rules below read each exit. After
+`inline` only.
+
 ##### `labeled_block_fusion`
 
 Remove the `Option` or `Result` an inlined helper builds only for its caller to
