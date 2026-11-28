@@ -1,0 +1,65 @@
+// `lost_write` warns at a write a scoped `&mut` may store back over where the
+// syntax cannot pin the place down, and `stale_reference` at a read of the
+// place after a write through the binding. Neither refuses the program.
+
+use { println, Stdout } from "core:cli";
+
+struct Counter { count: Option<i32> }
+
+impl Counter {
+    fn clear(&mut self) {
+        self.count = null;
+    }
+
+    fn tick(&mut self) {
+        if let Some(n) = &mut self.count {
+            self.clear();
+            *n += 1;
+        }
+    }
+
+    fn peek(&mut self) -> Option<i32> {
+        let mut seen: Option<i32> = null;
+        if let Some(n) = &mut self.count {
+            *n += 1;
+            seen = self.count;
+        }
+        return seen;
+    }
+}
+
+fn bump_other(xs: &mut List<i32>, j: i32) {
+    for let v of &mut *xs {
+        *v += 1;
+        xs[j] = 10;
+    }
+}
+
+#[allow(lost_write)]
+fn waived(c: &mut Counter) {
+    if let Some(n) = &mut c.count {
+        c.clear();
+        *n += 1;
+    }
+}
+
+export fn run() with Stdout {
+    let mut c = Counter { count: Option::Some(1) };
+    c.tick();
+    println(`${c.count:?} ${c.peek():?}`);
+    let mut xs: List<i32> = [1, 2];
+    bump_other(&mut xs, 1);
+    waived(&mut c);
+    println(`${xs:?} ${c.count:?}`);
+}
+
+__DATA__
+{
+    "stdout": "Option::Some(2) Option::Some(2)\n[2, 11] Option::Some(4)\n",
+    "warnings_contains": [
+        "the call may write `self`, which the scope of `&mut self.count` stores back over at its end; `#[allow(lost_write)]` waives this",
+        "`xs[j]` may be the element `for let … of &mut xs` stores back at the end of the turn; `#[allow(lost_write)]` waives this",
+        "`self.count` reads the value from before the write at 24:13, which the binding holds until the arm ends; `#[allow(stale_reference)]` waives this"
+    ],
+    "warnings_not_contains": ["the call may write `c`"]
+}

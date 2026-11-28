@@ -42,6 +42,6 @@ __DATA__
     "stdout": "3 3 5\n",
     "wir_expect:O2": ["let n_0: i32;", "let s: ref \"mut_ref_local_lent_through_temp.wado//Shape\";"],
     "wir_contrast": {"O2": [
-        {"    grow(&mut s);\n": "    grow(&mut s);\n    let held = [&n, &s];\n    assert *held.0 == 3;\n"}
+        {"    grow(&mut s);\n": "    grow(&mut s);\n    let mut touch = || {\n        n += 0;\n        s = Shape::Dot;\n    };\n    touch();\n"}
     ]}
 }

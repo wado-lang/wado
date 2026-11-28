@@ -102,7 +102,7 @@ type "functype//inline_mutual_recursive_generic_visit.wado/$hole_fmt$inline_mutu
 
 type "functype//inline_mutual_recursive_generic_visit.wado/$cm_export__run" = fn();  // TypeId(26)
 
-type "functype//inline_mutual_recursive_generic_visit.wado/run$cold0" = fn(ref "core:prelude//$Cell<inline_mutual_recursive_generic_visit.wado/Node>", ref "inline_mutual_recursive_generic_visit.wado//Node");  // TypeId(27)
+type "functype//inline_mutual_recursive_generic_visit.wado/run$cold0" = fn(ref "inline_mutual_recursive_generic_visit.wado//Node", ref "inline_mutual_recursive_generic_visit.wado//Node");  // TypeId(27)
 
 type "functype//inline_mutual_recursive_generic_visit.wado/$case_ref$inline_mutual_recursive_generic_visit.wado/Node$inline_mutual_recursive_generic_visit.wado/LeafNode$spec0$dae[index]" = fn(ref "core:prelude//$Cell<inline_mutual_recursive_generic_visit.wado/Node>") -> ref "inline_mutual_recursive_generic_visit.wado//LeafNode";  // TypeId(28)
 
@@ -253,6 +253,7 @@ global global:core:prelude/traits.wado::$const_obj_33: ref "core:prelude/string.
 global global:core:prelude/traits.wado::$const_obj_38: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(118, 97, 108, 117, 101), used: 5 };
 
 fn "inline_mutual_recursive_generic_visit.wado/run"() with Stdout {
+    let tree: ref "inline_mutual_recursive_generic_visit.wado//Node";
     let sum: ref "inline_mutual_recursive_generic_visit.wado//Sum";
     let same: ref "inline_mutual_recursive_generic_visit.wado//Node";
     let b: ref "inline_mutual_recursive_generic_visit.wado//BranchNode";
@@ -260,16 +261,15 @@ fn "inline_mutual_recursive_generic_visit.wado/run"() with Stdout {
     let out_47: ref "core:prelude/string.wado//String";
     let is_negative_109: bool;
     let x: i64;
-    let $sroa_tree_value_142: ref "inline_mutual_recursive_generic_visit.wado//Node";
     let arr: ref Array<u8>;
     let q: u64;
     let tens: i32;
-    let $sroa_t_h0_173: i32;
-    let start_328: i32;
-    $sroa_tree_value_142 = struct.new "inline_mutual_recursive_generic_visit.wado//Node::Branch" { discriminant: 1, payload_0: struct.new "inline_mutual_recursive_generic_visit.wado//BranchNode" { children: global:inline_mutual_recursive_generic_visit.wado::$const_obj_1 } };
+    let $sroa_t_h0_172: i32;
+    let start_327: i32;
+    tree = struct.new "inline_mutual_recursive_generic_visit.wado//Node::Branch" { discriminant: 1, payload_0: struct.new "inline_mutual_recursive_generic_visit.wado//BranchNode" { children: global:inline_mutual_recursive_generic_visit.wado::$const_obj_1 } };
     sum = struct.new "inline_mutual_recursive_generic_visit.wado//Sum" { total: 0 };
-    if @likely(ref.test "inline_mutual_recursive_generic_visit.wado//Node::Branch"($sroa_tree_value_142)) {
-        b = ref.cast "inline_mutual_recursive_generic_visit.wado//Node::Branch"($sroa_tree_value_142).payload_0;
+    if @likely(ref.test "inline_mutual_recursive_generic_visit.wado//Node::Branch"(tree)) {
+        b = ref.cast "inline_mutual_recursive_generic_visit.wado//Node::Branch"(tree).payload_0;
         let $mv_arg_2: ref "core:prelude/list.wado//List<inline_mutual_recursive_generic_visit.wado/Node>";
         $mv_arg_2 = b.children;
         "inline_mutual_recursive_generic_visit.wado/inline_mutual_recursive_generic_visit.wado/walk_branch<inline_mutual_recursive_generic_visit.wado/Sum>$sroa[b.children]"(sum, $mv_arg_2.repr, $mv_arg_2.used);
@@ -277,67 +277,67 @@ fn "inline_mutual_recursive_generic_visit.wado/run"() with Stdout {
         unreachable;
     }
     same = struct.new "inline_mutual_recursive_generic_visit.wado//Node::Branch" { discriminant: 1, payload_0: struct.new "inline_mutual_recursive_generic_visit.wado//BranchNode" { children: global:inline_mutual_recursive_generic_visit.wado::$const_obj_1 } };
-    b = ref.cast "inline_mutual_recursive_generic_visit.wado//Node::Branch"($sroa_tree_value_142).payload_0;
+    b = ref.cast "inline_mutual_recursive_generic_visit.wado//Node::Branch"(tree).payload_0;
     $eq_other_Branch_5 = ref.cast "inline_mutual_recursive_generic_visit.wado//Node::Branch"(same).payload_0;
     if @unlikely("core:prelude/array.wado/core:prelude/array.wado/seq_eq<inline_mutual_recursive_generic_visit.wado/Node>$dae[a_start,b_start]"(b.children.repr, 2, $eq_other_Branch_5.children.repr, 2) == 0) {
         cold_path;
-        "inline_mutual_recursive_generic_visit.wado/run$cold0"(struct.new "core:prelude//$Cell<inline_mutual_recursive_generic_visit.wado/Node>" { value: $sroa_tree_value_142 }, same);
+        "inline_mutual_recursive_generic_visit.wado/run$cold0"(tree, same);
         unreachable;
     }
-    $sroa_t_h0_173 = sum.total;
+    $sroa_t_h0_172 = sum.total;
     out_47 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__internal_push_view_34: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_34;
     };
-    is_negative_109 = $sroa_t_h0_173 < 0;
-    $sroa_t_h0_173 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s($sroa_t_h0_173); select i64(x < 0_i64, 0_i64 - x, x)));
+    is_negative_109 = $sroa_t_h0_172 < 0;
+    $sroa_t_h0_172 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s($sroa_t_h0_172); select i64(x < 0_i64, 0_i64 - x, x)));
     if is_negative_109 {
         if @unlikely(local.tee is_negative_109(0 + 1) > builtin::array_len(out_47.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_47, is_negative_109);
         }
-        start_328 = out_47.used;
+        start_327 = out_47.used;
         out_47.used = is_negative_109;
-        builtin::array_set_u8(out_47.repr, start_328, 45);
+        builtin::array_set_u8(out_47.repr, start_327, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_109(out_47.used + $sroa_t_h0_173) > builtin::array_len(out_47.repr)) {
+    if @unlikely(local.tee is_negative_109(out_47.used + $sroa_t_h0_172) > builtin::array_len(out_47.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_47, is_negative_109);
     }
-    start_328 = out_47.used;
+    start_327 = out_47.used;
     out_47.used = is_negative_109;
     arr = out_47.repr;
-    $sroa_t_h0_173 = start_328 + $sroa_t_h0_173;
+    $sroa_t_h0_172 = start_327 + $sroa_t_h0_172;
     b5: block {
         l6: loop {
-            break_if b5 ($sroa_t_h0_173 - start_328) < 2;
+            break_if b5 ($sroa_t_h0_172 - start_327) < 2;
             q = x /u 100_i64;
             tens = local.tee is_negative_109(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
-            builtin::array_set_u8(arr, $sroa_t_h0_173 - 1, (48 + is_negative_109) - (tens * 10));
-            builtin::array_set_u8(arr, $sroa_t_h0_173 - 2, 48 + tens);
-            $sroa_t_h0_173 = $sroa_t_h0_173 - 2;
+            builtin::array_set_u8(arr, $sroa_t_h0_172 - 1, (48 + is_negative_109) - (tens * 10));
+            builtin::array_set_u8(arr, $sroa_t_h0_172 - 2, 48 + tens);
+            $sroa_t_h0_172 = $sroa_t_h0_172 - 2;
             x = q;
             continue l6;
         };
     };
-    if $sroa_t_h0_173 > start_328 {
-        builtin::array_set_u8(arr, start_328, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if $sroa_t_h0_172 > start_327 {
+        builtin::array_set_u8(arr, start_327, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_53: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_53;
     };
-    $sroa_t_h0_173 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
+    $sroa_t_h0_172 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     is_negative_109 = builtin::i32_wrap_i64(x >> 32_i64);
-    $sroa_t_h0_173 = "inline_mutual_recursive_generic_visit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_173);
-    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_328(out_47.used) + 1)), 0, out_47.repr, 0, start_328);
-    builtin::array_set_u8(arr, start_328, 10);
+    $sroa_t_h0_172 = "inline_mutual_recursive_generic_visit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_172);
+    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_327(out_47.used) + 1)), 0, out_47.repr, 0, start_327);
+    builtin::array_set_u8(arr, start_327, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        start_328 = start_328 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(is_negative_109, arr, 0, start_328);
+        start_327 = start_327 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"(is_negative_109, arr, 0, start_327);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -345,7 +345,7 @@ fn "inline_mutual_recursive_generic_visit.wado/run"() with Stdout {
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h0_173);
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h0_172);
     }
 }
 
@@ -372,7 +372,7 @@ fn "inline_mutual_recursive_generic_visit.wado/$cm_export__run"() {
 
 fn "inline_mutual_recursive_generic_visit.wado/run$cold0"(tree, same) with Stdout {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<inline_mutual_recursive_generic_visit.wado/$tmpl$5a24d3c892150e25,[inline_mutual_recursive_generic_visit.wado/Node,inline_mutual_recursive_generic_visit.wado/Node]>"(struct.new "inline_mutual_recursive_generic_visit.wado//$tmpl$5a24d3c892150e25" { h0: tree.value, h1: same, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at inline_mutual_recursive_generic_visit.wado:91
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<inline_mutual_recursive_generic_visit.wado/$tmpl$5a24d3c892150e25,[inline_mutual_recursive_generic_visit.wado/Node,inline_mutual_recursive_generic_visit.wado/Node]>"(struct.new "inline_mutual_recursive_generic_visit.wado//$tmpl$5a24d3c892150e25" { h0: tree, h1: same, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at inline_mutual_recursive_generic_visit.wado:91
 condition: tree == same
 tree: "), used: 103 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at inline_mutual_recursive_generic_visit.wado:91
 condition: tree == same

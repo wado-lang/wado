@@ -173,7 +173,7 @@ type "functype//fn_type_impl_through_bound.wado/$cm_export__$test_1_a_fn_value_t
 
 type "functype//fn_type_impl_through_bound.wado/$cm_export__$test_2_a_fn_type_s_effects_are_part_of_its_signature" = fn();  // TypeId(32)
 
-type "functype//fn_type_impl_through_bound.wado/$test_2_a_fn_type_s_effects_are_part_of_its_signature$cold0" = fn(ref "core:prelude//$Cell<fn(i32)->i32>", i32);  // TypeId(33)
+type "functype//fn_type_impl_through_bound.wado/$test_2_a_fn_type_s_effects_are_part_of_its_signature$cold0" = fn(ref "canonical//CanonicalClosure_0", i32);  // TypeId(33)
 
 type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(34)
 
@@ -419,12 +419,12 @@ fn "fn_type_impl_through_bound.wado/$cm_export__$test_1_a_fn_value_through_a_bou
 }
 
 fn "fn_type_impl_through_bound.wado/$cm_export__$test_2_a_fn_type_s_effects_are_part_of_its_signature"() {
+    let loud: ref "canonical//CanonicalClosure_0";
     let $v_1: i32;
-    let $sroa_loud_value_5: ref "canonical//CanonicalClosure_0";
-    $sroa_loud_value_5 = struct.new "canonical//CanonicalClosure_0" { env: struct.new "fn_type_impl_through_bound.wado//$Closure_3" {}, inspect: ref.func "closure/fn_type_impl_through_bound.wado/$closure_inspect_wrapper_0", func: ref.func "closure/fn_type_impl_through_bound.wado/$closure_wrapper_0" };
+    loud = struct.new "canonical//CanonicalClosure_0" { env: struct.new "fn_type_impl_through_bound.wado//$Closure_3" {}, inspect: ref.func "closure/fn_type_impl_through_bound.wado/$closure_inspect_wrapper_0", func: ref.func "closure/fn_type_impl_through_bound.wado/$closure_wrapper_0" };
     if @unlikely(local.tee $v_1("fn_type_impl_through_bound.wado/fn_type_impl_through_bound.wado/$Closure_3::$call$dae[self]"(3)) != 21) {
         cold_path;
-        "fn_type_impl_through_bound.wado/$test_2_a_fn_type_s_effects_are_part_of_its_signature$cold0"(struct.new "core:prelude//$Cell<fn(i32)->i32>" { value: $sroa_loud_value_5 }, $v_1);
+        "fn_type_impl_through_bound.wado/$test_2_a_fn_type_s_effects_are_part_of_its_signature$cold0"(loud, $v_1);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -432,7 +432,7 @@ fn "fn_type_impl_through_bound.wado/$cm_export__$test_2_a_fn_type_s_effects_are_
 
 fn "fn_type_impl_through_bound.wado/$test_2_a_fn_type_s_effects_are_part_of_its_signature$cold0"(loud, $v_1) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<fn_type_impl_through_bound.wado/$tmpl$ab92ca2eda314bc7,[fn(i32)->i32with(wasi:cli/stdout.wado/Stdout),i32]>"(struct.new "fn_type_impl_through_bound.wado//$tmpl$ab92ca2eda314bc7" { h0: loud.value, h1: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_fn_type_s_effects_are_part_of_its_signature at fn_type_impl_through_bound.wado:54
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<fn_type_impl_through_bound.wado/$tmpl$ab92ca2eda314bc7,[fn(i32)->i32with(wasi:cli/stdout.wado/Stdout),i32]>"(struct.new "fn_type_impl_through_bound.wado//$tmpl$ab92ca2eda314bc7" { h0: loud, h1: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_fn_type_s_effects_are_part_of_its_signature at fn_type_impl_through_bound.wado:54
 condition: through(&loud) == 21
 loud: "), used: 150 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_fn_type_s_effects_are_part_of_its_signature at fn_type_impl_through_bound.wado:54
 condition: through(&loud) == 21

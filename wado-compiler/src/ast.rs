@@ -1966,6 +1966,8 @@ pub mod lint {
     pub const FLOAT_LITERAL_PATTERN: &str = "float_literal_pattern";
     /// A read of a `&` that an assignment to its place left behind.
     pub const STALE_REFERENCE: &str = "stale_reference";
+    /// A write a scoped `&mut` may store back over.
+    pub const LOST_WRITE: &str = "lost_write";
 }
 
 /// Whether `#[allow(<lint>)]` sits among `attrs`. The one reading of an allow

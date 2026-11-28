@@ -462,11 +462,11 @@ fn "simd_shuffle.wado/$test_0_shuffle_names_a_byte_of_either_operand"() {
 
 fn "simd_shuffle.wado/$test_2_swizzle_takes_its_indices_at_runtime__and_zeroes_an_out_of_range_one"() {
     let a: v128;
+    let indices_1: v128;
     let $v_1_3: i32;
-    let $sroa_indices_value_41: v128;
     a = "core:simd/core:simd/u8x16::from_string$unchecked<&core:prelude/string.wado/String>$spec0$dae[offset]"(global:simd_shuffle.wado::$const_obj_1);
-    $sroa_indices_value_41 = "core:simd/core:simd/u8x16^core:prelude/traits.wado/From<Array<i32>>::from"(global:simd_shuffle.wado::$const_obj_2);
-    if @unlikely(local.tee $v_1_3(i8x16.extract_lane_u(0, local.tee a(a i8x16.swizzle $sroa_indices_value_41))) != 102) {
+    indices_1 = "core:simd/core:simd/u8x16^core:prelude/traits.wado/From<Array<i32>>::from"(global:simd_shuffle.wado::$const_obj_2);
+    if @unlikely(local.tee $v_1_3(i8x16.extract_lane_u(0, local.tee a(a i8x16.swizzle indices_1))) != 102) {
         cold_path;
         "simd_shuffle.wado/$test_2_swizzle_takes_its_indices_at_runtime__and_zeroes_an_out_of_range_one$cold2"(a, $v_1_3);
         unreachable;

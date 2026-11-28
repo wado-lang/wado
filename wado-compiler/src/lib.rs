@@ -79,6 +79,7 @@ pub mod remarks;
 pub mod remote;
 pub mod resolve;
 pub mod self_by_value;
+mod scoped_places;
 pub mod self_comparison;
 pub mod semantics;
 pub mod signature_reach;
@@ -1805,8 +1806,22 @@ fn check_effects_and_moves<H: CompilerHost>(
         let _span = logger.span("effect-check/moves");
         affine_move_check::check_affine_moves_semantic(sem)
     };
+    let (scoped_errors, scoped_warnings): (Vec<_>, Vec<_>) =
+        scoped_places::scoped_place_diagnostics(sem, lints)
+            .into_iter()
+            .partition(|diag| diag.severity == Severity::Error);
     sem.write_back_effect_rows(&diags.rows);
-    let had_error = !diags.is_empty() || !move_errors.is_empty();
+    let had_error = !diags.is_empty() || !move_errors.is_empty() || !scoped_errors.is_empty();
+    for error in scoped_errors {
+        let _ = logger.error(error);
+    }
+    for warning in scoped_warnings {
+        logger.warn_at(
+            warning.code,
+            warning.message,
+            warning.span.expect("a scoped write has a span"),
+        );
+    }
     for error in diags.effects {
         let _ = logger.error(error);
     }

@@ -282,8 +282,12 @@ fn "cross_module_variant_iter.wado/$hole_fmt$cross_module_variant_iter.wado/$tmp
 
 fn "cross_module_variant_iter.wado/$cm_export__run"() {
     let result: i32;
+    let c: ref "sub/cross_module_variant_iter_helper.wado//Choice";
     let counter: ref "sub/cross_module_variant_iter_helper.wado//Counter";
-    "sub/cross_module_variant_iter_helper.wado/sub/cross_module_variant_iter_helper.wado/walk<sub/cross_module_variant_iter_helper.wado/Counter>$sroa[c.value]"(local.tee counter(struct.new "sub/cross_module_variant_iter_helper.wado//Counter" { total: 0 }), struct.new "sub/cross_module_variant_iter_helper.wado//Choice::A" { discriminant: 0, payload_0: struct.new "sub/cross_module_variant_iter_helper.wado//AData" { children: struct.new "core:prelude/list.wado//List<sub/cross_module_variant_iter_helper.wado/Choice>" { repr: array.new_fixed<ref "sub/cross_module_variant_iter_helper.wado//Choice">(struct.new "sub/cross_module_variant_iter_helper.wado//Choice::B" { discriminant: 1, payload_0: struct.new "sub/cross_module_variant_iter_helper.wado//BData" { value: 10 } }, struct.new "sub/cross_module_variant_iter_helper.wado//Choice::B" { discriminant: 1, payload_0: struct.new "sub/cross_module_variant_iter_helper.wado//BData" { value: 20 } }), used: 2 } } });
+    let $sroa_tree_1_11: ref null "sub/cross_module_variant_iter_helper.wado//AData";
+    $sroa_tree_1_11 = struct.new "sub/cross_module_variant_iter_helper.wado//AData" { children: struct.new "core:prelude/list.wado//List<sub/cross_module_variant_iter_helper.wado/Choice>" { repr: array.new_fixed<ref "sub/cross_module_variant_iter_helper.wado//Choice">(struct.new "sub/cross_module_variant_iter_helper.wado//Choice::B" { discriminant: 1, payload_0: struct.new "sub/cross_module_variant_iter_helper.wado//BData" { value: 10 } }, struct.new "sub/cross_module_variant_iter_helper.wado//Choice::B" { discriminant: 1, payload_0: struct.new "sub/cross_module_variant_iter_helper.wado//BData" { value: 20 } }), used: 2 } };
+    c = struct.new "sub/cross_module_variant_iter_helper.wado//Choice::A" { discriminant: 0, payload_0: ref.as_non_null($sroa_tree_1_11) };
+    "sub/cross_module_variant_iter_helper.wado/sub/cross_module_variant_iter_helper.wado/walk<sub/cross_module_variant_iter_helper.wado/Counter>$sroa[c.value]"(local.tee counter(struct.new "sub/cross_module_variant_iter_helper.wado//Counter" { total: 0 }), c);
     if @unlikely(local.tee result(counter.total) != 30) {
         cold_path;
         "cross_module_variant_iter.wado/run$cold0"(result);

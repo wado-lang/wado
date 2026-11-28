@@ -2,14 +2,9 @@
 //
 // `&i32` and `&mut i32` both point at a cell, an object of one field, so
 // `sroa_param` sees a single-field object and could assume "a candidate is
-// already a copy". It is not: the cell IS the caller's storage, and `&x` of an
-// address-taken local lowers to a read of that one cell. Scalarizing a handle
-// some other access path can write turns it into a call-time snapshot, and the
-// write is lost.
-//
-// Each case hides the aliasing handle one level further from the candidate; it
-// only has to be *reachable* from something the callee holds, not be the
-// sibling itself.
+// already a copy". It is not: `&*m` of a `&mut i32` parameter `m` is the cell
+// `m` names, the caller's storage. Scalarizing a handle some other access path
+// can write turns it into a call-time snapshot, and the write is lost.
 //
 // `shared_pair` is the precision guard: two read-only handles cannot stale each
 // other, so scalarization must still fire. Its arguments come from a mutable
@@ -32,9 +27,13 @@ fn bump_both(a: &mut i32, b: &mut i32) -> i32 {
 }
 
 #[inline("never")]
-fn via_closure(p: &i32, mut g: fn mut()) -> i32 {
-    g();
-    return *p;
+fn sibling(m: &mut i32) -> i32 {
+    return touch(m, &*m);
+}
+
+#[inline("never")]
+fn both(m: &mut i32) -> i32 {
+    return bump_both(m, m);
 }
 
 #[inline("never")]
@@ -50,24 +49,15 @@ fn shared_pair(a: &i32, b: &i32) -> i32 {
 
 export fn run() with Stdout {
     let mut x = 0;
-    let sibling = touch(&mut x, &x);
-    if sibling != 1 {
-        panic(`sibling: expected 1, got ${sibling}`);
+    let through_sibling = sibling(&mut x);
+    if through_sibling != 1 {
+        panic(`sibling: expected 1, got ${through_sibling}`);
     }
 
     let mut y = 5;
-    let both_mut = bump_both(&mut y, &mut y);
+    let both_mut = both(&mut y);
     if both_mut != 15 {
         panic(`both_mut: expected 15, got ${both_mut}`);
-    }
-
-    let mut d = 0;
-    let set_d = || {
-        d = 11;
-    };
-    let closed = via_closure(&d, set_d);
-    if closed != 11 {
-        panic(`via_closure: expected 11, got ${closed}`);
     }
 
     let p = next();

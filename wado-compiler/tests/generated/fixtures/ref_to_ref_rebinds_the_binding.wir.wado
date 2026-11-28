@@ -167,7 +167,7 @@ type "functype//ref_to_ref_rebinds_the_binding.wado/$cm_export__$test_1_a_struct
 
 type "functype//ref_to_ref_rebinds_the_binding.wado/$cm_export__$test_2_a_closure_reads_a_reference_rebound_after_it_was_built" = fn();  // TypeId(29)
 
-type "functype//ref_to_ref_rebinds_the_binding.wado/$test_0_a_call_rebinds_the_reference_it_is_handed$cold0" = fn(ref "core:prelude//$Cell<i32>");  // TypeId(30)
+type "functype//ref_to_ref_rebinds_the_binding.wado/$test_0_a_call_rebinds_the_reference_it_is_handed$cold0" = fn(i32);  // TypeId(30)
 
 type "functype//ref_to_ref_rebinds_the_binding.wado/$test_0_a_call_rebinds_the_reference_it_is_handed$cold1" = fn(ref "core:prelude//$Cell<i32>", i32);  // TypeId(31)
 
@@ -438,16 +438,16 @@ fn "ref_to_ref_rebinds_the_binding.wado/$hole_fmt$ref_to_ref_rebinds_the_binding
 }
 
 fn "ref_to_ref_rebinds_the_binding.wado/$cm_export__$test_0_a_call_rebinds_the_reference_it_is_handed"() {
-    let x: ref "core:prelude//$Cell<i32>";
+    let x: i32;
     let r: ref "core:prelude//$Cell<i32>";
     let $v_1: i32;
-    x = struct.new "core:prelude//$Cell<i32>" { value: black_box(1) };
+    x = black_box(1);
     if @unlikely(local.tee $v_1(local.tee r(struct.new "core:prelude//$Cell<i32>" { value: black_box(2) }).value) != 2) {
         cold_path;
         "ref_to_ref_rebinds_the_binding.wado/$test_0_a_call_rebinds_the_reference_it_is_handed$cold1"(r, $v_1);
         unreachable;
     }
-    if @unlikely(x.value != 1) {
+    if @unlikely(x != 1) {
         cold_path;
         "ref_to_ref_rebinds_the_binding.wado/$test_0_a_call_rebinds_the_reference_it_is_handed$cold0"(x);
         unreachable;
@@ -478,7 +478,7 @@ fn "ref_to_ref_rebinds_the_binding.wado/$cm_export__$test_2_a_closure_reads_a_re
 
 fn "ref_to_ref_rebinds_the_binding.wado/$test_0_a_call_rebinds_the_reference_it_is_handed$cold0"(x) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<ref_to_ref_rebinds_the_binding.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "ref_to_ref_rebinds_the_binding.wado//$tmpl$ebaa20f4a908b504" { h0: x.value, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_call_rebinds_the_reference_it_is_handed at ref_to_ref_rebinds_the_binding.wado:15
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<ref_to_ref_rebinds_the_binding.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "ref_to_ref_rebinds_the_binding.wado//$tmpl$ebaa20f4a908b504" { h0: x, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_call_rebinds_the_reference_it_is_handed at ref_to_ref_rebinds_the_binding.wado:15
 condition: x == 1
 x: "), used: 133 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_call_rebinds_the_reference_it_is_handed at ref_to_ref_rebinds_the_binding.wado:15
 condition: x == 1

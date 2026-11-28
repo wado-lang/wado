@@ -472,15 +472,16 @@ fn "bug_generic_nested_reference_arg.wado/$hole_fmt$bug_generic_nested_reference
 }
 
 fn "bug_generic_nested_reference_arg.wado/$cm_export__$test_0_a_nested_reference_is_its_own_instantiation"() {
-    let $load_0: ref "core:prelude//$Cell<i32>";
-    let rx: ref "core:prelude//$Cell<$Cell<i32>>";
+    let rx: ref "core:prelude//$Cell<i32>";
+    let rrx: ref "core:prelude//$Cell<$Cell<i32>>";
     let $v_12: ref "core:prelude//$Cell<i32>";
     let $v_13: i32;
     let $v_17: ref "core:prelude//$Cell<$Cell<i32>>";
-    if @unlikely(local.tee $v_13(local.tee $v_12(black_box(local.tee $load_0(local.tee rx(struct.new "core:prelude//$Cell<$Cell<i32>>" { value: struct.new "core:prelude//$Cell<i32>" { value: 42 } }).value))).value) != 42) {
+    rrx = struct.new "core:prelude//$Cell<$Cell<i32>>" { value: local.tee rx(struct.new "core:prelude//$Cell<i32>" { value: 42 }) };
+    if @unlikely(local.tee $v_13(local.tee $v_12(black_box(rx)).value) != 42) {
         cold_path;
         let $mv_arg_1: ref "core:prelude/string.wado//String";
-        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<bug_generic_nested_reference_arg.wado/$tmpl$00e226cfaba5c8aa,[&i32,&i32,i32]>"(struct.new "bug_generic_nested_reference_arg.wado//$tmpl$00e226cfaba5c8aa" { h0: $load_0, h1: $v_12, h2: $v_13, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_nested_reference_is_its_own_instantiation at bug_generic_nested_reference_arg.wado:13
+        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<bug_generic_nested_reference_arg.wado/$tmpl$00e226cfaba5c8aa,[&i32,&i32,i32]>"(struct.new "bug_generic_nested_reference_arg.wado//$tmpl$00e226cfaba5c8aa" { h0: rx, h1: $v_12, h2: $v_13, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_nested_reference_is_its_own_instantiation at bug_generic_nested_reference_arg.wado:13
 condition: *builtin::black_box(rx) == 42
 rx: "), used: 161 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_nested_reference_is_its_own_instantiation at bug_generic_nested_reference_arg.wado:13
 condition: *builtin::black_box(rx) == 42
@@ -491,9 +492,9 @@ builtin::black_box(rx): "), used: 25 }, s2: struct.new "core:prelude/string.wado
 *builtin::black_box(rx): "), used: 26 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
         unreachable;
     }
-    if @unlikely(local.tee $v_13(local.tee $load_0(local.tee $v_17(black_box(rx)).value).value) != 42) {
+    if @unlikely(local.tee $v_13(local.tee rx(local.tee $v_17(black_box(rrx)).value).value) != 42) {
         cold_path;
-        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<bug_generic_nested_reference_arg.wado/$tmpl$51130f89fb9c5848,[&&i32,&&i32,&i32,i32]>"(struct.new "bug_generic_nested_reference_arg.wado//$tmpl$51130f89fb9c5848" { h0: rx, h1: $v_17, h2: $load_0, h3: $v_13, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_nested_reference_is_its_own_instantiation at bug_generic_nested_reference_arg.wado:14
+        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<bug_generic_nested_reference_arg.wado/$tmpl$51130f89fb9c5848,[&&i32,&&i32,&i32,i32]>"(struct.new "bug_generic_nested_reference_arg.wado//$tmpl$51130f89fb9c5848" { h0: rrx, h1: $v_17, h2: rx, h3: $v_13, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_nested_reference_is_its_own_instantiation at bug_generic_nested_reference_arg.wado:14
 condition: **builtin::black_box(rrx) == 42
 rrx: "), used: 164 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_nested_reference_is_its_own_instantiation at bug_generic_nested_reference_arg.wado:14
 condition: **builtin::black_box(rrx) == 42

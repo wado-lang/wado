@@ -1,15 +1,14 @@
-// A reference to a primitive local names its storage, so a write through either
-// handle is visible through the other. The boxing pass moves such a local
-// into a cell, a handle the frame must alias rather than snapshot —
-// reading `&x` as a value would freeze the local at the value it held when the
-// reference was taken.
+// A `&` of a primitive local is a copy of the value, taken where the `&` is
+// written, so a later assignment to the local does not reach it, while a
+// `&mut` lent to a call stores its write back to the local.
 use { println, Stdout } from "core:cli";
 
-fn shared() -> i32 {
+#[allow(stale_reference)]
+fn snapshot() -> i32 {
     let mut x = 1;
     let r = &x;
     x = 5;
-    return *r;
+    return *r * 10 + x;
 }
 
 fn set(m: &mut i32, v: i32) {
@@ -22,21 +21,22 @@ fn through_mut() -> i32 {
     return y;
 }
 
-// A copy beside a reference: `a` takes the value, `p` keeps naming the local, so
-// the write after both reaches only `p`.
+// A copy beside a reference: `a` and `p` both take the value, so the write
+// after both reaches neither.
+#[allow(stale_reference)]
 fn copy_beside_ref() -> i32 {
     let mut x = 1;
     let p = &x;
     let a = x;
     x = 5;
-    return a * 100 + *p;
+    return a * 100 + *p * 10 + x;
 }
 
 export fn run() with Stdout {
-    println(`${shared()} ${through_mut()} ${copy_beside_ref()}`);
+    println(`${snapshot()} ${through_mut()} ${copy_beside_ref()}`);
 }
 
 __DATA__
 {
-    "stdout": "5 7 105\n"
+    "stdout": "15 7 115\n"
 }

@@ -301,8 +301,6 @@ A write the compiler cannot place warns under the lint
 [`lost_write`](./spec-diagnostics.md#the-lost_write-lint), and the read warns
 under `stale_reference`.
 
-> Not yet implemented: none of the errors in the list above is reported.
-
 Rationale: [WEP: Writable References](./wep-2026-11-27-writable-references.md).
 
 ### Reference Identity

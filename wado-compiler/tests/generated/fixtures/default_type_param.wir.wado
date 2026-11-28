@@ -972,6 +972,158 @@ global global:core:builtin::$unit_case$core:value//Value$0: ref "core:value//Val
 
 fn "default_type_param.wado/$test_2_a_bounded_default_type_parameter_carries_an_optional_payload"() {
     let $load_1: i32;
+    let buf_16: ref "core:prelude/string.wado//String";
+    let $local_7_21: ref null "core:serde//SerializeError";
+    let i_63: i32;
+    let out_71: ref "core:prelude//$Cell<core:value/Value>";
+    let seed: ref "core:collections/hashmap.wado//HashSeed";
+    let $sroa_st_entries_35: ref "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,core:value/Value>";
+    let $sroa_out_value_36: ref "core:value//Value";
+    seed = global:core:collections/hashmap.wado::DEFAULT_HASH_SEED;
+    $sroa_st_entries_35 = struct.new "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,core:value/Value>" { log: struct.new "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,core:value/Value>" { keys: builtin::array_new<ref "core:prelude/string.wado//String">(0), values: builtin::array_new<ref "core:value//Value">(0), alive: builtin::array_new<bool>(0), count: 0, size: 0, deleted_count: 0 }, fps: builtin::array_new<i32>(0), table: builtin::array_new<i32>(0), shift: 32, seed: seed };
+    $sroa_out_value_36 = struct.new "core:value//Value::Object" { discriminant: 10, payload_0: $sroa_st_entries_35 };
+    buf_16 = $fused_$inline_core_json_to_string_core_value_Value__sroa_value_value_return__2: block -> ref "core:prelude/string.wado//String" {
+        buf_16 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(128), used: 0 };
+        if @likely(ref.is_null(local.tee $local_7_21("core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value,s.buf]"($sroa_out_value_36, buf_16)))) {
+        } else {
+            drop(ref.as_non_null($local_7_21));
+            cold_path;
+            "core:rt/panic"(array.new_data<u8>("serialize failed"), 16);
+            unreachable;
+        }
+        break $fused_$inline_core_json_to_string_core_value_Value__sroa_value_value_return__2: struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_3: ref Array<u8>; $array_clone_src_3 = buf_16.repr; $load_1 = buf_16.used; let $array_clone_dst_4: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_4(builtin::array_new<u8>($load_1)), 0, $array_clone_src_3, 0, $load_1); $array_clone_dst_4, used: $load_1 };
+    };
+    if @unlikely($inline_core_prelude_array_wado_seq_eq_u8__14: block -> bool {
+        if local.tee $load_1(buf_16.used) != 2 {
+            break $inline_core_prelude_array_wado_seq_eq_u8__14: 0;
+        }
+        i_63 = 0;
+        $array_clone_src_3 = buf_16.repr;
+        $array_clone_dst_4 = global:default_type_param.wado::$const_obj_10.repr;
+        b3: block {
+            l4: loop {
+                break_if b3 (builtin::i64_extend_i32_s(i_63) + 3_i64) >= builtin::i64_extend_i32_s($load_1);
+                if builtin::array_get_value<u8>($array_clone_src_3, i_63) != builtin::array_get_value<u8>($array_clone_dst_4, i_63) {
+                    break $inline_core_prelude_array_wado_seq_eq_u8__14: 0;
+                }
+                i_63 = i_63 + 1;
+                if builtin::array_get_value<u8>($array_clone_src_3, i_63) != builtin::array_get_value<u8>($array_clone_dst_4, i_63) {
+                    break $inline_core_prelude_array_wado_seq_eq_u8__14: 0;
+                }
+                i_63 = i_63 + 1;
+                if builtin::array_get_value<u8>($array_clone_src_3, i_63) != builtin::array_get_value<u8>($array_clone_dst_4, i_63) {
+                    break $inline_core_prelude_array_wado_seq_eq_u8__14: 0;
+                }
+                i_63 = i_63 + 1;
+                if builtin::array_get_value<u8>($array_clone_src_3, i_63) != builtin::array_get_value<u8>($array_clone_dst_4, i_63) {
+                    break $inline_core_prelude_array_wado_seq_eq_u8__14: 0;
+                }
+                i_63 = i_63 + 1;
+                continue l4;
+            };
+        };
+        b9: block {
+            l10: loop {
+                break_if b9 i_63 >= $load_1;
+                if builtin::array_get_value<u8>($array_clone_src_3, i_63) != builtin::array_get_value<u8>($array_clone_dst_4, i_63) {
+                    break $inline_core_prelude_array_wado_seq_eq_u8__14: 0;
+                }
+                i_63 = i_63 + 1;
+                continue l10;
+            };
+        };
+        break $inline_core_prelude_array_wado_seq_eq_u8__14: 1;
+    } == 0) {
+        cold_path;
+        "core:rt/panic"(local.tee buf_16("core:prelude/string.wado/core:prelude/string.wado/String::format<default_type_param.wado/$tmpl$a23939a2646bb398,[core:value/Value,core:prelude/string.wado/String,core:prelude/string.wado/String]>"(struct.new "default_type_param.wado//$tmpl$a23939a2646bb398" { h0: $sroa_out_value_36, h1: buf_16, h2: global:default_type_param.wado::$const_obj_10, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_bounded_default_type_parameter_carries_an_optional_payload at default_type_param.wado:59
+condition: rendered(box_fields()) == `\\{\\}`
+box_fields(): "), used: 177 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_bounded_default_type_parameter_carries_an_optional_payload at default_type_param.wado:59
+condition: rendered(box_fields()) == `\\{\\}`
+box_fields(): "), used: 177 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+rendered(box_fields()): "), used: 25 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+rendered(box_fields()): "), used: 25 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+`\\{\\}`: "), used: 9 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+`\\{\\}`: "), used: 9 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, buf_16.used);
+        unreachable;
+    }
+    $sroa_out_value_36 = $fused_$inline_core_value_to_value_default_type_param_wado__anon__a_i32___sroa_value_a_return__17: block -> ref "core:value//Value" {
+        out_71 = struct.new "core:prelude//$Cell<core:value/Value>" { value: global:core:builtin::$unit_case$core:value//Value$0 };
+        if @likely(ref.is_null(local.tee $local_7_21("core:serde/default_type_param.wado/$anon_{a:i32}^core:serde/Serialize::serialize<core:value/ValueSerializer>$sroa[self.a,s.out]"(1, out_71)))) {
+        } else {
+            drop(ref.as_non_null($local_7_21));
+            cold_path;
+            break $fused_$inline_core_value_to_value_default_type_param_wado__anon__a_i32___sroa_value_a_return__17: global:core:builtin::$unit_case$core:value//Value$0;
+        }
+        break $fused_$inline_core_value_to_value_default_type_param_wado__anon__a_i32___sroa_value_a_return__17: out_71.value;
+    };
+    buf_16 = $fused_$inline_core_json_to_string_core_value_Value__sroa_value_value_return__19: block -> ref "core:prelude/string.wado//String" {
+        buf_16 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(128), used: 0 };
+        if @likely(ref.is_null(local.tee $local_7_21("core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value,s.buf]"($sroa_out_value_36, buf_16)))) {
+        } else {
+            drop(ref.as_non_null($local_7_21));
+            cold_path;
+            "core:rt/panic"(array.new_data<u8>("serialize failed"), 16);
+            unreachable;
+        }
+        break $fused_$inline_core_json_to_string_core_value_Value__sroa_value_value_return__19: struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_3 = buf_16.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_4(builtin::array_new<u8>(local.tee $load_1(buf_16.used))), 0, $array_clone_src_3, 0, $load_1); $array_clone_dst_4, used: $load_1 };
+    };
+    if @unlikely($inline_core_prelude_array_wado_seq_eq_u8__31: block -> bool {
+        if local.tee $load_1(buf_16.used) != 7 {
+            break $inline_core_prelude_array_wado_seq_eq_u8__31: 0;
+        }
+        i_63 = 0;
+        $array_clone_src_3 = buf_16.repr;
+        $array_clone_dst_4 = global:default_type_param.wado::$const_obj_9.repr;
+        b16: block {
+            l17: loop {
+                break_if b16 (builtin::i64_extend_i32_s(i_63) + 3_i64) >= builtin::i64_extend_i32_s($load_1);
+                if builtin::array_get_value<u8>($array_clone_src_3, i_63) != builtin::array_get_value<u8>($array_clone_dst_4, i_63) {
+                    break $inline_core_prelude_array_wado_seq_eq_u8__31: 0;
+                }
+                i_63 = i_63 + 1;
+                if builtin::array_get_value<u8>($array_clone_src_3, i_63) != builtin::array_get_value<u8>($array_clone_dst_4, i_63) {
+                    break $inline_core_prelude_array_wado_seq_eq_u8__31: 0;
+                }
+                i_63 = i_63 + 1;
+                if builtin::array_get_value<u8>($array_clone_src_3, i_63) != builtin::array_get_value<u8>($array_clone_dst_4, i_63) {
+                    break $inline_core_prelude_array_wado_seq_eq_u8__31: 0;
+                }
+                i_63 = i_63 + 1;
+                if builtin::array_get_value<u8>($array_clone_src_3, i_63) != builtin::array_get_value<u8>($array_clone_dst_4, i_63) {
+                    break $inline_core_prelude_array_wado_seq_eq_u8__31: 0;
+                }
+                i_63 = i_63 + 1;
+                continue l17;
+            };
+        };
+        b22: block {
+            l23: loop {
+                break_if b22 i_63 >= $load_1;
+                if builtin::array_get_value<u8>($array_clone_src_3, i_63) != builtin::array_get_value<u8>($array_clone_dst_4, i_63) {
+                    break $inline_core_prelude_array_wado_seq_eq_u8__31: 0;
+                }
+                i_63 = i_63 + 1;
+                continue l23;
+            };
+        };
+        break $inline_core_prelude_array_wado_seq_eq_u8__31: 1;
+    } == 0) {
+        cold_path;
+        "core:rt/panic"(local.tee buf_16("core:prelude/string.wado/core:prelude/string.wado/String::format<default_type_param.wado/$tmpl$a23939a2646bb398,[core:value/Value,core:prelude/string.wado/String,core:prelude/string.wado/String]>"(struct.new "default_type_param.wado//$tmpl$a23939a2646bb398" { h0: $sroa_out_value_36, h1: buf_16, h2: global:default_type_param.wado::$const_obj_9, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_bounded_default_type_parameter_carries_an_optional_payload at default_type_param.wado:60
+condition: rendered(box_fields({ a: 1 })) == `\\{\"a\":1\\}`
+box_fields({ a: 1 }): "), used: 198 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_bounded_default_type_parameter_carries_an_optional_payload at default_type_param.wado:60
+condition: rendered(box_fields({ a: 1 })) == `\\{\"a\":1\\}`
+box_fields({ a: 1 }): "), used: 198 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+rendered(box_fields({ a: 1 })): "), used: 33 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+rendered(box_fields({ a: 1 })): "), used: 33 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+`\\{\"a\":1\\}`: "), used: 14 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+`\\{\"a\":1\\}`: "), used: 14 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, buf_16.used);
+        unreachable;
+    }
+}
+
+fn "default_type_param.wado/$test_3_a_callee_s_default_does_not_clobber_a_forwarded_type_parameter"() {
+    let $load_1: i32;
     let buf_17: ref "core:prelude/string.wado//String";
     let $local_7_22: ref null "core:serde//SerializeError";
     let i_64: i32;
@@ -982,7 +1134,7 @@ fn "default_type_param.wado/$test_2_a_bounded_default_type_parameter_carries_an_
     seed = global:core:collections/hashmap.wado::DEFAULT_HASH_SEED;
     $sroa_st_entries_35 = struct.new "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,core:value/Value>" { log: struct.new "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,core:value/Value>" { keys: builtin::array_new<ref "core:prelude/string.wado//String">(0), values: builtin::array_new<ref "core:value//Value">(0), alive: builtin::array_new<bool>(0), count: 0, size: 0, deleted_count: 0 }, fps: builtin::array_new<i32>(0), table: builtin::array_new<i32>(0), shift: 32, seed: seed };
     $sroa_out_value_36 = struct.new "core:value//Value::Object" { discriminant: 10, payload_0: $sroa_st_entries_35 };
-    buf_17 = $fused_$inline_core_json_to_string_core_value_Value__sroa_value_value_return__2: block -> ref "core:prelude/string.wado//String" {
+    buf_17 = $fused_$inline_core_json_to_string_core_value_Value__sroa_value_value_return__3: block -> ref "core:prelude/string.wado//String" {
         buf_17 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(128), used: 0 };
         if @likely(ref.is_null(local.tee $local_7_22("core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value,s.buf]"($sroa_out_value_36, buf_17)))) {
         } else {
@@ -991,203 +1143,51 @@ fn "default_type_param.wado/$test_2_a_bounded_default_type_parameter_carries_an_
             "core:rt/panic"(array.new_data<u8>("serialize failed"), 16);
             unreachable;
         }
-        break $fused_$inline_core_json_to_string_core_value_Value__sroa_value_value_return__2: struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_3: ref Array<u8>; $array_clone_src_3 = buf_17.repr; $load_1 = buf_17.used; let $array_clone_dst_4: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_4(builtin::array_new<u8>($load_1)), 0, $array_clone_src_3, 0, $load_1); $array_clone_dst_4, used: $load_1 };
-    };
-    if @unlikely($inline_core_prelude_array_wado_seq_eq_u8__14: block -> bool {
-        if local.tee $load_1(buf_17.used) != 2 {
-            break $inline_core_prelude_array_wado_seq_eq_u8__14: 0;
-        }
-        i_64 = 0;
-        $array_clone_src_3 = buf_17.repr;
-        $array_clone_dst_4 = global:default_type_param.wado::$const_obj_10.repr;
-        b3: block {
-            l4: loop {
-                break_if b3 (builtin::i64_extend_i32_s(i_64) + 3_i64) >= builtin::i64_extend_i32_s($load_1);
-                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
-                    break $inline_core_prelude_array_wado_seq_eq_u8__14: 0;
-                }
-                i_64 = i_64 + 1;
-                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
-                    break $inline_core_prelude_array_wado_seq_eq_u8__14: 0;
-                }
-                i_64 = i_64 + 1;
-                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
-                    break $inline_core_prelude_array_wado_seq_eq_u8__14: 0;
-                }
-                i_64 = i_64 + 1;
-                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
-                    break $inline_core_prelude_array_wado_seq_eq_u8__14: 0;
-                }
-                i_64 = i_64 + 1;
-                continue l4;
-            };
-        };
-        b9: block {
-            l10: loop {
-                break_if b9 i_64 >= $load_1;
-                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
-                    break $inline_core_prelude_array_wado_seq_eq_u8__14: 0;
-                }
-                i_64 = i_64 + 1;
-                continue l10;
-            };
-        };
-        break $inline_core_prelude_array_wado_seq_eq_u8__14: 1;
-    } == 0) {
-        cold_path;
-        "core:rt/panic"(local.tee buf_17("core:prelude/string.wado/core:prelude/string.wado/String::format<default_type_param.wado/$tmpl$a23939a2646bb398,[core:value/Value,core:prelude/string.wado/String,core:prelude/string.wado/String]>"(struct.new "default_type_param.wado//$tmpl$a23939a2646bb398" { h0: $sroa_out_value_36, h1: buf_17, h2: global:default_type_param.wado::$const_obj_10, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_bounded_default_type_parameter_carries_an_optional_payload at default_type_param.wado:59
-condition: rendered(box_fields()) == `\\{\\}`
-box_fields(): "), used: 177 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_bounded_default_type_parameter_carries_an_optional_payload at default_type_param.wado:59
-condition: rendered(box_fields()) == `\\{\\}`
-box_fields(): "), used: 177 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-rendered(box_fields()): "), used: 25 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-rendered(box_fields()): "), used: 25 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-`\\{\\}`: "), used: 9 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-`\\{\\}`: "), used: 9 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, buf_17.used);
-        unreachable;
-    }
-    $sroa_out_value_36 = $fused_$inline_core_value_to_value_default_type_param_wado__anon__a_i32___sroa_value_a_return__17: block -> ref "core:value//Value" {
-        out_73 = struct.new "core:prelude//$Cell<core:value/Value>" { value: global:core:builtin::$unit_case$core:value//Value$0 };
-        if @likely(ref.is_null(local.tee $local_7_22("core:serde/default_type_param.wado/$anon_{a:i32}^core:serde/Serialize::serialize<core:value/ValueSerializer>$sroa[self.a,s.out]"(1, out_73)))) {
-        } else {
-            drop(ref.as_non_null($local_7_22));
-            cold_path;
-            break $fused_$inline_core_value_to_value_default_type_param_wado__anon__a_i32___sroa_value_a_return__17: global:core:builtin::$unit_case$core:value//Value$0;
-        }
-        break $fused_$inline_core_value_to_value_default_type_param_wado__anon__a_i32___sroa_value_a_return__17: out_73.value;
-    };
-    buf_17 = $fused_$inline_core_json_to_string_core_value_Value__sroa_value_value_return__19: block -> ref "core:prelude/string.wado//String" {
-        buf_17 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(128), used: 0 };
-        if @likely(ref.is_null(local.tee $local_7_22("core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value,s.buf]"($sroa_out_value_36, buf_17)))) {
-        } else {
-            drop(ref.as_non_null($local_7_22));
-            cold_path;
-            "core:rt/panic"(array.new_data<u8>("serialize failed"), 16);
-            unreachable;
-        }
-        break $fused_$inline_core_json_to_string_core_value_Value__sroa_value_value_return__19: struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_3 = buf_17.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_4(builtin::array_new<u8>(local.tee $load_1(buf_17.used))), 0, $array_clone_src_3, 0, $load_1); $array_clone_dst_4, used: $load_1 };
-    };
-    if @unlikely($inline_core_prelude_array_wado_seq_eq_u8__31: block -> bool {
-        if local.tee $load_1(buf_17.used) != 7 {
-            break $inline_core_prelude_array_wado_seq_eq_u8__31: 0;
-        }
-        i_64 = 0;
-        $array_clone_src_3 = buf_17.repr;
-        $array_clone_dst_4 = global:default_type_param.wado::$const_obj_9.repr;
-        b16: block {
-            l17: loop {
-                break_if b16 (builtin::i64_extend_i32_s(i_64) + 3_i64) >= builtin::i64_extend_i32_s($load_1);
-                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
-                    break $inline_core_prelude_array_wado_seq_eq_u8__31: 0;
-                }
-                i_64 = i_64 + 1;
-                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
-                    break $inline_core_prelude_array_wado_seq_eq_u8__31: 0;
-                }
-                i_64 = i_64 + 1;
-                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
-                    break $inline_core_prelude_array_wado_seq_eq_u8__31: 0;
-                }
-                i_64 = i_64 + 1;
-                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
-                    break $inline_core_prelude_array_wado_seq_eq_u8__31: 0;
-                }
-                i_64 = i_64 + 1;
-                continue l17;
-            };
-        };
-        b22: block {
-            l23: loop {
-                break_if b22 i_64 >= $load_1;
-                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
-                    break $inline_core_prelude_array_wado_seq_eq_u8__31: 0;
-                }
-                i_64 = i_64 + 1;
-                continue l23;
-            };
-        };
-        break $inline_core_prelude_array_wado_seq_eq_u8__31: 1;
-    } == 0) {
-        cold_path;
-        "core:rt/panic"(local.tee buf_17("core:prelude/string.wado/core:prelude/string.wado/String::format<default_type_param.wado/$tmpl$a23939a2646bb398,[core:value/Value,core:prelude/string.wado/String,core:prelude/string.wado/String]>"(struct.new "default_type_param.wado//$tmpl$a23939a2646bb398" { h0: $sroa_out_value_36, h1: buf_17, h2: global:default_type_param.wado::$const_obj_9, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_bounded_default_type_parameter_carries_an_optional_payload at default_type_param.wado:60
-condition: rendered(box_fields({ a: 1 })) == `\\{\"a\":1\\}`
-box_fields({ a: 1 }): "), used: 198 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_bounded_default_type_parameter_carries_an_optional_payload at default_type_param.wado:60
-condition: rendered(box_fields({ a: 1 })) == `\\{\"a\":1\\}`
-box_fields({ a: 1 }): "), used: 198 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-rendered(box_fields({ a: 1 })): "), used: 33 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-rendered(box_fields({ a: 1 })): "), used: 33 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-`\\{\"a\":1\\}`: "), used: 14 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-`\\{\"a\":1\\}`: "), used: 14 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, buf_17.used);
-        unreachable;
-    }
-}
-
-fn "default_type_param.wado/$test_3_a_callee_s_default_does_not_clobber_a_forwarded_type_parameter"() {
-    let $load_1: i32;
-    let buf_18: ref "core:prelude/string.wado//String";
-    let $local_7_23: ref null "core:serde//SerializeError";
-    let i_65: i32;
-    let out_75: ref "core:prelude//$Cell<core:value/Value>";
-    let seed: ref "core:collections/hashmap.wado//HashSeed";
-    let $sroa_st_entries_35: ref "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,core:value/Value>";
-    let $sroa_out_value_36: ref "core:value//Value";
-    seed = global:core:collections/hashmap.wado::DEFAULT_HASH_SEED;
-    $sroa_st_entries_35 = struct.new "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,core:value/Value>" { log: struct.new "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,core:value/Value>" { keys: builtin::array_new<ref "core:prelude/string.wado//String">(0), values: builtin::array_new<ref "core:value//Value">(0), alive: builtin::array_new<bool>(0), count: 0, size: 0, deleted_count: 0 }, fps: builtin::array_new<i32>(0), table: builtin::array_new<i32>(0), shift: 32, seed: seed };
-    $sroa_out_value_36 = struct.new "core:value//Value::Object" { discriminant: 10, payload_0: $sroa_st_entries_35 };
-    buf_18 = $fused_$inline_core_json_to_string_core_value_Value__sroa_value_value_return__3: block -> ref "core:prelude/string.wado//String" {
-        buf_18 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(128), used: 0 };
-        if @likely(ref.is_null(local.tee $local_7_23("core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value,s.buf]"($sroa_out_value_36, buf_18)))) {
-        } else {
-            drop(ref.as_non_null($local_7_23));
-            cold_path;
-            "core:rt/panic"(array.new_data<u8>("serialize failed"), 16);
-            unreachable;
-        }
-        break $fused_$inline_core_json_to_string_core_value_Value__sroa_value_value_return__3: struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_3: ref Array<u8>; $array_clone_src_3 = buf_18.repr; $load_1 = buf_18.used; let $array_clone_dst_4: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_4(builtin::array_new<u8>($load_1)), 0, $array_clone_src_3, 0, $load_1); $array_clone_dst_4, used: $load_1 };
+        break $fused_$inline_core_json_to_string_core_value_Value__sroa_value_value_return__3: struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_3: ref Array<u8>; $array_clone_src_3 = buf_17.repr; $load_1 = buf_17.used; let $array_clone_dst_4: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_4(builtin::array_new<u8>($load_1)), 0, $array_clone_src_3, 0, $load_1); $array_clone_dst_4, used: $load_1 };
     };
     if @unlikely($inline_core_prelude_array_wado_seq_eq_u8__15: block -> bool {
-        if local.tee $load_1(buf_18.used) != 2 {
+        if local.tee $load_1(buf_17.used) != 2 {
             break $inline_core_prelude_array_wado_seq_eq_u8__15: 0;
         }
-        i_65 = 0;
-        $array_clone_src_3 = buf_18.repr;
+        i_64 = 0;
+        $array_clone_src_3 = buf_17.repr;
         $array_clone_dst_4 = global:default_type_param.wado::$const_obj_10.repr;
         b28: block {
             l29: loop {
-                break_if b28 (builtin::i64_extend_i32_s(i_65) + 3_i64) >= builtin::i64_extend_i32_s($load_1);
-                if builtin::array_get_value<u8>($array_clone_src_3, i_65) != builtin::array_get_value<u8>($array_clone_dst_4, i_65) {
+                break_if b28 (builtin::i64_extend_i32_s(i_64) + 3_i64) >= builtin::i64_extend_i32_s($load_1);
+                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
                     break $inline_core_prelude_array_wado_seq_eq_u8__15: 0;
                 }
-                i_65 = i_65 + 1;
-                if builtin::array_get_value<u8>($array_clone_src_3, i_65) != builtin::array_get_value<u8>($array_clone_dst_4, i_65) {
+                i_64 = i_64 + 1;
+                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
                     break $inline_core_prelude_array_wado_seq_eq_u8__15: 0;
                 }
-                i_65 = i_65 + 1;
-                if builtin::array_get_value<u8>($array_clone_src_3, i_65) != builtin::array_get_value<u8>($array_clone_dst_4, i_65) {
+                i_64 = i_64 + 1;
+                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
                     break $inline_core_prelude_array_wado_seq_eq_u8__15: 0;
                 }
-                i_65 = i_65 + 1;
-                if builtin::array_get_value<u8>($array_clone_src_3, i_65) != builtin::array_get_value<u8>($array_clone_dst_4, i_65) {
+                i_64 = i_64 + 1;
+                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
                     break $inline_core_prelude_array_wado_seq_eq_u8__15: 0;
                 }
-                i_65 = i_65 + 1;
+                i_64 = i_64 + 1;
                 continue l29;
             };
         };
         b34: block {
             l35: loop {
-                break_if b34 i_65 >= $load_1;
-                if builtin::array_get_value<u8>($array_clone_src_3, i_65) != builtin::array_get_value<u8>($array_clone_dst_4, i_65) {
+                break_if b34 i_64 >= $load_1;
+                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
                     break $inline_core_prelude_array_wado_seq_eq_u8__15: 0;
                 }
-                i_65 = i_65 + 1;
+                i_64 = i_64 + 1;
                 continue l35;
             };
         };
         break $inline_core_prelude_array_wado_seq_eq_u8__15: 1;
     } == 0) {
         cold_path;
-        "core:rt/panic"(local.tee buf_18("core:prelude/string.wado/core:prelude/string.wado/String::format<default_type_param.wado/$tmpl$a23939a2646bb398,[core:value/Value,core:prelude/string.wado/String,core:prelude/string.wado/String]>"(struct.new "default_type_param.wado//$tmpl$a23939a2646bb398" { h0: $sroa_out_value_36, h1: buf_18, h2: global:default_type_param.wado::$const_obj_10, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_callee_s_default_does_not_clobber_a_forwarded_type_parameter at default_type_param.wado:67
+        "core:rt/panic"(local.tee buf_17("core:prelude/string.wado/core:prelude/string.wado/String::format<default_type_param.wado/$tmpl$a23939a2646bb398,[core:value/Value,core:prelude/string.wado/String,core:prelude/string.wado/String]>"(struct.new "default_type_param.wado//$tmpl$a23939a2646bb398" { h0: $sroa_out_value_36, h1: buf_17, h2: global:default_type_param.wado::$const_obj_10, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_callee_s_default_does_not_clobber_a_forwarded_type_parameter at default_type_param.wado:67
 condition: rendered(outer()) == `\\{\\}`
 outer(): "), used: 169 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_callee_s_default_does_not_clobber_a_forwarded_type_parameter at default_type_param.wado:67
 condition: rendered(outer()) == `\\{\\}`
@@ -1195,73 +1195,73 @@ outer(): "), used: 169 }, s1: struct.new "core:prelude/string.wado//String" { re
 rendered(outer()): "), used: 20 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 rendered(outer()): "), used: 20 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 `\\{\\}`: "), used: 9 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-`\\{\\}`: "), used: 9 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, buf_18.used);
+`\\{\\}`: "), used: 9 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, buf_17.used);
         unreachable;
     }
     $sroa_out_value_36 = $fused_$inline_core_value_to_value_default_type_param_wado__anon__a_i32___sroa_value_a_return__19: block -> ref "core:value//Value" {
-        out_75 = struct.new "core:prelude//$Cell<core:value/Value>" { value: global:core:builtin::$unit_case$core:value//Value$0 };
-        if @likely(ref.is_null(local.tee $local_7_23("core:serde/default_type_param.wado/$anon_{a:i32}^core:serde/Serialize::serialize<core:value/ValueSerializer>$sroa[self.a,s.out]"(1, out_75)))) {
+        out_73 = struct.new "core:prelude//$Cell<core:value/Value>" { value: global:core:builtin::$unit_case$core:value//Value$0 };
+        if @likely(ref.is_null(local.tee $local_7_22("core:serde/default_type_param.wado/$anon_{a:i32}^core:serde/Serialize::serialize<core:value/ValueSerializer>$sroa[self.a,s.out]"(1, out_73)))) {
         } else {
-            drop(ref.as_non_null($local_7_23));
+            drop(ref.as_non_null($local_7_22));
             cold_path;
             break $fused_$inline_core_value_to_value_default_type_param_wado__anon__a_i32___sroa_value_a_return__19: global:core:builtin::$unit_case$core:value//Value$0;
         }
-        break $fused_$inline_core_value_to_value_default_type_param_wado__anon__a_i32___sroa_value_a_return__19: out_75.value;
+        break $fused_$inline_core_value_to_value_default_type_param_wado__anon__a_i32___sroa_value_a_return__19: out_73.value;
     };
-    buf_18 = $fused_$inline_core_json_to_string_core_value_Value__sroa_value_value_return__21: block -> ref "core:prelude/string.wado//String" {
-        buf_18 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(128), used: 0 };
-        if @likely(ref.is_null(local.tee $local_7_23("core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value,s.buf]"($sroa_out_value_36, buf_18)))) {
+    buf_17 = $fused_$inline_core_json_to_string_core_value_Value__sroa_value_value_return__21: block -> ref "core:prelude/string.wado//String" {
+        buf_17 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(128), used: 0 };
+        if @likely(ref.is_null(local.tee $local_7_22("core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value,s.buf]"($sroa_out_value_36, buf_17)))) {
         } else {
-            drop(ref.as_non_null($local_7_23));
+            drop(ref.as_non_null($local_7_22));
             cold_path;
             "core:rt/panic"(array.new_data<u8>("serialize failed"), 16);
             unreachable;
         }
-        break $fused_$inline_core_json_to_string_core_value_Value__sroa_value_value_return__21: struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_3 = buf_18.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_4(builtin::array_new<u8>(local.tee $load_1(buf_18.used))), 0, $array_clone_src_3, 0, $load_1); $array_clone_dst_4, used: $load_1 };
+        break $fused_$inline_core_json_to_string_core_value_Value__sroa_value_value_return__21: struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_3 = buf_17.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_4(builtin::array_new<u8>(local.tee $load_1(buf_17.used))), 0, $array_clone_src_3, 0, $load_1); $array_clone_dst_4, used: $load_1 };
     };
     if @unlikely($inline_core_prelude_array_wado_seq_eq_u8__33: block -> bool {
-        if local.tee $load_1(buf_18.used) != 7 {
+        if local.tee $load_1(buf_17.used) != 7 {
             break $inline_core_prelude_array_wado_seq_eq_u8__33: 0;
         }
-        i_65 = 0;
-        $array_clone_src_3 = buf_18.repr;
+        i_64 = 0;
+        $array_clone_src_3 = buf_17.repr;
         $array_clone_dst_4 = global:default_type_param.wado::$const_obj_9.repr;
         b41: block {
             l42: loop {
-                break_if b41 (builtin::i64_extend_i32_s(i_65) + 3_i64) >= builtin::i64_extend_i32_s($load_1);
-                if builtin::array_get_value<u8>($array_clone_src_3, i_65) != builtin::array_get_value<u8>($array_clone_dst_4, i_65) {
+                break_if b41 (builtin::i64_extend_i32_s(i_64) + 3_i64) >= builtin::i64_extend_i32_s($load_1);
+                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
                     break $inline_core_prelude_array_wado_seq_eq_u8__33: 0;
                 }
-                i_65 = i_65 + 1;
-                if builtin::array_get_value<u8>($array_clone_src_3, i_65) != builtin::array_get_value<u8>($array_clone_dst_4, i_65) {
+                i_64 = i_64 + 1;
+                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
                     break $inline_core_prelude_array_wado_seq_eq_u8__33: 0;
                 }
-                i_65 = i_65 + 1;
-                if builtin::array_get_value<u8>($array_clone_src_3, i_65) != builtin::array_get_value<u8>($array_clone_dst_4, i_65) {
+                i_64 = i_64 + 1;
+                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
                     break $inline_core_prelude_array_wado_seq_eq_u8__33: 0;
                 }
-                i_65 = i_65 + 1;
-                if builtin::array_get_value<u8>($array_clone_src_3, i_65) != builtin::array_get_value<u8>($array_clone_dst_4, i_65) {
+                i_64 = i_64 + 1;
+                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
                     break $inline_core_prelude_array_wado_seq_eq_u8__33: 0;
                 }
-                i_65 = i_65 + 1;
+                i_64 = i_64 + 1;
                 continue l42;
             };
         };
         b47: block {
             l48: loop {
-                break_if b47 i_65 >= $load_1;
-                if builtin::array_get_value<u8>($array_clone_src_3, i_65) != builtin::array_get_value<u8>($array_clone_dst_4, i_65) {
+                break_if b47 i_64 >= $load_1;
+                if builtin::array_get_value<u8>($array_clone_src_3, i_64) != builtin::array_get_value<u8>($array_clone_dst_4, i_64) {
                     break $inline_core_prelude_array_wado_seq_eq_u8__33: 0;
                 }
-                i_65 = i_65 + 1;
+                i_64 = i_64 + 1;
                 continue l48;
             };
         };
         break $inline_core_prelude_array_wado_seq_eq_u8__33: 1;
     } == 0) {
         cold_path;
-        "core:rt/panic"(local.tee buf_18("core:prelude/string.wado/core:prelude/string.wado/String::format<default_type_param.wado/$tmpl$a23939a2646bb398,[core:value/Value,core:prelude/string.wado/String,core:prelude/string.wado/String]>"(struct.new "default_type_param.wado//$tmpl$a23939a2646bb398" { h0: $sroa_out_value_36, h1: buf_18, h2: global:default_type_param.wado::$const_obj_9, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_callee_s_default_does_not_clobber_a_forwarded_type_parameter at default_type_param.wado:68
+        "core:rt/panic"(local.tee buf_17("core:prelude/string.wado/core:prelude/string.wado/String::format<default_type_param.wado/$tmpl$a23939a2646bb398,[core:value/Value,core:prelude/string.wado/String,core:prelude/string.wado/String]>"(struct.new "default_type_param.wado//$tmpl$a23939a2646bb398" { h0: $sroa_out_value_36, h1: buf_17, h2: global:default_type_param.wado::$const_obj_9, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_callee_s_default_does_not_clobber_a_forwarded_type_parameter at default_type_param.wado:68
 condition: rendered(outer({ a: 1 })) == `\\{\"a\":1\\}`
 outer({ a: 1 }): "), used: 190 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_callee_s_default_does_not_clobber_a_forwarded_type_parameter at default_type_param.wado:68
 condition: rendered(outer({ a: 1 })) == `\\{\"a\":1\\}`
@@ -1269,7 +1269,7 @@ outer({ a: 1 }): "), used: 190 }, s1: struct.new "core:prelude/string.wado//Stri
 rendered(outer({ a: 1 })): "), used: 28 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 rendered(outer({ a: 1 })): "), used: 28 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 `\\{\"a\":1\\}`: "), used: 14 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-`\\{\"a\":1\\}`: "), used: 14 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, buf_18.used);
+`\\{\"a\":1\\}`: "), used: 14 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, buf_17.used);
         unreachable;
     }
 }
@@ -1298,7 +1298,7 @@ fn "default_type_param.wado/$template_segment$default_type_param.wado/$tmpl$a239
 
 fn "default_type_param.wado/$hole_fmt$default_type_param.wado/$tmpl$a23939a2646bb398"($mv$t$h0, $mv$t$h1, $mv$t$h2, index, f) {
     if index == 0 {
-        "core:value/core:value/Value^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"($mv$t$h0, f);
+        "core:value/core:value/Value^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"("default_type_param.wado/$value_copy$core:value/Value"($mv$t$h0), f);
     } else if index == 1 {
         "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>"(f, $mv$t$h1);
     } else if @likely(index == 2) {
@@ -5308,7 +5308,7 @@ fn "core:collections/entries.wado/core:collections/entries.wado/MapEntriesRefIte
         return ref.null none;
     }
     self.index = i_4 + 1;
-    return struct.new "tuple//[&core:prelude/string.wado/String, &core:value/Value]" { 0: builtin::array_get_value<ref "core:prelude/string.wado//String">($load_0.keys, i_4), 1: struct.new "core:prelude//$Cell<core:value/Value>" { value: builtin::array_get_value<ref "core:value//Value">($load_0.values, i_4) } };
+    return struct.new "tuple//[&core:prelude/string.wado/String, &core:value/Value]" { 0: builtin::array_get_value<ref "core:prelude/string.wado//String">($load_0.keys, i_4), 1: struct.new "core:prelude//$Cell<core:value/Value>" { value: "default_type_param.wado/$value_copy$core:value/Value"(builtin::array_get_value<ref "core:value//Value">($load_0.values, i_4)) } };
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:value/Value>^core:prelude/traits.wado/Inspect::inspect"($mv$self$repr, $mv$self$used, f) {
@@ -7330,14 +7330,14 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
     let $local_31: ref null "tuple//[&core:prelude/string.wado/String, &core:value/Value]";
     let v_82: i64;
     let hi: i64;
-    let v_416: f64;
-    let v_422: ref "core:prelude/slice.wado//Slice<u8>";
-    let r_532: ref null "core:serde//SerializeError";
-    let start_544: i32;
-    let $sroa_$iter_0_repr_695: ref "Array<core:value/Value>";
+    let v_414: f64;
+    let v_420: ref "core:prelude/slice.wado//Slice<u8>";
+    let r_530: ref null "core:serde//SerializeError";
+    let start_542: i32;
+    let $sroa_$iter_0_repr_689: ref "Array<core:value/Value>";
     let $sroa_slot_53: bool;
     let $sroa_slot_54: "core:prelude/fpfmt.wado//enum:SpecialKind";
-    let other_863: ref "core:prelude/string.wado//String";
+    let other_857: ref "core:prelude/string.wado//String";
     $load_0 = s.used;
     return (if local.tee $load_1(self.discriminant) == 0 -> ref null "core:serde//SerializeError" {
         if @unlikely(local.tee $load_0($load_0 + 4) > builtin::array_len(s.repr)) {
@@ -7508,17 +7508,17 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
         builtin::array_set_u8(s.repr, $load_1, 34);
         ref.null none;
     } else if ref.test "core:value//Value::Float"(self) -> ref null "core:serde//SerializeError" {
-        v_416 = ref.cast "core:value//Value::Float"(self).payload_0;
+        v_414 = ref.cast "core:value//Value::Float"(self).payload_0;
         $inline_write_json_f64_0: block -> ref null "core:serde//SerializeError" {
-            if v_416 != v_416 {
+            if v_414 != v_414 {
                 break $inline_write_json_f64_0: struct.new "core:serde//SerializeError" {};
             }
-            if (v_416 - v_416) != 0 {
+            if (v_414 - v_414) != 0 {
                 break $inline_write_json_f64_0: struct.new "core:serde//SerializeError" {};
             }
             $inline_f64__fmt_into_sroa_self_value__spec0_sroa_f_buf__0: block {
                 $inline_f64__fmt_into_sroa_self_value__spec0_sroa_f_buf__0__$inline_check_special_0: block {
-                    if local.tee v_82(builtin::i64_reinterpret_f64(v_416)) == 0_i64 {
+                    if local.tee v_82(builtin::i64_reinterpret_f64(v_414)) == 0_i64 {
                         $load_1 = 1;
                         $sroa_slot_53 = 0;
                         break $inline_f64__fmt_into_sroa_self_value__spec0_sroa_f_buf__0__$inline_check_special_0: $sroa_slot_54 = 1;
@@ -7555,36 +7555,36 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
                         s.used = $load_0;
                         builtin::array_copy<u8>(s.repr, $load_1, global:core:prelude/numeric.wado::$const_obj_64, 0, 3);
                     } else if $sroa_slot_54 == 2 {
-                        other_863 = (if $sroa_slot_53 -> ref "core:prelude/string.wado//String" {
+                        other_857 = (if $sroa_slot_53 -> ref "core:prelude/string.wado//String" {
                             struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(45, 105, 110, 102), used: 4 };
                         } else {
                             struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(105, 110, 102), used: 3 };
                         });
                         $inline_fmt_float_special_spec0_spec0_sroa_f_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_10: block {
-                            break_if $inline_fmt_float_special_spec0_spec0_sroa_f_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_10 local.tee $load_1(other_863.used) == 0;
+                            break_if $inline_fmt_float_special_spec0_spec0_sroa_f_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_10 local.tee $load_1(other_857.used) == 0;
                             if @unlikely(local.tee $load_0($load_0 + $load_1) > builtin::array_len(s.repr)) {
                                 cold_path;
                                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, $load_0);
                             }
                             $sroa_slot_53 = s.used;
                             s.used = $load_0;
-                            builtin::array_copy<u8>(s.repr, $sroa_slot_53, other_863.repr, 0, $load_1);
+                            builtin::array_copy<u8>(s.repr, $sroa_slot_53, other_857.repr, 0, $load_1);
                         };
                     } else {
-                        other_863 = (if $sroa_slot_53 -> ref "core:prelude/string.wado//String" {
+                        other_857 = (if $sroa_slot_53 -> ref "core:prelude/string.wado//String" {
                             struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(45), used: 1 };
                         } else {
                             struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
                         });
                         $inline_fmt_float_special_spec0_spec0_sroa_f_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_16: block {
-                            break_if $inline_fmt_float_special_spec0_spec0_sroa_f_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_16 local.tee $load_1(other_863.used) == 0;
+                            break_if $inline_fmt_float_special_spec0_spec0_sroa_f_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_16 local.tee $load_1(other_857.used) == 0;
                             if @unlikely(local.tee $load_0($load_0 + $load_1) > builtin::array_len(s.repr)) {
                                 cold_path;
                                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, $load_0);
                             }
                             $sroa_slot_53 = s.used;
                             s.used = $load_0;
-                            builtin::array_copy<u8>(s.repr, $sroa_slot_53, other_863.repr, 0, $load_1);
+                            builtin::array_copy<u8>(s.repr, $sroa_slot_53, other_857.repr, 0, $load_1);
                         };
                         if @unlikely(local.tee $load_0(s.used + 1) > builtin::array_len(s.repr)) {
                             cold_path;
@@ -7596,7 +7596,7 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
                     }
                     break $inline_f64__fmt_into_sroa_self_value__spec0_sroa_f_buf__0;
                 }
-                multivalue_bind [v_82, $load_0, $load_1] = "core:prelude/fpfmt.wado/short"(builtin::f64_abs(v_416));
+                multivalue_bind [v_82, $load_0, $load_1] = "core:prelude/fpfmt.wado/short"(builtin::f64_abs(v_414));
                 if $sroa_slot_53 {
                     if @unlikely(local.tee $sroa_slot_53(s.used + 1) > builtin::array_len(s.repr)) {
                         cold_path;
@@ -7612,11 +7612,11 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
             break $inline_write_json_f64_0: ref.null none;
         };
     } else if ref.test "core:value//Value::String"(self) -> ref null "core:serde//SerializeError" {
-        other_863 = ref.cast "core:value//Value::String"(self).payload_0;
-        "core:json/core:json/write_escaped_string<&core:prelude/string.wado/String>"(s, other_863);
+        other_857 = ref.cast "core:value//Value::String"(self).payload_0;
+        "core:json/core:json/write_escaped_string<&core:prelude/string.wado/String>"(s, other_857);
         ref.null none;
     } else if ref.test "core:value//Value::Bytes"(self) -> ref null "core:serde//SerializeError" {
-        v_422 = struct.new "core:prelude/slice.wado//Slice<u8>" { repr: local.tee bytes(ref.cast "core:value//Value::Bytes"(self).payload_0).repr, start: 0, end: bytes.used };
+        v_420 = struct.new "core:prelude/slice.wado//Slice<u8>" { repr: local.tee bytes(ref.cast "core:value//Value::Bytes"(self).payload_0).repr, start: 0, end: bytes.used };
         if @unlikely(local.tee $load_0($load_0 + 1) > builtin::array_len(s.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, $load_0);
@@ -7629,19 +7629,19 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
             unreachable;
         }
         builtin::array_set_u8(s.repr, $load_1, 34);
-        other_863 = block -> ref "core:prelude/string.wado//String" {
+        other_857 = block -> ref "core:prelude/string.wado//String" {
             bytes = global:core:base64::URL_SAFE_TABLE;
-            "core:base64/encode_impl$dae[pad]"(v_422.repr, 0, v_422.end, bytes.repr, bytes.used);
+            "core:base64/encode_impl$dae[pad]"(v_420.repr, 0, v_420.end, bytes.repr, bytes.used);
         };
         $inline_core_prelude_string_wado_String__internal_push_string_153: block {
-            break_if $inline_core_prelude_string_wado_String__internal_push_string_153 local.tee $load_0(other_863.used) == 0;
+            break_if $inline_core_prelude_string_wado_String__internal_push_string_153 local.tee $load_0(other_857.used) == 0;
             if @unlikely(local.tee $load_1(s.used + $load_0) > builtin::array_len(s.repr)) {
                 cold_path;
                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, $load_1);
             }
             $sroa_slot_53 = s.used;
             s.used = $load_1;
-            builtin::array_copy<u8>(s.repr, $sroa_slot_53, other_863.repr, 0, $load_0);
+            builtin::array_copy<u8>(s.repr, $sroa_slot_53, other_857.repr, 0, $load_0);
         };
         if @unlikely(local.tee $load_0(s.used + 1) > builtin::array_len(s.repr)) {
             cold_path;
@@ -7667,27 +7667,27 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
         builtin::array_copy<u8>(s.repr, $load_1, global:core:value::$const_obj_74, 0, 1);
         $load_0 = 0;
         $load_1 = arr.used;
-        $sroa_$iter_0_repr_695 = arr.repr;
+        $sroa_$iter_0_repr_689 = arr.repr;
         $sroa_slot_53 = 0;
         b1010: block {
             l1011: loop {
                 break_if b1010 $sroa_slot_53 >= $load_1;
-                self = builtin::array_get_value<ref "core:value//Value">($sroa_$iter_0_repr_695, $sroa_slot_53);
+                self = builtin::array_get_value<ref "core:value//Value">($sroa_$iter_0_repr_689, $sroa_slot_53);
                 $sroa_slot_53 = $sroa_slot_53 + 1;
                 if $load_0 > 0 {
                     if @unlikely(local.tee $sroa_slot_54(s.used + 1) > builtin::array_len(s.repr)) {
                         cold_path;
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, $sroa_slot_54);
                     }
-                    start_544 = s.used;
+                    start_542 = s.used;
                     s.used = $sroa_slot_54;
-                    builtin::array_copy<u8>(s.repr, start_544, global:core:value::$const_obj_70, 0, 1);
+                    builtin::array_copy<u8>(s.repr, start_542, global:core:value::$const_obj_70, 0, 1);
                 }
-                r_532 = "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value,s.buf]"(self, s);
+                r_530 = "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value,s.buf]"(self, s);
                 $load_0 = $load_0 + 1;
-                if @likely(ref.is_null(r_532)) {
+                if @likely(ref.is_null(r_530)) {
                 } else {
-                    $qm_e_17 = ref.as_non_null(r_532);
+                    $qm_e_17 = ref.as_non_null(r_530);
                     cold_path;
                     return $qm_e_17;
                 }
@@ -7717,7 +7717,7 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
             l1019: loop {
                 if ref.is_null(local.tee $local_31("core:collections/entries.wado/core:collections/entries.wado/MapEntriesRefIter<core:prelude/string.wado/String,core:value/Value>^core:prelude/iter.wado/Iterator::next"($iter_1))) == 0 {
                     let $variant_payload_1: ref "tuple//[&core:prelude/string.wado/String, &core:value/Value]";
-                    other_863 = local.tee $variant_payload_1(ref.as_non_null($local_31)).0;
+                    other_857 = local.tee $variant_payload_1(ref.as_non_null($local_31)).0;
                     val_24 = $variant_payload_1.1;
                     if $load_0 > 0 {
                         if @unlikely(local.tee $load_1(s.used + 1) > builtin::array_len(s.repr)) {
@@ -7728,7 +7728,7 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
                         s.used = $load_1;
                         builtin::array_copy<u8>(s.repr, $sroa_slot_53, global:core:value::$const_obj_70, 0, 1);
                     }
-                    "core:json/core:json/write_escaped_string<&core:prelude/string.wado/String>"(s, other_863);
+                    "core:json/core:json/write_escaped_string<&core:prelude/string.wado/String>"(s, other_857);
                     if @unlikely(local.tee $load_1(s.used + 1) > builtin::array_len(s.repr)) {
                         cold_path;
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, $load_1);
@@ -7736,11 +7736,11 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
                     $sroa_slot_53 = s.used;
                     s.used = $load_1;
                     builtin::array_copy<u8>(s.repr, $sroa_slot_53, global:core:value::$const_obj_69, 0, 1);
-                    r_532 = "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value,s.buf]"(val_24.value, s);
+                    r_530 = "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value,s.buf]"(val_24.value, s);
                     $load_0 = $load_0 + 1;
-                    if @likely(ref.is_null(r_532)) {
+                    if @likely(ref.is_null(r_530)) {
                     } else {
-                        $qm_e_17 = ref.as_non_null(r_532);
+                        $qm_e_17 = ref.as_non_null(r_530);
                         cold_path;
                         return $qm_e_17;
                     }

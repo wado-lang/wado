@@ -117,7 +117,8 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 
 global mut global:opt_sroa_param_boxed_alias.wado::SEED: i32 = 0;
-global global:core:prelude/string.wado::$const_obj_5: ref Array<u8> = array.new_fixed<u8>(111, 107, 32);
+global global:opt_sroa_param_boxed_alias.wado::$const_obj_0: ref "core:prelude//$Cell<i32>" = struct.new "core:prelude//$Cell<i32>" { value: 0 };
+global global:core:prelude/string.wado::$const_obj_7: ref Array<u8> = array.new_fixed<u8>(111, 107, 32);
 
 fn "opt_sroa_param_boxed_alias.wado/touch"(a, b) {
     a.value = 1;
@@ -144,11 +145,11 @@ fn "opt_sroa_param_boxed_alias.wado/run"() with Stdout {
     let sibling: i32;
     let y: ref "core:prelude//$Cell<i32>";
     let set_d: ref "canonical//CanonicalClosure_0";
+    let q: i32;
     let $cm_pair_7: i64;
-    let $sroa_q_value_25: i32;
-    let $sroa_$pattern_temp_0_1_27: i32;
+    let $sroa_$pattern_temp_0_1_25: i32;
     let new_repr: ref Array<u8>;
-    if @unlikely(local.tee sibling("opt_sroa_param_boxed_alias.wado/touch"(local.tee x(struct.new "core:prelude//$Cell<i32>" { value: 0 }), x)) != 1) {
+    if @unlikely(local.tee sibling("opt_sroa_param_boxed_alias.wado/touch"(local.tee x(struct.new "core:prelude//$Cell<i32>" { value: 0 }), global:opt_sroa_param_boxed_alias.wado::$const_obj_0)) != 1) {
         cold_path;
         "opt_sroa_param_boxed_alias.wado/run$cold3"(sibling);
         unreachable;
@@ -158,24 +159,24 @@ fn "opt_sroa_param_boxed_alias.wado/run"() with Stdout {
         "opt_sroa_param_boxed_alias.wado/run$cold2"(sibling);
         unreachable;
     }
-    set_d = struct.new "canonical//CanonicalClosure_0" { env: struct.new "opt_sroa_param_boxed_alias.wado//$Closure_0" { $capture_0: local.tee y(struct.new "core:prelude//$Cell<i32>" { value: 0 }) }, func: ref.func "closure/opt_sroa_param_boxed_alias.wado/$closure_wrapper_0" };
-    if @unlikely(local.tee sibling("opt_sroa_param_boxed_alias.wado/via_closure"(y, set_d)) != 11) {
+    set_d = struct.new "canonical//CanonicalClosure_0" { env: struct.new "opt_sroa_param_boxed_alias.wado//$Closure_0" { $capture_0: struct.new "core:prelude//$Cell<i32>" { value: 0 } }, func: ref.func "closure/opt_sroa_param_boxed_alias.wado/$closure_wrapper_0" };
+    if @unlikely(local.tee sibling("opt_sroa_param_boxed_alias.wado/via_closure"(global:opt_sroa_param_boxed_alias.wado::$const_obj_0, set_d)) != 11) {
         cold_path;
         "opt_sroa_param_boxed_alias.wado/run$cold1"(sibling);
         unreachable;
     }
     sibling = "opt_sroa_param_boxed_alias.wado/next"();
-    $sroa_q_value_25 = "opt_sroa_param_boxed_alias.wado/next"();
-    if @unlikely(local.tee sibling("opt_sroa_param_boxed_alias.wado/shared_pair$sroa[a.value,b.value]"(sibling, $sroa_q_value_25)) != 714) {
+    q = "opt_sroa_param_boxed_alias.wado/next"();
+    if @unlikely(local.tee sibling("opt_sroa_param_boxed_alias.wado/shared_pair$sroa[a.value,b.value]"(sibling, q)) != 714) {
         cold_path;
         "opt_sroa_param_boxed_alias.wado/run$cold0"(sibling);
         unreachable;
     }
     let $mv$message_11$repr: ref Array<u8>;
     multivalue_bind [$mv$message_11$repr, sibling] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_sroa_param_boxed_alias.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec0$sroa[t.h0]"(x.value);
-    $sroa_q_value_25 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
-    $sroa_$pattern_temp_0_1_27 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_q_value_25 = "opt_sroa_param_boxed_alias.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_q_value_25);
+    q = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
+    $sroa_$pattern_temp_0_1_25 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    q = "opt_sroa_param_boxed_alias.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(q);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(sibling + 1)), 0, $mv$message_11$repr, 0, sibling);
     builtin::array_set_u8(new_repr, sibling, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
@@ -183,15 +184,15 @@ fn "opt_sroa_param_boxed_alias.wado/run"() with Stdout {
             unreachable;
         }
         sibling = sibling + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_27, new_repr, 0, sibling);
+        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_25, new_repr, 0, sibling);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_27);
+        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_25);
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_q_value_25);
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(q);
     }
 }
 
@@ -852,7 +853,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_sroa_pa
     let $sroa_write_back_313: ref "core:prelude/string.wado//String";
     $sroa_out_repr_303 = builtin::array_new<u8>(19);
     $sroa_out_used_304 = 3;
-    builtin::array_copy<u8>($sroa_out_repr_303, 0, global:core:prelude/string.wado::$const_obj_5, 0, 3);
+    builtin::array_copy<u8>($sroa_out_repr_303, 0, global:core:prelude/string.wado::$const_obj_7, 0, 3);
     is_negative_65 = t < 0;
     x = builtin::i64_extend_i32_s(t);
     x = select i64(x < 0_i64, 0_i64 - x, x);

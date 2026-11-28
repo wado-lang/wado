@@ -9045,6 +9045,11 @@ fn "core:serde/serde_json_option_array_fields.wado/User^core:serde/Serialize::se
     new_used_38 = start_39 + 4;
     builtin::array_copy<u8>($load_4, new_used_38, global:core:serde::$const_obj_35, 0, 2);
     "core:json/core:json/write_escaped_string<&core:prelude/string.wado/String>"(s, $mv$self$name);
+    $mv$self$email = (if ref.is_null($mv$self$email) -> ref null "core:prelude/string.wado//String" {
+        $mv$self$email;
+    } else {
+        struct.new "core:prelude/string.wado//String" { repr: $load_4 = local.tee $mv$self$name(ref.as_non_null($mv$self$email)).repr; new_used_38 = $mv$self$name.used; let $array_clone_dst_2: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(new_used_38)), 0, $load_4, 0, new_used_38); $array_clone_dst_2, used: new_used_38 };
+    });
     $inline_core_json_write_plain_key__core_prelude_string_wado_String__spec1_1: block {
         if @unlikely(local.tee new_used_38(s.used + 2) > builtin::array_len(s.repr)) {
             cold_path;
@@ -9127,9 +9132,9 @@ fn "core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]"(self
     stop = -1;
     $licm_repr_23 = self.repr;
     $load_0 = $load_0 - $load_1;
-    b1198: block {
-        l1199: loop {
-            break_if b1198 from >= len;
+    b1199: block {
+        l1200: loop {
+            break_if b1199 from >= len;
             if @unlikely(((0 <= from) & (from < $load_0)) == 0) {
                 cold_path;
                 "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(from, $load_0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1417"), used: 14 });
@@ -9138,23 +9143,23 @@ fn "core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]"(self
             if (local.tee b(builtin::array_get_value<u8>($licm_repr_23, $load_1 + from)) - 32) <u 96 {
                 if (b == 34) | (b == 92) {
                     stop = b;
-                    break b1198;
+                    break b1199;
                 }
                 from = from + 1;
-                continue l1199;
+                continue l1200;
             }
             if b < 32 {
                 stop = b;
-                break b1198;
+                break b1199;
             }
             if @unlikely(local.tee b("core:prelude/string.wado/core:prelude/string.wado/String::utf8_sequence_len"(self.repr, self.start, self.end, from, len)) <= 0) {
                 cold_path;
                 valid = 0;
                 from = from + 1;
-                continue l1199;
+                continue l1200;
             }
             from = from + b;
-            continue l1199;
+            continue l1200;
         };
     };
     return from, stop, valid;
@@ -9206,9 +9211,9 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<
     let x: i64;
     let q: u64;
     let tens: i32;
-    let $sroa_$iter_0_index_109: i32;
-    let start_263: i32;
-    let $hfs_call_314: ref null "core:serde//SerializeError";
+    let $sroa_$iter_0_index_107: i32;
+    let start_261: i32;
+    let $hfs_call_312: ref null "core:serde//SerializeError";
     if @unlikely(local.tee new_used_25(s.used + 1) > builtin::array_len(s.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, new_used_25);
@@ -9217,12 +9222,12 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<
     s.used = new_used_25;
     builtin::array_copy<u8>(local.tee $load_4(s.repr), start_26, global:core:serde::$const_obj_47, 0, 1);
     start_26 = 0;
-    $sroa_$iter_0_index_109 = 0;
-    b1211: block {
-        l1212: loop {
-            break_if b1211 $sroa_$iter_0_index_109 >= $mv$self$used;
-            ref_val = builtin::array_get_value<i32>($mv$self$repr, $sroa_$iter_0_index_109);
-            $sroa_$iter_0_index_109 = $sroa_$iter_0_index_109 + 1;
+    $sroa_$iter_0_index_107 = 0;
+    b1212: block {
+        l1213: loop {
+            break_if b1212 $sroa_$iter_0_index_107 >= $mv$self$used;
+            ref_val = builtin::array_get_value<i32>($mv$self$repr, $sroa_$iter_0_index_107);
+            $sroa_$iter_0_index_107 = $sroa_$iter_0_index_107 + 1;
             if start_26 > 0 {
                 if @unlikely(local.tee new_used_25(new_used_25 + 1) > builtin::array_len($load_4)) {
                     cold_path;
@@ -9304,15 +9309,15 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, start_49);
                     new_used_25 = s.used;
                 }
-                start_263 = new_used_25;
+                start_261 = new_used_25;
                 start_49 = local.tee new_used_25(start_49);
-                if @unlikely(((0 <= start_263) & (start_263 < start_49)) == 0) {
+                if @unlikely(((0 <= start_261) & (start_261 < start_49)) == 0) {
                     cold_path;
                     s.used = new_used_25;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_263, start_49, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:554"), used: 28 });
+                    "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_261, start_49, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:554"), used: 28 });
                     unreachable;
                 }
-                builtin::array_set_u8(s.repr, start_263, 45);
+                builtin::array_set_u8(s.repr, start_261, 45);
             } else {
             }
             if @unlikely(local.tee start_49(new_used_25 + ref_val) > builtin::array_len(s.repr)) {
@@ -9321,36 +9326,36 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<
                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, start_49);
                 new_used_25 = s.used;
             }
-            start_263 = new_used_25;
+            start_261 = new_used_25;
             new_used_25 = start_49;
             $load_4 = s.repr;
-            ref_val = start_263 + ref_val;
-            b1238: block {
-                l1239: loop {
-                    break_if b1238 (ref_val - start_263) < 2;
+            ref_val = start_261 + ref_val;
+            b1239: block {
+                l1240: loop {
+                    break_if b1239 (ref_val - start_261) < 2;
                     q = x /u 100_i64;
                     tens = local.tee start_49(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
                     builtin::array_set_u8($load_4, ref_val - 1, (48 + start_49) - (tens * 10));
                     builtin::array_set_u8($load_4, ref_val - 2, 48 + tens);
                     ref_val = ref_val - 2;
                     x = q;
-                    continue l1239;
+                    continue l1240;
                 };
             };
-            if ref_val > start_263 {
-                builtin::array_set_u8($load_4, start_263, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+            if ref_val > start_261 {
+                builtin::array_set_u8($load_4, start_261, 48 + builtin::i32_wrap_i64(x %u 10_i64));
             }
             start_26 = start_26 + 1;
             if @likely(ref.is_null(ref.null none)) {
             } else {
                 $qm_e_8 = ref.as_non_null(ref.null none);
                 cold_path;
-                $hfs_call_314 = $qm_e_8;
+                $hfs_call_312 = $qm_e_8;
                 s.used = new_used_25;
-                return $hfs_call_314;
+                return $hfs_call_312;
             }
             s.used = new_used_25;
-            continue l1212;
+            continue l1213;
         };
     };
     if @unlikely(local.tee $mv$self$used(s.used + 1) > builtin::array_len(s.repr)) {
@@ -9444,8 +9449,8 @@ fn "core:serde/serde_json_option_array_fields.wado/User^core:serde/Deserialize::
         d.first_entry = 1;
         break $thread_$inline_core_json_JsonDeserializer__open_container_0;
     };
-    b1249: block {
-        l1250: loop {
+    b1250: block {
+        l1251: loop {
             let $match_scrut_1: ref "core:prelude/option.wado//Result<core:prelude/option.wado/Option<i32>,core:serde/DeserializeError>";
             let $mv$$local_59$1: ref null "core:prelude/option.wado//Option<i32>";
             let $mv$$local_59$2: ref null "core:serde//DeserializeError";
@@ -9502,7 +9507,7 @@ fn "core:serde/serde_json_option_array_fields.wado/User^core:serde/Deserialize::
                             cold_path;
                             $sroa_$sroa_slots_1_161_0_197 = 1;
                             $sroa_$sroa_slots_1_161_1_198 = ref.null none;
-                            break _i1260: $mv$$local_59$2 = $qm_e_181;
+                            break _i1261: $mv$$local_59$2 = $qm_e_181;
                         } else {
                             unreachable;
                         }) {
@@ -9574,9 +9579,9 @@ fn "core:serde/serde_json_option_array_fields.wado/User^core:serde/Deserialize::
                     }
                 }
             } else {
-                break b1249;
+                break b1250;
             }
-            continue l1250;
+            continue l1251;
         };
     };
     $thread_$inline_core_json_JsonDeserializer__close_container_27: block {
@@ -9696,7 +9701,7 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Deserialize::deserial
         builtin::array_set<i32>(local.tee $load_11(local.tee items(struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_new<i32>(2), used: 0 }).repr), 0, depth);
         items.used = 1;
         block {
-            l1290: loop {
+            l1291: loop {
                 if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee first_opt($thread_$fused_$inline_core_json_JsonSeqAccess_core_serde_DeserializeSeq__next_element_i32__sroa_self_value_return__9: block -> ref "core:prelude/option.wado//Option<i32>" {
                     if $fused_$inline_core_json_JsonDeserializer__entry_head_sroa_return__10: block -> bool {
                         if @unlikely(local.tee depth("core:json/core:json/JsonDeserializer::peek_after_whitespace"(d)) < 0) {
@@ -9771,7 +9776,7 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Deserialize::deserial
                     };
                     return 0, items, ref.null none;
                 }
-                continue l1290;
+                continue l1291;
             };
         };
     } else {
@@ -9910,7 +9915,7 @@ fn "core:json/core:json/JsonDeserializer::skip_array_body$spec0"(self, depth) {
         return ref.null none;
     }
     block {
-        l1326: loop {
+        l1327: loop {
             if @likely(ref.is_null(local.tee $match_5("core:json/core:json/JsonDeserializer::skip_value$spec0"(self, depth)))) {
             } else {
                 $qm_e = ref.as_non_null($match_5);
@@ -9934,7 +9939,7 @@ fn "core:json/core:json/JsonDeserializer::skip_array_body$spec0"(self, depth) {
                 return "core:serde/core:serde/DeserializeError::malformed<core:prelude/string.wado/String>"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("expected ',' or ']'"), used: 19 }, builtin::i64_extend_i32_s($av_8));
             }
             self.pos = $av_8;
-            continue l1326;
+            continue l1327;
         };
     };
 }
@@ -9949,7 +9954,7 @@ fn "core:json/core:json/JsonDeserializer::skip_object_body$spec0"(self, depth) {
         return ref.null none;
     }
     block {
-        l1333: loop {
+        l1334: loop {
             if @unlikely(local.tee key_lead("core:json/core:json/JsonDeserializer::peek_after_whitespace"(self)) != 34) {
                 cold_path;
                 return "core:json/core:json/JsonDeserializer::key_quote_error$sroa[self.pos]"(self.pos, key_lead);
@@ -9998,7 +10003,7 @@ fn "core:json/core:json/JsonDeserializer::skip_object_body$spec0"(self, depth) {
                 return "core:serde/core:serde/DeserializeError::malformed<core:prelude/string.wado/String>"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("expected ',' or '}'"), used: 19 }, builtin::i64_extend_i32_s(key_lead));
             }
             self.pos = key_lead;
-            continue l1333;
+            continue l1334;
         };
     };
 }
@@ -10060,14 +10065,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
     if val_i64_72 == 0_i64 {
         builtin::array_set_u8($sroa_out_repr_332, 0, 48);
     } else {
-        b1345: block {
-            l1346: loop {
-                break_if b1345 val_i64_72 == 0_i64;
+        b1346: block {
+            l1347: loop {
+                break_if b1346 val_i64_72 == 0_i64;
                 q = q - 1;
                 digit = builtin::i32_wrap_i64(val_i64_72 & 15_i64);
                 builtin::array_set_u8($sroa_out_repr_332, q, select i32(digit < 10, 48 + digit, (97 + digit) - 10));
                 val_i64_72 = val_i64_72 >>u 4_i64;
-                continue l1346;
+                continue l1347;
             };
         };
     }

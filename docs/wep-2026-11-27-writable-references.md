@@ -356,8 +356,8 @@ spare a call site. Each step leaves the tree building and its tests passing.
   assignment, and `for let v of &mut xs`.
 - [x] A `&mut` to a type replaced on assignment is refused outside the scoped
   forms, a local's included, and a local stops becoming a heap cell for one.
-- [ ] A `&P` is its value from every place, and `stale_reference` warns.
-- [ ] An assignment to a scoped place inside its scope is an error, and
+- [x] A `&P` is its value from every place, and `stale_reference` warns.
+- [x] An assignment to a scoped place inside its scope is an error, and
   `lost_write` warns.
 - [x] A place is writable only through writable steps.
 - [ ] `&mut T` is affine and reborrowed where one is expected, and every

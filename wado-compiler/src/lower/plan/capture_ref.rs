@@ -448,17 +448,28 @@ impl TirMutVisitor for Rewriter<'_, '_> {
             };
             let name = name.to_string();
             let ref_type = self.type_table.make_ref(capture.type_id);
+            let mut_ref_type = self.type_table.make_mut_ref(capture.type_id);
             let proxy_name = capture_ref_name(&name);
             let proxy = self.locals.alloc(proxy_name.clone(), ref_type);
             self.address_taken.insert(local);
-            let reference = TirExpr::new(
+            // A capture names the variable, where a `&` of its type would copy
+            // the value: the `&mut` names the place, and the cast keeps it.
+            let place = TirExpr::new(
                 TirExprKind::Unary {
-                    op: TirUnaryOp::Ref,
+                    op: TirUnaryOp::MutRef,
                     expr: Box::new(TirExpr::new(
                         TirExprKind::Local { index: local, name },
                         local_type,
                         span,
                     )),
+                },
+                mut_ref_type,
+                span,
+            );
+            let reference = TirExpr::new(
+                TirExprKind::Cast {
+                    expr: Box::new(place),
+                    target_type: ref_type,
                 },
                 ref_type,
                 span,

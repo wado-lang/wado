@@ -391,61 +391,65 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "value_copy_elide_variant_alias.wado/$test_0_copy_is_independent_of_mutation_through_boxed_receiver"() {
+    let a: ref null "core:prelude/list.wado//List<i32>";
     let b: ref null "core:prelude/list.wado//List<i32>";
-    let $sroa_a_value_25: ref null "core:prelude/list.wado//List<i32>";
-    let $vc_payload_0: ref "core:prelude/list.wado//List<i32>";
-    let $av_29: i32;
-    $av_29 = local.tee $vc_payload_0(ref.as_non_null(local.tee $sroa_a_value_25(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 }))).used;
-    b = struct.new "core:prelude/list.wado//List<i32>" { repr: let $array_clone_src_1: ref Array<i32>; $array_clone_src_1 = $vc_payload_0.repr; let $array_clone_dst_2: ref Array<i32>; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($av_29)), 0, $array_clone_src_1, 0, $av_29); $array_clone_dst_2, used: $av_29 };
-    if ref.is_null($sroa_a_value_25) == 0 {
-        if @unlikely(local.tee $av_29(local.tee $vc_payload_0(ref.as_non_null($sroa_a_value_25)).used) >= builtin::array_len($vc_payload_0.repr)) {
+    let $vc_payload_0_29: ref "core:prelude/list.wado//List<i32>";
+    let $av_36: i32;
+    $av_36 = local.tee $vc_payload_0_29(ref.as_non_null(local.tee a(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 }))).used;
+    b = struct.new "core:prelude/list.wado//List<i32>" { repr: let $array_clone_src_1: ref Array<i32>; $array_clone_src_1 = $vc_payload_0_29.repr; let $array_clone_dst_2: ref Array<i32>; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($av_36)), 0, $array_clone_src_1, 0, $av_36); $array_clone_dst_2, used: $av_36 };
+    if ref.is_null(a) == 0 {
+        if @unlikely(local.tee $av_36(local.tee $vc_payload_0_29(ref.as_non_null(a)).used) >= builtin::array_len($vc_payload_0_29.repr)) {
             cold_path;
-            "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"($vc_payload_0);
+            "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"($vc_payload_0_29);
         }
-        builtin::array_set<i32>($vc_payload_0.repr, $av_29, 99);
-        $vc_payload_0.used = $av_29 + 1;
+        builtin::array_set<i32>($vc_payload_0_29.repr, $av_36, 99);
+        $vc_payload_0_29.used = $av_36 + 1;
     } else {
     }
-    if @unlikely(local.tee $av_29(b.used) != 1) {
+    if @unlikely(local.tee $av_36(b.used) != 1) {
         cold_path;
-        "value_copy_elide_variant_alias.wado/$test_0_copy_is_independent_of_mutation_through_boxed_receiver$cold1"($av_29);
+        "value_copy_elide_variant_alias.wado/$test_0_copy_is_independent_of_mutation_through_boxed_receiver$cold1"($av_36);
         unreachable;
     }
-    if @unlikely(local.tee $av_29($sroa_a_value_25.used) != 2) {
+    $array_clone_src_1 = local.tee $vc_payload_0_29(ref.as_non_null(a)).repr;
+    $av_36 = $vc_payload_0_29.used;
+    builtin::array_copy<i32>(builtin::array_new<i32>($av_36), 0, $array_clone_src_1, 0, $av_36);
+    if @unlikely($av_36 != 2) {
         cold_path;
-        "value_copy_elide_variant_alias.wado/$test_0_copy_is_independent_of_mutation_through_boxed_receiver$cold0"($av_29);
+        "value_copy_elide_variant_alias.wado/$test_0_copy_is_independent_of_mutation_through_boxed_receiver$cold0"($av_36);
         unreachable;
     }
 }
 
 fn "value_copy_elide_variant_alias.wado/$test_1_copy_is_independent_of_mutation_through_boxed_mut_argument"() {
-    let $sroa_base_value_21: ref null "core:prelude/list.wado//List<i32>";
-    let $sroa_y_value_22: ref null "core:prelude/list.wado//List<i32>";
-    let $vc_payload_1: ref "core:prelude/list.wado//List<i32>";
-    let $av_26: i32;
-    $av_26 = local.tee $vc_payload_1(ref.as_non_null(local.tee $sroa_base_value_21(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 }))).used;
-    $sroa_y_value_22 = struct.new "core:prelude/list.wado//List<i32>" { repr: let $array_clone_src_1: ref Array<i32>; $array_clone_src_1 = $vc_payload_1.repr; let $array_clone_dst_2: ref Array<i32>; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($av_26)), 0, $array_clone_src_1, 0, $av_26); $array_clone_dst_2, used: $av_26 };
-    if ref.is_null($sroa_base_value_21) == 0 {
-        if @unlikely(local.tee $av_26(local.tee $vc_payload_1(ref.as_non_null($sroa_base_value_21)).used) >= builtin::array_len($vc_payload_1.repr)) {
+    let base: ref null "core:prelude/list.wado//List<i32>";
+    let y: ref null "core:prelude/list.wado//List<i32>";
+    let $vc_payload_1_25: ref "core:prelude/list.wado//List<i32>";
+    let $av_30: i32;
+    $av_30 = local.tee $vc_payload_1_25(ref.as_non_null(local.tee base(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 }))).used;
+    y = struct.new "core:prelude/list.wado//List<i32>" { repr: let $array_clone_src_1: ref Array<i32>; $array_clone_src_1 = $vc_payload_1_25.repr; let $array_clone_dst_2: ref Array<i32>; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($av_30)), 0, $array_clone_src_1, 0, $av_30); $array_clone_dst_2, used: $av_30 };
+    if ref.is_null(base) == 0 {
+        if @unlikely(local.tee $av_30(local.tee $vc_payload_1_25(ref.as_non_null(base)).used) >= builtin::array_len($vc_payload_1_25.repr)) {
             cold_path;
-            "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"($vc_payload_1);
+            "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"($vc_payload_1_25);
         }
-        builtin::array_set<i32>($vc_payload_1.repr, $av_26, 5);
-        $vc_payload_1.used = $av_26 + 1;
+        builtin::array_set<i32>($vc_payload_1_25.repr, $av_30, 5);
+        $vc_payload_1_25.used = $av_30 + 1;
     } else {
     }
-    if ref.is_null($sroa_y_value_22) == 0 {
-        if @unlikely(local.tee $av_26($sroa_y_value_22.used) != 1) {
+    if ref.is_null(y) == 0 {
+        if @unlikely(local.tee $av_30(y.used) != 1) {
             cold_path;
-            "value_copy_elide_variant_alias.wado/$test_1_copy_is_independent_of_mutation_through_boxed_mut_argument$cold1"($av_26);
+            "value_copy_elide_variant_alias.wado/$test_1_copy_is_independent_of_mutation_through_boxed_mut_argument$cold1"($av_30);
             unreachable;
         }
     } else {
     }
-    if ref.is_null($sroa_base_value_21) == 0 {
-        if @unlikely(local.tee $av_26($sroa_base_value_21.used) != 2) {
+    $av_30 = local.tee $vc_payload_1_25(ref.as_non_null(base)).used;
+    if ref.is_null(local.tee base(struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_1 = $vc_payload_1_25.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($av_30)), 0, $array_clone_src_1, 0, $av_30); $array_clone_dst_2, used: $av_30 })) == 0 {
+        if @unlikely(local.tee $av_30(base.used) != 2) {
             cold_path;
-            "value_copy_elide_variant_alias.wado/$test_1_copy_is_independent_of_mutation_through_boxed_mut_argument$cold0"($av_26);
+            "value_copy_elide_variant_alias.wado/$test_1_copy_is_independent_of_mutation_through_boxed_mut_argument$cold0"($av_30);
             unreachable;
         }
     } else {
@@ -453,31 +457,32 @@ fn "value_copy_elide_variant_alias.wado/$test_1_copy_is_independent_of_mutation_
 }
 
 fn "value_copy_elide_variant_alias.wado/$test_2_target_copy_is_independent_of_source_mutated_through_boxed_mut_argument"() {
-    let v_11: ref "core:prelude/list.wado//List<i32>";
-    let used_14: i32;
-    let $sroa_y_value_22: ref null "core:prelude/list.wado//List<i32>";
-    if ref.is_null(local.tee $sroa_y_value_22(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 })) == 0 {
-        if @unlikely(local.tee used_14(local.tee v_11(ref.as_non_null($sroa_y_value_22)).used) >= builtin::array_len(v_11.repr)) {
+    let y: ref null "core:prelude/list.wado//List<i32>";
+    let v_13: ref "core:prelude/list.wado//List<i32>";
+    let used_16: i32;
+    if ref.is_null(local.tee y(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 })) == 0 {
+        if @unlikely(local.tee used_16(local.tee v_13(ref.as_non_null(y)).used) >= builtin::array_len(v_13.repr)) {
             cold_path;
-            "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(v_11);
+            "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(v_13);
         }
-        builtin::array_set<i32>(v_11.repr, used_14, 5);
-        v_11.used = used_14 + 1;
+        builtin::array_set<i32>(v_13.repr, used_16, 5);
+        v_13.used = used_16 + 1;
     } else {
     }
     let $match_scrut_1: ref null "core:prelude/list.wado//List<i32>";
     if ref.is_null(local.tee $match_scrut_1(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 })) == 0 {
-        if @unlikely(local.tee used_14($match_scrut_1.used) != 1) {
+        if @unlikely(local.tee used_16($match_scrut_1.used) != 1) {
             cold_path;
-            "value_copy_elide_variant_alias.wado/$test_2_target_copy_is_independent_of_source_mutated_through_boxed_mut_argument$cold1"(used_14);
+            "value_copy_elide_variant_alias.wado/$test_2_target_copy_is_independent_of_source_mutated_through_boxed_mut_argument$cold1"(used_16);
             unreachable;
         }
     } else {
     }
-    if ref.is_null($sroa_y_value_22) == 0 {
-        if @unlikely(local.tee used_14($sroa_y_value_22.used) != 2) {
+    used_16 = local.tee v_13(ref.as_non_null(y)).used;
+    if ref.is_null(local.tee y(struct.new "core:prelude/list.wado//List<i32>" { repr: let $array_clone_src_1: ref Array<i32>; $array_clone_src_1 = v_13.repr; let $array_clone_dst_2: ref Array<i32>; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(used_16)), 0, $array_clone_src_1, 0, used_16); $array_clone_dst_2, used: used_16 })) == 0 {
+        if @unlikely(local.tee used_16(y.used) != 2) {
             cold_path;
-            "value_copy_elide_variant_alias.wado/$test_2_target_copy_is_independent_of_source_mutated_through_boxed_mut_argument$cold0"(used_14);
+            "value_copy_elide_variant_alias.wado/$test_2_target_copy_is_independent_of_source_mutated_through_boxed_mut_argument$cold0"(used_16);
             unreachable;
         }
     } else {

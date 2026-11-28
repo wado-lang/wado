@@ -243,6 +243,12 @@ pub enum Code {
     /// A read of a `&` that an assignment to its place left holding the old
     /// value.
     StaleReference,
+    /// A write a scoped `&mut` may store back over, at a place the syntax
+    /// cannot pin down.
+    LostWrite,
+    /// A write a scoped `&mut` certainly stores back over: an assignment to its
+    /// place inside its scope, or two of one place lent to one call.
+    ScopedPlaceWrite,
 
     // Kiln errors
     /// A generator's `Options` struct uses a shape not supported by Kiln.
@@ -397,6 +403,8 @@ impl std::fmt::Display for Code {
             Code::BindingFreeLetElse => "BINDING_FREE_LET_ELSE",
             Code::FloatLiteralPattern => "FLOAT_LITERAL_PATTERN",
             Code::StaleReference => "STALE_REFERENCE",
+            Code::LostWrite => "LOST_WRITE",
+            Code::ScopedPlaceWrite => "SCOPED_PLACE_WRITE",
             Code::GeneratorOptionsUnsupported => "GENERATOR_OPTIONS_UNSUPPORTED",
             Code::GeneratorOptionsInvalid => "GENERATOR_OPTIONS_INVALID",
             Code::KilnStaleCache => "KILN_STALE_CACHE",

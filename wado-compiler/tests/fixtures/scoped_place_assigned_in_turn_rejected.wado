@@ -1,0 +1,21 @@
+// Inside `for let v of &mut xs` over elements replaced on assignment, an
+// assignment to `xs` or a `&mut self` call on it is refused: the turn stores
+// its element back by index, which may then name another element.
+
+fn grow(xs: &mut List<i32>) {
+    for let v of &mut *xs {
+        *v += 1;
+        xs.push(0);
+    }
+}
+
+test "growing the list a turn writes back into" {
+    let mut xs: List<i32> = [1];
+    grow(&mut xs);
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": "scoped_place_assigned_in_turn_rejected.wado:8:9: error: a `&mut self` method of `xs` is called inside `for let … of &mut xs`, whose turn stores its element back by index and may land on another element; loop over the indices instead"
+}

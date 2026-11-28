@@ -572,9 +572,6 @@ no error, since a read ahead of any write through the binding is harmless.
 The lint is best effort and promises to find nothing, so no program is refused
 over it.
 
-> Not yet implemented: a read inside the scope of a scoped `&mut` is not
-> reported.
-
 Rationale: [WEP: Writable References](./wep-2026-11-27-writable-references.md).
 
 ## The `lost_write` Lint
@@ -589,8 +586,6 @@ a write it cannot place, which the store may overwrite:
 - one to an element whose index may be the current one.
 
 It is best effort, as `stale_reference` is.
-
-> Not yet implemented: the lint is not declared.
 
 Rationale: [WEP: Writable References](./wep-2026-11-27-writable-references.md).
 

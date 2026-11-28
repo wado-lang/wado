@@ -7908,14 +7908,14 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$spec0
 fn "core:prelude/numeric.wado/write_int_exp$spec1"(f, is_negative, abs_value, upper) {
     let $load_2: ref "core:prelude/string.wado//String";
     let $load_30: ref Array<u8>;
+    let exponent: i32;
     let buf_51: ref "core:prelude/string.wado//String";
     let digit_count_59: i32;
     let offset_60: i32;
     let start_76: i32;
     let start_152: i32;
     let start_257: i32;
-    let $sroa_exponent_value_345: i32;
-    $sroa_exponent_value_345 = "core:prelude/numeric.wado/count_digits_u64"(abs_value) - 1;
+    exponent = "core:prelude/numeric.wado/count_digits_u64"(abs_value) - 1;
     b1270: block {
         l1271: loop {
             break_if b1270 (if abs_value >=u 10_i64 -> i32 {
@@ -8095,8 +8095,8 @@ fn "core:prelude/numeric.wado/write_int_exp$spec1"(f, is_negative, abs_value, up
         buf_51.used = local.tee upper(buf_51.used) + "core:prelude/string.wado/encode_char"(buf_51.repr, upper, is_negative);
     };
     buf_51 = f.buf;
-    is_negative = $sroa_exponent_value_345 < 0;
-    upper = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value(abs_value = builtin::i64_extend_i32_s($sroa_exponent_value_345); select i64(abs_value < 0_i64, 0_i64 - abs_value, abs_value)));
+    is_negative = exponent < 0;
+    upper = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value(abs_value = builtin::i64_extend_i32_s(exponent); select i64(abs_value < 0_i64, 0_i64 - abs_value, abs_value)));
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$spec0$sroa[self.buf]$dae[alt_prefix]"(buf_51, is_negative, upper);
     "core:prelude/numeric.wado/write_decimal_digits"(buf_51.repr, is_negative, abs_value, upper);
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::apply_padding_slow$spec4"(f, offset_60);
@@ -8105,6 +8105,7 @@ fn "core:prelude/numeric.wado/write_int_exp$spec1"(f, is_negative, abs_value, up
 fn "core:prelude/numeric.wado/write_int_exp$spec2"(f, is_negative, abs_value, upper) {
     let $load_2: ref "core:prelude/string.wado//String";
     let $load_35: ref Array<u8>;
+    let exponent: i32;
     let drop_8: i32;
     let divisor: u64;
     let i_46: i32;
@@ -8113,8 +8114,7 @@ fn "core:prelude/numeric.wado/write_int_exp$spec2"(f, is_negative, abs_value, up
     let start_76: i32;
     let start_152: i32;
     let start_257: i32;
-    let $sroa_exponent_value_345: i32;
-    if local.tee drop_8((local.tee $sroa_exponent_value_345("core:prelude/numeric.wado/count_digits_u64"(abs_value) - 1) + 1) - 3) > 0 {
+    if local.tee drop_8((local.tee exponent("core:prelude/numeric.wado/count_digits_u64"(abs_value) - 1) + 1) - 3) > 0 {
         if "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value($inline_round_off_digits_u64_0: block -> u64 {
             divisor = 1_i64;
             i_46 = 0;
@@ -8141,7 +8141,7 @@ fn "core:prelude/numeric.wado/write_int_exp$spec2"(f, is_negative, abs_value, up
             break $inline_round_off_digits_u64_0: quotient;
         })) > 3 {
             abs_value = abs_value /u 10_i64;
-            $sroa_exponent_value_345 = $sroa_exponent_value_345 + 1;
+            exponent = exponent + 1;
         }
     }
     buf_51 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(21), used: 0 };
@@ -8325,8 +8325,8 @@ fn "core:prelude/numeric.wado/write_int_exp$spec2"(f, is_negative, abs_value, up
         buf_51.used = local.tee upper(buf_51.used) + "core:prelude/string.wado/encode_char"(buf_51.repr, upper, is_negative);
     };
     buf_51 = f.buf;
-    is_negative = $sroa_exponent_value_345 < 0;
-    upper = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value(abs_value = builtin::i64_extend_i32_s($sroa_exponent_value_345); select i64(abs_value < 0_i64, 0_i64 - abs_value, abs_value)));
+    is_negative = exponent < 0;
+    upper = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value(abs_value = builtin::i64_extend_i32_s(exponent); select i64(abs_value < 0_i64, 0_i64 - abs_value, abs_value)));
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$spec0$sroa[self.buf]$dae[alt_prefix]"(buf_51, is_negative, upper);
     "core:prelude/numeric.wado/write_decimal_digits"(buf_51.repr, is_negative, abs_value, upper);
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::apply_padding_slow$spec4"(f, i_46);
@@ -8390,14 +8390,14 @@ fn "core:prelude/numeric.wado/fmt_float_special$spec0$spec3$sroa[f.buf]"(f, is_n
 
 fn "core:prelude/numeric.wado/write_int_exp$spec0$sroa[f.buf]"(f, is_negative, abs_value, upper) {
     let $load_25: ref Array<u8>;
+    let exponent: i32;
     let buf_51: ref "core:prelude/string.wado//String";
     let digit_count_59: i32;
     let offset_60: i32;
     let start_76: i32;
     let start_152: i32;
     let start_257: i32;
-    let $sroa_exponent_value_345: i32;
-    $sroa_exponent_value_345 = "core:prelude/numeric.wado/count_digits_u64"(abs_value) - 1;
+    exponent = "core:prelude/numeric.wado/count_digits_u64"(abs_value) - 1;
     b1345: block {
         l1346: loop {
             break_if b1345 (if abs_value >=u 10_i64 -> i32 {
@@ -8572,8 +8572,8 @@ fn "core:prelude/numeric.wado/write_int_exp$spec0$sroa[f.buf]"(f, is_negative, a
         }
         f.used = local.tee upper(f.used) + "core:prelude/string.wado/encode_char"(f.repr, upper, is_negative);
     };
-    is_negative = $sroa_exponent_value_345 < 0;
-    upper = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value(abs_value = builtin::i64_extend_i32_s($sroa_exponent_value_345); select i64(abs_value < 0_i64, 0_i64 - abs_value, abs_value)));
+    is_negative = exponent < 0;
+    upper = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value(abs_value = builtin::i64_extend_i32_s(exponent); select i64(abs_value < 0_i64, 0_i64 - abs_value, abs_value)));
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$spec0$sroa[self.buf]$dae[alt_prefix]"(f, is_negative, upper);
     "core:prelude/numeric.wado/write_decimal_digits"(f.repr, is_negative, abs_value, upper);
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::apply_padding_slow$spec2$sroa[self.buf]"(f, offset_60);
@@ -8582,22 +8582,22 @@ fn "core:prelude/numeric.wado/write_int_exp$spec0$sroa[f.buf]"(f, is_negative, a
 fn "core:prelude/int128.wado/write_int_exp_128$spec0$sroa[f.buf]$dae[upper]"(f, is_negative, abs_value) {
     let $load_3: u64;
     let $load_4: u64;
+    let exponent: i32;
     let drop: i32;
     let other_43: ref "core:prelude/int128.wado//u128";
     let buf_61: ref "core:prelude/string.wado//String";
-    let $sroa_exponent_value_353: i32;
     let top: u64;
     let mid: u64;
     let bottom: u64;
     let top_digits: i32;
-    let digit_count_372: i32;
-    let offset_373: i32;
+    let digit_count_371: i32;
+    let offset_372: i32;
     let arr: ref Array<u8>;
-    if local.tee drop((local.tee $sroa_exponent_value_353("core:prelude/int128.wado/count_digits_u128"(abs_value) - 1) + 1) - 4) > 0 {
+    if local.tee drop((local.tee exponent("core:prelude/int128.wado/count_digits_u128"(abs_value) - 1) + 1) - 4) > 0 {
         if "core:prelude/int128.wado/count_digits_u128"(local.tee abs_value("core:prelude/int128.wado/round_off_digits_u128"(abs_value, drop))) > 4 {
             other_43 = struct.new "core:prelude/int128.wado//u128" { low: 10_i64, high: 0_i64 };
             multivalue_bind [abs_value, other_43] = "core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem$lend"(abs_value, other_43);
-            $sroa_exponent_value_353 = $sroa_exponent_value_353 + 1;
+            exponent = exponent + 1;
         }
     }
     buf_61 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(40), used: 0 };
@@ -8631,17 +8631,17 @@ fn "core:prelude/int128.wado/write_int_exp_128$spec0$sroa[f.buf]$dae[upper]"(f, 
             drop = 3;
         }
     }
-    digit_count_372 = local.tee top_digits("core:prelude/numeric.wado/count_digits_u64"(top)) + ((drop - 1) * 19);
-    offset_373 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$spec0$sroa[self.buf]$dae[alt_prefix]"(buf_61, 0, digit_count_372);
+    digit_count_371 = local.tee top_digits("core:prelude/numeric.wado/count_digits_u64"(top)) + ((drop - 1) * 19);
+    offset_372 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$spec0$sroa[self.buf]$dae[alt_prefix]"(buf_61, 0, digit_count_371);
     arr = buf_61.repr;
-    digit_count_372 = offset_373 + digit_count_372;
+    digit_count_371 = offset_372 + digit_count_371;
     if drop == 3 {
-        "core:prelude/numeric.wado/write_decimal_digits"(arr, digit_count_372 - 38, mid, 19);
+        "core:prelude/numeric.wado/write_decimal_digits"(arr, digit_count_371 - 38, mid, 19);
     }
     if drop > 1 {
-        "core:prelude/numeric.wado/write_decimal_digits"(arr, digit_count_372 - 19, bottom, 19);
+        "core:prelude/numeric.wado/write_decimal_digits"(arr, digit_count_371 - 19, bottom, 19);
     }
-    "core:prelude/numeric.wado/write_decimal_digits"(arr, offset_373, top, top_digits);
+    "core:prelude/numeric.wado/write_decimal_digits"(arr, offset_372, top, top_digits);
     drop = buf_61.used - 1;
     if is_negative {
         $inline_core_prelude_string_wado_String__push_19: block {
@@ -8677,14 +8677,14 @@ fn "core:prelude/int128.wado/write_int_exp_128$spec0$sroa[f.buf]$dae[upper]"(f, 
                 cold_path;
                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, top_digits);
             }
-            digit_count_372 = f.used;
+            digit_count_371 = f.used;
             f.used = top_digits;
-            if @unlikely(digit_count_372 >=u top_digits) {
+            if @unlikely(digit_count_371 >=u top_digits) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(digit_count_372, top_digits, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:554"), used: 28 });
+                "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(digit_count_371, top_digits, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:554"), used: 28 });
                 unreachable;
             }
-            builtin::array_set_u8(f.repr, digit_count_372, is_negative);
+            builtin::array_set_u8(f.repr, digit_count_371, is_negative);
             break $inline_core_prelude_string_wado_String__push_44;
         }
         if @unlikely((local.tee top_digits(f.used) + 4) > builtin::array_len(f.repr)) {
@@ -8739,13 +8739,13 @@ fn "core:prelude/int128.wado/write_int_exp_128$spec0$sroa[f.buf]$dae[upper]"(f, 
     }; "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::slice$unchecked$dae[start]"(arr, is_negative, is_negative));
     $inline_core_prelude_string_wado_String__internal_push_view_86: block {
         break_if $inline_core_prelude_string_wado_String__internal_push_view_86 local.tee top_digits(top_digits - is_negative) == 0;
-        if @unlikely(local.tee digit_count_372(f.used + top_digits) > builtin::array_len(f.repr)) {
+        if @unlikely(local.tee digit_count_371(f.used + top_digits) > builtin::array_len(f.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, digit_count_372);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, digit_count_371);
         }
-        offset_373 = f.used;
-        f.used = digit_count_372;
-        builtin::array_copy<u8>(f.repr, offset_373, arr, is_negative, top_digits);
+        offset_372 = f.used;
+        f.used = digit_count_371;
+        builtin::array_copy<u8>(f.repr, offset_372, arr, is_negative, top_digits);
     };
     arr = f.repr;
     is_negative = f.used;
@@ -8760,11 +8760,11 @@ fn "core:prelude/int128.wado/write_int_exp_128$spec0$sroa[f.buf]$dae[upper]"(f, 
                 } else {
                 }
                 top_digits = f.used;
-                digit_count_372 = is_negative;
-                if @unlikely(((0 <= top_digits) & (top_digits < digit_count_372)) == 0) {
+                digit_count_371 = is_negative;
+                if @unlikely(((0 <= top_digits) & (top_digits < digit_count_371)) == 0) {
                     cold_path;
                     f.used = is_negative;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(top_digits, digit_count_372, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:554"), used: 28 });
+                    "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(top_digits, digit_count_371, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:554"), used: 28 });
                     unreachable;
                 }
                 builtin::array_set_u8(arr, top_digits, 48);
@@ -8790,14 +8790,15 @@ fn "core:prelude/int128.wado/write_int_exp_128$spec0$sroa[f.buf]$dae[upper]"(f, 
         builtin::array_set_u8(f.repr, drop, 101);
         break $inline_core_prelude_string_wado_String__push_101;
     };
-    is_negative = $sroa_exponent_value_353 < 0;
-    $sroa_exponent_value_353 = "core:prelude/numeric.wado/count_digits_u64"(local.tee top(top = builtin::i64_extend_i32_s($sroa_exponent_value_353); select i64(top < 0_i64, 0_i64 - top, top)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$spec0$sroa[self.buf]$dae[alt_prefix]"(f, is_negative, $sroa_exponent_value_353);
-    "core:prelude/numeric.wado/write_decimal_digits"(f.repr, is_negative, top, $sroa_exponent_value_353);
+    is_negative = exponent < 0;
+    exponent = "core:prelude/numeric.wado/count_digits_u64"(local.tee top(top = builtin::i64_extend_i32_s(exponent); select i64(top < 0_i64, 0_i64 - top, top)));
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$spec0$sroa[self.buf]$dae[alt_prefix]"(f, is_negative, exponent);
+    "core:prelude/numeric.wado/write_decimal_digits"(f.repr, is_negative, top, exponent);
 }
 
 fn "core:prelude/numeric.wado/write_int_exp$spec3$sroa[f.buf]"(f, is_negative, abs_value, upper) {
     let $load_25: ref Array<u8>;
+    let exponent: i32;
     let drop_8: i32;
     let divisor: u64;
     let i_46: i32;
@@ -8805,8 +8806,7 @@ fn "core:prelude/numeric.wado/write_int_exp$spec3$sroa[f.buf]"(f, is_negative, a
     let buf_51: ref "core:prelude/string.wado//String";
     let start_152: i32;
     let start_257: i32;
-    let $sroa_exponent_value_345: i32;
-    if local.tee drop_8((local.tee $sroa_exponent_value_345("core:prelude/numeric.wado/count_digits_u64"(abs_value) - 1) + 1) - 2) > 0 {
+    if local.tee drop_8((local.tee exponent("core:prelude/numeric.wado/count_digits_u64"(abs_value) - 1) + 1) - 2) > 0 {
         if "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value($inline_round_off_digits_u64_0: block -> u64 {
             divisor = 1_i64;
             i_46 = 0;
@@ -8833,7 +8833,7 @@ fn "core:prelude/numeric.wado/write_int_exp$spec3$sroa[f.buf]"(f, is_negative, a
             break $inline_round_off_digits_u64_0: quotient;
         })) > 2 {
             abs_value = abs_value /u 10_i64;
-            $sroa_exponent_value_345 = $sroa_exponent_value_345 + 1;
+            exponent = exponent + 1;
         }
     }
     buf_51 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(21), used: 0 };
@@ -8996,8 +8996,8 @@ fn "core:prelude/numeric.wado/write_int_exp$spec3$sroa[f.buf]"(f, is_negative, a
         }
         f.used = local.tee upper(f.used) + "core:prelude/string.wado/encode_char"(f.repr, upper, is_negative);
     };
-    is_negative = $sroa_exponent_value_345 < 0;
-    upper = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value(abs_value = builtin::i64_extend_i32_s($sroa_exponent_value_345); select i64(abs_value < 0_i64, 0_i64 - abs_value, abs_value)));
+    is_negative = exponent < 0;
+    upper = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value(abs_value = builtin::i64_extend_i32_s(exponent); select i64(abs_value < 0_i64, 0_i64 - abs_value, abs_value)));
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$spec0$sroa[self.buf]$dae[alt_prefix]"(f, is_negative, upper);
     "core:prelude/numeric.wado/write_decimal_digits"(f.repr, is_negative, abs_value, upper);
 }
@@ -9205,13 +9205,13 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$spec1
 
 fn "core:prelude/numeric.wado/write_int_exp$spec8$sroa[f.buf]"(f, is_negative, abs_value, upper) {
     let $load_25: ref Array<u8>;
+    let exponent: i32;
     let buf_51: ref "core:prelude/string.wado//String";
     let digit_count_59: i32;
     let offset_60: i32;
     let start_152: i32;
     let start_257: i32;
-    let $sroa_exponent_value_345: i32;
-    $sroa_exponent_value_345 = "core:prelude/numeric.wado/count_digits_u64"(abs_value) - 1;
+    exponent = "core:prelude/numeric.wado/count_digits_u64"(abs_value) - 1;
     b1484: block {
         l1485: loop {
             break_if b1484 (if abs_value >=u 10_i64 -> i32 {
@@ -9385,8 +9385,8 @@ fn "core:prelude/numeric.wado/write_int_exp$spec8$sroa[f.buf]"(f, is_negative, a
         }
         f.used = local.tee upper(f.used) + "core:prelude/string.wado/encode_char"(f.repr, upper, is_negative);
     };
-    is_negative = $sroa_exponent_value_345 < 0;
-    upper = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value(abs_value = builtin::i64_extend_i32_s($sroa_exponent_value_345); select i64(abs_value < 0_i64, 0_i64 - abs_value, abs_value)));
+    is_negative = exponent < 0;
+    upper = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value(abs_value = builtin::i64_extend_i32_s(exponent); select i64(abs_value < 0_i64, 0_i64 - abs_value, abs_value)));
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$spec0$sroa[self.buf]$dae[alt_prefix]"(f, is_negative, upper);
     "core:prelude/numeric.wado/write_decimal_digits"(f.repr, is_negative, abs_value, upper);
 }
@@ -9448,13 +9448,13 @@ fn "core:prelude/numeric.wado/fmt_float_special$spec0$spec0$sroa[f.buf]"(f, is_n
 }
 
 fn "core:prelude/numeric.wado/write_int_exp$spec7$sroa[f.buf]"(f, is_negative, abs_value, upper) {
+    let exponent: i32;
     let drop_8: i32;
     let divisor: u64;
     let i_46: i32;
     let quotient: u64;
     let buf_51: ref "core:prelude/string.wado//String";
-    let $sroa_exponent_value_345: i32;
-    if local.tee drop_8((local.tee $sroa_exponent_value_345("core:prelude/numeric.wado/count_digits_u64"(abs_value) - 1) + 1) - 1) > 0 {
+    if local.tee drop_8((local.tee exponent("core:prelude/numeric.wado/count_digits_u64"(abs_value) - 1) + 1) - 1) > 0 {
         if "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value($inline_round_off_digits_u64_0: block -> u64 {
             divisor = 1_i64;
             i_46 = 0;
@@ -9481,7 +9481,7 @@ fn "core:prelude/numeric.wado/write_int_exp$spec7$sroa[f.buf]"(f, is_negative, a
             break $inline_round_off_digits_u64_0: quotient;
         })) > 1 {
             abs_value = abs_value /u 10_i64;
-            $sroa_exponent_value_345 = $sroa_exponent_value_345 + 1;
+            exponent = exponent + 1;
         }
     }
     buf_51 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(21), used: 0 };
@@ -9561,14 +9561,15 @@ fn "core:prelude/numeric.wado/write_int_exp$spec7$sroa[f.buf]"(f, is_negative, a
         }
         f.used = local.tee upper(f.used) + "core:prelude/string.wado/encode_char"(f.repr, upper, is_negative);
     };
-    is_negative = $sroa_exponent_value_345 < 0;
-    upper = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value(abs_value = builtin::i64_extend_i32_s($sroa_exponent_value_345); select i64(abs_value < 0_i64, 0_i64 - abs_value, abs_value)));
+    is_negative = exponent < 0;
+    upper = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value(abs_value = builtin::i64_extend_i32_s(exponent); select i64(abs_value < 0_i64, 0_i64 - abs_value, abs_value)));
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$spec0$sroa[self.buf]$dae[alt_prefix]"(f, is_negative, upper);
     "core:prelude/numeric.wado/write_decimal_digits"(f.repr, is_negative, abs_value, upper);
 }
 
 fn "core:prelude/numeric.wado/write_int_exp$spec6$sroa[f.buf]"(f, is_negative, abs_value, upper) {
     let $load_25: ref Array<u8>;
+    let exponent: i32;
     let drop_8: i32;
     let divisor: u64;
     let i_46: i32;
@@ -9576,8 +9577,7 @@ fn "core:prelude/numeric.wado/write_int_exp$spec6$sroa[f.buf]"(f, is_negative, a
     let buf_51: ref "core:prelude/string.wado//String";
     let start_152: i32;
     let start_257: i32;
-    let $sroa_exponent_value_345: i32;
-    if local.tee drop_8((local.tee $sroa_exponent_value_345("core:prelude/numeric.wado/count_digits_u64"(abs_value) - 1) + 1) - 3) > 0 {
+    if local.tee drop_8((local.tee exponent("core:prelude/numeric.wado/count_digits_u64"(abs_value) - 1) + 1) - 3) > 0 {
         if "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value($inline_round_off_digits_u64_0: block -> u64 {
             divisor = 1_i64;
             i_46 = 0;
@@ -9604,7 +9604,7 @@ fn "core:prelude/numeric.wado/write_int_exp$spec6$sroa[f.buf]"(f, is_negative, a
             break $inline_round_off_digits_u64_0: quotient;
         })) > 3 {
             abs_value = abs_value /u 10_i64;
-            $sroa_exponent_value_345 = $sroa_exponent_value_345 + 1;
+            exponent = exponent + 1;
         }
     }
     buf_51 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(21), used: 0 };
@@ -9767,14 +9767,15 @@ fn "core:prelude/numeric.wado/write_int_exp$spec6$sroa[f.buf]"(f, is_negative, a
         }
         f.used = local.tee upper(f.used) + "core:prelude/string.wado/encode_char"(f.repr, upper, is_negative);
     };
-    is_negative = $sroa_exponent_value_345 < 0;
-    upper = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value(abs_value = builtin::i64_extend_i32_s($sroa_exponent_value_345); select i64(abs_value < 0_i64, 0_i64 - abs_value, abs_value)));
+    is_negative = exponent < 0;
+    upper = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value(abs_value = builtin::i64_extend_i32_s(exponent); select i64(abs_value < 0_i64, 0_i64 - abs_value, abs_value)));
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$spec0$sroa[self.buf]$dae[alt_prefix]"(f, is_negative, upper);
     "core:prelude/numeric.wado/write_decimal_digits"(f.repr, is_negative, abs_value, upper);
 }
 
 fn "core:prelude/numeric.wado/write_int_exp$spec5$sroa[f.buf]"(f, is_negative, abs_value, upper) {
     let $load_25: ref Array<u8>;
+    let exponent: i32;
     let drop_8: i32;
     let divisor: u64;
     let i_46: i32;
@@ -9782,8 +9783,7 @@ fn "core:prelude/numeric.wado/write_int_exp$spec5$sroa[f.buf]"(f, is_negative, a
     let buf_51: ref "core:prelude/string.wado//String";
     let start_152: i32;
     let start_257: i32;
-    let $sroa_exponent_value_345: i32;
-    if local.tee drop_8((local.tee $sroa_exponent_value_345("core:prelude/numeric.wado/count_digits_u64"(abs_value) - 1) + 1) - 7) > 0 {
+    if local.tee drop_8((local.tee exponent("core:prelude/numeric.wado/count_digits_u64"(abs_value) - 1) + 1) - 7) > 0 {
         if "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value($inline_round_off_digits_u64_0: block -> u64 {
             divisor = 1_i64;
             i_46 = 0;
@@ -9810,7 +9810,7 @@ fn "core:prelude/numeric.wado/write_int_exp$spec5$sroa[f.buf]"(f, is_negative, a
             break $inline_round_off_digits_u64_0: quotient;
         })) > 7 {
             abs_value = abs_value /u 10_i64;
-            $sroa_exponent_value_345 = $sroa_exponent_value_345 + 1;
+            exponent = exponent + 1;
         }
     }
     buf_51 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(21), used: 0 };
@@ -9973,14 +9973,15 @@ fn "core:prelude/numeric.wado/write_int_exp$spec5$sroa[f.buf]"(f, is_negative, a
         }
         f.used = local.tee upper(f.used) + "core:prelude/string.wado/encode_char"(f.repr, upper, is_negative);
     };
-    is_negative = $sroa_exponent_value_345 < 0;
-    upper = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value(abs_value = builtin::i64_extend_i32_s($sroa_exponent_value_345); select i64(abs_value < 0_i64, 0_i64 - abs_value, abs_value)));
+    is_negative = exponent < 0;
+    upper = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value(abs_value = builtin::i64_extend_i32_s(exponent); select i64(abs_value < 0_i64, 0_i64 - abs_value, abs_value)));
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$spec0$sroa[self.buf]$dae[alt_prefix]"(f, is_negative, upper);
     "core:prelude/numeric.wado/write_decimal_digits"(f.repr, is_negative, abs_value, upper);
 }
 
 fn "core:prelude/numeric.wado/write_int_exp$spec4$sroa[f.buf]"(f, is_negative, abs_value, upper) {
     let $load_25: ref Array<u8>;
+    let exponent: i32;
     let drop_8: i32;
     let divisor: u64;
     let i_46: i32;
@@ -9988,8 +9989,7 @@ fn "core:prelude/numeric.wado/write_int_exp$spec4$sroa[f.buf]"(f, is_negative, a
     let buf_51: ref "core:prelude/string.wado//String";
     let start_152: i32;
     let start_257: i32;
-    let $sroa_exponent_value_345: i32;
-    if local.tee drop_8((local.tee $sroa_exponent_value_345("core:prelude/numeric.wado/count_digits_u64"(abs_value) - 1) + 1) - 4) > 0 {
+    if local.tee drop_8((local.tee exponent("core:prelude/numeric.wado/count_digits_u64"(abs_value) - 1) + 1) - 4) > 0 {
         if "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value($inline_round_off_digits_u64_0: block -> u64 {
             divisor = 1_i64;
             i_46 = 0;
@@ -10016,7 +10016,7 @@ fn "core:prelude/numeric.wado/write_int_exp$spec4$sroa[f.buf]"(f, is_negative, a
             break $inline_round_off_digits_u64_0: quotient;
         })) > 4 {
             abs_value = abs_value /u 10_i64;
-            $sroa_exponent_value_345 = $sroa_exponent_value_345 + 1;
+            exponent = exponent + 1;
         }
     }
     buf_51 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(21), used: 0 };
@@ -10179,8 +10179,8 @@ fn "core:prelude/numeric.wado/write_int_exp$spec4$sroa[f.buf]"(f, is_negative, a
         }
         f.used = local.tee upper(f.used) + "core:prelude/string.wado/encode_char"(f.repr, upper, is_negative);
     };
-    is_negative = $sroa_exponent_value_345 < 0;
-    upper = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value(abs_value = builtin::i64_extend_i32_s($sroa_exponent_value_345); select i64(abs_value < 0_i64, 0_i64 - abs_value, abs_value)));
+    is_negative = exponent < 0;
+    upper = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_value(abs_value = builtin::i64_extend_i32_s(exponent); select i64(abs_value < 0_i64, 0_i64 - abs_value, abs_value)));
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$spec0$sroa[self.buf]$dae[alt_prefix]"(f, is_negative, upper);
     "core:prelude/numeric.wado/write_decimal_digits"(f.repr, is_negative, abs_value, upper);
 }
@@ -10189,18 +10189,18 @@ fn "core:prelude/int128.wado/write_int_exp_128$dae[upper]$spec1"(f, is_negative,
     let $load_0: u64;
     let $load_7: u64;
     let $load_8: u64;
+    let exponent: i32;
     let other_52: ref "core:prelude/int128.wado//u128";
     let buf_61: ref "core:prelude/string.wado//String";
     let self_72: ref "core:prelude/string.wado//String";
-    let $sroa_exponent_value_353: i32;
     let mid: u64;
     let bottom: u64;
     let chunks: i32;
     let top_digits: i32;
-    let digit_count_372: i32;
-    let offset_373: i32;
+    let digit_count_371: i32;
+    let offset_372: i32;
     let arr: ref Array<u8>;
-    $sroa_exponent_value_353 = "core:prelude/int128.wado/count_digits_u128"(abs_value) - 1;
+    exponent = "core:prelude/int128.wado/count_digits_u128"(abs_value) - 1;
     b1645: block {
         l1646: loop {
             break_if b1645 (if $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_2: block -> "core:prelude/traits.wado//enum:Ordering" {
@@ -10261,17 +10261,17 @@ fn "core:prelude/int128.wado/write_int_exp_128$dae[upper]$spec1"(f, is_negative,
             chunks = 3;
         }
     }
-    digit_count_372 = local.tee top_digits("core:prelude/numeric.wado/count_digits_u64"($load_0)) + ((chunks - 1) * 19);
-    offset_373 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$spec0$sroa[self.buf]$dae[alt_prefix]"(buf_61, 0, digit_count_372);
+    digit_count_371 = local.tee top_digits("core:prelude/numeric.wado/count_digits_u64"($load_0)) + ((chunks - 1) * 19);
+    offset_372 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$spec0$sroa[self.buf]$dae[alt_prefix]"(buf_61, 0, digit_count_371);
     arr = buf_61.repr;
-    digit_count_372 = offset_373 + digit_count_372;
+    digit_count_371 = offset_372 + digit_count_371;
     if chunks == 3 {
-        "core:prelude/numeric.wado/write_decimal_digits"(arr, digit_count_372 - 38, mid, 19);
+        "core:prelude/numeric.wado/write_decimal_digits"(arr, digit_count_371 - 38, mid, 19);
     }
     if chunks > 1 {
-        "core:prelude/numeric.wado/write_decimal_digits"(arr, digit_count_372 - 19, bottom, 19);
+        "core:prelude/numeric.wado/write_decimal_digits"(arr, digit_count_371 - 19, bottom, 19);
     }
-    "core:prelude/numeric.wado/write_decimal_digits"(arr, offset_373, $load_0, top_digits);
+    "core:prelude/numeric.wado/write_decimal_digits"(arr, offset_372, $load_0, top_digits);
     chunks = buf_61.used - 1;
     if is_negative {
         self_72 = f.buf;
@@ -10309,14 +10309,14 @@ fn "core:prelude/int128.wado/write_int_exp_128$dae[upper]$spec1"(f, is_negative,
                 cold_path;
                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_72, top_digits);
             }
-            digit_count_372 = self_72.used;
+            digit_count_371 = self_72.used;
             self_72.used = top_digits;
-            if @unlikely(digit_count_372 >=u top_digits) {
+            if @unlikely(digit_count_371 >=u top_digits) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(digit_count_372, top_digits, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:554"), used: 28 });
+                "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(digit_count_371, top_digits, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:554"), used: 28 });
                 unreachable;
             }
-            builtin::array_set_u8(self_72.repr, digit_count_372, is_negative);
+            builtin::array_set_u8(self_72.repr, digit_count_371, is_negative);
             break $inline_core_prelude_string_wado_String__push_44;
         }
         if @unlikely((local.tee top_digits(self_72.used) + 4) > builtin::array_len(self_72.repr)) {
@@ -10374,13 +10374,13 @@ fn "core:prelude/int128.wado/write_int_exp_128$dae[upper]$spec1"(f, is_negative,
         }; "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::slice$unchecked$dae[start]"(arr, is_negative, is_negative));
         $inline_core_prelude_string_wado_String__internal_push_view_86: block {
             break_if $inline_core_prelude_string_wado_String__internal_push_view_86 local.tee top_digits(top_digits - is_negative) == 0;
-            if @unlikely(local.tee digit_count_372(self_72.used + top_digits) > builtin::array_len(self_72.repr)) {
+            if @unlikely(local.tee digit_count_371(self_72.used + top_digits) > builtin::array_len(self_72.repr)) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_72, digit_count_372);
+                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_72, digit_count_371);
             }
-            offset_373 = self_72.used;
-            self_72.used = digit_count_372;
-            builtin::array_copy<u8>(self_72.repr, offset_373, arr, is_negative, top_digits);
+            offset_372 = self_72.used;
+            self_72.used = digit_count_371;
+            builtin::array_copy<u8>(self_72.repr, offset_372, arr, is_negative, top_digits);
         };
         arr = local.tee buf_61(f.buf).repr;
         is_negative = buf_61.used;
@@ -10395,11 +10395,11 @@ fn "core:prelude/int128.wado/write_int_exp_128$dae[upper]$spec1"(f, is_negative,
                     } else {
                     }
                     top_digits = buf_61.used;
-                    digit_count_372 = is_negative;
-                    if @unlikely(((0 <= top_digits) & (top_digits < digit_count_372)) == 0) {
+                    digit_count_371 = is_negative;
+                    if @unlikely(((0 <= top_digits) & (top_digits < digit_count_371)) == 0) {
                         cold_path;
                         buf_61.used = is_negative;
-                        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(top_digits, digit_count_372, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:554"), used: 28 });
+                        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(top_digits, digit_count_371, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:554"), used: 28 });
                         unreachable;
                     }
                     builtin::array_set_u8(arr, top_digits, 48);
@@ -10428,10 +10428,10 @@ fn "core:prelude/int128.wado/write_int_exp_128$dae[upper]$spec1"(f, is_negative,
         break $inline_core_prelude_string_wado_String__push_101;
     };
     buf_61 = f.buf;
-    is_negative = $sroa_exponent_value_353 < 0;
-    $sroa_exponent_value_353 = "core:prelude/numeric.wado/count_digits_u64"(local.tee $load_0($load_0 = builtin::i64_extend_i32_s($sroa_exponent_value_353); select i64($load_0 < 0_i64, 0_i64 - $load_0, $load_0)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$spec0$sroa[self.buf]$dae[alt_prefix]"(buf_61, is_negative, $sroa_exponent_value_353);
-    "core:prelude/numeric.wado/write_decimal_digits"(buf_61.repr, is_negative, $load_0, $sroa_exponent_value_353);
+    is_negative = exponent < 0;
+    exponent = "core:prelude/numeric.wado/count_digits_u64"(local.tee $load_0($load_0 = builtin::i64_extend_i32_s(exponent); select i64($load_0 < 0_i64, 0_i64 - $load_0, $load_0)));
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$spec0$sroa[self.buf]$dae[alt_prefix]"(buf_61, is_negative, exponent);
+    "core:prelude/numeric.wado/write_decimal_digits"(buf_61.repr, is_negative, $load_0, exponent);
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/StrSlice>$dae[at]$spec0"($mv$s$repr, $mv$s$end, len) {

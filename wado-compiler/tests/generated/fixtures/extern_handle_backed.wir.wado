@@ -423,27 +423,27 @@ type "functype//extern_handle_backed.wado/bump$cold0$dae[node]" = fn();  // Type
 
 type "functype//extern_handle_backed.wado/uses_of$cold0$dae[node]" = fn();  // TypeId(98)
 
-type "functype//extern_handle_backed.wado/$test_2_the_handle_holds_its_own_value__which_no_variable_names$cold0" = fn(ref "core:prelude//$Cell<extern>", i32);  // TypeId(99)
+type "functype//extern_handle_backed.wado/$test_2_the_handle_holds_its_own_value__which_no_variable_names$cold0" = fn(ref extern, i32);  // TypeId(99)
 
-type "functype//extern_handle_backed.wado/$test_3_a_copy_of_a_handle_is_the_same_handle$cold0" = fn(ref "core:prelude//$Cell<extern>", ref extern);  // TypeId(100)
+type "functype//extern_handle_backed.wado/$test_3_a_copy_of_a_handle_is_the_same_handle$cold0" = fn(ref extern, ref extern);  // TypeId(100)
 
-type "functype//extern_handle_backed.wado/$test_3_a_copy_of_a_handle_is_the_same_handle$cold1" = fn(ref "core:prelude//$Cell<extern>", i32);  // TypeId(101)
+type "functype//extern_handle_backed.wado/$test_3_a_copy_of_a_handle_is_the_same_handle$cold1" = fn(ref extern, i32);  // TypeId(101)
 
 type "functype//extern_handle_backed.wado/$test_5_a_constant_value_is_not_shared_between_handles$cold0" = fn();  // TypeId(102)
 
-type "functype//extern_handle_backed.wado/$test_5_a_constant_value_is_not_shared_between_handles$cold1" = fn(ref "core:prelude//$Cell<extern>", i32);  // TypeId(103)
+type "functype//extern_handle_backed.wado/$test_5_a_constant_value_is_not_shared_between_handles$cold1" = fn(ref extern, i32);  // TypeId(103)
 
-type "functype//extern_handle_backed.wado/$test_5_a_constant_value_is_not_shared_between_handles$cold2" = fn(ref "core:prelude//$Cell<extern>", i32);  // TypeId(104)
+type "functype//extern_handle_backed.wado/$test_5_a_constant_value_is_not_shared_between_handles$cold2" = fn(ref extern, i32);  // TypeId(104)
 
-type "functype//extern_handle_backed.wado/$test_5_a_constant_value_is_not_shared_between_handles$cold3" = fn(ref "core:prelude//$Cell<extern>", ref "core:prelude//$Cell<extern>");  // TypeId(105)
+type "functype//extern_handle_backed.wado/$test_5_a_constant_value_is_not_shared_between_handles$cold3" = fn(ref extern, ref extern);  // TypeId(105)
 
 type "functype//extern_handle_backed.wado/$test_7_a_string_literal_backing_is_the_handle_s_own$cold0" = fn();  // TypeId(106)
 
 type "functype//extern_handle_backed.wado/$test_10_a_value_read_back_is_a_copy_of_the_handle_s$cold0" = fn();  // TypeId(107)
 
-type "functype//extern_handle_backed.wado/$test_10_a_value_read_back_is_a_copy_of_the_handle_s$cold1" = fn(ref "core:prelude//$Cell<extern>", i32);  // TypeId(108)
+type "functype//extern_handle_backed.wado/$test_10_a_value_read_back_is_a_copy_of_the_handle_s$cold1" = fn(ref extern, i32);  // TypeId(108)
 
-type "functype//extern_handle_backed.wado/$test_10_a_value_read_back_is_a_copy_of_the_handle_s$cold2" = fn(ref "core:prelude//$Cell<extern>", i32);  // TypeId(109)
+type "functype//extern_handle_backed.wado/$test_10_a_value_read_back_is_a_copy_of_the_handle_s$cold2" = fn(ref extern, i32);  // TypeId(109)
 
 type "functype//extern_handle_backed.wado/$test_11_two_instances_of_one_generic_struct_are_two_types$cold0" = fn();  // TypeId(110)
 
@@ -981,12 +981,13 @@ fn "extern_handle_backed.wado/uses_of"(node) {
 }
 
 fn "extern_handle_backed.wado/$test_2_the_handle_holds_its_own_value__which_no_variable_names"() {
-    let node: ref "core:prelude//$Cell<extern>";
+    let node: ref extern;
     let value: ref "extern_handle_backed.wado//Tag";
     let i: i32;
     let $sroa_tag_name_19: ref "core:prelude/string.wado//String";
     $sroa_tag_name_19 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(100, 105, 118), used: 3 };
-    "extern_handle_backed.wado/bump"(local.tee node(struct.new "core:prelude//$Cell<extern>" { value: ref.as_non_null(value = struct.new "extern_handle_backed.wado//Tag" { name: struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_1: ref Array<u8>; $array_clone_src_1 = $sroa_tag_name_19.repr; let $array_clone_dst_2: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(3)), 0, $array_clone_src_1, 0, 3); $array_clone_dst_2, used: 3 }, uses: 0 }; extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: value })) }).value);
+    value = struct.new "extern_handle_backed.wado//Tag" { name: struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_1: ref Array<u8>; $array_clone_src_1 = $sroa_tag_name_19.repr; let $array_clone_dst_2: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(3)), 0, $array_clone_src_1, 0, 3); $array_clone_dst_2, used: 3 }, uses: 0 };
+    "extern_handle_backed.wado/bump"(local.tee node(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: value })));
     if @unlikely($inline_core_prelude_array_wado_seq_eq_u8__2: block -> bool {
         block {
         };
@@ -1034,7 +1035,7 @@ condition: tag.name == \"div\"
 tag.name: "), used: 155 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $sroa_tag_name_19.used);
         unreachable;
     }
-    if @unlikely(local.tee i("extern_handle_backed.wado/uses_of"(node)) != 1) {
+    if @unlikely(local.tee i("extern_handle_backed.wado/uses_of"(struct.new "core:prelude//$Cell<extern>" { value: node })) != 1) {
         cold_path;
         "extern_handle_backed.wado/$test_2_the_handle_holds_its_own_value__which_no_variable_names$cold0"(node, i);
         unreachable;
@@ -1042,33 +1043,30 @@ tag.name: "), used: 155 }, s1: struct.new "core:prelude/string.wado//String" { r
 }
 
 fn "extern_handle_backed.wado/$test_3_a_copy_of_a_handle_is_the_same_handle"() {
-    let node: ref "core:prelude//$Cell<extern>";
-    let copy: ref extern;
+    let node: ref extern;
     let $v_1: i32;
-    let b: ref extern;
-    "extern_handle_backed.wado/bump"(local.tee copy(local.tee node(struct.new "core:prelude//$Cell<extern>" { value: ref.as_non_null(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "extern_handle_backed.wado//Tag" { name: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(100, 105, 118), used: 3 }, uses: 0 } })) }).value));
-    if @unlikely(local.tee $v_1("extern_handle_backed.wado/uses_of"(node)) != 1) {
+    "extern_handle_backed.wado/bump"(local.tee node(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "extern_handle_backed.wado//Tag" { name: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(100, 105, 118), used: 3 }, uses: 0 } })));
+    if @unlikely(local.tee $v_1("extern_handle_backed.wado/uses_of"(struct.new "core:prelude//$Cell<extern>" { value: node })) != 1) {
         cold_path;
         "extern_handle_backed.wado/$test_3_a_copy_of_a_handle_is_the_same_handle$cold1"(node, $v_1);
         unreachable;
     }
     if @unlikely($inline_handle_eq_1: block -> bool {
-        b = node.value;
-        if ref.test "core:prelude//$BackedHandle"(extern.internalize(copy)) {
-            if ref.test "core:prelude//$BackedHandle"(extern.internalize(b)) -> i32 {
-                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(copy)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize(b)).value);
+        if ref.test "core:prelude//$BackedHandle"(extern.internalize(node)) {
+            if ref.test "core:prelude//$BackedHandle"(extern.internalize(node)) -> i32 {
+                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(node)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize(node)).value);
             } else {
                 0;
             }
             break $inline_handle_eq_1;
         }
-        if ref.test "core:prelude//$BackedHandle"(extern.internalize(b)) {
+        if ref.test "core:prelude//$BackedHandle"(extern.internalize(node)) {
             break $inline_handle_eq_1: 0;
         }
         unreachable;
     } == 0) {
         cold_path;
-        "extern_handle_backed.wado/$test_3_a_copy_of_a_handle_is_the_same_handle$cold0"(node, copy);
+        "extern_handle_backed.wado/$test_3_a_copy_of_a_handle_is_the_same_handle$cold0"(node, node);
         unreachable;
     }
 }
@@ -1089,29 +1087,25 @@ fn "extern_handle_backed.wado/wrap_ref"(tag) {
 }
 
 fn "extern_handle_backed.wado/$test_5_a_constant_value_is_not_shared_between_handles"() {
-    let $load_3: ref "core:prelude/string.wado//String";
-    let a_0: ref "core:prelude//$Cell<extern>";
-    let b_1: ref "core:prelude//$Cell<extern>";
+    let $load_0: ref "core:prelude/string.wado//String";
+    let a_0: ref extern;
+    let b_1: ref extern;
     let $v_5: i32;
     let t: ref "extern_handle_backed.wado//Tag";
-    let a_9: ref extern;
-    let b_10: ref extern;
     let i: i32;
     let $licm_repr_23: ref Array<u8>;
-    a_0 = struct.new "core:prelude//$Cell<extern>" { value: "extern_handle_backed.wado/make"() };
-    b_1 = struct.new "core:prelude//$Cell<extern>" { value: "extern_handle_backed.wado/make"() };
+    a_0 = "extern_handle_backed.wado/make"();
+    b_1 = "extern_handle_backed.wado/make"();
     if @unlikely(($inline_handle_eq_0: block -> bool {
-        a_9 = a_0.value;
-        b_10 = b_1.value;
-        if ref.test "core:prelude//$BackedHandle"(extern.internalize(a_9)) {
-            if ref.test "core:prelude//$BackedHandle"(extern.internalize(b_10)) -> i32 {
-                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_9)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize(b_10)).value);
+        if ref.test "core:prelude//$BackedHandle"(extern.internalize(a_0)) {
+            if ref.test "core:prelude//$BackedHandle"(extern.internalize(b_1)) -> i32 {
+                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_0)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize(b_1)).value);
             } else {
                 0;
             }
             break $inline_handle_eq_0;
         }
-        if ref.test "core:prelude//$BackedHandle"(extern.internalize(b_10)) {
+        if ref.test "core:prelude//$BackedHandle"(extern.internalize(b_1)) {
             break $inline_handle_eq_0: 0;
         }
         unreachable;
@@ -1120,30 +1114,30 @@ fn "extern_handle_backed.wado/$test_5_a_constant_value_is_not_shared_between_han
         "extern_handle_backed.wado/$test_5_a_constant_value_is_not_shared_between_handles$cold3"(a_0, b_1);
         unreachable;
     }
-    "extern_handle_backed.wado/bump"(a_0.value);
-    if @unlikely(local.tee $v_5("extern_handle_backed.wado/uses_of"(a_0)) != 1) {
+    "extern_handle_backed.wado/bump"(a_0);
+    if @unlikely(local.tee $v_5("extern_handle_backed.wado/uses_of"(struct.new "core:prelude//$Cell<extern>" { value: a_0 })) != 1) {
         cold_path;
         "extern_handle_backed.wado/$test_5_a_constant_value_is_not_shared_between_handles$cold2"(a_0, $v_5);
         unreachable;
     }
-    if @unlikely((local.tee $v_5("extern_handle_backed.wado/uses_of"(b_1)) == 0) == 0) {
+    if @unlikely((local.tee $v_5("extern_handle_backed.wado/uses_of"(struct.new "core:prelude//$Cell<extern>" { value: b_1 })) == 0) == 0) {
         cold_path;
         "extern_handle_backed.wado/$test_5_a_constant_value_is_not_shared_between_handles$cold1"(b_1, $v_5);
         unreachable;
     }
     if @unlikely($thread_$inline_extern_handle_backed_wado_Node_core_prelude_traits_wado_Backing__backing_extern_handle_backed_wado_Tag__1: block -> bool {
-        if (if ref.test "core:prelude//$BackedHandle"(extern.internalize(local.tee a_9("extern_handle_backed.wado/make"()))) -> bool {
-            ref.test "extern_handle_backed.wado//Tag"(ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_9)).value);
+        if (if ref.test "core:prelude//$BackedHandle"(extern.internalize(local.tee a_0("extern_handle_backed.wado/make"()))) -> bool {
+            ref.test "extern_handle_backed.wado//Tag"(ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_0)).value);
         } else {
             0;
         }) {
-            t = ref.cast "extern_handle_backed.wado//Tag"(ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_9)).value);
+            t = ref.cast "extern_handle_backed.wado//Tag"(ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_0)).value);
             $inline_core_prelude_array_wado_seq_eq_u8__3: block -> bool {
-                if local.tee $v_5(local.tee $load_3(t.name).used) != 3 {
+                if local.tee $v_5(local.tee $load_0(t.name).used) != 3 {
                     break $inline_core_prelude_array_wado_seq_eq_u8__3: 0;
                 }
                 i = 0;
-                $licm_repr_23 = $load_3.repr;
+                $licm_repr_23 = $load_0.repr;
                 b47: block {
                     l48: loop {
                         break_if b47 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s($v_5);
@@ -1349,20 +1343,19 @@ fn "extern_handle_backed.wado/$test_7_a_string_literal_backing_is_the_handle_s_o
 }
 
 fn "extern_handle_backed.wado/$test_10_a_value_read_back_is_a_copy_of_the_handle_s"() {
-    let $load_0: ref extern;
-    let $load_3: i32;
-    let node: ref "core:prelude//$Cell<extern>";
+    let $load_2: i32;
+    let node: ref extern;
     let i: i32;
     let v_28: ref "core:prelude/string.wado//String";
     let v_29: ref "extern_handle_backed.wado//Tag";
-    node = struct.new "core:prelude//$Cell<extern>" { value: "extern_handle_backed.wado/make"() };
+    node = "extern_handle_backed.wado/make"();
     v_28 = $inline_core_prelude_option_wado_Option__mut_extern_handle_backed_wado_Tag___unwrap_0: block -> ref "extern_handle_backed.wado//Tag" {
-        if @likely((if ref.test "core:prelude//$BackedHandle"(extern.internalize(local.tee $load_0(node.value))) -> bool {
-            ref.test "extern_handle_backed.wado//Tag"(ref.cast "core:prelude//$BackedHandle"(extern.internalize($load_0)).value);
+        if @likely((if ref.test "core:prelude//$BackedHandle"(extern.internalize(node)) -> bool {
+            ref.test "extern_handle_backed.wado//Tag"(ref.cast "core:prelude//$BackedHandle"(extern.internalize(node)).value);
         } else {
             0;
         })) {
-            break $inline_core_prelude_option_wado_Option__mut_extern_handle_backed_wado_Tag___unwrap_0: ref.cast "extern_handle_backed.wado//Tag"(ref.cast "core:prelude//$BackedHandle"(extern.internalize($load_0)).value);
+            break $inline_core_prelude_option_wado_Option__mut_extern_handle_backed_wado_Tag___unwrap_0: ref.cast "extern_handle_backed.wado//Tag"(ref.cast "core:prelude//$BackedHandle"(extern.internalize(node)).value);
         }
         cold_path;
         "core:prelude/option.wado/core:prelude/option.wado/Option<&mut extern_handle_backed.wado/Tag>::unwrap$cold0$dae[self]"();
@@ -1370,47 +1363,47 @@ fn "extern_handle_backed.wado/$test_10_a_value_read_back_is_a_copy_of_the_handle
     }.name;
     let $array_clone_src_2: ref Array<u8>;
     $array_clone_src_2 = v_28.repr;
-    $load_3 = v_28.used;
+    $load_2 = v_28.used;
     let $array_clone_dst_3: ref Array<u8>;
-    builtin::array_copy<u8>(builtin::array_new<u8>($load_3), 0, $array_clone_src_2, 0, $load_3);
-    if @unlikely((local.tee $load_3("extern_handle_backed.wado/uses_of"(node)) == 0) == 0) {
+    builtin::array_copy<u8>(builtin::array_new<u8>($load_2), 0, $array_clone_src_2, 0, $load_2);
+    if @unlikely((local.tee $load_2("extern_handle_backed.wado/uses_of"(struct.new "core:prelude//$Cell<extern>" { value: node })) == 0) == 0) {
         cold_path;
-        "extern_handle_backed.wado/$test_10_a_value_read_back_is_a_copy_of_the_handle_s$cold2"(node, $load_3);
+        "extern_handle_backed.wado/$test_10_a_value_read_back_is_a_copy_of_the_handle_s$cold2"(node, $load_2);
         unreachable;
     }
     "extern_handle_backed.wado/bump"("extern_handle_backed.wado/wrap"(struct.new "extern_handle_backed.wado//Tag" { name: struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_2 = local.tee v_28(local.tee v_29($inline_core_prelude_option_wado_Option__mut_extern_handle_backed_wado_Tag___unwrap_2: block -> ref "extern_handle_backed.wado//Tag" {
-        if @likely((if ref.test "core:prelude//$BackedHandle"(extern.internalize(local.tee $load_0(node.value))) -> bool {
-            ref.test "extern_handle_backed.wado//Tag"(ref.cast "core:prelude//$BackedHandle"(extern.internalize($load_0)).value);
+        if @likely((if ref.test "core:prelude//$BackedHandle"(extern.internalize(node)) -> bool {
+            ref.test "extern_handle_backed.wado//Tag"(ref.cast "core:prelude//$BackedHandle"(extern.internalize(node)).value);
         } else {
             0;
         })) {
-            break $inline_core_prelude_option_wado_Option__mut_extern_handle_backed_wado_Tag___unwrap_2: ref.cast "extern_handle_backed.wado//Tag"(ref.cast "core:prelude//$BackedHandle"(extern.internalize($load_0)).value);
+            break $inline_core_prelude_option_wado_Option__mut_extern_handle_backed_wado_Tag___unwrap_2: ref.cast "extern_handle_backed.wado//Tag"(ref.cast "core:prelude//$BackedHandle"(extern.internalize(node)).value);
         }
         cold_path;
         "core:prelude/option.wado/core:prelude/option.wado/Option<&mut extern_handle_backed.wado/Tag>::unwrap$cold0$dae[self]"();
         unreachable;
-    }).name).repr; builtin::array_copy<u8>(local.tee $array_clone_dst_3(builtin::array_new<u8>(local.tee $load_3(v_28.used))), 0, $array_clone_src_2, 0, $load_3); $array_clone_dst_3, used: $load_3 }, uses: v_29.uses }));
-    if @unlikely((local.tee $load_3("extern_handle_backed.wado/uses_of"(node)) == 0) == 0) {
+    }).name).repr; builtin::array_copy<u8>(local.tee $array_clone_dst_3(builtin::array_new<u8>(local.tee $load_2(v_28.used))), 0, $array_clone_src_2, 0, $load_2); $array_clone_dst_3, used: $load_2 }, uses: v_29.uses }));
+    if @unlikely((local.tee $load_2("extern_handle_backed.wado/uses_of"(struct.new "core:prelude//$Cell<extern>" { value: node })) == 0) == 0) {
         cold_path;
-        "extern_handle_backed.wado/$test_10_a_value_read_back_is_a_copy_of_the_handle_s$cold1"(node, $load_3);
+        "extern_handle_backed.wado/$test_10_a_value_read_back_is_a_copy_of_the_handle_s$cold1"(node, $load_2);
         unreachable;
     }
     if @unlikely($thread_$inline_extern_handle_backed_wado_Node_core_prelude_traits_wado_Backing__backing_extern_handle_backed_wado_Tag__4: block -> bool {
-        if (if ref.test "core:prelude//$BackedHandle"(extern.internalize(local.tee $load_0(node.value))) -> bool {
-            ref.test "extern_handle_backed.wado//Tag"(ref.cast "core:prelude//$BackedHandle"(extern.internalize($load_0)).value);
+        if (if ref.test "core:prelude//$BackedHandle"(extern.internalize(node)) -> bool {
+            ref.test "extern_handle_backed.wado//Tag"(ref.cast "core:prelude//$BackedHandle"(extern.internalize(node)).value);
         } else {
             0;
         }) {
-            v_29 = ref.cast "extern_handle_backed.wado//Tag"(ref.cast "core:prelude//$BackedHandle"(extern.internalize($load_0)).value);
+            v_29 = ref.cast "extern_handle_backed.wado//Tag"(ref.cast "core:prelude//$BackedHandle"(extern.internalize(node)).value);
             $inline_core_prelude_array_wado_seq_eq_u8__6: block -> bool {
-                if local.tee $load_3(local.tee v_28(v_29.name).used) != 3 {
+                if local.tee $load_2(local.tee v_28(v_29.name).used) != 3 {
                     break $inline_core_prelude_array_wado_seq_eq_u8__6: 0;
                 }
                 i = 0;
                 $array_clone_src_2 = v_28.repr;
                 b92: block {
                     l93: loop {
-                        break_if b92 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s($load_3);
+                        break_if b92 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s($load_2);
                         if builtin::array_get_value<u8>($array_clone_src_2, i) != builtin::array_get_value<u8>(global:extern_handle_backed.wado::$const_obj_1, i) {
                             break $inline_core_prelude_array_wado_seq_eq_u8__6: 0;
                         }
@@ -1432,7 +1425,7 @@ fn "extern_handle_backed.wado/$test_10_a_value_read_back_is_a_copy_of_the_handle
                 };
                 b98: block {
                     l99: loop {
-                        break_if b98 i >= $load_3;
+                        break_if b98 i >= $load_2;
                         if builtin::array_get_value<u8>($array_clone_src_2, i) != builtin::array_get_value<u8>(global:extern_handle_backed.wado::$const_obj_1, i) {
                             break $inline_core_prelude_array_wado_seq_eq_u8__6: 0;
                         }
@@ -2162,7 +2155,7 @@ fn "extern_handle_backed.wado/uses_of$cold0$dae[node]"() {
 
 fn "extern_handle_backed.wado/$test_2_the_handle_holds_its_own_value__which_no_variable_names$cold0"(node, $v_7) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_backed.wado/$tmpl$9078d7b82abea34b,[extern_handle_backed.wado/Node,i32]>"(struct.new "extern_handle_backed.wado//$tmpl$9078d7b82abea34b" { h0: node.value, h1: $v_7, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_the_handle_holds_its_own_value__which_no_variable_names at extern_handle_backed.wado:62
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_backed.wado/$tmpl$9078d7b82abea34b,[extern_handle_backed.wado/Node,i32]>"(struct.new "extern_handle_backed.wado//$tmpl$9078d7b82abea34b" { h0: node, h1: $v_7, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_the_handle_holds_its_own_value__which_no_variable_names at extern_handle_backed.wado:62
 condition: uses_of(&node) == 1
 node: "), used: 153 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_the_handle_holds_its_own_value__which_no_variable_names at extern_handle_backed.wado:62
 condition: uses_of(&node) == 1
@@ -2174,7 +2167,7 @@ uses_of(&node): "), used: 17 }, s2: struct.new "core:prelude/string.wado//String
 
 fn "extern_handle_backed.wado/$test_3_a_copy_of_a_handle_is_the_same_handle$cold0"(node, copy) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_backed.wado/$tmpl$1fe23f29eabad18c,[extern_handle_backed.wado/Node,extern_handle_backed.wado/Node]>"(struct.new "extern_handle_backed.wado//$tmpl$1fe23f29eabad18c" { h0: copy, h1: node.value, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_copy_of_a_handle_is_the_same_handle at extern_handle_backed.wado:70
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_backed.wado/$tmpl$1fe23f29eabad18c,[extern_handle_backed.wado/Node,extern_handle_backed.wado/Node]>"(struct.new "extern_handle_backed.wado//$tmpl$1fe23f29eabad18c" { h0: copy, h1: node, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_copy_of_a_handle_is_the_same_handle at extern_handle_backed.wado:70
 condition: copy == node
 copy: "), used: 128 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_copy_of_a_handle_is_the_same_handle at extern_handle_backed.wado:70
 condition: copy == node
@@ -2186,7 +2179,7 @@ node: "), used: 7 }, s2: struct.new "core:prelude/string.wado//String" { repr: a
 
 fn "extern_handle_backed.wado/$test_3_a_copy_of_a_handle_is_the_same_handle$cold1"(node, $v_1) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_backed.wado/$tmpl$9078d7b82abea34b,[extern_handle_backed.wado/Node,i32]>"(struct.new "extern_handle_backed.wado//$tmpl$9078d7b82abea34b" { h0: node.value, h1: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_copy_of_a_handle_is_the_same_handle at extern_handle_backed.wado:69
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_backed.wado/$tmpl$9078d7b82abea34b,[extern_handle_backed.wado/Node,i32]>"(struct.new "extern_handle_backed.wado//$tmpl$9078d7b82abea34b" { h0: node, h1: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_copy_of_a_handle_is_the_same_handle at extern_handle_backed.wado:69
 condition: uses_of(&node) == 1
 node: "), used: 135 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_copy_of_a_handle_is_the_same_handle at extern_handle_backed.wado:69
 condition: uses_of(&node) == 1
@@ -2205,7 +2198,7 @@ condition: make().backing::<Tag>() matches { Some(t) && t.name == \"div\" }
 
 fn "extern_handle_backed.wado/$test_5_a_constant_value_is_not_shared_between_handles$cold1"(b, $v_9) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_backed.wado/$tmpl$9078d7b82abea34b,[extern_handle_backed.wado/Node,i32]>"(struct.new "extern_handle_backed.wado//$tmpl$9078d7b82abea34b" { h0: b.value, h1: $v_9, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_5_a_constant_value_is_not_shared_between_handles at extern_handle_backed.wado:105
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_backed.wado/$tmpl$9078d7b82abea34b,[extern_handle_backed.wado/Node,i32]>"(struct.new "extern_handle_backed.wado//$tmpl$9078d7b82abea34b" { h0: b, h1: $v_9, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_5_a_constant_value_is_not_shared_between_handles at extern_handle_backed.wado:105
 condition: uses_of(&b) == 0
 b: "), used: 139 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_5_a_constant_value_is_not_shared_between_handles at extern_handle_backed.wado:105
 condition: uses_of(&b) == 0
@@ -2217,7 +2210,7 @@ uses_of(&b): "), used: 14 }, s2: struct.new "core:prelude/string.wado//String" {
 
 fn "extern_handle_backed.wado/$test_5_a_constant_value_is_not_shared_between_handles$cold2"(a, $v_5) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_backed.wado/$tmpl$9078d7b82abea34b,[extern_handle_backed.wado/Node,i32]>"(struct.new "extern_handle_backed.wado//$tmpl$9078d7b82abea34b" { h0: a.value, h1: $v_5, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_5_a_constant_value_is_not_shared_between_handles at extern_handle_backed.wado:104
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_backed.wado/$tmpl$9078d7b82abea34b,[extern_handle_backed.wado/Node,i32]>"(struct.new "extern_handle_backed.wado//$tmpl$9078d7b82abea34b" { h0: a, h1: $v_5, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_5_a_constant_value_is_not_shared_between_handles at extern_handle_backed.wado:104
 condition: uses_of(&a) == 1
 a: "), used: 139 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_5_a_constant_value_is_not_shared_between_handles at extern_handle_backed.wado:104
 condition: uses_of(&a) == 1
@@ -2229,7 +2222,7 @@ uses_of(&a): "), used: 14 }, s2: struct.new "core:prelude/string.wado//String" {
 
 fn "extern_handle_backed.wado/$test_5_a_constant_value_is_not_shared_between_handles$cold3"(a, b) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_backed.wado/$tmpl$1fe23f29eabad18c,[extern_handle_backed.wado/Node,extern_handle_backed.wado/Node]>"(struct.new "extern_handle_backed.wado//$tmpl$1fe23f29eabad18c" { h0: a.value, h1: b.value, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_5_a_constant_value_is_not_shared_between_handles at extern_handle_backed.wado:102
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_backed.wado/$tmpl$1fe23f29eabad18c,[extern_handle_backed.wado/Node,extern_handle_backed.wado/Node]>"(struct.new "extern_handle_backed.wado//$tmpl$1fe23f29eabad18c" { h0: a, h1: b, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_5_a_constant_value_is_not_shared_between_handles at extern_handle_backed.wado:102
 condition: a != b
 a: "), used: 129 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_5_a_constant_value_is_not_shared_between_handles at extern_handle_backed.wado:102
 condition: a != b
@@ -2253,7 +2246,7 @@ condition: node.backing::<Tag>() matches { Some(t) && t.name == \"div\" }
 
 fn "extern_handle_backed.wado/$test_10_a_value_read_back_is_a_copy_of_the_handle_s$cold1"(node, $v_5) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_backed.wado/$tmpl$9078d7b82abea34b,[extern_handle_backed.wado/Node,i32]>"(struct.new "extern_handle_backed.wado//$tmpl$9078d7b82abea34b" { h0: node.value, h1: $v_5, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_10_a_value_read_back_is_a_copy_of_the_handle_s at extern_handle_backed.wado:163
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_backed.wado/$tmpl$9078d7b82abea34b,[extern_handle_backed.wado/Node,i32]>"(struct.new "extern_handle_backed.wado//$tmpl$9078d7b82abea34b" { h0: node, h1: $v_5, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_10_a_value_read_back_is_a_copy_of_the_handle_s at extern_handle_backed.wado:163
 condition: uses_of(&node) == 0
 node: "), used: 143 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_10_a_value_read_back_is_a_copy_of_the_handle_s at extern_handle_backed.wado:163
 condition: uses_of(&node) == 0
@@ -2265,7 +2258,7 @@ uses_of(&node): "), used: 17 }, s2: struct.new "core:prelude/string.wado//String
 
 fn "extern_handle_backed.wado/$test_10_a_value_read_back_is_a_copy_of_the_handle_s$cold2"(node, $v_1) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_backed.wado/$tmpl$9078d7b82abea34b,[extern_handle_backed.wado/Node,i32]>"(struct.new "extern_handle_backed.wado//$tmpl$9078d7b82abea34b" { h0: node.value, h1: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_10_a_value_read_back_is_a_copy_of_the_handle_s at extern_handle_backed.wado:161
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_backed.wado/$tmpl$9078d7b82abea34b,[extern_handle_backed.wado/Node,i32]>"(struct.new "extern_handle_backed.wado//$tmpl$9078d7b82abea34b" { h0: node, h1: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_10_a_value_read_back_is_a_copy_of_the_handle_s at extern_handle_backed.wado:161
 condition: uses_of(&node) == 0
 node: "), used: 143 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_10_a_value_read_back_is_a_copy_of_the_handle_s at extern_handle_backed.wado:161
 condition: uses_of(&node) == 0
