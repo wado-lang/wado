@@ -1,0 +1,150 @@
+//! The definitions of a Rust or Wado file, read off the tree the parser of its
+//! language builds. A file that does not parse still yields the definitions
+//! its parser recovered.
+
+use {
+    parse_rust,
+    RK_ASSOCIATED_ITEM,
+    RK_ITEM as RUST_ITEM,
+    RK_OUTER_ATTRIBUTE,
+} from "wado-lang:gale-rust";
+use { parse, RK_ATTRIBUTE, RK_IMPL_MEMBER, RK_ITEM as WADO_ITEM, RK_OPERATION, RK_TRAIT_MEMBER } from "wado-lang:wado";
+
+/// A definition, by byte offsets into its file: where it starts, its
+/// attributes included, where its header starts after them, and where it
+/// ends.
+internal struct Definition {
+    internal start: i32,
+    internal header: i32,
+    internal end: i32,
+    /// Whether an attribute marks it as a test or as compiled for tests alone.
+    internal tested: bool,
+}
+
+/// What a node of either grammar is to a reader of definitions.
+enum Role {
+    Definition,
+    Attribute,
+    Other,
+}
+
+/// One row of a tree, its offsets in bytes; a token is a node with no
+/// children.
+variant Row {
+    Open([Role, i32, i32]),
+    Close,
+}
+
+/// The definitions of `source`, a file at `path`: none for a file in neither
+/// language.
+internal fn definitions(path: &String, source: &String) -> List<Definition> {
+    if path.ends_with(".rs") {
+        return read(&rust_rows(source), source);
+    }
+    if path.ends_with(".wado") {
+        return read(&wado_rows(source), source);
+    }
+    return [];
+}
+
+fn rust_rows(source: &String) -> List<Row> {
+    let result = parse_rust(source);
+    let [cst, toks] = [&result.cst, &result.tokens];
+    let mut out: List<Row> = [];
+    for let i of 0..<cst.row_count() {
+        match cst.tag[i] {
+            _::Open => {
+                let kind = cst.kind(i);
+                let role = if kind == RUST_ITEM || kind == RK_ASSOCIATED_ITEM {
+                    Role::Definition;
+                } else if kind == RK_OUTER_ATTRIBUTE {
+                    Role::Attribute;
+                } else {
+                    Role::Other;
+                };
+                let span = cst.span(i);
+                out.push(Row::Open([role, span.start, span.end]));
+            },
+            _::Close => out.push(Row::Close),
+            _::Tok => {
+                let span = toks.span_at(cst.token_index(i));
+                out.push(Row::Open([Role::Other, span.start, span.end]));
+                out.push(Row::Close);
+            },
+            _::Miss | _::Skip => {
+            },
+        }
+    }
+    return out;
+}
+
+fn wado_rows(source: &String) -> List<Row> {
+    let result = parse(*source);
+    let [cst, toks] = [&result.cst, &result.tokens];
+    let mut out: List<Row> = [];
+    for let i of 0..<cst.row_count() {
+        match cst.tag[i] {
+            _::Open => {
+                let kind = cst.kind(i);
+                let role = if kind == WADO_ITEM || kind == RK_IMPL_MEMBER || kind == RK_TRAIT_MEMBER || kind == RK_OPERATION {
+                    Role::Definition;
+                } else if kind == RK_ATTRIBUTE {
+                    Role::Attribute;
+                } else {
+                    Role::Other;
+                };
+                let span = cst.span(i);
+                out.push(Row::Open([role, span.start, span.end]));
+            },
+            _::Close => out.push(Row::Close),
+            _::Tok => {
+                let span = toks.span_at(cst.token_index(i));
+                out.push(Row::Open([Role::Other, span.start, span.end]));
+                out.push(Row::Close);
+            },
+            _::Miss | _::Skip => {
+            },
+        }
+    }
+    return out;
+}
+
+/// The definitions `rows` hold. A definition's header is its first child that
+/// is not an attribute.
+fn read(rows: &List<Row>, source: &String) -> List<Definition> {
+    let mut out: List<Definition> = [];
+    // For each open node, the definition it is, or -1.
+    let mut open: List<i32> = [];
+    for let row of rows {
+        let _::Open([role, start, end]) = *row else {
+            open.pop();
+            continue;
+        };
+        if let Some(parent) = open.last() && parent >= 0 && out[parent].header < 0 {
+            if role == Role::Attribute {
+                out[parent].tested = out[parent].tested || marks_test(source.as_str_slice().slice(start, end));
+            } else {
+                out[parent].header = start;
+            }
+        }
+        if role == Role::Definition {
+            out.push(Definition { start, header: -1, end, tested: false });
+            open.push(out.len() - 1);
+        } else {
+            open.push(-1);
+        }
+    }
+    return out.into_iter().filter(|d| d.header >= 0).collect();
+}
+
+/// Whether an attribute marks a test, `#[test]` or one like `#[tokio::test]`,
+/// or code compiled for tests alone.
+fn marks_test(attribute: StrSlice) -> bool {
+    let mut compact = "";
+    for let c of attribute.chars() {
+        if !c.is_whitespace() {
+            compact.push(c);
+        }
+    }
+    return compact.ends_with("test]") || compact == "#[cfg(test)]";
+}
