@@ -257,7 +257,7 @@ fn items_of(path: &String, source: &String, lines: &List<String>) -> List<Item> 
     };
     let mut out: List<Item> = [];
     for let d of definitions(path, source) {
-        let Some(name) = item_name(&header_of(source.as_str_slice().slice(d.header, d.end))) else {
+        let Some(name) = item_name(&d.head) else {
             continue;
         };
         let mut start = line_of(d.start);
@@ -271,23 +271,6 @@ fn items_of(path: &String, source: &String, lines: &List<String>) -> List<Item> 
             start: start + 1,
             end: line_of(d.end - 1) + 1,
         });
-    }
-    return out;
-}
-
-/// The header a definition's text starts with, up to its first `{`, `;` or `=`,
-/// each run of whitespace in it one space.
-fn header_of(text: StrSlice) -> String {
-    let mut out = "";
-    for let c of text.chars() {
-        if c == '{' || c == ';' || c == '=' {
-            break;
-        }
-        if !c.is_whitespace() {
-            out.push(c);
-        } else if !out.ends_with(" ") {
-            out.push(' ');
-        }
     }
     return out;
 }
@@ -442,14 +425,13 @@ fn t() {
     assert found[2].name == "fn t" && found[2].is_test();
 }
 
-test "an item header is read past its modifiers, up to its body" {
-    let name = |text: String| item_name(&header_of(text.as_str_slice()));
-    assert name("pub(crate) async fn go<T>(x: T) {") == Some("fn go");
-    assert name("export(Command::run) fn main() with Stdout {") == Some("fn main");
-    assert name("impl<T: Ord> Display\n    for List<T> { fn f() {} }") == Some("impl<T: Ord> Display for List<T>");
-    assert name("test \"adds\" {") == Some("test \"adds\"");
-    assert name("test{") == Some("test");
-    assert name("let fn_x = 1;") matches { null };
+test "an item header is read past its modifiers" {
+    assert item_name(&"pub(crate) async fn go<T>(x: T)") == Some("fn go");
+    assert item_name(&"export(Command::run) fn main() with Stdout") == Some("fn main");
+    assert item_name(&"impl<T: Ord> Display for List<T>") == Some("impl<T: Ord> Display for List<T>");
+    assert item_name(&"test \"adds\"") == Some("test \"adds\"");
+    assert item_name(&"test") == Some("test");
+    assert item_name(&"let fn_x") matches { null };
 }
 
 test "an item spans what its parser reads, its attributes and the comments right above included" {
@@ -496,7 +478,7 @@ static mut TABLE: [u8; 2] = [0, 1];
 #[inline(never)] fn bumped() {}
 static NOTE: &str = \"x
 // inside\";
-pub
+pub /* API */
 fn split() {}
 /* Why
 // not a line comment */
@@ -541,7 +523,7 @@ impl A {
 }
 
 global mut counter: i32 = 0;
-impl B { fn h(&self) {} }
+impl /* why */ B { fn h(&self) {} }
 ";
     assert items("a.wado", wado) == [
         "global PROMPT 1-4 false", "fn after_block 7-7 false", "struct A 9-9 false", "fn f 11-15 false",
