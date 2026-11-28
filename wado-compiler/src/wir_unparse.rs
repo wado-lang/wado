@@ -43,6 +43,10 @@ struct WirUnparser<'a> {
     label_stack: Vec<(LabelBlockKind, String)>,
     /// Counter for generating unique labels.
     label_next_id: usize,
+    /// How many inline renderings enclose the one being written.
+    depth: usize,
+    /// The depth of the last rendering that wrote an infix expression.
+    infix_at: Option<usize>,
 }
 
 impl ListWriter for WirUnparser<'_> {
@@ -60,6 +64,8 @@ impl<'a> WirUnparser<'a> {
             data,
             label_stack: Vec::new(),
             label_next_id: 0,
+            depth: 0,
+            infix_at: None,
         }
     }
 
@@ -645,6 +651,12 @@ impl<'a> WirUnparser<'a> {
     }
 
     fn unparse_instr_inline(&mut self, instr: &WirInstr) {
+        self.depth += 1;
+        self.render_inline(instr);
+        self.depth -= 1;
+    }
+
+    fn render_inline(&mut self, instr: &WirInstr) {
         match instr {
             // Locals
             WirInstr::DeclareLocal { name, ty } => {
@@ -712,6 +724,7 @@ impl<'a> WirUnparser<'a> {
             WirInstr::I32Eqz(a) => {
                 self.write_expr_with_parens(a);
                 self.write(" == 0");
+                self.infix_at = Some(self.depth);
             }
             WirInstr::I32WrapI64(a) => self.write_unop("builtin::i32_wrap_i64", a),
             WirInstr::I32Clz(a) => self.write_unop("builtin::i32_clz", a),
@@ -756,6 +769,7 @@ impl<'a> WirUnparser<'a> {
             WirInstr::I64Eqz(a) => {
                 self.write_expr_with_parens(a);
                 self.write(" == 0_i64");
+                self.infix_at = Some(self.depth);
             }
             WirInstr::I64ExtendI32S(a) => self.write_unop("builtin::i64_extend_i32_s", a),
             WirInstr::I64ExtendI32U(a) => self.write_unop("builtin::i64_extend_i32_u", a),
@@ -1869,16 +1883,21 @@ impl<'a> WirUnparser<'a> {
         self.write_expr_with_parens(a);
         self.write(&format!(" {op} "));
         self.write_expr_with_parens(b);
+        self.infix_at = Some(self.depth);
     }
 
-    /// Write `instr`, wrapping in parens if it renders as an infix operator expression.
+    /// Write `instr`, wrapping in parens if it rendered as an infix operator
+    /// expression: what it rendered decides, so no list of operators drifts
+    /// from the printer.
     fn write_expr_with_parens(&mut self, instr: &WirInstr) {
-        if is_op_instr(instr) {
-            self.write("(");
-            self.unparse_instr_inline(instr);
-            self.write(")");
+        let outer = std::mem::take(&mut self.output);
+        self.infix_at = None;
+        self.unparse_instr_inline(instr);
+        let operand = std::mem::replace(&mut self.output, outer);
+        if self.infix_at == Some(self.depth + 1) {
+            self.write(&format!("({operand})"));
         } else {
-            self.unparse_instr_inline(instr);
+            self.write(&operand);
         }
     }
 
@@ -2205,94 +2224,6 @@ pub fn format_type(ty: &WirType) -> String {
     }
 }
 
-/// Returns true if `instr` renders using infix operator syntax (needs parens as sub-expression).
-fn is_op_instr(instr: &WirInstr) -> bool {
-    use WirInstr::{
-        F32Add, F32Div, F32Eq, F32Ge, F32Gt, F32Le, F32Lt, F32Mul, F32Ne, F32Sub, F64Add, F64Div,
-        F64Eq, F64Ge, F64Gt, F64Le, F64Lt, F64Mul, F64Ne, F64Sub, I32Add, I32And, I32DivS, I32DivU,
-        I32Eq, I32Eqz, I32GeS, I32GeU, I32GtS, I32GtU, I32LeS, I32LeU, I32LtS, I32LtU, I32Mul,
-        I32Ne, I32Or, I32RemS, I32RemU, I32Rotl, I32Rotr, I32Shl, I32ShrS, I32ShrU, I32Sub, I32Xor,
-        I64Add, I64And, I64DivS, I64DivU, I64Eq, I64Eqz, I64GeS, I64GeU, I64GtS, I64GtU, I64LeS,
-        I64LeU, I64LtS, I64LtU, I64Mul, I64Ne, I64Or, I64RemS, I64RemU, I64Rotl, I64Rotr, I64Shl,
-        I64ShrS, I64ShrU, I64Sub, I64Xor,
-    };
-    matches!(
-        instr,
-        I32Add(..)
-            | I32Sub(..)
-            | I32Mul(..)
-            | I32DivS(..)
-            | I32DivU(..)
-            | I32RemS(..)
-            | I32RemU(..)
-            | I32And(..)
-            | I32Or(..)
-            | I32Xor(..)
-            | I32Shl(..)
-            | I32ShrS(..)
-            | I32ShrU(..)
-            | I32Rotl(..)
-            | I32Rotr(..)
-            | I32Eq(..)
-            | I32Ne(..)
-            | I32LtS(..)
-            | I32LtU(..)
-            | I32GtS(..)
-            | I32GtU(..)
-            | I32LeS(..)
-            | I32LeU(..)
-            | I32GeS(..)
-            | I32GeU(..)
-            | I32Eqz(..)
-            | I64Add(..)
-            | I64Sub(..)
-            | I64Mul(..)
-            | I64DivS(..)
-            | I64DivU(..)
-            | I64RemS(..)
-            | I64RemU(..)
-            | I64And(..)
-            | I64Or(..)
-            | I64Xor(..)
-            | I64Shl(..)
-            | I64ShrS(..)
-            | I64ShrU(..)
-            | I64Rotl(..)
-            | I64Rotr(..)
-            | I64Eq(..)
-            | I64Ne(..)
-            | I64LtS(..)
-            | I64LtU(..)
-            | I64GtS(..)
-            | I64GtU(..)
-            | I64LeS(..)
-            | I64LeU(..)
-            | I64GeS(..)
-            | I64GeU(..)
-            | I64Eqz(..)
-            | F32Add(..)
-            | F32Sub(..)
-            | F32Mul(..)
-            | F32Div(..)
-            | F32Eq(..)
-            | F32Ne(..)
-            | F32Lt(..)
-            | F32Gt(..)
-            | F32Le(..)
-            | F32Ge(..)
-            | F64Add(..)
-            | F64Sub(..)
-            | F64Mul(..)
-            | F64Div(..)
-            | F64Eq(..)
-            | F64Ne(..)
-            | F64Lt(..)
-            | F64Gt(..)
-            | F64Le(..)
-            | F64Ge(..)
-    )
-}
-
 /// Returns true if any `br`/`br_if`/`br_table` in `body` targets the enclosing
 /// block at `nesting` levels above the current position.
 ///
@@ -2452,18 +2383,35 @@ mod tests {
         ];
         let mut seen = IndexMap::default();
         for (i, operation) in operations.iter().enumerate() {
-            let instr = operation(
-                Box::new(WirInstr::V128Const(0)),
-                Box::new(WirInstr::V128Const(0)),
-            );
-            let mut unparser = WirUnparser::new(&[], &[]);
-            unparser.unparse_instr_inline(&instr);
-            if let Some(other) = seen.insert(unparser.output.clone(), i) {
-                panic!(
-                    "operations {other} and {i} both print `{}`",
-                    unparser.output
-                );
+            let text = unparse_inline(&operation(v128(), v128()));
+            if let Some(other) = seen.insert(text.clone(), i) {
+                panic!("operations {other} and {i} both print `{text}`");
             }
         }
+    }
+
+    #[test]
+    fn a_nested_infix_operand_is_parenthesized() {
+        let mul_then_add = WirInstr::F32x4Add(Box::new(WirInstr::F32x4Mul(v128(), v128())), v128());
+        let add_then_mul = WirInstr::F32x4Mul(v128(), Box::new(WirInstr::F32x4Add(v128(), v128())));
+        assert_ne!(unparse_inline(&mul_then_add), unparse_inline(&add_then_mul));
+        let call_of_sum = WirInstr::I32Add(
+            Box::new(WirInstr::I32Clz(Box::new(WirInstr::I32Add(
+                Box::new(WirInstr::I32Const(1)),
+                Box::new(WirInstr::I32Const(2)),
+            )))),
+            Box::new(WirInstr::I32Const(3)),
+        );
+        assert_eq!(unparse_inline(&call_of_sum), "builtin::i32_clz(1 + 2) + 3");
+    }
+
+    fn v128() -> Box<WirInstr> {
+        Box::new(WirInstr::V128Const(0))
+    }
+
+    fn unparse_inline(instr: &WirInstr) -> String {
+        let mut unparser = WirUnparser::new(&[], &[]);
+        unparser.unparse_instr_inline(instr);
+        unparser.output
     }
 }
