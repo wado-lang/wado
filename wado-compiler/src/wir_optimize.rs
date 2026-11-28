@@ -329,9 +329,11 @@ fn optimize_scoped(
         |m| {
             elide_dead_stores(m, exec);
             cleanup(m, exec);
-            peephole::negate_eqz_comparisons(m, exec);
         },
     );
+    wir_pass(scope, "negate_eqz_comparisons", module, profiler, |m| {
+        peephole::negate_eqz_comparisons(m, exec);
+    });
     finalize_locals(module, exec);
 }
 
