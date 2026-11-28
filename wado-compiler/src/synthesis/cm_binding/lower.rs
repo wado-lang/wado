@@ -11,19 +11,20 @@ use crate::module_source::ModuleSource;
 use crate::name::{LocalMethodName, minted_name, minted_what};
 use crate::tir::{
     CallArg, FunctionRef, ResolvedType, TirBinaryOp, TirExpr, TirExprKind, TirLocal, TirMatchArm,
-    TirPattern, TirStmt, TirStmtKind, TypeId,
+    TirStmt, TypeId,
 };
 use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
-    affine_handle, alloc_local, assign, binary, block, break_stmt, builtin_call, cast, deref_expr,
-    expr_stmt, generic_method_call, generic_method_call_monomorphized, handle_in_memory, i32_const,
-    i64_const, if_stmt, internal_call, is_extern_handle, let_mut_stmt, let_stmt, linear_alloc,
-    local_ref, loop_stmt, ref_expr, split_packed_ptr_len, synth_span,
+    affine_handle, alloc_local, assign, binary, block, break_stmt, builtin_call, case_arm, cast,
+    deref_expr, expr_stmt, generic_method_call, generic_method_call_monomorphized,
+    handle_in_memory, i32_const, i64_const, if_stmt, internal_call, is_extern_handle, let_mut_stmt,
+    let_stmt, linear_alloc, local_ref, loop_stmt, match_stmt, ref_expr, split_packed_ptr_len,
+    synth_span,
 };
 
 use super::types::{
-    LowerContext, OPTION_OR_RESULT_CASES, binary_add, cm_discriminant_byte_size,
+    CmStdlibNames, LowerContext, OPTION_OR_RESULT_CASES, binary_add, cm_discriminant_byte_size,
     cm_held_type_to_type_id, cm_layout_i32, cm_val_type_from_type_id, coerce_flat_lower,
     disc_store_op, field_access, flatten_param_type, kebab_to_pascal, scalar_store_op, variant_tag,
     variant_test,
@@ -31,7 +32,6 @@ use super::types::{
 use crate::compiler_item::CompilerItem;
 use crate::name::{FqTypeName, UNIT_TYPE_NAME};
 use crate::synthesis::cm_binding::types::{cm_val_type_to_type_id, cm_zero};
-use crate::tir::TirBlock;
 
 /// Join two CM flat slot types via the single Canonical ABI join
 /// ([`cm_abi::CmValType::join`]) so a lowered flat arg matches the core import's
@@ -320,74 +320,43 @@ fn synthesize_lower_variant_to_memory(
         binary_add(addr, i32_const(payload_offset as i32))
     };
 
-    let span = synth_span();
     let mut arms: Vec<TirMatchArm> = Vec::with_capacity(cases.len());
     for (case_name, case_index, payload) in cases {
-        if let Some((payload_ty, payload_type_id)) = payload {
-            let binding_local = alloc_local(next_local, locals, payload_type_id);
-            let binding_name = minted_name("variant_payload", binding_local);
-            let payload_expr = local_ref(binding_local, &binding_name, payload_type_id);
-
-            let case_stmts = synthesize_lower_wasi_type_to_memory(
-                &payload_ty,
-                payload_expr,
-                payload_addr.clone(),
-                next_local,
-                locals,
-                ctx,
-            );
-
-            arms.push(TirMatchArm {
-                pattern: TirPattern::Variant {
-                    enum_type: value_type_id,
-                    variant_name: case_name,
-                    case_index,
-                    bindings: vec![TirPattern::Binding {
-                        name: binding_name,
-                        local_index: binding_local,
-                        type_id: payload_type_id,
-                    }],
-                    payload_type: payload_type_id,
-                },
-                guard: None,
-                body: TirExpr::new(
-                    TirExprKind::Block(TirBlock::new(case_stmts, span)),
-                    TypeTable::UNIT,
-                    span,
-                ),
-                span,
-                consumes: true,
-            });
-        } else {
-            arms.push(TirMatchArm {
-                pattern: TirPattern::Variant {
-                    enum_type: value_type_id,
-                    variant_name: case_name,
-                    case_index,
-                    bindings: Vec::new(),
-                    payload_type: TypeTable::UNIT,
-                },
-                guard: None,
-                body: TirExpr::new(
-                    TirExprKind::Block(TirBlock::new(Vec::new(), span)),
-                    TypeTable::UNIT,
-                    span,
-                ),
-                span,
-                consumes: true,
-            });
-        }
+        let Some((payload_ty, payload_type_id)) = payload else {
+            arms.push(case_arm(
+                value_type_id,
+                case_name,
+                case_index,
+                TypeTable::UNIT,
+                None,
+                Vec::new(),
+            ));
+            continue;
+        };
+        let binding_local = alloc_local(next_local, locals, payload_type_id);
+        let binding_name = minted_name("variant_payload", binding_local);
+        let case_stmts = synthesize_lower_wasi_type_to_memory(
+            &payload_ty,
+            local_ref(binding_local, &binding_name, payload_type_id),
+            payload_addr.clone(),
+            next_local,
+            locals,
+            ctx,
+        );
+        arms.push(case_arm(
+            value_type_id,
+            case_name,
+            case_index,
+            payload_type_id,
+            Some((binding_name, binding_local)),
+            case_stmts,
+        ));
     }
     if !arms.is_empty() {
-        let match_expr = TirExpr::new(
-            TirExprKind::Match {
-                expr: Box::new(local_ref(value_local, "$variant_val", value_type_id)),
-                arms,
-            },
-            TypeTable::UNIT,
-            span,
-        );
-        stmts.push(TirStmt::new(TirStmtKind::Expr(match_expr), span));
+        stmts.push(match_stmt(
+            local_ref(value_local, "$variant_val", value_type_id),
+            arms,
+        ));
     }
 }
 
@@ -510,65 +479,53 @@ pub(super) fn synthesize_lower_option_to_memory(
 
     let payload_binding_local = alloc_local(next_local, locals, inner_type_id);
     let payload_binding_name = minted_name("opt_payload", payload_binding_local);
-    let payload_expr = local_ref(payload_binding_local, &payload_binding_name, inner_type_id);
-
     let case_stmts = synthesize_lower_wasi_type_to_memory(
         inner_type,
-        payload_expr,
+        local_ref(payload_binding_local, &payload_binding_name, inner_type_id),
         payload_addr,
         next_local,
         locals,
         ctx,
     );
 
-    let span = synth_span();
-    let some_arm = TirMatchArm {
-        pattern: TirPattern::Variant {
-            enum_type: value_type_id,
-            variant_name: names.some_name.clone(),
-            case_index: names.some_index,
-            bindings: vec![TirPattern::Binding {
-                name: payload_binding_name,
-                local_index: payload_binding_local,
-                type_id: inner_type_id,
-            }],
-            payload_type: inner_type_id,
-        },
-        guard: None,
-        body: TirExpr::new(
-            TirExprKind::Block(TirBlock::new(case_stmts, span)),
-            TypeTable::UNIT,
-            span,
+    stmts.push(match_some(
+        names,
+        local_ref(value_local, "$opt_val", value_type_id),
+        inner_type_id,
+        (payload_binding_name, payload_binding_local),
+        case_stmts,
+    ));
+}
+
+/// `match option { Some(payload) => { some }, null => {} }`, as a statement,
+/// `payload` naming a local of `payload_type`.
+fn match_some(
+    names: &CmStdlibNames,
+    option: TirExpr,
+    payload_type: TypeId,
+    payload: (String, u32),
+    some: Vec<TirStmt>,
+) -> TirStmt {
+    let option_type = option.type_id;
+    let arms = vec![
+        case_arm(
+            option_type,
+            names.some_name.clone(),
+            names.some_index,
+            payload_type,
+            Some(payload),
+            some,
         ),
-        span,
-        consumes: true,
-    };
-    let none_arm = TirMatchArm {
-        pattern: TirPattern::Variant {
-            enum_type: value_type_id,
-            variant_name: names.none_name.clone(),
-            case_index: names.none_index,
-            bindings: Vec::new(),
-            payload_type: TypeTable::UNIT,
-        },
-        guard: None,
-        body: TirExpr::new(
-            TirExprKind::Block(TirBlock::new(Vec::new(), span)),
+        case_arm(
+            option_type,
+            names.none_name.clone(),
+            names.none_index,
             TypeTable::UNIT,
-            span,
+            None,
+            Vec::new(),
         ),
-        span,
-        consumes: true,
-    };
-    let match_expr = TirExpr::new(
-        TirExprKind::Match {
-            expr: Box::new(local_ref(value_local, "$opt_val", value_type_id)),
-            arms: vec![some_arm, none_arm],
-        },
-        TypeTable::UNIT,
-        span,
-    );
-    stmts.push(TirStmt::new(TirStmtKind::Expr(match_expr), span));
+    ];
+    match_stmt(option, arms)
 }
 
 /// Lower a `Result<T, E>` (GC value) to a CM `result` at `addr`. `Result` is a
@@ -1080,56 +1037,12 @@ pub(super) fn synthesize_lower_map_to_buffer(
         ));
     }
 
-    let span = synth_span();
-    let names = &ctx.names;
-    let some_arm = TirMatchArm {
-        pattern: TirPattern::Variant {
-            enum_type: opt_tid,
-            variant_name: names.some_name.clone(),
-            case_index: names.some_index,
-            bindings: vec![TirPattern::Binding {
-                name: pair_binding_name,
-                local_index: pair_binding_local,
-                type_id: pair_tid,
-            }],
-            payload_type: pair_tid,
-        },
-        guard: None,
-        body: TirExpr::new(
-            TirExprKind::Block(TirBlock::new(case_stmts, span)),
-            TypeTable::UNIT,
-            span,
-        ),
-        span,
-        consumes: true,
-    };
-    let none_arm = TirMatchArm {
-        pattern: TirPattern::Variant {
-            enum_type: opt_tid,
-            variant_name: names.none_name.clone(),
-            case_index: names.none_index,
-            bindings: Vec::new(),
-            payload_type: TypeTable::UNIT,
-        },
-        guard: None,
-        body: TirExpr::new(
-            TirExprKind::Block(TirBlock::new(Vec::new(), span)),
-            TypeTable::UNIT,
-            span,
-        ),
-        span,
-        consumes: true,
-    };
-    loop_body.push(TirStmt::new(
-        TirStmtKind::Expr(TirExpr::new(
-            TirExprKind::Match {
-                expr: Box::new(local_ref(next_local_slot, "$map_next", opt_tid)),
-                arms: vec![some_arm, none_arm],
-            },
-            TypeTable::UNIT,
-            span,
-        )),
-        span,
+    loop_body.push(match_some(
+        &ctx.names,
+        local_ref(next_local_slot, "$map_next", opt_tid),
+        pair_tid,
+        (pair_binding_name, pair_binding_local),
+        case_stmts,
     ));
 
     loop_body.push(expr_stmt(assign(
@@ -1263,21 +1176,14 @@ pub(super) fn synthesize_flatten_value_to_flat_args(
                     let joined = flatten_param_type(&resolved, ctx.cm_interface_registry);
                     joined.get(1..).map(<[TypeId]>::to_vec).unwrap_or_default()
                 };
-                // Allocate mutable locals for each payload flat slot, zero-init.
-                let slot_what = minted_what(what, "p");
-                let mut payload_locals: Vec<(u32, TypeId, String)> = Vec::new();
-                for i in 0..max_flat_count {
-                    let slot_ty = payload_slot_types.get(i).copied().unwrap_or(TypeTable::I32);
-                    let local = alloc_local(next_local, locals, slot_ty);
-                    let slot_name = minted_name(&slot_what, i);
-                    stmts.push(let_mut_stmt(
-                        &slot_name,
-                        local,
-                        slot_ty,
-                        flat_slot_zero(slot_ty),
-                    ));
-                    payload_locals.push((local, slot_ty, slot_name));
-                }
+                let payload_locals = payload_slots(
+                    (0..max_flat_count)
+                        .map(|i| payload_slot_types.get(i).copied().unwrap_or(TypeTable::I32)),
+                    what,
+                    next_local,
+                    locals,
+                    stmts,
+                );
 
                 // Single TIR Match over the materialised variant: one
                 // arm per case. Payload-bearing arms bind the payload
@@ -1285,100 +1191,23 @@ pub(super) fn synthesize_flatten_value_to_flat_args(
                 // `payload_locals`; unit-payload arms have empty bodies.
                 // Variant Match is exhaustive at TIR level so no
                 // wildcard arm is needed.
-                let span = synth_span();
                 let mut arms: Vec<TirMatchArm> = Vec::with_capacity(cases.len());
                 for (case_index, case) in cases.iter().enumerate() {
-                    let case_index = u32::try_from(case_index).expect("case index fits u32");
-                    let case_name = case.wado_name.clone();
-                    if let Some(payload_ty) = &case.payload {
-                        let payload_type_id = {
-                            let mut tt = ctx.type_table.borrow_mut();
-                            cm_held_type_to_type_id(payload_ty, &mut tt, ctx.cm_interface_registry)
-                        };
-                        let binding_local = alloc_local(next_local, locals, payload_type_id);
-                        let binding_name = minted_name("variant_payload", binding_local);
-                        let payload_expr = local_ref(binding_local, &binding_name, payload_type_id);
-
-                        let mut case_stmts = Vec::new();
-                        let mut case_flat = Vec::new();
-                        synthesize_flatten_value_to_flat_args(
-                            payload_ty,
-                            payload_expr,
-                            &minted_what(&minted_what(what, "c"), case_name.as_str()),
-                            next_local,
-                            &mut case_stmts,
-                            locals,
-                            &mut case_flat,
-                            ctx,
-                        );
-                        for (i, flat_val) in case_flat.into_iter().enumerate() {
-                            if let Some((pl, pt, slot_name)) = payload_locals.get(i) {
-                                // Join this case's payload flat into the shared
-                                // slot, bit-reinterpreting when the join widened
-                                // the slot to a different core class (e.g. an
-                                // `f32` case sharing an `i32`-joined slot).
-                                let flat_val_ty = flat_val.type_id;
-                                let v = coerce_flat_lower(
-                                    flat_val,
-                                    cm_val_type_from_type_id(flat_val_ty),
-                                    cm_val_type_from_type_id(*pt),
-                                );
-                                case_stmts
-                                    .push(expr_stmt(assign(local_ref(*pl, slot_name, *pt), v)));
-                            }
-                        }
-
-                        arms.push(TirMatchArm {
-                            pattern: TirPattern::Variant {
-                                enum_type: vt,
-                                variant_name: case_name,
-                                case_index,
-                                bindings: vec![TirPattern::Binding {
-                                    name: binding_name,
-                                    local_index: binding_local,
-                                    type_id: payload_type_id,
-                                }],
-                                payload_type: payload_type_id,
-                            },
-                            guard: None,
-                            body: TirExpr::new(
-                                TirExprKind::Block(TirBlock::new(case_stmts, span)),
-                                TypeTable::UNIT,
-                                span,
-                            ),
-                            span,
-                            consumes: true,
-                        });
-                    } else {
-                        arms.push(TirMatchArm {
-                            pattern: TirPattern::Variant {
-                                enum_type: vt,
-                                variant_name: case_name,
-                                case_index,
-                                bindings: Vec::new(),
-                                payload_type: TypeTable::UNIT,
-                            },
-                            guard: None,
-                            body: TirExpr::new(
-                                TirExprKind::Block(TirBlock::new(Vec::new(), span)),
-                                TypeTable::UNIT,
-                                span,
-                            ),
-                            span,
-                            consumes: true,
-                        });
-                    }
+                    arms.push(flatten_case_arm(
+                        case.wado_name.clone(),
+                        u32::try_from(case_index).expect("case index fits u32"),
+                        case.payload.as_ref(),
+                        "variant_payload",
+                        vt,
+                        &payload_locals,
+                        what,
+                        next_local,
+                        locals,
+                        ctx,
+                    ));
                 }
                 if !arms.is_empty() {
-                    let match_expr = TirExpr::new(
-                        TirExprKind::Match {
-                            expr: Box::new(local_ref(val_local, &val_name, vt)),
-                            arms,
-                        },
-                        TypeTable::UNIT,
-                        span,
-                    );
-                    stmts.push(TirStmt::new(TirStmtKind::Expr(match_expr), span));
+                    stmts.push(match_stmt(local_ref(val_local, &val_name, vt), arms));
                 }
 
                 // Push all payload locals as flat args
@@ -1638,54 +1467,13 @@ pub(super) fn synthesize_flatten_option_to_flat_args(
         some_stmts.push(expr_stmt(assign(local_ref(*il, inner_name, *it), flat_val)));
     }
 
-    let span = synth_span();
-    let some_arm = TirMatchArm {
-        pattern: TirPattern::Variant {
-            enum_type: vt,
-            variant_name: names.some_name.clone(),
-            case_index: names.some_index,
-            bindings: vec![TirPattern::Binding {
-                name: payload_binding_name,
-                local_index: payload_binding_local,
-                type_id: inner_type_id,
-            }],
-            payload_type: inner_type_id,
-        },
-        guard: None,
-        body: TirExpr::new(
-            TirExprKind::Block(TirBlock::new(some_stmts, span)),
-            TypeTable::UNIT,
-            span,
-        ),
-        span,
-        consumes: true,
-    };
-    let none_arm = TirMatchArm {
-        pattern: TirPattern::Variant {
-            enum_type: vt,
-            variant_name: names.none_name.clone(),
-            case_index: names.none_index,
-            bindings: Vec::new(),
-            payload_type: TypeTable::UNIT,
-        },
-        guard: None,
-        body: TirExpr::new(
-            TirExprKind::Block(TirBlock::new(Vec::new(), span)),
-            TypeTable::UNIT,
-            span,
-        ),
-        span,
-        consumes: true,
-    };
-    let match_expr = TirExpr::new(
-        TirExprKind::Match {
-            expr: Box::new(local_ref(val_local, &val_name, vt)),
-            arms: vec![some_arm, none_arm],
-        },
-        TypeTable::UNIT,
-        span,
-    );
-    stmts.push(TirStmt::new(TirStmtKind::Expr(match_expr), span));
+    stmts.push(match_some(
+        names,
+        local_ref(val_local, &val_name, vt),
+        inner_type_id,
+        (payload_binding_name, payload_binding_local),
+        some_stmts,
+    ));
 
     // Push inner locals as flat args
     for (il, it, inner_name) in &inner_locals {
@@ -1730,63 +1518,75 @@ pub(super) fn synthesize_flatten_result_to_flat_args(
         return;
     }
 
-    let slot_what = minted_what(what, "p");
-    let mut payload_locals: Vec<(u32, TypeId, String)> = Vec::new();
-    for i in 0..max_len {
-        let slot_ty = join_flat_slot(ok_flat.get(i).copied(), err_flat.get(i).copied());
-        let local = alloc_local(next_local, locals, slot_ty);
-        let slot_name = minted_name(&slot_what, i);
-        stmts.push(let_mut_stmt(
-            &slot_name,
-            local,
-            slot_ty,
-            flat_slot_zero(slot_ty),
-        ));
-        payload_locals.push((local, slot_ty, slot_name));
-    }
-
-    let span = synth_span();
-    let ok_arm = flatten_result_case_arm(
-        names.ok_name.clone(),
-        names.ok_index,
-        ok_type,
-        vt,
-        &payload_locals,
+    let payload_locals = payload_slots(
+        (0..max_len).map(|i| join_flat_slot(ok_flat.get(i).copied(), err_flat.get(i).copied())),
         what,
         next_local,
         locals,
-        ctx,
+        stmts,
     );
-    let err_arm = flatten_result_case_arm(
-        names.err_name.clone(),
-        names.err_index,
-        err_type,
-        vt,
-        &payload_locals,
-        what,
-        next_local,
-        locals,
-        ctx,
-    );
-    let match_expr = TirExpr::new(
-        TirExprKind::Match {
-            expr: Box::new(local_ref(val_local, &val_name, vt)),
-            arms: vec![ok_arm, err_arm],
-        },
-        TypeTable::UNIT,
-        span,
-    );
-    stmts.push(TirStmt::new(TirStmtKind::Expr(match_expr), span));
+    let mut arm = |case_name: &String, case_index, payload_type: &Type| {
+        // A unit payload flattens to nothing, so its arm binds nothing.
+        let payload = (!flatten_param_type(payload_type, ctx.cm_interface_registry).is_empty())
+            .then_some(payload_type);
+        flatten_case_arm(
+            case_name.clone(),
+            case_index,
+            payload,
+            "result_payload",
+            vt,
+            &payload_locals,
+            what,
+            next_local,
+            locals,
+            ctx,
+        )
+    };
+    let arms = vec![
+        arm(&names.ok_name, names.ok_index, ok_type),
+        arm(&names.err_name, names.err_index, err_type),
+    ];
+    stmts.push(match_stmt(local_ref(val_local, &val_name, vt), arms));
 
     for (pl, pt, slot_name) in &payload_locals {
         flat_args.push(local_ref(*pl, slot_name, *pt));
     }
 }
 
-fn flatten_result_case_arm(
+/// One zeroed mutable local per joined payload slot, each case's flat payload
+/// assigned into them.
+fn payload_slots(
+    slot_types: impl Iterator<Item = TypeId>,
+    what: &str,
+    next_local: &mut u32,
+    locals: &mut Vec<TirLocal>,
+    stmts: &mut Vec<TirStmt>,
+) -> Vec<(u32, TypeId, String)> {
+    let slot_what = minted_what(what, "p");
+    slot_types
+        .enumerate()
+        .map(|(i, slot_ty)| {
+            let local = alloc_local(next_local, locals, slot_ty);
+            let slot_name = minted_name(&slot_what, i);
+            stmts.push(let_mut_stmt(
+                &slot_name,
+                local,
+                slot_ty,
+                flat_slot_zero(slot_ty),
+            ));
+            (local, slot_ty, slot_name)
+        })
+        .collect()
+}
+
+/// The arm of a case that flattens its payload into the joined
+/// `payload_locals`, binding it as `binding`; a case without a payload binds
+/// nothing.
+fn flatten_case_arm(
     case_name: String,
     case_index: u32,
-    payload_type: &Type,
+    payload_type: Option<&Type>,
+    binding: &str,
     enum_type: TypeId,
     payload_locals: &[(u32, TypeId, String)],
     what: &str,
@@ -1794,42 +1594,28 @@ fn flatten_result_case_arm(
     locals: &mut Vec<TirLocal>,
     ctx: &LowerContext<'_>,
 ) -> TirMatchArm {
-    let span = synth_span();
-
-    // Empty flat list ⇒ unit payload: a binding-free arm.
-    if flatten_param_type(payload_type, ctx.cm_interface_registry).is_empty() {
-        return TirMatchArm {
-            pattern: TirPattern::Variant {
-                enum_type,
-                variant_name: case_name,
-                case_index,
-                bindings: Vec::new(),
-                payload_type: TypeTable::UNIT,
-            },
-            guard: None,
-            body: TirExpr::new(
-                TirExprKind::Block(TirBlock::new(Vec::new(), span)),
-                TypeTable::UNIT,
-                span,
-            ),
-            span,
-            consumes: true,
-        };
-    }
-
+    let Some(payload_type) = payload_type else {
+        return case_arm(
+            enum_type,
+            case_name,
+            case_index,
+            TypeTable::UNIT,
+            None,
+            Vec::new(),
+        );
+    };
     let payload_type_id = {
         let mut tt = ctx.type_table.borrow_mut();
         cm_held_type_to_type_id(payload_type, &mut tt, ctx.cm_interface_registry)
     };
     let binding_local = alloc_local(next_local, locals, payload_type_id);
-    let binding_name = minted_name("result_payload", binding_local);
-    let payload_expr = local_ref(binding_local, &binding_name, payload_type_id);
+    let binding_name = minted_name(binding, binding_local);
 
     let mut case_stmts = Vec::new();
     let mut case_flat = Vec::new();
     synthesize_flatten_value_to_flat_args(
         payload_type,
-        payload_expr,
+        local_ref(binding_local, &binding_name, payload_type_id),
         &minted_what(&minted_what(what, "c"), &case_name),
         next_local,
         &mut case_stmts,
@@ -1848,28 +1634,14 @@ fn flatten_result_case_arm(
         );
         case_stmts.push(expr_stmt(assign(local_ref(*pl, slot_name, *pt), v)));
     }
-
-    TirMatchArm {
-        pattern: TirPattern::Variant {
-            enum_type,
-            variant_name: case_name,
-            case_index,
-            bindings: vec![TirPattern::Binding {
-                name: binding_name,
-                local_index: binding_local,
-                type_id: payload_type_id,
-            }],
-            payload_type: payload_type_id,
-        },
-        guard: None,
-        body: TirExpr::new(
-            TirExprKind::Block(TirBlock::new(case_stmts, span)),
-            TypeTable::UNIT,
-            span,
-        ),
-        span,
-        consumes: true,
-    }
+    case_arm(
+        enum_type,
+        case_name,
+        case_index,
+        payload_type_id,
+        Some((binding_name, binding_local)),
+        case_stmts,
+    )
 }
 
 /// Lower a WASI type value to linear memory at the given address.

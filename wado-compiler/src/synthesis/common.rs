@@ -20,8 +20,8 @@ use crate::rarity::Mark;
 use crate::tir;
 use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InlineHint, LetStorage, MonomorphInfo, TemplateId,
-    TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirParam, TirPattern,
-    TirStmt, TirStmtKind, TirStructField, TirUnaryOp, TypeId,
+    TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirParam,
+    TirPattern, TirStmt, TirStmtKind, TirStructField, TirUnaryOp, TypeId,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;
@@ -464,6 +464,65 @@ pub fn let_mut_stmt(name: &str, local_index: u32, type_id: TypeId, value: TirExp
 /// Create an expression statement.
 pub fn expr_stmt(expr: TirExpr) -> TirStmt {
     TirStmt::new(TirStmtKind::Expr(expr), synth_span())
+}
+
+/// The arm `case(binding) => { stmts }` of a statement `match` over
+/// `enum_type`, whose case carries `payload_type`. `binding` names the local
+/// the payload binds to, or is `None` where the arm leaves it unbound.
+pub fn case_arm(
+    enum_type: TypeId,
+    case_name: String,
+    case_index: u32,
+    payload_type: TypeId,
+    binding: Option<(String, u32)>,
+    stmts: Vec<TirStmt>,
+) -> TirMatchArm {
+    let bindings = binding
+        .map(|(name, local_index)| TirPattern::Binding {
+            name,
+            local_index,
+            type_id: payload_type,
+        })
+        .into_iter()
+        .collect();
+    block_arm(
+        TirPattern::Variant {
+            enum_type,
+            variant_name: case_name,
+            case_index,
+            bindings,
+            payload_type,
+        },
+        stmts,
+    )
+}
+
+/// The arm `pattern => { stmts }` of a statement `match`.
+pub fn block_arm(pattern: TirPattern, stmts: Vec<TirStmt>) -> TirMatchArm {
+    let span = synth_span();
+    TirMatchArm {
+        pattern,
+        guard: None,
+        body: TirExpr::new(
+            TirExprKind::Block(TirBlock::new(stmts, span)),
+            TypeTable::UNIT,
+            span,
+        ),
+        span,
+        consumes: true,
+    }
+}
+
+/// `match scrutinee { arms }`, as a statement.
+pub fn match_stmt(scrutinee: TirExpr, arms: Vec<TirMatchArm>) -> TirStmt {
+    expr_stmt(TirExpr::new(
+        TirExprKind::Match {
+            expr: Box::new(scrutinee),
+            arms,
+        },
+        TypeTable::UNIT,
+        synth_span(),
+    ))
 }
 
 /// Create a return statement.
