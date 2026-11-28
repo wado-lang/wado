@@ -2847,12 +2847,12 @@ impl WirInstr {
     /// Visit all child instructions of this node (non-recursive), in evaluation
     /// order: the order codegen emits them.
     pub fn for_each_child(&self, f: &mut impl FnMut(&WirInstr)) {
-        visit_children!(self, f)
+        visit_children!(self, f);
     }
 
     /// [`Self::for_each_child`], mutably.
     pub fn for_each_boxed_child_mut(&mut self, f: &mut impl FnMut(&mut WirInstr)) {
-        visit_children!(self, f)
+        visit_children!(self, f);
     }
 
     /// Visit every value type this node itself carries (non-recursive): what a
