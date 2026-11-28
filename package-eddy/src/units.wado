@@ -261,7 +261,7 @@ fn items_of(path: &String, source: &String, lines: &List<String>) -> List<Item> 
             continue;
         };
         let mut start = line_of(d.start);
-        while start > 0 && line_starts[start - 1] >= d.after && lines[start - 1].trim_start().starts_with("//") {
+        while start > 0 && line_starts[start] > d.comments && lines[start - 1].trim_start().starts_with("//") {
             start -= 1;
         }
         out.push(Item {
@@ -498,11 +498,17 @@ static NOTE: &str = \"x
 // inside\";
 pub
 fn split() {}
+/* Why
+// not a line comment */
+fn after_block() {}
+/// Says what.
+fn documented() {}
 ";
     assert items("a.rs", rust) == [
         "const PROMPT 1-4 false", "struct A 6-6 false", "fn f 8-12 false", "mod tests 14-25 true",
         "fn checks 16-24 false", "fn wasm_call 28-28 false", "const MAX 31-31 false", "static TABLE 32-32 false",
-        "fn bumped 34-34 false", "static NOTE 35-36 false", "fn split 37-38 false",
+        "fn bumped 34-34 false", "static NOTE 35-36 false", "fn split 37-38 false", "fn after_block 41-41 false",
+        "fn documented 42-43 false",
     ];
     // Recovery leaves a node's extent wherever it stopped, so a file that does
     // not parse is read in windows.
@@ -512,6 +518,9 @@ fn split() {}
 fn not_an_item() {
 }
 \";
+/* Why
+// not a line comment */
+fn after_block() {}
 
 struct A {}
 
@@ -535,8 +544,9 @@ global mut counter: i32 = 0;
 impl B { fn h(&self) {} }
 ";
     assert items("a.wado", wado) == [
-        "global PROMPT 1-4 false", "struct A 6-6 false", "fn f 8-12 false", "test \"traps\" 14-17 true",
-        "impl A 19-22 false", "fn g 20-21 false", "global counter 24-24 false", "impl B 25-25 false", "fn h 25-25 false",
+        "global PROMPT 1-4 false", "fn after_block 7-7 false", "struct A 9-9 false", "fn f 11-15 false",
+        "test \"traps\" 17-20 true", "impl A 22-25 false", "fn g 23-24 false", "global counter 27-27 false",
+        "impl B 28-28 false", "fn h 28-28 false",
     ];
     assert items("a.md", wado).is_empty();
 }

@@ -8,8 +8,18 @@ use {
     RK_EXTERNAL_ITEM,
     RK_ITEM as RUST_ITEM,
     RK_OUTER_ATTRIBUTE,
+    TK_LINE_COMMENT as RUST_LINE_COMMENT,
+    TK_OUTER_LINE_DOC,
 } from "wado-lang:gale-rust";
-use { parse, RK_ATTRIBUTE, RK_IMPL_MEMBER, RK_ITEM as WADO_ITEM, RK_OPERATION, RK_TRAIT_MEMBER } from "wado-lang:wado";
+use {
+    parse,
+    RK_ATTRIBUTE,
+    RK_IMPL_MEMBER,
+    RK_ITEM as WADO_ITEM,
+    RK_OPERATION,
+    RK_TRAIT_MEMBER,
+    TK_LINE_COMMENT as WADO_LINE_COMMENT,
+} from "wado-lang:wado";
 
 /// A definition, by byte offsets into its file: where it starts, its
 /// attributes included, where its header starts after them, and where it
@@ -18,9 +28,9 @@ internal struct Definition {
     internal start: i32,
     internal header: i32,
     internal end: i32,
-    /// Where the token before it ends, or 0: what lies between is trivia,
-    /// comments included.
-    internal after: i32,
+    /// Where the line comments right before it start, with nothing but
+    /// whitespace between them, or `start`.
+    internal comments: i32,
     /// Whether an attribute marks it as a test or as compiled for tests alone.
     internal tested: bool,
 }
@@ -32,11 +42,27 @@ enum Role {
     Other,
 }
 
-/// One row of a tree, its offsets in bytes.
+/// One row of a tree, its offsets in bytes. The trivia before a token come
+/// ahead of it: a line comment by where it starts, any other that is not
+/// whitespace as `Trivia`.
 variant Row {
     Open([Role, i32, i32]),
     Close,
     Token([i32, i32]),
+    LineComment(i32),
+    Trivia,
+}
+
+/// The row the trivia over `start..end` of `source` is, or none for
+/// whitespace.
+fn trivia_row(source: &String, start: i32, end: i32, line_comment: bool) -> Option<Row> {
+    if line_comment {
+        return Some(Row::LineComment(start));
+    }
+    if source.as_str_slice().slice(start, end).trim().is_empty() {
+        return null;
+    }
+    return Some(Row::Trivia);
 }
 
 /// The definitions of `source`, a file at `path`: none for a file in neither
@@ -74,7 +100,20 @@ fn rust_rows(source: &String) -> List<Row> {
             },
             _::Close => out.push(Row::Close),
             _::Tok => {
-                let span = toks.span_at(cst.token_index(i));
+                let t = cst.token_index(i);
+                for let j of toks.trivia_lo_at(t)..<toks.trivia_hi_at(t) {
+                    let kind = toks.trivia_kind_at(j);
+                    let line_comment = kind == RUST_LINE_COMMENT || kind == TK_OUTER_LINE_DOC;
+                    if let Some(row) = trivia_row(
+                        source,
+                        toks.trivia_start_at(j),
+                        toks.trivia_end_at(j),
+                        line_comment,
+                    ) {
+                        out.push(row);
+                    }
+                }
+                let span = toks.span_at(t);
                 out.push(Row::Token([span.start, span.end]));
             },
             _::Miss | _::Skip => {
@@ -110,7 +149,19 @@ fn wado_rows(source: &String) -> List<Row> {
             },
             _::Close => out.push(Row::Close),
             _::Tok => {
-                let span = toks.span_at(cst.token_index(i));
+                let t = cst.token_index(i);
+                for let j of toks.trivia_lo_at(t)..<toks.trivia_hi_at(t) {
+                    let line_comment = toks.trivia_kind_at(j) == WADO_LINE_COMMENT;
+                    if let Some(row) = trivia_row(
+                        source,
+                        toks.trivia_start_at(j),
+                        toks.trivia_end_at(j),
+                        line_comment,
+                    ) {
+                        out.push(row);
+                    }
+                }
+                let span = toks.span_at(t);
                 out.push(Row::Token([span.start, span.end]));
             },
             _::Miss | _::Skip => {
@@ -126,13 +177,25 @@ fn read(rows: &List<Row>, source: &String) -> List<Definition> {
     let mut out: List<Definition> = [];
     // For each open node, the definition it is, or -1.
     let mut open: List<i32> = [];
-    let mut last_token_end = 0;
+    // The definitions whose first token is still to come.
+    let mut awaiting: List<i32> = [];
+    let mut comments = -1;
     for let row of rows {
         let [role, start, end] = match *row {
             _::Open(node) => node,
             _::Token([start, end]) => [Role::Other, start, end],
             _::Close => {
                 open.pop();
+                continue;
+            },
+            _::LineComment(at) => {
+                if comments < 0 {
+                    comments = at;
+                }
+                continue;
+            },
+            _::Trivia => {
+                comments = -1;
                 continue;
             },
         };
@@ -144,10 +207,15 @@ fn read(rows: &List<Row>, source: &String) -> List<Definition> {
             }
         }
         if *row matches { _::Token(_) } {
-            last_token_end = end;
+            for let k of awaiting {
+                out[k].comments = if comments >= 0 { comments } else { start };
+            }
+            awaiting = [];
+            comments = -1;
         } else if role == Role::Definition {
-            out.push(Definition { start, header: -1, end, after: last_token_end, tested: false });
+            out.push(Definition { start, header: -1, end, comments: -1, tested: false });
             open.push(out.len() - 1);
+            awaiting.push(out.len() - 1);
         } else {
             open.push(-1);
         }
