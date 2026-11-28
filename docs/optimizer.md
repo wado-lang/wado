@@ -428,9 +428,10 @@ Build a large array literal by filling a fresh array.
 
 Drop the zero fill of a fresh array that is written before it is read.
 
-### `reuse_struct_loads`
+### `reuse_loads`
 
 A repeated field load reuses the first, or the value last stored to the field.
+A repeated array element load reuses the first.
 
 ### `elide_overwritten_stores`
 

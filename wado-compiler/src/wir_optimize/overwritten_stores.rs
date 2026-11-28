@@ -1,7 +1,7 @@
 //! Overwritten store elimination: a `struct.set` that a later one to the same
 //! field chain replaces, with nothing between able to read the field or leave
 //! the sequence, is not made; its value is still computed. Once
-//! `reuse_struct_loads` hands each read the value stored before it, a run of
+//! `reuse_loads` hands each read the value stored before it, a run of
 //! `List::push` writes `used` once per push and reads none of them back.
 
 use crate::parallel::Executor;

@@ -1,8 +1,9 @@
-//! Redundant load elimination: a `struct.get` chain off a local, read again
-//! where nothing between could have changed it, reuses the first read through a
-//! temp. A `struct.set` to such a chain leaves the value it stored for the next
-//! read the same way. wasmtime null-checks and reloads every `struct.get` it is
-//! given.
+//! Redundant load elimination: a `struct.get` chain off a local, or an element
+//! of the array one names, read again where nothing between could have changed
+//! it, reuses the first read through a temp. A `struct.set` to such a chain
+//! leaves the value it stored for the next read the same way. wasmtime
+//! null-checks and reloads every `struct.get` it is given, and bounds-checks
+//! every `array.get`.
 
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::minted_name;
@@ -11,15 +12,115 @@ use crate::wir::{WirInstr, WirPackage, WirType, WirTypeDef, WirTypeId};
 
 use super::util::{CalleeWrites, Footprint, arm_callees};
 
-/// A field chain read off a local: `root.f0.f1…`, outermost field last.
+/// A read off a local: the field chain `root.f0.f1…`, outermost field last,
+/// then an element of the array it names, if one is read.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct Key {
     root: String,
     fields: Vec<(WirTypeId, String)>,
+    elem: Option<Elem>,
+}
+
+/// An `array.get` of the array a [`Key`]'s chain names.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Elem {
+    extend: Extend,
+    type_id: WirTypeId,
+    index: Index,
+}
+
+/// How an `array.get` widens a packed element, which its result depends on.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Extend {
+    Unpacked,
+    Signed,
+    Unsigned,
+}
+
+/// An index whose value only its locals' writes change.
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Index {
+    Local(String),
+    Const(i32),
+    Add(Box<Self>, Box<Self>),
+    Sub(Box<Self>, Box<Self>),
+}
+
+impl Index {
+    fn of(instr: &WirInstr) -> Option<Self> {
+        let pair = |l: &WirInstr, r: &WirInstr| Some((Box::new(Self::of(l)?), Box::new(Self::of(r)?)));
+        Some(match instr {
+            WirInstr::LocalGet { name, .. } => Self::Local(name.clone()),
+            WirInstr::I32Const(v) => Self::Const(*v),
+            WirInstr::I32Add(l, r) => {
+                let (l, r) = pair(l, r)?;
+                Self::Add(l, r)
+            }
+            WirInstr::I32Sub(l, r) => {
+                let (l, r) = pair(l, r)?;
+                Self::Sub(l, r)
+            }
+            _ => return None,
+        })
+    }
+
+    fn locals<'a>(&'a self, out: &mut Vec<&'a str>) {
+        match self {
+            Self::Local(name) => out.push(name),
+            Self::Const(_) => {}
+            Self::Add(l, r) | Self::Sub(l, r) => {
+                l.locals(out);
+                r.locals(out);
+            }
+        }
+    }
 }
 
 impl Key {
     fn of(instr: &WirInstr) -> Option<Self> {
+        let (extend, type_id, array, index) = match instr {
+            WirInstr::ArrayGet {
+                type_id,
+                array,
+                index,
+                ..
+            } => (Extend::Unpacked, type_id, array, index),
+            WirInstr::ArrayGetS {
+                type_id,
+                array,
+                index,
+                ..
+            } => (Extend::Signed, type_id, array, index),
+            WirInstr::ArrayGetU {
+                type_id,
+                array,
+                index,
+                ..
+            } => (Extend::Unsigned, type_id, array, index),
+            chain => return Self::of_chain(chain),
+        };
+        let mut key = Self::of_base(array)?;
+        key.elem = Some(Elem {
+            extend,
+            type_id: type_id.clone(),
+            index: Index::of(index)?,
+        });
+        Some(key)
+    }
+
+    /// `instr` as a local or a field chain off one.
+    fn of_base(instr: &WirInstr) -> Option<Self> {
+        match instr {
+            WirInstr::LocalGet { name, .. } => Some(Self {
+                root: name.clone(),
+                fields: Vec::new(),
+                elem: None,
+            }),
+            chain => Self::of_chain(chain),
+        }
+    }
+
+    fn of_chain(instr: &WirInstr) -> Option<Self> {
         let mut fields = Vec::new();
         let mut cur = instr;
         while let WirInstr::StructGet {
@@ -42,7 +143,17 @@ impl Key {
         Some(Self {
             root: name.clone(),
             fields,
+            elem: None,
         })
+    }
+
+    /// Every local the read's value depends on: the root, and the index's.
+    fn locals(&self) -> Vec<&str> {
+        let mut out = vec![self.root.as_str()];
+        if let Some(elem) = &self.elem {
+            elem.index.locals(&mut out);
+        }
+        out
     }
 
     /// The chain a `struct.set` of `field_name` on `receiver` writes, or `None`
@@ -53,13 +164,7 @@ impl Key {
         type_id: &WirTypeId,
         field_name: &str,
     ) -> Option<Self> {
-        let mut key = match receiver {
-            WirInstr::LocalGet { name, .. } => Self {
-                root: name.clone(),
-                fields: Vec::new(),
-            },
-            chain => Self::of(chain)?,
-        };
+        let mut key = Self::of_base(receiver)?;
         if key.fields.iter().any(|(_, name)| name == field_name) {
             return None;
         }
@@ -90,11 +195,13 @@ impl Key {
 #[derive(Clone, Default)]
 struct Avail {
     chains: IndexMap<usize, usize>,
-    /// The chains read off each local, and through each field, so a write
-    /// reaches the chains it ends and no others. They hold exactly the keys of
-    /// `chains`, as every `If` clones them.
-    by_root: IndexMap<String, IndexSet<usize>>,
+    /// The chains depending on each local, read through each field, and
+    /// reading an array element, so a write reaches the chains it ends and no
+    /// others. They hold exactly the keys of `chains`, as every `If` clones
+    /// them.
+    by_local: IndexMap<String, IndexSet<usize>>,
     by_field: IndexMap<String, IndexSet<usize>>,
+    elems: IndexSet<usize>,
 }
 
 impl Avail {
@@ -104,15 +211,20 @@ impl Avail {
 
     fn insert(&mut self, keys: &IndexSet<Key>, chain: usize, id: usize) {
         let key = &keys[chain];
-        self.by_root
-            .entry(key.root.clone())
-            .or_default()
-            .insert(chain);
+        for local in key.locals() {
+            self.by_local
+                .entry(local.to_string())
+                .or_default()
+                .insert(chain);
+        }
         for (_, field) in &key.fields {
             self.by_field
                 .entry(field.clone())
                 .or_default()
                 .insert(chain);
+        }
+        if key.elem.is_some() {
+            self.elems.insert(chain);
         }
         self.chains.insert(chain, id);
     }
@@ -134,10 +246,12 @@ impl Avail {
             *self = Self::default();
             return;
         };
+        let elems = writes.may_write_arrays().then_some(&self.elems);
         let ended: Vec<usize> = writes
             .locals()
-            .filter_map(|local| self.by_root.get(local))
+            .filter_map(|local| self.by_local.get(local))
             .chain(fields.filter_map(|field| self.by_field.get(field)))
+            .chain(elems)
             .flatten()
             .copied()
             .collect();
@@ -151,9 +265,12 @@ impl Avail {
             return;
         }
         let key = &keys[chain];
-        if let Some(chains) = self.by_root.get_mut(&key.root) {
-            chains.swap_remove(&chain);
+        for local in key.locals() {
+            if let Some(chains) = self.by_local.get_mut(local) {
+                chains.swap_remove(&chain);
+            }
         }
+        self.elems.swap_remove(&chain);
         for (_, field) in &key.fields {
             if let Some(chains) = self.by_field.get_mut(field) {
                 chains.swap_remove(&chain);
@@ -252,26 +369,23 @@ impl Reuser<'_> {
 
     fn visit_chain(&mut self, instr: &mut WirInstr, key: Key) {
         let (chain, _) = self.keys.insert_full(key);
+        let ty = match instr {
+            WirInstr::StructGet { result_ty, .. }
+            | WirInstr::ArrayGet { result_ty, .. }
+            | WirInstr::ArrayGetS { result_ty, .. }
+            | WirInstr::ArrayGetU { result_ty, .. } => result_ty.clone(),
+            _ => unreachable!("a key is read off a struct.get or an array.get"),
+        };
         if let Some(id) = self.avail.get(chain) {
             let temp = &mut self.temps[id];
             temp.used = true;
-            let WirInstr::StructGet { result_ty, .. } = instr else {
-                unreachable!("a chain key is read off a struct.get");
-            };
             *instr = WirInstr::LocalGet {
                 name: temp.name.clone(),
-                result_ty: result_ty.clone(),
+                result_ty: ty,
             };
             return;
         }
-        let WirInstr::StructGet {
-            expr, result_ty, ..
-        } = instr
-        else {
-            unreachable!("a chain key is read off a struct.get");
-        };
-        self.visit(expr);
-        let ty = result_ty.clone();
+        instr.for_each_boxed_child_mut(&mut |child| self.visit(child));
         self.supply(chain, instr, ty);
     }
 
@@ -346,7 +460,7 @@ fn unwrap_unused(instr: &mut WirInstr, unused: &IndexSet<String>) {
     }
 }
 
-pub(super) fn reuse_struct_loads(module: &mut WirPackage, exec: &Executor) {
+pub(super) fn reuse_loads(module: &mut WirPackage, exec: &Executor) {
     let callees = CalleeWrites::of_module(module);
     let types = &module.types;
     exec.for_each_mut(&mut module.functions, |func| {

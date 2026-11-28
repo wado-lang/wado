@@ -157,6 +157,10 @@ impl Footprint {
         (!self.call).then(|| self.fields.iter().map(String::as_str))
     }
 
+    pub(super) fn may_write_arrays(&self) -> bool {
+        self.heap || self.call
+    }
+
     pub(super) fn touches_heap(&self) -> bool {
         self.heap || self.call || !self.fields.is_empty()
     }

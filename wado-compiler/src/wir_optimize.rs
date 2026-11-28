@@ -192,8 +192,8 @@ fn optimize_scoped(
     // flatten seq assignments so the copy propagation below sees the
     // destructures they hide. Leftover Nops/dead locals are cleaned in phase 7.
     in_span(profiler, &scope.name("phase5_peephole"), || {
-        wir_pass(scope, "reuse_struct_loads", module, profiler, |m| {
-            reuse_loads::reuse_struct_loads(m, exec);
+        wir_pass(scope, "reuse_loads", module, profiler, |m| {
+            reuse_loads::reuse_loads(m, exec);
         });
         wir_pass(scope, "elide_overwritten_stores", module, profiler, |m| {
             overwritten_stores::elide_overwritten_stores(m, exec);
