@@ -1121,6 +1121,13 @@ impl TypeTable {
         }
     }
 
+    /// Whether a value of `ty` is replaced on assignment, or may be once a type
+    /// parameter is instantiated: what a scoped `&mut` holds for its scope and
+    /// stores back.
+    pub fn may_replace_on_assign(&self, ty: TypeId) -> bool {
+        self.is_boxed_reference_target(ty) || matches!(self.get(ty), ResolvedType::TypeParam { .. })
+    }
+
     /// Whether a reference of `ref_type` is a copy of its referent rather than
     /// its place: a `&` of a type replaced on assignment that is not affine.
     pub fn ref_is_copy(&self, ref_type: TypeId) -> bool {

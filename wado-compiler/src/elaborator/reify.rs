@@ -10103,12 +10103,13 @@ impl<'a> Reify<'a> {
         else {
             return false;
         };
-        // A type parameter may be replaced on assignment once instantiated.
-        // The temp aliases an in-place value, so holding one costs a store.
-        let table = self.tysys.type_table.borrow();
-        let may_replace = table.is_boxed_reference_target(value_type)
-            || matches!(table.get(value_type), ResolvedType::TypeParam { .. });
-        drop(table);
+        // An instance with an in-place type aliases the temp, so holding one
+        // costs only a store.
+        let may_replace = self
+            .tysys
+            .type_table
+            .borrow()
+            .may_replace_on_assign(value_type);
         may_replace && !self.is_affine_type(value_type)
     }
 

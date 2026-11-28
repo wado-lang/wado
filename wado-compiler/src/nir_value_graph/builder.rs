@@ -1546,9 +1546,7 @@ impl<'a> Builder<'a> {
             // A field holding a fresh aggregate names it by an opaque value of
             // its own, whose fields are seeded in turn: they are read through
             // the same root, whose writes version both levels.
-            let nested = field_value
-                .as_expr()
-                .filter(|&e| self.fresh_aggregate(e));
+            let nested = field_value.as_expr().filter(|&e| self.fresh_aggregate(e));
             let fv = match nested {
                 Some(_) => Some(self.pool.fresh_opaque()),
                 None => self.walked_value(field_value),

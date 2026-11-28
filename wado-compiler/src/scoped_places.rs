@@ -9,8 +9,8 @@
 use crate::Lints;
 use crate::ast::{
     AstId, AstVisitor, Attribute, Block, Condition, ConditionElement, Expr, Function, IfExpr,
-    MatchExpr, Pattern, Stmt, UnaryOp, attrs_allow, inner_attrs_allow, lint, walk_block,
-    walk_expr, walk_function, walk_pattern, walk_stmt,
+    MatchExpr, Pattern, Stmt, UnaryOp, attrs_allow, inner_attrs_allow, lint, walk_block, walk_expr,
+    walk_function, walk_pattern, walk_stmt,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::module_source::ModuleSource;
@@ -177,13 +177,9 @@ impl Checker<'_> {
     }
 
     /// Whether a `&mut` of a value of `ty` lasts for a scope that stores it
-    /// back: the type is replaced on assignment, or may be once instantiated,
-    /// and is not affine.
+    /// back.
     fn stores_back(&self, ty: TypeId) -> bool {
-        let types = &self.sem.types;
-        (types.is_boxed_reference_target(ty)
-            || matches!(types.get(ty), ResolvedType::TypeParam { .. }))
-            && !self.sem.is_affine(ty, &self.affine_params)
+        self.sem.types.may_replace_on_assign(ty) && !self.sem.is_affine(ty, &self.affine_params)
     }
 
     /// The place a scrutinee lends its arms: `&mut place`, or a `&mut` the
@@ -195,7 +191,10 @@ impl Checker<'_> {
             return self.place(&unary.expr);
         }
         let ty = self.sem.expression_type(scrutinee.id())?;
-        self.sem.types.is_mut_ref(ty).then(|| self.place(scrutinee))?
+        self.sem
+            .types
+            .is_mut_ref(ty)
+            .then(|| self.place(scrutinee))?
     }
 
     /// The bindings of `pattern` an arm holds and stores back.
@@ -256,69 +255,32 @@ impl Checker<'_> {
         let Some(written) = self.place(target) else {
             return;
         };
-        let mut found = None;
-        for scope in self.scopes.iter().rev() {
-            match &scope.kind {
-                ScopeKind::Arm { holders } => {
-                    if holders.contains(&written.root) {
-                        break;
-                    }
-                    match written.overlap(&scope.place) {
-                        Overlap::Certain => {
-                            found = Some(Found::Error(format!(
-                                "`{}` is assigned inside the arm that holds it, whose end \
-                                 stores the binding back over the assignment; assign through \
-                                 the binding, or match `{}` by value",
-                                written.spelled, scope.place.spelled
-                            )));
-                        }
-                        Overlap::Maybe => {
-                            found = Some(Found::Lost(format!(
-                                "`{}` may be `{}`, which the arm holding it stores back over \
-                                 at its end",
-                                written.spelled, scope.place.spelled
-                            )));
-                        }
-                        Overlap::None => continue,
-                    }
-                }
-                ScopeKind::Call => match written.overlap(&scope.place) {
-                    Overlap::Certain => {
-                        found = Some(Found::Error(format!(
-                            "`{}` is assigned while `&mut {}` is lent to the call around it, \
-                             which stores it back over the assignment when it returns; assign \
-                             before the call",
-                            written.spelled, scope.place.spelled
-                        )));
-                    }
-                    Overlap::Maybe => {
-                        found = Some(Found::Lost(format!(
-                            "`{}` may be `{}`, which the call it is lent to stores back over",
-                            written.spelled, scope.place.spelled
-                        )));
-                    }
-                    Overlap::None => continue,
-                },
-                ScopeKind::Turn => {
-                    if written.holds(&scope.place) {
-                        found = Some(Found::Error(format!(
-                            "`{}` is assigned inside `for let … of &mut {}`, whose turn stores \
-                             its element back by index; loop over the indices instead",
-                            written.spelled, scope.place.spelled
-                        )));
-                    } else if scope.place.holds(&written) {
-                        found = Some(Found::Lost(format!(
-                            "`{}` may be the element `for let … of &mut {}` stores back at the \
-                             end of the turn",
-                            written.spelled, scope.place.spelled
-                        )));
-                    } else {
-                        continue;
-                    }
-                }
+        let found = self.innermost(written.root, |scope| {
+            let (w, p) = (&written.spelled, &scope.place.spelled);
+            match (&scope.kind, written.overlap(&scope.place)) {
+                (ScopeKind::Arm { .. }, Overlap::Certain) => Some(Found::Error(format!(
+                    "`{w}` is assigned inside the arm that holds it, whose end stores the \
+                     binding back over the assignment; assign through the binding, or match \
+                     `{p}` by value"
+                ))),
+                (ScopeKind::Call, Overlap::Certain) => Some(Found::Error(format!(
+                    "`{w}` is assigned while `&mut {p}` is lent to the call around it, which \
+                     stores it back over the assignment when it returns; assign before the call"
+                ))),
+                (ScopeKind::Arm { .. } | ScopeKind::Call, Overlap::Maybe) => Some(Found::Lost(
+                    format!("`{w}` may be `{p}`, which its scope stores back over at its end"),
+                )),
+                (ScopeKind::Turn, _) if written.holds(&scope.place) => Some(Found::Error(format!(
+                    "`{w}` is assigned inside `for let … of &mut {p}`, whose turn stores its \
+                     element back by index; loop over the indices instead"
+                ))),
+                (ScopeKind::Turn, _) if scope.place.holds(&written) => Some(Found::Lost(format!(
+                    "`{w}` may be the element `for let … of &mut {p}` stores back at the end of \
+                     the turn"
+                ))),
+                _ => None,
             }
-            break;
-        }
+        });
         self.found(found, span);
     }
 
@@ -328,34 +290,36 @@ impl Checker<'_> {
         let Some(lent) = self.place(lent) else {
             return;
         };
-        let mut found = None;
-        for scope in self.scopes.iter().rev() {
-            if let ScopeKind::Arm { holders } = &scope.kind
-                && holders.contains(&lent.root)
-            {
-                break;
-            }
-            if lent.overlap(&scope.place) == Overlap::None {
-                continue;
-            }
-            found = Some(match scope.kind {
+        let found = self.innermost(lent.root, |scope| {
+            let (l, p) = (&lent.spelled, &scope.place.spelled);
+            match scope.kind {
+                _ if lent.overlap(&scope.place) == Overlap::None => None,
                 ScopeKind::Turn if receiver && lent.steps == scope.place.steps => {
-                    Found::Error(format!(
-                        "a `&mut self` method of `{}` is called inside `for let … of &mut {}`, \
+                    Some(Found::Error(format!(
+                        "a `&mut self` method of `{l}` is called inside `for let … of &mut {p}`, \
                          whose turn stores its element back by index and may land on another \
-                         element; loop over the indices instead",
-                        lent.spelled, scope.place.spelled
-                    ))
+                         element; loop over the indices instead"
+                    )))
                 }
-                _ => Found::Lost(format!(
-                    "the call may write `{}`, which the scope of `&mut {}` stores back over at \
-                     its end",
-                    lent.spelled, scope.place.spelled
-                )),
-            });
-            break;
-        }
+                _ => Some(Found::Lost(format!(
+                    "the call may write `{l}`, which the scope of `&mut {p}` stores back over at \
+                     its end"
+                ))),
+            }
+        });
         self.found(found, span);
+    }
+
+    /// The verdict of the innermost scope `verdict` answers for. An arm whose
+    /// binding `root` is ends the search: a write through it is the arm's own.
+    fn innermost(&self, root: AstId, verdict: impl Fn(&Scope) -> Option<Found>) -> Option<Found> {
+        self.scopes
+            .iter()
+            .rev()
+            .take_while(
+                |scope| !matches!(&scope.kind, ScopeKind::Arm { holders } if holders.contains(&root)),
+            )
+            .find_map(verdict)
     }
 
     fn found(&mut self, found: Option<Found>, span: Span) {
@@ -446,7 +410,9 @@ impl Checker<'_> {
             return false;
         };
         let Some(scope) = self.scopes.iter_mut().rev().find(|scope| {
-            scope.written.is_some() && !scope.reported && read.overlap(&scope.place) != Overlap::None
+            scope.written.is_some()
+                && !scope.reported
+                && read.overlap(&scope.place) != Overlap::None
         }) else {
             return false;
         };
@@ -457,7 +423,12 @@ impl Checker<'_> {
              until the arm ends; `#[allow(stale_reference)]` waives this",
             read.spelled, written.line, written.column
         );
-        self.report(Severity::Warning, Code::StaleReference, message, expr.span());
+        self.report(
+            Severity::Warning,
+            Code::StaleReference,
+            message,
+            expr.span(),
+        );
         true
     }
 
