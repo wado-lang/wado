@@ -16,13 +16,13 @@ pub enum TestMark {
 /// purpose. `sequence` is the node kind whose children are statements.
 /// `declares` is the keyword before a function's name, `member` and `path` the
 /// tokens beside a name that resolves elsewhere, and `calls` those after a
-/// name called. `pattern` is the node kind of a pattern, and `bar` the token
-/// between its alternatives.
+/// name called. `patterns` are the node kinds a pattern of alternatives
+/// parses to, and `bar` the token between its alternatives.
 pub struct Language {
     pub class_of: fn(i32) -> TokenClass,
     pub marks_test: fn(i32, StrSlice) -> TestMark,
     pub sequence: i32,
-    pub pattern: i32,
+    pub patterns: List<i32>,
     pub bar: i32,
     pub declares: i32,
     pub member: i32,
@@ -57,11 +57,15 @@ pub fn classify(raw: &Tree, lang: &Language) -> Tree {
     let n = raw.len();
     let mut test_code: List<bool> = List::filled(n, false);
     let mut alternatives: List<bool> = List::filled(n, false);
+    let mut alternative_seen: List<bool> = List::filled(n, false);
     let mut token_kinds: List<i32> = [];
     let mut open: List<i32> = [];
     for let mut i = 0; i < n; i += 1 {
         match raw.row[i] {
             _::Open => {
+                if let Some(parent) = open.last() {
+                    alternative_seen[parent] = true;
+                }
                 match (lang.marks_test)(raw.kind[i], raw.source.slice(raw.start[i], raw.end[i])) {
                     _::None => {
                     },
@@ -75,8 +79,13 @@ pub fn classify(raw: &Tree, lang: &Language) -> Tree {
             },
             _::Token => {
                 token_kinds.push(raw.kind[i]);
-                if raw.kind[i] == lang.bar && let Some(parent) = open.last() && raw.kind[parent] == lang.pattern {
-                    alternatives[parent] = true;
+                // A leading bar, as Rust allows, separates no two alternatives.
+                if let Some(parent) = open.last() {
+                    if raw.kind[i] != lang.bar {
+                        alternative_seen[parent] = true;
+                    } else if alternative_seen[parent] && lang.patterns.contains(&raw.kind[parent]) {
+                        alternatives[parent] = true;
+                    }
                 }
             },
         }

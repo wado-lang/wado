@@ -36,12 +36,10 @@ tokens first:
   wado-compiler/src/tir.rs:4295-4404
 ```
 
-Standard error ends with how many files it read and how fast:
-
-```text
-516 files (1 generated left out), 18.5 MB, 728 groups
-read 77.9s, compared 5.2s, total 83.1s: 0.22 MB/s
-```
+Standard error ends with how many files it read, how many megabytes they hold
+and how many groups it found, then the seconds it spent reading and parsing,
+comparing, and in all, and the megabytes it read per second. Over this
+repository's Rust, reading takes 15 times as long as comparing.
 
 Every two members of a group are alike, and of sizes within the similarity of
 each other. A group is reported at the largest nodes that are, so a member's
