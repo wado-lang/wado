@@ -393,7 +393,8 @@ fn closes_at(cs: &List<char>, i: i32, close: &String) -> bool {
 
 /// The first line, from 0, of the comment or attribute that ends right above
 /// line `below`, or none. An attribute may span lines, `#[` to the `]` that
-/// closes it.
+/// closes it, and every line between is part of it, comments and blank lines
+/// included.
 fn preamble_above(
     lines: &List<String>,
     starts_in_code: &List<bool>,
@@ -402,14 +403,19 @@ fn preamble_above(
 ) -> Option<i32> {
     let mut balance = 0;
     let mut k = below - 1;
-    while k >= 0 && starts_in_code[k] {
+    while k >= 0 {
         let t = lines[k].trim_start();
-        if t.starts_with("//") && k == below - 1 {
-            return Some(k);
-        }
         let in_attribute = balance > 0;
-        if !in_attribute && (t.trim().is_empty() || t.starts_with("//")) {
-            return null;
+        if !in_attribute {
+            if !starts_in_code[k] {
+                return null;
+            }
+            if t.starts_with("//") && k == below - 1 {
+                return Some(k);
+            }
+            if t.trim().is_empty() || t.starts_with("//") {
+                return null;
+            }
         }
         for let m of &marks[k] {
             balance += if *m == ']' {
@@ -606,6 +612,8 @@ mod tests {
         x,
         // Why.
 
+        /* And
+           why not. */
         test
     )]
     fn checks() {}
@@ -617,8 +625,8 @@ mod tests {
         .map(|it| `${it.name} ${it.start}-${it.end} ${it.is_test}`)
         .collect();
     assert spans(true) == [
-        "global PROMPT 1-4 false", "struct A 6-6 false", "fn f 8-12 false", "mod tests 14-23 true",
-        "fn checks 16-22 false",
+        "global PROMPT 1-4 false", "struct A 6-6 false", "fn f 8-12 false", "mod tests 14-25 true",
+        "fn checks 16-24 false",
     ];
     // A comment that holds no other ends at its first `*/`, so the `}` after
     // it closes `f`.
