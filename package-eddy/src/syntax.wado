@@ -143,16 +143,13 @@ fn read(rows: &List<Row>, source: &String) -> List<Definition> {
                 out[parent].header = start;
             }
         }
-        match *row {
-            _::Token(_) => last_token_end = end,
-            _ => {
-                if role == Role::Definition {
-                    out.push(Definition { start, header: -1, end, after: last_token_end, tested: false });
-                    open.push(out.len() - 1);
-                } else {
-                    open.push(-1);
-                }
-            },
+        if *row matches { _::Token(_) } {
+            last_token_end = end;
+        } else if role == Role::Definition {
+            out.push(Definition { start, header: -1, end, after: last_token_end, tested: false });
+            open.push(out.len() - 1);
+        } else {
+            open.push(-1);
         }
     }
     assert out.into_iter().all(|d| d.header >= 0), "a parsed definition has a header after its attributes";
