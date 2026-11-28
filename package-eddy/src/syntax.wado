@@ -1,8 +1,14 @@
 //! The definitions of a Rust or Wado file, read off the tree the parser of its
-//! language builds. A file that does not parse still yields the definitions
-//! its parser recovered.
+//! language builds. A file that does not parse yields none: recovery leaves a
+//! node's extent wherever it stopped.
 
-use { parse_rust, RK_ASSOCIATED_ITEM, RK_ITEM as RUST_ITEM, RK_OUTER_ATTRIBUTE } from "wado-lang:gale-rust";
+use {
+    parse_rust,
+    RK_ASSOCIATED_ITEM,
+    RK_EXTERNAL_ITEM,
+    RK_ITEM as RUST_ITEM,
+    RK_OUTER_ATTRIBUTE,
+} from "wado-lang:gale-rust";
 use { parse, RK_ATTRIBUTE, RK_IMPL_MEMBER, RK_ITEM as WADO_ITEM, RK_OPERATION, RK_TRAIT_MEMBER } from "wado-lang:wado";
 
 /// A definition, by byte offsets into its file: where it starts, its
@@ -46,11 +52,14 @@ fn rust_rows(source: &String) -> List<Row> {
     let result = parse_rust(source);
     let [cst, toks] = [&result.cst, &result.tokens];
     let mut out: List<Row> = [];
+    if !result.diagnostics.is_empty() {
+        return out;
+    }
     for let i of 0..<cst.row_count() {
         match cst.tag[i] {
             _::Open => {
                 let kind = cst.kind(i);
-                let role = if kind == RUST_ITEM || kind == RK_ASSOCIATED_ITEM {
+                let role = if kind == RUST_ITEM || kind == RK_ASSOCIATED_ITEM || kind == RK_EXTERNAL_ITEM {
                     Role::Definition;
                 } else if kind == RK_OUTER_ATTRIBUTE {
                     Role::Attribute;
@@ -77,6 +86,9 @@ fn wado_rows(source: &String) -> List<Row> {
     let result = parse(*source);
     let [cst, toks] = [&result.cst, &result.tokens];
     let mut out: List<Row> = [];
+    if !result.diagnostics.is_empty() {
+        return out;
+    }
     for let i of 0..<cst.row_count() {
         match cst.tag[i] {
             _::Open => {

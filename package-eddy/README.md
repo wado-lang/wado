@@ -22,9 +22,10 @@ A review takes three steps:
 1. Search. Eddy cuts the change into units: each definition it touched, read
    whole from the head with the lines it added and removed marked, and the
    functions it calls in the same file. The definitions of a Rust or Wado file
-   come from its parser (`package-gale-rust`, `package-wado`); a file in another
-   language is read in windows around its changed lines. The code comes before the tests and
-   the most changed first. Up to `--reviewers` reviewers (20) each read a
+   come from its parser (`package-gale-rust`, `package-wado`); a file in
+   another language, or one that does not parse, is read in windows around its
+   changed lines. The code comes before the tests and the most changed first.
+   Up to `--reviewers` reviewers (20) each read a
    batch of about 7k tokens of them, and the units past the last batch go
    unread. The ten most changed units are read twice, in two batches. Each
    reviewer reviews the logic as it stands, so a defect the change left in

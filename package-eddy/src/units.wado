@@ -257,7 +257,9 @@ fn items_of(path: &String, source: &String, lines: &List<String>) -> List<Item> 
     };
     let mut out: List<Item> = [];
     for let d of definitions(path, source) {
-        let Some(name) = item_name(&lines[line_of(d.header)].trim_start().to_string()) else {
+        let next_line = line_of(d.header) + 1;
+        let line_end = if next_line < line_starts.len() { line_starts[next_line] - 1 } else { source.len() };
+        let Some(name) = item_name(&source.substr_bytes(d.header, line_end)) else {
             continue;
         };
         let mut start = line_of(d.start);
@@ -275,14 +277,19 @@ fn items_of(path: &String, source: &String, lines: &List<String>) -> List<Item> 
     return out;
 }
 
-/// The kind and name of the item a line `body`, without its indent, starts,
-/// as `fn name`, or none.
+/// The kind and name of the item whose header `body` starts, as `fn name`, or
+/// none.
 fn item_name(body: &String) -> Option<String> {
     let mut rest = body.as_str_slice();
     loop {
         let before = rest.len();
-        for let m of ["internal ", "export ", "async ", "const ", "unsafe ", "default ", "extern \"C\" ", "affine "] {
+        for let m of ["internal ", "export ", "async ", "unsafe ", "default ", "extern \"C\" ", "affine "] {
             rest = rest.trim_prefix(m);
+        }
+        // `const fn`, where `const` alone declares a constant.
+        if let Some(after) = rest.strip_prefix("const ")
+            && (["fn ", "unsafe ", "async ", "extern "] as List<String>).into_iter().any(|m| after.starts_with(m)) {
+            rest = after;
         }
         for let m of ["pub(", "export("] {
             if rest.starts_with(m) && let Some([_, after]) = rest.split_once(") ") {
@@ -294,19 +301,23 @@ fn item_name(body: &String) -> Option<String> {
             break;
         }
     }
-    if rest.starts_with("test ") || rest.starts_with("test{") {
-        return Some(rest.to_string().trim_suffix("{").trim_end().to_string());
-    }
-    if rest.starts_with("impl ") || rest.starts_with("impl<") {
-        return Some(rest.to_string().trim_suffix("{").trim_end().to_string());
+    if rest.starts_with("test ")
+        || rest.starts_with("test{")
+        || rest.starts_with("impl ")
+        || rest.starts_with("impl<") {
+        let head = match rest.split_once("{") {
+            Some([head, _]) => head,
+            null => rest,
+        };
+        return Some(head.trim_end().to_string());
     }
     for let kind of [
-        "fn", "struct", "enum", "variant", "flags", "trait", "mod", "interface", "resource", "type", "global",
-        "macro_rules!",
+        "fn", "struct", "enum", "variant", "flags", "trait", "mod", "interface", "resource", "type", "global", "const",
+        "static", "union", "macro_rules!",
     ] {
         if let Some(after) = rest.strip_prefix(`${kind} `) {
             let mut name = "";
-            for let c of after.chars() {
+            for let c of after.trim_prefix("mut ").chars() {
                 if !(c.is_ascii_alphanumeric() || c == '_') {
                     break;
                 }
@@ -464,10 +475,24 @@ mod tests {
     )]
     fn checks() {}
 }
+
+extern \"C\" {
+    fn wasm_call(x: i32) -> i32;
+}
+
+pub const MAX: usize = 64;
+static mut TABLE: [u8; 2] = [0, 1];
+
+#[inline(never)] fn bumped() {}
 ";
     assert items("a.rs", rust) == [
-        "struct A 6-6 false", "fn f 8-12 false", "mod tests 14-25 true", "fn checks 16-24 false",
+        "const PROMPT 1-4 false", "struct A 6-6 false", "fn f 8-12 false", "mod tests 14-25 true",
+        "fn checks 16-24 false", "fn wasm_call 28-28 false", "const MAX 31-31 false", "static TABLE 32-32 false",
+        "fn bumped 34-34 false",
     ];
+    // Recovery leaves a node's extent wherever it stopped, so a file that does
+    // not parse is read in windows.
+    assert items("b.rs", "fn broken( {\n}\n").is_empty();
     // A Wado block comment does not nest.
     let wado = "global PROMPT: String = \"Read this.
 fn not_an_item() {
@@ -491,10 +516,13 @@ impl A {
     // Says why.
     fn g(&self) {}
 }
+
+global mut counter: i32 = 0;
+impl B { fn h(&self) {} }
 ";
     assert items("a.wado", wado) == [
         "global PROMPT 1-4 false", "struct A 6-6 false", "fn f 8-12 false", "test \"traps\" 14-17 true",
-        "impl A 19-22 false", "fn g 20-21 false",
+        "impl A 19-22 false", "fn g 20-21 false", "global counter 24-24 false", "impl B 25-25 false", "fn h 25-25 false",
     ];
     assert items("a.md", wado).is_empty();
 }
