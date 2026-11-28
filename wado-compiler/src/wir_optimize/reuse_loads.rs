@@ -243,7 +243,7 @@ impl Reuser<'_> {
             }
             WirInstr::StructSet { .. } => self.visit_store(instr),
             _ => {
-                instr.for_each_boxed_child_mut(&mut |child| self.visit(child));
+                instr.for_each_child_mut(&mut |child| self.visit(child));
                 self.avail
                     .forget_written(&self.keys, &Footprint::writes_of_node(instr, self.callees));
             }
@@ -337,7 +337,7 @@ impl Reuser<'_> {
 
 /// Strip the tee off every candidate no later read reused.
 fn unwrap_unused(instr: &mut WirInstr, unused: &IndexSet<String>) {
-    instr.for_each_boxed_child_mut(&mut |child| unwrap_unused(child, unused));
+    instr.for_each_child_mut(&mut |child| unwrap_unused(child, unused));
     if let WirInstr::LocalTee { name, value } = instr
         && unused.contains(name)
     {

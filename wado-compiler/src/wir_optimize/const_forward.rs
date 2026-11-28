@@ -784,7 +784,7 @@ fn forward_fields_in_instr(instr: &mut WirInstr, known: &mut FieldKnowledge<'_>)
             // For other instructions, try to forward StructGet(LocalGet(x), field)
             changed |= try_forward_struct_gets(instr, known);
             // Recurse into children
-            instr.for_each_boxed_child_mut(&mut |child| {
+            instr.for_each_child_mut(&mut |child| {
                 changed |= forward_fields_in_instr(child, known);
             });
         }

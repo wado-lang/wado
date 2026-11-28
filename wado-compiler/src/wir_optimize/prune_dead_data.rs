@@ -64,5 +64,5 @@ fn remap_data_refs(instr: &mut WirInstr, remap: &IndexMap<u32, u32>) {
     {
         *data_index = new_idx;
     }
-    instr.for_each_boxed_child_mut(&mut |child| remap_data_refs(child, remap));
+    instr.for_each_child_mut(&mut |child| remap_data_refs(child, remap));
 }

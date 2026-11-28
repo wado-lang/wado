@@ -315,7 +315,7 @@ fn remap_func_ids_in_instr(instr: &mut WirInstr, remap: &IndexMap<u32, u32>) {
     {
         *func_id = WirFuncId::new(new_idx, Arc::from(func_id.fq()));
     }
-    instr.for_each_boxed_child_mut(&mut |child| {
+    instr.for_each_child_mut(&mut |child| {
         remap_func_ids_in_instr(child, remap);
     });
 }
@@ -2253,7 +2253,7 @@ impl WirInstr {
     }
 }
 
-/// The body of `WirInstr::for_each_child` and its `_mut` twin: one match whose
+/// The body of `WirInstr::for_each_child` and `for_each_child_mut`: one match whose
 /// bindings are shared or mutable as the receiver is.
 macro_rules! visit_children {
     ($node:expr, $f:expr) => {{
@@ -2851,7 +2851,7 @@ impl WirInstr {
     }
 
     /// [`Self::for_each_child`], mutably.
-    pub fn for_each_boxed_child_mut(&mut self, f: &mut impl FnMut(&mut WirInstr)) {
+    pub fn for_each_child_mut(&mut self, f: &mut impl FnMut(&mut WirInstr)) {
         visit_children!(self, f);
     }
 

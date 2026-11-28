@@ -351,7 +351,7 @@ fn substitute_box_use(instr: &mut WirInstr, name: &str, field: &str, inner: &Wir
         return true;
     }
     let mut done = false;
-    instr.for_each_boxed_child_mut(&mut |child| {
+    instr.for_each_child_mut(&mut |child| {
         if !done {
             done = substitute_box_use(child, name, field, inner);
         }

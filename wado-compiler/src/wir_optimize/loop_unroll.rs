@@ -247,7 +247,7 @@ fn lift_temps(
         _ => {
             let mut first = true;
             let mut lifted = Some(());
-            value.for_each_boxed_child_mut(&mut |operand| {
+            value.for_each_child_mut(&mut |operand| {
                 if std::mem::take(&mut first) {
                     lifted = lift_temps(operand, temps, locals);
                 }
@@ -461,7 +461,7 @@ impl Reads<'_> {
             return (!Footprint::reads(data).touches_heap()).then_some(());
         }
         let mut taken = Some(());
-        data.for_each_boxed_child_mut(&mut |child| {
+        data.for_each_child_mut(&mut |child| {
             if taken.is_some() {
                 taken = self.take(child);
             }
@@ -586,7 +586,7 @@ fn stepped(step: &WirInstr, var: &str, times: usize) -> Option<WirInstr> {
         .checked_mul(times)
         .expect("a stride within MAX_STRIDE, unrolled, fits i32");
     let mut stepped = step.clone();
-    stepped.for_each_boxed_child_mut(&mut |operand| {
+    stepped.for_each_child_mut(&mut |operand| {
         if let WirInstr::I32Const(c) = operand {
             *c = ahead;
         }
@@ -745,5 +745,5 @@ fn substitute(instr: &mut WirInstr, var: &str, value: &WirInstr) {
         *instr = value.clone();
         return;
     }
-    instr.for_each_boxed_child_mut(&mut |child| substitute(child, var, value));
+    instr.for_each_child_mut(&mut |child| substitute(child, var, value));
 }
