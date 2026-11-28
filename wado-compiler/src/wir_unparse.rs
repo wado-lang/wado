@@ -769,28 +769,8 @@ impl<'a> WirUnparser<'a> {
             WirInstr::I64ReinterpretF64(a) => self.write_unop("builtin::i64_reinterpret_f64", a),
 
             // i128 ops
-            WirInstr::I64Add128(a, b, c, d) => {
-                self.write("i64.add128(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(", ");
-                self.unparse_instr_inline(d);
-                self.write(")");
-            }
-            WirInstr::I64Sub128(a, b, c, d) => {
-                self.write("i64.sub128(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(", ");
-                self.unparse_instr_inline(d);
-                self.write(")");
-            }
+            WirInstr::I64Add128(a, b, c, d) => self.write_call("i64.add128", &[a, b, c, d]),
+            WirInstr::I64Sub128(a, b, c, d) => self.write_call("i64.sub128", &[a, b, c, d]),
             WirInstr::I64MulWideU(a, b) => self.write_binop("i64.mul_wide_u", a, b),
             WirInstr::I64MulWideS(a, b) => self.write_binop("i64.mul_wide_s", a, b),
 
@@ -860,32 +840,16 @@ impl<'a> WirUnparser<'a> {
             WirInstr::V128And(a, b) => self.write_binop_op("v128.and", a, b),
             WirInstr::V128Or(a, b) => self.write_binop_op("v128.or", a, b),
             WirInstr::V128Xor(a, b) => self.write_binop_op("v128.xor", a, b),
-            WirInstr::V128Bitselect(a, b, c) => {
-                self.write("v128.bitselect(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
-            }
+            WirInstr::V128Bitselect(a, b, c) => self.write_call("v128.bitselect", &[a, b, c]),
             WirInstr::I8x16Splat(a) => self.write_unop("i8x16.splat", a),
             WirInstr::I8x16ExtractLaneS(lane, a) => {
-                self.write(&format!("i8x16.extract_lane_s({lane}, "));
-                self.unparse_instr_inline(a);
-                self.write(")");
+                self.write_lane_op("i8x16.extract_lane_s", &lane.to_string(), &[a]);
             }
             WirInstr::I8x16ExtractLaneU(lane, a) => {
-                self.write(&format!("i8x16.extract_lane_u({lane}, "));
-                self.unparse_instr_inline(a);
-                self.write(")");
+                self.write_lane_op("i8x16.extract_lane_u", &lane.to_string(), &[a]);
             }
             WirInstr::I8x16ReplaceLane(lane, v, val) => {
-                self.write(&format!("i8x16.replace_lane({lane}, "));
-                self.unparse_instr_inline(v);
-                self.write(", ");
-                self.unparse_instr_inline(val);
-                self.write(")");
+                self.write_lane_op("i8x16.replace_lane", &lane.to_string(), &[v, val]);
             }
             WirInstr::I8x16Add(a, b) => self.write_binop_op("i8x16.add", a, b),
             WirInstr::I8x16Sub(a, b) => self.write_binop_op("i8x16.sub", a, b),
@@ -905,29 +869,17 @@ impl<'a> WirUnparser<'a> {
             WirInstr::I8x16ShrU(a, b) => self.write_binop_op("i8x16.shr_u", a, b),
             WirInstr::I8x16Swizzle(a, b) => self.write_binop_op("i8x16.swizzle", a, b),
             WirInstr::I8x16Shuffle(lanes, a, b) => {
-                self.write(&format!("i8x16.shuffle({lanes:?}, "));
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(")");
+                self.write_lane_op("i8x16.shuffle", &format!("{lanes:?}"), &[a, b]);
             }
             WirInstr::I16x8Splat(a) => self.write_unop("i16x8.splat", a),
             WirInstr::I16x8ExtractLaneS(lane, a) => {
-                self.write(&format!("i16x8.extract_lane_s({lane}, "));
-                self.unparse_instr_inline(a);
-                self.write(")");
+                self.write_lane_op("i16x8.extract_lane_s", &lane.to_string(), &[a]);
             }
             WirInstr::I16x8ExtractLaneU(lane, a) => {
-                self.write(&format!("i16x8.extract_lane_u({lane}, "));
-                self.unparse_instr_inline(a);
-                self.write(")");
+                self.write_lane_op("i16x8.extract_lane_u", &lane.to_string(), &[a]);
             }
             WirInstr::I16x8ReplaceLane(lane, v, val) => {
-                self.write(&format!("i16x8.replace_lane({lane}, "));
-                self.unparse_instr_inline(v);
-                self.write(", ");
-                self.unparse_instr_inline(val);
-                self.write(")");
+                self.write_lane_op("i16x8.replace_lane", &lane.to_string(), &[v, val]);
             }
             WirInstr::I16x8Add(a, b) => self.write_binop_op("i16x8.add", a, b),
             WirInstr::I16x8Sub(a, b) => self.write_binop_op("i16x8.sub", a, b),
@@ -948,16 +900,10 @@ impl<'a> WirUnparser<'a> {
             WirInstr::I16x8ShrU(a, b) => self.write_binop_op("i16x8.shr_u", a, b),
             WirInstr::I32x4Splat(a) => self.write_unop("i32x4.splat", a),
             WirInstr::I32x4ExtractLane(lane, a) => {
-                self.write(&format!("i32x4.extract_lane({lane}, "));
-                self.unparse_instr_inline(a);
-                self.write(")");
+                self.write_lane_op("i32x4.extract_lane", &lane.to_string(), &[a]);
             }
             WirInstr::I32x4ReplaceLane(lane, v, val) => {
-                self.write(&format!("i32x4.replace_lane({lane}, "));
-                self.unparse_instr_inline(v);
-                self.write(", ");
-                self.unparse_instr_inline(val);
-                self.write(")");
+                self.write_lane_op("i32x4.replace_lane", &lane.to_string(), &[v, val]);
             }
             WirInstr::I32x4Add(a, b) => self.write_binop_op("i32x4.add", a, b),
             WirInstr::I32x4Sub(a, b) => self.write_binop_op("i32x4.sub", a, b),
@@ -978,16 +924,10 @@ impl<'a> WirUnparser<'a> {
             WirInstr::I32x4ShrU(a, b) => self.write_binop_op("i32x4.shr_u", a, b),
             WirInstr::I64x2Splat(a) => self.write_unop("i64x2.splat", a),
             WirInstr::I64x2ExtractLane(lane, a) => {
-                self.write(&format!("i64x2.extract_lane({lane}, "));
-                self.unparse_instr_inline(a);
-                self.write(")");
+                self.write_lane_op("i64x2.extract_lane", &lane.to_string(), &[a]);
             }
             WirInstr::I64x2ReplaceLane(lane, v, val) => {
-                self.write(&format!("i64x2.replace_lane({lane}, "));
-                self.unparse_instr_inline(v);
-                self.write(", ");
-                self.unparse_instr_inline(val);
-                self.write(")");
+                self.write_lane_op("i64x2.replace_lane", &lane.to_string(), &[v, val]);
             }
             WirInstr::I64x2Add(a, b) => self.write_binop_op("i64x2.add", a, b),
             WirInstr::I64x2Sub(a, b) => self.write_binop_op("i64x2.sub", a, b),
@@ -1004,16 +944,10 @@ impl<'a> WirUnparser<'a> {
             WirInstr::I64x2ShrU(a, b) => self.write_binop_op("i64x2.shr_u", a, b),
             WirInstr::F32x4Splat(a) => self.write_unop("f32x4.splat", a),
             WirInstr::F32x4ExtractLane(lane, a) => {
-                self.write(&format!("f32x4.extract_lane({lane}, "));
-                self.unparse_instr_inline(a);
-                self.write(")");
+                self.write_lane_op("f32x4.extract_lane", &lane.to_string(), &[a]);
             }
             WirInstr::F32x4ReplaceLane(lane, v, val) => {
-                self.write(&format!("f32x4.replace_lane({lane}, "));
-                self.unparse_instr_inline(v);
-                self.write(", ");
-                self.unparse_instr_inline(val);
-                self.write(")");
+                self.write_lane_op("f32x4.replace_lane", &lane.to_string(), &[v, val]);
             }
             WirInstr::F32x4Add(a, b) => self.write_binop_op("f32x4.add", a, b),
             WirInstr::F32x4Sub(a, b) => self.write_binop_op("f32x4.sub", a, b),
@@ -1032,16 +966,10 @@ impl<'a> WirUnparser<'a> {
             WirInstr::F32x4Max(a, b) => self.write_binop_op("f32x4.max", a, b),
             WirInstr::F64x2Splat(a) => self.write_unop("f64x2.splat", a),
             WirInstr::F64x2ExtractLane(lane, a) => {
-                self.write(&format!("f64x2.extract_lane({lane}, "));
-                self.unparse_instr_inline(a);
-                self.write(")");
+                self.write_lane_op("f64x2.extract_lane", &lane.to_string(), &[a]);
             }
             WirInstr::F64x2ReplaceLane(lane, v, val) => {
-                self.write(&format!("f64x2.replace_lane({lane}, "));
-                self.unparse_instr_inline(v);
-                self.write(", ");
-                self.unparse_instr_inline(val);
-                self.write(")");
+                self.write_lane_op("f64x2.replace_lane", &lane.to_string(), &[v, val]);
             }
             WirInstr::F64x2Add(a, b) => self.write_binop_op("f64x2.add", a, b),
             WirInstr::F64x2Sub(a, b) => self.write_binop_op("f64x2.sub", a, b),
@@ -1191,76 +1119,28 @@ impl<'a> WirUnparser<'a> {
                 self.write_binop_op("i8x16.relaxed_swizzle", a, b);
             }
             WirInstr::I8x16RelaxedLaneselect(a, b, c) => {
-                self.write("i8x16.relaxed_laneselect(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
+                self.write_call("i8x16.relaxed_laneselect", &[a, b, c]);
             }
             WirInstr::I16x8RelaxedLaneselect(a, b, c) => {
-                self.write("i16x8.relaxed_laneselect(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
+                self.write_call("i16x8.relaxed_laneselect", &[a, b, c]);
             }
             WirInstr::I32x4RelaxedLaneselect(a, b, c) => {
-                self.write("i32x4.relaxed_laneselect(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
+                self.write_call("i32x4.relaxed_laneselect", &[a, b, c]);
             }
             WirInstr::I64x2RelaxedLaneselect(a, b, c) => {
-                self.write("i64x2.relaxed_laneselect(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
+                self.write_call("i64x2.relaxed_laneselect", &[a, b, c]);
             }
             WirInstr::F32x4RelaxedMadd(a, b, c) => {
-                self.write("f32x4.relaxed_madd(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
+                self.write_call("f32x4.relaxed_madd", &[a, b, c]);
             }
             WirInstr::F32x4RelaxedNmadd(a, b, c) => {
-                self.write("f32x4.relaxed_nmadd(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
+                self.write_call("f32x4.relaxed_nmadd", &[a, b, c]);
             }
             WirInstr::F64x2RelaxedMadd(a, b, c) => {
-                self.write("f64x2.relaxed_madd(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
+                self.write_call("f64x2.relaxed_madd", &[a, b, c]);
             }
             WirInstr::F64x2RelaxedNmadd(a, b, c) => {
-                self.write("f64x2.relaxed_nmadd(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
+                self.write_call("f64x2.relaxed_nmadd", &[a, b, c]);
             }
             WirInstr::F32x4RelaxedMin(a, b) => {
                 self.write_binop_op("f32x4.relaxed_min", a, b);
@@ -1293,13 +1173,7 @@ impl<'a> WirUnparser<'a> {
                 self.write_binop_op("i16x8.relaxed_dot_i8x16_i7x16_s", a, b);
             }
             WirInstr::I32x4RelaxedDotI8x16I7x16AddS(a, b, c) => {
-                self.write("i32x4.relaxed_dot_i8x16_i7x16_add_s(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
+                self.write_call("i32x4.relaxed_dot_i8x16_i7x16_add_s", &[a, b, c]);
             }
 
             // GC: Struct
@@ -1982,8 +1856,12 @@ impl<'a> WirUnparser<'a> {
     // === Helpers ===
 
     fn write_binop(&mut self, name: &str, a: &WirInstr, b: &WirInstr) {
+        self.write_call(name, &[a, b]);
+    }
+
+    fn write_call(&mut self, name: &str, args: &[&WirInstr]) {
         self.write(name);
-        self.write_args(&[a, b]);
+        self.write_args(args);
     }
 
     /// Write `a op b` using infix operator syntax.
@@ -2005,8 +1883,18 @@ impl<'a> WirUnparser<'a> {
     }
 
     fn write_unop(&mut self, name: &str, a: &WirInstr) {
-        self.write(name);
-        self.write_args(&[a]);
+        self.write_call(name, &[a]);
+    }
+
+    /// `name(immediate, operands…)`: a lane operation, its lane index or
+    /// shuffle pattern first.
+    fn write_lane_op(&mut self, name: &str, immediate: &str, operands: &[&WirInstr]) {
+        self.write(&format!("{name}({immediate}"));
+        for operand in operands {
+            self.write(", ");
+            self.unparse_instr_inline(operand);
+        }
+        self.write(")");
     }
 
     /// `builtin::name`, `memory64_` before the name on the memory64 memory.
@@ -2489,6 +2377,7 @@ fn format_abstract_heap_type(ht: &WirAbstractHeapType) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hashmap::IndexMap;
     use crate::wir::{WirMeta, WirName};
 
     #[test]
@@ -2561,7 +2450,7 @@ mod tests {
             WirInstr::F64x2Mul,
             WirInstr::F64x2Div,
         ];
-        let mut seen = std::collections::HashMap::new();
+        let mut seen = IndexMap::default();
         for (i, operation) in operations.iter().enumerate() {
             let instr = operation(
                 Box::new(WirInstr::V128Const(0)),
