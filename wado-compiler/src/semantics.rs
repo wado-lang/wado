@@ -717,6 +717,20 @@ impl Semantics {
             .is_affine(type_id, affine_params)
     }
 
+    /// Whether dropping a value of `type_id` acts on something.
+    pub(crate) fn carries_drop_glue(
+        &self,
+        type_id: TypeId,
+        affine_params: &[TypeId],
+        implements_drop: &dyn Fn(DefId) -> bool,
+    ) -> bool {
+        self.state
+            .as_ref()
+            .expect("the move check runs on annotated semantics")
+            .tysys
+            .carries_drop_glue(type_id, affine_params, implements_drop)
+    }
+
     /// The `affine` binders the body of the function declared at `func` sees.
     /// `None` for a body no walk reached, as in the partial semantics the
     /// language service reads after an analysis phase bailed.

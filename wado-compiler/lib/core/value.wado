@@ -189,7 +189,7 @@ impl Eq for Value {
 }
 
 impl Serialize for Value {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return match self {
             _::Null => s.serialize_null(),
             Bool(b) => s.serialize_bool(*b),
@@ -285,7 +285,7 @@ impl Visitor for ValueVisitor {
         return Result::Ok(Value::Bytes(v));
     }
 
-    fn visit_seq<A: DeserializeSeq>(&mut self, seq: &mut A) -> Result<Value, DeserializeError> {
+    fn visit_seq<affine A: DeserializeSeq>(&mut self, seq: &mut A) -> Result<Value, DeserializeError> {
         let mut items: List<Value> = [];
         loop {
             let next_opt = seq.next_element::<Value>()?;
@@ -301,7 +301,7 @@ impl Visitor for ValueVisitor {
         }
     }
 
-    fn visit_map<A: DeserializeMap>(&mut self, map: &mut A) -> Result<Value, DeserializeError> {
+    fn visit_map<affine A: DeserializeMap>(&mut self, map: &mut A) -> Result<Value, DeserializeError> {
         let mut obj: HashMap<String, Value> = HashMap::new();
         while let Some(scalar) = map.next_key::<Value>()? {
             let key = object_key(scalar)?;
@@ -349,7 +349,7 @@ impl Inspect for Value {
 }
 
 impl Deserialize for Value {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<Value, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Value, DeserializeError> {
         let mut visitor = ValueVisitor { on_duplicate: d.on_duplicate_field() };
         return d.deserialize_any::<ValueVisitor>(&mut visitor);
     }
@@ -952,7 +952,7 @@ impl Deserializer for ValueDeserializer {
         ));
     }
 
-    fn deserialize_any<V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
+    fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
         return match self.value {
             _::Null => visitor.visit_null(),
             Bool(b) => visitor.visit_bool(*b),

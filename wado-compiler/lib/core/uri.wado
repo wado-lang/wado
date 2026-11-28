@@ -142,31 +142,31 @@ impl UriReference {
 }
 
 impl Serialize for Uri {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return self.reference.serialize(s);
     }
 }
 
 impl Deserialize for Uri {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<Uri, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Uri, DeserializeError> {
         return read(d, "URI");
     }
 }
 
 impl Serialize for UriReference {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return s.serialize_string(&self.to_string());
     }
 }
 
 impl Deserialize for UriReference {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<UriReference, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<UriReference, DeserializeError> {
         return read(d, "URI reference");
     }
 }
 
 /// The string `d` holds, read as a `T`, which `what` names in the error.
-fn read<T: FromStr<Err = UriError>, D: Deserializer>(d: &mut D, what: String) -> Result<T, DeserializeError> {
+fn read<T: FromStr<Err = UriError>, affine D: Deserializer>(d: &mut D, what: String) -> Result<T, DeserializeError> {
     return match T::from_str(d.deserialize_string()?) {
         Ok(v) => Result::Ok(v),
         Err(e) => Result::Err(DeserializeError::invalid_value(`invalid ${what}: ${e}`)),

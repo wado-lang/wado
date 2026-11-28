@@ -7,7 +7,7 @@ struct SerializeError {
 }
 
 trait Serialize with () {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>;
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>;
 }
 
 trait SerializeSeq with () {
@@ -73,20 +73,20 @@ impl SerializeSeq for JsonSeqSerializer {
 }
 
 impl Serialize for i32 {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return s.serialize_i32(*self);
     }
 }
 
 impl Serialize for String {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return s.serialize_string(self);
     }
 }
 
 // Serialize for List<T> — bounded impl
 impl<T: Serialize> Serialize for List<T> {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut seq = s.begin_seq(self.len());
         if let Ok(mut seq) = seq {
             for let item of self {

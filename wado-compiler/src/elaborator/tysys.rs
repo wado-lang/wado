@@ -159,6 +159,27 @@ impl TypeSystem {
         )
     }
 
+    /// Whether dropping a value of `type_id` acts on something, in a body
+    /// whose `affine` type parameters are `affine_params`: what a reference
+    /// into a local of it guards (`DropGlue`).
+    pub(crate) fn carries_drop_glue(
+        &self,
+        type_id: TypeId,
+        affine_params: &[TypeId],
+        implements_drop: &dyn Fn(DefId) -> bool,
+    ) -> bool {
+        holds_affine(
+            &DropGlue {
+                params: AffineParams {
+                    types: self,
+                    affine_params,
+                },
+                implements_drop,
+            },
+            type_id,
+        )
+    }
+
     /// The index of the first field or case of the declaration `type_id` whose
     /// type is affine in every instantiation: one a type parameter reaches
     /// holds nothing here.
@@ -205,7 +226,14 @@ impl TypeSystem {
         operand: Operand,
         destination: Destination,
     ) -> bool {
-        let (decl, first_value) = match self.signatures.method_sig(callee) {
+        let trait_method = || {
+            let table = self.type_table.borrow();
+            let defs = table.defs();
+            let trait_ = defs.parent(callee)?;
+            let sig = &self.signatures.trait_sig(trait_)?.method(defs.name(callee))?.sig;
+            Some(sig)
+        };
+        let (decl, first_value) = match self.signatures.method_sig(callee).or_else(trait_method) {
             Some(sig) => (&sig.decl, sig.first_value_param()),
             None => match self.signatures.function_sig(callee) {
                 Some(sig) => (&sig.decl, 0),
@@ -1095,9 +1123,49 @@ struct AffineParams<'a> {
 
 impl HeldTypes for AffineParams<'_> {
     fn held(&self, type_id: TypeId) -> Held {
+        if self.is_affine_param(type_id) {
+            Held::Affine
+        } else {
+            self.types.held(type_id)
+        }
+    }
+}
+
+/// What a type holds that dropping it acts on: an affine resource, a type
+/// implementing `Drop`, or an `affine` parameter, which may be either. A
+/// `&mut` drops nothing, and neither does a type affine only for one.
+struct DropGlue<'a> {
+    params: AffineParams<'a>,
+    implements_drop: &'a dyn Fn(DefId) -> bool,
+}
+
+impl HeldTypes for DropGlue<'_> {
+    fn held(&self, type_id: TypeId) -> Held {
+        let types = self.params.types;
+        let (mut_ref, nominal) = {
+            let table = types.type_table.borrow();
+            (
+                table.represents_mut_ref(type_id),
+                table.nominal_def(table.representation_head(type_id)),
+            )
+        };
+        if mut_ref {
+            Held::Nothing
+        } else if self.params.is_affine_param(type_id)
+            || nominal.is_some_and(|def| (self.implements_drop)(def))
+        {
+            Held::Affine
+        } else {
+            types.members_held(type_id)
+        }
+    }
+}
+
+impl AffineParams<'_> {
+    fn is_affine_param(&self, type_id: TypeId) -> bool {
         let table = self.types.type_table.borrow();
         let declared_affine = |param_id: TypeId| self.affine_params.contains(&param_id);
-        let is_affine_param = match table.get(type_id) {
+        match table.get(type_id) {
             // A pack mapped through a constructor (`[..TemplateHole<T, V>]`)
             // holds its element as a parameter of the pack's name and index.
             ResolvedType::TypeParam { .. } => {
@@ -1128,12 +1196,6 @@ impl HeldTypes for AffineParams<'_> {
                     .is_affine
             }
             _ => false,
-        };
-        drop(table);
-        if is_affine_param {
-            Held::Affine
-        } else {
-            self.types.held(type_id)
         }
     }
 }
@@ -1172,10 +1234,11 @@ impl TypeSystem {
             };
         }
         match resolved {
-            // A cell holds no affine value: it has no one owner to drop one.
-            ResolvedType::Ref(_) | ResolvedType::MutRef(_) | ResolvedType::Shared(_) => {
-                Held::Nothing
-            }
+            // A `&mut` is never copied, so a read-only view never yields write
+            // access. A cell holds no affine value: it has no one owner to
+            // drop one.
+            ResolvedType::MutRef(_) => Held::Affine,
+            ResolvedType::Ref(_) | ResolvedType::Shared(_) => Held::Nothing,
             ResolvedType::BuiltinArray(element) => Held::Members {
                 decl: None,
                 args: Vec::new(),

@@ -160,15 +160,29 @@ so it does not outlive that local's scope.
 Where the expected type is `&mut T`, a `&mut T` reached through a writable
 place is reborrowed: the position takes a second reference to the same
 referent, and the original stays usable. So a `&mut` parameter is handed to two
-calls in a row. Only an expected type reborrows. `let b = a;` moves `a`, and
-`let b: &mut T = a;` reborrows it, as in Rust.
+calls in a row. The positions that state a type are a call's argument, a
+field's value in a struct literal, an assigned value and an annotated `let`'s
+value. A scrutinee and a `for`'s iterable reborrow too, since a pattern or a
+loop reaches through the `&mut` rather than taking it. `let b = a;` moves `a`,
+and `let b: &mut T = a;` reborrows it, as in Rust.
+
+<!-- {"fixture":"mut_ref_affine_reborrow.wado"} -->
+
+```wado
+test "a &mut passed where one is expected is lent, not moved" {
+    let mut n = Counter { n: 0 };
+    let r = &mut n;
+    bump(r);
+    bump(r);
+    let mut c = Cursor { at: r };
+    bump_through(&mut c);
+    bump_through(&mut c);
+    assert n.n == 6;
+}
+```
 
 A type parameter takes a `&mut F` only where it is declared `affine`
 ([Generic Code](./spec-affine.md#generic-code)).
-
-> Not yet implemented: a `&mut T` is copied as a `&T` is, and a struct holding
-> one is copyable. So a `&mut T` copied out of a `&&mut T`, or held by a struct
-> copied out of a `&`, writes its referent.
 
 Rationale: [WEP: Writable References](./wep-2026-11-27-writable-references.md).
 

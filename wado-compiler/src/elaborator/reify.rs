@@ -650,6 +650,12 @@ impl ownership::BodyFacts for ReifyFacts<'_, '_> {
             .is_some_and(|ty| self.reify.tysys.is_affine(ty, self.affine_params))
     }
 
+    fn is_mut_ref(&self, expr: AstId) -> bool {
+        self.reify
+            .ann_recorded_expression_type(expr)
+            .is_some_and(|ty| self.reify.tysys.type_table.borrow().represents_mut_ref(ty))
+    }
+
     fn names_variable(&self, ident: &ast::IdentExpr) -> bool {
         // Read the references of the module `ident` was written in, as
         // `Elaborator::home_module` does: reify replays a trait default body

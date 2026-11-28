@@ -1,0 +1,18 @@
+// A `&mut` is affine, so only an `affine` type parameter admits one.
+
+struct Counter {
+    n: i32,
+}
+
+fn keep<T>(x: T) -> T {
+    return x;
+}
+
+export fn run() {
+    let mut n = Counter { n: 0 };
+    let r = keep(&mut n);
+    r.n += 1;
+}
+
+__DATA__
+{"compile_error": ":13:13: analysis error: affine type '&mut Counter' given for 'T', which may be copied; `affine T` would admit it"}

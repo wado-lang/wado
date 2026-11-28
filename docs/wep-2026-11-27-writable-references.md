@@ -71,6 +71,19 @@ Generic code needs nothing new. `&mut F` instantiates only a type parameter
 declared `affine`, so a body that copies a `T` out of a `&List<T>` never sees
 one.
 
+Three consequences follow, each stated in the specification:
+
+- A format's serializer holds the `&mut` it writes through, so `core:serde`'s
+  traits are `affine trait`s, their associated types are `affine type`s, and
+  every parameter they bound is declared `affine`. A wrapper around the access
+  a `Visitor` lends holds that `&mut`, which `DeserializeSeq` and
+  `DeserializeMap` accept for it.
+- An `Iterator`'s items are copyable, so `iter_ref_mut()` yields to `for` and
+  its own `next()` alone, and no adapter takes it.
+- A local affine only for the `&mut`s it holds drops nothing, so the checks on
+  a reference into an affine local leave it alone: a read of it after it moved
+  reads what it held.
+
 This is not exclusivity. Two `&mut x` of one place stay legal, except two
 scoped ones in one call
 ([below](#mut-of-a-type-replaced-on-assignment-lasts-for-a-scope)). The rule
@@ -99,7 +112,9 @@ the same referent.
 
 Only an expected type reborrows. `let b = a;` moves `a`, and
 `let b: &mut T = a;` reborrows it, as in Rust. Both are of a `T` that is
-`RefMut`: a scoped `&mut` binds to no variable.
+`RefMut`: a scoped `&mut` binds to no variable. A scrutinee and a `for`'s
+iterable reborrow as well, since a pattern or a loop reaches through the `&mut`
+rather than taking it.
 
 ### A shared cell is a reference
 
@@ -360,7 +375,7 @@ spare a call site. Each step leaves the tree building and its tests passing.
 - [x] An assignment to a scoped place inside its scope is an error, and
   `lost_write` warns.
 - [x] A place is writable only through writable steps.
-- [ ] `&mut T` is affine and reborrowed where one is expected, and every
+- [x] `&mut T` is affine and reborrowed where one is expected, and every
   copyable struct holding one becomes affine. Every affine value is `RefMut`,
   an affine `variant` and a `&mut T` included.
 

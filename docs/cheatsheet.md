@@ -659,6 +659,9 @@ let v = *r;           // dereference
 let mut p = Point { x: 0, y: 0 };
 let mr = &mut p;      // mutable reference
 mr.x = 10;            // write through reference
+mr.reset();           // a call reborrows a `&mut`, so `mr` stays usable;
+let m2 = mr;          // a `&mut` is affine, so this moves `mr`
+affine struct Cursor { at: &mut Point }   // as is a struct holding one
 
 let rr = &r;          // &&i32
 let val = **rr;       // double dereference

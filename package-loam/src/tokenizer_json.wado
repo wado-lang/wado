@@ -516,7 +516,7 @@ fn specials_of(
 /// A merge, which the older files write as `"left right"` and the newer as a
 /// pair.
 impl Deserialize for Merge {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<Merge, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Merge, DeserializeError> {
         return d.deserialize_any(&mut MergeVisitor {});
     }
 }
@@ -544,7 +544,7 @@ impl Visitor for MergeVisitor {
         });
     }
 
-    fn visit_seq<A: DeserializeSeq>(&mut self, seq: &mut A) -> Result<Merge, DeserializeError> {
+    fn visit_seq<affine A: DeserializeSeq>(&mut self, seq: &mut A) -> Result<Merge, DeserializeError> {
         let Some(left) = seq.next_element::<String>()? else {
             return self.neither();
         };
@@ -570,7 +570,7 @@ impl Visitor for MergeVisitor {
         return self.neither();
     }
 
-    fn visit_map<A: DeserializeMap>(&mut self, map: &mut A) -> Result<Merge, DeserializeError> {
+    fn visit_map<affine A: DeserializeMap>(&mut self, map: &mut A) -> Result<Merge, DeserializeError> {
         return self.neither();
     }
 }

@@ -11,6 +11,7 @@ use crate::ast::{
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::compiler_item::CompilerItem;
+use crate::defs::DefId;
 use crate::divergence::{self, ExprTypes};
 use crate::elaborator::sem::types::{DestructuringFallback, FallbackSite};
 use crate::hashmap::{IndexMap, IndexSet};
@@ -407,7 +408,7 @@ impl<'a> Checker<'a> {
     fn is_mut_ref_local(&self, id: AstId) -> bool {
         self.sem
             .local_type(id)
-            .is_some_and(|ty| self.sem.types.represented_ref_kind(ty) == Some(RefKind::Mut))
+            .is_some_and(|ty| self.sem.types.represents_mut_ref(ty))
     }
 
     /// `outside` holds the `&mut` parameters, which outlive the body.
@@ -825,6 +826,12 @@ impl BodyFacts for SemFacts<'_> {
             .is_some_and(|ty| self.sem.is_affine(ty, self.affine_params))
     }
 
+    fn is_mut_ref(&self, expr: AstId) -> bool {
+        self.sem
+            .expression_type(expr)
+            .is_some_and(|ty| self.sem.types.represents_mut_ref(ty))
+    }
+
     fn names_variable(&self, ident: &IdentExpr) -> bool {
         self.sem
             .referenced_symbol(ident.id)
@@ -1222,7 +1229,7 @@ impl MoveWalker<'_, '_> {
         }
         for (def, path, temporary) in places {
             if !temporary {
-                if !self.is_affine_local(def) {
+                if !self.owns_drop_glue(def) {
                     continue;
                 }
                 if !self.is_own_local(def) {
@@ -1329,12 +1336,16 @@ impl MoveWalker<'_, '_> {
     fn type_implements_drop(&self, ty: TypeId) -> bool {
         let types = &self.sem().types;
         let head = types.representation_head(ty);
-        types.nominal_def(head).is_some_and(|def| {
-            self.checker
-                .drops
-                .implementors
-                .contains(&types.defs().ast_id(def))
-        })
+        types
+            .nominal_def(head)
+            .is_some_and(|def| self.implements_drop_decl(def))
+    }
+
+    fn implements_drop_decl(&self, def: DefId) -> bool {
+        self.checker
+            .drops
+            .implementors
+            .contains(&self.sem().types.defs().ast_id(def))
     }
 
     /// Refuse a by-value `pattern` that moves an affine part out of a value
@@ -1696,7 +1707,7 @@ impl MoveWalker<'_, '_> {
             }
             let writes = disturbed_captures.contains(&def);
             let site = OwnerSite {
-                affine: self.is_affine_local(def),
+                affine: self.owns_drop_glue(def),
                 name: format!("`{name}`"),
                 region: None,
                 span: closure.span,
@@ -1721,6 +1732,21 @@ impl MoveWalker<'_, '_> {
         self.sem()
             .local_type(def)
             .is_some_and(|ty| self.is_affine(ty))
+    }
+
+    /// Whether a reference into a value of `ty` is guarded: dropping or moving
+    /// the value acts on something. A value affine only for a `&mut` it holds
+    /// drops nothing, so a reference into it reads what it read.
+    fn carries_drop_glue(&self, ty: TypeId) -> bool {
+        self.sem().carries_drop_glue(ty, self.affine_params, &|def| {
+            self.implements_drop_decl(def)
+        })
+    }
+
+    fn owns_drop_glue(&self, def: AstId) -> bool {
+        self.sem()
+            .local_type(def)
+            .is_some_and(|ty| self.carries_drop_glue(ty))
     }
 
     fn visit_assign(&mut self, a: &AssignExpr) {
@@ -1897,7 +1923,7 @@ impl MoveWalker<'_, '_> {
     fn is_mut_ref(&self, expr: &Expr) -> bool {
         self.sem()
             .expression_type(expr.id())
-            .is_some_and(|ty| self.sem().types.represented_ref_kind(ty) == Some(RefKind::Mut))
+            .is_some_and(|ty| self.sem().types.represents_mut_ref(ty))
     }
 
     /// What the value of `expr` refers into.
@@ -1999,7 +2025,10 @@ impl MoveWalker<'_, '_> {
         let (method, args) = call_operands(call);
         let mut owners = Owners::default();
         if let Some(mc) = method {
-            let held = if self.sem().method_call_consumes_receiver(mc.id) {
+            // A receiver that is a reference is handed on, not borrowed.
+            let held = if self.sem().method_call_consumes_receiver(mc.id)
+                || self.is_reference(&mc.receiver)
+            {
                 self.owners_of(&mc.receiver)
             } else if reaches(Operand::Receiver) {
                 let writes = self.sem().method_call_takes_mut_receiver(mc.id);
@@ -2051,7 +2080,10 @@ impl MoveWalker<'_, '_> {
                     // Any other value no place holds is a temporary.
                     let mut owners = self.owners_of(expr);
                     if let Some(writes) = borrow
-                        && self.expr_is_affine(expr.id())
+                        && self
+                            .sem()
+                            .expression_type(expr.id())
+                            .is_some_and(|ty| self.carries_drop_glue(ty))
                     {
                         let (owner, site) = self.temporary_owner(expr, writes);
                         owners.insert(owner, site);
@@ -2069,7 +2101,9 @@ impl MoveWalker<'_, '_> {
                         name: format!("`{}`", place.root.name),
                         region: None,
                         span: expr.span(),
-                        affine: self.is_affine_local(def),
+                        // A place reached through a reference is the referent's,
+                        // which the local does not own.
+                        affine: self.owns_drop_glue(def) && !self.path_through_reference(expr),
                         writes,
                         gone: None,
                         elsewhere: IndexSet::default(),

@@ -89,12 +89,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Whether a `&mut` of `pointee` names an object of its own, which it can
-    /// be held across: a `RefMut` type, a `&mut`, or an affine value.
+    /// be held across: a `RefMut` type, or an affine value.
     fn borrows_in_place(&self, pointee: TypeId) -> bool {
         let table = self.tysys.type_table.borrow();
-        if table.contains_undecided(pointee)
-            || matches!(table.get(pointee), ResolvedType::MutRef(_))
-        {
+        if table.contains_undecided(pointee) {
             return true;
         }
         let ref_mut = table.compiler_trait_fq(CompilerItem::RefMut);

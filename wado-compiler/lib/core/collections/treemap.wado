@@ -634,7 +634,7 @@ impl<T: Ord> From<Array<T>> for TreeSet<T> {
 }
 
 impl<K: Ord + Serialize, V: Serialize> Serialize for TreeMap<K, V> {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut m = s.begin_map(self.len())?;
         for let [key, value] of self.entries() {
             m.key(key)?;
@@ -645,7 +645,7 @@ impl<K: Ord + Serialize, V: Serialize> Serialize for TreeMap<K, V> {
 }
 
 impl<K: Ord + Deserialize + Inspect, V: Deserialize> Deserialize for TreeMap<K, V> {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<TreeMap<K, V>, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<TreeMap<K, V>, DeserializeError> {
         let on_duplicate = d.on_duplicate_field();
         let mut map = d.begin_map()?;
         let mut result = TreeMap::<K, V>::new();
@@ -683,7 +683,7 @@ impl<K: Ord + Inspect, V> TreeMap<K, V> {
 }
 
 impl<T: Ord + Serialize> Serialize for TreeSet<T> {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut seq = s.begin_seq(self.len())?;
         for let element of self.iter_ref() {
             seq.element(element)?;
@@ -693,7 +693,7 @@ impl<T: Ord + Serialize> Serialize for TreeSet<T> {
 }
 
 impl<T: Ord + Deserialize + Inspect> Deserialize for TreeSet<T> {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<TreeSet<T>, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<TreeSet<T>, DeserializeError> {
         let on_duplicate = d.on_duplicate_field();
         let mut seq = d.begin_seq()?;
         let mut result = TreeSet::<T>::new();

@@ -1,0 +1,20 @@
+// What a `&mut` behind a `&` reaches reads as `&`, so copying the `&mut` out
+// of it is a type error rather than a second owner.
+
+struct Counter {
+    n: i32,
+}
+
+fn take(r: &&mut Counter) {
+    let a: &mut Counter = *r;
+    a.n += 1;
+}
+
+export fn run() {
+    let mut n = Counter { n: 0 };
+    let m = &mut n;
+    take(&m);
+}
+
+__DATA__
+{"compile_error": ":9:27: analysis error: type mismatch: expected '&mut Counter', found '&Counter'"}

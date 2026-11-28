@@ -143,13 +143,6 @@ fn poke(xs: &List<&mut S>) {
 }
 ```
 
-> Not yet implemented: any type parameter takes a `&mut`. A call is an error
-> where a type argument that is a `&mut` sits behind a `&` the caller holds,
-> and a slot of the callee's signature that names a type parameter can hand it
-> back writable: the return, a `&mut` parameter or a function parameter. The
-> instantiated types decide, so a `T` reaching the `&` through another
-> parameter's bound alone counts too.
-
 A container that indexes by `IndexRef` and has no `IndexAssign`, such as a
 `Slice<T>`, is a read-only view: `&mut` on an element is an error, since nothing
 stores the element back.
@@ -166,10 +159,6 @@ fn poke(xs: &List<Element>) {
 A value holding a `&mut` is not copied out from behind a `&` either: it is
 affine, and no affine value
 [moves out of a reference](./spec-affine.md#no-move-out-of-a-reference).
-
-> Not yet implemented: a value copied out from behind a `&` is a value of its
-> own, and a `&mut` it holds writes as any other does. `let copy = *h;` and
-> then `copy.r.f = 9` writes what `h.r` refers to.
 
 ## Deferred Initialization
 

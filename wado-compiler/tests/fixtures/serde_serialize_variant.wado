@@ -6,7 +6,7 @@ struct SerializeError {
 }
 
 trait Serialize with () {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>;
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>;
 }
 
 trait SerializeVariant with () {
@@ -65,7 +65,7 @@ impl SerializeVariant for JsonVariantSerializer {
 }
 
 impl Serialize for f64 {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return s.serialize_f64(*self);
     }
 }
@@ -77,7 +77,7 @@ variant Shape {
 
 // Manual Serialize for variant — what the compiler would generate
 impl Serialize for Shape {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return match *self {
             Circle(r) => {
                 let mut v = s.begin_variant(&"Shape", &"Circle", 0);

@@ -24,6 +24,9 @@ pub(crate) trait BodyFacts {
     fn indexes_tuple(&self, base: &Expr) -> bool;
     /// Whether the value of `expr` is move-only.
     fn is_affine(&self, expr: AstId) -> bool;
+    /// Whether `expr` is a `&mut`. A `&mut` behind a `&` reads as a `&`, so
+    /// one that is was reached through writable steps alone.
+    fn is_mut_ref(&self, expr: AstId) -> bool;
     /// Whether `ident` names a variable, a local or a global, rather than a
     /// function or a case.
     fn names_variable(&self, ident: &IdentExpr) -> bool;
@@ -108,6 +111,11 @@ enum Position {
     Projection,
     /// What the call's dispatch decides: a by-value `self` consumes.
     Receiver,
+    /// A position whose type is stated: a parameter, a field, an assigned
+    /// place, an annotated `let`. A `&mut` is reborrowed there, so the
+    /// original stays usable, as it is where a pattern or a loop reaches
+    /// through it: a scrutinee, a `for`'s iterable.
+    Expected,
 }
 
 /// The mode of every expression a body evaluates. A place is evaluated whole,
@@ -199,7 +207,12 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
             Stmt::Let(l) => {
                 if let Some(value) = &l.value {
                     self.extend(value, false);
-                    self.expr(value, Consume);
+                    let mode = if l.ty.is_some() {
+                        self.expected(value)
+                    } else {
+                        Consume
+                    };
+                    self.expr(value, mode);
                 }
                 if let Some(eb) = &l.else_block {
                     self.block(eb);
@@ -236,7 +249,7 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
                 self.block(&s.body);
             }
             Stmt::ForOf(s) => {
-                self.expr(&s.iterable, Consume);
+                self.expr(&s.iterable, self.expected(&s.iterable));
                 self.block(&s.body);
             }
             Stmt::Match(m) => self.match_arms(&m.expr, &m.arms),
@@ -292,7 +305,7 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
             Condition::LetChain { elements, .. } => {
                 for element in elements {
                     match element {
-                        ConditionElement::Let { expr, .. } => self.expr(expr, OperandMode::Consume),
+                        ConditionElement::Let { expr, .. } => self.expr(expr, self.expected(expr)),
                         ConditionElement::Expr(e) => self.expr(e, OperandMode::Borrow),
                     }
                 }
@@ -311,7 +324,7 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
     /// A scrutinee is consumed as an arm is entered, and an arm's body is the
     /// match's value. A guard sees the arm's bindings by reference.
     fn match_arms(&mut self, scrutinee: &Expr, arms: &[MatchArm]) {
-        self.expr(scrutinee, OperandMode::Consume);
+        self.expr(scrutinee, self.expected(scrutinee));
         for arm in arms {
             if let Some(guard) = &arm.guard {
                 self.expr(guard, OperandMode::Borrow);
@@ -365,6 +378,14 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
         }
     }
 
+    fn expected(&self, operand: &Expr) -> OperandMode {
+        if self.facts.is_mut_ref(operand.id()) {
+            OperandMode::Borrow
+        } else {
+            OperandMode::Consume
+        }
+    }
+
     fn operands(&mut self, expr: &Expr, mode: OperandMode) {
         for (operand, position) in positions(expr) {
             let operand_mode = match position {
@@ -380,6 +401,7 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
                     OperandMode::Consume
                 }
                 Position::Receiver => OperandMode::Borrow,
+                Position::Expected => self.expected(operand),
             };
             self.expr(operand, operand_mode);
         }
@@ -397,21 +419,22 @@ fn positions(expr: &Expr) -> Vec<(&Expr, Position)> {
     use OperandMode::{Borrow, Consume};
     let consume = Position::Is(Consume);
     let borrow = Position::Is(Borrow);
+    let expected = Position::Expected;
     match expr {
         Expr::Call(call) => std::iter::once((&call.callee, borrow))
-            .chain(call.args.iter().map(|arg| (arg, consume)))
+            .chain(call.args.iter().map(|arg| (arg, expected)))
             .collect(),
         Expr::MethodCall(mc) => std::iter::once((&mc.receiver, Position::Receiver))
-            .chain(mc.args.iter().map(|arg| (arg, consume)))
+            .chain(mc.args.iter().map(|arg| (arg, expected)))
             .collect(),
-        Expr::StaticMethodCall(smc) => smc.args.iter().map(|arg| (arg, consume)).collect(),
+        Expr::StaticMethodCall(smc) => smc.args.iter().map(|arg| (arg, expected)).collect(),
         // `unchecked` marks the call it wraps, and is that call's position.
         Expr::Unary(u) if u.op == UnaryOp::Unchecked => vec![(&u.expr, Position::Inherit)],
         Expr::Unary(u) => vec![(&u.expr, borrow)],
         Expr::Binary(b) => vec![(&b.left, borrow), (&b.right, borrow)],
         Expr::CompoundAssign(a) => vec![(&a.target, borrow), (&a.value, borrow)],
         Expr::Assign(a) => match &a.target {
-            AssignTarget::Place(target) => vec![(target, borrow), (&a.value, consume)],
+            AssignTarget::Place(target) => vec![(target, borrow), (&a.value, expected)],
             AssignTarget::Destructuring { places, .. } => std::iter::once((&a.value, consume))
                 .chain(places.iter().map(|place| (place, borrow)))
                 .collect(),
@@ -428,7 +451,7 @@ fn positions(expr: &Expr) -> Vec<(&Expr, Position)> {
             .spreads
             .iter()
             .map(|spread| (&*spread.expr, consume))
-            .chain(s.fields.iter().map(|field| (&field.value, consume)))
+            .chain(s.fields.iter().map(|field| (&field.value, expected)))
             .collect(),
         Expr::TupleLiteral(t) => t.elements.iter().map(|el| (el, consume)).collect(),
         Expr::TupleComprehension(c) => vec![(&c.iterable, consume), (&c.body, consume)],

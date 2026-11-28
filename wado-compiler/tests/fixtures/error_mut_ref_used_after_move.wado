@@ -1,0 +1,17 @@
+// An unannotated `let` moves a `&mut`, which is affine; only a position whose
+// type is stated reborrows it.
+
+struct Counter {
+    n: i32,
+}
+
+export fn run() {
+    let mut n = Counter { n: 0 };
+    let r = &mut n;
+    let s = r;
+    s.n += 1;
+    r.n += 1;
+}
+
+__DATA__
+{"compile_error": ":13:5: analysis error: affine value `r` used after it was moved (moved at 11:13)"}

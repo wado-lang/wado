@@ -1066,30 +1066,79 @@ impl<'a> RefCarrying<'a> {
 impl RefCarrying<'_> {
     #[must_use]
     pub fn holds(&self, type_id: TypeId) -> bool {
-        self.walk(type_id, &mut CutWalk::new(false))
+        self.walk(type_id, &mut CutWalk::new(false), Pointees::Any)
+    }
+
+    /// Whether a value of `type_id` can hold a reference into a `target`'s
+    /// own storage: to it, or to a part of it that no reference stands
+    /// between. A value read out of a `target` holds what it held, and none
+    /// of that points at the `target`.
+    #[must_use]
+    pub fn holds_a_reference_into(&self, type_id: TypeId, target: TypeId) -> bool {
+        let mut parts = IndexSet::default();
+        self.storage_parts(target, &mut parts);
+        self.walk(type_id, &mut CutWalk::new(false), Pointees::Into(&parts))
+    }
+
+    /// `type_id` and every type its storage holds in place, newtypes seen
+    /// through.
+    fn storage_parts(&self, type_id: TypeId, parts: &mut IndexSet<TypeId>) {
+        let type_id = self.through_newtypes(type_id);
+        if !parts.insert(type_id) {
+            return;
+        }
+        let held = match self.type_table.get(type_id) {
+            ResolvedType::Struct { .. } => self
+                .type_table
+                .struct_field_types(type_id)
+                .map(<[TypeId]>::to_vec),
+            ResolvedType::Tuple(elems) => Some(elems.clone()),
+            ResolvedType::Variant { def, type_args } => {
+                self.type_table.variant_instance_payloads(*def, type_args)
+            }
+            _ => None,
+        };
+        for part in held.unwrap_or_default() {
+            self.storage_parts(part, parts);
+        }
+    }
+
+    fn through_newtypes(&self, mut type_id: TypeId) -> TypeId {
+        while let ResolvedType::Newtype { base_type, .. } = self.type_table.get(type_id) {
+            type_id = *base_type;
+        }
+        type_id
     }
 
     /// An answer that leans on a type still being walked is memoized only
     /// within this walk: the enclosing walk may still find the reference the
     /// cycle could not.
-    fn walk(&self, type_id: TypeId, walk: &mut Walk) -> bool {
-        if let Some(&answer) = self.memo.borrow().get(&type_id) {
+    fn walk(&self, type_id: TypeId, walk: &mut Walk, pointees: Pointees) -> bool {
+        let memoized = matches!(pointees, Pointees::Any);
+        if memoized && let Some(&answer) = self.memo.borrow().get(&type_id) {
             return answer;
         }
-        let visited = walk.visit(type_id, |walk| self.members(type_id, walk));
-        if visited.settled {
+        let visited = walk.visit(type_id, |walk| self.members(type_id, walk, pointees));
+        if memoized && visited.settled {
             self.memo.borrow_mut().insert(type_id, visited.answer);
         }
         visited.answer
     }
 
-    fn any(&self, types: Vec<TypeId>, walk: &mut Walk) -> bool {
-        types.into_iter().any(|t| self.walk(t, walk))
+    fn any(&self, types: Vec<TypeId>, walk: &mut Walk, pointees: Pointees) -> bool {
+        types.into_iter().any(|t| self.walk(t, walk, pointees))
     }
 
-    fn members(&self, type_id: TypeId, walk: &mut Walk) -> bool {
+    fn members(&self, type_id: TypeId, walk: &mut Walk, pointees: Pointees) -> bool {
         match self.type_table.get(type_id) {
-            ResolvedType::Ref(_) | ResolvedType::MutRef(_) => true,
+            ResolvedType::Ref(pointee) | ResolvedType::MutRef(pointee) => match pointees {
+                Pointees::Any => true,
+                Pointees::Into(parts) => {
+                    let pointee = *pointee;
+                    parts.contains(&self.through_newtypes(pointee))
+                        || self.walk(pointee, walk, pointees)
+                }
+            },
             ResolvedType::Shared(_) => unreachable!("erasure makes every cell a `MutRef`"),
             // What a type parameter stands for is not known here.
             ResolvedType::TypeParam { .. }
@@ -1097,15 +1146,15 @@ impl RefCarrying<'_> {
             | ResolvedType::AssocTypeProjection { .. } => true,
             ResolvedType::BuiltinArray(inner) => {
                 let inner = *inner;
-                self.walk(inner, walk)
+                self.walk(inner, walk, pointees)
             }
             ResolvedType::Newtype { base_type, .. } => {
                 let base = *base_type;
-                self.walk(base, walk)
+                self.walk(base, walk, pointees)
             }
             ResolvedType::Struct { .. } => {
                 match self.type_table.struct_field_types(type_id) {
-                    Some(fields) => self.any(fields.to_vec(), walk),
+                    Some(fields) => self.any(fields.to_vec(), walk, pointees),
                     // A type can name a struct instance no lowered code holds,
                     // whose fields nothing registered. Reading it as holding
                     // one only widens the carrier set.
@@ -1114,19 +1163,19 @@ impl RefCarrying<'_> {
             }
             ResolvedType::Tuple(elems) => {
                 let elems = elems.clone();
-                self.any(elems, walk)
+                self.any(elems, walk, pointees)
             }
             // A payload that is not one of the template's parameters still
             // reads its parameters as unknown.
             ResolvedType::Variant { def, type_args } => {
                 match self.type_table.variant_instance_payloads(*def, type_args) {
-                    Some(payloads) => self.any(payloads, walk),
+                    Some(payloads) => self.any(payloads, walk, pointees),
                     // A declaration the plan phase cannot see is read as
                     // holding one, which only widens the carrier set.
                     None if type_args.is_empty() => true,
                     None => {
                         let type_args = type_args.clone();
-                        self.any(type_args, walk)
+                        self.any(type_args, walk, pointees)
                     }
                 }
             }
@@ -1201,6 +1250,14 @@ impl SlotTypes for RefCarrying<'_> {
 }
 
 type Walk = CutWalk<TypeId>;
+
+/// Which references a [`RefCarrying`] walk is looking for.
+#[derive(Clone, Copy)]
+enum Pointees<'p> {
+    Any,
+    /// One to a type of this set, as [`RefCarrying::storage_parts`] gives it.
+    Into(&'p IndexSet<TypeId>),
+}
 
 /// The tree a body walk starts from: a function's block, or the expression a
 /// closure's body is. Naming it lets one body be walked by two visitors.

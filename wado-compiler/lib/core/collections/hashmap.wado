@@ -639,7 +639,7 @@ impl<T: Hash> Default for HashSet<T> {
 
 /// The entries alone, in insertion order.
 impl<K: Hash + Serialize, V: Serialize> Serialize for HashMap<K, V> {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut m = s.begin_map(self.len())?;
         for let [key, value] of self.entries() {
             m.key(key)?;
@@ -651,7 +651,7 @@ impl<K: Hash + Serialize, V: Serialize> Serialize for HashMap<K, V> {
 
 /// Under the host's seed, as `new()` builds one.
 impl<K: Hash + Deserialize + Inspect, V: Deserialize> Deserialize for HashMap<K, V> {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<HashMap<K, V>, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<HashMap<K, V>, DeserializeError> {
         let on_duplicate = d.on_duplicate_field();
         let mut map = d.begin_map()?;
         let mut result = HashMap::<K, V>::new();
@@ -690,7 +690,7 @@ impl<K: Hash + Inspect, V> HashMap<K, V> {
 
 /// The elements alone, in insertion order.
 impl<T: Hash + Serialize> Serialize for HashSet<T> {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut seq = s.begin_seq(self.len())?;
         for let element of self.iter_ref() {
             seq.element(element)?;
@@ -701,7 +701,7 @@ impl<T: Hash + Serialize> Serialize for HashSet<T> {
 
 /// Under the host's seed, as `new()` builds one.
 impl<T: Hash + Deserialize + Inspect> Deserialize for HashSet<T> {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<HashSet<T>, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<HashSet<T>, DeserializeError> {
         let on_duplicate = d.on_duplicate_field();
         let mut seq = d.begin_seq()?;
         let mut result = HashSet::<T>::new();

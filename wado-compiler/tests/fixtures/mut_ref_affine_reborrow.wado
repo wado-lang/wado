@@ -1,0 +1,74 @@
+// A `&mut` is affine, and reborrowed wherever a type is expected of it, so
+// the one a call or a holder takes stays usable. An affine value is `RefMut`,
+// so a `for` over `&mut` reaches an affine variant in place (WEP: Writable
+// References).
+
+struct Counter {
+    n: i32,
+}
+
+affine struct Cursor {
+    at: &mut Counter,
+}
+
+impl Cursor {
+    fn bump(&mut self) {
+        self.at.n += 1;
+    }
+}
+
+affine variant Slot {
+    Empty,
+    Held(&mut Counter),
+}
+
+fn bump(c: &mut Counter) {
+    c.n += 1;
+}
+
+fn bump_through(c: &mut Cursor) {
+    bump(c.at);
+    c.bump();
+}
+
+test "a &mut passed where one is expected is lent, not moved" {
+    let mut n = Counter { n: 0 };
+    let r = &mut n;
+    bump(r);
+    bump(r);
+    let mut c = Cursor { at: r };
+    bump_through(&mut c);
+    bump_through(&mut c);
+    assert n.n == 6;
+}
+
+test "a struct holding a &mut moves" {
+    let mut n = Counter { n: 0 };
+    let c = Cursor { at: &mut n };
+    let mut d = c;
+    d.bump();
+    assert n.n == 1;
+}
+
+test "an affine variant is RefMut, so a for over &mut reaches it in place" {
+    let mut a = Counter { n: 0 };
+    let mut slots: List<Slot> = [];
+    slots.push(Slot::Empty);
+    slots.push(Slot::Held(&mut a));
+    for let s of &mut slots {
+        if let Held(r) = s {
+            bump(*r);
+        }
+        *s = Slot::Empty;
+    }
+    assert a.n == 1;
+    assert slots[1] matches { _::Empty };
+}
+
+test "iter_ref_mut walks under for, writing each element" {
+    let mut xs: List<Counter> = [Counter { n: 1 }, Counter { n: 2 }];
+    for let x of xs.iter_ref_mut() {
+        x.n *= 10;
+    }
+    assert xs[0].n == 10 && xs[1].n == 20;
+}

@@ -209,6 +209,8 @@ assert points[0].x == 2 && points[1].x == 3;
 
 An element type that is replaced on assignment (a primitive, `enum`, `flags`, a copyable `variant`, `fn`, or a `&` reference) is not `RefMut`, so `iter_ref_mut()` does not walk it. `for let v of &mut xs` does, [by index](./spec-control-flow.md#semantics).
 
+`SliceRefMutIter<T>` is walked by `for` and its own `next()`, and is no `Iterator`: an iterator's items are copyable, and a `&mut` is [affine](./spec-affine.md), so no adapter takes one.
+
 Indexed access writes such an element too:
 
 <!-- {"fixture":"spec_traits_iter_mut.wado"} -->
@@ -1172,8 +1174,6 @@ copyable `variant`, `fn`, a `&` reference and a
 [shared cell](./spec-memory.md#shared-cells). An affine value is never copied,
 so it is `RefMut` whatever its kind
 ([References to a Value Replaced on Assignment](./spec-memory.md#references-to-a-value-replaced-on-assignment)).
-
-> Not yet implemented: an affine `variant` and `&mut T` are not `RefMut`.
 
 A newtype follows its base.
 Neither marker asks whether a value holds references: a `struct` with `&T`

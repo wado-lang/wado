@@ -109,7 +109,7 @@ struct Header {
 }
 
 impl Deserialize for Header {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<Header, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Header, DeserializeError> {
         let on_duplicate = d.on_duplicate_field();
         let mut map = d.begin_map()?;
         let mut entries = HashMap::<String, HeaderEntry>::new();

@@ -163,7 +163,8 @@ pub fn prelude_names() -> Vec<(String, DefKind)> {
 /// probes a compile measuring it would, and under `profile` the cold markers a
 /// compile applying it would.
 fn build_snapshot(coverage: Option<CoverageScope>, profile: Option<Applied<'_>>) -> Semantics {
-    let host = ErasedHost::new(&SnapshotHost);
+    let snapshot_host = SnapshotHost::default();
+    let host = ErasedHost::new(&snapshot_host);
     let logger = Logger::new(&host, LogLevel::Error);
 
     // `wado-compiler` has no async runtime dependency (it must compile
@@ -193,6 +194,7 @@ fn build_snapshot(coverage: Option<CoverageScope>, profile: Option<Applied<'_>>)
         None,
         &IndexSet::default(),
     );
+    snapshot_host.assert_clean();
     assert!(
         sem.is_complete(),
         "stdlib snapshot should compute semantics cleanly",
@@ -352,7 +354,8 @@ fn resolve_stdlib_bindings() -> StdlibBindings {
     for (i, path) in paths.iter().enumerate() {
         writeln!(entry, "use binding{i} from \"{path}\";").expect("writing to a String");
     }
-    let host = ErasedHost::new(&SnapshotHost);
+    let snapshot_host = SnapshotHost::default();
+    let host = ErasedHost::new(&snapshot_host);
     let logger = Logger::new(&host, LogLevel::Error);
     let load = poll_to_completion(async {
         ModuleLoader::new(&host, LogLevel::Off)
@@ -368,6 +371,7 @@ fn resolve_stdlib_bindings() -> StdlibBindings {
             load.implicit_modules,
         )
         .expect("every bundled binding analyzes");
+    snapshot_host.assert_clean();
     let symbols = analyzer.into_symbols();
     let defs = Arc::new(DefTable::build(&load.modules, &symbols));
     let resolutions = Resolutions::build(&load.modules, &symbols, defs);
@@ -394,7 +398,22 @@ fn resolve_stdlib_bindings() -> StdlibBindings {
 /// snapshot.  The entry source is empty and every transitively-loaded
 /// module is a stdlib module served from `cached_stdlib_module()`, so
 /// `load_source` is unreachable in steady state.
-struct SnapshotHost;
+#[derive(Default)]
+struct SnapshotHost {
+    /// Every diagnostic, so a broken stdlib reports all of them at once.
+    errors: std::sync::Mutex<Vec<String>>,
+}
+
+impl SnapshotHost {
+    fn assert_clean(&self) {
+        let errors = self.errors.lock().expect("no reporter panics holding it");
+        assert!(
+            errors.is_empty(),
+            "the stdlib compiles clean:\n{}",
+            errors.join("\n")
+        );
+    }
+}
 
 impl CompilerHost for SnapshotHost {
     async fn load_source(&self, path: &str) -> Result<Vec<u8>, SourceError> {
@@ -415,10 +434,13 @@ impl CompilerHost for SnapshotHost {
             || "<stdlib>".to_string(),
             |s| format!("{}:{}:{}", s.file, s.line, s.column),
         );
-        panic!(
-            "stdlib snapshot {}: {} at {}",
-            diagnostic.severity, diagnostic.message, where_
-        );
+        self.errors
+            .lock()
+            .expect("no reporter panics holding it")
+            .push(format!(
+                "{}: {} at {}",
+                diagnostic.severity, diagnostic.message, where_
+            ));
     }
 
     /// The snapshot is the stdlib itself, shared by every compile, each of
@@ -507,7 +529,7 @@ mod tests {
     #[test]
     fn a_plain_compile_carries_the_snapshot_parses() {
         let snap = get_or_init_snapshot(None, None).expect("not re-entering the builder");
-        let host = SnapshotHost;
+        let host = SnapshotHost::default();
         let load_result = poll_to_completion(async {
             ModuleLoader::new(&host, LogLevel::Off)
                 .load_all("fn main() {}", Some("plain.wado"))

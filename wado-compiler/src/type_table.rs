@@ -3254,6 +3254,11 @@ impl TypeTable {
         self.ref_kind(self.representation_head(type_id))
     }
 
+    /// Whether `type_id` is represented as a `&mut`.
+    pub fn represents_mut_ref(&self, type_id: TypeId) -> bool {
+        self.represented_ref_kind(type_id) == Some(RefKind::Mut)
+    }
+
     /// The references holding `type_id`'s pointee, outermost first, and the
     /// pointee: `&&mut X` is `[ImmutableReference, Mut]` and `X`. A newtype over a
     /// reference is that reference, at any depth.

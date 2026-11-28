@@ -14,9 +14,6 @@ four rules:
   it.
 - Code that may copy a value is not handed an affine one.
 
-> Not yet implemented: a `&mut T` is copyable, and a struct holding one is not
-> declared `affine`.
-
 Rationale: [WEP: Affine Types](./wep-2026-10-17-affine-types.md).
 
 ## Declarations
@@ -374,7 +371,10 @@ test {
 ```
 
 A value referring into an affine local is read only while the local holds what
-it read. The compiler refuses (`TYPE_MISMATCH`):
+it read, where dropping the local acts on something: a resource, a type that
+implements `Drop`, or a value of an `affine` type parameter, at any depth. A
+local affine only for the `&mut`s it holds drops nothing, so a read through it
+after it moved reads what it held. The compiler refuses (`TYPE_MISMATCH`):
 
 - a read of it after the local moved, or after the local's scope ended;
 - a read of it after an assignment to a place holding what it reads, which

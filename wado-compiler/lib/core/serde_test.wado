@@ -34,26 +34,26 @@ struct MockWriter {
     buf: String,
 }
 
-struct MockSeqSerializer {
+affine struct MockSeqSerializer {
     w: &mut MockWriter,
     count: i32,
 }
 
-struct MockMapSerializer {
+affine struct MockMapSerializer {
     w: &mut MockWriter,
     count: i32,
 }
 
-struct MockStructSerializer {
+affine struct MockStructSerializer {
     w: &mut MockWriter,
     count: i32,
 }
 
-struct MockVariantSerializer {
+affine struct MockVariantSerializer {
     w: &mut MockWriter,
 }
 
-struct MockSerializer {
+affine struct MockSerializer {
     w: &mut MockWriter,
 }
 
@@ -466,16 +466,16 @@ test "TextKeySerializer spells a scalar and refuses every other shape" {
 /// `D`, with each variant's case named by its discriminant: JSON's
 /// `{"1": 5}` reads as case 1 with payload 5. No stdlib format encodes one,
 /// and a non-self-describing format is what would.
-struct ByDisc<D: Deserializer> {
+affine struct ByDisc<affine D: Deserializer> {
     inner: &mut D,
 }
 
-struct ByDiscAccess<A: DeserializeVariant> {
+struct ByDiscAccess<affine A: DeserializeVariant> {
     inner: A,
 }
 
 #[coverage(off)]
-impl<A: DeserializeVariant> DeserializeVariant for ByDiscAccess<A> {
+impl<affine A: DeserializeVariant> DeserializeVariant for ByDiscAccess<A> {
     fn variant_name(&mut self) -> Result<String, DeserializeError> {
         return self.inner.variant_name();
     }
@@ -500,7 +500,7 @@ impl<A: DeserializeVariant> DeserializeVariant for ByDiscAccess<A> {
 // A variant reaches only `begin_variant` and the payload's own read.
 
 #[coverage(off)]
-impl<D: Deserializer> Deserializer for ByDisc<D> {
+impl<affine D: Deserializer> Deserializer for ByDisc<D> {
     type SeqAccess = D::SeqAccess;
     type MapAccess = D::MapAccess;
     type StructAccess = D::StructAccess;
@@ -582,7 +582,7 @@ impl<D: Deserializer> Deserializer for ByDisc<D> {
         return Result::Ok(ByDiscAccess { inner: self.inner.begin_variant(type_name, num_cases)? });
     }
 
-    fn deserialize_any<V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
+    fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
         return self.inner.deserialize_any(visitor);
     }
 }
@@ -593,7 +593,7 @@ struct ReadByDisc<T> {
 }
 
 impl<T: Deserialize> Deserialize for ReadByDisc<T> {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<ReadByDisc<T>, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<ReadByDisc<T>, DeserializeError> {
         let mut by_disc = ByDisc { inner: d };
         return T::deserialize(&mut by_disc).map(|value| ReadByDisc { value });
     }
@@ -651,13 +651,13 @@ struct Flaky<T> {
 }
 
 impl<T: Deserialize> Deserialize for Flaky<T> {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<Flaky<T>, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Flaky<T>, DeserializeError> {
         return T::deserialize(&mut FlakyDe { inner: d }).map(|value| Flaky { value });
     }
 }
 
 impl<T: Serialize> Serialize for Flaky<T> {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return self.value.serialize(&mut FlakySer { inner: s });
     }
 }
@@ -690,32 +690,32 @@ fn failures_writing<T: Serialize>(value: T) -> i32 {
     }
 }
 
-struct FlakyDe<D: Deserializer> {
+affine struct FlakyDe<affine D: Deserializer> {
     inner: &mut D,
 }
 
-struct FlakySeq<A: DeserializeSeq> {
+struct FlakySeq<affine A: DeserializeSeq> {
     inner: A,
 }
 
-struct FlakyMap<A: DeserializeMap> {
+struct FlakyMap<affine A: DeserializeMap> {
     inner: A,
 }
 
-struct FlakyStruct<A: DeserializeStruct> {
+struct FlakyStruct<affine A: DeserializeStruct> {
     inner: A,
 }
 
-struct FlakyVariant<A: DeserializeVariant> {
+struct FlakyVariant<affine A: DeserializeVariant> {
     inner: A,
 }
 
-struct FlakyVisitor<V: Visitor> {
+affine struct FlakyVisitor<affine V: Visitor> {
     inner: &mut V,
 }
 
 #[coverage(off)]
-impl<A: DeserializeSeq> DeserializeSeq for FlakySeq<A> {
+impl<affine A: DeserializeSeq> DeserializeSeq for FlakySeq<A> {
     fn next_element<affine T: Deserialize>(&mut self) -> Result<Option<T>, DeserializeError> {
         gate()?;
         return self.inner.next_element();
@@ -728,7 +728,7 @@ impl<A: DeserializeSeq> DeserializeSeq for FlakySeq<A> {
 }
 
 #[coverage(off)]
-impl<A: DeserializeMap> DeserializeMap for FlakyMap<A> {
+impl<affine A: DeserializeMap> DeserializeMap for FlakyMap<A> {
     fn next_key<K: Deserialize>(&mut self) -> Result<Option<K>, DeserializeError> {
         gate()?;
         return self.inner.next_key();
@@ -746,7 +746,7 @@ impl<A: DeserializeMap> DeserializeMap for FlakyMap<A> {
 }
 
 #[coverage(off)]
-impl<A: DeserializeStruct> DeserializeStruct for FlakyStruct<A> {
+impl<affine A: DeserializeStruct> DeserializeStruct for FlakyStruct<A> {
     fn next_field<S: FieldSchema>(&mut self) -> Result<Option<i32>, DeserializeError> {
         gate()?;
         return self.inner.next_field::<S>();
@@ -769,7 +769,7 @@ impl<A: DeserializeStruct> DeserializeStruct for FlakyStruct<A> {
 }
 
 #[coverage(off)]
-impl<A: DeserializeVariant> DeserializeVariant for FlakyVariant<A> {
+impl<affine A: DeserializeVariant> DeserializeVariant for FlakyVariant<A> {
     fn variant_name(&mut self) -> Result<String, DeserializeError> {
         gate()?;
         return self.inner.variant_name();
@@ -797,7 +797,7 @@ impl<A: DeserializeVariant> DeserializeVariant for FlakyVariant<A> {
 }
 
 #[coverage(off)]
-impl<V: Visitor> Visitor for FlakyVisitor<V> {
+impl<affine V: Visitor> Visitor for FlakyVisitor<V> {
     type Value = V::Value;
 
     fn visit_null(&mut self) -> Result<V::Value, DeserializeError> {
@@ -820,28 +820,19 @@ impl<V: Visitor> Visitor for FlakyVisitor<V> {
         return self.inner.visit_string(v);
     }
 
-    // A wrapper cannot hold the `&mut A` past the call, so it holds `A` and
-    // stores it back.
-
-    fn visit_seq<A: DeserializeSeq>(&mut self, seq: &mut A) -> Result<V::Value, DeserializeError> {
-        let mut flaky = FlakySeq { inner: *seq };
-        let visited = self.inner.visit_seq(&mut flaky);
-        *seq = flaky.inner;
-        return visited;
+    fn visit_seq<affine A: DeserializeSeq>(&mut self, seq: &mut A) -> Result<V::Value, DeserializeError> {
+        return self.inner.visit_seq(&mut FlakySeq { inner: seq });
     }
 
-    fn visit_map<A: DeserializeMap>(&mut self, map: &mut A) -> Result<V::Value, DeserializeError> {
-        let mut flaky = FlakyMap { inner: *map };
-        let visited = self.inner.visit_map(&mut flaky);
-        *map = flaky.inner;
-        return visited;
+    fn visit_map<affine A: DeserializeMap>(&mut self, map: &mut A) -> Result<V::Value, DeserializeError> {
+        return self.inner.visit_map(&mut FlakyMap { inner: map });
     }
 }
 
 // `deserialize_bytes` is left to the trait's default, which reads a sequence.
 
 #[coverage(off)]
-impl<D: Deserializer> Deserializer for FlakyDe<D> {
+impl<affine D: Deserializer> Deserializer for FlakyDe<D> {
     type SeqAccess = FlakySeq<D::SeqAccess>;
     type MapAccess = FlakyMap<D::MapAccess>;
     type StructAccess = FlakyStruct<D::StructAccess>;
@@ -949,34 +940,34 @@ impl<D: Deserializer> Deserializer for FlakyDe<D> {
         return Result::Ok(FlakyVariant { inner: self.inner.begin_variant(type_name, num_cases)? });
     }
 
-    fn deserialize_any<V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
+    fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
         gate()?;
         return self.inner.deserialize_any(&mut FlakyVisitor { inner: visitor });
     }
 }
 
-struct FlakySer<S: Serializer> {
+affine struct FlakySer<affine S: Serializer> {
     inner: &mut S,
 }
 
-struct FlakySerSeq<A: SerializeSeq> {
+struct FlakySerSeq<affine A: SerializeSeq> {
     inner: A,
 }
 
-struct FlakySerMap<A: SerializeMap> {
+struct FlakySerMap<affine A: SerializeMap> {
     inner: A,
 }
 
-struct FlakySerStruct<A: SerializeStruct> {
+struct FlakySerStruct<affine A: SerializeStruct> {
     inner: A,
 }
 
-struct FlakySerVariant<A: SerializeVariant> {
+struct FlakySerVariant<affine A: SerializeVariant> {
     inner: A,
 }
 
 #[coverage(off)]
-impl<A: SerializeSeq> SerializeSeq for FlakySerSeq<A> {
+impl<affine A: SerializeSeq> SerializeSeq for FlakySerSeq<A> {
     fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
         sgate()?;
         return self.inner.element(value);
@@ -989,7 +980,7 @@ impl<A: SerializeSeq> SerializeSeq for FlakySerSeq<A> {
 }
 
 #[coverage(off)]
-impl<A: SerializeMap> SerializeMap for FlakySerMap<A> {
+impl<affine A: SerializeMap> SerializeMap for FlakySerMap<A> {
     fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError> {
         sgate()?;
         return self.inner.key(key);
@@ -1007,7 +998,7 @@ impl<A: SerializeMap> SerializeMap for FlakySerMap<A> {
 }
 
 #[coverage(off)]
-impl<A: SerializeStruct> SerializeStruct for FlakySerStruct<A> {
+impl<affine A: SerializeStruct> SerializeStruct for FlakySerStruct<A> {
     fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError> {
         sgate()?;
         return self.inner.field(name, value);
@@ -1020,7 +1011,7 @@ impl<A: SerializeStruct> SerializeStruct for FlakySerStruct<A> {
 }
 
 #[coverage(off)]
-impl<A: SerializeVariant> SerializeVariant for FlakySerVariant<A> {
+impl<affine A: SerializeVariant> SerializeVariant for FlakySerVariant<A> {
     fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
         sgate()?;
         return self.inner.payload(value);
@@ -1035,7 +1026,7 @@ impl<A: SerializeVariant> SerializeVariant for FlakySerVariant<A> {
 // `serialize_bytes` is left to the trait's default, which writes a sequence.
 
 #[coverage(off)]
-impl<S: Serializer> Serializer for FlakySer<S> {
+impl<affine S: Serializer> Serializer for FlakySer<S> {
     type SeqSerializer = FlakySerSeq<S::SeqSerializer>;
     type MapSerializer = FlakySerMap<S::MapSerializer>;
     type StructSerializer = FlakySerStruct<S::StructSerializer>;

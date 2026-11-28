@@ -7,7 +7,7 @@ use super::value_copy::analyze::{Slot, for_each_pattern_binding_in};
 use super::value_copy::callgraph::CallGraph;
 use super::value_copy::place::PlaceKind;
 use super::value_copy::reach::ClosureCaptures;
-use super::value_copy::retention::{CallRetention, FunctorRows, RefCarrying};
+use super::value_copy::retention::{CallRetention, FunctorRows, RESULT, RefCarrying, Retained};
 use super::whole_value_writes::{self, WholeValueWrites};
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::flat_package::FlatPackage;
@@ -493,6 +493,46 @@ impl WriteBack<'_> {
         self.detached_in_value_position(arg).is_some()
     }
 
+    /// The positions whose referent the call can keep a reference to past its
+    /// end. Keeping only values read out of one keeps nothing that points at
+    /// the temp standing in for it: `Option::take` hands back what the slot
+    /// held, a reference among it, and the slot is stored back all the same.
+    fn keeps_the_referent(
+        &self,
+        retained: &Retained,
+        result: TypeId,
+        args: &[&mut TirExpr],
+    ) -> IndexSet<u32> {
+        let into = |held: TypeId, referent: TypeId| {
+            self.carrying.holds_a_reference_into(held, referent)
+        };
+        let lands_in = |landing: u32, referent: TypeId| match landing {
+            RESULT => into(result, referent),
+            param => into(args[param as usize].type_id, referent),
+        };
+        retained
+            .positions()
+            .into_iter()
+            .filter(|&position| {
+                let (ResolvedType::Ref(referent) | ResolvedType::MutRef(referent)) =
+                    *self.type_table.get(args[position as usize].type_id)
+                else {
+                    return true;
+                };
+                if let Some(escape) = retained.escape(position) {
+                    return escape
+                        .types
+                        .as_ref()
+                        .is_none_or(|types| types.iter().any(|&t| into(t, referent)))
+                        || escape.landings.iter().any(|&l| lands_in(l, referent));
+                }
+                retained
+                    .destinations(position)
+                    .is_none_or(|landings| landings.iter().any(|&l| lands_in(l, referent)))
+            })
+            .collect()
+    }
+
     /// Whether `arg` is `&mut` of a [`Self::stand_ins`] local, which its scope
     /// stores back once the call returns, or a local holding one: a reference
     /// the callee keeps would write a copy no store reaches.
@@ -709,13 +749,12 @@ impl WriteBack<'_> {
         }
         // A direct callee declares the positions it keeps a reference past the
         // call; an indirect one carries them on its function type.
-        let (callee, escaping, replaced, has_receiver, args): (_, _, _, _, Vec<&mut TirExpr>) =
+        let (callee, retained, replaced, has_receiver, args): (_, _, _, _, Vec<&mut TirExpr>) =
             match &mut call.kind {
                 TirExprKind::Call { func, args, .. } => (
                     func.name.clone(),
                     self.calls
-                        .of_call(func, args.len(), self.carrying.holds(call.type_id))
-                        .positions(),
+                        .of_call(func, args.len(), self.carrying.holds(call.type_id)),
                     self.replaced
                         .get(&func.module_source, &func.name)
                         .cloned()
@@ -729,7 +768,7 @@ impl WriteBack<'_> {
                     // callee's type — the same reading the copy analysis takes,
                     // so the two no longer disagree. What it replaces is still
                     // unknown, and over-approximating that only costs a store.
-                    let stores = self.functor_rows.retained(callee, args.len()).positions();
+                    let stores = self.functor_rows.retained(callee, args.len());
                     let replaced: IndexSet<u32> = (0..u32::try_from(args.len()).unwrap()).collect();
                     (
                         "a function value".to_string(),
@@ -741,6 +780,7 @@ impl WriteBack<'_> {
                 }
                 _ => return,
             };
+        let escaping = self.keeps_the_referent(&retained, call.type_id, &args);
         // What is at risk is decided by the argument's *type* and what the
         // callee does with it, never by the shape of the expression: a shape
         // this pass fails to recognise then costs a refusal, not a lost write.

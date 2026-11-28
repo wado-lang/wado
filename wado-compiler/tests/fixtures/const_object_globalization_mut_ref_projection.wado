@@ -17,7 +17,7 @@ struct SerializeError {
     message: String,
 }
 trait Serialize with () {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>;
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>;
 }
 trait SerializeSeq with () {
     fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>;
@@ -110,34 +110,34 @@ impl SerializeStruct for JsonStructSerializer {
     }
 }
 impl Serialize for i32 {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return s.serialize_i32(*self);
     }
 }
 impl Serialize for f64 {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return s.serialize_f64(*self);
     }
 }
 impl Serialize for bool {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return s.serialize_bool(*self);
     }
 }
 impl Serialize for String {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return s.serialize_string(self);
     }
 }
 impl<T: Serialize> Serialize for Option<T> {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         if let Some(v) = self {
         }
         return s.serialize_null();
     }
 }
 impl<T: Serialize> Serialize for List<T> {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut seq = s.begin_seq(self.len());
         if let Ok(mut seq) = seq {
         }
@@ -149,7 +149,7 @@ struct Point {
     y: f64,
 }
 impl Serialize for Point {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut st = s.begin_struct(&"Point", 2);
         if let Ok(mut st) = st {
         }
@@ -164,7 +164,7 @@ struct User {
     tags: List<String>,
 }
 impl Serialize for User {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut st = s.begin_struct(&"User", 5);
         if let Ok(mut st) = st {
         }

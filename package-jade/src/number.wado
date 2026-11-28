@@ -114,7 +114,7 @@ impl Display for Number {
 
 /// Only a number an f64 holds is written: `core:serde` writes no other.
 impl Serialize for Number {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         if !self.is_f64() {
             return Result::Err(SerializeError::unsupported_value(`${self}: no f64 holds this number`));
         }

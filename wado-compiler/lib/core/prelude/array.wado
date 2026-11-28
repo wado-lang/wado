@@ -60,6 +60,12 @@ impl<affine T> Array<T> {
     pub fn set(&mut self, index: i32, value: T) {
         builtin::array_set(self, index, value);
     }
+
+    /// Yields `&mut T` only where `T: RefMut`: a scalar element has no
+    /// addressable cell, so a write through the reference would be lost.
+    pub fn iter_ref_mut(&mut self) -> SliceRefMutIter<T> {
+        return SliceRefMutIter::internal_new(self, 0, builtin::array_len(self));
+    }
 }
 
 impl<T> Array<T> {
@@ -79,12 +85,6 @@ impl<T> Array<T> {
     /// starting at `dst`, as if through a buffer, so `src` may be `self`.
     pub fn copy_from(&mut self, dst: i32, src: &Array<T>, src_off: i32, len: i32) {
         builtin::array_copy(self, dst, src, src_off, len);
-    }
-
-    /// Yields `&mut T` only where `T: RefMut`: a scalar element has no
-    /// addressable cell, so a write through the reference would be lost.
-    pub fn iter_ref_mut(&mut self) -> SliceRefMutIter<T> {
-        return SliceRefMutIter::internal_new(self, 0, builtin::array_len(self));
     }
 }
 
