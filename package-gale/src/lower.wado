@@ -57,7 +57,8 @@ use {
     identity_slots,
     sort_group_by_element_count,
 } from "./alt_grouping.wado";
-use { gate_assignment } from "./scan_gate.wado";
+use { GateScope, gate_assignment, runnable_gate_scope } from "./scan_gate.wado";
+use { after_labels } from "./label_scope.wado";
 use { rule_type_name, literal_field_name, dedup_name } from "./gen_util.wado";
 use {
     not_element_field_name,
@@ -74,6 +75,8 @@ use {
     general_group_field_name,
     general_group_alt_struct_name,
     is_storable_group,
+    all_alts_are_single_token,
+    elements_match,
 } from "./ir_shape.wado";
 use { dedup_append_arr, push_unique } from "./list_util.wado";
 use { sets_overlap, subtract_sets, union_kind_arrays } from "./token_kinds.wado";
@@ -157,8 +160,23 @@ use {
     alt_class_first_set,
     alt_class_is_nullable,
     alt_class_is_open_ended,
+    alt_class_tests_nothing,
     lr_trailing_prec,
+    RuleDecision,
+    RulePrediction,
+    RuleConsumeNode,
+    RuleDispatchNode,
+    RuleBranchNode,
+    RuleAmbiguousNode,
 } from "./gir.wado";
+use {
+    PredictionNode,
+    PredictionDispatch,
+    ConsumeNode,
+    MAX_LOOKAHEAD_DEPTH,
+    build_group_prediction_tree,
+    prediction_collect_all_indices,
+} from "./prediction.wado";
 
 /// True when an element threads a `FollowArg` into a callee: a `RuleRef`, or
 /// a `Label` or `?` wrapping one. A loop's body continues into the loop, which
@@ -407,7 +425,7 @@ fn lower_simple_rule(rule: &ParserRule, ctx: &mut LowerContext) -> SimpleRule {
     let body = lower_alt_body(&rule.alternatives[0], 0, rule, ctx, &case_names, &alt_gc_starts, true);
     let scan_body = lower_scan_body(&rule.alternatives[0], ctx, &rule.name, true);
     return SimpleRule {
-        header: lower_header(rule),
+        header: lower_header(rule, ctx),
         body,
         scan_body,
     };
@@ -417,7 +435,7 @@ fn lower_simple_rule(rule: &ParserRule, ctx: &mut LowerContext) -> SimpleRule {
 /// single token-led `if / else if` chain (`Direct`); overlapping
 /// first-sets land in `Tournament` (scan-and-commit).
 fn lower_multi_alt_rule(rule: &ParserRule, ctx: &mut LowerContext) -> MultiAltRule {
-    let header = lower_header(rule);
+    let header = lower_header(rule, ctx);
 
     // Compute per-alt first sets up-front so the dispatch decision
     // sees them and the resulting `DispatchBranch.tokens` reuses the
@@ -458,6 +476,7 @@ fn lower_multi_alt_rule(rule: &ParserRule, ctx: &mut LowerContext) -> MultiAltRu
         alts,
         scan_alts,
         dispatch: dispatch,
+        decision: lower_rule_decision(rule, all_indices, true, ctx),
     };
 }
 
@@ -477,7 +496,7 @@ fn lower_multi_alt_rule(rule: &ParserRule, ctx: &mut LowerContext) -> MultiAltRu
 /// * `lr_dispatch: LrDispatchData` — the suffix-loop overlap groups
 ///   and the indices of LR alts that have a non-empty suffix.
 fn lower_lr_rule(rule: &ParserRule, ctx: &mut LowerContext) -> LeftRecursiveRule {
-    let header = lower_header(rule);
+    let header = lower_header(rule, ctx);
 
     // Partition alts into atom (non-LR) and lr (LR). `check_left_recursion_ends`
     // has rejected a rule with no non-LR alt, so the GIR `atom: MultiAltRule`
@@ -1077,7 +1096,7 @@ fn compute_self_ref_prec_from_ops(ops: &List<Op>, k: i32, conflict_min: i32, lr_
 /// the surface `rule.alternatives` list. emit relies on that
 /// correspondence to look up case names from `header.case_names`.
 fn lower_lr_atom(rule: &ParserRule, non_lr_indices: &List<i32>, ctx: &mut LowerContext) -> MultiAltRule {
-    let header = lower_header(rule);
+    let header = lower_header(rule, ctx);
 
     let mut first_sets: List<List<i32>> = [];
     for let idx of non_lr_indices {
@@ -1120,7 +1139,216 @@ fn lower_lr_atom(rule: &ParserRule, non_lr_indices: &List<i32>, ctx: &mut LowerC
         alts,
         scan_alts,
         dispatch: dispatch,
+        decision: lower_rule_decision(rule, *non_lr_indices, false, ctx),
     };
+}
+
+/// How `rule` chooses among `alt_indices`, `multi_alt` as for
+/// `rule_overlap::overlap_groups_of`.
+fn lower_rule_decision(
+    rule: &ParserRule,
+    alt_indices: List<i32>,
+    multi_alt: bool,
+    ctx: &mut LowerContext,
+) -> RuleDecision {
+    let og = ctx.rule_overlap(rule, alt_indices, multi_alt);
+    let alts = &rule.alternatives;
+    let classes = alt_classes(&og.non_lr_indices, alts, rule_is_left_recursive(rule), &og.first_sets, &mut ctx.analysis);
+    let mut trees: List<Option<RulePrediction>> = [];
+    for let group of &og.groups {
+        if group.len() < 2 {
+            trees.push(null);
+            continue;
+        }
+        let tree = build_group_prediction_tree(
+            alts,
+            group,
+            &og.first_sets,
+            &og.non_lr_indices,
+            &mut ctx.analysis,
+            &og.end_follow,
+        );
+        trees.push(Option::Some(lower_prediction(&tree, alts, 0, &mut ctx.analysis)));
+    }
+    let position_first_sets = og.non_lr_indices
+        .iter_ref()
+        .map(|i| ctx.analysis.alt_position_first_sets(&alts[*i], MAX_LOOKAHEAD_DEPTH))
+        .collect();
+    let own_classes: List<AltClass> = og.non_lr_indices
+        .iter_ref()
+        .map(|i| alt_class_of(&alts[*i], &mut ctx.analysis))
+        .collect();
+    let mut follow_admitted_nullable: Option<i32> = null;
+    if !og.end_follow.is_empty() {
+        for let slot of 0..<own_classes.len() {
+            if alt_class_is_nullable(&own_classes[slot]) {
+                follow_admitted_nullable = Option::Some(og.non_lr_indices[slot]);
+                break;
+            }
+        }
+    }
+    return RuleDecision {
+        non_lr_indices: og.non_lr_indices,
+        first_sets: og.first_sets,
+        classes,
+        groups: og.groups,
+        end_follow: og.end_follow,
+        trees,
+        position_first_sets,
+        selected_by_nothing: own_classes.iter_ref().map(|c| alt_class_tests_nothing(c)).collect(),
+        follow_admitted_nullable,
+    };
+}
+
+/// `node`, reached past the `skip` terminals the tree consumed, with what emit
+/// would otherwise read off `alts` settled.
+fn lower_prediction(
+    node: &PredictionNode,
+    alts: &List<Alternative>,
+    skip: i32,
+    analysis: &mut GrammarAnalysis,
+) -> RulePrediction {
+    return match node {
+        Leaf(idx) => RulePrediction::Leaf(*idx),
+        Consume(c) => {
+            let reads_past = consume_reads_past(c, alts, skip);
+            let next_skip = if reads_past { skip + 1 } else { skip };
+            RulePrediction::Consume(RuleConsumeNode { reads_past, child: lower_prediction(
+                &c.child,
+                alts,
+                next_skip,
+                analysis,
+            ) });
+        },
+        Dispatch(d) => RulePrediction::Dispatch(
+            RuleDispatchNode {
+                depth: d.depth,
+                branches: d.branches
+                    .iter_ref()
+                    .map(|b| RuleBranchNode {
+                        tokens: b.tokens,
+                        child: lower_prediction(&b.child, alts, skip, analysis),
+                    })
+                    .collect(),
+                fallback: dispatch_fallback_indices(d, alts, analysis, skip),
+            },
+        ),
+        Ambiguous(a) => {
+            assert skip == 0, "a Consume leading to an Ambiguous node is stripped when the tree is built";
+            // Non-scannability's only source is a `RuleRef` to a name that is
+            // not a parser rule, which `ir.wado` rejects first.
+            assert a.alts.len() >= 2 && a.alts.iter_ref().all(|i| elements_scannable(&alts[*i].elements, analysis)), "a tournament's candidates scan in full";
+            let mut tournament = a.alts.sorted();
+            sort_group_by_element_count(&mut tournament, alts);
+            RulePrediction::Ambiguous(RuleAmbiguousNode {
+                alts: a.alts,
+                tournament,
+                interchangeable: alts_interchangeable(&a.alts, alts),
+            });
+        },
+    };
+}
+
+/// Whether a `Consume` node's terminal really is every reachable alt's element
+/// at `skip`, and so whether the dispatch below reads one token further.
+fn consume_reads_past(c: &ConsumeNode, alts: &List<Alternative>, skip: i32) -> bool {
+    let mut node_alts: List<i32> = [];
+    prediction_collect_all_indices(&c.child, &mut node_alts);
+    if node_alts.is_empty() {
+        return false;
+    }
+    for let a of &node_alts {
+        if skip >= alts[*a].elements.len() || !elements_match(&c.element, &alts[*a].elements[skip]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// The alts a `Dispatch` node's tournament fallback chooses between, in
+/// tournament order — empty when the node needs no fallback because its
+/// branches are provably complete or no tournament is available.
+fn dispatch_fallback_indices(
+    d: &PredictionDispatch,
+    alts: &List<Alternative>,
+    analysis: &mut GrammarAnalysis,
+    skip: i32,
+) -> List<i32> {
+    let mut indices: List<i32> = [];
+    for let branch of &d.branches {
+        prediction_collect_all_indices(&branch.child, &mut indices);
+    }
+    let mut sorted_indices = indices.sorted();
+    sort_group_by_element_count(&mut sorted_indices, alts);
+    if sorted_indices.len() < 2
+        || !sorted_indices.iter_ref().all(|i| elements_scannable(&alts[*i].elements, analysis)) {
+        return [];
+    }
+    if dispatch_claims_every_first_token(d, &sorted_indices, alts, analysis, skip) {
+        return [];
+    }
+    return sorted_indices;
+}
+
+/// Whether `d`'s branches name every token some alt in `indices` admits at
+/// element offset `skip`.
+///
+/// Provable only at depth 0, where no branching decision has been taken and
+/// the `Consume` steps crossed terminals every alt shares, so FIRST at `skip`
+/// is exact. It is not exact for an alt whose remainder there can match empty:
+/// that alt also admits whatever follows the rule at the call site, which no
+/// FIRST-derived branch set names (`a : X Y? | X Z` on `X`). Nor for one that
+/// reaches a `.` or `~X`, which admits every token.
+fn dispatch_claims_every_first_token(
+    d: &PredictionDispatch,
+    indices: &List<i32>,
+    alts: &List<Alternative>,
+    analysis: &mut GrammarAnalysis,
+    skip: i32,
+) -> bool {
+    if d.depth != 0 {
+        return false;
+    }
+    let mut claimed: List<i32> = [];
+    for let branch of &d.branches {
+        dedup_append_arr(&mut claimed, &branch.tokens);
+    }
+    for let idx of indices {
+        if analysis.tail_is_nullable_deep(&alts[*idx].elements, skip)
+            || analysis.elements_reach_open_end(&alts[*idx].elements, skip) {
+            return false;
+        }
+        for let tk of &analysis.first_of_elements_from(&alts[*idx].elements, skip) {
+            if !claimed.contains(tk) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+/// Whether every alt in an overlap group matches the same terminal sequence, so
+/// they genuinely tie. Only then is the grammar-order predicate chain sound: a
+/// group whose alts differ in length or token must keep the length tournament,
+/// which the chain would misroute. A non-terminal element (`elements_match`
+/// compares only `TokenRef` / `Literal`) makes the group ineligible.
+fn alts_interchangeable(amb_alts: &List<i32>, alts: &List<Alternative>) -> bool {
+    if amb_alts.is_empty() {
+        return false;
+    }
+    let first = &alts[amb_alts[0]].elements;
+    for let idx of amb_alts {
+        let els = &alts[*idx].elements;
+        if els.len() != first.len() {
+            return false;
+        }
+        for let mut i = 0; i < els.len(); i += 1 {
+            if !elements_match(&els[i], &first[i]) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 /// Lower a single LR alternative. Strips the leading self-ref and
@@ -1161,6 +1389,10 @@ fn lower_lr_alt(
 
     // Suffix first-set drives the LR loop's per-iteration dispatch.
     let suffix_first = ctx.analysis.first_of_elements_from(&alt.elements, 1);
+    let second_tokens: List<List<i32>> = suffix_first
+        .iter_ref()
+        .map(|tk| lr_second_token(*tk, &alt.elements, &mut ctx.analysis))
+        .collect();
 
     // Lower the suffix (elements[1..]) as an AltBody / ScanBody.
     let suffix = lower_lr_alt_suffix(rule, alt_index, &case_name, &struct_name, ctx, alt_gc_starts);
@@ -1176,9 +1408,102 @@ fn lower_lr_alt(
         conflict_min: conflict_min,
         last_self_ref_idx: last_self_ref_idx,
         suffix_first: suffix_first,
+        second_tokens,
         right_associative: is_right_associative_alt(alt),
         prefix_self_ref: lr_prefix_field_decl(&alt.elements[0], &rule.name),
     };
+}
+
+/// What an LR alternative's suffix can show second once it starts with
+/// `shared_token`: the discriminator an overlap group's sub-dispatch branches
+/// on, measured on the carrier (invariant 11). Empty means "none", never
+/// "anything".
+fn lr_second_token(shared_token: i32, elements: &List<Element>, analysis: &mut GrammarAnalysis) -> List<i32> {
+    for let mut i = 1; i < elements.len(); i += 1 {
+        let elem = &elements[i];
+        let mut visiting: List<String> = [];
+        if !analysis.first_of_element(elem, &mut visiting).contains(&shared_token) {
+            continue;
+        }
+        // The shared token sits inside an optional (`K_NOT?`), so whatever
+        // follows stands at offset 1 — but only when the optional is exactly
+        // that token wide; a wider or repeatable one carries offset 1 itself.
+        if is_nullable(elem) {
+            if !optional_body_is_single_token(elem, analysis) || i + 1 >= elements.len() {
+                return [];
+            }
+            return analysis.first_of_elements_from(elements, i + 1);
+        }
+        if let Group(g) = elem {
+            return group_second_token(&g.alternatives, shared_token, elements, i, analysis);
+        }
+        return suffix_second_token(elements, i, analysis);
+    }
+    return [];
+}
+
+/// Whether a nullable carrier contributes exactly one token once taken: a `?`
+/// over a single token. A `*` can come round again, so it never does.
+fn optional_body_is_single_token(elem: &Element, analysis: &mut GrammarAnalysis) -> bool {
+    let mut visiting: List<String> = [];
+    return match elem {
+        Repeat(rep) => rep.kind matches { _::Optional } && analysis.element_is_single_token(&rep.element, &mut visiting),
+        _ => false,
+    };
+}
+
+/// `lr_second_token` for a group: the union over the alternatives that can
+/// start with `shared_token`, empty when one of them cannot be measured.
+fn group_second_token(
+    alts: &List<Alternative>,
+    shared_token: i32,
+    elements: &List<Element>,
+    group_index: i32,
+    analysis: &mut GrammarAnalysis,
+) -> List<i32> {
+    let mut out: List<i32> = [];
+    for let alt of alts {
+        if alt.elements.is_empty() {
+            continue;
+        }
+        let mut visiting: List<String> = [];
+        if !analysis.first_of_element(&alt.elements[0], &mut visiting).contains(&shared_token) {
+            continue;
+        }
+        let inner = suffix_second_token(&alt.elements, 0, analysis);
+        if !inner.is_empty() {
+            dedup_append_arr(&mut out, &inner);
+            continue;
+        }
+        let mut single: List<String> = [];
+        if alt.elements.len() == 1 && analysis.element_is_single_token(&alt.elements[0], &mut single) {
+            let after = analysis.first_of_elements_from(elements, group_index + 1);
+            // Nothing follows the group, or what does cannot be enumerated —
+            // appending nothing would drop this alternative from the union.
+            if after.is_empty() {
+                return [];
+            }
+            dedup_append_arr(&mut out, &after);
+            continue;
+        }
+        return [];
+    }
+    return out;
+}
+
+/// The offset-1 set of `elements[start..]`, or empty when neither K-prefix walk
+/// reaches that depth. They halt at different shapes, so both are tried.
+fn suffix_second_token(elements: &List<Element>, start: i32, analysis: &mut GrammarAnalysis) -> List<i32> {
+    let mut visiting: List<String> = [];
+    let [deep, _] = analysis.deep_position_first_sets_from(elements, start, 2, &mut visiting);
+    if deep.len() >= 2 {
+        return deep[1];
+    }
+    let shallow = analysis.position_first_sets_from(elements, start, 2);
+    if shallow.len() >= 2 {
+        return shallow[1];
+    }
+    return [];
 }
 
 fn lower_lr_alt_suffix<S: AsStrSlice, S1: AsStrSlice>(
@@ -1247,6 +1572,7 @@ fn lower_lr_alt_suffix<S: AsStrSlice, S1: AsStrSlice>(
     }
 
     let fields = enumerate_alt_field_decls(&ops);
+    let label_scope = ctx.alt_label_scope(&alt.elements, &ops, &alt.actions, 1);
 
     return AltBody {
         alt_index: alt_index,
@@ -1255,6 +1581,8 @@ fn lower_lr_alt_suffix<S: AsStrSlice, S1: AsStrSlice>(
         ops: ops,
         fields: fields,
         prefix_self_ref_min_prec: 0,
+        actions: alt.actions,
+        label_scope,
     };
 }
 
@@ -2565,11 +2893,13 @@ fn shape_signatures_collide(sigs: &List<List<List<i32>>>) -> bool {
     return false;
 }
 
-/// Build the `RuleHeader` shared by every `Rule` variant. The cached
-/// snake/field names on `ParserRule` are reused so we don't recompute
-/// `to_snake_case`. `case_names` is derived from the alternative list
-/// with the same helper `parser_gen.wado` uses.
-fn lower_header(rule: &ParserRule) -> RuleHeader {
+/// Build the `RuleHeader` shared by every `Rule` variant.
+fn lower_header(rule: &ParserRule, ctx: &mut LowerContext) -> RuleHeader {
+    let mut first: List<i32> = [];
+    for let alt of &rule.alternatives {
+        let mut visiting: List<String> = [];
+        dedup_append_arr(&mut first, &ctx.analysis.first_of_alt(alt, &mut visiting));
+    }
     return RuleHeader {
         name: rule.name,
         snake_name: rule.snake_name,
@@ -2578,7 +2908,44 @@ fn lower_header(rule: &ParserRule) -> RuleHeader {
         visibility: rule.visibility,
         case_names: case_names_for_rule(&rule.alternatives),
         alt_labels: rule.alternatives.iter_ref().map(|a| a.label).collect(),
+        init_action: rule.init_action,
+        after_action: rule.after_action,
+        single_token_alts: if all_alts_are_single_token(&rule.alternatives) {
+            Option::Some(rule.alternatives.iter_ref().map(|a| ctx.analysis.terminal_kind(&a.elements[0])).collect());
+        } else {
+            null;
+        },
+        first,
+        scan_gate_scope: scan_gate_scope(rule, &ctx.settings),
+        forwards_to: forwarding_target(rule),
+        after_labels: after_labels(rule),
     };
+}
+
+fn forwarding_target(rule: &ParserRule) -> Option<String> {
+    if rule.alternatives.len() != 1 || rule.init_action matches { Some(_) } || rule.after_action matches { Some(_) } {
+        return null;
+    }
+    let alt = &rule.alternatives[0];
+    if alt.elements.len() != 1 || !alt.actions.is_empty() {
+        return null;
+    }
+    let RuleRef(r) = &alt.elements[0] else {
+        return null;
+    };
+    return Option::Some(r.snake_name);
+}
+
+/// The gate scope `rule` opens, or `null` where the scan cannot run it. A field
+/// the scan does not simulate has no scan gate slot to save.
+fn scan_gate_scope(rule: &ParserRule, settings: &GenSettings) -> Option<GateScope> {
+    if !settings.emit_scan_gate() {
+        return null;
+    }
+    let Some(scope) = runnable_gate_scope(rule, &settings.gate_bodies) else {
+        return null;
+    };
+    return if settings.scan_gate_fields.contains(&scope.field) { Option::Some(scope) } else { null };
 }
 
 /// Cumulative `general_group` counter starts per alternative.
@@ -2699,6 +3066,7 @@ fn lower_alt_body(
     }
 
     let fields = enumerate_alt_field_decls(&ops);
+    let label_scope = ctx.alt_label_scope(&alt.elements, &ops, &alt.actions, 0);
 
     return AltBody {
         alt_index: idx,
@@ -2707,6 +3075,9 @@ fn lower_alt_body(
         ops,
         fields,
         prefix_self_ref_min_prec: prefix_prec,
+        actions: alt.actions,
+        label_scope,
+        scannable: elements_scannable(&alt.elements, &mut ctx.analysis),
     };
 }
 
@@ -2794,6 +3165,14 @@ fn lower_op<S: AsStrSlice>(
     };
 }
 
+/// Whether a scan can measure every one of `elements`.
+fn elements_scannable(elements: &List<Element>, analysis: &mut GrammarAnalysis) -> bool {
+    return elements.iter_ref().all(|e| {
+        let mut visiting: List<String> = [];
+        return analysis.is_element_scannable(e, &mut visiting);
+    });
+}
+
 /// `op`, lowered from `g`, with `g`'s decision site, and each alternative
 /// carrying what emit would otherwise read off the surface alternative.
 fn with_surface_group(op: Op, g: &GroupElement, analysis: &mut GrammarAnalysis) -> Op {
@@ -2806,10 +3185,7 @@ fn with_surface_group(op: Op, g: &GroupElement, analysis: &mut GrammarAnalysis) 
         alt.actions = surface.actions;
         alt.nullable = analysis.tail_is_nullable_deep(&surface.elements, 0);
         alt.match_rank = alt_match_rank(surface, analysis);
-        alt.scannable = surface.elements.iter_ref().all(|e| {
-            let mut visiting: List<String> = [];
-            return analysis.is_element_scannable(e, &mut visiting);
-        });
+        alt.scannable = elements_scannable(&surface.elements, analysis);
         assert alt.ops.len() == surface.elements.len(), "a group alternative lowers one op per element";
         for let i of 0..<alt.ops.len() {
             if let Repeat(mut r) = alt.ops[i] {

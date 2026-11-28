@@ -1650,7 +1650,8 @@ fn single_bindings(scan: &BodyScan) -> IndexMap<u32, Operand> {
 /// and at the callee's only site, where the body moves rather than being
 /// copied. Only a callee reaching no safepoint qualifies inside a loop, so the
 /// splice brings its body alone and none of the spills a safepoint costs the
-/// loop ([`Reach::SoleOutsideLoops`] says what qualifies outside one). At `-O2`
+/// loop ([`Reach::SoleOutsideLoops`] says what qualifies outside one, and
+/// [`Reach::SoleClosure`] what qualifies in one anyway). At `-O2`
 /// this admits up to 120, which reaches the stdlib's UTF-8 codec helpers and
 /// the zlib match helpers that once carried an inline hint each. Priced with
 /// what each splices, a tagged template's one-site `sql` driver is 105.
@@ -1710,6 +1711,13 @@ enum Reach {
     /// spills nothing it did not already, where a loop would reload its
     /// references on every iteration.
     SoleOutsideLoops,
+    /// [`Reach::SoleOutsideLoops`] for a closure literal's `$call` body, which
+    /// a loop takes as well: spliced, its environment is a literal SROA splits
+    /// and its captures are loads LICM hoists. Admitting every such callee in a
+    /// loop spliced the derived deserializers' `next_field` and measured slower.
+    /// Not [`Reach::Sole`]: its plain site still leaves a call the engine may
+    /// fold to it, which splicing the closure first keeps from folding.
+    SoleClosure,
     Everywhere,
 }
 
@@ -1745,7 +1753,7 @@ impl Reach {
     /// loop depth decides.
     fn covers(self, spots: Spots) -> bool {
         match self {
-            Reach::Everywhere | Reach::Sole => spots.any(),
+            Reach::Everywhere | Reach::Sole | Reach::SoleClosure => spots.any(),
             Reach::SoleOutsideLoops => spots.outside_loops,
             Reach::Loops => spots.in_loop,
             Reach::Nowhere => false,
@@ -1843,6 +1851,9 @@ enum Basis {
     Safepoint {
         sole_and_loop_free: bool,
     },
+    /// [`Basis::Safepoint`]'s one site for a closure literal's `$call` body,
+    /// in a loop too.
+    SoleClosure,
     /// Under the payback bound: its one site, or its sites in loops.
     Payback {
         sole: bool,
@@ -1865,6 +1876,7 @@ impl Basis {
             Basis::Safepoint {
                 sole_and_loop_free: true,
             } => Reach::SoleOutsideLoops,
+            Basis::SoleClosure => Reach::SoleClosure,
             Basis::Payback { sole: true } => Reach::Sole,
             Basis::Payback { sole: false } => Reach::Loops,
         }
@@ -2100,8 +2112,11 @@ fn classify_callee(
     } else if net_cost(plain, params) > effective_threshold * PAYBACK_FACTOR {
         Basis::OverPayback
     } else if has_safepoint(body, type_table, cold, safepoint_calls, written) {
-        Basis::Safepoint {
-            sole_and_loop_free: sites == 1 && !arena_query::block_contains_loop(body, body.root()),
+        let sole_and_loop_free = sites == 1 && !arena_query::block_contains_loop(body, body.root());
+        if sole_and_loop_free && func.is_closure_call() {
+            Basis::SoleClosure
+        } else {
+            Basis::Safepoint { sole_and_loop_free }
         }
     } else {
         Basis::Payback { sole: sites == 1 }
@@ -3981,17 +3996,19 @@ fn try_inline_call_expr(
             // until the loop converges: spliced, it becomes statements
             // `let_block_flatten` lays into the caller before the fold reaches
             // them. One still standing then is one the engine could not fold.
-            (Site::Plain, Reach::SoleOutsideLoops) => sole_site(frame).or_else(|| {
-                let left = candidates.fold_pending
-                    && folds_to_constant(
-                        caller,
-                        Operand::Expr(call_id),
-                        &IndexSet::default(),
-                        Some(candidates.ctfe_eligible),
-                    );
-                frame.deferred |= left;
-                left.then_some(Refusal::LeftToEngine)
-            }),
+            (Site::Plain, Reach::SoleOutsideLoops | Reach::SoleClosure) => sole_site(frame)
+                .or_else(|| {
+                    let left = candidates.fold_pending
+                        && folds_to_constant(
+                            caller,
+                            Operand::Expr(call_id),
+                            &IndexSet::default(),
+                            Some(candidates.ctfe_eligible),
+                        );
+                    frame.deferred |= left;
+                    left.then_some(Refusal::LeftToEngine)
+                }),
+            (Site::Loop, Reach::SoleClosure) => sole_site(frame),
             (Site::Loop, Reach::SoleOutsideLoops) => Some(Refusal::InLoop),
             (Site::Loop, Reach::Loops) => {
                 if frame.glue {
