@@ -2,12 +2,7 @@
 //! language builds. A file that does not parse still yields the definitions
 //! its parser recovered.
 
-use {
-    parse_rust,
-    RK_ASSOCIATED_ITEM,
-    RK_ITEM as RUST_ITEM,
-    RK_OUTER_ATTRIBUTE,
-} from "wado-lang:gale-rust";
+use { parse_rust, RK_ASSOCIATED_ITEM, RK_ITEM as RUST_ITEM, RK_OUTER_ATTRIBUTE } from "wado-lang:gale-rust";
 use { parse, RK_ATTRIBUTE, RK_IMPL_MEMBER, RK_ITEM as WADO_ITEM, RK_OPERATION, RK_TRAIT_MEMBER } from "wado-lang:wado";
 
 /// A definition, by byte offsets into its file: where it starts, its
@@ -86,7 +81,10 @@ fn wado_rows(source: &String) -> List<Row> {
         match cst.tag[i] {
             _::Open => {
                 let kind = cst.kind(i);
-                let role = if kind == WADO_ITEM || kind == RK_IMPL_MEMBER || kind == RK_TRAIT_MEMBER || kind == RK_OPERATION {
+                let role = if kind == WADO_ITEM
+                    || kind == RK_IMPL_MEMBER
+                    || kind == RK_TRAIT_MEMBER
+                    || kind == RK_OPERATION {
                     Role::Definition;
                 } else if kind == RK_ATTRIBUTE {
                     Role::Attribute;
