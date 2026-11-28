@@ -7304,7 +7304,7 @@ use { LoweredGrammar } from "../src/gir.wado";
 use { LowerContext } from "../src/lower_context.wado";
 use { GrammarAnalysis } from "../src/grammar_analysis.wado";
 use { GenSettings } from "../src/gen_settings.wado";
-use { canonicalize_for_analysis, lower_for_analysis, install_action_context } from "../src/codegen.wado";
+use { EmitInputs, canonicalize_for_analysis, install_action_context, lower_for_emit } from "../src/codegen.wado";
 use { render_dump, render_atn_dump } from "../src/dump.wado";
 use { empty_grammar, alt } from "./support/fixtures.wado";
 
@@ -7331,16 +7331,14 @@ fn merged_source<S: AsStrSlice>(input: S) -> Grammar {
 
 fn atn_dump_source<S: AsStrSlice>(input: S) -> String {
     let mut merged = merged_source(input);
-    let token_kinds = canonicalize_for_analysis(&mut merged);
-    let num_tokens = token_kinds.len();
-    let [lowered, _] = lower_for_analysis(&mut merged, token_kinds);
+    let EmitInputs { lowered, num_tokens, .. } = lower_for_emit(&mut merged, GenSettings {});
     return render_atn_dump(&merged, &lowered, num_tokens);
 }
 
 /// `cmd_dump`'s prologue, whole.
 fn lower_pipeline(merged: &mut Grammar) -> [LoweredGrammar, LowerContext] {
-    let token_kinds = canonicalize_for_analysis(merged);
-    return lower_for_analysis(merged, token_kinds);
+    let EmitInputs { lowered, lctx, .. } = lower_for_emit(merged, GenSettings {});
+    return [lowered, lctx];
 }
 
 fn dump_source<S: AsStrSlice>(input: S) -> String {

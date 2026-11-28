@@ -253,24 +253,6 @@ fn lower_context(
     return LowerContext::new(analysis, settings, follow, diagnostics);
 }
 
-/// `generate`'s prologue up to lowering, for a consumer that reports on the
-/// lowering rather than emitting from it (`gale dump`): the lowered grammar and
-/// the context it was lowered in.
-pub fn lower_for_analysis(grammar: &mut Grammar, token_kinds: TokenKinds) -> [LoweredGrammar, LowerContext] {
-    let lit_tokens = collect_literal_tokens(&grammar.parser_rules);
-    let mut diagnostics = Diagnostics {};
-    let settings = install_action_context(grammar, GenSettings {}, &mut diagnostics).settings;
-    let atn_class_rules: List<String> = if grammar_needs_latn(grammar) {
-        build_latn(grammar).atn_class_rules;
-    } else {
-        [];
-    };
-    warn_lexer_rules(grammar, &settings, &atn_class_rules, &mut diagnostics);
-    let mut ctx = lower_context(grammar, &lit_tokens, token_kinds, settings, diagnostics);
-    let lowered = lower(grammar, &lit_tokens, &mut ctx);
-    return [lowered, ctx];
-}
-
 /// The context the parser emits in: what lowering settled, planned against the
 /// lowered grammar and its ATN.
 fn emit_context(lowered: &LoweredGrammar, lctx: LowerContext, atn: &Atn) -> EmitContext {
@@ -281,9 +263,9 @@ fn emit_context(lowered: &LoweredGrammar, lctx: LowerContext, atn: &Atn) -> Emit
     return EmitContext::new(rules, analysis, settings, follow, tables, diagnostics, plan, decisions);
 }
 
-/// What `generate` settles before it writes anything, and `gale dump --lexer`
-/// reports on: the lowered grammar, the context it was lowered in, and the
-/// lexer's decisions.
+/// What `generate` settles before it writes anything, and `gale dump` reports
+/// on: the lowered grammar, the context it was lowered in, and the lexer's
+/// decisions.
 pub struct EmitInputs {
     pub lowered: LoweredGrammar,
     pub lctx: LowerContext,
@@ -323,9 +305,6 @@ pub fn lower_for_emit(grammar: &mut Grammar, options: GenSettings) -> EmitInputs
             diagnostics.warn(&DiagnosticOwner::host("lexer action"), DiagnosticKind::UnsupportedAction, *msg);
         }
     }
-    let num_tokens = token_kinds.len();
-    let mut lctx = lower_context(grammar, &lit_tokens, token_kinds, settings, diagnostics);
-    let lowered = lower(grammar, &lit_tokens, &mut lctx);
     // Lexer ATN: built when a lexer rule's non-greedy body recurses into
     // itself (the nested-comment class static lexing cannot decide). The
     // `atn_class` map carries each such rule's `name -> latn rule index`
@@ -344,6 +323,12 @@ pub fn lower_for_emit(grammar: &mut Grammar, options: GenSettings) -> EmitInputs
             }
         }
     }
+    // Ahead of lowering, so the snapshot in `LoweredGrammar.diagnostics` that
+    // `gale dump` renders holds them.
+    warn_lexer_rules(grammar, &settings, &latn.atn_class_rules, &mut diagnostics);
+    let num_tokens = token_kinds.len();
+    let mut lctx = lower_context(grammar, &lit_tokens, token_kinds, settings, diagnostics);
+    let lowered = lower(grammar, &lit_tokens, &mut lctx);
     let lexer = settle_lexer(
         &lowered,
         atn_class,
@@ -391,7 +376,6 @@ pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOu
     gen_node_kinds(&mut w, &lowered.parser_rules);
     gen_alt_enums(&mut w, &lowered.parser_rules);
     gen_parser(&mut w, &lowered, &parser_members, &mut ctx);
-    warn_lexer_rules(grammar, &ctx.settings, &latn.atn_class_rules, &mut ctx.diagnostics);
     gen_string_tree_helper(&mut w, &lowered);
     if let Some(query) = &options.highlight_query {
         gen_highlight(&mut w, &lowered, query, &ctx.settings, &mut ctx.diagnostics);
