@@ -1121,12 +1121,15 @@ impl TypeTable {
         }
     }
 
-    /// Whether a `&` of a value of `ty` is a copy of it: the type is replaced on
-    /// assignment and is not affine, so no reference names its place.
-    pub fn ref_is_copy(&self, ty: TypeId) -> bool {
-        self.is_boxed_reference_target(ty)
-            && !self.is_mut_ref(ty)
-            && !self.holds_affine_resource(ty)
+    /// Whether a reference of `ref_type` is a copy of its referent rather than
+    /// its place: a `&` of a type replaced on assignment that is not affine.
+    pub fn ref_is_copy(&self, ref_type: TypeId) -> bool {
+        let ResolvedType::Ref(referent) = *self.get(ref_type) else {
+            return false;
+        };
+        self.is_boxed_reference_target(referent)
+            && !self.is_mut_ref(referent)
+            && !self.holds_affine_resource(referent)
     }
 
     /// Whether a value of `ty` is mutated in place through a reference to it, so

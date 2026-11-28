@@ -987,10 +987,7 @@ impl FunctionTranslator<'_, '_> {
 
     fn try_boxing_ref(&self, inner: &TirExpr, ref_type: tir::TypeId, span: Span) -> Option<ExprId> {
         let lowering = PlaceRef::of_place(inner, &self.base.type_table.borrow());
-        let copies = {
-            let type_table = self.base.type_table.borrow();
-            !type_table.is_mut_ref(ref_type) && type_table.ref_is_copy(inner.type_id)
-        };
+        let copies = self.base.type_table.borrow().ref_is_copy(ref_type);
         // A `&` that copies the value copies what a variant's payload holds too,
         // so a write into the payload through the place does not reach it.
         let new_cell = || {

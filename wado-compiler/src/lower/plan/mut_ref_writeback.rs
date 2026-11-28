@@ -121,7 +121,10 @@ fn mut_ref_of_local(type_table: &TypeTable, expr: &TirExpr) -> Option<u32> {
 /// reference to: a call argument, or a pattern's scrutinee, whose arms store
 /// back to the local by name. Each lends a temp, so the local itself needs no
 /// cell (WEP: Writable References).
-fn lent_only_to_scopes(type_table: &TypeTable, body: whole_value_writes::Body<'_>) -> IndexSet<u32> {
+fn lent_only_to_scopes(
+    type_table: &TypeTable,
+    body: whole_value_writes::Body<'_>,
+) -> IndexSet<u32> {
     struct Lending<'a> {
         type_table: &'a TypeTable,
         lent: IndexSet<u32>,
@@ -140,7 +143,7 @@ fn lent_only_to_scopes(type_table: &TypeTable, body: whole_value_writes::Body<'_
         fn visit_expr(&mut self, expr: &TirExpr) {
             match &expr.kind {
                 TirExprKind::Call { args, .. } => {
-                    for arg in args.iter() {
+                    for arg in args {
                         self.lend(&arg.expr);
                     }
                 }
@@ -161,10 +164,10 @@ fn lent_only_to_scopes(type_table: &TypeTable, body: whole_value_writes::Body<'_
                     }
                 }
                 TirExprKind::Unary {
-                    op: op @ (TirUnaryOp::Ref | TirUnaryOp::MutRef),
+                    op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
                     expr: place,
                 } if let TirExprKind::Local { index, .. } = place.kind => {
-                    if *op == TirUnaryOp::MutRef || !self.type_table.ref_is_copy(place.type_id) {
+                    if !self.type_table.ref_is_copy(expr.type_id) {
                         self.referenced.insert(index);
                     }
                 }
@@ -443,7 +446,10 @@ impl WriteBack<'_> {
             locals: std::mem::take(body_locals),
             detached_locals: IndexSet::default(),
             referenced_locals: address_taken_locals.clone(),
-            lent_to_scopes: lent_only_to_scopes(self.type_table, whole_value_writes::Body::Expr(body)),
+            lent_to_scopes: lent_only_to_scopes(
+                self.type_table,
+                whole_value_writes::Body::Expr(body),
+            ),
             stand_ins: IndexSet::default(),
             lent_locals: IndexSet::default(),
             ref_temps: Vec::new(),
@@ -537,9 +543,9 @@ impl WriteBack<'_> {
     fn detached_place<'e>(&self, arg: &'e TirExpr) -> Option<&'e TirExpr> {
         let place = self.detached_ref(arg)?;
         match &place.kind {
-            TirExprKind::Local { .. } | TirExprKind::FieldAccess { .. } | TirExprKind::Index { .. } => {
-                Some(place)
-            }
+            TirExprKind::Local { .. }
+            | TirExprKind::FieldAccess { .. }
+            | TirExprKind::Index { .. } => Some(place),
             TirExprKind::Unary {
                 op: TirUnaryOp::Deref,
                 expr: inner,

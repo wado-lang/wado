@@ -167,11 +167,11 @@ fn still_taken(func: &TirFunction, type_table: &TypeTable) -> IndexMap<u32, Type
     impl TirRefVisitor for Taken<'_> {
         fn visit_expr(&mut self, expr: &TirExpr) {
             if let TirExprKind::Unary {
-                op: op @ (TirUnaryOp::Ref | TirUnaryOp::MutRef),
+                op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
                 expr: inner,
             } = &expr.kind
                 && let TirExprKind::Local { index, .. } = inner.kind
-                && (*op == TirUnaryOp::MutRef || !self.type_table.ref_is_copy(inner.type_id))
+                && !self.type_table.ref_is_copy(expr.type_id)
             {
                 let read = *self.taken.entry(index).or_insert(inner.type_id);
                 assert_eq!(read, inner.type_id, "every `&local` reads one type");

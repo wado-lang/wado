@@ -46,15 +46,12 @@ impl StaleReferenceScope {
         }
         scope
     }
+}
 
-    fn waives(&self, module: &ModuleSource, span: &Span) -> Option<bool> {
-        let extents = self.waived.get(module)?;
-        Some(
-            extents
-                .iter()
-                .any(|&(start, end)| start <= span.start && span.end <= end),
-        )
-    }
+fn waived(extents: &[(usize, usize)], span: &Span) -> bool {
+    extents
+        .iter()
+        .any(|&(start, end)| start <= span.start && span.end <= end)
 }
 
 /// The extent of each piece of code an `allow(stale_reference)` covers.
@@ -99,7 +96,8 @@ pub fn stale_reference_diagnostics(
     let mut out = Vec::new();
     for func in &flat.functions {
         let func = func.borrow();
-        let Some(body) = &func.body else {
+        let (Some(body), Some(extents)) = (&func.body, scope.waived.get(&func.module_source))
+        else {
             continue;
         };
         let mut walk = Walk {
@@ -111,7 +109,7 @@ pub fn stale_reference_diagnostics(
         };
         walk.visit_block(body);
         for read in walk.found {
-            if scope.waives(&func.module_source, &read.span) != Some(false)
+            if waived(extents, &read.span)
                 || !seen.insert((func.module_source.clone(), read.span.start, read.span.end))
             {
                 continue;
@@ -164,12 +162,7 @@ impl Place {
     /// Whether an assignment to `self` replaces what `other` names, or a part
     /// of it.
     fn overlaps(&self, other: &Self) -> bool {
-        self.local == other.local
-            && self
-                .fields
-                .iter()
-                .zip(&other.fields)
-                .all(|(a, b)| a == b)
+        self.local == other.local && self.fields.iter().zip(&other.fields).all(|(a, b)| a == b)
     }
 }
 
@@ -251,7 +244,7 @@ impl Walk<'_> {
         };
         if self.is_source_local(holder)
             && self.is_source_local(place.local)
-            && self.type_table.ref_is_copy(inner.type_id)
+            && self.type_table.ref_is_copy(value.type_id)
         {
             self.refs.insert(
                 holder,
@@ -362,7 +355,10 @@ impl TirRefVisitor for Walk<'_> {
                     self.maybe_block(else_branch);
                 }
             }
-            TirExprKind::Match { expr: scrutinee, arms } => {
+            TirExprKind::Match {
+                expr: scrutinee,
+                arms,
+            } => {
                 self.visit_expr(scrutinee);
                 for arm in arms {
                     self.maybe(|walk| {
