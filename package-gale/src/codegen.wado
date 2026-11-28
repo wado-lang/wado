@@ -19,6 +19,8 @@ use {
     collect_literal_tokens,
     gen_token_constants,
     gen_lexer,
+    settle_lexer,
+    LexerDecisions,
     lexer_rule_executes_actions,
     lexer_grammar_executes_actions,
     drop_fragment_actions,
@@ -279,15 +281,23 @@ fn emit_context(lowered: &LoweredGrammar, lctx: LowerContext, atn: &Atn) -> Emit
     return EmitContext::new(rules, analysis, settings, follow, tables, diagnostics, plan, decisions);
 }
 
-pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOutput {
+/// What `generate` settles before it writes anything, and `gale dump --lexer`
+/// reports on: the lowered grammar, the context it was lowered in, and the
+/// lexer's decisions.
+pub struct EmitInputs {
+    pub lowered: LoweredGrammar,
+    pub lctx: LowerContext,
+    pub lexer: LexerDecisions,
+    pub lexer_members: MemberDecls,
+    pub parser_members: MemberDecls,
+    pub latn: LatnResult,
+    pub num_tokens: i32,
+}
+
+/// `generate`'s prologue: canonicalize, wire the actions, stage the lexer
+/// bodies, lower, and settle the lexer.
+pub fn lower_for_emit(grammar: &mut Grammar, options: GenSettings) -> EmitInputs {
     let token_kinds = canonicalize_for_analysis(grammar);
-    // Pre-size the output buffer from the grammar's rule count so the
-    // bulk of `String::push_str` calls in `CodeWriter::line` don't
-    // trigger `String::grow` doubling events. Empirical Rust*.g4 output
-    // is ~1.3 MB across 197 parser + 130 lexer rules; the 4 KB +
-    // 4 KB/rule heuristic matches that within one doubling.
-    let estimated_size = GEN_BASE_CAPACITY + GEN_PER_RULE_CAPACITY * (grammar.parser_rules.len() + grammar.lexer_rules.len());
-    let mut w = CodeWriter::with_capacity(estimated_size);
     // Lower up-front so CST emission can consume `AltBody.fields` /
     // `GroupShape` directly. The analysis caches and the tables lowering
     // interned pass on to the parser emit.
@@ -295,11 +305,7 @@ pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOu
     let mut diagnostics = Diagnostics {};
     let ActionContext { settings, lexer_members, parser_members } = install_action_context(
         grammar,
-        GenSettings {
-            prediction: options.prediction,
-            trace: options.trace,
-            fragment_entries: options.fragment_entries,
-        },
+        options,
         &mut diagnostics,
     );
     // Read off the `.g4` bodies, which staging is about to translate away.
@@ -320,29 +326,55 @@ pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOu
     let num_tokens = token_kinds.len();
     let mut lctx = lower_context(grammar, &lit_tokens, token_kinds, settings, diagnostics);
     let lowered = lower(grammar, &lit_tokens, &mut lctx);
-    // Every grammar reads its recovery sets off the ATN; only the simulator's
-    // grammars also embed it.
-    let atn = build_atn_with(grammar, &lowered, num_tokens);
-    let mut ctx = emit_context(&lowered, lctx, &atn);
     // Lexer ATN: built when a lexer rule's non-greedy body recurses into
     // itself (the nested-comment class static lexing cannot decide). The
-    // `atn_class_map` carries each such rule's `name -> latn rule index`
+    // `atn_class` map carries each such rule's `name -> latn rule index`
     // so the lexer emit routes its `try_*` body to `latn_match`.
-    let needs_latn = grammar_needs_latn(grammar);
     let mut latn = LatnResult {
         atn: empty_atn(),
         rule_index: HashMap::new(),
         atn_class_rules: [],
     };
-    let mut atn_class_map = HashMap::<String, i32>::new();
-    if needs_latn {
+    let mut atn_class = HashMap::<String, i32>::new();
+    if grammar_needs_latn(grammar) {
         latn = build_latn(grammar);
         for let name of &latn.atn_class_rules {
             if let Some(idx) = latn.rule_index.get(*name) {
-                atn_class_map[*name] = idx;
+                atn_class[*name] = idx;
             }
         }
     }
+    let lexer = settle_lexer(
+        &lowered,
+        atn_class,
+        &lexer_members,
+        &lctx.settings.superclass_ops,
+        &mode_use,
+    );
+    return EmitInputs { lowered, lctx, lexer, lexer_members, parser_members, latn, num_tokens };
+}
+
+pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOutput {
+    let EmitInputs { lowered, lctx, lexer, lexer_members, parser_members, latn, num_tokens } = lower_for_emit(
+        grammar,
+        GenSettings {
+            prediction: options.prediction,
+            trace: options.trace,
+            fragment_entries: options.fragment_entries,
+        },
+    );
+    // Pre-size the output buffer from the grammar's rule count so the
+    // bulk of `String::push_str` calls in `CodeWriter::line` don't
+    // trigger `String::grow` doubling events. Empirical Rust*.g4 output
+    // is ~1.3 MB across 197 parser + 130 lexer rules; the 4 KB +
+    // 4 KB/rule heuristic matches that within one doubling.
+    let estimated_size = GEN_BASE_CAPACITY + GEN_PER_RULE_CAPACITY * (grammar.parser_rules.len() + grammar.lexer_rules.len());
+    let mut w = CodeWriter::with_capacity(estimated_size);
+    // Every grammar reads its recovery sets off the ATN; only the simulator's
+    // grammars also embed it.
+    let atn = build_atn_with(grammar, &lowered, num_tokens);
+    let mut ctx = emit_context(&lowered, lctx, &atn);
+    let needs_latn = grammar_needs_latn(grammar);
     let emit_follow = ctx.plan.emit_follow;
     let emit_highlight = options.highlight_query matches { Some(_) };
     gen_token_constants(&mut w, &lowered.lexer_rules, &lowered.lit_tokens);
@@ -350,12 +382,11 @@ pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOu
     gen_lexer(
         &mut w,
         &lowered,
-        &atn_class_map,
+        &lexer,
         &lexer_members,
         has_members,
         &ctx.settings.superclass_name,
         &ctx.settings.superclass_ops,
-        &mode_use,
     );
     gen_node_kinds(&mut w, &lowered.parser_rules);
     gen_alt_enums(&mut w, &lowered.parser_rules);
