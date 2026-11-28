@@ -18,6 +18,9 @@ internal struct Definition {
     internal start: i32,
     internal header: i32,
     internal end: i32,
+    /// Where the token before it ends, or 0: what lies between is trivia,
+    /// comments included.
+    internal after: i32,
     /// Whether an attribute marks it as a test or as compiled for tests alone.
     internal tested: bool,
 }
@@ -29,11 +32,11 @@ enum Role {
     Other,
 }
 
-/// One row of a tree, its offsets in bytes; a token is a node with no
-/// children.
+/// One row of a tree, its offsets in bytes.
 variant Row {
     Open([Role, i32, i32]),
     Close,
+    Token([i32, i32]),
 }
 
 /// The definitions of `source`, a file at `path`: none for a file in neither
@@ -72,8 +75,7 @@ fn rust_rows(source: &String) -> List<Row> {
             _::Close => out.push(Row::Close),
             _::Tok => {
                 let span = toks.span_at(cst.token_index(i));
-                out.push(Row::Open([Role::Other, span.start, span.end]));
-                out.push(Row::Close);
+                out.push(Row::Token([span.start, span.end]));
             },
             _::Miss | _::Skip => {
             },
@@ -109,8 +111,7 @@ fn wado_rows(source: &String) -> List<Row> {
             _::Close => out.push(Row::Close),
             _::Tok => {
                 let span = toks.span_at(cst.token_index(i));
-                out.push(Row::Open([Role::Other, span.start, span.end]));
-                out.push(Row::Close);
+                out.push(Row::Token([span.start, span.end]));
             },
             _::Miss | _::Skip => {
             },
@@ -125,10 +126,15 @@ fn read(rows: &List<Row>, source: &String) -> List<Definition> {
     let mut out: List<Definition> = [];
     // For each open node, the definition it is, or -1.
     let mut open: List<i32> = [];
+    let mut last_token_end = 0;
     for let row of rows {
-        let _::Open([role, start, end]) = *row else {
-            open.pop();
-            continue;
+        let [role, start, end] = match *row {
+            _::Open(node) => node,
+            _::Token([start, end]) => [Role::Other, start, end],
+            _::Close => {
+                open.pop();
+                continue;
+            },
         };
         if let Some(parent) = open.last() && parent >= 0 && out[parent].header < 0 {
             if role == Role::Attribute {
@@ -137,11 +143,16 @@ fn read(rows: &List<Row>, source: &String) -> List<Definition> {
                 out[parent].header = start;
             }
         }
-        if role == Role::Definition {
-            out.push(Definition { start, header: -1, end, tested: false });
-            open.push(out.len() - 1);
-        } else {
-            open.push(-1);
+        match *row {
+            _::Token(_) => last_token_end = end,
+            _ => {
+                if role == Role::Definition {
+                    out.push(Definition { start, header: -1, end, after: last_token_end, tested: false });
+                    open.push(out.len() - 1);
+                } else {
+                    open.push(-1);
+                }
+            },
         }
     }
     assert out.into_iter().all(|d| d.header >= 0), "a parsed definition has a header after its attributes";
