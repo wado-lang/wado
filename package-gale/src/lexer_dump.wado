@@ -24,6 +24,7 @@ use {
     find_fragment,
     lexer_matcher_plans,
     executed_action_rule_names,
+    lexer_grammar_executes_actions,
     LexerBodyPlan,
     LexerSeqPlan,
     LexerGroupPlan,
@@ -79,7 +80,7 @@ pub fn render_lexer_dump(assembled: &Grammar) -> String {
     canonicalize_for_analysis(&mut grammar);
     let empty_opts: List<GrammarOption> = [];
     let atn_class = latn_rule_indices(&grammar);
-    let replayed = executed_action_rule_names(&grammar);
+    let replayed = executed_action_rule_names(&grammar.lexer_rules, lexer_grammar_executes_actions(&grammar));
     let ctx = DumpCtx {
         rules: grammar.lexer_rules,
         grammar_opts: grammar.options,

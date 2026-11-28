@@ -79,8 +79,8 @@ use {
     elements_match,
 } from "./ir_shape.wado";
 use { dedup_append_arr, push_unique } from "./list_util.wado";
-use { sets_overlap, subtract_sets, union_kind_arrays } from "./token_kinds.wado";
-use { LitToken } from "./lexer_gen.wado";
+use { sets_overlap, subtract_sets, union_kind_arrays } from "./kind_sets.wado";
+use { lexer_grammar_executes_actions } from "./lexer_gen.wado";
 use { LowerContext, LowerMarks } from "./lower_context.wado";
 use { GrammarAnalysis, close_over_callers, elements_from, is_nullable } from "./grammar_analysis.wado";
 use { GenSettings } from "./gen_settings.wado";
@@ -99,6 +99,7 @@ use {
     SimpleRule,
     MultiAltRule,
     LeftRecursiveRule,
+    LitToken,
     LrAlt,
     LrCont,
     LrContRest,
@@ -352,7 +353,10 @@ pub fn lower(grammar: &Grammar, lit_tokens: &List<LitToken>, ctx: &mut LowerCont
         source_files: grammar.source_files,
         options: grammar.options,
         named_actions: grammar.named_actions,
+        lexer_superclass: grammar.lexer_superclass,
+        parser_superclass: grammar.parser_superclass,
         lexer_rules: grammar.lexer_rules,
+        lexer_executes_actions: lexer_grammar_executes_actions(grammar),
         mode_names: grammar.mode_names,
         channels: grammar.channels,
         lit_tokens: *lit_tokens,

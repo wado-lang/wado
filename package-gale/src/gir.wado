@@ -38,19 +38,16 @@
 
 use { Level } from "core:log";
 use { Visibility, GrammarOption, NamedAction, LexerRule, RepeatKind, ActionSource, AltAction } from "./ir.wado";
-use { LitToken } from "./lexer_gen.wado";
 use { AltBinding } from "./attr_resolve.wado";
 use { GateScope } from "./scan_gate.wado";
-use { sets_overlap } from "./token_kinds.wado";
+use { sets_overlap } from "./kind_sets.wado";
 
 // ==========================================================================
 // Top-level
 // ==========================================================================
 
-/// The complete lowered grammar consumed by parser-side code
-/// generation. Lexer / highlight emission still take surface `Grammar`
-/// in v1; their data is included here so that a future migration can
-/// drop the surface IR entirely.
+/// The complete lowered grammar every emitter reads. The lexer rules are still
+/// the surface `LexerRule`s.
 ///
 /// Construction is the responsibility of `lower(Grammar)`; consumers
 /// treat all fields as read-only. The struct is plain data so a
@@ -70,10 +67,17 @@ pub struct LoweredGrammar {
     /// Grammar-level `@name { ... }` actions. Same comment-block
     /// passthrough as `options`.
     pub named_actions: List<NamedAction>,
+    /// The declared `superClass` options, shown in the generated header, or
+    /// empty.
+    pub lexer_superclass: String = "",
+    pub parser_superclass: String = "",
     /// Lexer rules in source order. Lexer emission consumes these
     /// directly (no per-rule lowering performed in v1). The vector
     /// includes `is_virtual = true` entries from `tokens { }` blocks.
     pub lexer_rules: List<LexerRule>,
+    /// Whether the lexer runs `{ ... }` action bodies at all
+    /// (`lexer_grammar_executes_actions`).
+    pub lexer_executes_actions: bool = false,
     /// Mode names indexed by `LexerRule.mode` / `set_mode` /
     /// `push_mode`. Index 0 is always `DEFAULT_MODE`.
     pub mode_names: List<String>,
@@ -98,6 +102,12 @@ pub struct LoweredGrammar {
     /// `diagnostic_level` gives its kind. In the order lowering raised
     /// them, deduped on `(owner, message)`.
     pub diagnostics: List<Diagnostic>,
+}
+
+/// A parser literal (`'foo'`) and the `TK_LIT_*` constant it mints.
+pub struct LitToken {
+    pub text: String,
+    pub const_name: String,
 }
 
 /// A prediction-strategy diagnostic attached to a single decision site.

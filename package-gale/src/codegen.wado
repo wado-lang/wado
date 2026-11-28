@@ -16,7 +16,6 @@ use {
 use { settle_rule_follow } from "./follow_env.wado";
 use { TokenKinds, resolve_kind_ids } from "./token_kinds.wado";
 use {
-    LitToken,
     collect_literal_tokens,
     gen_token_constants,
     gen_lexer,
@@ -86,6 +85,7 @@ use {
     DiagnosticOwner,
     DiagnosticSite,
     Diagnostics,
+    LitToken,
     LoweredGrammar,
     rule_header,
 } from "./gir.wado";
@@ -345,12 +345,11 @@ pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOu
     }
     let emit_follow = ctx.plan.emit_follow;
     let emit_highlight = options.highlight_query matches { Some(_) };
-    gen_token_constants(&mut w, &grammar.lexer_rules, &lit_tokens);
+    gen_token_constants(&mut w, &lowered.lexer_rules, &lowered.lit_tokens);
     let has_members = members_present(&lexer_members);
     gen_lexer(
         &mut w,
-        grammar,
-        &lit_tokens,
+        &lowered,
         &atn_class_map,
         &lexer_members,
         has_members,
@@ -364,7 +363,7 @@ pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOu
     warn_lexer_rules(grammar, &ctx.settings, &latn.atn_class_rules, &mut ctx.diagnostics);
     gen_string_tree_helper(&mut w, &lowered);
     if let Some(query) = &options.highlight_query {
-        gen_highlight(&mut w, grammar, &lit_tokens, query, &ctx.settings, &mut ctx.diagnostics);
+        gen_highlight(&mut w, &lowered, query, &ctx.settings, &mut ctx.diagnostics);
     }
     for let name of ctx.cursor.take_root_refs().iter_value() {
         w.note(&name);
@@ -416,7 +415,7 @@ pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOu
     if !rt.imports.is_empty() {
         head.blank();
     }
-    gen_grammar_metadata(&mut head, grammar);
+    gen_grammar_metadata(&mut head, &lowered);
     let head_text = head.to_string();
     let rt_text = rt.code.to_string();
     let mut source = String::with_capacity(head_text.len() + rt_text.len() + body.len());
@@ -548,8 +547,8 @@ fn warn_unhandled_lexer_actions(grammar: &Grammar, settings: &GenSettings, diagn
     if !settings.emit_actions && !settings.has_superclass() {
         return;
     }
-    let run = lexer_grammar_run_action_ids(grammar);
     let grammar_executes = lexer_grammar_executes_actions(grammar);
+    let run = lexer_grammar_run_action_ids(&grammar.lexer_rules, grammar_executes);
     for let rule of &grammar.lexer_rules {
         let executes = lexer_rule_executes_actions(grammar_executes, rule);
         let reason = unhandled_lexer_action_reason(grammar_executes, rule);
@@ -846,12 +845,13 @@ fn hoist_std_use(imports: &mut List<HoistedUse>, block: &String) {
 
 /// Surface grammar-level options and named actions from the .g4 prequel as
 /// pass-through comments in the generated output. ANTLR4 stores these on the
-/// IR (`Grammar.options`, `Grammar.named_actions`) but most values have no
-/// semantic effect on Gale's Wado codegen (e.g. `language`, `superClass`,
-/// `tokenVocab`, or `@header` bodies whose host-language code is discarded).
-/// Emitting them as a comment block keeps the information observable for
-/// downstream tooling and makes the .g4 prequel round-trip visible.
-fn gen_grammar_metadata(w: &mut CodeWriter, grammar: &Grammar) {
+/// IR (`LoweredGrammar.options`, `LoweredGrammar.named_actions`) but most
+/// values have no semantic effect on Gale's Wado codegen (e.g. `language`,
+/// `superClass`, `tokenVocab`, or `@header` bodies whose host-language code is
+/// discarded). Emitting them as a comment block keeps the information
+/// observable for downstream tooling and makes the .g4 prequel round-trip
+/// visible.
+fn gen_grammar_metadata(w: &mut CodeWriter, grammar: &LoweredGrammar) {
     if grammar.options.is_empty() && grammar.named_actions.is_empty() {
         return;
     }
