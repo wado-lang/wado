@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795879656085,
+  "lastUpdate": 1795898152320,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -83589,6 +83589,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 334842,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cd27ee3c1fbc50ed1d7c1bcf1ecdbf9e906756a0",
+          "message": "Merge pull request #2801 from wado-lang/microgpt-opt\n\nperf(nir): microgpt runs 10% fewer instructions in inference",
+          "timestamp": "2026-11-29T05:18:44+09:00",
+          "tree_id": "96da85ef78ee016d9cc2f072ccfb05c6d9300150",
+          "url": "https://github.com/wado-lang/wado/commit/cd27ee3c1fbc50ed1d7c1bcf1ecdbf9e906756a0"
+        },
+        "date": 1795898151564,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7302,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24910,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334753,
             "unit": "bytes"
           }
         ]
