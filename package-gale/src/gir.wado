@@ -228,10 +228,10 @@ impl DiagnosticOwner {
 /// New kinds land here together with the lowering site that raises them
 /// and a fixture.
 pub variant DiagnosticKind {
-    /// Two or more alts share a leading token; the overlap is resolved
-    /// by a scan-side longest-match tournament rather than a token-led
-    /// `if/else` chain. Sound, but the author may have intended
-    /// disjoint alts.
+    /// Two or more alts share a leading token, and no lookahead the static
+    /// path reads separates them, so a scan-side longest-match tournament
+    /// ranks them rather than a token-led `if/else` chain. Sound, but the
+    /// author may have intended disjoint alts.
     OverlapTournament,
     /// An `e?` could not be decided by a fixed-token lookahead and fell
     /// back to a scan guard: the optional body is scanned speculatively on

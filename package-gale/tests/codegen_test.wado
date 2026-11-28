@@ -2332,15 +2332,17 @@ WS : [ \\t\\n\\r]+ -> skip ;
 }
 
 test "generate returns source and lowering diagnostics from one lowering" {
-    // Both alts start with `A`, so lowering raises one OverlapTournament; `generate`
-    // returns it on `GeneratedOutput` so `gale gen` need not lower twice.
+    // `A B` is a prefix of `A B C`, so under longest-match prediction a scan
+    // tournament ranks them and lowering raises one OverlapTournament;
+    // `generate` returns it on `GeneratedOutput` so `gale gen` need not lower
+    // twice.
     let input = "grammar Test;
-r : A B | A C ;
+r : A B C | A B ;
 A : 'a' ;
 B : 'b' ;
 C : 'c' ;
 ";
-    let generated = gen(input);
+    let generated = gen_with(input, &LONGEST);
     assert generated.diagnostics.len() == 1;
     let d = &generated.diagnostics[0];
     assert d.owner.rule == "r", "expected the diagnostic to own rule \"r\"";
@@ -7431,9 +7433,9 @@ test "render_dump shows a token-led decision for disjoint multi-alt" {
     assert report.contains("warnings: none");
 }
 
-test "render_dump shows an overlapping decision and its warning" {
+test "render_dump shows an overlapping decision the second token settles, warning-free" {
     // `r : ID INT | ID STRING ;` — both alts start with ID, so lowering
-    // groups them and raises an OverlapTournament diagnostic.
+    // groups them, and the second token decides: no tournament, no warning.
     let mut g = empty_grammar("T");
     g.parser_rules = [
         ParserRule::new(
@@ -7456,13 +7458,7 @@ test "render_dump shows an overlapping decision and its warning" {
     let report = dump_grammar(&g);
 
     assert report.contains("MultiAlt: overlapping");
-    // The diagnostic is inlined on the rule and listed in the summary.
-    assert report.contains("warning");
-    // The diagnostic names the rule and the shared lookahead token.
-    assert report.contains("'r'");
-    assert report.contains("TK_ID");
-    // Summary shows a non-empty warnings section.
-    assert report.contains("warnings (");
+    assert report.contains("warnings: none");
 }
 
 test "render_dump shows prediction tree for overlap group" {

@@ -24,7 +24,7 @@ use { collect_literal_tokens } from "../src/lexer_gen.wado";
 use { lower } from "../src/lower.wado";
 use { LowerContext } from "../src/lower_context.wado";
 use { GrammarAnalysis } from "../src/grammar_analysis.wado";
-use { GenSettings } from "../src/gen_settings.wado";
+use { GenSettings, PredictionMode } from "../src/gen_settings.wado";
 use {
     assert_canonical_shape,
     assign_atn_call_sites,
@@ -2309,32 +2309,33 @@ test "lower multi-alt rule with overlapping first sets groups them" {
     }
 }
 
-test "lower warns once when overlapping alts fall back to a tournament" {
-    // Same `r : ID INT | ID STRING ;` shape: both alts start with ID,
-    // so lowering picks a scan tournament and should raise exactly one
-    // OverlapTournament diagnostic naming the rule and the shared token.
-    // The scan-side dispatch lowers the same alts but must not duplicate
-    // the warning.
-    let mut g = empty_grammar("T");
-    g.parser_rules = [
-        ParserRule::new(
-            "r",
-            Visibility::Default,
-            [],
-            [
-                alt([
-                    Element::TokenRef(TokenRefElement::new("ID")),
-                    Element::TokenRef(TokenRefElement::new("INT")),
-                ]),
-                alt([
-                    Element::TokenRef(TokenRefElement::new("ID")),
-                    Element::TokenRef(TokenRefElement::new("STRING")),
-                ]),
-            ],
-        ),
-    ];
+/// `src` lowered under `prediction`, for its diagnostics.
+fn lowered_under<S: AsStrSlice>(src: S, prediction: PredictionMode) -> LoweredGrammar {
+    let g = parse_grammar(src);
+    let mut ctx = LowerContext::new(GrammarAnalysis::new(&g.parser_rules), GenSettings { prediction });
+    return lower(&g, &[], &mut ctx);
+}
 
-    let lowered = lower(&g, &[]);
+test "lower raises no tournament warning where a later token decides" {
+    // Both alts start with ID, and the second token tells them apart: the
+    // choice is a dispatch, and no tournament runs.
+    let lowered = lowered_under("grammar T; r : ID INT | ID STRING ;", PredictionMode::Longest);
+    assert lowered.diagnostics.is_empty();
+}
+
+test "lower raises no tournament warning where the simulator decides" {
+    // `ID INT` is a prefix of `ID INT STRING`, so no lookahead depth separates
+    // them, and under exact prediction the simulator chooses.
+    let lowered = lowered_under("grammar T; r : ID INT STRING | ID INT ;", PredictionMode::Exact);
+    assert lowered.diagnostics.is_empty();
+}
+
+test "lower warns once where a scan tournament decides" {
+    // The same prefix shape under longest-match prediction: a scan tournament
+    // ranks the two, and one OverlapTournament names the rule and the shared
+    // token. The scan-side choice reads the same decision and must not
+    // duplicate it.
+    let lowered = lowered_under("grammar T; r : ID INT STRING | ID INT ;", PredictionMode::Longest);
     assert lowered.diagnostics.len() == 1;
     let d = &lowered.diagnostics[0];
     // The owner names the rule structurally, so tooling matches by equality.
