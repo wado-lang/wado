@@ -407,8 +407,8 @@ fn preamble_above(
         if t.starts_with("//") && k == below - 1 {
             return Some(k);
         }
-        // Inside an attribute, a blank line or a comment is part of it.
-        if balance == 0 && (t.trim().is_empty() || t.starts_with("//")) {
+        let in_attribute = balance > 0;
+        if !in_attribute && (t.trim().is_empty() || t.starts_with("//")) {
             return null;
         }
         for let m of &marks[k] {
