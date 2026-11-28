@@ -15,10 +15,10 @@
 //! tree as checked out. Run needs the tree's toolchain installed and its crates
 //! fetched, since a child cannot write `~/.cargo` or `~/.rustup`.
 //! `-D reviewers=<n>` (20) searches at most that many batches of the units
-//! the culprit touched before the triage, as `review` does. With `run`, the
-//! reporter `-D reporter=<model>` (`claude-haiku-5-5`) then reports each
-//! reproduction as `main.wado` does, and the findings graded are those
-//! reproduced alone; the candidates are graded too. `-D only=<fix>` reviews that entry alone, and keeps what the output
+//! the culprit touched before the triage, as `review` does. With `tools`, the
+//! reporter `-D reporter=<model>` (`claude-haiku-5-5`) then reports the review
+//! as `main.wado` does. With `run` too it reports each reproduction, and the
+//! findings graded are those reproduced alone; the candidates are graded too. `-D only=<fix>` reviews that entry alone, and keeps what the output
 //! file holds for the others.
 //!
 //! Run it from the repository root. The reviewer is a build input:
@@ -125,7 +125,7 @@ export fn run() with (Stderr, Environment, Preopens, Process, Client, MonotonicC
     let mut out = Baseline {
         reviewer: CLAUDE_MODEL,
         grader: GRADER,
-        reporter: if RUN { REPORTER } else { "" },
+        reporter: if TOOLS { REPORTER } else { "" },
         tools: TOOLS,
         symbols: SYMBOLS,
         run: RUN,
@@ -322,7 +322,7 @@ fn earlier_entries(path: &String) -> HashMap<i32, Entry> with Preopens {
         || earlier.tools != TOOLS
         || earlier.symbols != SYMBOLS
         || earlier.run != RUN
-        || RUN && earlier.reporter != REPORTER
+        || TOOLS && earlier.reporter != REPORTER
         || earlier.reviewers != REVIEWERS
         || earlier.diff_limit != LIMIT
         || TOOLS && (earlier.max_turns != MAX_TURNS || earlier.effort != EFFORT) {
