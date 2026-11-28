@@ -279,8 +279,16 @@ test "a review reported again keeps what did not finish, and nothing it spent" {
     let spent = Usage { output_tokens: 1 };
     let earlier = Reviewed {
         usage: Some(spent),
-        searches: [Reviewed { usage: Some(spent), error: Some("HTTP 400") }, Reviewed { usage: Some(spent) }],
-        reproductions: [Reviewed { usage: Some(spent) }],
+        searches: [
+            Reviewed {
+                usage: Some(spent),
+                error: Some("HTTP 400"),
+            },
+            Reviewed { usage: Some(spent) },
+        ],
+        reproductions: [
+            Reviewed { usage: Some(spent) },
+        ],
     };
     let again = reviewed_again(&earlier);
     assert again.failures() == earlier.failures() && !again.failures().is_empty();
