@@ -1,0 +1,83 @@
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+use { Process } from "core:process";
+use { git, try_git } from "../src/git.wado";
+use { checkout_at } from "../src/snapshot.wado";
+
+/// A repository at `repo` with one commit, and that commit. `wado test` lets
+/// git see no repository above the package.
+fn committed_repo(repo: &String) -> String with (Process, Preopens) {
+    fs::remove_dir_all(repo).unwrap();
+    fs::create_dir_all(repo).unwrap();
+    fs::write(fs::join(repo, "kept.rs"), &"kept").unwrap();
+    fs::write(fs::join(repo, "README.md"), &"read me").unwrap();
+    let in_repo = |args: List<String>| {
+        let mut full = ["-C", *repo, "-c", "user.name=t", "-c", "user.email=t@t"] as List<String>;
+        full.extend(&args);
+        return git(full);
+    };
+    in_repo(["init", "--quiet"]);
+    // From git 2.48, a developer's configuration may record worktrees by
+    // relative paths.
+    in_repo(["config", "worktree.useRelativePaths", "true"]);
+    in_repo(["add", "."]);
+    in_repo(["commit", "--quiet", "-m", "c"]);
+    return in_repo(["rev-parse", "HEAD"]).trim().to_string();
+}
+
+test "a tree is checked out again in place, and what a review left is gone" {
+    let repo = "build/checkout-test";
+    let head = committed_repo(&repo);
+    let root = checkout_at(&repo, &"tree", &head).root;
+    let kept = fs::join(&root, "kept.rs");
+    let before = fs::metadata(&kept).unwrap().modified;
+    fs::write(fs::join(&root, "README.md"), &"scribbled").unwrap();
+    fs::write(fs::join(&root, "left-behind.rs"), &"").unwrap();
+
+    assert checkout_at(&repo, &"tree", &head).root == root;
+    assert checkout_at(&repo, &"./tree", &head).root == root, "a root is normalized, so a tool's paths compare with it";
+    assert fs::metadata(&kept).unwrap().modified == before;
+    assert fs::read_to_string(fs::join(&root, "README.md")).unwrap() == "read me";
+    assert !fs::exists(fs::join(&root, "left-behind.rs"));
+}
+
+test "a tree's own .git is not what checks it out again" {
+    // A run in the tree may point its `.git` at a repository of its own,
+    // whose configuration would run anything in eddy's git.
+    let repo = "build/planted-test";
+    let head = committed_repo(&repo);
+    let root = checkout_at(&repo, &"tree", &head).root;
+    let planted = "build/planted-test-planted";
+    fs::remove_dir_all(planted).unwrap();
+    git(["init", "--quiet", planted]);
+    fs::write(fs::join(&root, ".git"), &"gitdir: ../../planted-test-planted/.git\n").unwrap();
+    fs::write(fs::join(&root, "README.md"), &"scribbled").unwrap();
+    assert checkout_at(&repo, &"tree", &head).root == root;
+    assert fs::read_to_string(fs::join(&root, "README.md")).unwrap() == "read me";
+    assert try_git(["-C", planted, "rev-parse", "--verify", "HEAD"]) matches { null };
+}
+
+test "a tree removed by hand is checked out again beside a worktree of a like path" {
+    // The directory removed by hand, git's record of it left; and another
+    // worktree whose path ends in the tree's, which takes the record named
+    // after both.
+    let repo = "build/removed-test";
+    let head = committed_repo(&repo);
+    // The directory git keeps no record of, beside a record without its
+    // `gitdir`, as an interrupted `worktree add` may leave.
+    fs::create_dir_all(fs::join(repo, "tree")).unwrap();
+    fs::create_dir_all(fs::join(repo, ".git/worktrees/stray")).unwrap();
+    let root = checkout_at(&repo, &"tree", &head).root;
+    fs::remove_dir_all(&root).unwrap();
+    // Recorded by its absolute path whatever `committed_repo` configured, so
+    // the record's path ends in the tree's.
+    git([
+        "-c", "worktree.useRelativePaths=false", "-C", repo, "worktree", "add", "--quiet", "--detach",
+        `elsewhere/${repo}/tree`, head,
+    ]);
+    assert checkout_at(&repo, &"tree", &head).root == root;
+    assert fs::read_to_string(fs::join(&root, "README.md")).unwrap() == "read me";
+    fs::write(fs::join(&root, "README.md"), &"scribbled").unwrap();
+    assert checkout_at(&repo, &"tree", &head).root == root;
+    assert fs::read_to_string(fs::join(&root, "README.md")).unwrap() == "read me";
+}

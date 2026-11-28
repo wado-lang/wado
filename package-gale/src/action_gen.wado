@@ -2,20 +2,21 @@
 //! `<Rule>Vals` channel, `@members`, threaded rule arguments, span
 //! capture. All inert when `emit_actions()` is off.
 
+use { ActionSource, AltAction, AttrDecl, edge_gates } from "./ir.wado";
+use { RuleAttrs } from "./rule_attrs.wado";
 use {
-    ActionSource,
-    AltAction,
-    Alternative,
-    AttrDecl,
-    Grammar,
-    ParserRule,
-    is_parser_members,
-    is_lexer_members,
-    push_alt_actions,
-} from "./ir.wado";
-use { Diagnostics, DiagnosticKind, DiagnosticOwner, DiagnosticSite, Op, RuleCallOp } from "./gir.wado";
+    DiagnosticKind,
+    DiagnosticOwner,
+    DiagnosticSite,
+    Op,
+    Rule,
+    RuleAmbiguousNode,
+    RuleCallOp,
+    RulePrediction,
+    rule_alt_actions,
+    rule_decision,
+} from "./gir.wado";
 use { EmitContext } from "./emit_context.wado";
-use { GenSettings } from "./gen_settings.wado";
 use { RuleCaptures } from "./parser_plan.wado";
 use {
     MetPredicate,
@@ -28,11 +29,8 @@ use {
     scan_answered_at_edge,
     scan_gate_condition_for,
 } from "./gate_conditions.wado";
-use { HashMap } from "core:collections";
 use { follow_forward_args, negate_cond, to_snake_case } from "./gen_util.wado";
-use { elements_match } from "./ir_shape.wado";
 use { CallForm, CallStmt, CodeWriter, FnSpec, ImplSpec, StructSpec } from "wado-lang:wadopoet";
-use { AmbiguousNode, PredictionNode, build_group_prediction_tree } from "./prediction.wado";
 use {
     RULE_START_TOK_LOCAL,
     field_in_vals,
@@ -44,15 +42,9 @@ use {
     vals_struct_name,
     wado_type_default,
 } from "./action_translate.wado";
-use {
-    action_language_is_emittable,
-    parser_action_language_is_emittable,
-    translate_action,
-    translate_members,
-    translate_predicate,
-} from "./java2wado.wado";
+use { translate_action, translate_predicate } from "./java2wado.wado";
 use { MemberDecls } from "./java2wado/jmembers.wado";
-use { AltBinding, unmatched_bindings } from "./attr_resolve.wado";
+use { unmatched_bindings } from "./attr_resolve.wado";
 use { find_attr_refs } from "./attr_scan.wado";
 use { split_top_level_commas } from "./g4/scan.wado";
 use { escape_ident, PARSER_HANDLE } from "./ident.wado";
@@ -68,7 +60,8 @@ fn arg_param_name<S: AsStrSlice>(name: S) -> String {
 /// <default>`), in declaration order, at the end of the signature. Defaulted so
 /// the public entry and plain `a` call sites (no `a[...]`) fill them in. Only
 /// emitted for rules whose args are threaded (`rule_threads_args`).
-pub fn add_arg_params(f: &mut FnSpec, rule: &ParserRule, ctx: &EmitContext) {
+pub fn add_arg_params(f: &mut FnSpec, ctx: &EmitContext) {
+    let rule = ctx.current_rule_attrs();
     if !ctx.settings.emit_actions || !rule_threads_args(rule) {
         return;
     }
@@ -83,7 +76,8 @@ pub fn add_arg_params(f: &mut FnSpec, rule: &ParserRule, ctx: &EmitContext) {
 }
 
 /// The threaded args a rule wrapper forwards to its inner body.
-pub fn wrapper_args(rule: &ParserRule, ctx: &EmitContext) -> List<String> {
+pub fn wrapper_args(ctx: &EmitContext) -> List<String> {
+    let rule = ctx.current_rule_attrs();
     if !ctx.settings.emit_actions || !rule_threads_args(rule) {
         return [];
     }
@@ -93,10 +87,11 @@ pub fn wrapper_args(rule: &ParserRule, ctx: &EmitContext) -> List<String> {
 /// Store each `returns` / `locals` initializer into the rule's `vals` local.
 /// The jar runs them as the rule's context is built, so they see none of its
 /// arguments yet.
-pub fn emit_attr_inits(w: &mut CodeWriter, rule: &ParserRule, ctx: &mut EmitContext) {
-    if !ctx.settings.emit_actions || !ctx.rule_emits_vals(rule) {
+pub fn emit_attr_inits(w: &mut CodeWriter, ctx: &mut EmitContext) {
+    if !ctx.settings.emit_actions || !ctx.current_rule_emits_vals() {
         return;
     }
+    let rule = ctx.current_rule_attrs();
     let outer = *ctx.cursor.alt_bindings();
     ctx.cursor.set_alt_bindings(unmatched_bindings(rule));
     emit_decl_inits(w, rule, &rule.returns_decls, ctx);
@@ -104,12 +99,13 @@ pub fn emit_attr_inits(w: &mut CodeWriter, rule: &ParserRule, ctx: &mut EmitCont
     ctx.cursor.set_alt_bindings(outer);
 }
 
-pub fn rule_has_attr_inits(rule: &ParserRule) -> bool {
+pub fn rule_has_attr_inits(ctx: &EmitContext) -> bool {
+    let rule = ctx.current_rule_attrs();
     let initialized = |d: &AttrDecl| d.init matches { Some(_) } && field_in_vals(d);
     return rule.returns_decls.iter_ref().any(initialized) || rule.locals_decls.iter_ref().any(initialized);
 }
 
-fn emit_decl_inits(w: &mut CodeWriter, rule: &ParserRule, decls: &List<AttrDecl>, ctx: &mut EmitContext) {
+fn emit_decl_inits(w: &mut CodeWriter, rule: &RuleAttrs, decls: &List<AttrDecl>, ctx: &mut EmitContext) {
     for let d of decls {
         let Some(init) = &d.init else {
             continue;
@@ -127,7 +123,8 @@ fn emit_decl_inits(w: &mut CodeWriter, rule: &ParserRule, decls: &List<AttrDecl>
 /// Store each threaded rule argument into the rule's `vals` local, so `$arg`
 /// (which resolves to `vals.<name>`) reads the passed-in value. Emitted right
 /// after the `vals` local, before `@init`.
-pub fn emit_arg_stores(w: &mut CodeWriter, rule: &ParserRule, ctx: &EmitContext) {
+pub fn emit_arg_stores(w: &mut CodeWriter, ctx: &EmitContext) {
+    let rule = ctx.current_rule_attrs();
     if !ctx.settings.emit_actions || !rule_threads_args(rule) {
         return;
     }
@@ -144,7 +141,7 @@ pub fn call_args(rc: &RuleCallOp, ctx: &mut EmitContext) -> List<String> {
     if !ctx.settings.emit_actions {
         return [];
     }
-    let callee = match ctx.analysis.find_rule(&rc.target_name) {
+    let callee = match ctx.analysis.find_rule_attrs(&rc.target_name) {
         Some(r) => r,
         null => {
             return [];
@@ -178,14 +175,12 @@ fn translate_caller_arg<S: AsStrSlice>(expr: S, ctx: &EmitContext) -> Option<Str
     if ctx.settings.action_language matches { _::Wado } && find_attr_refs(expr).len() == 0 {
         return Option::Some(expr.to_string());
     }
-    let rule = ctx.current_rule();
-    let vals_in_scope = ctx.rule_emits_vals(rule);
     return match translate_predicate(
         &ctx.settings.action_language,
-        rule,
-        ctx.analysis.parser_rules(),
+        ctx.current_rule_attrs(),
+        ctx.analysis.rule_attrs(),
         expr,
-        vals_in_scope,
+        ctx.current_rule_emits_vals(),
         ctx.cursor.alt_bindings(),
         &ctx.settings.grammar_name,
         &ctx.settings.action_members,
@@ -194,81 +189,6 @@ fn translate_caller_arg<S: AsStrSlice>(expr: S, ctx: &EmitContext) -> Option<Str
         Err(_) => null,
     };
 }
-
-/// Every gate-relevant action body as the translator renders it, by action id.
-///
-/// A member write is spelled `{noBrace = 1;}` in Java and `{p.noBrace = 1}` in
-/// Wado, and both come out of the translator as `p.<declared member> = 1`. That
-/// is the form `scan_gate.wado` reads, so the translator is the one answer to
-/// what a member is called: guessing it from the grammar text is right for Java
-/// by construction and wrong for every Wado grammar.
-///
-/// A body the translator refuses is simply absent, and the gate analysis refuses
-/// it in turn.
-pub fn translate_gate_bodies(grammar: &Grammar, settings: &GenSettings) -> HashMap<i32, String> {
-    let mut out = HashMap::<i32, String>::new();
-    if !settings.emit_actions {
-        return out;
-    }
-    for let rule of &grammar.parser_rules {
-        for let src of rule_gate_sources(rule) {
-            if src.action_id < 0 {
-                continue;
-            }
-            if let Some(code) = translate_gate_body(&src.text, rule, grammar, settings) {
-                out[src.action_id] = code;
-            }
-        }
-    }
-    return out;
-}
-
-/// The bodies a gate can live in: an alternative's actions, and the `@init` /
-/// `@after` pair that scopes one. Predicates are not among them — a gate's
-/// condition is rendered per dispatch by `gate_condition_for`.
-fn rule_gate_sources(rule: &ParserRule) -> List<ActionSource> {
-    let mut out: List<ActionSource> = [];
-    if let Some(a) = &rule.init_action {
-        out.push(*a);
-    }
-    if let Some(a) = &rule.after_action {
-        out.push(*a);
-    }
-    for let alt of &rule.alternatives {
-        for let a of &alt.actions {
-            if a.kind matches { _::Predicate } {
-                continue;
-            }
-            out.push(a.source);
-        }
-    }
-    return out;
-}
-
-fn translate_gate_body<S: AsStrSlice>(
-    text: S,
-    rule: &ParserRule,
-    grammar: &Grammar,
-    settings: &GenSettings,
-) -> Option<String> {
-    return match translate_action(
-        &grammar.action_language,
-        rule,
-        &grammar.parser_rules,
-        text,
-        /*vals_in_scope=*/ true,
-        &NO_GATE_BINDINGS,
-        &grammar.name,
-        &settings.action_members,
-    ) {
-        Ok(code) => Option::Some(code),
-        Err(_) => null,
-    };
-}
-
-/// A gate body is `<member> = <int literal>` and the `$L` of its scope, neither
-/// of which reads an alternative's labels.
-global NO_GATE_BINDINGS: List<AltBinding> = [];
 
 /// Declare the parser's base effect on a generated parse function. Every one
 /// carries it — a predicate can sit in any rule; scan fns evaluate none.
@@ -298,14 +218,12 @@ pub fn gen_predicate_fns(w: &mut CodeWriter, ctx: &EmitContext) {
     }
 }
 
-pub fn warn_unhandled_actions(grammar: &Grammar, ctx: &mut EmitContext) {
+pub fn warn_unhandled_actions(ctx: &mut EmitContext) {
     if !ctx.settings.emit_actions {
         return;
     }
-    for let rule of &grammar.parser_rules {
-        let mut ids: List<i32> = [];
-        collect_rule_action_ids(rule, &mut ids);
-        for let id of &ids {
+    for let rule of ctx.analysis.rule_attrs() {
+        for let id of &rule.action_ids {
             if !ctx.cursor.action_was_seen(*id) {
                 ctx.diagnostics.warn(
                     &DiagnosticOwner { rule: rule.name, site: DiagnosticSite::Action(*id) },
@@ -320,33 +238,12 @@ pub fn warn_unhandled_actions(grammar: &Grammar, ctx: &mut EmitContext) {
 /// Whether codegen will emit any action / predicate for this rule. Rules that
 /// do are kept off the compact single-token fast path (which has no per-alt
 /// body to host them).
-pub fn rule_has_emittable_actions(rule: &ParserRule, ctx: &EmitContext) -> bool {
-    if !ctx.settings.emit_actions {
-        return false;
-    }
-    let mut ids: List<i32> = [];
-    collect_rule_action_ids(rule, &mut ids);
-    return ids.len() > 0;
-}
-
-fn collect_rule_action_ids(rule: &ParserRule, out: &mut List<i32>) {
-    if let Some(a) = &rule.init_action {
-        out.push(a.action_id);
-    }
-    if let Some(a) = &rule.after_action {
-        out.push(a.action_id);
-    }
-    let mut actions: List<&AltAction> = [];
-    for let alt of &rule.alternatives {
-        push_alt_actions(alt, &mut actions);
-    }
-    for let a of &actions {
-        out.push(a.source.action_id);
-    }
+pub fn rule_has_emittable_actions(ctx: &EmitContext) -> bool {
+    return ctx.settings.emit_actions && !ctx.current_rule_attrs().action_ids.is_empty();
 }
 
 pub fn entry_emits_vals<S: AsStrSlice>(ctx: &EmitContext, rule_name: S) -> bool {
-    return match ctx.analysis.find_rule(rule_name) {
+    return match ctx.analysis.find_rule_attrs(rule_name) {
         Some(r) => ctx.rule_emits_vals(r),
         null => false,
     };
@@ -355,8 +252,8 @@ pub fn entry_emits_vals<S: AsStrSlice>(ctx: &EmitContext, rule_name: S) -> bool 
 /// Emit a `<Rule>Vals` struct per rule that exposes a value channel. Fields
 /// are the rule's returns then locals, each with a defaulted Wado type, so
 /// the rule function can default-construct `<Rule>Vals {}`.
-pub fn gen_vals_structs(w: &mut CodeWriter, grammar: &Grammar, ctx: &EmitContext) {
-    for let rule of &grammar.parser_rules {
+pub fn gen_vals_structs(w: &mut CodeWriter, ctx: &EmitContext) {
+    for let rule of ctx.analysis.rule_attrs() {
         if !ctx.rule_emits_vals(rule) {
             continue;
         }
@@ -383,7 +280,6 @@ pub fn gen_vals_structs(w: &mut CodeWriter, grammar: &Grammar, ctx: &EmitContext
 pub fn after_label_field<S: AsStrSlice>(base: S) -> String {
     return `label_${base}`;
 }
-
 
 /// The captured token range / builder row of each labeled rule call an action
 /// reads. A read that may come before the call asks the shared label instead
@@ -420,52 +316,6 @@ fn add_vals_fields(vals: &mut StructSpec, decls: &List<AttrDecl>) {
     }
 }
 
-/// Translate one recognizer's `@members` blocks to struct fields + methods.
-/// ANTLR concatenates a recognizer's blocks and so does this, as one body: a
-/// method in the second calls one declared in the first, and which methods
-/// mutate is a fixed point over all of them.
-pub fn collect_members(
-    grammar: &Grammar,
-    settings: &GenSettings,
-    diagnostics: &mut Diagnostics,
-    lexer: bool,
-) -> MemberDecls {
-    let empty = MemberDecls { fields: [], methods: [] };
-    // Members are a translator product, so a wired base — which turns
-    // `emit_actions` on for a carved-out host language — must not un-carve the
-    // lexer's, whose base owns the action surface too. The parser's base is
-    // predicate-only and the rewrite leaves java2wado a body to translate, so
-    // there the carve-out does not apply.
-    let emittable = if lexer {
-        action_language_is_emittable(grammar);
-    } else {
-        parser_action_language_is_emittable(grammar);
-    };
-    if !settings.emit_actions || !emittable {
-        return empty;
-    }
-    let mut body = String::new();
-    for let act of &grammar.named_actions {
-        let mine = if lexer { is_lexer_members(act, &grammar.kind) } else { is_parser_members(act, &grammar.kind) };
-        if !mine {
-            continue;
-        }
-        body.push_str(&act.body.text);
-        body.push('\n');
-    }
-    if body.is_empty() {
-        return empty;
-    }
-    let owner = if lexer { "@lexer::members" } else { "@members" };
-    return match translate_members(&settings.action_language, &body, &grammar.name, lexer) {
-        Ok(m) => m,
-        Err(msg) => {
-            diagnostics.warn(&DiagnosticOwner::host(&owner), DiagnosticKind::UnsupportedAction, msg);
-            empty;
-        },
-    };
-}
-
 /// Emit the parser's `@members` methods as their own `impl Parser` block. The
 /// lexer's go on `impl Lexer` in `gen_lexer`.
 pub fn gen_parser_member_methods(w: &mut CodeWriter, members: &MemberDecls) {
@@ -488,7 +338,7 @@ pub fn rule_result_type() -> String {
 
 /// A rule's inner / wrapper result type: `<Rule>Vals` when the rule exposes a
 /// value channel (action execution on), else `()`.
-pub fn rule_result_type_for(rule: &ParserRule, ctx: &EmitContext) -> String {
+pub fn rule_result_type_for(rule: &RuleAttrs, ctx: &EmitContext) -> String {
     if ctx.rule_emits_vals(rule) {
         return vals_struct_name(rule);
     }
@@ -501,7 +351,7 @@ pub fn label_value_type<S: AsStrSlice>(is_token: bool, ref_name: S, ctx: &EmitCo
     if is_token {
         return "i32";
     }
-    let callee = ctx.analysis.find_rule(ref_name).expect("a rule label calls a parser rule");
+    let callee = ctx.analysis.find_rule_attrs(ref_name).expect("a rule label calls a parser rule");
     return `Option<${rule_result_type_for(callee, ctx)}>`;
 }
 
@@ -610,7 +460,7 @@ fn warn_unsupported_prediction_predicate(src: &ActionSource, ctx: &mut EmitConte
 }
 
 fn current_rule_is_multi_alt(ctx: &EmitContext) -> bool {
-    return ctx.current_rule().alternatives.len() > 1;
+    return ctx.current_rule().alt_labels.len() > 1;
 }
 
 /// A predicate an ATN-routed decision evaluates: the action id its edge is
@@ -663,12 +513,12 @@ pub fn atn_decision_gates(met: &List<MetPredicate>, ctx: &mut EmitContext, in_sc
 /// order — and marked gated as it goes: handing one out without suppressing
 /// the body's own inline guard is what this refuses to make possible. Ask
 /// `alt_has_gate` for the question alone.
-pub fn alt_initial_gate_conditions(alt: &Alternative, ctx: &mut EmitContext) -> List<String> {
+pub fn alt_initial_gate_conditions(actions: &List<AltAction>, ctx: &mut EmitContext) -> List<String> {
     if !ctx.settings.emit_actions {
         return [];
     }
     let mut conds: List<String> = [];
-    for let a of &alt.edge_gates() {
+    for let a of &edge_gates(actions) {
         if let Some(c) = ctx.gate_condition(a) {
             ctx.cursor.mark_predicate_gated(a.source.action_id);
             conds.push(ctx.cursor.take_cond(c));
@@ -677,41 +527,17 @@ pub fn alt_initial_gate_conditions(alt: &Alternative, ctx: &mut EmitContext) -> 
     return conds;
 }
 
-/// Whether any alt in an `Ambiguous` overlap group carries a gateable
-/// alt-initial predicate.
-fn ambiguous_group_has_gate(amb_alts: &List<i32>, alts: &List<Alternative>, ctx: &EmitContext) -> bool {
-    return amb_alts.iter_ref().any(|idx| ctx.alt_has_gate(&alts[*idx]));
-}
-
-/// Whether every alt in an overlap group matches the same terminal sequence, so
-/// they genuinely tie. Only then is the grammar-order predicate chain sound: a
-/// group whose alts differ in length or token must keep the length tournament,
-/// which the chain would misroute. A non-terminal element (`elements_match`
-/// compares only `TokenRef` / `Literal`) makes the group ineligible.
-fn group_alts_interchangeable(amb_alts: &List<i32>, alts: &List<Alternative>) -> bool {
-    if amb_alts.is_empty() {
-        return false;
-    }
-    let first = &alts[amb_alts[0]].elements;
-    for let idx of amb_alts {
-        let els = &alts[*idx].elements;
-        if els.len() != first.len() {
-            return false;
-        }
-        for let mut i = 0; i < els.len(); i += 1 {
-            if !elements_match(&els[i], &first[i]) {
-                return false;
-            }
-        }
-    }
-    return true;
+/// Whether any of `rule`'s alternatives `alts` carries a gateable alt-initial
+/// predicate.
+fn any_alt_has_gate(alts: &List<i32>, rule: &Rule, ctx: &EmitContext) -> bool {
+    return alts.iter_ref().any(|idx| ctx.alt_has_gate(rule_alt_actions(rule, *idx)));
 }
 
 /// Whether an `Ambiguous` group is resolved by predicate-gated dispatch: it has
 /// a gateable predicate and its alts are interchangeable. The marking pass and
 /// every emit site key on this so the gated set and emitted conditions agree.
-pub fn ambiguous_group_predicate_gated(amb_alts: &List<i32>, alts: &List<Alternative>, ctx: &EmitContext) -> bool {
-    return ambiguous_group_has_gate(amb_alts, alts, ctx) && group_alts_interchangeable(amb_alts, alts);
+pub fn ambiguous_group_predicate_gated(a: &RuleAmbiguousNode, rule: &Rule, ctx: &EmitContext) -> bool {
+    return a.interchangeable && any_alt_has_gate(&a.alts, rule, ctx);
 }
 
 /// Collect the alts the tree's picks gate: a gated `Leaf`, and every alt of a
@@ -720,22 +546,22 @@ pub fn ambiguous_group_predicate_gated(amb_alts: &List<i32>, alts: &List<Alterna
 /// dispatches by the grammar-order predicate chain (interchangeable), or routes
 /// through the runtime ATN — where the simulator asks the predicates guarding
 /// the viable alternatives and closes the edges of the false ones instead.
-fn collect_gated_alts(node: &PredictionNode, alts: &List<Alternative>, ctx: &EmitContext, out: &mut List<i32>) {
-    match *node {
+fn collect_gated_alts(node: &RulePrediction, rule: &Rule, ctx: &EmitContext, out: &mut List<i32>) {
+    match node {
         Leaf(idx) => {
-            if ctx.alt_has_gate(&alts[idx]) {
-                out.push(idx);
+            if ctx.alt_has_gate(rule_alt_actions(rule, *idx)) {
+                out.push(*idx);
             }
         },
-        Consume(c) => collect_gated_alts(&c.child, alts, ctx, out),
+        Consume(c) => collect_gated_alts(&c.child, rule, ctx, out),
         Dispatch(d) => {
             for let branch of &d.branches {
-                collect_gated_alts(&branch.child, alts, ctx, out);
+                collect_gated_alts(&branch.child, rule, ctx, out);
             }
         },
         Ambiguous(a) => {
-            if ambiguous_group_predicate_gated(&a.alts, alts, ctx)
-                || ambiguous_group_atn_predicate_gated(&a, alts, ctx) {
+            if ambiguous_group_predicate_gated(a, rule, ctx)
+                || ctx.ambiguous_routes_via_atn() && any_alt_has_gate(&a.alts, rule, ctx) {
                 for let idx of &a.alts {
                     out.push(*idx);
                 }
@@ -744,86 +570,63 @@ fn collect_gated_alts(node: &PredictionNode, alts: &List<Alternative>, ctx: &Emi
     }
 }
 
-/// Whether an `Ambiguous` node routes through the runtime ATN *and* carries a
-/// gateable predicate — so the simulator asks its predicates rather than an
-/// inline dispatch chain.
-fn ambiguous_group_atn_predicate_gated(a: &AmbiguousNode, alts: &List<Alternative>, ctx: &EmitContext) -> bool {
-    return ctx.ambiguous_routes_via_atn(a) && ambiguous_group_has_gate(&a.alts, alts, ctx);
-}
-
 /// Record every alt-initial predicate a dispatch site will gate, so
 /// `gen_alt_actions_at` suppresses its in-body copy. Covers the `Direct`
 /// branch, the singleton overlap group, and a contested group's prediction
 /// tree (`collect_gated_alts`).
-pub fn mark_gated_predicates(
-    rule: &ParserRule,
-    has_overlaps: bool,
-    groups: &List<List<i32>>,
-    first_sets: &List<List<i32>>,
-    non_lr_indices: &List<i32>,
-    end_follow: &List<i32>,
-    ctx: &mut EmitContext,
-) {
+pub fn mark_gated_predicates(rule: &Rule, ctx: &mut EmitContext) {
     if !ctx.settings.emit_actions {
         return;
     }
-    if !has_overlaps {
-        for let idx of non_lr_indices {
-            mark_alt_gate_predicates(&rule.alternatives[*idx], ctx);
-        }
-        return;
-    }
-    for let group of groups {
-        if group.len() == 1 {
-            mark_alt_gate_predicates(&rule.alternatives[non_lr_indices[group[0]]], ctx);
-        } else {
-            let tree = build_group_prediction_tree(
-                &rule.alternatives,
-                group,
-                first_sets,
-                non_lr_indices,
-                &mut ctx.analysis,
-                end_follow,
-            );
-            let mut gated: List<i32> = [];
-            collect_gated_alts(&tree, &rule.alternatives, ctx, &mut gated);
-            for let idx of &gated {
-                mark_alt_gate_predicates(&rule.alternatives[*idx], ctx);
+    let decision = rule_decision(rule);
+    let mut gated: List<i32> = [];
+    if decision.has_overlaps() {
+        for let g of 0..<decision.groups.len() {
+            if let Some(tree) = &decision.trees[g] {
+                collect_gated_alts(tree, rule, ctx, &mut gated);
+            } else {
+                gated.push(decision.non_lr_indices[decision.groups[g][0]]);
             }
         }
+    } else {
+        gated = decision.non_lr_indices;
+    }
+    for let idx of &gated {
+        mark_alt_gate_predicates(rule_alt_actions(rule, *idx), ctx);
     }
 }
 
-/// Mark `alt`'s gateable alt-initial predicates gated, so the dispatch
-/// carries them as its condition and the body does not repeat them as a guard.
-fn mark_alt_gate_predicates(alt: &Alternative, ctx: &mut EmitContext) {
-    for let a of &alt.edge_gates() {
+/// Mark the gateable alt-initial predicates among an alternative's `actions`
+/// gated, so the dispatch carries them as its condition and the body does not
+/// repeat them as a guard.
+fn mark_alt_gate_predicates(actions: &List<AltAction>, ctx: &mut EmitContext) {
+    for let a of &edge_gates(actions) {
         if ctx.gate_condition(a) matches { Some(_) } {
             ctx.cursor.mark_predicate_gated(a.source.action_id);
         }
     }
 }
 
-/// Record that `alt`'s alt-initial predicates are answered by a condition the
-/// caller has emitted — for one that can only tell after rendering it
-/// (`group_admits`).
-pub fn mark_alt_gate_answered(alt: &Alternative, ctx: &mut EmitContext) {
+/// Record that an alternative's alt-initial predicates are answered by a
+/// condition the caller has emitted — for one that can only tell after
+/// rendering it (`group_admits`).
+pub fn mark_alt_gate_answered(actions: &List<AltAction>, ctx: &mut EmitContext) {
     if ctx.settings.emit_actions {
-        mark_alt_gate_predicates(alt, ctx);
+        mark_alt_gate_predicates(actions, ctx);
     }
 }
 
 /// The ` && (pred)` suffix folding an alt's gateable predicates into a
 /// token-led dispatch condition, or "" when off (keeping non-Wado grammars
 /// byte-identical) or the alt has none.
-pub fn alt_gate_and_suffix(alt: &Alternative, ctx: &mut EmitContext) -> String {
-    return and_gate(alt_gate_condition(alt, ctx));
+pub fn alt_gate_and_suffix(actions: &List<AltAction>, ctx: &mut EmitContext) -> String {
+    return and_gate(alt_gate_condition(actions, ctx));
 }
 
 /// An alt's gateable predicates joined into one condition, marked answered by
 /// it, or "" where it has none.
-pub fn alt_gate_condition(alt: &Alternative, ctx: &mut EmitContext) -> String {
-    return join_gate_conds(&alt_initial_gate_conditions(alt, ctx));
+pub fn alt_gate_condition(actions: &List<AltAction>, ctx: &mut EmitContext) -> String {
+    return join_gate_conds(&alt_initial_gate_conditions(actions, ctx));
 }
 
 /// The ` && <cond>` a rendered gate condition adds to a test, or nothing.
@@ -836,12 +639,12 @@ pub fn and_gate(cond: String) -> String {
 
 /// The same suffix without claiming the predicate answered; the caller marks it
 /// with `mark_alt_gate_answered` once it can tell.
-pub fn alt_gate_suffix_unanswered(alt: &Alternative, ctx: &mut EmitContext) -> String {
+pub fn alt_gate_suffix_unanswered(actions: &List<AltAction>, ctx: &mut EmitContext) -> String {
     if !ctx.settings.emit_actions {
         return String::new();
     }
     let mut conds: List<String> = [];
-    for let a of &alt.edge_gates() {
+    for let a of &edge_gates(actions) {
         if let Some(c) = ctx.gate_condition(a) {
             conds.push(ctx.cursor.take_cond(c));
         }
@@ -857,8 +660,8 @@ pub fn alt_gate_suffix_unanswered(alt: &Alternative, ctx: &mut EmitContext) -> S
 /// defaulted `follow` parameter precedes it (non-default params cannot follow
 /// default ones). The vals struct is default-constructible by construction (its
 /// fields are all defaultable — that is the value-channel eligibility check).
-pub fn add_seeded_vals_param(f: &mut FnSpec, rule: &ParserRule) {
-    let vname = vals_struct_name(rule);
+pub fn add_seeded_vals_param(f: &mut FnSpec, ctx: &EmitContext) {
+    let vname = vals_struct_name(ctx.current_rule_attrs());
     f.add_param({
         name: "vals",
         type: vname,
@@ -954,14 +757,15 @@ fn translate_body_or_warn(
     if body_needs_no_translator(text, &ctx.settings) {
         return Option::Some(*text);
     }
-    let rule = ctx.current_rule();
-    let vals_in_scope = ctx.rule_emits_vals(rule);
+    let rule = ctx.current_rule_attrs();
+    let rules = ctx.analysis.rule_attrs();
+    let vals_in_scope = ctx.current_rule_emits_vals();
     let lang = ctx.settings.action_language;
     let translated = if is_predicate {
         translate_predicate(
             &lang,
             rule,
-            ctx.analysis.parser_rules(),
+            rules,
             text,
             vals_in_scope,
             ctx.cursor.alt_bindings(),
@@ -972,7 +776,7 @@ fn translate_body_or_warn(
         translate_action(
             &lang,
             rule,
-            ctx.analysis.parser_rules(),
+            rules,
             text,
             vals_in_scope,
             ctx.cursor.alt_bindings(),
@@ -990,21 +794,15 @@ fn translate_body_or_warn(
     };
 }
 
-/// Whether codegen emits the `_rule_start_tok` capture for this rule — its
-/// actions reference a rule-span special (`$text` / `$start` / `$stop`). The
-/// translator keys their substitution on the same predicate, so the local they
-/// read is always in scope, for every rule shape.
-fn rule_captures_span(rule: &ParserRule, rules: &List<ParserRule>) -> bool {
-    return rule_uses_rule_span(rule, rules);
-}
-
 /// Emit `let _rule_start_tok = p.pos;` at a rule-body entry (where `p.pos` is
 /// the rule's first token), when the rule references `$text` / `$start` /
-/// `$stop`. Placed at every shape's body entry (single-alt inner, multi-alt
-/// inner, `_alt_<n>` helpers, LR inner/atom), so span specials resolve
-/// uniformly regardless of dispatch.
-pub fn emit_span_capture(w: &mut CodeWriter, rule: &ParserRule, ctx: &EmitContext, needed: bool = false) {
-    if ctx.settings.emit_actions && (needed || rule_captures_span(rule, ctx.analysis.parser_rules())) {
+/// `$stop`. The translator keys their substitution on the same
+/// `rule_uses_rule_span`, and this is placed at every shape's body entry
+/// (single-alt inner, multi-alt inner, `_alt_<n>` helpers, LR inner/atom), so
+/// the local they read is always in scope.
+pub fn emit_span_capture(w: &mut CodeWriter, ctx: &EmitContext, needed: bool = false) {
+    if ctx.settings.emit_actions
+        && (needed || rule_uses_rule_span(ctx.current_rule_attrs(), ctx.analysis.rule_attrs())) {
         w.line(`let ${RULE_START_TOK_LOCAL} = p.pos;`);
     }
 }
@@ -1039,7 +837,3 @@ fn emit_action_stmt<S: AsStrSlice>(w: &mut CodeWriter, code: S) {
     w.line(code);
     w.end();
 }
-
-/// No actions — the default for an inner body whose caller has none to place
-/// (a group whose alternative carries no retained `{ ... }`).
-pub global NO_ACTIONS: List<AltAction> = [];

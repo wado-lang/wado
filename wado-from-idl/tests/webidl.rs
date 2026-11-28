@@ -450,6 +450,19 @@ fn a_keyword_is_escaped_and_a_typedef_resolves() {
     assert!(code.contains("fn started(&self) -> f64;"), "{code}");
 }
 
+/// CSSOM leaves `CSSOMString` to be either string type, and each is a `String`.
+#[test]
+fn a_cssom_string_is_a_string() {
+    let mut defs = chain();
+    defs.interfaces.push(partial(
+        "Element",
+        &[attribute("cssText", &plain("CSSOMString"), false)],
+    ));
+    let (code, skipped) = defs.generate();
+    assert!(code.contains("fn css_text(&self) -> String;"), "{code}");
+    assert_eq!(skipped, Vec::<String>::new());
+}
+
 #[test]
 fn the_global_yields_the_dom_effect_with_its_resource_typed_attributes() {
     let (code, _) = chain().generate();
@@ -488,14 +501,6 @@ fn a_member_the_slice_cannot_express_is_skipped_and_reported() {
             &[variadic("nodes", &plain("NodeList"))],
             "",
         ),
-        // Two overloads that both lower are ambiguous, so neither is emitted.
-        operation("alert", &plain("undefined"), &[], ""),
-        operation(
-            "alert",
-            &plain("undefined"),
-            &[argument("message", &plain("DOMString"), false, "null")],
-            "",
-        ),
         // A special operation names no method.
         operation(
             "",
@@ -512,7 +517,6 @@ fn a_member_the_slice_cannot_express_is_skipped_and_reported() {
         "{code}"
     );
     assert!(!code.contains("attributes"), "{code}");
-    assert!(!code.contains("alert"), "{code}");
     assert_eq!(
         skipped,
         [
@@ -520,10 +524,176 @@ fn a_member_the_slice_cannot_express_is_skipped_and_reported() {
             "Element.append: `nodes`: `any`",
             "Element.create_element: optional `options` dropped: `any`",
             "Element.prepend: `nodes`: `NodeList` is outside the slice",
-            "Element.alert: 2 overloads",
             "Element.(getter): getter operation",
         ]
     );
+}
+
+/// Two specifications may each declare one member, as both of `@webref/idl`'s
+/// partials of `CaptureController` declare its `constructor()`.
+#[test]
+fn a_member_declared_twice_is_one_member() {
+    let alert = operation("alert", &plain("undefined"), &[], "");
+    let mut defs = chain();
+    defs.interfaces
+        .push(partial("Element", std::slice::from_ref(&alert)));
+    defs.interfaces.push(partial("Element", &[alert]));
+    let (code, skipped) = defs.generate();
+    assert_eq!(code.matches("fn alert(&self);").count(), 1, "{code}");
+    assert_eq!(skipped, Vec::<String>::new());
+}
+
+/// CSSOM's dashed attribute names the CSS property its camel-cased attribute
+/// does, as `CSSPositionTryDescriptors` declares both `margin-top` and
+/// `marginTop`.
+#[test]
+fn a_dashed_attribute_is_its_camel_cased_one() {
+    let mut defs = chain();
+    defs.interfaces.push(partial(
+        "Element",
+        &[
+            attribute("margin-top", &plain("CSSOMString"), false),
+            attribute("marginTop", &plain("CSSOMString"), false),
+            attribute("anchor-name", &plain("CSSOMString"), false),
+        ],
+    ));
+    let (code, skipped) = defs.generate();
+    assert_eq!(code.matches("fn margin_top(&self)").count(), 1, "{code}");
+    // With no camel-cased attribute beside it, a dashed one binds itself.
+    assert!(code.contains("fn anchor_name(&self) -> String;"), "{code}");
+    assert_eq!(skipped, Vec::<String>::new());
+    let glue = generate(&defs.build(), "test.json")
+        .expect("the slice should transform")
+        .glue;
+    assert!(glue.contains("const $value = p0.marginTop;"), "{glue}");
+    // A dashed name is no identifier, so the glue reaches it by its string.
+    assert!(
+        glue.contains("const $value = p0[\"anchor-name\"];"),
+        "{glue}"
+    );
+    assert!(
+        glue.contains("p0[\"anchor-name\"] = $string(p1, p2);"),
+        "{glue}"
+    );
+}
+
+/// `WebIDL` keeps a static operation apart from a regular one of its name, as
+/// Fetch's `Response.json` is both; a resource has one namespace for the two.
+#[test]
+fn two_members_binding_one_name_stop_the_generator() {
+    let mut defs = chain();
+    defs.interfaces.push(partial(
+        "Element",
+        &[
+            operation("json", &plain("undefined"), &[], ""),
+            operation("json", &plain("undefined"), &[], "static"),
+        ],
+    ));
+    let err = transform(&defs.build()).expect_err("one name bound twice is an error");
+    assert!(
+        err.to_string().contains("`Element` declares `json` twice"),
+        "{err}"
+    );
+}
+
+/// The bare name static overloads reserve is the name of a regular operation
+/// too, which binds it.
+#[test]
+fn a_reserved_name_another_member_binds_stops_the_generator() {
+    let data = |ty: &str| argument("data", &plain(ty), false, "null");
+    let mut defs = chain();
+    defs.interfaces.push(partial(
+        "Element",
+        &[
+            operation("read", &plain("undefined"), &[], ""),
+            operation("read", &plain("undefined"), &[data("DOMString")], "static"),
+            operation("read", &plain("undefined"), &[data("Node")], "static"),
+        ],
+    ));
+    let err = transform(&defs.build()).expect_err("one name declared twice is an error");
+    assert!(
+        err.to_string().contains("`Element` declares `read` twice"),
+        "{err}"
+    );
+}
+
+/// Each overload is named by the arguments that tell it apart, after those
+/// every overload shares; the bare name is the overload taking none, and
+/// unavailable where there is none.
+#[test]
+fn an_overload_is_named_by_the_arguments_that_tell_it_apart() {
+    let op = |name: &str, args: &[String]| operation(name, &plain("undefined"), args, "");
+    let required = |name: &str, ty: &str| argument(name, &plain(ty), false, "null");
+    let constructor = |args: &[String]| {
+        format!(
+            r#"{{"type": "constructor", "arguments": [{}], "extAttrs": []}}"#,
+            args.join(", ")
+        )
+    };
+    let members = [
+        op("alert", &[]),
+        op("alert", &[required("message", "DOMString")]),
+        op(
+            "scroll",
+            &[argument("top", &plain("unsigned long"), true, "null")],
+        ),
+        op(
+            "scroll",
+            &[required("x", "double"), required("y", "double")],
+        ),
+        op(
+            "append",
+            &[
+                required("name", "DOMString"),
+                required("value", "DOMString"),
+            ],
+        ),
+        op(
+            "append",
+            &[
+                required("name", "DOMString"),
+                required("blobValue", "Node"),
+                argument("filename", &plain("DOMString"), true, "null"),
+            ],
+        ),
+        // Every overload names its argument `data`, so the types tell them
+        // apart, and one the slice cannot type takes only itself out.
+        op("send", &[required("data", "DOMString")]),
+        op("send", &[required("data", "Node")]),
+        op("send", &[required("data", "any")]),
+        constructor(&[required("node", "Node")]),
+        constructor(&[required("text", "DOMString")]),
+    ];
+    let mut defs = chain();
+    defs.interfaces.push(partial("Element", &members));
+    let (code, skipped) = defs.generate();
+    for expected in [
+        "    #[cm(\"wado-lang:web/element#alert\")]\n    #[cm_params(\"self\")]\n    fn alert(&self);",
+        "    #[cm(\"wado-lang:web/element#alert-with-message\")]\n    #[cm_params(\"self\", \"message\")]\n    fn alert_with_message(&self, message: String);",
+        "fn scroll_with_top(&self, top: Option<u32> = null);",
+        "fn scroll_with_x_y(&self, x: f64, y: f64);",
+        "#[unavailable(\"overloaded; use `scroll_with_top` or `scroll_with_x_y`\")]\n    fn scroll(&self);",
+        "fn append_with_value(&self, name: String, value: String);",
+        "fn append_with_blob_value_filename(&self, name: String, blob_value: Node, filename: Option<String> = null);",
+        "#[unavailable(\"overloaded; use `append_with_value` or `append_with_blob_value_filename`\")]\n    fn append(&self);",
+        "fn send_with_string(&self, data: String);",
+        "fn send_with_node(&self, data: Node);",
+        "#[unavailable(\"overloaded; use `send_with_string` or `send_with_node`\")]\n    fn send(&self);",
+        "    #[cm(\"wado-lang:web/element#new-with-node\")]\n    #[cm_params(\"node\")]\n    fn new_with_node(node: Node) -> Element;",
+        "fn new_with_text(text: String) -> Element;",
+        "#[unavailable(\"overloaded; use `new_with_node` or `new_with_text`\")]\n    fn new();",
+    ] {
+        assert!(code.contains(expected), "{expected}\n---\n{code}");
+    }
+    assert_eq!(skipped, ["Element.send_with_any: `data`: `any`"]);
+
+    // Each overload calls the one JavaScript member, which picks the overload
+    // by the arguments it is passed.
+    let glue = generate(&defs.build(), "test.json")
+        .expect("the slice should transform")
+        .glue;
+    assert!(glue.contains("p0.alert();"), "{glue}");
+    assert!(glue.contains("p0.alert($string(p1, p2));"), "{glue}");
 }
 
 #[test]
@@ -1416,6 +1586,16 @@ fn a_union_collapses_only_where_the_guest_supplies_the_value() {
                 ),
                 true,
             ),
+            // Two constituents left are still narrowed: the host may return
+            // the third.
+            attribute(
+                "slot",
+                &union(
+                    &[plain("Node"), plain("DOMString"), plain("TrustedHTML")],
+                    false,
+                ),
+                false,
+            ),
         ],
     ));
     let (code, skipped) = defs.generate();
@@ -1426,18 +1606,20 @@ fn a_union_collapses_only_where_the_guest_supplies_the_value() {
     );
     // `undefined` is the nullability marker, not a dropped constituent.
     assert!(code.contains("fn event(&self) -> Option<Node>;"), "{code}");
+    // Two constituents the slice types need no collapse either way.
+    assert!(code.contains("fn hidden(&self) -> BoolOrString;"), "{code}");
     assert_eq!(
         skipped,
         [
             "Element.inner_html: union narrowed in a result: `TrustedHTML` is outside the slice",
-            "Element.hidden: union of 2 expressible types in a result",
             "Element.script: union: `HTMLScriptElement` is outside the slice; `SVGScriptElement` is outside the slice",
+            "Element.slot: union narrowed in a result: `TrustedHTML` is outside the slice",
         ]
     );
 }
 
 #[test]
-fn a_union_of_several_types_is_a_variant_the_guest_supplies() {
+fn a_union_of_several_types_is_a_variant_either_way() {
     let mut defs = chain();
     defs.typedefs = vec![typedef(
         "Position",
@@ -1508,6 +1690,22 @@ fn a_union_of_several_types_is_a_variant_the_guest_supplies() {
                 &union(&[plain("boolean"), plain("DOMString")], false),
                 false,
             ),
+            // The host's value tells its case apart: by its class, by being
+            // an array, by its primitive type, or else as a dictionary.
+            operation(
+                "closest",
+                &union(
+                    &[
+                        plain("Element"),
+                        plain("EventInit"),
+                        sequence("sequence", &plain("DOMString")),
+                        plain("double"),
+                    ],
+                    true,
+                ),
+                &[],
+                "",
+            ),
         ],
     ));
     let (code, skipped) = defs.generate();
@@ -1540,10 +1738,12 @@ fn a_union_of_several_types_is_a_variant_the_guest_supplies() {
         code.contains("fn set_hidden(&self, value: BoolOrString);"),
         "{code}"
     );
-    assert_eq!(
-        skipped,
-        ["Element.hidden: union of 2 expressible types in a result"]
+    assert!(code.contains("fn hidden(&self) -> BoolOrString;"), "{code}");
+    assert!(
+        code.contains("fn closest(&self) -> Option<ElementOrEventInitOrStringListOrF64>;"),
+        "{code}"
     );
+    assert_eq!(skipped, Vec::<String>::new());
 
     let glue = generate(&defs.build(), "test.json")
         .expect("the slice should transform")
@@ -1570,6 +1770,67 @@ fn a_union_of_several_types_is_a_variant_the_guest_supplies() {
         glue.contains("p0.hidden = (p1 === 0 ? (p2 !== 0) : $string(p2, p3));"),
         "{glue}"
     );
+    // A result's case is the one whose test the host's value passes, and one
+    // passing none is an error; `Element`'s classes are `2..=2`.
+    let tested = [
+        "if ($within($value, 2, 2)) {\n            $view().setUint8($ret + 8, 0);",
+        "} else if ($dictionary($value)) {\n            $view().setUint8($ret + 8, 1);",
+        "} else if (Array.isArray($value)) {\n            $view().setUint8($ret + 8, 2);",
+        "} else if (typeof $value === \"number\") {\n            $view().setUint8($ret + 8, 3);",
+        "} else {\n            throw new TypeError(`${$value} is no case of the union`);",
+    ];
+    for test in tested {
+        assert!(glue.contains(test), "{test}\n{glue}");
+    }
+}
+
+/// Digital Credentials unions two enums, which `WebIDL` does not count as
+/// distinguishable; their values are, so the glue tests a case by them.
+#[test]
+fn a_result_union_of_two_enums_takes_the_case_holding_the_value() {
+    let mut defs = chain();
+    defs.enums = vec![
+        string_enum("Presentation", &["openid4vp"]),
+        string_enum("Issuance", &["openid4vci"]),
+    ];
+    defs.interfaces.push(partial(
+        "Element",
+        &[attribute(
+            "protocol",
+            &union(&[plain("Presentation"), plain("Issuance")], false),
+            true,
+        )],
+    ));
+    let glue = generate(&defs.build(), "test.json")
+        .expect("the slice should transform")
+        .glue;
+    assert!(
+        glue.contains("if ($ENUMS.Presentation.includes($value)) {"),
+        "{glue}"
+    );
+    assert!(
+        glue.contains("} else if ($ENUMS.Issuance.includes($value)) {"),
+        "{glue}"
+    );
+}
+
+#[test]
+#[should_panic(expected = "a union's enums must share no value")]
+fn a_union_of_two_enums_sharing_a_value_is_refused() {
+    let mut defs = chain();
+    defs.enums = vec![
+        string_enum("Presentation", &["openid4vp", "shared"]),
+        string_enum("Issuance", &["openid4vci", "shared"]),
+    ];
+    defs.interfaces.push(partial(
+        "Element",
+        &[attribute(
+            "protocol",
+            &union(&[plain("Presentation"), plain("Issuance")], false),
+            true,
+        )],
+    ));
+    let _ = generate(&defs.build(), "test.json");
 }
 
 #[test]
@@ -1747,6 +2008,74 @@ fn a_redeclaration_hides_every_binding_above_it() {
         assert!(element.contains(declaration), "{declaration}\n{code}");
     }
     assert!(!element.contains("fn node_label(&self);"), "{code}");
+}
+
+/// A child's operation replaces the parent's whole overload set in JavaScript,
+/// so each overload the child does not redeclare would call the child's. The
+/// parent reserves the bare name, which the child may not declare.
+#[test]
+fn a_redeclaration_hides_each_overload_it_does_not_redeclare() {
+    let mut defs = chain();
+    let value = argument("value", &plain("DOMString"), false, "null");
+    let node = argument("node", &plain("Node"), false, "null");
+    defs.interfaces.push(partial(
+        "EventTarget",
+        &[
+            operation(
+                "pick",
+                &plain("undefined"),
+                std::slice::from_ref(&value),
+                "",
+            ),
+            operation("pick", &plain("undefined"), &[node], ""),
+        ],
+    ));
+    defs.interfaces.push(partial(
+        "Element",
+        &[operation("pick", &plain("undefined"), &[value], "")],
+    ));
+    let (code, _) = defs.generate();
+    let element = code
+        .split("pub resource Element")
+        .nth(1)
+        .expect("Element is bound");
+    let element = &element[..element.find("\n}").expect("the resource closes")];
+    for declaration in [
+        "fn element_pick(&self, value: String);",
+        "#[unavailable(\"`Element` redeclares it; use `element_pick`\")]\n    fn pick_with_value(&self);",
+        "#[unavailable(\"`Element` redeclares it; use `element_pick`\")]\n    fn pick_with_node(&self);",
+    ] {
+        assert!(element.contains(declaration), "{declaration}\n{code}");
+    }
+}
+
+/// What `HTMLSelectElement.remove` is beside `Element.remove`: the overload the
+/// child redeclares alike stays the parent's.
+#[test]
+fn an_overload_redeclared_alike_stays_available() {
+    let mut defs = chain();
+    defs.interfaces.push(partial(
+        "EventTarget",
+        &[operation("remove", &plain("undefined"), &[], "")],
+    ));
+    let index = argument("index", &plain("long"), false, "null");
+    defs.interfaces.push(partial(
+        "Element",
+        &[
+            operation("remove", &plain("undefined"), &[], ""),
+            operation("remove", &plain("undefined"), &[index], ""),
+        ],
+    ));
+    let (code, skipped) = defs.generate();
+    assert_eq!(
+        skipped,
+        ["Element.remove: redeclares a method inherited from `EventTarget`"]
+    );
+    assert!(
+        code.contains("fn remove_with_index(&self, index: i32);"),
+        "{code}"
+    );
+    assert!(!code.contains("unavailable"), "{code}");
 }
 
 /// A child may make writable again what its parent redeclared read-only. The
@@ -2110,10 +2439,10 @@ fn the_skip_table_counts_each_cause_by_what_was_lost() {
     assert_eq!(
         skip_table(&skipped),
         "\
-Cause         Definitions  Members  Overloads  Arguments
-a dictionary            1        1          0          1
-`any`                   0        1          0          0
-Total                   1        2          0          1
+Cause         Definitions  Members  Arguments
+a dictionary            1        1          1
+`any`                   0        1          0
+Total                   1        2          1
 "
     );
 }

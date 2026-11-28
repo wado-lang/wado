@@ -39,6 +39,8 @@
 use { Level } from "core:log";
 use { Visibility, GrammarOption, NamedAction, LexerRule, RepeatKind, ActionSource, AltAction } from "./ir.wado";
 use { LitToken } from "./lexer_gen.wado";
+use { AltBinding } from "./attr_resolve.wado";
+use { GateScope } from "./scan_gate.wado";
 use { sets_overlap } from "./token_kinds.wado";
 
 // ==========================================================================
@@ -314,6 +316,37 @@ pub struct RuleHeader {
     /// Cached `case_names_for_rule(&rule.alternatives)`. Empty for
     /// `Simple`. Indexed by alt position in the original rule body.
     pub case_names: List<String>,
+    /// Each alternative's `# Label`, in source order.
+    pub alt_labels: List<Option<String>>,
+    pub init_action: Option<ActionSource> = null,
+    pub after_action: Option<ActionSource> = null,
+    /// Each alternative's one token kind, in source order, where every
+    /// alternative is a single token or literal; `null` otherwise.
+    pub single_token_alts: Option<List<i32>> = null,
+    /// What the rule can start with: the union of its alternatives' first sets.
+    pub first: List<i32> = [],
+    /// The scan gate member the rule sets for its own extent and puts back
+    /// after (`scan_gate::runnable_gate_scope`), where the scan simulates it.
+    pub scan_gate_scope: Option<GateScope> = null,
+    /// The rule a rule whose whole body is one bare call to it forwards to, by
+    /// snake name; `null` where the rule does anything else.
+    pub forwards_to: Option<String> = null,
+    /// The labels `@after` reads in a rule of several alternatives.
+    pub after_labels: List<LabelCapture> = [],
+}
+
+/// A label `@after` reads: a token's (`is_token`) or a call of `ref_name`'s.
+pub struct LabelCapture {
+    pub base: String,
+    pub is_token: bool,
+    pub ref_name: String,
+}
+
+impl RuleHeader {
+    /// Every alternative carries a `# Label`, so the CST names them by it.
+    pub fn alts_labeled(&self) -> bool {
+        return !self.alt_labels.is_empty() && self.alt_labels.iter_ref().all(|l| l matches { Some(_) });
+    }
 }
 
 /// Single-alternative rule. The body is emitted directly inside
@@ -340,6 +373,98 @@ pub struct MultiAltRule {
     pub scan_alts: List<ScanBody>,
     /// Dispatch shape between the alternatives. Parse and scan share it.
     pub dispatch: MultiAltDispatch,
+    /// How emit chooses between the alternatives, parse and scan alike.
+    pub decision: RuleDecision,
+}
+
+/// A rule's choice among its non-LR alternatives, every input lower settles.
+/// A slot indexes `non_lr_indices`; the alternatives themselves are named by
+/// their surface index.
+pub struct RuleDecision {
+    pub non_lr_indices: List<i32>,
+    /// Each slot's first set, the rule's FOLLOW joined into a nullable one's.
+    pub first_sets: List<List<i32>>,
+    /// Each slot's class over `first_sets`, which an overlap group's arm tests.
+    pub classes: List<AltClass>,
+    /// The overlap partition, as lists of slots.
+    pub groups: List<List<i32>>,
+    /// The rule's exact FOLLOW, or empty where it is unknown, where an ended
+    /// atom runs on into an LR suffix, or where a gate selects instead.
+    pub end_follow: List<i32>,
+    /// Per group, the prediction tree choosing within it; `null` for one alone.
+    pub trees: List<Option<RulePrediction>>,
+    /// Each slot's first set at each position up to `MAX_LOOKAHEAD_DEPTH`,
+    /// which the choice reads where no group overlaps.
+    pub position_first_sets: List<List<List<i32>>>,
+    /// Per slot, whether no token of the alternative's own selects it
+    /// (`alt_class_tests_nothing`), the rule's FOLLOW left out.
+    pub selected_by_nothing: List<bool>,
+    /// The nullable alternative the rule's FOLLOW selects, which also matches
+    /// empty on a lookahead nothing admits.
+    pub follow_admitted_nullable: Option<i32>,
+}
+
+impl RuleDecision {
+    /// Whether some group holds more than one alternative.
+    pub fn has_overlaps(&self) -> bool {
+        return self.trees.iter_ref().any(|t| t matches { Some(_) });
+    }
+
+    /// Each of `alts`' slot, the number the simulator answers it by at the
+    /// rule's body decision: a left-recursive rule's is its atom block, which
+    /// numbers the non-LR alternatives in order.
+    pub fn slots_of(&self, alts: &List<i32>) -> List<i32> {
+        return alts
+            .iter_ref()
+            .map(
+                |a| self.non_lr_indices
+                    .position(|i| i == *a)
+                    .expect("a decision chooses only among its own alternatives"),
+            )
+            .collect();
+    }
+}
+
+/// One node of a contested group's prediction tree.
+pub variant RulePrediction {
+    /// The lookahead leaves one alternative.
+    Leaf(i32),
+    /// A terminal every alternative below shares.
+    Consume(RuleConsumeNode),
+    /// A token-led cascade.
+    Dispatch(RuleDispatchNode),
+    /// Static lookahead could not isolate one alternative.
+    Ambiguous(RuleAmbiguousNode),
+}
+
+pub struct RuleConsumeNode {
+    /// Whether the terminal really is every reachable alternative's element at
+    /// this position, so the dispatch below reads one token further.
+    pub reads_past: bool,
+    pub child: RulePrediction,
+}
+
+pub struct RuleDispatchNode {
+    /// How many tokens past what the tree consumed the cascade tests.
+    pub depth: i32,
+    pub branches: List<RuleBranchNode>,
+    /// The alternatives a tournament chooses between where no branch claims the
+    /// lookahead, in tournament order; empty where the branches are complete.
+    pub fallback: List<i32>,
+}
+
+pub struct RuleBranchNode {
+    pub tokens: List<i32>,
+    pub child: RulePrediction,
+}
+
+pub struct RuleAmbiguousNode {
+    pub alts: List<i32>,
+    /// `alts` in tournament order.
+    pub tournament: List<i32>,
+    /// Every alternative matches the same terminal sequence, so they tie and a
+    /// grammar-order predicate chain decides soundly.
+    pub interchangeable: bool,
 }
 
 /// Direct left-recursive rule. The atom holds the non-LR alternatives
@@ -421,6 +546,18 @@ pub variant LrRestBody {
     Suffix(i32),
 }
 
+impl LrAlt {
+    /// `second_tokens` for `token`, which the suffix must start with.
+    pub fn second_token(&self, token: i32) -> &List<i32> {
+        for let i of 0..<self.suffix_first.len() {
+            if self.suffix_first[i] == token {
+                return &self.second_tokens[i];
+            }
+        }
+        panic("a second token is asked only for a token the suffix starts with");
+    }
+}
+
 /// One left-recursive alternative, with the prefix self-reference
 /// stripped and replaced by precedence-climbing semantics.
 pub struct LrAlt {
@@ -455,6 +592,9 @@ pub struct LrAlt {
     /// `elements[1..]`). Drives the precedence-aware dispatch
     /// in the LR loop.
     pub suffix_first: List<i32>,
+    /// Per token of `suffix_first`, what the suffix can show second once it
+    /// starts with that token; empty where nothing can be enumerated.
+    pub second_tokens: List<List<i32>>,
     /// True for `<assoc=right>` alts; see `lr_trailing_prec`.
     pub right_associative: bool,
     /// FieldDecl for the leading self-reference that the LR rewrite
@@ -719,9 +859,20 @@ pub struct AltBody {
     /// The precedence a prefix-LR alt's trailing operand climbs from, or 0.
     /// The one source for the parse call, its scan twin, and the ATN edge.
     pub prefix_self_ref_min_prec: i32,
-    /// A group alternative's actions, positioned by `ops` index, which the
-    /// op-only walker runs; empty on a rule's own alternative.
+    /// The alternative's actions, positioned by its source element index: an
+    /// LR suffix's ops start at element 1, past the stripped self-reference.
     pub actions: List<AltAction> = [],
+    /// What a rule's own alternative or LR suffix binds (`label_scope`);
+    /// empty on a group alternative, and where actions are not emitted.
+    pub label_scope: List<AltBinding> = [],
+    /// Whether a group alternative derives empty; false on a rule's own.
+    pub nullable: bool = false,
+    /// A group alternative's `alt_match_rank`, the order a branch of several
+    /// emits them in.
+    pub match_rank: [i32, i32] = [0, 0],
+    /// Whether a scan can measure every element of the alternative, as a
+    /// tournament ranking it by scan length needs; false on an LR suffix.
+    pub scannable: bool = false,
 }
 
 /// One lowered op — the per-position unit of work in a parse-time
@@ -941,8 +1092,7 @@ pub struct ContinuationScan {
 pub struct RepeatOp {
     pub kind: RepeatKind,
     /// Surface `RepeatElement.non_greedy`. A `??` lowers to
-    /// `strategy: Plain`, so this is what tells it apart from a greedy `?`
-    /// for the op-only walker, which never sees the surface element.
+    /// `strategy: Plain`, so this is what tells it apart from a greedy `?`.
     pub non_greedy: bool = false,
     /// Inner op (recursive — single-element only). Wado allows
     /// the recursive type-reference; the variant boxes through the
@@ -982,6 +1132,10 @@ pub struct RepeatOp {
     /// `compute_iter_follow` should union the body's first set with
     /// the outer follow rather than using outer alone.
     pub body_is_single_alt_group: bool,
+    /// Whether what follows this repeat in its group alternative derives
+    /// empty, so the follow handed to the group reaches it. Unread outside a
+    /// group alternative.
+    pub rest_nullable: bool = false,
     /// True iff the inner element contributes a CST field — i.e.
     /// emit's Repeat surfaces a storable `Option<T>` (`Optional`) or
     /// `List<T>` (`Star` / `Plus`) field. False for `Transparent`
@@ -990,14 +1144,8 @@ pub struct RepeatOp {
     /// to avoid threading the enum through every call site that just
     /// asks "does this body produce storage?".
     pub body_has_field: bool,
-    /// Lowered emit-shape classifier for the body op. Drives emit's
-    /// dispatch in `gen_op_repeat_*` so the `op_is_leaf` /
-    /// `is RuleCall(_)` / `is Group(_)` × `body_has_field` predicates
-    /// don't have to be re-checked at every dispatch site, and so the
-    /// fall-through panics ("op-driven dispatch did not cover this
-    /// body shape") become unreachable: every reachable body op has a
-    /// named variant here, and lower asserts at construction time
-    /// that no other shape leaks through.
+    /// Lowered emit-shape classifier for the body op, which emit's
+    /// `gen_op_repeat_*` dispatch matches on.
     pub body_shape: RepeatBodyShape,
     /// Caller-side second-token set for non-greedy 2-token
     /// disambiguation. For a non-greedy Repeat at position `i` of a
@@ -1031,8 +1179,7 @@ pub struct RepeatOp {
     pub duties: IterationDuties = IterationDuties {},
     /// `non_greedy_static_undecided` for this Repeat — no lookahead
     /// separates the loop body from the continuation. Stamped rather than
-    /// recomputed so the two emit walkers and the scan side cannot answer
-    /// it differently.
+    /// recomputed so the parse and the scan cannot answer it differently.
     pub static_exit_undecided: bool = false,
     /// The simulator decides whether each iteration enters: a non-greedy
     /// loop's exit no lookahead locates, or, under `prediction: "exact"`, any
@@ -1087,15 +1234,13 @@ pub struct GroupOp {
     /// Scan-side mirror, as the whole scan group and not the bare bodies, so
     /// emit reads the classification instead of making its own (invariant 9).
     pub scan_group: ScanGroupElement,
-    /// Dispatch when the group has multiple alts; parse and scan share
-    /// it. For single-alt groups this is `MultiAltDispatch::Direct` with
-    /// one branch.
-    pub dispatch: MultiAltDispatch,
     /// Which alternative is the nullable one and what selects it: what may
-    /// follow the group inside its own alternative. Lower names it so both
-    /// walkers partition alike (invariant 9); `null` where there is nothing to
+    /// follow the group inside its own alternative. Lower names it so the parse
+    /// and the scan partition alike; `null` where there is nothing to
     /// write, the caller's FOLLOW being the answer.
     pub empty_alt_admits: Option<EmptyAltAdmits>,
+    /// Surface `GroupElement.atn_decision` id, which the entry sync keys on.
+    pub atn_decision: i32 = -1,
     /// The group's ATN decision site where its empty alternative contends with
     /// another on a token that can follow the group; -1 where lookahead decides.
     pub atn_site: i32 = -1,
@@ -1105,17 +1250,13 @@ pub struct GroupOp {
     pub tournament_shadowed: bool = false,
 }
 
-/// Lower-side classification of a Repeat's body op shape. Drives
-/// emit's `gen_op_repeat_*` dispatch — every reachable shape lower
-/// produces has a named variant, so emit's per-Repeat dispatcher is
-/// an exhaustive `match rep_op.body_shape { ... }` rather than a
-/// cascade of `op_is_leaf` / `is RuleCall(_)` / `let Group(_) = ...`
-/// probes guarded by an "unhandled body shape" panic. Lower asserts
-/// at construction time that the body op falls into one of the four
-/// variants; ListLabel / Repeat shapes never reach `lower_repeat_op`.
+/// Lower-side classification of a Repeat's body op shape, which emit's
+/// `gen_op_repeat_*` dispatch matches on exhaustively. Lower asserts at
+/// construction time that the body op falls into one of the four variants;
+/// ListLabel / Repeat shapes never reach `lower_repeat_op`.
 pub variant RepeatBodyShape {
     /// `Op::RuleCall` body. Optional dispatch routes here for the
-    /// caller-follow subtraction (`gen_op_repeat_optional_rulecall`),
+    /// caller-follow subtraction (`gen_op_repeat_optional_leaf`),
     /// avoiding the next-sibling token greedy-eat issue.
     LeafRuleCall,
     /// `Op::Token` / `Op::Literal` / `Op::Wildcard` / `Op::Excluded`
@@ -1235,17 +1376,23 @@ pub struct SimpleCstShape {
     /// alt-shape.
     pub type_name: String,
     pub field: String,
+    /// The name `field` was deduplicated from.
+    pub dedup_base: String,
 }
 
 pub struct TokenOnlyShape {
     pub field: String,
     /// The name `field` was deduplicated from, which a label reference reads.
     pub dedup_base: String,
+    /// The kinds the alternatives consume, each once, in alternative order.
+    pub kinds: List<i32>,
 }
 
 pub struct SingleAltShape {
     pub struct_name: String,
     pub field: String,
+    /// The name `field` was deduplicated from.
+    pub dedup_base: String,
     /// Rule that owns the struct's general-group sub-type names
     /// when the single-alt body contains nested general groups.
     /// Drives `general_group_type_name` resolution.
@@ -1466,6 +1613,15 @@ pub variant FieldKind {
 // Header-extraction helper
 // ==========================================================================
 
+/// The choice among a rule's alternatives; a `Simple` rule has none to make.
+pub fn rule_decision(rule: &Rule) -> &RuleDecision {
+    return match rule {
+        Simple(_) => panic("a single-alternative rule chooses no alternative"),
+        MultiAlt(m) => &m.decision,
+        LeftRecursive(l) => &l.atom.decision,
+    };
+}
+
 /// The rule header of either variant, by reference, so traversals don't repeat
 /// the match.
 pub fn rule_header(rule: &Rule) -> &RuleHeader {
@@ -1488,6 +1644,11 @@ pub fn rule_alt_body(rule: &Rule, alt_index: i32) -> Option<&AltBody> {
         MultiAlt(m) => m.alts.iter_ref().find(|a| a.alt_index == alt_index),
         LeftRecursive(l) => l.atom.alts.iter_ref().find(|a| a.alt_index == alt_index),
     };
+}
+
+/// The actions of the alternative `rule_alt_body` finds.
+pub fn rule_alt_actions(rule: &Rule, alt_index: i32) -> &List<AltAction> {
+    return &rule_alt_body(rule, alt_index).unwrap().actions;
 }
 
 /// Scan-side counterpart of `rule_alt_body`. Returns the
