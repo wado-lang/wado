@@ -25,7 +25,13 @@ impl Rule for BreakBlockSpliceRule {
                 engine.enqueue(NodeRef::Stmt(s));
             }
             let span = engine.body.stmts[*held].span;
-            *held = engine.alloc_stmt(StmtKind::LabeledBlock { label: inner, block }, span);
+            *held = engine.alloc_stmt(
+                StmtKind::LabeledBlock {
+                    label: inner,
+                    block,
+                },
+                span,
+            );
             changed = true;
         }
         if changed {
