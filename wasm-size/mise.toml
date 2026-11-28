@@ -6,7 +6,7 @@
 # Run `mise install` to install managed tools.
 # Remaining manual steps:
 # - Rust wasm target: rustup target add wasm32-wasip1
-# - Moonbit: curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+# - Moonbit: curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s '0.10.14+7d59c7ec9'
 
 [settings]
 lockfile = true
@@ -128,7 +128,7 @@ if command -v moon >/dev/null 2>&1; then
     cp hello_world/_build/wasm/release/build/hello_world.wasm "$OUT_DIR/hello_world_moonbit.wasm"
     cp pi_approx/_build/wasm/release/build/pi_approx.wasm "$OUT_DIR/pi_approx_moonbit.wasm"
 else
-    echo "SKIP: Moonbit (curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash)"
+    echo "SKIP: Moonbit (curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s '0.10.14+7d59c7ec9')"
 fi
 """
 
@@ -322,5 +322,5 @@ echo "  zig, wasi-sdk (wasmtime is inherited from root mise.toml)"
 echo ""
 echo "Manual installation required:"
 echo "  rustup target add wasm32-wasip1                                # Rust wasm target"
-echo "  curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash  # Moonbit"
+echo "  curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s '0.10.14+7d59c7ec9'  # Moonbit"
 """

@@ -555,6 +555,30 @@ pub(super) fn is_seq_length(engine: &Engine, binds: &Binds, op: Operand) -> bool
         && receiver_type.is_some_and(|t| types.is_seq_container(types.peel_refs(t)))
 }
 
+/// Whether `op` is `>= 0` because it holds some length, if not the current one:
+/// [`is_seq_length`], or a local bound once to a length. A write to the
+/// sequence after the `let` leaves [`Binds`] without the local but its value
+/// still a length.
+fn is_length_valued(engine: &mut Engine, binds: &Binds, op: Operand) -> bool {
+    if is_seq_length(engine, binds, op) {
+        return true;
+    }
+    let Some(local) = operand_local(engine.body, op) else {
+        return false;
+    };
+    engine.local_has_one_version(local)
+        && engine.local_def(local).is_some_and(|def| {
+            matches!(engine.body.stmts[def].kind, StmtKind::Let { value: Some(v), .. }
+                if is_seq_length(engine, binds, v))
+        })
+}
+
+/// Whether `op` is `>= 0`: [`is_length_valued`], or a constant that is.
+pub(super) fn is_non_negative(engine: &mut Engine, binds: &Binds, op: Operand) -> bool {
+    is_length_valued(engine, binds, op)
+        || parse_const_i64(engine, binds, op).is_some_and(|c| c >= 0)
+}
+
 /// Parse an operand (through copy temps) as a constant `i64`. Constants live in
 /// the value **pool** as `Operand::Value(Int)`.
 pub(super) fn parse_const_i64(engine: &Engine, binds: &Binds, op: Operand) -> Option<i64> {
@@ -740,11 +764,51 @@ pub(super) fn parse_cmp(
     Some((var, off, bound, op))
 }
 
+/// The block whose head holds `loop_body`'s guard: `loop_body`, or the labeled
+/// block opening it, innermost first. An inlined `Iterator::next` leaves its
+/// range guard there, and the statements past a guard are past it whichever
+/// label its `break` leaves.
+fn guard_block(engine: &Engine, loop_body: BlockId) -> BlockId {
+    let mut block = loop_body;
+    while let Some(&first) = engine.body.blocks[block].stmts.first()
+        && let StmtKind::LabeledBlock { block: inner, .. } = engine.body.stmts[first].kind
+    {
+        block = inner;
+    }
+    block
+}
+
+/// Whether a statement of `loop_body` outside [`guard_block`]'s `head` may
+/// change `var`: one that follows a labeled block on the way down to `head`.
+fn modified_outside_guard_block(
+    engine: &Engine,
+    loop_body: BlockId,
+    head: BlockId,
+    var: u32,
+) -> bool {
+    let mut block = loop_body;
+    while block != head {
+        let stmts = &engine.body.blocks[block].stmts;
+        if stmts[1..]
+            .iter()
+            .any(|&s| node_modifies(engine, NodeRef::Stmt(s), var, BoundKey::Const(0)))
+        {
+            return true;
+        }
+        let StmtKind::LabeledBlock { block: inner, .. } = engine.body.stmts[stmts[0]].kind else {
+            unreachable!("guard_block descends through a leading labeled block");
+        };
+        block = inner;
+    }
+    false
+}
+
 /// The loop-guard head both structural BCE and loop versioning recognise:
 /// after any leading `let`s, the first statement is `if !<cond> { break }` with
 /// a single-statement break then-block. Returns the guard's statement index and
-/// the (still-negated) condition operand. One shared definition keeps the two
-/// passes from drifting on what a loop guard looks like.
+/// the (still-negated) condition operand. Structural BCE also finds it inside
+/// the labeled blocks opening the body ([`guard_block`]); loop versioning,
+/// which clones the body around the guard, reads the body's own head only.
 pub(super) fn parse_break_guard_head(
     engine: &Engine,
     loop_body: BlockId,
@@ -1058,10 +1122,11 @@ fn structural_loop_guard(
     loop_body: BlockId,
     binds: &Binds,
 ) -> bool {
-    let Some((guard_idx, gcond)) = parse_break_guard_head(engine, loop_body) else {
+    let head = guard_block(engine, loop_body);
+    let Some((guard_idx, gcond)) = parse_break_guard_head(engine, head) else {
         return false;
     };
-    let stmts = engine.body.blocks[loop_body].stmts.clone();
+    let stmts = engine.body.blocks[head].stmts.clone();
     // What holds past the guard: the operand of `!(…)`, or a comparison
     // `if var >= bound { break }` turned round.
     let inner = negated_operand(engine, binds, gcond);
@@ -1113,7 +1178,8 @@ fn structural_loop_guard(
     // a check whose upper half is refuted reads a length `gbl + c` with
     // `c > 0`, which puts `gbl` below `i32::MAX`, so the floor holds for that
     // check alone; elsewhere `loop_version_bce` buys it back from the
-    // versioning residual.
+    // versioning residual. That speaks for every earlier `+ 1` only while the
+    // body leaves `gbl` as it was.
     let alone = gop == NirBinaryOp::Lt
         || matches!(strategy, GuardStrategy::ConstUb(ub)
             if local_int_max(engine, var).is_some_and(|max| ub < max));
@@ -1122,10 +1188,14 @@ fn structural_loop_guard(
         GuardStrategy::SameOffset => below_type_max(engine, var),
         GuardStrategy::LeLocal(_) => None,
     };
-    let floor = (goff == 0 && (alone || matches!(strategy, GuardStrategy::LeLocal(_))))
-        .then(|| induction_entry(engine, binds, parent, loop_stmt, loop_body, var))
-        .flatten()
-        .map(|lo| Floor { var, lo, alone, hi });
+    let floor = (goff == 0
+        && (alone
+            || matches!(strategy, GuardStrategy::LeLocal(gbl)
+                if !modifies_any_root(engine, NodeRef::Block(loop_body), &[gbl])))
+        && !modified_outside_guard_block(engine, loop_body, head, var))
+    .then(|| induction_entry(engine, binds, parent, loop_stmt, head, var))
+    .flatten()
+    .map(|lo| Floor { var, lo, alone, hi });
     // A `let c = var` under the guard holds what the guard proved of `var` for
     // as long as `c` is unwritten, past a later write to `var`: a range loop
     // reads its index from such a copy after stepping the counter.
@@ -2174,8 +2244,8 @@ fn check_comparisons(engine: &Engine, cond: Operand) -> Vec<ExprId> {
 
 /// Record a site for each upper half of the check `cond` just passed. A `var`
 /// index needs its sum proven unwrapped, the `Ceil` [`learn_conjuncts`] leaves,
-/// and a bound `bound - d` cannot wrap below: a length or a constant `>= 0`.
-fn record_sites(engine: &Engine, binds: &Binds, cond: Operand, facts: &mut Vec<Fact>) {
+/// and a bound `bound - d` cannot wrap below: one [`is_non_negative`].
+fn record_sites(engine: &mut Engine, binds: &Binds, cond: Operand, facts: &mut Vec<Fact>) {
     for cmp in check_comparisons(engine, cond) {
         let ExprKind::Binary { left, right, .. } = engine.body.exprs[cmp].kind else {
             unreachable!("a check comparison is binary");
@@ -2193,9 +2263,7 @@ fn record_sites(engine: &Engine, binds: &Binds, cond: Operand, facts: &mut Vec<F
                     matches!(*f, Fact::Ceil { var: Some(v), bound: b, c }
                         if v == var && b == bound && c == j)
                 });
-                let floored = is_seq_length(engine, binds, right)
-                    || parse_const_i64(engine, binds, right).is_some_and(|b| b >= 0);
-                if !unwrapped || !floored {
+                if !unwrapped || !is_non_negative(engine, binds, right) {
                     continue;
                 }
                 (Some(var), j)
@@ -2480,7 +2548,7 @@ fn sub_const(engine: &Engine, binds: &Binds, op: Operand) -> Option<(Operand, i6
 /// The facts a `let idx = <seq>.len() - k` (k >= 1) proves, as in the
 /// `arr.last()` idiom: `idx + k - 1 < len`, and `idx >= lo - k` where `len >= lo`
 /// is proven, `0` being always.
-fn push_len_minus_facts(engine: &Engine, binds: &Binds, node: NodeRef, facts: &mut Vec<Fact>) {
+fn push_len_minus_facts(engine: &mut Engine, binds: &Binds, node: NodeRef, facts: &mut Vec<Fact>) {
     let Some((idx, k, bound)) = len_minus_fact(engine, binds, node) else {
         return;
     };
@@ -2498,7 +2566,11 @@ fn push_len_minus_facts(engine: &Engine, binds: &Binds, node: NodeRef, facts: &m
 
 /// The `(idx, k, len)` of a `let idx = <seq>.len() - k` with `k >= 1`. A length
 /// is in `0..2^31`, so the difference does not wrap.
-fn len_minus_fact(engine: &Engine, binds: &Binds, node: NodeRef) -> Option<(u32, i64, BoundKey)> {
+fn len_minus_fact(
+    engine: &mut Engine,
+    binds: &Binds,
+    node: NodeRef,
+) -> Option<(u32, i64, BoundKey)> {
     let NodeRef::Stmt(s) = node else {
         return None;
     };
@@ -2516,7 +2588,7 @@ fn len_minus_fact(engine: &Engine, binds: &Binds, node: NodeRef) -> Option<(u32,
         return None;
     }
     let bound = parse_bound(engine, binds, minuend)?;
-    is_seq_length(engine, binds, minuend).then_some((local_index, k, bound))
+    is_length_valued(engine, binds, minuend).then_some((local_index, k, bound))
 }
 
 /// The constant a `+ 1` counting loop's variable enters at, when the enclosing
