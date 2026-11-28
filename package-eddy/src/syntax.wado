@@ -144,7 +144,8 @@ fn read(rows: &List<Row>, source: &String) -> List<Definition> {
             open.push(-1);
         }
     }
-    return out.into_iter().filter(|d| d.header >= 0).collect();
+    assert out.into_iter().all(|d| d.header >= 0), "a parsed definition has a header after its attributes";
+    return out;
 }
 
 /// Whether an attribute marks a test, `#[test]` or one like `#[tokio::test]`,
