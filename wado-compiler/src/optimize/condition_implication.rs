@@ -1178,7 +1178,8 @@ fn structural_loop_guard(
     // a check whose upper half is refuted reads a length `gbl + c` with
     // `c > 0`, which puts `gbl` below `i32::MAX`, so the floor holds for that
     // check alone; elsewhere `loop_version_bce` buys it back from the
-    // versioning residual.
+    // versioning residual. That speaks for every earlier `+ 1` only while the
+    // body leaves `gbl` as it was.
     let alone = gop == NirBinaryOp::Lt
         || matches!(strategy, GuardStrategy::ConstUb(ub)
             if local_int_max(engine, var).is_some_and(|max| ub < max));
@@ -1188,7 +1189,9 @@ fn structural_loop_guard(
         GuardStrategy::LeLocal(_) => None,
     };
     let floor = (goff == 0
-        && (alone || matches!(strategy, GuardStrategy::LeLocal(_)))
+        && (alone
+            || matches!(strategy, GuardStrategy::LeLocal(gbl)
+                if !modifies_any_root(engine, NodeRef::Block(loop_body), &[gbl])))
         && !modified_outside_guard_block(engine, loop_body, head, var))
     .then(|| induction_entry(engine, binds, parent, loop_stmt, head, var))
     .flatten()
