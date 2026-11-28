@@ -42,6 +42,7 @@ use {
     admits_is_everything,
     alt_class_first_set,
     AltClass,
+    RulePrediction,
 } from "../src/gir.wado";
 
 /// Lowers `g` without literal tokens, with the analysis whose table names the
@@ -308,17 +309,12 @@ test "lower multi-alt rule with disjoint first sets produces Direct dispatch" {
         assert m.alts[2].case_name == "Alt2";
         assert m.alts[2].struct_name == "ExprAlt2";
 
-        if let Direct(d) = &m.dispatch {
-            assert d.branches.len() == 3;
-            assert d.branches[0].alt_index == 0;
-            assert first_names(&an, &d.branches[0].alt_class)[0] == "TK_INT";
-            assert d.branches[1].alt_index == 1;
-            assert first_names(&an, &d.branches[1].alt_class)[0] == "TK_STRING";
-            assert d.branches[2].alt_index == 2;
-            assert first_names(&an, &d.branches[2].alt_class)[0] == "TK_ID";
-        } else {
-            panic("expected MultiAltDispatch::Direct");
-        }
+        let d = &m.decision;
+        assert !d.has_overlaps();
+        assert d.non_lr_indices == [0, 1, 2] as List<i32>;
+        assert first_names(&an, &d.classes[0])[0] == "TK_INT";
+        assert first_names(&an, &d.classes[1])[0] == "TK_STRING";
+        assert first_names(&an, &d.classes[2])[0] == "TK_ID";
     } else {
         panic("expected Rule::MultiAlt");
     }
@@ -2265,9 +2261,24 @@ test "lower non-greedy Group Repeat fills exit_second from inner suffix" {
     }
 }
 
-test "lower multi-alt rule with overlapping first sets emits Tournament dispatch" {
-    // `r : ID INT | ID STRING ;` — both alts start with ID, so
-    // overlap. Both are fully scannable → Tournament dispatch.
+/// The first tournament order `node` falls back to, depth first: an
+/// `Ambiguous` node's, or a `Dispatch` node's fallback.
+fn first_tournament(node: &RulePrediction) -> List<i32> {
+    return match node {
+        Leaf(_) => [],
+        Consume(c) => first_tournament(&c.child),
+        Ambiguous(a) => a.tournament,
+        Dispatch(d) => if !d.fallback.is_empty() {
+            d.fallback;
+        } else {
+            d.branches.iter_ref().map(|b| first_tournament(&b.child)).find(|t| !t.is_empty()).unwrap_or([]);
+        },
+    };
+}
+
+test "lower multi-alt rule with overlapping first sets groups them" {
+    // `r : ID INT | ID STRING ;` — both alts start with ID, so they share
+    // an overlap group, chosen by a prediction tree.
     let mut g = empty_grammar("T");
     g.parser_rules = [
         ParserRule::new(
@@ -2289,13 +2300,8 @@ test "lower multi-alt rule with overlapping first sets emits Tournament dispatch
 
     let lowered = lower(&g, &[]);
     if let MultiAlt(m) = &lowered.parser_rules[0] {
-        if let Tournament(td) = &m.dispatch {
-            assert td.alts.len() == 2;
-            // Both alts have 2 elements; tie-break is source order.
-            assert td.alts[0] == 0 || td.alts[0] == 1;
-        } else {
-            panic("expected MultiAltDispatch::Tournament");
-        }
+        assert m.decision.groups == [[0, 1]] as List<List<i32>>;
+        assert m.decision.trees[0] matches { Some(_) };
     } else {
         panic("expected Rule::MultiAlt");
     }
@@ -2419,13 +2425,8 @@ test "lower Tournament sorts longer alt first" {
 
     let lowered = lower(&g, &[]);
     if let MultiAlt(m) = &lowered.parser_rules[0] {
-        if let Tournament(td) = &m.dispatch {
-            // alt 0 has 3 elements, alt 1 has 2; alt 0 sorts first.
-            assert td.alts[0] == 0, "expected alt 0 first";
-            assert td.alts[1] == 1;
-        } else {
-            panic("expected MultiAltDispatch::Tournament");
-        }
+        // alt 0 has 3 elements, alt 1 has 2; alt 0 sorts first.
+        assert first_tournament(&m.decision.trees[0].unwrap()) == [0, 1] as List<i32>;
     } else {
         panic("expected Rule::MultiAlt");
     }

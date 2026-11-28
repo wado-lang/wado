@@ -14,12 +14,8 @@ use {
     MultiAltRule,
     LeftRecursiveRule,
     LrDispatchData,
-    MultiAltDispatch,
-    DirectDispatch,
     Admits,
     AltClass,
-    DispatchBranch,
-    TournamentDispatch,
     Diagnostic,
     DiagnosticKind,
     Diagnostics,
@@ -100,13 +96,6 @@ fn single_alt_decision(idx: i32) -> RuleDecision {
         selected_by_nothing: [true],
         follow_admitted_nullable: null,
     };
-}
-
-fn direct_single_alt(idx: i32) -> MultiAltDispatch {
-    let branch = DispatchBranch { alt_class: AltClass::Nullable([]), alt_index: idx };
-    let mut branches: List<DispatchBranch> = [];
-    branches.push(branch);
-    return MultiAltDispatch::Direct(DirectDispatch { branches });
 }
 
 test "LoweredGrammar empty construction" {
@@ -386,47 +375,6 @@ test "GroupShape variants round-trip" {
     }
 }
 
-test "MultiAltDispatch flat variants round-trip" {
-    let direct = direct_single_alt(0);
-    let tournament = MultiAltDispatch::Tournament(TournamentDispatch {
-        alts: [0, 1],
-    });
-
-    if let Direct(d) = &direct {
-        assert d.branches.len() == 1;
-    } else {
-        panic("Direct");
-    }
-    if let Tournament(t) = &tournament {
-        assert t.alts.len() == 2;
-    } else {
-        panic("Tournament");
-    }
-}
-
-test "MultiAltDispatch variant set is exactly { Direct, Tournament }" {
-    // Exhaustive match — if a new variant is added (e.g. re-introducing
-    // PredictDispatch / PartialScanDispatch / SaveRewindDispatch),
-    // this `match` becomes non-exhaustive and the compiler will reject
-    // the test until both the variant's MultiAltDispatch doc-block and
-    // the matching emit translator are updated. See the doc-comment in
-    // gir.wado for the rationale.
-    let direct = direct_single_alt(0);
-    let tournament = MultiAltDispatch::Tournament(TournamentDispatch {
-        alts: [0],
-    });
-
-    let label_direct: String = match direct {
-        Direct(_) => "Direct",
-        Tournament(_) => "Tournament",
-    };
-    let label_tournament: String = match tournament {
-        Direct(_) => "Direct",
-        Tournament(_) => "Tournament",
-    };
-    assert label_direct == "Direct";
-    assert label_tournament == "Tournament";
-}
 
 test "ScanElement variants round-trip" {
     let token = ScanElement::Token(ScanTokenElement { kind: 1 });
@@ -504,14 +452,12 @@ test "rule_header reaches every Rule variant" {
         header: empty_header("b"),
         alts: [empty_alt_body(0)],
         scan_alts: [empty_scan_body()],
-        dispatch: direct_single_alt(0),
         decision: single_alt_decision(0),
     });
     let lr_atom = MultiAltRule {
         header: empty_header("c_atom"),
         alts: [empty_alt_body(0)],
         scan_alts: [empty_scan_body()],
-        dispatch: direct_single_alt(0),
         decision: single_alt_decision(0),
     };
     let lr = Rule::LeftRecursive(LeftRecursiveRule {

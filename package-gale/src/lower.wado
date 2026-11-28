@@ -106,10 +106,6 @@ use {
     LrDispatchData,
     RuleHeader,
     AltBody,
-    MultiAltDispatch,
-    DirectDispatch,
-    DispatchBranch,
-    TournamentDispatch,
     ScanBody,
     ScanGate,
     ScanGateStep,
@@ -431,15 +427,11 @@ fn lower_simple_rule(rule: &ParserRule, ctx: &mut LowerContext) -> SimpleRule {
     };
 }
 
-/// Lower a multi-alt rule (no LR alts). Disjoint first-sets dispatch as a
-/// single token-led `if / else if` chain (`Direct`); overlapping
-/// first-sets land in `Tournament` (scan-and-commit).
+/// Lower a multi-alt rule (no LR alts); `lower_rule_decision` settles how it
+/// chooses among them.
 fn lower_multi_alt_rule(rule: &ParserRule, ctx: &mut LowerContext) -> MultiAltRule {
     let header = lower_header(rule, ctx);
 
-    // Compute per-alt first sets up-front so the dispatch decision
-    // sees them and the resulting `DispatchBranch.tokens` reuses the
-    // same sets the per-alt analysis already computed.
     let mut first_sets: List<List<i32>> = [];
     for let alt of &rule.alternatives {
         let mut visiting: List<String> = [];
@@ -465,7 +457,7 @@ fn lower_multi_alt_rule(rule: &ParserRule, ctx: &mut LowerContext) -> MultiAltRu
         &first_sets,
         &mut ctx.analysis,
     );
-    let dispatch = build_overlap_dispatch(&owner, &rule.alternatives, &all_indices, &classes, ctx);
+    warn_overlap_tournament(&owner, &rule.alternatives, &all_indices, &classes, ctx);
     // The scan of a rule whose choice the simulator makes consults it as the
     // parse does.
     if ctx.simulator_makes_choice(rule, all_indices, true) {
@@ -475,7 +467,6 @@ fn lower_multi_alt_rule(rule: &ParserRule, ctx: &mut LowerContext) -> MultiAltRu
         header,
         alts,
         scan_alts,
-        dispatch: dispatch,
         decision: lower_rule_decision(rule, all_indices, true, ctx),
     };
 }
@@ -1133,12 +1124,11 @@ fn lower_lr_atom(rule: &ParserRule, non_lr_indices: &List<i32>, ctx: &mut LowerC
         &first_sets,
         &mut ctx.analysis,
     );
-    let dispatch = build_overlap_dispatch(&owner, &rule.alternatives, non_lr_indices, &classes, ctx);
+    warn_overlap_tournament(&owner, &rule.alternatives, non_lr_indices, &classes, ctx);
     return MultiAltRule {
         header,
         alts,
         scan_alts,
-        dispatch: dispatch,
         decision: lower_rule_decision(rule, *non_lr_indices, false, ctx),
     };
 }
@@ -1731,74 +1721,35 @@ fn compute_lr_dispatch_data(lr_alts: &List<LrAlt>, suffix_classes: &List<AltClas
     };
 }
 
-/// The token-led chain itself: one branch per class, in `indices` order. Emit
-/// translates it into `if / else if` and an error fallback.
-fn direct_dispatch(classes: &List<AltClass>, indices: &List<i32>) -> MultiAltDispatch
-    contract classes.len() == indices.len(), "one alternative index per class"
-{
-    let mut branches: List<DispatchBranch> = [];
-    for let mut k = 0; k < indices.len(); k += 1 {
-        if !classes[k] matches { _::Subsumed } {
-            branches.push(DispatchBranch { alt_class: classes[k], alt_index: indices[k] });
-        }
-    }
-    return MultiAltDispatch::Direct(DirectDispatch { branches });
-}
-
 fn any_open_ended(classes: &List<AltClass>) -> bool {
     return classes.iter_ref().any(|c: &AltClass| alt_class_is_open_ended(c));
 }
 
-/// Choose a dispatch for the alternatives `indices` selects: a token-led
-/// `Direct` chain where the partition separates them all, otherwise a
-/// `Tournament` over their scans — ANTLR4's longest-match LL choice, which
-/// needs every alternative scannable. `owner` names the decision site in the
-/// unscannable panic and keys the advisory diagnostic.
-fn build_overlap_dispatch(
-    owner: &DiagnosticOwner,
-    alts: &List<Alternative>,
-    indices: &List<i32>,
-    classes: &List<AltClass>,
-    ctx: &mut LowerContext,
-) -> MultiAltDispatch {
-    if !warn_overlap_tournament(owner, alts, indices, classes, ctx) {
-        return direct_dispatch(classes, indices);
-    }
-    let mut sorted: List<i32> = [];
-    for let k of 0..<indices.len() {
-        if !classes[k] matches { _::Subsumed } {
-            sorted.push(indices[k]);
-        }
-    }
-    sort_group_by_element_count(&mut sorted, alts);
-    return MultiAltDispatch::Tournament(TournamentDispatch { alts: sorted });
-}
-
-/// Whether the alternatives `indices` selects overlap, so only a scan
-/// tournament decides between them, reported as an advisory diagnostic where
-/// they do.
+/// Report, as an advisory diagnostic keyed by `owner`, where the alternatives
+/// `indices` selects overlap, so only a scan tournament decides between them:
+/// ANTLR4's longest-match LL choice, which needs every alternative scannable.
 fn warn_overlap_tournament(
     owner: &DiagnosticOwner,
     alts: &List<Alternative>,
     indices: &List<i32>,
     classes: &List<AltClass>,
     ctx: &mut LowerContext,
-) -> bool
+)
     contract classes.len() == indices.len(), "classes is parallel to indices"
 {
     // A lone alternative overlaps nothing, whatever it admits, so there is no
     // tournament to run and none to report.
     if indices.len() < 2 {
-        return false;
+        return;
     }
 
     // Overlap is `compute_overlap_groups_of`'s answer, as at every emitted
     // decision: a branch of more than one alternative is exactly an overlap.
     let disjoint = !compute_overlap_groups_of(classes).iter_ref().any(|g: &List<i32>| g.len() > 1);
-    // An open-ended alt reads as disjoint by its static set, and a Direct
-    // chain would give it an unreachable empty-token branch.
+    // An open-ended alt reads as disjoint by its static set, but no token
+    // test selects it.
     if disjoint && !any_open_ended(classes) {
-        return false;
+        return;
     }
 
     for let idx of indices {
@@ -1819,7 +1770,6 @@ fn warn_overlap_tournament(
         DiagnosticKind::OverlapTournament,
         `alts ${join_kind_list(indices)} ${cause}; resolved by longest-match scan tournament, not a token-led branch`,
     );
-    return true;
 }
 
 /// Collect the token kinds that appear in more than one alt's first
