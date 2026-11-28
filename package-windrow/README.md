@@ -46,9 +46,9 @@ each other. A group is reported at the largest nodes that are, so a member's
 inner nodes are not listed again. A node that repeats one small shape, such as
 a long list of literals, is not compared: its few distinct runs make any two
 such nodes look alike. Nor is test code, a Rust item under `#[test]` or
-`#[cfg(test)]` or a Wado `test` block: a fixture repeats its shape on purpose. A test module in a file of its own
-(`#[cfg(test)] mod tests;`) is compared, since nothing reads which file a module
-declaration names.
+`#[cfg(test)]` or a Wado `test` block: a fixture repeats its shape on purpose.
+A test module in a file of its own (`#[cfg(test)] mod tests;`) is compared,
+since nothing reads which file a module declaration names.
 
 ## Recall
 
