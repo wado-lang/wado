@@ -1553,8 +1553,8 @@ pub(super) fn synthesize_flatten_result_to_flat_args(
     }
 }
 
-/// One zeroed mutable local per joined payload slot, each case's flat payload
-/// assigned into them.
+/// One zeroed mutable local per joined payload slot, for each case's arm to
+/// assign its flat payload into.
 fn payload_slots(
     slot_types: impl Iterator<Item = TypeId>,
     what: &str,
