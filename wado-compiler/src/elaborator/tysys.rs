@@ -1125,8 +1125,6 @@ fn reaches(
     false
 }
 
-/// What a type holds inside a body that declares `affine_params`: each of
-/// them counts as affine.
 /// How far a walk of what a type holds goes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Through {
@@ -1136,6 +1134,8 @@ enum Through {
     MutRefs,
 }
 
+/// What a type holds inside a body that declares `affine_params`: each of
+/// them counts as affine.
 struct AffineParams<'a> {
     types: &'a TypeSystem,
     affine_params: &'a [TypeId],

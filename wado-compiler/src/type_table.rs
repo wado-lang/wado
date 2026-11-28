@@ -2958,7 +2958,7 @@ impl TypeTable {
         frame: Option<(DefId, &[TypeId])>,
         walked: &mut IndexSet<(TypeId, Reach, Option<DefId>, Vec<TypeId>)>,
     ) -> bool {
-        let bind =|ty: TypeId| match self.get(self.representation_head(ty)) {
+        let bind = |ty: TypeId| match self.get(self.representation_head(ty)) {
             // A parameter `frame` does not bind is free here.
             ResolvedType::TypeParam { id, .. } => frame
                 .filter(|&(template, _)| template == id.owner)
