@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795872176844,
+  "lastUpdate": 1795878855065,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -83481,6 +83481,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/874d7500e6fae91dcbee9d84eca68a751dcb2bc6"
         },
         "date": 1795872176284,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7302,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334842,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "14715d303c6564279b5149ff18d3f312cca33e59",
+          "message": "Merge pull request #2800 from wado-lang/ccr-20bd15ab-9i3f8w\n\nrefactor(gale): the parser emit reads the GIR alone",
+          "timestamp": "2026-11-29T00:01:21+09:00",
+          "tree_id": "40cb95a884cb1456c371f33056ac8cd5325c9383",
+          "url": "https://github.com/wado-lang/wado/commit/14715d303c6564279b5149ff18d3f312cca33e59"
+        },
+        "date": 1795878854028,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
