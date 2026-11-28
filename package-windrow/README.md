@@ -43,12 +43,10 @@ repository's Rust, reading takes 15 times as long as comparing.
 
 Every two members of a group are alike, and of sizes within the similarity of
 each other. A group is reported at the largest nodes that are, so a member's
-inner nodes are not listed again. A pattern of alternatives counts as one
-token: an exhaustive match lists every case of its enum, so two matches over
-one enum share those whatever their arms do. A node that repeats one small
-shape, such as a long list of literals, is not compared: its few distinct runs
-make any two such nodes look alike. Nor is test code, a Rust item under `#[test]` or `#[cfg(test)]` or a Wado `test` block: a
-fixture repeats its shape on purpose. A test module in a file of its own
+inner nodes are not listed again. A node that repeats one small shape, such as
+a long list of literals, is not compared: its few distinct runs make any two
+such nodes look alike. Nor is test code, a Rust item under `#[test]` or
+`#[cfg(test)]` or a Wado `test` block: a fixture repeats its shape on purpose. A test module in a file of its own
 (`#[cfg(test)] mod tests;`) is compared, since nothing reads which file a module
 declaration names.
 
