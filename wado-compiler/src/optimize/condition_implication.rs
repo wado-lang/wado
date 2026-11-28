@@ -556,8 +556,9 @@ pub(super) fn is_seq_length(engine: &Engine, binds: &Binds, op: Operand) -> bool
 }
 
 /// Whether `op` is `>= 0` because it holds some length, if not the current one:
-/// [`is_seq_length`], or a local bound once to a length. A write after the
-/// `let` leaves [`Binds`] without the local but its value still a length.
+/// [`is_seq_length`], or a local bound once to a length. A write to the
+/// sequence after the `let` leaves [`Binds`] without the local but its value
+/// still a length.
 fn is_length_valued(engine: &mut Engine, binds: &Binds, op: Operand) -> bool {
     if is_seq_length(engine, binds, op) {
         return true;
