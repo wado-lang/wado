@@ -570,6 +570,9 @@ pub(crate) struct Reify<'a> {
     pub(crate) pattern_path: Vec<(PathStep, bool)>,
     /// Whether the pattern being reified is an arm's, whose end stores back.
     pub(crate) in_arm_pattern: bool,
+    /// Whether that arm's scrutinee is reached through a `&mut`, the step a
+    /// whole-value binding takes.
+    pub(crate) arm_through_mut: bool,
     /// The bindings the arm pattern being reified holds for its arm.
     pub(crate) held_bindings: Vec<HeldBinding>,
     /// Call site for location literals (`#file` / `#line` / `#function`) in a
@@ -726,6 +729,7 @@ impl<'a> Reify<'a> {
             scoped_elements: Vec::new(),
             pattern_path: Vec::new(),
             in_arm_pattern: false,
+            arm_through_mut: false,
             held_bindings: Vec::new(),
             call_site_location: None,
             pending_local_structs: IndexMap::default(),
@@ -10051,6 +10055,12 @@ impl<'a> Reify<'a> {
     ) -> (TirPattern, Vec<HeldBinding>) {
         assert!(!self.in_arm_pattern && self.held_bindings.is_empty());
         self.in_arm_pattern = true;
+        self.arm_through_mut = matches!(
+            self.tysys
+                .peel_scrutinee_refs(scrutinee_type, RefBinding::None)
+                .1,
+            RefBinding::MutRef
+        );
         let pattern = self.reify_pattern(pattern, scrutinee_type, site, ctx);
         self.in_arm_pattern = false;
         (pattern, std::mem::take(&mut self.held_bindings))
@@ -10082,18 +10092,24 @@ impl<'a> Reify<'a> {
     /// Whether a binding of `binding_type` holds its value for the arm: a
     /// `&mut` a `&mut` scrutinee gives it, to a type replaced on assignment.
     fn holds_binding(&self, binding_type: TypeId) -> bool {
-        let (true, Some((_, true))) = (self.in_arm_pattern, self.pattern_path.last()) else {
-            return false;
+        let through_mut = match self.pattern_path.last() {
+            Some(&(_, through_mut)) => through_mut,
+            None => self.arm_through_mut,
         };
+        if !(self.in_arm_pattern && through_mut) {
+            return false;
+        }
         let ResolvedType::MutRef(value_type) = *self.tysys.type_table.borrow().get(binding_type)
         else {
             return false;
         };
-        self.tysys
-            .type_table
-            .borrow()
-            .is_boxed_reference_target(value_type)
-            && !self.is_affine_type(value_type)
+        // A type parameter may be replaced on assignment once instantiated.
+        // The temp aliases an in-place value, so holding one costs a store.
+        let table = self.tysys.type_table.borrow();
+        let may_replace = table.is_boxed_reference_target(value_type)
+            || matches!(table.get(value_type), ResolvedType::TypeParam { .. });
+        drop(table);
+        may_replace && !self.is_affine_type(value_type)
     }
 
     /// The pattern binding the value into a temp, for [`HeldBinding`].

@@ -1121,6 +1121,14 @@ impl TypeTable {
         }
     }
 
+    /// Whether a `&` of a value of `ty` is a copy of it: the type is replaced on
+    /// assignment and is not affine, so no reference names its place.
+    pub fn ref_is_copy(&self, ty: TypeId) -> bool {
+        self.is_boxed_reference_target(ty)
+            && !self.is_mut_ref(ty)
+            && !self.holds_affine_resource(ty)
+    }
+
     /// Whether a value of `ty` is mutated in place through a reference to it, so
     /// a reference to it is its own GC handle: a `struct` (`String` among them),
     /// a `List` or a tuple. Assigning such a place writes into its storage

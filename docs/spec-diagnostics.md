@@ -572,7 +572,8 @@ no error, since a read ahead of any write through the binding is harmless.
 The lint is best effort and promises to find nothing, so no program is refused
 over it.
 
-> Not yet implemented: the lint is not declared.
+> Not yet implemented: a read inside the scope of a scoped `&mut` is not
+> reported.
 
 Rationale: [WEP: Writable References](./wep-2026-11-27-writable-references.md).
 

@@ -50,10 +50,10 @@ pub fn insert_write_backs(
                 )
             })
             .unwrap_or_default();
-        let lent_to_calls = func
+        let lent_to_scopes = func
             .body
             .as_ref()
-            .map(|body| lent_only_to_calls(&type_table, whole_value_writes::Body::Block(body)))
+            .map(|body| lent_only_to_scopes(&type_table, whole_value_writes::Body::Block(body)))
             .unwrap_or_default();
         let mut pass = WriteBack {
             type_table: &type_table,
@@ -67,7 +67,7 @@ pub fn insert_write_backs(
             locals,
             detached_locals: IndexSet::default(),
             referenced_locals: func.address_taken_locals.clone(),
-            lent_to_calls,
+            lent_to_scopes,
             stand_ins: IndexSet::default(),
             lent_locals: IndexSet::default(),
             ref_temps: Vec::new(),
@@ -103,27 +103,36 @@ pub fn insert_write_backs(
     Ok(())
 }
 
-/// The locals of a replace type that nothing but a call argument takes a
-/// reference to. The call lends a temp and stores it back, as for a field, so
-/// the local itself needs no cell (WEP: Writable References).
-fn lent_only_to_calls(type_table: &TypeTable, body: whole_value_writes::Body<'_>) -> IndexSet<u32> {
+/// The `&mut` of a local of a replace type `expr` is, if it is one.
+fn mut_ref_of_local(type_table: &TypeTable, expr: &TirExpr) -> Option<u32> {
+    if let TirExprKind::Unary {
+        op: TirUnaryOp::MutRef,
+        expr: place,
+    } = &expr.kind
+        && let TirExprKind::Local { index, .. } = place.kind
+        && type_table.is_boxed_reference_target(place.type_id)
+    {
+        return Some(index);
+    }
+    None
+}
+
+/// The locals of a replace type that nothing but a scoped form takes a
+/// reference to: a call argument, or a pattern's scrutinee, whose arms store
+/// back to the local by name. Each lends a temp, so the local itself needs no
+/// cell (WEP: Writable References).
+fn lent_only_to_scopes(type_table: &TypeTable, body: whole_value_writes::Body<'_>) -> IndexSet<u32> {
     struct Lending<'a> {
         type_table: &'a TypeTable,
         lent: IndexSet<u32>,
         referenced: IndexSet<u32>,
     }
     impl Lending<'_> {
-        fn arg(&mut self, arg: &TirExpr) {
-            if let TirExprKind::Unary {
-                op: TirUnaryOp::MutRef,
-                expr: place,
-            } = &arg.kind
-                && let TirExprKind::Local { index, .. } = place.kind
-                && self.type_table.is_boxed_reference_target(place.type_id)
-            {
-                self.lent.insert(index);
+        fn lend(&mut self, expr: &TirExpr) {
+            if let Some(local) = mut_ref_of_local(self.type_table, expr) {
+                self.lent.insert(local);
             } else {
-                self.visit_expr(arg);
+                self.visit_expr(expr);
             }
         }
     }
@@ -132,20 +141,32 @@ fn lent_only_to_calls(type_table: &TypeTable, body: whole_value_writes::Body<'_>
             match &expr.kind {
                 TirExprKind::Call { args, .. } => {
                     for arg in args.iter() {
-                        self.arg(&arg.expr);
+                        self.lend(&arg.expr);
                     }
                 }
                 TirExprKind::IndirectCall { callee, args } => {
                     self.visit_expr(callee);
                     for arg in args {
-                        self.arg(arg);
+                        self.lend(arg);
+                    }
+                }
+                TirExprKind::Match { expr, arms } => {
+                    self.lend(expr);
+                    for arm in arms {
+                        self.visit_pattern(&arm.pattern);
+                        if let Some(guard) = &arm.guard {
+                            self.visit_expr(guard);
+                        }
+                        self.visit_expr(&arm.body);
                     }
                 }
                 TirExprKind::Unary {
-                    op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
+                    op: op @ (TirUnaryOp::Ref | TirUnaryOp::MutRef),
                     expr: place,
                 } if let TirExprKind::Local { index, .. } = place.kind => {
-                    self.referenced.insert(index);
+                    if *op == TirUnaryOp::MutRef || !self.type_table.ref_is_copy(place.type_id) {
+                        self.referenced.insert(index);
+                    }
                 }
                 TirExprKind::Closure { captures, .. } => {
                     self.referenced
@@ -239,9 +260,9 @@ struct WriteBack<'a> {
     detached_locals: IndexSet<u32>,
     /// Locals this body references somewhere, which a reference value may name.
     referenced_locals: IndexSet<u32>,
-    /// Locals of a replace type only a call argument takes `&mut` of, each
-    /// lent through a temp, so no reference value names one.
-    lent_to_calls: IndexSet<u32>,
+    /// Locals of a replace type only a scoped form takes `&mut` of, each lent
+    /// through a temp, so no reference value names one.
+    lent_to_scopes: IndexSet<u32>,
     /// Mutable locals bound `Aliased` to a value of a replace type: each holds
     /// a copy that stands in for storage elsewhere until its scope stores it
     /// back, as `reify` reads a scoped `&mut xs[i]`.
@@ -388,10 +409,10 @@ impl WriteBack<'_> {
         self.stand_ins = bindings.stand_ins;
         self.lent_locals = bindings.lent_locals;
         // A stand-in's own scope stores it back, and lending it keeps to that.
-        self.lent_to_calls
+        self.lent_to_scopes
             .retain(|local| !self.stand_ins.contains(local));
         self.referenced_locals
-            .retain(|local| !self.lent_to_calls.contains(local));
+            .retain(|local| !self.lent_to_scopes.contains(local));
     }
 
     /// Walk a closure body against its own local namespace, seeding its own
@@ -422,7 +443,7 @@ impl WriteBack<'_> {
             locals: std::mem::take(body_locals),
             detached_locals: IndexSet::default(),
             referenced_locals: address_taken_locals.clone(),
-            lent_to_calls: lent_only_to_calls(self.type_table, whole_value_writes::Body::Expr(body)),
+            lent_to_scopes: lent_only_to_scopes(self.type_table, whole_value_writes::Body::Expr(body)),
             stand_ins: IndexSet::default(),
             lent_locals: IndexSet::default(),
             ref_temps: Vec::new(),
@@ -495,7 +516,7 @@ impl WriteBack<'_> {
                 op: TirUnaryOp::Deref,
                 ..
             } => true,
-            TirExprKind::Local { index, .. } => self.lent_to_calls.contains(&index),
+            TirExprKind::Local { index, .. } => self.lent_to_scopes.contains(&index),
             _ => false,
         };
         (detached && self.detaches(place)).then_some(place.as_ref())
@@ -606,6 +627,48 @@ impl WriteBack<'_> {
         *expr = self
             .bind(prefix, "write_back_place", value, false, storage)
             .read();
+    }
+
+    /// `{ let t = local; match &mut t { … } }`: the arms store back to the
+    /// local by name, so the scrutinee lends a temp.
+    fn lend_scrutinee(&mut self, matched: &mut TirExpr) {
+        let TirExprKind::Match {
+            expr: scrutinee, ..
+        } = &mut matched.kind
+        else {
+            return;
+        };
+        let Some(local) = mut_ref_of_local(self.type_table, scrutinee) else {
+            return;
+        };
+        if !self.lent_to_scopes.contains(&local) {
+            return;
+        }
+        let TirExprKind::Unary { expr: place, .. } = &scrutinee.kind else {
+            unreachable!("`mut_ref_of_local` answers a `&mut`")
+        };
+        let place = (**place).clone();
+        let (ref_type, span) = (scrutinee.type_id, scrutinee.span);
+        let mut stmts = Vec::new();
+        let temp = self.bind(&mut stmts, "write_back", place, true, LetStorage::Aliased);
+        self.ref_temps.push(temp.index);
+        **scrutinee = TirExpr::new(
+            TirExprKind::Unary {
+                op: TirUnaryOp::MutRef,
+                expr: Box::new(temp.read()),
+            },
+            ref_type,
+            span,
+        );
+        let (match_type, span) = (matched.type_id, matched.span);
+        let placeholder = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span);
+        let original = std::mem::replace(matched, placeholder);
+        stmts.push(TirStmt::new(TirStmtKind::Expr(original), span));
+        *matched = TirExpr::new(
+            TirExprKind::Block(TirBlock { stmts, span }),
+            match_type,
+            span,
+        );
     }
 
     /// `{ let t = place; let b = t; let r = f(&mut t); if t !== b { let m = t; place = m }; r }`
@@ -1074,6 +1137,7 @@ impl TirOptVisitor for WriteBack<'_> {
         let changed = opt_walk_expr(self, expr);
         let planted = self.ref_temps.len();
         self.wrap(expr);
+        self.lend_scrutinee(expr);
         changed || self.ref_temps.len() != planted
     }
 }

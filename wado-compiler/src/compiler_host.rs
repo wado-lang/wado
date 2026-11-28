@@ -240,6 +240,9 @@ pub enum Code {
     BindingFreeLetElse,
     /// A pattern naming one float a rounding step can miss: `1.5 =>`.
     FloatLiteralPattern,
+    /// A read of a `&` that an assignment to its place left holding the old
+    /// value.
+    StaleReference,
 
     // Kiln errors
     /// A generator's `Options` struct uses a shape not supported by Kiln.
@@ -393,6 +396,7 @@ impl std::fmt::Display for Code {
             Code::HexSuffixLookalike => "HEX_SUFFIX_LOOKALIKE",
             Code::BindingFreeLetElse => "BINDING_FREE_LET_ELSE",
             Code::FloatLiteralPattern => "FLOAT_LITERAL_PATTERN",
+            Code::StaleReference => "STALE_REFERENCE",
             Code::GeneratorOptionsUnsupported => "GENERATOR_OPTIONS_UNSUPPORTED",
             Code::GeneratorOptionsInvalid => "GENERATOR_OPTIONS_INVALID",
             Code::KilnStaleCache => "KILN_STALE_CACHE",

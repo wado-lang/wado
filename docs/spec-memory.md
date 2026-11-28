@@ -258,10 +258,6 @@ A closure's capture is not a `&P`. A closure captures the variable, and reads
 what the variable holds when it runs
 ([Capture](./spec-functions.md#capture)).
 
-> Not yet implemented: a `&P` of a local sees a later assignment to the local.
-> A `&` of a `variant`, wherever it is taken, shares its payload with the
-> place, so it sees a later write to the payload.
-
 #### `&mut` Lasts for a Scope
 
 A `&mut P` of a type replaced on assignment is taken only where the syntax
@@ -305,9 +301,7 @@ A write the compiler cannot place warns under the lint
 [`lost_write`](./spec-diagnostics.md#the-lost_write-lint), and the read warns
 under `stale_reference`.
 
-> Not yet implemented: a generic body's pattern binding of a `&mut T` is not
-> held for its arm, and is an error only where something replaces the value
-> through it. None of the errors in the list above is reported.
+> Not yet implemented: none of the errors in the list above is reported.
 
 Rationale: [WEP: Writable References](./wep-2026-11-27-writable-references.md).
 
@@ -356,9 +350,6 @@ ref_eq(&xs[0], &xs[0]);         // false or true: each `&` takes its own copy
 
 An affine variant is the exception: its slot is a place, as
 [the previous section](#references-to-a-value-replaced-on-assignment) states.
-
-> Not yet implemented: two `&` of one local are always `ref_eq`, whatever its
-> type.
 
 A closure's identity stays unobservable. `ref_eq` takes references only, and a
 `&` of a closure is a copy of it, as of any value replaced on assignment:

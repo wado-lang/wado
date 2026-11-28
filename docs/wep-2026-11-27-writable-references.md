@@ -354,7 +354,7 @@ spare a call site. Each step leaves the tree building and its tests passing.
 - [x] The scoped forms store back from every place: a call argument and a
   receiver on an element, a pattern binding of a type replaced on
   assignment, and `for let v of &mut xs`.
-- [ ] A `&mut` to a type replaced on assignment is refused outside the scoped
+- [x] A `&mut` to a type replaced on assignment is refused outside the scoped
   forms, a local's included, and a local stops becoming a heap cell for one.
 - [ ] A `&P` is its value from every place, and `stale_reference` warns.
 - [ ] An assignment to a scoped place inside its scope is an error, and

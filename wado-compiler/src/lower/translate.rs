@@ -987,16 +987,31 @@ impl FunctionTranslator<'_, '_> {
 
     fn try_boxing_ref(&self, inner: &TirExpr, ref_type: tir::TypeId, span: Span) -> Option<ExprId> {
         let lowering = PlaceRef::of_place(inner, &self.base.type_table.borrow());
-        let new_cell = || Some(self.new_cell(self.convert_operand(inner), ref_type, inner.span));
+        let copies = {
+            let type_table = self.base.type_table.borrow();
+            !type_table.is_mut_ref(ref_type) && type_table.ref_is_copy(inner.type_id)
+        };
+        // A `&` that copies the value copies what a variant's payload holds too,
+        // so a write into the payload through the place does not reach it.
+        let new_cell = || {
+            let value = self.convert_operand(inner);
+            let value = if copies && self.should_wrap_value_copy(inner) {
+                self.wrap_value_copy_operand(value, inner.type_id)
+            } else {
+                value
+            };
+            Some(self.new_cell(value, ref_type, inner.span))
+        };
         match (lowering, &inner.kind) {
             (PlaceRef::Handle, _) => None,
             // `&local` of a cell local: the cell is the address, so collapse to
             // the local without wrapping it again. A local lowering mints, such
             // as a pattern's temporary, came after boxing and lives in no cell,
-            // so its reference is a fresh cell holding its value.
+            // so its reference is a fresh cell holding its value, as is a `&`
+            // that copies the value (`TypeTable::ref_is_copy`).
             (PlaceRef::Storage, TirExprKind::Local { index, name }) => {
                 match self.box_type_of_local(*index, inner.type_id) {
-                    Some(cell) => Some(self.alloc_expr(
+                    Some(cell) if !copies => Some(self.alloc_expr(
                         ExprKind::Local {
                             index: *index,
                             name: name.clone(),
@@ -1004,7 +1019,7 @@ impl FunctionTranslator<'_, '_> {
                         cell,
                         span,
                     )),
-                    None => new_cell(),
+                    _ => new_cell(),
                 }
             }
             // `&*r` / `&mut *r` through a cell is the cell: a fresh one would

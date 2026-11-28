@@ -671,8 +671,13 @@ read(&mut y);         // OK: &mut i32 coerced to &i32
 // == compares the values, as in Rust; ref_eq asks for one place
 let a = 42;
 &x == &a;             // true
-ref_eq(r, &x);        // true: r points to x
-ref_eq(&x, &a);       // false or true: two places, which may be stored once
+ref_eq(&p, &p);       // true: one place, written in place
+ref_eq(&x, &x);       // false or true: a & of an i32 is a copy of it
+
+// A & of a type replaced on assignment is a copy, taken where it is written
+let mut n = 1;
+let c = &n;
+n = 2;                // `*c` is still 1, and stale_reference warns at the read
 ```
 
 Key differences from Rust:

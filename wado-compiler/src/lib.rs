@@ -82,6 +82,7 @@ pub mod self_by_value;
 pub mod self_comparison;
 pub mod semantics;
 pub mod signature_reach;
+mod stale_reference;
 pub mod stdlib;
 pub(crate) mod stdlib_snapshot;
 pub mod test_names;
@@ -2051,6 +2052,7 @@ fn build_after_load<H: CompilerHost>(
             (_, None) => logger.warn(diag.code, diag.message),
         }
     }
+    let stale_reference_scope = stale_reference::StaleReferenceScope::collect(&sem, options.lints);
 
     let is_kiln_generator = match (options.target_world.as_deref(), sem.world_registry()) {
         (Some(tw), Some(reg)) => reg.is_generator_world(tw),
@@ -2580,6 +2582,9 @@ fn build_after_load<H: CompilerHost>(
     // The last of monomorphization: each instance's literal patterns, judged
     // before erasure would let a newtype instance pass as its base.
     lower_instance_patterns(&flat, logger)?;
+    for diag in stale_reference::stale_reference_diagnostics(&flat, &stale_reference_scope) {
+        logger.warn_at(diag.code, diag.message, diag.span.unwrap());
+    }
 
     // === Phase 9a: Erase Newtypes and Flags ===
     // After monomorphize (which needs distinct Newtype/Flags types for trait dispatch)

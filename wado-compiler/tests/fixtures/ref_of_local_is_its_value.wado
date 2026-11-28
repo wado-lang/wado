@@ -1,0 +1,63 @@
+// A `&` of a local of a type replaced on assignment is a copy of the value,
+// taken where the `&` is written: an assignment to the local afterwards does not
+// reach it, as one to a field or an element does not.
+
+struct Point { x: i32 }
+
+enum Light { Red, Green }
+
+fn read(r: &i32) -> i32 {
+    return *r;
+}
+
+test "a later assignment to the local does not reach the reference" {
+    let mut n = 1;
+    let r = &n;
+    n = 2;
+    assert *r == 1;
+    assert read(&n) == 2;
+
+    let mut light = Light::Red;
+    let l = &light;
+    light = Light::Green;
+    assert *l matches { _::Red };
+
+    let mut opt: Option<i32> = Option::Some(1);
+    let o = &opt;
+    if let Some(v) = &mut opt {
+        *v += 1;
+    }
+    assert *o == Option::Some(1);
+    assert opt == Option::Some(2);
+
+    let mut f = || 1;
+    let g = &f;
+    f = || 2;
+    assert (*g)() == 1;
+}
+
+test "a `&` of a variant does not see a write to its payload" {
+    let mut opt: Option<Point> = Option::Some(Point { x: 1 });
+    let o = &opt;
+    if let Some(p) = &mut opt {
+        p.x = 2;
+    }
+    assert o.unwrap().x == 1;
+    assert opt.unwrap().x == 2;
+
+    let mut h = Holder { slot: Option::Some(Point { x: 1 }) };
+    let s = &h.slot;
+    if let Some(p) = &mut h.slot {
+        p.x = 3;
+    }
+    assert s.unwrap().x == 1;
+}
+
+struct Holder { slot: Option<Point> }
+
+test "a `&` of a struct still shares its storage" {
+    let mut p = Point { x: 1 };
+    let r = &p;
+    p.x = 2;
+    assert r.x == 2;
+}

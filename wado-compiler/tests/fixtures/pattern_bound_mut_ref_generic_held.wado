@@ -1,0 +1,46 @@
+// A generic body's pattern binding under a `&mut` scrutinee is held for its arm
+// and stored back, so a body that replaces a `T` reaches the place whether `T`
+// is replaced on assignment or written in place.
+
+struct Point { x: i32 }
+
+fn overwrite<T>(slot: &mut Option<T>, value: T) {
+    if let Some(held) = slot {
+        *held = value;
+    }
+}
+
+fn bump_in<T>(slot: &mut Option<T>, f: fn(&mut T)) {
+    if let Some(held) = slot {
+        f(held);
+    }
+}
+
+test "generic held binding replaces a primitive payload" {
+    let mut o: Option<i32> = Option::Some(1);
+    overwrite(&mut o, 5);
+    assert o.unwrap() == 5;
+    let mut p: Option<Point> = Option::Some(Point { x: 1 });
+    overwrite(&mut p, Point { x: 7 });
+    assert p.unwrap().x == 7;
+    bump_in(&mut p, |q| { q.x += 1; });
+    assert p.unwrap().x == 8;
+    let mut s: Option<i32> = Option::Some(1);
+    bump_in(&mut s, |q| { *q += 1; });
+    assert s.unwrap() == 2;
+}
+
+variant Shape {
+    Circle(i32),
+    Dot,
+}
+
+test "a binding of the whole scrutinee replaces the local" {
+    let mut shape = Shape::Circle(1);
+    match &mut shape {
+        whole => {
+            *whole = Shape::Dot;
+        },
+    }
+    assert shape matches { _::Dot };
+}

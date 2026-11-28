@@ -198,7 +198,7 @@ type "functype//pattern_bound_mut_ref_affine_slot_write.wado/$test_0_a_write_thr
 
 type "functype//pattern_bound_mut_ref_affine_slot_write.wado/$test_1_a_write_through_a_destructured_tuple_element$cold0" = fn();  // TypeId(39)
 
-type "functype//pattern_bound_mut_ref_affine_slot_write.wado/$test_2_a_write_through_a_payload_binding$cold0" = fn(ref null "core:prelude//$Cell<core:prelude/option.wado/Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>>");  // TypeId(40)
+type "functype//pattern_bound_mut_ref_affine_slot_write.wado/$test_2_a_write_through_a_payload_binding$cold0" = fn(ref null "core:prelude/option.wado//Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>");  // TypeId(40)
 
 type "functype//pattern_bound_mut_ref_affine_slot_write.wado/$case_ref$pattern_bound_mut_ref_affine_slot_write.wado/Tray$pattern_bound_mut_ref_affine_slot_write.wado/Token$spec0$dae[index]" = fn(ref null "core:prelude//$Cell<pattern_bound_mut_ref_affine_slot_write.wado/Tray>") -> ref null "pattern_bound_mut_ref_affine_slot_write.wado//Token";  // TypeId(41)
 
@@ -549,10 +549,10 @@ fn "pattern_bound_mut_ref_affine_slot_write.wado/$test_1_a_write_through_a_destr
 
 fn "pattern_bound_mut_ref_affine_slot_write.wado/$test_2_a_write_through_a_payload_binding"() {
     let $load_0: ref null "pattern_bound_mut_ref_affine_slot_write.wado//Tray";
+    let held: ref null "core:prelude/option.wado//Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>";
     let tray: ref null "core:prelude//$Cell<pattern_bound_mut_ref_affine_slot_write.wado/Tray>";
-    let $sroa_held_value_10: ref null "core:prelude/option.wado//Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>";
-    if ref.test "core:prelude/option.wado//Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>::Some"(local.tee $sroa_held_value_10(struct.new "core:prelude/option.wado//Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Cell<pattern_bound_mut_ref_affine_slot_write.wado/Tray>" { value: struct.new "pattern_bound_mut_ref_affine_slot_write.wado//Tray::Full" { discriminant: 0, payload_0: struct.new "pattern_bound_mut_ref_affine_slot_write.wado//Token" { id: 1 } } } })) {
-        if ref.is_null(local.tee $load_0(local.tee tray(ref.cast "core:prelude/option.wado//Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>::Some"($sroa_held_value_10).payload_0).value)) == 0 {
+    if ref.test "core:prelude/option.wado//Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>::Some"(local.tee held(struct.new "core:prelude/option.wado//Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Cell<pattern_bound_mut_ref_affine_slot_write.wado/Tray>" { value: struct.new "pattern_bound_mut_ref_affine_slot_write.wado//Tray::Full" { discriminant: 0, payload_0: struct.new "pattern_bound_mut_ref_affine_slot_write.wado//Token" { id: 1 } } } })) {
+        if ref.is_null(local.tee $load_0(local.tee tray(ref.cast "core:prelude/option.wado//Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>::Some"(held).payload_0).value)) == 0 {
             if ref.test "pattern_bound_mut_ref_affine_slot_write.wado//Tray::Full"($load_0) {
                 drop(ref.cast "pattern_bound_mut_ref_affine_slot_write.wado//Tray::Full"($load_0).payload_0);
             } else {
@@ -561,8 +561,8 @@ fn "pattern_bound_mut_ref_affine_slot_write.wado/$test_2_a_write_through_a_paylo
         tray.value = global:core:builtin::$unit_case$pattern_bound_mut_ref_affine_slot_write.wado//Tray$1;
     } else {
     }
-    if @unlikely((if ref.test "core:prelude/option.wado//Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>::Some"($sroa_held_value_10) -> i32 {
-        (if ref.is_null(local.tee tray(ref.cast "core:prelude/option.wado//Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>::Some"($sroa_held_value_10).payload_0)) -> ref null "pattern_bound_mut_ref_affine_slot_write.wado//Tray" {
+    if @unlikely((if ref.test "core:prelude/option.wado//Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>::Some"(held) -> i32 {
+        (if ref.is_null(local.tee tray(ref.cast "core:prelude/option.wado//Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>::Some"(held).payload_0)) -> ref null "pattern_bound_mut_ref_affine_slot_write.wado//Tray" {
             ref.null none;
         } else {
             tray.value;
@@ -571,11 +571,11 @@ fn "pattern_bound_mut_ref_affine_slot_write.wado/$test_2_a_write_through_a_paylo
         0;
     }) == 0) {
         cold_path;
-        "pattern_bound_mut_ref_affine_slot_write.wado/$test_2_a_write_through_a_payload_binding$cold0"(struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>>" { value: $sroa_held_value_10 });
+        "pattern_bound_mut_ref_affine_slot_write.wado/$test_2_a_write_through_a_payload_binding$cold0"(held);
         unreachable;
     }
-    if ref.is_null($sroa_held_value_10) == 0 {
-        if ref.test "pattern_bound_mut_ref_affine_slot_write.wado//Tray::Full"(local.tee $load_0((if ref.is_null(local.tee tray(ref.cast "core:prelude/option.wado//Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>::Some"($sroa_held_value_10).payload_0)) -> ref null "pattern_bound_mut_ref_affine_slot_write.wado//Tray" {
+    if ref.is_null(held) == 0 {
+        if ref.test "pattern_bound_mut_ref_affine_slot_write.wado//Tray::Full"(local.tee $load_0((if ref.is_null(local.tee tray(ref.cast "core:prelude/option.wado//Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>::Some"(held).payload_0)) -> ref null "pattern_bound_mut_ref_affine_slot_write.wado//Tray" {
             ref.null none;
         } else {
             tray.value;
@@ -639,7 +639,7 @@ condition: pair.0 matches { _::Empty }
 
 fn "pattern_bound_mut_ref_affine_slot_write.wado/$test_2_a_write_through_a_payload_binding$cold0"(held) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<pattern_bound_mut_ref_affine_slot_write.wado/$tmpl$65afcae36a782433,[core:prelude/option.wado/Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>]>"(struct.new "pattern_bound_mut_ref_affine_slot_write.wado//$tmpl$65afcae36a782433" { h0: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>>" { value: held.value }, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_write_through_a_payload_binding at pattern_bound_mut_ref_affine_slot_write.wado:40
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<pattern_bound_mut_ref_affine_slot_write.wado/$tmpl$65afcae36a782433,[core:prelude/option.wado/Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>]>"(struct.new "pattern_bound_mut_ref_affine_slot_write.wado//$tmpl$65afcae36a782433" { h0: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<pattern_bound_mut_ref_affine_slot_write.wado/Tray>>" { value: held }, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_write_through_a_payload_binding at pattern_bound_mut_ref_affine_slot_write.wado:40
 condition: held matches { Some(_::Empty) }
 held: "), used: 162 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_write_through_a_payload_binding at pattern_bound_mut_ref_affine_slot_write.wado:40
 condition: held matches { Some(_::Empty) }

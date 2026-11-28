@@ -68,7 +68,7 @@ pub fn prepare(flat: &FlatPackage) -> BoxPlan {
 /// remap of its `&` (and a `mut` one's reads); for any other address-taken
 /// local, its declaration retagged to its cell. Answers the cell locals.
 fn shadow_one_function(func: &mut TirFunction, type_table: &mut TypeTable) -> IndexSet<u32> {
-    let address_taken = still_taken(func);
+    let address_taken = still_taken(func, type_table);
     let param_count = u32::try_from(func.params.len()).unwrap();
 
     // (param_idx, shadow_local_idx, original_type_id, name)
@@ -157,18 +157,23 @@ fn shadow_one_function(func: &mut TirFunction, type_table: &mut TypeTable) -> In
 /// The recorded address-taken locals whose `&` the body still takes, each with
 /// the type the body reads it at. A rewrite after the record may fold one away,
 /// as a receiver's `*&r` folds to `r`, and boxing that local would cost a box
-/// nothing reads through.
-fn still_taken(func: &TirFunction) -> IndexMap<u32, TypeId> {
-    struct Taken(IndexMap<u32, TypeId>);
-    impl TirRefVisitor for Taken {
+/// nothing reads through. A `&` that is a copy of the value
+/// ([`TypeTable::ref_is_copy`]) takes no address.
+fn still_taken(func: &TirFunction, type_table: &TypeTable) -> IndexMap<u32, TypeId> {
+    struct Taken<'a> {
+        taken: IndexMap<u32, TypeId>,
+        type_table: &'a TypeTable,
+    }
+    impl TirRefVisitor for Taken<'_> {
         fn visit_expr(&mut self, expr: &TirExpr) {
             if let TirExprKind::Unary {
-                op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
+                op: op @ (TirUnaryOp::Ref | TirUnaryOp::MutRef),
                 expr: inner,
             } = &expr.kind
                 && let TirExprKind::Local { index, .. } = inner.kind
+                && (*op == TirUnaryOp::MutRef || !self.type_table.ref_is_copy(inner.type_id))
             {
-                let read = *self.0.entry(index).or_insert(inner.type_id);
+                let read = *self.taken.entry(index).or_insert(inner.type_id);
                 assert_eq!(read, inner.type_id, "every `&local` reads one type");
             }
             self.walk_expr_in_frame(expr);
@@ -177,11 +182,14 @@ fn still_taken(func: &TirFunction) -> IndexMap<u32, TypeId> {
     let Some(body) = &func.body else {
         return IndexMap::default();
     };
-    let mut taken = Taken(IndexMap::default());
+    let mut taken = Taken {
+        taken: IndexMap::default(),
+        type_table,
+    };
     taken.visit_block(body);
     func.address_taken_locals
         .iter()
-        .filter_map(|local| Some((*local, *taken.0.get(local)?)))
+        .filter_map(|local| Some((*local, *taken.taken.get(local)?)))
         .collect()
 }
 

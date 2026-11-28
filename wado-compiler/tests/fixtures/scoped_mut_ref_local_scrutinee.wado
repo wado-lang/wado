@@ -1,0 +1,37 @@
+// A `&mut` scrutinee of a local of a replace type holds each binding of such a
+// type for its arm, the whole value's included, and the arm stores it back to
+// the local by name, so the local itself is no cell.
+
+use { println, Stdout } from "core:cli";
+
+fn bump_whole(r: &mut i32) {
+    match r {
+        k => {
+            *k += 1;
+        },
+    }
+}
+
+export fn run() with Stdout {
+    let mut opt: Option<i32> = Option::Some(builtin::black_box(1));
+    if let Some(n) = &mut opt {
+        *n += 1;
+    }
+    let mut c = builtin::black_box(3);
+    match &mut c {
+        k => {
+            *k += 1;
+        },
+    }
+    bump_whole(&mut c);
+    println(`${opt:?} ${c}`);
+}
+
+__DATA__
+{
+    "stdout": "Option::Some(2) 5\n",
+    "wir_expect:O2": ["let opt: ref \"core:prelude/option.wado//Option<i32>\";"],
+    "wir_contrast": {"O2": [
+        {"    println(`${opt:?} ${c}`);\n": "    let held = &opt;\n    assert held matches { Some(_) };\n    println(`${opt:?} ${c}`);\n"}
+    ]}
+}
