@@ -2381,6 +2381,7 @@ mod tests {
             WirInstr::F64x2Mul,
             WirInstr::F64x2Div,
         ];
+        let v128 = || Box::new(WirInstr::V128Const(0));
         let mut seen = IndexMap::default();
         for (i, operation) in operations.iter().enumerate() {
             let text = unparse_inline(&operation(v128(), v128()));
@@ -2392,6 +2393,7 @@ mod tests {
 
     #[test]
     fn a_nested_infix_operand_is_parenthesized() {
+        let v128 = || Box::new(WirInstr::V128Const(0));
         let mul_then_add = WirInstr::F32x4Add(Box::new(WirInstr::F32x4Mul(v128(), v128())), v128());
         let add_then_mul = WirInstr::F32x4Mul(v128(), Box::new(WirInstr::F32x4Add(v128(), v128())));
         assert_ne!(unparse_inline(&mul_then_add), unparse_inline(&add_then_mul));
@@ -2403,10 +2405,6 @@ mod tests {
             Box::new(WirInstr::I32Const(3)),
         );
         assert_eq!(unparse_inline(&call_of_sum), "builtin::i32_clz(1 + 2) + 3");
-    }
-
-    fn v128() -> Box<WirInstr> {
-        Box::new(WirInstr::V128Const(0))
     }
 
     fn unparse_inline(instr: &WirInstr) -> String {
