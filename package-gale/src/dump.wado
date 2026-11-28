@@ -122,7 +122,9 @@ fn render_decision<S: AsStrSlice>(out: &mut String, d: &RuleDecision, indent: S,
     for let slot of 0..<d.non_lr_indices.len() {
         let alt = d.non_lr_indices[slot];
         if d.classes[slot] matches { _::Subsumed } {
-            out.push_str(`${indent}alt ${alt} subsumed: an earlier alternative matches all it does, so it is never taken\n`);
+            out.push_str(
+                `${indent}alt ${alt} subsumed: an earlier alternative matches all it does, so it is never taken\n`,
+            );
             continue;
         }
         out.push_str(`${indent}alt ${alt} first=`);

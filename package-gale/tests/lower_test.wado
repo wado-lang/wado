@@ -278,7 +278,7 @@ test "lower dedupes same-name fields" {
     }
 }
 
-test "lower multi-alt rule with disjoint first sets produces Direct dispatch" {
+test "lower multi-alt rule with disjoint first sets decides token-led" {
     let mut g = empty_grammar("T");
     g.parser_rules = [
         ParserRule::new(
@@ -2300,7 +2300,9 @@ test "lower multi-alt rule with overlapping first sets groups them" {
 
     let lowered = lower(&g, &[]);
     if let MultiAlt(m) = &lowered.parser_rules[0] {
-        assert m.decision.groups == [[0, 1]] as List<List<i32>>;
+        assert m.decision.groups == [
+            [0, 1],
+        ] as List<List<i32>>;
         assert m.decision.trees[0] matches { Some(_) };
     } else {
         panic("expected Rule::MultiAlt");
@@ -2399,7 +2401,7 @@ test "lower raises no scan-guard warning for a token-led optional" {
     }
 }
 
-test "lower Tournament sorts longer alt first" {
+test "lower ranks a tournament's longer alt first" {
     // `r : ID INT STRING | ID INT ;` — both start with ID, but the
     // 3-element alt is "more specific" and sorts before the 2-elem
     // alt (longest-match wins).

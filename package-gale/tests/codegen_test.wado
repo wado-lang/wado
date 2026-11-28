@@ -7409,7 +7409,7 @@ test "render_dump shows simple rule name and shape" {
     assert report.contains("warnings: none");
 }
 
-test "render_dump shows Direct dispatch for disjoint multi-alt" {
+test "render_dump shows a token-led decision for disjoint multi-alt" {
     let mut g = empty_grammar("T");
     g.parser_rules = [
         ParserRule::new(
@@ -7426,17 +7426,16 @@ test "render_dump shows Direct dispatch for disjoint multi-alt" {
     let report = dump_grammar(&g);
 
     assert report.contains("expr");
-    assert report.contains("Direct");
+    assert report.contains("MultiAlt: token-led");
     // Each disjoint alt's first set appears.
     assert report.contains("TK_INT");
     assert report.contains("TK_STRING");
     assert report.contains("warnings: none");
 }
 
-test "render_dump shows Tournament and overlap warning" {
+test "render_dump shows an overlapping decision and its warning" {
     // `r : ID INT | ID STRING ;` — both alts start with ID, so lowering
-    // resolves the overlap with a scan tournament and raises an
-    // OverlapTournament diagnostic.
+    // groups them and raises an OverlapTournament diagnostic.
     let mut g = empty_grammar("T");
     g.parser_rules = [
         ParserRule::new(
@@ -7458,7 +7457,7 @@ test "render_dump shows Tournament and overlap warning" {
 
     let report = dump_grammar(&g);
 
-    assert report.contains("Tournament");
+    assert report.contains("MultiAlt: overlapping");
     // The diagnostic is inlined on the rule and listed in the summary.
     assert report.contains("warning");
     // The diagnostic names the rule and the shared lookahead token.

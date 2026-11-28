@@ -1754,10 +1754,9 @@ fn warn_overlap_tournament(
 
     for let idx of indices {
         let mut visiting: List<String> = [];
-        assert ctx.analysis.is_alt_scannable(&alts[*idx].elements, &mut visiting), "Tournament dispatch needs all alts scannable";
+        assert ctx.analysis.is_alt_scannable(&alts[*idx].elements, &mut visiting), "a scan tournament needs every alt scannable";
     }
 
-    // Surface the overlap as an advisory diagnostic.
     let shared = shared_overlap_tokens(classes);
     // Reporting the shared set for an open-ended alt would read as `{}`.
     let cause = if shared.is_empty() {
