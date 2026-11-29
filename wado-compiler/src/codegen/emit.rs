@@ -16,7 +16,7 @@ use wasm_encoder::{
     AbstractHeapType, BlockType, BranchHint, BranchHints, CodeSection, CompositeInnerType,
     CompositeType, ConstExpr, DataCountSection, DataSection, ElementSection, Elements, ExportKind,
     ExportSection, FieldType, Function, FunctionSection, GlobalSection, GlobalType, HeapType,
-    ImportSection, Instruction, MemArg, MemorySection, MemoryType, Module, NameMap, NameSection,
+    ImportSection, Instruction, MemArg, MemArgTarget, MemorySection, MemoryType, Module, NameMap, NameSection,
     RefType, StorageType, StructType, SubType, TypeSection, ValType,
 };
 
@@ -659,7 +659,8 @@ impl<'a> WirEmitter<'a> {
         MemArg {
             offset,
             align,
-            memory_index: self.memory_index(memory),
+            target: MemArgTarget::Memory(self.memory_index(memory)),
+            ordering: None,
         }
     }
 
