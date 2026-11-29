@@ -1,0 +1,889 @@
+//! The lexer's matcher bodies — each rule's `try_`, each `frag_`, each
+//! `apply_<rule>_actions` replay — written from `LexerMatcherPlans`.
+
+use { AltAction, ActionKind } from "./ir.wado";
+use {
+    LexerMatcherPlans,
+    LexerMatcherFn,
+    LexerFragmentFn,
+    LexerReplayFn,
+    LexerBodyPlan,
+    LexerAltsPlan,
+    LexerSeqPlan,
+    LexerRepeatPlan,
+    LexerElemPlan,
+    LexerLeaf,
+    elem_plan_carries,
+    lexer_try_fn_name,
+} from "./lexer_gir.wado";
+use { folded_class, folded_char_class, folds_beyond_itself } from "./char_fold.wado";
+use { gen_char_class, literal_char_mismatches } from "./lexer_char_emit.wado";
+use { negate_cond, open_chain_arm } from "./gen_util.wado";
+use { gen_visibility_comment } from "./ir_shape.wado";
+use { CodeWriter, FnSpec, IdGen } from "wado-lang:wadopoet";
+
+/// Every `try_` and `frag_` matcher. `ea` says the match fns carry action
+/// bodies; `hm`, that the grammar has members, so a matcher reads its input
+/// through `lx: &Lexer`.
+pub fn gen_lexer_match_fns<S: AsStrSlice>(
+    w: &mut CodeWriter,
+    plans: &LexerMatcherPlans,
+    ea: bool,
+    hm: bool,
+    sc_name: S,
+) {
+    for let m of &plans.rules {
+        if let Some(m) = m {
+            gen_lexer_match_fn(w, m, ea, hm, sc_name);
+        }
+    }
+    for let frag of &plans.fragments {
+        gen_lexer_fragment_fn(w, frag, ea, hm, sc_name);
+    }
+}
+
+fn gen_lexer_match_fn<S: AsStrSlice>(w: &mut CodeWriter, m: &LexerMatcherFn, ea: bool, hm: bool, sc_name: S) {
+    gen_visibility_comment(w, &m.visibility);
+    let fn_name = lexer_try_fn_name(&m.rule);
+    match &m.body {
+        Atn(atn) => {
+            emit_lexer_matcher(w, &fn_name, m.calls_super, hm, sc_name, |w| {
+                w.line(`return latn_match(&LATN_SIM, ${atn.index}, src, start, ${atn.longest});`);
+            });
+        },
+        Static(s) => {
+            let mut ids = IdGen::new();
+            let mut e = LexerEmit { ci: s.ci, hm, ids: &mut ids };
+            emit_lexer_matcher(w, &fn_name, m.calls_super, hm, sc_name, |w| lexer_matcher_body(w, &s.plan, &mut e, ea));
+        },
+    }
+}
+
+fn gen_lexer_fragment_fn<S: AsStrSlice>(w: &mut CodeWriter, frag: &LexerFragmentFn, ea: bool, hm: bool, sc_name: S) {
+    let mut ids = IdGen::new();
+    let mut e = LexerEmit { ci: frag.key.ci, hm, ids: &mut ids };
+    emit_lexer_matcher(w, &frag.key.fn_name(), frag.calls_super, hm, sc_name, |w| {
+        lexer_matcher_body(w, &frag.plan, &mut e, ea);
+    });
+}
+
+/// A matcher `fn_name(src, start) -> i32`, its body written by `body`.
+/// Positions are byte offsets into `src`, so a step consumes one char's UTF-8
+/// bytes.
+fn emit_lexer_matcher<S: AsStrSlice, S1: AsStrSlice>(
+    w: &mut CodeWriter,
+    fn_name: S,
+    calls_super: bool,
+    hm: bool,
+    sc_name: S1,
+    mut body: fn mut(&mut CodeWriter),
+) {
+    let mut f = FnSpec::new(fn_name);
+    if hm {
+        f.add_param({ name: "lx", type: "&Lexer" });
+    } else {
+        f.add_param({ name: "src", type: "&StrSlice" });
+    }
+    f.add_param({ name: "start", type: "i32" });
+    f.set_return_type("i32");
+    // A `Foo::op(LexerView { src, .. })` call in the body is what makes the
+    // generated function carry `with Foo`.
+    if calls_super {
+        f.add_effect(sc_name);
+    }
+    f.emit(w, |w| {
+        if hm {
+            w.line("let src = &lx.src;");
+        }
+        body(w);
+    });
+    w.blank();
+}
+
+/// What every emit inside one matcher reads, and the ids its locals are
+/// suffixed with.
+struct LexerEmit {
+    ci: bool,
+    hm: bool,
+    /// A replay queues each action with its cursor and runs the queue once the
+    /// walk ends, as ANTLR4 runs a lexer's actions once the token is matched,
+    /// so a predicate the replay re-evaluates sees the state the match saw.
+    defers_actions: bool = false,
+    ids: &mut IdGen,
+}
+
+/// The body under `plan`, returning the end.
+fn lexer_matcher_body(w: &mut CodeWriter, plan: &LexerBodyPlan, e: &mut LexerEmit, ea: bool) {
+    w.line("let mut pos = start;");
+    gen_lexer_body(w, plan, e, "return -1", ea, false);
+    w.line("return pos;");
+}
+
+/// Emit each semantic predicate at position `before` as a guard
+/// (`if !(cond) { <fail_action>; }`). The condition is the staged body
+/// (`stage_lexer_bodies` resolved its lexer `$`-attributes against the match
+/// fn's `src` / `start` / `pos`). `fail_action` is `return -1` for a single-alt
+/// rule and `break <label>` inside a multi-alt rule / group / fragment (a false
+/// predicate falls through to the next alt).
+fn gen_lexer_rule_predicates<S: AsStrSlice>(
+    w: &mut CodeWriter,
+    actions: &List<AltAction>,
+    before: i32,
+    ea: bool,
+    fail_action: S,
+) {
+    if !ea {
+        return;
+    }
+    for let a of actions {
+        if a.before_index == before && a.kind matches { _::Predicate } {
+            w.line(`if ${negate_cond(&a.source.text)} { ${fail_action}; }`);
+        }
+    }
+}
+
+/// Emit the replay fn per executing rule: `apply_<rule>_actions(lx, start, end)`,
+/// called post-tournament for the winner only, so a losing candidate's actions
+/// never run. Bodies arrive staged (`stage_lexer_bodies`).
+///
+/// The rule re-runs its own match with the actions at their cursors —
+/// every emit the match can take replays, restructured repeats included.
+pub fn gen_lexer_apply_fns<S: AsStrSlice>(w: &mut CodeWriter, replays: &List<LexerReplayFn>, hm: bool, sc_name: S) {
+    for let r of replays {
+        let mut f = FnSpec::new(&apply_fn_name(&r.rule));
+        f.add_param({ name: "lx", type: "&mut Lexer" });
+        f.add_param({ name: "start", type: "i32" });
+        f.add_param({ name: "end", type: "i32" });
+        if r.calls_super {
+            f.add_effect(sc_name);
+        }
+        f.emit(w, |w| gen_lexer_apply_replay_body(w, r, hm));
+        w.blank();
+    }
+}
+
+/// The replay body: `pos` becomes a live cursor over the rule's own match, and
+/// each action is emitted where it sits in that match.
+fn gen_lexer_apply_replay_body(w: &mut CodeWriter, r: &LexerReplayFn, hm: bool) {
+    w.line("let src = &lx.src;");
+    w.line("let mut pos = start;");
+    // `ea` here only re-selects the arm the match took; a single-alt body has
+    // nothing to select, so it never re-evaluates a predicate.
+    let ea = r.plan matches { Alts(_) };
+    if r.defers_actions {
+        w.line(`let mut ${DEFERRED_ACTIONS}: List<[i32, i32]> = [];`);
+    }
+    let mut ids = IdGen::new();
+    let mut e = LexerEmit { ci: r.ci, hm, defers_actions: r.defers_actions, ids: &mut ids };
+    gen_lexer_body(w, &r.plan, &mut e, "return", ea, true);
+    if r.defers_actions {
+        w.begin(`for let [action, at] of ${DEFERRED_ACTIONS}`);
+        w.line("pos = at;");
+        w.begin("match action");
+        for let a of &r.run_actions {
+            w.begin(`${a.source.action_id} =>`);
+            emit_lexer_action_stmt(w, &a.source.text);
+            w.end_with(",");
+        }
+        w.line("_ => unreachable(),");
+        w.end();
+        w.end();
+    }
+}
+
+global DEFERRED_ACTIONS: String = "deferred_actions";
+
+/// Emit a staged lexer-action body as a statement, normalizing the trailing
+/// separator so a body written with or without `;` yields exactly one.
+fn emit_lexer_action_stmt<S: AsStrSlice>(w: &mut CodeWriter, body: S) {
+    let trimmed = body.trim();
+    if trimmed.ends_with(";") || trimmed.ends_with("}") {
+        w.line(&trimmed);
+    } else {
+        w.line(`${trimmed};`);
+    }
+}
+
+pub fn apply_fn_name<S: AsStrSlice>(rule_name: S) -> String {
+    return `apply_${rule_name}_actions`;
+}
+
+fn gen_lexer_body<S: AsStrSlice>(
+    w: &mut CodeWriter,
+    plan: &LexerBodyPlan,
+    e: &mut LexerEmit,
+    fail_action: S,
+    ea: bool,
+    replay: bool,
+) {
+    match plan {
+        Single(seq) => gen_lexer_alt_seq(w, seq, 0, e, fail_action, ea, replay),
+        Alts(ap) => gen_lexer_alts(w, ap, e, fail_action, ea, replay),
+    }
+}
+
+fn gen_lexer_alts<S: AsStrSlice>(
+    w: &mut CodeWriter,
+    plan: &LexerAltsPlan,
+    e: &mut LexerEmit,
+    fail_action: S,
+    ea: bool,
+    replay: bool,
+) {
+    // Maximal munch runs every arm from the same start and keeps the longest,
+    // as ANTLR4's NFA→DFA simulation does (`I : ('a' | 'ab')` matches `ab`). It
+    // is sound without backtracking only in tail position, where the arm's
+    // length is the rule's; elsewhere a longer arm could strand the suffix, so
+    // the first arm to match wins. First-match arms are siblings leaving one
+    // block: a cascade of `if !ok` nests a level per alternative, eleven deep
+    // for a css3 unit fragment.
+    //
+    // A replay first picks the arm the match picked by that same rule, scanning
+    // match-only so a losing arm's actions never run, then re-runs just that
+    // arm with its actions in place.
+    let longest = plan.emit matches { _::MaximalMunch };
+    let id = e.ids.next();
+    let p = if replay { "sel" } else { "alts" };
+    let saved = `${p}_saved_${id}`;
+    let best = `${p}_best_${id}`;
+    let done = `${p}_done_${id}`;
+    let picked = `sel_alt_${id}`;
+    w.line(`let ${saved} = pos;`);
+    if replay {
+        w.line(`let mut ${picked} = -1;`);
+    }
+    if longest {
+        w.line(`let mut ${best} = -1;`);
+    } else {
+        w.begin(`${done}:`);
+    }
+    for let mut i = 0; i < plan.arms.len(); i += 1 {
+        let label = `${p}_${id}_${i}`;
+        w.begin(`${label}:`);
+        w.line(`pos = ${saved};`);
+        gen_lexer_arm_probe(w, &plan.arms[i], e, `break ${label}`, ea, replay);
+        let pick = if replay { ` ${picked} = ${i};` } else { "" };
+        if longest {
+            w.line(`if pos > ${best} { ${best} = pos;${pick} }`);
+        } else {
+            if replay {
+                w.line(`${picked} = ${i};`);
+            }
+            w.line(`break ${done};`);
+        }
+        w.end();
+    }
+    if !replay {
+        if longest {
+            w.line(`if ${best} < 0 { ${fail_action}; }`);
+            w.line(`pos = ${best};`);
+        } else {
+            w.line(`${fail_action};`);
+            w.end();
+        }
+        return;
+    }
+    if !longest {
+        w.end();
+    }
+    w.line(`if ${picked} < 0 { ${fail_action}; }`);
+    w.line(`pos = ${saved};`);
+    for let mut i = 0; i < plan.arms.len(); i += 1 {
+        open_chain_arm(w, i > 0, `${picked} == ${i}`);
+        // `ea = false`: the selection pass already evaluated this arm. Running a
+        // state-dependent predicate twice could reject here what it accepted
+        // there, dropping the winner's actions while the token still commits.
+        gen_lexer_alt_seq(w, &plan.arms[i], 0, e, fail_action, false, true);
+    }
+    w.end();
+}
+
+/// The predicate setting a match-only probe runs under. Under a replay it is
+/// always on: a probe reproduces a decision the match already made — which arm
+/// won, how many iterations a loop kept, where a non-greedy loop exited — and
+/// the match fn evaluates predicates wherever an `apply_<rule>_actions` exists
+/// at all (`gen_lexer`'s `ea` is true whenever a rule executes actions). The
+/// walk that follows a probe still does not, so a state-dependent predicate
+/// cannot reject the winner's actions after the decision is settled.
+fn probe_ea(replay: bool, ea: bool) -> bool {
+    return replay || ea;
+}
+
+/// Match an arm for a selection pass: no actions, and predicates exactly where
+/// the match evaluated them. Every arm-scoring and first-match selection goes
+/// through here, so none can hand the enclosing body's `ea` to a decision and
+/// score an arm the match had ruled out.
+fn gen_lexer_arm_probe<S: AsStrSlice>(
+    w: &mut CodeWriter,
+    plan: &LexerSeqPlan,
+    e: &mut LexerEmit,
+    fail_action: S,
+    ea: bool,
+    replay: bool,
+) {
+    gen_lexer_alt_seq(w, plan, 0, e, fail_action, probe_ea(replay, ea), false);
+}
+
+/// The id a probe's locals carry. Only a replay emits a probe, so only a replay
+/// mints one — the match pass keeps the numbering it had.
+fn probe_id(e: &mut LexerEmit, replay: bool) -> i32 {
+    return if replay { e.ids.next() } else { 0 };
+}
+
+/// Emit `plan` from step `from` on. `from` lets an emit re-lower the tail of a
+/// sequence — a scored alternation peeks it, a lookahead-aware repeat peeks
+/// then commits it — from those same steps.
+fn gen_lexer_alt_seq<S: AsStrSlice>(
+    w: &mut CodeWriter,
+    plan: &LexerSeqPlan,
+    from: i32,
+    e: &mut LexerEmit,
+    fail_action: S,
+    ea: bool,
+    replay: bool,
+)
+    contract !replay || !ea, "the replay pass never re-evaluates a predicate the selection pass already answered"
+{
+    for let mut i = from; i < plan.steps.len(); i += 1 {
+        // Every `before_index == i` predicate; the trailing one is post-loop.
+        // Placed here rather than in the caller so a single-alt inlined group or
+        // fragment gates its boundary predicates.
+        gen_lexer_rule_predicates(w, &plan.actions, i, ea, fail_action);
+        if replay {
+            gen_lexer_alt_actions_at(w, &plan.actions, i, e);
+        }
+        match &plan.steps[i] {
+            Repeat(rp) => {
+                if gen_lexer_repeat_step(w, plan, i, rp, e, fail_action, ea, replay) {
+                    return;
+                }
+            },
+            Group(gp) => match &gp.shape {
+                Scored(arms) => {
+                    gen_lexer_alts_lookahead_aware(w, arms, plan, i + 1, e, fail_action, ea, replay);
+                    // Off the replay path the scoring peek consumed the
+                    // suffix, trailing predicate included.
+                    if !replay {
+                        return;
+                    }
+                },
+                FirstMatch(body) => gen_lexer_body(w, body, e, fail_action, ea, replay),
+            },
+            Elem(ep) => gen_lexer_elem(w, ep, e, fail_action, ea, replay),
+        }
+    }
+    gen_lexer_rule_predicates(w, &plan.actions, plan.steps.len(), ea, fail_action);
+    if replay {
+        gen_lexer_alt_actions_at(w, &plan.actions, plan.steps.len(), e);
+    }
+}
+
+/// Emit the repeat at step `index`, and say whether it took the rest of the
+/// sequence with it, trailing predicate and action included.
+fn gen_lexer_repeat_step<S: AsStrSlice>(
+    w: &mut CodeWriter,
+    plan: &LexerSeqPlan,
+    index: i32,
+    rp: &LexerRepeatPlan,
+    e: &mut LexerEmit,
+    fail_action: S,
+    ea: bool,
+    replay: bool,
+) -> bool {
+    if rp.emit matches { _::NonGreedy } {
+        let Some(rest) = &rp.rest else {
+            panic("a non-greedy repeat plans no rest");
+        };
+        // The rest covers `index + 1` through the trailing predicate.
+        gen_lexer_non_greedy_repeat(w, rp, rest, e, fail_action, ea, replay);
+        return true;
+    }
+    if rp.emit matches { _::LookaheadAware } {
+        // A naive greedy loop can over-shoot and strand the suffix at
+        // end-of-input (`'a' ~('b')+ 'c'` over `abc`, the canonical
+        // `Sets/UnicodeNegated*` descriptor). ANTLR4's lexer gets the longest
+        // match by NFA→DFA simulation; the same answer comes out of a single
+        // forward pass with explicit accept-state tracking — each iteration peeks
+        // how far the suffix reaches from here and keeps the stop reaching
+        // furthest, and once the inner stops matching the cursor resumes there.
+        gen_lexer_repeat_lookahead_aware(w, rp, plan, index + 1, e, fail_action, ea, replay);
+        // The emit consumes the suffix itself, predicates included, and on the
+        // replay path runs the actions written across it.
+        return true;
+    }
+    gen_lexer_repeat(w, rp, e, fail_action, ea, replay);
+    return false;
+}
+
+/// Emit the `{ ... }` actions positioned at `before` as statements, or queue
+/// them (`LexerEmit.defers_actions`), in source order. Only reached on the
+/// replay path, where `pos` is the live match cursor, so a body reading the
+/// matched text sees exactly what ANTLR4's would.
+fn gen_lexer_alt_actions_at(w: &mut CodeWriter, actions: &List<AltAction>, before: i32, e: &mut LexerEmit) {
+    for let a of actions {
+        if a.kind matches { _::Action } && a.before_index == before {
+            if e.defers_actions {
+                w.line(`${DEFERRED_ACTIONS}.push([${a.source.action_id}, pos]);`);
+            } else {
+                emit_lexer_action_stmt(w, &a.source.text);
+            }
+        }
+    }
+}
+
+/// Emit a greedy `Plus` / `Star` whose inner can consume the suffix's
+/// first character, in single-pass forward DFA style. At every
+/// position where the loop could stop, the suffix is peeked, and
+/// `la_end_<id>` keeps the furthest the rule reaches through any stop;
+/// once the inner stops matching the cursor moves there. This is the standard lexer
+/// longest-match algorithm (NFA→DFA with accept-state tracking),
+/// performed without any try-fail-retry backtracking.
+///
+/// On the replay path the scan stays match-only and a second walk re-runs the
+/// iterations it kept — never the ones it tried and gave back — then the rest,
+/// so every action lands at the cursor it was written at. The plan takes this
+/// emit only for an inner that matches each iteration along one path, so the
+/// accept position alone says how many iterations the match kept.
+fn gen_lexer_repeat_lookahead_aware<S: AsStrSlice>(
+    w: &mut CodeWriter,
+    rp: &LexerRepeatPlan,
+    plan: &LexerSeqPlan,
+    from: i32,
+    e: &mut LexerEmit,
+    fail_action: S,
+    ea: bool,
+    replay: bool,
+) {
+    let id = e.ids.next();
+    let reach_var = `la_end_${id}`;
+    // Which stop won only matters to the replay walk, which re-runs up to it.
+    let accept_var: Option<String> = if replay { Option::Some(`accept_${id}`) } else { null };
+    let loop_label = `la_rep_${id}`;
+    // The scan settles where the loop stops, so on the replay path it evaluates
+    // the predicates the match evaluated (`probe_ea`); the walk below does not.
+    let pea = probe_ea(replay, ea);
+
+    if let Some(accept) = &accept_var {
+        w.line(`let la_start_${id} = pos;`);
+        w.line(`let mut ${accept}: i32 = -1;`);
+    }
+    w.line(`let mut ${reach_var}: i32 = -1;`);
+
+    // Plus: the first iteration is mandatory and may not be skipped.
+    if let _::Plus = rp.kind {
+        gen_lexer_elem(w, &rp.inner, e, fail_action, pea, false);
+    }
+    let once_var = `la_once_${id}`;
+    let once = rp.kind matches { _::Optional };
+    if once {
+        w.line(`let mut ${once_var} = false;`);
+    }
+
+    // Forward scan: every stop the loop reaches peeks the suffix, zero
+    // iterations included, and once the inner can no longer match the cursor
+    // ends where the suffix from the best stop reached. The suffix is emitted at this
+    // one peek site, so nested lookahead-aware repeats grow the matcher
+    // linearly rather than doubling it per nesting level.
+    w.begin("loop");
+    gen_lexer_repeat_stop_peek(w, plan, from, e, &accept_var, &reach_var, pea);
+    if once {
+        w.line(`if ${once_var} { break; }`);
+        w.line(`${once_var} = true;`);
+    }
+    w.line(`let la_saved_${id} = pos;`);
+    w.begin(`${loop_label}:`);
+    gen_lexer_elem(w, &rp.inner, e, `break ${loop_label}`, pea, false);
+    w.line("continue;");
+    w.end();
+    w.line(`pos = la_saved_${id};`);
+    w.line("break;");
+    w.end();
+
+    w.begin(`if ${reach_var} < 0`);
+    w.line(`${fail_action};`);
+    w.end();
+
+    if let Some(accept) = &accept_var {
+        w.line(`pos = la_start_${id};`);
+        gen_lexer_replay_to(w, &rp.inner, e, accept);
+        gen_lexer_alt_seq(w, plan, from, e, fail_action, ea, /*replay=*/ true);
+        return;
+    }
+    // The winning peek matched the suffix through to `reach_var`, predicates
+    // included, and with no actions to run that match is the commit.
+    w.line(`pos = ${reach_var};`);
+}
+
+/// Peek the suffix from where a lookahead-aware repeat could stop, and keep its
+/// end in `reach_var` (this stop in `accept_var`, where given) when the rule
+/// reaches at least as far through it as through any earlier one. Maximal
+/// munch is over the whole rule: the latest stop is not the furthest reach once
+/// the suffix can match empty (`[0-9_]* ('_' 'u8')?` on `255_u8` stops at
+/// `255`, not `255_`). A tie keeps the later stop, which is the greedy loop's
+/// preference.
+fn gen_lexer_repeat_stop_peek(
+    w: &mut CodeWriter,
+    plan: &LexerSeqPlan,
+    from: i32,
+    e: &mut LexerEmit,
+    accept_var: &Option<String>,
+    reach_var: &String,
+    ea: bool,
+) {
+    let tot = `la_tot_${e.ids.next()}`;
+    w.line(`let mut ${tot}: i32 = -1;`);
+    gen_lexer_suffix_peek(w, plan, from, e, &tot, ea);
+    w.begin(`if ${tot} >= 0 && ${tot} >= ${*reach_var}`);
+    w.line(`${*reach_var} = ${tot};`);
+    if let Some(accept) = accept_var {
+        w.line(`${*accept} = pos;`);
+    }
+    w.end();
+}
+
+/// Re-walk `inner` from the cursor to `bound`, with its actions on. The scan
+/// that set `bound` already proved every iteration up to it matches, so a
+/// mismatch — or a cursor landing anywhere but `bound` — is a codegen bug, and
+/// traps loudly rather than degrading to a "rule rejected" verdict.
+fn gen_lexer_replay_to<S: AsStrSlice>(w: &mut CodeWriter, inner: &LexerElemPlan, e: &mut LexerEmit, bound: S) {
+    let msg = `lexer replay invariant: the action pass must re-walk exactly the iterations the scan accepted`;
+    let fail = `panic("${msg}")`;
+    w.begin(`while pos < ${bound}`);
+    gen_lexer_elem(w, inner, e, &fail, /*ea=*/ false, /*replay=*/ true);
+    w.end();
+    w.line(`if pos != ${bound} { ${fail}; }`);
+}
+
+/// Maximal-munch emit for an alternation that has a suffix after it.
+///
+/// The arm matching first need not be the one letting the rule match
+/// (`('a' | 'ab') 'bc'` on `abbc` needs the second), and neither need the
+/// longest (`('x' | 'xy') 'yz'` on `xyz` needs the first). ANTLR4 simulates
+/// the whole rule, so the winner is the arm whose arm-plus-suffix reaches
+/// furthest — scored on the suffix, not the arm, which differs once the suffix
+/// is itself variable-length (`('p' | 'pq') ('qrs' | 'r')` on `pqrs`). Ties go
+/// to the first arm.
+///
+/// Same single-pass accept-state tracking as
+/// `gen_lexer_repeat_lookahead_aware`, and no try-fail-retry: the selection
+/// scan is match-only, so a losing arm never runs an action.
+fn gen_lexer_alts_lookahead_aware<S: AsStrSlice>(
+    w: &mut CodeWriter,
+    arms: &List<LexerSeqPlan>,
+    plan: &LexerSeqPlan,
+    from: i32,
+    e: &mut LexerEmit,
+    fail_action: S,
+    ea: bool,
+    replay: bool,
+) {
+    let id = e.ids.next();
+    w.line(`let la_saved_${id} = pos;`);
+    w.line(`let mut la_reach_${id}: i32 = -1;`);
+    w.line(`let mut la_win_${id}: i32 = -1;`);
+    let mut arm_ends: List<String> = [];
+    for let mut i = 0; i < arms.len(); i += 1 {
+        let label = `la_alt_${id}_${i}`;
+        w.line(`let mut la_arm_${id}_${i}: i32 = -1;`);
+        w.begin(`${label}:`);
+        w.line(`pos = la_saved_${id};`);
+        gen_lexer_arm_probe(w, &arms[i], e, `break ${label}`, ea, replay);
+        w.line(`la_arm_${id}_${i} = pos;`);
+        w.end();
+        let pattern = if i == arms.len() - 1 { "_" } else { `${i}` };
+        arm_ends.push(`${pattern} => la_arm_${id}_${i}`);
+    }
+    // One suffix peek, run from each arm's end in turn: the suffix is emitted
+    // once rather than once per arm.
+    w.begin(`for let mut la_i_${id} = 0; la_i_${id} < ${arms.len()}; la_i_${id} += 1`);
+    w.line(`let la_at_${id} = match la_i_${id} { ${arm_ends.join(", ")} };`);
+    w.line(`if la_at_${id} < 0 { continue; }`);
+    w.line(`pos = la_at_${id};`);
+    w.line(`let mut la_tot_${id}: i32 = -1;`);
+    gen_lexer_suffix_peek(w, plan, from, e, `la_tot_${id}`, probe_ea(replay, ea));
+    // Strict `>` over arms in source order gives ANTLR4's tie-break.
+    w.begin(`if la_tot_${id} > la_reach_${id}`);
+    w.line(`la_reach_${id} = la_tot_${id};`);
+    w.line(`la_win_${id} = la_i_${id};`);
+    w.end();
+    w.end();
+    w.line(`if la_win_${id} < 0 { ${fail_action}; }`);
+    if !replay {
+        // The winner's peek matched the suffix through to `la_reach`, so with
+        // no actions to run the sequence ends there.
+        w.line(`pos = la_reach_${id};`);
+        return;
+    }
+    // Re-run the winner so its actions fire at the cursor they were written at.
+    // `ea = false`: re-evaluating a state-dependent predicate could reject here
+    // what the selection pass accepted.
+    w.line(`pos = la_saved_${id};`);
+    for let mut i = 0; i < arms.len(); i += 1 {
+        open_chain_arm(w, i > 0, `la_win_${id} == ${i}`);
+        gen_lexer_alt_seq(w, &arms[i], 0, e, fail_action, false, true);
+    }
+    w.end();
+}
+
+/// Emit a save / try-suffix / restore block that sets `end_var` to where the
+/// suffix ends when it matches from here: how far the whole rule reaches
+/// through this point. Pos is restored unconditionally, so the surrounding scan
+/// continues without consuming the peeked suffix.
+///
+/// The suffix is the sequence's own steps from `from`, predicates included, so
+/// the peek cannot pick a strategy the sequence would not have; off the replay
+/// path its end is where the sequence ends.
+fn gen_lexer_suffix_peek<S: AsStrSlice>(
+    w: &mut CodeWriter,
+    plan: &LexerSeqPlan,
+    from: i32,
+    e: &mut LexerEmit,
+    end_var: S,
+    ea: bool,
+) {
+    let id = e.ids.next();
+    let save_var = `peek_save_${id}`;
+    let label = `peek_${id}`;
+    w.line(`let ${save_var} = pos;`);
+    if plan.always_matches_from(from) {
+        gen_lexer_alt_seq(w, plan, from, e, "unreachable()", ea, /*replay=*/ false);
+        w.line(`${end_var} = pos;`);
+        w.line(`pos = ${save_var};`);
+        return;
+    }
+    w.begin(`${label}:`);
+    gen_lexer_alt_seq(w, plan, from, e, `break ${label}`, ea, /*replay=*/ false);
+    w.line(`${end_var} = pos;`);
+    w.end();
+    w.line(`pos = ${save_var};`);
+}
+
+fn gen_lexer_elem<S: AsStrSlice>(
+    w: &mut CodeWriter,
+    plan: &LexerElemPlan,
+    e: &mut LexerEmit,
+    fail_action: S,
+    ea: bool,
+    replay: bool,
+) {
+    match plan {
+        // A group, or the body of a fragment the plan inlines at this reference —
+        // inheriting the caller's CI context, where a fragment reached by call
+        // uses the grammar-level one in its own `try_*` fn.
+        Body(ip) => gen_lexer_body(w, &ip.body, e, fail_action, ea, replay),
+        Not(nested) => gen_lexer_not(w, &nested.inner, e, fail_action, ea),
+        CharSet(sp) => gen_char_class(w, &sp.set, fail_action),
+        Call(key) => gen_lexer_call(w, &key.fn_name(), fail_action, e.hm),
+        Leaf(leaf) => gen_lexer_leaf(w, leaf, fail_action, e.ci, e.hm),
+    }
+}
+
+fn gen_lexer_call<S: AsStrSlice, S1: AsStrSlice>(w: &mut CodeWriter, fn_name: S, fail_action: S1, hm: bool) {
+    let call_ctx = if hm { "lx" } else { "src" };
+    w.line(`pos = ${fn_name}(${call_ctx}, pos);`);
+    w.line(`if pos < 0 { ${fail_action}; }`);
+}
+
+pub fn gen_lexer_leaf<S: AsStrSlice>(w: &mut CodeWriter, leaf: &LexerLeaf, fail_action: S, ci: bool, hm: bool) {
+    match leaf {
+        Literal(text) => {
+            for let c of text.chars() {
+                if folds_beyond_itself(c, ci) {
+                    gen_char_class(w, &folded_class(c, c, ci), fail_action);
+                    continue;
+                }
+                let n = c.len_utf8();
+                let bound = if n == 1 { String::from("pos >= src.len()") } else { `pos + ${n} > src.len()` };
+                let mismatch = literal_char_mismatches("pos", 0, c, ci).join(" || ");
+                w.line(`if ${bound} || ${mismatch} { ${fail_action}; }`);
+                w.line(`pos += ${n};`);
+            }
+        },
+        Range(pair) => gen_char_class(w, &folded_class(pair.0, pair.1, ci), fail_action),
+        Class(cc) => gen_char_class(w, &folded_char_class(cc, ci), fail_action),
+        _::AnyChar => {
+            w.line(`if pos >= src.len() { ${fail_action}; }`);
+            w.line("pos = src.ceil_char_boundary(pos + 1);");
+        },
+        _::Eof => w.line(`if pos < src.len() { ${fail_action}; }`),
+        RuleCall(name) => gen_lexer_call(w, &lexer_try_fn_name(name), fail_action, hm),
+    }
+}
+
+fn gen_lexer_repeat<S: AsStrSlice>(
+    w: &mut CodeWriter,
+    rp: &LexerRepeatPlan,
+    e: &mut LexerEmit,
+    fail_action: S,
+    ea: bool,
+    replay: bool = false,
+) {
+    let id = e.ids.next();
+    let label = if rp.kind matches { _::Optional } { `opt_${id}` } else { `rep_${id}` };
+    let break_label = `break ${label}`;
+    // An iteration that fails before it moves the cursor leaves nothing to undo.
+    let rewinds = replay || !rp.inner.fails_in_place();
+    if let _::Star = rp.kind {
+        gen_lexer_repeat_loop(w, &rp.inner, e, &label, rewinds, ea, replay, id, id);
+    }
+    if let _::Plus = rp.kind {
+        gen_lexer_repeat_iteration(w, &rp.inner, e, fail_action, ea, replay, id);
+        // The loop's own probe names, minted rather than derived: two iterations
+        // in one fn must not share a `rep_probe_`.
+        let loop_id = e.ids.next();
+        gen_lexer_repeat_loop(w, &rp.inner, e, &label, rewinds, ea, replay, id, loop_id);
+    }
+    if let _::Optional = rp.kind {
+        if rewinds {
+            w.line(`let opt_saved_${id} = pos;`);
+            w.line(`let mut opt_ok_${id} = false;`);
+        }
+        w.begin(`${label}:`);
+        gen_lexer_repeat_iteration(w, &rp.inner, e, &break_label, ea, replay, id);
+        if rewinds {
+            w.line(`opt_ok_${id} = true;`);
+        }
+        w.end();
+        if rewinds {
+            w.line(`if !opt_ok_${id} { pos = opt_saved_${id}; }`);
+        }
+    }
+}
+
+/// The greedy loop of a `*` or `+`: iterate until an iteration fails, then
+/// rewind what the failed iteration consumed when `rewinds`.
+fn gen_lexer_repeat_loop(
+    w: &mut CodeWriter,
+    inner: &LexerElemPlan,
+    e: &mut LexerEmit,
+    label: &String,
+    rewinds: bool,
+    ea: bool,
+    replay: bool,
+    id: i32,
+    iteration_id: i32,
+) {
+    w.begin("loop");
+    if rewinds {
+        w.line(`let rep_saved_${id} = pos;`);
+    }
+    w.begin(`${*label}:`);
+    gen_lexer_repeat_iteration(w, inner, e, `break ${*label}`, ea, replay, iteration_id);
+    w.line("continue;");
+    w.end();
+    if rewinds {
+        w.line(`pos = rep_saved_${id};`);
+    }
+    w.line("break;");
+    w.end();
+}
+
+/// One iteration of a repeat: the inner element, and on the replay path a
+/// match-only probe of it first, so a non-matching iteration runs no action.
+fn gen_lexer_repeat_iteration<S: AsStrSlice>(
+    w: &mut CodeWriter,
+    inner: &LexerElemPlan,
+    e: &mut LexerEmit,
+    fail_action: S,
+    ea: bool,
+    replay: bool,
+    id: i32,
+) {
+    if !replay {
+        gen_lexer_elem(w, inner, e, fail_action, ea, false);
+        return;
+    }
+    // Whether this iteration ran is the match's decision, so the probe evaluates
+    // the predicates the match evaluated (`probe_ea`); the walk below does not.
+    let pea = probe_ea(replay, ea);
+    // An action inside the element is the only reason for the match-only probe.
+    if !elem_plan_carries(inner, ActionKind::Action) {
+        gen_lexer_elem(w, inner, e, fail_action, pea, false);
+        // Same bound as the action-carrying form below: the replay stops where
+        // the match did, whatever the match consulted to stop there.
+        w.line(`if pos > end { ${fail_action}; }`);
+        return;
+    }
+    let probe = `rep_probe_${id}`;
+    w.line(`let ${probe}_saved = pos;`);
+    w.line(`let mut ${probe}_ok = false;`);
+    w.begin(`${probe}:`);
+    gen_lexer_elem(w, inner, e, `break ${probe}`, pea, false);
+    w.line(`${probe}_ok = true;`);
+    w.end();
+    // The winner's extent bounds the replay: an iteration reaching past `end`
+    // is not part of the match, however the match pass came to stop there.
+    w.line(`if !${probe}_ok || pos > end { pos = ${probe}_saved; ${fail_action}; }`);
+    w.line(`pos = ${probe}_saved;`);
+    gen_lexer_elem(w, inner, e, fail_action, ea, true);
+}
+
+/// Emit a non-greedy `*?` / `+?`: each iteration tries the rest first and only
+/// consumes another inner element when the rest does not match here.
+///
+/// On the replay path the exit try stays match-only and the rest is re-run once
+/// after the loop, from the position that ended it — so the rest's actions fire
+/// for the iteration that exits and for no other.
+fn gen_lexer_non_greedy_repeat<S: AsStrSlice>(
+    w: &mut CodeWriter,
+    rp: &LexerRepeatPlan,
+    rest: &LexerSeqPlan,
+    e: &mut LexerEmit,
+    fail_action: S,
+    ea: bool,
+    replay: bool,
+) {
+    let id = e.ids.next();
+    let label = `ng_${id}`;
+    // The exit try decides which iteration ends the loop, so on the replay path
+    // it evaluates the predicates the match evaluated (`probe_ea`); the rest is
+    // then re-run below without them, its decision already made.
+    let pea = probe_ea(replay, ea);
+    // Each iteration goes through the same bounded form the greedy loop uses, so
+    // the replay stops where the match did: an inner carrying an action mutates
+    // what the exit try's predicates read, which the match pass never saw.
+    let iter_id = probe_id(e, replay);
+    if let _::Plus = rp.kind {
+        let plus_id = probe_id(e, replay);
+        gen_lexer_repeat_iteration(w, &rp.inner, e, fail_action, ea, replay, plus_id);
+    }
+    // Loop: try matching the rest first (non-greedy), otherwise consume one more
+    w.begin("loop");
+    // Try exit: match rest of elements
+    w.line(`let ng_saved_${id} = pos;`);
+    w.line(`let mut ng_exit_${id} = false;`);
+    w.begin(`${label}:`);
+    gen_lexer_alt_seq(w, rest, 0, e, `break ${label}`, pea, false);
+    w.line(`ng_exit_${id} = true;`);
+    w.end();
+    if replay {
+        w.line(`pos = ng_saved_${id};`);
+    }
+    w.begin(`if ng_exit_${id}`);
+    w.line("break;");
+    w.end();
+    // Exit failed, restore pos and consume one element
+    if !replay {
+        w.line(`pos = ng_saved_${id};`);
+    }
+    gen_lexer_repeat_iteration(w, &rp.inner, e, fail_action, ea, replay, iter_id);
+    w.end();
+    if replay {
+        gen_lexer_alt_seq(w, rest, 0, e, fail_action, ea, /*replay=*/ true);
+    }
+}
+
+fn gen_lexer_not<S: AsStrSlice>(w: &mut CodeWriter, inner: &LexerElemPlan, e: &mut LexerEmit, fail_action: S, ea: bool) {
+    let id = e.ids.next();
+    let label = `not_${id}`;
+    w.line(`if pos >= src.len() { ${fail_action}; }`);
+    w.line(`let not_saved_${id} = pos;`);
+    w.line(`let mut not_matched_${id} = false;`);
+    w.begin(`${label}:`);
+    gen_lexer_elem(w, inner, e, `break ${label}`, ea, false);
+    w.line(`not_matched_${id} = true;`);
+    w.end();
+    w.line(`pos = not_saved_${id};`);
+    w.line(`if not_matched_${id} { ${fail_action}; }`);
+    w.line("pos = src.ceil_char_boundary(pos + 1);");
+}

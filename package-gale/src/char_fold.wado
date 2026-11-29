@@ -1,0 +1,78 @@
+//! `caseInsensitive` case folding of lexer chars and char sets.
+
+use { CharClass, CharRange } from "./ir.wado";
+use { BinaryProperty, contains, simple_lowercase, simple_uppercase } from "core:icu";
+
+/// The ranges `start..=end` matches under `caseInsensitive`: itself, and, where
+/// both bounds share a case, the range between their simple lowercases and the
+/// one between their simple uppercases, when the two span the same width. A
+/// range the mapping would not carry whole keeps only itself, as the jar does.
+///
+/// The jar leaves out the range itself, so its `'ǅ'` misses the titlecase `ǅ`
+/// it names; Gale keeps it.
+pub fn fold_range_ci(start: char, end: char, out: &mut List<CharRange>) {
+    out.push(CharRange { start, end });
+    if !bounds_share_case(start, end) {
+        return;
+    }
+    let lower = CharRange {
+        start: simple_lowercase(start),
+        end: simple_lowercase(end),
+    };
+    let upper = CharRange {
+        start: simple_uppercase(start),
+        end: simple_uppercase(end),
+    };
+    let width = |r: &CharRange| r.end as i32 - r.start as i32;
+    if width(&lower) < 0 || width(&lower) != width(&upper) {
+        return;
+    }
+    for let r of [lower, upper] {
+        if r != (CharRange { start, end }) {
+            out.push(r);
+        }
+    }
+}
+
+/// Whether `r`'s bounds are letters of different case, which `caseInsensitive`
+/// keeps as written.
+pub fn is_case_mixed(r: &CharRange) -> bool {
+    let cased = |c: char| contains(BinaryProperty::Cased, c);
+    return cased(r.start) && cased(r.end) && !bounds_share_case(r.start, r.end);
+}
+
+/// Whether a range's bounds are both lowercase or both not, the test under
+/// which the jar maps a range rather than keeping it as written.
+fn bounds_share_case(start: char, end: char) -> bool {
+    return contains(BinaryProperty::Lowercase, start) == contains(BinaryProperty::Lowercase, end);
+}
+
+pub fn folded_class(start: char, end: char, ci: bool) -> CharClass {
+    let mut ranges: List<CharRange> = [];
+    if ci {
+        fold_range_ci(start, end, &mut ranges);
+    } else {
+        ranges.push(CharRange { start, end });
+    }
+    return CharClass { ranges, negated: false };
+}
+
+pub fn folded_char_class(cc: &CharClass, ci: bool) -> CharClass {
+    if !ci {
+        return *cc;
+    }
+    let mut expanded: List<CharRange> = [];
+    for let r of &cc.ranges {
+        fold_range_ci(r.start, r.end, &mut expanded);
+    }
+    return CharClass { ranges: expanded, negated: cc.negated };
+}
+
+/// Whether a literal's non-ASCII `c` matches some other char under `ci`, whose
+/// UTF-8 need not be as long as its own: the literal then steps over it as a
+/// class rather than comparing its bytes. An ASCII char's case pair is ASCII.
+pub fn folds_beyond_itself(c: char, ci: bool) -> bool {
+    return ci
+        && c as u32 >= 0x80
+        && folded_class(c, c, ci).ranges.iter_ref().any(|r: &CharRange| r.start != c || r.end != c);
+}
