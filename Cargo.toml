@@ -11,6 +11,7 @@ members = [
     "wado-lsp",
     "wado-playground",
     "wado-run-pjrt",
+    "wado-runtime",
     "wado-wasm-embed",
 ]
 # `wado-run-webgpu` is a workspace of its own so that no root build compiles
@@ -26,6 +27,8 @@ rust-version = "1.100"
 [workspace.dependencies]
 datatest-mini = { version = "0.4" }
 anyhow = { version = "1" }
+# The version wasmtime already pulls in.
+object = { version = "0.40", default-features = false, features = ["write_std", "elf", "macho", "coff"] }
 fluent-uri = { version = "0.4" }
 glob = { version = "0.3" }
 indexmap = { version = "2", features = ["serde"] }

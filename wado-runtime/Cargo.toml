@@ -1,0 +1,19 @@
+[package]
+name = "wado-runtime"
+version = { workspace = true }
+edition = "2024"
+description = "The runtime a native executable from `wado build --exe` links"
+license = { workspace = true }
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+anyhow = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+wado-host = { path = "../wado-host", default-features = false }
+wasmtime = { workspace = true }
+
+[lints]
+workspace = true

@@ -54,6 +54,9 @@ pub struct BuildOptions {
     driver: Option<EntryPointKind>,
     /// `--embed-entry`: name the entry in the component.
     embed_entry: bool,
+    /// `--exe <file>`: link the `wasi:cli/command` component into this native
+    /// executable, in place of building the manifest's worlds.
+    exe: Option<String>,
     knobs: CompileKnobs,
     pub host: HostKnobs,
     embed: EmbedOptions,
@@ -65,6 +68,7 @@ enum Opt {
     Lib,
     Output,
     EmbedEntry,
+    Exe,
     Help,
 }
 
@@ -74,6 +78,7 @@ impl Opt {
         Self::Lib,
         Self::Output,
         Self::EmbedEntry,
+        Self::Exe,
         Self::Help,
     ];
 
@@ -125,6 +130,12 @@ impl Opt {
                 value: None,
                 desc: "Name the entry in the component, in the `wado:entry` custom section\n(only with -o -)",
             },
+            Self::Exe => args::OptSpec {
+                long: Some("exe"),
+                short: None,
+                value: Some("<file>"),
+                desc: "Link the wasi:cli/command component into a native executable for this host",
+            },
             Self::Help => args::HELP_SPEC,
         }
     }
@@ -168,6 +179,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<BuildOptions, CliExit> {
     let mut lib = false;
     let mut output: Option<String> = None;
     let mut embed_entry = false;
+    let mut exe: Option<String> = None;
     let mut knobs = CompileKnobs::default();
     let mut host = HostKnobs::default();
     let mut embed = EmbedOptions::default();
@@ -187,6 +199,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<BuildOptions, CliExit> {
                 Opt::Lib => lib = true,
                 Opt::Output => output = Some(args::require_string(&mut parser)?),
                 Opt::EmbedEntry => embed_entry = true,
+                Opt::Exe => exe = Some(args::require_string(&mut parser)?),
                 Opt::Help => return Err(CliExit::help(usage)),
             }
         } else if let Value(val) = arg {
@@ -202,8 +215,19 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<BuildOptions, CliExit> {
             "`--lib` and `--world` are mutually exclusive",
         ));
     }
+    let command_world = EntryPointKind::Command.world_fq();
+    if exe.is_some()
+        && (lib
+            || output.is_some()
+            || embed_entry
+            || world.is_some() && world.as_deref() != command_world)
+    {
+        return Err(CliExit::error(
+            "`--exe` links the wasi:cli/command world alone, and takes no `-o`, `--lib` or `--embed-entry`",
+        ));
+    }
     let to_stdout = output.as_deref() == Some(STDOUT);
-    if input.is_some() && !to_stdout {
+    if input.is_some() && !to_stdout && exe.is_none() {
         return Err(CliExit::error(
             "a named input needs `-o -`; `wado compile` writes one file to a path",
         ));
@@ -222,6 +246,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<BuildOptions, CliExit> {
         output,
         driver,
         embed_entry,
+        exe,
         knobs,
         host,
         embed,
@@ -350,6 +375,12 @@ fn select_targets(
 }
 
 pub async fn run(opts: BuildOptions) -> Result<(), CliExit> {
+    if let Some(exe) = &opts.exe {
+        let kind = EntryPointKind::Command;
+        let entry = manifest::resolve_input(opts.input.clone(), kind, "")?;
+        let wasm = Box::pin(build_for_driver(&entry, kind, opts.knobs)).await?;
+        return crate::exe::link(&wasm, Path::new(exe));
+    }
     if let Some(kind) = opts.driver {
         return Box::pin(emit_driver_component(opts, kind)).await;
     }
