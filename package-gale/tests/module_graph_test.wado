@@ -98,6 +98,22 @@ fn names_imported_from<S: AsStrSlice>(source: &String, target: S) -> List<String
     return out;
 }
 
+/// Whether `source` imports the module it names `target` as a namespace, which
+/// reaches every name it exports.
+fn imports_namespace<S: AsStrSlice>(source: &String, target: S) -> bool {
+    let marker = ` from "${target}"`;
+    return source
+        .lines()
+        .any(|line| !line.trim_start().starts_with("//") && line.contains(&marker) && !line.contains("}"));
+}
+
+test "imports_namespace tells a namespace import from a named one" {
+    let source = "use { A } from \"./a.wado\";\nuse {\n    B,\n} from \"./b.wado\";\nuse c from \"./c.wado\";\n";
+    assert !imports_namespace(&source, "./a.wado");
+    assert !imports_namespace(&source, "./b.wado");
+    assert imports_namespace(&source, "./c.wado");
+}
+
 test "names_imported_from reads a one-line and a multi-line import" {
     let source = "use { A, B } from \"./ir.wado\";\nuse {\n    C,\n    D,\n} from \"./ir.wado\";\nuse { E } from \"./gir.wado\";\n";
     assert names_imported_from(&source, "./ir.wado") == ["A", "B", "C", "D"] as List<String>;
@@ -117,17 +133,43 @@ test "the parser emit reads the GIR, not the surface IR" {
     }
 }
 
-test "the lexer emit reads its plans, not the lexer rules" {
-    let surface: List<String> = ["Grammar", "LexerRule", "LexerAlternative", "LexerElement"];
-    for let module of ["lexer_gir", "lexer_emit", "lexer_matcher_gen", "lexer_char_emit", "char_fold"] {
-        let source = fs::read_to_string(`src/${module}.wado`).unwrap();
-        for let name of &names_imported_from(&source, "./ir.wado") {
-            assert !surface.contains(name), `${module} imports ${name}`;
-        }
-        for let surface_module of ["./lexer_lower.wado", "./lower.wado", "./codegen.wado"] {
-            assert names_imported_from(&source, surface_module).is_empty(), `${module} imports ${surface_module}`;
+/// The modules `root` reaches through its imports, `root` included.
+fn reachable(graph: &HashMap<String, List<String>>, root: &String) -> List<String> {
+    let mut seen: List<String> = [*root];
+    for let mut i = 0; i < seen.len(); i += 1 {
+        for let target of &graph[seen[i]] {
+            if !seen.contains(target) {
+                seen.push(*target);
+            }
         }
     }
+    return seen;
+}
+
+test "the lexer emit reads its plans, not the lexer rules" {
+    let surface: List<String> = ["Grammar", "LexerRule", "LexerAlternative", "LexerElement"];
+    let lowering: List<String> = ["src/lexer_lower.wado", "src/lower.wado", "src/codegen.wado"];
+    let graph = import_graph("src");
+    let mut reached: List<String> = [];
+    for let module of &reachable(&graph, &"src/lexer_emit.wado") {
+        assert !lowering.contains(module), `the lexer emit reaches ${module}`;
+        let source = fs::read_to_string(module).unwrap();
+        let dir = fs::parent(module).unwrap();
+        for let written of &imported_paths(&source) {
+            if fs::normalize(fs::join(&dir, written)).unwrap() != "src/ir.wado" {
+                continue;
+            }
+            if imports_namespace(&source, written) {
+                reached.push(`the surface IR as a namespace via ${module}`);
+            }
+            for let name of &names_imported_from(&source, written) {
+                if surface.contains(name) {
+                    reached.push(`${name} via ${module}`);
+                }
+            }
+        }
+    }
+    assert reached.is_empty(), reached.join("\n");
 }
 
 test "the generator's modules import one another without a cycle" {
