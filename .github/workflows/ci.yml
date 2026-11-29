@@ -209,6 +209,11 @@ jobs:
       # Tier 1 is an optimizer fold, so these run at every level like the stdlib.
       - run: mise run test-log-levels "$LEVEL"
 
+      # The shortest level carries it, off the critical path: it already holds
+      # `wado`, and needs only the runtime built for musl.
+      - if: matrix.level == 'O0'
+        run: mise run test-exe
+
   # Every Wado program the repository runs as a tool or a test, outside the
   # stdlib, Gale and benchmark/, which have jobs of their own.
   test-wado:

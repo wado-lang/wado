@@ -335,6 +335,24 @@ tools/dev-bin.sh wado-run-pjrt wado-run-pjrt/tests/fixtures/add.wado > /dev/null
 cargo test --locked --workspace --test plugin -- --ignored
 """
 
+[tasks.test-exe]
+description = "Link example/hello.wado into a native executable with `wado build --exe` and run it with an empty environment"
+run = """
+#!/usr/bin/env bash
+set -xe -o pipefail
+target=x86_64-unknown-linux-musl
+runtime=target/exe-runtime
+rustup target add "${target}"
+# ring's C code needs no musl toolchain: clang targets musl itself.
+CC_x86_64_unknown_linux_musl=clang cargo build --locked -p wado-runtime --target "${target}"
+mkdir -p "${runtime}"
+cp "target/${target}/debug/libwado_runtime.a" "${runtime}/"
+self_contained="$(rustc --print sysroot)/lib/rustlib/${target}/lib/self-contained"
+cp "${self_contained}"/{crt1.o,crti.o,crtbegin.o,crtend.o,crtn.o,libc.a,libunwind.a} "${runtime}/"
+WADO_RUNTIME_DIR="${runtime}" tools/dev-bin.sh wado build --exe "${runtime}/hello" example/hello.wado
+test "$(env -i "${runtime}/hello")" = "Hello, world!"
+"""
+
 [tasks.test-e2e]
 description = "Run the compiler's e2e fixtures at O2: the check for a compiler change"
 run = """
