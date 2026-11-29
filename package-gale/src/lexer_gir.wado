@@ -311,9 +311,23 @@ pub struct LexerDecisions {
     pub emits_actions: bool,
     pub routes: List<LexerRuleRoute>,
     pub plans: LexerMatcherPlans,
+    /// The parser literals' shared matchers, in kind order.
+    pub literals: List<LexerLiteralFn>,
     pub tokenize: LexerTokenizePlan,
     pub tokens: LexerTokenTable,
     pub surface: LexerSurface,
+    /// The modes a `MODE_<NAME>` constant names, by mode number: empty unless
+    /// the lexer carries mode commands.
+    pub mode_constants: List<String>,
+}
+
+/// A parser literal's shared matcher.
+pub struct LexerLiteralFn {
+    pub fn_name: String,
+    pub text: String,
+    /// A char of `text` folds beyond its ASCII case pair, so it matches as a
+    /// literal leaf rather than by byte compares.
+    pub folds: bool,
 }
 
 pub struct KeywordInfo {

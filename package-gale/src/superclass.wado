@@ -38,23 +38,10 @@ use {
     copy_char,
     name_end,
 } from "./g4/scan.wado";
-use { CodeWriter } from "wado-lang:wadopoet";
 use { to_snake_case, LEXER_VIEW_HERE, LEXER_VIEW_TYPE } from "./ident.wado";
 use { MemberDecls } from "./java2wado/jmembers.wado";
-
-/// One synthesized effect operation, from a distinct `this.<method>` call site.
-/// `is_predicate` distinguishes a `{...}?` predicate call from a `{...}` action.
-/// `params` are the Wado types the call sites agree on, inferred from their
-/// literal arguments; `bad_args` marks sites that settle no signature at all.
-pub struct SuperOp {
-    pub name: String,
-    pub is_predicate: bool,
-    pub params: List<String> = [],
-    pub bad_args: bool = false,
-    /// The same name reached from both a predicate and an action body: the two
-    /// call forms differ, so one site would mismatch the operation's signature.
-    pub mixed_role: bool = false,
-}
+use { after_receiver } from "./superclass_emit.wado";
+pub use { SuperOp } from "./superclass_emit.wado";
 
 /// Where a `this.<method>` call sits, which fixes the operation's call form.
 pub enum SuperSite {
@@ -397,24 +384,6 @@ pub fn super_ops_without_signature(ops: &List<SuperOp>) -> List<String> {
     return out;
 }
 
-/// The parameter list an operation's inferred argument types declare, after the
-/// receiver: `, a0: String`. Empty for a zero-argument operation.
-fn super_op_params(op: &SuperOp) -> String {
-    let mut typed: List<String> = [];
-    for let mut i = 0; i < op.params.len(); i += 1 {
-        typed.push(`a${i}: ${op.params[i]}`);
-    }
-    return after_receiver(&typed);
-}
-
-/// What an operation's signature or call site appends after the receiver.
-fn after_receiver(items: &List<String>) -> String {
-    if items.is_empty() {
-        return String::new();
-    }
-    return `, ${items.join(", ")}`;
-}
-
 /// The recognizer methods a base may override.
 global SUPER_HOOKS: List<String> = ["emit"];
 
@@ -573,17 +542,6 @@ pub fn collect_parser_super_ops(grammar: &Grammar) -> List<SuperOp> {
     return collect_super_ops(&parser_bodies(grammar));
 }
 
-/// Emit `interface Foo { ... }` for a parser base: one predicate operation per
-/// op, each reading the recognizer the way an ANTLR base method reads `this`.
-pub fn gen_parser_super_interface<S: AsStrSlice>(w: &mut CodeWriter, name: S, ops: &List<SuperOp>) {
-    w.line(`pub interface ${name} {`);
-    for let op of ops {
-        w.line(`    fn ${to_snake_case(&op.name)}(p: &Parser${super_op_params(op)}) -> bool;`);
-    }
-    w.line("}");
-    w.blank();
-}
-
 /// Rewrite every parser predicate body in place, `this.<method>(...)` into
 /// `Foo::<method>(p)`. Alternatives only: a prequel call is refused earlier.
 pub fn rewrite_parser_superclass_calls<S: AsStrSlice>(grammar: &mut Grammar, base_name: S) {
@@ -725,39 +683,6 @@ fn elem_bodies_contain<S: AsStrSlice>(
         },
     }
     return false;
-}
-
-/// Emit `interface Foo { ... }`, one operation per op, then the lifecycle hooks.
-/// A predicate takes the read-only `LexerView` and returns `bool`; an action
-/// also takes the `Lexer`, for the command surface.
-pub fn gen_super_interface<S: AsStrSlice>(w: &mut CodeWriter, name: S, ops: &List<SuperOp>) {
-    w.line(`pub interface ${name} {`);
-    for let op of ops {
-        if op.is_predicate {
-            w.line(`    fn ${to_snake_case(&op.name)}(view: LexerView${super_op_params(op)}) -> bool;`);
-        } else {
-            w.line(`    fn ${to_snake_case(&op.name)}(view: LexerView, lx: &mut Lexer${super_op_params(op)});`);
-        }
-    }
-    gen_super_hooks(w);
-    w.line("}");
-    w.blank();
-}
-
-/// A default body means a base opts in by implementing one, the way an
-/// `@Override` does, and every other base is unaffected.
-fn gen_super_hooks(w: &mut CodeWriter) {
-    w.line("    /// Called with the span, type and channel of each token the lexer");
-    w.line("    /// commits — not a skipped or `more`d match, and not the EOF");
-    w.line("    /// sentinel. Returns the type to emit.");
-    w.line("    fn emit(view: LexerView, ty: i32, channel: i32) -> i32 {");
-    w.line("        return ty;");
-    w.line("    }");
-}
-
-/// The tokenize-loop call to the `emit` hook, reading the loop's own locals.
-pub fn super_emit_hook_expr<S: AsStrSlice, S1: AsStrSlice>(base_name: S, channel: S1) -> String {
-    return `${base_name}::emit(${LEXER_VIEW_TYPE} { src: &lexer.src, start: tok_start, pos: best_end }, best_kind, ${channel})`;
 }
 
 /// Whether a staged lexer body or a lexer member names `LexerView`, so the

@@ -56,6 +56,7 @@ use {
     LexerTokenKind,
     lexer_try_fn_name,
     LexerDecisions,
+    LexerLiteralFn,
     KeywordInfo,
     LexerRuleRoute,
     LexerSubsumedRoute,
@@ -63,7 +64,7 @@ use {
     LexerLiteralRoute,
     lit_try_fn_name,
 } from "./lexer_gir.wado";
-use { fold_range_ci, folded_class, folded_char_class } from "./char_fold.wado";
+use { fold_range_ci, folded_class, folded_char_class, folds_beyond_itself } from "./char_fold.wado";
 use { dedup_append_arr, push_unique } from "./list_util.wado";
 use { literal_const_name } from "./ident.wado";
 use { wado } from "wado-lang:wadopoet";
@@ -326,8 +327,17 @@ pub fn settle_lexer<S: AsStrSlice>(
         emits_actions: grammar.lexer_executes_actions || !sc_name.is_empty(),
         routes,
         plans,
+        literals: grammar.lit_tokens
+            .iter_ref()
+            .map(|lit| LexerLiteralFn {
+                fn_name: lit_try_fn_name(&lit.const_name),
+                text: lit.text,
+                folds: lit.text.chars().any(|c| folds_beyond_itself(c, grammar_ci)),
+            })
+            .collect(),
         tokenize,
         tokens: lexer_token_table(&grammar.lexer_rules, &grammar.lit_tokens),
+        mode_constants: if surface.mode_commands { grammar.mode_names } else { [] },
         surface,
     };
 }
