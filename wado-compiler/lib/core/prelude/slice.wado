@@ -16,6 +16,7 @@ use {
     IterSkip,
     IterChain,
     IterZip,
+    ForOf,
 } from "core:prelude/iter.wado";
 use { Option } from "core:prelude/option.wado";
 use { List } from "core:prelude/list.wado";
@@ -30,6 +31,7 @@ use { panic } from "core:rt";
 /// those two, so no default constructs a `Slice`. Methods needing an `Elem`
 /// bound (`contains`, `binary_search`, …) cannot live here — an associated
 /// type carries no bound — and stay bounded inherent impls.
+#[compiler_item("sequence")]
 pub trait Sequence with () {
     type Elem;
 
@@ -342,28 +344,37 @@ impl<affine T> Iterator for SliceRefIter<T> {
     }
 }
 
-pub struct SliceRefMutIter<T> {
+/// What a loop walks to reach each element through a `&mut`. It is no
+/// `Iterator`: an iterator's items are copyable, and a `&mut` is not.
+pub affine struct SliceRefMutIter<affine T> {
     repr: &mut Array<T>,
     index: i32,
     end: i32,
 }
 
-impl<T> SliceRefMutIter<T> {
+impl<affine T> SliceRefMutIter<T> {
     internal fn internal_new(repr: &mut Array<T>, index: i32, end: i32) -> SliceRefMutIter<T> {
         return SliceRefMutIter { repr, index, end };
     }
 }
 
-impl<T> Iterator for SliceRefMutIter<T> {
-    type Item = &mut T;
-
-    fn next(&mut self) -> Option<Self::Item> {
+impl<affine T: RefMut> SliceRefMutIter<T> {
+    pub fn next(&mut self) -> Option<&mut T> {
         if self.index >= self.end {
             return null;
         }
         let ref_val = &mut self.repr[self.index];
         self.index += 1;
         return Option::Some(ref_val);
+    }
+}
+
+impl<affine T: RefMut> ForOf for SliceRefMutIter<T> {
+    type Item = &mut T;
+    type State = SliceRefMutIter<T>;
+
+    fn start(self) -> SliceRefMutIter<T> {
+        return self;
     }
 }
 

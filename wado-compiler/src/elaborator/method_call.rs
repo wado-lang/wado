@@ -10,8 +10,8 @@ use crate::defs::DefId;
 use crate::hashmap::IndexSet;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    ARRAY_TYPE_NAME, FqTypeName, LocalMethodName, MethodName, Receiver, RefKind, UNIT_TYPE_NAME,
-    display_generic_name,
+    ARRAY_TYPE_NAME, FqTypeName, LocalMethodName, MethodName, Receiver, RefKind, SHARED_TYPE_NAME,
+    UNIT_TYPE_NAME, display_generic_name,
 };
 use crate::primitive::PrimitiveType;
 use crate::tir::{
@@ -454,6 +454,39 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         type_id
     }
 
+    /// The `&mut T` a receiver that is a `Shared<T>`, a newtype over one or a
+    /// reference to either is called through, where no `impl` written for the
+    /// cell or for a newtype naming it gives it `method_name`: a `T` that is
+    /// itself such a cell is read through in turn. `None` for any other
+    /// receiver, and for the cell's own methods.
+    fn cell_receiver_view(&self, receiver: TypeId, method_name: &str) -> Option<TypeId> {
+        let mut held = None;
+        'cells: loop {
+            let tt = self.tysys.type_table.borrow();
+            let mut link = tt.peel_refs(held.unwrap_or(receiver));
+            if !tt.is_cell(link) {
+                break;
+            }
+            loop {
+                if self
+                    .tysys
+                    .trait_env
+                    .has_method_by_receiver(&tt.impl_receiver_key(link), method_name)
+                {
+                    break 'cells;
+                }
+                match tt.get(link) {
+                    ResolvedType::Shared(inner) => {
+                        held = Some(*inner);
+                        break;
+                    }
+                    _ => link = tt.link_below(link).expect("a cell's chain ends at it"),
+                }
+            }
+        }
+        held.map(|held| self.tysys.type_table.borrow_mut().make_mut_ref(held))
+    }
+
     /// Dispatch a method call from an already-resolved receiver TIR. See
     /// [`MethodCallInput`] for the contract.
     pub(super) fn resolve_method_call_with(
@@ -482,6 +515,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.run_obligations();
             receiver = self.apply_infer_holes(receiver);
         }
+
+        // A method a cell does not have is the method of what it holds, called
+        // on the `&mut` the cell is stored as: no path to the cell refuses the
+        // write, so the receiver's own place is not judged.
+        let receiver_ast = match self.cell_receiver_view(receiver, method_name) {
+            Some(view) => {
+                receiver = view;
+                None
+            }
+            None => receiver_ast,
+        };
 
         // Base (non-ref) type for method lookup. `mut`: deferred-inference may
         // concretise the receiver below.
@@ -1395,6 +1439,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             | ResolvedType::Resource { .. }
             | ResolvedType::Tuple(_)
             | ResolvedType::BuiltinArray(_)
+            | ResolvedType::Shared(_)
                 if let Some(type_args) = self
                     .tysys
                     .type_table
@@ -2656,6 +2701,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 FqTypeName::builtin(ARRAY_TYPE_NAME).with_args(vec![table.fq_type_name(elem)]),
                 vec![elem],
             )),
+            &ResolvedType::Shared(held) => Some((
+                SHARED_TYPE_NAME.to_string(),
+                table.impl_home(ty).expect("a cell has a declaring module"),
+                FqTypeName::builtin(SHARED_TYPE_NAME).with_args(vec![table.fq_type_name(held)]),
+                vec![held],
+            )),
             _ => None,
         }
     }
@@ -2904,6 +2955,7 @@ impl TypeSystem {
             ResolvedType::BuiltinArray(_) => {
                 Some(ImplTargetKey::Builtin(ARRAY_TYPE_NAME.to_string()))
             }
+            ResolvedType::Shared(_) => Some(ImplTargetKey::Builtin(SHARED_TYPE_NAME.to_string())),
             ResolvedType::Unit => Some(ImplTargetKey::Builtin(UNIT_TYPE_NAME.to_string())),
             _ => table
                 .nominal_def(head)

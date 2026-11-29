@@ -717,6 +717,20 @@ impl Semantics {
             .is_affine(type_id, affine_params)
     }
 
+    /// Whether dropping a value of `type_id` acts on something.
+    pub(crate) fn carries_drop_glue(
+        &self,
+        type_id: TypeId,
+        affine_params: &[TypeId],
+        implements_drop: &dyn Fn(DefId) -> bool,
+    ) -> bool {
+        self.state
+            .as_ref()
+            .expect("the move check runs on annotated semantics")
+            .tysys
+            .carries_drop_glue(type_id, affine_params, implements_drop)
+    }
+
     /// The `affine` binders the body of the function declared at `func` sees.
     /// `None` for a body no walk reached, as in the partial semantics the
     /// language service reads after an analysis phase bailed.
@@ -763,7 +777,7 @@ impl Semantics {
 
     /// Where a write to `place` lands once it has gone down every field and
     /// index of a value it holds: `p` of `p.x[i]` where neither `p` nor `p.x`
-    /// is a reference, `r.x` where `r` is one.
+    /// is a reference, `r.x` where `r` is one or a cell.
     pub(crate) fn write_target<'e>(&self, place: &'e Expr) -> WriteTarget<'e> {
         let mut indexes = false;
         let mut at = place;
@@ -776,7 +790,7 @@ impl Semantics {
             if self
                 .expr_types(base)
                 .into_iter()
-                .any(|ty| self.types.is_reference(ty))
+                .any(|ty| self.types.is_reference(ty) || self.types.is_cell(ty))
             {
                 break;
             }
@@ -903,6 +917,13 @@ impl Semantics {
     /// for the stable public view onto each entry.
     pub fn iter_coercions(&self) -> impl Iterator<Item = AstId> + '_ {
         self.iter_live(ModuleSemantics::COERCIONS).map(|(id, _)| id)
+    }
+
+    /// Whether the `for let v of &mut xs` at `id` walks `xs` by index, storing
+    /// each element back at the end of its turn.
+    pub(crate) fn walks_by_index(&self, id: AstId) -> bool {
+        self.fact_at(ModuleSemantics::FOR_OF_INDEX_WALKS, id)
+            .is_some()
     }
 
     /// WEP 2026-05-26: stable public view onto the recorded

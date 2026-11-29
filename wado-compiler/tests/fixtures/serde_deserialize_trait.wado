@@ -8,7 +8,7 @@ struct DeserializeError {
 }
 
 trait Deserialize with () {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<Self, DeserializeError>;
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Self, DeserializeError>;
 }
 
 trait Deserializer with () {
@@ -39,19 +39,19 @@ impl Deserializer for MockDeserializer {
 }
 
 impl Deserialize for i32 {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<i32, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<i32, DeserializeError> {
         return d.deserialize_i32();
     }
 }
 
 impl Deserialize for String {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<String, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<String, DeserializeError> {
         return d.deserialize_string();
     }
 }
 
 impl Deserialize for bool {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<bool, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<bool, DeserializeError> {
         return d.deserialize_bool();
     }
 }

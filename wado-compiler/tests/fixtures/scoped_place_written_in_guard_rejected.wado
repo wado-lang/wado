@@ -1,0 +1,23 @@
+// A guard only tests its arm. A binding held by `&mut` written there would be
+// stored back while the next arm matches what the place held before.
+
+fn set(b: &mut i32, keep: bool) -> bool {
+    *b = 5;
+    return keep;
+}
+
+export fn run() {
+    let mut o: Option<i32> = Option::Some(1);
+    match &mut o {
+        Some(b) && set(b, false) => {},
+        Some(b) => {
+            *b += 1;
+        },
+        null => {},
+    }
+}
+
+__DATA__
+{
+    "compile_error": ":12:20: analysis error: `b` is written in a guard, which only tests the arm; write it in the arm's body"
+}

@@ -656,32 +656,62 @@ let x = 42;
 let r = &x;           // immutable reference
 let v = *r;           // dereference
 
-let mut y = 0;
-let mr = &mut y;      // mutable reference
-*mr = 10;             // assign through reference
+let mut p = Point { x: 0, y: 0 };
+let mr = &mut p;      // mutable reference
+mr.x = 10;            // write through reference
+mr.reset();           // a call reborrows a `&mut`, so `mr` stays usable;
+let m2 = mr;          // a `&mut` is affine, so this moves `mr`
+affine struct Cursor { at: &mut Point }   // as is a struct holding one
 
 let rr = &r;          // &&i32
 let val = **rr;       // double dereference
 
 // &mut to & coercion (automatic)
 fn read(r: &i32) { ... }
+let mut y = 0;
 read(&mut y);         // OK: &mut i32 coerced to &i32
+buf.push_str(other);  // other: &mut String; an unmarked `S` is lent a &String
 
 // == compares the values, as in Rust; ref_eq asks for one place
 let a = 42;
 &x == &a;             // true
-ref_eq(r, &x);        // true: r points to x
-ref_eq(&x, &a);       // false or true: two places, which may be stored once
+ref_eq(&p, &p);       // true: one place, written in place
+ref_eq(&x, &x);       // false or true: a & of an i32 is a copy of it
+
+// A & of a type replaced on assignment is a copy, taken where it is written
+let mut n = 1;
+let c = &n;
+n = 2;                // `*c` is still 1, and stale_reference warns at the read
 ```
 
 Key differences from Rust:
 
 - No borrow checker: multiple mutable references allowed
 - A `&T` refuses a write anywhere along its path: through `h: &Holder`,
-  `h.r.f = 1` is an error even where `r` is a `&mut`, and `h.r` reads as a `&`.
-  A copy, `*h`, is a value of its own, and its `r` writes
+  `h.r.f = 1` is an error even where `r` is a `&mut`, and `h.r` reads as a `&`
 - Can return references to local variables
 - No lifetime annotations needed
+
+### Shared Cells
+
+A `Shared<T>` is a reference that is one object under every copy, written
+through a `&` and without `mut`. See [the spec](./spec-memory.md#shared-cells).
+
+```wado
+let hits = Shared::new(0);     // the only way to make a cell
+let same = hits;               // a copy is the same cell
+*same += 1;                    // `*c` is what it holds; no `mut` needed
+assert *hits == 1;
+
+let p = Shared::new(Point { x: 1, y: 2 });
+p.x = 10;                      // fields, methods, `[]` and `for` dereference
+hits == Shared::new(1);        // true: `==` compares what they hold
+ref_eq(hits, same);            // true: the two are one cell
+`${hits:?}`;                   // "Shared(1)"
+```
+
+A cell has no `Ord`, `Hash` or `Serialize`, holds no affine value, and does not
+cross a component boundary.
 
 ## Operators
 
@@ -1102,14 +1132,14 @@ let unit = || { 1 };                        // fn() -> (): the `1` is a statemen
 // Struct literal return
 let make_point = |x: i32, y: i32| Point { x, y };
 
-// Capturing outer variables: auto-by-reference
+// Capturing outer variables: by reference, read at call time
 let multiplier = 10;
-let scale = |x: i32| x * multiplier;        // captures &multiplier; type fn(i32) -> i32
+let scale = |x: i32| x * multiplier;        // reads multiplier; type fn(i32) -> i32
 
 // Mutating capture: closure type is fn mut, binding must be mut
 let mut count = 0;
-let mut inc = || count += 1;                // captures &mut count; type fn mut() -> ()
-let get = || count;                          // captures &count; type fn() -> i32
+let mut inc = || count += 1;                // writes count; type fn mut() -> ()
+let get = || count;                          // reads count; type fn() -> i32
 inc();
 inc();
 assert get() == 2;
@@ -1509,7 +1539,7 @@ let mut iter = arr.into_iter();
 iter.next();                              // Option<i32>
 let two = iter.take(2).collect();         // an adapter takes a copy: iter has not advanced
 let also = (&mut iter).take(2).collect(); // `&mut iter` is an iterator that advances iter
-for let x of &mut iter { break; }         // and so the loop does; iter.by_ref() is `&mut iter`
+for let x of &mut iter { break; }         // and so the loop does
 let rest = iter.collect();                // List<i32> (default target)
 let bytes: ByteList = s.bytes().collect(); // any FromIterator target, incl. a newtype over List
 
@@ -1991,6 +2021,7 @@ map.get_ref_str(view);        // likewise -> Option<&V>, when copying V would be
 map.remove("key");            // -> bool
 map.try_insert("k", 1);       // insert if absent -> bool
 map.get_or_insert("k", 1);    // the stored value, or the inserted one
+map.update("k", 0, |n| *n += 1);  // write in place, `0` inserted first if absent
 for let [k, v] of map.entries() { println(`${k}=${v}`); }
 
 let sizes = { small: 1, large: 3 } as HashMap<String, i32>;

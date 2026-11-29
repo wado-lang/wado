@@ -58,7 +58,7 @@ impl Sampler {
 }
 
 // Let there be Autograd to recursively apply the chain rule through a
-// computation graph. A Python reference to a `Value` is a `&mut Value` here,
+// computation graph. A Python reference to a `Value` is a `Shared<Value>` here,
 // and `Graph` is the heap those nodes live in.
 
 struct Value {
@@ -67,12 +67,12 @@ struct Value {
     id: i32,
     data: f64,
     grad: f64,
-    children: List<&mut Value>,
+    children: List<Shared<Value>>,
     local_grads: List<f64>,
 }
 
 struct Graph {
-    nodes: List<Value>,
+    nodes: List<Shared<Value>>,
 }
 
 impl Graph {
@@ -84,36 +84,37 @@ impl Graph {
         return self.nodes.len();
     }
 
-    fn value(&mut self, data: f64, children: List<&mut Value>, local_grads: List<f64>) -> &mut Value {
-        self.nodes.push(Value { id: self.nodes.len(), data, grad: 0.0, children, local_grads });
-        return &mut self.nodes[self.nodes.len() - 1];
+    fn value(&mut self, data: f64, children: List<Shared<Value>>, local_grads: List<f64>) -> Shared<Value> {
+        let node = Shared::new(Value { id: self.nodes.len(), data, grad: 0.0, children, local_grads });
+        self.nodes.push(node);
+        return node;
     }
 
-    fn leaf(&mut self, data: f64) -> &mut Value {
+    fn leaf(&mut self, data: f64) -> Shared<Value> {
         return self.value(data, [], []);
     }
 
-    fn add(&mut self, a: &mut Value, b: &mut Value) -> &mut Value {
+    fn add(&mut self, a: Shared<Value>, b: Shared<Value>) -> Shared<Value> {
         return self.value(a.data + b.data, [a, b], [1.0, 1.0]);
     }
 
-    fn mul(&mut self, a: &mut Value, b: &mut Value) -> &mut Value {
+    fn mul(&mut self, a: Shared<Value>, b: Shared<Value>) -> Shared<Value> {
         return self.value(a.data * b.data, [a, b], [b.data, a.data]);
     }
 
-    fn pow(&mut self, a: &mut Value, p: f64) -> &mut Value {
+    fn pow(&mut self, a: Shared<Value>, p: f64) -> Shared<Value> {
         return self.value(f64::pow(a.data, p), [a], [p * f64::pow(a.data, p - 1.0)]);
     }
 
-    fn log(&mut self, a: &mut Value) -> &mut Value {
+    fn log(&mut self, a: Shared<Value>) -> Shared<Value> {
         return self.value(f64::ln(a.data), [a], [1.0 / a.data]);
     }
 
-    fn exp(&mut self, a: &mut Value) -> &mut Value {
+    fn exp(&mut self, a: Shared<Value>) -> Shared<Value> {
         return self.value(f64::exp(a.data), [a], [f64::exp(a.data)]);
     }
 
-    fn relu(&mut self, a: &mut Value) -> &mut Value {
+    fn relu(&mut self, a: Shared<Value>) -> Shared<Value> {
         let slope = if a.data > 0.0 { 1.0 } else { 0.0 };
         return self.value(f64::max(0.0, a.data), [a], [slope]);
     }
@@ -121,38 +122,38 @@ impl Graph {
     // Python's operators wrap a bare number in a `Value` first, so the graph
     // carries a leaf for every constant. These keep that shape.
 
-    fn add_num(&mut self, a: &mut Value, c: f64) -> &mut Value {
+    fn add_num(&mut self, a: Shared<Value>, c: f64) -> Shared<Value> {
         let n = self.leaf(c);
         return self.add(a, n);
     }
 
-    fn mul_num(&mut self, a: &mut Value, c: f64) -> &mut Value {
+    fn mul_num(&mut self, a: Shared<Value>, c: f64) -> Shared<Value> {
         let n = self.leaf(c);
         return self.mul(a, n);
     }
 
-    fn sub_num(&mut self, a: &mut Value, c: f64) -> &mut Value {
+    fn sub_num(&mut self, a: Shared<Value>, c: f64) -> Shared<Value> {
         return self.add_num(a, -c);
     }
 
-    fn neg(&mut self, a: &mut Value) -> &mut Value {
+    fn neg(&mut self, a: Shared<Value>) -> Shared<Value> {
         return self.mul_num(a, -1.0);
     }
 
     // `a / b` is `a * b**-1`, as `__truediv__` has it.
 
-    fn div(&mut self, a: &mut Value, b: &mut Value) -> &mut Value {
+    fn div(&mut self, a: Shared<Value>, b: Shared<Value>) -> Shared<Value> {
         let inv = self.pow(b, -1.0);
         return self.mul(a, inv);
     }
 
-    fn div_num(&mut self, a: &mut Value, c: f64) -> &mut Value {
+    fn div_num(&mut self, a: Shared<Value>, c: f64) -> Shared<Value> {
         return self.mul_num(a, f64::pow(c, -1.0));
     }
 
     // `sum(xs)` starts at 0, so Python's graph carries that leaf too.
 
-    fn sum(&mut self, xs: &mut List<&mut Value>) -> &mut Value {
+    fn sum(&mut self, xs: &mut List<Shared<Value>>) -> Shared<Value> {
         let mut acc = self.leaf(0.0);
         for let mut i = 0; i < xs.len(); i += 1 {
             acc = self.add(acc, xs[i]);
@@ -167,7 +168,7 @@ impl Graph {
     }
 }
 
-fn build_topo(v: &mut Value, visited: &mut List<bool>, topo: &mut List<&mut Value>) {
+fn build_topo(v: Shared<Value>, visited: &mut List<bool>, topo: &mut List<Shared<Value>>) {
     if visited[v.id] {
         return;
     }
@@ -178,8 +179,8 @@ fn build_topo(v: &mut Value, visited: &mut List<bool>, topo: &mut List<&mut Valu
     topo.push(v);
 }
 
-fn backward(root: &mut Value, node_count: i32) {
-    let mut topo: List<&mut Value> = [];
+fn backward(root: Shared<Value>, node_count: i32) {
+    let mut topo: List<Shared<Value>> = [];
     let mut visited = List::<bool>::filled(node_count, false);
     build_topo(root, &mut visited, &mut topo);
 
@@ -244,10 +245,10 @@ global BLOCK_SIZE: i32 = 16;
 global N_HEAD: i32 = 4;
 global HEAD_DIM: i32 = N_EMBD / N_HEAD;
 
-fn matrix(g: &mut Graph, rng: &mut Sampler, nout: i32, nin: i32, std: f64 = 0.08) -> List<List<&mut Value>> {
-    let mut rows: List<List<&mut Value>> = [];
+fn matrix(g: &mut Graph, rng: &mut Sampler, nout: i32, nin: i32, std: f64 = 0.08) -> List<List<Shared<Value>>> {
+    let mut rows: List<List<Shared<Value>>> = [];
     for let _ of 0..<nout {
-        let mut row: List<&mut Value> = [];
+        let mut row: List<Shared<Value>> = [];
         for let _ of 0..<nin {
             row.push(g.leaf(rng.gauss(std)));
         }
@@ -259,18 +260,18 @@ fn matrix(g: &mut Graph, rng: &mut Sampler, nout: i32, nin: i32, std: f64 = 0.08
 // Python keys these by string in one dict; the shapes are fixed, so name them.
 
 struct Layer {
-    attn_wq: List<List<&mut Value>>,
-    attn_wk: List<List<&mut Value>>,
-    attn_wv: List<List<&mut Value>>,
-    attn_wo: List<List<&mut Value>>,
-    mlp_fc1: List<List<&mut Value>>,
-    mlp_fc2: List<List<&mut Value>>,
+    attn_wq: List<List<Shared<Value>>>,
+    attn_wk: List<List<Shared<Value>>>,
+    attn_wv: List<List<Shared<Value>>>,
+    attn_wo: List<List<Shared<Value>>>,
+    mlp_fc1: List<List<Shared<Value>>>,
+    mlp_fc2: List<List<Shared<Value>>>,
 }
 
 struct StateDict {
-    wte: List<List<&mut Value>>,
-    wpe: List<List<&mut Value>>,
-    lm_head: List<List<&mut Value>>,
+    wte: List<List<Shared<Value>>>,
+    wpe: List<List<Shared<Value>>>,
+    lm_head: List<List<Shared<Value>>>,
     layers: List<Layer>,
 }
 
@@ -295,8 +296,8 @@ impl StateDict {
 
     // Flatten every matrix into a single list of parameters.
 
-    fn params(&mut self) -> List<&mut Value> {
-        let mut out: List<&mut Value> = [];
+    fn params(&mut self) -> List<Shared<Value>> {
+        let mut out: List<Shared<Value>> = [];
         flatten_into(&mut out, &mut self.wte);
         flatten_into(&mut out, &mut self.wpe);
         flatten_into(&mut out, &mut self.lm_head);
@@ -313,7 +314,7 @@ impl StateDict {
     }
 }
 
-fn flatten_into(out: &mut List<&mut Value>, m: &mut List<List<&mut Value>>) {
+fn flatten_into(out: &mut List<Shared<Value>>, m: &mut List<List<Shared<Value>>>) {
     for let mut r = 0; r < m.len(); r += 1 {
         let row = &mut m[r];
         for let mut c = 0; c < row.len(); c += 1 {
@@ -326,19 +327,19 @@ fn flatten_into(out: &mut List<&mut Value>, m: &mut List<List<&mut Value>>) {
 // logits over what comes next. Follow GPT-2, blessed among the GPTs, with minor
 // differences: layernorm -> rmsnorm, no biases, GeLU -> ReLU.
 
-fn linear(g: &mut Graph, x: &mut List<&mut Value>, w: &mut List<List<&mut Value>>) -> List<&mut Value> {
-    let mut out: List<&mut Value> = [];
+fn linear(g: &mut Graph, x: &mut List<Shared<Value>>, w: &mut List<List<Shared<Value>>>) -> List<Shared<Value>> {
+    let mut out: List<Shared<Value>> = [];
     for let mut o = 0; o < w.len(); o += 1 {
         let row = &mut w[o];
-        let mut terms: List<&mut Value> = (0..<row.len()).into_iter().map(|i| g.mul(row[i], x[i])).collect();
+        let mut terms: List<Shared<Value>> = (0..<row.len()).into_iter().map(|i| g.mul(row[i], x[i])).collect();
         out.push(g.sum(&mut terms));
     }
     return out;
 }
 
-fn softmax(g: &mut Graph, logits: &mut List<&mut Value>) -> List<&mut Value> {
+fn softmax(g: &mut Graph, logits: &mut List<Shared<Value>>) -> List<Shared<Value>> {
     let max_val = logits.into_iter().fold(f64::NEG_INFINITY, |acc, val| f64::max(acc, val.data));
-    let mut exps: List<&mut Value> = (0..<logits.len()).into_iter().map(|i| {
+    let mut exps: List<Shared<Value>> = (0..<logits.len()).into_iter().map(|i| {
         let shifted = g.sub_num(logits[i], max_val);
         return g.exp(shifted);
     }).collect();
@@ -346,8 +347,8 @@ fn softmax(g: &mut Graph, logits: &mut List<&mut Value>) -> List<&mut Value> {
     return (0..<exps.len()).into_iter().map(|i| g.div(exps[i], total)).collect();
 }
 
-fn rmsnorm(g: &mut Graph, x: &mut List<&mut Value>) -> List<&mut Value> {
-    let mut squares: List<&mut Value> = (0..<x.len()).into_iter().map(|i| g.mul(x[i], x[i])).collect();
+fn rmsnorm(g: &mut Graph, x: &mut List<Shared<Value>>) -> List<Shared<Value>> {
+    let mut squares: List<Shared<Value>> = (0..<x.len()).into_iter().map(|i| g.mul(x[i], x[i])).collect();
     let sum_sq = g.sum(&mut squares);
     let ms = g.div_num(sum_sq, x.len() as f64);
     let shifted = g.add_num(ms, 1e-5);
@@ -355,7 +356,7 @@ fn rmsnorm(g: &mut Graph, x: &mut List<&mut Value>) -> List<&mut Value> {
     return (0..<x.len()).into_iter().map(|i| g.mul(x[i], scale)).collect();
 }
 
-fn add_vec(g: &mut Graph, a: &mut List<&mut Value>, b: &mut List<&mut Value>) -> List<&mut Value> {
+fn add_vec(g: &mut Graph, a: &mut List<Shared<Value>>, b: &mut List<Shared<Value>>) -> List<Shared<Value>> {
     assert a.len() == b.len();
     return (0..<a.len()).into_iter().map(|i| g.add(a[i], b[i])).collect();
 }
@@ -365,9 +366,9 @@ fn gpt(
     state: &mut StateDict,
     token_id: i32,
     pos_id: i32,
-    keys: &mut List<List<List<&mut Value>>>,
-    values: &mut List<List<List<&mut Value>>>,
-) -> List<&mut Value> {
+    keys: &mut List<List<List<Shared<Value>>>>,
+    values: &mut List<List<List<Shared<Value>>>>,
+) -> List<Shared<Value>> {
     let tok_emb = &mut state.wte[token_id];
     let pos_emb = &mut state.wpe[pos_id];
     let mut x = add_vec(g, tok_emb, pos_emb);
@@ -386,16 +387,16 @@ fn gpt(
         keys[li].push(k);
         values[li].push(v);
 
-        let mut x_attn: List<&mut Value> = [];
+        let mut x_attn: List<Shared<Value>> = [];
         for let h of 0..<N_HEAD {
             let hs = h * HEAD_DIM;
             let layer_keys = &mut keys[li];
             let layer_values = &mut values[li];
 
-            let mut attn_logits: List<&mut Value> = [];
+            let mut attn_logits: List<Shared<Value>> = [];
             for let mut t = 0; t < layer_keys.len(); t += 1 {
                 let kt = &mut layer_keys[t];
-                let mut terms: List<&mut Value> = (0..<HEAD_DIM)
+                let mut terms: List<Shared<Value>> = (0..<HEAD_DIM)
                     .into_iter()
                     .map(|j| g.mul(q[hs + j], kt[hs + j]))
                     .collect();
@@ -405,7 +406,7 @@ fn gpt(
             let attn_weights = softmax(g, &mut attn_logits);
 
             for let mut j = 0; j < HEAD_DIM; j += 1 {
-                let mut terms: List<&mut Value> = [];
+                let mut terms: List<Shared<Value>> = [];
                 for let mut t = 0; t < layer_values.len(); t += 1 {
                     let vt = &mut layer_values[t];
                     terms.push(g.mul(attn_weights[t], vt[hs + j]));
@@ -420,7 +421,7 @@ fn gpt(
         let mut mlp_residual = x;
         x = rmsnorm(g, &mut x);
         x = linear(g, &mut x, &mut layer.mlp_fc1);
-        let mut activated: List<&mut Value> = x.into_iter().map(|xi| g.relu(xi)).collect();
+        let mut activated: List<Shared<Value>> = x.into_iter().map(|xi| g.relu(xi)).collect();
         x = linear(g, &mut activated, &mut layer.mlp_fc2);
         x = add_vec(g, &mut x, &mut mlp_residual);
     }
@@ -428,19 +429,19 @@ fn gpt(
     return linear(g, &mut x, &mut state.lm_head);
 }
 
-fn empty_cache() -> List<List<List<&mut Value>>> {
+fn empty_cache() -> List<List<List<Shared<Value>>>> {
     return List::filled(N_LAYER, []);
 }
 
 // Forward the token sequence through the model, building up the computation
 // graph all the way to the loss.
 
-fn forward_loss(g: &mut Graph, state: &mut StateDict, tokens: &List<i32>) -> &mut Value {
+fn forward_loss(g: &mut Graph, state: &mut StateDict, tokens: &List<i32>) -> Shared<Value> {
     let n = i32::min(BLOCK_SIZE, tokens.len() - 1);
     let mut keys = empty_cache();
     let mut values = empty_cache();
 
-    let mut losses: List<&mut Value> = [];
+    let mut losses: List<Shared<Value>> = [];
     for let pos_id of 0..<n {
         let mut logits = gpt(g, state, tokens[pos_id], pos_id, &mut keys, &mut values);
         let probs = softmax(g, &mut logits);
@@ -472,7 +473,7 @@ impl Adam {
         };
     }
 
-    fn step(&mut self, params: &mut List<&mut Value>, lr: f64, step: i32) {
+    fn step(&mut self, params: &mut List<Shared<Value>>, lr: f64, step: i32) {
         let bias1 = 1.0 - f64::pow(BETA1, (step + 1) as f64);
         let bias2 = 1.0 - f64::pow(BETA2, (step + 1) as f64);
         for let mut i = 0; i < params.len(); i += 1 {
@@ -527,7 +528,7 @@ fn generate(g: &mut Graph, state: &mut StateDict, tok: &Tokenizer, rng: &mut Sam
     let mut sample = String::with_capacity(BLOCK_SIZE);
     for let pos_id of 0..<BLOCK_SIZE {
         let logits = gpt(g, state, token_id, pos_id, &mut keys, &mut values);
-        let mut scaled: List<&mut Value> = logits.into_iter().map(|l| g.div_num(l, TEMPERATURE)).collect();
+        let mut scaled: List<Shared<Value>> = logits.into_iter().map(|l| g.div_num(l, TEMPERATURE)).collect();
         let probs = softmax(g, &mut scaled);
         let weights: List<f64> = probs.into_iter().map(|p| p.data).collect();
         token_id = rng.choice(&weights);
@@ -648,7 +649,7 @@ test "relu, exp, and log carry their local gradients" {
 
 test "softmax is a distribution and rmsnorm has unit mean square" {
     let mut g = Graph::new();
-    let mut logits: List<&mut Value> = [];
+    let mut logits: List<Shared<Value>> = [];
     for let v of 0..<5 {
         logits.push(g.leaf(v as f64));
     }

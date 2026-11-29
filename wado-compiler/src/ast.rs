@@ -1964,6 +1964,10 @@ pub mod lint {
     pub const BINDING_FREE_LET_ELSE: &str = "binding_free_let_else";
     /// A pattern naming one float a rounding step can miss: `1.5 =>`.
     pub const FLOAT_LITERAL_PATTERN: &str = "float_literal_pattern";
+    /// A read of a `&` that an assignment to its place left behind.
+    pub const STALE_REFERENCE: &str = "stale_reference";
+    /// A write a scoped `&mut` may store back over.
+    pub const LOST_WRITE: &str = "lost_write";
 }
 
 /// Whether `#[allow(<lint>)]` sits among `attrs`. The one reading of an allow
@@ -5166,6 +5170,7 @@ pub struct BuiltinTypeDecl {
     pub visibility: Visibility,
     pub type_params: Vec<GenericParam>,
     pub attrs: Vec<Attribute>,
+    pub doc: Option<String>,
     pub span: Span,
 }
 

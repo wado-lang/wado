@@ -961,7 +961,7 @@ struct Tagged {
 }
 
 impl Deserialize for Tagged {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<Tagged, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Tagged, DeserializeError> {
         let mut va = d.begin_variant("Tagged", 2)?;
         // CBOR reads the name and the shape with the tag, so neither can fail here.
         let name = va.variant_name().unwrap();
@@ -1095,7 +1095,7 @@ struct IntKeyed {
 }
 
 impl Serialize for IntKeyed {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut m = s.begin_map(3).unwrap();
         m.key(&-1).unwrap();
         m.value(&3).unwrap();
@@ -1124,7 +1124,7 @@ struct Unencodable {
 }
 
 impl Serialize for Unencodable {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return Result::Err(SerializeError::unsupported_value("unencodable"));
     }
 }
@@ -1135,7 +1135,7 @@ struct BadEntry {
 }
 
 impl Serialize for BadEntry {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut m = s.begin_map(1).unwrap();
         if self.bad_key {
             return m.key(&Unencodable {});

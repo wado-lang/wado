@@ -1,0 +1,20 @@
+// An assignment in another argument to a place a call is lent by `&mut` is
+// lost: the call stores the place back over it when it returns.
+
+fn add(a: &mut i32, b: i32) {
+    *a += b;
+}
+
+test "assigning a lent place in another argument" {
+    let mut n = 0;
+    add(&mut n, b: {
+        n = 5;
+        1
+    });
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": "scoped_place_assigned_in_call_rejected.wado:11:9: analysis error: `n` is assigned while `&mut n` is lent to the call around it, which stores it back over the assignment when it returns; assign before the call"
+}

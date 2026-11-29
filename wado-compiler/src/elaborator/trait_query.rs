@@ -1553,7 +1553,8 @@ impl TypeSystem {
             | ResolvedType::BuiltinArray(_)
             | ResolvedType::Function { .. }
             | ResolvedType::Ref(_)
-            | ResolvedType::MutRef(_) => true,
+            | ResolvedType::MutRef(_)
+            | ResolvedType::Shared(_) => true,
             ResolvedType::Newtype { base_type, .. } => {
                 let base = self.type_table.borrow().get(*base_type).clone();
                 self.is_ref_identity(&base)
@@ -1576,16 +1577,16 @@ impl TypeSystem {
     }
 
     /// The `RefMut` marker's eligibility: a `Ref` type whose value is mutated in
-    /// place rather than replaced on assign (WEP 2026-01-20). `variant`, `fn` and
-    /// a reference are `Ref` but boxed (replace-on-assign, WEP 2026-06-13), so a
-    /// `&mut` cannot write through them; every other `Ref` type qualifies. A
-    /// `Newtype` follows its base.
+    /// place rather than replaced on assign (WEP 2026-01-20). A copyable
+    /// `variant`, `fn`, a `&` and a cell are `Ref` but replaced on assign (WEP
+    /// 2026-06-13), so a `&mut` cannot write through them. An affine value is
+    /// never copied, so an `affine variant` and a `&mut` qualify, as every
+    /// other `Ref` type does. A `Newtype` follows its base.
     pub(super) fn is_ref_mut_identity(&self, resolved: &ResolvedType) -> bool {
         match resolved {
-            ResolvedType::Variant { .. }
-            | ResolvedType::Function { .. }
-            | ResolvedType::Ref(_)
-            | ResolvedType::MutRef(_) => false,
+            ResolvedType::Variant { def, .. } => self.type_table.borrow().is_affine_decl(*def),
+            ResolvedType::MutRef(_) => true,
+            ResolvedType::Function { .. } | ResolvedType::Ref(_) | ResolvedType::Shared(_) => false,
             ResolvedType::Newtype { base_type, .. } => {
                 let base = self.type_table.borrow().get(*base_type).clone();
                 self.is_ref_mut_identity(&base)

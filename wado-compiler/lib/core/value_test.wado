@@ -824,7 +824,7 @@ struct CaseShape {
 }
 
 impl Deserialize for CaseShape {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<CaseShape, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<CaseShape, DeserializeError> {
         let mut va = d.begin_variant("CaseShape", 2)?;
         return va.is_unit().map(|unit| CaseShape { unit });
     }
@@ -929,7 +929,7 @@ struct ScalarKeys {
 
 #[coverage(off)]
 impl Serialize for ScalarKeys {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut m = s.begin_map(3)?;
         m.key(&-1)?;
         m.value(&"int")?;
@@ -998,7 +998,7 @@ struct FirstKey<K> {
 
 #[coverage(off)]
 impl<K: Deserialize> Deserialize for FirstKey<K> {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<FirstKey<K>, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<FirstKey<K>, DeserializeError> {
         let mut m = d.begin_map()?;
         let key = m.next_key::<K>()?;
         return Result::Ok(FirstKey { key: key.unwrap() });
@@ -1040,7 +1040,7 @@ test "an ignored map reads each key as a string" {
 // --- repeated keys ---
 
 /// `D` with its `DuplicateFieldPolicy` relaxed to `PassThru`.
-struct LastWins<D: Deserializer> {
+affine struct LastWins<affine D: Deserializer> {
     inner: &mut D,
 }
 
@@ -1048,7 +1048,7 @@ struct LastWins<D: Deserializer> {
 // `on_duplicate_field` and `deserialize_any` or `begin_map`.
 
 #[coverage(off)]
-impl<D: Deserializer> Deserializer for LastWins<D> {
+impl<affine D: Deserializer> Deserializer for LastWins<D> {
     type SeqAccess = D::SeqAccess;
     type MapAccess = D::MapAccess;
     type StructAccess = D::StructAccess;
@@ -1134,7 +1134,7 @@ impl<D: Deserializer> Deserializer for LastWins<D> {
         return self.inner.begin_variant(type_name, num_cases);
     }
 
-    fn deserialize_any<V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
+    fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
         return self.inner.deserialize_any(visitor);
     }
 }
@@ -1145,7 +1145,7 @@ struct ReadLastWins<T> {
 }
 
 impl<T: Deserialize> Deserialize for ReadLastWins<T> {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<ReadLastWins<T>, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<ReadLastWins<T>, DeserializeError> {
         let mut relaxed = LastWins { inner: d };
         return T::deserialize(&mut relaxed).map(|value| ReadLastWins { value });
     }
@@ -1179,7 +1179,7 @@ struct TwoPayloads {
 }
 
 impl Serialize for TwoPayloads {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut v = s.begin_variant("Pair", "Both", 0).unwrap();
         v.payload(&1).unwrap();
         v.payload(&2).unwrap();

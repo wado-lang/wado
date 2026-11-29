@@ -517,7 +517,7 @@ struct Even {
 }
 
 impl Deserialize for Even {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<Even, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Even, DeserializeError> {
         let n = d.deserialize_i32()?;
         if n % 2 != 0 {
             return Result::Err(DeserializeError::malformed("odd"));
@@ -609,7 +609,7 @@ struct Skipper {
 }
 
 impl Deserialize for Skipper {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<Skipper, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Skipper, DeserializeError> {
         let mut s = d.begin_struct("Skipper", 0).unwrap();
         s.skip().unwrap();
         s.end().unwrap();
@@ -621,7 +621,7 @@ struct UnitProbe {
 }
 
 impl Deserialize for UnitProbe {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<UnitProbe, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<UnitProbe, DeserializeError> {
         let mut v = d.begin_variant("UnitProbe", 1).unwrap();
         return Result::Err(v.is_unit().unwrap_err());
     }
@@ -640,7 +640,7 @@ struct Tolerant {
 }
 
 impl Deserialize for Tolerant {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<Tolerant, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Tolerant, DeserializeError> {
         return Result::Ok(Tolerant { n: i32::deserialize(d).unwrap_or(0) });
     }
 }

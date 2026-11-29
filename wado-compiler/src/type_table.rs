@@ -18,12 +18,12 @@ use crate::defs::{DefId, DefKind, DefTable};
 use crate::module_source::{CmNamespace, ModuleSource};
 use crate::name;
 use crate::name::{
-    ARRAY_TYPE_NAME, FqTraitName, FqTypeName, NEVER_TYPE_NAME, Receiver, RefKind, TUPLE_TYPE_NAME,
-    TypeHead, TypeNameInfo, UNIT_TYPE_NAME, anonymous_struct_name, assoc_type_projection_name,
-    display_assoc_type_projection, display_generic_name, display_tuple_type, format_type_name,
-    mangle_builtin_array_type, mangle_declared, mangle_generic_name, mangle_local_item_name,
-    mangle_tuple_type, minted_name, pack_element_name, ref_type_name, repeated_element,
-    template_shape_name, type_pack_name,
+    ARRAY_TYPE_NAME, FqTraitName, FqTypeName, NEVER_TYPE_NAME, Receiver, RefKind, SHARED_TYPE_NAME,
+    TUPLE_TYPE_NAME, TypeHead, TypeNameInfo, UNIT_TYPE_NAME, anonymous_struct_name,
+    assoc_type_projection_name, display_assoc_type_projection, display_generic_name,
+    display_tuple_type, format_type_name, mangle_builtin_array_type, mangle_declared,
+    mangle_generic_name, mangle_local_item_name, mangle_tuple_type, minted_name, pack_element_name,
+    ref_type_name, repeated_element, template_shape_name, type_pack_name,
 };
 use crate::primitive::PrimitiveType;
 use crate::symbol_notation::render;
@@ -314,6 +314,7 @@ impl TypeTable {
         }
         match self.get(type_id) {
             ResolvedType::BuiltinArray(elem) => Some((ARRAY_TYPE_NAME.to_string(), vec![*elem])),
+            ResolvedType::Shared(held) => Some((SHARED_TYPE_NAME.to_string(), vec![*held])),
             _ => None,
         }
     }
@@ -440,7 +441,9 @@ impl TypeTable {
                 type_args: self.erase_types(type_args),
             },
             ResolvedType::Ref(inner) => ResolvedType::Ref(self.erase_type(*inner)),
-            ResolvedType::MutRef(inner) => ResolvedType::MutRef(self.erase_type(*inner)),
+            ResolvedType::MutRef(inner) | ResolvedType::Shared(inner) => {
+                ResolvedType::MutRef(self.erase_type(*inner))
+            }
             ResolvedType::BuiltinArray(elem) => ResolvedType::BuiltinArray(self.erase_type(*elem)),
             // The effect check has run: a row distinguishes nothing any later
             // phase reads.
@@ -585,6 +588,27 @@ impl TypeTable {
         self.intern_map.get(&spelling).copied()
     }
 
+    /// The `fn mut` type of the `fn` type `ty`, if the table holds it.
+    #[must_use]
+    pub fn find_fn_mut_of(&self, ty: TypeId) -> Option<TypeId> {
+        let ResolvedType::Function {
+            is_mut: false,
+            params,
+            return_type,
+            effects,
+        } = self.get(ty)
+        else {
+            return None;
+        };
+        let spelling = ResolvedType::Function {
+            is_mut: true,
+            params: params.clone(),
+            return_type: *return_type,
+            effects: effects.clone(),
+        };
+        self.intern_map.get(&spelling).copied()
+    }
+
     /// The heap object a value of `ty` is, or reaches first through its
     /// references: the key an access to one of its fields is made under.
     #[must_use]
@@ -611,6 +635,7 @@ impl TypeTable {
             | ResolvedType::Unknown
             | ResolvedType::Error => None,
             ResolvedType::Newtype { .. } => unreachable!("strip_handles removes every newtype"),
+            ResolvedType::Shared(_) => unreachable!("erasure makes every cell a `MutRef`"),
             ResolvedType::InferVar(var) | ResolvedType::PackVar { var, .. } => {
                 panic!("{var} reached heap-effect analysis")
             }
@@ -1077,6 +1102,7 @@ impl TypeTable {
             | ResolvedType::Never
             | ResolvedType::Ref(_)
             | ResolvedType::MutRef(_)
+            | ResolvedType::Shared(_)
             | ResolvedType::Enum { .. }
             | ResolvedType::Resource { .. }
             | ResolvedType::Variant { .. }
@@ -1114,6 +1140,24 @@ impl TypeTable {
             ResolvedType::Resource { .. } => self.is_extern_handle(self.representation_head(ty)),
             _ => false,
         }
+    }
+
+    /// Whether a value of `ty` is replaced on assignment, or may be once a type
+    /// parameter is instantiated: what a scoped `&mut` holds for its scope and
+    /// stores back.
+    pub fn may_replace_on_assign(&self, ty: TypeId) -> bool {
+        self.is_boxed_reference_target(ty) || matches!(self.get(ty), ResolvedType::TypeParam { .. })
+    }
+
+    /// Whether a reference of `ref_type` is a copy of its referent rather than
+    /// its place: a `&` of a type replaced on assignment that is not affine.
+    pub fn ref_is_copy(&self, ref_type: TypeId) -> bool {
+        let ResolvedType::Ref(referent) = *self.get(ref_type) else {
+            return false;
+        };
+        self.is_boxed_reference_target(referent)
+            && !self.is_mut_ref(referent)
+            && !self.holds_affine_resource(referent)
     }
 
     /// Whether a value of `ty` is mutated in place through a reference to it, so
@@ -1687,6 +1731,12 @@ impl TypeTable {
             ResolvedType::Primitive(prim) => Some(ModuleSource::of_primitive(*prim)),
             ResolvedType::Unit | ResolvedType::Never => Some(ModuleSource::primitive()),
             ResolvedType::BuiltinArray(_) => Some(ModuleSource::array()),
+            ResolvedType::Shared(_) => Some(
+                self.compiler_items
+                    .require(CompilerItem::Shared)
+                    .module_source()
+                    .clone(),
+            ),
             ResolvedType::Struct { .. }
             | ResolvedType::Enum { .. }
             | ResolvedType::Resource { .. }
@@ -1795,8 +1845,10 @@ impl TypeTable {
         // `symbol_by_type` does not key. The `array` compiler item names its
         // declaration by identity — a primitive needs no such step because its
         // declaration and its instantiation are the same type.
-        if matches!(self.get(type_id), ResolvedType::BuiltinArray(_)) {
-            return self.compiler_items.decl(CompilerItem::Array);
+        match self.get(type_id) {
+            ResolvedType::BuiltinArray(_) => return self.compiler_items.decl(CompilerItem::Array),
+            ResolvedType::Shared(_) => return self.compiler_items.decl(CompilerItem::Shared),
+            _ => {}
         }
         // An instantiation records the declaration it came from, so the
         // answer is read off the type rather than re-derived from a spelling
@@ -1948,7 +2000,9 @@ impl TypeTable {
                         components.extend(type_args.iter().copied());
                         components.push(*base_type);
                     }
-                    ResolvedType::BuiltinArray(inner) => components.push(*inner),
+                    ResolvedType::BuiltinArray(inner) | ResolvedType::Shared(inner) => {
+                        components.push(*inner);
+                    }
                     ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => {
                         components.push(*inner);
                         components.push(self.immutable_form(id));
@@ -2035,6 +2089,11 @@ impl TypeTable {
     /// Create a raw GC array type (`Array<T>`)
     pub fn make_builtin_array(&mut self, element: TypeId) -> TypeId {
         self.intern(ResolvedType::BuiltinArray(element))
+    }
+
+    /// Create a shared cell type (`Shared<T>`)
+    pub fn make_shared(&mut self, held: TypeId) -> TypeId {
+        self.intern(ResolvedType::Shared(held))
     }
 
     /// Access the registry of compiler-recognised stdlib items.
@@ -2171,6 +2230,7 @@ impl TypeTable {
             CompilerItem::Future => Some(Self::make_future),
             CompilerItem::FutureWritable => Some(Self::make_future_writable),
             CompilerItem::Array => Some(Self::make_builtin_array),
+            CompilerItem::Shared => Some(Self::make_shared),
             _ => None,
         }
     }
@@ -2852,10 +2912,11 @@ impl TypeTable {
         })
     }
 
-    /// Whether a value of `ty` reaches a `&mut`, through which a holder of a
-    /// `&` to it may still write: one it is or holds at any depth, or one
-    /// behind a function or resource, whose captures and state no type shows.
-    /// A type whose members are not registered may hold anything, so it does.
+    /// Whether a value of `ty` reaches what its holder may write through: a
+    /// `&mut` it is or holds at any depth short of a `&`, which grants reading
+    /// alone; a cell; or a function or resource, whose captures and state no
+    /// type shows. A type whose members are not registered may hold anything,
+    /// so it does.
     #[must_use]
     pub fn reaches_mut_ref(&self, ty: TypeId) -> bool {
         self.reaches_in(ty, Reach::MutRef, None, &mut IndexSet::default())
@@ -2895,7 +2956,7 @@ impl TypeTable {
         ty: TypeId,
         target: Reach,
         frame: Option<(DefId, &[TypeId])>,
-        walked: &mut IndexSet<(TypeId, Option<DefId>, Vec<TypeId>)>,
+        walked: &mut IndexSet<(TypeId, Reach, Option<DefId>, Vec<TypeId>)>,
     ) -> bool {
         let bind = |ty: TypeId| match self.get(self.representation_head(ty)) {
             // A parameter `frame` does not bind is free here.
@@ -2914,7 +2975,7 @@ impl TypeTable {
             return true;
         }
         let (template, args) = frame.unzip();
-        if !walked.insert((ty, template, args.unwrap_or_default().to_vec())) {
+        if !walked.insert((ty, target, template, args.unwrap_or_default().to_vec())) {
             return false;
         }
         // `List` is the compiler's, so no struct registers its fields: it is
@@ -2933,9 +2994,16 @@ impl TypeTable {
             | ResolvedType::Never
             | ResolvedType::Enum { .. }
             | ResolvedType::Flags { .. } => return false,
-            ResolvedType::MutRef(_) if target == Reach::MutRef => return true,
+            ResolvedType::MutRef(_) | ResolvedType::Shared(_) if target == Reach::MutRef => {
+                return true;
+            }
+            ResolvedType::Shared(_) if target == Reach::BeneathRef => return true,
+            ResolvedType::Ref(inner) if target == Reach::MutRef => {
+                return self.reaches_in(*inner, Reach::BeneathRef, frame, walked);
+            }
             ResolvedType::Ref(inner)
             | ResolvedType::MutRef(inner)
+            | ResolvedType::Shared(inner)
             | ResolvedType::BuiltinArray(inner) => {
                 return self.reaches_in(*inner, target, frame, walked);
             }
@@ -3130,7 +3198,9 @@ impl TypeTable {
     #[must_use]
     pub fn cast_read_through(&self, source: TypeId, target: TypeId) -> Vec<TypeId> {
         let mut referents = Vec::new();
-        if RefKind::from_resolved(self.get(self.representation_head(target))).is_some() {
+        if RefKind::from_resolved(self.get(self.representation_head(target))).is_some()
+            || self.cast_makes_cell(source, target)
+        {
             return referents;
         }
         let mut operand = source;
@@ -3143,6 +3213,34 @@ impl TypeTable {
         referents
     }
 
+    /// Whether `type_id` is a `Shared<T>`, or a newtype over one.
+    #[must_use]
+    pub fn is_cell(&self, type_id: TypeId) -> bool {
+        matches!(
+            self.get(self.representation_head(type_id)),
+            ResolvedType::Shared(_)
+        )
+    }
+
+    /// The `&mut T` the cell `type_id` (a `Shared<T>` or a newtype over one)
+    /// is stored as, or `None` for any other type.
+    pub fn cell_mut_ref(&mut self, type_id: TypeId) -> Option<TypeId> {
+        match *self.get(self.representation_head(type_id)) {
+            ResolvedType::Shared(held) => Some(self.make_mut_ref(held)),
+            _ => None,
+        }
+    }
+
+    /// Whether a cast of `source` to `target` turns a `&mut T` into the
+    /// `Shared<T>` it is stored as: the step `Shared::new` is written with.
+    #[must_use]
+    pub fn cast_makes_cell(&self, source: TypeId, target: TypeId) -> bool {
+        matches!(
+            (self.get(source), self.get(self.representation_head(target))),
+            (ResolvedType::MutRef(referent), ResolvedType::Shared(held)) if referent == held
+        )
+    }
+
     /// The type a cast of `source` to `target` converts: the last referent it
     /// reads through, or `source` itself.
     #[must_use]
@@ -3153,14 +3251,13 @@ impl TypeTable {
             .unwrap_or(source)
     }
 
-    /// Peel through Ref/MutRef wrappers to get the underlying type.
+    /// What `type_id` points at through every `&` and `&mut`. A cell is a type
+    /// of its own here, as the receiver its own impls are written for.
     pub fn peel_refs(&self, mut type_id: TypeId) -> TypeId {
-        loop {
-            match self.get(type_id) {
-                ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => type_id = *inner,
-                _ => return type_id,
-            }
+        while let ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) = self.get(type_id) {
+            type_id = *inner;
         }
+        type_id
     }
 
     /// Which reference `type_id` is, or `None` for a non-reference.
@@ -3183,6 +3280,11 @@ impl TypeTable {
         self.ref_kind(self.representation_head(type_id))
     }
 
+    /// Whether `type_id` is represented as a `&mut`.
+    pub fn represents_mut_ref(&self, type_id: TypeId) -> bool {
+        self.represented_ref_kind(type_id) == Some(RefKind::Mut)
+    }
+
     /// The references holding `type_id`'s pointee, outermost first, and the
     /// pointee: `&&mut X` is `[ImmutableReference, Mut]` and `X`. A newtype over a
     /// reference is that reference, at any depth.
@@ -3198,10 +3300,13 @@ impl TypeTable {
         }
     }
 
-    /// The type the reference `type_id` points at.
+    /// The type the reference `type_id` points at. A cell is a reference to
+    /// what it holds.
     pub fn ref_pointee(&self, type_id: TypeId) -> Option<TypeId> {
         match self.get(type_id) {
-            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => Some(*inner),
+            ResolvedType::Ref(inner)
+            | ResolvedType::MutRef(inner)
+            | ResolvedType::Shared(inner) => Some(*inner),
             _ => None,
         }
     }
@@ -4624,7 +4729,7 @@ impl TypeTable {
             return Some(type_args.to_vec());
         }
         match self.get(type_id) {
-            ResolvedType::BuiltinArray(elem) => Some(vec![*elem]),
+            ResolvedType::BuiltinArray(arg) | ResolvedType::Shared(arg) => Some(vec![*arg]),
             _ => None,
         }
     }
@@ -5094,8 +5199,14 @@ impl TypeTable {
                 all(&[*dr], &[*ar], each);
             }
             (
-                ResolvedType::Ref(d) | ResolvedType::MutRef(d) | ResolvedType::BuiltinArray(d),
-                ResolvedType::Ref(a) | ResolvedType::MutRef(a) | ResolvedType::BuiltinArray(a),
+                ResolvedType::Ref(d)
+                | ResolvedType::MutRef(d)
+                | ResolvedType::Shared(d)
+                | ResolvedType::BuiltinArray(d),
+                ResolvedType::Ref(a)
+                | ResolvedType::MutRef(a)
+                | ResolvedType::Shared(a)
+                | ResolvedType::BuiltinArray(a),
             ) => all(&[*d], &[*a], each),
             _ => {
                 if let (Some(d), Some(a)) = (
@@ -5315,6 +5426,14 @@ impl TypeTable {
                     type_id
                 } else {
                     self.intern(ResolvedType::BuiltinArray(new_elem))
+                }
+            }
+            ResolvedType::Shared(held) => {
+                let new_held = self.subst_rec(held, leaves);
+                if new_held == held {
+                    type_id
+                } else {
+                    self.make_shared(new_held)
                 }
             }
             ResolvedType::Ref(inner) => {
@@ -6257,6 +6376,7 @@ impl TypeTable {
     pub(crate) fn any_constituent(&self, id: TypeId, f: &mut dyn FnMut(TypeId) -> bool) -> bool {
         match self.get(id) {
             ResolvedType::BuiltinArray(inner)
+            | ResolvedType::Shared(inner)
             | ResolvedType::Ref(inner)
             | ResolvedType::MutRef(inner) => f(*inner),
             ResolvedType::PackElement { pack, .. } => f(*pack),
@@ -6595,6 +6715,7 @@ impl TypeTable {
             ResolvedType::BuiltinArray(elem) => {
                 display_generic_name(ARRAY_TYPE_NAME, &[render(*elem)])
             }
+            ResolvedType::Shared(held) => display_generic_name(SHARED_TYPE_NAME, &[render(*held)]),
             ResolvedType::Struct {
                 def: StructDef::Anon(id),
                 ..
@@ -6726,8 +6847,8 @@ impl TypeTable {
 
     /// [`Self::mangle_type_arg_for_generic`] as it reads *after*
     /// [`Self::erase_newtypes_and_flags`]: every `Newtype` collapses to its
-    /// ultimate base, every `Flags` to `u32` and every function row to none,
-    /// recursively through composite types. Lets pre-erasure synthesis (the `StructField::get` bridge helpers) mint a
+    /// ultimate base, every `Flags` to `u32`, every `Shared<T>` to `&mut T`
+    /// and every function row to none, recursively through composite types. Lets pre-erasure synthesis (the `StructField::get` bridge helpers) mint a
     /// name that matches the post-erasure call site, whose `field_ty` is
     /// erased.
     pub fn mangle_type_arg_erased(&self, id: TypeId) -> String {
@@ -6758,7 +6879,7 @@ impl TypeTable {
                 RefKind::ImmutableReference,
                 &self.mangle_type_arg_erased(*inner),
             ),
-            ResolvedType::MutRef(inner) => {
+            ResolvedType::MutRef(inner) | ResolvedType::Shared(inner) => {
                 ref_type_name(RefKind::Mut, &self.mangle_type_arg_erased(*inner))
             }
             ResolvedType::BuiltinArray(elem) => {
@@ -6845,6 +6966,7 @@ impl TypeTable {
                 self.param_name(*id),
             )),
             ResolvedType::BuiltinArray(_) => builtin(ARRAY_TYPE_NAME),
+            ResolvedType::Shared(_) => builtin(SHARED_TYPE_NAME),
             ResolvedType::Unit => builtin(UNIT_TYPE_NAME),
             ResolvedType::Primitive(prim) => builtin(prim.as_str()),
             ResolvedType::Function { .. } => Receiver::Type(self.fn_receiver_name(self.get(id))),
@@ -6897,6 +7019,7 @@ impl TypeTable {
                 self.fq_base_type_name(*inner)
             }
             ResolvedType::BuiltinArray(_) => FqTypeName::builtin(ARRAY_TYPE_NAME),
+            ResolvedType::Shared(_) => FqTypeName::builtin(SHARED_TYPE_NAME),
             ResolvedType::Unit => FqTypeName::builtin(UNIT_TYPE_NAME),
             ResolvedType::Function { .. } => self.fn_receiver_name(self.get(id)),
             // Primitives are builtin shapes: no module declares them and every
@@ -6992,6 +7115,8 @@ impl TypeTable {
             ResolvedType::Tuple(elems) => FqTypeName::tuple(args_of(elems)),
             ResolvedType::BuiltinArray(elem) => FqTypeName::builtin(ARRAY_TYPE_NAME)
                 .with_args(vec![self.fq_type_name_spelled_in(*elem, rows)]),
+            ResolvedType::Shared(held) => FqTypeName::builtin(SHARED_TYPE_NAME)
+                .with_args(vec![self.fq_type_name_spelled_in(*held, rows)]),
             ResolvedType::Ref(inner) => self
                 .fq_type_name_spelled_in(*inner, rows)
                 .with_reference(RefKind::ImmutableReference),
@@ -7108,6 +7233,10 @@ impl TypeTable {
             ResolvedType::BuiltinArray(elem) => {
                 TypeNameInfo::BuiltinArray(self.mangle_type_name(*elem))
             }
+            ResolvedType::Shared(held) => TypeNameInfo::Generic {
+                name: SHARED_TYPE_NAME.to_string(),
+                args: self.mangle_type_args_solved(&[*held]),
+            },
             ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => {
                 // For references, use the inner type's name (strip reference)
                 TypeNameInfo::Ref(self.mangle_type_name(*inner))
@@ -7578,6 +7707,7 @@ impl TypeTable {
             | ResolvedType::PackElement { .. }
             | ResolvedType::AssocTypeProjection { .. }
             | ResolvedType::BuiltinArray(_)
+            | ResolvedType::Shared(_)
             | ResolvedType::Newtype { .. }
             | ResolvedType::Flags { .. }
             | ResolvedType::Unknown
@@ -7948,6 +8078,7 @@ impl TypeTable {
         match (self.get(a), self.get(b)) {
             (ResolvedType::Ref(x), ResolvedType::Ref(y))
             | (ResolvedType::MutRef(x), ResolvedType::MutRef(y))
+            | (ResolvedType::Shared(x), ResolvedType::Shared(y))
             | (ResolvedType::BuiltinArray(x), ResolvedType::BuiltinArray(y)) => {
                 Some(all(&[*x], &[*y]))
             }
@@ -8054,6 +8185,7 @@ impl TypeTable {
         match self.get(id) {
             ResolvedType::Ref(inner)
             | ResolvedType::MutRef(inner)
+            | ResolvedType::Shared(inner)
             | ResolvedType::BuiltinArray(inner) => inside(&[*inner]),
             ResolvedType::Function {
                 params,
@@ -8511,9 +8643,14 @@ impl Leaves<'_> {
 }
 
 /// What [`TypeTable::reaches_in`] looks for.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Reach {
+    /// What a callee handed the value may write through: a `&mut`, and what
+    /// [`Self::BeneathRef`] finds beneath a `&`.
     MutRef,
+    /// What a `&` still lets a callee write through: a cell, or a function's
+    /// captures. A `&mut` beneath it grants reading alone.
+    BeneathRef,
     /// An object of this [`TypeTable::object_kind`].
     Object(TypeId),
     /// An object of this kind among the value's data, which a reader reaches

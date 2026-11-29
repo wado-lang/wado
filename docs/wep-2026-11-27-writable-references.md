@@ -69,7 +69,22 @@ around it.
 
 Generic code needs nothing new. `&mut F` instantiates only a type parameter
 declared `affine`, so a body that copies a `T` out of a `&List<T>` never sees
-one.
+one. A `&mut F` handed to an unmarked parameter lends `&F` where `&F` meets
+its bounds, since the body may do no more with a `&mut F` than with a `&F`;
+`buf.push_str(other)` keeps working for an `other: &mut String`.
+
+Three consequences follow, each stated in the specification:
+
+- A format's serializer holds the `&mut` it writes through, so `core:serde`'s
+  traits are `affine trait`s, their associated types are `affine type`s, and
+  every parameter they bound is declared `affine`. A wrapper around the access
+  a `Visitor` lends holds that `&mut`, which `DeserializeSeq` and
+  `DeserializeMap` accept for it.
+- An `Iterator`'s items are copyable, so `iter_ref_mut()` yields to `for` and
+  its own `next()` alone, and no adapter takes it.
+- A local affine only for the `&mut`s it holds drops nothing, so the checks on
+  a reference into an affine local leave it alone: a read of it after it moved
+  reads what it held.
 
 This is not exclusivity. Two `&mut x` of one place stay legal, except two
 scoped ones in one call
@@ -99,14 +114,21 @@ the same referent.
 
 Only an expected type reborrows. `let b = a;` moves `a`, and
 `let b: &mut T = a;` reborrows it, as in Rust. Both are of a `T` that is
-`RefMut`: a scoped `&mut` binds to no variable.
+`RefMut`: a scoped `&mut` binds to no variable. A `return`'s value states the
+function's return type, so it reborrows, as Rust's does, and so do a
+literal's elements and a by-value receiver. A scrutinee, a destructuring
+`let`'s value and a `for`'s iterable reborrow as well, since a pattern or a
+loop reaches through the `&mut` rather than taking it. A branch's value
+reborrows where its `if` or `match` does, as Rust's coercion sites reach into a
+branch.
 
-### A shared cell is its own type
+### A shared cell is a reference
 
 A value that is one object under every copy, and that a `&` may write, is a
-shared cell. A copy of a cell is the same cell. `&T` is read-only as deep as
-the first cell, and promises nothing past it, as `&R` already promises nothing
-about a resource ([Components](./spec-components.md)).
+shared cell. A cell is a reference: a copy of it is the same cell, and it
+dereferences wherever a `&mut` does. `&T` is read-only as deep as the first
+cell, and promises nothing past it, as `&R` already promises nothing about a
+resource ([Components](./spec-components.md)).
 
 `Signal<T>` holds a cell. A parser's `out: &mut String` stays a borrow, and
 the struct holding it becomes affine.
@@ -120,20 +142,21 @@ definition as `Array<T>` is: `pub type Shared<T>;`.
   one. No cell is taken from a variable or a field, so a `let mut` variable
   changes only through its name or a `&mut` written at a call.
 - `*c` is the place the cell holds. It reads and writes whatever path reached
-  `c`, a `&` included, and `c` needs no `mut`. A field access and a method call
-  dereference a cell as they do a reference.
+  `c`, a `&` included, and `c` needs no `mut`. A field access, a method call,
+  an index and a `for` loop dereference a cell as they do a `&mut`, so
+  `for let x of c` is `for let x of &mut *c`. A cell passes where a `&T` is
+  expected, so `ref_eq(a, b)` takes two cells.
 - A copy of a cell is the same cell, so the deep copy of a value stops at one.
   `Shared::new(*c)` makes a separate cell.
-- `==` asks whether two cells are one. Two cells holding equal values are not
-  interchangeable, since a write to one leaves the other, and `*a == *b`
-  compares what they hold. So a struct holding a cell derives the `Eq` that
-  `Signal<T>` writes by hand today. A cell has no order, so it is not `Ord`.
-- A cell is not `Hash`: `==` is identity, and Wasm GC gives a reference no
-  address to hash. So a struct holding a cell derives no `Hash`. A type that
-  wants one writes it, hashing what it holds, as `StrSlice` writes its own over
-  the text it views. Such a hash agrees with `==`, since one cell holds one
-  value. A write to the cell changes it, so a key holding a cell is not written
-  while a map holds it: a lookup would then miss an entry the map still has.
+- `==` compares what two cells hold, as it does for two references, and
+  `ref_eq(a, b)` asks whether they are one. So a struct holding a cell compares
+  what its cells hold, and `Signal<T>`, which means identity, says so with
+  `ref_eq` in its own `Eq`.
+- A cell is neither `Ord` nor `Hash`, as a reference is neither. A type that
+  wants either writes it over what its cells hold, as `StrSlice` writes its own
+  `Hash` over the text it views. A write to the cell changes what such a hash
+  reads, so a key holding a cell is not written while a map holds it: a lookup
+  would then miss an entry the map still has.
 - `${c:?}` writes what the cell holds as `Shared(…)`. A cell is `Default`
   where `T` is, as `Shared::new(T::default())`.
 - A cell is not `Serialize` or `Deserialize`, and does not cross a component
@@ -156,7 +179,8 @@ where a `struct` would add an object in front of every in-place `T`.
 It is a name and not a keyword or a sigil. `shared` is already a variable name
 across the corpus, a keyword would need an expression form and its precedence,
 and every other compiler-known type (`List<T>`, `Option<T>`, `String`) is a
-name.
+name. A `&shared x` beside `&mut x` would also read as a reference to the place
+`x`, where `Shared::new(x)` moves the value into a cell of its own.
 
 ### A closure stays copyable, and `&T` stops at one
 
@@ -183,6 +207,10 @@ payload.
 
 An affine value is never copied, a `&mut` and an affine `variant` included, so
 a `&` of one names its place and sees what is written there.
+
+Two `&` of one place of such a type are two copies, so `ref_eq` of them is
+unspecified, a closure's included. The guarantee that two references to one
+place are `ref_eq` holds for a type written in place and for an affine value.
 
 Today a `&i32` of a local sees a later assignment and one of a field does not.
 Making every `&P` see it is not open: Wasm GC has no pointer into a struct or
@@ -222,13 +250,30 @@ value goes back to the place:
   was matched around it and stores that back.
 - A `for let v of &mut xs`, where one turn of the loop is the scope.
 
+The loop walks by index a `Sequence` that implements `IndexValue<i32>` and
+`IndexAssign<i32>`: a turn reads the element, binds it, and assigns it back.
+`List` and `Array` are such, and so is a user collection implementing the
+three. A map's values are not walked this way: its index is a key, and a walk
+by key would look each one up twice. An `IntoIterator` for the `&mut` itself
+comes first, as for any operand, so elements written in place are walked as
+they are today.
+
 Binding one to a variable, storing one in a value and returning one are errors,
-and a shared cell is what such code wants. The rule is by type alone: a local,
+and a shared cell is what such code wants. A destructuring `let` and a
+`let … else` bind variables with no arm to end, so such a binding under a
+`&mut` scrutinee is an error too. The rule is by type alone: a local,
 a field and an element take the same `&mut`, so a local no longer becomes a
 heap cell for a reference to keep.
 
 A generic body that only uses a `p: &mut T` takes every `T`. One that stores or
-returns a `&mut T` needs `T: RefMut`, as `IndexRefMut::Output` already does.
+returns a `&mut T` needs `T: RefMut`, as `IndexRefMut::Output` already does. A
+generic body's scope stores back only for an instance replaced on assignment:
+an instance written in place holds the place's own object, and copying it over
+itself would cost a whole list per call.
+
+A guard only tests its arm, so writing a binding the arm holds there is an
+error, as Rust forbids it: a guard that fails would leave the next arm matching
+the value from before the write.
 
 A `variant` falls under this rule whole, and is no case of its own. Its payload
 of an in-place type is reached through a pattern, which is the one thing a
@@ -246,6 +291,10 @@ without lasts for a scope:
 | --------------------------------------------------------------------------- | ------------------------------ |
 | `RefMut`: a `struct`, a tuple, `List`, `String`, `i128`, any affine value   | an affine borrow of the place  |
 | not `RefMut`: a primitive, `enum`, `flags`, a copyable `variant`, `fn`, `&` | scoped, as this section states |
+
+A `Shared<T>` is on the second row. An assignment to a cell replaces the cell,
+as one to a `&` replaces the reference, and what the cell holds is written
+through `*c` with no `&mut`.
 
 An affine `variant` stays on the first row. A field, an element or a payload
 holds it in an object of its own
@@ -286,13 +335,16 @@ binding of an in-place type stores nothing back, so none of this reaches it.
 - So is a second scoped `&mut` of such a place in the same call:
   `f(&mut x, &mut x)` has two stores to one place and no order to pick between
   them.
-- So is a call of a `&mut self` method on `xs`, or an assignment to it, inside
-  `for let v of &mut xs`. It may change the length, and the turn's store would
-  land on another element.
+- So is a `&mut` lend of `xs` or of a place holding it, by receiver or by
+  argument, or an assignment to it, inside `for let v of &mut xs`. It may
+  change the length, and the turn's store would land on another element.
+- So is a closure capturing a scope's binding that outlives the scope: it holds
+  the binding as a variable would.
 - A write the compiler cannot place warns under the lint `lost_write`, at the
   write: one a callee makes, one through a reference that may name the same
-  object, one to an element whose index may be the current one. It is best
-  effort, as `stale_reference` is.
+  object, one to an element whose index may be the current one, and two
+  `&mut`s of one call whose indexes may agree. It is best effort, as
+  `stale_reference` is.
 - A read of the place inside the scope sees the value from before the binding
   was written. It warns under `stale_reference` where one body shows both,
   since it is the same mistake seen from the place, and is no error: a read
@@ -321,34 +373,58 @@ unspecified.
 The corpus is rewritten to the rules, whatever it takes: no rule above bends to
 spare a call site. Each step leaves the tree building and its tests passing.
 
-- [ ] The specification states every rule above, each marked not yet
+- [x] The specification states every rule above, each marked not yet
   implemented until its step lands.
-- [ ] `Shared<T>` exists: the type, `Shared::new`, `*c`, the automatic
+- [x] `Shared<T>` exists: the type, `Shared::new`, `*c`, the automatic
   dereference, and `==` as identity.
-- [ ] Every cell written as a `&mut` moves to `Shared<T>`: `Signal<T>` in Rill,
+- [x] Every cell written as a `&mut` moves to `Shared<T>`: `Signal<T>` in Rill,
   `ValueSerializer { out: &mut v }` in `core:value`, and each `&mut` to a
   type replaced on assignment that a variable, a value or a `return` holds.
-- [ ] The scoped forms store back from every place: a call argument and a
+- [x] A cell is a reference: an index and a `for` loop dereference it, `==`
+  compares what cells hold, and every `Eq` that means identity calls `ref_eq`.
+- [x] The scoped forms store back from every place: a call argument and a
   receiver on an element, a pattern binding of a type replaced on
   assignment, and `for let v of &mut xs`.
-- [ ] A `&mut` to a type replaced on assignment is refused outside the scoped
+- [x] A `&mut` to a type replaced on assignment is refused outside the scoped
   forms, a local's included, and a local stops becoming a heap cell for one.
-- [ ] A `&P` is its value from every place, and `stale_reference` warns.
-- [ ] An assignment to a scoped place inside its scope is an error, and
+- [x] A `&P` is its value from every place, and `stale_reference` warns.
+- [x] An assignment to a scoped place inside its scope is an error, and
   `lost_write` warns.
 - [x] A place is writable only through writable steps.
-- [ ] `&mut T` is affine and reborrowed where one is expected, and every
-  copyable struct holding one becomes affine.
+- [x] `&mut T` is affine and reborrowed where one is expected, and every
+  copyable struct holding one becomes affine. Every affine value is `RefMut`,
+  an affine `variant` and a `&mut T` included.
 
 Two items land with the step whose rule they serve:
 
-- [ ] Each error a rule above adds names the rewrite: a by-value `match` for a
+- [x] Each error a rule above adds names the rewrite: a by-value `match` for a
   state machine that assigns the place it matched, a shared cell for a `&mut`
   a variable holds. The error for a scoped `&mut` names `RefMut` as what
   divides the two kinds.
-- [ ] `HashMap` and `TreeMap` offer an accessor that takes a closure and
+- [x] `HashMap` and `TreeMap` offer an accessor that takes a closure and
   updates a value in one lookup, for the counter that Rust writes
-  `*map.entry(k).or_insert(0) += 1`.
+  `*map.entry(k).or_insert(0) += 1`: `map.update(k, 0, |n| *n += 1)`.
+
+## Known gaps
+
+- Nothing detects a key holding a cell that is written while a map holds it.
+  The lookup misses an entry the map still has.
+- `==` on a cell that reaches itself, directly or through other cells, never
+  returns: the comparison follows the cycle. Nothing detects one.
+- Two errors about a cell give advice that does not apply to one. An affine
+  `T` is told `affine T` would admit it, and a cell under `<` is told to write
+  `cmp` beside `eq`.
+- A resource's and `Array`'s type parameter takes an affine argument their
+  declarations do not mark `affine`, so nothing checks what such a type does
+  with one.
+- `RefMut` is decided per declaration, so a generic `variant` affine only
+  through its arguments, such as `Option<Conn>`, is not `RefMut`: a `&mut` of
+  one is scoped, and a `T: RefMut` bound refuses it. `Option::take` on a field
+  of one still works, through the scoped form's store back.
+- A static call through a type path (`Type::method(&mut x)`) does not lend a
+  `&U` to its unmarked type parameters, as a function or method call does.
+  Nor does any call whose argument is not a place rooted at a variable, such
+  as `keep(at(&mut x))`.
 
 ## References
 

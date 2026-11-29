@@ -1,0 +1,102 @@
+// `lost_write` warns at a write a scoped `&mut` may store back over where the
+// syntax cannot pin the place down, and `stale_reference` at a read of the
+// place after a write through the binding. Neither refuses the program.
+
+use { println, Stdout } from "core:cli";
+
+struct Counter { count: Option<i32> }
+
+impl Counter {
+    fn clear(&mut self) {
+        self.count = null;
+    }
+
+    fn tick(&mut self) {
+        if let Some(n) = &mut self.count {
+            self.clear();
+            *n += 1;
+        }
+    }
+
+    fn peek(&mut self) -> Option<i32> {
+        let mut seen: Option<i32> = null;
+        if let Some(n) = &mut self.count {
+            *n += 1;
+            seen = self.count;
+        }
+        return seen;
+    }
+}
+
+fn bump_other(xs: &mut List<i32>, j: i32) {
+    for let v of &mut *xs {
+        *v += 1;
+        xs[j] = 10;
+    }
+}
+
+fn two(a: &mut i32, b: &mut i32) {
+    *a += 1;
+    *b += 10;
+}
+
+fn pair(xs: &mut List<i32>, i: i32, j: i32) {
+    two(&mut xs[i], &mut xs[j]);
+}
+
+// Once `i` moves, `xs[i]` may name another element than the arm holds.
+fn shifted(xs: &mut List<Option<i32>>) {
+    let mut i = 0;
+    if let Some(v) = &mut xs[i] {
+        i += 1;
+        xs[i] = Option::Some(7);
+        *v = 9;
+    }
+}
+
+fn through(c: &mut Counter, alias: &mut Counter) {
+    if let Some(n) = &mut c.count {
+        alias.count = null;
+        *n += 1;
+    }
+}
+
+#[allow(lost_write)]
+fn waived(c: &mut Counter) {
+    if let Some(n) = &mut c.count {
+        c.clear();
+        *n += 1;
+    }
+}
+
+export fn run() with Stdout {
+    let mut c = Counter { count: Option::Some(1) };
+    c.tick();
+    println(`${c.count:?} ${c.peek():?}`);
+    let mut xs: List<i32> = [1, 2];
+    bump_other(&mut xs, 1);
+    waived(&mut c);
+    println(`${xs:?} ${c.count:?}`);
+    let mut ys: List<i32> = [1, 2];
+    pair(&mut ys, 0, 1);
+    let mut os: List<Option<i32>> = [Option::Some(1), Option::Some(2)];
+    shifted(&mut os);
+    let mut d = Counter { count: Option::Some(1) };
+    let mut e = Counter { count: Option::Some(5) };
+    through(&mut d, &mut e);
+    println(`${ys:?} ${os:?} ${d.count:?} ${e.count:?}`);
+}
+
+__DATA__
+{
+    "stdout": "Option::Some(2) Option::Some(2)\n[2, 11] Option::Some(4)\n[2, 12] [Option::Some(9), Option::Some(7)] Option::Some(2) Option::None\n",
+    "warnings_contains": [
+        "`&mut xs[i]` and `&mut xs[j]` may be one place, which each stores back to when the call returns, so one write is lost; `#[allow(lost_write)]` waives this",
+        "`xs[i]` may still name the place a scope took when its index differed, which the scope stores back over at its end; `#[allow(lost_write)]` waives this",
+        "`alias.count` writes through a reference that may name `c.count`, which its scope stores back over at its end; `#[allow(lost_write)]` waives this",
+        "the call may write `self`, which the scope of `&mut self.count` stores back over at its end; `#[allow(lost_write)]` waives this",
+        "`xs[j]` may be the element `for let … of &mut xs` stores back at the end of the turn; `#[allow(lost_write)]` waives this",
+        "`self.count` reads the value from before the write at 24:13, which the binding holds until the arm ends; `#[allow(stale_reference)]` waives this"
+    ],
+    "warnings_not_contains": ["the call may write `c`"]
+}

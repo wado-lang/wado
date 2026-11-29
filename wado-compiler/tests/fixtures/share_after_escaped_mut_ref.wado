@@ -6,7 +6,7 @@ struct P {
     a: i32,
 }
 
-struct W {
+affine struct W {
     r: &mut P,
 }
 
@@ -14,13 +14,11 @@ fn poke(r: &mut P) {
     r.a = 5;
 }
 
-fn poke_held(w: &W) {
-    let w = *w;
+fn poke_held(w: &mut W) {
     w.r.a = 5;
 }
 
-fn poke_listed(l: &List<&mut P>) {
-    let l = *l;
+fn poke_listed(l: &mut List<&mut P>) {
     l[0].a = 5;
 }
 
@@ -38,9 +36,9 @@ fn through_local() -> i32 {
 
 fn through_struct() -> i32 {
     let mut y = P { a: 1 };
-    let w = W { r: &mut y };
+    let mut w = W { r: &mut y };
     let d = y;
-    poke_held(&w);
+    poke_held(&mut w);
     return d.a * 10 + y.a;
 }
 
@@ -63,17 +61,17 @@ fn through_closure() -> i32 {
 
 fn through_list() -> i32 {
     let mut y = P { a: 1 };
-    let l: List<&mut P> = [&mut y];
+    let mut l: List<&mut P> = [&mut y];
     let d = y;
-    poke_listed(&l);
+    poke_listed(&mut l);
     return d.a * 10 + y.a;
 }
 
 fn through_call_result() -> i32 {
     let mut y = P { a: 1 };
-    let w = mk(&mut y);
+    let mut w = mk(&mut y);
     let d = y;
-    poke_held(&w);
+    poke_held(&mut w);
     return d.a * 10 + y.a;
 }
 

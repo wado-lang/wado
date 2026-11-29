@@ -1,0 +1,13 @@
+// A `fn` closure handed to a `fn mut` parameter is called as one, so a call
+// through the parameter keeps what the closure keeps: nothing here, and the
+// element's scoped `&mut` is stored back after the call.
+
+fn first<T>(xs: &mut List<T>, mut f: fn mut(&mut T)) {
+    f(&mut xs[0]);
+}
+
+test "a fn closure through a fn mut parameter writes the element" {
+    let mut xs: List<i32> = [1];
+    first(&mut xs, |x| *x += 1);
+    assert xs[0] == 2;
+}

@@ -1278,7 +1278,7 @@ struct OneEntry<K> {
 
 #[coverage(off)]
 impl<K: Serialize> Serialize for OneEntry<K> {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut m = s.begin_map(1)?;
         m.key(&self.key)?;
         m.value(&0)?;
@@ -1288,7 +1288,7 @@ impl<K: Serialize> Serialize for OneEntry<K> {
 
 #[coverage(off)]
 impl<K: Deserialize> Deserialize for OneEntry<K> {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<OneEntry<K>, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<OneEntry<K>, DeserializeError> {
         let mut m = d.begin_map()?;
         let key = m.next_key::<K>()?;
         return Result::Ok(OneEntry { key: key.unwrap() });
@@ -1750,7 +1750,7 @@ variant Signal {
 // impl for a format-agnostic variant may.
 
 impl Deserialize for Signal {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<Signal, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Signal, DeserializeError> {
         let mut access = d.begin_variant("Signal", 2)?;
         // JSON reads the shape with the tag, so asking for it cannot fail.
         let signal = if access.is_unit().unwrap() { Signal::Stop } else { Signal::Go(access.payload::<i32>()?) };

@@ -219,11 +219,11 @@ identifier or an ISO string that carries one, as Temporal reads it.
 
 #### `impl Serialize for Instant`
 
-##### `fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
+##### `fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
 
 #### `impl Deserialize for Instant`
 
-##### `fn deserialize<D: Deserializer>(d: &mut D) -> Result<Instant, DeserializeError>`
+##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Instant, DeserializeError>`
 
 #### `impl From<ClockInstant> for Instant`
 
@@ -453,11 +453,11 @@ The local date and time together, dropping the zone.
 
 #### `impl Serialize for ZonedDateTime`
 
-##### `fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
+##### `fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
 
 #### `impl Deserialize for ZonedDateTime`
 
-##### `fn deserialize<D: Deserializer>(d: &mut D) -> Result<ZonedDateTime, DeserializeError>`
+##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<ZonedDateTime, DeserializeError>`
 
 ### `pub struct Duration`
 
@@ -558,7 +558,7 @@ zero duration is `"PT0S"`; a negative one takes a leading `-`.
 
 #### `impl Serialize for Duration`
 
-##### `fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
+##### `fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
 
 #### `impl FromStr for Duration`
 
@@ -566,7 +566,7 @@ zero duration is `"PT0S"`; a negative one takes a leading `-`.
 
 #### `impl Deserialize for Duration`
 
-##### `fn deserialize<D: Deserializer>(d: &mut D) -> Result<Duration, DeserializeError>`
+##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Duration, DeserializeError>`
 
 ### `pub struct PlainDate`
 
@@ -693,11 +693,11 @@ the year does not fit four.
 
 #### `impl Serialize for PlainDate`
 
-##### `fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
+##### `fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
 
 #### `impl Deserialize for PlainDate`
 
-##### `fn deserialize<D: Deserializer>(d: &mut D) -> Result<PlainDate, DeserializeError>`
+##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<PlainDate, DeserializeError>`
 
 ### `pub struct PlainTime`
 
@@ -777,11 +777,11 @@ non-zero digit.
 
 #### `impl Serialize for PlainTime`
 
-##### `fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
+##### `fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
 
 #### `impl Deserialize for PlainTime`
 
-##### `fn deserialize<D: Deserializer>(d: &mut D) -> Result<PlainTime, DeserializeError>`
+##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<PlainTime, DeserializeError>`
 
 ### `pub struct PlainDateTime`
 
@@ -845,11 +845,11 @@ its last non-zero digit.
 
 #### `impl Serialize for PlainDateTime`
 
-##### `fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
+##### `fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
 
 #### `impl Deserialize for PlainDateTime`
 
-##### `fn deserialize<D: Deserializer>(d: &mut D) -> Result<PlainDateTime, DeserializeError>`
+##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<PlainDateTime, DeserializeError>`
 
 ### `pub struct PlainYearMonth`
 
@@ -923,11 +923,11 @@ Temporal's `toString`: `YYYY-MM`.
 
 #### `impl Serialize for PlainYearMonth`
 
-##### `fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
+##### `fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
 
 #### `impl Deserialize for PlainYearMonth`
 
-##### `fn deserialize<D: Deserializer>(d: &mut D) -> Result<PlainYearMonth, DeserializeError>`
+##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<PlainYearMonth, DeserializeError>`
 
 ### `pub struct PlainMonthDay`
 
@@ -967,11 +967,11 @@ Temporal's `toString` under ISO 8601: `MM-DD`.
 
 #### `impl Serialize for PlainMonthDay`
 
-##### `fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
+##### `fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
 
 #### `impl Deserialize for PlainMonthDay`
 
-##### `fn deserialize<D: Deserializer>(d: &mut D) -> Result<PlainMonthDay, DeserializeError>`
+##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<PlainMonthDay, DeserializeError>`
 
 ## Enums
 

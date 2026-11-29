@@ -192,7 +192,7 @@ Reads the members of a JSON object as a struct's fields.
 
 ## Structs
 
-### `pub struct JsonSeqSerializer`
+### `pub affine struct JsonSeqSerializer`
 
 _Fields are private._
 
@@ -202,7 +202,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct JsonMapSerializer`
+### `pub affine struct JsonMapSerializer`
 
 _Fields are private._
 
@@ -214,7 +214,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct JsonStructSerializer`
+### `pub affine struct JsonStructSerializer`
 
 _Fields are private._
 
@@ -224,7 +224,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct JsonVariantSerializer`
+### `pub affine struct JsonVariantSerializer`
 
 _Fields are private._
 
@@ -234,7 +234,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct JsonSerializer`
+### `pub affine struct JsonSerializer`
 
 _Fields are private._
 
@@ -276,7 +276,7 @@ _Fields are private._
 
 ##### `fn begin_variant<S: AsStrSlice, S1: AsStrSlice>(&mut self, type_name: S, variant_name: S1, disc: i32) -> Result<JsonVariantSerializer, SerializeError>`
 
-### `pub struct PrettyJsonSeqSerializer`
+### `pub affine struct PrettyJsonSeqSerializer`
 
 _Fields are private._
 
@@ -286,7 +286,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct PrettyJsonMapSerializer`
+### `pub affine struct PrettyJsonMapSerializer`
 
 _Fields are private._
 
@@ -298,7 +298,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct PrettyJsonStructSerializer`
+### `pub affine struct PrettyJsonStructSerializer`
 
 _Fields are private._
 
@@ -308,7 +308,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct PrettyJsonVariantSerializer`
+### `pub affine struct PrettyJsonVariantSerializer`
 
 _Fields are private._
 
@@ -318,7 +318,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct PrettyJsonSerializer`
+### `pub affine struct PrettyJsonSerializer`
 
 #### `buf: &mut String`
 
@@ -474,9 +474,9 @@ Skips the next JSON value without allocating.
 
 ##### `fn begin_variant<S: AsStrSlice>(&mut self, type_name: S, num_cases: i32) -> Result<JsonVariantAccess, DeserializeError>`
 
-##### `fn deserialize_any<V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError>`
+##### `fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError>`
 
-### `pub struct JsonVariantAccess`
+### `pub affine struct JsonVariantAccess`
 
 _Fields are private._
 
@@ -492,7 +492,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), DeserializeError>`
 
-### `pub struct CanonicalJsonSerializer`
+### `pub affine struct CanonicalJsonSerializer`
 
 The JSON Canonicalization Scheme (RFC 8785) serializer behind
 `to_bytes_canonical`. Integers past the f64 safe range keep the string form
@@ -538,7 +538,7 @@ _Fields are private._
 
 ##### `fn begin_variant<S: AsStrSlice, S1: AsStrSlice>(&mut self, type_name: S, variant_name: S1, disc: i32) -> Result<CanonicalVariantSerializer, SerializeError>`
 
-### `pub struct CanonicalSeqSerializer`
+### `pub affine struct CanonicalSeqSerializer`
 
 _Fields are private._
 
@@ -548,7 +548,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct CanonicalMapSerializer`
+### `pub affine struct CanonicalMapSerializer`
 
 Each entry is a key, unescaped, and its encoded value.
 
@@ -562,7 +562,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct CanonicalStructSerializer`
+### `pub affine struct CanonicalStructSerializer`
 
 _Fields are private._
 
@@ -572,7 +572,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct CanonicalVariantSerializer`
+### `pub affine struct CanonicalVariantSerializer`
 
 _Fields are private._
 

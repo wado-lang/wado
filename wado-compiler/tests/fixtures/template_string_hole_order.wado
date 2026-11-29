@@ -3,16 +3,24 @@
 // wrote through it, as under the spelled tag (WEP 2026-01-10).
 use { println, Stdout } from "core:cli";
 
-fn bump(a: &mut i32) -> i32 {
-    *a += 1;
-    return *a;
+struct Counter { n: i32 }
+
+impl Display for Counter {
+    fn fmt(&self, f: &mut Formatter) {
+        self.n.fmt(f);
+    }
+}
+
+fn bump(c: &mut Counter) -> i32 {
+    c.n += 1;
+    return c.n;
 }
 
 export fn run() with Stdout {
-    let mut a = 1;
-    let r = &a;
-    println(`${r} ${bump(&mut a)}`);
-    println(String::format`${r} ${bump(&mut a)}`);
+    let mut c = Counter { n: 1 };
+    let r = &c;
+    println(`${r} ${bump(&mut c)}`);
+    println(String::format`${r} ${bump(&mut c)}`);
 }
 
 __DATA__

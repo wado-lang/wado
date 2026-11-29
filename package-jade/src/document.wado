@@ -164,7 +164,7 @@ impl Eq for Document {
 }
 
 impl Serialize for Document {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return self.root().serialize(s);
     }
 }
@@ -299,7 +299,7 @@ impl Eq for Node {
 }
 
 impl Serialize for Node {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return match self.kind() {
             _::Null => s.serialize_null(),
             _::Bool => s.serialize_bool(self.as_bool().unwrap()),
