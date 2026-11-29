@@ -6,8 +6,9 @@
 //! grammar-specific tables that path needs: the per-rule `NodeKind` constants
 //! + name table, and the `to_string_tree` convenience.
 
-use { gen_token_names_global } from "./lexer_gen.wado";
-use { LoweredGrammar, Rule, RuleHeader, rule_header } from "./gir.wado";
+use { gen_token_names_global } from "./lexer_emit.wado";
+use { LexerTokenTable } from "./lexer_gir.wado";
+use { Rule, RuleHeader, rule_header } from "./gir.wado";
 use { CodeWriter, EnumSpec, FnSpec, GlobalSpec, ImplSpec, Vis } from "wado-lang:wadopoet";
 use { to_pascal_case, escape_case, rule_kind_const } from "./gen_util.wado";
 
@@ -113,8 +114,8 @@ fn gen_one_alt_enum(w: &mut CodeWriter, rule: &RuleHeader) {
 
 /// Emit `TOKEN_NAMES` and the `to_string_tree(result)` convenience that renders
 /// with it and `RULE_NAMES`.
-pub fn gen_string_tree_helper(w: &mut CodeWriter, lowered: &LoweredGrammar) {
-    gen_token_names_global(w, &lowered.lexer_rules, &lowered.lit_tokens);
+pub fn gen_string_tree_helper(w: &mut CodeWriter, tokens: &LexerTokenTable) {
+    gen_token_names_global(w, tokens);
     FnSpec::new("to_string_tree", Vis::Pub)
         .add_param({ name: "result", type: "&ParseResult" })
         .set_return_type("String")
