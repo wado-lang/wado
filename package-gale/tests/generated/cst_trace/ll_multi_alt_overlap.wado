@@ -1365,11 +1365,9 @@ global ATN_ASK_MERGE: i32 = 2;
 global ATN_ASK_KINDS: i64 = 3;
 
 internal global mut ATN_DFA: AtnDfa = AtnDfa::new();
-global mut ATN_PARSES: i32 = 0;
 
 internal struct AtnPredictor {
     internal stack: List<i32>,
-    internal parse: i32,
     floor: i32,
     reach: i32,
     questions: AtnKeyLists<i32>,
@@ -1384,10 +1382,8 @@ internal struct AtnFloor {
 
 impl AtnPredictor {
     internal fn new() -> AtnPredictor {
-        ATN_PARSES += 1;
         return AtnPredictor {
             stack: [],
-            parse: ATN_PARSES,
             floor: 0,
             reach: 0,
             questions: AtnKeyLists::new(),
@@ -1458,7 +1454,6 @@ impl AtnPredictor {
                 sim,
                 decision,
                 &self.stack,
-                self.parse,
                 floor,
                 tokens,
                 pos,
@@ -1810,6 +1805,7 @@ struct CtxArena {
     node_limit: i32,
     closure_cut_short: bool,
     read_below_summary: bool,
+    summary_merges: i32,
     guard_label: List<i32>,
     guard_rest: List<i32>,
     guard_index: AtnKeyMap,
@@ -1870,6 +1866,7 @@ impl CtxArena {
             node_limit: ATN_ARENA_CAP,
             closure_cut_short: false,
             read_below_summary: false,
+            summary_merges: 0,
             guard_label: [-1],
             guard_rest: [ATN_NO_GUARD],
             guard_index: AtnKeyMap::new(),
@@ -2165,7 +2162,7 @@ impl CtxArena {
         }
         if a == CTX_SUMMARY || b == CTX_SUMMARY {
             self.read_below_summary = true;
-            self.slot_merges += 1;
+            self.summary_merges += 1;
         }
         let ck = if a < b { atn_node_pair_key(a, b) } else { atn_node_pair_key(b, a) };
         if let Some(cached) = self.merge_cache.get(ck) {
@@ -2179,6 +2176,7 @@ impl CtxArena {
             self.slot_merges += 1;
             return cached_for_walk;
         }
+        let summary_merges_before = self.summary_merges;
         let slot_merges_before = self.slot_merges;
         let from = self.pending_edges.len();
         atn_merge_edges(
@@ -2191,10 +2189,12 @@ impl CtxArena {
             |x, y| self.merge(x, y),
         );
         let id = self.intern_pending(from);
-        if self.slot_merges == slot_merges_before {
-            self.merge_cache[ck] = id;
-        } else {
-            self.walk_merge_cache[ck] = id;
+        if self.summary_merges == summary_merges_before {
+            if self.slot_merges == slot_merges_before {
+                self.merge_cache[ck] = id;
+            } else {
+                self.walk_merge_cache[ck] = id;
+            }
         }
         return id;
     }
@@ -2846,7 +2846,6 @@ internal fn atn_predict_with_stack(
         decision,
         rule_stack,
         0,
-        0,
         tokens,
         start_pos,
         eof,
@@ -2862,7 +2861,6 @@ fn atn_predict_above<effect E>(
     sim: &AtnSim,
     decision: i32,
     rule_stack: &List<i32>,
-    parse: i32,
     floor: i32,
     tokens: &Array<i32>,
     start_pos: i32,
@@ -2879,7 +2877,6 @@ fn atn_predict_above<effect E>(
             sim,
             decision,
             rule_stack,
-            parse,
             floor,
             tokens,
             start_pos,
@@ -2910,7 +2907,6 @@ fn atn_predict_walk<effect E>(
     sim: &AtnSim,
     decision: i32,
     rule_stack: &List<i32>,
-    parse: i32,
     tokens: &Array<i32>,
     start_pos: i32,
     eof: i32,
@@ -2925,7 +2921,6 @@ fn atn_predict_walk<effect E>(
         sim,
         decision,
         rule_stack,
-        parse,
         0,
         tokens,
         start_pos,
@@ -2942,7 +2937,6 @@ fn atn_walk(
     sim: &AtnSim,
     decision: i32,
     rule_stack: &List<i32>,
-    parse: i32,
     floor: i32,
     tokens: &Array<i32>,
     start_pos: i32,
@@ -2952,7 +2946,7 @@ fn atn_walk(
     held: &mut List<i32>,
 ) -> [i32, bool] {
     dfa.make_room(sim);
-    dfa.summaries.enter_parse(parse);
+    dfa.summaries.enter_tokens(tokens);
     let caller = dfa.enter_caller_stack(sim, rule_stack, floor);
     dfa.arena.open_budget();
     let mut s = dfa.start_state(sim, decision, caller, min_prec, &AtnPreds { ..*preds, origin: caller });
@@ -3021,7 +3015,7 @@ struct AtnSummaries {
     class_guard: List<i32>,
     class_base: List<i32>,
     jumps: AtnKeyMap,
-    parse: i32,
+    tokens: Option<&Array<i32>>,
     index: AtnKeyMap,
     reached: List<i32>,
     state: List<i32>,
@@ -3036,20 +3030,21 @@ impl AtnSummaries {
             class_guard: [],
             class_base: [],
             jumps: AtnKeyMap::new(),
-            parse: -1,
+            tokens: null,
             index: AtnKeyMap::new(),
             reached: [],
             state: [],
         };
     }
 
-    fn enter_parse(&mut self, parse: i32) {
-        if parse != self.parse {
-            self.parse = parse;
-            self.index.clear();
-            self.reached.clear();
-            self.state.clear();
+    fn enter_tokens(&mut self, tokens: &Array<i32>) {
+        if let Some(known) = self.tokens && ref_eq(known, tokens) {
+            return;
         }
+        self.tokens = Some(tokens);
+        self.index.clear();
+        self.reached.clear();
+        self.state.clear();
     }
 
     fn drop_classes(&mut self, from: i32) {
