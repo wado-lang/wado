@@ -168,9 +168,9 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "value_copy_share_write_reach.wado/run"() {
+    let $load_3: ref "value_copy_share_write_reach.wado//Cell";
     let c: ref "Array<value_copy_share_write_reach.wado/Cell>";
     let i_59: i32;
-    let r: ref "value_copy_share_write_reach.wado//Cell";
     let $sroa_$sroa_p_c_82_n_84: i32;
     let $sroa_$sroa_$sroa_o_inner_79_a_86_repr_89: ref Array<i32>;
     let $sroa_write_back_93: ref "core:prelude/list.wado//List<i32>";
@@ -199,7 +199,7 @@ fn "value_copy_share_write_reach.wado/run"() {
             continue l3;
         };
     };
-    if @unlikely((0 == 0) == 0) {
+    if @unlikely(0) {
         cold_path;
         "value_copy_share_write_reach.wado/run$cold5"(0);
         unreachable;
@@ -218,14 +218,14 @@ fn "value_copy_share_write_reach.wado/run"() {
     }
     builtin::array_set<i32>($sroa_$sroa_$sroa_o_inner_79_a_86_repr_89, 1, 9);
     builtin::array_set<ref "value_copy_share_write_reach.wado//Cell">(local.tee c(builtin::array_new<ref "value_copy_share_write_reach.wado//Cell">(1)), 0, struct.new "value_copy_share_write_reach.wado//Cell" { v: 1 });
-    $sroa_$sroa_p_c_82_n_84 = builtin::array_get_value<ref "value_copy_share_write_reach.wado//Cell">(c, 0).v;
-    local.tee r(builtin::array_get_value<ref "value_copy_share_write_reach.wado//Cell">(c, 0)).v = r.v + 1;
+    $sroa_$sroa_p_c_82_n_84 = local.tee $load_3(builtin::array_get_value<ref "value_copy_share_write_reach.wado//Cell">(c, 0)).v;
+    $load_3.v = $load_3.v + 1;
     if @unlikely($sroa_$sroa_p_c_82_n_84 != 1) {
         cold_path;
         "value_copy_share_write_reach.wado/run$cold1"($sroa_$sroa_p_c_82_n_84);
         unreachable;
     }
-    if @unlikely(local.tee $sroa_$sroa_p_c_82_n_84(builtin::array_get_value<ref "value_copy_share_write_reach.wado//Cell">(c, 0).v) != 2) {
+    if @unlikely(local.tee $sroa_$sroa_p_c_82_n_84($load_3.v) != 2) {
         cold_path;
         "value_copy_share_write_reach.wado/run$cold0"($sroa_$sroa_p_c_82_n_84);
         unreachable;

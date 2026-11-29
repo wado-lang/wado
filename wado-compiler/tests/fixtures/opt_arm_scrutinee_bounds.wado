@@ -1,0 +1,30 @@
+// Each arm of a `match` on a key's length knows that length, so the index
+// contract of every byte it reads below it folds away.
+
+use { println, Stdout } from "core:cli";
+
+#[inline(never)]
+fn lookup(key: &Slice<u8>) -> i32 {
+    return match key.len() {
+        2 => if key[0] == b'i' && key[1] == b'd' { 1 } else { 0 },
+        4 => if key[0] == b'n' && key[3] == b'e' { 2 } else { 0 },
+        _ => 0,
+    };
+}
+
+export fn run() with Stdout {
+    let id: List<u8> = [105, 100];
+    let name: List<u8> = [110, 97, 109, 101];
+    let other: List<u8> = [1, 2, 3];
+    println(`${lookup(&builtin::black_box(id).slice(0, 2))}`);
+    println(`${lookup(&builtin::black_box(name).slice(0, 4))}`);
+    println(`${lookup(&builtin::black_box(other).slice(0, 3))}`);
+}
+
+__DATA__
+{
+    "stdout": "1\n2\n0\n",
+    "wir_pass": {"O2": ["nir/peephole/arm_scrutinee"]},
+    "wir_scope": "opt_arm_scrutinee_bounds.wado/lookup",
+    "wir_not_expect:O2": ["contract_report"]
+}

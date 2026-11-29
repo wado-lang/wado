@@ -98,13 +98,13 @@ type "functype//value_copy_through_ref_binding_written.wado/through_alias$sroa[&
 
 type "functype//value_copy_through_ref_binding_written.wado/poke$sroa[&mut(h.r.name)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(22)
 
-type "functype//value_copy_through_ref_binding_written.wado/through_handed_closure$$Closure_1$sroa[f.$capture_0]" = fn(ref "value_copy_through_ref_binding_written.wado//Rec", ref "value_copy_through_ref_binding_written.wado//Rec") -> ref "core:prelude/string.wado//String";  // TypeId(23)
+type "functype//value_copy_through_ref_binding_written.wado/through_closure$$Closure_0$sroa[f.$capture_0]" = fn(ref "value_copy_through_ref_binding_written.wado//Rec", ref "value_copy_through_ref_binding_written.wado//Rec") -> ref "core:prelude/string.wado//String";  // TypeId(23)
 
-type "functype//value_copy_through_ref_binding_written.wado/through_closure$$Closure_0$sroa[f.$capture_0]" = fn(ref "value_copy_through_ref_binding_written.wado//Rec", ref "value_copy_through_ref_binding_written.wado//Rec") -> ref "core:prelude/string.wado//String";  // TypeId(24)
+type "functype//value_copy_through_ref_binding_written.wado/call_it$$Closure_1$sroa[f.$capture_0]" = fn(ref "value_copy_through_ref_binding_written.wado//Rec");  // TypeId(24)
 
-type "functype//value_copy_through_ref_binding_written.wado/call_it$$Closure_1$sroa[f.$capture_0]" = fn(ref "value_copy_through_ref_binding_written.wado//Rec");  // TypeId(25)
+type "functype//value_copy_through_ref_binding_written.wado/through_held_reference$sroa[&mut(other.name)]" = fn(ref "value_copy_through_ref_binding_written.wado//Rec", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(25)
 
-type "functype//value_copy_through_ref_binding_written.wado/through_held_reference$sroa[&mut(other.name)]" = fn(ref "value_copy_through_ref_binding_written.wado//Rec", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(26)
+type "functype//value_copy_through_ref_binding_written.wado/through_handed_closure$$Closure_1$sroa[f.$capture_0]" = fn(ref "value_copy_through_ref_binding_written.wado//Rec", ref "value_copy_through_ref_binding_written.wado//Rec") -> ref "core:prelude/string.wado//String";  // TypeId(26)
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(27)
 
@@ -143,19 +143,18 @@ import fn wasi/task-return from "wasi/task-return";
 
 global mut global:value_copy_through_ref_binding_written.wado::HELD: ref null "value_copy_through_ref_binding_written.wado//Rec" = ref.null none;
 global mut global:value_copy_through_ref_binding_written.wado::$modules_initialized: bool = 0;
-global global:value_copy_through_ref_binding_written.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(33);
 
 fn "value_copy_through_ref_binding_written.wado/touch_global"() {
     let self_0: ref "core:prelude/string.wado//String";
     let new_used: i32;
-    let start_11: i32;
+    let start_6: i32;
     if @unlikely(local.tee new_used(local.tee self_0(global:value_copy_through_ref_binding_written.wado::HELD.name).used + 1) > builtin::array_len(self_0.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_0, new_used);
     }
-    start_11 = self_0.used;
+    start_6 = self_0.used;
     self_0.used = new_used;
-    builtin::array_copy<u8>(self_0.repr, start_11, global:value_copy_through_ref_binding_written.wado::$const_obj_0, 0, 1);
+    builtin::array_set_u8(self_0.repr, start_6, 33);
 }
 
 fn "value_copy_through_ref_binding_written.wado/through_callee"(base) {
@@ -170,34 +169,34 @@ fn "value_copy_through_ref_binding_written.wado/through_callee"(base) {
 fn "value_copy_through_ref_binding_written.wado/through_unnamed_place"(base, other, pick) {
     let $load_2: i32;
     let self_5: ref "core:prelude/string.wado//String";
-    let v_22: ref "core:prelude/string.wado//String";
-    v_22 = base.name;
-    v_22 = struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_1: ref Array<u8>; $array_clone_src_1 = v_22.repr; $load_2 = v_22.used; let $array_clone_dst_2: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_2)), 0, $array_clone_src_1, 0, $load_2); $array_clone_dst_2, used: $load_2 };
+    let v_28: ref "core:prelude/string.wado//String";
+    v_28 = base.name;
+    v_28 = struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_1: ref Array<u8>; $array_clone_src_1 = v_28.repr; $load_2 = v_28.used; let $array_clone_dst_2: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_2)), 0, $array_clone_src_1, 0, $load_2); $array_clone_dst_2, used: $load_2 };
     if @unlikely(local.tee pick(local.tee self_5(select ref "value_copy_through_ref_binding_written.wado//Rec"(pick, other, other).name).used + 1) > builtin::array_len(self_5.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_5, pick);
     }
     $load_2 = self_5.used;
     self_5.used = pick;
-    builtin::array_copy<u8>(self_5.repr, $load_2, global:value_copy_through_ref_binding_written.wado::$const_obj_0, 0, 1);
-    return v_22;
+    builtin::array_set_u8(self_5.repr, $load_2, 33);
+    return v_28;
 }
 
 fn "value_copy_through_ref_binding_written.wado/through_global_write"(base) {
     let $load_2: i32;
     let self_2: ref "core:prelude/string.wado//String";
-    let start_13: i32;
-    let v_18: ref "core:prelude/string.wado//String";
-    v_18 = base.name;
-    v_18 = struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_1: ref Array<u8>; $array_clone_src_1 = v_18.repr; $load_2 = v_18.used; let $array_clone_dst_2: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_2)), 0, $array_clone_src_1, 0, $load_2); $array_clone_dst_2, used: $load_2 };
+    let start_8: i32;
+    let v_24: ref "core:prelude/string.wado//String";
+    v_24 = base.name;
+    v_24 = struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_1: ref Array<u8>; $array_clone_src_1 = v_24.repr; $load_2 = v_24.used; let $array_clone_dst_2: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_2)), 0, $array_clone_src_1, 0, $load_2); $array_clone_dst_2, used: $load_2 };
     if @unlikely(local.tee $load_2(local.tee self_2(global:value_copy_through_ref_binding_written.wado::HELD.name).used + 1) > builtin::array_len(self_2.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_2, $load_2);
     }
-    start_13 = self_2.used;
+    start_8 = self_2.used;
     self_2.used = $load_2;
-    builtin::array_copy<u8>(self_2.repr, start_13, global:value_copy_through_ref_binding_written.wado::$const_obj_0, 0, 1);
-    return v_18;
+    builtin::array_set_u8(self_2.repr, start_8, 33);
+    return v_24;
 }
 
 fn "value_copy_through_ref_binding_written.wado/run"() with Stdout {
@@ -302,69 +301,60 @@ fn "value_copy_through_ref_binding_written.wado/$initialize_modules$cold0"() {
 
 fn "value_copy_through_ref_binding_written.wado/through_alias$sroa[&mut(other.name)]"(base, other) {
     let $load_2: i32;
-    let start_14: i32;
-    let v_19: ref "core:prelude/string.wado//String";
-    v_19 = base.name;
-    v_19 = struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_1: ref Array<u8>; $array_clone_src_1 = v_19.repr; $load_2 = v_19.used; let $array_clone_dst_2: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_2)), 0, $array_clone_src_1, 0, $load_2); $array_clone_dst_2, used: $load_2 };
+    let start_9: i32;
+    let v_25: ref "core:prelude/string.wado//String";
+    v_25 = base.name;
+    v_25 = struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_1: ref Array<u8>; $array_clone_src_1 = v_25.repr; $load_2 = v_25.used; let $array_clone_dst_2: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_2)), 0, $array_clone_src_1, 0, $load_2); $array_clone_dst_2, used: $load_2 };
     if @unlikely(local.tee $load_2(other.used + 1) > builtin::array_len(other.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(other, $load_2);
     }
-    start_14 = other.used;
+    start_9 = other.used;
     other.used = $load_2;
-    builtin::array_copy<u8>(other.repr, start_14, global:value_copy_through_ref_binding_written.wado::$const_obj_0, 0, 1);
-    return v_19;
+    builtin::array_set_u8(other.repr, start_9, 33);
+    return v_25;
 }
 
 fn "value_copy_through_ref_binding_written.wado/poke$sroa[&mut(h.r.name)]"(h) {
     let new_used: i32;
-    let start_12: i32;
+    let start_7: i32;
     if @unlikely(local.tee new_used(h.used + 1) > builtin::array_len(h.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(h, new_used);
     }
-    start_12 = h.used;
+    start_7 = h.used;
     h.used = new_used;
-    builtin::array_copy<u8>(h.repr, start_12, global:value_copy_through_ref_binding_written.wado::$const_obj_0, 0, 1);
-}
-
-fn "value_copy_through_ref_binding_written.wado/through_handed_closure$$Closure_1$sroa[f.$capture_0]"(base, f) {
-    let $load_2: i32;
-    let v_4: ref "core:prelude/string.wado//String";
-    v_4 = base.name;
-    v_4 = struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_1: ref Array<u8>; $array_clone_src_1 = v_4.repr; $load_2 = v_4.used; let $array_clone_dst_2: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_2)), 0, $array_clone_src_1, 0, $load_2); $array_clone_dst_2, used: $load_2 };
-    "value_copy_through_ref_binding_written.wado/call_it$$Closure_1$sroa[f.$capture_0]"(f);
-    return v_4;
+    builtin::array_set_u8(h.repr, start_7, 33);
 }
 
 fn "value_copy_through_ref_binding_written.wado/through_closure$$Closure_0$sroa[f.$capture_0]"(base, f) {
     let $load_2: i32;
     let self_4: ref "core:prelude/string.wado//String";
-    let start_15: i32;
-    let v_20: ref "core:prelude/string.wado//String";
-    v_20 = base.name;
-    v_20 = struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_1: ref Array<u8>; $array_clone_src_1 = v_20.repr; $load_2 = v_20.used; let $array_clone_dst_2: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_2)), 0, $array_clone_src_1, 0, $load_2); $array_clone_dst_2, used: $load_2 };
+    let start_10: i32;
+    let v_26: ref "core:prelude/string.wado//String";
+    v_26 = base.name;
+    v_26 = struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_1: ref Array<u8>; $array_clone_src_1 = v_26.repr; $load_2 = v_26.used; let $array_clone_dst_2: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_2)), 0, $array_clone_src_1, 0, $load_2); $array_clone_dst_2, used: $load_2 };
     if @unlikely(local.tee $load_2(local.tee self_4(f.name).used + 1) > builtin::array_len(self_4.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_4, $load_2);
     }
-    start_15 = self_4.used;
+    start_10 = self_4.used;
     self_4.used = $load_2;
-    builtin::array_copy<u8>(self_4.repr, start_15, global:value_copy_through_ref_binding_written.wado::$const_obj_0, 0, 1);
-    return v_20;
+    builtin::array_set_u8(self_4.repr, start_10, 33);
+    return v_26;
 }
 
 fn "value_copy_through_ref_binding_written.wado/call_it$$Closure_1$sroa[f.$capture_0]"(f) {
     let self_2: ref "core:prelude/string.wado//String";
     let new_used: i32;
-    let start_13: i32;
+    let start_8: i32;
     if @unlikely(local.tee new_used(local.tee self_2(f.name).used + 1) > builtin::array_len(self_2.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_2, new_used);
     }
-    start_13 = self_2.used;
+    start_8 = self_2.used;
     self_2.used = new_used;
-    builtin::array_copy<u8>(self_2.repr, start_13, global:value_copy_through_ref_binding_written.wado::$const_obj_0, 0, 1);
+    builtin::array_set_u8(self_2.repr, start_8, 33);
 }
 
 fn "value_copy_through_ref_binding_written.wado/through_held_reference$sroa[&mut(other.name)]"(base, other) {
@@ -374,6 +364,15 @@ fn "value_copy_through_ref_binding_written.wado/through_held_reference$sroa[&mut
     v_6 = struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_1: ref Array<u8>; $array_clone_src_1 = v_6.repr; $load_2 = v_6.used; let $array_clone_dst_2: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_2)), 0, $array_clone_src_1, 0, $load_2); $array_clone_dst_2, used: $load_2 };
     "value_copy_through_ref_binding_written.wado/poke$sroa[&mut(h.r.name)]"(other);
     return v_6;
+}
+
+fn "value_copy_through_ref_binding_written.wado/through_handed_closure$$Closure_1$sroa[f.$capture_0]"(base, f) {
+    let $load_2: i32;
+    let v_4: ref "core:prelude/string.wado//String";
+    v_4 = base.name;
+    v_4 = struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_1: ref Array<u8>; $array_clone_src_1 = v_4.repr; $load_2 = v_4.used; let $array_clone_dst_2: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_2)), 0, $array_clone_src_1, 0, $load_2); $array_clone_dst_2, used: $load_2 };
+    "value_copy_through_ref_binding_written.wado/call_it$$Closure_1$sroa[f.$capture_0]"(f);
+    return v_4;
 }
 
 fn "core:rt/unreachable"() {
@@ -436,11 +435,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     ptr_13 = 0;
     block {
         l26: loop {
-            i = $mv$data$start + ptr_13;
-            $licm_arith_7 = $mv$data$end - ptr_13;
-            $licm_arith_7 = local.tee i($inline_cm_await_blocked_6: block -> i32 {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_5: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_6: i;
+                    break $inline_cm_stream_write_once_5: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -450,7 +449,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_6: at;
+                break $inline_cm_stream_write_once_5: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;

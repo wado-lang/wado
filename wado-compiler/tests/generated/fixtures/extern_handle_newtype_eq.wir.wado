@@ -407,26 +407,28 @@ global global:core:prelude/traits.wado::$const_obj_6: ref "core:prelude/string.w
 fn "extern_handle_newtype_eq.wado/$test_0_a_newtype_over_a_handle_is_equal_as_the_handle_is"() {
     let a_0: ref extern;
     let b_1: ref extern;
+    let $v_2: ref null extern;
     let $v_8: bool;
     a_0 = extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "extern_handle_newtype_eq.wado//Tag" { name: global:extern_handle_newtype_eq.wado::$const_obj_1 } });
     b_1 = extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "extern_handle_newtype_eq.wado//Tag" { name: global:extern_handle_newtype_eq.wado::$const_obj_0 } });
-    if @unlikely($inline_handle_eq_3: block -> bool {
+    if @unlikely($inline_same_2: block -> bool {
+        $v_2 = a_0;
         if ref.test "core:prelude//$BackedHandle"(extern.internalize(a_0)) {
-            if ref.test "core:prelude//$BackedHandle"(extern.internalize(a_0)) -> i32 {
-                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_0)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_0)).value);
+            if ref.test "core:prelude//$BackedHandle"(extern.internalize(ref.as_non_null($v_2))) -> i32 {
+                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_0)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize(ref.as_non_null($v_2))).value);
             } else {
                 0;
             }
-            break $inline_handle_eq_3;
+            break $inline_same_2;
         }
-        if ref.test "core:prelude//$BackedHandle"(extern.internalize(a_0)) {
-            break $inline_handle_eq_3: 0;
+        if ref.test "core:prelude//$BackedHandle"(extern.internalize(ref.as_non_null($v_2))) {
+            break $inline_same_2: 0;
         }
         unreachable;
     } == 0) {
         cold_path;
         let $mv_arg_1: ref "core:prelude/string.wado//String";
-        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_newtype_eq.wado/$tmpl$9ee1241124493a7d,[extern_handle_newtype_eq.wado/Marked,extern_handle_newtype_eq.wado/Node,extern_handle_newtype_eq.wado/Marked]>"(struct.new "extern_handle_newtype_eq.wado//$tmpl$9ee1241124493a7d" { h0: a_0, h1: a_0, h2: a_0, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_newtype_over_a_handle_is_equal_as_the_handle_is at extern_handle_newtype_eq.wado:20
+        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_newtype_eq.wado/$tmpl$9ee1241124493a7d,[extern_handle_newtype_eq.wado/Marked,extern_handle_newtype_eq.wado/Node,extern_handle_newtype_eq.wado/Marked]>"(struct.new "extern_handle_newtype_eq.wado//$tmpl$9ee1241124493a7d" { h0: a_0, h1: a_0, h2: ref.as_non_null($v_2), s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_newtype_over_a_handle_is_equal_as_the_handle_is at extern_handle_newtype_eq.wado:20
 condition: same(first, a as Marked)
 first: "), used: 157 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_newtype_over_a_handle_is_equal_as_the_handle_is at extern_handle_newtype_eq.wado:20
 condition: same(first, a as Marked)
@@ -435,22 +437,23 @@ a as Marked: "), used: 14 }, r2: struct.new "core:prelude/string.wado//String" {
 a as Marked: "), used: 14 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
         unreachable;
     }
-    if @unlikely((local.tee $v_8($inline_handle_eq_5: block -> bool {
+    if @unlikely((local.tee $v_8($inline_same_4: block -> bool {
+        $v_2 = b_1;
         if ref.test "core:prelude//$BackedHandle"(extern.internalize(a_0)) {
-            if ref.test "core:prelude//$BackedHandle"(extern.internalize(b_1)) -> i32 {
-                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_0)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize(b_1)).value);
+            if ref.test "core:prelude//$BackedHandle"(extern.internalize(ref.as_non_null($v_2))) -> i32 {
+                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_0)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize(ref.as_non_null($v_2))).value);
             } else {
                 0;
             }
-            break $inline_handle_eq_5;
+            break $inline_same_4;
         }
-        if ref.test "core:prelude//$BackedHandle"(extern.internalize(b_1)) {
-            break $inline_handle_eq_5: 0;
+        if ref.test "core:prelude//$BackedHandle"(extern.internalize(ref.as_non_null($v_2))) {
+            break $inline_same_4: 0;
         }
         unreachable;
     }) == 0) == 0) {
         cold_path;
-        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_newtype_eq.wado/$tmpl$03c5ee811308a8b0,[extern_handle_newtype_eq.wado/Marked,extern_handle_newtype_eq.wado/Node,extern_handle_newtype_eq.wado/Marked,bool]>"(struct.new "extern_handle_newtype_eq.wado//$tmpl$03c5ee811308a8b0" { h0: a_0, h1: b_1, h2: b_1, h3: $v_8, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_newtype_over_a_handle_is_equal_as_the_handle_is at extern_handle_newtype_eq.wado:21
+        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<extern_handle_newtype_eq.wado/$tmpl$03c5ee811308a8b0,[extern_handle_newtype_eq.wado/Marked,extern_handle_newtype_eq.wado/Node,extern_handle_newtype_eq.wado/Marked,bool]>"(struct.new "extern_handle_newtype_eq.wado//$tmpl$03c5ee811308a8b0" { h0: a_0, h1: b_1, h2: ref.as_non_null($v_2), h3: $v_8, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_newtype_over_a_handle_is_equal_as_the_handle_is at extern_handle_newtype_eq.wado:21
 condition: !same(first, b as Marked)
 first: "), used: 158 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_newtype_over_a_handle_is_equal_as_the_handle_is at extern_handle_newtype_eq.wado:21
 condition: !same(first, b as Marked)

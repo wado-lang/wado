@@ -22,7 +22,9 @@ fn at(s: Span, i: i32) -> i32
 
 fn sum(start: i32, end: i32) -> i32 {
     let mut total = 0;
-    for let i of 0..<end - start {
+    // Opaque, so the loop guard does not prove the clause and it stays.
+    let n = builtin::black_box(end - start);
+    for let i of 0..<n {
         total += at(Span { start, end }, i);
     }
     return total;

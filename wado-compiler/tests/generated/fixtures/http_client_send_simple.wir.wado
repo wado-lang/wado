@@ -1941,7 +1941,7 @@ fn "core:prelude/async.wado/delivered_state$sroa[return]"(handle) {
 }
 
 fn "core:prelude/async.wado/drop_resolved"(subtask) {
-    let $load_3: ref "Array<core:prelude/async.wado/Resolution>";
+    let $load_4: ref "Array<core:prelude/async.wado/Resolution>";
     let handle: i32;
     let at_19: i32;
     let self_25: ref "core:prelude/list.wado//List<core:prelude/async.wado/Resolution>";
@@ -1967,10 +1967,10 @@ fn "core:prelude/async.wado/drop_resolved"(subtask) {
                         "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>::remove$contract_report0"(at_19, handle, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:759"), used: 27 });
                         unreachable;
                     }
-                    drop(builtin::array_get_value<ref "core:prelude/async.wado//Resolution">(local.tee $load_3(self_25.repr), at_19));
-                    builtin::array_copy<ref "core:prelude/async.wado//Resolution">($load_3, at_19, $load_3, at_19 + 1, (local.tee handle(self_25.used) - 1) - at_19);
+                    drop(builtin::array_get_value<ref "core:prelude/async.wado//Resolution">(local.tee $load_4(self_25.repr), at_19));
+                    builtin::array_copy<ref "core:prelude/async.wado//Resolution">($load_4, at_19, $load_4, at_19 + 1, (local.tee handle(self_25.used) - 1) - at_19);
                     self_25.used = local.tee handle(handle - 1);
-                    builtin::array_set<ref "core:prelude/async.wado//Resolution">($load_3, handle, ref.null none);
+                    builtin::array_set<ref "core:prelude/async.wado//Resolution">($load_4, handle, ref.null none);
                     break $fused_$inline_delivered_at_sroa_return__0;
                 }
                 at_19 = at_19 + 1;
@@ -3083,7 +3083,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
     };
     if ref.test "core:prelude/async.wado//ReadyEvent::Call"($mv$reported$event) {
         end = ref.cast "core:prelude/async.wado//ReadyEvent::Call"($mv$reported$event).payload_0;
-        if ((0 | (end == 0)) | (end == 1) == 0) == 0 {
+        if (0 | (end == 0)) | (end == 1) {
             return global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>$0;
         }
         self_84 = global:core:prelude/async.wado::DELIVERED;

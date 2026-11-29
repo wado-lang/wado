@@ -177,6 +177,12 @@ its source. After `inline` only.
 
 Collapse a box bound once and read once into its value. After `inline` only.
 
+##### `break_block_splice`
+
+Turn a `break` that hands over a whole labeled block into that block, its own
+exits breaking to the outer label, so the rules below read each exit. After
+`inline` only.
+
 ##### `labeled_block_fusion`
 
 Remove the `Option` or `Result` an inlined helper builds only for its caller to
@@ -199,6 +205,11 @@ Call a closure directly when its callee is known. After `inline` only.
 ##### `known_case`
 
 Decide a `match` over a variant whose case is known.
+
+##### `arm_scrutinee`
+
+Inside an arm of an integer `match` or `switch` that one value reaches, fold
+each recomputation of the scrutinee to that value.
 
 ##### `identity_cast`
 
@@ -235,7 +246,8 @@ Fold `[a, b, c].1` to `b`.
 
 ##### `const_ascii_push`
 
-Turn a push of a constant ASCII character into a byte push.
+Turn a push of a constant ASCII character, or of a one-byte string literal, into
+a byte push.
 
 ##### `append_fuse`
 
@@ -422,9 +434,10 @@ Build a large array literal by filling a fresh array.
 
 Drop the zero fill of a fresh array that is written before it is read.
 
-### `reuse_struct_loads`
+### `reuse_loads`
 
 A repeated field load reuses the first, or the value last stored to the field.
+A repeated array element load reuses the first.
 
 ### `elide_overwritten_stores`
 

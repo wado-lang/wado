@@ -3,17 +3,23 @@
 //! parent's version of every `.rs` and `.wado` file the commit changed and
 //! reports, at each similarity, whether a group joins a node the commit
 //! deleted lines of to another node: the copy it folded away and the one it
-//! kept, or two copies it folded into a helper. Run it from the repository
-//! root.
+//! kept, or two copies it folded into a helper. `--tool jscpd` or
+//! `--tool similarity-rs`, with `--bin <path>`, scores that detector instead,
+//! run over a copy of the files in `target/windrow-recall/`. Run it from the
+//! repository root.
 
-use { read_source, find_similar, Tree, Group, Site, Measure } from "../src/lib.wado";
+use { read_source, find_similar, Tree, Group, Measure } from "../src/lib.wado";
+use { detect, Detector, Span } from "./external.wado";
 use { args, println, eprintln, Stdout, Stderr, Environment } from "core:cli";
 use { cmd, Command, Process } from "core:process";
+use { HashMap } from "core:collections";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 
 /// A hunk shorter than this deletes a line or two around a fold, not a copy.
 global MIN_DELETED_LINES: i32 = 3;
+
+global WORK: String = "target/windrow-recall";
 
 fn git_text(command: Command) -> String with Process {
     return String::try_from_utf8(command.read().expect("git must succeed")).expect("git prints UTF-8");
@@ -42,44 +48,89 @@ fn deleted_ranges(parent: &String, sha: &String, paths: &List<String>) -> List<[
     return out;
 }
 
-struct Lines {
-    tree: i32,
-    first: i32,
-    last: i32,
+fn overlaps(a: &Span, b: &Span) -> bool {
+    return a.path == b.path && a.first <= b.last && b.first <= a.last;
 }
 
-fn lines_of(trees: &List<Tree>, site: &Site) -> Lines {
-    let t = &trees[site.tree];
-    return Lines {
-        tree: site.tree,
-        first: t.line_of(site.start(trees)),
-        last: t.line_of(site.end(trees)),
+fn is_deleted(member: &Span, deleted: &HashMap<String, List<[i32, i32]>>) -> bool {
+    let Some(ranges) = deleted.get_ref_str(&member.path) else {
+        return false;
     };
+    return ranges.iter_ref().any(|r| member.first <= r.1 && r.0 <= member.last);
 }
 
-fn is_deleted(member: &Lines, deleted: &List<List<[i32, i32]>>) -> bool {
-    return deleted[member.tree].iter_ref().any(|r| member.first <= r.1 && r.0 <= member.last);
+/// A reported group, described for the report.
+struct Found {
+    label: String,
+    members: List<Span>,
 }
 
-/// The first group, largest first, that joins a deleted node to another
-/// node, described for the report. Two members of a group never overlap, so
-/// any member deleted is joined to another node, even one deleted in the same
-/// hunk: folding two adjacent copies into a helper deletes both in one.
-fn first_hit(trees: &List<Tree>, groups: &List<Group>, deleted: &List<List<[i32, i32]>>) -> Option<String> {
+fn windrow_found(trees: &List<Tree>, groups: &List<Group>) -> List<Found> {
+    let mut out: List<Found> = [];
     for let g of groups {
-        let mut members: List<Lines> = [];
+        let mut members: List<Span> = [];
         for let s of &g.sites {
-            members.push(lines_of(trees, s));
+            let t = &trees[s.tree];
+            members.push(Span {
+                path: t.path,
+                first: t.line_of(s.start(trees)),
+                last: t.line_of(s.end(trees)),
+            });
         }
-        if members.iter_ref().any(|m| is_deleted(m, deleted)) {
-            let mut text = `${g.similarity:.2} ${g.tokens}t`;
-            for let m of &members {
-                text.push_str(` ${trees[m.tree].path}:${m.first}-${m.last}`);
+        out.push(Found { label: `${g.similarity:.2} ${g.tokens}t`, members });
+    }
+    return out;
+}
+
+/// The first group with a deleted member. Every group joins it to another
+/// node, even one deleted in the same hunk: folding two adjacent copies into
+/// a helper deletes both in one.
+fn first_hit(found: &List<Found>, deleted: &HashMap<String, List<[i32, i32]>>) -> Option<String> {
+    for let f of found {
+        if f.members.iter_ref().any(|m| is_deleted(m, deleted)) {
+            let mut text = f.label;
+            for let m of &f.members {
+                text.push_str(` ${m.path}:${m.first}-${m.last}`);
             }
             return Option::Some(text);
         }
     }
     return null;
+}
+
+/// What the chosen detector reports: Windrow among `trees`, another detector
+/// among the files staged under `WORK`.
+fn found_among(
+    tool: Option<Detector>,
+    bin: &String,
+    trees: &List<Tree>,
+    min_tokens: i32,
+    similarity: f64,
+    measure: Measure,
+) -> List<Found> with (Preopens, Process) {
+    let Some(detector) = tool else {
+        return windrow_found(trees, &find_similar(trees, min_tokens, similarity, measure));
+    };
+    // Windrow's members are distinct nodes; a detector's report may pair a
+    // run of lines with a shifted copy of itself, which is not two copies.
+    let mut out: List<Found> = [];
+    for let members of detect(detector, bin, &WORK, min_tokens, similarity) {
+        assert members.len() == 2, "each detector reports pairs";
+        if !overlaps(&members[0], &members[1]) {
+            out.push(Found { label: `${detector}`, members });
+        }
+    }
+    return out;
+}
+
+/// `sources` written under `WORK`, alone, for a detector to scan.
+fn stage(sources: &List<[String, String]>) with Preopens {
+    fs::remove_dir_all(&WORK).expect("the work directory must be removable");
+    for let [path, source] of sources {
+        let file = fs::join(&WORK, path);
+        fs::create_dir_all(&fs::parent(&file).unwrap()).expect("the work directory must be writable");
+        fs::write(&file, source).expect("the work directory must be writable");
+    }
 }
 
 export fn run() with (Stdout, Stderr, Environment, Preopens, Process) {
@@ -88,8 +139,14 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process) {
     let mut min_tokens = 40;
     let mut measure = Measure::Shape;
     let mut files: List<String> = ["*.rs", "*.wado"];
+    let mut tool: Option<Detector> = null;
+    let mut bin = "";
     for let mut i = 0; i < argv.len(); i += 1 {
-        let takes_value = argv[i] == "--commits" || argv[i] == "--min-tokens" || argv[i] == "--files";
+        let takes_value = argv[i] == "--commits"
+            || argv[i] == "--min-tokens"
+            || argv[i] == "--files"
+            || argv[i] == "--tool"
+            || argv[i] == "--bin";
         assert !takes_value || i + 1 < argv.len(), `${argv[i]} takes a value`;
         if argv[i] == "--commits" {
             i += 1;
@@ -102,12 +159,25 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process) {
         } else if argv[i] == "--files" {
             i += 1;
             files = argv[i].split(",").map(|f| f.to_string()).collect();
+        } else if argv[i] == "--tool" {
+            i += 1;
+            tool = match argv[i].as_str_slice() {
+                "windrow" => null,
+                "jscpd" => Option::Some(Detector::Jscpd),
+                "similarity-rs" => Option::Some(Detector::SimilarityRs),
+                _ => panic(`--tool takes windrow, jscpd or similarity-rs; not ${argv[i]}`),
+            };
+        } else if argv[i] == "--bin" {
+            i += 1;
+            bin = argv[i];
         } else {
             panic(
-                `usage: recall --commits <file> [--min-tokens <n>] [--names] [--files <glob,…>]; not ${argv[i]}`,
+                `usage: recall --commits <file> [--min-tokens <n>] [--names] [--files <glob,…>] [--tool <name> --bin <path>]; not ${argv[i]}`,
             );
         }
     }
+    assert tool matches { null } == bin.is_empty(), "--bin names the binary of a --tool other than windrow";
+    assert tool matches { null } || measure == Measure::Shape, "--names is Windrow's";
     let list = fs::read_to_string(&commits).expect("the commit list must be readable");
     let sims: List<f64> = [0.7, 0.8, 0.9];
     let mut hits: List<i32> = [0, 0, 0];
@@ -121,30 +191,35 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process) {
         }
         let sha = sha.to_string();
         let parent = git_text(cmd`git rev-parse ${sha}^`).trim().to_string();
-        let mut trees: List<Tree> = [];
-        let mut deleted: List<List<[i32, i32]>> = [];
+        let mut sources: List<[String, String]> = [];
+        let mut deleted = HashMap::<String, List<[i32, i32]>>::new();
         // A file the commit deleted or renamed may hold the copy it folded away.
         let changed = git_text(cmd`git diff --name-status --diff-filter=MDR -M ${parent} ${sha} -- ${files}`);
         for let line of changed.lines() {
             let paths: List<String> = line.split("\t").skip(1).map(|p| p.to_string()).collect();
             let file = paths[0];
-            let source = git_text(cmd`git show ${parent}:${file}`);
-            match read_source(file, source) {
-                Ok(tree) => {
-                    trees.push(tree);
-                    deleted.push(deleted_ranges(&parent, &sha, &paths));
-                },
-                Err(message) => eprintln(`${sha}: skipped ${file}: ${message}`),
-            }
+            sources.push([file, git_text(cmd`git show ${parent}:${file}`)]);
+            deleted[file] = deleted_ranges(&parent, &sha, &paths);
         }
-        if deleted.iter_ref().all(|d| d.is_empty()) {
+        if deleted.values().all(|d| d.is_empty()) {
             println(`${sha}\tno deleted hunk`);
             continue;
+        }
+        let mut trees: List<Tree> = [];
+        if tool matches { Some(_) } {
+            stage(&sources);
+        } else {
+            for let [path, source] of &sources {
+                match read_source(*path, *source) {
+                    Ok(tree) => trees.push(tree),
+                    Err(message) => eprintln(`${sha}: skipped ${path}: ${message}`),
+                }
+            }
         }
         evaluated += 1;
         let mut line = sha;
         for let k of 0..<3 {
-            match first_hit(&trees, &find_similar(&trees, min_tokens, sims[k], measure), &deleted) {
+            match first_hit(&found_among(tool, &bin, &trees, min_tokens, sims[k], measure), &deleted) {
                 Some(text) => {
                     hits[k] += 1;
                     line.push_str(`\thit@${sims[k]} ${text}`);

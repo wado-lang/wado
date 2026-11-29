@@ -221,7 +221,7 @@ import fn wasi/task-return from "wasi/task-return";
 global global:opt_container_sroa_writer_reads_elements.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
 
 fn "opt_container_sroa_writer_reads_elements.wado/run"() with Stdout {
-    let $load_19: ref Array<[i32,i32]>;
+    let $load_22: ref "tuple//[i32, i32]";
     let v_0: ref "core:prelude/list.wado//List<[i32,i32]>";
     let value_19: i32;
     let x_67: i32;
@@ -367,8 +367,8 @@ fn "opt_container_sroa_writer_reads_elements.wado/run"() with Stdout {
         "core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(1, value_19, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("opt_container_sroa_writer_reads_elements.wado:36"), used: 48 });
         unreachable;
     }
-    x_67 = builtin::array_get_value<ref "tuple//[i32, i32]">(local.tee $load_19(v_0.repr), 1).0;
-    i = builtin::array_get_value<ref "tuple//[i32, i32]">($load_19, 1).1;
+    x_67 = local.tee $load_22(builtin::array_get_value<ref "tuple//[i32, i32]">(v_0.repr, 1)).0;
+    i = $load_22.1;
     $sroa_out_repr_2505 = builtin::array_new<u8>(50);
     is_negative_207 = 0;
     $inline_core_prelude_string_wado_String__format_opt_container_sroa_writer_reads_elements_wado__tmpl_b31438d91a1e3c14__i32_i32_i32___spec0_spec0_0__$inline_core_prelude_string_wado_String__internal_push_view_26: block {
@@ -787,11 +787,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     ptr_13 = 0;
     block {
         l95: loop {
-            i = $mv$data$start + ptr_13;
-            $licm_arith_7 = $mv$data$end - ptr_13;
-            $licm_arith_7 = local.tee i($inline_cm_await_blocked_6: block -> i32 {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_5: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_6: i;
+                    break $inline_cm_stream_write_once_5: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -801,7 +801,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_6: at;
+                break $inline_cm_stream_write_once_5: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;

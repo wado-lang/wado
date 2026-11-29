@@ -188,7 +188,7 @@ global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.
 
 fn "string_insert_panic_boundary.wado/$cm_export__run"() {
     let s: ref "core:prelude/string.wado//String";
-    "core:prelude/string.wado/core:prelude/string.wado/String::insert$unchecked$dae[byte_index]"(local.tee s(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("日本語"), used: 9 }), if @unlikely(((builtin::array_get_value<u8>(s.repr, 1) & 192) != 128) == 0) {
+    "core:prelude/string.wado/core:prelude/string.wado/String::insert$unchecked$dae[byte_index]"(local.tee s(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("日本語"), used: 9 }), if @unlikely((builtin::array_get_value<u8>(s.repr, 1) & 192) == 128) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::insert$contract_report0"(s, 1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("string_insert_panic_boundary.wado:4"), used: 35 });
         unreachable;

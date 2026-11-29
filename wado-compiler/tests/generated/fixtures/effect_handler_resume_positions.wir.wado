@@ -708,11 +708,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     ptr_13 = 0;
     block {
         l86: loop {
-            i = $mv$data$start + ptr_13;
-            $licm_arith_7 = $mv$data$end - ptr_13;
-            $licm_arith_7 = local.tee i($inline_cm_await_blocked_5: block -> i32 {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_4: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: i;
+                    break $inline_cm_stream_write_once_4: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -722,7 +722,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_5: at;
+                break $inline_cm_stream_write_once_4: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
@@ -818,25 +818,11 @@ fn "effect_handler_resume_positions.wado/effect_handler_resume_positions.wado/$C
 }
 
 fn "effect_handler_resume_positions.wado/effect_handler_resume_positions.wado/$Closure_5::$call$dae[self]"(xs) {
-    let $sroa_slot_19: i32;
-    let $sroa_slot_20: i32;
     return $inline_effect_handler_resume_positions_wado_H_effect_handler_resume_positions_wado_A__first_sroa_self_seen__0: block -> i32 {
-        $inline_core_prelude_list_wado_List_i32__core_prelude_slice_wado_Sequence__get_sroa_return__2: block {
-            if 0 >= xs.used {
-                $sroa_slot_19 = 0;
-                $sroa_slot_20 = 0;
-                break $inline_core_prelude_list_wado_List_i32__core_prelude_slice_wado_Sequence__get_sroa_return__2;
-            }
-            $sroa_slot_19 = 1;
-            $sroa_slot_20 = builtin::array_get_value<i32>(xs.repr, 0);
-            break $inline_core_prelude_list_wado_List_i32__core_prelude_slice_wado_Sequence__get_sroa_return__2;
-        };
-        if $sroa_slot_19 == 1 -> i32 {
-            $sroa_slot_20;
-        } else {
+        if 0 >= xs.used {
             break $inline_effect_handler_resume_positions_wado_H_effect_handler_resume_positions_wado_A__first_sroa_self_seen__0: -1;
         }
-        break $inline_effect_handler_resume_positions_wado_H_effect_handler_resume_positions_wado_A__first_sroa_self_seen__0;
+        break $inline_effect_handler_resume_positions_wado_H_effect_handler_resume_positions_wado_A__first_sroa_self_seen__0: builtin::array_get_value<i32>(xs.repr, 0);
     };
 }
 

@@ -321,7 +321,7 @@ fn "opt_sroa_variant_return_embedded_err_return.wado/run"() {
         unreachable;
     }
     multivalue_bind [$mv$ok$0, $mv$ok$1, $mv$ok$2] = "opt_sroa_variant_return_embedded_err_return.wado/first_two$sroa[return]$spec0"(local.tee $mv_arg_1(global:opt_sroa_variant_return_embedded_err_return.wado::$const_obj_1).repr, $mv_arg_1.used);
-    if @unlikely(($mv$ok$0 == 1) == 0) {
+    if @unlikely($mv$ok$0 != 1) {
         cold_path;
         "opt_sroa_variant_return_embedded_err_return.wado/run$cold0"((if $mv$ok$0 == 0 -> ref "core:prelude/option.wado//Result<[i64,i64],core:prelude/string.wado/String>" {
             struct.new "core:prelude/option.wado//Result<[i64,i64],core:prelude/string.wado/String>::Ok" { discriminant: 0, payload_0: ref.as_non_null($mv$ok$1) };

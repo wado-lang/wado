@@ -1,0 +1,28 @@
+// A one-byte string literal is one ASCII byte, so appending it stores that byte
+// rather than copying a one-element array out of a module global: alone, as a
+// `push_ascii_byte`, and as a piece of a fused run.
+
+use { println, Stdout } from "core:cli";
+
+#[inline(never)]
+fn bracket(buf: &mut String, n: i32) {
+    buf.push_str("[");
+    buf.push_display(&n);
+    buf.push_str(",");
+    buf.push_str("]");
+}
+
+export fn run() with Stdout {
+    let mut buf = String::with_capacity(8);
+    bracket(&mut buf, builtin::black_box(7));
+    println(buf);
+}
+
+__DATA__
+{
+    "stdout": "[7,]\n",
+    "wir_pass": {"O2": ["nir/peephole/const_ascii_push", "nir/peephole/append_fuse"]},
+    "wir_scope": "opt_string_push_one_byte_literal.wado/bracket",
+    "wir_expect:O2": ["91)", "44)", "93)"],
+    "wir_not_expect:O2": ["array_copy<u8>"]
+}

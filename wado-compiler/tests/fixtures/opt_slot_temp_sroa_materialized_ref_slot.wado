@@ -1,0 +1,55 @@
+// An inlined `outer` hands its `[tag, value, error]` carrier over either as a
+// literal or as the result of `quoted`, whose error slot is a reference. Each
+// exit assigns the slots instead, binding `quoted`'s result and projecting it,
+// so the loop allocates no carrier per element.
+
+use { println, Stdout } from "core:cli";
+
+#[inline(never)]
+fn inner(x: i32) -> Result<i32, String> {
+    if x < 0 {
+        return Err(`negative ${x}`);
+    }
+    return Ok(x * 3);
+}
+
+#[inline(never)]
+fn quoted(x: i32) -> Result<f64, String> {
+    if x > 1000 {
+        return Err("big");
+    }
+    return Ok(x as f64);
+}
+
+fn outer(x: i32) -> Result<f64, String> {
+    if x >= 7 {
+        return quoted(x);
+    }
+    return Ok(inner(x)? as f64 * 0.5);
+}
+
+#[inline(never)]
+fn total(xs: &List<i32>) -> Result<f64, String> {
+    let mut s = 0.0;
+    for let x of xs {
+        s += outer(*x)?;
+    }
+    return Ok(s);
+}
+
+export fn run() with Stdout {
+    let xs: List<i32> = [1, 2, 7];
+    println(`${total(&builtin::black_box(xs)).unwrap()}`);
+    let bad: List<i32> = [1, -2];
+    println(`${total(&builtin::black_box(bad)).unwrap_err()}`);
+    let big: List<i32> = [7, 2000];
+    println(`${total(&builtin::black_box(big)).unwrap_err()}`);
+}
+
+__DATA__
+{
+    "stdout": "11.5\nnegative -2\nbig\n",
+    "wir_pass": {"O2": ["nir/peephole/slot_temp_sroa"]},
+    "wir_scope": "opt_slot_temp_sroa_materialized_ref_slot.wado/total",
+    "wir_not_expect:O2": ["struct.new \"tuple//"]
+}
