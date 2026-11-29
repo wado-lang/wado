@@ -61,6 +61,10 @@ The ladder gains a rung between the file and the package:
 One path-scoped reach is narrower than another when the modules it names are a
 subset of the other's.
 
+A path that matches no module draws a warning, not an error. It may be a typo,
+or a layer not written yet, and an error would stop the build in the middle of
+that work, as the unused diagnostics are warnings for the same reason.
+
 ### `#![internal("<path>", …)]` bounds a whole module
 
 A module attribute bounds every item in the module at once, so a module that
@@ -107,8 +111,6 @@ defining side declares it and the signature rule checks it.
 
 ## Known gaps
 
-- A path that matches no module may be a typo, or a layer not written yet. What
-  the compiler says about one is not decided.
 - No command shows a package's layers or finds a module that a path list
   misses.
 - A dependency of another package cannot be bounded this way, such as keeping
