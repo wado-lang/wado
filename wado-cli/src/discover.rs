@@ -483,6 +483,8 @@ pub(crate) mod fixture {
     use std::fs;
     use std::path::Path;
 
+    use crate::git;
+
     /// The one-name set a discovery assertion compares against.
     pub(crate) fn one(name: &str) -> BTreeSet<String> {
         [name.to_string()].into_iter().collect()
@@ -491,7 +493,7 @@ pub(crate) mod fixture {
     /// Make `dir` a git checkout, so what it ignores is ignored.
     pub(crate) fn git_init(dir: &Path) {
         fs::create_dir_all(dir).unwrap();
-        let status = crate::git::command()
+        let status = git::command()
             .current_dir(dir)
             .args(["init", "-q"])
             .status()
@@ -652,6 +654,7 @@ mod tests {
     use std::assert_matches;
     use std::collections::BTreeSet;
 
+    use super::discover_wado_files as discover_with_listings;
     use super::fixture::{git_init, one, touch, write_manifest};
 
     fn discover_wado_files(
@@ -659,7 +662,7 @@ mod tests {
         excludes: &ExcludeSet,
         includes: &IncludeSet,
     ) -> Result<DiscoveryResult, WalkError> {
-        super::discover_wado_files(root, excludes, includes, &mut GitListings::default())
+        discover_with_listings(root, excludes, includes, &mut GitListings::default())
     }
 
     fn names_of(root: &Path, paths: &[PathBuf]) -> BTreeSet<String> {
