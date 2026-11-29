@@ -15,8 +15,8 @@ platform. A build therefore only has to target the host it runs on.
 
 ### `wado build --exe` links a native executable
 
-`wado build --exe` builds the program and links it, with the system linker, into
-one executable for the host. The executable holds:
+`wado build --exe` builds the program and links it, with the host's C toolchain,
+into one executable for the host. The executable holds:
 
 - the Wado runtime: `wado-host` without its `toolchain` feature, on a wasmtime
   that has no Cranelift;
@@ -34,32 +34,50 @@ the linker the same list.
 
 ### The component goes in an object file of its own
 
-`wado build --exe` compiles the component with `Engine::precompile_component`
-for the host. It wraps the result in an object file with the `object` crate, as
-one page-aligned section of the read-only, executable segment (`__TEXT` on
-macOS, `.text` on ELF and PE), under a symbol the runtime reads. The runtime
-finds the component by that symbol and never reads its own file to find it.
+`wado build --exe` takes the component `wado build` builds for the
+`wasi:cli/command` world, and refuses a package that declares none: the
+executable calls its `run`.
+
+It compiles the component with `Engine::precompile_component`, on an `Engine`
+whose `Config::target` names the host's triple. A target set that way infers no
+CPU feature from the build machine, so the code runs on any CPU of the
+architecture, not only on the CI runner's.
+
+It wraps the result in an object file with the `object` crate, as one
+page-aligned section that the linker maps read-only and executable: a section of
+the `__TEXT` segment on Mach-O, and one flagged `SHF_ALLOC | SHF_EXECINSTR` on
+ELF or executable on PE. The runtime finds the component by a symbol on that
+section and never reads its own file to find it.
 
 The runtime runs the code where it lies. It loads the component with
 `Component::deserialize_raw`, which uses the memory it is given rather than a
 copy. Its `Engine` takes a `CustomCodeMemory` whose `publish_executable` changes
-nothing, since the linker already mapped that memory executable. No page is
-remapped from writable to executable, so a notarized macOS executable needs no
-JIT entitlement (`com.apple.security.cs.allow-jit` or
+nothing, since the linker already mapped that memory executable. Loading writes
+nothing into that memory: `CodeMemory::new` rejects a `.cwasm` with relocations
+outside `.debug_*`, and memory from `MmapVec::from_raw` reports no virtual
+memory, so `publish` skips `make_readonly`. No page is remapped from writable to
+executable, so a notarized macOS executable needs no JIT entitlement
+(`com.apple.security.cs.allow-jit` or
 `com.apple.security.cs.allow-unsigned-executable-memory`).
 
 The runtime and the compiler that produced the `.cwasm` must configure the
 `Engine` identically, or wasmtime refuses the code. `wado-host`'s
-`default_config` is the one source of that configuration, and the runtime library
-and the compiler come from the same release.
+`default_config` splits into the part both share (Wasm features, collector,
+tunables) and the compiler's Cranelift settings, which a wasmtime without
+Cranelift cannot set. The `.cwasm` records the Cranelift settings, and the
+runtime library and the compiler come from the same release.
 
-### The system linker links, and signs on macOS
+### A C compiler driver links, and signs on macOS
 
-`wado build --exe` calls the linker the host already has: `cc` on Linux, the
-Xcode Command Line Tools' `ld` on macOS, and MSVC's `link.exe` on Windows.
+`wado build --exe` links through the C compiler driver the host already has:
+`cc` on Linux and macOS (the Xcode Command Line Tools' on macOS), and MSVC's
+`link.exe` on Windows. The driver supplies what the linker needs beyond the
+objects: the SDK root and platform version on macOS, and the C runtime on each.
+`link.exe` is not on `PATH` in an ordinary shell, so `wado` finds it, and the
+`LIB` paths it needs, from the Visual Studio installation, as `cc-rs` does.
 
-When it finds none, the error says so, names the linker it looked for, and tells
-the user to install that linker or a compatible one. It recommends none: any
+When it finds none, the error says so, names the driver it looked for, and tells
+the user to install that toolchain or a compatible one. It recommends none: any
 linker the host's C toolchain uses will do.
 
 On macOS, Apple's linker ad-hoc signs its output, as it does every executable it
@@ -69,8 +87,10 @@ other executable. Wado ships no code that writes Mach-O or a code signature.
 ### The executable grants what `wado run` grants
 
 The executable reaches what `wado run` grants a program given no flags. Its
-filesystem is the current directory and what lies under it. The limit guards the
-user's machine against a bug in the program, not against a malicious one.
+filesystem is the current directory and what lies under it. It inherits the
+environment and the host's network, name lookup included. The filesystem limit
+guards the user's machine against a bug in the program, not against a malicious
+one.
 
 Every argument belongs to the program, so the executable takes no flag of its
 own to widen the grant.
@@ -83,7 +103,9 @@ own to widen the grant.
 offers it. Appending breaks the code signature on macOS, so the tool has to
 rewrite the Mach-O load commands and sign the binary again. `libsui` does both,
 but it belongs to Deno, whose own development ends after Cloudflare's
-acquisition. Writing that part ourselves keeps hundreds of lines of Mach-O and
+acquisition
+([Linux Today](https://www.linuxtoday.com/blog/cloudflare-acquires-deno-javascript-runtime-core-development-to-end-in-2027/)).
+Writing that part ourselves keeps hundreds of lines of Mach-O and
 code-signing logic for what a linker already does.
 
 #### Generate a Rust crate and build it with cargo
@@ -111,6 +133,12 @@ code, all of which Wado emits.
 - [ ] `wado build --exe` precompiles the component, writes its object file and
   runs the linker, and an integration test runs the executable it produces
   on each CI platform.
-- [ ] A notarized macOS executable runs with no entitlement. This holds only if
-  loading writes nothing into the `.cwasm`: wasmtime applies no relocation
-  to it, and `MmapVec::from_raw` skips `make_readonly`.
+- [ ] A notarized macOS executable runs with no entitlement.
+
+## Known Gaps
+
+- On Linux the executable links the host's glibc dynamically, so it needs a
+  glibc at least as new as the one on the machine that linked it. An executable
+  linked on a recent CI runner fails to start on an older distribution.
+- The code uses no CPU feature beyond the architecture's baseline, so it gives up
+  the speed newer instructions would bring.
