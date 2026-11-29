@@ -38,26 +38,26 @@ use { TreeMap } from "core:collections";
 // Sub-serializers hold `&mut String` so writes flow back to the outer buffer
 // the caller owns: a `String` field would be a copy of it.
 
-pub struct NsdSeqSerializer {
+pub affine struct NsdSeqSerializer {
     buf: &mut String,
     count: i32,
 }
 
-pub struct NsdMapSerializer {
+pub affine struct NsdMapSerializer {
     buf: &mut String,
     count: i32,
 }
 
-pub struct NsdStructSerializer {
+pub affine struct NsdStructSerializer {
     buf: &mut String,
     count: i32,
 }
 
-pub struct NsdVariantSerializer {
+pub affine struct NsdVariantSerializer {
     buf: &mut String,
 }
 
-pub struct NsdSerializer {
+pub affine struct NsdSerializer {
     buf: &mut String,
 }
 
@@ -272,26 +272,26 @@ impl Serializer for NsdSerializer {
     }
 }
 
-pub struct NsdSeqAccess {
+pub affine struct NsdSeqAccess {
     de: &mut JsonDeserializer,
     depth: i32,
     first: bool,
 }
 
-pub struct NsdMapAccess {
+pub affine struct NsdMapAccess {
     de: &mut JsonDeserializer,
     depth: i32,
     first: bool,
 }
 
-pub struct NsdStructAccess {
+pub affine struct NsdStructAccess {
     de: &mut JsonDeserializer,
     depth: i32,
     index: i32,
     first: bool,
 }
 
-pub struct NsdVariantAccess {
+pub affine struct NsdVariantAccess {
     de: &mut JsonDeserializer,
     depth: i32,
     disc: i32,
@@ -436,7 +436,7 @@ impl DeserializeVariant for NsdVariantAccess {
     }
 }
 
-pub struct NsdDeserializer {
+pub affine struct NsdDeserializer {
     de: &mut JsonDeserializer,
 }
 
