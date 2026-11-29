@@ -6449,9 +6449,7 @@ impl<'a> Reify<'a> {
     }
 
     /// `let mut $t = container[key]`, which a `&mut` is taken of, and the
-    /// `container[key] = $t` that stores it back. A container handing out an
-    /// element written in place lends it, so the store stores what is
-    /// already there.
+    /// `container[key] = $t` that stores it back.
     #[allow(clippy::too_many_arguments)]
     fn hold_element(
         &self,
@@ -6482,7 +6480,35 @@ impl<'a> Reify<'a> {
             dispatch: Box::new(assign),
         }
         .write(held.clone(), span);
+        let store = self.store_if_replaced(held.type_id, store, span);
         (temp, held, TirStmt::new(TirStmtKind::Expr(store), span))
+    }
+
+    /// `store`, writing back a held value of `held_type`, where an instance of
+    /// it is replaced on assignment. A type parameter's instance written in
+    /// place held the place's own object, which the store would only copy
+    /// over itself.
+    fn store_if_replaced(&self, held_type: TypeId, store: TirExpr, span: Span) -> TirExpr {
+        if !matches!(
+            self.tysys.type_table.borrow().get(held_type),
+            ResolvedType::TypeParam { .. }
+        ) {
+            return store;
+        }
+        let mut replaced = builtin_call("replaced_on_assign", vec![], TypeTable::BOOL);
+        let TirExprKind::Call { type_args, .. } = &mut replaced.kind else {
+            unreachable!()
+        };
+        type_args.push(held_type);
+        TirExpr::new(
+            TirExprKind::If {
+                condition: Box::new(replaced),
+                then_branch: TirBlock::new(vec![TirStmt::new(TirStmtKind::Expr(store), span)], span),
+                else_branch: None,
+            },
+            TypeTable::UNIT,
+            span,
+        )
     }
 
     /// `{ ..; let r = call; stores; r }`: the arguments up to the last scoped
@@ -10127,8 +10153,8 @@ impl<'a> Reify<'a> {
         else {
             return false;
         };
-        // An instance with an in-place type aliases the temp, so holding one
-        // costs only a store.
+        // An instance with an in-place type aliases the temp, and
+        // `store_if_replaced` drops its store.
         let may_replace = self
             .tysys
             .type_table
@@ -10316,42 +10342,22 @@ impl<'a> Reify<'a> {
                         span,
                     ));
                     let store = self.store_along(place.clone(), &h.path, h.held.clone(), span, ctx);
+                    let store = self.store_if_replaced(h.value_type, store, span);
                     stores.push(TirStmt::new(TirStmtKind::Expr(store), span));
                 }
-                // A guard binds the temps the body then reads, so a write the
-                // guard makes through one reaches the body, and a guard that
-                // fails stores it back before the next arm is tried.
-                let (guard, body_lent) = match arm.guard.clone() {
-                    Some(guard) => {
-                        let mut stmts = lent;
-                        let (_, passed) =
-                            bind_mut(ctx, "guard", guard, LetStorage::Planned, &mut stmts);
-                        stmts.push(TirStmt::new(
-                            TirStmtKind::Expr(TirExpr::new(
-                                TirExprKind::If {
-                                    condition: Box::new(not_expr(passed.clone(), span)),
-                                    then_branch: TirBlock::new(stores.clone(), span),
-                                    else_branch: None,
-                                },
-                                TypeTable::UNIT,
-                                span,
-                            )),
-                            span,
-                        ));
-                        stmts.push(TirStmt::new(TirStmtKind::Expr(passed), span));
-                        let guard = TirExpr::new(
-                            TirExprKind::Block(TirBlock::new(stmts, span)),
-                            TypeTable::BOOL,
-                            span,
-                        );
-                        (Some(guard), Vec::new())
-                    }
-                    None => (None, lent),
-                };
+                let guard = arm.guard.clone().map(|guard| {
+                    let mut stmts = lent.clone();
+                    stmts.push(TirStmt::new(TirStmtKind::Expr(guard), span));
+                    TirExpr::new(
+                        TirExprKind::Block(TirBlock::new(stmts, span)),
+                        TypeTable::BOOL,
+                        span,
+                    )
+                });
                 TirMatchArm {
                     pattern,
                     guard,
-                    body: store_back_at_exits(arm.body.clone(), body_lent, &stores, ctx),
+                    body: store_back_at_exits(arm.body.clone(), lent, &stores, ctx),
                     span,
                     consumes: arm.consumes,
                 }

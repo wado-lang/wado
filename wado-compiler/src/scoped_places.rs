@@ -31,6 +31,8 @@ pub fn scoped_place_diagnostics(sem: &Semantics, lints: Lints) -> Vec<Diagnostic
             affine_params: Vec::new(),
             scopes: Vec::new(),
             depth: 0,
+            closures: 0,
+            guarded: Vec::new(),
             lost_write: reports && !inner_attrs_allow(&module.inner_attributes, lint::LOST_WRITE),
             stale_reference: reports
                 && !inner_attrs_allow(&module.inner_attributes, lint::STALE_REFERENCE),
@@ -169,6 +171,11 @@ struct Checker<'a> {
     affine_params: Vec<TypeId>,
     scopes: Vec<Scope>,
     depth: usize,
+    /// The closures enclosing the walk, whose body may run inside a scope or
+    /// after it ends.
+    closures: usize,
+    /// The bindings an arm holds while its guard is walked.
+    guarded: Vec<AstId>,
     lost_write: bool,
     stale_reference: bool,
     out: &'a mut Vec<Diagnostic>,
@@ -284,7 +291,7 @@ impl Checker<'_> {
     /// A write to `target`: where it is a variable an open scope's index
     /// reads, that index may name another element from here on.
     fn shift_scopes(&mut self, target: &Expr) {
-        if let Expr::Ident(ident) = target
+        if let Expr::Ident(ident) = target.place_root()
             && let Some(var) = self.sem.referenced_symbol(ident.id)
         {
             for scope in &mut self.scopes {
@@ -373,6 +380,9 @@ impl Checker<'_> {
         let Some(written) = self.place(target) else {
             return;
         };
+        if self.written_in_guard(&written, span) {
+            return;
+        }
         let found = self.innermost(written.root, |scope| {
             let (w, p) = (&written.spelled, &scope.place.spelled);
             match (&scope.kind, written.overlap(&scope.place)) {
@@ -385,6 +395,12 @@ impl Checker<'_> {
                     "`{w}` is assigned while `&mut {p}` is lent to the call around it, which \
                      stores it back over the assignment when it returns; assign before the call"
                 ))),
+                (ScopeKind::Arm { .. } | ScopeKind::Call, Overlap::Maybe) if w == p => {
+                    Some(Found::Lost(format!(
+                        "`{w}` may still name the place a scope took when its index differed, \
+                         which the scope stores back over at its end"
+                    )))
+                }
                 (ScopeKind::Arm { .. } | ScopeKind::Call, Overlap::Maybe) => {
                     Some(Found::Lost(format!(
                         "`{w}` may be the place a scope took as `{p}`, which it stores back over \
@@ -413,6 +429,9 @@ impl Checker<'_> {
         let Some(lent) = self.place(lent) else {
             return;
         };
+        if self.written_in_guard(&lent, span) {
+            return;
+        }
         let found = self.innermost(lent.root, |scope| {
             let (l, p) = (&lent.spelled, &scope.place.spelled);
             match scope.kind {
@@ -432,6 +451,23 @@ impl Checker<'_> {
         });
         let found = found.or_else(|| self.aliased(&lent));
         self.found(found, span);
+    }
+
+    /// Whether `written` is a binding the guard being walked tests, which no
+    /// guard may write: a guard that fails leaves the next arm matching what
+    /// the place held before it ran.
+    fn written_in_guard(&mut self, written: &Place, span: Span) -> bool {
+        if !self.guarded.contains(&written.root) {
+            return false;
+        }
+        self.error(
+            format!(
+                "`{}` is written in a guard, which only tests the arm; write it in the arm's body",
+                written.spelled
+            ),
+            span,
+        );
+        true
     }
 
     /// A write to `written` through a reference that may name a scope's root:
@@ -476,6 +512,9 @@ impl Checker<'_> {
 
     fn found(&mut self, found: Option<Found>, span: Span) {
         match found {
+            Some(Found::Error(message)) if self.closures > 0 => {
+                self.lost_write(format!("where the closure runs inside the scope, {message}"), span);
+            }
             Some(Found::Error(message)) => self.error(message, span),
             Some(Found::Lost(message)) => self.lost_write(message, span),
             None => {}
@@ -512,6 +551,13 @@ impl Checker<'_> {
                 && unary.op == UnaryOp::MutRef
             {
                 self.lent(&unary.expr, span);
+            } else if let Some(handed) = self.place(arg)
+                && self
+                    .sem
+                    .expression_type(arg.id())
+                    .is_some_and(|ty| self.sem.types.is_mut_ref(ty))
+            {
+                self.written_in_guard(&handed, span);
             }
         }
         for (i, (place, at)) in scoped.iter().enumerate() {
@@ -545,24 +591,34 @@ impl Checker<'_> {
         }
     }
 
+    /// `assignment` writing `value`: the value runs, then its targets'
+    /// subscripts, then each target is written.
+    fn assignment(&mut self, assignment: &Expr, value: &Expr) {
+        self.visit_expr(value);
+        for place in assignment.assigned_places() {
+            self.visit_subscripts(place);
+        }
+        for place in assignment.assigned_places() {
+            self.assigned(place, assignment.span());
+        }
+    }
+
     /// A statement of a scope's body writing through a holder makes later
     /// reads of the place stale.
     fn note_write_through(&mut self, stmt: &Stmt) {
         let Stmt::Expr(stmt) = stmt else { return };
-        let target = match &stmt.expr {
-            Expr::Assign(assign) => assign.places().first(),
-            Expr::CompoundAssign(assign) => Some(&assign.target),
-            _ => None,
-        };
-        let Some(root) = target.and_then(|target| self.place(target)).map(|p| p.root) else {
-            return;
-        };
+        let roots: Vec<AstId> = stmt
+            .expr
+            .assigned_places()
+            .iter()
+            .filter_map(|target| Some(self.place(target)?.root))
+            .collect();
         let depth = self.depth;
         for scope in &mut self.scopes {
             if let ScopeKind::Arm { holders } = &scope.kind
                 && scope.depth == depth
                 && scope.written.is_none()
-                && holders.contains(&root)
+                && roots.iter().any(|root| holders.contains(root))
             {
                 scope.written = Some(stmt.expr.span());
             }
@@ -692,7 +748,11 @@ impl AstVisitor<'_> for Checker<'_> {
             self.visit_pattern(&arm.pattern);
             let opened = self.open_arm(&m.expr, &arm.pattern);
             if let Some(guard) = &arm.guard {
+                if opened && let Some(ScopeKind::Arm { holders }) = self.scopes.last().map(|s| &s.kind) {
+                    self.guarded = holders.clone();
+                }
                 self.visit_expr(guard);
+                self.guarded.clear();
             }
             self.visit_expr(&arm.body);
             if opened {
@@ -705,20 +765,12 @@ impl AstVisitor<'_> for Checker<'_> {
         match expr {
             Expr::If(e) => self.if_expr(e),
             Expr::Closure(_) => {
-                let scopes = std::mem::take(&mut self.scopes);
+                self.closures += 1;
                 walk_expr(self, expr);
-                self.scopes = scopes;
+                self.closures -= 1;
             }
-            Expr::Assign(assign) => {
-                self.visit_expr(&assign.value);
-                for place in assign.places() {
-                    self.assigned(place, assign.span);
-                }
-            }
-            Expr::CompoundAssign(assign) => {
-                self.visit_expr(&assign.value);
-                self.assigned(&assign.target, assign.span);
-            }
+            Expr::Assign(assign) => self.assignment(expr, &assign.value),
+            Expr::CompoundAssign(assign) => self.assignment(expr, &assign.value),
             Expr::Call(call) => self.call(&call.args, call.span, |this| walk_expr(this, expr)),
             Expr::MethodCall(call) => {
                 self.call(&call.args, call.span, |this| walk_expr(this, expr));

@@ -1662,6 +1662,20 @@ impl Monomorphizer {
             return;
         }
 
+        if let TirExprKind::Call { func, type_args, .. } = &expr.kind
+            && func.is_builtin_named("replaced_on_assign")
+        {
+            let [held] = type_args[..] else {
+                unreachable!("`replaced_on_assign` takes one type argument")
+            };
+            let held = self.substitute_type(held, substitution, type_table);
+            if !type_table.contains_type_param(held) {
+                let answer = type_table.is_boxed_reference_target(held);
+                expr.rewrite(TirExpr::new(TirExprKind::BoolLiteral(answer), TypeTable::BOOL, expr.span));
+                return;
+            }
+        }
+
         // What the call recorded about its instance is written in this
         // template's frame, whether or not the callee's name mentions it.
         if let TirExprKind::Call { func, .. } = &mut expr.kind

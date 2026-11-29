@@ -300,15 +300,21 @@ impl<K: Hash, V> HashMap<K, V> {
 
     /// Hands `f` the value stored under `key`, `init` inserted first where the
     /// key is absent, to write: one lookup for what Rust writes
-    /// `*map.entry(k).or_insert(0) += 1`. What `f` leaves is stored under
-    /// `key` once it returns, over any write `f` made to that entry through
-    /// the map, and nowhere where `f` removed it.
+    /// `*map.entry(k).or_insert(0) += 1`. A value written in place is written
+    /// there. One replaced on assignment is stored under `key` once `f`
+    /// returns, over any write `f` made to that entry through the map, and
+    /// nowhere where `f` removed it.
     pub fn update(&mut self, key: K, init: V, mut f: fn mut(&mut V) with _) with _ {
         let mut e = self.place(&key);
         if e < 0 {
             e = self.log.count;
             self.log.push(key, init);
         }
+        if !builtin::replaced_on_assign::<V>() {
+            f(&mut self.log.values[e]);
+            return;
+        }
+        // `f` may reach the map and move the entry: store where the key is.
         let mut value = self.log.values[e];
         f(&mut value);
         if !self.log.holds_at(e, &key) {

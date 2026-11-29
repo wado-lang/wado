@@ -1,7 +1,7 @@
 // An arm holding a place by `&mut` stores each binding back to the part it
-// matched, to the place fixed when the arm began, and after a guard's own
-// writes. A read of a disjoint field during the arm is current, and a
-// subscript that calls is not one place twice over.
+// matched, at the place fixed when the arm began. A read of a disjoint field
+// during the arm is current, and a subscript that calls is not one place twice
+// over.
 
 use { println, Stdout } from "core:cli";
 
@@ -30,9 +30,8 @@ impl R {
     }
 }
 
-fn bump(n: &mut i32) -> bool {
-    *n += 1;
-    return true;
+struct Cursor {
+    i: i32,
 }
 
 fn swap(a: &mut i32, b: &mut i32) {
@@ -73,15 +72,19 @@ export fn run() with Stdout {
     }
     println(`${a.tag:?} ${b.tag:?} ${cur.tag:?}`);
 
-    // The guard's write reaches the body and the place.
-    let mut opt: Option<i32> = Option::Some(1);
-    match &mut opt {
-        Some(n) && bump(n) => {
-            println(`${*n}`);
+    // A field the subscript reads changes inside the arm: the place the arm
+    // matched is the one it stores back to.
+    let mut ys: List<Option<i32>> = [Option::Some(1), Option::Some(2)];
+    let mut at = Cursor { i: 0 };
+    match &mut ys[at.i] {
+        Some(n) => {
+            *n = 10;
+            at.i = 1;
+            ys[at.i] = null;
         },
-        _ => {},
+        null => {},
     }
-    println(`${opt:?}`);
+    println(`${ys:?}`);
 
     let mut xs: List<i32> = [1, 2];
     let mut rng = R { n: 0 };
@@ -91,7 +94,7 @@ export fn run() with Stdout {
 
 __DATA__
 {
-    "stdout": "E::B([1, 12])\na\nOption::Some(2) Option::Some(100) Option::Some(100)\n2\nOption::Some(2)\n[2, 1]\n",
+    "stdout": "E::B([1, 12])\na\nOption::Some(2) Option::Some(100) Option::Some(100)\n[Option::Some(10), Option::None]\n[2, 1]\n",
     "warnings_contains": [
         "`&mut xs[rng.next()]` and `&mut xs[rng.next()]` may be one place, which each stores back to when the call returns, so one write is lost; `#[allow(lost_write)]` waives this"
     ],

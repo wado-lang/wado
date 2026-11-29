@@ -317,6 +317,11 @@ Where the loss is certain it is a compile error:
 - A `&mut` lend of `xs` or of a place holding it, as a `&mut self` receiver or
   a `&mut` argument, or an assignment to it, inside `for let v of &mut xs`. It
   may change the length, and the turn's store would land on another element.
+- A write in an arm's guard to a binding the arm holds. A guard only tests the
+  arm, and one that fails leaves the next arm matching what the place held.
+
+A generic body's scope stores back only for an instance replaced on
+assignment: one written in place holds the place's own object.
 
 A write the compiler cannot place warns under the lint
 [`lost_write`](./spec-diagnostics.md#the-lost_write-lint), and the read warns
