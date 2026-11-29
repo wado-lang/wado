@@ -50,6 +50,10 @@ and the compiler come from the same release.
 `wado build --exe` calls the linker the host already has: `cc` on Linux, the
 Xcode Command Line Tools' `ld` on macOS, and MSVC's `link.exe` on Windows.
 
+When it finds none, the error says so, names the linker it looked for, and tells
+the user to install that linker or a compatible one. On Linux it recommends
+mold.
+
 On macOS, Apple's linker ad-hoc signs its output, as it does every executable it
 links. A distributor then signs it with a Developer ID and notarizes it as any
 other executable. Wado ships no code that writes Mach-O or a code signature.
@@ -100,4 +104,3 @@ code, all of which Wado emits.
   entitlement (`com.apple.security.cs.allow-jit` or
   `com.apple.security.cs.allow-unsigned-executable-memory`). Which one, if any,
   is unmeasured.
-- What `wado build --exe` reports when the host has no linker is undecided.
