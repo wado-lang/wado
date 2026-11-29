@@ -224,6 +224,43 @@ and after. Dev host, `-O2`, one `wado run` of that tool:
 | The 10 largest `.rs`, 2.8 MB     |            6.5 |
 | Every tracked `.rs`, in 4 shards |            6.8 |
 
+### A walk recognizes a shared invocation once per position (landed, 2026-11)
+
+The decisions of Rust's `statements` and `expressionStatement` walk a
+block-like statement to past its block, so each nesting level walked its whole
+body again. Each of those steps re-bound every stack its state names, because
+the stacks run down to the walk's caller.
+
+After a step, the walk groups its configurations by alternative and guard. For
+each group it finds the deepest frame every stack in it passes through. If the
+frames above that one are the same in every group, the walk is inside one
+invocation for all of them, whatever lies below. It then recognizes the
+invocation on stacks that end at a closed bottom (`CTX_SUMMARY`):
+
+- A recognition stops where a configuration pops that bottom, or where the next
+  token would kill every configuration.
+- A recognition uses no environment, so each of its steps is a lookup in the
+  DFA cache.
+- The answer is the position it stopped at and its state there, kept per parse
+  by the invocation's configurations and the start position. Every decision
+  that walks the same tokens reuses it, and so does a recognition nested in
+  another one.
+- The walk then rebases the state's stacks onto each group's frame and goes on
+  from there (`AtnDfa::jump_of`).
+
+Two closures read below the bottom: one that would collapse a call into its
+caller's loop, and one that merges the bottom with another stack (a rule
+re-entered at the state it already holds, as a left-recursive rule does). A
+recognition stops before a state whose closure did either.
+
+The trees are unchanged on every `.rs` file in the repository. Dev host, `-O2`:
+
+| Input                                         |  Before |   After |
+| --------------------------------------------- | ------: | ------: |
+| `benchmark/nesting.wado`, depth 0             | 318 µs/KB | 274 µs/KB |
+| `benchmark/nesting.wado`, depth 16            | 952 µs/KB | 306 µs/KB |
+| Windrow, 60 Rust files (2.1 MB), read         |   3.3 s |  1.85 s |
+
 ### Nesting no longer doubles the scan (landed, 2026-09)
 
 Scan time used to double with each level of nesting. In Rust's `f(f(…))`, the
@@ -551,13 +588,10 @@ re-measure before committing. Candidates read off the profile above:
   550k in all: 54% hit the memo of a step by its bound environment, and 97% of
   the rest hit the DFA cache, which still re-binds every source stack
   (`enter_env`, 19% of the run) and re-reads the branch tree
-  (`known_state`, 22%). A miss comes from a stack the walk has not met:
-  each nesting level inside a walked block is another one. The steps are
-  mostly the decisions of `statements` and `expressionStatement`, which walk
-  a block-like statement to past its block, so each nesting level walks its
-  whole body again. The levers left are a step whose cost does not grow with
-  the stacks it binds, and a walk that crosses a rule invocation every
-  configuration shares by a recognition of it memoized by position.
+  (`known_state`, 22%). A miss comes from a stack the walk has not met.
+  Recognizing a shared invocation once per position (above) brought the read
+  to 1.85 s. The lever left is a step whose cost does not grow with the stacks
+  it binds.
 
 Found by reading generated code (2026-09), not yet measured on a benchmark:
 
