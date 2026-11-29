@@ -1,6 +1,8 @@
 //! The wasmtime host: WASI P3 plus `wasi:webgpu`, backed by wgpu.
 
-use std::sync::Arc;
+use std::io;
+use std::sync::{Arc, mpsc};
+use std::thread::{self, JoinHandle};
 
 use anyhow::{Result, bail};
 use wado_host::guest::GuestState;
@@ -10,8 +12,8 @@ use wado_host::runner::{self, Program, RunOptions};
 use wado_host::sync;
 use wasi_webgpu_wasmtime::wasi::webgpu::webgpu::{Gpu as GuestGpu, GpuRequestAdapterOptions};
 use wasi_webgpu_wasmtime::{
-    Adapter, MpscPollNotifier, Owned, PollDevicesConfig, WasiWebGpuCtx, WasiWebGpuCtxView,
-    WasiWebGpuOptions, add_to_linker as add_webgpu_to_linker, spawn_poll_devices_thread,
+    Adapter, MpscPollNotifier, Owned, WasiWebGpuCtx, WasiWebGpuCtxView, WasiWebGpuOptions,
+    add_to_linker as add_webgpu_to_linker,
 };
 use wasmtime::Engine;
 use wasmtime::component::{Accessor, Component, Linker, Resource};
@@ -22,18 +24,19 @@ use wgpu_types::{AdapterInfo, Backends, InstanceDescriptor, PowerPreference, Req
 
 use crate::args::AdapterSelector;
 
-/// The wgpu instance every `wasi:webgpu` call draws on, and the adapter
-/// `--gpu-adapter` hands every `request-adapter`.
+/// The wgpu instance every `wasi:webgpu` call draws on, the adapter
+/// `--gpu-adapter` hands every `request-adapter`, and the options the host
+/// crate serves them with.
 pub struct Gpu {
     instance: Arc<Global>,
     pinned: Option<Adapter>,
+    options: WasiWebGpuOptions,
 }
 
 struct Host {
     guest: GuestState,
     gpu: Gpu,
     poll_notifier: MpscPollNotifier,
-    options: WasiWebGpuOptions,
     log_level: LogLevel,
 }
 
@@ -71,7 +74,7 @@ impl Host {
             return Ok(Some(Arc::clone(pinned)));
         }
         let options = RequestAdapterOptions {
-            apply_limit_buckets: self.options.apply_limit_buckets,
+            apply_limit_buckets: self.gpu.options.apply_limit_buckets,
             ..options.map_or_else(RequestAdapterOptions::default, core_options)
         };
         match self
@@ -120,24 +123,20 @@ impl WasiWebGpuCtxView for Host {
             instance: &self.gpu.instance,
             poll_notifier: &self.poll_notifier,
             table: &mut self.guest.table,
-            options: &self.options,
+            options: &self.gpu.options,
         }
     }
 }
 
 /// Run a component that exports `wasi:cli/run`, on the GPU already found.
 pub async fn run(program: &Program, options: &RunOptions, gpu: Gpu) -> Result<(), CliExit> {
-    // wgpu fires a callback only when its instance is polled, and the host
-    // crate asks the notifier for a poll rather than polling itself. The
-    // poller returns once the host, which holds the notifier, is dropped.
+    let guest = options.guest(program)?;
     let (poll_notifier, poller) =
-        spawn_poll_devices_thread(Arc::clone(&gpu.instance), PollDevicesConfig::default())
-            .map_err(anyhow::Error::from)?;
+        spawn_poller(Arc::clone(&gpu.instance)).map_err(anyhow::Error::from)?;
     let host = Host {
-        guest: options.guest(program)?,
+        guest,
         gpu,
         poll_notifier,
-        options: WasiWebGpuOptions::default(),
         log_level: options.log_level,
     };
     let ran = runner::run(
@@ -150,6 +149,26 @@ pub async fn run(program: &Program, options: &RunOptions, gpu: Gpu) -> Result<()
     .await;
     sync::join(poller);
     ran
+}
+
+/// wgpu fires a callback only when its instance is polled, and the host crate
+/// asks the notifier for a poll rather than polling itself. Each request waits
+/// until every submission has finished: the host crate's own poller checks
+/// every 1 ms instead, and the wake-up it misses cost GPT-2 13% a token. The
+/// thread returns once the host, which holds the notifier, is dropped.
+fn spawn_poller(instance: Arc<Global>) -> io::Result<(MpscPollNotifier, JoinHandle<()>)> {
+    let (sender, requests) = mpsc::channel();
+    let poller = thread::Builder::new()
+        .name("wasi-webgpu-poll".into())
+        .spawn(move || {
+            while requests.recv().is_ok() {
+                requests.try_iter().for_each(drop);
+                instance
+                    .poll_all_devices(true)
+                    .expect("a device the guest waits on must poll");
+            }
+        })?;
+    Ok((MpscPollNotifier(sender), poller))
 }
 
 fn link(engine: &Engine, component: &Component, linker: &mut Linker<Host>) -> Result<()> {
@@ -191,7 +210,8 @@ fn webgpu_import(engine: &Engine, component: &Component) -> Option<String> {
 /// about why. `--gpu-adapter` is settled here too, before anything compiles.
 pub fn gpu(selector: Option<&AdapterSelector>) -> Result<Gpu> {
     let global = Arc::new(instance());
-    let adapters = adapters(&global);
+    let options = host_options();
+    let adapters = adapters(&global, &options);
     if adapters.is_empty() {
         bail!("{NO_ADAPTER}");
     }
@@ -206,7 +226,14 @@ pub fn gpu(selector: Option<&AdapterSelector>) -> Result<Gpu> {
     Ok(Gpu {
         pinned: pinned.map(|id| Arc::new(Owned::new(&global, id))),
         instance: global,
+        options,
     })
+}
+
+/// What the host crate serves `wasi:webgpu` with, and what the adapters it
+/// hands out were enumerated under.
+fn host_options() -> WasiWebGpuOptions {
+    WasiWebGpuOptions::default()
 }
 
 const NO_ADAPTER: &str = "no GPU adapter found. wasi:webgpu needs one, and a driver supplies it: \
@@ -223,13 +250,10 @@ fn instance() -> Global {
     )
 }
 
-/// Every adapter the instance offers, its limits bucketed as the run's
-/// `request-adapter` buckets them.
-fn adapters(global: &Global) -> Vec<AdapterId> {
-    global.enumerate_adapters(
-        Backends::all(),
-        WasiWebGpuOptions::default().apply_limit_buckets,
-    )
+/// Every adapter the instance offers, its limits bucketed as `options` buckets
+/// a `request-adapter`.
+fn adapters(global: &Global, options: &WasiWebGpuOptions) -> Vec<AdapterId> {
+    global.enumerate_adapters(Backends::all(), options.apply_limit_buckets)
 }
 
 fn adapter_infos(global: &Global, adapters: &[AdapterId]) -> Vec<AdapterInfo> {
@@ -243,7 +267,7 @@ fn adapter_infos(global: &Global, adapters: &[AdapterId]) -> Vec<AdapterInfo> {
 /// end of `--help`.
 pub fn adapter_list() -> String {
     let global = instance();
-    let infos = adapter_infos(&global, &adapters(&global));
+    let infos = adapter_infos(&global, &adapters(&global, &host_options()));
     if infos.is_empty() {
         return format!("GPU adapters: {NO_ADAPTER}\n");
     }
