@@ -507,8 +507,8 @@ pub(crate) mod fixture {
 // What git ignores
 // ---------------------------------------------------------------------------
 
-/// What git keeps of one checkout, as `git ls-files --cached --others
-/// --exclude-standard` lists it: every file tracked, or untracked and not
+/// What git keeps of one checkout under the directory listed, as `git ls-files
+/// --cached --others --exclude-standard` lists it: every file tracked, or untracked and not
 /// ignored, and every directory leading to one, submodules left out. A path it
 /// leaves out is a submodule or one git ignores, by any rule git reads: each
 /// `.gitignore`, `.git/info/exclude` and `core.excludesFile`.

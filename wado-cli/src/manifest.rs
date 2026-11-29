@@ -951,7 +951,10 @@ authors = ["Alice"]
     fn workspace_member_dirs_follows_symbolic_links_once() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        write(&root.join("shared/a/wado.toml"), "[package]\nname = \"a\"\n");
+        write(
+            &root.join("shared/a/wado.toml"),
+            "[package]\nname = \"a\"\n",
+        );
         fs::create_dir_all(root.join("packages")).unwrap();
         std::os::unix::fs::symlink(root.join("shared/a"), root.join("packages/a")).unwrap();
         std::os::unix::fs::symlink(root, root.join("packages/loop")).unwrap();

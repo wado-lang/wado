@@ -171,8 +171,8 @@ impl Opt {
             Self::Exclude => args::OptSpec {
                 long: Some("exclude"),
                 short: None,
-                value: Some("<glob>"),
-                desc: "Leave out of `scip` the files matching a glob, relative to its directory (repeatable)",
+                value: Some("<pattern>"),
+                desc: "Leave out of `scip` the files matching a path pattern, relative to its directory (repeatable)",
             },
             Self::Help => args::HELP_SPEC,
         }
@@ -184,7 +184,7 @@ fn format_usage() -> String {
     writeln!(buf, "Usage: wado query <kind> [options] <file.wado>").unwrap();
     writeln!(
         buf,
-        "       wado query scip [--output <path>] [--exclude <glob>]... [dir]"
+        "       wado query scip [--output <path>] [--exclude <pattern>]... [dir]"
     )
     .unwrap();
     writeln!(

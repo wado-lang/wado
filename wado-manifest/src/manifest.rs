@@ -229,10 +229,10 @@ impl std::fmt::Display for ManifestWarning {
 /// is part of the test and must not be rewritten by the formatter.
 #[derive(Debug, Clone, Default)]
 pub struct FormatSettings {
-    /// Glob patterns (relative to the manifest root) for paths to exclude from
+    /// Path patterns (relative to the manifest root) for paths to exclude from
     /// format discovery.
     pub exclude: Vec<String>,
-    /// Glob patterns (relative to the manifest root) for paths to keep in
+    /// Path patterns (relative to the manifest root) for paths to keep in
     /// format discovery even when they would otherwise be excluded. Patterns
     /// here win over `exclude`.
     pub include: Vec<String>,
@@ -243,10 +243,10 @@ pub struct FormatSettings {
 /// Controls how `wado test` discovers and runs `*.wado` files in the package.
 #[derive(Debug, Clone, Default)]
 pub struct TestSettings {
-    /// Glob patterns (relative to the package root) for paths to exclude from
+    /// Path patterns (relative to the package root) for paths to exclude from
     /// test discovery. See WEP 2026-05-02.
     pub exclude: Vec<String>,
-    /// Glob patterns (relative to the package root) for paths to keep in test
+    /// Path patterns (relative to the package root) for paths to keep in test
     /// discovery even when they would otherwise be excluded. Patterns here win
     /// over `exclude` — typical use is `lib/**/*_test.wado` inside a stdlib
     /// package whose non-test sources have to be excluded (e.g. because they
