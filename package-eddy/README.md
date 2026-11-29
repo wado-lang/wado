@@ -74,6 +74,10 @@ Each finding is also written under `scratchpad/eddy/<head>/`, numbered from 1:
   of step that did not finish, and it is written when the review fails too,
   with the error. A review fails when every search or every reproduction did.
 
+Eddy reads no generated, vendored or Markdown file. A change that touches only
+those is not reviewed: `review.md` says so, the report holds no finding, and
+the run records nothing and prints no cost.
+
 A finding's `line` is a line the diff shows, which is where a pull request
 takes a comment on a line, or 0.
 

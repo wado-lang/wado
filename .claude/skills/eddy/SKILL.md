@@ -23,7 +23,8 @@ reviewed. It also writes tests into that checkout and runs them with `cargo`,
 3. Read `scratchpad/eddy.json`. A failed review exits other than 0, and the
    line of `scratchpad/eddy.log` that starts with `eddy:` gives the reason.
    The line that starts with `cost:` gives what the review cost, in total and
-   for each model; tell the user.
+   for each model; tell the user. A line `eddy: nothing to review` means the
+   branch touches only generated, vendored and Markdown files: say so and stop.
 4. Push the record the run wrote, a file under `reviews/<head>/` in the wiki's
    clone `scratchpad/wiki`. That directory holds every review of the commit,
    and Eddy later learns from which of its findings were addressed. A rejected
