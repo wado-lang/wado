@@ -33,6 +33,8 @@ pub enum PathPatternError {
     EmptyComponent,
     /// `**` with other text in its component, such as `a**` or `**b`.
     DoubleStarInComponent(String),
+    /// `..`, which no path a pattern is matched against holds.
+    ParentComponent,
 }
 
 impl fmt::Display for PathPatternError {
@@ -46,6 +48,9 @@ impl fmt::Display for PathPatternError {
                 f,
                 "`**` must be a whole component, not part of `{component}`"
             ),
+            PathPatternError::ParentComponent => {
+                write!(f, "a path pattern must not hold a `..` component")
+            }
         }
     }
 }
@@ -53,14 +58,19 @@ impl fmt::Display for PathPatternError {
 impl std::error::Error for PathPatternError {}
 
 impl PathPattern {
+    /// A `.` component is skipped, as it is in a path.
     pub fn parse(pattern: &str) -> Result<Self, PathPatternError> {
         if pattern.is_empty() {
             return Err(PathPatternError::Empty);
         }
         let components = pattern
             .split('/')
+            .filter(|component| *component != ".")
             .map(parse_component)
             .collect::<Result<Vec<_>, _>>()?;
+        if components.is_empty() {
+            return Err(PathPatternError::Empty);
+        }
         Ok(Self { components })
     }
 
@@ -102,6 +112,9 @@ fn parse_component(component: &str) -> Result<PatternComponent, PathPatternError
     }
     if component == "**" {
         return Ok(PatternComponent::AnyDepth);
+    }
+    if component == ".." {
+        return Err(PathPatternError::ParentComponent);
     }
     if component.contains("**") {
         return Err(PathPatternError::DoubleStarInComponent(
@@ -226,8 +239,10 @@ mod tests {
     }
 
     #[test]
-    fn a_dot_component_in_the_path_is_skipped() {
+    fn a_dot_component_is_skipped_in_the_path_and_in_the_pattern() {
         assert!(matches("src/*.wado", "./src/main.wado"));
+        assert!(matches("./packages/*", "packages/a"));
+        assert!(matches("a/./b", "a/b"));
     }
 
     #[test]
@@ -271,5 +286,10 @@ mod tests {
             PathPattern::parse("**b/c"),
             Err(PathPatternError::DoubleStarInComponent("**b".to_string()))
         );
+        assert_eq!(
+            PathPattern::parse("../a"),
+            Err(PathPatternError::ParentComponent)
+        );
+        assert_eq!(PathPattern::parse("."), Err(PathPatternError::Empty));
     }
 }

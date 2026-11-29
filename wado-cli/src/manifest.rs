@@ -2,6 +2,7 @@ use std::env;
 use std::path::{Component, Path, PathBuf};
 use std::{fs, io};
 
+use wado_compiler::hashmap::IndexSet;
 use wado_compiler::remote::Integrity;
 use wado_lsp::host::discovery::{
     Disk, PackageFiles, absolutize, governing_workspace, normalize_path, resolve_member_manifest,
@@ -203,24 +204,28 @@ fn own_manifest_declares_license_slot(content: &str) -> bool {
 
 /// Member package directories of the workspace rooted at `root_dir`: the
 /// directories below it that some `members` pattern matches and that hold a
-/// `wado.toml`. The walk enters only directories a pattern leads through, and
-/// does not follow symbolic links.
+/// `wado.toml`. The walk enters only directories a pattern leads through, each
+/// once, following symbolic links as `workspace_governs` reads a path.
 pub(crate) fn workspace_member_dirs(root_dir: &Path, members: &[String]) -> Vec<PathBuf> {
     let patterns: Vec<PathPattern> = members
         .iter()
         .map(|m| PathPattern::parse(m).expect("a parsed workspace validated its members"))
         .collect();
     let mut dirs: Vec<PathBuf> = Vec::new();
+    let mut visited: IndexSet<PathBuf> = IndexSet::default();
     let mut pending = vec![PathBuf::new()];
     while let Some(rel) = pending.pop() {
-        if !patterns.iter().any(|p| p.may_match_below(&rel)) {
+        let dir = root_dir.join(&rel);
+        if !patterns.iter().any(|p| p.may_match_below(&rel))
+            || !fs::canonicalize(&dir).is_ok_and(|canon| visited.insert(canon))
+        {
             continue;
         }
-        let Ok(entries) = fs::read_dir(root_dir.join(&rel)) else {
+        let Ok(entries) = fs::read_dir(&dir) else {
             continue;
         };
         for entry in entries.filter_map(Result::ok) {
-            if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            if !entry.path().is_dir() {
                 continue;
             }
             let child = rel.join(entry.file_name());
@@ -937,6 +942,21 @@ authors = ["Alice"]
                 tmp.path().join("packages/group/b")
             ]
         );
+    }
+
+    // A member reached through a symbolic link is a member, as
+    // `workspace_governs` reads its path; a link back up is entered once.
+    #[cfg(unix)]
+    #[test]
+    fn workspace_member_dirs_follows_symbolic_links_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        write(&root.join("shared/a/wado.toml"), "[package]\nname = \"a\"\n");
+        fs::create_dir_all(root.join("packages")).unwrap();
+        std::os::unix::fs::symlink(root.join("shared/a"), root.join("packages/a")).unwrap();
+        std::os::unix::fs::symlink(root, root.join("packages/loop")).unwrap();
+        let dirs = workspace_member_dirs(root, &["packages/**".to_string()]);
+        assert_eq!(dirs, vec![root.join("packages/a")]);
     }
 
     const WS_ROOT_LICENSE_FILE: &str = r#"

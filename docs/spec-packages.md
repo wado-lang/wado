@@ -763,13 +763,14 @@ case-sensitive, and a name starting with `.` is not special.
 
 A pattern is malformed, and an error where it is read, when it:
 
-- is empty,
-- has an empty component (`a//b`, a leading or a trailing `/`), or
-- has `**` inside a longer component (`a**`).
+- is empty, or only `.` components,
+- has an empty component (`a//b`, a leading or a trailing `/`),
+- has `**` inside a longer component (`a**`), or
+- has a `..` component, which no path it is matched against holds.
 
-A path is compared as its components, so a `.` component in it is skipped.
-The root of an absolute path is an empty first component, which only a leading
-`**` matches.
+A `.` component is skipped, in a pattern and in a path alike, so
+`./packages/*` is `packages/*`. The root of an absolute path is an empty first
+component, which only a leading `**` matches.
 
 ## Publishing
 

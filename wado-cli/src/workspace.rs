@@ -242,13 +242,14 @@ pub(crate) fn with_member(
     if governed {
         return Ok(None);
     }
-    let member = member_entry(root, member_dir);
+    let member = member_entry(root, member_dir)?;
     insert_member(text, &member).map(Some)
 }
 
-/// `member_dir` relative to `root`, `/`-separated. A path pattern has no
-/// escape, so a `*` in a directory name stays a wildcard.
-pub(crate) fn member_entry(root: &Path, member_dir: &Path) -> String {
+/// `member_dir` relative to `root`, `/`-separated: the path pattern naming it
+/// alone. A path pattern has no escape, so a `*` in a directory name cannot be
+/// spelled.
+pub(crate) fn member_entry(root: &Path, member_dir: &Path) -> Result<String, CliExit> {
     let relative = member_dir
         .strip_prefix(root)
         .expect("a member lies under its workspace root");
@@ -256,7 +257,13 @@ pub(crate) fn member_entry(root: &Path, member_dir: &Path) -> String {
         .components()
         .map(|c| c.as_os_str().to_str().expect(CANONICAL_IS_UTF8))
         .collect();
-    parts.join("/")
+    if parts.iter().any(|part| part.contains('*')) {
+        return Err(CliExit::error(format!(
+            "{} cannot be a workspace member: a `members` pattern cannot spell a `*` in a directory name",
+            member_dir.display()
+        )));
+    }
+    Ok(parts.join("/"))
 }
 
 #[derive(Deserialize)]
@@ -318,7 +325,7 @@ fn add(dir: &Path) -> Result<(), CliExit> {
             dir.display()
         )));
     };
-    let entry = member_entry(&root, &dir);
+    let entry = member_entry(&root, &dir)?;
     let updated = with_member(&root, &text, &dir)?;
     resolve_member(&manifest, updated.as_deref().unwrap_or(&text)).map_err(|e| {
         CliExit::error(format!(
@@ -374,8 +381,13 @@ mod tests {
     #[test]
     fn a_bracket_in_a_member_entry_is_literal() {
         assert_eq!(
-            member_entry(Path::new("/ws"), Path::new("/ws/pkgs/[x]")),
+            member_entry(Path::new("/ws"), Path::new("/ws/pkgs/[x]")).unwrap(),
             "pkgs/[x]"
         );
+    }
+
+    #[test]
+    fn a_member_whose_name_holds_a_star_is_refused() {
+        assert!(member_entry(Path::new("/ws"), Path::new("/ws/pkgs/a*b")).is_err());
     }
 }

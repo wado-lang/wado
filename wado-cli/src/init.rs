@@ -302,7 +302,7 @@ pub(crate) fn init_package(dir: &Path, opts: &InitOptions) -> Result<(), CliExit
         write_workspace(
             &membership.root,
             &membership.text,
-            &member_entry(&membership.root, &dir),
+            &member_entry(&membership.root, &dir)?,
         )?;
     }
     fs::write(dir.join(MANIFEST_FILENAME), &content)
