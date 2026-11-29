@@ -4,7 +4,6 @@
 //! rules it was planned from.
 
 use { CharClass, CharRange, RepeatKind, AltAction, ActionKind, Visibility } from "./ir.wado";
-use { HashMap } from "core:collections";
 
 /// The emit an alternation takes, tail position included: the whole
 /// `gen_lexer_alts` decision as one value.
@@ -300,9 +299,9 @@ pub struct LexerMatcherPlans {
     pub replays: List<LexerReplayFn>,
 }
 
-/// Every choice the lexer emit makes, settled once by `settle_lexer`:
-/// `gen_lexer` writes it and `gale dump --lexer` reports it, so neither can
-/// describe a lexer the other does not.
+/// Every choice the lexer emit makes, settled once by `settle_lexer` for
+/// `gen_lexer` to write. `gale dump --lexer` reports the routes and the matcher
+/// plans from the same value, so the two cannot describe different matchers.
 pub struct LexerDecisions {
     /// The grammar-level `caseInsensitive`, which parser literals inherit.
     pub grammar_ci: bool,
@@ -310,15 +309,10 @@ pub struct LexerDecisions {
     /// Whether the match fns carry action bodies: the grammar runs its lexer
     /// actions, or a wired `superClass` base receives their calls.
     pub emits_actions: bool,
-    /// The rules whose actions run, in grammar order (`executed_action_rule_names`).
-    pub act_rule_names: List<String>,
     pub routes: List<LexerRuleRoute>,
     pub plans: LexerMatcherPlans,
     pub tokenize: LexerTokenizePlan,
     pub tokens: LexerTokenTable,
-    /// `name -> latn rule index` for the rules `latn_match` matches rather than a
-    /// static matcher.
-    pub atn_class: HashMap<String, i32>,
     pub surface: LexerSurface,
 }
 

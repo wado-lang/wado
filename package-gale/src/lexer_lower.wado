@@ -324,12 +324,10 @@ pub fn settle_lexer<S: AsStrSlice>(
         grammar_ci,
         keywords,
         emits_actions: grammar.lexer_executes_actions || !sc_name.is_empty(),
-        act_rule_names,
         routes,
         plans,
         tokenize,
         tokens: lexer_token_table(&grammar.lexer_rules, &grammar.lit_tokens),
-        atn_class,
         surface,
     };
 }
@@ -3322,12 +3320,14 @@ fn upper_bound(chars: &List<char>, c: char) -> i32 {
 }
 
 /// The arms of the first-char dispatch: a partition of the character space at
-/// every first-set boundary, one arm per distinct call list.
+/// every first-set boundary, one arm per distinct call list. A lone `_` arm
+/// reads no char, so it splits on none.
 fn first_char_arms(calls: &List<TryCall>) -> List<LexerFirstCharArm> {
-    return char_arms_by_first_char(calls)
-        .into_iter()
-        .map(|arm| LexerFirstCharArm { second: second_char_split(calls, &arm.calls), arm })
-        .collect();
+    let arms = char_arms_by_first_char(calls);
+    if arms.len() == 1 && arms[0].chars.is_empty() {
+        return arms.into_iter().map(|arm| LexerFirstCharArm { second: null, arm }).collect();
+    }
+    return arms.into_iter().map(|arm| LexerFirstCharArm { second: second_char_split(calls, &arm.calls), arm }).collect();
 }
 
 fn char_arms_by_first_char(calls: &List<TryCall>) -> List<LexerCharArm> {

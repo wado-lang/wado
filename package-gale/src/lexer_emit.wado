@@ -699,6 +699,7 @@ struct CallEmit {
 fn gen_mode_dispatch(w: &mut CodeWriter, emit: &CallEmit, mode: &LexerModeDispatch) {
     let arms = &mode.arms;
     if arms.len() == 1 && arms[0].arm.chars.is_empty() {
+        assert arms[0].second matches { null };
         gen_calls(w, emit, &mode.calls, &arms[0].arm.calls);
     } else if !arms.is_empty() {
         // The arms are a partition, so an else-if chain's order buys nothing and
