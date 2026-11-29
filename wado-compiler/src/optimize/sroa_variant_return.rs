@@ -1478,16 +1478,12 @@ fn bound_call(body: &Body, local: u32) -> Option<FuncId> {
     );
     defs.iter().find_map(|&def| {
         let StmtKind::Let {
-            value: Some(Operand::Expr(value)),
-            ..
+            value: Some(value), ..
         } = &body.stmts[def].kind
         else {
             return None;
         };
-        match &body.exprs[*value].kind {
-            ExprKind::Call { func_id, .. } => Some(*func_id),
-            _ => None,
-        }
+        tail_call_callee(body, *value)
     })
 }
 
