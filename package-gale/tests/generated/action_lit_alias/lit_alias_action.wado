@@ -1341,10 +1341,12 @@ global CTX_BOUNDARY: i32 = -3;
 global CTX_UNKNOWN_RETURN: i32 = -4;
 global CTX_HIDDEN_RETURN: i32 = -5;
 global CTX_ANY_CALLER_RETURN: i32 = -6;
+global CTX_SUMMARY_RETURN: i32 = -7;
 
 global CTX_EMPTY: i32 = 0;
 global CTX_UNKNOWN: i32 = 1;
 global CTX_ANY_CALLER: i32 = 2;
+global CTX_SUMMARY: i32 = 3;
 
 global ATN_READS_HIDDEN: i32 = -6;
 internal global ATN_FAILED_ALT: i32 = 1024;
@@ -1365,9 +1367,11 @@ global ATN_ASK_MERGE: i32 = 2;
 global ATN_ASK_KINDS: i64 = 3;
 
 internal global mut ATN_DFA: AtnDfa = AtnDfa::new();
+global mut ATN_PARSES: i32 = 0;
 
 internal struct AtnPredictor {
     internal stack: List<i32>,
+    internal parse: i32,
     floor: i32,
     reach: i32,
     questions: AtnKeyLists<i32>,
@@ -1382,8 +1386,10 @@ internal struct AtnFloor {
 
 impl AtnPredictor {
     internal fn new() -> AtnPredictor {
+        ATN_PARSES += 1;
         return AtnPredictor {
             stack: [],
+            parse: ATN_PARSES,
             floor: 0,
             reach: 0,
             questions: AtnKeyLists::new(),
@@ -1454,6 +1460,7 @@ impl AtnPredictor {
                 sim,
                 decision,
                 &self.stack,
+                self.parse,
                 floor,
                 tokens,
                 pos,
@@ -1679,7 +1686,8 @@ impl RealStacks {
         let empty = real.push(CTX_BOUNDARY, 0, CTX_EMPTY);
         let unknown = real.push(CTX_UNKNOWN_RETURN, 0, CTX_EMPTY);
         let any_caller = real.push(CTX_ANY_CALLER_RETURN, 0, CTX_EMPTY);
-        assert empty == CTX_EMPTY && unknown == CTX_UNKNOWN && any_caller == CTX_ANY_CALLER, "the bottom, unknown-caller and any-caller stacks are numbered as their contexts are";
+        let summary = real.push(CTX_SUMMARY_RETURN, 0, CTX_EMPTY);
+        assert empty == CTX_EMPTY && unknown == CTX_UNKNOWN && any_caller == CTX_ANY_CALLER && summary == CTX_SUMMARY, "the constant stacks are numbered as their contexts are";
         return real;
     }
 
@@ -1802,6 +1810,7 @@ struct CtxArena {
     reads: List<i32>,
     node_limit: i32,
     closure_cut_short: bool,
+    read_below_summary: bool,
     guard_label: List<i32>,
     guard_rest: List<i32>,
     guard_index: AtnKeyMap,
@@ -1860,6 +1869,7 @@ impl CtxArena {
             reads: [],
             node_limit: ATN_ARENA_CAP,
             closure_cut_short: false,
+            read_below_summary: false,
             guard_label: [-1],
             guard_rest: [ATN_NO_GUARD],
             guard_index: AtnKeyMap::new(),
@@ -1867,7 +1877,8 @@ impl CtxArena {
         let empty = arena.push(CTX_BOUNDARY, 0, CTX_EMPTY);
         let unknown = arena.push(CTX_UNKNOWN_RETURN, 0, CTX_EMPTY);
         let any_caller = arena.push(CTX_ANY_CALLER_RETURN, 0, CTX_EMPTY);
-        assert empty == CTX_EMPTY && unknown == CTX_UNKNOWN && any_caller == CTX_ANY_CALLER, "the bottom, unknown-caller and any-caller contexts are the arena's first nodes";
+        let summary = arena.push(CTX_SUMMARY_RETURN, 0, CTX_EMPTY);
+        assert empty == CTX_EMPTY && unknown == CTX_UNKNOWN && any_caller == CTX_ANY_CALLER && summary == CTX_SUMMARY, "the constant contexts are the arena's first nodes";
         return arena;
     }
 
@@ -1953,7 +1964,7 @@ impl CtxArena {
     }
 
     fn bind(&mut self, real: i32) -> i32 {
-        if real <= CTX_ANY_CALLER {
+        if real <= CTX_SUMMARY {
             return real;
         }
         if !self.env_holds(real) {
@@ -1977,7 +1988,7 @@ impl CtxArena {
         self.env_real.clear();
         for let mut k = 0; k < self.env.len(); k += 1 {
             let real = self.env[k];
-            if real > CTX_ANY_CALLER && !self.env_holds(real) {
+            if real > CTX_SUMMARY && !self.env_holds(real) {
                 self.real_slot[real] = k;
                 self.real_slot_in[real] = self.epoch;
             }
@@ -1989,7 +2000,7 @@ impl CtxArena {
         if k >= 0 {
             return self.env[k];
         }
-        if node <= CTX_ANY_CALLER {
+        if node <= CTX_SUMMARY {
             return node;
         }
         let known = if self.node_open[node] {
@@ -2078,6 +2089,7 @@ impl CtxArena {
         self.reading += 1;
         self.reads.clear();
         self.walk_merge_cache.clear();
+        self.read_below_summary = false;
     }
 
     fn same(&mut self, a: i32, b: i32) -> bool {
@@ -2161,6 +2173,10 @@ impl CtxArena {
         if a == b {
             return a;
         }
+        if a == CTX_SUMMARY || b == CTX_SUMMARY {
+            self.read_below_summary = true;
+            self.slot_merges += 1;
+        }
         let ck = if a < b { atn_node_pair_key(a, b) } else { atn_node_pair_key(b, a) };
         if let Some(cached) = self.merge_cache.get(ck) {
             return cached;
@@ -2191,6 +2207,48 @@ impl CtxArena {
             self.walk_merge_cache[ck] = id;
         }
         return id;
+    }
+
+    fn descends(&self, node: i32) -> bool {
+        return node > CTX_SUMMARY && self.node_slot[node] < 0 && self.nodes.len[node] == 1;
+    }
+
+    fn below(&self, node: i32) -> i32 {
+        return self.nodes.keys[self.nodes.start[node]].parent();
+    }
+
+    fn meet(&self, a: i32, b: i32) -> i32 {
+        if a < 0 {
+            return -1;
+        }
+        let mut y = b;
+        loop {
+            let mut x = a;
+            loop {
+                if x == y {
+                    return y;
+                }
+                if !self.descends(x) {
+                    break;
+                }
+                x = self.below(x);
+            }
+            if !self.descends(y) {
+                return -1;
+            }
+            y = self.below(y);
+        }
+    }
+
+    fn cut(&mut self, node: i32, base: i32) -> i32 {
+        if node == base {
+            return CTX_SUMMARY;
+        }
+        let edge = self.nodes.keys[self.nodes.start[node]];
+        let above = self.cut(edge.parent(), base);
+        let from = self.pending_edges.len();
+        self.pending_edges.push(edge.above(above));
+        return self.intern_pending(from);
     }
 
     fn covers(&mut self, outer: i32, inner: i32) -> bool {
@@ -2440,6 +2498,9 @@ fn atn_collapse_into_caller_loop(
         if edge.ret() == CTX_HIDDEN_RETURN && !hidden_alts.contains(&settled) {
             hidden_alts.push(settled);
         }
+        if edge.ret() == CTX_SUMMARY_RETURN {
+            arena.read_below_summary = true;
+        }
         collapses = collapses || atn_edge_collapses(sim, edge, cur);
     }
     if !collapses {
@@ -2481,6 +2542,8 @@ fn atn_pop(sim: &AtnSim, arena: &mut CtxArena, cur: &AtnConfig, scratch: &mut Cl
             atn_pop_into_callers(sim, arena, cur, scratch);
         } else if r == CTX_UNKNOWN_RETURN {
             scratch.rset.add(arena, cur.state, settled, cur.pr, CTX_UNKNOWN, cur.guard);
+        } else if r == CTX_SUMMARY_RETURN {
+            scratch.rset.add(arena, cur.state, settled, cur.pr, CTX_SUMMARY, cur.guard);
         } else if r == CTX_HIDDEN_RETURN {
             if !scratch.hidden_alts.contains(&settled) {
                 scratch.hidden_alts.push(settled);
@@ -2680,6 +2743,7 @@ internal fn atn_predict_with_stack(
         decision,
         rule_stack,
         0,
+        0,
         tokens,
         start_pos,
         eof,
@@ -2695,6 +2759,7 @@ fn atn_predict_above<effect E>(
     sim: &AtnSim,
     decision: i32,
     rule_stack: &List<i32>,
+    parse: i32,
     floor: i32,
     tokens: &Array<i32>,
     start_pos: i32,
@@ -2711,6 +2776,7 @@ fn atn_predict_above<effect E>(
             sim,
             decision,
             rule_stack,
+            parse,
             floor,
             tokens,
             start_pos,
@@ -2741,6 +2807,7 @@ fn atn_predict_walk<effect E>(
     sim: &AtnSim,
     decision: i32,
     rule_stack: &List<i32>,
+    parse: i32,
     tokens: &Array<i32>,
     start_pos: i32,
     eof: i32,
@@ -2755,6 +2822,7 @@ fn atn_predict_walk<effect E>(
         sim,
         decision,
         rule_stack,
+        parse,
         0,
         tokens,
         start_pos,
@@ -2771,6 +2839,7 @@ fn atn_walk(
     sim: &AtnSim,
     decision: i32,
     rule_stack: &List<i32>,
+    parse: i32,
     floor: i32,
     tokens: &Array<i32>,
     start_pos: i32,
@@ -2780,6 +2849,7 @@ fn atn_walk(
     held: &mut List<i32>,
 ) -> [i32, bool] {
     dfa.make_room(sim);
+    dfa.summaries.enter_parse(parse);
     let caller = dfa.enter_caller_stack(sim, rule_stack, floor);
     dfa.arena.open_budget();
     let mut s = dfa.start_state(sim, decision, caller, min_prec, &AtnPreds { ..*preds, origin: caller });
@@ -2812,8 +2882,10 @@ fn atn_walk(
             }
             return [atn_resolve(&survivors), true];
         }
-        [s, env] = dfa.step(sim, s, env, token, eof);
-        pos += 1;
+        let taken = dfa.edge_of(sim, s, token, eof);
+        let [reached, jump] = dfa.summarized(sim, taken, tokens, pos + 1, eof);
+        [s, env] = dfa.step(sim, jump, env);
+        pos = reached;
     }
 }
 
@@ -2822,6 +2894,8 @@ internal struct AtnDfa {
     scratch: ClosureScratch,
     state_configs: List<List<AtnConfig>>,
     internal state_verdict: List<i32>,
+    state_exits: List<bool>,
+    state_reads_below: List<bool>,
     seeds: AtnKeyLists<i32>,
     seed_branch: List<i32>,
     branches: AtnKeyLists<i32>,
@@ -2832,8 +2906,66 @@ internal struct AtnDfa {
     edge_sources_from: List<i32>,
     edge_sources: List<i32>,
     steps: AtnEnvSteps,
+    summaries: AtnSummaries,
     shown_env: i32,
     sim_serial: i32,
+}
+
+struct AtnSummaries {
+    edge_sub: List<i32>,
+    edge_classes_from: List<i32>,
+    class_alt: List<i32>,
+    class_guard: List<i32>,
+    class_base: List<i32>,
+    jumps: AtnKeyMap,
+    rebased: AtnKeyMap,
+    parse: i32,
+    index: AtnKeyMap,
+    reached: List<i32>,
+    state: List<i32>,
+}
+
+impl AtnSummaries {
+    fn new() -> AtnSummaries {
+        return AtnSummaries {
+            edge_sub: [],
+            edge_classes_from: [],
+            class_alt: [],
+            class_guard: [],
+            class_base: [],
+            jumps: AtnKeyMap::new(),
+            rebased: AtnKeyMap::new(),
+            parse: -1,
+            index: AtnKeyMap::new(),
+            reached: [],
+            state: [],
+        };
+    }
+
+    fn enter_parse(&mut self, parse: i32) {
+        if parse != self.parse {
+            self.parse = parse;
+            self.index.clear();
+            self.reached.clear();
+            self.state.clear();
+        }
+    }
+
+    fn classes_end(&self, taken: i32) -> i32 {
+        return atn_range_end(&self.edge_classes_from, taken, self.class_alt.len());
+    }
+}
+
+fn atn_range_end(starts: &List<i32>, i: i32, total: i32) -> i32 {
+    return if i + 1 < starts.len() { starts[i + 1] } else { total };
+}
+
+global ATN_ENTRY_STATE_SHIFT: i64 = ATN_NODE_BITS + ATN_PR_BITS;
+
+fn atn_summary_entry(state: i32, pr: i32, node: i32) -> i64
+    contract (node as i64) < ATN_NODE_PAIR_STRIDE
+{
+    return (state + 2) as i64 << ATN_ENTRY_STATE_SHIFT | pr as i64 << ATN_NODE_BITS | node as i64;
 }
 
 struct AtnEnvSteps {
@@ -2861,6 +2993,8 @@ impl AtnDfa {
             scratch: ClosureScratch::new(),
             state_configs: [],
             state_verdict: [],
+            state_exits: [],
+            state_reads_below: [],
             seeds: AtnKeyLists::new(),
             seed_branch: [],
             branches: AtnKeyLists::new(),
@@ -2871,6 +3005,7 @@ impl AtnDfa {
             edge_sources_from: [],
             edge_sources: [],
             steps: AtnEnvSteps::new(),
+            summaries: AtnSummaries::new(),
             shown_env: -1,
             sim_serial: 0,
         };
@@ -2951,10 +3086,7 @@ impl AtnDfa {
         return self.add_state(sim, configs, seed);
     }
 
-    fn step(&mut self, sim: &AtnSim, s: i32, env: i32, token: i32, eof: i32) -> [i32, i32]
-        contract token >= 0 && (token as i64) < ATN_DFA_TOKEN_SLOT
-    {
-        let taken = self.edge_of(sim, s, token, eof);
+    fn step(&mut self, sim: &AtnSim, taken: i32, env: i32) -> [i32, i32] {
         let step_key = atn_node_pair_key(taken, env);
         if let Some(known) = self.steps.index.get(step_key) {
             return [self.steps.state[known], self.steps.env[known]];
@@ -2970,48 +3102,64 @@ impl AtnDfa {
         return [next, next_env];
     }
 
-    fn edge_of(&mut self, sim: &AtnSim, s: i32, token: i32, eof: i32) -> i32 {
+    fn edge_of(&mut self, sim: &AtnSim, s: i32, token: i32, eof: i32) -> i32
+        contract token >= 0 && (token as i64) < ATN_DFA_TOKEN_SLOT
+    {
         let edge = s as i64 * ATN_DFA_TOKEN_SLOT + token as i64;
-        let mut taken = self.edges.get(edge).unwrap_or(-1);
-        if taken < 0 {
-            let moved = atn_move(sim, &self.state_configs[s], token, eof);
-            let from = self.seeds.keys.len();
-            let sources_from = self.edge_sources.len();
-            for let c of &moved {
-                let mut pctx = c.pctx;
-                if self.arena.node_open[pctx] {
-                    let mut i = sources_from;
-                    while i < self.edge_sources.len() && self.edge_sources[i] != pctx {
-                        i += 1;
-                    }
-                    if i == self.edge_sources.len() {
-                        self.edge_sources.push(pctx);
-                    }
-                    pctx = self.arena.slot(i - sources_from);
-                }
-                self.seeds.keys.push(c.state);
-                self.seeds.keys.push(c.alt);
-                self.seeds.keys.push(c.pr);
-                self.seeds.keys.push(pctx);
-                self.seeds.keys.push(c.guard);
-            }
-            taken = self.edge_seed.len();
-            self.edge_seed.push(self.seed(from));
-            self.edge_sources_from.push(sources_from);
-            self.edges[edge] = taken;
+        if let Some(known) = self.edges.get(edge) {
+            return known;
         }
+        let moved = atn_move(sim, &self.state_configs[s], token, eof);
+        let from = self.seeds.keys.len();
+        let sources_from = self.edge_sources.len();
+        for let c of &moved {
+            self.push_seed_config(c, sources_from);
+        }
+        let taken = self.add_edge(from, sources_from);
+        self.summaries.edge_sub[taken] = self.summary_of(sim, &moved);
+        self.edges[edge] = taken;
         return taken;
+    }
+
+    fn push_seed_config(&mut self, c: &AtnConfig, sources_from: i32) {
+        let mut pctx = c.pctx;
+        if self.arena.node_open[pctx] {
+            let mut i = sources_from;
+            while i < self.edge_sources.len() && self.edge_sources[i] != pctx {
+                i += 1;
+            }
+            if i == self.edge_sources.len() {
+                self.edge_sources.push(pctx);
+            }
+            pctx = self.arena.slot(i - sources_from);
+        }
+        self.seeds.keys.push(c.state);
+        self.seeds.keys.push(c.alt);
+        self.seeds.keys.push(c.pr);
+        self.seeds.keys.push(pctx);
+        self.seeds.keys.push(c.guard);
+    }
+
+    fn add_edge(&mut self, from: i32, sources_from: i32) -> i32 {
+        let taken = self.edge_seed.len();
+        self.edge_seed.push(self.seed(from));
+        self.edge_sources_from.push(sources_from);
+        self.summaries.edge_classes_from.push(self.summaries.class_alt.len());
+        self.summaries.edge_sub.push(-1);
+        return taken;
+    }
+
+    fn sources_end(&self, taken: i32) -> i32 {
+        return atn_range_end(&self.edge_sources_from, taken, self.edge_sources.len());
     }
 
     fn take_edge(&mut self, sim: &AtnSim, taken: i32) -> i32 {
         let sources_from = self.edge_sources_from[taken];
-        let sources_end = if taken + 1 < self.edge_seed.len() {
-            self.edge_sources_from[taken + 1];
-        } else {
-            self.edge_sources.len();
-        };
-        self.arena.enter_env(&self.edge_sources, sources_from, sources_end - sources_from);
-        let seed = self.edge_seed[taken];
+        self.arena.enter_env(&self.edge_sources, sources_from, self.sources_end(taken) - sources_from);
+        return self.state_of(sim, self.edge_seed[taken]);
+    }
+
+    fn state_of(&mut self, sim: &AtnSim, seed: i32) -> i32 {
         let known = self.known_state(seed);
         if known >= 0 {
             return known;
@@ -3020,6 +3168,148 @@ impl AtnDfa {
         let moved = self.seed_configs(seed);
         let configs = atn_closure(sim, &mut self.arena, &moved, &mut self.scratch);
         return self.add_state(sim, configs, seed);
+    }
+
+    fn summarized(&mut self, sim: &AtnSim, taken: i32, tokens: &Array<i32>, after: i32, eof: i32) -> [i32, i32] {
+        let sub = self.summaries.edge_sub[taken];
+        if sub < 0 {
+            return [after, taken];
+        }
+        let [reached, state] = self.summarize(sim, sub, tokens, after, eof);
+        if reached == after {
+            return [after, taken];
+        }
+        return [reached, self.jump_of(taken, state)];
+    }
+
+    fn summarize(&mut self, sim: &AtnSim, sub: i32, tokens: &Array<i32>, from: i32, eof: i32) -> [i32, i32] {
+        let key = atn_node_pair_key(sub, from);
+        if let Some(row) = self.summaries.index.get(key) {
+            return [self.summaries.reached[row], self.summaries.state[row]];
+        }
+        let mut s = self.state_of(sim, sub);
+        let mut pos = from;
+        if !self.state_reads_below[s] {
+            while !self.state_exits[s] && pos < tokens.len() && tokens[pos] != eof {
+                let taken = self.edge_of(sim, s, tokens[pos], eof);
+                let [reached, edge] = self.summarized(sim, taken, tokens, pos + 1, eof);
+                assert self.sources_end(edge) == self.edge_sources_from[edge], "a summary's configurations hold no open stack";
+                let next = self.state_of(sim, self.edge_seed[edge]);
+                if self.state_verdict[next] == ATN_DFA_DEAD || self.state_reads_below[next] {
+                    break;
+                }
+                s = next;
+                pos = reached;
+            }
+        }
+        if !self.arena.closure_cut_short {
+            self.summaries.index[key] = self.summaries.reached.len();
+            self.summaries.reached.push(pos);
+            self.summaries.state.push(s);
+        }
+        return [pos, s];
+    }
+
+    fn summary_of(&mut self, sim: &AtnSim, moved: &List<AtnConfig>) -> i32 {
+        let sums = &mut self.summaries;
+        let classes_from = sums.class_alt.len();
+        let mut class_of: List<i32> = [];
+        for let c of moved {
+            if c.state == ATN_ACCEPT_EOF || sim.state_kind[c.state] == ATN_RULE_STOP {
+                sums.class_alt.truncate(classes_from);
+                sums.class_guard.truncate(classes_from);
+                sums.class_base.truncate(classes_from);
+                return -1;
+            }
+            let mut k = classes_from;
+            while k < sums.class_alt.len() && (sums.class_alt[k] != c.alt || sums.class_guard[k] != c.guard) {
+                k += 1;
+            }
+            if k == sums.class_alt.len() {
+                sums.class_alt.push(c.alt);
+                sums.class_guard.push(c.guard);
+                sums.class_base.push(c.pctx);
+            } else {
+                sums.class_base[k] = self.arena.meet(sums.class_base[k], c.pctx);
+            }
+            class_of.push(k);
+        }
+        let mut first: List<i64> = [];
+        for let mut k = classes_from; k < sums.class_alt.len(); k += 1 {
+            let base = sums.class_base[k];
+            let mut entries: List<i64> = [];
+            if base > CTX_SUMMARY {
+                for let mut i = 0; i < moved.len(); i += 1 {
+                    if class_of[i] == k {
+                        let c = moved[i];
+                        entries.push(atn_summary_entry(c.state, c.pr, self.arena.cut(c.pctx, base)));
+                    }
+                }
+                entries.sort();
+            }
+            if entries.is_empty() || k > classes_from && entries != first {
+                sums.class_alt.truncate(classes_from);
+                sums.class_guard.truncate(classes_from);
+                sums.class_base.truncate(classes_from);
+                return -1;
+            }
+            first = entries;
+        }
+        let from = self.seeds.keys.len();
+        for let e of first {
+            self.seeds.keys.push((e >> ATN_ENTRY_STATE_SHIFT) as i32 - 2);
+            self.seeds.keys.push(0);
+            self.seeds.keys.push((e >> ATN_NODE_BITS & (CFG_KEY_PR_SLOT - 1) as i64) as i32);
+            self.seeds.keys.push((e & ATN_NODE_PAIR_STRIDE - 1) as i32);
+            self.seeds.keys.push(ATN_NO_GUARD);
+        }
+        return self.seed(from);
+    }
+
+    fn jump_of(&mut self, taken: i32, sub_state: i32) -> i32 {
+        let key = atn_node_pair_key(taken, sub_state);
+        if let Some(known) = self.summaries.jumps.get(key) {
+            return known;
+        }
+        let from = self.seeds.keys.len();
+        let sources_from = self.edge_sources.len();
+        for let mut k = self.summaries.edge_classes_from[taken]; k < self.summaries.classes_end(taken); k += 1 {
+            for let mut i = 0; i < self.state_configs[sub_state].len(); i += 1 {
+                let c = self.state_configs[sub_state][i];
+                let pctx = self.rebase(c.pctx, self.summaries.class_base[k]);
+                self.push_seed_config(
+                    &AtnConfig { ..c, alt: self.summaries.class_alt[k], pctx, guard: self.summaries.class_guard[k] },
+                    sources_from,
+                );
+            }
+        }
+        let jump = self.add_edge(from, sources_from);
+        self.summaries.jumps[key] = jump;
+        return jump;
+    }
+
+    fn rebase(&mut self, node: i32, base: i32) -> i32 {
+        if node == CTX_SUMMARY {
+            return base;
+        }
+        if node < CTX_SUMMARY {
+            return node;
+        }
+        let key = atn_node_pair_key(node, base);
+        if let Some(known) = self.summaries.rebased.get(key) {
+            return known;
+        }
+        let from = self.arena.pending_edges.len();
+        let s = self.arena.nodes.start[node];
+        for let mut e = s; e < s + self.arena.nodes.len[node]; e += 1 {
+            let edge = self.arena.nodes.keys[e];
+            assert edge.ret() != CTX_SUMMARY_RETURN, "a stack merged with the summary bottom reads below it, so no recognition jumps from it";
+            let below = self.rebase(edge.parent(), base);
+            self.arena.pending_edges.push(edge.above(below));
+        }
+        let rebased = self.arena.intern_pending(from);
+        self.summaries.rebased[key] = rebased;
+        return rebased;
     }
 
     fn seed(&mut self, from: i32) -> i32 {
@@ -3116,6 +3406,8 @@ impl AtnDfa {
         let alts = atn_unique_alts(&configs);
         let verdict = self.verdict_of(sim, &configs, alts);
         self.state_verdict.push(verdict);
+        self.state_exits.push(configs.iter_ref().any(|c| c.pctx == CTX_SUMMARY && c.state >= 0 && sim.state_kind[c.state] == ATN_RULE_STOP));
+        self.state_reads_below.push(self.arena.read_below_summary);
         self.state_configs.push(configs);
         self.keep_state(seed, s);
         return s;
