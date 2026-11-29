@@ -117,9 +117,9 @@ test "the parser emit reads the GIR, not the surface IR" {
     }
 }
 
-test "the lexer matcher emit reads its plans, not the lexer rules" {
+test "the lexer emit reads its plans, not the lexer rules" {
     let surface: List<String> = ["Grammar", "LexerRule", "LexerAlternative", "LexerElement"];
-    for let module of ["lexer_gir", "lexer_matcher_gen", "lexer_char_emit", "char_fold"] {
+    for let module of ["lexer_gir", "lexer_emit", "lexer_matcher_gen", "lexer_char_emit", "char_fold"] {
         let source = fs::read_to_string(`src/${module}.wado`).unwrap();
         for let name of &names_imported_from(&source, "./ir.wado") {
             assert !surface.contains(name), `${module} imports ${name}`;

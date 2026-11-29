@@ -3023,9 +3023,9 @@ test "a prefix alt's scan operand climbs from the parse operand's precedence" {
 
 use { count_occurrences } from "./support/text.wado";
 use { parse_grammar, lexer_dump } from "./support/fixtures.wado";
+use { gen_token_constants, gen_lexer } from "../src/lexer_emit.wado";
 use {
-    gen_token_constants,
-    gen_lexer,
+    lexer_token_table,
     settle_lexer,
     lexer_mode_attr_use,
     compute_elem_first_chars,
@@ -3125,7 +3125,7 @@ fn token_globals_for<S: AsStrSlice>(input: S) -> String {
     let g = parse_grammar(input);
     let lits = collect_literal_tokens(&g.parser_rules);
     let mut w = CodeWriter::new();
-    gen_token_constants(&mut w, &g.lexer_rules, &lits);
+    gen_token_constants(&mut w, &lexer_token_table(&g.lexer_rules, &lits));
     return w.to_string();
 }
 
@@ -3152,7 +3152,7 @@ fn lexer_source<S: AsStrSlice>(src: S) -> String {
     let no_ops: List<SuperOp> = [];
     let lowered = lower(&g, &[]);
     let lexer = settle_lexer(&lowered, HashMap::new(), &members, "", &no_ops, &lexer_mode_attr_use(&g));
-    gen_lexer(&mut w, &lowered, &lexer, &members, false, "", &no_ops);
+    gen_lexer(&mut w, &lexer, &lowered.lit_tokens, &lowered.mode_names, &members, false, "", &no_ops);
     return w.to_string();
 }
 
