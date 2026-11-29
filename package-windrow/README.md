@@ -115,12 +115,12 @@ as well:
 | Detector      | Deduplications | Feature commits | Lists  |
 | ------------- | -------------- | --------------- | ------ |
 | Windrow       | 38% of 289     | 15% of 194      | full   |
-| jscpd         | 55% of 289     | 41% of 194      | full   |
+| jscpd         | 61% of 289     | 43% of 194      | full   |
 | Windrow       | 21% of 56      | 16% of 38       | subset |
-| jscpd         | 29% of 56      | 42% of 38       | subset |
+| jscpd         | 34% of 56      | 42% of 38       | subset |
 | similarity-rs | 77% of 56      | 58% of 38       | subset |
 
-jscpd scores the same at 0.7 and 0.9: its token clones outnumber the others,
+jscpd scores nearly the same at 0.7 and 0.9: its token clones outnumber the others,
 and `--similarity` filters only its syntax-tree clones. similarity-rs reports
 whole functions, which overlap a deleted hunk more easily. Both match feature
 commits nearly as often as deduplications.
@@ -135,11 +135,11 @@ worth folding, or code that differs:
 | Detector      | Reports | Worth folding | Not worth it | Differs |
 | ------------- | ------- | ------------- | ------------ | ------- |
 | Windrow       | 845     | 12            | 5            | 3       |
-| jscpd         | 11,670  | 1             | 6            | 13      |
+| jscpd         | 16,867  | 3             | 5            | 12      |
 | similarity-rs | 24,216  | 0             | 6            | 14      |
 
 jscpd's sample leaves out files under `tests/`, which it cannot skip. Most of
-its reports are `use` lists, enum case lists and data tables. similarity-rs
+its reports are `use` lists and lists of `match` arms. similarity-rs
 pairs short functions that share a skeleton, such as one `match` on a type,
 and differ in what each arm does. Windrow's three are exhaustive `match` arm
 lists, which the no-wildcard rule keeps from folding.
