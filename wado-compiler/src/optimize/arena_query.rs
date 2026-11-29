@@ -1159,6 +1159,17 @@ impl PureShape {
         })
     }
 
+    /// How many nodes the shape holds.
+    pub(super) fn size(&self) -> usize {
+        match self {
+            Self::Local(_) | Self::Value(_) => 1,
+            Self::Field(inner, _) | Self::Unary(_, inner) | Self::Cast(_, inner) => {
+                1 + inner.size()
+            }
+            Self::Binary(_, l, r) => 1 + l.size() + r.size(),
+        }
+    }
+
     /// The locals the shape reads.
     pub(super) fn locals(&self, out: &mut Vec<u32>) {
         match self {

@@ -23,6 +23,7 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 
 use cranelift_entity::EntityRef;
+use indexmap::map::Entry;
 
 use super::gate::{FunctionGate, GatedPass};
 use crate::nir::NirLocal;
@@ -620,7 +621,7 @@ fn licm_loop(
 fn preheader_field_hoists(body: &Body, ahead: &[StmtId]) -> Vec<HoistedField> {
     let mut rebound: Vec<u32> = Vec::new();
     let mut held = Vec::new();
-    for &s in ahead.iter().rev() {
+    for &s in pure_let_run(body, ahead).iter().rev() {
         let StmtKind::Let {
             name,
             local_index,
@@ -629,11 +630,8 @@ fn preheader_field_hoists(body: &Body, ahead: &[StmtId]) -> Vec<HoistedField> {
             ..
         } = &body.stmts[s].kind
         else {
-            break;
+            unreachable!("the run holds only valued `let`s");
         };
-        if !is_pure_operand(body, *value) {
-            break;
-        }
         // A mutable `let` is a reload target, rewritten inside the loop.
         if !*is_mut
             && !rebound.contains(local_index)
@@ -657,14 +655,8 @@ fn preheader_field_hoists(body: &Body, ahead: &[StmtId]) -> Vec<HoistedField> {
     held
 }
 
-/// Turn a later immutable `let` of [`preheader_field_hoists`]'s run that
-/// computes what an earlier one does into a copy of it. Nothing in the run
-/// writes, so equal [`PureShape`]s are equal values. A hoist made while its
-/// value was still out of sight (inside a range literal a value copy took, or
-/// a contract's `len()`) lands beside the program's own, and a guard reading
-/// one and a check the other never meet.
-fn share_preheader_reads(engine: &mut Engine, ahead: &[StmtId]) -> bool {
-    let body = &*engine.body;
+/// The `let`s of pure values that end `ahead`.
+fn pure_let_run<'a>(body: &Body, ahead: &'a [StmtId]) -> &'a [StmtId] {
     let start = ahead
         .iter()
         .rposition(|&s| {
@@ -674,9 +666,20 @@ fn share_preheader_reads(engine: &mut Engine, ahead: &[StmtId]) -> bool {
             )
         })
         .map_or(0, |i| i + 1);
+    &ahead[start..]
+}
+
+/// Turn a later immutable `let` of [`preheader_field_hoists`]'s run that
+/// computes what an earlier one does into a copy of it. Nothing in the run
+/// writes, so equal [`PureShape`]s are equal values. A hoist made while its
+/// value was still out of sight (inside a range literal a value copy took, or
+/// a contract's `len()`) lands beside the program's own, and a guard reading
+/// one and a check the other never meet.
+fn share_preheader_reads(engine: &mut Engine, ahead: &[StmtId]) -> bool {
+    let body = &*engine.body;
     let mut run = RunNumbering::default();
     let mut shares: Vec<(ExprId, u32, String)> = Vec::new();
-    for &s in &ahead[start..] {
+    for &s in pure_let_run(body, ahead) {
         let StmtKind::Let {
             name,
             local_index,
@@ -694,20 +697,22 @@ fn share_preheader_reads(engine: &mut Engine, ahead: &[StmtId]) -> bool {
         if *is_mut {
             continue;
         }
-        let Some(key) = PureShape::of(body, *value, &mut |local| run.leaf(local)) else {
+        let Some(key) = PureShape::of(body, *value, &mut |local| run.leaf(local))
+            .filter(|key| key.size() <= MAX_RUN_SHAPE)
+        else {
             continue;
         };
-        match run.first.get(&(key.clone(), *type_id)) {
-            Some((first, first_name)) => {
+        match run.first.entry((key.clone(), *type_id)) {
+            Entry::Occupied(first) => {
+                let (first, first_name) = first.get();
                 if let Some(e) = value.as_expr()
                     && !matches!(body.exprs[e].kind, ExprKind::Local { .. })
                 {
                     shares.push((e, *first, first_name.clone()));
                 }
             }
-            None => {
-                run.first
-                    .insert((key.clone(), *type_id), (*local_index, name.clone()));
+            Entry::Vacant(slot) => {
+                slot.insert((*local_index, name.clone()));
             }
         }
         run.numbered.insert(*local_index, key);
@@ -718,6 +723,11 @@ fn share_preheader_reads(engine: &mut Engine, ahead: &[StmtId]) -> bool {
     }
     changed
 }
+
+/// The most nodes a value of [`share_preheader_reads`]'s run is numbered by. A
+/// local stands for the whole tree it binds, so a chain of `let`s each reading
+/// the one before twice doubles the tree at every step.
+const MAX_RUN_SHAPE: usize = 64;
 
 /// The run ahead of a loop, numbered: each run-bound local stands for the
 /// value it binds.

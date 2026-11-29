@@ -1,0 +1,55 @@
+// A run of `let`s ahead of a loop, each reading the one before it twice, as
+// an inlined hash mixer writes it. A value's shape doubles with every step of
+// the chain, so numbering the run stops at a bounded shape rather than
+// running out of memory.
+
+use { println, Stdout } from "core:cli";
+
+#[inline(never)]
+fn mix(seed: u32, xs: &List<u32>) -> u32 {
+    let x1 = seed ^ (seed >> 3);
+    let x2 = x1 ^ (x1 << 5);
+    let x3 = x2 ^ (x2 >> 7);
+    let x4 = x3 ^ (x3 << 11);
+    let x5 = x4 ^ (x4 >> 3);
+    let x6 = x5 ^ (x5 << 5);
+    let x7 = x6 ^ (x6 >> 7);
+    let x8 = x7 ^ (x7 << 11);
+    let x9 = x8 ^ (x8 >> 3);
+    let x10 = x9 ^ (x9 << 5);
+    let x11 = x10 ^ (x10 >> 7);
+    let x12 = x11 ^ (x11 << 11);
+    let x13 = x12 ^ (x12 >> 3);
+    let x14 = x13 ^ (x13 << 5);
+    let x15 = x14 ^ (x14 >> 7);
+    let x16 = x15 ^ (x15 << 11);
+    let x17 = x16 ^ (x16 >> 3);
+    let x18 = x17 ^ (x17 << 5);
+    let x19 = x18 ^ (x18 >> 7);
+    let x20 = x19 ^ (x19 << 11);
+    let x21 = x20 ^ (x20 >> 3);
+    let x22 = x21 ^ (x21 << 5);
+    let x23 = x22 ^ (x22 >> 7);
+    let x24 = x23 ^ (x23 << 11);
+    let x25 = x24 ^ (x24 >> 3);
+    let x26 = x25 ^ (x25 << 5);
+    let x27 = x26 ^ (x26 >> 7);
+    let x28 = x27 ^ (x27 << 11);
+    let x29 = x28 ^ (x28 >> 3);
+    let x30 = x29 ^ (x29 << 5);
+    let mut acc = x30;
+    for let x of xs {
+        acc = acc ^ *x;
+    }
+    return acc;
+}
+
+export fn run() with Stdout {
+    let xs: List<u32> = [1, 2, 3];
+    println(`${mix(builtin::black_box(12345), &xs)}`);
+}
+
+__DATA__
+{
+    "stdout": "1125818821\n"
+}
