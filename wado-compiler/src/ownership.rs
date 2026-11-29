@@ -5,7 +5,7 @@
 
 use crate::ast::{
     AssignTarget, AstId, Block, Condition, ConditionElement, Expr, IdentExpr, Literal, MatchArm,
-    Stmt, UnaryOp,
+    Pattern, Stmt, UnaryOp,
 };
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::symbol::{Symbol, SymbolKind};
@@ -24,6 +24,9 @@ pub(crate) trait BodyFacts {
     fn indexes_tuple(&self, base: &Expr) -> bool;
     /// Whether the value of `expr` is move-only.
     fn is_affine(&self, expr: AstId) -> bool;
+    /// Whether `expr` is a `&mut`. A `&mut` behind a `&` reads as a `&`, so
+    /// one that is was reached through writable steps alone.
+    fn is_mut_ref(&self, expr: AstId) -> bool;
     /// Whether `ident` names a variable, a local or a global, rather than a
     /// function or a case.
     fn names_variable(&self, ident: &IdentExpr) -> bool;
@@ -106,8 +109,14 @@ enum Position {
     /// A field's base: taking an affine field takes the aggregate holding it,
     /// and reading any other field copies it out.
     Projection,
-    /// What the call's dispatch decides: a by-value `self` consumes.
+    /// What the call's dispatch decides: a by-value `self` consumes, and
+    /// reborrows a `&mut` as an [`Self::Expected`] position does.
     Receiver,
+    /// A position whose type is stated: a parameter, a field, an assigned
+    /// place, an annotated `let`, a `return`. A `&mut` is reborrowed there, so the
+    /// original stays usable, as it is where a pattern or a loop reaches
+    /// through it: a scrutinee, a `for`'s iterable.
+    Expected,
 }
 
 /// The mode of every expression a body evaluates. A place is evaluated whole,
@@ -157,6 +166,7 @@ pub(crate) fn body_modes(body: &Block, facts: &impl BodyFacts) -> Modes {
         facts,
         modes: IndexMap::default(),
         extended: IndexSet::default(),
+        labels: Vec::new(),
     };
     walk.block(body);
     Modes {
@@ -172,6 +182,7 @@ pub(crate) fn expr_modes(expr: &Expr, facts: &impl BodyFacts) -> Modes {
         facts,
         modes: IndexMap::default(),
         extended: IndexSet::default(),
+        labels: Vec::new(),
     };
     walk.expr(expr, OperandMode::Consume);
     Modes {
@@ -184,12 +195,47 @@ struct ModeWalk<'f, F> {
     facts: &'f F,
     modes: IndexMap<AstId, OperandMode>,
     extended: IndexSet<AstId>,
+    /// The labeled blocks around the walk, innermost last, each with the mode
+    /// its value is evaluated in, which a `break` to it yields in.
+    labels: Vec<(String, OperandMode)>,
 }
 
 impl<F: BodyFacts> ModeWalk<'_, F> {
     fn block(&mut self, block: &Block) {
-        for stmt in &block.stmts {
+        self.valued_block(block, OperandMode::Consume);
+    }
+
+    fn labeled(&mut self, label: &str, block: &Block, mode: OperandMode) {
+        self.labels.push((label.to_string(), mode));
+        self.valued_block(block, mode);
+        self.labels.pop();
+    }
+
+    /// A block whose last statement is its value, evaluated in `mode`: a `&mut`
+    /// it yields where its enclosing expression is reborrowed is reborrowed
+    /// too, as a branch of an `if` or a `match` is.
+    fn valued_block(&mut self, block: &Block, mode: OperandMode) {
+        let Some((tail, init)) = block.stmts.split_last() else {
+            return;
+        };
+        for stmt in init {
             self.stmt(stmt);
+        }
+        match tail {
+            Stmt::Expr(e) => self.expr(&e.expr, self.tail(&e.expr, mode)),
+            Stmt::If(s) => {
+                self.branches(&s.condition, &s.then_block, s.else_block.as_ref(), mode);
+            }
+            Stmt::Match(m) => self.match_arms(&m.expr, &m.arms, mode),
+            Stmt::LabeledBlock(lb) => self.labeled(&lb.label, &lb.block, mode),
+            _ => self.stmt(tail),
+        }
+    }
+
+    fn tail(&self, value: &Expr, mode: OperandMode) -> OperandMode {
+        match mode {
+            OperandMode::Borrow => self.expected(value),
+            OperandMode::Consume => OperandMode::Consume,
         }
     }
 
@@ -199,7 +245,16 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
             Stmt::Let(l) => {
                 if let Some(value) = &l.value {
                     self.extend(value, false);
-                    self.expr(value, Consume);
+                    // A pattern that binds no name to the whole value reaches
+                    // through it, as a scrutinee does.
+                    let binds_whole =
+                        matches!(l.pattern, Pattern::Ident { .. } | Pattern::MutIdent { .. });
+                    let mode = if l.ty.is_some() || !binds_whole {
+                        self.expected(value)
+                    } else {
+                        Consume
+                    };
+                    self.expr(value, mode);
                 }
                 if let Some(eb) = &l.else_block {
                     self.block(eb);
@@ -208,16 +263,24 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
             Stmt::Expr(e) => self.expr(&e.expr, Consume),
             Stmt::Return(r) => {
                 if let Some(value) = &r.value {
-                    self.expr(value, Consume);
+                    self.expr(value, self.expected(value));
                 }
             }
             Stmt::TaskReturn(t) => self.expr(&t.value, Consume),
             Stmt::Break(b) => {
                 if let Some(value) = &b.value {
-                    self.expr(value, Consume);
+                    let target = self
+                        .labels
+                        .iter()
+                        .rev()
+                        .find(|(label, _)| Some(label) == b.label.as_ref())
+                        .map_or(Consume, |&(_, mode)| mode);
+                    self.expr(value, self.tail(value, target));
                 }
             }
-            Stmt::If(s) => self.branches(&s.condition, &s.then_block, s.else_block.as_ref()),
+            Stmt::If(s) => {
+                self.branches(&s.condition, &s.then_block, s.else_block.as_ref(), Consume);
+            }
             Stmt::While(s) => {
                 self.condition(&s.condition);
                 self.block(&s.body);
@@ -236,17 +299,17 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
                 self.block(&s.body);
             }
             Stmt::ForOf(s) => {
-                self.expr(&s.iterable, Consume);
+                self.expr(&s.iterable, self.expected(&s.iterable));
                 self.block(&s.body);
             }
-            Stmt::Match(m) => self.match_arms(&m.expr, &m.arms),
+            Stmt::Match(m) => self.match_arms(&m.expr, &m.arms, Consume),
             Stmt::Assert(a) => {
                 self.expr(&a.condition, Borrow);
                 if let Some(message) = &a.message {
                     self.expr(message, Borrow);
                 }
             }
-            Stmt::LabeledBlock(lb) => self.block(&lb.block),
+            Stmt::LabeledBlock(lb) => self.labeled(&lb.label, &lb.block, Consume),
             Stmt::Continue(_) | Stmt::Item(_) | Stmt::Error(_) => {}
         }
     }
@@ -292,7 +355,7 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
             Condition::LetChain { elements, .. } => {
                 for element in elements {
                     match element {
-                        ConditionElement::Let { expr, .. } => self.expr(expr, OperandMode::Consume),
+                        ConditionElement::Let { expr, .. } => self.expr(expr, self.expected(expr)),
                         ConditionElement::Expr(e) => self.expr(e, OperandMode::Borrow),
                     }
                 }
@@ -300,23 +363,30 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
         }
     }
 
-    fn branches(&mut self, condition: &Condition, then_block: &Block, else_block: Option<&Block>) {
+    fn branches(
+        &mut self,
+        condition: &Condition,
+        then_block: &Block,
+        else_block: Option<&Block>,
+        mode: OperandMode,
+    ) {
         self.condition(condition);
-        self.block(then_block);
+        self.valued_block(then_block, mode);
         if let Some(eb) = else_block {
-            self.block(eb);
+            self.valued_block(eb, mode);
         }
     }
 
     /// A scrutinee is consumed as an arm is entered, and an arm's body is the
-    /// match's value. A guard sees the arm's bindings by reference.
-    fn match_arms(&mut self, scrutinee: &Expr, arms: &[MatchArm]) {
-        self.expr(scrutinee, OperandMode::Consume);
+    /// match's value, evaluated in `mode`. A guard sees the arm's bindings by
+    /// reference.
+    fn match_arms(&mut self, scrutinee: &Expr, arms: &[MatchArm], mode: OperandMode) {
+        self.expr(scrutinee, self.expected(scrutinee));
         for arm in arms {
             if let Some(guard) = &arm.guard {
                 self.expr(guard, OperandMode::Borrow);
             }
-            self.expr(&arm.body, OperandMode::Consume);
+            self.expr(&arm.body, self.tail(&arm.body, mode));
         }
     }
 
@@ -326,14 +396,15 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
             return;
         }
         match expr {
-            Expr::Block(block) => self.block(block),
-            Expr::LabeledBlock(lb) => self.block(&lb.block),
+            Expr::Block(block) => self.valued_block(block, mode),
+            Expr::LabeledBlock(lb) => self.labeled(&lb.label, &lb.block, mode),
             Expr::If(if_expr) => self.branches(
                 &if_expr.condition,
                 &if_expr.then_block,
                 if_expr.else_block.as_ref(),
+                mode,
             ),
-            Expr::Match(m) => self.match_arms(&m.expr, &m.arms),
+            Expr::Match(m) => self.match_arms(&m.expr, &m.arms, mode),
             Expr::Closure(closure) => self.expr(&closure.body, OperandMode::Consume),
             Expr::WithHandler(w) => {
                 self.operands(expr, mode);
@@ -365,6 +436,14 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
         }
     }
 
+    fn expected(&self, operand: &Expr) -> OperandMode {
+        if self.facts.is_mut_ref(operand.id()) {
+            OperandMode::Borrow
+        } else {
+            OperandMode::Consume
+        }
+    }
+
     fn operands(&mut self, expr: &Expr, mode: OperandMode) {
         for (operand, position) in positions(expr) {
             let operand_mode = match position {
@@ -377,9 +456,10 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
                 }
                 Position::Projection => OperandMode::Borrow,
                 Position::Receiver if self.facts.consumes_receiver(expr.id()) => {
-                    OperandMode::Consume
+                    self.expected(operand)
                 }
                 Position::Receiver => OperandMode::Borrow,
+                Position::Expected => self.expected(operand),
             };
             self.expr(operand, operand_mode);
         }
@@ -397,21 +477,22 @@ fn positions(expr: &Expr) -> Vec<(&Expr, Position)> {
     use OperandMode::{Borrow, Consume};
     let consume = Position::Is(Consume);
     let borrow = Position::Is(Borrow);
+    let expected = Position::Expected;
     match expr {
         Expr::Call(call) => std::iter::once((&call.callee, borrow))
-            .chain(call.args.iter().map(|arg| (arg, consume)))
+            .chain(call.args.iter().map(|arg| (arg, expected)))
             .collect(),
         Expr::MethodCall(mc) => std::iter::once((&mc.receiver, Position::Receiver))
-            .chain(mc.args.iter().map(|arg| (arg, consume)))
+            .chain(mc.args.iter().map(|arg| (arg, expected)))
             .collect(),
-        Expr::StaticMethodCall(smc) => smc.args.iter().map(|arg| (arg, consume)).collect(),
+        Expr::StaticMethodCall(smc) => smc.args.iter().map(|arg| (arg, expected)).collect(),
         // `unchecked` marks the call it wraps, and is that call's position.
         Expr::Unary(u) if u.op == UnaryOp::Unchecked => vec![(&u.expr, Position::Inherit)],
         Expr::Unary(u) => vec![(&u.expr, borrow)],
         Expr::Binary(b) => vec![(&b.left, borrow), (&b.right, borrow)],
         Expr::CompoundAssign(a) => vec![(&a.target, borrow), (&a.value, borrow)],
         Expr::Assign(a) => match &a.target {
-            AssignTarget::Place(target) => vec![(target, borrow), (&a.value, consume)],
+            AssignTarget::Place(target) => vec![(target, borrow), (&a.value, expected)],
             AssignTarget::Destructuring { places, .. } => std::iter::once((&a.value, consume))
                 .chain(places.iter().map(|place| (place, borrow)))
                 .collect(),
@@ -428,9 +509,9 @@ fn positions(expr: &Expr) -> Vec<(&Expr, Position)> {
             .spreads
             .iter()
             .map(|spread| (&*spread.expr, consume))
-            .chain(s.fields.iter().map(|field| (&field.value, consume)))
+            .chain(s.fields.iter().map(|field| (&field.value, expected)))
             .collect(),
-        Expr::TupleLiteral(t) => t.elements.iter().map(|el| (el, consume)).collect(),
+        Expr::TupleLiteral(t) => t.elements.iter().map(|el| (el, expected)).collect(),
         Expr::TupleComprehension(c) => vec![(&c.iterable, consume), (&c.body, consume)],
         Expr::TemplateString(ts) => ts.interpolations().map(|hole| (hole, borrow)).collect(),
         Expr::TaggedTemplate(t) => t

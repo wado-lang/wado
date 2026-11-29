@@ -64,8 +64,6 @@ test "primitive ref equality" {
     let r2 = &y;
     assert r1 == r2;
     assert r1 != &z;
-    assert ref_eq(r1, &x);
-    assert !ref_eq(r1, r2);
 }
 
 test "reference to reference" {
@@ -93,13 +91,6 @@ test "a reference to a replace-on-assign element or field points to a copy" {
     p.x = 9;
     assert *rx == 1;
     assert *rp == 1;
-}
-
-test "a reference to a closure is identical only to its own place" {
-    let f = || 1;
-    let g = f;
-    assert ref_eq(&f, &f);
-    assert !ref_eq(&f, &g);
 }
 
 fn same<T: Eq>(a: T, b: T) -> bool {

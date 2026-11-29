@@ -28,7 +28,7 @@ use super::synth::{ArgClass, KeyedAccess};
 use super::typecheck::{
     MeetRules, Meetings, SlotFrame, TypeCheckResult, admits_condition, check_assignable, meetings,
 };
-use super::types::{CallableKind, FunctionContext, TypeError, VarRef};
+use super::types::{CallableKind, FunctionContext, TypeError, VarRef, scoped_subscripts};
 use super::tysys::TypeSystem;
 use super::util;
 use crate::ast::{RangeExpr, Visibility};
@@ -303,6 +303,16 @@ fn handle_cast_hint(tt: &TypeTable, source: TypeId, target: TypeId) -> Option<St
                 .to_string(),
         ),
     }
+}
+
+/// The reason a cast to or from a cell is refused: a cell cast from a place
+/// would alias it, and one cast to a reference would outlive its `&mut`.
+fn cell_cast_hint(tt: &TypeTable, source: TypeId, target: TypeId) -> Option<String> {
+    (tt.is_cell(source) || tt.is_cell(target)).then(|| {
+        "a cell converts to no other type and from none; `Shared::new(value)` makes one, and \
+         `*c` reads what it holds"
+            .to_string()
+    })
 }
 
 /// The reason Rust's `as` refuses a cast between scalars, which Wado refuses
@@ -741,11 +751,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Expr::Unary(unary) => self.resolve_unary(unary, ctx, expected_type),
             Expr::Assign(assign) => self.resolve_assign(assign, ctx),
             Expr::TupleComprehension(comp) => self.resolve_tuple_comprehension(comp, ctx),
-            Expr::Call(call) => self.resolve_call(call, ctx, expected_type),
+            Expr::Call(call) => {
+                let ctx = &mut ctx.scoping_subscripts(None, &call.args);
+                let type_id = self.resolve_call(call, ctx, expected_type);
+                // A case holds its payload past the expression, so no point is
+                // late enough to store one back.
+                let constructs_case = self.sem.types.wrapped_cases.contains_key(&call.id)
+                    || matches!(&call.callee, Expr::Ident(ident)
+                        if self.sem.types.case_owners.contains_key(&ident.id));
+                if constructs_case {
+                    for index in scoped_subscripts(None, &call.args) {
+                        self.refuse_unscoped_element(index);
+                    }
+                }
+                type_id
+            }
             Expr::MethodCall(method_call) => {
+                let ctx =
+                    &mut ctx.scoping_subscripts(Some(&method_call.receiver), &method_call.args);
                 self.resolve_method_call(method_call, ctx, expected_type)
             }
             Expr::StaticMethodCall(static_call) => {
+                let ctx = &mut ctx.scoping_subscripts(None, &static_call.args);
                 self.resolve_static_method_call(static_call, ctx, expected_type)
             }
             Expr::FieldAccess(field_access) => {
@@ -1961,10 +1988,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.read_through(self.reads_through_shared(base, base_type), part_type)
     }
 
-    /// Whether a part of `base` of `base_type` is read behind a `&`.
+    /// Whether a part of `base` of `base_type` is read behind a `&`. Past a
+    /// cell, the path that reached `base` no longer counts.
     fn reads_through_shared(&self, base: &ast::Expr, base_type: TypeId) -> bool {
         self.reference_mutability(base_type) == Some(false)
-            || self.place_roots_at_immutable_ref(base)
+            || (!self.crosses_cell(base_type, false) && self.place_roots_at_immutable_ref(base))
     }
 
     pub(super) fn read_through(&self, through_shared: bool, part_type: TypeId) -> TypeId {
@@ -2063,8 +2091,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     None => {}
                 }
             }
-            // Reference types - look through to inner type
-            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => {
+            // A reference or a cell: look through to what it holds.
+            ResolvedType::Ref(inner)
+            | ResolvedType::MutRef(inner)
+            | ResolvedType::Shared(inner) => {
                 return self.lookup_field_type(inner, field_name, span);
             }
             // Newtype - look through to base type for field access
@@ -2450,6 +2480,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
+    /// Refuse `&mut index` where it outlives a call: its element is a copy the
+    /// container stores back only once the call that takes it returns.
+    pub(super) fn refuse_unscoped_element(&self, index: &ast::IndexExpr) {
+        // An element `index_ref` hands out is the container's own object, a
+        // detached one whose whole-value writes the lowering refuses.
+        let copied = self
+            .sem
+            .types
+            .operator_dispatch
+            .get(&index.id)
+            .and_then(|read| read.function_ref.method_info.as_ref())
+            .is_some_and(|method| method.method_name == "index_value");
+        if copied && self.sem.types.index_assign_dispatch.contains_key(&index.id) {
+            let _ = self.emit(TypeError::CannotMutate {
+                message: "a `&mut` to an element the container hands out as a copy lasts for \
+                          one call: pass it as an argument, or keep the element in a `Shared` cell"
+                    .to_string(),
+                span: index.span,
+            });
+        }
+    }
+
     /// Dispatch the subscript `id` on a struct-headed `receiver` by a key of
     /// `index_type` to the indexing impl `access` reaches.
     pub(super) fn dispatch_index(
@@ -2500,17 +2552,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         })
                         .flatten()
                 });
+            // Any other route to a `&mut` element reads a copy, which only the
+            // container's `IndexAssign` stores back. A cell is the exception: a
+            // write through it reaches the one object every copy names.
+            let store_back = (access == IndexAccess::Mutable
+                && !matches!(index_trait_info, Some((_, "index_ref_mut"))))
+            .then(|| {
+                self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
+                    s.find_index_assign_trait_impl(t, Some(index_type))
+                })
+            })
+            .flatten();
+            if let Some((assign, _)) = &store_back
+                && !self.tysys.type_table.borrow().is_cell(assign.output_type)
+            {
+                self.record_index_assign(id, span, assign);
+            }
             if let Some(((trait_info, _), index_method)) = index_trait_info {
                 debug_assert_key_matches(trait_info.index_type, index_type);
                 if access == IndexAccess::Mutable && index_method == "index_ref" {
-                    let stores_back = self
-                        .index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
-                            s.find_index_assign_trait_impl(t, Some(index_type))
-                        })
-                        .is_some();
                     self.refuse_mut_element_of_read_only_view(
                         base_type_id,
-                        stores_back,
+                        store_back.is_some(),
                         trait_info.output_type,
                         span,
                     );
@@ -2556,6 +2619,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
             if let Some((trait_info, _)) = index_value_info {
                 debug_assert_key_matches(trait_info.index_type, index_type);
+                if access == IndexAccess::Mutable {
+                    self.refuse_mut_element_of_read_only_view(
+                        base_type_id,
+                        store_back.is_some(),
+                        trait_info.output_type,
+                        span,
+                    );
+                }
 
                 let func = self.indexing_function_ref(&trait_info, "index_value", span);
 
@@ -3149,6 +3220,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
+    /// A pattern's scrutinee, where a `&mut xs[i]` is a scoped `&mut` the
+    /// match stores back.
+    pub(super) fn resolve_scrutinee(
+        &mut self,
+        scrutinee: &ast::Expr,
+        ctx: &mut FunctionContext,
+    ) -> TypeId {
+        let ctx = &mut ctx.scoping_subscripts(None, std::slice::from_ref(scrutinee));
+        self.resolve_expr(scrutinee, ctx, None)
+    }
+
     pub(super) fn resolve_match_expr(
         &mut self,
         match_expr: &ast::MatchExpr,
@@ -3172,7 +3254,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         expected_type: Option<TypeId>,
     ) -> TypeId {
-        let mut scrutinee_type = self.resolve_expr(&match_expr.expr, ctx, None);
+        let mut scrutinee_type = self.resolve_scrutinee(&match_expr.expr, ctx);
 
         // Resolve each arm for its facts (binding + guard + body). Surface only
         // the arm bodies' `(type_id, span)` — reify rebuilds the match node, so
@@ -3837,6 +3919,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         collector.writes
     }
 
+    /// Whether the cast is the one `Shared::new` makes a cell with: a `&mut T`
+    /// to the `Shared<T>` it is stored as, in the module declaring `Shared`.
+    /// Anywhere else it would let a cell alias a variable.
+    fn cast_is_shared_new(&self, source: TypeId, target: TypeId) -> bool {
+        let tt = self.tysys.type_table.borrow();
+        matches!(tt.get(target), ResolvedType::Shared(_))
+            && tt.cast_makes_cell(source, target)
+            && tt.impl_home(target).as_ref() == Some(&self.current_module_source)
+    }
+
     /// Whether the cast holds whatever the hints would say: an operand that
     /// yields no value or already failed, a newtype step, or one a
     /// `ReflectNewtype` bound proves for every type that settles it.
@@ -4054,11 +4146,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .borrow()
             .cast_operand_type(source_type, target_type);
 
-        let refused_cast = if self.cast_needs_no_judgment(source_type, target_type) {
+        let refused_cast = if self.cast_needs_no_judgment(source_type, target_type)
+            || self.cast_is_shared_new(source_type, target_type)
+        {
             None
         } else {
             let tt = self.tysys.type_table.borrow();
-            handle_cast_hint(&tt, source_type, target_type)
+            cell_cast_hint(&tt, source_type, target_type)
+                .or_else(|| handle_cast_hint(&tt, source_type, target_type))
                 .or_else(|| scalar_cast_hint(&tt, source_type, target_type))
                 .or_else(|| ref_cast_hint(&tt, source_type, target_type))
                 .or_else(|| fn_cast_hint(&tt, source_type, target_type))

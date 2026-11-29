@@ -154,7 +154,7 @@ fn build_case_names(n: i32) -> List<String> {
 }
 
 fn gen_walk_fn(w: &mut Writer, rule_name: &String, n_alts: i32, n_fields: i32) {
-    w.begin(&`pub fn walk_${*rule_name}<V: Visitor>(v: &mut V, node: &Node)`);
+    w.begin(&`pub fn walk_${*rule_name}<affine V: Visitor>(v: &mut V, node: &Node)`);
     let case_names = build_case_names(n_alts);
     w.begin(&"match node");
     for let mut i = 0; i < n_alts; i += 1 {

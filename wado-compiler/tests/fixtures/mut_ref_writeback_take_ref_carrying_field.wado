@@ -1,0 +1,25 @@
+// `Option::take` on a field hands back what the slot held, which holds a
+// reference, but keeps no reference to the slot, so the field's temp is stored
+// back after the call.
+
+struct View {
+    xs: &List<i32>,
+}
+
+struct Holder {
+    slot: Option<View>,
+}
+
+impl Holder {
+    fn grab(&mut self) -> Option<View> {
+        return self.slot.take();
+    }
+}
+
+test "a field holding a reference is taken through its temp" {
+    let xs: List<i32> = [1, 2];
+    let mut h = Holder { slot: Some(View { xs: &xs }) };
+    let v = h.grab();
+    assert v.unwrap().xs.len() == 2;
+    assert h.slot matches { null };
+}

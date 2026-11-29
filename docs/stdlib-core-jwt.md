@@ -185,4 +185,4 @@ field would read an explicit `null` as the absent member it is not.
 
 #### `impl Deserialize for Crit`
 
-##### `fn deserialize<D: Deserializer>(d: &mut D) -> Result<Crit, DeserializeError>`
+##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Crit, DeserializeError>`

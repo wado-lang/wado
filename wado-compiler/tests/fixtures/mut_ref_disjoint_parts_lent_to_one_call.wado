@@ -1,0 +1,47 @@
+// Two `&mut`s of disjoint parts of one value go to one call, each stored back
+// to its own part: two fields, a tuple's elements spelled `t.0` and `t[1]`, and
+// two literal indexes. A closure capturing an arm's binding may be called
+// while the arm holds it.
+
+struct P {
+    a: i32,
+    b: i32,
+}
+
+fn two(a: &mut i32, b: &mut i32) {
+    *a += 1;
+    *b += 10;
+}
+
+fn apply(f: fn mut()) {
+    let mut g = f;
+    g();
+}
+
+test "disjoint fields" {
+    let mut p = P { a: 1, b: 2 };
+    two(&mut p.a, &mut p.b);
+    assert p.a == 2 && p.b == 12;
+}
+
+test "a tuple's elements spelled two ways" {
+    let mut t: [i32, i32] = [1, 2];
+    two(&mut t.0, &mut t[1]);
+    assert t.0 == 2 && t.1 == 12;
+}
+
+test "two literal indexes" {
+    let mut xs: List<i32> = [1, 2];
+    two(&mut xs[0], &mut xs[1]);
+    assert xs[0] == 2 && xs[1] == 12;
+}
+
+test "a closure called inside the arm it captures" {
+    let mut o: Option<i32> = Option::Some(1);
+    if let Some(v) = &mut o {
+        apply(|| { *v += 10; });
+        let mut h = || { *v += 100; };
+        h();
+    }
+    assert o == Option::Some(111);
+}

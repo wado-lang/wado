@@ -1,7 +1,8 @@
 // A reference handed to a call reads its referent at the call, after every
 // argument has run. SROA rebuilt the referenced struct from its scalars where
 // the `&` stood, so a later argument's write to a field never reached the
-// callee, and `sum_through` read 1 for 5.
+// callee, and `sum_through` read 1 for 5. A `&` of an `i32` is a copy taken
+// where it is written, so `sum_int` reads 1.
 
 use { println, Stdout } from "core:cli";
 
@@ -44,5 +45,5 @@ export fn run() with Stdout {
 
 __DATA__
 {
-    "stdout": "5 5\n"
+    "stdout": "5 1\n"
 }

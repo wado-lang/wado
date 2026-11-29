@@ -32,7 +32,7 @@ use wado_compiler::{
     CompileError, CompileFailure, CompilerHost, CompilerOptions, Diagnostic, InMemoryCompilerHost,
     OptLevel,
 };
-use wado_host::engine::default_config;
+use wado_host::engine::{default_config, guest_store};
 pub use wado_host::fixture::opt_level_name;
 use wado_host::fuel::meter_fuel;
 use wado_host::kiln::local::run_local_generators;
@@ -1327,7 +1327,7 @@ pub fn run_wasm_with_full_options(
             tls_ctx: build_tls_ctx(tls_mocks),
             coverage: TestReport::default(),
         };
-        let mut store = Store::new(engine, state);
+        let mut store = guest_store(engine, state);
         limit_store(&mut store, DEFAULT_TIMEOUT_MS);
 
         // `run` is exported through the `wasi:cli/run` instance; bind via
@@ -1456,7 +1456,7 @@ pub fn run_test_world(
             let mut state = WasiState::new_with_pipes(stdout_pipe, stderr_pipe);
             state.http_hooks.mocks = outgoing_mocks.clone();
             state.tls_ctx = build_tls_ctx(tls_mocks.clone());
-            let mut store = Store::new(engine, state);
+            let mut store = guest_store(engine, state);
             // Parse the per-test budget from the export name
             // (e.g., "test-tm20-0-slow") and meter the guest with it.
             let timeout_ms = parse_test_timeout_seconds(test_name)

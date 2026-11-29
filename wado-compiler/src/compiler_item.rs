@@ -328,6 +328,8 @@ pub enum CompilerItem {
     IndexAssign,
     /// What `[c[i], c[j]] = [c[j], c[i]]` dispatches to.
     IndexSwap,
+    /// What `for let v of &mut xs` walks by index, its `len` bounding the walk.
+    Sequence,
     /// The traits an operator dispatches to. The compiler picks each by
     /// construction, so they are items and not spellings a user trait of
     /// the same name could answer for.
@@ -824,6 +826,9 @@ pub enum CompilerItem {
     /// name are recorded so the type resolver can bind the name to the
     /// `ResolvedType::BuiltinArray` builtin.
     Array,
+    /// `Shared<T>` — the shared cell, declared definition-less
+    /// (`pub type Shared<T>;`) and bound to `ResolvedType::Shared`.
+    Shared,
 }
 
 impl CompilerItem {
@@ -895,6 +900,7 @@ impl CompilerItem {
         Self::IndexRefMut,
         Self::IndexAssign,
         Self::IndexSwap,
+        Self::Sequence,
         Self::Add,
         Self::Sub,
         Self::Mul,
@@ -1088,6 +1094,7 @@ impl CompilerItem {
         Self::Bf16FromU128,
         Self::Tuple,
         Self::Array,
+        Self::Shared,
     ];
 
     /// Total number of variants. `ALL.len()` at compile time.
@@ -1188,6 +1195,7 @@ impl CompilerItem {
             Self::IndexRefMut => "index_ref_mut",
             Self::IndexAssign => "index_assign",
             Self::IndexSwap => "index_swap",
+            Self::Sequence => "sequence",
             Self::Add => "add",
             Self::Sub => "sub",
             Self::Mul => "mul",
@@ -1381,6 +1389,7 @@ impl CompilerItem {
             Self::DeserializeVariantEnd => "deserialize_variant_end",
             Self::Tuple => "tuple",
             Self::Array => "array",
+            Self::Shared => "shared",
         }
     }
 
@@ -1518,6 +1527,7 @@ impl CompilerItem {
             | Self::IndexRefMut
             | Self::IndexAssign
             | Self::IndexSwap
+            | Self::Sequence
             | Self::LiteralSpread
             | Self::Eq
             | Self::Ord
@@ -1583,6 +1593,7 @@ impl CompilerItem {
             | Self::U128AsF32
             | Self::Tuple
             | Self::Array
+            | Self::Shared
             // Variant cases of always-loaded variants/enums travel with
             // their parents — Option, Result, and Ordering are all in
             // the auto-loaded prelude, so their cases are always
@@ -1874,6 +1885,7 @@ impl CompilerItem {
             | Self::IndexRefMut
             | Self::IndexAssign
             | Self::IndexSwap
+            | Self::Sequence
             | Self::LiteralSpread
             | Self::Eq
             | Self::Ord
@@ -1998,7 +2010,7 @@ impl CompilerItem {
             | Self::DeserializeVariantPayload
             | Self::DeserializeVariantEnd => CompilerItemKind::Method,
             Self::Tuple => CompilerItemKind::TupleFamily,
-            Self::Array => CompilerItemKind::BuiltinType,
+            Self::Array | Self::Shared => CompilerItemKind::BuiltinType,
             Self::OptionSome | Self::OptionNone | Self::ResultOk | Self::ResultErr => {
                 CompilerItemKind::VariantCase
             }

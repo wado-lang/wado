@@ -11,6 +11,10 @@ The native host pieces that `wado-cli`, `wado-dev-tools`, the runners, and
 - The `toolchain` feature, on by default, gates what needs the compiler. A
   runner turns it off, so everything a guest reaches and the command line of a
   run stay free of it.
+- The `cranelift` feature, which `toolchain` implies, gates what compiles Wasm
+  to machine code. A runner turns it back on. `wado-runtime` leaves it off and
+  runs code compiled ahead of time, so what a guest reaches must build without
+  it.
 - It is native-only. Code the browser also runs belongs in `wado-lsp`, which
   must build for `wasm32-unknown-unknown`.
 - Put a piece here once a second crate needs it, not before. What only `wado`

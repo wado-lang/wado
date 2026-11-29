@@ -70,7 +70,7 @@ type "functype//closure_effect_generic.wado/$cm_export__run" = fn();  // TypeId(
 
 type "functype//closure_effect_generic.wado/run$cold0" = fn(ref "core:prelude//$Cell<i32>");  // TypeId(20)
 
-type "functype//closure_effect_generic.wado/$hole_fmt$closure_effect_generic.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(21)
+type "functype//closure_effect_generic.wado/$hole_fmt$closure_effect_generic.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(21)
 
 type "functype//closure_effect_generic.wado/closure_effect_generic.wado/eachwith(wasi:cli/stdout.wado/Stdout)$$Closure_1$dae[f]$spec0" = fn(ref Array<i32>, i32);  // TypeId(22)
 
@@ -88,9 +88,9 @@ type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32
 
 type "functype//closure_effect_generic.wado/closure_effect_generic.wado/$tmpl$ebaa20f4a908b504^core:prelude/reflect.wado/ReflectTemplate::tail" = fn(ref "closure_effect_generic.wado//$tmpl$ebaa20f4a908b504") -> [ref Array<u8>, i32, i32];  // TypeId(29)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::new" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/format.wado//Formatter";  // TypeId(30)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::new" = fn(ref "core:prelude/string.wado//String") -> ref null "core:prelude/format.wado//Formatter";  // TypeId(30)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref "core:prelude/format.wado//Formatter", bool);  // TypeId(31)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref null "core:prelude/format.wado//Formatter", bool);  // TypeId(31)
 
 type "functype//core:prelude/numeric.wado/i64::abs" = fn(i64) -> i64;  // TypeId(32)
 
@@ -108,9 +108,9 @@ type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(39)
 
-type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(40)
+type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(40)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$dae[alt_prefix]" = fn(ref "core:prelude/format.wado//Formatter", bool, i32) -> i32;  // TypeId(41)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$dae[alt_prefix]" = fn(ref null "core:prelude/format.wado//Formatter", bool, i32) -> i32;  // TypeId(41)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<closure_effect_generic.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(42)
 
@@ -526,7 +526,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<closure_eff
     let $load_2: ref "core:prelude/string.wado//String";
     let $load_3: ref "core:prelude/string.wado//String";
     let out: ref "core:prelude/string.wado//String";
-    let $temp_inline_core_prelude_reflect_wado_TemplateHole_closure_effect_generic_wado__tmpl_ebaa20f4a908b504_i32___fmt_6_0: ref "core:prelude/format.wado//Formatter";
+    let $temp_inline_core_prelude_reflect_wado_TemplateHole_closure_effect_generic_wado__tmpl_ebaa20f4a908b504_i32___fmt_6_0: ref null "core:prelude/format.wado//Formatter";
     let $mv_repr_1: ref Array<u8>;
     let $mv_start_2: i32;
     let $mv_end_3: i32;
@@ -639,7 +639,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     let sign_len: i32;
     let prefix_len: i32;
     let self_35: ref "core:prelude/string.wado//String";
-    sign_len = select i32(select i32(is_negative, 1, self.sign_plus), 1, 0);
+    sign_len = select i32((if is_negative -> i32 {
+        1;
+    } else {
+        self.sign_plus;
+    }), 1, 0);
     prefix_len = select i32(self.alternate, 0, 0);
     sign_len = (sign_len + prefix_len) + digit_count;
     if (local.tee $load_2(self.width) <= 0) | (sign_len >= $load_2) {
@@ -815,16 +819,16 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<closure_eff
     start_164 = $sroa_out_used_309;
     $sroa_out_used_309 = is_negative_65;
     t = start_164 + t;
-    b107: block {
-        l108: loop {
-            break_if b107 (t - start_164) < 2;
+    b108: block {
+        l109: loop {
+            break_if b108 (t - start_164) < 2;
             q = x /u 100_i64;
             tens = local.tee is_negative_65(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
             builtin::array_set_u8($sroa_out_repr_308, t - 1, (48 + is_negative_65) - (tens * 10));
             builtin::array_set_u8($sroa_out_repr_308, t - 2, 48 + tens);
             t = t - 2;
             x = q;
-            continue l108;
+            continue l109;
         };
     };
     if t > start_164 {

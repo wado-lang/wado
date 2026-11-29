@@ -8,7 +8,7 @@ standard library provides. One pair of traits serves every format:
 
 ```wado
 pub affine trait Serialize with () {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>;
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>;
 }
 ```
 
@@ -16,7 +16,7 @@ pub affine trait Serialize with () {
 
 ```wado
 pub affine trait Deserialize with () {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<Self, DeserializeError>;
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Self, DeserializeError>;
 ```
 
 A format implements `Serializer`, `Deserializer`, or both, and a value's

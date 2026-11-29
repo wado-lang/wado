@@ -271,9 +271,11 @@ pub fn resolve(wasm: &[u8]) -> Result<DataRefs, Error> {
                     }
                 }
             }
-            Payload::CodeSectionStart { range, .. } => {
+            Payload::CodeSectionStart {
+                unchecked_range, ..
+            } => {
                 code_section = Some(index);
-                code_range = range;
+                code_range = unchecked_range;
             }
             Payload::CodeSectionEntry(body) => bodies.push(body.range()),
             Payload::DataSection(reader) => {

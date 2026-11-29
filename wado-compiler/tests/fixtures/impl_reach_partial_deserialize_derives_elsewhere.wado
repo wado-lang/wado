@@ -10,7 +10,7 @@ struct Pair<A, B> {
 }
 
 impl<T: Default> Deserialize for Pair<T, i32> {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<Pair<T, i32>, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Pair<T, i32>, DeserializeError> {
         let b = d.deserialize_i32()?;
         return Result::Ok(Pair { a: T::default(), b });
     }

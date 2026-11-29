@@ -354,7 +354,7 @@ fn write_json_null(buf: &mut String) -> Result<(), SerializeError> {
 /// one; the other refusals are `TextKeySerializer`'s. With `encode` off it
 /// writes the key's text alone, neither quoted nor escaped, for the canonical
 /// form to sort by.
-struct JsonKeySerializer {
+affine struct JsonKeySerializer {
     buf: &mut String,
     encode: bool = true,
 }
@@ -472,26 +472,26 @@ impl Serializer for JsonKeySerializer {
     }
 }
 
-pub struct JsonSeqSerializer {
+pub affine struct JsonSeqSerializer {
     buf: &mut String,
     count: i32,
 }
 
-pub struct JsonMapSerializer {
+pub affine struct JsonMapSerializer {
     buf: &mut String,
     count: i32,
 }
 
-pub struct JsonStructSerializer {
+pub affine struct JsonStructSerializer {
     buf: &mut String,
     count: i32,
 }
 
-pub struct JsonVariantSerializer {
+pub affine struct JsonVariantSerializer {
     buf: &mut String,
 }
 
-pub struct JsonSerializer {
+pub affine struct JsonSerializer {
     buf: &mut String,
 }
 
@@ -733,34 +733,34 @@ impl Serializer for JsonSerializer {
     }
 }
 
-pub struct PrettyJsonSeqSerializer {
+pub affine struct PrettyJsonSeqSerializer {
     buf: &mut String,
     count: i32,
     indent: &String,
     depth: i32,
 }
 
-pub struct PrettyJsonMapSerializer {
+pub affine struct PrettyJsonMapSerializer {
     buf: &mut String,
     count: i32,
     indent: &String,
     depth: i32,
 }
 
-pub struct PrettyJsonStructSerializer {
+pub affine struct PrettyJsonStructSerializer {
     buf: &mut String,
     count: i32,
     indent: &String,
     depth: i32,
 }
 
-pub struct PrettyJsonVariantSerializer {
+pub affine struct PrettyJsonVariantSerializer {
     buf: &mut String,
     indent: &String,
     depth: i32,
 }
 
-pub struct PrettyJsonSerializer {
+pub affine struct PrettyJsonSerializer {
     pub buf: &mut String,
     pub indent: &String,
     pub depth: i32,
@@ -2174,7 +2174,7 @@ pub type JsonMapAccess = &mut JsonDeserializer;
 /// Reads an object key as the scalar `JsonKeySerializer` wrote: a string as
 /// itself, a number by the rules a bare one is read by (as serde_json reads
 /// one), and any other scalar parsed from the string's text.
-struct JsonKeyDeserializer {
+affine struct JsonKeyDeserializer {
     de: &mut JsonDeserializer,
 }
 
@@ -2279,7 +2279,7 @@ impl Deserializer for JsonKeyDeserializer {
         return Result::Err(DeserializeError::non_scalar_key(self.de.pos as i64));
     }
 
-    fn deserialize_any<V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
+    fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
         let key = self.de.read_json_string()?;
         return visitor.visit_string(key);
     }
@@ -2288,7 +2288,7 @@ impl Deserializer for JsonKeyDeserializer {
 /// Reads the members of a JSON object as a struct's fields.
 pub type JsonStructAccess = &mut JsonDeserializer;
 
-pub struct JsonVariantAccess {
+pub affine struct JsonVariantAccess {
     de: &mut JsonDeserializer,
     variant: String,
     is_object: bool,
@@ -2296,7 +2296,7 @@ pub struct JsonVariantAccess {
 
 impl DeserializeSeq for JsonSeqAccess {
     fn next_element<affine T: Deserialize>(&mut self) -> Result<Option<T>, DeserializeError> {
-        let de = *self as &mut JsonDeserializer;
+        let de: &mut JsonDeserializer = *self as &mut JsonDeserializer;
         if !de.entry_head(b']')? {
             return Result::Ok(null);
         }
@@ -2311,7 +2311,7 @@ impl DeserializeSeq for JsonSeqAccess {
 
 impl DeserializeMap for JsonMapAccess {
     fn next_key<K: Deserialize>(&mut self) -> Result<Option<K>, DeserializeError> {
-        let de = *self as &mut JsonDeserializer;
+        let de: &mut JsonDeserializer = *self as &mut JsonDeserializer;
         if !de.entry_head(b'}')? {
             return Result::Ok(null);
         }
@@ -2331,7 +2331,7 @@ impl DeserializeMap for JsonMapAccess {
 
 impl DeserializeStruct for JsonStructAccess {
     fn next_field<S: FieldSchema>(&mut self) -> Result<Option<i32>, DeserializeError> {
-        let de = *self as &mut JsonDeserializer;
+        let de: &mut JsonDeserializer = *self as &mut JsonDeserializer;
         // `entry_head`'s shape, kept here because the key check below reads the
         // byte the scan stopped on — see that function for what sharing costs.
         let mut b = de.peek_after_whitespace();
@@ -2406,7 +2406,7 @@ impl DeserializeStruct for JsonStructAccess {
     }
 
     fn tag<S: AsStrSlice>(&mut self, key: S, on_duplicate: DuplicateFieldPolicy) -> Result<String, DeserializeError> {
-        let de = *self as &mut JsonDeserializer;
+        let de: &mut JsonDeserializer = *self as &mut JsonDeserializer;
         let wanted = key.as_str_slice();
         let start = de.pos;
         let first_entry = de.first_entry;
@@ -2715,7 +2715,7 @@ impl Deserializer for JsonDeserializer {
         }
     }
 
-    fn deserialize_any<V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
+    fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
         let lead = self.peek_after_whitespace();
         if lead < 0 {
             builtin::cold_path();
@@ -2760,28 +2760,28 @@ impl Deserializer for JsonDeserializer {
 /// The JSON Canonicalization Scheme (RFC 8785) serializer behind
 /// `to_bytes_canonical`. Integers past the f64 safe range keep the string form
 /// the other serializers give them, as RFC 8785 §6 advises.
-pub struct CanonicalJsonSerializer {
+pub affine struct CanonicalJsonSerializer {
     buf: &mut String,
 }
 
-pub struct CanonicalSeqSerializer {
+pub affine struct CanonicalSeqSerializer {
     buf: &mut String,
     count: i32,
 }
 
 /// Each entry is a key, unescaped, and its encoded value.
-pub struct CanonicalMapSerializer {
+pub affine struct CanonicalMapSerializer {
     buf: &mut String,
     entries: List<[String, String]>,
     pending_key: String,
 }
 
-pub struct CanonicalStructSerializer {
+pub affine struct CanonicalStructSerializer {
     buf: &mut String,
     entries: List<[String, String]>,
 }
 
-pub struct CanonicalVariantSerializer {
+pub affine struct CanonicalVariantSerializer {
     buf: &mut String,
 }
 

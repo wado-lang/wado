@@ -17,7 +17,7 @@ trait De with () {
 }
 
 trait Deser with () {
-    fn deser<D: De>(d: &mut D) -> Self;
+    fn deser<affine D: De>(d: &mut D) -> Self;
 }
 
 struct MyAcc {
@@ -43,7 +43,7 @@ struct Wrap<T> {
     inner: T,
 }
 impl<T: Deser> Deser for Wrap<T> {
-    fn deser<D: De>(d: &mut D) -> Self {
+    fn deser<affine D: De>(d: &mut D) -> Self {
         let mut acc = d.begin();
         let _ = acc.get();
         let inner = T::deser(d);
@@ -51,18 +51,18 @@ impl<T: Deser> Deser for Wrap<T> {
     }
 }
 impl Deser for i32 {
-    fn deser<D: De>(d: &mut D) -> i32 {
+    fn deser<affine D: De>(d: &mut D) -> i32 {
         let mut acc = d.begin();
         return acc.get();
     }
 }
 
-struct Access {
+affine struct Access {
     de: &mut MyDe,
 }
 impl Access {
     fn step<T: Deser>(&mut self) -> T {
-        let mut de = self.de;
+        let mut de: &mut MyDe = self.de;
         return T::deser(&mut de);
     }
 }

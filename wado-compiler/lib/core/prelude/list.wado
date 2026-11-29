@@ -485,13 +485,15 @@ impl<T: Ord> Ord for List<T> {
     }
 }
 
-impl<T> List<T> {
+impl<affine T> List<T> {
     /// Yields `&mut T` only where `T: RefMut`: a scalar element has no
     /// addressable cell, so a write through the reference would be lost.
     pub fn iter_ref_mut(&mut self) -> SliceRefMutIter<T> {
         return SliceRefMutIter::internal_new(&mut self.repr, 0, self.used);
     }
+}
 
+impl<T> List<T> {
     pub fn sorted_by(&self, cmp: fn mut(&T, &T) -> Ordering with _) -> List<T> with _ {
         let mut copy = List { repr: builtin::array_clone_prefix(&self.repr, self.used), used: self.used };
         copy.sort_by(cmp);
@@ -629,7 +631,7 @@ impl<affine T> IntoIterator for &List<T> {
     }
 }
 
-impl<T> ForOf for &mut List<T> {
+impl<affine T: RefMut> ForOf for &mut List<T> {
     type Item = &mut T;
     type State = SliceRefMutIter<T>;
 

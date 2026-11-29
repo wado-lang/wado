@@ -260,23 +260,23 @@ fn write_bytes(buf: &mut ByteList, v: ByteSlice) {
     push_byte_slice(buf, v);
 }
 
-pub struct CborSeqSerializer {
+pub affine struct CborSeqSerializer {
     buf: &mut ByteList,
 }
 
-pub struct CborMapSerializer {
+pub affine struct CborMapSerializer {
     buf: &mut ByteList,
 }
 
-pub struct CborStructSerializer {
+pub affine struct CborStructSerializer {
     buf: &mut ByteList,
 }
 
-pub struct CborVariantSerializer {
+pub affine struct CborVariantSerializer {
     buf: &mut ByteList,
 }
 
-pub struct CborSerializer {
+pub affine struct CborSerializer {
     buf: &mut ByteList,
 }
 
@@ -531,26 +531,26 @@ fn canonical_encode<T: Serialize>(value: &T) -> Result<ByteList, SerializeError>
     return Result::Ok(buf as ByteList);
 }
 
-pub struct CanonicalCborSeqSerializer {
+pub affine struct CanonicalCborSeqSerializer {
     buf: &mut ByteList,
 }
 
-pub struct CanonicalCborMapSerializer {
+pub affine struct CanonicalCborMapSerializer {
     buf: &mut ByteList,
     entries: List<[ByteList, ByteList]>,
     pending_key: ByteList,
 }
 
-pub struct CanonicalCborStructSerializer {
+pub affine struct CanonicalCborStructSerializer {
     buf: &mut ByteList,
     entries: List<[ByteList, ByteList]>,
 }
 
-pub struct CanonicalCborVariantSerializer {
+pub affine struct CanonicalCborVariantSerializer {
     buf: &mut ByteList,
 }
 
-pub struct CanonicalCborSerializer {
+pub affine struct CanonicalCborSerializer {
     buf: &mut ByteList,
 }
 
@@ -1405,7 +1405,7 @@ impl CborDeserializer {
     }
 }
 
-pub struct CborSeqAccess {
+pub affine struct CborSeqAccess {
     de: &mut CborDeserializer,
     depth: i32,
     remaining: i64,
@@ -1416,21 +1416,21 @@ pub struct CborSeqAccess {
     done: bool,
 }
 
-pub struct CborMapAccess {
+pub affine struct CborMapAccess {
     de: &mut CborDeserializer,
     depth: i32,
     remaining: i64,
     indef: bool,
 }
 
-pub struct CborStructAccess {
+pub affine struct CborStructAccess {
     de: &mut CborDeserializer,
     depth: i32,
     remaining: i64,
     indef: bool,
 }
 
-pub struct CborVariantAccess {
+pub affine struct CborVariantAccess {
     de: &mut CborDeserializer,
     depth: i32,
     variant: String,
@@ -1984,7 +1984,7 @@ impl Deserializer for CborDeserializer {
         }
     }
 
-    fn deserialize_any<V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
+    fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
         let i64_max: u64 = i64::MAX as u64;
         let u64_max: u128 = U64_MAX_AS_U128;
         let i128_max: u128 = I128_MAX_AS_U128;

@@ -302,14 +302,14 @@ impl ArgvDeserializer {
     }
 }
 
-pub struct ArgvStructAccess {
+pub affine struct ArgvStructAccess {
     de: &mut ArgvDeserializer,
     /// How many positional fields have been returned so far (the rank passed to
     /// `FieldSchema::positional_at`).
     pos_rank: i32,
 }
 
-pub struct ArgvSeqAccess {
+pub affine struct ArgvSeqAccess {
     de: &mut ArgvDeserializer,
     /// True for a repeatable `--option` list (values pre-gathered in `vals`);
     /// false for a variadic positional (consumes the bare-token run on demand).
@@ -321,7 +321,7 @@ pub struct ArgvSeqAccess {
     cursor: i32,
 }
 
-pub struct ArgvVariantAccess {
+pub affine struct ArgvVariantAccess {
     de: &mut ArgvDeserializer,
     /// The leading bare token selecting the case (externally tagged).
     tag: String,
@@ -607,7 +607,7 @@ impl Deserializer for ArgvDeserializer {
     }
 
     /// An argv token is always text, so a dynamic `Deserialize` gets it raw.
-    fn deserialize_any<V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
+    fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
         let text = self.take_value()?;
         return visitor.visit_string(text);
     }

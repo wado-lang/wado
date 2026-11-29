@@ -5,7 +5,7 @@
 // reference" verdict has to follow it the same way — derived from the returned
 // expression's syntax instead, both shapes below report "no reference crossed",
 // the writes `bump` performs become invisible, and `r` is shared across them.
-struct View {
+affine struct View {
     repr: &mut List<i32>,
 }
 
@@ -21,7 +21,7 @@ impl View {
 
     /// The same place, reached through a local.
     fn inner_via_local(&mut self) -> &mut List<i32> {
-        let r = self.repr;
+        let r: &mut List<i32> = self.repr;
         return r;
     }
 }

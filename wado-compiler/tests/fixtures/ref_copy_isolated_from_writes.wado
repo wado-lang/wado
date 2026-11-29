@@ -1,0 +1,58 @@
+// A `&` of a variant is a copy of it, payload included, wherever a write into
+// the place may reach the payload while the reference lives: lowering skips
+// the payload's copy only where nothing can.
+
+use { println, Stdout } from "core:cli";
+
+struct P {
+    a: Option<List<i32>>,
+    b: List<i32>,
+}
+
+#[inline("never")]
+fn push_then_read(o: &Option<List<i32>>, p: &mut P) -> i32 {
+    if let Some(l) = &mut p.a {
+        l.push(9);
+    }
+    if let Some(l) = o {
+        return l.len();
+    }
+    return -1;
+}
+
+#[inline("never")]
+fn written_during_the_call() -> i32 {
+    let mut p = P { a: Some([1]), b: [] };
+    return push_then_read(&p.a, &mut p);
+}
+
+#[inline("never")]
+fn whole_moved_then_written() with Stdout {
+    let p = P { a: Some([1]), b: [2] };
+    let r = &p.a;
+    let mut q = p;
+    if let Some(l) = &mut q.a {
+        l.push(5);
+    }
+    println(`${*r:?} ${q.a:?}`);
+}
+
+#[inline("never")]
+fn sibling_moved_then_written() with Stdout {
+    let p = P { a: Some([1]), b: [2] };
+    let r = &p.a;
+    let mut b = p.b;
+    b.push(3);
+    println(`${*r:?} ${b:?}`);
+}
+
+export fn run() with Stdout {
+    println(`${written_during_the_call()}`);
+    whole_moved_then_written();
+    sibling_moved_then_written();
+}
+
+__DATA__
+{
+    "stdout": "1\nOption::Some([1]) Option::Some([1, 5])\nOption::Some([1]) [2, 3]\n"
+}

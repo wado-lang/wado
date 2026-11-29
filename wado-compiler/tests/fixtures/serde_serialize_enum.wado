@@ -6,7 +6,7 @@ struct SerializeError {
 }
 
 trait Serialize with () {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>;
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>;
 }
 
 trait Serializer with () {
@@ -38,7 +38,7 @@ enum Color {
 
 // Manual Serialize for enum — what the compiler would generate
 impl Serialize for Color {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return match *self {
             _::Red => s.serialize_unit_variant(&"Color", &"Red", 0),
             _::Green => s.serialize_unit_variant(&"Color", &"Green", 1),

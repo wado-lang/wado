@@ -478,9 +478,8 @@ struct FunctionTranslator<'a, 'p> {
     /// The root each reference local is taken over, so an immutable-root rule
     /// asks about the place that owns it rather than the reference.
     ref_targets: value_copy::last_use::RefTargets,
-    /// Locals a last-use move can hand to a new owner
-    /// ([`value_copy::last_use::MoveEligible::roots`]).
-    moved_roots: IndexSet<u32>,
+    /// The storage a last-use move can hand to a new owner.
+    moved: value_copy::last_use::MovedPlaces,
     /// Whether the ownership walk marked which arguments are written
     /// ([`tir::ExprMarks::written`]). Where it did not run, every argument is
     /// copied.
@@ -537,7 +536,7 @@ fn copy_analysis(
         || func
             .body
             .as_ref()
-            .is_some_and(|b| value_copy::last_use::borrows_temporary(b, type_table));
+            .is_some_and(|b| value_copy::last_use::borrows_own_value(b, type_table));
     if !needs_copy_analysis {
         return None;
     }
@@ -614,10 +613,10 @@ impl<'a, 'p> FunctionTranslator<'a, 'p> {
         });
         let share_eligible_locals = ownership.share_eligible;
         let moves = ownership.move_eligible;
-        let moved_roots = if needs_copy_analysis {
-            moves.roots(func)
+        let moved = if needs_copy_analysis {
+            moves.moved_places(func)
         } else {
-            IndexSet::default()
+            value_copy::last_use::MovedPlaces::default()
         };
         // Keyed on the *return* type rather than `needs_copy_analysis`: the
         // payload is read out of the receiver, so it need not be any local's
@@ -638,7 +637,7 @@ impl<'a, 'p> FunctionTranslator<'a, 'p> {
             hands_out_payload,
             share_eligible_locals,
             ref_targets,
-            moved_roots,
+            moved,
             args_checked: analyzed,
             guarded_locals,
             assigned_flags: RefCell::new(IndexMap::default()),
@@ -669,7 +668,7 @@ impl<'a, 'p> FunctionTranslator<'a, 'p> {
             hands_out_payload: false,
             share_eligible_locals: IndexSet::default(),
             ref_targets: value_copy::last_use::RefTargets::default(),
-            moved_roots: IndexSet::default(),
+            moved: value_copy::last_use::MovedPlaces::default(),
             args_checked: false,
             guarded_locals: IndexSet::default(),
             assigned_flags: RefCell::new(IndexMap::default()),
@@ -942,7 +941,7 @@ impl FunctionTranslator<'_, '_> {
         // storage to a new — possibly mutable — owner, and a write through that
         // owner is one the source observes. Either end being moved keeps the
         // copy.
-        !self.moved_roots.contains(&local_index) && self.source_is_immutable_storage(value)
+        !self.moved.reaches(local_index, &[]) && self.source_is_immutable_storage(value)
     }
 
     /// Whether `value` is rooted at an immutable local whose storage is never
@@ -960,8 +959,17 @@ impl FunctionTranslator<'_, '_> {
         ) {
             return false;
         }
-        value_copy::analyze::source_root(value, &type_table, &self.ref_targets)
-            .is_some_and(|root| !self.moved_roots.contains(&root))
+        // Through a reference, the chain names no field of the root's own.
+        value_copy::analyze::source_root(value, &type_table, &self.ref_targets).is_some_and(
+            |root| {
+                let chain = if value_copy::place::place_root(value) == Some(root) {
+                    value_copy::place::field_chain(value)
+                } else {
+                    Vec::new()
+                };
+                !self.moved.reaches(root, &chain)
+            },
+        )
     }
 
     /// Apply a cell rewrite to `expr`, returning `Some` if one fires. Matches
@@ -976,7 +984,7 @@ impl FunctionTranslator<'_, '_> {
             TirExprKind::Unary {
                 op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
                 expr: inner,
-            } => self.try_boxing_ref(inner, expr.type_id, expr.span),
+            } => self.try_boxing_ref(inner, expr.type_id, expr.span, true),
             TirExprKind::Unary {
                 op: TirUnaryOp::Deref,
                 expr: inner,
@@ -985,18 +993,41 @@ impl FunctionTranslator<'_, '_> {
         }
     }
 
-    fn try_boxing_ref(&self, inner: &TirExpr, ref_type: tir::TypeId, span: Span) -> Option<ExprId> {
+    /// `isolated`: whether a write into the place while the reference lives
+    /// may reach what it holds, so a `&` that copies the value copies what a
+    /// variant's payload holds too.
+    fn try_boxing_ref(
+        &self,
+        inner: &TirExpr,
+        ref_type: tir::TypeId,
+        span: Span,
+        isolated: bool,
+    ) -> Option<ExprId> {
         let lowering = PlaceRef::of_place(inner, &self.base.type_table.borrow());
-        let new_cell = || Some(self.new_cell(self.convert_operand(inner), ref_type, inner.span));
+        let copies = self.base.type_table.borrow().ref_is_copy(ref_type);
+        let new_cell = || {
+            let value = self.convert_operand(inner);
+            let value = if copies
+                && isolated
+                && self.should_wrap_value_copy(inner)
+                && !self.source_is_immutable_storage(inner)
+            {
+                self.wrap_value_copy_operand(value, inner.type_id)
+            } else {
+                value
+            };
+            Some(self.new_cell(value, ref_type, inner.span))
+        };
         match (lowering, &inner.kind) {
             (PlaceRef::Handle, _) => None,
             // `&local` of a cell local: the cell is the address, so collapse to
             // the local without wrapping it again. A local lowering mints, such
             // as a pattern's temporary, came after boxing and lives in no cell,
-            // so its reference is a fresh cell holding its value.
+            // so its reference is a fresh cell holding its value, as is a `&`
+            // that copies the value (`TypeTable::ref_is_copy`).
             (PlaceRef::Storage, TirExprKind::Local { index, name }) => {
                 match self.box_type_of_local(*index, inner.type_id) {
-                    Some(cell) => Some(self.alloc_expr(
+                    Some(cell) if !copies => Some(self.alloc_expr(
                         ExprKind::Local {
                             index: *index,
                             name: name.clone(),
@@ -1004,7 +1035,7 @@ impl FunctionTranslator<'_, '_> {
                         cell,
                         span,
                     )),
-                    None => new_cell(),
+                    _ => new_cell(),
                 }
             }
             // `&*r` / `&mut *r` through a cell is the cell: a fresh one would
@@ -1300,8 +1331,8 @@ impl FunctionTranslator<'_, '_> {
         self.assigned_value(value, value.type_id)
     }
 
-    /// Whether `arg`, a shared reference to a value naming no storage, takes
-    /// no copy: the ownership walk found nothing the call evaluates or is
+    /// Whether `arg`, a shared reference to a value of its own
+    /// ([`place::borrowed_own_value`]), takes no copy: the ownership walk found nothing the call evaluates or is
     /// handed that writes the storage the value was read out of
     /// ([`tir::ExprMarks::written`]), and the callee keeps it nowhere past
     /// the call.
@@ -1313,7 +1344,7 @@ impl FunctionTranslator<'_, '_> {
         arity: usize,
         result_type: tir::TypeId,
     ) -> bool {
-        let Some(value) = place::borrowed_temporary(arg, &self.base.type_table.borrow()) else {
+        let Some(value) = place::borrowed_own_value(arg, &self.base.type_table.borrow()) else {
             return false;
         };
         self.args_checked
@@ -1374,13 +1405,14 @@ impl FunctionTranslator<'_, '_> {
         {
             return self.uncopied_in_place_borrow(reference, &binding);
         }
-        self.try_boxing_rewrite(reference).unwrap_or_else(|| {
-            let kind = ExprKind::Unary {
-                op: nir::NirUnaryOp::Ref,
-                expr: self.convert_operand(referent),
-            };
-            self.alloc_expr(kind, reference.type_id, reference.span)
-        })
+        self.try_boxing_ref(referent, reference.type_id, reference.span, false)
+            .unwrap_or_else(|| {
+                let kind = ExprKind::Unary {
+                    op: nir::NirUnaryOp::Ref,
+                    expr: self.convert_operand(referent),
+                };
+                self.alloc_expr(kind, reference.type_id, reference.span)
+            })
     }
 
     /// `&{ local = value; local }`, the in-place `binding`, assigning `value`

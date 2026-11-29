@@ -223,7 +223,7 @@ impl Inspect for Uuid {
 }
 
 impl Serialize for Uuid {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         if s.is_human_readable() {
             let str = self.to_string();
             return s.serialize_string(&str);
@@ -266,17 +266,17 @@ impl Visitor for UuidVisitor {
         return Result::Err(DeserializeError::unexpected_type("expected a UUID", -1));
     }
 
-    fn visit_seq<A: DeserializeSeq>(&mut self, _seq: &mut A) -> Result<Uuid, DeserializeError> {
+    fn visit_seq<affine A: DeserializeSeq>(&mut self, _seq: &mut A) -> Result<Uuid, DeserializeError> {
         return Result::Err(DeserializeError::unexpected_type("expected a UUID, found sequence", -1));
     }
 
-    fn visit_map<A: DeserializeMap>(&mut self, _map: &mut A) -> Result<Uuid, DeserializeError> {
+    fn visit_map<affine A: DeserializeMap>(&mut self, _map: &mut A) -> Result<Uuid, DeserializeError> {
         return Result::Err(DeserializeError::unexpected_type("expected a UUID, found map", -1));
     }
 }
 
 impl Deserialize for Uuid {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<Uuid, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Uuid, DeserializeError> {
         let mut v = UuidVisitor {};
         return d.deserialize_any::<UuidVisitor>(&mut v);
     }

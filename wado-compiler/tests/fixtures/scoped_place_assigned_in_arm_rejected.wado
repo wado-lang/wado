@@ -1,0 +1,24 @@
+// An assignment inside an arm to the place its `&mut` scrutinee lends is lost:
+// the arm's end stores the held binding back over it.
+
+struct Counter { count: Option<i32> }
+
+impl Counter {
+    fn tick(&mut self) {
+        if let Some(n) = &mut self.count {
+            self.count = null;
+            *n += 1;
+        }
+    }
+}
+
+test "assigning the scoped place inside the arm" {
+    let mut c = Counter { count: Option::Some(1) };
+    c.tick();
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": "scoped_place_assigned_in_arm_rejected.wado:9:13: analysis error: `self.count` is assigned inside the arm that holds it, whose end stores the binding back over the assignment; assign through the binding, or match `self.count` by value"
+}

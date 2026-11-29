@@ -1,0 +1,30 @@
+// A closure handed to the call a place is lent to may run while the call holds
+// it, and what it writes there is then lost when the call stores the place
+// back.
+
+use { println, Stdout } from "core:cli";
+
+struct P {
+    x: i32,
+}
+
+fn apply(r: &mut i32, mut f: fn mut()) {
+    f();
+    *r += 1;
+}
+
+export fn run() with Stdout {
+    let mut p = P { x: 0 };
+    apply(&mut p.x, || {
+        p.x = 100;
+    });
+    println(`${p.x}`);
+}
+
+__DATA__
+{
+    "stdout": "1\n",
+    "warnings_contains": [
+        "where the closure runs inside the scope, `p.x` is assigned while `&mut p.x` is lent to the call around it"
+    ]
+}

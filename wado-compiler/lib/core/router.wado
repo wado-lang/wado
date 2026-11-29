@@ -746,7 +746,7 @@ impl Deserializer for PathParamsDeserializer {
     }
 
     /// A path segment is always text, so a dynamic `Deserialize` gets it raw.
-    fn deserialize_any<V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
+    fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
         let text = self.deserialize_string()?;
         return visitor.visit_string(text);
     }

@@ -1905,7 +1905,7 @@ fn designated(component: f64, designator: String) -> String {
 }
 
 impl Serialize for Duration {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let text = self.to_iso8601();
         return s.serialize_string(&text);
     }
@@ -2102,7 +2102,7 @@ fn assign_time_component(duration: Duration, slot: i32, value: f64) -> Duration 
 }
 
 impl Deserialize for Duration {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<Duration, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Duration, DeserializeError> {
         let text = d.deserialize_string()?;
         return Duration::from_str(text);
     }
@@ -3757,70 +3757,70 @@ impl FromStr for PlainMonthDay {
 // produce.
 
 impl Serialize for PlainDate {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let text = self.to_iso8601();
         return s.serialize_string(&text);
     }
 }
 
 impl Deserialize for PlainDate {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<PlainDate, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<PlainDate, DeserializeError> {
         let text = d.deserialize_string()?;
         return PlainDate::from_str(text);
     }
 }
 
 impl Serialize for PlainTime {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let text = self.to_iso8601();
         return s.serialize_string(&text);
     }
 }
 
 impl Deserialize for PlainTime {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<PlainTime, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<PlainTime, DeserializeError> {
         let text = d.deserialize_string()?;
         return PlainTime::from_str(text);
     }
 }
 
 impl Serialize for PlainDateTime {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let text = self.to_iso8601();
         return s.serialize_string(&text);
     }
 }
 
 impl Deserialize for PlainDateTime {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<PlainDateTime, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<PlainDateTime, DeserializeError> {
         let text = d.deserialize_string()?;
         return PlainDateTime::from_str(text);
     }
 }
 
 impl Serialize for PlainYearMonth {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let text = self.to_iso8601();
         return s.serialize_string(&text);
     }
 }
 
 impl Deserialize for PlainYearMonth {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<PlainYearMonth, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<PlainYearMonth, DeserializeError> {
         let text = d.deserialize_string()?;
         return PlainYearMonth::from_str(text);
     }
 }
 
 impl Serialize for PlainMonthDay {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let text = self.to_iso8601();
         return s.serialize_string(&text);
     }
 }
 
 impl Deserialize for PlainMonthDay {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<PlainMonthDay, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<PlainMonthDay, DeserializeError> {
         let text = d.deserialize_string()?;
         return PlainMonthDay::from_str(text);
     }
@@ -3835,7 +3835,7 @@ impl Deserialize for PlainMonthDay {
 // epoch-seconds number (tag 1 / JSON number) as UTC.
 
 impl Serialize for Instant {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let [days, _] = self.checked().epoch_day_parts();
         if is_four_digit_year(iso_date_from_epoch_days(days).year) {
             s.serialize_tag(0)?;
@@ -3890,11 +3890,11 @@ impl Visitor for InstantVisitor {
         return Result::Err(DeserializeError::unexpected_type("expected datetime string or epoch number", -1));
     }
 
-    fn visit_seq<A: DeserializeSeq>(&mut self, _seq: &mut A) -> Result<Instant, DeserializeError> {
+    fn visit_seq<affine A: DeserializeSeq>(&mut self, _seq: &mut A) -> Result<Instant, DeserializeError> {
         return Result::Err(DeserializeError::unexpected_type("expected datetime, found sequence", -1));
     }
 
-    fn visit_map<A: DeserializeMap>(&mut self, _map: &mut A) -> Result<Instant, DeserializeError> {
+    fn visit_map<affine A: DeserializeMap>(&mut self, _map: &mut A) -> Result<Instant, DeserializeError> {
         return Result::Err(DeserializeError::unexpected_type("expected datetime, found map", -1));
     }
 }
@@ -3909,14 +3909,14 @@ fn epoch_seconds_instant(seconds: i64) -> Result<Instant, DeserializeError> {
 }
 
 impl Deserialize for Instant {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<Instant, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Instant, DeserializeError> {
         let mut v = InstantVisitor {};
         return d.deserialize_any::<InstantVisitor>(&mut v);
     }
 }
 
 impl Serialize for ZonedDateTime {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let text = self.to_iso8601();
         return s.serialize_string(&text);
     }
@@ -3962,11 +3962,11 @@ impl Visitor for ZonedDateTimeVisitor {
         return in_utc(InstantVisitor {}.visit_bool(v));
     }
 
-    fn visit_seq<A: DeserializeSeq>(&mut self, seq: &mut A) -> Result<ZonedDateTime, DeserializeError> {
+    fn visit_seq<affine A: DeserializeSeq>(&mut self, seq: &mut A) -> Result<ZonedDateTime, DeserializeError> {
         return in_utc(InstantVisitor {}.visit_seq(seq));
     }
 
-    fn visit_map<A: DeserializeMap>(&mut self, map: &mut A) -> Result<ZonedDateTime, DeserializeError> {
+    fn visit_map<affine A: DeserializeMap>(&mut self, map: &mut A) -> Result<ZonedDateTime, DeserializeError> {
         return in_utc(InstantVisitor {}.visit_map(map));
     }
 }
@@ -3977,7 +3977,7 @@ fn in_utc(instant: Result<Instant, DeserializeError>) -> Result<ZonedDateTime, D
 }
 
 impl Deserialize for ZonedDateTime {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<ZonedDateTime, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<ZonedDateTime, DeserializeError> {
         let mut v = ZonedDateTimeVisitor {};
         return d.deserialize_any::<ZonedDateTimeVisitor>(&mut v);
     }

@@ -3,6 +3,7 @@
 //! `docs/spec-diagnostics.md`.
 
 use crate::Lints;
+use crate::affine_move_check::Drops;
 use crate::ast::{
     AstId, AstVisitor, Attribute, Expr, Function, Item, Pattern, SelfKind, attrs_allow,
     inner_attrs_allow, lint, walk_expr, walk_function, walk_item, walk_pattern,
@@ -21,9 +22,11 @@ use crate::token::Span;
 pub fn unused_variable_diagnostics(sem: &Semantics, lints: Lints) -> Vec<Diagnostic> {
     let mut binders = Vec::new();
     let mut writes = IndexSet::default();
+    let drops = Drops::of(sem);
     for (src, module) in lints.modules(&sem.modules) {
         let mut walk = Binders {
             sem,
+            drops: &drops,
             module: src,
             waived: inner_attrs_allow(&module.inner_attributes, lint::UNUSED_VARIABLES),
             signatures_imposed: false,
@@ -119,6 +122,7 @@ impl Binder<'_> {
 /// The binders of one module, and the names it assigns to.
 struct Binders<'a> {
     sem: &'a Semantics,
+    drops: &'a Drops,
     module: &'a ModuleSource,
     waived: bool,
     /// Inside a trait, an interface, or an implementation of one. Each names
@@ -143,8 +147,8 @@ impl<'a> Binders<'a> {
 
     /// Records the name a write to `place` lands in, unless something besides
     /// the name reads what it writes: an index assignment's `index_assign`, or
-    /// the drop of an affine value, which may run a `Drop` impl or a
-    /// resource's destructor.
+    /// a drop that acts on something, running a `Drop` impl or a resource's
+    /// destructor.
     fn write(&mut self, place: &Expr) {
         let target = self.sem.write_target(place);
         let Expr::Ident(ident) = target.place else {
@@ -154,7 +158,7 @@ impl<'a> Binders<'a> {
             .sem
             .expr_types(target.place)
             .into_iter()
-            .any(|ty| self.sem.is_affine(ty, self.affine_params));
+            .any(|ty| self.drops.carried_by(self.sem, ty, self.affine_params));
         if !target.indexes && !dropped_with_it {
             self.writes.insert(ident.id);
         }

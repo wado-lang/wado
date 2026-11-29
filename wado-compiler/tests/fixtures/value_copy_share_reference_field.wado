@@ -6,13 +6,13 @@
 // live at it. Behind a callee the read resolves to the same referenced path and
 // copies alike.
 
-struct Cell {
+affine struct Cell {
     r: &mut List<i32>,
 }
 
 // Two reference fields may name one storage, so a read and a write split at
 // them are not disjoint.
-struct Pair {
+affine struct Pair {
     p: &mut List<i32>,
     q: &mut List<i32>,
 }
@@ -23,7 +23,7 @@ struct Inner {
 
 // A reference bound out of a reference field names storage two steps away: the
 // field holds the reference, and the reference points elsewhere again.
-struct Held {
+affine struct Held {
     r: &mut Inner,
 }
 

@@ -13,7 +13,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{DeclaredHead, FqTraitName, FqTypeName, LocalMethodName, Receiver};
 use crate::tir;
-use crate::tir::{EffectRef, FunctionRef, TirEffectOp, TirTypeParam, TypeId};
+use crate::tir::{EffectRef, FunctionRef, ResolvedType, TirEffectOp, TirTypeParam, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
@@ -210,6 +210,9 @@ macro_rules! with_body_facts {
             /// variadic paths are tagged via [`DesugarKind`] alone and leave
             /// no entry here. See [`ForOfIteratorInfo`].
             ann_for_of_iterator => for_of_iterator: $crate::elaborator::sem::types::ForOfIteratorInfo,
+            /// For-of loops over `&mut` that walk by index, keyed by the
+            /// [`crate::ast::ForOfStmt`]'s [`AstId`]. See [`ForOfIndexWalk`].
+            ann_for_of_index_walk => for_of_index_walks: $crate::elaborator::sem::types::ForOfIndexWalk,
             /// Operator-dispatch decisions for binary / index expressions that
             /// the elaborator lowered to a trait method call. Keyed by the
             /// [`crate::ast::BinaryExpr`]'s or [`crate::ast::IndexExpr`]'s
@@ -599,12 +602,21 @@ impl BodyFacts {
             .chain(&self.index_assign_dispatch)
             .chain(&self.index_swap_dispatch)
             .filter_map(|(id, op)| Some((*id, op.method_def?)));
-        let iterators = self.for_of_iterator.iter().flat_map(|(id, info)| {
-            [info.start.as_ref().and_then(|s| s.def), info.next_def]
-                .into_iter()
-                .flatten()
-                .map(move |def| (*id, def))
-        });
+        let iterators = self
+            .for_of_iterator
+            .iter()
+            .flat_map(|(id, info)| {
+                [info.start.as_ref().and_then(|s| s.def), info.next_def]
+                    .into_iter()
+                    .flatten()
+                    .map(move |def| (*id, def))
+            })
+            .chain(self.for_of_index_walks.iter().flat_map(|(id, walk)| {
+                [walk.len.def, walk.read.method_def, walk.write.method_def]
+                    .into_iter()
+                    .flatten()
+                    .map(move |def| (*id, def))
+            }));
         let literals = self
             .literal_conversions
             .iter()
@@ -1213,7 +1225,8 @@ impl OperatorDispatch {
 }
 
 /// How many references the `Self` of the impl `func` belongs to holds over
-/// `receiver`'s pointee: none for a value's impl, one for `&X`'s, and every one
+/// `receiver`'s pointee: a value's impl none, but the ones a cell's own impl's
+/// `Self` is (the cell's and any its `T` holds), one for `&X`'s, and every one
 /// `receiver` holds for a blanket `&T`'s, whose `T` takes the rest.
 pub(crate) fn impl_self_layers(
     func: &FunctionRef,
@@ -1221,9 +1234,41 @@ pub(crate) fn impl_self_layers(
     type_table: &TypeTable,
 ) -> usize {
     match func.method_info.as_ref().map(|info| &info.receiver) {
-        None | Some(Receiver::Type(_)) => 0,
+        None => 0,
+        Some(Receiver::Type(_)) if dispatched_on_cell(func, receiver, type_table) => {
+            type_table.ref_depth(type_table.peel_refs(receiver))
+        }
+        Some(Receiver::Type(_)) => 0,
         Some(Receiver::RefTo(..)) => 1,
         Some(Receiver::Ref(_)) => type_table.ref_depth(receiver),
+    }
+}
+
+/// Whether `func` is an impl written for the cell `receiver` reaches, or for a
+/// newtype on the way down to it: the cell's own method rather than one of
+/// what it holds.
+pub(crate) fn dispatched_on_cell(
+    func: &FunctionRef,
+    receiver: TypeId,
+    type_table: &TypeTable,
+) -> bool {
+    let Some(written) = func.method_info.as_ref().map(|info| &info.receiver) else {
+        return false;
+    };
+    let mut link = type_table.peel_refs(receiver);
+    if !type_table.is_cell(link) {
+        return false;
+    }
+    loop {
+        if *written == type_table.impl_receiver_key(link) {
+            return true;
+        }
+        if matches!(type_table.get(link), ResolvedType::Shared(_)) {
+            return false;
+        }
+        link = type_table
+            .link_below(link)
+            .expect("a cell's chain ends at it");
     }
 }
 
@@ -1258,8 +1303,21 @@ pub(crate) struct ForOfIteratorInfo {
     pub(crate) iter_type: TypeId,
 }
 
-/// The `IntoIterator::into_iter` or `ForOf::start` call a for-of loop opens
-/// with.
+/// A `for let v of &mut xs` that walks `xs` by index, its element read into a
+/// temp each turn and assigned back when the turn ends (WEP: Writable
+/// References).
+#[derive(Clone)]
+pub(crate) struct ForOfIndexWalk {
+    pub(crate) len: ForOfStart,
+    pub(crate) read: OperatorDispatch,
+    pub(crate) write: OperatorDispatch,
+    /// What the loop variable binds: `&mut` of the element.
+    pub(crate) item_type: TypeId,
+}
+
+/// A method call a for-of loop makes on what it walks: the
+/// `IntoIterator::into_iter` or `ForOf::start` it opens with, or the `len` an
+/// index walk reads.
 #[derive(Clone)]
 pub(crate) struct ForOfStart {
     /// The declaration dispatch chose.

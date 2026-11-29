@@ -1,8 +1,9 @@
 # Affine Types
 
 An affine type is move-only: a value of it is used by value at most once. An
-affine resource is one, as is a type that implements [`Drop`](#drop), and so is
-every type that holds one at any depth. The rest of this chapter follows from
+affine resource is one, and so is a type that implements [`Drop`](#drop). A
+[`&mut T`](./spec-memory.md#writable-references) is one too. So is every type
+that holds one of these at any depth. The rest of this chapter follows from
 four rules:
 
 - A position that takes a value moves it. Every other position reads the value
@@ -180,6 +181,25 @@ fn dup<T>(x: T) -> [T, T] {
 
 export fn run() {
     let pair = dup(Fields { n: 1 });
+}
+```
+
+A `&mut U` a function or method call hands to an unmarked type parameter lends
+a `&U` instead, where `&U` meets every bound the parameter declares: the body
+may copy what it is given, and a `&U` permits all it may do with a `&mut U`.
+So `buf.push_str(other)` takes an `other: &mut String`. A parameter only the
+`&mut` meets, such as `I: Iterator` over `&mut I`, still needs the mark.
+
+<!-- {"fixture":"mut_ref_lent_shared_to_unmarked_param.wado"} -->
+
+```wado
+test "a &mut String passes where an AsStrSlice is expected" {
+    let mut s: String = "ab";
+    let other: &mut String = &mut s;
+    let mut buf: String = "<";
+    buf.push_str(other);
+    other.push('c');
+    assert buf == "<ab" && s == "abc";
 }
 ```
 
@@ -370,7 +390,10 @@ test {
 ```
 
 A value referring into an affine local is read only while the local holds what
-it read. The compiler refuses (`TYPE_MISMATCH`):
+it read, where dropping the local acts on something: a resource, a type that
+implements `Drop`, or a value of an `affine` type parameter, at any depth. A
+local affine only for the `&mut`s it holds drops nothing, so a read through it
+after it moved reads what it held. The compiler refuses (`TYPE_MISMATCH`):
 
 - a read of it after the local moved, or after the local's scope ended;
 - a read of it after an assignment to a place holding what it reads, which

@@ -145,7 +145,7 @@ impl SchemaObject {
         return SchemaObject { const: Option::Some(value) };
     }
 
-    fn each_keyword<K: KeywordSink>(&self, k: &mut K) -> Result<(), SerializeError> {
+    fn each_keyword<affine K: KeywordSink>(&self, k: &mut K) -> Result<(), SerializeError> {
         k.some("$schema", &self.dialect)?;
         k.some("$id", &self.id)?;
         k.map("$vocabulary", &self.vocabulary)?;
@@ -320,7 +320,7 @@ fn keyword_names() -> HashSet<String> {
 /// Where `SchemaObject::each_keyword` sends each keyword: to count them, as a
 /// map must know its length before its first entry, to write them, or to name
 /// them all.
-trait KeywordSink with () {
+affine trait KeywordSink with () {
     fn put<V: Serialize>(&mut self, key: String, value: &V) -> Result<(), SerializeError>;
 
     fn some<V: Serialize>(&mut self, key: String, value: &Option<V>) -> Result<(), SerializeError> {
@@ -464,11 +464,11 @@ impl KeywordSink for KeywordNames {
     }
 }
 
-struct KeywordWriter<M> {
+struct KeywordWriter<affine M> {
     map: M,
 }
 
-impl<M: SerializeMap> KeywordSink for KeywordWriter<M> {
+impl<affine M: SerializeMap> KeywordSink for KeywordWriter<M> {
     fn put<V: Serialize>(&mut self, key: String, value: &V) -> Result<(), SerializeError> {
         self.map.key(&key)?;
         return self.map.value(value);
@@ -476,7 +476,7 @@ impl<M: SerializeMap> KeywordSink for KeywordWriter<M> {
 }
 
 impl Serialize for SchemaObject {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         if let Err(e) = self.check(&"") {
             return Result::Err(SerializeError::unsupported_value(`${e}`));
         }
@@ -492,7 +492,7 @@ impl Serialize for SchemaObject {
 }
 
 impl Serialize for Schema {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return match self {
             Bool(b) => s.serialize_bool(*b),
             Object(o) => o.serialize(s),
@@ -523,7 +523,7 @@ struct TypeKeyword {
 }
 
 impl Serialize for TypeKeyword {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let names = type_names(self.types);
         if names.len() == 1 {
             return s.serialize_string(&names[0]);

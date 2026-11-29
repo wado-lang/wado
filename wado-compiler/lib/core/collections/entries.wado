@@ -157,6 +157,14 @@ impl<K, V> EntryLog<K, V> {
     }
 }
 
+impl<K: Eq, V> EntryLog<K, V> {
+    /// Whether entry `e` is still the live entry of `key`, which a lookup
+    /// answered before the log could change.
+    internal fn holds_at(&self, e: i32, key: &K) -> bool {
+        return e < self.count && self.alive[e] && self.keys[e] == *key;
+    }
+}
+
 impl<K: Inspect, V: Inspect> EntryLog<K, V> {
     /// The live entries as `{k: v, …}`, or as `{k, …}` for a set's keys. The
     /// alternate (`#`) form puts each on its own indented line.

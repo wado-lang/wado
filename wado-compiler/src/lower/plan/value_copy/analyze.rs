@@ -578,8 +578,8 @@ fn scan_expr_for_breaks(
 /// source without a defensive copy.
 ///
 /// Immutability of the *binding* is not immutability of the storage, so the
-/// caller also checks the root against
-/// [`super::last_use::MoveEligible::roots`].
+/// caller also checks the place against
+/// [`super::last_use::MoveEligible::moved_places`].
 pub fn is_source_immutable(
     expr: &TirExpr,
     immutable_locals: &IndexSet<u32>,

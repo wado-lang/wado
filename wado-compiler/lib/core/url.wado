@@ -823,14 +823,14 @@ impl Display for Url {
 }
 
 impl Serialize for Url {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let str = self.to_string();
         return s.serialize_string(&str);
     }
 }
 
 impl Deserialize for Url {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<Url, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Url, DeserializeError> {
         let str = d.deserialize_string()?;
         return match Url::from_str(str) {
             Ok(url) => Result::Ok(url),
