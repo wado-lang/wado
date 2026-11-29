@@ -1028,8 +1028,9 @@ enum Root {
 /// Whether places `a` and `b` of one root are disjoint: some field steps
 /// apart where every step above it may agree.
 fn disjoint(a: &TirExpr, b: &TirExpr) -> bool {
-    /// The field taken at each step from the root, `None` at a step that is
-    /// no field.
+    /// The field taken at each step from the root, `None` at an element. A
+    /// dereference is no step: a field of a reference is the field of what it
+    /// refers to.
     fn fields(expr: &TirExpr, out: &mut Vec<Option<u32>>) {
         match &expr.kind {
             TirExprKind::FieldAccess {
@@ -1038,14 +1039,14 @@ fn disjoint(a: &TirExpr, b: &TirExpr) -> bool {
                 fields(expr, out);
                 out.push(Some(*field_index));
             }
-            TirExprKind::Index { expr, .. }
-            | TirExprKind::Unary {
-                op: TirUnaryOp::Deref,
-                expr,
-            } => {
+            TirExprKind::Index { expr, .. } => {
                 fields(expr, out);
                 out.push(None);
             }
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr,
+            } => fields(expr, out),
             _ => {}
         }
     }

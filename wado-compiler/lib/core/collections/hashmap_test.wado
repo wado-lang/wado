@@ -116,6 +116,25 @@ test "update writes the stored value in place, inserting a missing key first" {
     assert calls == 3;
 }
 
+test "update stores under the key wherever a closure reaching the map moved it" {
+    let mut map = HashMap::<String, i32>::new();
+    map["a"] = 1;
+    map["b"] = 2;
+    let m = &mut map;
+    m.update("b", 0, |n| {
+        m.remove("a");
+        m["b"] = 100;
+        m["c"] = 3;
+        *n += 10;
+    });
+    assert map["b"] == 12 && map.len() == 2;
+    m.update("c", 0, |n| {
+        m.remove("c");
+        *n = 7;
+    });
+    assert !map.contains_key("c");
+}
+
 test "clear empties the map" {
     let mut map = HashMap::<String, i32>::new();
     map["a"] = 1;

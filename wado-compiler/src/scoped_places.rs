@@ -230,11 +230,14 @@ impl Checker<'_> {
                 place.steps.push(match constant {
                     Some(n) if tuple => Step::Field(n.to_string()),
                     Some(n) => Step::At(n),
-                    None => Step::Index {
-                        reads: self.reads(&index.index),
-                        spelled,
-                        fixed: true,
-                    },
+                    None => {
+                        let (reads, calls) = self.reads(&index.index);
+                        Step::Index {
+                            reads,
+                            spelled,
+                            fixed: !calls,
+                        }
+                    }
                 });
                 Some(place)
             }
@@ -243,22 +246,39 @@ impl Checker<'_> {
         }
     }
 
-    /// The variables `expr` reads.
-    fn reads(&self, expr: &Expr) -> Vec<AstId> {
-        struct Reads<'s, 'a>(&'s Checker<'a>, Vec<AstId>);
+    /// The variables `expr` reads, and whether it calls anything, which may
+    /// answer differently each time it runs.
+    fn reads(&self, expr: &Expr) -> (Vec<AstId>, bool) {
+        struct Reads<'s, 'a>(&'s Checker<'a>, Vec<AstId>, bool);
         impl AstVisitor<'_> for Reads<'_, '_> {
             fn visit_expr(&mut self, expr: &Expr) {
-                if let Expr::Ident(ident) = expr
-                    && let Some(symbol) = self.0.sem.referenced_symbol(ident.id)
-                {
-                    self.1.push(symbol);
+                match expr {
+                    Expr::Ident(ident) => self.1.extend(self.0.sem.referenced_symbol(ident.id)),
+                    Expr::Call(_) | Expr::MethodCall(_) | Expr::StaticMethodCall(_) => {
+                        self.2 = true;
+                    }
+                    _ => {}
                 }
                 walk_expr(self, expr);
             }
         }
-        let mut reads = Reads(self, Vec::new());
+        let mut reads = Reads(self, Vec::new(), false);
         reads.visit_expr(expr);
-        reads.1
+        (reads.1, reads.2)
+    }
+
+    /// The subscripts of the place `expr`, which a read of the place
+    /// evaluates.
+    fn visit_subscripts(&mut self, expr: &Expr) {
+        match expr {
+            Expr::FieldAccess(access) => self.visit_subscripts(&access.expr),
+            Expr::Index(index) => {
+                self.visit_subscripts(&index.expr);
+                self.visit_expr(&index.index);
+            }
+            Expr::Unary(unary) => self.visit_subscripts(&unary.expr),
+            _ => {}
+        }
     }
 
     /// A write to `target`: where it is a variable an open scope's index
@@ -470,7 +490,7 @@ impl Checker<'_> {
                     return None;
                 };
                 let ty = self.sem.expression_type(unary.expr.id())?;
-                (unary.op == UnaryOp::MutRef && self.sem.types.is_boxed_reference_target(ty))
+                (unary.op == UnaryOp::MutRef && self.stores_back(ty))
                     .then(|| Some((self.place(&unary.expr)?, arg.span())))?
             })
             .collect()
@@ -549,20 +569,18 @@ impl Checker<'_> {
         }
     }
 
-    /// A read of `expr`, a place, after a write through a holder of its scope.
-    fn read(&mut self, expr: &Expr) -> bool {
-        if !self.stale_reference || self.scopes.iter().all(|s| s.written.is_none()) {
-            return false;
+    /// A read of `read`, which `expr` names, after a write through a holder of
+    /// its scope.
+    fn read(&mut self, read: &Place, expr: &Expr) {
+        if !self.stale_reference {
+            return;
         }
-        let Some(read) = self.place(expr) else {
-            return false;
-        };
         let Some(scope) = self.scopes.iter_mut().rev().find(|scope| {
             scope.written.is_some()
                 && !scope.reported
                 && read.overlap(&scope.place) != Overlap::None
         }) else {
-            return false;
+            return;
         };
         scope.reported = true;
         let written = scope.written.unwrap();
@@ -577,7 +595,6 @@ impl Checker<'_> {
             message,
             expr.span(),
         );
-        true
     }
 
     /// `if` / `while` over `condition`: each `let` holding a binding of a
@@ -712,7 +729,13 @@ impl AstVisitor<'_> for Checker<'_> {
             Expr::StaticMethodCall(call) => {
                 self.call(&call.args, call.span, |this| walk_expr(this, expr));
             }
-            Expr::Ident(_) | Expr::FieldAccess(_) | Expr::Index(_) if self.read(expr) => {}
+            // A place is read whole: its base is no read of its own.
+            Expr::Ident(_) | Expr::FieldAccess(_) | Expr::Index(_)
+                if let Some(read) = self.place(expr) =>
+            {
+                self.read(&read, expr);
+                self.visit_subscripts(expr);
+            }
             _ => walk_expr(self, expr),
         }
     }

@@ -1,0 +1,21 @@
+// A `T` element is stored back like any other where nothing says it is
+// `RefMut`, so assigning it while the call holds it is refused.
+
+fn keep<T>(_a: &mut T, _v: T) {}
+
+fn give<T>(xs: &mut List<T>, v: T, w: T) {
+    keep(&mut xs[0], b: {
+        xs[0] = v;
+        break b: w;
+    });
+}
+
+export fn run() {
+    let mut xs: List<i32> = [1];
+    give(&mut xs, 5, 7);
+}
+
+__DATA__
+{
+    "compile_error": ":8:9: error: `xs[0]` is assigned while `&mut xs[0]` is lent to the call around it, which stores it back over the assignment when it returns; assign before the call"
+}

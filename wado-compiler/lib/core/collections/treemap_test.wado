@@ -928,6 +928,25 @@ test "update writes the stored value in place, inserting a missing key first" {
     assert groups[1] == [1, 3] && groups[0] == [2];
 }
 
+test "update stores under the key wherever a closure reaching the map moved it" {
+    let mut map: TreeMap<String, i32> = TreeMap::new();
+    map["b"] = 2;
+    map["d"] = 4;
+    let m = &mut map;
+    m.update("b", 0, |n| {
+        m["a"] = 1;
+        m.remove("d");
+        m["b"] = 100;
+        *n += 10;
+    });
+    assert map["b"] == 12 && map.len() == 2;
+    m.update("c", 0, |n| {
+        m.remove("c");
+        *n = 7;
+    });
+    assert !map.contains_key("c");
+}
+
 test "index assignment still overwrites" {
     let mut map: TreeMap<String, i32> = TreeMap::new();
     map["a"] = 1;
