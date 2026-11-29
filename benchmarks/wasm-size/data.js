@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795975818763,
+  "lastUpdate": 1795976906663,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84205,6 +84205,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 334578,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "03628cc6966278cf8251eda1c6e01a9b5cdcb5c8",
+          "message": "Merge pull request #2817 from wado-lang/ccr-0a1416c4-704p3b\n\nfeat!: writable references — `&mut` is an affine borrow and `Shared<T>` is the shared cell",
+          "timestamp": "2026-11-30T02:47:49+09:00",
+          "tree_id": "17b36b2b351059df5d31a973cd47ae9a507c8030",
+          "url": "https://github.com/wado-lang/wado/commit/03628cc6966278cf8251eda1c6e01a9b5cdcb5c8"
+        },
+        "date": 1795976906195,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7366,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24687,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334352,
             "unit": "bytes"
           }
         ]
