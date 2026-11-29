@@ -406,6 +406,7 @@ global global:value_copy_array_get_ref_mono.wado::$const_obj_0: ref "Array<value
 global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "value_copy_array_get_ref_mono.wado/$test_0_for_of_by_ref_deref_collects_independent_copies"() {
+    let $load_3: ref "value_copy_array_get_ref_mono.wado//Cell";
     let ref_val: ref "value_copy_array_get_ref_mono.wado//Cell";
     let $sroa_collected_repr_103: ref "Array<value_copy_array_get_ref_mono.wado/Cell>";
     let $sroa_collected_used_104: i32;
@@ -434,14 +435,14 @@ fn "value_copy_array_get_ref_mono.wado/$test_0_for_of_by_ref_deref_collects_inde
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<value_copy_array_get_ref_mono.wado/Cell>^core:prelude/traits.wado/IndexRefMut<i32>::index_ref_mut$contract_report0"(0, $sroa_collected_used_104, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("value_copy_array_get_ref_mono.wado:21"), used: 37 });
         unreachable;
-    }; builtin::array_get_value<ref "value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_103, 0).v = 88;
-    builtin::array_get_value<ref "value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_103, 1).v = 99;
-    if @unlikely(local.tee $sroa_collected_used_104(builtin::array_get_value<ref "value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_103, 0).v) != 88) {
+    }; local.tee ref_val(builtin::array_get_value<ref "value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_103, 0)).v = 88;
+    local.tee $load_3(builtin::array_get_value<ref "value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_103, 1)).v = 99;
+    if @unlikely(local.tee $sroa_collected_used_104(ref_val.v) != 88) {
         cold_path;
         "value_copy_array_get_ref_mono.wado/$test_0_for_of_by_ref_deref_collects_independent_copies$cold1"($sroa_collected_used_104);
         unreachable;
     }
-    if @unlikely(local.tee $sroa_collected_used_104(builtin::array_get_value<ref "value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_103, 1).v) != 99) {
+    if @unlikely(local.tee $sroa_collected_used_104($load_3.v) != 99) {
         cold_path;
         "value_copy_array_get_ref_mono.wado/$test_0_for_of_by_ref_deref_collects_independent_copies$cold0"($sroa_collected_used_104);
         unreachable;
@@ -480,11 +481,12 @@ fn "value_copy_array_get_ref_mono.wado/$cm_export__$test_1_list_index_still_copi
 }
 
 fn "value_copy_array_get_ref_mono.wado/$cm_export__$test_2_deref_of_array_get_ref_copies_to_an_owned_value"() {
+    let $load_0: ref "value_copy_array_get_ref_mono.wado//Cell";
     let arr: ref "Array<value_copy_array_get_ref_mono.wado/Cell>";
     let $v_0: i32;
     builtin::array_set<ref "value_copy_array_get_ref_mono.wado//Cell">(local.tee arr(builtin::array_new<ref "value_copy_array_get_ref_mono.wado//Cell">(1)), 0, struct.new "value_copy_array_get_ref_mono.wado//Cell" { v: 1 });
-    drop(builtin::array_get_value<ref "value_copy_array_get_ref_mono.wado//Cell">(arr, 0));
-    if @unlikely(local.tee $v_0(builtin::array_get_value<ref "value_copy_array_get_ref_mono.wado//Cell">(arr, 0).v) != 1) {
+    drop(local.tee $load_0(builtin::array_get_value<ref "value_copy_array_get_ref_mono.wado//Cell">(arr, 0)));
+    if @unlikely(local.tee $v_0($load_0.v) != 1) {
         cold_path;
         "value_copy_array_get_ref_mono.wado/$test_2_deref_of_array_get_ref_copies_to_an_owned_value$cold1"($v_0);
         unreachable;

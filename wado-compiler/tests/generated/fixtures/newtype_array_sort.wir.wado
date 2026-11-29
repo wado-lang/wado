@@ -388,11 +388,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     ptr_13 = 0;
     block {
         l51: loop {
-            i = $mv$data$start + ptr_13;
-            $licm_arith_7 = $mv$data$end - ptr_13;
-            $licm_arith_7 = local.tee i($inline_cm_await_blocked_5: block -> i32 {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_4: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: i;
+                    break $inline_cm_stream_write_once_4: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -402,7 +402,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_5: at;
+                break $inline_cm_stream_write_once_4: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
@@ -630,14 +630,14 @@ fn "newtype_array_sort.wado/core:prelude/list.wado/List<newtype_array_sort.wado/
                                 if j < b_14 {
                                     a_10 = builtin::array_get_value<i32>(self, i);
                                     b_11 = builtin::array_get_value<i32>(self, j);
-                                    if $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: block -> "core:prelude/traits.wado//enum:Ordering" {
+                                    if $inline_newtype_array_sort_wado__Closure_0___call_1: block -> "core:prelude/traits.wado//enum:Ordering" {
                                         if a_10 < b_11 {
-                                            break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 0;
+                                            break $inline_newtype_array_sort_wado__Closure_0___call_1: 0;
                                         }
                                         if a_10 > b_11 {
-                                            break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 2;
+                                            break $inline_newtype_array_sort_wado__Closure_0___call_1: 2;
                                         }
-                                        break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 1;
+                                        break $inline_newtype_array_sort_wado__Closure_0___call_1: 1;
                                     } == 2 {
                                         builtin::array_copy<i32>(buf, k, self, j, 1);
                                         j = j + 1;
@@ -658,14 +658,14 @@ fn "newtype_array_sort.wado/core:prelude/list.wado/List<newtype_array_sort.wado/
                                 if j < b_14 {
                                     a_10 = builtin::array_get_value<i32>(self, i);
                                     b_11 = builtin::array_get_value<i32>(self, j);
-                                    if $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: block -> "core:prelude/traits.wado//enum:Ordering" {
+                                    if $inline_newtype_array_sort_wado__Closure_0___call_1: block -> "core:prelude/traits.wado//enum:Ordering" {
                                         if a_10 < b_11 {
-                                            break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 0;
+                                            break $inline_newtype_array_sort_wado__Closure_0___call_1: 0;
                                         }
                                         if a_10 > b_11 {
-                                            break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 2;
+                                            break $inline_newtype_array_sort_wado__Closure_0___call_1: 2;
                                         }
-                                        break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 1;
+                                        break $inline_newtype_array_sort_wado__Closure_0___call_1: 1;
                                     } == 2 {
                                         builtin::array_copy<i32>(buf, k, self, j, 1);
                                         j = j + 1;
@@ -692,14 +692,14 @@ fn "newtype_array_sort.wado/core:prelude/list.wado/List<newtype_array_sort.wado/
                                 if j < b_14 {
                                     a_10 = builtin::array_get_value<i32>(self, i);
                                     b_11 = builtin::array_get_value<i32>(self, j);
-                                    if $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: block -> "core:prelude/traits.wado//enum:Ordering" {
+                                    if $inline_newtype_array_sort_wado__Closure_0___call_1: block -> "core:prelude/traits.wado//enum:Ordering" {
                                         if a_10 < b_11 {
-                                            break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 0;
+                                            break $inline_newtype_array_sort_wado__Closure_0___call_1: 0;
                                         }
                                         if a_10 > b_11 {
-                                            break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 2;
+                                            break $inline_newtype_array_sort_wado__Closure_0___call_1: 2;
                                         }
-                                        break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 1;
+                                        break $inline_newtype_array_sort_wado__Closure_0___call_1: 1;
                                     } == 2 {
                                         builtin::array_copy<i32>(buf, k, self, j, 1);
                                         j = j + 1;
@@ -761,14 +761,14 @@ fn "newtype_array_sort.wado/core:prelude/list.wado/List<newtype_array_sort.wado/
                                 if j < b_14 {
                                     a_10 = builtin::array_get_value<i32>(self, i);
                                     b_11 = builtin::array_get_value<i32>(self, j);
-                                    if $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: block -> "core:prelude/traits.wado//enum:Ordering" {
+                                    if $inline_newtype_array_sort_wado__Closure_0___call_1: block -> "core:prelude/traits.wado//enum:Ordering" {
                                         if a_10 < b_11 {
-                                            break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 0;
+                                            break $inline_newtype_array_sort_wado__Closure_0___call_1: 0;
                                         }
                                         if a_10 > b_11 {
-                                            break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 2;
+                                            break $inline_newtype_array_sort_wado__Closure_0___call_1: 2;
                                         }
-                                        break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 1;
+                                        break $inline_newtype_array_sort_wado__Closure_0___call_1: 1;
                                     } == 2 {
                                         builtin::array_copy<i32>(buf, k, self, j, 1);
                                         j = j + 1;
@@ -789,14 +789,14 @@ fn "newtype_array_sort.wado/core:prelude/list.wado/List<newtype_array_sort.wado/
                                 if j < b_14 {
                                     a_10 = builtin::array_get_value<i32>(self, i);
                                     b_11 = builtin::array_get_value<i32>(self, j);
-                                    if $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: block -> "core:prelude/traits.wado//enum:Ordering" {
+                                    if $inline_newtype_array_sort_wado__Closure_0___call_1: block -> "core:prelude/traits.wado//enum:Ordering" {
                                         if a_10 < b_11 {
-                                            break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 0;
+                                            break $inline_newtype_array_sort_wado__Closure_0___call_1: 0;
                                         }
                                         if a_10 > b_11 {
-                                            break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 2;
+                                            break $inline_newtype_array_sort_wado__Closure_0___call_1: 2;
                                         }
-                                        break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 1;
+                                        break $inline_newtype_array_sort_wado__Closure_0___call_1: 1;
                                     } == 2 {
                                         builtin::array_copy<i32>(buf, k, self, j, 1);
                                         j = j + 1;
@@ -823,14 +823,14 @@ fn "newtype_array_sort.wado/core:prelude/list.wado/List<newtype_array_sort.wado/
                                 if j < b_14 {
                                     a_10 = builtin::array_get_value<i32>(self, i);
                                     b_11 = builtin::array_get_value<i32>(self, j);
-                                    if $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: block -> "core:prelude/traits.wado//enum:Ordering" {
+                                    if $inline_newtype_array_sort_wado__Closure_0___call_1: block -> "core:prelude/traits.wado//enum:Ordering" {
                                         if a_10 < b_11 {
-                                            break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 0;
+                                            break $inline_newtype_array_sort_wado__Closure_0___call_1: 0;
                                         }
                                         if a_10 > b_11 {
-                                            break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 2;
+                                            break $inline_newtype_array_sort_wado__Closure_0___call_1: 2;
                                         }
-                                        break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 1;
+                                        break $inline_newtype_array_sort_wado__Closure_0___call_1: 1;
                                     } == 2 {
                                         builtin::array_copy<i32>(buf, k, self, j, 1);
                                         j = j + 1;

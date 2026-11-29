@@ -180,7 +180,7 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 
 fn "dead_field_discarded_pattern.wado/report"(ss) with Stdout {
-    let $load_1: ref "Array<dead_field_discarded_pattern.wado/S>";
+    let $load_2: ref "dead_field_discarded_pattern.wado//S";
     let self_19: i32;
     let out_32: ref "core:prelude/string.wado//String";
     let is_negative_101: bool;
@@ -195,8 +195,8 @@ fn "dead_field_discarded_pattern.wado/report"(ss) with Stdout {
         "core:prelude/list.wado/core:prelude/list.wado/List<dead_field_discarded_pattern.wado/S>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, self_19, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("dead_field_discarded_pattern.wado:14"), used: 36 });
         unreachable;
     }
-    drop(builtin::array_get_value<ref "dead_field_discarded_pattern.wado//S">(local.tee $load_1(ss.repr), 0));
-    self_19 = builtin::array_get_value<ref "dead_field_discarded_pattern.wado//S">($load_1, 0).b;
+    drop(local.tee $load_2(builtin::array_get_value<ref "dead_field_discarded_pattern.wado//S">(ss.repr, 0)));
+    self_19 = $load_2.b;
     out_32 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__internal_push_view_26: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_26;
@@ -544,11 +544,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     ptr_13 = 0;
     block {
         l69: loop {
-            i = $mv$data$start + ptr_13;
-            $licm_arith_7 = $mv$data$end - ptr_13;
-            $licm_arith_7 = local.tee i($inline_cm_await_blocked_6: block -> i32 {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_5: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_6: i;
+                    break $inline_cm_stream_write_once_5: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -558,7 +558,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_6: at;
+                break $inline_cm_stream_write_once_5: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
