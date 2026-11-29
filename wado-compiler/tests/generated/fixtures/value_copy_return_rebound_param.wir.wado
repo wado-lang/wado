@@ -99,14 +99,14 @@ fn "value_copy_return_rebound_param.wado/shout"(s) {
 fn "value_copy_return_rebound_param.wado/caller"() {
     let out: ref "core:prelude/string.wado//String";
     let new_used: i32;
-    let start: i32;
+    let start_7: i32;
     if @unlikely(local.tee new_used(local.tee out("value_copy_return_rebound_param.wado/shout"(black_box(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97, 98), used: 2 }))).used + 1) > builtin::array_len(out.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);
     }
-    start = out.used;
+    start_7 = out.used;
     out.used = new_used;
-    builtin::array_set_u8(out.repr, start, 33);
+    builtin::array_set_u8(out.repr, start_7, 33);
     return out;
 }
 

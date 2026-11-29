@@ -994,7 +994,7 @@ fn "http_error_code_comprehensive.wado/$cm_task_entry__handle"(request) with Res
     let $sroa_$pattern_temp_1_0_705: ref null "core:prelude//$Resource";
     let $licm_repr_710: ref Array<u8>;
     dns_payload = struct.new "wasi:http/types.wado//DnsErrorPayload" { rcode: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("NXDOMAIN"), used: 8 }, info_code: struct.new "core:prelude/option.wado//Option<u16>::Some" { discriminant: 1, payload_0: 3 } };
-    if @unlikely((ref.is_null(dns_payload.rcode) == 0) == 0) {
+    if @unlikely(ref.is_null(dns_payload.rcode)) {
         cold_path;
         "core:rt/panic"(array.new_data<u8>("Assertion failed in handle at http_error_code_comprehensive.wado:90
 condition: dns_payload.rcode matches { Some(_) }
