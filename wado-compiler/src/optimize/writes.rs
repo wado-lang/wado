@@ -1,13 +1,13 @@
 //! What a subtree may write, in the engine's alias sets: each node's [`Write`]s,
 //! and the [`Summaries`] that answer whether a subtree may change what a local
-//! holds for the code after it.
+//! holds.
 
 use std::rc::Rc;
 
 use crate::hashmap;
 use crate::nir::{FuncId, FunctionKind, NirLocal, NirParam, NirUnaryOp};
 use crate::nir_arena::{
-    self, BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtKind, Tracked,
+    self, Body, ExprId, ExprKind, NodeRef, Operand, StmtKind, Tracked,
 };
 use crate::nir_engine::{Engine, EngineBuffers};
 use crate::nir_package::NirPackage;
@@ -401,22 +401,19 @@ fn is_reference(engine: &Engine, local: u32) -> bool {
         .is_none_or(|l| engine.type_table().is_reference(l.type_id))
 }
 
-/// Whether anything under `node` may change what one of `roots` holds for the
-/// code after it.
+/// Whether anything under `node` may change what one of `roots` holds. A write
+/// ahead of a panic counts: the code between them reads it.
 pub(super) fn modifies_any_root(engine: &Engine, node: NodeRef, roots: &[u32]) -> bool {
     Summaries::default().modifies_any_root(engine, node, roots)
 }
 
-/// What a subtree may do for the code after it, as [`modifies_any_root`] and
-/// [`node_quiet`] read it: the roots it writes, whether it stores through an
-/// alias or calls a callee that may write, whether a jump sits in it, and
-/// whether it stays quiet. A block that panics with no `return`, `break` or
-/// `continue` before it never hands control on, so its writes do not count.
+/// What a subtree may do, as [`modifies_any_root`] and [`node_quiet`] read it:
+/// the roots it writes, whether it stores through an alias or calls a callee
+/// that may write, and whether it stays quiet.
 pub(super) struct Summary {
     roots: hashmap::IndexSet<u32>,
     aliased: bool,
     call: bool,
-    jumps: bool,
     pub(super) quiet: bool,
 }
 
@@ -441,7 +438,6 @@ impl Summaries {
             roots: hashmap::IndexSet::default(),
             aliased: false,
             call: false,
-            jumps: matches!(node, NodeRef::Stmt(s) if body.stmts[s].kind.is_jump()),
             quiet: node_quiet(body, node, |id| engine.is_quiet_callee(id)),
         };
         if let NodeRef::Expr(e) = node {
@@ -454,41 +450,14 @@ impl Summaries {
             });
         }
         for child in &children {
-            own.jumps |= child.jumps;
             own.quiet &= child.quiet;
-        }
-        // A block that panics before any exit hands control on to nothing
-        // after it, so its writes do not count.
-        let diverges = match node {
-            NodeRef::Block(b) => self.panics_before_any_exit(engine, b),
-            _ => false,
-        };
-        if !diverges {
-            for child in &children {
-                own.roots.extend(child.roots.iter().copied());
-                own.aliased |= child.aliased;
-                own.call |= child.call;
-            }
+            own.roots.extend(child.roots.iter().copied());
+            own.aliased |= child.aliased;
+            own.call |= child.call;
         }
         let summary = Rc::new(own);
         self.of.insert(node, Rc::clone(&summary));
         summary
-    }
-
-    /// Whether `block` reaches a top-level panic with no `return`, `break` or
-    /// `continue` before it, which could leave the block first.
-    fn panics_before_any_exit(&mut self, engine: &Engine, block: BlockId) -> bool {
-        for &s in &engine.body.blocks[block].stmts {
-            if let StmtKind::Expr(op) = &engine.body.stmts[s].kind
-                && op.as_expr().is_some_and(|e| is_panic_call(engine, e))
-            {
-                return true;
-            }
-            if self.of(engine, NodeRef::Stmt(s)).jumps {
-                return false;
-            }
-        }
-        false
     }
 
     /// [`modifies_any_root`] read off `node`'s summary.
