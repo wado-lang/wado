@@ -656,7 +656,7 @@ impl<affine T: RefMut> ListRefMutIter<T> {
         }
         if self.index >= self.list.used {
             builtin::cold_path();
-            panic(`a loop over a list by \`&mut\` reached index ${self.index}, but the body shrank the list to ${self.list.used} elements`);
+            panic(`a loop over a list by \`&mut\` reached index ${self.index}, but the body shrank the list to length ${self.list.used}`);
         }
         let ref_val = &mut self.list.repr[self.index];
         self.index += 1;
