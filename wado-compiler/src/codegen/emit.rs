@@ -16,8 +16,8 @@ use wasm_encoder::{
     AbstractHeapType, BlockType, BranchHint, BranchHints, CodeSection, CompositeInnerType,
     CompositeType, ConstExpr, DataCountSection, DataSection, ElementSection, Elements, ExportKind,
     ExportSection, FieldType, Function, FunctionSection, GlobalSection, GlobalType, HeapType,
-    ImportSection, Instruction, MemArg, MemArgTarget, MemorySection, MemoryType, Module, NameMap, NameSection,
-    RefType, StorageType, StructType, SubType, TypeSection, ValType,
+    ImportSection, Instruction, MemArg, MemArgTarget, MemorySection, MemoryType, Module, NameMap,
+    NameSection, RefType, StorageType, StructType, SubType, TypeSection, ValType,
 };
 
 /// What an array of units holds in each slot.
