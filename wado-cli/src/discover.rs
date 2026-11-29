@@ -514,9 +514,9 @@ pub(crate) mod fixture {
 
 /// What git keeps of one checkout, as `git ls-files --cached --others
 /// --exclude-standard` lists it: every file tracked, or untracked and not
-/// ignored, and every directory leading to one. A path it leaves out is one
-/// git ignores, by any rule git reads: each `.gitignore`, `.git/info/exclude`
-/// and `core.excludesFile`.
+/// ignored, and every directory leading to one, submodules left out. A path it
+/// leaves out is a submodule or one git ignores, by any rule git reads: each
+/// `.gitignore`, `.git/info/exclude` and `core.excludesFile`.
 #[derive(Debug, Clone)]
 struct GitScope {
     checkout: PathBuf,
