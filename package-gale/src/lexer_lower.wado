@@ -296,6 +296,7 @@ pub fn settle_lexer<S: AsStrSlice>(
     sc_name: S,
     sc_ops: &List<SuperOp>,
     mode_use: &ModeAttrUse,
+    tokens: LexerTokenTable,
 ) -> LexerDecisions {
     let empty_opts: List<GrammarOption> = [];
     let grammar_ci = resolve_ci(&grammar.options, &empty_opts);
@@ -336,7 +337,7 @@ pub fn settle_lexer<S: AsStrSlice>(
             })
             .collect(),
         tokenize,
-        tokens: lexer_token_table(&grammar.lexer_rules, &grammar.lit_tokens),
+        tokens,
         mode_constants: if surface.mode_commands { grammar.mode_names } else { [] },
         surface,
     };
@@ -3629,40 +3630,4 @@ fn lexer_tokenize_plan(
         skip_kinds: lexer_rules.iter_ref().filter(|rule| rule.skip).map(|rule| `TK_${rule.name}`).collect(),
         replayed: *act_rule_names,
     };
-}
-
-/// The display names ANTLR4's `Vocabulary` gives the token kinds, by kind id: a
-/// token defined by a single literal prints that literal, every other its name.
-pub fn vocab_display_names(
-    lexer_rules: &List<LexerRule>,
-    lit_tokens: &List<LitToken>,
-    kind_names: &List<String>,
-) -> List<String> {
-    let mut out: List<String> = [];
-    for let name of kind_names {
-        out.push(vocab_display_name(name, lexer_rules, lit_tokens));
-    }
-    return out;
-}
-
-fn vocab_display_name<S: AsStrSlice>(kind_name: S, lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToken>) -> String {
-    // `lit_name`, not hand-quoting: `token_kind_name` renders a literal through
-    // it, and the two are one vocabulary — a `'` or a newline in the text has to
-    // come back escaped the same way in both.
-    for let lit of lit_tokens {
-        if lit.const_name == kind_name.as_str_slice() {
-            return `${lit_name(lit.text)}`;
-        }
-    }
-    if let Some(rule_name) = kind_name.strip_prefix("TK_") {
-        if let Some(rule) = find_lexer_rule(lexer_rules, &rule_name) {
-            // The alias shape is exactly ANTLR4's `literalNames` entry: a rule
-            // whose whole body is one string literal.
-            if let Some(text) = lexer_alias_text(rule) {
-                return `${lit_name(text)}`;
-            }
-        }
-        return rule_name.to_string();
-    }
-    return kind_name.to_string();
 }

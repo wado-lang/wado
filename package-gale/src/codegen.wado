@@ -23,14 +23,13 @@ use {
     drop_fragment_actions,
     collect_unhandled_lexer_alt_action_ids,
     collect_lexer_predicate_ids,
-    vocab_display_names,
     lexer_grammar_run_action_ids,
     lexer_mode_attr_use,
     splice_suffixed_alternations,
     resolve_ci,
 } from "./lexer_lower.wado";
 use { gen_lexer, gen_token_constants } from "./lexer_emit.wado";
-use { LexerDecisions } from "./lexer_gir.wado";
+use { LexerDecisions, LexerTokenTable } from "./lexer_gir.wado";
 use { is_case_mixed } from "./char_fold.wado";
 use { gen_parser } from "./parser_gen.wado";
 use { collect_members, translate_gate_bodies } from "./action_setup.wado";
@@ -87,7 +86,6 @@ use {
     DiagnosticOwner,
     DiagnosticSite,
     Diagnostics,
-    LitToken,
     LoweredGrammar,
     rule_header,
 } from "./gir.wado";
@@ -239,12 +237,11 @@ pub fn install_action_context(
 /// by then. It reads only the surface rules.
 fn lower_context(
     grammar: &Grammar,
-    lit_tokens: &List<LitToken>,
     token_kinds: TokenKinds,
     settings: GenSettings,
     diagnostics: Diagnostics,
 ) -> LowerContext {
-    let vocab = vocab_display_names(&grammar.lexer_rules, lit_tokens, &token_kinds.names);
+    let vocab = token_kinds.table.kinds.iter_ref().map(|k| k.display).collect();
     let mut analysis = GrammarAnalysis::new(&grammar.parser_rules, token_kinds, vocab);
     analysis.precompute_scannability();
     let follow = settle_rule_follow(&grammar.parser_rules, &mut analysis);
@@ -274,6 +271,7 @@ pub struct EmitInputs {
     pub latn: LatnResult,
     pub needs_latn: bool,
     pub num_tokens: i32,
+    pub tokens: LexerTokenTable,
     /// Which of `$mode`'s fields the lexer bodies name, read before staging
     /// translated them.
     pub mode_use: ModeAttrUse,
@@ -296,6 +294,7 @@ impl EmitInputs {
             &self.lctx.settings.superclass_name,
             &self.lctx.settings.superclass_ops,
             &self.mode_use,
+            self.tokens,
         );
     }
 }
@@ -343,11 +342,12 @@ pub fn lower_for_emit(grammar: &mut Grammar, options: GenSettings) -> EmitInputs
     // `gale dump` renders holds them.
     warn_lexer_rules(grammar, &settings, &latn.atn_class_rules, &mut diagnostics);
     let num_tokens = token_kinds.len();
-    let mut lctx = lower_context(grammar, &lit_tokens, token_kinds, settings, diagnostics);
+    let tokens = token_kinds.table;
+    let mut lctx = lower_context(grammar, token_kinds, settings, diagnostics);
     // Lowered up front, so CST emission reads `AltBody.fields` and `GroupShape`,
     // and the analysis caches and interned tables pass on to the parser emit.
     let lowered = lower(grammar, &lit_tokens, &mut lctx);
-    return EmitInputs { lowered, lctx, lexer_members, parser_members, latn, needs_latn, num_tokens, mode_use };
+    return EmitInputs { lowered, lctx, lexer_members, parser_members, latn, needs_latn, num_tokens, tokens, mode_use };
 }
 
 pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOutput {

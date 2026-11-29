@@ -3151,7 +3151,8 @@ fn lexer_source<S: AsStrSlice>(src: S) -> String {
     let members = MemberDecls { fields, methods };
     let no_ops: List<SuperOp> = [];
     let lowered = lower(&g, &[]);
-    let lexer = settle_lexer(&lowered, HashMap::new(), &members, "", &no_ops, &lexer_mode_attr_use(&g));
+    let tokens = lexer_token_table(&lowered.lexer_rules, &lowered.lit_tokens);
+    let lexer = settle_lexer(&lowered, HashMap::new(), &members, "", &no_ops, &lexer_mode_attr_use(&g), tokens);
     gen_lexer(&mut w, &lexer, &members, false, "", &no_ops);
     return w.to_string();
 }
