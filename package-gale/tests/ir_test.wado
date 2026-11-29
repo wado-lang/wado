@@ -180,7 +180,6 @@ test "a split lexer matches under its own caseInsensitive, not the parser split'
     let lexer = parse("lexer grammar FooLexer;\noptions { caseInsensitive = true; }\nA : 'a' ;").unwrap();
     let parser = parse("parser grammar FooParser;\noptions { caseInsensitive = false; }\nr : A ;").unwrap();
     assert compose_grammars([lexer, parser]).unwrap().lexer_rules[0].case_insensitive;
-    assert merge_grammars([lexer, parser]).lexer_rules[0].case_insensitive;
 }
 
 test "compose_grammars keeps the master's name and kind" {

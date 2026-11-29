@@ -108,9 +108,10 @@ fn imports_namespace<S: AsStrSlice>(source: &String, target: S) -> bool {
 }
 
 test "imports_namespace tells a namespace import from a named one" {
-    let source = "use { A } from \"./ir.wado\";\nuse {\n    B,\n} from \"./gir.wado\";\nuse ir from \"./ir.wado\";\n";
-    assert imports_namespace(&source, "./ir.wado");
-    assert !imports_namespace(&source, "./gir.wado");
+    let source = "use { A } from \"./a.wado\";\nuse {\n    B,\n} from \"./b.wado\";\nuse c from \"./c.wado\";\n";
+    assert !imports_namespace(&source, "./a.wado");
+    assert !imports_namespace(&source, "./b.wado");
+    assert imports_namespace(&source, "./c.wado");
 }
 
 test "names_imported_from reads a one-line and a multi-line import" {
