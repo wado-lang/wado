@@ -322,11 +322,10 @@ fn unreported(step: &Reviewed) -> Reviewed {
     return again;
 }
 
-/// Writes finding `n`, from 1, of a review of `head` into `dir` as `<n>.md`,
-/// the pull request comment for it, and `<n>.patch` where it has one, for
-/// `git apply`. An earlier review's files there are removed first.
-/// `dir` holding the review's comment `text`, each finding's, and each
-/// reproduction's patch, and nothing from an earlier review.
+/// Writes the review of `head` into `dir`: its comment `text` as `review.md`,
+/// finding `n`, from 1, as `<n>.md`, the pull request comment for it, and
+/// `<n>.patch` where it has one, for `git apply`. An earlier review's files
+/// there are removed first.
 fn write_review(dir: &String, head: &String, findings: &List<Finding>, text: &String) with Preopens {
     fs::remove_dir_all(dir).unwrap();
     fs::create_dir_all(dir).unwrap();
