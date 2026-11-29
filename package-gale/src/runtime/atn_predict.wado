@@ -869,6 +869,10 @@ impl CtxArena {
         if a == b {
             return a;
         }
+        if a == CTX_SUMMARY || b == CTX_SUMMARY {
+            self.read_below_summary = true;
+            self.slot_merges += 1;
+        }
         let ck = if a < b { atn_node_pair_key(a, b) } else { atn_node_pair_key(b, a) };
         if let Some(cached) = self.merge_cache.get(ck) {
             return cached;
@@ -1995,6 +1999,7 @@ impl AtnDfa {
         let s = self.arena.nodes.start[node];
         for let mut e = s; e < s + self.arena.nodes.len[node]; e += 1 {
             let edge = self.arena.nodes.keys[e];
+            assert edge.ret() != CTX_SUMMARY_RETURN, "a stack merged with the summary bottom reads below it, so no recognition jumps from it";
             let below = self.rebase(edge.parent(), base);
             self.arena.pending_edges.push(edge.above(below));
         }
