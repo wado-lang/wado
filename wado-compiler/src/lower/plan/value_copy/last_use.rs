@@ -1417,9 +1417,10 @@ pub fn mark_unanalyzed_in_place_assigns(
     scan.visit_block(body);
 }
 
-/// Whether `body` borrows a value of its own that a copy would wrap, which the
-/// walk decides the copy of even where no local needs one.
-pub fn borrows_temporary(body: &TirBlock, type_table: &TypeTable) -> bool {
+/// Whether `body` borrows a value of its own ([`place::borrowed_own_value`])
+/// that a copy would wrap, which the walk decides the copy of even where no
+/// local needs one.
+pub fn borrows_own_value(body: &TirBlock, type_table: &TypeTable) -> bool {
     struct Scan<'t> {
         type_table: &'t TypeTable,
         found: bool,

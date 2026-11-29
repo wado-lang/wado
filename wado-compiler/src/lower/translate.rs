@@ -536,7 +536,7 @@ fn copy_analysis(
         || func
             .body
             .as_ref()
-            .is_some_and(|b| value_copy::last_use::borrows_temporary(b, type_table));
+            .is_some_and(|b| value_copy::last_use::borrows_own_value(b, type_table));
     if !needs_copy_analysis {
         return None;
     }
