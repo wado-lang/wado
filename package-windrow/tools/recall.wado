@@ -101,26 +101,18 @@ fn first_hit(found: &List<Found>, deleted: &HashMap<String, List<[i32, i32]>>) -
     return null;
 }
 
-/// The groups the chosen detector reports among `sources`, one `[path,
-/// source]` each.
+/// What the chosen detector reports: Windrow among `trees`, another detector
+/// among the files staged under `WORK`.
 fn found_among(
     tool: Option<Detector>,
     bin: &String,
-    sha: &String,
-    sources: &List<[String, String]>,
+    trees: &List<Tree>,
     min_tokens: i32,
     similarity: f64,
     measure: Measure,
-) -> List<Found> with (Stderr, Preopens, Process) {
+) -> List<Found> with (Preopens, Process) {
     let Some(detector) = tool else {
-        let mut trees: List<Tree> = [];
-        for let [path, source] of sources {
-            match read_source(*path, *source) {
-                Ok(tree) => trees.push(tree),
-                Err(message) => eprintln(`${sha}: skipped ${path}: ${message}`),
-            }
-        }
-        return windrow_found(&trees, &find_similar(&trees, min_tokens, similarity, measure));
+        return windrow_found(trees, &find_similar(trees, min_tokens, similarity, measure));
     };
     let mut out: List<Found> = [];
     for let members of detect(detector, bin, &WORK, min_tokens, similarity) {
@@ -210,13 +202,21 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process) {
             println(`${sha}\tno deleted hunk`);
             continue;
         }
+        let mut trees: List<Tree> = [];
         if tool matches { Some(_) } {
             stage(&sources);
+        } else {
+            for let [path, source] of &sources {
+                match read_source(*path, *source) {
+                    Ok(tree) => trees.push(tree),
+                    Err(message) => eprintln(`${sha}: skipped ${path}: ${message}`),
+                }
+            }
         }
         evaluated += 1;
         let mut line = sha;
         for let k of 0..<3 {
-            match first_hit(&found_among(tool, &bin, &sha, &sources, min_tokens, sims[k], measure), &deleted) {
+            match first_hit(&found_among(tool, &bin, &trees, min_tokens, sims[k], measure), &deleted) {
                 Some(text) => {
                     hits[k] += 1;
                     line.push_str(`\thit@${sims[k]} ${text}`);

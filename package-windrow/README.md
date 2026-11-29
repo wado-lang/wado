@@ -95,5 +95,8 @@ for N in '' --names; do
 done
 ```
 
+`--tool jscpd` or `--tool similarity-rs`, with `--bin <path>`, replays the same
+lists through that detector, run as a black box on a copy of the files.
+
 Below 30 tokens a match is about as likely by chance as on a deduplication, hence
 the default of 40.
