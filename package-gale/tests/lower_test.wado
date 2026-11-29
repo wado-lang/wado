@@ -3027,12 +3027,12 @@ use {
     gen_token_constants,
     gen_lexer,
     settle_lexer,
-    lexer_try_fn_name,
     lexer_mode_attr_use,
     compute_elem_first_chars,
     resolve_ci,
     lit_name,
 } from "../src/lexer_gen.wado";
+use { lexer_try_fn_name } from "../src/lexer_gir.wado";
 use { CodeWriter } from "wado-lang:wadopoet";
 use { MemberDecls, MemberField, MemberMethod } from "../src/java2wado/jmembers.wado";
 use { SuperOp } from "../src/superclass.wado";
@@ -3740,6 +3740,25 @@ A : ('_' | D) 'z' (D | 'x')* ;");
     assert report.contains("char set 2");
 }
 
+test "lexer dump shares one fragment matcher where a set test makes tail position moot" {
+    let report = lexer_dump("grammar T;
+r : A B ;
+A : F ;
+B : F 'y' ;
+fragment F : 'x' ('a' | 'b') ;");
+
+    assert report.contains("fragment matcher frag_F");
+    assert !report.contains("frag_tail_F");
+}
+
+test "lexer dump names what follows a non-greedy repeat" {
+    let report = lexer_dump("grammar T;
+r : A ;
+A : ('a' | 'ab') 'b' .*? 'c' ;");
+
+    assert report.contains("alternation ('a' | 'ab') then 'b' .*? 'c' — ");
+}
+
 test "lexer dump reports a rule made of earlier rules as subsumed" {
     // Every match of `EITHER` is a match of `A` or `B` at the same length, and
     // both are declared first, so `EITHER` never wins and is not dispatched.
@@ -3843,6 +3862,22 @@ CMT : '/*' (CMT | .)+? '*/' ;");
 
     assert report.contains("rule CMT — ATN-class: latn_match (latn rule 0)");
     assert report.contains("ATN-class 1");
+}
+
+test "lexer dump shows the replay of a rule whose matcher does not share its plan" {
+    // `CMT` matches by `latn_match` but locates its action with a static
+    // replay; `A`'s matcher and replay share one plan, counted once.
+    let report = lexer_dump("grammar T;
+options { language = Wado; }
+r : CMT A ;
+CMT : '/*' (CMT | .)+? '*/' { lx.skip(); } ;
+A : 'a'* 'b' { lx.skip(); } ;");
+
+    assert report.contains(
+        "rule CMT — ATN-class: latn_match (latn rule 0)\n  replay apply_CMT_actions\n  repeat (CMT | .)+? then '*/' — non-greedy",
+    );
+    assert !report.contains("replay apply_A_actions");
+    assert report.contains("greedy repeat: plain 1, lookahead-aware 0; non-greedy repeat: 1");
 }
 
 test "lexer dump keeps a loop off the ATN when a negated fragment excludes the other arm's lead" {
