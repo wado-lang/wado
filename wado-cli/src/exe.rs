@@ -124,9 +124,11 @@ impl Linker {
         let scratch = tempfile::tempdir()
             .map_err(|e| CliExit::error(format!("--exe: a scratch directory: {e}")))?;
         // `link.exe` reads a file as an object by its extension.
-        let payload = scratch
-            .path()
-            .join(if cfg!(windows) { "component.obj" } else { "component.o" });
+        let payload = scratch.path().join(if cfg!(windows) {
+            "component.obj"
+        } else {
+            "component.o"
+        });
         write_component_object(wasm, opt_level, &payload)
             .map_err(|e| CliExit::error(format!("--exe: {e:#}")))?;
 
