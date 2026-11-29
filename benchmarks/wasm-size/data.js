@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795912788931,
+  "lastUpdate": 1795916069927,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -83701,6 +83701,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/352b9deb71132a7453e8ffc15ae16d518aa79004"
         },
         "date": 1795912787748,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7302,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24910,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334753,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c0b13a0d370d76a01854dfd8fff269263e7554c5",
+          "message": "Merge pull request #2804 from wado-lang/ccr-f0010f7e-dmdgyw\n\nrefactor(compiler): fold the copies Windrow finds in WIR and CM binding",
+          "timestamp": "2026-11-29T10:19:25+09:00",
+          "tree_id": "814dd8f867fe71a2290a831b5fe7bafed19ae05a",
+          "url": "https://github.com/wado-lang/wado/commit/c0b13a0d370d76a01854dfd8fff269263e7554c5"
+        },
+        "date": 1795916068843,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
