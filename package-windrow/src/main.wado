@@ -100,6 +100,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process, MonotonicC
         },
     };
     let mut trees: List<Tree> = [];
+    let mut files = 0;
     let mut bytes = 0;
     for let path of paths {
         if generated.contains_str(&path) {
@@ -112,6 +113,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process, MonotonicC
                 continue;
             },
         };
+        files += 1;
         bytes += source.len();
         match read_source(path, source) {
             Ok(tree) => trees.push(tree),
@@ -132,7 +134,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process, MonotonicC
     }
     let total = compared - started;
     eprintln(
-        `${trees.len()} files (${generated.len()} generated left out), ${bytes as f64 / 1e6:.1} MB, ${groups.len()} groups`,
+        `${files} files (${generated.len()} generated left out), ${bytes as f64 / 1e6:.1} MB, ${groups.len()} groups`,
     );
     eprintln(
         `read ${seconds(parsed - started):.1}s, compared ${seconds(compared - parsed):.1}s, total ${seconds(total):.1}s: ${bytes as f64 / 1e6 / seconds(
