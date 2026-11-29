@@ -31,8 +31,8 @@ case "${target}" in
     ;;
 esac
 # cargo replays the note of a build it finds fresh, so the list comes back on a
-# rerun too.
-log="$(cargo rustc --locked -p wado-runtime --target "${target}" -- --print native-static-libs 2>&1)" ||
+# rerun too. Under CI's `CARGO_TERM_COLOR=always` it would end in an escape.
+log="$(cargo rustc --locked --color never -p wado-runtime --target "${target}" -- --print native-static-libs 2>&1)" ||
     { echo "${log}"; exit 1; }
 grep -o 'native-static-libs: .*' <<< "${log}" | cut -d' ' -f2- > "${runtime}/native-static-libs.txt"
 cat "${runtime}/native-static-libs.txt"
