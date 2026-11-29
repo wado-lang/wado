@@ -1286,10 +1286,42 @@ pub struct LexerRule {
     pub is_virtual: bool,
     /// Rule-level options from `options { ... }` prequel blocks.
     pub options: List<GrammarOption>,
+    /// The `caseInsensitive` the rule matches under: its own option, else the
+    /// grammar's (`resolve_case_insensitivity`).
+    pub case_insensitive: bool = false,
     pub body: List<LexerAlternative>,
     /// The ranges the source spells out, `\p{…}` aside: what a diagnostic
     /// about a written range reads.
     pub written_ranges: List<CharRange> = [],
+}
+
+/// ANTLR4's `caseInsensitive` option in `opts`, where it is set.
+fn case_insensitive_option(opts: &List<GrammarOption>) -> Option<bool> {
+    for let opt of opts {
+        if opt.name != "caseInsensitive" {
+            continue;
+        }
+        if let Ident(v) = &opt.value {
+            return Option::<bool>::Some(*v == "true");
+        }
+    }
+    return null;
+}
+
+/// The grammar-level `caseInsensitive`, which a rule without its own and a
+/// parser literal match under.
+pub fn grammar_case_insensitive(grammar_options: &List<GrammarOption>) -> bool {
+    return case_insensitive_option(grammar_options).unwrap_or(false);
+}
+
+/// Settle each rule's `case_insensitive`: a rule-level option overrides the
+/// grammar's (`doc/options.md`). Run where a grammar's options become final,
+/// so a delegate's rules take the composite's options, as `import` requires.
+pub fn resolve_case_insensitivity(grammar: &mut Grammar) {
+    let inherited = grammar_case_insensitive(&grammar.options);
+    for let rule of &mut grammar.lexer_rules {
+        rule.case_insensitive = case_insensitive_option(&rule.options).unwrap_or(inherited);
+    }
 }
 
 impl LexerRule {
@@ -1490,7 +1522,9 @@ pub fn compose_grammars(grammars: List<Grammar>) -> Result<Grammar, ParseError> 
     let by_name = index_by_name(&grammars)?;
     let delegate_names = imported_names(&grammars);
     if delegate_names.is_empty() {
-        return Result::Ok(merge_grammars(grammars));
+        let mut merged = merge_grammars(grammars);
+        resolve_case_insensitivity(&mut merged);
+        return Result::Ok(merged);
     }
     let mut master_ids: List<i32> = [];
     let mut masters: List<Grammar> = [];
@@ -1516,6 +1550,7 @@ pub fn compose_grammars(grammars: List<Grammar>) -> Result<Grammar, ParseError> 
         import_delegate(&mut composite, &grammars[idx]);
     }
     drop_empty_modes(&mut composite);
+    resolve_case_insensitivity(&mut composite);
     return Result::Ok(composite);
 }
 

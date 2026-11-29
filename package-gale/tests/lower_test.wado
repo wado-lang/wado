@@ -3029,7 +3029,6 @@ use {
     settle_lexer,
     lexer_mode_attr_use,
     compute_elem_first_chars,
-    resolve_ci,
     lit_name,
 } from "../src/lexer_lower.wado";
 use { lexer_try_fn_name } from "../src/lexer_gir.wado";
@@ -3347,7 +3346,7 @@ fn rule_first_chars<S: AsStrSlice>(g: &Grammar, name: S) -> [bool, List<[char, c
     for let rule of &g.lexer_rules {
         if rule.name == name.to_string() {
             let mut out: List<[char, char]> = [];
-            let r = compute_elem_first_chars(&rule.body, &g.lexer_rules, &mut out, false, &g.options);
+            let r = compute_elem_first_chars(&rule.body, &g.lexer_rules, &mut out, false);
             return [r.0, out];
         }
     }
@@ -3360,8 +3359,7 @@ fn rule_first_chars_resolved<S: AsStrSlice>(g: &Grammar, name: S) -> [bool, List
     for let rule of &g.lexer_rules {
         if rule.name == name.to_string() {
             let mut out: List<[char, char]> = [];
-            let ci = resolve_ci(&g.options, &rule.options);
-            let r = compute_elem_first_chars(&rule.body, &g.lexer_rules, &mut out, ci, &g.options);
+            let r = compute_elem_first_chars(&rule.body, &g.lexer_rules, &mut out, rule.case_insensitive);
             return [r.0, out];
         }
     }

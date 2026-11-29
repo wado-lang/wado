@@ -26,7 +26,6 @@ use {
     lexer_grammar_run_action_ids,
     lexer_mode_attr_use,
     splice_suffixed_alternations,
-    resolve_ci,
 } from "./lexer_lower.wado";
 use { gen_lexer, gen_token_constants } from "./lexer_emit.wado";
 use { LexerDecisions, LexerTokenTable } from "./lexer_gir.wado";
@@ -543,7 +542,7 @@ fn warn_lexer_rules(
 
 fn warn_case_mixed_ranges(grammar: &Grammar, diagnostics: &mut Diagnostics) {
     for let rule of &grammar.lexer_rules {
-        if !resolve_ci(&grammar.options, &rule.options) {
+        if !rule.case_insensitive {
             continue;
         }
         for let r of &rule.written_ranges {
