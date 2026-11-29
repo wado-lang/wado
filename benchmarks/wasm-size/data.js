@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795942513705,
+  "lastUpdate": 1795943708198,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -83965,6 +83965,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/6d6d267505991bc91b6e60ab1e2e02da5dc457a9"
         },
         "date": 1795942513290,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7302,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24910,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334753,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c83204a246923eb79036f1d566301c12d6e84321",
+          "message": "Merge pull request #2813 from wado-lang/ccr-f0010f7e-dmdgyw\n\nfeat(windrow): measure Windrow against jscpd and similarity-rs",
+          "timestamp": "2026-11-29T17:57:39+09:00",
+          "tree_id": "1650203aa3ff0797c09b457ad9cd13fb0164213f",
+          "url": "https://github.com/wado-lang/wado/commit/c83204a246923eb79036f1d566301c12d6e84321"
+        },
+        "date": 1795943707419,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
