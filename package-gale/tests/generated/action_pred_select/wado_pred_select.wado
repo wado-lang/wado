@@ -1755,7 +1755,7 @@ impl CtxArena {
 
     fn push_held_guards(&self, configs: &List<AtnConfig>, out: &mut List<i32>) {
         for let c of configs {
-            if c.alt >= ATN_FAILED_ALT {
+            if !atn_holds_guard(c) {
                 continue;
             }
             let mut g = c.guard;
@@ -2905,6 +2905,10 @@ impl AtnSummaries {
     }
 }
 
+fn atn_holds_guard(c: &AtnConfig) -> bool {
+    return c.alt < ATN_FAILED_ALT && c.guard != ATN_NO_GUARD;
+}
+
 fn atn_range_end(starts: &List<i32>, i: i32, total: i32) -> i32 {
     return if i + 1 < starts.len() { starts[i + 1] } else { total };
 }
@@ -3314,7 +3318,7 @@ impl AtnDfa {
             configs.iter_ref().any(|c| c.pctx == CTX_SUMMARY && sim.state_kind[c.state] == ATN_RULE_STOP),
         );
         self.state_reads_below.push(self.arena.read_below_summary);
-        self.state_guarded.push(configs.iter_ref().any(|c| c.alt < ATN_FAILED_ALT && c.guard != ATN_NO_GUARD));
+        self.state_guarded.push(configs.iter_ref().any(atn_holds_guard));
         self.state_configs.push(configs);
         self.keep_state(seed, s);
         return s;
