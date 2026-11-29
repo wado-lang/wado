@@ -441,6 +441,32 @@ fn max_concurrency_bounds_in_flight_requests() {
     }
 }
 
+/// Each in-flight handler holds a fiber on its worker's store, so a store must
+/// admit as many as `--max-concurrency` lets in. wasmtime caps live fibers per
+/// store at 64 by default, and reaching that cap traps the store, failing every
+/// request on it.
+#[test]
+fn a_worker_admits_more_than_64_handlers_in_flight() {
+    let (_guard, port, stderr) = start_serve(
+        "serve_waiting_handler.wado",
+        &["--workers", "1", "--max-concurrency", "100"],
+    );
+
+    let clients: Vec<_> = (0..100)
+        .map(|_| std::thread::spawn(move || http_get(port, "/slow", Duration::from_mins(1))))
+        .collect();
+
+    for client in clients {
+        let (status, body) = client.join().expect("client thread panicked");
+        assert_eq!(
+            status,
+            200,
+            "body: {body:?}, stderr:\n{}",
+            stderr.lock().unwrap(),
+        );
+    }
+}
+
 /// A request that waits for a worker slot is still waiting for its first
 /// byte, so `--timeout` has to cover that wait too. With a one-deep worker
 /// held by a handler parked in a host call, the requests behind it queue —

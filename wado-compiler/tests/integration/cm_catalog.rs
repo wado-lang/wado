@@ -128,7 +128,7 @@ where
         mut source: Source<'_, T>,
         _finish: bool,
     ) -> Poll<wasmtime::Result<StreamResult>> {
-        if source.remaining(store.as_context_mut()) == 0 {
+        if source.remaining(store.as_context_mut())? == 0 {
             return Poll::Ready(Ok(StreamResult::Completed));
         }
         let item = &mut None;
