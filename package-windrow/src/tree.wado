@@ -38,6 +38,19 @@ pub struct Tree {
 }
 
 impl Tree {
+    pub fn with_capacity(path: String, source: String, rows: i32) -> Tree {
+        return Tree {
+            path,
+            source,
+            row: List::with_capacity(rows),
+            kind: List::with_capacity(rows),
+            class: List::with_capacity(rows),
+            start: List::with_capacity(rows),
+            end: List::with_capacity(rows),
+            sequence: List::with_capacity(rows),
+        };
+    }
+
     pub fn open(&mut self, kind: i32, start: i32, end: i32) {
         self.push(Row::Open, kind, TokenClass::Fixed, start, end);
     }
