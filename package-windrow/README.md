@@ -108,9 +108,9 @@ on Rust at 40 tokens and similarity 0.8.
 
 ### Recall
 
-similarity-rs replays a commit about 20 times slower than Windrow, so it ran only the first 56
-deduplications and 38 feature commits. The other two are shown on that subset
-as well:
+similarity-rs replays a commit about 20 times slower than Windrow, so it ran
+only the first 56 deduplications and 38 feature commits. The other two are
+shown on that subset as well:
 
 | Detector      | Deduplications | Feature commits | Lists  |
 | ------------- | -------------- | --------------- | ------ |
@@ -120,8 +120,8 @@ as well:
 | jscpd         | 34% of 56      | 42% of 38       | subset |
 | similarity-rs | 77% of 56      | 58% of 38       | subset |
 
-jscpd scores nearly the same at 0.7 and 0.9: its token clones outnumber the others,
-and `--similarity` filters only its syntax-tree clones. similarity-rs reports
+jscpd scores nearly the same at 0.7 and 0.9: its token clones outnumber the
+others, and `--similarity` filters only its syntax-tree clones. similarity-rs reports
 whole functions, which overlap a deleted hunk more easily. Both match feature
 commits nearly as often as deduplications.
 
