@@ -165,7 +165,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `wado-cli/` — the `wado` binary.
 - `wado-host/` — the native host pieces `wado-cli`, `wado-dev-tools`, the runners and the compiler's tests share.
 - `wado-runtime/` — the static library `wado build --exe` links a program's precompiled component with: `wado-host` without its `toolchain` feature, behind a C `main`.
-- `wado-dev-tools/` — the repository's developer subcommands: `rust-rename`, `rust-move`, the corpus checks, and the wasm-tools features tasks need.
+- `wado-dev-tools/` — the Rust tools behind `mise` tasks and skills: generators of fixtures and bundled assets, corpus checks, wasm-tools features, and the rust-analyzer driven `rust-rename` and `rust-move`.
 - `wado-run-webgpu/` — the `wado run-webgpu` subcommand, a Cargo workspace of its own that no command at the repository root builds or lints. A change that reaches every crate, such as a toolchain upgrade, runs `cargo clippy --all-targets` in `wado-run-webgpu/` too.
 - `wado-run-pjrt/` — the `wado run-pjrt` subcommand: a wasmtime host serving the package `wado-lang:pjrt`, which it also holds, from a PJRT plugin, for Loam's XLA backend.
 - `wado-lsp/` — the language service engine, also compiled to Wasm for the browser.
@@ -178,6 +178,8 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `wado-bundled-icu/` — the ICU4X component behind `core:icu`, bundled into the compiler as a Wasm component; also where `core:icu` is designed and its open work tracked.
 - `docs/` — the language spec (`docs/spec-*.md`), the compiler and formatter guides (`docs/compiler.md`, `docs/optimizer.md`, `docs/formatter.md`), stdlib docs, and the Wado Evolution Proposals (`docs/wep-*.md`).
 - `benchmark/`, `wasm-size/` — performance and code-size measurement.
+- `example/` — standalone Wado programs: CLI tools, HTTP servers and clients, SIMD and numeric demos.
+- `tools/` — the scripts `mise` tasks and CI run, the baselines they check against, and `tools/bin`, the wrappers on `PATH`.
 - `cloudflare-worker/` — serves a `wasi:http/service` component from a Cloudflare Worker, via jco.
 - `package-eddy/` — a code review bot in Wado, on the Anthropic API for now; later, models of several providers review a change by exchanging opinions. Its docs and research live in this repository.
 - `package-gale/` — a parser generator compatible with ANTLR4 (`.g4`) in Wado.
