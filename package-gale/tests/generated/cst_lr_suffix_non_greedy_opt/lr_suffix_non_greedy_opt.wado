@@ -1493,6 +1493,7 @@ impl AtnPredictor {
 
     internal fn predict<effect E>(
         &mut self,
+        known: i32,
         sim: &AtnSim,
         decision: i32,
         tokens: &Array<i32>,
@@ -1503,6 +1504,9 @@ impl AtnPredictor {
         own: &List<i32>,
         ask: fn(i32) -> bool with E,
     ) -> i32 with E {
+        if known >= 0 {
+            return known;
+        }
         let [alt, reach] = self.predict_reaching(sim, decision, tokens, pos, eof, min_prec, met, own, ask);
         self.read_down_to(reach);
         return alt;

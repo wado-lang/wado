@@ -1460,6 +1460,7 @@ impl AtnPredictor {
 
     internal fn predict<effect E>(
         &mut self,
+        known: i32,
         sim: &AtnSim,
         decision: i32,
         tokens: &Array<i32>,
@@ -1470,6 +1471,9 @@ impl AtnPredictor {
         own: &List<i32>,
         ask: fn(i32) -> bool with E,
     ) -> i32 with E {
+        if known >= 0 {
+            return known;
+        }
         let [alt, reach] = self.predict_reaching(sim, decision, tokens, pos, eof, min_prec, met, own, ask);
         self.read_down_to(reach);
         return alt;
@@ -3796,7 +3800,7 @@ fn scan_continue_atom(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate, atn: &
     let kind = if pos < tokens.len() { tokens[pos] } else { TK_EOF };
     if kind == TK_FOR {
         pos = start + 1;
-        if atn.predict(&ATN_SIM, 2, tokens, pos, TK_EOF, min_prec, &[2], &[], |_pred| match _pred { 2 => (gate._scan_edge != pos || 1 == 1), _ => unreachable() }) == 0 {
+        if atn.predict(atn_gated_2(tokens, pos), &ATN_SIM, 2, tokens, pos, TK_EOF, min_prec, &[2], &[], |_pred| match _pred { 2 => (gate._scan_edge != pos || 1 == 1), _ => unreachable() }) == 0 {
             let sp = pos;
             let sp_gate = *gate;
             pos += 1;
@@ -3920,7 +3924,7 @@ fn _parse_continue__inner_atom(p: &mut Parser, follow: i64 = 0, vals: ContinueVa
         p.site = 1;
         p.atn_ret_pending = 20;
         _parse_for(p);
-        let rs_pick_1 = p.atn.predict(&ATN_SIM, 2, &p.kinds, p.pos, TK_EOF, min_prec, &[2], &[], |_pred| match _pred { 2 => 1 == 1, _ => unreachable() });
+        let rs_pick_1 = p.atn.predict(atn_gated_2(&p.kinds, p.pos), &ATN_SIM, 2, &p.kinds, p.pos, TK_EOF, min_prec, &[2], &[], |_pred| match _pred { 2 => 1 == 1, _ => unreachable() });
         if rs_pick_1 < 0 && rs_pick_1 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         if rs_pick_1 == 0 {
             p.site = 2;
@@ -4144,6 +4148,10 @@ fn atn_decide_5(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
         };
     }
     return atn_predict_once(&ATN_SIM, 5, atn, tokens, pos, TK_EOF, min_prec);
+}
+
+fn atn_gated_2(tokens: &Array<i32>, pos: i32) -> i32 {
+    return -1;
 }
 
 struct ScanGate {

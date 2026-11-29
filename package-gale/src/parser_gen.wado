@@ -160,7 +160,9 @@ use {
     atn_shadow_call,
     atn_verified_against_call,
     atn_verified_call,
+    atn_verified_known_call,
     sll_decide_fn_name,
+    sll_gated_fn_name,
 } from "./atn_sll.wado";
 use { lr_decide_fn_name } from "./atn_lr_table.wado";
 
@@ -7291,7 +7293,8 @@ fn gen_group_branch_body(
 fn lr_decision_call(ctx: &mut EmitContext, decision: i32, side: PickSide) -> String {
     let met = *ctx.decisions.at_lr_loop(ctx.cursor.current_rule_index());
     if !met.is_empty() {
-        return atn_predict_call(decision, &met, side, ctx);
+        let gates = atn_decision_gates(&met, ctx, side matches { _::Scan });
+        return atn_gated_predict_call(decision, &gates, side, ctx, GatedDfa::Skip);
     }
     let [tokens, pos] = pick_reads(side);
     let decide = lr_decide_fn_name(decision);
@@ -7324,15 +7327,24 @@ fn verified_pick<S: AsStrSlice>(
 /// asks a predicate in `met` (`atn_decision_gates`) only once the predicate
 /// guards an alternative the input leaves viable, and closes its edge where
 /// the answer is false. Only a verdict no predicate decided is kept for the
-/// parse. Without predicates the pick goes through the decision's lookahead
-/// DFA first (`atn_sll.wado`).
+/// parse. The pick goes through the decision's lookahead DFA first
+/// (`atn_sll.wado`), which under predicates settles only an alternative none
+/// of them guards.
 fn atn_predict_call(atn_dec: i32, met: &List<MetPredicate>, side: PickSide, ctx: &mut EmitContext) -> String {
     let gates = atn_decision_gates(met, ctx, side matches { _::Scan });
-    return atn_gated_predict_call(atn_dec, &gates, side, ctx);
+    return atn_gated_predict_call(atn_dec, &gates, side, ctx, GatedDfa::First);
+}
+
+/// Whether a pick under predicates reads the decision's lookahead DFA before
+/// it asks the simulator. A left-recursion loop's decision has no DFA: its
+/// table (`atn_lr_table.wado`) decides it where no predicate stands.
+enum GatedDfa {
+    First,
+    Skip,
 }
 
 /// `atn_predict_call` over the verdicts `atn_decision_gates` rendered.
-fn atn_gated_predict_call(atn_dec: i32, gates: &List<AtnGate>, side: PickSide, ctx: &mut EmitContext) -> String
+fn atn_gated_predict_call(atn_dec: i32, gates: &List<AtnGate>, side: PickSide, ctx: &mut EmitContext, dfa: GatedDfa) -> String
     contract ctx.current_rule_asks_simulator(), "a scan call pushes a return state only toward a rule marked as asking the simulator"
 {
     let [tokens, pos] = pick_reads(side);
@@ -7343,16 +7355,43 @@ fn atn_gated_predict_call(atn_dec: i32, gates: &List<AtnGate>, side: PickSide, c
         let call = `${decide}(${ctx.atn_arg()}, ${tokens}, ${pos}, ${prec})`;
         return verified_pick(atn_dec, AtnPicker::LookaheadDfa, side, &prec, call, ctx);
     }
-    return `${ctx.atn_path()}.predict(&ATN_SIM, ${atn_dec}, ${tokens}, ${pos}, TK_EOF, ${prec}, ${atn_gate_args(gates)})`;
+    let known = match dfa {
+        _::First => gated_dfa_pick(atn_dec, gates, side, &prec, ctx),
+        _::Skip => "-1",
+    };
+    return `${ctx.atn_path()}.predict(${known}, &ATN_SIM, ${atn_dec}, ${tokens}, ${pos}, TK_EOF, ${prec}, ${atn_gate_args(gates)})`;
+}
+
+/// The pick of decision `atn_dec`'s lookahead DFA under predicates, -1 where it
+/// leaves the decision to the simulator. Under `prediction: "verify"` a parse
+/// checks it against the simulator with every predicate in `gates` true: the
+/// DFA settles only an alternative no predicate guards, which a false answer
+/// cannot unseat, and asking would run a predicate exact never runs.
+fn gated_dfa_pick(atn_dec: i32, gates: &List<AtnGate>, side: PickSide, prec: &String, ctx: &mut EmitContext) -> String {
+    let [tokens, pos] = pick_reads(side);
+    let decide = sll_gated_fn_name(atn_dec);
+    ctx.cursor.note_ref(&decide);
+    let call = `${decide}(${tokens}, ${pos})`;
+    if !ctx.settings.prediction.verifies() || side matches { _::Scan } {
+        return call;
+    }
+    ctx.cursor.note_ref(&ATN_VERIFIED);
+    let walk = `atn_predict_walk(&ATN_SIM, ${atn_dec}, &${ctx.atn_path()}.stack, ${tokens}, ${pos}, TK_EOF, ${prec}, ${atn_gate_labels(gates)}, |_pred| true)`;
+    return atn_verified_known_call(atn_dec, pos, walk, call);
 }
 
 /// The arguments `met, own, ask` that hand the simulator the verdicts `gates`
 /// render.
 fn atn_gate_args(gates: &List<AtnGate>) -> String {
+    let arms = gates.iter_ref().map(|g| `${g.label} => ${g.cond}, `).collect().join("");
+    return `${atn_gate_labels(gates)}, |_pred| match _pred { ${arms}_ => unreachable() }`;
+}
+
+/// The arguments `met, own` of `atn_gate_args`.
+fn atn_gate_labels(gates: &List<AtnGate>) -> String {
     let met = gates.iter_ref().map(|g| `${g.label}`).collect().join(", ");
     let own = gates.iter_ref().filter(|g| g.own_invocation).map(|g| `${g.label}`).collect().join(", ");
-    let arms = gates.iter_ref().map(|g| `${g.label} => ${g.cond}, `).collect().join("");
-    return `&[${met}], &[${own}], |_pred| match _pred { ${arms}_ => unreachable() }`;
+    return `&[${met}], &[${own}]`;
 }
 
 /// Under `prediction: "verify"`, the simulator's `[alt, viable]` on `decision` at
@@ -7856,7 +7895,7 @@ fn gen_prediction_code_inner<S: AsStrSlice, S1: AsStrSlice>(
                 let met = *ctx.decisions.at_rule(rule_index);
                 let dec = ctx.plan.atn_rule_body_decision(rule_index);
                 let gates = atn_decision_gates(&met, ctx, side matches { _::Scan });
-                w.line(`let _atn_alt = ${atn_gated_predict_call(dec, &gates, side, ctx)};`);
+                w.line(`let _atn_alt = ${atn_gated_predict_call(dec, &gates, side, ctx, GatedDfa::First)};`);
                 if side matches { _::Parse } && ctx.settings.prediction.verifies() {
                     gen_tournament_shadow(w, dec, sorted_indices, &numbers, rule, rule_display, ctx);
                 }

@@ -1248,6 +1248,7 @@ impl AtnPredictor {
 
     internal fn predict<effect E>(
         &mut self,
+        known: i32,
         sim: &AtnSim,
         decision: i32,
         tokens: &Array<i32>,
@@ -1258,6 +1259,9 @@ impl AtnPredictor {
         own: &List<i32>,
         ask: fn(i32) -> bool with E,
     ) -> i32 with E {
+        if known >= 0 {
+            return known;
+        }
         let [alt, reach] = self.predict_reaching(sim, decision, tokens, pos, eof, min_prec, met, own, ask);
         self.read_down_to(reach);
         return alt;
@@ -3562,7 +3566,7 @@ fn _parse_plus_gated__inner(p: &mut Parser) {
     if !SYNC_0.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_0, &EXPECTED_0); }
     loop {
         if p.recovering { break; }
-        let rs_pick_2 = p.atn.predict(&ATN_SIM, 3, &p.kinds, p.pos, TK_EOF, 0, &[3], &[], |_pred| match _pred { 3 => pred_1(p), _ => unreachable() });
+        let rs_pick_2 = p.atn.predict(atn_gated_3(&p.kinds, p.pos), &ATN_SIM, 3, &p.kinds, p.pos, TK_EOF, 0, &[3], &[], |_pred| match _pred { 3 => pred_1(p), _ => unreachable() });
         if rs_pick_2 < 0 && rs_pick_2 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         if rs_pick_2 != 0 { break; }
         if !((p.peek_kind() == TK_A && pred_1(p)) || (p.peek_kind() == TK_B)) { break; }
@@ -3605,7 +3609,7 @@ fn _parse_plus_solo__inner(p: &mut Parser) {
     if !SYNC_2.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_2, &EXPECTED_2); }
     loop {
         if p.recovering { break; }
-        let rs_pick_4 = p.atn.predict(&ATN_SIM, 4, &p.kinds, p.pos, TK_EOF, 0, &[5], &[], |_pred| match _pred { 5 => pred_1(p), _ => unreachable() });
+        let rs_pick_4 = p.atn.predict(atn_gated_4(&p.kinds, p.pos), &ATN_SIM, 4, &p.kinds, p.pos, TK_EOF, 0, &[5], &[], |_pred| match _pred { 5 => pred_1(p), _ => unreachable() });
         if rs_pick_4 < 0 && rs_pick_4 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         if rs_pick_4 != 0 { break; }
         if !(p.peek_kind() == TK_A && pred_1(p)) { break; }
@@ -3803,6 +3807,22 @@ fn atn_decide_5(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
         };
     }
     return atn_predict_once(&ATN_SIM, 5, atn, tokens, pos, TK_EOF, min_prec);
+}
+
+fn atn_gated_3(tokens: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_B => {
+                return 0;
+            },
+            _ => {},
+        };
+    }
+    return -1;
+}
+
+fn atn_gated_4(tokens: &Array<i32>, pos: i32) -> i32 {
+    return -1;
 }
 
 struct ScanGate {

@@ -4881,9 +4881,9 @@ test "a cached prediction answers only its own caller stack" {
     let mut state = AtnPredictor::new();
     for let round of 0..<2 {
         state.stack = [-1, csr[0], csr[1]];
-        assert state.predict(&sim, d, &kinds, 0, eof, 0, &[], &[], atn_unasked) == 0, `round ${round}`;
+        assert state.predict(-1, &sim, d, &kinds, 0, eof, 0, &[], &[], atn_unasked) == 0, `round ${round}`;
         state.stack = [-1, csr[0], csr[2]];
-        assert state.predict(&sim, d, &kinds, 0, eof, 0, &[], &[], atn_unasked) == 1, `round ${round}`;
+        assert state.predict(-1, &sim, d, &kinds, 0, eof, 0, &[], &[], atn_unasked) == 1, `round ${round}`;
     }
 }
 

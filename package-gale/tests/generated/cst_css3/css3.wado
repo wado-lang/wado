@@ -1407,6 +1407,7 @@ impl AtnPredictor {
 
     internal fn predict<effect E>(
         &mut self,
+        known: i32,
         sim: &AtnSim,
         decision: i32,
         tokens: &Array<i32>,
@@ -1417,6 +1418,9 @@ impl AtnPredictor {
         own: &List<i32>,
         ask: fn(i32) -> bool with E,
     ) -> i32 with E {
+        if known >= 0 {
+            return known;
+        }
         let [alt, reach] = self.predict_reaching(sim, decision, tokens, pos, eof, min_prec, met, own, ask);
         self.read_down_to(reach);
         return alt;
@@ -47838,6 +47842,13 @@ fn atn_verified_against(decision: i32, picker: i32, pos: i32, verdict: [i32, boo
         atn_shadow(decision, picker, pos, alt, simulated);
     }
     return alt;
+}
+
+fn atn_verified_known(decision: i32, pos: i32, verdict: [i32, bool], alt: i32) -> i32 {
+    if alt < 0 {
+        return alt;
+    }
+    return atn_verified_against(decision, 2, pos, verdict, alt);
 }
 
 fn atn_shadow(decision: i32, picker: i32, pos: i32, alt: i32, simulated: i32) {

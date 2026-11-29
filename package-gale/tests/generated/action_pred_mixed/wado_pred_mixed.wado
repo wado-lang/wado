@@ -1248,6 +1248,7 @@ impl AtnPredictor {
 
     internal fn predict<effect E>(
         &mut self,
+        known: i32,
         sim: &AtnSim,
         decision: i32,
         tokens: &Array<i32>,
@@ -1258,6 +1259,9 @@ impl AtnPredictor {
         own: &List<i32>,
         ask: fn(i32) -> bool with E,
     ) -> i32 with E {
+        if known >= 0 {
+            return known;
+        }
         let [alt, reach] = self.predict_reaching(sim, decision, tokens, pos, eof, min_prec, met, own, ask);
         self.read_down_to(reach);
         return alt;
@@ -3512,7 +3516,7 @@ fn _parse_s__inner(p: &mut Parser) {
     if !SYNC_2.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_2, &EXPECTED_2); }
     let kind = p.peek_kind();
     if kind == TK_A {
-        let _atn_alt = p.atn.predict(&ATN_SIM, 0, &p.kinds, p.pos, TK_EOF, 0, &[0], &[], |_pred| match _pred { 0 => pred_0(p), _ => unreachable() });
+        let _atn_alt = p.atn.predict(atn_gated_0(&p.kinds, p.pos), &ATN_SIM, 0, &p.kinds, p.pos, TK_EOF, 0, &[0], &[], |_pred| match _pred { 0 => pred_0(p), _ => unreachable() });
         if _atn_alt < 0 {
             p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED);
             return;
@@ -3587,6 +3591,32 @@ global SYNC_2: KindSet = [1];
 global EXPECTED_2: List<i32> = [TK_A];
 
 global ATN_SIM: AtnSim = atn_decode(&b"\x01\x00\x01\x00\x13\x00\x06\x00\x00\x00\x02\x00\x02\x03\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x00\x00\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x00\x01\x00\x00\x01\x00\x00\x00\x01\x00\x01\x00\x01\x00\x00\x00\x03\x00\x07\x00\x0c\x00\x02\x00\x06\x00\x08\x00\x05\x00\x09\x00\x0b\x00\x04\x00\x0a\x00\x0d\x00\x0e\x00\x0f\x00\x10\x00\x11\x00\x13\x00\x04\x00\x12\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x01\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\x01\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00");
+
+fn atn_gated_0(tokens: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_A => {
+                if pos + 1 < tokens.len() {
+                    match tokens[pos + 1] {
+                        == TK_B => {
+                            if pos + 2 < tokens.len() {
+                                match tokens[pos + 2] {
+                                    == TK_C => {
+                                        return 1;
+                                    },
+                                    _ => {},
+                                };
+                            }
+                        },
+                        _ => {},
+                    };
+                }
+            },
+            _ => {},
+        };
+    }
+    return -1;
+}
 
 struct ScanGate {
     _scan_edge: i32 = -1,
