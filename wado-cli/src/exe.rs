@@ -93,29 +93,26 @@ impl Linker {
         }
         let runtime = runtime_dir()?;
         let list = runtime.join(NATIVE_LIBS);
-        let native_libs: Vec<String> = std::fs::read_to_string(&list)
+        let native_libs: Vec<_> = std::fs::read_to_string(&list)
             .map_err(|e| CliExit::error(format!("reading {}: {e}", list.display())))?
             .split_whitespace()
             .map(str::to_owned)
             .collect();
         // Linux searches the runtime directory for each `-l` library, and
         // would fall back to the host's own C library past it.
-        let libc: Vec<String> = if cfg!(target_os = "linux") {
-            let archives = native_libs
-                .iter()
-                .filter_map(|arg| arg.strip_prefix("-l"))
-                .map(|name| format!("lib{name}.a"));
-            MUSL_STARTUP
-                .iter()
-                .chain(&MUSL_SHUTDOWN)
-                .map(|file| (*file).to_owned())
-                .chain(archives)
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let musl = MUSL_STARTUP
+            .iter()
+            .chain(&MUSL_SHUTDOWN)
+            .map(|file| (*file).to_owned())
+            .chain(
+                native_libs
+                    .iter()
+                    .filter_map(|arg| arg.strip_prefix("-l"))
+                    .map(|name| format!("lib{name}.a")),
+            )
+            .filter(|_| cfg!(target_os = "linux"));
         if let Some(missing) = std::iter::once(RUNTIME_LIB.to_owned())
-            .chain(libc)
+            .chain(musl)
             .map(|file| runtime.join(file))
             .find(|path| !path.is_file())
         {
