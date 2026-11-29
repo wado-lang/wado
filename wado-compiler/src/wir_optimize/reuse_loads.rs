@@ -390,7 +390,7 @@ impl Reuser<'_> {
             };
             return;
         }
-        instr.for_each_boxed_child_mut(&mut |child| self.visit(child));
+        instr.for_each_child_mut(&mut |child| self.visit(child));
         self.supply(chain, instr, ty);
     }
 
