@@ -202,6 +202,9 @@ pub fn apply_fn_name<S: AsStrSlice>(rule_name: S) -> String {
     return `apply_${rule_name}_actions`;
 }
 
+/// Emit a body of alternatives — a rule's own, a group's, or an inlined
+/// fragment's — as the plan shapes it. One alternative is not an alternation, so
+/// it goes straight to the sequence.
 fn gen_lexer_body<S: AsStrSlice>(
     w: &mut CodeWriter,
     plan: &LexerBodyPlan,

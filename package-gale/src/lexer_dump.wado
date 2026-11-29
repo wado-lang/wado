@@ -354,6 +354,11 @@ fn seq_text(seq: &LexerSeqPlan, depth: i32) -> String {
             s.push(' ');
         }
         s.push_str(&step_text(&seq.steps[i], depth));
+        // A non-greedy repeat holds the rest of its sequence as its exit try.
+        if let Repeat(rp) = &seq.steps[i] && let Some(rest) = &rp.rest && !rest.steps.is_empty() {
+            s.push(' ');
+            s.push_str(&seq_text(rest, depth));
+        }
     }
     return s;
 }

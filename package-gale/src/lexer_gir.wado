@@ -76,10 +76,6 @@ pub struct LexerSeqPlan {
 }
 
 impl LexerSeqPlan {
-    pub fn has_predicate_at(&self, at: i32) -> bool {
-        return self.actions.iter_ref().any(|a| a.kind matches { _::Predicate } && a.before_index == at);
-    }
-
     /// Whether the steps from `from` on match wherever they start: greedy `?`
     /// and `*` loops, which stop rather than fail, with no predicate between.
     pub fn always_matches_from(&self, from: i32) -> bool {

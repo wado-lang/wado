@@ -1736,9 +1736,6 @@ fn push_all_lexer_element_action_ids(elem: &LexerElement, out: &mut List<i32>) {
     }
 }
 
-/// Emit a body of alternatives — a rule's own, a group's, or an inlined
-/// fragment's — as the plan shapes it. One alternative is not an alternation, so
-/// it goes straight to the sequence.
 /// Whether every arm consumes the same fixed number of chars, so longest and
 /// first-match coincide and the cheaper emit stays byte-identical. A predicate
 /// says whether its own arm matches, never how the lengths compare, so an arm
@@ -2195,7 +2192,7 @@ fn plan_seq(alt: &LexerAlternative, all_rules: &List<LexerRule>, ci: bool, tail:
         }
         if let Group(g_alts) = elem {
             if let Some(set) = lexer_composite_char_set(elem, all_rules, ci) {
-                let of = LexerElemPlan::Body(LexerInlinedPlan { body: plan_body(g_alts, all_rules, ci, elem_tail) });
+                let of = plan_set_of(elem, all_rules, ci);
                 steps.push(LexerStepPlan::Elem(LexerElemPlan::CharSet(LexerSetPlan { set, of })));
                 continue;
             }
@@ -2219,11 +2216,16 @@ fn plan_seq(alt: &LexerAlternative, all_rules: &List<LexerRule>, ci: bool, tail:
 }
 
 fn plan_elem(elem: &LexerElement, all_rules: &List<LexerRule>, ci: bool, tail: bool) -> LexerElemPlan {
-    let shape = plan_elem_shape(elem, all_rules, ci, tail);
     return match lexer_composite_char_set(elem, all_rules, ci) {
-        Some(set) => LexerElemPlan::CharSet(LexerSetPlan { set, of: shape }),
-        null => shape,
+        Some(set) => LexerElemPlan::CharSet(LexerSetPlan { set, of: plan_set_of(elem, all_rules, ci) }),
+        null => plan_elem_shape(elem, all_rules, ci, tail),
     };
+}
+
+/// What a set test stands in for, planned out of tail position: a set test is
+/// one char wherever it sits, so where it sits must not tell two plans apart.
+fn plan_set_of(elem: &LexerElement, all_rules: &List<LexerRule>, ci: bool) -> LexerElemPlan {
+    return plan_elem_shape(elem, all_rules, ci, false);
 }
 
 /// `elem`'s plan where no set test stands in for it.

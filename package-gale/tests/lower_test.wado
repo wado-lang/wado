@@ -3740,6 +3740,25 @@ A : ('_' | D) 'z' (D | 'x')* ;");
     assert report.contains("char set 2");
 }
 
+test "lexer dump shares one fragment matcher where a set test makes tail position moot" {
+    let report = lexer_dump("grammar T;
+r : A B ;
+A : F ;
+B : F 'y' ;
+fragment F : 'x' ('a' | 'b') ;");
+
+    assert report.contains("fragment matcher frag_F");
+    assert !report.contains("frag_tail_F");
+}
+
+test "lexer dump names what follows a non-greedy repeat" {
+    let report = lexer_dump("grammar T;
+r : A ;
+A : ('a' | 'ab') 'b' .*? 'c' ;");
+
+    assert report.contains("alternation ('a' | 'ab') then 'b' .*? 'c' — ");
+}
+
 test "lexer dump reports a rule made of earlier rules as subsumed" {
     // Every match of `EITHER` is a match of `A` or `B` at the same length, and
     // both are declared first, so `EITHER` never wins and is not dispatched.
