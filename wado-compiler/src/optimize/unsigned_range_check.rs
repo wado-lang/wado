@@ -7,9 +7,9 @@
 //! A bound that may be negative is clamped first: `0 <= x < n` is
 //! `x <u (n & !(n >> 31))`, and `0 <= x <= n` is `x <u ((n + 1) & !(n >> 31))`,
 //! whose `n + 1` wraps only at `n = MAX`, to the `2^31` that admits every
-//! non-negative `x`. The clamp costs what it saves, so it is taken only for a
-//! bound bound once outside a loop the check runs in: computed once after that
-//! `let`, it leaves each iteration the one compare.
+//! non-negative `x`. The clamp costs what it saves, so it is taken only where
+//! one `let` outside a loop the check runs in fixes the bound: computed once
+//! after that `let`, it leaves each iteration the one compare.
 //!
 //! It runs after the bounds-check eliminators, which read the two halves of the
 //! signed pair separately and would lose the lower half under a cast.
@@ -18,7 +18,7 @@ use std::cell::RefCell;
 
 use crate::hashmap::IndexMap;
 use crate::nir::NirBinaryOp;
-use crate::nir_arena::{ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
+use crate::nir_arena::{ExprId, ExprKind, NodeRef, Operand, StmtKind};
 use crate::nir_engine::{Engine, Rule, visit_every_body};
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::ValueKind;
@@ -28,10 +28,13 @@ use crate::tir::TypeId;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-use super::arena_query::{binary_parts, is_pure_nontrapping_operand_typed, operand_local};
+use super::arena_query::{
+    ancestors, binary_parts, is_loop, is_pure_nontrapping_operand_typed, operand_local,
+};
 use super::condition_implication::{
     Binds, build_copy_bindings, is_non_negative, operand_same, parse_const_i64,
 };
+use super::loop_version_bce::local_read;
 
 pub fn fuse_unsigned_range_checks(project: &mut NirPackage, exec: &Executor) -> bool {
     visit_every_body(project, exec, |engine| {
@@ -131,7 +134,7 @@ impl UnsignedRangeCheckRule {
         // `x <= n`, which does.
         let inclusive = match (shape, kind) {
             (Shape::Inside, NirBinaryOp::LtEq) | (Shape::Outside, NirBinaryOp::Lt) => true,
-            (Shape::Inside, _) | (Shape::Outside, _) => false,
+            (Shape::Inside | Shape::Outside, _) => false,
         };
         let bound = operand_local(engine.body, bound)?;
         hoisted_out_of_a_loop(engine, bound, check).then_some(Fused::Clamped {
@@ -183,23 +186,21 @@ impl UnsignedRangeCheckRule {
         let binary = |engine: &mut Engine, left, op, right| {
             Operand::Expr(engine.alloc_expr(ExprKind::Binary { left, op, right }, ty, span))
         };
-        let read = |engine: &mut Engine| {
-            let name = engine.local_name(bound);
-            Operand::Expr(engine.alloc_expr(ExprKind::Local { index: bound, name }, ty, span))
-        };
         let shift = int(engine, bits - 1);
-        let sign = read(engine);
+        let sign = local_read(engine, bound, span);
         let sign = binary(engine, sign, NirBinaryOp::Shr, shift);
         let all = int(engine, -1);
         let non_negative = binary(engine, sign, NirBinaryOp::BitXor, all);
-        let mut admitted = read(engine);
+        let mut admitted = local_read(engine, bound, span);
         if inclusive {
             let one = int(engine, 1);
             admitted = binary(engine, admitted, NirBinaryOp::Add, one);
         }
         let value = binary(engine, admitted, NirBinaryOp::BitAnd, non_negative);
         let (bind, _) = engine.bind_minted(CLAMP, value, ty, span);
-        let def = engine.local_def(bound).expect("a clamped bound is bound once");
+        let def = engine
+            .local_def(bound)
+            .expect("a clamped bound is bound once");
         let Some(NodeRef::Block(block)) = engine.parent_of(NodeRef::Stmt(def)) else {
             unreachable!("a `let` sits in a block");
         };
@@ -242,35 +243,12 @@ fn hoisted_out_of_a_loop(engine: &mut Engine, bound: u32, check: ExprId) -> bool
     ) {
         return false;
     }
-    let Some(lp) = enclosing_loop(engine, NodeRef::Expr(check)) else {
+    let Some(innermost_loop) =
+        ancestors(engine, NodeRef::Expr(check)).find(|&n| is_loop(engine.body, n))
+    else {
         return false;
     };
-    !is_under(engine, NodeRef::Stmt(def), lp)
-}
-
-/// The innermost `Loop` statement `node` sits in.
-fn enclosing_loop(engine: &Engine, node: NodeRef) -> Option<StmtId> {
-    let mut at = engine.parent_of(node)?;
-    loop {
-        if let NodeRef::Stmt(s) = at
-            && matches!(engine.body.stmts[s].kind, StmtKind::Loop { .. })
-        {
-            return Some(s);
-        }
-        at = engine.parent_of(at)?;
-    }
-}
-
-/// Whether `node` sits under the statement `ancestor`.
-fn is_under(engine: &Engine, node: NodeRef, ancestor: StmtId) -> bool {
-    let mut at = node;
-    while let Some(parent) = engine.parent_of(at) {
-        if parent == NodeRef::Stmt(ancestor) {
-            return true;
-        }
-        at = parent;
-    }
-    false
+    !ancestors(engine, NodeRef::Stmt(def)).any(|n| n == innermost_loop)
 }
 
 /// The unsigned type of the same width as the signed `ty`.
@@ -303,16 +281,7 @@ impl Rule for UnsignedRangeCheckRule {
                 shape,
             } => {
                 let clamped = self.clamp(engine, bound, inclusive, span);
-                let ty = engine.locals()[clamped as usize].type_id;
-                let name = engine.local_name(clamped);
-                let clamped = Operand::Expr(engine.alloc_expr(
-                    ExprKind::Local {
-                        index: clamped,
-                        name,
-                    },
-                    ty,
-                    span,
-                ));
+                let clamped = local_read(engine, clamped, span);
                 match shape {
                     Shape::Inside => (x, NirBinaryOp::Lt, clamped),
                     Shape::Outside => (clamped, NirBinaryOp::LtEq, x),

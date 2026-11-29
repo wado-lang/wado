@@ -342,13 +342,12 @@ pub(crate) fn build_ctfe_builtin_map(project: &NirPackage) -> CtfeBuiltinMap {
             Some("i32_as_char") => CtfeBuiltin::I32AsChar,
             Some("f32_is_nan" | "f64_is_nan") => CtfeBuiltin::FloatIsNan,
             Some("heap_base") => CtfeBuiltin::HeapBase(project.heap_base()),
-            Some("size_of") => CtfeBuiltin::SizeOf(match &func.monomorph_info {
-                Some(mi) => match mi.method_type_args[..] {
-                    [ty] => Some(ty),
-                    _ => unreachable!("`size_of` takes one type argument"),
-                },
-                None => None,
-            }),
+            Some("size_of") => CtfeBuiltin::SizeOf(func.monomorph_info.as_ref().map(|mi| {
+                let [ty] = mi.method_type_args[..] else {
+                    unreachable!("`size_of` takes one type argument");
+                };
+                ty
+            })),
             Some("is_moved") => CtfeBuiltin::IsMoved,
             Some("i32_clz" | "i64_clz") => CtfeBuiltin::BitCount(BitCount::LeadingZeros),
             Some("i32_ctz" | "i64_ctz") => CtfeBuiltin::BitCount(BitCount::TrailingZeros),

@@ -47,10 +47,9 @@ use super::bounds;
 use super::condition_implication::{
     Binds, BoundKey, Conjunct, FieldPath, InductionStep, LeConjunct, VAR_OFFSET_MAX_DEPTH,
     break_guard_cmp, build_copy_bindings, capture_block_binding, check_conjuncts_with_le,
-    eliminate_condition,
-    induction_entry, induction_step, is_seq_length, negated_operand, panic_guard_check,
-    parse_bound, parse_break_guard_head, parse_const_i64, parse_var_offset, peel_capture_block,
-    resolve, stmt_modifies,
+    eliminate_condition, induction_entry, induction_step, is_seq_length, negated_operand,
+    panic_guard_check, parse_bound, parse_break_guard_head, parse_const_i64, parse_var_offset,
+    peel_capture_block, resolve, stmt_modifies,
 };
 use super::const_branch_prune::BranchPruneRule;
 use super::dce::{DescriptorCache, callee_descriptor};
@@ -1077,7 +1076,7 @@ fn runtime_floor(
 }
 
 /// Build a `Local` read expression for `index`.
-fn local_read(engine: &mut Engine, index: u32, span: Span) -> Operand {
+pub(super) fn local_read(engine: &mut Engine, index: u32, span: Span) -> Operand {
     let ty = engine.locals()[index as usize].type_id;
     let name = engine.local_name(index);
     let e = engine.alloc_expr(ExprKind::Local { index, name }, ty, span);

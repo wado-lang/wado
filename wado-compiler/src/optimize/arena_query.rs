@@ -1826,3 +1826,11 @@ fn node_yields_value(engine: &Engine, node: NodeRef) -> bool {
         NodeRef::Pat(_) => false,
     }
 }
+
+/// `node` and every ancestor up to the body root, innermost first.
+pub(super) fn ancestors<'e>(
+    engine: &'e Engine,
+    node: NodeRef,
+) -> impl Iterator<Item = NodeRef> + 'e {
+    std::iter::successors(Some(node), |&n| engine.parent_of(n))
+}
