@@ -24,6 +24,7 @@ use wado_manifest::MetadataSection;
 
 use crate::args::{self, CliExit};
 use crate::compile::{self, Artifact, CompileFlags, CompileOptions};
+use crate::exe::Linker;
 use crate::fingerprint::Input;
 use crate::input_cache::{InputCache, Slot};
 use crate::kiln_provider::hex32;
@@ -377,7 +378,7 @@ fn select_targets(
 pub async fn run(opts: BuildOptions) -> Result<(), CliExit> {
     if let Some(exe) = &opts.exe {
         let kind = EntryPointKind::Command;
-        let linker = crate::exe::Linker::find()?;
+        let linker = Linker::find()?;
         let entry = manifest::resolve_input(opts.input.clone(), kind, &format_usage())?;
         let wasm = Box::pin(build_for_driver(&entry, kind, opts.knobs)).await?;
         return linker.link(&wasm, Path::new(exe));
