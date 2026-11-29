@@ -4,6 +4,7 @@
 
 pub mod atomic_write;
 pub mod engine;
+pub mod exe;
 #[cfg(feature = "toolchain")]
 pub mod fixture;
 pub mod fuel;

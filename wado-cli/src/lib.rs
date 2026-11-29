@@ -20,6 +20,7 @@ pub mod discover;
 pub mod doc;
 pub mod dump;
 pub mod eval_host;
+pub mod exe;
 pub mod external;
 pub mod fetch;
 mod fingerprint;

@@ -18,7 +18,7 @@ use anyhow::{Context as _, Result, bail};
 use lexopt::Arg::{Long, Short, Value};
 use lexopt::Parser;
 use wasmtime::component::{Component, Linker};
-use wasmtime::{Engine, GuestProfiler, Store, UpdateDeadline};
+use wasmtime::{Config, Engine, GuestProfiler, Store, UpdateDeadline};
 use wasmtime_wasi::I32Exit;
 use wasmtime_wasi::p3::bindings::Command;
 
@@ -566,21 +566,48 @@ pub async fn run<T: Guest>(
     state: T,
     link: impl FnOnce(&Engine, &Component, &mut Linker<T>) -> Result<()>,
 ) -> Result<(), CliExit> {
-    run_component(runner, wasm, engine, state, link)
+    run_loaded(
+        runner,
+        engine,
+        |_| {},
+        |engine| Ok(Component::new(engine, wasm)?),
+        state,
+        link,
+    )
+    .await
+}
+
+/// Like [`run`], for a component `load` builds on the engine `configure` adjusts,
+/// such as one compiled ahead of time.
+///
+/// # Errors
+///
+/// As [`run`].
+pub async fn run_loaded<T: Guest>(
+    runner: &str,
+    engine: &RunEngine<'_>,
+    configure: impl FnOnce(&mut Config),
+    load: impl FnOnce(&Engine) -> Result<Component>,
+    state: T,
+    link: impl FnOnce(&Engine, &Component, &mut Linker<T>) -> Result<()>,
+) -> Result<(), CliExit> {
+    run_component(runner, engine, configure, load, state, link)
         .await
         .map_err(|e| run_error(&e))
 }
 
 async fn run_component<T: Guest>(
     runner: &str,
-    wasm: &[u8],
     run_engine: &RunEngine<'_>,
+    configure: impl FnOnce(&mut Config),
+    load: impl FnOnce(&Engine) -> Result<Component>,
     state: T,
     link: impl FnOnce(&Engine, &Component, &mut Linker<T>) -> Result<()>,
 ) -> Result<()> {
-    let config = create_config(run_engine.opt_level, run_engine.profile, run_engine.knobs);
+    let mut config = create_config(run_engine.opt_level, run_engine.profile, run_engine.knobs);
+    configure(&mut config);
     let engine = Engine::new(&config)?;
-    let component = Component::new(&engine, wasm)?;
+    let component = load(&engine)?;
 
     let mut linker = host_linker(&engine)?;
     link(&engine, &component, &mut linker)?;
