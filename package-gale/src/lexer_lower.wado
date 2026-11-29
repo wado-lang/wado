@@ -277,7 +277,14 @@ pub fn settle_lexer<S: AsStrSlice>(
     let grammar_ci = grammar_case_insensitive(&grammar.options);
     let keywords = collect_keyword_rules(&grammar.lexer_rules);
     let act_rule_names = executed_action_rule_names(&grammar.lexer_rules, grammar.lexer_executes_actions);
-    let routes = lexer_rule_routes(&grammar.lexer_rules, &keywords, &grammar.lit_tokens, grammar_ci, &atn_class, &act_rule_names);
+    let routes = lexer_rule_routes(
+        &grammar.lexer_rules,
+        &keywords,
+        &grammar.lit_tokens,
+        grammar_ci,
+        &atn_class,
+        &act_rule_names,
+    );
     check_lexer_calls_resolve(&grammar.lexer_rules, &routes, &atn_class, &act_rule_names);
     let plans = lexer_matcher_plans(&grammar.lexer_rules, &routes, &atn_class, &act_rule_names, sc_name);
     let surface = lexer_surface(!act_rule_names.is_empty(), &grammar.mode_names, members, sc_ops, mode_use);
@@ -2795,9 +2802,7 @@ fn keyword_carrier_admits(
             return -1;
         }
         let rule = &lexer_rules[carrier_indices[i]];
-        if carrier < 0
-            && rule.mode == 0
-            && lexer_rule_matches_keyword(rule, lexer_rules, kw, KeywordReading::Proven) {
+        if carrier < 0 && rule.mode == 0 && lexer_rule_matches_keyword(rule, lexer_rules, kw, KeywordReading::Proven) {
             carrier = i;
         }
     }
@@ -2984,11 +2989,7 @@ fn rule_commands(rule: &LexerRule) -> LexerCommands {
 
 /// A parser literal's commands: those of the default-mode rule spelling the
 /// same text in the same folding, which the shared matcher stands in for.
-fn literal_commands(
-    lit: &LitToken,
-    lexer_rules: &List<LexerRule>,
-    grammar_ci: bool,
-) -> LexerCommands {
+fn literal_commands(lit: &LitToken, lexer_rules: &List<LexerRule>, grammar_ci: bool) -> LexerCommands {
     for let rule of lexer_rules {
         if rule.is_fragment || rule.is_virtual || rule.mode != 0 {
             continue;
@@ -3012,11 +3013,7 @@ fn lexer_rule_token_kind(rule: &LexerRule) -> String {
     return `TK_${rule.name}`;
 }
 
-fn build_rule_try_call(
-    rule: &LexerRule,
-    all_rules: &List<LexerRule>,
-    act_index: i32,
-) -> TryCall {
+fn build_rule_try_call(rule: &LexerRule, all_rules: &List<LexerRule>, act_index: i32) -> TryCall {
     let [chars, is_wc] = rule_first_chars(rule, all_rules);
     // A catch-all (`UNEXPECTED_CHAR : .`) matches any single character, so it
     // is redundant only in a branch whose rules all match on their first
