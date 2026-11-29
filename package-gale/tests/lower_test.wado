@@ -3471,6 +3471,18 @@ ID : [a-z]+ ;");
     assert report.contains("routes: matcher 1");
 }
 
+test "lexer dump reports the first-char dispatch tokenize runs" {
+    let report = lexer_dump("lexer grammar T;
+A : 'ab' ;
+B : 'ac' ;
+N : [0-9]+ ;
+ANY : . ;");
+
+    assert report.contains(
+        "dispatch, mode 0:\n  [0-9] -> try_N\n  [a] -> by second char\n    [b] -> try_A\n    [c] -> try_B\n    _ -> nothing\n  _ -> nothing\n  last resort: try_ANY\n",
+    );
+}
+
 test "lexer dump reports a tail alternation as maximal munch" {
     // `('0' | [0-9] [0-9]*)` — the arms reach different lengths from the same
     // char, and nothing follows, so every arm is scanned and the longest wins.

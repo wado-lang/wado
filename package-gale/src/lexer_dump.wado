@@ -1,8 +1,9 @@
 //! `gale dump --lexer` rendering: per lexer rule, its route and the
-//! `LexerMatcherPlans` tree `gen_lexer` emits from, read out.
+//! `LexerMatcherPlans` tree `gen_lexer` emits from, then per mode the
+//! dispatch `tokenize` runs, read out.
 
-use { Grammar, CharClass } from "./ir.wado";
-use { LexerDecisions, LexerRuleRoute } from "./lexer_gir.wado";
+use { Grammar, CharClass, CharRange } from "./ir.wado";
+use { LexerDecisions, LexerRuleRoute, LexerModeDispatch } from "./lexer_gir.wado";
 use {
     LexerAltsEmit,
     LexerRepeatEmit,
@@ -54,7 +55,7 @@ struct DumpOut {
 pub fn render_lexer_dump(assembled: &Grammar) -> String {
     let mut grammar = *assembled;
     let inputs = lower_for_emit(&mut grammar, GenSettings {});
-    let LexerDecisions { routes, plans, .. } = inputs.settle_lexer();
+    let LexerDecisions { routes, plans, tokenize, .. } = inputs.settle_lexer();
     let lowered = inputs.lowered;
 
     let mut o = DumpOut {
@@ -81,8 +82,54 @@ pub fn render_lexer_dump(assembled: &Grammar) -> String {
         o.text.push_str(`fragment matcher ${frag.key.fn_name()}\n`);
         render_body(&mut o, &frag.plan, /*top=*/ true);
     }
+    for let mut mi = 0; mi < tokenize.modes.len(); mi += 1 {
+        render_dispatch(&mut o, mi, &tokenize.modes[mi]);
+    }
     render_summary(&mut o);
     return o.text;
+}
+
+// ==========================================================================
+// The dispatch — which matchers `tokenize` tries at a position
+// ==========================================================================
+
+fn render_dispatch(o: &mut DumpOut, mode: i32, plan: &LexerModeDispatch) {
+    o.text.push_str(`\ndispatch, mode ${mode}:\n`);
+    for let a of &plan.arms {
+        match &a.second {
+            Some(split) => {
+                o.text.push_str(`  ${char_arm_text(&a.arm.chars)} -> by second char\n`);
+                if !split.leading.is_empty() {
+                    o.text.push_str(`    first ${calls_text(plan, &split.leading)}\n`);
+                }
+                for let arm of &split.arms {
+                    o.text.push_str(`    ${char_arm_text(&arm.chars)} -> ${calls_text(plan, &arm.calls)}\n`);
+                }
+                if !split.trailing.is_empty() {
+                    o.text.push_str(`    then ${calls_text(plan, &split.trailing)}\n`);
+                }
+            },
+            null => o.text.push_str(`  ${char_arm_text(&a.arm.chars)} -> ${calls_text(plan, &a.arm.calls)}\n`),
+        }
+    }
+    if !plan.last_resort.is_empty() {
+        o.text.push_str(`  last resort: ${calls_text(plan, &plan.last_resort)}\n`);
+    }
+}
+
+/// `_` for the arm every other char takes.
+fn char_arm_text(chars: &List<CharRange>) -> String {
+    if chars.is_empty() {
+        return "_";
+    }
+    return ranges_text(chars);
+}
+
+fn calls_text(plan: &LexerModeDispatch, calls: &List<i32>) -> String {
+    if calls.is_empty() {
+        return "nothing";
+    }
+    return calls.iter_ref().map(|c| plan.calls[*c].fn_name).collect().join(", ");
 }
 
 fn render_rule(o: &mut DumpOut, name: &String, route: &LexerRuleRoute, matcher: &Option<LexerMatcherFn>) {
@@ -463,17 +510,19 @@ fn literal_text<S: AsStrSlice>(text: S) -> String {
 }
 
 fn char_class_text(cc: &CharClass) -> String {
+    let ranges = ranges_text(&cc.ranges);
+    return if cc.negated { `~${ranges}` } else { ranges };
+}
+
+fn ranges_text(ranges: &List<CharRange>) -> String {
     let mut s = String::with_capacity(16);
-    if cc.negated {
-        s.push('~');
-    }
     s.push('[');
-    for let mut i = 0; i < cc.ranges.len(); i += 1 {
+    for let mut i = 0; i < ranges.len(); i += 1 {
         if i >= ELEM_TEXT_MAX_RANGES {
             s.push('…');
             break;
         }
-        let r = &cc.ranges[i];
+        let r = &ranges[i];
         push_escaped_char(&mut s, r.start);
         if r.end != r.start {
             s.push('-');
