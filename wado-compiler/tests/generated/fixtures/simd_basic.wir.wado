@@ -467,7 +467,7 @@ fn "simd_basic.wado/run"() with Stdout {
         "simd_basic.wado/run$cold13"(b, $v_1);
         unreachable;
     }
-    if @unlikely(local.tee $v_1(i32x4.extract_lane(0, local.tee sum(a + b))) != 30) {
+    if @unlikely(local.tee $v_1(i32x4.extract_lane(0, local.tee sum(a i32x4.add b))) != 30) {
         cold_path;
         "simd_basic.wado/run$cold12"(sum, $v_1);
         unreachable;
@@ -477,12 +477,12 @@ fn "simd_basic.wado/run"() with Stdout {
         "simd_basic.wado/run$cold11"(sum, $v_1);
         unreachable;
     }
-    if @unlikely(local.tee $v_1(i32x4.extract_lane(0, local.tee sum(b - a))) != 10) {
+    if @unlikely(local.tee $v_1(i32x4.extract_lane(0, local.tee sum(b i32x4.sub a))) != 10) {
         cold_path;
         "simd_basic.wado/run$cold10"(sum, $v_1);
         unreachable;
     }
-    if @unlikely(local.tee $v_1(i32x4.extract_lane(0, local.tee b(a * b))) != 200) {
+    if @unlikely(local.tee $v_1(i32x4.extract_lane(0, local.tee b(a i32x4.mul b))) != 200) {
         cold_path;
         "simd_basic.wado/run$cold9"(b, $v_1);
         unreachable;
@@ -521,9 +521,9 @@ fn "simd_basic.wado/run"() with Stdout {
     }
     a = v128.const(85117945477584453503595191395318203679);
     b = v128.const(85070591730234615870455337876369440768);
-    sum = a + b;
-    fprod = a * b;
-    a = a / b;
+    sum = a f64x2.add b;
+    fprod = a f64x2.mul b;
+    a = a f64x2.div b;
     $v_1 = (local.tee fsum_val(f64x2.extract_lane(0, sum)) <= 5.13) == 0;
     $v_50_seen = 0;
     $v_51_seen = 0;

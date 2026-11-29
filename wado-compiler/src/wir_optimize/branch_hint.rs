@@ -138,7 +138,7 @@ fn infer_in_instr(instr: &mut WirInstr) -> Flow {
         }
         other => {
             let mut escape = None;
-            other.for_each_boxed_child_mut(&mut |c| escape = escape.max(infer_in_instr(c).escape));
+            other.for_each_child_mut(&mut |c| escape = escape.max(infer_in_instr(c).escape));
             Flow::escaping(escape)
         }
     }
@@ -214,7 +214,7 @@ fn select_in_instr(instr: &mut WirInstr) {
                 };
             }
         }
-        other => other.for_each_boxed_child_mut(&mut |c| select_in_instr(c)),
+        other => other.for_each_child_mut(&mut |c| select_in_instr(c)),
     }
 }
 

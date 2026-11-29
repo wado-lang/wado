@@ -561,7 +561,7 @@ pub(super) fn for_each_null_trapping_operand(
         return;
     }
     let mut position = 0;
-    instr.for_each_boxed_child_mut(&mut |operand| {
+    instr.for_each_child_mut(&mut |operand| {
         if own.on_null().any(|p| p == position) {
             f(position, operand);
         }
@@ -728,7 +728,7 @@ pub(super) fn for_each_type_id_slot(instr: &mut WirInstr, f: &mut impl FnMut(&mu
         }
         _ => {}
     }
-    instr.for_each_boxed_child_mut(&mut |child| {
+    instr.for_each_child_mut(&mut |child| {
         for_each_type_id_slot(child, f);
     });
 }

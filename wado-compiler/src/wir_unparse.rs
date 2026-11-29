@@ -43,6 +43,10 @@ struct WirUnparser<'a> {
     label_stack: Vec<(LabelBlockKind, String)>,
     /// Counter for generating unique labels.
     label_next_id: usize,
+    /// How many inline renderings enclose the one being written.
+    depth: usize,
+    /// The depth of the last rendering that wrote an infix expression.
+    infix_at: Option<usize>,
 }
 
 impl ListWriter for WirUnparser<'_> {
@@ -60,6 +64,8 @@ impl<'a> WirUnparser<'a> {
             data,
             label_stack: Vec::new(),
             label_next_id: 0,
+            depth: 0,
+            infix_at: None,
         }
     }
 
@@ -645,6 +651,12 @@ impl<'a> WirUnparser<'a> {
     }
 
     fn unparse_instr_inline(&mut self, instr: &WirInstr) {
+        self.depth += 1;
+        self.render_inline(instr);
+        self.depth -= 1;
+    }
+
+    fn render_inline(&mut self, instr: &WirInstr) {
         match instr {
             // Locals
             WirInstr::DeclareLocal { name, ty } => {
@@ -712,6 +724,7 @@ impl<'a> WirUnparser<'a> {
             WirInstr::I32Eqz(a) => {
                 self.write_expr_with_parens(a);
                 self.write(" == 0");
+                self.infix_at = Some(self.depth);
             }
             WirInstr::I32WrapI64(a) => self.write_unop("builtin::i32_wrap_i64", a),
             WirInstr::I32Clz(a) => self.write_unop("builtin::i32_clz", a),
@@ -756,6 +769,7 @@ impl<'a> WirUnparser<'a> {
             WirInstr::I64Eqz(a) => {
                 self.write_expr_with_parens(a);
                 self.write(" == 0_i64");
+                self.infix_at = Some(self.depth);
             }
             WirInstr::I64ExtendI32S(a) => self.write_unop("builtin::i64_extend_i32_s", a),
             WirInstr::I64ExtendI32U(a) => self.write_unop("builtin::i64_extend_i32_u", a),
@@ -769,28 +783,8 @@ impl<'a> WirUnparser<'a> {
             WirInstr::I64ReinterpretF64(a) => self.write_unop("builtin::i64_reinterpret_f64", a),
 
             // i128 ops
-            WirInstr::I64Add128(a, b, c, d) => {
-                self.write("i64.add128(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(", ");
-                self.unparse_instr_inline(d);
-                self.write(")");
-            }
-            WirInstr::I64Sub128(a, b, c, d) => {
-                self.write("i64.sub128(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(", ");
-                self.unparse_instr_inline(d);
-                self.write(")");
-            }
+            WirInstr::I64Add128(a, b, c, d) => self.write_call("i64.add128", &[a, b, c, d]),
+            WirInstr::I64Sub128(a, b, c, d) => self.write_call("i64.sub128", &[a, b, c, d]),
             WirInstr::I64MulWideU(a, b) => self.write_binop("i64.mul_wide_u", a, b),
             WirInstr::I64MulWideS(a, b) => self.write_binop("i64.mul_wide_s", a, b),
 
@@ -860,78 +854,46 @@ impl<'a> WirUnparser<'a> {
             WirInstr::V128And(a, b) => self.write_binop_op("v128.and", a, b),
             WirInstr::V128Or(a, b) => self.write_binop_op("v128.or", a, b),
             WirInstr::V128Xor(a, b) => self.write_binop_op("v128.xor", a, b),
-            WirInstr::V128Bitselect(a, b, c) => {
-                self.write("v128.bitselect(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
-            }
+            WirInstr::V128Bitselect(a, b, c) => self.write_call("v128.bitselect", &[a, b, c]),
             WirInstr::I8x16Splat(a) => self.write_unop("i8x16.splat", a),
             WirInstr::I8x16ExtractLaneS(lane, a) => {
-                self.write(&format!("i8x16.extract_lane_s({lane}, "));
-                self.unparse_instr_inline(a);
-                self.write(")");
+                self.write_lane_op("i8x16.extract_lane_s", &lane.to_string(), &[a]);
             }
             WirInstr::I8x16ExtractLaneU(lane, a) => {
-                self.write(&format!("i8x16.extract_lane_u({lane}, "));
-                self.unparse_instr_inline(a);
-                self.write(")");
+                self.write_lane_op("i8x16.extract_lane_u", &lane.to_string(), &[a]);
             }
             WirInstr::I8x16ReplaceLane(lane, v, val) => {
-                self.write(&format!("i8x16.replace_lane({lane}, "));
-                self.unparse_instr_inline(v);
-                self.write(", ");
-                self.unparse_instr_inline(val);
-                self.write(")");
+                self.write_lane_op("i8x16.replace_lane", &lane.to_string(), &[v, val]);
             }
             WirInstr::I8x16Add(a, b) => self.write_binop_op("i8x16.add", a, b),
             WirInstr::I8x16Sub(a, b) => self.write_binop_op("i8x16.sub", a, b),
             WirInstr::I8x16Neg(a) => self.write_unop("i8x16.neg", a),
             WirInstr::I8x16Eq(a, b) => self.write_binop_op("i8x16.eq", a, b),
             WirInstr::I8x16Ne(a, b) => self.write_binop_op("i8x16.ne", a, b),
-            WirInstr::I8x16LtS(a, b) | WirInstr::I8x16LtU(a, b) => {
-                self.write_binop_op("i8x16.lt", a, b);
-            }
-            WirInstr::I8x16GtS(a, b) | WirInstr::I8x16GtU(a, b) => {
-                self.write_binop_op("i8x16.gt", a, b);
-            }
-            WirInstr::I8x16LeS(a, b) | WirInstr::I8x16LeU(a, b) => {
-                self.write_binop_op("i8x16.le", a, b);
-            }
-            WirInstr::I8x16GeS(a, b) | WirInstr::I8x16GeU(a, b) => {
-                self.write_binop_op("i8x16.ge", a, b);
-            }
+            WirInstr::I8x16LtS(a, b) => self.write_binop_op("i8x16.lt_s", a, b),
+            WirInstr::I8x16LtU(a, b) => self.write_binop_op("i8x16.lt_u", a, b),
+            WirInstr::I8x16GtS(a, b) => self.write_binop_op("i8x16.gt_s", a, b),
+            WirInstr::I8x16GtU(a, b) => self.write_binop_op("i8x16.gt_u", a, b),
+            WirInstr::I8x16LeS(a, b) => self.write_binop_op("i8x16.le_s", a, b),
+            WirInstr::I8x16LeU(a, b) => self.write_binop_op("i8x16.le_u", a, b),
+            WirInstr::I8x16GeS(a, b) => self.write_binop_op("i8x16.ge_s", a, b),
+            WirInstr::I8x16GeU(a, b) => self.write_binop_op("i8x16.ge_u", a, b),
             WirInstr::I8x16Shl(a, b) => self.write_binop_op("i8x16.shl", a, b),
             WirInstr::I8x16ShrS(a, b) => self.write_binop_op("i8x16.shr_s", a, b),
             WirInstr::I8x16ShrU(a, b) => self.write_binop_op("i8x16.shr_u", a, b),
             WirInstr::I8x16Swizzle(a, b) => self.write_binop_op("i8x16.swizzle", a, b),
             WirInstr::I8x16Shuffle(lanes, a, b) => {
-                self.write(&format!("i8x16.shuffle({lanes:?}, "));
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(")");
+                self.write_lane_op("i8x16.shuffle", &format!("{lanes:?}"), &[a, b]);
             }
             WirInstr::I16x8Splat(a) => self.write_unop("i16x8.splat", a),
             WirInstr::I16x8ExtractLaneS(lane, a) => {
-                self.write(&format!("i16x8.extract_lane_s({lane}, "));
-                self.unparse_instr_inline(a);
-                self.write(")");
+                self.write_lane_op("i16x8.extract_lane_s", &lane.to_string(), &[a]);
             }
             WirInstr::I16x8ExtractLaneU(lane, a) => {
-                self.write(&format!("i16x8.extract_lane_u({lane}, "));
-                self.unparse_instr_inline(a);
-                self.write(")");
+                self.write_lane_op("i16x8.extract_lane_u", &lane.to_string(), &[a]);
             }
             WirInstr::I16x8ReplaceLane(lane, v, val) => {
-                self.write(&format!("i16x8.replace_lane({lane}, "));
-                self.unparse_instr_inline(v);
-                self.write(", ");
-                self.unparse_instr_inline(val);
-                self.write(")");
+                self.write_lane_op("i16x8.replace_lane", &lane.to_string(), &[v, val]);
             }
             WirInstr::I16x8Add(a, b) => self.write_binop_op("i16x8.add", a, b),
             WirInstr::I16x8Sub(a, b) => self.write_binop_op("i16x8.sub", a, b),
@@ -939,71 +901,51 @@ impl<'a> WirUnparser<'a> {
             WirInstr::I16x8Neg(a) => self.write_unop("i16x8.neg", a),
             WirInstr::I16x8Eq(a, b) => self.write_binop_op("i16x8.eq", a, b),
             WirInstr::I16x8Ne(a, b) => self.write_binop_op("i16x8.ne", a, b),
-            WirInstr::I16x8LtS(a, b) | WirInstr::I16x8LtU(a, b) => {
-                self.write_binop_op("i16x8.lt", a, b);
-            }
-            WirInstr::I16x8GtS(a, b) | WirInstr::I16x8GtU(a, b) => {
-                self.write_binop_op("i16x8.gt", a, b);
-            }
-            WirInstr::I16x8LeS(a, b) | WirInstr::I16x8LeU(a, b) => {
-                self.write_binop_op("i16x8.le", a, b);
-            }
-            WirInstr::I16x8GeS(a, b) | WirInstr::I16x8GeU(a, b) => {
-                self.write_binop_op("i16x8.ge", a, b);
-            }
+            WirInstr::I16x8LtS(a, b) => self.write_binop_op("i16x8.lt_s", a, b),
+            WirInstr::I16x8LtU(a, b) => self.write_binop_op("i16x8.lt_u", a, b),
+            WirInstr::I16x8GtS(a, b) => self.write_binop_op("i16x8.gt_s", a, b),
+            WirInstr::I16x8GtU(a, b) => self.write_binop_op("i16x8.gt_u", a, b),
+            WirInstr::I16x8LeS(a, b) => self.write_binop_op("i16x8.le_s", a, b),
+            WirInstr::I16x8LeU(a, b) => self.write_binop_op("i16x8.le_u", a, b),
+            WirInstr::I16x8GeS(a, b) => self.write_binop_op("i16x8.ge_s", a, b),
+            WirInstr::I16x8GeU(a, b) => self.write_binop_op("i16x8.ge_u", a, b),
             WirInstr::I16x8Shl(a, b) => self.write_binop_op("i16x8.shl", a, b),
             WirInstr::I16x8ShrS(a, b) => self.write_binop_op("i16x8.shr_s", a, b),
             WirInstr::I16x8ShrU(a, b) => self.write_binop_op("i16x8.shr_u", a, b),
             WirInstr::I32x4Splat(a) => self.write_unop("i32x4.splat", a),
             WirInstr::I32x4ExtractLane(lane, a) => {
-                self.write(&format!("i32x4.extract_lane({lane}, "));
-                self.unparse_instr_inline(a);
-                self.write(")");
+                self.write_lane_op("i32x4.extract_lane", &lane.to_string(), &[a]);
             }
             WirInstr::I32x4ReplaceLane(lane, v, val) => {
-                self.write(&format!("i32x4.replace_lane({lane}, "));
-                self.unparse_instr_inline(v);
-                self.write(", ");
-                self.unparse_instr_inline(val);
-                self.write(")");
+                self.write_lane_op("i32x4.replace_lane", &lane.to_string(), &[v, val]);
             }
-            WirInstr::I32x4Add(a, b) => self.write_binop_op("+", a, b),
-            WirInstr::I32x4Sub(a, b) => self.write_binop_op("-", a, b),
-            WirInstr::I32x4Mul(a, b) => self.write_binop_op("*", a, b),
+            WirInstr::I32x4Add(a, b) => self.write_binop_op("i32x4.add", a, b),
+            WirInstr::I32x4Sub(a, b) => self.write_binop_op("i32x4.sub", a, b),
+            WirInstr::I32x4Mul(a, b) => self.write_binop_op("i32x4.mul", a, b),
             WirInstr::I32x4Neg(a) => self.write_unop("i32x4.neg", a),
             WirInstr::I32x4Eq(a, b) => self.write_binop_op("i32x4.eq", a, b),
             WirInstr::I32x4Ne(a, b) => self.write_binop_op("i32x4.ne", a, b),
-            WirInstr::I32x4LtS(a, b) | WirInstr::I32x4LtU(a, b) => {
-                self.write_binop_op("i32x4.lt", a, b);
-            }
-            WirInstr::I32x4GtS(a, b) | WirInstr::I32x4GtU(a, b) => {
-                self.write_binop_op("i32x4.gt", a, b);
-            }
-            WirInstr::I32x4LeS(a, b) | WirInstr::I32x4LeU(a, b) => {
-                self.write_binop_op("i32x4.le", a, b);
-            }
-            WirInstr::I32x4GeS(a, b) | WirInstr::I32x4GeU(a, b) => {
-                self.write_binop_op("i32x4.ge", a, b);
-            }
+            WirInstr::I32x4LtS(a, b) => self.write_binop_op("i32x4.lt_s", a, b),
+            WirInstr::I32x4LtU(a, b) => self.write_binop_op("i32x4.lt_u", a, b),
+            WirInstr::I32x4GtS(a, b) => self.write_binop_op("i32x4.gt_s", a, b),
+            WirInstr::I32x4GtU(a, b) => self.write_binop_op("i32x4.gt_u", a, b),
+            WirInstr::I32x4LeS(a, b) => self.write_binop_op("i32x4.le_s", a, b),
+            WirInstr::I32x4LeU(a, b) => self.write_binop_op("i32x4.le_u", a, b),
+            WirInstr::I32x4GeS(a, b) => self.write_binop_op("i32x4.ge_s", a, b),
+            WirInstr::I32x4GeU(a, b) => self.write_binop_op("i32x4.ge_u", a, b),
             WirInstr::I32x4Shl(a, b) => self.write_binop_op("i32x4.shl", a, b),
             WirInstr::I32x4ShrS(a, b) => self.write_binop_op("i32x4.shr_s", a, b),
             WirInstr::I32x4ShrU(a, b) => self.write_binop_op("i32x4.shr_u", a, b),
             WirInstr::I64x2Splat(a) => self.write_unop("i64x2.splat", a),
             WirInstr::I64x2ExtractLane(lane, a) => {
-                self.write(&format!("i64x2.extract_lane({lane}, "));
-                self.unparse_instr_inline(a);
-                self.write(")");
+                self.write_lane_op("i64x2.extract_lane", &lane.to_string(), &[a]);
             }
             WirInstr::I64x2ReplaceLane(lane, v, val) => {
-                self.write(&format!("i64x2.replace_lane({lane}, "));
-                self.unparse_instr_inline(v);
-                self.write(", ");
-                self.unparse_instr_inline(val);
-                self.write(")");
+                self.write_lane_op("i64x2.replace_lane", &lane.to_string(), &[v, val]);
             }
-            WirInstr::I64x2Add(a, b) => self.write_binop_op("+", a, b),
-            WirInstr::I64x2Sub(a, b) => self.write_binop_op("-", a, b),
-            WirInstr::I64x2Mul(a, b) => self.write_binop_op("*", a, b),
+            WirInstr::I64x2Add(a, b) => self.write_binop_op("i64x2.add", a, b),
+            WirInstr::I64x2Sub(a, b) => self.write_binop_op("i64x2.sub", a, b),
+            WirInstr::I64x2Mul(a, b) => self.write_binop_op("i64x2.mul", a, b),
             WirInstr::I64x2Neg(a) => self.write_unop("i64x2.neg", a),
             WirInstr::I64x2Eq(a, b) => self.write_binop_op("i64x2.eq", a, b),
             WirInstr::I64x2Ne(a, b) => self.write_binop_op("i64x2.ne", a, b),
@@ -1016,21 +958,15 @@ impl<'a> WirUnparser<'a> {
             WirInstr::I64x2ShrU(a, b) => self.write_binop_op("i64x2.shr_u", a, b),
             WirInstr::F32x4Splat(a) => self.write_unop("f32x4.splat", a),
             WirInstr::F32x4ExtractLane(lane, a) => {
-                self.write(&format!("f32x4.extract_lane({lane}, "));
-                self.unparse_instr_inline(a);
-                self.write(")");
+                self.write_lane_op("f32x4.extract_lane", &lane.to_string(), &[a]);
             }
             WirInstr::F32x4ReplaceLane(lane, v, val) => {
-                self.write(&format!("f32x4.replace_lane({lane}, "));
-                self.unparse_instr_inline(v);
-                self.write(", ");
-                self.unparse_instr_inline(val);
-                self.write(")");
+                self.write_lane_op("f32x4.replace_lane", &lane.to_string(), &[v, val]);
             }
-            WirInstr::F32x4Add(a, b) => self.write_binop_op("+", a, b),
-            WirInstr::F32x4Sub(a, b) => self.write_binop_op("-", a, b),
-            WirInstr::F32x4Mul(a, b) => self.write_binop_op("*", a, b),
-            WirInstr::F32x4Div(a, b) => self.write_binop_op("/", a, b),
+            WirInstr::F32x4Add(a, b) => self.write_binop_op("f32x4.add", a, b),
+            WirInstr::F32x4Sub(a, b) => self.write_binop_op("f32x4.sub", a, b),
+            WirInstr::F32x4Mul(a, b) => self.write_binop_op("f32x4.mul", a, b),
+            WirInstr::F32x4Div(a, b) => self.write_binop_op("f32x4.div", a, b),
             WirInstr::F32x4Neg(a) => self.write_unop("f32x4.neg", a),
             WirInstr::F32x4Sqrt(a) => self.write_unop("f32x4.sqrt", a),
             WirInstr::F32x4Abs(a) => self.write_unop("f32x4.abs", a),
@@ -1044,21 +980,15 @@ impl<'a> WirUnparser<'a> {
             WirInstr::F32x4Max(a, b) => self.write_binop_op("f32x4.max", a, b),
             WirInstr::F64x2Splat(a) => self.write_unop("f64x2.splat", a),
             WirInstr::F64x2ExtractLane(lane, a) => {
-                self.write(&format!("f64x2.extract_lane({lane}, "));
-                self.unparse_instr_inline(a);
-                self.write(")");
+                self.write_lane_op("f64x2.extract_lane", &lane.to_string(), &[a]);
             }
             WirInstr::F64x2ReplaceLane(lane, v, val) => {
-                self.write(&format!("f64x2.replace_lane({lane}, "));
-                self.unparse_instr_inline(v);
-                self.write(", ");
-                self.unparse_instr_inline(val);
-                self.write(")");
+                self.write_lane_op("f64x2.replace_lane", &lane.to_string(), &[v, val]);
             }
-            WirInstr::F64x2Add(a, b) => self.write_binop_op("+", a, b),
-            WirInstr::F64x2Sub(a, b) => self.write_binop_op("-", a, b),
-            WirInstr::F64x2Mul(a, b) => self.write_binop_op("*", a, b),
-            WirInstr::F64x2Div(a, b) => self.write_binop_op("/", a, b),
+            WirInstr::F64x2Add(a, b) => self.write_binop_op("f64x2.add", a, b),
+            WirInstr::F64x2Sub(a, b) => self.write_binop_op("f64x2.sub", a, b),
+            WirInstr::F64x2Mul(a, b) => self.write_binop_op("f64x2.mul", a, b),
+            WirInstr::F64x2Div(a, b) => self.write_binop_op("f64x2.div", a, b),
             WirInstr::F64x2Neg(a) => self.write_unop("f64x2.neg", a),
             WirInstr::F64x2Sqrt(a) => self.write_unop("f64x2.sqrt", a),
             WirInstr::F64x2Abs(a) => self.write_unop("f64x2.abs", a),
@@ -1203,76 +1133,28 @@ impl<'a> WirUnparser<'a> {
                 self.write_binop_op("i8x16.relaxed_swizzle", a, b);
             }
             WirInstr::I8x16RelaxedLaneselect(a, b, c) => {
-                self.write("i8x16.relaxed_laneselect(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
+                self.write_call("i8x16.relaxed_laneselect", &[a, b, c]);
             }
             WirInstr::I16x8RelaxedLaneselect(a, b, c) => {
-                self.write("i16x8.relaxed_laneselect(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
+                self.write_call("i16x8.relaxed_laneselect", &[a, b, c]);
             }
             WirInstr::I32x4RelaxedLaneselect(a, b, c) => {
-                self.write("i32x4.relaxed_laneselect(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
+                self.write_call("i32x4.relaxed_laneselect", &[a, b, c]);
             }
             WirInstr::I64x2RelaxedLaneselect(a, b, c) => {
-                self.write("i64x2.relaxed_laneselect(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
+                self.write_call("i64x2.relaxed_laneselect", &[a, b, c]);
             }
             WirInstr::F32x4RelaxedMadd(a, b, c) => {
-                self.write("f32x4.relaxed_madd(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
+                self.write_call("f32x4.relaxed_madd", &[a, b, c]);
             }
             WirInstr::F32x4RelaxedNmadd(a, b, c) => {
-                self.write("f32x4.relaxed_nmadd(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
+                self.write_call("f32x4.relaxed_nmadd", &[a, b, c]);
             }
             WirInstr::F64x2RelaxedMadd(a, b, c) => {
-                self.write("f64x2.relaxed_madd(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
+                self.write_call("f64x2.relaxed_madd", &[a, b, c]);
             }
             WirInstr::F64x2RelaxedNmadd(a, b, c) => {
-                self.write("f64x2.relaxed_nmadd(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
+                self.write_call("f64x2.relaxed_nmadd", &[a, b, c]);
             }
             WirInstr::F32x4RelaxedMin(a, b) => {
                 self.write_binop_op("f32x4.relaxed_min", a, b);
@@ -1305,13 +1187,7 @@ impl<'a> WirUnparser<'a> {
                 self.write_binop_op("i16x8.relaxed_dot_i8x16_i7x16_s", a, b);
             }
             WirInstr::I32x4RelaxedDotI8x16I7x16AddS(a, b, c) => {
-                self.write("i32x4.relaxed_dot_i8x16_i7x16_add_s(");
-                self.unparse_instr_inline(a);
-                self.write(", ");
-                self.unparse_instr_inline(b);
-                self.write(", ");
-                self.unparse_instr_inline(c);
-                self.write(")");
+                self.write_call("i32x4.relaxed_dot_i8x16_i7x16_add_s", &[a, b, c]);
             }
 
             // GC: Struct
@@ -1994,8 +1870,12 @@ impl<'a> WirUnparser<'a> {
     // === Helpers ===
 
     fn write_binop(&mut self, name: &str, a: &WirInstr, b: &WirInstr) {
+        self.write_call(name, &[a, b]);
+    }
+
+    fn write_call(&mut self, name: &str, args: &[&WirInstr]) {
         self.write(name);
-        self.write_args(&[a, b]);
+        self.write_args(args);
     }
 
     /// Write `a op b` using infix operator syntax.
@@ -2003,22 +1883,37 @@ impl<'a> WirUnparser<'a> {
         self.write_expr_with_parens(a);
         self.write(&format!(" {op} "));
         self.write_expr_with_parens(b);
+        self.infix_at = Some(self.depth);
     }
 
-    /// Write `instr`, wrapping in parens if it renders as an infix operator expression.
+    /// Write `instr`, wrapping in parens if it rendered as an infix operator
+    /// expression: what it rendered decides, so no list of operators drifts
+    /// from the printer.
     fn write_expr_with_parens(&mut self, instr: &WirInstr) {
-        if is_op_instr(instr) {
-            self.write("(");
-            self.unparse_instr_inline(instr);
-            self.write(")");
+        let outer = std::mem::take(&mut self.output);
+        self.infix_at = None;
+        self.unparse_instr_inline(instr);
+        let operand = std::mem::replace(&mut self.output, outer);
+        if self.infix_at == Some(self.depth + 1) {
+            self.write(&format!("({operand})"));
         } else {
-            self.unparse_instr_inline(instr);
+            self.write(&operand);
         }
     }
 
     fn write_unop(&mut self, name: &str, a: &WirInstr) {
-        self.write(name);
-        self.write_args(&[a]);
+        self.write_call(name, &[a]);
+    }
+
+    /// `name(immediate, operands…)`: a lane operation, its lane index or
+    /// shuffle pattern first.
+    fn write_lane_op(&mut self, name: &str, immediate: &str, operands: &[&WirInstr]) {
+        self.write(&format!("{name}({immediate}"));
+        for operand in operands {
+            self.write(", ");
+            self.unparse_instr_inline(operand);
+        }
+        self.write(")");
     }
 
     /// `builtin::name`, `memory64_` before the name on the memory64 memory.
@@ -2329,94 +2224,6 @@ pub fn format_type(ty: &WirType) -> String {
     }
 }
 
-/// Returns true if `instr` renders using infix operator syntax (needs parens as sub-expression).
-fn is_op_instr(instr: &WirInstr) -> bool {
-    use WirInstr::{
-        F32Add, F32Div, F32Eq, F32Ge, F32Gt, F32Le, F32Lt, F32Mul, F32Ne, F32Sub, F64Add, F64Div,
-        F64Eq, F64Ge, F64Gt, F64Le, F64Lt, F64Mul, F64Ne, F64Sub, I32Add, I32And, I32DivS, I32DivU,
-        I32Eq, I32Eqz, I32GeS, I32GeU, I32GtS, I32GtU, I32LeS, I32LeU, I32LtS, I32LtU, I32Mul,
-        I32Ne, I32Or, I32RemS, I32RemU, I32Rotl, I32Rotr, I32Shl, I32ShrS, I32ShrU, I32Sub, I32Xor,
-        I64Add, I64And, I64DivS, I64DivU, I64Eq, I64Eqz, I64GeS, I64GeU, I64GtS, I64GtU, I64LeS,
-        I64LeU, I64LtS, I64LtU, I64Mul, I64Ne, I64Or, I64RemS, I64RemU, I64Rotl, I64Rotr, I64Shl,
-        I64ShrS, I64ShrU, I64Sub, I64Xor,
-    };
-    matches!(
-        instr,
-        I32Add(..)
-            | I32Sub(..)
-            | I32Mul(..)
-            | I32DivS(..)
-            | I32DivU(..)
-            | I32RemS(..)
-            | I32RemU(..)
-            | I32And(..)
-            | I32Or(..)
-            | I32Xor(..)
-            | I32Shl(..)
-            | I32ShrS(..)
-            | I32ShrU(..)
-            | I32Rotl(..)
-            | I32Rotr(..)
-            | I32Eq(..)
-            | I32Ne(..)
-            | I32LtS(..)
-            | I32LtU(..)
-            | I32GtS(..)
-            | I32GtU(..)
-            | I32LeS(..)
-            | I32LeU(..)
-            | I32GeS(..)
-            | I32GeU(..)
-            | I32Eqz(..)
-            | I64Add(..)
-            | I64Sub(..)
-            | I64Mul(..)
-            | I64DivS(..)
-            | I64DivU(..)
-            | I64RemS(..)
-            | I64RemU(..)
-            | I64And(..)
-            | I64Or(..)
-            | I64Xor(..)
-            | I64Shl(..)
-            | I64ShrS(..)
-            | I64ShrU(..)
-            | I64Rotl(..)
-            | I64Rotr(..)
-            | I64Eq(..)
-            | I64Ne(..)
-            | I64LtS(..)
-            | I64LtU(..)
-            | I64GtS(..)
-            | I64GtU(..)
-            | I64LeS(..)
-            | I64LeU(..)
-            | I64GeS(..)
-            | I64GeU(..)
-            | I64Eqz(..)
-            | F32Add(..)
-            | F32Sub(..)
-            | F32Mul(..)
-            | F32Div(..)
-            | F32Eq(..)
-            | F32Ne(..)
-            | F32Lt(..)
-            | F32Gt(..)
-            | F32Le(..)
-            | F32Ge(..)
-            | F64Add(..)
-            | F64Sub(..)
-            | F64Mul(..)
-            | F64Div(..)
-            | F64Eq(..)
-            | F64Ne(..)
-            | F64Lt(..)
-            | F64Gt(..)
-            | F64Le(..)
-            | F64Ge(..)
-    )
-}
-
 /// Returns true if any `br`/`br_if`/`br_table` in `body` targets the enclosing
 /// block at `nesting` levels above the current position.
 ///
@@ -2501,6 +2308,7 @@ fn format_abstract_heap_type(ht: &WirAbstractHeapType) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hashmap::IndexMap;
     use crate::wir::{WirMeta, WirName};
 
     #[test]
@@ -2521,5 +2329,87 @@ mod tests {
             text.contains("struct app//Unit {}  // TypeId(0)\n"),
             "{text}"
         );
+    }
+
+    /// Lane operands are all `v128`, so only the operator's text says which
+    /// lane shape and signedness codegen chose.
+    #[test]
+    fn each_lane_operation_prints_its_own_name() {
+        type Binary = fn(Box<WirInstr>, Box<WirInstr>) -> WirInstr;
+        let operations: &[Binary] = &[
+            WirInstr::I8x16Add,
+            WirInstr::I8x16Sub,
+            WirInstr::I8x16LtS,
+            WirInstr::I8x16LtU,
+            WirInstr::I8x16GtS,
+            WirInstr::I8x16GtU,
+            WirInstr::I8x16LeS,
+            WirInstr::I8x16LeU,
+            WirInstr::I8x16GeS,
+            WirInstr::I8x16GeU,
+            WirInstr::I16x8Add,
+            WirInstr::I16x8Sub,
+            WirInstr::I16x8Mul,
+            WirInstr::I16x8LtS,
+            WirInstr::I16x8LtU,
+            WirInstr::I16x8GtS,
+            WirInstr::I16x8GtU,
+            WirInstr::I16x8LeS,
+            WirInstr::I16x8LeU,
+            WirInstr::I16x8GeS,
+            WirInstr::I16x8GeU,
+            WirInstr::I32x4Add,
+            WirInstr::I32x4Sub,
+            WirInstr::I32x4Mul,
+            WirInstr::I32x4LtS,
+            WirInstr::I32x4LtU,
+            WirInstr::I32x4GtS,
+            WirInstr::I32x4GtU,
+            WirInstr::I32x4LeS,
+            WirInstr::I32x4LeU,
+            WirInstr::I32x4GeS,
+            WirInstr::I32x4GeU,
+            WirInstr::I64x2Add,
+            WirInstr::I64x2Sub,
+            WirInstr::I64x2Mul,
+            WirInstr::F32x4Add,
+            WirInstr::F32x4Sub,
+            WirInstr::F32x4Mul,
+            WirInstr::F32x4Div,
+            WirInstr::F64x2Add,
+            WirInstr::F64x2Sub,
+            WirInstr::F64x2Mul,
+            WirInstr::F64x2Div,
+        ];
+        let v128 = || Box::new(WirInstr::V128Const(0));
+        let mut seen = IndexMap::default();
+        for (i, operation) in operations.iter().enumerate() {
+            let text = unparse_inline(&operation(v128(), v128()));
+            if let Some(other) = seen.insert(text.clone(), i) {
+                panic!("operations {other} and {i} both print `{text}`");
+            }
+        }
+    }
+
+    #[test]
+    fn a_nested_infix_operand_is_parenthesized() {
+        let v128 = || Box::new(WirInstr::V128Const(0));
+        let mul_then_add = WirInstr::F32x4Add(Box::new(WirInstr::F32x4Mul(v128(), v128())), v128());
+        let add_then_mul = WirInstr::F32x4Mul(v128(), Box::new(WirInstr::F32x4Add(v128(), v128())));
+        assert_ne!(unparse_inline(&mul_then_add), unparse_inline(&add_then_mul));
+        let call_of_sum = WirInstr::I32Add(
+            Box::new(WirInstr::I32Clz(Box::new(WirInstr::I32Add(
+                Box::new(WirInstr::I32Const(1)),
+                Box::new(WirInstr::I32Const(2)),
+            )))),
+            Box::new(WirInstr::I32Const(3)),
+        );
+        assert_eq!(unparse_inline(&call_of_sum), "builtin::i32_clz(1 + 2) + 3");
+    }
+
+    fn unparse_inline(instr: &WirInstr) -> String {
+        let mut unparser = WirUnparser::new(&[], &[]);
+        unparser.unparse_instr_inline(instr);
+        unparser.output
     }
 }

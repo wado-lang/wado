@@ -740,7 +740,7 @@ orders them. A token that only one alternative starts gets a branch of its own,
 so only a contested token runs a scan tournament. The parse emitter, the scan
 and lower's kind-set interning are three readers of that one answer rather than
 three derivations of it. Lower bakes the classification into
-`DispatchBranch.alt_class` and `ScanGroupElement.alt_classes`, and `GroupOp`
+`RuleDecision.classes` and `ScanGroupElement.alt_classes`, and `GroupOp`
 carries the built `ScanGroupElement` rather than bare scan bodies, so emit has
 nothing left to assemble a second classification into.
 
