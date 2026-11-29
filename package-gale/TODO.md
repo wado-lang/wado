@@ -115,3 +115,38 @@ Not queued work: both are known edges of the static path, and the complete answe
 ## Performance
 
 Runtime performance — the benchmark state, the live profile, the directions that would move the needle, and measured dead-ends (e.g. data-driven scan) — lives in [`perf.md`](./docs/perf.md).
+
+## Ideas
+
+Untried directions for Gale's correctness and usability. None is queued work: trying one starts by measuring whether it pays.
+
+### Testing
+
+- **Generate inputs from the grammar and shrink the disagreements.** `gale sample <grammar> <rule>` would write sentences that cover every alternative of every decision, plus near-misses one token away from them (deleted, inserted, swapped). Each runs under `verify`, through `mise run oracle-gale` against the jar, and through recovery. A disagreement shrinks to a minimal grammar and input. Today the tournament bugs above surface only on whole real files (`benchmark/typescript/input.ts`, the repository's `.rs` files). Menhir's `--random-sentence` is the precedent.
+
+### `gale dump`
+
+What the dump reports on four real grammars. A decision column counts the `Ambiguous(...)` lines giving that reason (`AmbiguityReason` in `prediction.wado`), and a warning column the `! warning:` lines of that kind. Each is a `grep -c` over `wado run package-gale dump <grammar>`.
+
+| Grammar                    | opaque rule-ref | at-end vs branch | alts end together | depth limit | `optional-scan-guard-fallback` | `overlap-tournament` |
+| -------------------------- | --------------: | ---------------: | ----------------: | ----------: | -----------------------------: | -------------------: |
+| `TypeScriptParser.g4`      |              67 |                6 |                 2 |           0 |                             86 |                    9 |
+| `SQLite.g4`                |              12 |                0 |                 0 |           0 |                             48 |                   17 |
+| `css3Parser.g4`            |               8 |                1 |                 0 |           0 |                             17 |                    6 |
+| `package-wado`'s `Wado.g4` |              31 |                0 |                 0 |           0 |                             78 |                   10 |
+
+- **`--json`.** Everything the dump reports, machine-readable: the input to diffs, to an LSP, and to the checkers under "Proofs".
+- **`--explain` for an opaque rule-ref prefix.** It accounts for nearly every unsettled decision in the table, and its line names no sub-rule and no token. Name the shared sub-rule that hides the disambiguating tokens, and give the token sequence past it that separates the alternatives, or say that none within depth 5 does. Menhir's `--explain` writes derivations of the same kind for an LR conflict.
+- **A warnings section a reader can act on.** `diagnostic_level` (`gir.wado`) calls `optional-scan-guard-fallback` a shape rather than a mistake, yet it is most of every list above, each also repeated under its rule. Count each kind, and list one only where it names something the author can change. A first set is printed in full as well, over 60 tokens for `singleExpression`'s atom alternatives in TypeScript; naming the rules it comes from would keep a line readable.
+- **Decide a rule-ref optional by its first set where it can.** `try_optional_scan_guard` (`lower.wado`) gives every scannable `RuleRef?` a speculative scan on every visit, since `optional_body_decided_by_first` settles token-only groups alone. Wado.g4's `attribute : '#' '[' identifier attrArgs? ']'` is one, though `attrArgs` starts with `'('` and only `']'` follows. Where the body's FIRST set is disjoint from what follows, one token decides on valid input. On invalid input, the scan skips a failing body that a one-token commit would enter and report, so a benchmark and the recovery trees settle whether it pays.
+- **What pulled in each runtime fragment.** Name the rule and decision that made the generated parser inline `atn`, `follow` or `scan_memo`, since an ATN-class rule alone inlines about a thousand lines.
+- **A catalog of recovery.** For each `expect` site, a shortest input that fails there and the edit Gale makes (delete, insert or an `<error>` region), pinned as a golden. It makes the recovery divergence above reviewable as one list, and it is where a grammar author would attach an error message. Menhir's `.messages` files are the precedent.
+- **Cost warnings.** Find which grammar shapes the fourth-power mid-operand case and the stack exhaustion under "Robustness on hostile input" come from, then warn on those shapes at generation time.
+- **`gale interpret`.** Parse an input from the grammar without generating and compiling a parser, and print the tree and each decision's pick. Menhir's `--interpret` is the precedent.
+
+### Proofs
+
+The root `AGENTS.md` lets a checker that only judges what a generator emitted be written in another language. Lean is the candidate. Both checkers below read `gale dump --json` and nothing of Gale's source.
+
+- **Check each static decision against a specification.** A Lean specification states ANTLR4's choice: the lowest alternative that stays viable in full context. The dump gives the grammar and each LL(k) decision's lookahead sets and the continuations they assume. The checker recomputes FIRST_k and FOLLOW_k from the grammar alone and accepts or rejects each decision, and it is proved to accept only decisions that agree with the specification. That makes the Codegen rule in [`AGENTS.md`](./AGENTS.md), a proof rather than inputs where the two agree, something a machine checks. Tournament and `longest` decisions are heuristics outside it. A sufficient condition for `longest` to agree with `exact` could be stated and checked the same way. Prior art: "Validating LR(1) parsers" (Jourdan, Pottier and Leroy, ESOP 2012), and "CoStar: A Verified `ALL(*)` Parser" (Lasser et al., PLDI 2021). Read the papers, not CoStar's code: it implements `ALL(*)`, and another implementation's code is never a source.
+- **Check the soundness invariants on each grammar.** The invariants in [`antlr4-compatibility.md`](./docs/antlr4-compatibility.md) become properties of the dumped decisions, proved once against the specification and checked per grammar. A scan admits whatever the parse accepts (5, 7). A rule that cannot derive the empty string never matches zero tokens (8). The scan cannot re-enter itself without consuming input once cycle gating applies (5). This needs the dump to carry the scan groups and their leniency.
