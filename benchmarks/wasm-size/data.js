@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795933054378,
+  "lastUpdate": 1795937115927,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -83833,6 +83833,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/fc9ab91372b9be0683f3469619b33fe0c1fea570"
         },
         "date": 1795933053627,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7302,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24910,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334753,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5147bb406747324229d0b3787cf90f75484f58c4",
+          "message": "Merge pull request #2809 from wado-lang/claude/wado-cli-single-binary-f0ot2l\n\nfeat(cli): link a Wado program into one static native executable",
+          "timestamp": "2026-11-29T16:09:31+09:00",
+          "tree_id": "86289bc3d119f0322780b4c6ce54c0ba0a45446d",
+          "url": "https://github.com/wado-lang/wado/commit/5147bb406747324229d0b3787cf90f75484f58c4"
+        },
+        "date": 1795937114852,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
