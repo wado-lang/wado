@@ -220,6 +220,7 @@ pub(super) fn version_loops(
             if !func.body.as_ref().is_some_and(body_contains_loop) {
                 return false;
             }
+            let id = func.id;
             let FuncParts {
                 body,
                 locals,
@@ -230,7 +231,7 @@ pub(super) fn version_loops(
             let frame =
                 LazyHeapFrame::new(&effects, params.iter().map(|p| p.local_index).collect());
             let body = body.expect("checked above");
-            let mut engine = facts.engine(body, buffers, locals, params, address_taken_locals);
+            let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);
 
             let binds = build_copy_bindings(&engine);
             let mut loops: Vec<(BlockId, StmtId, BlockId)> = Vec::new();
@@ -889,8 +890,7 @@ fn analyze_loop(
     }
     let (guard_idx, var, h, guard_le, offset) = parse_loop_guard(engine, binds, loop_body)?;
     let (_, checks) =
-        collect_window_checks(engine, binds, type_table, loop_body, guard_idx, var, h);
-    // A floor is answered from the fast arm's own facts, so it must hold for
+        collect_window_checks(engine, binds, type_table, loop_body, guard_idx, var, h);    // A floor is answered from the fast arm's own facts, so it must hold for
     // every collected check before any of them is deleted.
     let demanded = checks.iter().map(|c| c.floor).max()?;
     let mut limits: Vec<Limit> = Vec::new();

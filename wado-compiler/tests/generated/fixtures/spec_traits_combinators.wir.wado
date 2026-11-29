@@ -247,7 +247,7 @@ type "functype//core:rt/cm_await_blocked" = fn(i32, i32) -> i32;  // TypeId(63)
 
 type "functype//core:rt/cm_stream_write_once" = fn(i32, i32, i32) -> i32;  // TypeId(64)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(65)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(65)
 
 type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$dae[start,marker]" = fn(ref Array<i32>, i32, ref null "core:prelude/format.wado//Formatter", i32);  // TypeId(66)
 
@@ -1131,7 +1131,7 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
             unreachable;
         }
         $mv$message$used = $mv$message$used + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, 0, $mv$message$used);
+        "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -1184,22 +1184,23 @@ fn "core:rt/cm_stream_write_once"(handle, ptr, count) {
     return "core:rt/cm_await_blocked"(handle, "wasi/stream-write"(handle, ptr, select i32(count < 268435455, count, 268435455)));
 }
 
-fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $mv$data$end) {
+fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
+    let ptr: i32;
     let taken: i32;
     let written: i32;
     let delivered_6: i32;
-    if local.tee $mv$data$end($mv$data$end - $mv$data$start) == 0 {
+    if $mv$data$end == 0 {
         return 0;
     }
-    $mv$data$start = builtin::i32_wrap_i64("core:rt/cm_lower_list_u8"($mv$data$repr, $mv$data$start, $mv$data$end));
+    ptr = builtin::i32_wrap_i64("core:rt/cm_lower_list_u8"($mv$data$repr, 0, $mv$data$end));
     taken = 0;
     block {
         l157: loop {
-            delivered_6 = local.tee written("core:rt/cm_stream_write_once"(handle, $mv$data$start + taken, $mv$data$end - taken)) >>u 4;
+            delivered_6 = local.tee written("core:rt/cm_stream_write_once"(handle, ptr + taken, $mv$data$end - taken)) >>u 4;
             written = "core:prelude/async.wado/copy_result"(written);
             taken = taken + delivered_6;
             if ((written != 0) | (delivered_6 <= 0)) | (taken >= $mv$data$end) {
-                drop("mem/realloc"($mv$data$start, $mv$data$end, 1, 0));
+                drop("mem/realloc"(ptr, $mv$data$end, 1, 0));
                 return written;
             }
             continue l157;
@@ -1652,7 +1653,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/stri
     let $v_1: i32;
     return block -> u8 {
         $v_1 = self.end - local.tee $load_1(self.start);
-        if @unlikely(((0 <= index) & (index < $v_1)) == 0) {
+        if @unlikely(index >= $v_1) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(index, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1769"), used: 29 });
             unreachable;
@@ -1774,21 +1775,19 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wa
     let $sroa_write_back_22: ref "core:prelude/list.wado//List<i32>";
     let $licm_inner_23: ref "core:prelude/slice.wado//SliceValueIter<i32>";
     let $licm_f_24: ref "canonical//CanonicalClosure_0";
-    let $licm_end_25: i32;
     let $licm_repr_26: ref Array<i32>;
     let $hfs_index_27: i32;
     $sroa_result_repr_20 = array.new_fixed<i32>();
     $sroa_result_used_21 = 0;
     $licm_inner_23 = iter.inner;
     $licm_f_24 = iter.f;
-    $licm_end_25 = $licm_inner_23.end;
     $licm_repr_26 = $licm_inner_23.repr;
     $hfs_index_27 = $licm_inner_23.index;
     b214: block {
         l215: loop {
             $fused_$inline_core_prelude_iter_wado_IterMap_core_prelude_slice_wado_SliceValueIter_i32__fn_mut_i32___i32__core_prelude_iter_wado_Iterator__next_sroa_return__1: block {
                 $fused_$inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__2: block {
-                    break_if $fused_$inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__2 $hfs_index_27 >= $licm_end_25;
+                    break_if $fused_$inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__2 $hfs_index_27 >= 5;
                     item_10 = builtin::array_get_value<i32>($licm_repr_26, $hfs_index_27);
                     $hfs_index_27 = $hfs_index_27 + 1;
                     item_10 = block -> i32 {
@@ -1813,44 +1812,42 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wa
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterFilter<core:prelude/slice.wado/SliceValueIter<i32>,fn mut(i32)->bool>>with()"(iter) {
-    let $load_4: i32;
+    let $load_3: i32;
     let $sroa_result_repr_13: ref Array<i32>;
     let $sroa_result_used_14: i32;
     let $sroa_write_back_15: ref "core:prelude/list.wado//List<i32>";
     let $sroa_slot_27: i32;
     let $licm_inner_28: ref "core:prelude/slice.wado//SliceValueIter<i32>";
     let $licm_pred_29: ref "canonical//CanonicalClosure_1";
-    let $licm_end_30: i32;
     let $licm_repr_31: ref Array<i32>;
     $sroa_result_repr_13 = array.new_fixed<i32>();
     $sroa_result_used_14 = 0;
     $licm_inner_28 = iter.inner;
     $licm_pred_29 = iter.pred;
-    $licm_end_30 = $licm_inner_28.end;
     $licm_repr_31 = $licm_inner_28.repr;
     b218: block {
         l219: loop {
             $inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_mut_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__0: block {
                 block {
                     l221: loop {
-                        if local.tee $load_4($licm_inner_28.index) >= $licm_end_30 {
-                            $load_4 = 0;
+                        if local.tee $load_3($licm_inner_28.index) >= 5 {
+                            $load_3 = 0;
                             $sroa_slot_27 = 0;
                             break $inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_mut_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__0;
                         }
-                        $sroa_slot_27 = builtin::array_get_value<i32>($licm_repr_31, $load_4);
-                        $licm_inner_28.index = $load_4 + 1;
+                        $sroa_slot_27 = builtin::array_get_value<i32>($licm_repr_31, $load_3);
+                        $licm_inner_28.index = $load_3 + 1;
                         if block -> bool {
                             call_ref "functype/$canonical_closure_fn_1"($licm_pred_29.func, $licm_pred_29.env, $sroa_slot_27);
                         } {
-                            $load_4 = 1;
+                            $load_3 = 1;
                             break $inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_mut_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__0;
                         }
                         continue l221;
                     };
                 };
             };
-            if $load_4 == 1 {
+            if $load_3 == 1 {
                 if @unlikely($sroa_result_used_14 >= builtin::array_len($sroa_result_repr_13)) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_15(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_result_repr_13, used: $sroa_result_used_14 }));
@@ -1881,20 +1878,18 @@ fn "core:prelude/iter.wado/core:prelude/iter.wado/IterMap<core:prelude/iter.wado
     let item_7: i32;
     let $licm_inner_6: ref "core:prelude/slice.wado//SliceValueIter<i32>";
     let $licm_pred_7: ref "canonical//CanonicalClosure_1";
-    let $licm_end_8: i32;
     let $licm_repr_9: ref Array<i32>;
     let $licm_f_14: ref "canonical//CanonicalClosure_0";
     let $hfs_index_15: i32;
     $fused_$inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_mut_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__0: block {
         $licm_inner_6 = local.tee $load_0(self.inner).inner;
         $licm_pred_7 = $load_0.pred;
-        $licm_end_8 = $licm_inner_6.end;
         $licm_repr_9 = $licm_inner_6.repr;
         $licm_f_14 = self.f;
         $hfs_index_15 = $licm_inner_6.index;
         block {
             l229: loop {
-                if $hfs_index_15 >= $licm_end_8 {
+                if $hfs_index_15 >= 5 {
                     $licm_inner_6.index = $hfs_index_15;
                     break $fused_$inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_mut_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__0;
                 }
@@ -1903,11 +1898,11 @@ fn "core:prelude/iter.wado/core:prelude/iter.wado/IterMap<core:prelude/iter.wado
                 if block -> bool {
                     call_ref "functype/$canonical_closure_fn_1"($licm_pred_7.func, $licm_pred_7.env, item_7);
                 } {
-                    $licm_end_8 = block -> i32 {
+                    item_7 = block -> i32 {
                         call_ref "functype/$canonical_closure_fn_0"($licm_f_14.func, $licm_f_14.env, item_7);
                     };
                     $licm_inner_6.index = $hfs_index_15;
-                    return 1, $licm_end_8;
+                    return 1, item_7;
                 }
                 continue l229;
             };

@@ -3,6 +3,7 @@
 //! holds.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::hashmap;
 use crate::nir::{FuncId, FunctionKind, NirLocal, NirParam, NirUnaryOp};
@@ -10,10 +11,12 @@ use crate::nir_arena::{self, Body, ExprId, ExprKind, NodeRef, Operand, StmtKind,
 use crate::nir_engine::{Engine, EngineBuffers};
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::ValueKind;
+use crate::nir_value_graph::builder::FieldFacts;
 use crate::optimize::alias::{
     CallImmutability, FirstParamTypes, builder_alias_sets, call_verdicts, first_param_types,
 };
 use crate::optimize::arena_query::{WriteRoot, operand_local, storage_root, write_root};
+use crate::optimize::field_facts::field_facts;
 use crate::optimize::value_copy::mutation::{MutationOracle, Witness, expr_witnesses};
 use crate::parallel::Executor;
 use crate::tir::{BuiltinDeclaration, TypeId};
@@ -27,6 +30,7 @@ pub(super) struct EngineFacts<'a> {
     call_immutability: CallImmutability<'a>,
     panic_ids: hashmap::IndexSet<FuncId>,
     quiet_callee_ids: hashmap::IndexSet<FuncId>,
+    field_facts: Arc<FieldFacts>,
 }
 
 impl<'a> EngineFacts<'a> {
@@ -40,6 +44,7 @@ impl<'a> EngineFacts<'a> {
             first_param_types,
             panic_ids,
             quiet_callee_ids,
+            field_facts: Arc::new(field_facts(project, type_table)),
         }
     }
 
@@ -47,6 +52,7 @@ impl<'a> EngineFacts<'a> {
     /// set.
     pub(super) fn engine<'e>(
         &'e self,
+        func: Option<FuncId>,
         body: &'e mut Body,
         buffers: &'e mut EngineBuffers,
         locals: &'e mut Tracked<Vec<NirLocal>>,
@@ -73,6 +79,7 @@ impl<'a> EngineFacts<'a> {
         engine.set_panic_callee_ids(&self.panic_ids);
         engine.set_quiet_callee_ids(&self.quiet_callee_ids);
         engine.set_pure_builtin_callees(self.call_immutability.effect_free());
+        engine.set_field_facts(&self.field_facts, func);
         engine
     }
 }

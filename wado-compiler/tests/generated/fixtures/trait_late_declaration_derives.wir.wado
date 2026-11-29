@@ -386,7 +386,7 @@ type "functype//core:rt/cm_await_blocked" = fn(i32, i32) -> i32;  // TypeId(103)
 
 type "functype//core:rt/cm_stream_write_once" = fn(i32, i32, i32) -> i32;  // TypeId(104)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(105)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(105)
 
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<trait_late_declaration_derives.wado/Node@189,[trait_late_declaration_derives.wado/Meters@187,trait_late_declaration_derives.wado/Inner@197,core:prelude/option.wado/Option<trait_late_declaration_derives.wado/Node@189>]>" = fn(f64, ref "trait_late_declaration_derives.wado//Inner@197", ref null "trait_late_declaration_derives.wado//Node@189", ref null "core:prelude/format.wado//Formatter");  // TypeId(106)
 
@@ -708,7 +708,7 @@ type "functype//core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]$spec0$s
 
 type "functype//core:prelude/traits.wado/trait_late_declaration_derives.wado/$anon_{x:i32}^core:prelude/traits.wado/Inspect::inspect$sroa[self.x]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(265)
 
-type "functype//core:serde/trait_late_declaration_derives.wado/Point@138^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[s.buf]" = fn(i32, i32, ref "core:prelude/string.wado//String") -> ref null "core:serde//SerializeError";  // TypeId(266)
+type "functype//core:serde/trait_late_declaration_derives.wado/Point@138^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[s.buf]" = fn(ref "trait_late_declaration_derives.wado//Point@138", ref "core:prelude/string.wado//String") -> ref null "core:serde//SerializeError";  // TypeId(266)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$spec0$dae[start]" = fn(ref Array<u8>, i32, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(267)
 
@@ -983,7 +983,7 @@ fn "trait_late_declaration_derives.wado/$cm_export__$test_2_a_body_local_struct_
     $v_2 = struct.new "trait_late_declaration_derives.wado//Point@138" { x: 1, y: 2 };
     buf = $thread_$inline_core_json_to_string_trait_late_declaration_derives_wado_Point_138__4: block -> ref "core:prelude/string.wado//String" {
         buf = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(128), used: 0 };
-        if @likely(ref.is_null(local.tee $local_7("core:serde/trait_late_declaration_derives.wado/Point@138^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[s.buf]"(1, 2, buf)))) {
+        if @likely(ref.is_null(local.tee $local_7("core:serde/trait_late_declaration_derives.wado/Point@138^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[s.buf]"($v_2, buf)))) {
         } else {
             $qm_e = ref.as_non_null($local_7);
             cold_path;
@@ -2097,7 +2097,7 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
             unreachable;
         }
         $mv$message$used = $mv$message$used + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, 0, $mv$message$used);
+        "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -2150,22 +2150,23 @@ fn "core:rt/cm_stream_write_once"(handle, ptr, count) {
     return "core:rt/cm_await_blocked"(handle, "wasi/stream-write"(handle, ptr, select i32(count < 268435455, count, 268435455)));
 }
 
-fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $mv$data$end) {
+fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
+    let ptr: i32;
     let taken: i32;
     let written: i32;
     let delivered_6: i32;
-    if local.tee $mv$data$end($mv$data$end - $mv$data$start) == 0 {
+    if $mv$data$end == 0 {
         return 0;
     }
-    $mv$data$start = builtin::i32_wrap_i64("core:rt/cm_lower_list_u8"($mv$data$repr, $mv$data$start, $mv$data$end));
+    ptr = builtin::i32_wrap_i64("core:rt/cm_lower_list_u8"($mv$data$repr, 0, $mv$data$end));
     taken = 0;
     block {
         l247: loop {
-            delivered_6 = local.tee written("core:rt/cm_stream_write_once"(handle, $mv$data$start + taken, $mv$data$end - taken)) >>u 4;
+            delivered_6 = local.tee written("core:rt/cm_stream_write_once"(handle, ptr + taken, $mv$data$end - taken)) >>u 4;
             written = "core:prelude/async.wado/copy_result"(written);
             taken = taken + delivered_6;
             if ((written != 0) | (delivered_6 <= 0)) | (taken >= $mv$data$end) {
-                drop("mem/realloc"($mv$data$start, $mv$data$end, 1, 0));
+                drop("mem/realloc"(ptr, $mv$data$end, 1, 0));
                 return written;
             }
             continue l247;
@@ -3388,7 +3389,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/stri
     let $v_1: i32;
     return block -> u8 {
         $v_1 = self.end - local.tee $load_1(self.start);
-        if @unlikely(((0 <= index) & (index < $v_1)) == 0) {
+        if @unlikely(index >= $v_1) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(index, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1769"), used: 29 });
             unreachable;
@@ -5070,7 +5071,7 @@ fn "core:prelude/traits.wado/trait_late_declaration_derives.wado/$anon_{x:i32}^c
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec0"(f.buf, global:core:prelude/traits.wado::$const_obj_3);
 }
 
-fn "core:serde/trait_late_declaration_derives.wado/Point@138^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[s.buf]"($mv$self$x, $mv$self$y, s) {
+fn "core:serde/trait_late_declaration_derives.wado/Point@138^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[s.buf]"(self, s) {
     let st: ref null "core:json//JsonStructSerializer";
     let $qm_e_10: ref "core:serde//SerializeError";
     let $match_17: ref null "core:serde//SerializeError";
@@ -5090,31 +5091,31 @@ fn "core:serde/trait_late_declaration_derives.wado/Point@138^core:serde/Serializ
     builtin::array_set_u8(s.repr, start_29, 123);
     st = struct.new "core:json//JsonStructSerializer" { buf: s, count: 0 };
     s = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120), used: 1 };
-    if @likely(ref.is_null(local.tee $match_17("core:json/core:json/JsonStructSerializer^core:serde/SerializeStruct::field<i32,&core:prelude/string.wado/String>$sroa[value.value]"(st, s, $mv$self$x)))) {
+    if @likely(ref.is_null(local.tee $match_17("core:json/core:json/JsonStructSerializer^core:serde/SerializeStruct::field<i32,&core:prelude/string.wado/String>$sroa[value.value]"(st, s, 1)))) {
     } else {
         $qm_e_10 = ref.as_non_null($match_17);
         cold_path;
         return $qm_e_10;
     }
     s = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(121), used: 1 };
-    if @likely(ref.is_null(local.tee $match_17("core:json/core:json/JsonStructSerializer^core:serde/SerializeStruct::field<i32,&core:prelude/string.wado/String>$sroa[value.value]"(st, s, $mv$self$y)))) {
+    if @likely(ref.is_null(local.tee $match_17("core:json/core:json/JsonStructSerializer^core:serde/SerializeStruct::field<i32,&core:prelude/string.wado/String>$sroa[value.value]"(st, s, 2)))) {
     } else {
         $qm_e_10 = ref.as_non_null($match_17);
         cold_path;
         return $qm_e_10;
     }
-    if @unlikely(local.tee $mv$self$x(local.tee s(st.buf).used + 1) > builtin::array_len(s.repr)) {
+    if @unlikely(local.tee new_used_28(local.tee s(st.buf).used + 1) > builtin::array_len(s.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, $mv$self$x);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, new_used_28);
     }
-    $mv$self$y = s.used;
-    s.used = $mv$self$x;
-    if @unlikely($mv$self$y >=u $mv$self$x) {
+    start_29 = s.used;
+    s.used = new_used_28;
+    if @unlikely(start_29 >=u new_used_28) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"($mv$self$y, $mv$self$x, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:554"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_29, new_used_28, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:554"), used: 28 });
         unreachable;
     }
-    builtin::array_set_u8(s.repr, $mv$self$y, 125);
+    builtin::array_set_u8(s.repr, start_29, 125);
     return ref.null none;
 }
 

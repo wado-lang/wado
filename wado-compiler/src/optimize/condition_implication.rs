@@ -45,8 +45,10 @@ pub(super) fn eliminate_at_root(engine: &mut Engine) -> bool {
     // the root refutes every nesting depth once — rather than a full walk per
     // top-level statement of every enclosing block.
     let mut frames = Frames::new();
-    let mut changed =
-        refute_panic_checks(engine, NodeRef::Block(root), &binds, None, lt_by_own_range);
+    let own_range = OwnRange {
+        masks: masked_locals(engine, &binds),
+    };
+    let mut changed = refute_panic_checks(engine, NodeRef::Block(root), &binds, None, own_range);
     changed |= ShortCircuitEliminator { binds: &binds }.visit_block(engine, root, &mut frames);
     // Flow-sensitive elimination: loop guards, dominating-ifs, and early-exit
     // facts, threaded through the block structure.
@@ -81,6 +83,7 @@ pub(super) fn eliminate_post_promote(project: &mut NirPackage, gate: &mut Functi
         if func.body.is_none() {
             return false;
         }
+        let id = func.id;
         let FuncParts {
             body,
             locals,
@@ -89,7 +92,7 @@ pub(super) fn eliminate_post_promote(project: &mut NirPackage, gate: &mut Functi
             ..
         } = func.parts();
         let body = body.expect("checked above");
-        let mut engine = facts.engine(body, buffers, locals, params, address_taken_locals);
+        let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);
         eliminate_at_root(&mut engine)
     })
 }
@@ -1215,7 +1218,7 @@ fn structural_loop_guard(
                 NodeRef::Stmt(s),
                 binds,
                 Some(floor),
-                |_, _, _, _| false,
+                |_: &Engine, _: &Binds, _: Operand, _: Operand| false,
             );
         }
         return changed;
@@ -1397,7 +1400,7 @@ fn refute_panic_checks(
     node: NodeRef,
     binds: &Binds,
     floor: Option<Floor>,
-    refute: impl Fn(&Engine, &Binds, Operand, Operand) -> bool,
+    refute: impl Refute,
 ) -> bool {
     let floor_alone = floor.filter(|f| f.alone);
     let mut holders: Vec<(NodeRef, Operand)> = Vec::new();
@@ -1469,7 +1472,7 @@ fn check_refuted(
     binds: &Binds,
     cond: Operand,
     floor: Option<Floor>,
-    refute: &impl Fn(&Engine, &Binds, Operand, Operand) -> bool,
+    refute: &impl Refute,
 ) -> bool {
     let Some(parts) = check_conjuncts(engine, binds, cond) else {
         return false;
@@ -1489,16 +1492,16 @@ fn part_holds(
     binds: &Binds,
     part: Conjunct,
     floor: Option<Floor>,
-    refute: &impl Fn(&Engine, &Binds, Operand, Operand) -> bool,
+    refute: &impl Refute,
 ) -> bool {
     match part {
-        Conjunct::Lt(left, right) => refute(engine, binds, left, right),
+        Conjunct::Lt(left, right) => refute.lt(engine, binds, left, right),
         // `var >= lo` bounds `var + off` only while the add cannot wrap: a
         // positive `off` needs a cap on `var` that keeps the sum in its type.
         Conjunct::AtLeast(v, off, f) => {
             floor
                 .into_iter()
-                .chain(own_floor(engine, binds, v))
+                .chain(refute.own_floor(engine, binds, v))
                 .any(|floor| {
                     let no_wrap = off <= 0
                         || floor
@@ -1518,7 +1521,7 @@ fn conjunct_holds(
     binds: &Binds,
     op: Operand,
     floor: Option<Floor>,
-    refute: &impl Fn(&Engine, &Binds, Operand, Operand) -> bool,
+    refute: &impl Refute,
 ) -> bool {
     classify_conjunct(engine, binds, op)
         .is_some_and(|part| part_holds(engine, binds, part, floor, refute))
@@ -1589,12 +1592,18 @@ fn eliminate_checks_in_node(
     binds: &Binds,
     floor: Option<Floor>,
 ) -> bool {
-    refute_panic_checks(engine, node, binds, floor, |engine, binds, left, right| {
-        matches!(
-            parse_ge_pair(engine, binds, left, right),
-            Some((cvar, cj, cbound)) if cvar == var && cbound == bound && cj == k
-        )
-    })
+    refute_panic_checks(
+        engine,
+        node,
+        binds,
+        floor,
+        |engine: &Engine, binds: &Binds, left: Operand, right: Operand| {
+            matches!(
+                parse_ge_pair(engine, binds, left, right),
+                Some((cvar, cj, cbound)) if cvar == var && cbound == bound && cj == k
+            )
+        },
+    )
 }
 
 /// `<=` loop-guard elimination: under `var <= gbound`, drive to `false` each
@@ -1607,14 +1616,20 @@ fn eliminate_le_checks_in_node(
     binds: &Binds,
     floor: Option<Floor>,
 ) -> bool {
-    refute_panic_checks(engine, node, binds, floor, |engine, binds, left, right| {
-        let Some((cvar, cj)) = parse_var_offset(engine, binds, left) else {
-            return false;
-        };
-        cvar == var
-            && cj >= 0
-            && bound_offset_over(engine, binds, right, gbound).is_some_and(|c| c > cj)
-    })
+    refute_panic_checks(
+        engine,
+        node,
+        binds,
+        floor,
+        |engine: &Engine, binds: &Binds, left: Operand, right: Operand| {
+            let Some((cvar, cj)) = parse_var_offset(engine, binds, left) else {
+                return false;
+            };
+            cvar == var
+                && cj >= 0
+                && bound_offset_over(engine, binds, right, gbound).is_some_and(|c| c > cj)
+        },
+    )
 }
 
 /// The constant upper bound a guard `var + goff OP C` leaves on its live path.
@@ -1644,13 +1659,19 @@ fn eliminate_const_ub_checks_in_node(
     binds: &Binds,
     floor: Option<Floor>,
 ) -> bool {
-    refute_panic_checks(engine, node, binds, floor, |engine, binds, left, right| {
-        matches!(
-            parse_ge_pair(engine, binds, left, right),
-            Some((cvar, cj, BoundKey::Const(c)))
-                if cvar == var && cj >= 0 && ub.checked_add(cj).is_some_and(|v| v < c)
-        )
-    })
+    refute_panic_checks(
+        engine,
+        node,
+        binds,
+        floor,
+        |engine: &Engine, binds: &Binds, left: Operand, right: Operand| {
+            matches!(
+                parse_ge_pair(engine, binds, left, right),
+                Some((cvar, cj, BoundKey::Const(c)))
+                    if cvar == var && cj >= 0 && ub.checked_add(cj).is_some_and(|v| v < c)
+            )
+        },
+    )
 }
 
 /// A dominating `if (var + K) < bound { … }` proves `var + K < bound` inside its
@@ -2013,15 +2034,115 @@ pub(super) fn is_panic_block(engine: &Engine, block: BlockId) -> bool {
         })
 }
 
-/// Whether `left < right` holds by `left`'s own range against a constant
-/// `right`: an `x & MASK` lies in `[0, MASK]`, and [`index_upper_bound`] caps a
-/// clamped index.
-fn lt_by_own_range(engine: &Engine, binds: &Binds, left: Operand, right: Operand) -> bool {
-    let Some(bound) = parse_const_i64(engine, binds, right) else {
-        return false;
-    };
-    bitand_mask(engine, binds, left).is_some_and(|mask| (0..bound).contains(&mask))
-        || index_upper_bound(engine, binds, left).is_some_and(|ub| ub < bound)
+/// What proves the halves of a check: an upper half `left < right`, and the
+/// floor a variable's own value gives it.
+trait Refute {
+    fn lt(&self, engine: &Engine, binds: &Binds, left: Operand, right: Operand) -> bool;
+
+    fn own_floor(&self, engine: &Engine, binds: &Binds, var: u32) -> Option<Floor> {
+        own_floor(engine, binds, var)
+    }
+}
+
+impl<F: Fn(&Engine, &Binds, Operand, Operand) -> bool> Refute for F {
+    fn lt(&self, engine: &Engine, binds: &Binds, left: Operand, right: Operand) -> bool {
+        self(engine, binds, left, right)
+    }
+}
+
+/// Refutes a check by its operands' own ranges alone, a local every write
+/// stores a mask in ([`masked_locals`]) among them.
+struct OwnRange {
+    masks: hashmap::IndexMap<u32, i64>,
+}
+
+impl OwnRange {
+    /// The mask `op` lies under: its own `x & MASK`, or its local's.
+    fn mask(&self, engine: &Engine, binds: &Binds, op: Operand) -> Option<i64> {
+        bitand_mask(engine, binds, op).or_else(|| {
+            let local = operand_local(engine.body, resolve(engine, binds, op))?;
+            self.masks.get(&local).copied()
+        })
+    }
+}
+
+impl Refute for OwnRange {
+    /// `left < right` against a constant `right`: a mask caps `left` at
+    /// itself, and [`index_upper_bound`] caps a clamped index.
+    fn lt(&self, engine: &Engine, binds: &Binds, left: Operand, right: Operand) -> bool {
+        let Some(bound) = parse_const_i64(engine, binds, right) else {
+            return false;
+        };
+        self.mask(engine, binds, left)
+            .is_some_and(|mask| (0..bound).contains(&mask))
+            || index_upper_bound(engine, binds, left).is_some_and(|ub| ub < bound)
+    }
+
+    fn own_floor(&self, engine: &Engine, binds: &Binds, var: u32) -> Option<Floor> {
+        let mask = self.masks.get(&var)?;
+        own_floor(engine, binds, var).or(Some(Floor {
+            var,
+            lo: 0,
+            alone: true,
+            hi: Some(*mask),
+        }))
+    }
+}
+
+/// The locals every write of which stores a value in `[0, MASK]`, each with the
+/// largest such `MASK`: one `let` and every assignment, through no reference,
+/// each an `x & MASK`, a constant, or another such local, read through the
+/// blocks yielding it.
+fn masked_locals(engine: &mut Engine, binds: &Binds) -> hashmap::IndexMap<u32, i64> {
+    let mut writes: hashmap::IndexMap<u32, Vec<Operand>> = hashmap::IndexMap::default();
+    for local in 0..u32::try_from(engine.locals().len()).expect("a local count fits u32") {
+        if engine.local_bindings(local) != 1 {
+            continue;
+        }
+        let Some(def) = engine.local_def(local) else {
+            continue;
+        };
+        let StmtKind::Let { value: Some(first), .. } = engine.body.stmts[def].kind else {
+            continue;
+        };
+        if let Some(assigned) = engine.local_assigned_values(local) {
+            writes.insert(local, std::iter::once(first).chain(assigned).collect());
+        }
+    }
+    let mut masks: hashmap::IndexMap<u32, i64> = engine.param_masks().iter().copied().collect();
+    // Each round admits the locals whose copies the last one admitted; a cycle
+    // of copies alone stays out, as it never stores a mask.
+    loop {
+        let admitted: Vec<(u32, i64)> = writes
+            .iter()
+            .filter(|(local, _)| !masks.contains_key(*local))
+            .filter_map(|(&local, values)| {
+                let most = values.iter().try_fold(0, |most, &value| {
+                    let value = yielded(engine, value);
+                    let mask = bitand_mask(engine, binds, value)
+                        .or_else(|| parse_const_i64(engine, binds, value))
+                        .or_else(|| masks.get(&operand_local(engine.body, value)?).copied())?;
+                    (mask >= 0).then(|| most.max(mask))
+                })?;
+                Some((local, most))
+            })
+            .collect();
+        if admitted.is_empty() {
+            return masks;
+        }
+        masks.extend(admitted);
+    }
+}
+
+/// The operand `op` yields, read through the blocks whose one value it is.
+fn yielded(engine: &Engine, mut op: Operand) -> Operand {
+    while let Some(e) = op.as_expr()
+        && matches!(engine.body.exprs[e].kind, ExprKind::LabeledBlock { .. })
+        && let Some(value) = engine.body.block_yield(e)
+    {
+        op = value;
+    }
+    op
 }
 
 /// The floor `var`'s own value gives it: `let var = x & MASK` with `MASK >= 0`
