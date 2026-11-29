@@ -1,6 +1,7 @@
 //! Source discovery for `wado test`, `wado format` and `wado query`, respecting
 //! package boundaries, ignore rules and caller filters.
 
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::marker::PhantomData;
@@ -107,8 +108,8 @@ pub enum WalkError {
         pattern: String,
         source: PathPatternError,
     },
-    /// `git ls-files` failed in a checkout.
-    Git { checkout: PathBuf, message: String },
+    /// Asking git what it ignores failed.
+    Git(String),
 }
 
 impl std::fmt::Display for WalkError {
@@ -123,9 +124,7 @@ impl std::fmt::Display for WalkError {
             WalkError::InvalidInclude { pattern, source } => {
                 write!(f, "invalid include pattern {pattern:?}: {source}")
             }
-            WalkError::Git { checkout, message } => {
-                write!(f, "git ls-files in {}: {message}", checkout.display())
-            }
+            WalkError::Git(message) => f.write_str(message),
         }
     }
 }
@@ -144,7 +143,7 @@ struct DiscoveryResult {
 
 /// Discover all `*.wado` files reachable from `root`.
 ///
-/// `excludes` are shell-style globs evaluated against paths relative to `root`.
+/// `excludes` are path patterns matched against paths relative to `root`.
 /// Returned paths are absolute (relative to whatever `root` was given) and
 /// sorted for stable output. Returned sub-package roots are sorted as well.
 fn discover_wado_files(
@@ -161,12 +160,8 @@ fn discover_wado_files(
     visited.insert(walk_root.clone());
 
     let mut result = DiscoveryResult::default();
-    // A root git ignores was named on purpose, as a file is, so its walk is
-    // not narrowed to what git keeps.
     let git = match checkout_root(&walk_root) {
-        Some(checkout) => listings
-            .scope(checkout)?
-            .filter(|scope| scope.keeps(&walk_root)),
+        Some(checkout) => listings.root_scope(checkout, &walk_root)?,
         None => None,
     };
     let walk = Walk {
@@ -284,7 +279,7 @@ fn walk_dir(
             let below = if entry.file_type().is_ok_and(|t| t.is_symlink()) {
                 None
             } else if path.join(".git").exists() {
-                listings.scope(&path)?
+                listings.scope(&path, &path)?
             } else {
                 git.cloned()
             };
@@ -356,8 +351,8 @@ pub fn filters_at<S: AsRef<str>>(
 }
 
 /// Filters that drop nothing, for a caller that must see what a package
-/// excludes. `.gitignore` and submodules still prune: they hide a file from
-/// the repository, not from one subcommand.
+/// excludes. What git ignores, and submodules, still prune: they hide a file
+/// from the repository, not from one subcommand.
 pub fn no_filters(_pkg_root: &Path) -> Result<(ExcludeSet, IncludeSet), CliExit> {
     Ok((ExcludeSet::default(), IncludeSet::default()))
 }
@@ -532,37 +527,63 @@ impl GitScope {
     }
 }
 
-/// The listings one discovery has read, by checkout. `None` where there is no
-/// `git` to ask, and so nothing is ignored.
+/// The listings one discovery has read: per checkout, each directory listed
+/// and what git keeps under it. `None` where there is no `git` to ask, and so
+/// nothing is ignored.
 #[derive(Debug, Default)]
-struct GitListings(IndexMap<PathBuf, Option<Rc<IndexSet<PathBuf>>>>);
+struct GitListings(IndexMap<PathBuf, Vec<(PathBuf, Option<Rc<IndexSet<PathBuf>>>)>>);
 
 impl GitListings {
-    fn scope(&mut self, checkout: &Path) -> Result<Option<GitScope>, WalkError> {
-        if !self.0.contains_key(checkout) {
-            let kept = list_kept(checkout)?.map(Rc::new);
-            self.0.insert(checkout.to_path_buf(), kept);
+    /// The scope a walk from `root` starts in. A root git ignores was named on
+    /// purpose, as a file is, so its walk is not narrowed to what git keeps.
+    fn root_scope(&mut self, checkout: &Path, root: &Path) -> Result<Option<GitScope>, WalkError> {
+        let scope = self.scope(checkout, root)?;
+        if let Some(scope) = &scope
+            && !scope.keeps(root)
+            && git::ignores(root).map_err(WalkError::Git)?
+        {
+            return Ok(None);
         }
-        Ok(self.0[checkout].clone().map(|kept| GitScope {
+        Ok(scope)
+    }
+
+    /// What git keeps of `checkout` under `dir`, listed once per discovery.
+    fn scope(&mut self, checkout: &Path, dir: &Path) -> Result<Option<GitScope>, WalkError> {
+        let rel = dir
+            .strip_prefix(checkout)
+            .expect("a directory lies under its checkout");
+        let listed = self.0.entry(checkout.to_path_buf()).or_default();
+        let kept = match listed.iter().find(|(under, _)| rel.starts_with(under)) {
+            Some((_, kept)) => kept.clone(),
+            None => {
+                let kept = list_kept(checkout, rel)?.map(Rc::new);
+                listed.push((rel.to_path_buf(), kept.clone()));
+                kept
+            }
+        };
+        Ok(kept.map(|kept| GitScope {
             checkout: checkout.to_path_buf(),
             kept,
         }))
     }
 }
 
-fn list_kept(checkout: &Path) -> Result<Option<IndexSet<PathBuf>>, WalkError> {
-    let output = match git::command()
-        .current_dir(checkout)
-        .args([
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-            "--stage",
-        ])
-        .output()
-    {
+fn list_kept(checkout: &Path, under: &Path) -> Result<Option<IndexSet<PathBuf>>, WalkError> {
+    let mut command = git::command();
+    command.current_dir(checkout).args([
+        "ls-files",
+        "-z",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "--stage",
+    ]);
+    if !under.as_os_str().is_empty() {
+        let mut pathspec = OsString::from(":(literal)");
+        pathspec.push(under);
+        command.arg("--").arg(pathspec);
+    }
+    let output = match command.output() {
         Ok(output) => output,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(source) => {
@@ -573,10 +594,11 @@ fn list_kept(checkout: &Path) -> Result<Option<IndexSet<PathBuf>>, WalkError> {
         }
     };
     if !output.status.success() {
-        return Err(WalkError::Git {
-            checkout: checkout.to_path_buf(),
-            message: String::from_utf8_lossy(&output.stderr).trim().to_string(),
-        });
+        return Err(WalkError::Git(format!(
+            "git ls-files in {}: {}",
+            checkout.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
     }
     let mut kept: IndexSet<PathBuf> = IndexSet::default();
     for entry in output.stdout.split(|&b| b == 0).filter(|e| !e.is_empty()) {
@@ -722,6 +744,48 @@ mod tests {
             .unwrap()
             .files;
         assert_eq!(names_of(&scratch, &files), one("a.wado"));
+    }
+
+    // A root git keeps nothing under is not one git ignores: its files are
+    // still each asked about.
+    #[test]
+    fn a_kept_root_holding_only_ignored_files_yields_none() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        git_init(root);
+        fs::write(root.join(".gitignore"), "*.gen.wado\n").unwrap();
+        touch(&root.join("gen/x.gen.wado"));
+
+        let files = discover_wado_files(
+            &root.join("gen"),
+            &ExcludeSet::default(),
+            &IncludeSet::default(),
+        )
+        .unwrap()
+        .files;
+        assert_eq!(files, Vec::<PathBuf>::new());
+    }
+
+    // The listing covers the walk, not the whole checkout.
+    #[test]
+    fn git_lists_only_what_lies_under_the_walk_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        git_init(&root);
+        touch(&root.join("pkg/a.wado"));
+        touch(&root.join("other/b.wado"));
+
+        let mut listings = GitListings::default();
+        discover_with_listings(
+            &root.join("pkg"),
+            &ExcludeSet::default(),
+            &IncludeSet::default(),
+            &mut listings,
+        )
+        .unwrap();
+        let scope = listings.scope(&root, &root.join("pkg")).unwrap().unwrap();
+        assert!(scope.keeps(&root.join("pkg/a.wado")));
+        assert!(!scope.kept.contains(Path::new("other/b.wado")));
     }
 
     #[test]
