@@ -235,7 +235,7 @@ impl Opt {
                 long: Some("filter"),
                 short: None,
                 value: Some("<pattern>"),
-                desc: "Keep only files whose path matches the wildcard pattern (`*`, `?`, `[...]`)",
+                desc: "Keep only files whose path matches the path pattern (`*` within a component, `**` across them)",
             },
             Self::TestName => args::OptSpec {
                 long: Some("test-name"),
@@ -247,7 +247,7 @@ impl Opt {
                 long: Some("exclude"),
                 short: None,
                 value: Some("<pattern>"),
-                desc: "Drop files whose path matches the glob (repeatable; extends [test].exclude)",
+                desc: "Drop files whose path matches the path pattern (repeatable; extends [test].exclude)",
             },
             Self::Parallel => args::OptSpec {
                 long: Some("parallel"),

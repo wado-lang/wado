@@ -45,10 +45,10 @@ paths match and to the file that declares it, and to no other.
 internal("./lexer_lower.wado", "./g4/**") struct LexerRule { … }
 ```
 
-A path is relative to the file it is written in, as a `use` path is, and may
-hold globs. The glob syntax is the one `[test].exclude` takes
-([Test Discovery](./spec-testing.md#test-discovery)): `*` and `?` stop at a
-`/`, and `**` spans directories. A path without a glob names one file. It is
+A path is relative to the file it is written in, as a `use` path is, and is a
+[path pattern](./spec-packages.md#path-patterns), the syntax the manifest's
+`members` and `[test].exclude` take: `*` stays inside a component, and `**`
+spans directories. A path without a `*` names one file. It is
 matched against the modules of the declaring package, as
 [The Modules of a Package](./spec-packages.md#the-modules-of-a-package) lists
 them, whatever a given compile loads. It names nothing outside that package,
@@ -125,9 +125,11 @@ checks it.
 
 ## Roadmap
 
-1. The specification defines Wado's glob syntax in one place, and every rule
-   that takes a glob (`[test]`, `[format]`, and the paths here) refers to it
-   rather than restating it.
+1. Done: the specification defines Wado's path patterns in one place
+   ([Path Patterns](./spec-packages.md#path-patterns)), and every rule that
+   takes one refers to it rather than restating it. They have no `?`, no
+   bracket expression and no escape, so the toolchain matches them itself
+   rather than through a general glob library.
 2. The compiler parses and resolves `internal(…)` and `#![internal(…)]`,
    enforces them at every name, and extends the signature rule to them, tested
    from e2e fixtures. The rules go into

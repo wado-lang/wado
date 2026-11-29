@@ -230,9 +230,10 @@ exclude = ["tests/fixtures/**"]
 include = ["lib/**/*_test.wado"]
 ```
 
-`exclude` and `include` are lists of glob patterns, matched against a path
-relative to the package root. `*` and `?` stop at a `/`, and `**` spans
-directories. `dir/**` also matches `dir` itself, so the walk does not enter it.
+`exclude` and `include` are lists of
+[path patterns](./spec-packages.md#path-patterns), relative to the package
+root. An excluded directory is not entered, so `dir/**` keeps the walk out of
+`dir`.
 
 `include` carves files back out of what `exclude` removes: a file both match is
 discovered. While `include` has any pattern, the walk still enters an excluded

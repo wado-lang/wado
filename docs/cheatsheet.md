@@ -1731,7 +1731,7 @@ Test blocks compile to the `test` world. Files with test blocks are discovered a
 ```sh
 wado test                            # walk the current directory for every *.wado file
 wado test file.wado                  # run a specific file
-wado test --filter '*pattern*'       # keep files whose path matches the wildcard
+wado test --filter '**/*pattern*'    # keep files whose path matches the pattern
 wado test --test-name 'addition'     # run only test blocks whose name contains "addition"
 wado test file.wado --test-name add  # narrow both: this file, those test names
 wado compile --world test file.wado  # compile a single file with the test world
@@ -1748,10 +1748,11 @@ boundaries (each sub-package is run in its own context). Add
 `[test].exclude = ["..."]` to `wado.toml` to skip extra paths. Files without
 `test` blocks are still parsed and compiled.
 
-`--filter <pattern>` is a path-based shell wildcard (`*`, `?`, `[...]`); it
-is _not_ a regex. To match anywhere in a path, wrap the term in `*`s, e.g.
-`'*foo*'`. The runner exits non-zero on any compile failure, test failure,
-or `#[TODO]` test that unexpectedly passed.
+`--filter <pattern>` is a [path pattern](./spec-packages.md#path-patterns),
+not a regex: `*` stays inside one path component and `**` spans any number. To
+match a file name at any depth, write `'**/*foo*'`. The runner exits non-zero
+on any compile failure, test failure, or `#[TODO]` test that unexpectedly
+passed.
 
 `--test-name <pattern>` selects individual `test "name"` blocks the way
 `cargo test <name>` does: a case-sensitive substring match against the test's
