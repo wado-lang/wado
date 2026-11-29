@@ -15,13 +15,13 @@ pub struct PathPattern {
 enum PatternComponent {
     /// `**`: zero or more whole components.
     AnyDepth,
-    /// Literal text with `*` wildcards, matched against one component.
+    /// Literal characters and `*` wildcards, matched against one component.
     Segment(Vec<SegmentPiece>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum SegmentPiece {
-    Literal(String),
+    Char(char),
     /// `*`: any run of characters, possibly empty, within one component.
     Star,
 }
@@ -121,29 +121,63 @@ fn parse_component(component: &str) -> Result<PatternComponent, PathPatternError
             component.to_string(),
         ));
     }
-    let mut pieces: Vec<SegmentPiece> = Vec::new();
-    for (i, literal) in component.split('*').enumerate() {
-        if i > 0 {
-            pieces.push(SegmentPiece::Star);
-        }
-        if !literal.is_empty() {
-            pieces.push(SegmentPiece::Literal(literal.to_string()));
-        }
-    }
+    let pieces = component
+        .chars()
+        .map(|c| match c {
+            '*' => SegmentPiece::Star,
+            c => SegmentPiece::Char(c),
+        })
+        .collect();
     Ok(PatternComponent::Segment(pieces))
 }
 
-fn match_components(pattern: &[PatternComponent], names: &[&str]) -> bool {
-    match pattern.split_first() {
-        None => names.is_empty(),
-        Some((PatternComponent::AnyDepth, rest)) => {
-            (0..=names.len()).any(|skip| match_components(rest, &names[skip..]))
+/// Whether `names` matches `pattern` whole, where a star element matches any
+/// run of names and every other element matches one name it `accepts`. The
+/// latest star is the only point retried, which is enough because a star
+/// matches anything: retrying an earlier one cannot reach a state the latest
+/// does not. So each name is retried at most once per star.
+fn match_starred<P, N>(
+    pattern: &[P],
+    names: &[N],
+    is_star: impl Fn(&P) -> bool,
+    accepts: impl Fn(&P, &N) -> bool,
+) -> bool {
+    let (mut p, mut n) = (0, 0);
+    let mut retry: Option<(usize, usize)> = None;
+    while n < names.len() {
+        match pattern.get(p) {
+            Some(element) if is_star(element) => {
+                retry = Some((p, n));
+                p += 1;
+            }
+            Some(element) if accepts(element, &names[n]) => {
+                p += 1;
+                n += 1;
+            }
+            _ => {
+                let Some((star, from)) = retry else {
+                    return false;
+                };
+                retry = Some((star, from + 1));
+                p = star + 1;
+                n = from + 1;
+            }
         }
-        Some((PatternComponent::Segment(pieces), rest)) => match names.split_first() {
-            Some((name, names)) => match_segment(pieces, name) && match_components(rest, names),
-            None => false,
-        },
     }
+    pattern[p..].iter().all(is_star)
+}
+
+/// An absolute path's root is the empty name, which no segment matches.
+fn match_components(pattern: &[PatternComponent], names: &[&str]) -> bool {
+    match_starred(
+        pattern,
+        names,
+        |c| matches!(c, PatternComponent::AnyDepth),
+        |c, name| match c {
+            PatternComponent::Segment(pieces) => !name.is_empty() && match_segment(pieces, name),
+            PatternComponent::AnyDepth => unreachable!("a star is never asked to accept"),
+        },
+    )
 }
 
 /// Whether `names` can be the leading components of a longer matching path.
@@ -152,23 +186,19 @@ fn match_leading(pattern: &[PatternComponent], names: &[&str]) -> bool {
         (None, _) => false,
         (Some((PatternComponent::AnyDepth, _)), _) | (Some(_), None) => true,
         (Some((PatternComponent::Segment(pieces), rest)), Some((name, names))) => {
-            match_segment(pieces, name) && match_leading(rest, names)
+            !name.is_empty() && match_segment(pieces, name) && match_leading(rest, names)
         }
     }
 }
 
 fn match_segment(pieces: &[SegmentPiece], name: &str) -> bool {
-    match pieces.split_first() {
-        None => name.is_empty(),
-        Some((SegmentPiece::Literal(literal), rest)) => name
-            .strip_prefix(literal.as_str())
-            .is_some_and(|tail| match_segment(rest, tail)),
-        Some((SegmentPiece::Star, rest)) => name
-            .char_indices()
-            .map(|(i, _)| i)
-            .chain(std::iter::once(name.len()))
-            .any(|i| match_segment(rest, &name[i..])),
-    }
+    let chars: Vec<char> = name.chars().collect();
+    match_starred(
+        pieces,
+        &chars,
+        |piece| matches!(piece, SegmentPiece::Star),
+        |piece, c| matches!(piece, SegmentPiece::Char(p) if p == c),
+    )
 }
 
 #[cfg(test)]
@@ -249,6 +279,17 @@ mod tests {
     fn an_absolute_path_is_matched_through_a_leading_double_star() {
         assert!(matches("**/*foo*", "/home/u/foo_test.wado"));
         assert!(!matches("*foo*", "/home/u/foo_test.wado"));
+        assert!(!matches("*/home/x", "/home/x"));
+    }
+
+    // Each `*` and `**` is retried at most once per position, so a pattern
+    // that fails late does not explode.
+    #[test]
+    fn a_late_mismatch_takes_linear_retries() {
+        let stars = "*a".repeat(16) + "b.wado";
+        assert!(!matches(&stars, &("a".repeat(32) + ".wado")));
+        let deep = "**/".repeat(16) + "z.wado";
+        assert!(!matches(&deep, &("d/".repeat(32) + "x.wado")));
     }
 
     fn may_match_below(pattern: &str, dir: &str) -> bool {
