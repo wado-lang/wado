@@ -601,9 +601,11 @@ fn is_length_valued(engine: &mut Engine, binds: &Binds, op: Operand) -> bool {
             matches!(engine.body.stmts[def].kind, StmtKind::Let { value: Some(v), .. }
                 if is_length_read(engine, binds, v))
         });
+    // `is_length_read` takes the engine the assignments borrow.
     bound_to_length
         && engine
             .local_assigned_values(local)
+            .map(Iterator::collect::<Vec<_>>)
             .is_some_and(|values| values.into_iter().all(|v| is_length_read(engine, binds, v)))
 }
 

@@ -871,7 +871,7 @@ impl<'a> Engine<'a> {
         bound_once
             && self
                 .local_assigned_values(local)
-                .is_some_and(|values| values.is_empty())
+                .is_some_and(|mut values| values.next().is_none())
     }
 
     /// How many `Let` statements and pattern bindings bind `local`.
@@ -1213,15 +1213,18 @@ impl<'a> Engine<'a> {
 
     /// The value each assignment to `local` stores, or `None` where a write
     /// through a reference may store one no assignment shows.
-    pub fn local_assigned_values(&mut self, local: u32) -> Option<Vec<Operand>> {
+    pub fn local_assigned_values(
+        &mut self,
+        local: u32,
+    ) -> Option<impl Iterator<Item = Operand> + '_> {
         if self.body_address_taken().contains(&local) {
             return None;
         }
+        let this = &*self;
         Some(
-            self.local_reads(local)
+            this.local_reads(local)
                 .iter()
-                .filter_map(|&m| self.assigned_value(m))
-                .collect(),
+                .filter_map(|&m| this.assigned_value(m)),
         )
     }
 

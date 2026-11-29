@@ -88,6 +88,8 @@ struct Plan {
     guard_offset: i64,
     /// Whether `var`'s type is unsigned, which the residual compares as.
     unsigned: bool,
+    /// The largest value of `var`'s type, which a step must not carry it past.
+    type_max: u64,
     /// The distinct limits the deleted checks put on `var`, one residual term
     /// apiece.
     limits: Vec<Limit>,
@@ -147,11 +149,11 @@ struct Limit {
 }
 
 /// A floor the residual tests at the version point, with the step that carries
-/// it: non-negative, and leaving `H` a step below `type_max` so none wraps.
+/// it: non-negative, and leaving `H` a step below [`Plan::type_max`] so none
+/// wraps.
 struct RuntimeFloor {
     demanded: i64,
     step: InductionStep,
-    type_max: u64,
 }
 
 /// The two blocks [`apply_version`] produces for a versioned loop: the version
@@ -914,6 +916,8 @@ fn analyze_loop(
     if !type_table.is_integer(ty) {
         return None;
     }
+    let max = type_table.primitive_head(ty)?.int_max()?;
+    let type_max = u64::try_from(max).expect("a scalar integer maximum fits u64");
     // A residual evaluated in `i64`, where no `i32` product or sum wraps, is
     // what reads a strided check or an offset guard. An offset guard also
     // leans on `var >= 0`, so `var + g` stays above `var`.
@@ -1032,6 +1036,7 @@ fn analyze_loop(
         guard_le,
         guard_offset: offset,
         unsigned: type_table.is_unsigned_int(ty),
+        type_max,
         limits,
         floor,
         reload,
@@ -1066,13 +1071,7 @@ fn runtime_floor(
     {
         return None;
     }
-    let max = type_table.primitive_head(ty)?.int_max()?;
-    let type_max = u64::try_from(max).expect("a scalar integer maximum fits u64");
-    Some(RuntimeFloor {
-        demanded,
-        step,
-        type_max,
-    })
+    Some(RuntimeFloor { demanded, step })
 }
 
 /// Read a local or constant bound as an operand of `var`'s type.
@@ -1251,7 +1250,11 @@ fn residual(engine: &mut Engine, plan: &Plan, span: Span) -> Operand {
     }
     match &plan.floor {
         Some(floor) => and_floor_terms(engine, plan, floor, residual, span),
-        None => residual.expect("`analyze_loop` plans a limit or a floor"),
+        None => {
+            let residual = residual.expect("`analyze_loop` plans a limit or a floor");
+            // A constant entry is `induction_entry`'s, which steps by one.
+            and_no_wrap(engine, plan, &InductionStep::Const(1), residual, span)
+        }
     }
 }
 
@@ -1360,9 +1363,9 @@ fn limit_terms(engine: &mut Engine, plan: &Plan, limit: Limit, span: Span) -> Op
 /// `local >= 0` and `stride >= 1`. With the check's demanded `var >= 0`, every
 /// partial sum the loop computes then lies in `0..B`, so none wraps. Where that
 /// largest `var` is `>= 0`, the only case the loop runs an iteration in,
-/// `stride >= 1`, `local >= 0` and `konst >= 0` also keep it under `B`: the
-/// headroom a `+ 1` step's wrap under a `<=` guard rests on (see
-/// [`induction_entry`]).
+/// `stride >= 1`, `local >= 0` and `konst >= 0` also keep it under `B` (at it,
+/// inclusive). Under `B` is the headroom a `+ 1` step's wrap under a `<=` guard
+/// rests on (see [`induction_entry`]); at it, [`and_no_wrap`] tests `H` itself.
 fn wide_limit_terms(engine: &mut Engine, plan: &Plan, limit: Limit, span: Span) -> Operand {
     let ty = engine.locals()[plan.var as usize].type_id;
     let wide = |e: &mut Engine, expr: Operand| {
@@ -1463,19 +1466,33 @@ fn and_floor_terms(
     if plan.guard_offset != 0 {
         let var_read = local_read(engine, plan.var, span);
         let offset = u64::try_from(plan.guard_offset).expect("`parse_loop_guard` admits g > 0");
-        let bits = floor.type_max - offset;
+        let bits = plan.type_max - offset;
         let most = engine.const_operand(ValueKind::Int(bits, ty), ty);
         let room = pred(engine, var_read, NirBinaryOp::LtEq, most);
         out = pred(engine, out, NirBinaryOp::And, room);
     }
+    and_no_wrap(engine, plan, &floor.step, out, span)
+}
 
-    // A limit puts the last `i + 1` at or under `B`, and a `<` guard under `H`,
-    // so neither wraps.
-    let bounded = !plan.limits.is_empty() || !plan.guard_le;
-    let headroom = match floor.step {
+/// Conjoin onto `out` the terms that say `var` rises by `step` without
+/// wrapping: `step >= 0` for a local step, and `H <= MAX - step`.
+fn and_no_wrap(
+    engine: &mut Engine,
+    plan: &Plan,
+    step: &InductionStep,
+    mut out: Operand,
+    span: Span,
+) -> Operand {
+    let ty = engine.locals()[plan.var as usize].type_id;
+    let pred = |e: &mut Engine, l, op, r| alloc_pred(e, l, op, r, span);
+    // A `<` limit puts the last `i + 1` at or under `B`, and a `<` guard under
+    // `H`, so neither wraps. A `<=` limit admits `B` itself, which may be the
+    // type maximum.
+    let bounded = !plan.guard_le || plan.limits.iter().any(|l| !l.inclusive);
+    let headroom = match *step {
         InductionStep::Const(k) if k <= 0 || (k == 1 && bounded) => return out,
         InductionStep::Const(k) => {
-            let bits = floor.type_max.wrapping_sub(k as u64);
+            let bits = plan.type_max.wrapping_sub(k as u64);
             engine.const_operand(ValueKind::Int(bits, ty), ty)
         }
         InductionStep::Local(s) => {
@@ -1483,7 +1500,7 @@ fn and_floor_terms(
             let zero = engine.const_operand(ValueKind::Int(0, ty), ty);
             let rising = pred(engine, step_read, NirBinaryOp::GtEq, zero);
             out = pred(engine, out, NirBinaryOp::And, rising);
-            let max = engine.const_operand(ValueKind::Int(floor.type_max, ty), ty);
+            let max = engine.const_operand(ValueKind::Int(plan.type_max, ty), ty);
             let step_read = local_read(engine, s, span);
             alloc_binary(engine, max, NirBinaryOp::Sub, step_read, ty, span)
         }
