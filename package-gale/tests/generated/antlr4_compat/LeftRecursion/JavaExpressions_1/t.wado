@@ -2270,9 +2270,6 @@ impl CtxArena {
     }
 
     fn meet(&self, a: i32, b: i32) -> i32 {
-        if a < 0 {
-            return -1;
-        }
         let mut y = b;
         loop {
             let mut x = a;
@@ -3003,6 +3000,12 @@ impl AtnSummaries {
         }
     }
 
+    fn drop_classes(&mut self, from: i32) {
+        self.class_alt.truncate(from);
+        self.class_guard.truncate(from);
+        self.class_base.truncate(from);
+    }
+
     fn classes_end(&self, taken: i32) -> i32 {
         return atn_range_end(&self.edge_classes_from, taken, self.class_alt.len());
     }
@@ -3268,9 +3271,7 @@ impl AtnDfa {
         let mut class_of: List<i32> = [];
         for let c of moved {
             if c.state == ATN_ACCEPT_EOF || sim.state_kind[c.state] == ATN_RULE_STOP {
-                sums.class_alt.truncate(classes_from);
-                sums.class_guard.truncate(classes_from);
-                sums.class_base.truncate(classes_from);
+                sums.drop_classes(classes_from);
                 return -1;
             }
             let mut k = classes_from;
@@ -3283,6 +3284,10 @@ impl AtnDfa {
                 sums.class_base.push(c.pctx);
             } else {
                 sums.class_base[k] = self.arena.meet(sums.class_base[k], c.pctx);
+                if sums.class_base[k] < 0 {
+                    sums.drop_classes(classes_from);
+                    return -1;
+                }
             }
             class_of.push(k);
         }
@@ -3300,9 +3305,7 @@ impl AtnDfa {
                 entries.sort();
             }
             if entries.is_empty() || k > classes_from && entries != first {
-                sums.class_alt.truncate(classes_from);
-                sums.class_guard.truncate(classes_from);
-                sums.class_base.truncate(classes_from);
+                sums.drop_classes(classes_from);
                 return -1;
             }
             first = entries;
@@ -3458,7 +3461,9 @@ impl AtnDfa {
         let alts = atn_unique_alts(&configs);
         let verdict = self.verdict_of(sim, &configs, alts);
         self.state_verdict.push(verdict);
-        self.state_exits.push(configs.iter_ref().any(|c| c.pctx == CTX_SUMMARY && c.state >= 0 && sim.state_kind[c.state] == ATN_RULE_STOP));
+        self.state_exits.push(
+            configs.iter_ref().any(|c| c.pctx == CTX_SUMMARY && sim.state_kind[c.state] == ATN_RULE_STOP),
+        );
         self.state_reads_below.push(self.arena.read_below_summary);
         self.state_configs.push(configs);
         self.keep_state(seed, s);
