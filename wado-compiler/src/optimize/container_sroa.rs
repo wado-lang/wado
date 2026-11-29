@@ -658,7 +658,7 @@ fn is_storage_builtin(builtin: CtfeBuiltin) -> bool {
         | CtfeBuiltin::HeapBase(_)
         | CtfeBuiltin::IsMoved
         | CtfeBuiltin::BitCount(_)
-        | CtfeBuiltin::SizeOf => false,
+        | CtfeBuiltin::SizeOf(_) => false,
     }
 }
 

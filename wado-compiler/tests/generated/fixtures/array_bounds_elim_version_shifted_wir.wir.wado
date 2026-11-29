@@ -225,8 +225,10 @@ fn "array_bounds_elim_version_shifted_wir.wado/run"() with Stdout {
     let $sroa_t_h2_580: f32;
     let $sroa_t_h3_581: f32;
     let $sroa_t_h4_582: f32;
+    let $clamped_bound_619: i32;
     builtin::array_fill<f32>(local.tee repr_29(builtin::array_new<f32>(8)), 0, 1_f32, 8);
-    builtin::array_fill<f32>(local.tee repr_32(builtin::array_new<f32>(local.tee n_30(black_box(8)))), 0, 2_f32, n_30);
+    $clamped_bound_619 = local.tee n_30(black_box(8)) & ((n_30 >> 31) ^ -1);
+    builtin::array_fill<f32>(local.tee repr_32(builtin::array_new<f32>(n_30)), 0, 2_f32, n_30);
     ob = black_box(2);
     bb = black_box(1);
     n_87 = black_box(5);
@@ -280,7 +282,7 @@ fn "array_bounds_elim_version_shifted_wir.wado/run"() with Stdout {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<f32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($ca_1, 8, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_version_shifted_wir.wado:11"), used: 45 });
                     unreachable;
-                }; builtin::array_get_value<f32>(repr_29, $ca_1) + (3_f32 * $contract_arg_0_95 = bb + c; if @unlikely(((0 <= $contract_arg_0_95) & ($contract_arg_0_95 < n_30)) == 0) {
+                }; builtin::array_get_value<f32>(repr_29, $ca_1) + (3_f32 * if @unlikely(local.tee $contract_arg_0_95(bb + c) >=u $clamped_bound_619) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<f32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0_95, n_30, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_version_shifted_wir.wado:11"), used: 45 });
                     unreachable;
@@ -305,52 +307,52 @@ fn "array_bounds_elim_version_shifted_wir.wado/run"() with Stdout {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_149, n_30);
     }
-    ob = out_149.used;
+    $clamped_bound_619 = out_149.used;
     out_149.used = n_30;
-    builtin::array_copy<u8>(out_149.repr, ob, global:array_bounds_elim_version_shifted_wir.wado::$const_obj_0, 0, 1);
+    builtin::array_copy<u8>(out_149.repr, $clamped_bound_619, global:array_bounds_elim_version_shifted_wir.wado::$const_obj_0, 0, 1);
     "core:prelude/numeric.wado/f32::fmt_into$sroa[self.value]$spec0$sroa[f.buf]"($sroa_t_h1_579, out_149);
     if @unlikely(local.tee n_30(out_149.used + 1) > builtin::array_len(out_149.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_149, n_30);
     }
-    ob = out_149.used;
+    $clamped_bound_619 = out_149.used;
     out_149.used = n_30;
-    builtin::array_copy<u8>(out_149.repr, ob, global:array_bounds_elim_version_shifted_wir.wado::$const_obj_0, 0, 1);
+    builtin::array_copy<u8>(out_149.repr, $clamped_bound_619, global:array_bounds_elim_version_shifted_wir.wado::$const_obj_0, 0, 1);
     "core:prelude/numeric.wado/f32::fmt_into$sroa[self.value]$spec0$sroa[f.buf]"($sroa_t_h2_580, out_149);
     if @unlikely(local.tee n_30(out_149.used + 1) > builtin::array_len(out_149.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_149, n_30);
     }
-    ob = out_149.used;
+    $clamped_bound_619 = out_149.used;
     out_149.used = n_30;
-    builtin::array_copy<u8>(out_149.repr, ob, global:array_bounds_elim_version_shifted_wir.wado::$const_obj_0, 0, 1);
+    builtin::array_copy<u8>(out_149.repr, $clamped_bound_619, global:array_bounds_elim_version_shifted_wir.wado::$const_obj_0, 0, 1);
     "core:prelude/numeric.wado/f32::fmt_into$sroa[self.value]$spec0$sroa[f.buf]"($sroa_t_h3_581, out_149);
     if @unlikely(local.tee n_30(out_149.used + 1) > builtin::array_len(out_149.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_149, n_30);
     }
-    ob = out_149.used;
+    $clamped_bound_619 = out_149.used;
     out_149.used = n_30;
-    builtin::array_copy<u8>(out_149.repr, ob, global:array_bounds_elim_version_shifted_wir.wado::$const_obj_0, 0, 1);
+    builtin::array_copy<u8>(out_149.repr, $clamped_bound_619, global:array_bounds_elim_version_shifted_wir.wado::$const_obj_0, 0, 1);
     "core:prelude/numeric.wado/f32::fmt_into$sroa[self.value]$spec0$sroa[f.buf]"($sroa_t_h4_582, out_149);
     $inline_core_prelude_string_wado_String__format_array_bounds_elim_version_shifted_wir_wado__tmpl_38418c4980f046f3__f32_f32_f32_f32_f32___spec0_spec0_0__$inline_core_prelude_string_wado_String__internal_push_view_129: block {
         break $inline_core_prelude_string_wado_String__format_array_bounds_elim_version_shifted_wir_wado__tmpl_38418c4980f046f3__f32_f32_f32_f32_f32___spec0_spec0_0__$inline_core_prelude_string_wado_String__internal_push_view_129;
     };
     n_30 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
-    ob = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    $clamped_bound_619 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     n_30 = "array_bounds_elim_version_shifted_wir.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(n_30);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee bb(out_149.used) + 1)), 0, out_149.repr, 0, bb);
-    builtin::array_set_u8(new_repr, bb, 10);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee ob(out_149.used) + 1)), 0, out_149.repr, 0, ob);
+    builtin::array_set_u8(new_repr, ob, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        bb = bb + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(ob, new_repr, 0, bb);
+        ob = ob + 1;
+        "core:rt/cm_stream_write_raw_all_u8"($clamped_bound_619, new_repr, 0, ob);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/stream-drop-writable"(ob);
+        "wasi/stream-drop-writable"($clamped_bound_619);
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {

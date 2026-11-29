@@ -1,0 +1,42 @@
+// A range check whose bound may be negative still compiles to one unsigned
+// compare when the bound is fixed before a loop: the loop compares against
+// the bound clamped at zero, computed once, and a negative bound clamps to an
+// empty range.
+
+use { println, Stdout } from "core:cli";
+
+#[inline(never)]
+fn count(xs: List<i32>, lo: i32, hi: i32) -> [i32, i32, i32] {
+    let lim = hi - lo;
+    let mut inside = 0;
+    let mut upto = 0;
+    let mut outside = 0;
+    for let x of xs {
+        if 0 <= x && x < lim { inside += 1; }
+        if 0 <= x && x <= lim { upto += 1; }
+        if x < 0 || x >= lim { outside += 1; }
+    }
+    return [inside, upto, outside];
+}
+
+export fn run() with Stdout {
+    let xs: List<i32> = builtin::black_box([-2147483648, -1, 0, 1, 2, 3, 2147483647]);
+    for let [lo, hi] of [[0, 3], [0, 0], [0, -1], [5, 0], [0, 2147483647], [-1, 2147483647]] as List<[i32, i32]> {
+        let [a, b, c] = count(xs, builtin::black_box(lo), builtin::black_box(hi));
+        println(`${hi - lo}: ${a} ${b} ${c}`);
+    }
+}
+
+__DATA__
+{
+    "stdout": "3: 3 4 4\n0: 0 1 7\n-1: 0 0 7\n-5: 0 0 7\n2147483647: 4 5 3\n-2147483648: 0 0 7\n",
+    "wir_pass": {"O2": ["nir/unsigned_range_check"]},
+    "wir_scope": "range_check_clamped_bound_wir.wado/count",
+    "wir_expect:O2": [
+        ">> 31) ^ -1);",
+        "inside = inside + (item <u ",
+        "upto = upto + (item <u ",
+        "outside = outside + (lo <=u item);"
+    ],
+    "wir_not_expect:O2": ["0 <= "]
+}

@@ -821,7 +821,7 @@ fn array_read_of_candidate(
         | CtfeBuiltin::HeapBase(_)
         | CtfeBuiltin::IsMoved
         | CtfeBuiltin::BitCount(_)
-        | CtfeBuiltin::SizeOf => None,
+        | CtfeBuiltin::SizeOf(_) => None,
     }
 }
 

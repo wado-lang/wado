@@ -1,6 +1,6 @@
 // A `LinearArray` names a block of this instance's memory, so it never crosses
-// a component boundary: what it holds is private to `core:linear`, and an
-// export publishes every type it reaches.
+// a component boundary. The compiler declares it, which keeps its fields its
+// own business: the export is refused for the type itself.
 use { LinearArray } from "core:linear";
 
 export fn weights() -> LinearArray<f32> {
@@ -9,5 +9,5 @@ export fn weights() -> LinearArray<f32> {
 
 __DATA__
 {
-  "compile_error": ":6:8: analysis error: `Block` in return type of `weights` is not published"
+  "compile_error": ":6:8: analysis error: export function `weights`: generic type `LinearArray<f32>` has no Component Model value representation"
 }

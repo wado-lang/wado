@@ -1358,6 +1358,7 @@ fn "core:json/integral_digits$sroa[return]$dae[start]"($mv$n$neg, $mv$n$int_digi
     let digits: ref "core:prelude/string.wado//String";
     let significant: i64;
     let k: i64;
+    let new_used_31: i32;
     let start_32: i32;
     let $licm_arith_125: i64;
     let $licm_repr_162: ref Array<u8>;
@@ -1368,82 +1369,81 @@ fn "core:json/integral_digits$sroa[return]$dae[start]"($mv$n$neg, $mv$n$int_digi
     significant = 0_i64;
     k = 0_i64;
     $licm_arith_125 = builtin::i64_extend_i32_s($mv$n$int_digits);
-    $mv$n$int_digits = $mv$input$end - $mv$input$start;
+    $mv$n$mantissa_end = local.tee $mv$n$int_digits($mv$input$end - $mv$input$start) & (($mv$n$int_digits >> 31) ^ -1);
     $licm_repr_162 = digits.repr;
     b54: block {
         l55: loop {
             break_if b54 k >= mantissa_len;
-            $mv$n$mantissa_end = ($mv$n$mantissa_start + builtin::i32_wrap_i64(k)) + (k >= $licm_arith_125);
-            if @unlikely(((0 <= $mv$n$mantissa_end) & ($mv$n$mantissa_end < $mv$n$int_digits)) == 0) {
+            if @unlikely(local.tee $mv$input$end(($mv$n$mantissa_start + builtin::i32_wrap_i64(k)) + (k >= $licm_arith_125)) >=u $mv$n$mantissa_end) {
                 cold_path;
-                "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($mv$n$mantissa_end, $mv$n$int_digits, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1145"), used: 14 });
+                "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($mv$input$end, $mv$n$int_digits, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1145"), used: 14 });
                 unreachable;
             }
-            $mv$n$mantissa_end = builtin::array_get_value<u8>($mv$input$repr, $mv$input$start + $mv$n$mantissa_end);
+            $mv$input$end = builtin::array_get_value<u8>($mv$input$repr, $mv$input$start + $mv$input$end);
             if k >= kept {
-                if @unlikely($mv$n$mantissa_end != 48) {
+                if @unlikely($mv$input$end != 48) {
                     cold_path;
                     return 1, ref.null none, struct.new "core:serde//DeserializeError" { kind: 0, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("expected integer, got float"), used: 27 }, path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
                 }
-            } else if (significant > 0_i64) | ($mv$n$mantissa_end != 48) {
+            } else if (significant > 0_i64) | ($mv$input$end != 48) {
                 if select i32(significant == 0_i64, $mv$n$neg, 0) {
-                    if @unlikely(local.tee $mv$input$end(digits.used + 1) > builtin::array_len($licm_repr_162)) {
+                    if @unlikely(local.tee new_used_31(digits.used + 1) > builtin::array_len($licm_repr_162)) {
                         cold_path;
-                        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(digits, $mv$input$end);
+                        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(digits, new_used_31);
                         $licm_repr_162 = digits.repr;
                     }
                     start_32 = digits.used;
-                    digits.used = $mv$input$end;
-                    if @unlikely(start_32 >=u $mv$input$end) {
+                    digits.used = new_used_31;
+                    if @unlikely(start_32 >=u new_used_31) {
                         cold_path;
-                        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_32, $mv$input$end, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:554"), used: 28 });
+                        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_32, new_used_31, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:554"), used: 28 });
                         unreachable;
                     }
                     builtin::array_set_u8($licm_repr_162, start_32, 45);
                 }
                 $inline_core_prelude_string_wado_String__push_10: block {
-                    if $mv$n$mantissa_end <u 128 {
-                        $mv$n$mantissa_end = $mv$n$mantissa_end & 255;
-                        if @unlikely(local.tee $mv$input$end(digits.used + 1) > builtin::array_len($licm_repr_162)) {
+                    if $mv$input$end <u 128 {
+                        $mv$input$end = $mv$input$end & 255;
+                        if @unlikely(local.tee new_used_31(digits.used + 1) > builtin::array_len($licm_repr_162)) {
                             cold_path;
-                            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(digits, $mv$input$end);
+                            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(digits, new_used_31);
                             $licm_repr_162 = digits.repr;
                         }
                         start_32 = digits.used;
-                        digits.used = $mv$input$end;
-                        if @unlikely(start_32 >=u $mv$input$end) {
+                        digits.used = new_used_31;
+                        if @unlikely(start_32 >=u new_used_31) {
                             cold_path;
-                            "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_32, $mv$input$end, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:554"), used: 28 });
+                            "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_32, new_used_31, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:554"), used: 28 });
                             unreachable;
                         }
-                        builtin::array_set_u8($licm_repr_162, start_32, $mv$n$mantissa_end);
+                        builtin::array_set_u8($licm_repr_162, start_32, $mv$input$end);
                         break $inline_core_prelude_string_wado_String__push_10;
                     }
-                    if @unlikely((local.tee $mv$input$end(digits.used) + 4) > builtin::array_len($licm_repr_162)) {
+                    if @unlikely((local.tee new_used_31(digits.used) + 4) > builtin::array_len($licm_repr_162)) {
                         cold_path;
-                        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(digits, $mv$input$end + 4);
+                        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(digits, new_used_31 + 4);
                         $licm_repr_162 = digits.repr;
                     }
-                    digits.used = local.tee $mv$input$end(digits.used) + $inline_encode_char_0: block -> i32 {
-                        if $mv$n$mantissa_end <u 128 {
-                            builtin::array_set_u8($licm_repr_162, $mv$input$end, $mv$n$mantissa_end);
+                    digits.used = local.tee new_used_31(digits.used) + $inline_encode_char_0: block -> i32 {
+                        if $mv$input$end <u 128 {
+                            builtin::array_set_u8($licm_repr_162, new_used_31, $mv$input$end);
                             break $inline_encode_char_0: 1;
                         }
-                        if $mv$n$mantissa_end <u 2048 {
-                            builtin::array_set_u8($licm_repr_162, $mv$input$end, 192 | ($mv$n$mantissa_end >>u 6));
-                            builtin::array_set_u8($licm_repr_162, $mv$input$end + 1, 128 | ($mv$n$mantissa_end & 63));
+                        if $mv$input$end <u 2048 {
+                            builtin::array_set_u8($licm_repr_162, new_used_31, 192 | ($mv$input$end >>u 6));
+                            builtin::array_set_u8($licm_repr_162, new_used_31 + 1, 128 | ($mv$input$end & 63));
                             break $inline_encode_char_0: 2;
                         }
-                        if $mv$n$mantissa_end <u 65536 {
-                            builtin::array_set_u8($licm_repr_162, $mv$input$end, 224 | ($mv$n$mantissa_end >>u 12));
-                            builtin::array_set_u8($licm_repr_162, $mv$input$end + 1, 128 | (($mv$n$mantissa_end >>u 6) & 63));
-                            builtin::array_set_u8($licm_repr_162, $mv$input$end + 2, 128 | ($mv$n$mantissa_end & 63));
+                        if $mv$input$end <u 65536 {
+                            builtin::array_set_u8($licm_repr_162, new_used_31, 224 | ($mv$input$end >>u 12));
+                            builtin::array_set_u8($licm_repr_162, new_used_31 + 1, 128 | (($mv$input$end >>u 6) & 63));
+                            builtin::array_set_u8($licm_repr_162, new_used_31 + 2, 128 | ($mv$input$end & 63));
                             break $inline_encode_char_0: 3;
                         }
-                        builtin::array_set_u8($licm_repr_162, $mv$input$end, 240 | ($mv$n$mantissa_end >>u 18));
-                        builtin::array_set_u8($licm_repr_162, $mv$input$end + 1, 128 | (($mv$n$mantissa_end >>u 12) & 63));
-                        builtin::array_set_u8($licm_repr_162, $mv$input$end + 2, 128 | (($mv$n$mantissa_end >>u 6) & 63));
-                        builtin::array_set_u8($licm_repr_162, $mv$input$end + 3, 128 | ($mv$n$mantissa_end & 63));
+                        builtin::array_set_u8($licm_repr_162, new_used_31, 240 | ($mv$input$end >>u 18));
+                        builtin::array_set_u8($licm_repr_162, new_used_31 + 1, 128 | (($mv$input$end >>u 12) & 63));
+                        builtin::array_set_u8($licm_repr_162, new_used_31 + 2, 128 | (($mv$input$end >>u 6) & 63));
+                        builtin::array_set_u8($licm_repr_162, new_used_31 + 3, 128 | ($mv$input$end & 63));
                         break $inline_encode_char_0: 4;
                     };
                 };
@@ -2735,7 +2735,7 @@ fn "core:json/core:json/write_escaped_string<&core:prelude/string.wado/String>"(
     b343: block {
         l344: loop {
             break_if b343 i >= self_41;
-            if @unlikely(((0 <= i) & (i < $contract_arg_2)) == 0) {
+            if @unlikely(i >=u $contract_arg_2) {
                 cold_path;
                 "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0"(i, $contract_arg_2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:195"), used: 13 });
                 unreachable;
@@ -2803,7 +2803,7 @@ fn "core:json/core:json/write_escaped_string_from<&core:prelude/string.wado/Stri
         l354: loop {
             break_if b353 @likely(first >= new_used_35);
             $for_0_body: block {
-                if @unlikely(((0 <= first) & (first < $licm_used_165)) == 0) {
+                if @unlikely(first >=u $licm_used_165) {
                     cold_path;
                     "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0"(first, $licm_used_165, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:234"), used: 13 });
                     unreachable;
@@ -4056,7 +4056,8 @@ fn "core:json/core:json/JsonDeserializer::peek_after_whitespace_run"(self, from)
     let $licm_start_100: i32;
     let $licm_repr_101: ref Array<u8>;
     let $hfs_pos_108: i32;
-    len = local.tee $load_0(self.input).end - $load_0.start;
+    let $clamped_bound_109: i32;
+    $clamped_bound_109 = local.tee len(local.tee $load_0(self.input).end - $load_0.start) & ((len >> 31) ^ -1);
     $licm_start_100 = $load_0.start;
     $licm_repr_101 = $load_0.repr;
     $hfs_pos_108 = self.pos;
@@ -4066,7 +4067,7 @@ fn "core:json/core:json/JsonDeserializer::peek_after_whitespace_run"(self, from)
                 self.pos = $hfs_pos_108;
                 break b534;
             }
-            if @unlikely(((0 <= from) & (from < len)) == 0) {
+            if @unlikely(from >=u $clamped_bound_109) {
                 cold_path;
                 self.pos = $hfs_pos_108;
                 "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(from, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1296"), used: 14 });
@@ -4162,15 +4163,15 @@ fn "core:json/core:json/JsonDeserializer::peek_after_whitespace_run"(self, from)
             continue l535;
         };
     };
-    $licm_start_100 = local.tee $load_0(self.input).end;
-    $hfs_pos_108 = $load_0.start;
+    $clamped_bound_109 = local.tee $load_0(self.input).end;
+    $licm_start_100 = $load_0.start;
     $licm_repr_101 = $load_0.repr;
-    $licm_start_100 = $licm_start_100 - $hfs_pos_108;
-    if (len <= $licm_start_100) & (from >= 0) {
+    $hfs_pos_108 = local.tee $clamped_bound_109($clamped_bound_109 - $licm_start_100) & (($clamped_bound_109 >> 31) ^ -1);
+    if (len <= $clamped_bound_109) & (from >= 0) {
         b558: block {
             l559: loop {
                 break_if b558 from >= len;
-                if local.tee b0(builtin::array_get_value<u8>($licm_repr_101, $hfs_pos_108 + from)) != 32 {
+                if local.tee b0(builtin::array_get_value<u8>($licm_repr_101, $licm_start_100 + from)) != 32 {
                     if (if b0 > 32 -> i32 {
                         1;
                     } else {
@@ -4192,12 +4193,12 @@ fn "core:json/core:json/JsonDeserializer::peek_after_whitespace_run"(self, from)
         b564: block {
             l565: loop {
                 break_if b564 from >= len;
-                if @unlikely(((0 <= from) & (from < $licm_start_100)) == 0) {
+                if @unlikely(from >=u $hfs_pos_108) {
                     cold_path;
-                    "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(from, $licm_start_100, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1319"), used: 14 });
+                    "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(from, $clamped_bound_109, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1319"), used: 14 });
                     unreachable;
                 }
-                if local.tee b0(builtin::array_get_value<u8>($licm_repr_101, $hfs_pos_108 + from)) != 32 {
+                if local.tee b0(builtin::array_get_value<u8>($licm_repr_101, $licm_start_100 + from)) != 32 {
                     if (if b0 > 32 -> i32 {
                         1;
                     } else {
@@ -4365,13 +4366,15 @@ fn "core:json/core:json/JsonDeserializer::read_hex4$sroa[return]"(self) {
     let i: i32;
     let c_4: char;
     let $licm_arith_24: i32;
+    let $clamped_bound_26: i32;
     if @unlikely((local.tee $load_0(self.pos) + 4) > (local.tee $load_1(self.input).end - $load_1.start)) {
         cold_path;
         return 1, 0, struct.new "core:serde//DeserializeError" { kind: 8, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("unexpected end of input"), used: 23 }, path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
     }
     code = 0;
     i = 0;
-    if (if local.tee $licm_arith_24($load_1.end - $load_1.start) >= 0 -> i32 {
+    $clamped_bound_26 = local.tee $licm_arith_24($load_1.end - $load_1.start) & (($licm_arith_24 >> 31) ^ -1);
+    if (if $licm_arith_24 >= 0 -> i32 {
         ($load_0 >= 0) & (4 <= ($licm_arith_24 - $load_0));
     } else {
         0;
@@ -4400,8 +4403,7 @@ fn "core:json/core:json/JsonDeserializer::read_hex4$sroa[return]"(self) {
             l605: loop {
                 break_if b604 i >= 4;
                 if @unlikely("core:prelude/primitive.wado/char::is_hexdigit$sroa[self.value]"(local.tee c_4(block -> u8 {
-                    c_4 = $load_0 + i;
-                    if @unlikely(((0 <= c_4) & (c_4 < $licm_arith_24)) == 0) {
+                    if @unlikely(local.tee c_4($load_0 + i) >=u $clamped_bound_26) {
                         cold_path;
                         "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(c_4, $licm_arith_24, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1560"), used: 14 });
                         unreachable;
@@ -4521,8 +4523,9 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
     let d_13: u32;
     let d_23: u32;
     let exp: i64;
-    let $v_1_52: i32;
     let $licm_repr_186: ref Array<u8>;
+    let $clamped_bound_212: i32;
+    let $clamped_bound_213: i32;
     len = local.tee $load_1(local.tee input(self.input).end) - local.tee $load_2(input.start);
     pos = self.pos;
     if @unlikely(lead < 0) {
@@ -4571,7 +4574,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
     }
     digits = 0_i64;
     $licm_repr_186 = input.repr;
-    $load_1 = $load_1 - $load_2;
+    $clamped_bound_212 = local.tee $load_1($load_1 - $load_2) & (($load_1 >> 31) ^ -1);
     if (cap <= $load_1) & (pos >= 0) {
         b636: block {
             l637: loop {
@@ -4586,7 +4589,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
         b638: block {
             l639: loop {
                 break_if b638 pos >= cap;
-                break_if b638 local.tee d_13(if @unlikely(((0 <= pos) & (pos < $load_1)) == 0) {
+                break_if b638 local.tee d_13(if @unlikely(pos >=u $clamped_bound_212) {
                     cold_path;
                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, $load_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1667"), used: 14 });
                     unreachable;
@@ -4606,13 +4609,13 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
         b642: block {
             l643: loop {
                 cap = pos < $load_1;
-                d_13 = $load_2 + pos;
+                $clamped_bound_212 = $load_2 + pos;
                 break_if b642 (if pos < len -> i32 {
                     if @unlikely(((0 <= pos) & cap) == 0) {
                         cold_path;
                         "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, $load_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1676"), used: 14 });
                         unreachable;
-                    }; builtin::array_get_value<u8>($licm_repr_186, d_13) - 48 <=u 9;
+                    }; builtin::array_get_value<u8>($licm_repr_186, $clamped_bound_212) - 48 <=u 9;
                 } else {
                     0;
                 }) == 0;
@@ -4623,7 +4626,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                         cold_path;
                         "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, $load_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1677"), used: 14 });
                         unreachable;
-                    }; builtin::array_get_value<u8>($licm_repr_186, d_13) != 48;
+                    }; builtin::array_get_value<u8>($licm_repr_186, $clamped_bound_212) != 48;
                 });
                 pos = pos + 1;
                 continue l643;
@@ -4633,23 +4636,23 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
     $load_1 = pos - int_start;
     $load_2 = 0;
     if pos < len {
-        if $v_1_52 = local.tee cap(input.end) - local.tee d_13(input.start); if @unlikely(((0 <= pos) & (pos < $v_1_52)) == 0) {
+        if d_13 = local.tee cap(input.end) - local.tee $clamped_bound_212(input.start); if @unlikely(((0 <= pos) & (pos < d_13)) == 0) {
             cold_path;
-            "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, $v_1_52, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1685"), used: 14 });
+            "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, d_13, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1685"), used: 14 });
             unreachable;
-        }; builtin::array_get_value<u8>(local.tee $licm_repr_186(input.repr), d_13 + pos) == 46 {
+        }; builtin::array_get_value<u8>(local.tee $licm_repr_186(input.repr), $clamped_bound_212 + pos) == 46 {
             $load_2 = 1;
-            $v_1_52 = local.tee pos(pos + 1);
+            d_13 = local.tee pos(pos + 1);
             if digits == 0_i64 {
-                cap = cap - d_13;
+                $clamped_bound_213 = local.tee cap(cap - $clamped_bound_212) & ((cap >> 31) ^ -1);
                 b652: block {
                     l653: loop {
                         break_if b652 (if pos < len -> i32 {
-                            if @unlikely(((0 <= pos) & (pos < cap)) == 0) {
+                            if @unlikely(pos >=u $clamped_bound_213) {
                                 cold_path;
                                 "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, cap, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1692"), used: 14 });
                                 unreachable;
-                            }; builtin::array_get_value<u8>($licm_repr_186, d_13 + pos) == 48;
+                            }; builtin::array_get_value<u8>($licm_repr_186, $clamped_bound_212 + pos) == 48;
                         } else {
                             0;
                         }) == 0;
@@ -4662,14 +4665,14 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                 lead = len;
             }
             cap = input.end;
-            d_13 = input.start;
+            $clamped_bound_212 = input.start;
             $licm_repr_186 = input.repr;
-            cap = cap - d_13;
+            $clamped_bound_213 = local.tee cap(cap - $clamped_bound_212) & ((cap >> 31) ^ -1);
             if (lead <= cap) & (pos >= 0) {
                 b658: block {
                     l659: loop {
                         break_if b658 pos >= lead;
-                        break_if b658 local.tee d_23(builtin::array_get_value<u8>($licm_repr_186, d_13 + pos) - 48) >u 9;
+                        break_if b658 local.tee d_23(builtin::array_get_value<u8>($licm_repr_186, $clamped_bound_212 + pos) - 48) >u 9;
                         digits = (digits * 10_i64) + builtin::i64_extend_i32_u(d_23);
                         pos = pos + 1;
                         continue l659;
@@ -4679,11 +4682,11 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                 b660: block {
                     l661: loop {
                         break_if b660 pos >= lead;
-                        break_if b660 local.tee d_23(if @unlikely(((0 <= pos) & (pos < cap)) == 0) {
+                        break_if b660 local.tee d_23(if @unlikely(pos >=u $clamped_bound_213) {
                             cold_path;
                             "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, cap, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1703"), used: 14 });
                             unreachable;
-                        }; builtin::array_get_value<u8>($licm_repr_186, d_13 + pos) - 48) >u 9;
+                        }; builtin::array_get_value<u8>($licm_repr_186, $clamped_bound_212 + pos) - 48) >u 9;
                         digits = (digits * 10_i64) + builtin::i64_extend_i32_u(d_23);
                         pos = pos + 1;
                         continue l661;
@@ -4697,32 +4700,32 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                 lead = lead - cap;
                 b664: block {
                     l665: loop {
-                        d_13 = pos < lead;
-                        d_23 = cap + pos;
+                        $clamped_bound_212 = pos < lead;
+                        $clamped_bound_213 = cap + pos;
                         break_if b664 (if pos < len -> i32 {
-                            if @unlikely(((0 <= pos) & d_13) == 0) {
+                            if @unlikely(((0 <= pos) & $clamped_bound_212) == 0) {
                                 cold_path;
                                 "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, lead, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1713"), used: 14 });
                                 unreachable;
-                            }; builtin::array_get_value<u8>($licm_repr_186, d_23) - 48 <=u 9;
+                            }; builtin::array_get_value<u8>($licm_repr_186, $clamped_bound_213) - 48 <=u 9;
                         } else {
                             0;
                         }) == 0;
                         drop((if inexact -> i32 {
                             1;
                         } else {
-                            if @unlikely(((0 <= pos) & d_13) == 0) {
+                            if @unlikely(((0 <= pos) & $clamped_bound_212) == 0) {
                                 cold_path;
                                 "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, lead, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1714"), used: 14 });
                                 unreachable;
-                            }; builtin::array_get_value<u8>($licm_repr_186, d_23) != 48;
+                            }; builtin::array_get_value<u8>($licm_repr_186, $clamped_bound_213) != 48;
                         }));
                         pos = pos + 1;
                         continue l665;
                     };
                 };
             }
-            if @unlikely(pos == $v_1_52) {
+            if @unlikely(pos == d_13) {
                 cold_path;
                 self.pos = pos;
                 return "core:json/core:json/token_stop_error<core:prelude/string.wado/String>"(pos, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("expected digit after '.'"), used: 24 });
@@ -4732,33 +4735,33 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
     lead = pos;
     exp = 0_i64;
     if pos < len {
-        d_13 = local.tee inexact(input.end) - local.tee cap(input.start);
-        if @unlikely(((0 <= pos) & (pos < d_13)) == 0) {
+        $clamped_bound_212 = local.tee inexact(input.end) - local.tee cap(input.start);
+        if @unlikely(((0 <= pos) & (pos < $clamped_bound_212)) == 0) {
             cold_path;
-            "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, d_13, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1727"), used: 14 });
+            "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, $clamped_bound_212, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1727"), used: 14 });
             unreachable;
         }
-        if (local.tee d_13(builtin::array_get_value<u8>(local.tee $licm_repr_186(input.repr), cap + pos)) == 101) | (d_13 == 69) {
+        if (local.tee $clamped_bound_212(builtin::array_get_value<u8>(local.tee $licm_repr_186(input.repr), cap + pos)) == 101) | ($clamped_bound_212 == 69) {
             $load_2 = 1;
             pos = pos + 1;
-            d_13 = 0;
+            $clamped_bound_212 = 0;
             if pos < len {
-                $v_1_52 = inexact - cap;
-                if @unlikely(((0 <= pos) & (pos < $v_1_52)) == 0) {
+                d_13 = inexact - cap;
+                if @unlikely(((0 <= pos) & (pos < d_13)) == 0) {
                     cold_path;
-                    "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, $v_1_52, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1733"), used: 14 });
+                    "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, d_13, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1733"), used: 14 });
                     unreachable;
                 }
-                if local.tee $v_1_52(builtin::array_get_value<u8>($licm_repr_186, cap + pos)) == 45 {
-                    d_13 = 1;
+                if local.tee d_13(builtin::array_get_value<u8>($licm_repr_186, cap + pos)) == 45 {
+                    $clamped_bound_212 = 1;
                     pos = pos + 1;
-                } else if $v_1_52 == 43 {
+                } else if d_13 == 43 {
                     pos = pos + 1;
                 } else {
                 }
             }
-            $v_1_52 = pos;
-            inexact = inexact - cap;
+            d_13 = pos;
+            $clamped_bound_213 = local.tee inexact(inexact - cap) & ((inexact >> 31) ^ -1);
             if (len <= inexact) & (pos >= 0) {
                 b679: block {
                     l680: loop {
@@ -4778,7 +4781,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                 b682: block {
                     l683: loop {
                         break_if b682 pos >= len;
-                        break_if b682 local.tee d_23(if @unlikely(((0 <= pos) & (pos < inexact)) == 0) {
+                        break_if b682 local.tee d_23(if @unlikely(pos >=u $clamped_bound_213) {
                             cold_path;
                             "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, inexact, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1747"), used: 14 });
                             unreachable;
@@ -4794,12 +4797,12 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                     };
                 };
             }
-            if @unlikely(pos == $v_1_52) {
+            if @unlikely(pos == d_13) {
                 cold_path;
                 self.pos = pos;
                 return "core:json/core:json/token_stop_error<core:prelude/string.wado/String>"(pos, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("expected digit in exponent"), used: 26 });
             }
-            if d_13 {
+            if $clamped_bound_212 {
                 exp = 0_i64 - exp;
             }
         }
@@ -5171,7 +5174,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"
     let i: i32;
     let b0: u8;
     let $contract_arg_0: i32;
-    len = $mv$bytes$end - $mv$bytes$start;
+    let $clamped_bound_75: i32;
+    $clamped_bound_75 = local.tee len($mv$bytes$end - $mv$bytes$start) & ((len >> 31) ^ -1);
     i = 0;
     b734: block {
         l735: loop {
@@ -5201,7 +5205,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"
                 continue l735;
             }
             if (((b0 >=u 225) & (b0 <u 240)) & (b0 != 237)) & ((i + 2) < len) {
-                if ((($contract_arg_0 = i + 1; if @unlikely(((0 <= $contract_arg_0) & ($contract_arg_0 < len)) == 0) {
+                if (((if @unlikely(local.tee $contract_arg_0(i + 1) >=u $clamped_bound_75) {
                     cold_path;
                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1045"), used: 29 });
                     unreachable;
@@ -5215,7 +5219,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"
                 }
             }
             if ((b0 >=u 194) & (b0 <u 224)) & ((i + 1) < len) {
-                if ((b0 = i + 1; if @unlikely(((0 <= b0) & (b0 < len)) == 0) {
+                if ((if @unlikely(local.tee b0(i + 1) >=u $clamped_bound_75) {
                     cold_path;
                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(b0, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1049"), used: 29 });
                     unreachable;

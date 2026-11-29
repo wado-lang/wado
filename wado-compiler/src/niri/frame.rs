@@ -942,7 +942,7 @@ impl Interpreter<'_> {
             | CtfeBuiltin::HeapBase(_)
             | CtfeBuiltin::IsMoved
             | CtfeBuiltin::BitCount(_)
-            | CtfeBuiltin::SizeOf => None,
+            | CtfeBuiltin::SizeOf(_) => None,
         }
     }
 
