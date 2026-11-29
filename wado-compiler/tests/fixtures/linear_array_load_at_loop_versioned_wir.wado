@@ -1,8 +1,9 @@
 // `load_at` states its offset's range as `0 <= offset <= len - size_of`, a
-// `<=` bound with the width folded to a constant. `loop_version_bce` runs a
-// version of a stepping loop where the residual proves every offset in range,
-// and that version reads eight bytes a step with no check left in it. An end
-// past `len - 7` takes the checked loop, which still reads in range here.
+// `<=` bound with the width folded to a constant, which LICM hoists into a
+// `let`. `loop_version_bce` compares the last offset against that `let` in
+// `i64`, and the version it proves reads eight bytes a step with no check
+// left in it. An end past `len - 7` takes the checked loop, which still reads
+// in range here.
 use { println, Stdout } from "core:cli";
 use { LinearArray } from "core:linear";
 
@@ -31,7 +32,7 @@ __DATA__
   "wir_pass": {"O2": ["nir/loop_version_bce"]},
   "wir_scope": "linear_array_load_at_loop_versioned_wir.wado/sum_words",
   "wir_expect:O2": [
-    "(end <= ($mv$buf$len - 7))",
+    "(builtin::i64_extend_i32_s(end) + -1_i64) <= builtin::i64_extend_i32_s(",
     "sum = sum + builtin::load_i64("
   ]
 }

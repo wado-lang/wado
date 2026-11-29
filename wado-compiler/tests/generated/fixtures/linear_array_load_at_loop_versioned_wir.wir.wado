@@ -236,7 +236,7 @@ fn "linear_array_load_at_loop_versioned_wir.wado/sum_words"($mv$buf$block, $mv$b
     at = 0;
     $licm_ptr_21 = $mv$buf$block.ptr;
     $clamped_bound_23 = (local.tee $licm_arith_22($mv$buf$len - 8) + 1) & (($licm_arith_22 >> 31) ^ -1);
-    if ((($mv$buf$len >= 7) & (end <= ($mv$buf$len - 7))) & (at >= 0)) & (end <= 2147483639) {
+    if (((builtin::i64_extend_i32_s(end) + -1_i64) <= builtin::i64_extend_i32_s($licm_arith_22)) & (at >= 0)) & (end <= 2147483639) {
         b1: block {
             l2: loop {
                 break_if b1 at >= end;
@@ -251,7 +251,7 @@ fn "linear_array_load_at_loop_versioned_wir.wado/sum_words"($mv$buf$block, $mv$b
                 break_if b3 at >= end;
                 sum = sum + if @unlikely(at >=u $clamped_bound_23) {
                     cold_path;
-                    "core:linear/core:linear/LinearArray<u8>::load_at<u64>$contract_report0"(at, $licm_arith_22, $mv$buf$len, 8, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("linear_array_load_at_loop_versioned_wir.wado:13"), used: 47 });
+                    "core:linear/core:linear/LinearArray<u8>::load_at<u64>$contract_report0"(at, $licm_arith_22, $mv$buf$len, 8, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("linear_array_load_at_loop_versioned_wir.wado:14"), used: 47 });
                     unreachable;
                 }; builtin::load_i64($licm_ptr_21 + at);
                 at = at + 8;
@@ -276,7 +276,7 @@ fn "linear_array_load_at_loop_versioned_wir.wado/run"() with Stdout {
     let $sroa_$iter_0_start_728: i32;
     buf_1 = "core:linear/core:linear/LinearArray<u8>::filled$unchecked"(local.tee n_0(black_box(32)), if @unlikely(n_0 >u 2147483647) {
         cold_path;
-        "core:linear/core:linear/LinearArray<u8>::filled$contract_report0"(n_0, 2147483647, 1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("linear_array_load_at_loop_versioned_wir.wado:20"), used: 47 });
+        "core:linear/core:linear/LinearArray<u8>::filled$contract_report0"(n_0, 2147483647, 1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("linear_array_load_at_loop_versioned_wir.wado:21"), used: 47 });
         unreachable;
     }; 0);
     $sroa_$iter_0_start_728 = 0;
@@ -288,7 +288,7 @@ fn "linear_array_load_at_loop_versioned_wir.wado/run"() with Stdout {
             $sroa_$iter_0_start_728 = local.tee current($sroa_$iter_0_start_728) + 1;
             if @unlikely(current >= $licm_len_114) {
                 cold_path;
-                "core:linear/core:linear/LinearArray<u8>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$contract_report0"(current, $licm_len_114, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("linear_array_load_at_loop_versioned_wir.wado:22"), used: 47 });
+                "core:linear/core:linear/LinearArray<u8>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$contract_report0"(current, $licm_len_114, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("linear_array_load_at_loop_versioned_wir.wado:23"), used: 47 });
                 unreachable;
             }
             builtin::store_u8($licm_ptr_116 + current, current & 255);
