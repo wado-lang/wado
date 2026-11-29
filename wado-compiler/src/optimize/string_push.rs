@@ -13,6 +13,7 @@ use crate::nir_package::NirPackage;
 use crate::nir_value_graph::ValueKind;
 use crate::pgo::Heat;
 use crate::tir;
+use crate::tir::ResolvedType;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
@@ -52,13 +53,23 @@ impl Ctx {
         let mut push_str_ids = IndexSet::default();
         let mut push_char_id: Option<FuncId> = None;
         let type_table = project.type_table.borrow();
+        // The `String` itself or one reference to it, which is what
+        // `internal_write_str_at` and `len` take: a reference to a reference is
+        // a `$Cell` around the `&String`.
         let appends_a_string = |f: &NirFunction| {
             let [_receiver, text] = f.params.as_slice() else {
                 return false;
             };
-            type_table
-                .try_peel_refs(text.type_id)
-                .is_some_and(|inner| type_table.is_string(inner))
+            let text = match type_table.get_pruned(text.type_id) {
+                Some(ResolvedType::Ref(inner) | ResolvedType::MutRef(inner)) => *inner,
+                Some(_) | None => text.type_id,
+            };
+            // `is_string` peels references of its own.
+            let still_a_ref = matches!(
+                type_table.get_pruned(text),
+                Some(ResolvedType::Ref(_) | ResolvedType::MutRef(_))
+            );
+            !still_a_ref && type_table.is_string(text)
         };
         for func_rc in &project.functions {
             let f = func_rc.borrow();

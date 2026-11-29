@@ -10,7 +10,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::nir_arena::{BlockId, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
 use crate::nir_engine::{Engine, Rule};
 
-use crate::optimize::arena_query::{def_dominates, is_loop};
+use crate::optimize::arena_query::{ancestors, def_dominates, is_loop};
 use crate::optimize::dce::deletable_value;
 use crate::optimize::mod_ref::CallFacts;
 
@@ -243,11 +243,6 @@ fn is_dead_store(engine: &mut Engine, store: StmtId, local: u32) -> bool {
     !engine.local_reads(local).iter().any(|&mention| {
         !engine.is_assign_target(mention) && read_follows(engine, &store_chain, mention, def)
     })
-}
-
-/// `node` and every ancestor up to the body root, innermost first.
-fn ancestors<'e>(engine: &'e Engine, node: NodeRef) -> impl Iterator<Item = NodeRef> + 'e {
-    std::iter::successors(Some(node), |&n| engine.parent_of(n))
 }
 
 /// Whether `read` may run after the statement heading `store_chain`, the

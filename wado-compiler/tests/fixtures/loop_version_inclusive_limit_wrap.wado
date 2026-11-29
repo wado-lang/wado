@@ -1,0 +1,47 @@
+// An inclusive check `i <= b` under an inclusive guard `i <= h` lets `i` reach
+// `i32::MAX`, where the `+ 1` step wraps to `i32::MIN` and the guard still
+// admits it. The version that drops the check must prove that last step does
+// not wrap; otherwise `0 <= i` fails in the checked loop and traps there.
+
+#[inline(never)]
+fn walk(start: i32, h: i32, b: i32) -> i32 {
+    let mut n = 0;
+    for let mut i = start; i <= h; i += 1 {
+        assert 0 <= i <= b;
+        n += i & 1;
+    }
+    return n;
+}
+
+#[inline(never)]
+fn walk_from_const(h: i32, b: i32) -> i32 {
+    let mut n = 0;
+    for let mut i = 2147483640; i <= h; i += 1 {
+        assert 0 <= i <= b;
+        n += i & 1;
+    }
+    return n;
+}
+
+test "an inclusive limit short of i32::MAX takes the fast loop" {
+    assert walk(builtin::black_box(0), builtin::black_box(9), builtin::black_box(9)) == 5;
+    assert walk_from_const(builtin::black_box(2147483646), builtin::black_box(2147483646)) == 3;
+}
+
+#[expect_trap]
+test "a runtime entry walking to i32::MAX traps when the step wraps" {
+    walk(builtin::black_box(2147483640), builtin::black_box(i32::MAX), builtin::black_box(i32::MAX));
+}
+
+#[expect_trap]
+test "a constant entry walking to i32::MAX traps when the step wraps" {
+    walk_from_const(builtin::black_box(i32::MAX), builtin::black_box(i32::MAX));
+}
+
+__DATA__
+{
+    "test": {},
+    "wir_scope": "walk",
+    "wir_pass": {"O2": ["nir/loop_version_bce"]},
+    "wir_expect:O2": ["(start >= 0)) & (h <= 2147483646) {"]
+}

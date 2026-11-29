@@ -2,7 +2,7 @@
 
 Performance comparison of Wado (Wasm/wasmtime) against native compilers.
 
-Environment: Wado 2026-11-29, wasmtime 51.0.0, gcc 15.2.0, wasi-sdk 34.0,
+Environment: Wado 2026-11-30, wasmtime 51.0.0, gcc 15.2.0, wasi-sdk 34.0,
 rustc 1.100.0, Node.js v26.13.0, Bun 1.4.5, Ubuntu 26.04 x86_64 (Linux 7.0).
 
 Throughput is work per second (higher is better), with per-iteration time in
@@ -34,19 +34,19 @@ Train — 32 steps, one per document, of forward, backward and Adam:
 
 | Implementation    |      Throughput |    ms/iter | vs best |
 | ----------------- | --------------: | ---------: | ------- |
-| **Wado**          | 2.62 k tokens/s |  86.779 ms | 1.00x   |
-| Rust              | 2.45 k tokens/s |  92.761 ms | 1.07x   |
-| **Wado** (no-pgo) | 2.35 k tokens/s |  96.430 ms | 1.11x   |
-| JavaScript        | 1.80 k tokens/s | 126.428 ms | 1.46x   |
+| **Wado**          | 2.62 k tokens/s |  86.780 ms | 1.00x   |
+| Rust              | 2.45 k tokens/s |  92.603 ms | 1.07x   |
+| **Wado** (no-pgo) | 2.35 k tokens/s |  96.421 ms | 1.11x   |
+| JavaScript        | 1.70 k tokens/s | 133.762 ms | 1.54x   |
 
 Infer — 24 samples of the forward path alone, no gradients:
 
 | Implementation    |      Throughput |    ms/iter | vs best |
 | ----------------- | --------------: | ---------: | ------- |
-| **Wado** (no-pgo) | 5.49 k tokens/s |  69.953 ms | 1.00x   |
-| **Wado**          | 5.26 k tokens/s |  72.992 ms | 1.04x   |
-| JavaScript        | 4.04 k tokens/s |  95.107 ms | 1.36x   |
-| Rust              | 3.00 k tokens/s | 127.872 ms | 1.83x   |
+| **Wado** (no-pgo) | 5.51 k tokens/s |  69.743 ms | 1.00x   |
+| **Wado**          | 5.24 k tokens/s |  73.276 ms | 1.05x   |
+| JavaScript        | 3.82 k tokens/s | 100.567 ms | 1.44x   |
+| Rust              | 3.00 k tokens/s | 128.102 ms | 1.84x   |
 
 Training spends most of its time in the backward pass, which
 sorts the whole graph topologically and then walks every edge again: pointer
@@ -73,10 +73,10 @@ The JavaScript rows run at the best semi-space size found, as
 
 | Implementation    |  Throughput |    ms/iter | vs best |
 | ----------------- | ----------: | ---------: | ------- |
-| JavaScript        | 7.68 M px/s | 102.458 ms | 1.00x   |
-| **Wado**          | 7.61 M px/s | 103.349 ms | 1.01x   |
-| **Wado** (no-pgo) | 7.61 M px/s | 103.371 ms | 1.01x   |
-| C                 | 7.56 M px/s | 104.034 ms | 1.02x   |
+| JavaScript        | 7.68 M px/s | 102.455 ms | 1.00x   |
+| **Wado**          | 7.61 M px/s | 103.361 ms | 1.01x   |
+| **Wado** (no-pgo) | 7.61 M px/s | 103.369 ms | 1.01x   |
+| C                 | 7.56 M px/s | 103.994 ms | 1.02x   |
 
 ### Sieve
 
@@ -84,10 +84,10 @@ Sieve of Eratosthenes up to 2M (array operations).
 
 | Implementation    |      Throughput |  ms/iter | vs best |
 | ----------------- | --------------: | -------: | ------- |
-| C                 |   1.04 G nums/s | 1.925 ms | 1.00x   |
-| **Wado** (no-pgo) | 665.43 M nums/s | 3.005 ms | 1.56x   |
-| **Wado**          | 665.42 M nums/s | 3.005 ms | 1.56x   |
-| JavaScript        | 553.81 M nums/s | 3.611 ms | 1.88x   |
+| C                 |   1.03 G nums/s | 1.935 ms | 1.00x   |
+| **Wado**          | 665.58 M nums/s | 3.004 ms | 1.55x   |
+| **Wado** (no-pgo) | 665.42 M nums/s | 3.005 ms | 1.55x   |
+| JavaScript        | 554.47 M nums/s | 3.607 ms | 1.86x   |
 
 The 2 MB buffer stays within the L2 TLB's 4K-page reach. A larger one makes the
 row turn on whether a runtime's allocator got transparent huge pages.
@@ -98,10 +98,10 @@ row turn on whether a runtime's allocator got transparent huge pages.
 
 | Implementation    |     Throughput |   ms/iter | vs best |
 | ----------------- | -------------: | --------: | ------- |
-| **Wado**          | 29.33 M conv/s | 34.099 ms | 1.00x   |
-| **Wado** (no-pgo) | 28.61 M conv/s | 34.952 ms | 1.03x   |
-| Rust (core::fmt)  | 19.60 M conv/s | 51.011 ms | 1.50x   |
-| C (printf)        | 11.56 M conv/s | 86.507 ms | 2.54x   |
+| **Wado**          | 29.23 M conv/s | 34.214 ms | 1.00x   |
+| **Wado** (no-pgo) | 28.54 M conv/s | 35.042 ms | 1.02x   |
+| Rust (core::fmt)  | 19.63 M conv/s | 50.948 ms | 1.49x   |
+| C (printf)        | 11.55 M conv/s | 86.614 ms | 2.53x   |
 
 ## Serialization & Compression
 
@@ -124,35 +124,35 @@ JSON serialize:
 
 | Implementation               | Throughput |  ms/iter | vs best |
 | ---------------------------- | ---------: | -------: | ------- |
-| Rust (serde_json)            |  2.26 GB/s | 0.280 ms | 1.00x   |
-| JavaScript (JSON)            |  1.60 GB/s | 0.395 ms | 1.41x   |
-| **Wado** (core:json)         |  1.26 GB/s | 0.502 ms | 1.79x   |
-| **Wado** (core:json, no-pgo) |  1.06 GB/s | 0.594 ms | 2.12x   |
+| Rust (serde_json)            |  2.25 GB/s | 0.281 ms | 1.00x   |
+| JavaScript (JSON)            |  1.59 GB/s | 0.397 ms | 1.41x   |
+| **Wado** (core:json)         |  1.24 GB/s | 0.507 ms | 1.80x   |
+| **Wado** (core:json, no-pgo) |  1.06 GB/s | 0.594 ms | 2.11x   |
 
 JSON deserialize:
 
 | Implementation               |  Throughput |  ms/iter | vs best |
 | ---------------------------- | ----------: | -------: | ------- |
-| Rust (serde_json)            | 611.06 MB/s | 1.033 ms | 1.00x   |
-| JavaScript (JSON)            | 581.22 MB/s | 1.087 ms | 1.05x   |
-| **Wado** (core:json)         | 350.02 MB/s | 1.804 ms | 1.75x   |
-| **Wado** (core:json, no-pgo) | 342.41 MB/s | 1.844 ms | 1.79x   |
+| Rust (serde_json)            | 608.80 MB/s | 1.037 ms | 1.00x   |
+| JavaScript (JSON)            | 578.76 MB/s | 1.091 ms | 1.05x   |
+| **Wado** (core:json)         | 348.68 MB/s | 1.811 ms | 1.75x   |
+| **Wado** (core:json, no-pgo) | 341.05 MB/s | 1.851 ms | 1.79x   |
 
 CBOR serialize:
 
 | Implementation               | Throughput |  ms/iter | vs best |
 | ---------------------------- | ---------: | -------: | ------- |
-| Rust (serde_cbor)            |  2.50 GB/s | 0.252 ms | 1.00x   |
-| **Wado** (core:cbor)         |  2.32 GB/s | 0.271 ms | 1.08x   |
-| **Wado** (core:cbor, no-pgo) |  1.93 GB/s | 0.326 ms | 1.29x   |
+| Rust (serde_cbor)            |  2.54 GB/s | 0.248 ms | 1.00x   |
+| **Wado** (core:cbor)         |  2.33 GB/s | 0.271 ms | 1.09x   |
+| **Wado** (core:cbor, no-pgo) |  1.93 GB/s | 0.326 ms | 1.31x   |
 
 CBOR deserialize:
 
 | Implementation               |  Throughput |  ms/iter | vs best |
 | ---------------------------- | ----------: | -------: | ------- |
-| Rust (serde_cbor)            | 881.53 MB/s | 0.716 ms | 1.00x   |
-| **Wado** (core:cbor)         | 680.52 MB/s | 0.927 ms | 1.29x   |
-| **Wado** (core:cbor, no-pgo) | 621.46 MB/s | 1.016 ms | 1.42x   |
+| Rust (serde_cbor)            | 892.46 MB/s | 0.708 ms | 1.00x   |
+| **Wado** (core:cbor)         | 680.21 MB/s | 0.928 ms | 1.31x   |
+| **Wado** (core:cbor, no-pgo) | 619.21 MB/s | 1.019 ms | 1.44x   |
 
 ### canada
 
@@ -163,35 +163,35 @@ JSON serialize:
 
 | Implementation               |  Throughput |  ms/iter | vs best |
 | ---------------------------- | ----------: | -------: | ------- |
-| Rust (serde_json)            | 932.75 MB/s | 2.413 ms | 1.00x   |
-| JavaScript (JSON)            | 569.35 MB/s | 3.954 ms | 1.64x   |
-| **Wado** (core:json)         | 402.22 MB/s | 5.596 ms | 2.32x   |
-| **Wado** (core:json, no-pgo) | 383.80 MB/s | 5.865 ms | 2.43x   |
+| Rust (serde_json)            | 937.05 MB/s | 2.402 ms | 1.00x   |
+| JavaScript (JSON)            | 569.86 MB/s | 3.950 ms | 1.64x   |
+| **Wado** (core:json)         | 401.88 MB/s | 5.601 ms | 2.33x   |
+| **Wado** (core:json, no-pgo) | 383.34 MB/s | 5.872 ms | 2.44x   |
 
 JSON deserialize:
 
 | Implementation               |  Throughput |  ms/iter | vs best |
 | ---------------------------- | ----------: | -------: | ------- |
-| Rust (serde_json)            | 491.18 MB/s | 4.583 ms | 1.00x   |
-| JavaScript (JSON)            | 351.94 MB/s | 6.396 ms | 1.40x   |
-| **Wado** (core:json)         | 306.23 MB/s | 7.350 ms | 1.60x   |
-| **Wado** (core:json, no-pgo) | 288.38 MB/s | 7.805 ms | 1.70x   |
+| Rust (serde_json)            | 486.23 MB/s | 4.630 ms | 1.00x   |
+| JavaScript (JSON)            | 354.53 MB/s | 6.349 ms | 1.37x   |
+| **Wado** (core:json)         | 306.79 MB/s | 7.337 ms | 1.58x   |
+| **Wado** (core:json, no-pgo) | 287.76 MB/s | 7.822 ms | 1.69x   |
 
 CBOR serialize:
 
 | Implementation               |  Throughput |  ms/iter | vs best |
 | ---------------------------- | ----------: | -------: | ------- |
-| Rust (serde_cbor)            |   2.46 GB/s | 0.916 ms | 1.00x   |
-| **Wado** (core:cbor)         |   1.20 GB/s | 1.869 ms | 2.04x   |
-| **Wado** (core:cbor, no-pgo) | 935.81 MB/s | 2.405 ms | 2.63x   |
+| Rust (serde_cbor)            |   2.48 GB/s | 0.906 ms | 1.00x   |
+| **Wado** (core:cbor)         |   1.20 GB/s | 1.869 ms | 2.06x   |
+| **Wado** (core:cbor, no-pgo) | 937.25 MB/s | 2.401 ms | 2.65x   |
 
 CBOR deserialize:
 
 | Implementation               |  Throughput |  ms/iter | vs best |
 | ---------------------------- | ----------: | -------: | ------- |
-| Rust (serde_cbor)            |   1.23 GB/s | 1.826 ms | 1.00x   |
-| **Wado** (core:cbor)         | 810.28 MB/s | 2.778 ms | 1.52x   |
-| **Wado** (core:cbor, no-pgo) | 584.03 MB/s | 3.854 ms | 2.11x   |
+| Rust (serde_cbor)            |   1.24 GB/s | 1.813 ms | 1.00x   |
+| **Wado** (core:cbor)         | 811.68 MB/s | 2.773 ms | 1.53x   |
+| **Wado** (core:cbor, no-pgo) | 585.72 MB/s | 3.843 ms | 2.12x   |
 
 ### catalog
 
@@ -202,35 +202,35 @@ JSON serialize:
 
 | Implementation               | Throughput |  ms/iter | vs best |
 | ---------------------------- | ---------: | -------: | ------- |
-| Rust (serde_json)            |  4.15 GB/s | 0.416 ms | 1.00x   |
-| **Wado** (core:json)         |  3.15 GB/s | 0.548 ms | 1.32x   |
-| **Wado** (core:json, no-pgo) |  2.69 GB/s | 0.640 ms | 1.54x   |
-| JavaScript (JSON)            |  1.43 GB/s | 1.207 ms | 2.90x   |
+| Rust (serde_json)            |  4.16 GB/s | 0.415 ms | 1.00x   |
+| **Wado** (core:json)         |  3.14 GB/s | 0.549 ms | 1.32x   |
+| **Wado** (core:json, no-pgo) |  2.69 GB/s | 0.642 ms | 1.55x   |
+| JavaScript (JSON)            |  1.42 GB/s | 1.218 ms | 2.93x   |
 
 JSON deserialize:
 
 | Implementation               |  Throughput |  ms/iter | vs best |
 | ---------------------------- | ----------: | -------: | ------- |
-| Rust (serde_json)            | 976.70 MB/s | 1.768 ms | 1.00x   |
-| JavaScript (JSON)            | 755.41 MB/s | 2.286 ms | 1.29x   |
-| **Wado** (core:json)         | 574.81 MB/s | 3.004 ms | 1.70x   |
-| **Wado** (core:json, no-pgo) | 537.90 MB/s | 3.210 ms | 1.82x   |
+| Rust (serde_json)            | 977.78 MB/s | 1.766 ms | 1.00x   |
+| JavaScript (JSON)            | 759.90 MB/s | 2.273 ms | 1.29x   |
+| **Wado** (core:json)         | 574.65 MB/s | 3.005 ms | 1.70x   |
+| **Wado** (core:json, no-pgo) | 536.94 MB/s | 3.216 ms | 1.82x   |
 
 CBOR serialize:
 
 | Implementation               | Throughput |  ms/iter | vs best |
 | ---------------------------- | ---------: | -------: | ------- |
-| **Wado** (core:cbor)         |  4.50 GB/s | 0.383 ms | 1.00x   |
-| Rust (serde_cbor)            |  3.74 GB/s | 0.462 ms | 1.21x   |
-| **Wado** (core:cbor, no-pgo) |  3.40 GB/s | 0.508 ms | 1.33x   |
+| **Wado** (core:cbor)         |  4.51 GB/s | 0.383 ms | 1.00x   |
+| Rust (serde_cbor)            |  3.75 GB/s | 0.461 ms | 1.20x   |
+| **Wado** (core:cbor, no-pgo) |  3.39 GB/s | 0.509 ms | 1.33x   |
 
 CBOR deserialize:
 
 | Implementation               | Throughput |  ms/iter | vs best |
 | ---------------------------- | ---------: | -------: | ------- |
-| Rust (serde_cbor)            |  2.75 GB/s | 0.629 ms | 1.00x   |
-| **Wado** (core:cbor)         |  1.36 GB/s | 1.273 ms | 2.02x   |
-| **Wado** (core:cbor, no-pgo) |  1.17 GB/s | 1.470 ms | 2.34x   |
+| Rust (serde_cbor)            |  2.72 GB/s | 0.636 ms | 1.00x   |
+| **Wado** (core:cbor)         |  1.36 GB/s | 1.271 ms | 2.00x   |
+| **Wado** (core:cbor, no-pgo) |  1.17 GB/s | 1.478 ms | 2.32x   |
 
 ### Compression: zlib
 
@@ -244,21 +244,21 @@ Compress:
 
 | Implementation               |  Throughput |  ms/iter | vs best |
 | ---------------------------- | ----------: | -------: | ------- |
-| Rust (zlib-rs)               | 323.52 MB/s | 1.952 ms | 1.00x   |
-| JavaScript (node:zlib)       | 202.51 MB/s | 3.118 ms | 1.60x   |
-| **Wado** (core:zlib)         | 136.34 MB/s | 4.632 ms | 2.37x   |
-| C (zlib 1.3.1, Wasm)         | 129.62 MB/s | 4.872 ms | 2.50x   |
-| **Wado** (core:zlib, no-pgo) | 123.51 MB/s | 5.113 ms | 2.62x   |
+| Rust (zlib-rs)               | 322.38 MB/s | 1.959 ms | 1.00x   |
+| JavaScript (node:zlib)       | 200.91 MB/s | 3.143 ms | 1.60x   |
+| **Wado** (core:zlib, no-pgo) | 131.64 MB/s | 4.797 ms | 2.45x   |
+| **Wado** (core:zlib)         | 131.14 MB/s | 4.815 ms | 2.46x   |
+| C (zlib 1.3.1, Wasm)         | 129.65 MB/s | 4.871 ms | 2.49x   |
 
 Decompress:
 
 | Implementation               |  Throughput |  ms/iter | vs best |
 | ---------------------------- | ----------: | -------: | ------- |
 | Rust (zlib-rs)               |   3.04 GB/s | 0.208 ms | 1.00x   |
-| JavaScript (node:zlib)       |   2.04 GB/s | 0.309 ms | 1.49x   |
-| **Wado** (core:zlib, no-pgo) | 915.54 MB/s | 0.689 ms | 3.31x   |
-| **Wado** (core:zlib)         | 906.97 MB/s | 0.696 ms | 3.35x   |
-| C (zlib 1.3.1, Wasm)         | 843.77 MB/s | 0.748 ms | 3.60x   |
+| JavaScript (node:zlib)       |   2.09 GB/s | 0.302 ms | 1.45x   |
+| **Wado** (core:zlib, no-pgo) | 928.88 MB/s | 0.679 ms | 3.26x   |
+| **Wado** (core:zlib)         | 923.73 MB/s | 0.683 ms | 3.28x   |
+| C (zlib 1.3.1, Wasm)         | 844.59 MB/s | 0.748 ms | 3.60x   |
 
 ## Parsing
 
@@ -270,10 +270,10 @@ Parse 81 SQL statements (13321 bytes). Two parsers are generated from the same
 
 | Implementation          | Throughput |    ms/iter | vs best |
 | ----------------------- | ---------: | ---------: | ------- |
-| **Wado** (Gale)         | 19.83 MB/s |   0.671 ms | 1.00x   |
-| **Wado** (Gale, no-pgo) | 19.70 MB/s |   0.676 ms | 1.01x   |
-| Rust (sqlparser-rs)     | 12.39 MB/s |   1.075 ms | 1.60x   |
-| Java (ANTLR4)           |  0.10 MB/s | 127.618 ms | 190.19x |
+| **Wado** (Gale)         | 19.84 MB/s |   0.671 ms | 1.00x   |
+| **Wado** (Gale, no-pgo) | 19.74 MB/s |   0.674 ms | 1.00x   |
+| Rust (sqlparser-rs)     | 12.58 MB/s |   1.059 ms | 1.58x   |
+| Java (ANTLR4)           |  0.11 MB/s | 125.314 ms | 186.76x |
 
 The Gale parser is generated with `prediction: "longest"`: every decision is settled by
 generated code, with no ATN simulator at run time.
@@ -303,12 +303,12 @@ about what a browser would run.
 
 | Implementation                | Throughput |  ms/iter | vs best |
 | ----------------------------- | ---------: | -------: | ------- |
-| **Gale** (Wado, no-pgo)       | 14.45 MB/s | 0.921 ms | 1.00x   |
-| **Gale** (Wado)               | 14.45 MB/s | 0.922 ms | 1.00x   |
-| Prism.js                      | 11.73 MB/s | 1.136 ms | 1.23x   |
-| Lezer (CodeMirror)            |  4.84 MB/s | 2.752 ms | 2.99x   |
-| tree-sitter (Rust native)     |  4.72 MB/s | 2.822 ms | 3.06x   |
-| tree-sitter (web-tree-sitter) |  2.79 MB/s | 4.768 ms | 5.18x   |
+| **Gale** (Wado, no-pgo)       | 14.42 MB/s | 0.923 ms | 1.00x   |
+| **Gale** (Wado)               | 14.37 MB/s | 0.927 ms | 1.00x   |
+| Prism.js                      | 11.75 MB/s | 1.133 ms | 1.23x   |
+| Lezer (CodeMirror)            |  4.77 MB/s | 2.795 ms | 3.03x   |
+| tree-sitter (Rust native)     |  4.75 MB/s | 2.803 ms | 3.04x   |
+| tree-sitter (web-tree-sitter) |  2.77 MB/s | 4.807 ms | 5.21x   |
 
 The Gale highlighter's parser is generated with `prediction: "longest"`, as in SQL Parse.
 
@@ -327,9 +327,9 @@ per second (higher is better).
 
 | Implementation          |  Throughput |   ms/iter | vs best |
 | ----------------------- | ----------: | --------: | ------- |
-| Java (ANTLR4)           | 945.36 KB/s | 45.754 ms | 1.00x   |
-| **Wado** (Gale, no-pgo) | 544.14 KB/s | 79.490 ms | 1.74x   |
-| **Wado** (Gale)         | 541.72 KB/s | 79.845 ms | 1.75x   |
+| Java (ANTLR4)           | 953.09 KB/s | 45.383 ms | 1.00x   |
+| **Wado** (Gale, no-pgo) | 543.08 KB/s | 79.646 ms | 1.75x   |
+| **Wado** (Gale)         | 540.68 KB/s | 79.998 ms | 1.76x   |
 
 Every row runs in-process and warm, emitting a parser and no listeners: Gale a
 Wado recursive-descent one from memory, ANTLR4 Java onto disk. Gale generates
@@ -355,19 +355,19 @@ One worker — a 1-core container scaled out horizontally:
 
 | Request                         | Rust (Axum) | JavaScript (Hono on Bun) | JavaScript (Hono on Node) | **Wado** (wado serve) |
 | ------------------------------- | ----------: | -----------------------: | ------------------------: | --------------------: |
-| `GET /user`                     |     139,399 |                  128,569 |                    65,404 |                54,895 |
-| `GET /user/lookup/username/hey` |     133,805 |                  121,004 |                    61,921 |                52,350 |
-| `POST /event/abcd1234/comment`  |     136,199 |                  121,845 |                    51,857 |                52,534 |
-| `GET /static/index.html`        |     134,731 |                  121,634 |                    61,138 |                52,924 |
+| `GET /user`                     |     139,489 |                  126,256 |                    65,663 |                54,785 |
+| `GET /user/lookup/username/hey` |     134,705 |                  120,936 |                    62,382 |                52,327 |
+| `POST /event/abcd1234/comment`  |     134,330 |                  120,953 |                    53,320 |                52,405 |
+| `GET /static/index.html`        |     134,217 |                  119,312 |                    61,700 |                52,616 |
 
 Four workers — a small VM running one instance:
 
 | Request                         | Rust (Axum) | JavaScript (Hono on Bun) | JavaScript (Hono on Node) | **Wado** (wado serve) |
 | ------------------------------- | ----------: | -----------------------: | ------------------------: | --------------------: |
-| `GET /user`                     |     481,609 |                  460,111 |                   246,522 |               192,624 |
-| `GET /user/lookup/username/hey` |     470,218 |                  429,254 |                   229,557 |               183,745 |
-| `POST /event/abcd1234/comment`  |     470,159 |                  433,795 |                   196,270 |               184,011 |
-| `GET /static/index.html`        |     474,813 |                  433,138 |                   225,826 |               184,614 |
+| `GET /user`                     |     481,609 |                  459,084 |                   240,750 |               192,270 |
+| `GET /user/lookup/username/hey` |     470,218 |                  430,986 |                   224,567 |               182,951 |
+| `POST /event/abcd1234/comment`  |     470,159 |                  434,154 |                   193,141 |               183,034 |
+| `GET /static/index.html`        |     474,813 |                  430,421 |                   227,501 |               183,729 |
 
 What separates `wado serve` from Axum is the component-model boundary, not the
 compiled code.
@@ -407,26 +407,26 @@ ranges overlap, as `ab.ts` judges:
 | Benchmark                      | PGO vs `no-pgo` |
 | ------------------------------ | --------------: |
 | microgpt / Wado / train        |          +11.1% |
-| microgpt / Wado / infer        |           -4.2% |
+| microgpt / Wado / infer        |           -4.8% |
 | mandelbrot / Wado              |           noise |
 | sieve / Wado                   |           noise |
-| fts / Wado                     |           +2.5% |
-| json_twitter / Wado / ser      |          +18.3% |
-| json_twitter / Wado / de       |           +2.2% |
+| fts / Wado                     |           +2.4% |
+| json_twitter / Wado / ser      |          +17.2% |
+| json_twitter / Wado / de       |           noise |
 | cbor_twitter / Wado / ser      |          +20.3% |
-| cbor_twitter / Wado / de       |           +9.6% |
-| cbor_canada / Wado / ser       |          +28.7% |
-| cbor_canada / Wado / de        |          +38.7% |
-| cbor_catalog / Wado / ser      |          +32.6% |
-| cbor_catalog / Wado / de       |          +15.5% |
+| cbor_twitter / Wado / de       |           +9.8% |
+| cbor_canada / Wado / ser       |          +28.5% |
+| cbor_canada / Wado / de        |          +38.6% |
+| cbor_catalog / Wado / ser      |          +32.9% |
+| cbor_catalog / Wado / de       |          +16.3% |
 | json_canada / Wado / ser       |           +4.8% |
-| json_canada / Wado / de        |           +6.2% |
-| json_catalog / Wado / ser      |          +16.8% |
-| json_catalog / Wado / de       |           +6.9% |
-| zlib_bench / Wado / compress   |          +10.4% |
-| zlib_bench / Wado / decompress |           -1.0% |
-| sqlite_parse / Wado            |           +0.7% |
-| syntax_highlight / Wado        |           noise |
+| json_canada / Wado / de        |           +6.6% |
+| json_catalog / Wado / ser      |          +16.9% |
+| json_catalog / Wado / de       |           +7.0% |
+| zlib_bench / Wado / compress   |           noise |
+| zlib_bench / Wado / decompress |           -0.6% |
+| sqlite_parse / Wado            |           +0.4% |
+| syntax_highlight / Wado        |           -0.4% |
 | gale_gen / Wado                |           -0.4% |
 
 ## Running

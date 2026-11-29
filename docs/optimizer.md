@@ -366,7 +366,8 @@ into `array.fill`.
 
 #### `unsigned_range_check`
 
-Fuse a remaining `0 <= i && i < n` into one unsigned compare.
+Fuse a remaining `0 <= i && i < n` into one unsigned compare. A bound that may
+be negative takes a clamp computed once outside the loop.
 
 #### `select_lowering`
 

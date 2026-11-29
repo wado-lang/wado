@@ -657,7 +657,8 @@ fn is_storage_builtin(builtin: CtfeBuiltin) -> bool {
         | CtfeBuiltin::Ieee754Comparison(_)
         | CtfeBuiltin::HeapBase(_)
         | CtfeBuiltin::IsMoved
-        | CtfeBuiltin::BitCount(_) => false,
+        | CtfeBuiltin::BitCount(_)
+        | CtfeBuiltin::SizeOf(_) => false,
     }
 }
 

@@ -1490,13 +1490,14 @@ fn "core:base64/encode_impl$dae[pad]"($mv$data$repr, $mv$data$start, $mv$data$en
     let $licm_arith_519: i32;
     let $licm_repr_519: ref Array<u8>;
     let $hfs_used_520: i32;
+    let $clamped_bound_523: i32;
     if local.tee len($mv$data$end - $mv$data$start) == 0 {
         return struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
     }
     remainder = len % 3;
     out_4 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(select i32((len - (q * 3)) != 0, (local.tee q(len / 3) + 1) + ((len ^ 3) >> 31), q) * 4), used: 0 };
     q = 0;
-    $licm_arith_519 = $mv$data$end - $mv$data$start;
+    $clamped_bound_523 = local.tee $licm_arith_519($mv$data$end - $mv$data$start) & (($licm_arith_519 >> 31) ^ -1);
     $licm_repr_519 = out_4.repr;
     $hfs_used_520 = 0;
     if select i32(select i32(select i32((if (if (builtin::i64_extend_i32_s(len) + -3_i64) < builtin::i64_extend_i32_s($licm_arith_519) -> i32 {
@@ -1657,7 +1658,7 @@ fn "core:base64/encode_impl$dae[pad]"($mv$data$repr, $mv$data$start, $mv$data$en
         b105: block {
             l106: loop {
                 break_if b105 (q + 2) >= len;
-                if @unlikely(((0 <= q) & (q < $licm_arith_519)) == 0) {
+                if @unlikely(q >=u $clamped_bound_523) {
                     cold_path;
                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(q, $licm_arith_519, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:base64:78"), used: 14 });
                     unreachable;
@@ -3716,7 +3717,7 @@ fn "core:json/core:json/write_escaped_string<&core:prelude/string.wado/String>"(
     b475: block {
         l476: loop {
             break_if b475 i >= self_41;
-            if @unlikely(((0 <= i) & (i < $contract_arg_2)) == 0) {
+            if @unlikely(i >=u $contract_arg_2) {
                 cold_path;
                 "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0"(i, $contract_arg_2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:195"), used: 13 });
                 unreachable;
@@ -3784,7 +3785,7 @@ fn "core:json/core:json/write_escaped_string_from<&core:prelude/string.wado/Stri
         l486: loop {
             break_if b485 @likely(first >= new_used_35);
             $for_0_body: block {
-                if @unlikely(((0 <= first) & (first < $licm_used_165)) == 0) {
+                if @unlikely(first >=u $licm_used_165) {
                     cold_path;
                     "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0"(first, $licm_used_165, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:234"), used: 13 });
                     unreachable;
@@ -4395,17 +4396,18 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/SeededHasher^cor
     let a_52: u64;
     let hi_55: i64;
     let $licm_arith_131: i32;
+    let $clamped_bound_137: i32;
     len = $mv$bytes$end - $mv$bytes$start;
     a_52 = self.state ^ builtin::i64_extend_i32_s(len);
     $load_1 = self.key;
     multivalue_bind [a_52, hi_55] = i64.mul_wide_u(a_52, $load_1);
     a_52 = a_52 ^ hi_55;
     i = 0;
-    $licm_arith_131 = $mv$bytes$end - $mv$bytes$start;
+    $clamped_bound_137 = local.tee $licm_arith_131($mv$bytes$end - $mv$bytes$start) & (($licm_arith_131 >> 31) ^ -1);
     b551: block {
         l552: loop {
             break_if b551 (i + 8) > len;
-            hi_55 = ((((((builtin::i64_extend_i32_u(if @unlikely(((0 <= i) & (i < $licm_arith_131)) == 0) {
+            hi_55 = ((((((builtin::i64_extend_i32_u(if @unlikely(i >=u $clamped_bound_137) {
                 cold_path;
                 "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, $licm_arith_131, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:105"), used: 33 });
                 unreachable;
@@ -4447,11 +4449,11 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/SeededHasher^cor
     if i < len {
         $load_1 = 0_i64;
         len = len - 1;
-        $mv$bytes$end = $mv$bytes$end - $mv$bytes$start;
+        $licm_arith_131 = local.tee $mv$bytes$end($mv$bytes$end - $mv$bytes$start) & (($mv$bytes$end >> 31) ^ -1);
         b562: block {
             l563: loop {
                 break_if b562 len < i;
-                $load_1 = ($load_1 << 8_i64) | builtin::i64_extend_i32_u(if @unlikely(((0 <= len) & (len < $mv$bytes$end)) == 0) {
+                $load_1 = ($load_1 << 8_i64) | builtin::i64_extend_i32_u(if @unlikely(len >=u $licm_arith_131) {
                     cold_path;
                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(len, $mv$bytes$end, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:112"), used: 33 });
                     unreachable;

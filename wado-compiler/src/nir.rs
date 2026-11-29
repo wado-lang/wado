@@ -280,6 +280,16 @@ pub struct MonomorphInfo {
     pub is_blanket: bool,
 }
 
+/// A builtin call's type arguments: the call's own, or, where monomorphization
+/// moved them off the call, the instance's.
+#[must_use]
+pub fn builtin_type_args<'a>(call: &'a [TypeId], instance: Option<&'a [TypeId]>) -> &'a [TypeId] {
+    match instance {
+        Some(instance) if call.is_empty() => instance,
+        Some(_) | None => call,
+    }
+}
+
 /// Global variable declaration in NIR
 #[derive(Debug, Clone)]
 pub struct NirGlobal {
