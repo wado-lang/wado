@@ -974,7 +974,10 @@ authors = ["Alice"]
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         for member in ["shared/x", "shared/y"] {
-            write(&root.join(member).join("wado.toml"), "[package]\nname = \"m\"\n");
+            write(
+                &root.join(member).join("wado.toml"),
+                "[package]\nname = \"m\"\n",
+            );
         }
         std::os::unix::fs::symlink(root.join("shared"), root.join("a")).unwrap();
         std::os::unix::fs::symlink(root.join("shared"), root.join("b")).unwrap();
