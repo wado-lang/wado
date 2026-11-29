@@ -1,0 +1,126 @@
+//! Other clone detectors, run as black boxes over a directory: what each one
+//! reports, read back as groups of line ranges for `recall` to score as it
+//! scores Windrow's.
+
+use { cmd, Process } from "core:process";
+use { from_string } from "core:json";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+
+/// A detector `recall` runs in Windrow's place, by the binary `--bin` names.
+pub enum Detector {
+    Jscpd,
+    SimilarityRs,
+}
+
+/// One member of a reported group: a file, named from the scanned directory,
+/// and its lines, 1-based and inclusive.
+pub struct Span {
+    pub path: String,
+    pub first: i32,
+    pub last: i32,
+}
+
+struct JscpdLoc {
+    line: i32,
+}
+
+struct JscpdFile {
+    name: String,
+    #[wire(name = "startLoc")]
+    start_loc: JscpdLoc,
+    #[wire(name = "endLoc")]
+    end_loc: JscpdLoc,
+}
+
+struct JscpdDuplicate {
+    #[wire(name = "firstFile")]
+    first_file: JscpdFile,
+    #[wire(name = "secondFile")]
+    second_file: JscpdFile,
+}
+
+struct JscpdReport {
+    duplicates: List<JscpdDuplicate>,
+}
+
+fn under(dir: &String, path: StrSlice) -> String {
+    return path.trim_prefix(`${dir}/`).to_string();
+}
+
+/// The pairs in a jscpd JSON report of a scan of `dir`.
+pub fn jscpd_groups(report: String, dir: String) -> List<List<Span>> {
+    let parsed = from_string::<JscpdReport>(report).expect("jscpd writes the JSON report it documents");
+    let mut out: List<List<Span>> = [];
+    for let d of &parsed.duplicates {
+        let mut pair: List<Span> = [];
+        for let f of [&d.first_file, &d.second_file] {
+            pair.push(Span { path: under(&dir, f.name.as_str_slice()), first: f.start_loc.line, last: f.end_loc.line });
+        }
+        out.push(pair);
+    }
+    return out;
+}
+
+/// `path:first-last`, the location similarity-rs prints for a function.
+fn similarity_rs_span(dir: &String, side: StrSlice) -> Span {
+    let location = side.trim().split(" ").next().unwrap();
+    let [path, lines] = location.rsplit_once(":").expect("similarity-rs prints path:first-last");
+    let [first, last] = lines.split_once("-").expect("similarity-rs prints path:first-last");
+    return Span {
+        path: under(dir, path),
+        first: i32::from_str(first).unwrap(),
+        last: i32::from_str(last).unwrap(),
+    };
+}
+
+/// The pairs in what similarity-rs printed for a scan of `dir`: each one a
+/// line of two functions' locations joined by ` <-> `.
+pub fn similarity_rs_groups(text: String, dir: String) -> List<List<Span>> {
+    let mut out: List<List<Span>> = [];
+    for let line of text.lines() {
+        let Some([a, b]) = line.split_once(" <-> ") else {
+            continue;
+        };
+        if !line.contains(":") || line.trim_start().starts_with("Classes:") {
+            continue;
+        }
+        out.push([
+            similarity_rs_span(&dir, a),
+            similarity_rs_span(&dir, b),
+        ]);
+    }
+    return out;
+}
+
+/// The groups `detector` reports among the files under `dir`, run with the
+/// options nearest Windrow's: names and literals ignored, nodes of at least
+/// `min_tokens` tokens, similarity at least `similarity`, test code left out
+/// where the detector can.
+pub fn detect(
+    detector: Detector,
+    bin: &String,
+    dir: &String,
+    min_tokens: i32,
+    similarity: f64,
+) -> List<List<Span>> with (Process, Preopens) {
+    let threshold = `${similarity}`;
+    match detector {
+        _::Jscpd => {
+            let out = `${dir}.jscpd`;
+            cmd`${bin} -k ${min_tokens} --ignore-identifiers --ignore-literals --similarity=${threshold} -r json -o ${out} --silent --no-tips ${dir}`
+                .read()
+                .expect("jscpd must run");
+            let report = fs::read_to_string(`${out}/jscpd-report.json`).expect("jscpd writes its JSON report");
+            return jscpd_groups(report, *dir);
+        },
+        _::SimilarityRs => {
+            let bytes = cmd`${bin} -t ${threshold} --min-tokens ${min_tokens} --skip-test ${dir}`
+                .read()
+                .expect(
+                    "similarity-rs must run",
+                );
+            return similarity_rs_groups(String::try_from_utf8(bytes).expect("similarity-rs prints UTF-8"), *dir);
+        },
+    }
+}
