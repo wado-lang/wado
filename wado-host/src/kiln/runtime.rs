@@ -351,14 +351,14 @@ impl<D> StreamProducer<D> for RangeStream {
         _: bool,
     ) -> Poll<wasmtime::Result<StreamResult>> {
         let this = self.get_mut();
-        let Some(capacity) = dst.remaining(store.as_context_mut()) else {
+        let Some(capacity) = dst.remaining(store.as_context_mut())? else {
             unreachable!("only a guest reads a generator's input");
         };
         if capacity == 0 {
             return Poll::Ready(Ok(StreamResult::Completed));
         }
         let mut direct = dst.as_direct(store, capacity);
-        let read = match this.source.read_at(this.at, direct.remaining()) {
+        let read = match this.source.read_at(this.at, direct.remaining()?) {
             Ok(read) => read,
             Err(e) => return Poll::Ready(Err(wasmtime::format_err!("{e}"))),
         };
