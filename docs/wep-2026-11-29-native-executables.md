@@ -148,6 +148,5 @@ code, all of which Wado emits.
   runs the linker on x86_64 Linux. `mise run test-exe` links and runs one in
   CI's O0 job. It stays a task, not an integration test, since it builds the
   runtime for musl first.
-- [ ] `wado build --exe` links on macOS and Windows, each checked by
-  dispatching the `exe.yml` workflow on the branch that adds it.
+- [ ] `wado build --exe` links on macOS and Windows.
 - [ ] A notarized macOS executable runs with no entitlement.
