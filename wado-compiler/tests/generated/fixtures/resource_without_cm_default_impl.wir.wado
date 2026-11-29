@@ -146,15 +146,12 @@ fn "resource_without_cm_default_impl.wado/run"() with Stdout, Counter {
             global:resource_without_cm_default_impl.wado::$effect_resource_without_cm_default_impl.wado/Counter = $local_0_6;
             break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_4: $local_3_12;
         } else {
-            $inline__effect_default_Counter_get_5: block -> i32 {
-                break $inline__effect_default_Counter_get_5: $thread_$inline_resource_without_cm_default_impl_wado_Counter_core_prelude_traits_wado_Backing__backing_resource_without_cm_default_impl_wado_Count__6: block -> ref "resource_without_cm_default_impl.wado//Count" {
-                    if ref.test "resource_without_cm_default_impl.wado//Count"(local.tee $load_8(c_0.backing)) {
-                        break $thread_$inline_resource_without_cm_default_impl_wado_Counter_core_prelude_traits_wado_Backing__backing_resource_without_cm_default_impl_wado_Count__6: ref.cast "resource_without_cm_default_impl.wado//Count"($load_8);
-                    }
-                    break $inline__effect_default_Counter_get_5: -1;
-                }.n;
-            };
-            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_4;
+            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_4: $thread_$inline_resource_without_cm_default_impl_wado_Counter_core_prelude_traits_wado_Backing__backing_resource_without_cm_default_impl_wado_Count__6: block -> ref "resource_without_cm_default_impl.wado//Count" {
+                if ref.test "resource_without_cm_default_impl.wado//Count"(local.tee $load_8(c_0.backing)) {
+                    break $thread_$inline_resource_without_cm_default_impl_wado_Counter_core_prelude_traits_wado_Backing__backing_resource_without_cm_default_impl_wado_Count__6: ref.cast "resource_without_cm_default_impl.wado//Count"($load_8);
+                }
+                break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_4: -1;
+            }.n;
         }
         unreachable;
     }; "core:prelude/string.wado/core:prelude/string.wado/String::format<resource_without_cm_default_impl.wado/$tmpl$c0721a21c4b87a16,[core:prelude/string.wado/String,i32]>$spec0$spec0"($local_2_8, $local_3_12));
@@ -201,15 +198,12 @@ fn "resource_without_cm_default_impl.wado/run"() with Stdout, Counter {
             global:resource_without_cm_default_impl.wado::$effect_resource_without_cm_default_impl.wado/Counter = $local_0_17;
             break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_9: $local_3_12;
         } else {
-            $inline__effect_default_Counter_get_10: block -> i32 {
-                break $inline__effect_default_Counter_get_10: $thread_$inline_resource_without_cm_default_impl_wado_Counter_core_prelude_traits_wado_Backing__backing_resource_without_cm_default_impl_wado_Count__11: block -> ref "resource_without_cm_default_impl.wado//Count" {
-                    if ref.test "resource_without_cm_default_impl.wado//Count"(local.tee $load_8(c_0.backing)) {
-                        break $thread_$inline_resource_without_cm_default_impl_wado_Counter_core_prelude_traits_wado_Backing__backing_resource_without_cm_default_impl_wado_Count__11: ref.cast "resource_without_cm_default_impl.wado//Count"($load_8);
-                    }
-                    break $inline__effect_default_Counter_get_10: -1;
-                }.n;
-            };
-            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_9;
+            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_9: $thread_$inline_resource_without_cm_default_impl_wado_Counter_core_prelude_traits_wado_Backing__backing_resource_without_cm_default_impl_wado_Count__11: block -> ref "resource_without_cm_default_impl.wado//Count" {
+                if ref.test "resource_without_cm_default_impl.wado//Count"(local.tee $load_8(c_0.backing)) {
+                    break $thread_$inline_resource_without_cm_default_impl_wado_Counter_core_prelude_traits_wado_Backing__backing_resource_without_cm_default_impl_wado_Count__11: ref.cast "resource_without_cm_default_impl.wado//Count"($load_8);
+                }
+                break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_9: -1;
+            }.n;
         }
         unreachable;
     }; "core:prelude/string.wado/core:prelude/string.wado/String::format<resource_without_cm_default_impl.wado/$tmpl$c0721a21c4b87a16,[core:prelude/string.wado/String,i32]>$spec0$spec0"($local_2_8, $local_3_12));
@@ -307,11 +301,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     ptr_13 = 0;
     block {
         l29: loop {
-            i = $mv$data$start + ptr_13;
-            $licm_arith_7 = $mv$data$end - ptr_13;
-            $licm_arith_7 = local.tee i($inline_cm_await_blocked_5: block -> i32 {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_4: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: i;
+                    break $inline_cm_stream_write_once_4: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -321,7 +315,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_5: at;
+                break $inline_cm_stream_write_once_4: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;

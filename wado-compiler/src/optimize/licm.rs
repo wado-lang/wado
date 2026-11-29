@@ -23,12 +23,16 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 
 use cranelift_entity::EntityRef;
+use indexmap::map::Entry;
 
 use super::gate::{FunctionGate, GatedPass};
 use crate::nir::NirLocal;
 use crate::nir_arena::PatId;
 use crate::nir_value_graph::ValuePool;
-use crate::optimize::arena_query::{is_loop, is_pure_operand, local_available_at, storage_root};
+use crate::optimize::arena_query::{
+    PureShape, is_hoistable_binop, is_hoistable_unop, is_loop, is_pure_operand, local_available_at,
+    storage_root,
+};
 use crate::optimize::condition_implication::eliminate_at_root;
 use crate::optimize::heap_effect::{Effect, HeapEffects, HeapEffectsCache, LazyHeapFrame};
 use crate::optimize::writes::EngineFacts;
@@ -617,7 +621,7 @@ fn licm_loop(
 fn preheader_field_hoists(body: &Body, ahead: &[StmtId]) -> Vec<HoistedField> {
     let mut rebound: Vec<u32> = Vec::new();
     let mut held = Vec::new();
-    for &s in ahead.iter().rev() {
+    for &s in pure_let_run(body, ahead).iter().rev() {
         let StmtKind::Let {
             name,
             local_index,
@@ -626,11 +630,8 @@ fn preheader_field_hoists(body: &Body, ahead: &[StmtId]) -> Vec<HoistedField> {
             ..
         } = &body.stmts[s].kind
         else {
-            break;
+            unreachable!("the run holds only valued `let`s");
         };
-        if !is_pure_operand(body, *value) {
-            break;
-        }
         // A mutable `let` is a reload target, rewritten inside the loop.
         if !*is_mut
             && !rebound.contains(local_index)
@@ -654,44 +655,109 @@ fn preheader_field_hoists(body: &Body, ahead: &[StmtId]) -> Vec<HoistedField> {
     held
 }
 
-/// Turn a later `let` of [`preheader_field_hoists`]'s run that reads the same
-/// field as an earlier one into a copy of it. A hoist made while the field was
-/// still out of sight (inside a range literal a value copy took) lands beside
-/// the program's own read, and a guard reading one and a check the other never
-/// meet.
+/// The `let`s of pure values that end `ahead`.
+fn pure_let_run<'a>(body: &Body, ahead: &'a [StmtId]) -> &'a [StmtId] {
+    let start = ahead
+        .iter()
+        .rposition(|&s| {
+            !matches!(
+                &body.stmts[s].kind,
+                StmtKind::Let { value: Some(value), .. } if is_pure_operand(body, *value)
+            )
+        })
+        .map_or(0, |i| i + 1);
+    &ahead[start..]
+}
+
+/// Turn a later immutable `let` of [`preheader_field_hoists`]'s run that
+/// computes what an earlier one does into a copy of it. Nothing in the run
+/// writes, so equal [`PureShape`]s are equal values. A hoist made while its
+/// value was still out of sight (inside a range literal a value copy took, or
+/// a contract's `len()`) lands beside the program's own, and a guard reading
+/// one and a check the other never meet.
 fn share_preheader_reads(engine: &mut Engine, ahead: &[StmtId]) -> bool {
-    // Nearest the loop first, so the last of a field's entries is its earliest.
-    let held = preheader_field_hoists(engine.body, ahead);
-    let mut changed = false;
-    for (i, later) in held.iter().enumerate() {
-        let Some(first) = held[i + 1..]
-            .iter()
-            .rev()
-            .find(|h| (h.local_index, h.field_index) == (later.local_index, later.field_index))
+    let body = &*engine.body;
+    let mut run = RunNumbering::default();
+    let mut shares: Vec<(ExprId, u32, String)> = Vec::new();
+    for &s in pure_let_run(body, ahead) {
+        let StmtKind::Let {
+            name,
+            local_index,
+            is_mut,
+            type_id,
+            value: Some(value),
+            ..
+        } = &body.stmts[s].kind
+        else {
+            unreachable!("the run holds only valued `let`s");
+        };
+        if !run.bind(*local_index) {
+            break;
+        }
+        if *is_mut {
+            continue;
+        }
+        let Some(key) = PureShape::of(body, *value, &mut |local| run.leaf(local))
+            .filter(|key| key.size() <= MAX_RUN_SHAPE)
         else {
             continue;
         };
-        let value = ahead
-            .iter()
-            .find_map(|&s| match &engine.body.stmts[s].kind {
-                StmtKind::Let {
-                    local_index,
-                    value: Some(value),
-                    ..
-                } if *local_index == later.new_local_index => value.as_expr(),
-                _ => None,
-            });
-        let value = value.expect("a held read is a let of the run");
-        engine.replace_expr_kind(
-            value,
-            ExprKind::Local {
-                index: first.new_local_index,
-                name: first.name.clone(),
-            },
-        );
-        changed = true;
+        match run.first.entry((key.clone(), *type_id)) {
+            Entry::Occupied(first) => {
+                let (first, first_name) = first.get();
+                if let Some(e) = value.as_expr()
+                    && !matches!(body.exprs[e].kind, ExprKind::Local { .. })
+                {
+                    shares.push((e, *first, first_name.clone()));
+                }
+            }
+            Entry::Vacant(slot) => {
+                slot.insert((*local_index, name.clone()));
+            }
+        }
+        run.numbered.insert(*local_index, key);
+    }
+    let changed = !shares.is_empty();
+    for (e, index, name) in shares {
+        engine.replace_expr_kind(e, ExprKind::Local { index, name });
     }
     changed
+}
+
+/// The most nodes a value of [`share_preheader_reads`]'s run is numbered by. A
+/// local stands for the whole tree it binds, so a chain of `let`s each reading
+/// the one before twice doubles the tree at every step.
+const MAX_RUN_SHAPE: usize = 64;
+
+/// The run ahead of a loop, numbered: each run-bound local stands for the
+/// value it binds.
+#[derive(Default)]
+struct RunNumbering {
+    /// The value each immutable `let` of the run binds.
+    numbered: IndexMap<u32, PureShape>,
+    bound: IndexSet<u32>,
+    /// The locals a value reads that the run does not bind.
+    outside: IndexSet<u32>,
+    first: IndexMap<(PureShape, TypeId), (u32, String)>,
+}
+
+impl RunNumbering {
+    /// Record a `let` of `local`, or `false` where it rebinds a local the
+    /// numbering already relies on.
+    fn bind(&mut self, local: u32) -> bool {
+        !self.outside.contains(&local) && self.bound.insert(local)
+    }
+
+    fn leaf(&mut self, local: u32) -> Option<PureShape> {
+        match self.numbered.get(&local) {
+            Some(value) => Some(value.clone()),
+            None if self.bound.contains(&local) => None,
+            None => {
+                self.outside.insert(local);
+                Some(PureShape::Local(local))
+            }
+        }
+    }
 }
 
 /// Type of the source local a candidate reads, falling back to the field type
@@ -2193,41 +2259,6 @@ fn find_hoist_candidates(
 // ---------------------------------------------------------------------------
 // Loop-invariant pure-arithmetic hoisting
 // ---------------------------------------------------------------------------
-
-/// Binary ops that are pure and total (cannot trap, no side effects), so a
-/// loop-invariant instance can be speculatively computed once in the
-/// pre-header. `Div` / `Mod` are excluded (trap on a zero divisor — hoisting
-/// out of a possibly-zero-iteration loop could trap where the original would
-/// not).
-fn is_hoistable_binop(op: NirBinaryOp) -> bool {
-    matches!(
-        op,
-        NirBinaryOp::Add
-            | NirBinaryOp::Sub
-            | NirBinaryOp::Mul
-            | NirBinaryOp::Eq
-            | NirBinaryOp::NotEq
-            | NirBinaryOp::NotIdentical
-            | NirBinaryOp::Lt
-            | NirBinaryOp::LtEq
-            | NirBinaryOp::Gt
-            | NirBinaryOp::GtEq
-            | NirBinaryOp::And
-            | NirBinaryOp::Or
-            | NirBinaryOp::BitAnd
-            | NirBinaryOp::BitOr
-            | NirBinaryOp::BitXor
-            | NirBinaryOp::Shl
-            | NirBinaryOp::Shr
-    )
-}
-
-/// Unary ops that are pure and total, the unary counterpart of
-/// [`is_hoistable_binop`]. `Deref` and the reference constructors are not
-/// arithmetic; nothing else can be speculated.
-fn is_hoistable_unop(op: NirUnaryOp) -> bool {
-    matches!(op, NirUnaryOp::Neg | NirUnaryOp::Not | NirUnaryOp::BitNot)
-}
 
 /// Whether `e`'s shape fits the hoistable-arithmetic grammar: a tree of pure,
 /// total ops over `Local` leaves, every cast among them. A promoted

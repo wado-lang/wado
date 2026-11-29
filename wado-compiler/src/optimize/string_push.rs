@@ -91,12 +91,14 @@ impl Ctx {
     }
 }
 
-/// Retarget `buf.push(<const char < 0x80>)` to
-/// `buf.push_ascii_byte(<byte>)`, skipping `encode_char`'s UTF-8 width
-/// dispatch: a constant ASCII scalar is always one byte. The rewrite is an
-/// in-place call edit — swap the callee, coerce the `char` to its `u8`.
+/// Retarget a one-byte constant append, `buf.push(<const char < 0x80>)` or
+/// `buf.push_str(<one-byte literal>)`, to `buf.push_ascii_byte(<byte>)`. A
+/// constant ASCII scalar is always one byte, so `encode_char`'s UTF-8 width
+/// dispatch goes, and the literal's byte is stored rather than copied. The
+/// rewrite is an in-place call edit: swap the callee, pass the `u8`.
 pub(super) struct ConstAsciiPushRule {
     push_char_id: FuncId,
+    push_str_ids: IndexSet<FuncId>,
     push_ascii_id: FuncId,
 }
 
@@ -106,43 +108,55 @@ impl ConstAsciiPushRule {
     pub(super) fn new(ctx: &Ctx) -> Option<Self> {
         Some(Self {
             push_char_id: ctx.push_char_id,
+            push_str_ids: ctx.push_str_ids.clone(),
             push_ascii_id: ctx.push_ascii_id?,
         })
+    }
+
+    /// The byte the append `func_id(_, arg)` writes, where it is one constant
+    /// ASCII byte.
+    fn const_byte(&self, body: &Body, func_id: FuncId, arg: Operand) -> Option<u8> {
+        if func_id == self.push_char_id {
+            return u8::try_from(u32::from(body.operand_const_char(arg)?))
+                .ok()
+                .filter(u8::is_ascii);
+        }
+        if !self.push_str_ids.contains(&func_id) {
+            return None;
+        }
+        match const_str_bytes(body, arg.as_expr()?)? {
+            &[byte] => Some(byte),
+            _ => None,
+        }
     }
 }
 
 impl Rule for ConstAsciiPushRule {
     fn apply_expr(&self, engine: &mut Engine, id: ExprId) -> bool {
-        let (receiver, arg0, type_args_empty, ceiling) = {
+        let (receiver, byte, ceiling) = {
+            let body = &*engine.body;
             let ExprKind::Call {
                 func_id,
                 args,
                 type_args,
                 ceiling,
-            } = &engine.body.exprs[id].kind
+            } = &body.exprs[id].kind
             else {
                 return false;
             };
             let (Some(receiver), [arg0]) = args.split() else {
                 return false;
             };
-            if *func_id != self.push_char_id {
+            if !type_args.is_empty() {
                 return false;
             }
-            (receiver.expr, arg0.expr, type_args.is_empty(), *ceiling)
+            let Some(byte) = self.const_byte(body, *func_id, arg0.expr) else {
+                return false;
+            };
+            (receiver.expr, byte, *ceiling)
         };
-        if !type_args_empty {
-            return false;
-        }
-        let Some(ch) = engine.body.operand_const_char(arg0) else {
-            return false;
-        };
-        let code = u32::from(ch);
-        if code >= 0x80 {
-            return false;
-        }
         let byte_arg = engine.const_operand(
-            ValueKind::Int(u64::from(code), TypeTable::U8),
+            ValueKind::Int(u64::from(byte), TypeTable::U8),
             TypeTable::U8,
         );
         engine.replace_expr_kind(
@@ -187,7 +201,7 @@ const MAX_FUSED_PIECES: usize = 16;
 
 /// One append in a fused run.
 enum Piece {
-    /// A constant ASCII byte, from `push_ascii_byte`.
+    /// A constant ASCII byte, from `push_ascii_byte` or a one-byte literal.
     Byte(u8),
     /// A `push_str` argument, with its length when the argument is a literal.
     Str { arg: ExprId, const_len: Option<i32> },
@@ -245,11 +259,14 @@ impl AppendFuseRule {
         let arg = arg.expr.as_expr()?;
         // A literal argument keeps its byte length, so it does not open a group
         // — and fusing it leaves the literal's `repr` as the bare packed array
-        // `const_object_globalization` hoists into a module global.
-        let const_len = const_str_len(body, arg);
-        if const_len.is_none() && !is_duplicable_receiver(body, arg) {
-            return None;
-        }
+        // `const_object_globalization` hoists into a module global. One byte is
+        // stored rather than copied out of that global.
+        let const_len = match const_str_bytes(body, arg) {
+            Some(&[byte]) => return Some((recv, Piece::Byte(byte))),
+            Some(bytes) => Some(i32::try_from(bytes.len()).ok()?),
+            None if is_duplicable_receiver(body, arg) => None,
+            None => return None,
+        };
         Some((recv, Piece::Str { arg, const_len }))
     }
 
@@ -568,9 +585,9 @@ fn local_operand(engine: &mut Engine, local: u32, span: Span) -> Operand {
     Operand::Expr(engine.alloc_expr(ExprKind::Local { index: local, name }, TypeTable::I32, span))
 }
 
-/// The byte length of a string literal argument, bare or behind one `Ref`, or
-/// `None` when the argument is not one.
-fn const_str_len(body: &Body, arg: ExprId) -> Option<i32> {
+/// The bytes of a string literal argument, bare or behind one `Ref`, or `None`
+/// when the argument is not one.
+fn const_str_bytes(body: &Body, arg: ExprId) -> Option<&[u8]> {
     let literal = match &body.exprs[arg].kind {
         ExprKind::Unary {
             op: NirUnaryOp::Ref,
@@ -591,16 +608,16 @@ fn const_str_len(body: &Body, arg: ExprId) -> Option<i32> {
     let ExprKind::PackedArray(data) = &body.exprs[repr.as_expr()?].kind else {
         return None;
     };
-    let backing = i32::try_from(data.as_bytes()?.len()).ok()?;
+    let bytes = data.as_bytes()?;
     let len = field(SeqField::Len)
         .and_then(|op| body.operand_const_int(op))
-        .and_then(|v| i32::try_from(v).ok())
         .expect("a packed-array literal carries a constant length");
     assert_eq!(
-        len, backing,
+        usize::try_from(len).ok(),
+        Some(bytes.len()),
         "[NIR] string_push: literal length disagrees with its backing array"
     );
-    Some(len)
+    Some(bytes)
 }
 
 /// Whether two duplicable receiver expressions name the same place.

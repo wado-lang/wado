@@ -1,0 +1,24 @@
+// A match guard runs before its arm's body, and here it writes `a`. The body's
+// `a + b` reads that write, so it cannot be taken as the arm's case value.
+
+use { println, Stdout } from "core:cli";
+
+fn bump(a: &mut i32) -> bool {
+    *a += 1;
+    return true;
+}
+
+export fn run() with Stdout {
+    let mut a = builtin::black_box(1);
+    let b = builtin::black_box(2);
+    let r = match a + b {
+        3 && bump(&mut a) => a + b,
+        _ => 0,
+    };
+    println(`${r}`);
+}
+
+__DATA__
+{
+    "stdout": "4\n"
+}

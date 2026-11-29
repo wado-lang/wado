@@ -738,11 +738,18 @@ fn try_fold_eqz(instr: &mut WirInstr) -> bool {
 /// This saves one Wasm instruction per negated comparison, which is significant
 /// in tight loops (e.g., `while x <= limit` lowers to `if !(x <= limit) break`).
 /// A float's `eq` and `ne` negate each other, NaN included. Its other
-/// comparisons are each false on a NaN, so their negations are no instruction.
+/// comparisons are each false on a NaN, so their negations are no instruction,
+/// and a negation of one is the second `eqz` this folds away.
 pub(super) fn try_negate_eqz_comparison(instr: &mut WirInstr) -> bool {
     let WirInstr::I32Eqz(inner) = instr else {
         return false;
     };
+    if let WirInstr::I32Eqz(value) = inner.as_mut()
+        && is_boolean_valued(value)
+    {
+        *instr = std::mem::replace(value.as_mut(), WirInstr::Nop);
+        return true;
+    }
     // Determine which negated constructor to use based on the inner comparison.
     // Take a reference first to decide, then destructure to move operands.
     let ctor: fn(Box<WirInstr>, Box<WirInstr>) -> WirInstr = match inner.as_ref() {
@@ -1571,6 +1578,16 @@ pub(super) fn fuse_remaining_local_tees(module: &mut WirPackage, exec: &Executor
     });
 }
 
+/// Fold each `eqz(comparison)` a forwarded or dropped local left, as a
+/// `!cond` over a CSE'd condition does once the condition lands in it.
+pub(super) fn negate_eqz_comparisons(module: &mut WirPackage, exec: &Executor) {
+    exec.for_each_mut(&mut module.functions, |func| {
+        if let Some(body) = func.body.as_mut() {
+            rewrite_everywhere(body, &mut try_negate_eqz_comparison);
+        }
+    });
+}
+
 /// Fuse the set-then-get pairs of the locals read once, which leaves a tee
 /// nothing reads for dead-store elimination to take back to its value. Before
 /// `coalesce_locals`, since the local goes and so hides no copy, while one
@@ -1803,6 +1820,24 @@ mod tests {
             }),
             len: Box::new(len),
         }
+    }
+
+    #[test]
+    fn a_negated_negation_of_a_comparison_is_the_comparison() {
+        let lt = WirInstr::F32Lt(
+            Box::new(local_get("x", WirType::F32)),
+            Box::new(local_get("y", WirType::F32)),
+        );
+        let mut instr = WirInstr::I32Eqz(Box::new(WirInstr::I32Eqz(Box::new(lt))));
+        assert!(try_negate_eqz_comparison(&mut instr));
+        assert_matches!(instr, WirInstr::F32Lt(..));
+    }
+
+    #[test]
+    fn a_negated_negation_of_an_integer_keeps_its_normalization() {
+        let x = || local_get("x", WirType::I32);
+        let mut instr = WirInstr::I32Eqz(Box::new(WirInstr::I32Eqz(Box::new(x()))));
+        assert!(!try_negate_eqz_comparison(&mut instr));
     }
 
     #[test]

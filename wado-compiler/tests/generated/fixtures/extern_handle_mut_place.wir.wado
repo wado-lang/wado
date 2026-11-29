@@ -559,21 +559,18 @@ fn "extern_handle_mut_place.wado/$test_1_take_empties_the_place"() {
         } else {
             $eq_self_Some_2_24 = ref.as_non_null($sroa_$write_back_9_value_51);
             $eq_other_Some_3_25 = ref.as_non_null($v_2);
-            $inline_handle_eq_4: block -> bool {
-                if ref.test "core:prelude//$BackedHandle"(extern.internalize($eq_self_Some_2_24)) {
-                    if ref.test "core:prelude//$BackedHandle"(extern.internalize($eq_other_Some_3_25)) -> i32 {
-                        ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize($eq_self_Some_2_24)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize($eq_other_Some_3_25)).value);
-                    } else {
-                        0;
-                    }
-                    break $inline_handle_eq_4;
+            if ref.test "core:prelude//$BackedHandle"(extern.internalize($eq_self_Some_2_24)) {
+                if ref.test "core:prelude//$BackedHandle"(extern.internalize($eq_other_Some_3_25)) -> i32 {
+                    ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize($eq_self_Some_2_24)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize($eq_other_Some_3_25)).value);
+                } else {
+                    0;
                 }
-                if ref.test "core:prelude//$BackedHandle"(extern.internalize($eq_other_Some_3_25)) {
-                    break $inline_handle_eq_4: 0;
-                }
-                unreachable;
-            };
-            break $inline_core_prelude_option_wado_Option_extern_handle_mut_place_wado_Node__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__2;
+                break $inline_core_prelude_option_wado_Option_extern_handle_mut_place_wado_Node__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__2;
+            }
+            if ref.test "core:prelude//$BackedHandle"(extern.internalize($eq_other_Some_3_25)) {
+                break $inline_core_prelude_option_wado_Option_extern_handle_mut_place_wado_Node__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__2: 0;
+            }
+            unreachable;
         }
         unreachable;
     } == 0) {

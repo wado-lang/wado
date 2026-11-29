@@ -384,7 +384,6 @@ fn "value_copy_return_escaped_elsewhere.wado/through_capture"(sink) {
 
 fn "value_copy_return_escaped_elsewhere.wado/run"() with Stdout {
     let $load_1: i32;
-    let $load_26: ref "Array<&core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>>";
     let s: ref "core:prelude/list.wado//List<&core:prelude/list.wado/List<i32>>";
     let t: ref "core:prelude/list.wado//List<&core:prelude/list.wado/List<i32>>";
     let u: ref "core:prelude/list.wado//List<core:prelude/option.wado/Option<&core:prelude/list.wado/List<i32>>>";
@@ -500,7 +499,7 @@ fn "value_copy_return_escaped_elsewhere.wado/run"() with Stdout {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<&core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, $load_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("value_copy_return_escaped_elsewhere.wado:82"), used: 43 });
         unreachable;
-    }; v_184 = builtin::array_get_value<ref "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>">(local.tee $load_26(v_7.repr), 0); $load_1 = builtin::array_get_value<ref "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>">($load_26, 0).used; if @unlikely(0 >= $load_1) {
+    }; $load_1 = local.tee v_184(builtin::array_get_value<ref "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>">(v_7.repr, 0)).used; if @unlikely(0 >= $load_1) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, $load_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("value_copy_return_escaped_elsewhere.wado:82"), used: 43 });
         unreachable;
@@ -854,11 +853,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     ptr_13 = 0;
     block {
         l85: loop {
-            i = $mv$data$start + ptr_13;
-            $licm_arith_7 = $mv$data$end - ptr_13;
-            $licm_arith_7 = local.tee i($inline_cm_await_blocked_5: block -> i32 {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_4: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: i;
+                    break $inline_cm_stream_write_once_4: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -868,7 +867,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_5: at;
+                break $inline_cm_stream_write_once_4: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
