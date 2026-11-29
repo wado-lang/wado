@@ -351,9 +351,6 @@ Iterating a `List` reads the list's own storage, so a body that shrinks the
 list it walks breaks the contract a shrinking list puts on its
 [views](./spec-types.md#slice-semantics). The walk covers the elements the list
 held when it began: an element the body appends is not visited.
-`for let x of &mut xs` reads each element where the list now keeps it, and
-traps where the body shrank the list below the next index, as an index out of
-bounds does.
 
 The binding must match every element, as a `let` pattern must (see
 [Patterns That Cannot Fail](./spec-patterns.md#patterns-that-cannot-fail)). A

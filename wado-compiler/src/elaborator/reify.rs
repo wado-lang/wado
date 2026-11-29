@@ -3788,8 +3788,8 @@ impl<'a> Reify<'a> {
     /// `for let v of &mut c` walked by index:
     ///
     /// ```text
-    /// $for_of: { let $c = &mut c; let mut $i = 0; let $end = $c.len();
-    ///     loop { if !($i < $end) break;
+    /// $for_of: { let $c = &mut c; let mut $i = 0;
+    ///     loop { if !($i < $c.len()) break;
     ///         let mut $t = $c[$i];
     ///         $turn: { match &mut $t { v => body } }
     ///         $c[$i] = $t; $i += 1; } }
@@ -3814,8 +3814,6 @@ impl<'a> Reify<'a> {
         let (_, index) = bind_mut(ctx, "index", i32_const(0), LetStorage::Planned, &mut head);
         let ctx = &mut ctx.enter_label(label.clone());
 
-        // A body that shrinks the container meets the read's bounds check
-        // rather than an early end.
         let len_receiver =
             self.adjust_receiver_for(container.clone(), walk.len.self_kind, &walk.len.func, ctx);
         let len = build_tir_method_call(
@@ -3826,8 +3824,7 @@ impl<'a> Reify<'a> {
             TypeTable::I32,
             span,
         );
-        let end = bind_fresh(ctx, "end", len, &mut head);
-        let in_range = binary(TirBinaryOp::Lt, index.clone(), end, TypeTable::BOOL);
+        let in_range = binary(TirBinaryOp::Lt, index.clone(), len, TypeTable::BOOL);
         let mut turn = vec![break_unless(in_range, span, span)];
 
         let (_, held, store) = self.hold_element(

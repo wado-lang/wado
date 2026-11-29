@@ -488,8 +488,8 @@ impl<T: Ord> Ord for List<T> {
 impl<affine T> List<T> {
     /// Yields `&mut T` only where `T: RefMut`: a scalar element has no
     /// addressable cell, so a write through the reference would be lost.
-    pub fn iter_ref_mut(&mut self) -> ListRefMutIter<T> {
-        return ListRefMutIter { list: self, index: 0, end: self.used };
+    pub fn iter_ref_mut(&mut self) -> SliceRefMutIter<T> {
+        return SliceRefMutIter::internal_new(&mut self.repr, 0, self.used);
     }
 }
 
@@ -633,43 +633,10 @@ impl<affine T> IntoIterator for &List<T> {
 
 impl<affine T: RefMut> ForOf for &mut List<T> {
     type Item = &mut T;
-    type State = ListRefMutIter<T>;
+    type State = SliceRefMutIter<T>;
 
-    fn start(self) -> ListRefMutIter<T> {
+    fn start(self) -> SliceRefMutIter<T> {
         return self.iter_ref_mut();
-    }
-}
-
-/// What `for let x of &mut list` walks: the elements the list held when the
-/// loop began, each read where the list now keeps it. A body that shrinks the
-/// list below the next index traps, naming both.
-pub affine struct ListRefMutIter<affine T> {
-    list: &mut List<T>,
-    index: i32,
-    end: i32,
-}
-
-impl<affine T: RefMut> ListRefMutIter<T> {
-    pub fn next(&mut self) -> Option<&mut T> {
-        if self.index >= self.end {
-            return null;
-        }
-        if self.index >= self.list.used {
-            builtin::cold_path();
-            panic(`a loop over a list by \`&mut\` reached index ${self.index}, but the body shrank the list to ${self.list.used} elements`);
-        }
-        let ref_val = &mut self.list.repr[self.index];
-        self.index += 1;
-        return Option::Some(ref_val);
-    }
-}
-
-impl<affine T: RefMut> ForOf for ListRefMutIter<T> {
-    type Item = &mut T;
-    type State = ListRefMutIter<T>;
-
-    fn start(self) -> ListRefMutIter<T> {
-        return self;
     }
 }
 
