@@ -278,6 +278,16 @@ re-binding the walk's stacks to slots at each step.
 The trees are unchanged on every `.rs` file in the repository. Windrow, 60 Rust
 files (2.1 MB), `-O2`, read: 1.85 s before, 1.65 s after.
 
+A verdict also collects the guards its state's configurations hold, and most
+states hold none, so each state records whether it does (`state_guarded`).
+With Windrow sizing its tree once, the read falls to about 1.35 s, against
+1.5 s on the same host and run.
+
+A state's slots are numbered by where the walk bound them, so one shape of seed
+under two numberings is two states. Renumbering a seed's slots in order on a
+miss made 2.4% fewer states (10,804 to 10,541) and slowed the walk overall, so
+the numbering is not what multiplies the states.
+
 ### Nesting no longer doubles the scan (landed, 2026-09)
 
 Scan time used to double with each level of nesting. In Rust's `f(f(…))`, the
@@ -608,8 +618,12 @@ re-measure before committing. Candidates read off the profile above:
   (`known_state`, 22%). A miss comes from a stack the walk has not met.
   Recognizing a shared invocation once per position (above) brought the read
   to 1.85 s, and reusing closures and keeping the stacks a walk pushed to
-  1.65 s. Of what is left, the left-recursive expression loop's decision takes
-  13% of the read: 68k steps, 32% of them misses, about 5 per walk.
+  1.65 s, and then to about 1.35 s. Of what is left, the left-recursive
+  expression loop's decision takes 13% of the read. It asks the simulator
+  17.7k times, nearly always at `.` (method call, field, tuple index or
+  `await`), each at its own position, and each walks about 4 tokens: `x.f(`
+  is settled only past the `)`, where the method call covers a field and then
+  a call.
 
 Found by reading generated code (2026-09), not yet measured on a benchmark:
 
