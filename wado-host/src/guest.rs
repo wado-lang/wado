@@ -9,8 +9,10 @@ use std::sync::{Arc, LazyLock};
 
 use anyhow::{Context, Result};
 use wasmtime::component::{Linker, ResourceTable};
+#[cfg(feature = "cranelift")]
+use wasmtime::OptLevel;
 use wasmtime::{
-    AsContext, Config, Engine, OptLevel, ProfilingStrategy, Store, StoreLimits, StoreLimitsBuilder,
+    AsContext, Config, Engine, ProfilingStrategy, Store, StoreLimits, StoreLimitsBuilder,
 };
 use wasmtime_wasi::filesystem::WasiFilesystemCtx;
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
@@ -23,7 +25,7 @@ use wasmtime_wasi_tls::{
 };
 pub use wasmtime_wasi_tls::{WasiTlsCtxView, WasiTlsView};
 
-use crate::engine::{default_config, guest_store};
+use crate::engine::{guest_store, runtime_config};
 use crate::fuel::meter_fuel;
 use crate::http_hooks::WadoHttpHooks;
 use crate::options::{ProfileMode, RuntimeKnobs};
@@ -401,10 +403,10 @@ macro_rules! guest_views {
 /// The bytes of a Wasm page, the unit a memory, the GC heap among them, grows by.
 const WASM_PAGE_SIZE: u64 = 64 << 10;
 
-/// [`default_config`] under the runtime knobs and profiling mode a run chose.
+/// [`runtime_config`] under the runtime knobs and profiling mode a run chose.
 #[must_use]
-pub fn create_config(opt_level: OptLevel, profile: &ProfileMode, knobs: &RuntimeKnobs) -> Config {
-    let mut config = default_config(opt_level);
+pub fn run_config(profile: &ProfileMode, knobs: &RuntimeKnobs) -> Config {
+    let mut config = runtime_config();
     config.collector(knobs.collector);
     // A heap starting past the limit would fail before the guest ran. wasmtime
     // rounds the start up to a whole Wasm page, so a limit off a page rounds
@@ -412,23 +414,6 @@ pub fn create_config(opt_level: OptLevel, profile: &ProfileMode, knobs: &Runtime
     config.gc_heap_initial_size(knobs.max_memory.map_or(knobs.gc_heap_initial_size, |max| {
         knobs.gc_heap_initial_size.min(max & !(WASM_PAGE_SIZE - 1))
     }));
-    if let Some(bytes) = knobs.function_alignment {
-        // SAFETY: a minimum alignment changes where code lands, never what it
-        // computes, so no setting of it can miscompile.
-        unsafe {
-            config.cranelift_flag_set(
-                "log2_min_function_alignment",
-                &bytes.trailing_zeros().to_string(),
-            );
-        }
-    }
-    if knobs.no_spectre_mitigation {
-        // SAFETY: the guard only stops a speculative read past a bound; the
-        // bounds check itself stays, so no access a guest makes changes.
-        unsafe {
-            config.cranelift_flag_set("enable_heap_access_spectre_mitigation", "false");
-        }
-    }
     if knobs.report_fuel {
         meter_fuel(&mut config);
     }
@@ -446,6 +431,32 @@ pub fn create_config(opt_level: OptLevel, profile: &ProfileMode, knobs: &Runtime
         }
     }
 
+    config
+}
+
+/// [`run_config`], compiling at `opt_level` under the knobs Cranelift reads.
+#[cfg(feature = "cranelift")]
+#[must_use]
+pub fn create_config(opt_level: OptLevel, profile: &ProfileMode, knobs: &RuntimeKnobs) -> Config {
+    let mut config = run_config(profile, knobs);
+    config.cranelift_opt_level(opt_level);
+    if let Some(bytes) = knobs.function_alignment {
+        // SAFETY: a minimum alignment changes where code lands, never what it
+        // computes, so no setting of it can miscompile.
+        unsafe {
+            config.cranelift_flag_set(
+                "log2_min_function_alignment",
+                &bytes.trailing_zeros().to_string(),
+            );
+        }
+    }
+    if knobs.no_spectre_mitigation {
+        // SAFETY: the guard only stops a speculative read past a bound; the
+        // bounds check itself stays, so no access a guest makes changes.
+        unsafe {
+            config.cranelift_flag_set("enable_heap_access_spectre_mitigation", "false");
+        }
+    }
     config
 }
 

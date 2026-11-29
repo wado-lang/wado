@@ -1,8 +1,11 @@
 //! The wasmtime configuration every host of Wado's output shares, so a program
 //! runs under the e2e harness and a runner as it does under `wado`.
 
-use wasmtime::{Collector, Config, Engine, OptLevel, Store};
+#[cfg(feature = "cranelift")]
+use wasmtime::OptLevel;
+use wasmtime::{Collector, Config, Engine, Store};
 
+#[cfg(feature = "cranelift")]
 use crate::fuel::meter_fuel;
 
 /// wado's default GC collector.
@@ -38,9 +41,10 @@ fn enable_wasm_features(config: &mut Config) {
 }
 
 /// A configuration with every Wasm feature [`enable_wasm_features`] lists and
-/// the default GC, compiling at `opt_level`.
+/// the default GC. It sets nothing only a compiler reads, so an engine without
+/// Cranelift takes it to run code compiled ahead of time.
 #[must_use]
-pub fn default_config(opt_level: OptLevel) -> Config {
+pub fn runtime_config() -> Config {
     let mut config = Config::new();
     enable_wasm_features(&mut config);
     config.collector(DEFAULT_COLLECTOR);
@@ -49,6 +53,14 @@ pub fn default_config(opt_level: OptLevel) -> Config {
     // of address space is reserved either way: this commits, it does not map.
     config.gc_heap_initial_size(DEFAULT_GC_HEAP_INITIAL_SIZE);
     config.max_wasm_stack(MAX_WASM_STACK);
+    config
+}
+
+/// [`runtime_config`], compiling at `opt_level`.
+#[cfg(feature = "cranelift")]
+#[must_use]
+pub fn default_config(opt_level: OptLevel) -> Config {
+    let mut config = runtime_config();
     config.cranelift_opt_level(opt_level);
     config
 }
@@ -70,6 +82,7 @@ pub fn guest_store<T: 'static>(engine: &Engine, data: T) -> Store<T> {
 /// # Errors
 ///
 /// Fails when wasmtime rejects the configuration.
+#[cfg(feature = "cranelift")]
 pub fn fuel_engine(opt_level: OptLevel) -> anyhow::Result<Engine> {
     let mut config = default_config(opt_level);
     meter_fuel(&mut config);

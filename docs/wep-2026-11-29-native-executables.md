@@ -137,7 +137,7 @@ code, all of which Wado emits.
 
 ## Roadmap
 
-- [ ] A `wado-runtime` crate builds `wado-host` without `toolchain`, on wasmtime
+- [x] A `wado-runtime` crate builds `wado-host` without `toolchain`, on wasmtime
   without Cranelift, as a static library that runs an embedded `.cwasm`.
 - [ ] The release workflow embeds that library and its native library list in
   `wado`. The C code of the runtime's dependencies (ring, ittapi) builds for

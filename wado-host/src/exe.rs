@@ -4,9 +4,9 @@
 
 use std::sync::LazyLock;
 
+#[cfg(feature = "cranelift")]
 use wasmtime::{Config, OptLevel};
 
-use crate::guest::create_config;
 use crate::options::{ProfileMode, RuntimeKnobs};
 use crate::runner::RunEngine;
 
@@ -22,6 +22,7 @@ static KNOBS: LazyLock<RuntimeKnobs> = LazyLock::new(RuntimeKnobs::default);
 #[must_use]
 pub fn run_engine() -> RunEngine<'static> {
     RunEngine {
+        #[cfg(feature = "cranelift")]
         opt_level: OptLevel::Speed,
         profile: &ProfileMode::None,
         gc_log: false,
@@ -53,9 +54,9 @@ pub fn runtime_triple() -> String {
 /// # Errors
 ///
 /// Fails when wasmtime does not support the triple.
+#[cfg(feature = "cranelift")]
 pub fn precompile_config() -> anyhow::Result<Config> {
-    let engine = run_engine();
-    let mut config = create_config(engine.opt_level, engine.profile, engine.knobs);
+    let mut config = run_engine().config();
     config.target(&runtime_triple())?;
     Ok(config)
 }
