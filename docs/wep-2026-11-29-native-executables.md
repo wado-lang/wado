@@ -54,9 +54,9 @@ On macOS, Apple's linker ad-hoc signs its output, as it does every executable it
 links. A distributor then signs it with a Developer ID and notarizes it as any
 other executable. Wado ships no code that writes Mach-O or a code signature.
 
-## Alternatives
+### What was rejected
 
-### Append the component to a prebuilt executable
+#### Append the component to a prebuilt executable
 
 `deno compile` and `bun build --compile` work this way, and the `libsui` crate
 offers it. Appending breaks the code signature on macOS, so the tool has to
@@ -65,41 +65,39 @@ but it belongs to Deno, whose own development ends after Cloudflare's
 acquisition. Writing that part ourselves keeps hundreds of lines of Mach-O and
 code-signing logic for what a linker already does.
 
-### Generate a Rust crate and build it with cargo
+#### Generate a Rust crate and build it with cargo
 
 This embeds the component with `include_bytes!` and links `wado-host` from
 source. It works, but every build needs a Rust toolchain and a full wasmtime
 build.
 
-### Link with a linker written in Rust
+#### Link with a linker written in Rust
 
 `libwild` links ELF only, and a static musl link with it still needs the musl
 startup objects and `libc.a`. That is a toolchain to ship.
 
-### Compile the Wasm to C
+#### Compile the Wasm to C
 
 wasm2c and similar tools translate no Wasm GC, stack switching or Component Model
 code, all of which Wado emits.
 
-## Open Questions
+## Roadmap
 
-- What the executable may reach by default: the current directory as `wado run`
-  grants it, or only what `wado build --exe` lists as flags.
-- Whether the runtime can run the component's code in place, from its section in
-  the executable, rather than copying it to memory it maps executable. In place,
-  a notarized macOS executable needs no JIT entitlement
-  (`com.apple.security.cs.allow-jit` or
-  `com.apple.security.cs.allow-unsigned-executable-memory`).
-- How a run reports a missing linker: what the error names, and what it tells a
-  user to install.
-
-## Tasks
-
-- [ ] A `wado-runtime` crate: `wado-host` without `toolchain`, wasmtime without
-  Cranelift, built as a static library.
-- [ ] The release workflow embeds the library and its native library list in
+- [ ] A `wado-runtime` crate builds `wado-host` without `toolchain`, on wasmtime
+  without Cranelift, as a static library that runs an embedded `.cwasm`.
+- [ ] The release workflow embeds that library and its native library list in
   `wado`.
-- [ ] `wado build --exe`: precompile, write the object file, run the linker.
-- [ ] An integration test that builds and runs an executable on each CI
-  platform.
-- [ ] Notarize one executable on macOS and record which entitlements it needed.
+- [ ] `wado build --exe` precompiles the component, writes its object file and
+  runs the linker, and an integration test runs the executable it produces
+  on each CI platform.
+
+## Known Gaps
+
+- What the executable may reach by default is undecided: `wado run` grants the
+  current directory, and an executable built for others may not want to.
+- The runtime copies the component's code into memory it maps executable.
+  Under the Hardened Runtime that notarization requires, that may need a JIT
+  entitlement (`com.apple.security.cs.allow-jit` or
+  `com.apple.security.cs.allow-unsigned-executable-memory`). Which one, if any,
+  is unmeasured.
+- What `wado build --exe` reports when the host has no linker is undecided.
