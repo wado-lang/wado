@@ -147,9 +147,6 @@ impl ListViewField {
     }
 }
 
-/// The positional index of `core:linear::LinearArray`'s `len`, after `block`.
-pub const LINEAR_ARRAY_LEN_FIELD: u32 = 1;
-
 /// Every compiler-recognized stdlib item. Each variant's canonical
 /// [`CompilerItem::attr_name`] must match the `#[compiler_item("…")]` argument
 /// on the Wado declaration. Names are flat `snake_case`: `<type>_<method>` for a

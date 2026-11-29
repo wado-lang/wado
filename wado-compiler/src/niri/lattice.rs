@@ -567,10 +567,9 @@ impl Interpreter<'_> {
         let args = &args[..];
         match &builtin {
             CtfeBuiltin::SizeOf(instance_ty) => {
-                let ty = match (&type_args[..], instance_ty) {
-                    ([ty], None) => *ty,
-                    ([], Some(ty)) => *ty,
-                    _ => unreachable!("`size_of` takes one type argument"),
+                let instance = instance_ty.as_ref().map(std::slice::from_ref);
+                let &[ty] = crate::nir::builtin_type_args(type_args, instance) else {
+                    unreachable!("`size_of` takes one type argument");
                 };
                 let width = self
                     .type_table

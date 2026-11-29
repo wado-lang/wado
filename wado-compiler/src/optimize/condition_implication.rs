@@ -9,8 +9,9 @@ use std::ops::ControlFlow;
 use cranelift_entity::EntityRef;
 
 use super::arena_query::local_written_by;
-use crate::compiler_item::{CompilerItem, LINEAR_ARRAY_LEN_FIELD, SeqField};
+use crate::compiler_item::{CompilerItem, SeqField};
 use crate::const_eval::Value;
+use crate::defs::DefKind;
 use crate::nir::{FuncParts, NirBinaryOp, NirUnaryOp};
 use crate::nir_arena::{
     BlockId, ExprId, ExprKind, NodeRef, Operand, PatId, PatKind, StmtId, StmtKind,
@@ -564,12 +565,23 @@ pub(super) fn is_seq_length(engine: &Engine, binds: &Binds, op: Operand) -> bool
 /// Whether `op` (through copy temps) reads a length no write makes negative:
 /// a [`is_seq_length`], or a `LinearArray`'s `len`.
 fn is_length_read(engine: &Engine, binds: &Binds, op: Operand) -> bool {
-    is_seq_length(engine, binds, op)
-        || field_read(engine, binds, op).is_some_and(|(field_index, receiver)| {
-            field_index == LINEAR_ARRAY_LEN_FIELD
-                && engine
-                    .type_table()
-                    .is_compiler_item_type(receiver, CompilerItem::LinearArray)
+    let Some((field_index, receiver)) = field_read(engine, binds, op) else {
+        return false;
+    };
+    let types = engine.type_table();
+    if types.is_seq_container(receiver) {
+        return field_index == SeqField::Len.index();
+    }
+    // By its declared name, so a reordered struct loses the fact rather than
+    // lending it to another field.
+    types.is_compiler_item_type(receiver, CompilerItem::LinearArray)
+        && types.nominal_def(receiver).is_some_and(|def| {
+            let defs = types.defs();
+            defs.members(def)
+                .iter()
+                .filter(|&&m| defs.kind(m) == DefKind::Field)
+                .nth(field_index as usize)
+                .is_some_and(|&m| defs.name(m) == "len")
         })
 }
 
@@ -589,21 +601,10 @@ fn is_length_valued(engine: &mut Engine, binds: &Binds, op: Operand) -> bool {
             matches!(engine.body.stmts[def].kind, StmtKind::Let { value: Some(v), .. }
                 if is_length_read(engine, binds, v))
         });
-    // A write through a reference stores what no assignment shows.
-    if !bound_to_length || engine.body_address_taken().contains(&local) {
-        return false;
-    }
-    let reads = engine.local_reads(local).to_vec();
-    reads.into_iter().all(|read| {
-        !engine.is_assign_target(read)
-            || matches!(
-                engine.parent_of(NodeRef::Expr(read)),
-                Some(NodeRef::Expr(assign)) if matches!(
-                    engine.body.exprs[assign].kind,
-                    ExprKind::Assign { value, .. } if is_length_read(engine, binds, value)
-                )
-            )
-    })
+    bound_to_length
+        && engine
+            .local_assigned_values(local)
+            .is_some_and(|values| values.into_iter().all(|v| is_length_read(engine, binds, v)))
 }
 
 /// Whether `op` is `>= 0`: [`is_length_valued`], or a constant that is.
@@ -975,15 +976,12 @@ pub(super) fn check_conjuncts(
     binds: &Binds,
     cond: Operand,
 ) -> Option<Vec<Conjunct>> {
-    if let Some((left, right)) = ge_check_operands(engine, binds, cond) {
-        return Some(vec![Conjunct::Lt(left, right)]);
-    }
-    let inner = negated_operand(engine, binds, cond)?;
-    let mut parts = Vec::new();
-    collect_and_operands(engine, binds, inner, &mut parts);
-    parts
+    check_conjuncts_with_le(engine, binds, cond)?
         .into_iter()
-        .map(|p| classify_conjunct(engine, binds, p))
+        .map(|part| match part {
+            LeConjunct::Part(part) => Some(part),
+            LeConjunct::Le(..) => None,
+        })
         .collect()
 }
 
@@ -995,7 +993,7 @@ pub(super) enum LeConjunct {
 }
 
 /// [`check_conjuncts`], reading an upper half `left <= right` too, for a caller
-/// that proves it as `left < right + 1`.
+/// that proves it itself.
 pub(super) fn check_conjuncts_with_le(
     engine: &Engine,
     binds: &Binds,

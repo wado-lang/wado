@@ -29,12 +29,11 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 
 use super::arena_query::{
-    ancestors, binary_parts, is_loop, is_pure_nontrapping_operand_typed, operand_local,
+    ancestors, binary_parts, is_loop, is_pure_nontrapping_operand_typed, local_read, operand_local,
 };
 use super::condition_implication::{
     Binds, build_copy_bindings, is_non_negative, operand_same, parse_const_i64,
 };
-use super::loop_version_bce::local_read;
 
 pub fn fuse_unsigned_range_checks(project: &mut NirPackage, exec: &Executor) -> bool {
     visit_every_body(project, exec, |engine| {
@@ -168,11 +167,11 @@ impl UnsignedRangeCheckRule {
             })
     }
 
-    /// The local holding `bound` clamped as the module docs give, bound once
-    /// right after `bound`'s own `let`, where every read of `bound` sees it.
-    fn clamp(&self, engine: &mut Engine, bound: u32, inclusive: bool, span: Span) -> u32 {
+    /// A read of `bound` clamped as the module docs give, bound once right
+    /// after `bound`'s own `let`, where every read of `bound` sees it.
+    fn clamp(&self, engine: &mut Engine, bound: u32, inclusive: bool, span: Span) -> Operand {
         if let Some(&clamped) = self.clamps.borrow().get(&(bound, inclusive)) {
-            return clamped;
+            return local_read(engine, clamped, span);
         }
         let ty = engine.locals()[bound as usize].type_id;
         let bits = match engine.type_table().primitive_head(ty) {
@@ -197,7 +196,7 @@ impl UnsignedRangeCheckRule {
             admitted = binary(engine, admitted, NirBinaryOp::Add, one);
         }
         let value = binary(engine, admitted, NirBinaryOp::BitAnd, non_negative);
-        let (bind, _) = engine.bind_minted(CLAMP, value, ty, span);
+        let (bind, read) = engine.bind_minted(CLAMP, value, ty, span);
         let def = engine
             .local_def(bound)
             .expect("a clamped bound is bound once");
@@ -217,7 +216,7 @@ impl UnsignedRangeCheckRule {
         self.clamps
             .borrow_mut()
             .insert((bound, inclusive), local_index);
-        local_index
+        Operand::Expr(read)
     }
 }
 
@@ -281,7 +280,6 @@ impl Rule for UnsignedRangeCheckRule {
                 shape,
             } => {
                 let clamped = self.clamp(engine, bound, inclusive, span);
-                let clamped = local_read(engine, clamped, span);
                 match shape {
                     Shape::Inside => (x, NirBinaryOp::Lt, clamped),
                     Shape::Outside => (clamped, NirBinaryOp::LtEq, x),

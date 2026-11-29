@@ -42,7 +42,7 @@ use crate::tir::TypeId;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-use super::arena_query::{MarkerBuiltins, block_contains_loop, has_break_to};
+use super::arena_query::{MarkerBuiltins, block_contains_loop, has_break_to, local_read};
 use super::bounds;
 use super::condition_implication::{
     Binds, BoundKey, Conjunct, FieldPath, InductionStep, LeConjunct, VAR_OFFSET_MAX_DEPTH,
@@ -134,12 +134,16 @@ impl Shift {
     }
 }
 
-/// The limit one check puts on the guard variable: `var + shift < bound`.
+/// The limit one check puts on the guard variable: `var + shift < bound`, or
+/// `<=` where `inclusive`.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Limit {
     shift: Shift,
     /// A local, or a constant.
     bound: BoundKey,
+    /// `var + shift <= bound`, which only an `i32` `var` versions: its
+    /// residual compares in `i64`, where `bound + 1` cannot wrap.
+    inclusive: bool,
 }
 
 /// A floor the residual tests at the version point, with the step that carries
@@ -478,6 +482,7 @@ impl InnerGuard {
                 ..Shift::NONE
             },
             bound: BoundKey::Const(self.max),
+            inclusive: false,
         }
     }
 }
@@ -562,10 +567,16 @@ fn parse_versionable_check(
             return None;
         }
         let mut parsed = parse_limit(engine, binds, loop_body, left, right, var)?;
-        // `x <= B - c` is `x + (c - 1) < B`: the shift `parse_limit` read, less
-        // one, which `Shift::plus` refuses below zero.
+        // `x <= B - c` is `x + (c - 1) < B` for `c >= 1`; any other `<=` stays
+        // one.
         if admits_bound {
-            parsed.shift = parsed.shift.plus(-1)?;
+            match parsed.shift.plus(-1) {
+                Some(shift) => parsed.shift = shift,
+                // A residual over a shift's local costs more than zlib's match
+                // scan, which leaves after a step or two, saves (fuel +1%).
+                None if parsed.shift.is_konst() => parsed.inclusive = true,
+                None => return None,
+            }
         }
         limit = Some(parsed);
     }
@@ -787,12 +798,6 @@ fn parse_check_bound(
         {
             return Some((field, 0));
         }
-        // A `let` of `B - c`, as LICM hoists one, reads as that `B - c`.
-        if let Some(&value) = binds.get(&l)
-            && let Some(less) = minus_constant(engine, binds, value)
-        {
-            return Some(less);
-        }
         return Some((BoundKey::Local(l), 0));
     }
     minus_constant(engine, binds, op)
@@ -829,6 +834,7 @@ fn parse_limit(
     Some(Limit {
         shift: shift.plus(less)?,
         bound,
+        inclusive: false,
     })
 }
 
@@ -953,7 +959,7 @@ fn analyze_loop(
     }
     for limit in &limits {
         invariant.extend(bound_local(limit.bound)?);
-        if !spells_same(type_table, ty, limit.shift.konst)? {
+        if !spells_same(type_table, ty, limit.shift.konst)? || (limit.inclusive && !is_i32) {
             return None;
         }
         if let Some(s) = limit.shift.local {
@@ -1073,14 +1079,6 @@ fn runtime_floor(
         step,
         type_max,
     })
-}
-
-/// Build a `Local` read expression for `index`.
-pub(super) fn local_read(engine: &mut Engine, index: u32, span: Span) -> Operand {
-    let ty = engine.locals()[index as usize].type_id;
-    let name = engine.local_name(index);
-    let e = engine.alloc_expr(ExprKind::Local { index, name }, ty, span);
-    Operand::Expr(e)
 }
 
 /// Read a local or constant bound as an operand of `var`'s type.
@@ -1313,7 +1311,7 @@ fn alloc_if_then(engine: &mut Engine, condition: Operand, stmt: StmtId, span: Sp
 /// check needs only the comparison. A strided check, or any under an offset
 /// guard, takes [`wide_limit_terms`].
 fn limit_terms(engine: &mut Engine, plan: &Plan, limit: Limit, span: Span) -> Operand {
-    if limit.shift.stride.is_some() || plan.guard_offset != 0 {
+    if limit.shift.stride.is_some() || plan.guard_offset != 0 || limit.inclusive {
         return wide_limit_terms(engine, plan, limit, span);
     }
     let ty = engine.locals()[plan.var as usize].type_id;
@@ -1362,7 +1360,8 @@ fn limit_terms(engine: &mut Engine, plan: &Plan, limit: Limit, span: Span) -> Op
 }
 
 /// The residual terms for an `i32` check `var * stride + local + konst < B`
-/// (the stride `1` where it has none), compared in `i64`: the largest `var`
+/// (the stride `1` where it has none, `<=` for an inclusive limit), compared in
+/// `i64`: the largest `var`
 /// the guard admits (`H - g`, or `H - g - 1` under `<`) lands under `B`, with
 /// `local >= 0` and `stride >= 1`. With the check's demanded `var >= 0`, every
 /// partial sum the loop computes then lies in `0..B`, so none wraps. Where that
@@ -1429,7 +1428,12 @@ fn wide_limit_terms(engine: &mut Engine, plan: &Plan, limit: Limit, span: Span) 
     }
     let b_read = bound_read(engine, plan.var, limit.bound, span);
     let b_wide = wide(engine, b_read);
-    let fits = alloc_pred(engine, reach, NirBinaryOp::Lt, b_wide, span);
+    let op = if limit.inclusive {
+        NirBinaryOp::LtEq
+    } else {
+        NirBinaryOp::Lt
+    };
+    let fits = alloc_pred(engine, reach, op, b_wide, span);
     conjoin(engine, clear, fits, span)
 }
 
