@@ -326,7 +326,7 @@ fn apply_in_instr(instr: &mut WirInstr, subst: &IndexMap<String, CopySource>) {
             }
         }
         other => {
-            other.for_each_boxed_child_mut(&mut |child| apply_in_instr(child, subst));
+            other.for_each_child_mut(&mut |child| apply_in_instr(child, subst));
         }
     }
 }
@@ -1723,7 +1723,7 @@ fn fuse_into_leftmost_leaf(
     }
     let mut fused = false;
     let mut first = true;
-    instr.for_each_boxed_child_mut(&mut |child| {
+    instr.for_each_child_mut(&mut |child| {
         if first {
             first = false;
             fused = fuse_into_leftmost_leaf(child, name, slot, reach);

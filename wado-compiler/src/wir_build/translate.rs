@@ -812,7 +812,7 @@ fn apply_unlikely_hints_instr(instr: &mut WirInstr) {
         WirInstr::Block { body, .. } | WirInstr::Loop { body, .. } | WirInstr::Seq(body) => {
             apply_unlikely_hints(body);
         }
-        other => other.for_each_boxed_child_mut(&mut |c| apply_unlikely_hints_instr(c)),
+        other => other.for_each_child_mut(&mut |c| apply_unlikely_hints_instr(c)),
     }
 }
 
@@ -3787,7 +3787,7 @@ fn return_every_exit(instrs: &mut [WirInstr], target_depth: u32, tail: Tail) -> 
                 return_every_exit(body, target_depth, inherited);
             }
             other => {
-                other.for_each_boxed_child_mut(&mut |child| {
+                other.for_each_child_mut(&mut |child| {
                     return_every_exit(std::slice::from_mut(child), target_depth, Tail::IsOperand);
                 });
             }

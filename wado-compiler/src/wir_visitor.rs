@@ -89,7 +89,7 @@ pub trait WirMutVisitor {
                 }
             }
             other => {
-                other.for_each_boxed_child_mut(&mut |child| self.visit_instr(child));
+                other.for_each_child_mut(&mut |child| self.visit_instr(child));
             }
         }
     }

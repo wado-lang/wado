@@ -105,7 +105,7 @@ fn slot_field_decomposable(expr: &WirInstr, v_idx: u32, module: &WirPackage) -> 
 /// Verify every value-returning `Return` reachable in `instr` yields a
 /// multi-value `Seq` of `arity` whose `slot` field is decomposable. Walks every
 /// child position via `for_each_child` so the validator's coverage matches the
-/// rewriter (`rewrite_slot_returns`, which uses `for_each_boxed_child_mut`):
+/// rewriter (`rewrite_slot_returns`, which uses `for_each_child_mut`):
 /// a `?` desugar can leave a `Return` inside an `If` condition or a `LocalSet`
 /// value, and the rewriter visits those, so the validator must too or it would
 /// confirm a function whose un-validated return is later left at the old arity.
@@ -529,7 +529,7 @@ fn rewrite_slot_returns(instr: &mut WirInstr, cand: &SlotFlattenCand, old_arity:
         let expanded = decompose_slot_to_vector(slot_expr, cand);
         fields.splice(cand.slot..=cand.slot, expanded);
     }
-    instr.for_each_boxed_child_mut(&mut |c| rewrite_slot_returns(c, cand, old_arity));
+    instr.for_each_child_mut(&mut |c| rewrite_slot_returns(c, cand, old_arity));
 }
 
 /// Rewrite all slot-candidate call sites in one body. Classification runs in a

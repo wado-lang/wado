@@ -137,7 +137,7 @@ fn nop_promoted_assignments(
         *instr = replacement;
         return;
     }
-    instr.for_each_boxed_child_mut(&mut |child| {
+    instr.for_each_child_mut(&mut |child| {
         nop_promoted_assignments(child, promoted, read_counts);
     });
 }

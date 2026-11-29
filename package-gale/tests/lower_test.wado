@@ -24,7 +24,7 @@ use { collect_literal_tokens } from "../src/lexer_gen.wado";
 use { lower } from "../src/lower.wado";
 use { LowerContext } from "../src/lower_context.wado";
 use { GrammarAnalysis } from "../src/grammar_analysis.wado";
-use { GenSettings } from "../src/gen_settings.wado";
+use { GenSettings, PredictionMode } from "../src/gen_settings.wado";
 use {
     assert_canonical_shape,
     assign_atn_call_sites,
@@ -42,6 +42,7 @@ use {
     admits_is_everything,
     alt_class_first_set,
     AltClass,
+    RulePrediction,
 } from "../src/gir.wado";
 
 /// Lowers `g` without literal tokens, with the analysis whose table names the
@@ -277,7 +278,7 @@ test "lower dedupes same-name fields" {
     }
 }
 
-test "lower multi-alt rule with disjoint first sets produces Direct dispatch" {
+test "lower multi-alt rule with disjoint first sets decides token-led" {
     let mut g = empty_grammar("T");
     g.parser_rules = [
         ParserRule::new(
@@ -308,17 +309,12 @@ test "lower multi-alt rule with disjoint first sets produces Direct dispatch" {
         assert m.alts[2].case_name == "Alt2";
         assert m.alts[2].struct_name == "ExprAlt2";
 
-        if let Direct(d) = &m.dispatch {
-            assert d.branches.len() == 3;
-            assert d.branches[0].alt_index == 0;
-            assert first_names(&an, &d.branches[0].alt_class)[0] == "TK_INT";
-            assert d.branches[1].alt_index == 1;
-            assert first_names(&an, &d.branches[1].alt_class)[0] == "TK_STRING";
-            assert d.branches[2].alt_index == 2;
-            assert first_names(&an, &d.branches[2].alt_class)[0] == "TK_ID";
-        } else {
-            panic("expected MultiAltDispatch::Direct");
-        }
+        let d = &m.decision;
+        assert !d.has_overlaps();
+        assert d.non_lr_indices == [0, 1, 2] as List<i32>;
+        assert first_names(&an, &d.classes[0])[0] == "TK_INT";
+        assert first_names(&an, &d.classes[1])[0] == "TK_STRING";
+        assert first_names(&an, &d.classes[2])[0] == "TK_ID";
     } else {
         panic("expected Rule::MultiAlt");
     }
@@ -2265,9 +2261,24 @@ test "lower non-greedy Group Repeat fills exit_second from inner suffix" {
     }
 }
 
-test "lower multi-alt rule with overlapping first sets emits Tournament dispatch" {
-    // `r : ID INT | ID STRING ;` — both alts start with ID, so
-    // overlap. Both are fully scannable → Tournament dispatch.
+/// The first tournament order `node` falls back to, depth first: an
+/// `Ambiguous` node's, or a `Dispatch` node's fallback.
+fn first_tournament(node: &RulePrediction) -> List<i32> {
+    return match node {
+        Leaf(_) => [],
+        Consume(c) => first_tournament(&c.child),
+        Ambiguous(a) => a.tournament,
+        Dispatch(d) => if !d.fallback.is_empty() {
+            d.fallback;
+        } else {
+            d.branches.iter_ref().map(|b| first_tournament(&b.child)).find(|t| !t.is_empty()).unwrap_or([]);
+        },
+    };
+}
+
+test "lower multi-alt rule with overlapping first sets groups them" {
+    // `r : ID INT | ID STRING ;` — both alts start with ID, so they share
+    // an overlap group, chosen by a prediction tree.
     let mut g = empty_grammar("T");
     g.parser_rules = [
         ParserRule::new(
@@ -2289,44 +2300,42 @@ test "lower multi-alt rule with overlapping first sets emits Tournament dispatch
 
     let lowered = lower(&g, &[]);
     if let MultiAlt(m) = &lowered.parser_rules[0] {
-        if let Tournament(td) = &m.dispatch {
-            assert td.alts.len() == 2;
-            // Both alts have 2 elements; tie-break is source order.
-            assert td.alts[0] == 0 || td.alts[0] == 1;
-        } else {
-            panic("expected MultiAltDispatch::Tournament");
-        }
+        assert m.decision.groups == [
+            [0, 1],
+        ] as List<List<i32>>;
+        assert m.decision.trees[0] matches { Some(_) };
     } else {
         panic("expected Rule::MultiAlt");
     }
 }
 
-test "lower warns once when overlapping alts fall back to a tournament" {
-    // Same `r : ID INT | ID STRING ;` shape: both alts start with ID,
-    // so lowering picks a scan tournament and should raise exactly one
-    // OverlapTournament diagnostic naming the rule and the shared token.
-    // The scan-side dispatch lowers the same alts but must not duplicate
-    // the warning.
-    let mut g = empty_grammar("T");
-    g.parser_rules = [
-        ParserRule::new(
-            "r",
-            Visibility::Default,
-            [],
-            [
-                alt([
-                    Element::TokenRef(TokenRefElement::new("ID")),
-                    Element::TokenRef(TokenRefElement::new("INT")),
-                ]),
-                alt([
-                    Element::TokenRef(TokenRefElement::new("ID")),
-                    Element::TokenRef(TokenRefElement::new("STRING")),
-                ]),
-            ],
-        ),
-    ];
+/// `src` lowered under `prediction`, for its diagnostics.
+fn lowered_under<S: AsStrSlice>(src: S, prediction: PredictionMode) -> LoweredGrammar {
+    let g = parse_grammar(src);
+    let mut ctx = LowerContext::new(GrammarAnalysis::new(&g.parser_rules), GenSettings { prediction });
+    return lower(&g, &[], &mut ctx);
+}
 
-    let lowered = lower(&g, &[]);
+test "lower raises no tournament warning where a later token decides" {
+    // Both alts start with ID, and the second token tells them apart: the
+    // choice is a dispatch, and no tournament runs.
+    let lowered = lowered_under("grammar T; r : ID INT | ID STRING ;", PredictionMode::Longest);
+    assert lowered.diagnostics.is_empty();
+}
+
+test "lower raises no tournament warning where the simulator decides" {
+    // `ID INT` is a prefix of `ID INT STRING`, so no lookahead depth separates
+    // them, and under exact prediction the simulator chooses.
+    let lowered = lowered_under("grammar T; r : ID INT STRING | ID INT ;", PredictionMode::Exact);
+    assert lowered.diagnostics.is_empty();
+}
+
+test "lower warns once where a scan tournament decides" {
+    // The same prefix shape under longest-match prediction: a scan tournament
+    // ranks the two, and one OverlapTournament names the rule and the shared
+    // token. The scan-side choice reads the same decision and must not
+    // duplicate it.
+    let lowered = lowered_under("grammar T; r : ID INT STRING | ID INT ;", PredictionMode::Longest);
     assert lowered.diagnostics.len() == 1;
     let d = &lowered.diagnostics[0];
     // The owner names the rule structurally, so tooling matches by equality.
@@ -2393,7 +2402,7 @@ test "lower raises no scan-guard warning for a token-led optional" {
     }
 }
 
-test "lower Tournament sorts longer alt first" {
+test "lower ranks a tournament's longer alt first" {
     // `r : ID INT STRING | ID INT ;` — both start with ID, but the
     // 3-element alt is "more specific" and sorts before the 2-elem
     // alt (longest-match wins).
@@ -2419,13 +2428,8 @@ test "lower Tournament sorts longer alt first" {
 
     let lowered = lower(&g, &[]);
     if let MultiAlt(m) = &lowered.parser_rules[0] {
-        if let Tournament(td) = &m.dispatch {
-            // alt 0 has 3 elements, alt 1 has 2; alt 0 sorts first.
-            assert td.alts[0] == 0, "expected alt 0 first";
-            assert td.alts[1] == 1;
-        } else {
-            panic("expected MultiAltDispatch::Tournament");
-        }
+        // alt 0 has 3 elements, alt 1 has 2; alt 0 sorts first.
+        assert first_tournament(&m.decision.trees[0].unwrap()) == [0, 1] as List<i32>;
     } else {
         panic("expected Rule::MultiAlt");
     }
@@ -3022,13 +3026,13 @@ use { parse_grammar, lexer_dump } from "./support/fixtures.wado";
 use {
     gen_token_constants,
     gen_lexer,
-    lexer_try_fn_name,
+    settle_lexer,
     lexer_mode_attr_use,
-    LitToken,
     compute_elem_first_chars,
     resolve_ci,
     lit_name,
 } from "../src/lexer_gen.wado";
+use { lexer_try_fn_name } from "../src/lexer_gir.wado";
 use { CodeWriter } from "wado-lang:wadopoet";
 use { MemberDecls, MemberField, MemberMethod } from "../src/java2wado/jmembers.wado";
 use { SuperOp } from "../src/superclass.wado";
@@ -3134,30 +3138,21 @@ test "lexer_try_fn_name: rule name is case-preserved" {
 }
 
 test "gen_lexer: case-colliding rule names emit distinct try fns" {
-    let g = parse_grammar("lexer grammar T; ID : 'a' ; Id : 'b' ;");
-    let lits: List<LitToken> = [];
-    let mut w = CodeWriter::new();
-    let atn_class = HashMap::<String, i32>::new();
-    let fields: List<MemberField> = [];
-    let methods: List<MemberMethod> = [];
-    let members = MemberDecls { fields, methods };
-    let no_ops: List<SuperOp> = [];
-    gen_lexer(&mut w, &g, &lits, &atn_class, &members, false, "", &no_ops, &lexer_mode_attr_use(&g));
-    let out = w.to_string();
+    let out = lexer_source("lexer grammar T; ID : 'a' ; Id : 'b' ;");
     assert out.contains("fn try_ID(");
     assert out.contains("fn try_Id(");
 }
 
 fn lexer_source<S: AsStrSlice>(src: S) -> String {
     let g = parse_grammar(src);
-    let lits: List<LitToken> = [];
     let mut w = CodeWriter::new();
-    let atn_class = HashMap::<String, i32>::new();
     let fields: List<MemberField> = [];
     let methods: List<MemberMethod> = [];
     let members = MemberDecls { fields, methods };
     let no_ops: List<SuperOp> = [];
-    gen_lexer(&mut w, &g, &lits, &atn_class, &members, false, "", &no_ops, &lexer_mode_attr_use(&g));
+    let lowered = lower(&g, &[]);
+    let lexer = settle_lexer(&lowered, HashMap::new(), &members, "", &no_ops, &lexer_mode_attr_use(&g));
+    gen_lexer(&mut w, &lowered, &lexer, &members, false, "", &no_ops);
     return w.to_string();
 }
 
@@ -3745,6 +3740,25 @@ A : ('_' | D) 'z' (D | 'x')* ;");
     assert report.contains("char set 2");
 }
 
+test "lexer dump shares one fragment matcher where a set test makes tail position moot" {
+    let report = lexer_dump("grammar T;
+r : A B ;
+A : F ;
+B : F 'y' ;
+fragment F : 'x' ('a' | 'b') ;");
+
+    assert report.contains("fragment matcher frag_F");
+    assert !report.contains("frag_tail_F");
+}
+
+test "lexer dump names what follows a non-greedy repeat" {
+    let report = lexer_dump("grammar T;
+r : A ;
+A : ('a' | 'ab') 'b' .*? 'c' ;");
+
+    assert report.contains("alternation ('a' | 'ab') then 'b' .*? 'c' — ");
+}
+
 test "lexer dump reports a rule made of earlier rules as subsumed" {
     // Every match of `EITHER` is a match of `A` or `B` at the same length, and
     // both are declared first, so `EITHER` never wins and is not dispatched.
@@ -3848,6 +3862,22 @@ CMT : '/*' (CMT | .)+? '*/' ;");
 
     assert report.contains("rule CMT — ATN-class: latn_match (latn rule 0)");
     assert report.contains("ATN-class 1");
+}
+
+test "lexer dump shows the replay of a rule whose matcher does not share its plan" {
+    // `CMT` matches by `latn_match` but locates its action with a static
+    // replay; `A`'s matcher and replay share one plan, counted once.
+    let report = lexer_dump("grammar T;
+options { language = Wado; }
+r : CMT A ;
+CMT : '/*' (CMT | .)+? '*/' { lx.skip(); } ;
+A : 'a'* 'b' { lx.skip(); } ;");
+
+    assert report.contains(
+        "rule CMT — ATN-class: latn_match (latn rule 0)\n  replay apply_CMT_actions\n  repeat (CMT | .)+? then '*/' — non-greedy",
+    );
+    assert !report.contains("replay apply_A_actions");
+    assert report.contains("greedy repeat: plain 1, lookahead-aware 0; non-greedy repeat: 1");
 }
 
 test "lexer dump keeps a loop off the ATN when a negated fragment excludes the other arm's lead" {
@@ -3965,7 +3995,7 @@ WS : [ \\t\\r\\n]+ -> skip ;");
 use { alias_parser_literals } from "../src/ir.wado";
 use { gen_highlight } from "../src/highlight_gen.wado";
 use { parse_highlight_query } from "../src/highlight_query.wado";
-use { Diagnostic, Diagnostics } from "../src/gir.wado";
+use { Diagnostic, Diagnostics, LitToken } from "../src/gir.wado";
 
 /// The generated text and the diagnostics one query run produced.
 fn highlight_run<S: AsStrSlice, S1: AsStrSlice>(input: S, query_src: S1) -> [String, List<Diagnostic>] {
@@ -3973,10 +4003,15 @@ fn highlight_run<S: AsStrSlice, S1: AsStrSlice>(input: S, query_src: S1) -> [Str
     // Mirror `generate()`, whose `lit_tokens` never see an aliased text.
     alias_parser_literals(&mut g);
     let lits = collect_literal_tokens(&g.parser_rules);
+    // The lowered ops carry `token_slot_order` kinds, as `generate()`'s do.
+    let kinds = TokenKinds::build(&g);
+    resolve_kind_ids(&mut g, &kinds);
+    let mut ctx = LowerContext::new(GrammarAnalysis::new(&g.parser_rules, kinds), GenSettings {});
+    let lowered = lower(&g, &lits, &mut ctx);
     let query = parse_highlight_query(&query_src).unwrap();
     let mut diagnostics = Diagnostics {};
     let mut w = CodeWriter::new();
-    gen_highlight(&mut w, &g, &lits, &query, &GenSettings {}, &mut diagnostics);
+    gen_highlight(&mut w, &lowered, &query, &GenSettings {}, &mut diagnostics);
     return [
         w.to_string(),
         diagnostics.to_list(),
@@ -4289,7 +4324,7 @@ B : 'b' ;
 
 use { atn_blob_bytes, Atn } from "../src/atn.wado";
 use { build_atn, NON_GREEDY_G4, GREEDY_G4, LR_G4 } from "./support/fixtures.wado";
-use { TokenKinds } from "../src/token_kinds.wado";
+use { TokenKinds, resolve_kind_ids } from "../src/token_kinds.wado";
 use {
     atn_decode,
     AtnSim,

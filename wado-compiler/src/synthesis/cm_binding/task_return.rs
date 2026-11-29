@@ -22,8 +22,8 @@ use crate::hashmap::IndexMap;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::package::Package;
 use crate::tir::{
-    ResolvedType, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirModule,
-    TirPattern, TirStmt, TirStmtKind, TypeId,
+    ResolvedType, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirModule, TirStmt,
+    TirStmtKind, TypeId,
 };
 use crate::tir_visitor::{
     TirOptVisitor, TirRefVisitor, opt_walk_block, opt_walk_expr, opt_walk_stmt,
@@ -31,9 +31,9 @@ use crate::tir_visitor::{
 use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
-    alloc_local, assign, bool_lit, cast, cm_canonical_call, expr_stmt, i32_const, if_stmt,
-    let_mut_stmt, let_stmt, local_ref, option_none, option_some, panic_call, string_lit,
-    synth_span, unreachable_call,
+    alloc_local, assign, bool_lit, case_arm, cast, cm_canonical_call, expr_stmt, i32_const,
+    if_stmt, let_mut_stmt, let_stmt, local_ref, match_stmt, option_none, option_some, panic_call,
+    return_stmt, string_lit, synth_span, unreachable_call,
 };
 
 use super::cm_free::{FlatSlot, synthesize_free_cm_flat};
@@ -342,60 +342,31 @@ fn take_task_result(result: &ResultSlot, items: &CompilerItems) -> TirStmt {
         declared,
         bound,
     } = result;
-    let span = synth_span();
     let (_, _, some_name, some_index) = items.require_variant_case(CompilerItem::OptionSome);
     let (_, _, none_name, none_index) = items.require_variant_case(CompilerItem::OptionNone);
-    let arm = |pattern, stmts: Vec<TirStmt>| TirMatchArm {
-        pattern,
-        guard: None,
-        body: TirExpr::new(
-            TirExprKind::Block(TirBlock::new(stmts, span)),
-            TypeTable::UNIT,
-            span,
+    let arms = vec![
+        case_arm(
+            slot_type,
+            some_name.to_string(),
+            some_index,
+            declared,
+            Some((TASK_VALUE_LOCAL.to_string(), bound)),
+            vec![return_stmt(Some(local_ref(
+                bound,
+                TASK_VALUE_LOCAL,
+                declared,
+            )))],
         ),
-        span,
-        consumes: true,
-    };
-    let some_arm = arm(
-        TirPattern::Variant {
-            enum_type: slot_type,
-            variant_name: some_name.to_string(),
-            case_index: some_index,
-            bindings: vec![TirPattern::Binding {
-                name: TASK_VALUE_LOCAL.to_string(),
-                local_index: bound,
-                type_id: declared,
-            }],
-            payload_type: declared,
-        },
-        vec![TirStmt::new(
-            TirStmtKind::Return {
-                value: Some(local_ref(bound, TASK_VALUE_LOCAL, declared)),
-            },
-            span,
-        )],
-    );
-    let none_arm = arm(
-        TirPattern::Variant {
-            enum_type: slot_type,
-            variant_name: none_name.to_string(),
-            case_index: none_index,
-            bindings: vec![],
-            payload_type: TypeTable::UNIT,
-        },
-        vec![expr_stmt(unreachable_call(declared, span))],
-    );
-    TirStmt::new(
-        TirStmtKind::Expr(TirExpr::new(
-            TirExprKind::Match {
-                expr: Box::new(local_ref(slot, TASK_RESULT_LOCAL, slot_type)),
-                arms: vec![some_arm, none_arm],
-            },
+        case_arm(
+            slot_type,
+            none_name.to_string(),
+            none_index,
             TypeTable::UNIT,
-            span,
-        )),
-        span,
-    )
+            None,
+            vec![expr_stmt(unreachable_call(declared, synth_span()))],
+        ),
+    ];
+    match_stmt(local_ref(slot, TASK_RESULT_LOCAL, slot_type), arms)
 }
 
 /// The local the `Some` arm binds the delivered value to.
@@ -603,63 +574,28 @@ fn generate_inline_task_return(
         )));
         // No return here: see comment in ok_stmts above.
 
-        // Combine Ok/Err arms in a single TIR `Match` over the
-        // materialised result. Each arm's pattern binds the payload
-        // local that the arm body reads from, replacing the previous
-        // `let $ok_val = variant_payload(result, Ok)` /
-        // `let $err_val = variant_payload(result, Err)` extractions.
-        let span = synth_span();
-        let ok_arm = TirMatchArm {
-            pattern: TirPattern::Variant {
-                enum_type: value_type_id,
-                variant_name: ok_case_name,
-                case_index: ok_case_index,
-                bindings: vec![TirPattern::Binding {
-                    name: ok_payload_name,
-                    local_index: ok_payload_local,
-                    type_id: ok_type_id,
-                }],
-                payload_type: ok_type_id,
-            },
-            guard: None,
-            body: TirExpr::new(
-                TirExprKind::Block(TirBlock::new(ok_stmts, span)),
-                TypeTable::UNIT,
-                span,
+        let arms = vec![
+            case_arm(
+                value_type_id,
+                ok_case_name,
+                ok_case_index,
+                ok_type_id,
+                Some((ok_payload_name, ok_payload_local)),
+                ok_stmts,
             ),
-            span,
-            consumes: true,
-        };
-        let err_arm = TirMatchArm {
-            pattern: TirPattern::Variant {
-                enum_type: value_type_id,
-                variant_name: err_case_name,
-                case_index: err_case_index,
-                bindings: vec![TirPattern::Binding {
-                    name: err_payload_name,
-                    local_index: err_payload_local,
-                    type_id: err_type_id,
-                }],
-                payload_type: err_type_id,
-            },
-            guard: None,
-            body: TirExpr::new(
-                TirExprKind::Block(TirBlock::new(err_stmts, span)),
-                TypeTable::UNIT,
-                span,
+            case_arm(
+                value_type_id,
+                err_case_name,
+                err_case_index,
+                err_type_id,
+                Some((err_payload_name, err_payload_local)),
+                err_stmts,
             ),
-            span,
-            consumes: true,
-        };
-        let match_expr = TirExpr::new(
-            TirExprKind::Match {
-                expr: Box::new(local_ref(result_local, "$task_ret", value_type_id)),
-                arms: vec![ok_arm, err_arm],
-            },
-            TypeTable::UNIT,
-            span,
-        );
-        stmts.push(TirStmt::new(TirStmtKind::Expr(match_expr), span));
+        ];
+        stmts.push(match_stmt(
+            local_ref(result_local, "$task_ret", value_type_id),
+            arms,
+        ));
         // One walk after the match, not one per arm: the slots outlive it, and
         // their discriminant tells the walk which payload is live.
         stmts.extend(synthesize_free_cm_flat(

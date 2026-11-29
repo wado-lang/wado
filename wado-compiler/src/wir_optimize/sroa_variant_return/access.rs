@@ -342,7 +342,7 @@ pub(super) fn replace_variant_accesses(
     }
 
     // Recurse into children
-    instr.for_each_boxed_child_mut(&mut |child| {
+    instr.for_each_child_mut(&mut |child| {
         replace_variant_accesses(child, variant_replacements, refcast_aliases);
     });
 }

@@ -38,19 +38,16 @@
 
 use { Level } from "core:log";
 use { Visibility, GrammarOption, NamedAction, LexerRule, RepeatKind, ActionSource, AltAction } from "./ir.wado";
-use { LitToken } from "./lexer_gen.wado";
 use { AltBinding } from "./attr_resolve.wado";
 use { GateScope } from "./scan_gate.wado";
-use { sets_overlap } from "./token_kinds.wado";
+use { sets_overlap } from "./kind_sets.wado";
 
 // ==========================================================================
 // Top-level
 // ==========================================================================
 
-/// The complete lowered grammar consumed by parser-side code
-/// generation. Lexer / highlight emission still take surface `Grammar`
-/// in v1; their data is included here so that a future migration can
-/// drop the surface IR entirely.
+/// The complete lowered grammar every emitter reads. The lexer rules are still
+/// the surface `LexerRule`s.
 ///
 /// Construction is the responsibility of `lower(Grammar)`; consumers
 /// treat all fields as read-only. The struct is plain data so a
@@ -70,10 +67,17 @@ pub struct LoweredGrammar {
     /// Grammar-level `@name { ... }` actions. Same comment-block
     /// passthrough as `options`.
     pub named_actions: List<NamedAction>,
+    /// The declared `superClass` options, shown in the generated header, or
+    /// empty.
+    pub lexer_superclass: String,
+    pub parser_superclass: String,
     /// Lexer rules in source order. Lexer emission consumes these
     /// directly (no per-rule lowering performed in v1). The vector
     /// includes `is_virtual = true` entries from `tokens { }` blocks.
     pub lexer_rules: List<LexerRule>,
+    /// Whether the lexer runs `{ ... }` action bodies at all
+    /// (`lexer_grammar_executes_actions`).
+    pub lexer_executes_actions: bool,
     /// Mode names indexed by `LexerRule.mode` / `set_mode` /
     /// `push_mode`. Index 0 is always `DEFAULT_MODE`.
     pub mode_names: List<String>,
@@ -98,6 +102,12 @@ pub struct LoweredGrammar {
     /// `diagnostic_level` gives its kind. In the order lowering raised
     /// them, deduped on `(owner, message)`.
     pub diagnostics: List<Diagnostic>,
+}
+
+/// A parser literal (`'foo'`) and the `TK_LIT_*` constant it mints.
+pub struct LitToken {
+    pub text: String,
+    pub const_name: String,
 }
 
 /// A prediction-strategy diagnostic attached to a single decision site.
@@ -218,10 +228,10 @@ impl DiagnosticOwner {
 /// New kinds land here together with the lowering site that raises them
 /// and a fixture.
 pub variant DiagnosticKind {
-    /// Two or more alts share a leading token; the overlap is resolved
-    /// by a scan-side longest-match tournament rather than a token-led
-    /// `if/else` chain. Sound, but the author may have intended
-    /// disjoint alts.
+    /// Two or more alts share a leading token, and no lookahead the static
+    /// path reads separates them, so a scan-side longest-match tournament
+    /// ranks them rather than a token-led `if/else` chain. Sound, but the
+    /// author may have intended disjoint alts.
     OverlapTournament,
     /// An `e?` could not be decided by a fixed-token lookahead and fell
     /// back to a scan guard: the optional body is scanned speculatively on
@@ -371,8 +381,6 @@ pub struct MultiAltRule {
     /// Scan-side counterpart of `alts`, again indexed by original
     /// alt index.
     pub scan_alts: List<ScanBody>,
-    /// Dispatch shape between the alternatives. Parse and scan share it.
-    pub dispatch: MultiAltDispatch,
     /// How emit chooses between the alternatives, parse and scan alike.
     pub decision: RuleDecision,
 }
@@ -473,10 +481,8 @@ pub struct RuleAmbiguousNode {
 /// emit precedence-climbing dispatch.
 pub struct LeftRecursiveRule {
     pub header: RuleHeader,
-    /// Non-LR alternatives, lowered as a single multi-alt body. When
-    /// only one non-LR alt exists, this is still a `MultiAltRule`
-    /// with a `MultiAltDispatch::Direct` that has a single branch —
-    /// emit treats both cases uniformly.
+    /// Non-LR alternatives, lowered as a single multi-alt body, even
+    /// where only one exists: emit treats both cases uniformly.
     pub atom: MultiAltRule,
     /// LR alternatives (those whose first non-trivial element is a
     /// self-ref to this rule), in original source order. Each carries
@@ -626,44 +632,8 @@ pub struct LrDispatchData {
 }
 
 // ==========================================================================
-// Multi-alt dispatch
+// Lookahead classes
 // ==========================================================================
-
-/// How a multi-alternative rule (or rule atom) dispatches between its
-/// alts at parse time. Lowering picks exactly one variant per multi-
-/// alt body; emit pattern-matches the variant and translates each
-/// shape into the corresponding `if` chain / scan tournament.
-///
-/// Only the two shapes below are emitted today. The variant set has
-/// been narrowed deliberately:
-///
-/// * `PredictDispatch` (a full SLL prediction-tree dispatch akin to
-///   ANTLR4's `ParserATNSimulator`) — never required by any
-///   committed grammar; emit's prediction tree
-///   (`prediction::PredictionNode`) is an emit-private SLL
-///   intermediary that does not surface in GIR.
-/// * `PartialScanDispatch` (some-alts-scannable + others-fall-through)
-///   — would let mixed scannable / unscannable alt sets coexist;
-///   currently `Tournament` requires every alt to be scannable, and
-///   unscannable alt sets are rejected at codegen time as a hard
-///   `panic!`.
-/// * `SaveRewindDispatch` (per-alt save-and-rewind) — last-ditch
-///   backtracking fallback.
-///
-/// Re-introducing any of the three is a deliberate act: extend this
-/// variant, extend lower's classifier, and add the emit translator
-/// at the same time. Until then, every overlap case must fit into
-/// `Tournament`.
-pub variant MultiAltDispatch {
-    /// Alts have disjoint first-sets — straight token-led `if/else if`
-    /// chain followed by an error fallback. Used by the bulk of
-    /// "normal" rules.
-    Direct(DirectDispatch),
-    /// All non-last alts have full scan helpers (cover the entire
-    /// alternative). Emit runs every scan, picks the longest, parses
-    /// the winner. Equivalent to ANTLR4's longest-match LL choice.
-    Tournament(TournamentDispatch),
-}
 
 /// What a lookahead test admits. `Everything` and `Untestable` both render
 /// `true` and differ in whether the arm may keep its place.
@@ -802,28 +772,6 @@ pub fn alt_class_first_set(c: &AltClass) -> List<i32> {
         OpenEnded(tokens) => *tokens,
         _::Subsumed => [],
     };
-}
-
-/// Token-led dispatch for non-overlapping alts.
-pub struct DirectDispatch {
-    /// One branch per alt, in the order emit should test them.
-    /// `alt_class` says what selects the alt; `alt_index` is the original
-    /// alt position. Branches with overlapping first sets are not
-    /// permitted — those land in `Tournament` instead.
-    pub branches: List<DispatchBranch>,
-}
-
-pub struct DispatchBranch {
-    pub alt_class: AltClass,
-    pub alt_index: i32,
-}
-
-/// Scan tournament dispatch.
-pub struct TournamentDispatch {
-    /// Original alt indices in dispatch order
-    /// (`sort_group_by_element_count`). The longest-match scan
-    /// winner triggers the corresponding `parse_<rule>_alt_<idx>`.
-    pub alts: List<i32>,
 }
 
 // ==========================================================================

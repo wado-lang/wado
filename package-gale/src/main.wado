@@ -2,9 +2,9 @@ use { args, print, eprintln, exit, Stdout, Stderr, Environment, Exit } from "cor
 use { Deserialize } from "core:serde";
 use { parse } from "core:args";
 use { Preopens, Descriptor, Filesize, PathFlags, OpenFlags, DescriptorFlags } from "wasi:filesystem";
-use { GenerateOptions, canonicalize_for_analysis, lower_for_analysis } from "./codegen.wado";
+use { EmitInputs, GenerateOptions, lower_for_emit } from "./codegen.wado";
 use { gen_source, load_and_merge, absolute_path_hint } from "./gen_source.wado";
-use { PredictionMode } from "./gen_settings.wado";
+use { GenSettings, PredictionMode } from "./gen_settings.wado";
 use { Level, set_log_level } from "core:log";
 use { render_dump, render_atn_dump } from "./dump.wado";
 use { render_lexer_dump } from "./lexer_dump.wado";
@@ -140,26 +140,19 @@ fn cmd_dump(paths: List<String>, atn: bool, lexer: bool) -> Result<(), String> w
     }
     let mut merged = load_and_merge(&paths)?;
 
-    // `--lexer` reports the lexer emit instead of the GIR dump: the GIR dump
-    // covers the parser only, and lexer strategies are decided at emit time
-    // from the surface IR, so it needs no lowering.
+    // `--lexer` reports the lexer emit instead of the GIR dump, which covers the
+    // parser only.
     if lexer {
         print(render_lexer_dump(&merged));
         return Result::Ok(());
     }
 
-    // `dump` reports what the emitter sees, so it canonicalizes and stamps the
-    // grammar through `generate`'s own prologue — otherwise it reports a shape
-    // no parser is built from, and lowering re-derives per query what the
-    // prologue answers once.
-    let token_kinds = canonicalize_for_analysis(&mut merged);
-    let num_tokens = token_kinds.len();
-
-    // `render_dump` renders with the context that lowered the grammar, whose
-    // actions are wired: lowering asks whether actions execute, so the report
-    // is of the grammar a parser is built from rather than of one with its
-    // predicates ignored.
-    let [lowered, mut ctx] = lower_for_analysis(&mut merged, token_kinds);
+    // `dump` reports what the emitter sees, so it lowers the grammar through
+    // `generate`'s own prologue — otherwise it reports a shape no parser is
+    // built from. `render_dump` renders with the context that lowered it, whose
+    // actions are wired: lowering asks whether actions execute.
+    let EmitInputs { lowered, lctx, num_tokens, .. } = lower_for_emit(&mut merged, GenSettings {});
+    let mut ctx = lctx;
 
     // `--atn` reports the ATN off that same lowering rather than the GIR.
     if atn {

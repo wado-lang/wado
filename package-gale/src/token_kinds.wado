@@ -18,7 +18,6 @@ use {
     Alternative,
 } from "./ir.wado";
 use { token_slot_order, collect_literal_tokens } from "./lexer_gen.wado";
-use { dedup_append_arr } from "./list_util.wado";
 use { HashMap } from "core:collections";
 
 /// Bidirectional token-kind table: `id <-> "TK_*" name`. Built once from
@@ -106,87 +105,6 @@ impl TokenKinds {
     pub fn len(&self) -> i32 {
         return self.names.len();
     }
-}
-
-fn bits_ensure(bits: &mut List<u64>, word: i32) {
-    while bits.len() <= word {
-        bits.push(0 as u64);
-    }
-}
-
-/// Set the bit for `id`.
-pub fn bits_set(bits: &mut List<u64>, id: i32) {
-    let word = id / 64;
-    bits_ensure(bits, word);
-    bits[word] |= 1 as u64 << (id % 64) as u64;
-}
-
-/// Test the bit for `id`.
-pub fn bits_test(bits: &List<u64>, id: i32) -> bool {
-    let word = id / 64;
-    if word >= bits.len() {
-        return false;
-    }
-    return bits[word] & 1 as u64 << (id % 64) as u64 != 0 as u64;
-}
-
-/// OR `src` into `dst`, growing `dst` as needed. Returns whether `dst` grew.
-pub fn bits_union_into(dst: &mut List<u64>, src: &List<u64>) -> bool {
-    let mut changed = false;
-    for let mut i = 0; i < src.len(); i += 1 {
-        let sv = src[i];
-        if sv == 0 as u64 {
-            continue;
-        }
-        bits_ensure(dst, i);
-        let merged = dst[i] | sv;
-        if merged != dst[i] {
-            dst[i] = merged;
-            changed = true;
-        }
-    }
-    return changed;
-}
-
-/// The ids set, ascending.
-pub fn bits_ids(bits: &List<u64>) -> List<i32> {
-    let mut ids: List<i32> = [];
-    for let mut w = 0; w < bits.len(); w += 1 {
-        let mut word = bits[w];
-        while word != 0 as u64 {
-            ids.push(w * 64 + i64::ctz(word as i64) as i32);
-            word &= word - 1 as u64;
-        }
-    }
-    return ids;
-}
-
-/// Append every id in `src` to `result`, skipping any already present (O(1)
-/// bitset probe on `seen`); insertion order is preserved.
-pub fn append_ids(result: &mut List<i32>, seen: &mut List<u64>, src: &List<i32>) {
-    for let id of src {
-        if !bits_test(seen, *id) {
-            bits_set(seen, *id);
-            result.push(*id);
-        }
-    }
-}
-
-/// Whether two token-kind sets share a kind.
-pub fn sets_overlap(a: &List<i32>, b: &List<i32>) -> bool {
-    return a.iter_ref().any(|x| b.contains(x));
-}
-
-/// `a` without the kinds `b` holds, in `a`'s order.
-pub fn subtract_sets(a: &List<i32>, b: &List<i32>) -> List<i32> {
-    return a.iter_value().filter(|x: i32| !b.contains(&x)).collect();
-}
-
-/// The union of two token-kind arrays: `a` in order, then what `b` adds.
-pub fn union_kind_arrays(a: &List<i32>, b: &List<i32>) -> List<i32> {
-    let mut result = *a;
-    dedup_append_arr(&mut result, b);
-    return result;
 }
 
 /// Stamp every terminal element in the parser rules with its canonical kind id,

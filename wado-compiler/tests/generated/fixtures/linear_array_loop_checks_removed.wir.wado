@@ -303,8 +303,8 @@ fn "linear_array_loop_checks_removed.wado/dot"($mv$x$block, $mv$x$len, $mv$w$blo
                 self_18 = builtin::load_v128($licm_ptr_60 + (v * 16));
                 $contract_arg_0 = at + v;
                 rhs_19 = builtin::load_v128($licm_ptr_61 + ($contract_arg_0 * 16));
-                self_18 = self_18 * rhs_19;
-                sum = sum + self_18;
+                self_18 = self_18 f32x4.mul rhs_19;
+                sum = sum f32x4.add self_18;
                 v = v + 1;
                 continue l4;
             };
@@ -326,8 +326,8 @@ fn "linear_array_loop_checks_removed.wado/dot"($mv$x$block, $mv$x$len, $mv$w$blo
                     unreachable;
                 }
                 rhs_19 = builtin::load_v128($licm_ptr_61 + ($contract_arg_0 * 16));
-                self_18 = self_18 * rhs_19;
-                sum = sum + self_18;
+                self_18 = self_18 f32x4.mul rhs_19;
+                sum = sum f32x4.add self_18;
                 v = v + 1;
                 continue l6;
             };
