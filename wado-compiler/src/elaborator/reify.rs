@@ -11099,11 +11099,10 @@ fn unit_placeholder(span: Span) -> TirExpr {
     TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span)
 }
 
-/// The local an argument names, through the references a receiver takes and
-/// the ones it auto-derefs.
 /// The expression `place` reads its storage out of: its variable, or the
 /// value a call produced.
 fn place_base_mut(place: &mut TirExpr) -> &mut TirExpr {
+    // Matched twice: a borrow returned from one arm holds `place` in every arm.
     let descends = matches!(
         place.kind,
         TirExprKind::FieldAccess { .. }
@@ -11120,10 +11119,12 @@ fn place_base_mut(place: &mut TirExpr) -> &mut TirExpr {
         TirExprKind::FieldAccess { expr, .. }
         | TirExprKind::Index { expr, .. }
         | TirExprKind::Unary { expr, .. } => place_base_mut(expr),
-        _ => unreachable!("checked above"),
+        _ => unreachable!(),
     }
 }
 
+/// The local an argument names, through the references a receiver takes and
+/// the ones it auto-derefs.
 fn scoped_temp(arg: &TirExpr) -> Option<u32> {
     match &arg.kind {
         TirExprKind::Local { index, .. } => Some(*index),
