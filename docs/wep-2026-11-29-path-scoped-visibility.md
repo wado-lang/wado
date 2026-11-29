@@ -102,7 +102,11 @@ defining side declares it and the signature rule checks it.
    enforces them at every name, and extends the signature rule to them, tested
    from e2e fixtures. The rules go into
    [Visibility](./spec-modules.md#visibility).
-2. Gale adopts them. `ir.wado` splits into the vocabulary emit shares with
+2. `wado query reach [dir]` lists a package's path-scoped items and module
+   bounds, the modules each path matches and the paths that match none.
+   `--symbol <notation>` lists the modules one item reaches. `--json` gives the
+   same as data, and the language service reuses it.
+3. Gale adopts them. `ir.wado` splits into the vocabulary emit shares with
    lowering (character sets, repeat kinds, actions, options) and the surface IR
    (`Grammar`, the rules, the elements), which takes a module bound. The places
    the bound rejects are fixed, `LoweredGrammar`'s lexer rules and
@@ -111,7 +115,5 @@ defining side declares it and the signature rule checks it.
 
 ## Known gaps
 
-- No command shows a package's layers or finds a module that a path list
-  misses.
 - A dependency of another package cannot be bounded this way, such as keeping
   `core:process` out of a layer.
