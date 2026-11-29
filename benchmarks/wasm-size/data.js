@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795950292287,
+  "lastUpdate": 1795960889421,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84097,6 +84097,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c6d00a559b487a24c03c832c5f56f1f9a626e79c"
         },
         "date": 1795950291514,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7366,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24909,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334578,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1a8df3fbebac4cb7288fe123631520f2322a72cd",
+          "message": "Merge pull request #2816 from wado-lang/wasmtime-51\n\nchore(deps): wasmtime 51, sieve 68% faster",
+          "timestamp": "2026-11-29T22:40:22+09:00",
+          "tree_id": "767981fdf910761bac542aadbb395d6c2448a628",
+          "url": "https://github.com/wado-lang/wado/commit/1a8df3fbebac4cb7288fe123631520f2322a72cd"
+        },
+        "date": 1795960888517,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
