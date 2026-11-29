@@ -46,7 +46,10 @@ internal("./lexer_lower.wado", "./g4/**") struct LexerRule { … }
 ```
 
 A path is relative to the file it is written in, as a `use` path is, and may
-hold globs. It is matched against the modules of the declaring package, as
+hold globs. The glob syntax is the one `[test].exclude` takes
+([Test Discovery](./spec-testing.md#test-discovery)): `*` and `?` stop at a
+`/`, and `**` spans directories. A path without a glob names one file. It is
+matched against the modules of the declaring package, as
 [The Modules of a Package](./spec-packages.md#the-modules-of-a-package) lists
 them, whatever a given compile loads. It names nothing outside that package,
 since an `internal` item never leaves it.
@@ -67,6 +70,10 @@ The ladder gains a rung between the file and the package:
 | `pub`                | Other packages                          |
 
 One reach is narrower than another when its set is a subset of the other's.
+
+A test module is a module of the package like any other, so a bound admits it
+only when a path names it, as it would any module (`"../tests/**"`). Naming the
+tests costs the build nothing: a test never enters what the package builds.
 
 A path that matches no module draws a warning, not an error. It may be a typo,
 or a layer not written yet, and an error would stop the build in the middle of
@@ -118,15 +125,18 @@ checks it.
 
 ## Roadmap
 
-1. The compiler parses and resolves `internal(…)` and `#![internal(…)]`,
+1. The specification defines Wado's glob syntax in one place, and every rule
+   that takes a glob (`[test]`, `[format]`, and the paths here) refers to it
+   rather than restating it.
+2. The compiler parses and resolves `internal(…)` and `#![internal(…)]`,
    enforces them at every name, and extends the signature rule to them, tested
    from e2e fixtures. The rules go into
    [Visibility](./spec-modules.md#visibility).
-2. `wado query reach [dir]` lists a package's path-scoped items and module
+3. `wado query reach [dir]` lists a package's path-scoped items and module
    bounds, the modules each path matches and the paths that match none.
    `--symbol <notation>` lists the modules one item reaches. `--json` gives the
    same as data, and the language service reuses it.
-3. Gale adopts them. `ir.wado` splits into the vocabulary emit shares with
+4. Gale adopts them. `ir.wado` splits into the vocabulary emit shares with
    lowering (character sets, repeat kinds, actions, options, `Visibility`) and
    the surface IR (`Grammar`, the rules, the elements), which takes a module
    bound. The lowering modules (`lower.wado`, `lexer_lower.wado`, `codegen.wado`)
@@ -138,11 +148,7 @@ checks it.
 
 ## Known gaps
 
-- Whether a test module of the package must be named by a path to reach a
-  bounded item, or is admitted without one, is not decided. Gale's tests import
-  the surface IR directly.
-- The glob syntax is not decided: what `*` and `**` match, and whether a path
-  without a glob names only a file. A generated module has no source path of
-  its own, and how a path names one is not decided either.
+- A generated module has no source path of its own, and how a path names one is
+  not decided. Nothing needs it yet.
 - A dependency of another package cannot be bounded this way, such as keeping
   `core:process` out of a layer.
