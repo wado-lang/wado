@@ -55,8 +55,8 @@ See `docs/wep-2026-05-06-core-router.md` for the design.
 let mut routes = Router::<i32>::new();
 routes.get("/health", 1);
 routes.get("/users/:id", 2);
-assert routes.match_path(Method::Get, &"/health") matches { Some(hit) && hit.handler == 1 };
-assert routes.match_path(Method::Get, &"/users/42") matches { Some(hit) && hit.handler == 2
+assert routes.match_path(Method::Get, "/health") matches { Some(hit) && hit.handler == 1 };
+assert routes.match_path(Method::Get, "/users/42") matches { Some(hit) && hit.handler == 2
     && hit.params.get("id") matches { Some(v) && v == "42" } };
 ```
 
@@ -152,7 +152,7 @@ included, replacing the `any` handler registered there before. A handler
 registered for the request's method at the same pattern wins over it.
 Panics on a malformed pattern.
 
-#### `pub fn match_path(&self, method: Method, path: &String) -> Option<&RouteMatch<H>>`
+#### `pub fn match_path<S: AsStrSlice>(&self, method: Method, path: S) -> Option<&RouteMatch<H>>`
 
 The route `path` matches under `method`, or `None`. `path` is the path
 alone, with no query or fragment; `match_request` strips them.
