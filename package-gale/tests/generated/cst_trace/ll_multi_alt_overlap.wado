@@ -2370,6 +2370,7 @@ struct ClosureScratch {
     cset: CfgSet,
     rset: CfgSet,
     work: List<AtnConfig>,
+    popped: i32,
     expanded: List<i32>,
     hidden_alts: List<i32>,
 }
@@ -2380,9 +2381,28 @@ impl ClosureScratch {
             cset: CfgSet::new(),
             rset: CfgSet::new(),
             work: [],
+            popped: 0,
             expanded: [],
             hidden_alts: [],
         };
+    }
+
+    fn begin(&mut self, seeds: &List<AtnConfig>) {
+        self.cset.clear();
+        self.rset.clear();
+        self.expanded.clear();
+        self.hidden_alts.clear();
+        self.work.clear();
+        self.work.extend(seeds);
+        self.popped = 0;
+    }
+
+    fn next_work(&mut self) -> Option<AtnConfig> {
+        self.popped += 1;
+        if self.popped > ATN_CLOSURE_GUARD {
+            return null;
+        }
+        return self.work.pop();
     }
 }
 
@@ -2394,18 +2414,8 @@ fn atn_closure(
     lr_loop_unconsumed: i32 = -1,
     preds: &AtnPreds = &ATN_NO_PREDS,
 ) -> List<AtnConfig> {
-    scratch.cset.clear();
-    scratch.rset.clear();
-    scratch.expanded.clear();
-    scratch.hidden_alts.clear();
-    scratch.work.clear();
-    scratch.work.extend(seeds);
-    let mut guard = 0;
-    while let Some(c) = scratch.work.pop() {
-        guard += 1;
-        if guard > ATN_CLOSURE_GUARD {
-            break;
-        }
+    scratch.begin(seeds);
+    while let Some(c) = scratch.next_work() {
         if c.state == lr_loop_unconsumed
             && sim.tr_kind[sim.state_tr_start[c.state] + c.alt % ATN_FAILED_ALT] == ATN_TR_PRECEDENCE {
             continue;
@@ -2425,18 +2435,8 @@ fn atn_closure_cached(
     scratch: &mut ClosureScratch,
     cache: &mut AtnClosureCache,
 ) -> List<AtnConfig> {
-    scratch.cset.clear();
-    scratch.rset.clear();
-    scratch.expanded.clear();
-    scratch.hidden_alts.clear();
-    scratch.work.clear();
-    scratch.work.extend(seeds);
-    let mut guard = 0;
-    while let Some(c) = scratch.work.pop() {
-        guard += 1;
-        if guard > ATN_CLOSURE_GUARD {
-            break;
-        }
+    scratch.begin(seeds);
+    while let Some(c) = scratch.next_work() {
         let pctx = atn_unexpanded(arena, scratch, &c);
         if pctx < 0 {
             continue;
@@ -2482,7 +2482,12 @@ struct AtnClosureCache {
 
 impl AtnClosureCache {
     fn new() -> AtnClosureCache {
-        return AtnClosureCache { index: AtnKeyMap::new(), from: [], configs: [], scratch: ClosureScratch::new() };
+        return AtnClosureCache {
+            index: AtnKeyMap::new(),
+            from: [],
+            configs: [],
+            scratch: ClosureScratch::new(),
+        };
     }
 
     fn entry_of(&mut self, sim: &AtnSim, arena: &mut CtxArena, state: i32, pr: i32) -> i32 {
@@ -3333,11 +3338,13 @@ impl AtnDfa {
         }
         let from = self.seeds.keys.len();
         for let e of first {
-            self.seeds.keys.push((e >> ATN_ENTRY_STATE_SHIFT) as i32 - 2);
-            self.seeds.keys.push(0);
-            self.seeds.keys.push((e >> ATN_NODE_BITS & (CFG_KEY_PR_SLOT - 1) as i64) as i32);
-            self.seeds.keys.push((e & ATN_NODE_PAIR_STRIDE - 1) as i32);
-            self.seeds.keys.push(ATN_NO_GUARD);
+            self.push_seed_config(&AtnConfig {
+                state: (e >> ATN_ENTRY_STATE_SHIFT) as i32 - 2,
+                alt: 0,
+                pr: (e >> ATN_NODE_BITS & (CFG_KEY_PR_SLOT - 1) as i64) as i32,
+                pctx: (e & ATN_NODE_PAIR_STRIDE - 1) as i32,
+                guard: ATN_NO_GUARD,
+            });
         }
         return self.seed(from);
     }
