@@ -436,7 +436,9 @@ fn expr_returns_match(body: &Body, expr: ExprId, expected: &ExpectedShape<'_>) -
         },
         // A break to another label carries that block's value, which is free
         // to be anything; only the exits of this one carry the aggregate.
-        ExprKind::LabeledBlock { label, block: b, .. } => {
+        ExprKind::LabeledBlock {
+            label, block: b, ..
+        } => {
             block_tail_returns_match(body, *b, expected)
                 && body
                     .break_values_to(NodeRef::Block(*b), label)

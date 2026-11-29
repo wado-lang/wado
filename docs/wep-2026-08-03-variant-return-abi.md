@@ -222,6 +222,10 @@ Every `Return` must produce a fresh variant value:
 - `Return(Call(g))` where `g` is another candidate returning the same variant —
   the tail-call rule;
 - `Return(null)`, the `Option::None` literal;
+- a stored variant: a read of a local no `VariantConstruct` defines, a global,
+  a field, an element or a payload, such as `return self.any`. It qualifies
+  only beside a leaf of another kind, since a function whose every leaf reads
+  one would trade no allocation for a tag test;
 - `Block` / `If` / `Match` / `Switch` whose every leaf is one of the above;
 - a diverging (`Never`-typed) value.
 
@@ -248,6 +252,8 @@ are accepted), exactly as `sroa_param` and `widen.rs` do.
 
 Callee: `return_type` becomes the tuple type; each `Return` leaf's
 `VariantConstruct` becomes a `TupleLiteral` of tag plus slots, per the layout.
+A stored leaf `e` becomes `{ let v = e; match tag(v) { k => [k, slots of v…] } }`:
+the tag test the caller would have made moves into the callee.
 
 Call sites: the bound temp's type becomes the tuple; `VariantTest` becomes
 `FieldAccess(t, "0") == k`; `VariantPayload` becomes the slot read (unwrapped
