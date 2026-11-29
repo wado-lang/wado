@@ -161,12 +161,14 @@ Where the expected type is `&mut T`, a `&mut T` reached through a writable
 place is reborrowed: the position takes a second reference to the same
 referent, and the original stays usable. So a `&mut` parameter is handed to two
 calls in a row. The positions that state a type are a call's argument, a
-field's value in a struct literal, an assigned value, an annotated `let`'s
-value, a `return`'s value and the receiver of a method taking `self`. A scrutinee and a `for`'s iterable reborrow too, since a pattern or a
-loop reaches through the `&mut` rather than taking it. The `&mut` an `if`, a
-`match` or a block yields is reborrowed where the expression is reborrowed, or
-where a field is read or written through it. `let b = a;` moves `a`,
-and `let b: &mut T = a;` reborrows it, as in Rust.
+field's value in a struct literal, an element of a tuple or list literal, an
+assigned value, an annotated `let`'s value, a `return`'s value and the receiver
+of a method taking `self`. A scrutinee, the value of a `let` whose pattern
+destructures, and a `for`'s iterable reborrow too, since a pattern or a loop
+reaches through the `&mut` rather than taking it. The `&mut` an `if`, a `match`
+or a block yields is reborrowed where the expression is reborrowed, or where a
+field is read or written through it. `let b = a;` moves `a`, and
+`let b: &mut T = a;` reborrows it, as in Rust.
 
 <!-- {"fixture":"mut_ref_affine_reborrow.wado"} -->
 
@@ -183,7 +185,8 @@ test "a &mut passed where one is expected is lent, not moved" {
 }
 ```
 
-A type parameter takes a `&mut F` only where it is declared `affine`
+A type parameter takes a `&mut F` only where it is declared `affine`; an
+unmarked one is lent a `&F` where that meets its bounds
 ([Generic Code](./spec-affine.md#generic-code)).
 
 Rationale: [WEP: Writable References](./wep-2026-11-27-writable-references.md).

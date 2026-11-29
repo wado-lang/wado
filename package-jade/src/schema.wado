@@ -145,7 +145,7 @@ impl SchemaObject {
         return SchemaObject { const: Option::Some(value) };
     }
 
-    fn each_keyword<K: KeywordSink>(&self, k: &mut K) -> Result<(), SerializeError> {
+    fn each_keyword<affine K: KeywordSink>(&self, k: &mut K) -> Result<(), SerializeError> {
         k.some("$schema", &self.dialect)?;
         k.some("$id", &self.id)?;
         k.map("$vocabulary", &self.vocabulary)?;
@@ -320,7 +320,7 @@ fn keyword_names() -> HashSet<String> {
 /// Where `SchemaObject::each_keyword` sends each keyword: to count them, as a
 /// map must know its length before its first entry, to write them, or to name
 /// them all.
-trait KeywordSink with () {
+affine trait KeywordSink with () {
     fn put<V: Serialize>(&mut self, key: String, value: &V) -> Result<(), SerializeError>;
 
     fn some<V: Serialize>(&mut self, key: String, value: &Option<V>) -> Result<(), SerializeError> {
@@ -464,7 +464,7 @@ impl KeywordSink for KeywordNames {
     }
 }
 
-struct KeywordWriter<M> {
+struct KeywordWriter<affine M> {
     map: M,
 }
 

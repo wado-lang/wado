@@ -65,6 +65,19 @@ test "a by-value self lends a &mut receiver" {
     assert it.next() == Option::Some(2);
 }
 
+test "a literal's element and a destructuring let lend a &mut" {
+    let mut n = Counter { n: 0 };
+    let r = &mut n;
+    let views: List<&Counter> = [r];
+    bump(r);
+    let mut slot = Slot::Held(r);
+    let s = &mut slot;
+    let Held(held) = s else { return; };
+    bump(*held);
+    assert s matches { Held(_) };
+    assert views[0].n == 2;
+}
+
 test "a return lends the &mut a holder keeps" {
     let mut n = Counter { n: 0 };
     let mut c = Cursor { at: &mut n };

@@ -670,6 +670,7 @@ let val = **rr;       // double dereference
 fn read(r: &i32) { ... }
 let mut y = 0;
 read(&mut y);         // OK: &mut i32 coerced to &i32
+buf.push_str(other);  // other: &mut String; an unmarked `S` is lent a &String
 
 // == compares the values, as in Rust; ref_eq asks for one place
 let a = 42;

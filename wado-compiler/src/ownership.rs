@@ -5,7 +5,7 @@
 
 use crate::ast::{
     AssignTarget, AstId, Block, Condition, ConditionElement, Expr, IdentExpr, Literal, MatchArm,
-    Stmt, UnaryOp,
+    Pattern, Stmt, UnaryOp,
 };
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::symbol::{Symbol, SymbolKind};
@@ -234,7 +234,11 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
             Stmt::Let(l) => {
                 if let Some(value) = &l.value {
                     self.extend(value, false);
-                    let mode = if l.ty.is_some() {
+                    // A pattern that binds no name to the whole value reaches
+                    // through it, as a scrutinee does.
+                    let binds_whole =
+                        matches!(l.pattern, Pattern::Ident { .. } | Pattern::MutIdent { .. });
+                    let mode = if l.ty.is_some() || !binds_whole {
                         self.expected(value)
                     } else {
                         Consume
@@ -490,7 +494,7 @@ fn positions(expr: &Expr) -> Vec<(&Expr, Position)> {
             .map(|spread| (&*spread.expr, consume))
             .chain(s.fields.iter().map(|field| (&field.value, expected)))
             .collect(),
-        Expr::TupleLiteral(t) => t.elements.iter().map(|el| (el, consume)).collect(),
+        Expr::TupleLiteral(t) => t.elements.iter().map(|el| (el, expected)).collect(),
         Expr::TupleComprehension(c) => vec![(&c.iterable, consume), (&c.body, consume)],
         Expr::TemplateString(ts) => ts.interpolations().map(|hole| (hole, borrow)).collect(),
         Expr::TaggedTemplate(t) => t

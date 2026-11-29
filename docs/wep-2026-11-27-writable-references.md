@@ -69,7 +69,9 @@ around it.
 
 Generic code needs nothing new. `&mut F` instantiates only a type parameter
 declared `affine`, so a body that copies a `T` out of a `&List<T>` never sees
-one.
+one. A `&mut F` handed to an unmarked parameter lends `&F` where `&F` meets
+its bounds, since the body may do no more with a `&mut F` than with a `&F`;
+`buf.push_str(other)` keeps working for an `other: &mut String`.
 
 Three consequences follow, each stated in the specification:
 
@@ -113,10 +115,12 @@ the same referent.
 Only an expected type reborrows. `let b = a;` moves `a`, and
 `let b: &mut T = a;` reborrows it, as in Rust. Both are of a `T` that is
 `RefMut`: a scoped `&mut` binds to no variable. A `return`'s value states the
-function's return type, so it reborrows, as Rust's does. A scrutinee and a
-`for`'s iterable reborrow as well, since a pattern or a loop reaches through
-the `&mut` rather than taking it. A branch's value reborrows where its `if` or
-`match` does, as Rust's coercion sites reach into a branch.
+function's return type, so it reborrows, as Rust's does, and so do a
+literal's elements and a by-value receiver. A scrutinee, a destructuring
+`let`'s value and a `for`'s iterable reborrow as well, since a pattern or a
+loop reaches through the `&mut` rather than taking it. A branch's value
+reborrows where its `if` or `match` does, as Rust's coercion sites reach into a
+branch.
 
 ### A shared cell is a reference
 
@@ -407,10 +411,8 @@ Two items land with the step whose rule they serve:
   through its arguments, such as `Option<Conn>`, is not `RefMut`: a `&mut` of
   one is scoped, and a `T: RefMut` bound refuses it. `Option::take` on a field
   of one still works, through the scoped form's store back.
-- A `&mut U` handed to a type parameter not declared `affine` is refused, even
-  where `&U` meets every bound, as `buf.push_str(other)` does for an
-  `other: &mut String`. A concrete `&U` parameter takes the same argument.
-  `&*other` passes, and optimizes worse than a `&U` binding does.
+- A static call through a type path (`Type::method(&mut x)`) does not lend a
+  `&U` to its unmarked type parameters, as a function or method call does.
 
 ## References
 

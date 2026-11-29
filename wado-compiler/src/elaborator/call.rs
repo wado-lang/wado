@@ -475,6 +475,27 @@ impl SettledAs {
 /// The receiver's parameter name, which a default cannot name.
 pub(super) const RECEIVER: &str = "self";
 
+/// The declared parameter of the slot `param` is, among `slots` and the
+/// `declared` parallel to them, where it may lend a `&` for a `&mut`: one not
+/// declared `affine`, and no pack.
+fn lending_slot<'d>(
+    param: TypeId,
+    slots: &[TypeId],
+    declared: &'d [ast::GenericParam],
+) -> Option<&'d ast::GenericParam> {
+    let slot = declared.get(slots.iter().position(|&s| s == param)?)?;
+    (!slot.is_affine && !slot.is_pack).then_some(slot)
+}
+
+/// Whether `arg` is a place or a borrow of one.
+fn names_a_place(arg: &Expr) -> bool {
+    match arg {
+        Expr::Ident(_) | Expr::FieldAccess(_) | Expr::Index(_) => true,
+        Expr::Unary(u) => matches!(u.op, ast::UnaryOp::MutRef | ast::UnaryOp::Deref) && names_a_place(&u.expr),
+        _ => false,
+    }
+}
+
 /// Whether a call supplying `args_len` arguments leaves a defaulted parameter
 /// for a walk to fill. Annotate walks and reify pads on the same answer.
 pub(super) fn omits_a_default(args_len: usize, params: &[(String, Option<Expr>)]) -> bool {
@@ -814,14 +835,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     deferred.push(i);
                     continue;
                 }
-                resolved[i] = Some(this.resolve_arg_against_param(arg, ctx, param, &hints));
+                resolved[i] = Some(this.resolve_arg_against_param(arg, ctx, param, inst, &hints));
             }
             if let Some(inst) = inst {
                 this.link_slots(inst);
             }
             for i in deferred {
                 let param = param_types.get(i).copied();
-                resolved[i] = Some(this.resolve_arg_against_param(&args[i], ctx, param, &hints));
+                resolved[i] =
+                    Some(this.resolve_arg_against_param(&args[i], ctx, param, inst, &hints));
             }
             resolved
                 .into_iter()
@@ -887,6 +909,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         arg: &ast::Expr,
         ctx: &mut FunctionContext,
         param: Option<TypeId>,
+        inst: Option<&Instantiated>,
         hints: &IndexMap<InferVarId, TypeId>,
     ) -> TypeId {
         let Some(param) = param else {
@@ -901,10 +924,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let Some(element) = element {
             return self.resolve_list_view_arg(arg, ctx, expected, element);
         }
-        let checked_against = self.context_literal_expected(arg, expected, hints);
+        let lending = inst
+            .filter(|_| names_a_place(arg))
+            .and_then(|inst| {
+                let declared = inst.links.as_ref().map_or(&[][..], |links| &links.owners);
+                lending_slot(param, &inst.vars, declared)
+            })
+            .cloned();
+        // Resolved against the slot, a `&mut` argument would answer it with
+        // itself before it could lend a `&`. A place, or a borrow of one,
+        // holds no literal the slot's other arguments would answer.
+        let open = self.tysys.type_table.borrow().is_infer_var(expected);
+        let checked_against = match &lending {
+            Some(_) if open => self.mint_infer_var(),
+            _ => self.context_literal_expected(arg, expected, hints),
+        };
         let resolved = self.resolve_expr(arg, ctx, Some(checked_against));
         if !answers_last(Some(arg)) {
-            self.equate(resolved, param);
+            let lent = lending.and_then(|slot| self.lent_as_shared(&slot, resolved));
+            self.equate(lent.unwrap_or(resolved), param);
         }
         resolved
     }
@@ -3593,6 +3631,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         self.answer_open_params_with_never(param_types, args);
         self.apply_infer_holes_each(slots)
+    }
+
+    /// The `&U` a `&mut U` argument lends to `slot`, one [`lending_slot`]
+    /// names: such a slot may be copied, which a `&mut` may not, and a `&U`
+    /// gives the body all it may do with one. Only where `&U` meets every
+    /// bound the slot declares, so a slot only the `&mut` satisfies
+    /// (`I: Iterator`) still names `affine`.
+    fn lent_as_shared(&mut self, slot: &ast::GenericParam, arg: TypeId) -> Option<TypeId> {
+        let arg = self.apply_infer_holes(arg);
+        let ResolvedType::MutRef(pointee) = *self.tysys.type_table.borrow().get(arg) else {
+            return None;
+        };
+        let shared = self.tysys.type_table.borrow_mut().make_ref(pointee);
+        let meets = slot.real_bounds().iter().all(|bound| {
+            bound.type_args.is_empty()
+                && self.tysys.bound_written(bound).is_some_and(|trait_| {
+                    self.tysys
+                        .type_implements_trait(&self.annotate_ctx, shared, &trait_)
+                })
+        });
+        meets.then_some(shared)
     }
 
     /// Resolve a type parameter appearing only inside another's

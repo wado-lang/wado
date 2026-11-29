@@ -184,6 +184,25 @@ export fn run() {
 }
 ```
 
+A `&mut U` a function or method call hands to an unmarked type parameter lends
+a `&U` instead, where `&U` meets every bound the parameter declares: the body
+may copy what it is given, and a `&U` permits all it may do with a `&mut U`.
+So `buf.push_str(other)` takes an `other: &mut String`. A parameter only the
+`&mut` meets, such as `I: Iterator` over `&mut I`, still needs the mark.
+
+<!-- {"fixture":"mut_ref_lent_shared_to_unmarked_param.wado"} -->
+
+```wado
+test "a &mut String passes where an AsStrSlice is expected" {
+    let mut s: String = "ab";
+    let other: &mut String = &mut s;
+    let mut buf: String = "<";
+    buf.push_str(other);
+    other.push('c');
+    assert buf == "<ab" && s == "abc";
+}
+```
+
 The mark belongs to the parameter's declaration, not its name: a method's `T`
 that shadows its impl's `affine T` is unmarked unless written so. An `impl`
 method restates every `affine` its trait's method declares, since a call
