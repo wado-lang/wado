@@ -9,7 +9,7 @@ use std::ops::ControlFlow;
 use cranelift_entity::EntityRef;
 
 use super::arena_query::local_written_by;
-use crate::compiler_item::SeqField;
+use crate::compiler_item::{CompilerItem, LINEAR_ARRAY_LEN_FIELD, SeqField};
 use crate::const_eval::Value;
 use crate::nir::{FuncParts, NirBinaryOp, NirUnaryOp};
 use crate::nir_arena::{
@@ -524,16 +524,16 @@ fn parse_resolved_bound(engine: &Engine, binds: &Binds, op: Operand) -> Option<B
     }
 }
 
-/// Whether `op` (through copy temps) reads the length of a `List` or `String`,
-/// which the runtime keeps in `0..2^31`. Any other `i32` field may be negative.
-pub(super) fn is_seq_length(engine: &Engine, binds: &Binds, op: Operand) -> bool {
+/// The field `op` (through copy temps) reads, and its receiver's type with refs
+/// peeled.
+fn field_read(engine: &Engine, binds: &Binds, op: Operand) -> Option<(u32, TypeId)> {
     let op = resolve(engine, binds, peel_capture_block(engine, binds, op));
     let (field_index, receiver_type) = match op {
         Operand::Expr(e) => match &engine.body.exprs[e].kind {
             ExprKind::FieldAccess {
                 expr, field_index, ..
             } => (*field_index, Some(engine.body.operand_type(*expr))),
-            _ => return false,
+            _ => return None,
         },
         Operand::Value(v) => match engine.body.values.kind(v) {
             ValueKind::FieldAccess {
@@ -547,20 +547,38 @@ pub(super) fn is_seq_length(engine: &Engine, binds: &Binds, op: Operand) -> bool
                     engine.locals().get(l as usize).map(|l| l.type_id)
                 }),
             ),
-            _ => return false,
+            _ => return None,
         },
     };
-    let types = engine.type_table();
-    field_index == SeqField::Len.index()
-        && receiver_type.is_some_and(|t| types.is_seq_container(types.peel_refs(t)))
+    Some((field_index, engine.type_table().peel_refs(receiver_type?)))
+}
+
+/// Whether `op` (through copy temps) reads the length of a `List` or `String`,
+/// which the runtime keeps in `0..2^31`. Any other `i32` field may be negative.
+pub(super) fn is_seq_length(engine: &Engine, binds: &Binds, op: Operand) -> bool {
+    field_read(engine, binds, op).is_some_and(|(field_index, receiver)| {
+        field_index == SeqField::Len.index() && engine.type_table().is_seq_container(receiver)
+    })
+}
+
+/// Whether `op` (through copy temps) reads a length no write makes negative:
+/// a [`is_seq_length`], or a `LinearArray`'s `len`.
+fn is_length_read(engine: &Engine, binds: &Binds, op: Operand) -> bool {
+    is_seq_length(engine, binds, op)
+        || field_read(engine, binds, op).is_some_and(|(field_index, receiver)| {
+            field_index == LINEAR_ARRAY_LEN_FIELD
+                && engine
+                    .type_table()
+                    .is_compiler_item_type(receiver, CompilerItem::LinearArray)
+        })
 }
 
 /// Whether `op` is `>= 0` because it holds some length, if not the current one:
-/// [`is_seq_length`], or a local bound once to a length. A write to the
+/// [`is_length_read`], or a local bound once to a length. A write to the
 /// sequence after the `let` leaves [`Binds`] without the local but its value
 /// still a length.
 fn is_length_valued(engine: &mut Engine, binds: &Binds, op: Operand) -> bool {
-    if is_seq_length(engine, binds, op) {
+    if is_length_read(engine, binds, op) {
         return true;
     }
     let Some(local) = operand_local(engine.body, op) else {
@@ -569,7 +587,7 @@ fn is_length_valued(engine: &mut Engine, binds: &Binds, op: Operand) -> bool {
     engine.local_has_one_version(local)
         && engine.local_def(local).is_some_and(|def| {
             matches!(engine.body.stmts[def].kind, StmtKind::Let { value: Some(v), .. }
-                if is_seq_length(engine, binds, v))
+                if is_length_read(engine, binds, v))
         })
 }
 
