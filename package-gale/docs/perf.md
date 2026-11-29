@@ -255,11 +255,11 @@ recognition stops before a state whose closure did either.
 
 The trees are unchanged on every `.rs` file in the repository. Dev host, `-O2`:
 
-| Input                                 |    Before |     After |
-| ------------------------------------- | --------: | --------: |
-| `benchmark/nesting.wado`, depth 0     | 318 µs/KB | 274 µs/KB |
-| `benchmark/nesting.wado`, depth 16    | 952 µs/KB | 306 µs/KB |
-| Windrow, 60 Rust files (2.1 MB), read |     3.3 s |    1.85 s |
+| Input                                 | Before / after |
+| ------------------------------------- | -------------: |
+| `benchmark/nesting.wado`, depth 0     |            1.2 |
+| `benchmark/nesting.wado`, depth 16    |            3.1 |
+| Windrow, 60 Rust files (2.1 MB), read |            1.8 |
 
 ### A step reuses closures and keeps its stacks (landed, 2026-11)
 
@@ -276,12 +276,12 @@ re-binding the walk's stacks to slots at each step.
   stacks of its configurations and slotted them again.
 
 The trees are unchanged on every `.rs` file in the repository. Windrow, 60 Rust
-files (2.1 MB), `-O2`, read: 1.85 s before, 1.65 s after.
+files (2.1 MB), `-O2`: the read is 1.12 times as fast.
 
 A verdict also collects the guards its state's configurations hold, and most
 states hold none, so each state records whether it does (`state_guarded`).
-With Windrow sizing its tree once, the read falls to about 1.35 s, against
-1.5 s on the same host and run.
+With Windrow sizing its tree once, the read is 1.1 times as fast again,
+measured on the same host and run.
 
 A state's slots are numbered by where the walk bound them, so one shape of seed
 under two numberings is two states. Renumbering a seed's slots in order on a
@@ -291,8 +291,9 @@ the numbering is not what multiplies the states.
 ### Nesting no longer doubles the scan (landed, 2026-09)
 
 Scan time used to double with each level of nesting. In Rust's `f(f(…))`, the
-atom tournament scans the argument once for `enumerationVariantExpression`'s
-`Path(args)`, and the LR loop scans it again for the call suffix. `A { x: … }`
+atom tournament scanned the argument once for `enumerationVariantExpression`'s
+`Path(args)` (an alternative the grammar dropped in 2026-11), and the LR loop
+scans it again for the call suffix. `A { x: … }`
 and `((…))` do the same through two candidates that share a prefix. The
 parse-side tournaments repeat all of it.
 
@@ -609,16 +610,16 @@ re-measure before committing. Candidates read off the profile above:
   continuation out of a tournament candidate's scan where the decision is
   proven not to depend on it.
 
-- **A simulator step that misses the step memo costs about 7 µs (2026-11).**
-  Windrow over 60 of this repository's Rust files (2.1 MB, `-O2`) reads in
-  3.3 s, 69% of it in `atn_walk`. The walks take about one step per token,
+- **A simulator step that misses the step memo is the read's cost (2026-11).**
+  Windrow over 60 of this repository's Rust files (2.1 MB, `-O2`) spends 69%
+  of its read in `atn_walk`. The walks take about one step per token,
   550k in all: 54% hit the memo of a step by its bound environment, and 97% of
   the rest hit the DFA cache, which still re-binds every source stack
   (`enter_env`, 19% of the run) and re-reads the branch tree
   (`known_state`, 22%). A miss comes from a stack the walk has not met.
-  Recognizing a shared invocation once per position (above) brought the read
-  to 1.85 s, and reusing closures and keeping the stacks a walk pushed to
-  1.65 s, and then to about 1.35 s. Of what is left, the left-recursive
+  Recognizing a shared invocation once per position (above) made the read 1.8
+  times as fast, and the changes after it 1.35 times as fast again: 2.4 times
+  in all. Of what is left, the left-recursive
   expression loop's decision takes 13% of the read. It asks the simulator
   17.7k times, nearly always at `.` (method call, field, tuple index or
   `await`), each at its own position, and each walks about 4 tokens: `x.f(`
@@ -1119,10 +1120,11 @@ own shapes:
   innermost K caller frames, and walking again with the whole stack where the
   verdict reads a hidden one, raised the step memo's hits on the Windrow read
   above from 338k to 432k at K = 4. The misses stayed at 254k, the 5.7k walks
-  taken again ate the gain (3.3 s either way), and K = 1 took 3.6 s.
+  taken again ate the gain (the same read time either way), and K = 1 took 1.1
+  times as long.
 - **An any-caller stage ahead of the exact walk** (2026-11). Walking first
   with every caller of the rule assumed, and keeping the answer only where one
-  unguarded alternative was left, took the same read from 3.3 s to 37 s: a
+  unguarded alternative was left, made the same read 11 times as long: a
   closure returning into every call site is the largest there is.
 
 ## Correctness items with a performance flavor
