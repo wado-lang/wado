@@ -3,17 +3,15 @@
 use std::sync::Arc;
 
 use anyhow::{Result, bail};
-use tokio::task::spawn_blocking;
 use wado_host::guest::GuestState;
 use wado_host::guest_views;
 use wado_host::options::{CliExit, LogLevel};
 use wado_host::runner::{self, Program, RunOptions};
-use wasi_webgpu_wasmtime::wasi::webgpu::webgpu::{
-    Gpu as GuestGpu, GpuQueue as GuestGpuQueue, GpuRequestAdapterOptions,
-};
+use wado_host::sync;
+use wasi_webgpu_wasmtime::wasi::webgpu::webgpu::{Gpu as GuestGpu, GpuRequestAdapterOptions};
 use wasi_webgpu_wasmtime::{
-    Adapter, WasiWebGpuCtx, WasiWebGpuCtxView, WasiWebGpuOptions,
-    add_to_linker as add_webgpu_to_linker,
+    Adapter, MpscPollNotifier, Owned, PollDevicesConfig, WasiWebGpuCtx, WasiWebGpuCtxView,
+    WasiWebGpuOptions, add_to_linker as add_webgpu_to_linker, spawn_poll_devices_thread,
 };
 use wasmtime::Engine;
 use wasmtime::component::{Accessor, Component, Linker, Resource};
@@ -34,6 +32,7 @@ pub struct Gpu {
 struct Host {
     guest: GuestState,
     gpu: Gpu,
+    poll_notifier: MpscPollNotifier,
     options: WasiWebGpuOptions,
     log_level: LogLevel,
 }
@@ -52,7 +51,7 @@ impl Host {
         match &adapter {
             Some(id) if self.log_level >= LogLevel::Info => eprintln!(
                 "wado-run-webgpu: info: request-adapter: {}",
-                describe(&self.gpu.instance.adapter_get_info(**id))
+                describe(&self.gpu.instance.adapter_get_info(***id))
             ),
             None if self.log_level >= LogLevel::Warn => eprintln!(
                 "wado-run-webgpu: warning: request-adapter: no adapter satisfies the options the program passed"
@@ -71,13 +70,16 @@ impl Host {
         if let Some(pinned) = &self.gpu.pinned {
             return Ok(Some(Arc::clone(pinned)));
         }
-        let options = options.map_or_else(RequestAdapterOptions::default, core_options);
+        let options = RequestAdapterOptions {
+            apply_limit_buckets: self.options.apply_limit_buckets,
+            ..options.map_or_else(RequestAdapterOptions::default, core_options)
+        };
         match self
             .gpu
             .instance
             .request_adapter(&options, Backends::all(), None)
         {
-            Ok(id) => Ok(Some(Arc::new(id))),
+            Ok(id) => Ok(Some(Arc::new(Owned::new(&self.gpu.instance, id)))),
             Err(RequestAdapterError::NotFound { .. }) => Ok(None),
             // `RequestAdapterError` is `#[non_exhaustive]`.
             Err(error) => Err(wasmtime::Error::msg(error.to_string())),
@@ -94,6 +96,7 @@ fn core_options(options: &GpuRequestAdapterOptions) -> RequestAdapterOptions {
             .map_or(PowerPreference::None, Into::into),
         force_fallback_adapter: options.force_fallback_adapter.unwrap_or(false),
         compatible_surface: None,
+        ..RequestAdapterOptions::default()
     }
 }
 
@@ -115,6 +118,7 @@ impl WasiWebGpuCtxView for Host {
     fn webgpu_ctx(&mut self) -> WasiWebGpuCtx<'_> {
         WasiWebGpuCtx {
             instance: &self.gpu.instance,
+            poll_notifier: &self.poll_notifier,
             table: &mut self.guest.table,
             options: &self.options,
         }
@@ -123,20 +127,29 @@ impl WasiWebGpuCtxView for Host {
 
 /// Run a component that exports `wasi:cli/run`, on the GPU already found.
 pub async fn run(program: &Program, options: &RunOptions, gpu: Gpu) -> Result<(), CliExit> {
+    // wgpu fires a callback only when its instance is polled, and the host
+    // crate asks the notifier for a poll rather than polling itself. The
+    // poller returns once the host, which holds the notifier, is dropped.
+    let (poll_notifier, poller) =
+        spawn_poll_devices_thread(Arc::clone(&gpu.instance), PollDevicesConfig::default())
+            .map_err(anyhow::Error::from)?;
     let host = Host {
         guest: options.guest(program)?,
         gpu,
+        poll_notifier,
         options: WasiWebGpuOptions::default(),
         log_level: options.log_level,
     };
-    runner::run(
+    let ran = runner::run(
         "wado-run-webgpu",
         &program.wasm,
         &options.engine(),
         host,
         link,
     )
-    .await
+    .await;
+    sync::join(poller);
+    ran
 }
 
 fn link(engine: &Engine, component: &Component, linker: &mut Linker<Host>) -> Result<()> {
@@ -155,24 +168,6 @@ fn link(engine: &Engine, component: &Component, linker: &mut Linker<Host>) -> Re
                 Box::pin(async move {
                     accessor
                         .with(|mut access| Ok((access.get().request_adapter(options.as_ref())?,)))
-                })
-            },
-        )?;
-        // The host crate's version awaits a wgpu callback but polls no device,
-        // so wgpu never fires it and the guest waits forever. A blocking poll
-        // returns once every submission has finished, which is what the call
-        // waits for. It runs off the store, whose other guest tasks it would
-        // otherwise stall.
-        linker.instance(&interface)?.func_wrap_concurrent(
-            "[method]gpu-queue.on-submitted-work-done",
-            |accessor: &Accessor<Host>, (_queue,): (Resource<GuestGpuQueue>,)| {
-                Box::pin(async move {
-                    let instance =
-                        accessor.with(|mut access| Arc::clone(&access.get().gpu.instance));
-                    spawn_blocking(move || instance.poll_all_devices(true))
-                        .await
-                        .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))?;
-                    Ok(())
                 })
             },
         )?;
@@ -195,8 +190,8 @@ fn webgpu_import(engine: &Engine, component: &Component) -> Option<String> {
 /// would otherwise see `request-adapter` answer `none` and have nothing to say
 /// about why. `--gpu-adapter` is settled here too, before anything compiles.
 pub fn gpu(selector: Option<&AdapterSelector>) -> Result<Gpu> {
-    let global = instance();
-    let adapters = global.enumerate_adapters(Backends::all());
+    let global = Arc::new(instance());
+    let adapters = adapters(&global);
     if adapters.is_empty() {
         bail!("{NO_ADAPTER}");
     }
@@ -209,8 +204,8 @@ pub fn gpu(selector: Option<&AdapterSelector>) -> Result<Gpu> {
         }
     }
     Ok(Gpu {
-        instance: Arc::new(global),
-        pinned: pinned.map(Arc::new),
+        pinned: pinned.map(|id| Arc::new(Owned::new(&global, id))),
+        instance: global,
     })
 }
 
@@ -228,6 +223,15 @@ fn instance() -> Global {
     )
 }
 
+/// Every adapter the instance offers, its limits bucketed as the run's
+/// `request-adapter` buckets them.
+fn adapters(global: &Global) -> Vec<AdapterId> {
+    global.enumerate_adapters(
+        Backends::all(),
+        WasiWebGpuOptions::default().apply_limit_buckets,
+    )
+}
+
 fn adapter_infos(global: &Global, adapters: &[AdapterId]) -> Vec<AdapterInfo> {
     adapters
         .iter()
@@ -239,7 +243,7 @@ fn adapter_infos(global: &Global, adapters: &[AdapterId]) -> Vec<AdapterInfo> {
 /// end of `--help`.
 pub fn adapter_list() -> String {
     let global = instance();
-    let infos = adapter_infos(&global, &global.enumerate_adapters(Backends::all()));
+    let infos = adapter_infos(&global, &adapters(&global));
     if infos.is_empty() {
         return format!("GPU adapters: {NO_ADAPTER}\n");
     }
