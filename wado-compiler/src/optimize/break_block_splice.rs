@@ -60,7 +60,8 @@ fn plan(body: &Body, s: StmtId) -> Option<(String, String, BlockId, Vec<StmtId>)
     else {
         return None;
     };
-    if body.falls_through(*block) {
+    // Under one name, the spliced block would take the retargeted breaks.
+    if outer == inner || body.falls_through(*block) {
         return None;
     }
     let mut walk = Retargets {
