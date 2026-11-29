@@ -2810,7 +2810,7 @@ fn atn_walk(
             return [atn_dead_end(&mut dfa.arena, &dfa.state_configs[live], pos == start_pos + 1), false];
         }
         if verdict != ATN_DFA_UNDECIDED {
-            if verdict != ATN_READS_HIDDEN {
+            if verdict != ATN_READS_HIDDEN && dfa.state_guarded[s] {
                 dfa.arena.push_held_guards(&dfa.state_configs[s], held);
             }
             return [verdict, true];
@@ -2843,6 +2843,7 @@ internal struct AtnDfa {
     internal state_verdict: List<i32>,
     state_exits: List<bool>,
     state_reads_below: List<bool>,
+    state_guarded: List<bool>,
     seeds: AtnKeyLists<i32>,
     seed_branch: List<i32>,
     branches: AtnKeyLists<i32>,
@@ -2945,6 +2946,7 @@ impl AtnDfa {
             state_verdict: [],
             state_exits: [],
             state_reads_below: [],
+            state_guarded: [],
             seeds: AtnKeyLists::new(),
             seed_branch: [],
             branches: AtnKeyLists::new(),
@@ -3313,6 +3315,7 @@ impl AtnDfa {
             configs.iter_ref().any(|c| c.pctx == CTX_SUMMARY && sim.state_kind[c.state] == ATN_RULE_STOP),
         );
         self.state_reads_below.push(self.arena.read_below_summary);
+        self.state_guarded.push(configs.iter_ref().any(|c| c.alt < ATN_FAILED_ALT && c.guard != ATN_NO_GUARD));
         self.state_configs.push(configs);
         self.keep_state(seed, s);
         return s;
