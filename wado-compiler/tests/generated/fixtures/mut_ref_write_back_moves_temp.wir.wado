@@ -1695,7 +1695,6 @@ fn "mut_ref_write_back_moves_temp.wado/mut_ref_write_back_moves_temp.wado/Reader
     let $bound_0: ref "mut_ref_write_back_moves_temp.wado//Graph";
     let $qm_e: ref "core:prelude/string.wado//String";
     let $local_8: ref "core:prelude/option.wado//Result<bool,core:prelude/string.wado/String>";
-    let $local_3: ref "core:prelude//$Cell<core:prelude/option.wado/Option<mut_ref_write_back_moves_temp.wado/Graph>>";
     let $local_6: ref "tuple//[i32, bool, core:prelude/option.wado/Option<core:prelude/string.wado/String>]";
     let self_18: ref "core:prelude/list.wado//List<i32>";
     let used_20: i32;
@@ -1714,9 +1713,9 @@ fn "mut_ref_write_back_moves_temp.wado/mut_ref_write_back_moves_temp.wado/Reader
             builtin::array_set<i32>(self_18.repr, used_20, $load_4);
             self_18.used = used_20 + 1;
             if self.depth < 3 {
-                $match_scrut_1 = local.tee $local_3(struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<mut_ref_write_back_moves_temp.wado/Graph>>" { value: $bound_0.sub }).value;
-                $local_6 = "mut_ref_write_back_moves_temp.wado/mut_ref_write_back_moves_temp.wado/Reader::optional<mut_ref_write_back_moves_temp.wado/Graph>$sroa[return]"(self, $local_3);
-                if ref.eq(local.tee $load_13($local_3.value), $match_scrut_1) == 0 {
+                $match_scrut_1 = local.tee slot(struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<mut_ref_write_back_moves_temp.wado/Graph>>" { value: $bound_0.sub }).value;
+                $local_6 = "mut_ref_write_back_moves_temp.wado/mut_ref_write_back_moves_temp.wado/Reader::optional<mut_ref_write_back_moves_temp.wado/Graph>$sroa[return]"(self, slot);
+                if ref.eq(local.tee $load_13(slot.value), $match_scrut_1) == 0 {
                     $bound_0.sub = $load_13;
                 }
                 if $local_6.0 == 0 -> ref "core:prelude/option.wado//Result<bool,core:prelude/string.wado/String>" {
@@ -1732,12 +1731,9 @@ fn "mut_ref_write_back_moves_temp.wado/mut_ref_write_back_moves_temp.wado/Reader
         } else {
             $qm_e = ref.cast "core:prelude/option.wado//Result<bool,core:prelude/string.wado/String>::Err"($local_8).payload_0;
             cold_path;
-            $local_6 = struct.new "tuple//[i32, bool, core:prelude/option.wado/Option<core:prelude/string.wado/String>]" { 0: 1, 1: 0, 2: $qm_e };
-            slot.value = $bound_0;
-            return $local_6;
+            return struct.new "tuple//[i32, bool, core:prelude/option.wado/Option<core:prelude/string.wado/String>]" { 0: 1, 1: 0, 2: $qm_e };
         }));
         self.depth = self.depth - 1;
-        slot.value = $bound_0;
     } else {
     }
     return struct.new "tuple//[i32, bool, core:prelude/option.wado/Option<core:prelude/string.wado/String>]" { 0: 0, 1: 1, 2: ref.null none };
