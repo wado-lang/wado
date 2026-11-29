@@ -295,10 +295,11 @@ jobs:
         with:
           shared-key: sandbox-${{ matrix.os }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # `wado-cli` resolves the features its build of `wado` does, so
-      # tools/test-exe.sh compiles none of these units again; `mise run
-      # check-unit-graph` keeps it so.
-      - run: cargo test --locked -p wado-host -p wado-cli --lib sandbox::tests
+      # Where tools/test-exe.sh follows, `wado-cli` resolves the features its
+      # build of `wado` does, so that build compiles none of these units again;
+      # `mise run check-unit-graph` keeps it so. Without it, the test compiles
+      # less.
+      - run: cargo test --locked -p wado-host ${{ needs.build-wado.outputs.exe == 'true' && '-p wado-cli' || '' }} --lib sandbox::tests
       - if: needs.build-wado.outputs.exe == 'true'
         run: tools/test-exe.sh
       # Seatbelt logs each operation it denies, and a child it kills leaves a
