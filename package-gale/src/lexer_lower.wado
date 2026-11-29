@@ -3324,10 +3324,15 @@ fn upper_bound(chars: &List<char>, c: char) -> i32 {
 /// reads no char, so it splits on none.
 fn first_char_arms(calls: &List<TryCall>) -> List<LexerFirstCharArm> {
     let arms = char_arms_by_first_char(calls);
-    if arms.len() == 1 && arms[0].chars.is_empty() {
-        return arms.into_iter().map(|arm| LexerFirstCharArm { second: null, arm }).collect();
-    }
-    return arms.into_iter().map(|arm| LexerFirstCharArm { second: second_char_split(calls, &arm.calls), arm }).collect();
+    let reads_first_char = !(arms.len() == 1 && arms[0].chars.is_empty());
+    return arms
+        .into_iter()
+        .map(|arm| LexerFirstCharArm { second: if reads_first_char {
+            second_char_split(calls, &arm.calls);
+        } else {
+            null;
+        }, arm })
+        .collect();
 }
 
 fn char_arms_by_first_char(calls: &List<TryCall>) -> List<LexerCharArm> {
