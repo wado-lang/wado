@@ -164,7 +164,7 @@ global global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0: 
 fn "scoped_place_arm_store_back.wado/run"() with Stdout {
     let $load_7: ref Array<u8>;
     let $load_65: ref "Array<core:prelude/option.wado/Option<i32>>";
-    let $load_78: ref Array<i32>;
+    let $load_79: ref Array<i32>;
     let e: ref "scoped_place_arm_store_back.wado//E";
     let $bound_2: i32;
     let a_21: ref "scoped_place_arm_store_back.wado//T";
@@ -353,19 +353,19 @@ fn "scoped_place_arm_store_back.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($bound_2);
     }
-    $bound_2 = builtin::array_get_value<i32>(local.tee $load_78(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2), used: 2 }.repr), 1);
-    $sroa_$held_1_value_558 = builtin::array_get_value<i32>($load_78, 0);
+    $bound_2 = builtin::array_get_value<i32>(local.tee $load_79(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2), used: 2 }.repr), 1);
+    $sroa_$held_1_value_558 = builtin::array_get_value<i32>($load_79, 0);
     self_437 = $bound_2;
     $bound_2 = $sroa_$held_1_value_558;
     $sroa_$held_1_value_558 = self_437;
-    builtin::array_set<i32>($load_78, 1, $bound_2);
-    builtin::array_set<i32>($load_78, 0, $sroa_$held_1_value_558);
+    builtin::array_set<i32>($load_79, 1, $bound_2);
+    builtin::array_set<i32>($load_79, 0, $sroa_$held_1_value_558);
     out_62 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__internal_push_view_121: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_121;
     };
     $temp_inline_core_prelude_reflect_wado_TemplateHole_scoped_place_arm_store_back_wado__tmpl_800aabca15412c9d_core_prelude_option_wado_Option_i32____fmt_30_0 = struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: out_62 };
-    "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$dae[start,marker]$spec0"($load_78, 2, $temp_inline_core_prelude_reflect_wado_TemplateHole_scoped_place_arm_store_back_wado__tmpl_800aabca15412c9d_core_prelude_option_wado_Option_i32____fmt_30_0, 256);
+    "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$dae[start,marker]$spec0"($load_79, 2, $temp_inline_core_prelude_reflect_wado_TemplateHole_scoped_place_arm_store_back_wado__tmpl_800aabca15412c9d_core_prelude_option_wado_Option_i32____fmt_30_0, 256);
     $inline_core_prelude_string_wado_String__internal_push_view_137: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_137;
     };
@@ -545,11 +545,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     ptr_13 = 0;
     block {
         l62: loop {
-            i = $mv$data$start + ptr_13;
-            $licm_arith_7 = $mv$data$end - ptr_13;
-            $licm_arith_7 = local.tee i($inline_cm_await_blocked_5: block -> i32 {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_4: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: i;
+                    break $inline_cm_stream_write_once_4: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -559,7 +559,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_5: at;
+                break $inline_cm_stream_write_once_4: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
@@ -969,11 +969,11 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec0$sroa[data.repr]$dae[return]"(handle
     i = 0;
     block {
         l133: loop {
-            ptr_18 = ptr_13 + i;
-            count_19 = 2 - i;
-            count_19 = local.tee ptr_18($inline_cm_await_blocked_5: block -> i32 {
+            count_19 = local.tee ptr_18($inline_cm_stream_write_once_4: block -> i32 {
+                ptr_18 = ptr_13 + i;
+                count_19 = 2 - i;
                 if local.tee ptr_18("wasi/stream-write"(handle, ptr_18, select i32(count_19 < 268435455, count_19, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: ptr_18;
+                    break $inline_cm_stream_write_once_4: ptr_18;
                 }
                 ptr_18 = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, ptr_18);
@@ -983,7 +983,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec0$sroa[data.repr]$dae[return]"(handle
                 drop("mem/realloc"(count_19, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(ptr_18);
-                break $inline_cm_await_blocked_5: status;
+                break $inline_cm_stream_write_once_4: status;
             }) >>u 4;
             ptr_18 = (if local.tee ptr_18(ptr_18 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
@@ -1049,7 +1049,6 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let $licm_arith_31: bool;
     let $licm_arith_32: u8;
     let $licm_arith_66: bool;
-    let $licm_arith_67: u8;
     let $licm_arith_68: bool;
     let $licm_arith_69: u8;
     let $licm_arith_70: u8;
@@ -1066,7 +1065,6 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_arith_31 = c <u 128;
     $licm_arith_32 = c & 255;
     $licm_arith_66 = c <u 128;
-    $licm_arith_67 = c & 255;
     $licm_arith_68 = c <u 2048;
     $licm_arith_69 = (192 | (c >>u 6)) & 255;
     $licm_arith_70 = 128 | (c & 63);
@@ -1104,7 +1102,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 }
                 $hfs_used_79 = $hfs_used_79 + $inline_encode_char_0: block -> i32 {
                     if $licm_arith_66 {
-                        builtin::array_set_u8($licm_repr_30, $hfs_used_79, $licm_arith_67);
+                        builtin::array_set_u8($licm_repr_30, $hfs_used_79, $licm_arith_32);
                         break $inline_encode_char_0: 1;
                     }
                     if $licm_arith_68 {
