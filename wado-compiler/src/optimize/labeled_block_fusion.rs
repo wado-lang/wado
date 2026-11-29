@@ -2393,8 +2393,9 @@ fn plan_slot_temp_sroa(engine: &mut Engine, let_s: StmtId) -> Option<SlotTempSro
 
     // Only a materializing exit reads a field this pass wrote itself, and
     // `$value_copy$T` insertion is long past. Offer it where every slot is a
-    // scalar, which value semantics copy for free.
-    let materializable = pads
+    // scalar, which value semantics copy for free, or where it is a call beside
+    // a tuple, whose result nothing else holds.
+    let scalar_slots = pads
         .iter()
         .all(|p| matches!(p, Some(Pad::Int(_) | Pad::Float(_) | Pad::Bool | Pad::Char)));
     let mut sink = SlotExitChecker {
@@ -2402,8 +2403,9 @@ fn plan_slot_temp_sroa(engine: &mut Engine, let_s: StmtId) -> Option<SlotTempSro
         merged: IndexMap::default(),
         widest,
         wanted: fields.iter().map(|(field_index, _)| *field_index).collect(),
-        materializable,
+        scalar_slots,
         struct_arity: None,
+        saw_tuple: false,
         saw_materialize: false,
     };
     let source = if let Some((lead, label, lb_block)) = labeled {
@@ -2587,9 +2589,10 @@ struct SlotExitChecker<'t> {
     /// named rather than positional, so width says nothing about which are
     /// there, and [`SlotExitChecker::admissible`] wants the count.
     wanted: Vec<u32>,
-    materializable: bool,
+    scalar_slots: bool,
     /// Arity of the struct the exits build, from the first literal that says.
     struct_arity: Option<usize>,
+    saw_tuple: bool,
     saw_materialize: bool,
 }
 
@@ -2602,15 +2605,15 @@ impl SlotExitChecker<'_> {
     /// `String`, whose `repr` a `s.len()` consumer never reads, and taking half
     /// of one leaves the object alive with that shape gone.
     ///
-    /// A materializing exit needs a struct-literal sibling. Alone it is
-    /// pointless, since a block whose every exit calls out allocates on each of
-    /// them anyway. Beside a tuple it would be sound, `widest` having already
-    /// proved every projected slot is carried; that case waits on something to
-    /// measure it against.
+    /// A materializing exit needs a literal sibling. Alone it is pointless,
+    /// since a block whose every exit calls out allocates on each of them
+    /// anyway.
     fn admissible(&self) -> bool {
         match self.struct_arity {
-            Some(arity) => arity == self.wanted.len(),
-            None => !self.saw_materialize,
+            Some(arity) => {
+                arity == self.wanted.len() && (self.scalar_slots || !self.saw_materialize)
+            }
+            None => self.saw_tuple || !self.saw_materialize,
         }
     }
 }
@@ -2639,7 +2642,10 @@ impl ExitSink for SlotExitChecker<'_> {
             return true;
         }
         match &body.exprs[e].kind {
-            ExprKind::TupleLiteral { elements } => elements.len() > self.widest,
+            ExprKind::TupleLiteral { elements } => {
+                self.saw_tuple = true;
+                elements.len() > self.widest
+            }
             ExprKind::StructLiteral { fields, .. } => {
                 if self
                     .struct_arity
@@ -2652,9 +2658,9 @@ impl ExitSink for SlotExitChecker<'_> {
                     .iter()
                     .all(|w| fields.iter().any(|f| f.field_index == *w))
             }
-            _ => {
+            kind => {
                 self.saw_materialize = true;
-                self.materializable
+                self.scalar_slots || matches!(kind, ExprKind::Call { .. })
             }
         }
     }

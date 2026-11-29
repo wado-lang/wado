@@ -95,10 +95,9 @@ fn "temporary_mut_array_arg.wado/helper"(name, counts) {
     b0: block {
         l1: loop {
             break_if b0 local.tee $cse_68(i_2 < $licm_used_65) == 0;
-            self_20 = builtin::array_get_value<ref "tuple//[core:prelude/string.wado/String, i32]">($licm_repr_66, i_2).0;
-            if $inline_core_prelude_array_wado_seq_eq_u8__4: block -> bool {
-                if local.tee a_end(self_20.used) != name.used {
-                    break $inline_core_prelude_array_wado_seq_eq_u8__4: 0;
+            if $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: block -> bool {
+                if local.tee a_end(local.tee self_20(builtin::array_get_value<ref "tuple//[core:prelude/string.wado/String, i32]">($licm_repr_66, i_2).0).used) != name.used {
+                    break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: 0;
                 }
                 i_36 = 0;
                 $licm_repr_63 = self_20.repr;
@@ -107,19 +106,19 @@ fn "temporary_mut_array_arg.wado/helper"(name, counts) {
                     l5: loop {
                         break_if b4 (builtin::i64_extend_i32_s(i_36) + 3_i64) >= builtin::i64_extend_i32_s(a_end);
                         if builtin::array_get_value<u8>($licm_repr_63, i_36) != builtin::array_get_value<u8>($licm_repr_64, i_36) {
-                            break $inline_core_prelude_array_wado_seq_eq_u8__4: 0;
+                            break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: 0;
                         }
                         i_36 = i_36 + 1;
                         if builtin::array_get_value<u8>($licm_repr_63, i_36) != builtin::array_get_value<u8>($licm_repr_64, i_36) {
-                            break $inline_core_prelude_array_wado_seq_eq_u8__4: 0;
+                            break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: 0;
                         }
                         i_36 = i_36 + 1;
                         if builtin::array_get_value<u8>($licm_repr_63, i_36) != builtin::array_get_value<u8>($licm_repr_64, i_36) {
-                            break $inline_core_prelude_array_wado_seq_eq_u8__4: 0;
+                            break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: 0;
                         }
                         i_36 = i_36 + 1;
                         if builtin::array_get_value<u8>($licm_repr_63, i_36) != builtin::array_get_value<u8>($licm_repr_64, i_36) {
-                            break $inline_core_prelude_array_wado_seq_eq_u8__4: 0;
+                            break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: 0;
                         }
                         i_36 = i_36 + 1;
                         continue l5;
@@ -129,13 +128,13 @@ fn "temporary_mut_array_arg.wado/helper"(name, counts) {
                     l11: loop {
                         break_if b10 i_36 >= a_end;
                         if builtin::array_get_value<u8>($licm_repr_63, i_36) != builtin::array_get_value<u8>($licm_repr_64, i_36) {
-                            break $inline_core_prelude_array_wado_seq_eq_u8__4: 0;
+                            break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: 0;
                         }
                         i_36 = i_36 + 1;
                         continue l11;
                     };
                 };
-                break $inline_core_prelude_array_wado_seq_eq_u8__4: 1;
+                break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: 1;
             } {
                 $licm_used_65 = builtin::array_get_value<ref "tuple//[core:prelude/string.wado/String, i32]">($licm_repr_66, i_2).1;
                 $licm_repr_63 = name.repr;
@@ -266,11 +265,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     ptr_13 = 0;
     block {
         l31: loop {
-            i = $mv$data$start + ptr_13;
-            $licm_arith_7 = $mv$data$end - ptr_13;
-            $licm_arith_7 = local.tee i($inline_cm_await_blocked_6: block -> i32 {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_5: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_6: i;
+                    break $inline_cm_stream_write_once_5: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -280,7 +279,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_6: at;
+                break $inline_cm_stream_write_once_5: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;

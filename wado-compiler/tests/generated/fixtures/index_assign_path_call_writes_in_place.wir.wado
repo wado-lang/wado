@@ -360,25 +360,21 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "index_assign_path_call_writes_in_place.wado/$test_0_a_path_spelled_element_write_reaches_an_earlier_reference"() {
+    let $load_0: ref "index_assign_path_call_writes_in_place.wado//P";
     let $v_0: i32;
     let $v_1_1: i32;
-    let r_8: ref "index_assign_path_call_writes_in_place.wado//P";
-    let $deref_ref_11: ref "index_assign_path_call_writes_in_place.wado//P";
-    let $sroa_xs_repr_77: ref "Array<index_assign_path_call_writes_in_place.wado/P>";
     $v_0 = black_box(3);
-    r_8 = builtin::array_get_value<ref "index_assign_path_call_writes_in_place.wado//P">(local.tee $sroa_xs_repr_77(array.new_fixed<ref "index_assign_path_call_writes_in_place.wado//P">(struct.new "index_assign_path_call_writes_in_place.wado//P" { a: 1, b: 1 })), 0);
-    local.tee $deref_ref_11(builtin::array_get_value<ref "index_assign_path_call_writes_in_place.wado//P">($sroa_xs_repr_77, 0)).a = 3;
-    $deref_ref_11.b = $v_0;
-    if @unlikely(local.tee $v_1_1(r_8.a + r_8.b) != 6) {
+    local.tee $load_0(builtin::array_get_value<ref "index_assign_path_call_writes_in_place.wado//P">(array.new_fixed<ref "index_assign_path_call_writes_in_place.wado//P">(struct.new "index_assign_path_call_writes_in_place.wado//P" { a: 1, b: 1 }), 0)).a = 3;
+    $load_0.b = $v_0;
+    if @unlikely(local.tee $v_1_1($load_0.a + $load_0.b) != 6) {
         cold_path;
         "index_assign_path_call_writes_in_place.wado/$test_0_a_path_spelled_element_write_reaches_an_earlier_reference$cold1"($v_0, $v_1_1);
         unreachable;
     }
     $v_0 = black_box(3);
-    r_8 = builtin::array_get_value<ref "index_assign_path_call_writes_in_place.wado//P">(local.tee $sroa_xs_repr_77(array.new_fixed<ref "index_assign_path_call_writes_in_place.wado//P">(struct.new "index_assign_path_call_writes_in_place.wado//P" { a: 1, b: 1 })), 0);
-    local.tee $deref_ref_11(builtin::array_get_value<ref "index_assign_path_call_writes_in_place.wado//P">($sroa_xs_repr_77, 0)).a = 3;
-    $deref_ref_11.b = $v_0;
-    if @unlikely(local.tee $v_1_1(r_8.a + r_8.b) != 6) {
+    local.tee $load_0(builtin::array_get_value<ref "index_assign_path_call_writes_in_place.wado//P">(array.new_fixed<ref "index_assign_path_call_writes_in_place.wado//P">(struct.new "index_assign_path_call_writes_in_place.wado//P" { a: 1, b: 1 }), 0)).a = 3;
+    $load_0.b = $v_0;
+    if @unlikely(local.tee $v_1_1($load_0.a + $load_0.b) != 6) {
         cold_path;
         "index_assign_path_call_writes_in_place.wado/$test_0_a_path_spelled_element_write_reaches_an_earlier_reference$cold0"($v_0, $v_1_1);
         unreachable;

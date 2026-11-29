@@ -7,9 +7,11 @@
 mod aggregate_forward;
 mod alias;
 pub(crate) mod arena_query;
+mod arm_scrutinee;
 mod assign_to_let;
 mod body_memo;
 mod bounds;
+mod break_block_splice;
 mod census;
 mod clone_forward;
 mod closure_devirt;

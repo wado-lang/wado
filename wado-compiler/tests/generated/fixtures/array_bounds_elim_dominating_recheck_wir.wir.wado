@@ -278,12 +278,11 @@ fn "array_bounds_elim_dominating_recheck_wir.wado/bump$spec0$sroa[&mut(end.repr)
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(child, 4, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_dominating_recheck_wir.wado:9"), used: 47 });
         unreachable;
-    }; builtin::array_get_value<i32>(end, child) > if @unlikely(parent >=u 4) {
+    }; local.tee child(builtin::array_get_value<i32>(end, child)) > if @unlikely(parent >=u 4) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(parent, 4, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_dominating_recheck_wir.wado:9"), used: 47 });
         unreachable;
     }; builtin::array_get_value<i32>(end, parent) {
-        child = builtin::array_get_value<i32>(end, child);
         builtin::array_set<i32>(end, parent, child);
     }
 }

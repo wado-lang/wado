@@ -159,7 +159,7 @@ struct SwitchAnalysis {
 }
 
 /// The values one arm's pattern names, as `i64` keys.
-enum CaseKey {
+pub(super) enum CaseKey {
     /// Each inclusive at both ends, `lo <= hi`. A literal is the one-value span.
     Spans(Vec<(i64, i64)>),
     Wildcard,
@@ -169,7 +169,7 @@ enum CaseKey {
 /// which would need an arm-local `let` of the scrutinee; a bound past `i64`,
 /// where a wrapping cast would corrupt the range; or any destructuring
 /// pattern. An or-pattern names the union of its alternatives.
-fn case_key(body: &Body, pat: PatId) -> Option<CaseKey> {
+pub(super) fn case_key(body: &Body, pat: PatId) -> Option<CaseKey> {
     let one = |v| CaseKey::Spans(vec![(v, v)]);
     Some(match &body.pats[pat].kind {
         PatKind::Literal(NirLiteralPattern::I128(v)) => one(i64::try_from(*v).ok()?),

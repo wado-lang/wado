@@ -97,3 +97,61 @@ done
 
 Below 30 tokens a match is about as likely by chance as on a deduplication, hence
 the default of 40.
+
+## Other Detectors
+
+`--tool jscpd` or `--tool similarity-rs`, with `--bin <path>`, replays the same
+lists through that detector, run as a black box on a copy of the files.
+`tools/external.wado` holds the options, set as near Windrow's as each detector
+allows. The figures below were taken with jscpd 5.4.3 and similarity-rs 0.5.0,
+on Rust at 40 tokens and similarity 0.8.
+
+### Recall
+
+similarity-rs replays a commit about 20 times slower than Windrow, so it ran
+only the first 56 deduplications and 38 feature commits. The other two are
+shown on that subset as well:
+
+| Detector      | Deduplications | Feature commits | Lists  |
+| ------------- | -------------- | --------------- | ------ |
+| Windrow       | 38% of 289     | 15% of 194      | full   |
+| jscpd         | 61% of 289     | 43% of 194      | full   |
+| Windrow       | 21% of 56      | 16% of 38       | subset |
+| jscpd         | 34% of 56      | 42% of 38       | subset |
+| similarity-rs | 77% of 56      | 58% of 38       | subset |
+
+jscpd scores nearly the same at 0.7 and 0.9: its token clones outnumber the
+others, and `--similarity` filters only its syntax-tree clones. similarity-rs reports
+whole functions, which overlap a deleted hunk more easily. Both match feature
+commits nearly as often as deduplications.
+
+### Precision
+
+Twenty reports of each detector, drawn at random from one scan of the tracked,
+non-generated Rust files of the `wado-*` crates (635 files, 20.6 MB) and read by
+hand. A report is a copy worth folding into a helper, a repeated shape not
+worth folding, or code that differs:
+
+| Detector      | Reports | Worth folding | Not worth it | Differs |
+| ------------- | ------- | ------------- | ------------ | ------- |
+| Windrow       | 845     | 12            | 5            | 3       |
+| jscpd         | 16,867  | 3             | 5            | 12      |
+| similarity-rs | 24,216  | 0             | 6            | 14      |
+
+jscpd's sample leaves out files under `tests/`, which it cannot skip. Most of
+its reports are `use` lists and lists of `match` arms. similarity-rs
+pairs short functions that share a skeleton, such as one `match` on a type,
+and differ in what each arm does. Windrow's three are exhaustive `match` arm
+lists, which the no-wildcard rule keeps from folding.
+
+### Speed
+
+On the same files, relative to jscpd on 4 threads:
+
+| Detector      | Wall time |
+| ------------- | --------- |
+| jscpd         | 1×        |
+| Windrow       | 30×       |
+| similarity-rs | 190×      |
+
+Windrow spends nine tenths of its time parsing with the Gale Rust parser.

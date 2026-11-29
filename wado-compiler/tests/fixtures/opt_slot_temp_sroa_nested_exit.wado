@@ -1,0 +1,61 @@
+// An inlined `outer` returns the result of an inlined `parse`, so one of its
+// exits hands over a whole labeled block. Its exits are the `[tag, value,
+// error]` carriers too, so the loop allocates no carrier per element.
+
+use { println, Stdout } from "core:cli";
+
+#[inline(never)]
+fn slow(x: i32) -> Result<i64, String> {
+    if x > 1000 {
+        return Err("big");
+    }
+    return Ok(x as i64);
+}
+
+#[inline(never)]
+fn quoted(x: i32) -> Result<i64, String> {
+    return Ok(x as i64 + 1);
+}
+
+fn parse(x: i32) -> Result<i64, String> {
+    if x < 0 {
+        return Err(`negative ${x}`);
+    }
+    if x > 100 {
+        return slow(x);
+    }
+    return Ok(x as i64 * 2);
+}
+
+fn outer(x: i32) -> Result<i64, String> {
+    if x == 7 {
+        return quoted(x);
+    }
+    return parse(x);
+}
+
+#[inline(never)]
+fn total(xs: &List<i32>) -> Result<i64, String> {
+    let mut s: i64 = 0;
+    for let x of xs {
+        s += outer(*x)?;
+    }
+    return Ok(s);
+}
+
+export fn run() with Stdout {
+    let xs: List<i32> = [1, 2, 7, 200];
+    println(`${total(&builtin::black_box(xs)).unwrap()}`);
+    let bad: List<i32> = [1, -2];
+    println(`${total(&builtin::black_box(bad)).unwrap_err()}`);
+    let big: List<i32> = [7, 2000];
+    println(`${total(&builtin::black_box(big)).unwrap_err()}`);
+}
+
+__DATA__
+{
+    "stdout": "214\nnegative -2\nbig\n",
+    "wir_pass": {"O2": ["nir/peephole/break_block_splice"]},
+    "wir_scope": "opt_slot_temp_sroa_nested_exit.wado/total",
+    "wir_not_expect:O2": ["struct.new \"tuple//"]
+}

@@ -370,6 +370,7 @@ fn "inline_loop_site_allocates.wado/fill"($mv$bytes$repr, $mv$bytes$used) {
 }
 
 fn "inline_loop_site_allocates.wado/run"() {
+    let $load_5: ref "inline_loop_site_allocates.wado//Cell";
     let literal: ref "core:prelude/list.wado//List<u8>";
     let cells: ref "Array<inline_loop_site_allocates.wado/Cell>";
     let $v_0: i32;
@@ -393,12 +394,12 @@ fn "inline_loop_site_allocates.wado/run"() {
         "inline_loop_site_allocates.wado/run$cold2"($v_0);
         unreachable;
     }
-    if @unlikely(local.tee $v_0(builtin::array_get_value<ref "inline_loop_site_allocates.wado//Cell">(cells, 3).width) != 4) {
+    if @unlikely(local.tee $v_0(local.tee $load_5(builtin::array_get_value<ref "inline_loop_site_allocates.wado//Cell">(cells, 3)).width) != 4) {
         cold_path;
         "inline_loop_site_allocates.wado/run$cold1"($v_0);
         unreachable;
     }
-    if @unlikely(local.tee $v_0(builtin::array_get_value<ref "inline_loop_site_allocates.wado//Cell">(cells, 3).tail) != 3) {
+    if @unlikely(local.tee $v_0($load_5.tail) != 3) {
         cold_path;
         "inline_loop_site_allocates.wado/run$cold0"($v_0);
         unreachable;
