@@ -3,7 +3,7 @@
 //! emit reads, so the emit and `gale dump --lexer` never reach back into the
 //! rules it was planned from.
 
-use { CharClass, RepeatKind, AltAction, ActionKind, Visibility } from "./ir.wado";
+use { CharClass, CharRange, RepeatKind, AltAction, ActionKind, Visibility } from "./ir.wado";
 
 /// The emit an alternation takes, tail position included: the whole
 /// `gen_lexer_alts` decision as one value.
@@ -297,6 +297,108 @@ pub struct LexerMatcherPlans {
     pub rules: List<Option<LexerMatcherFn>>,
     pub fragments: List<LexerFragmentFn>,
     pub replays: List<LexerReplayFn>,
+}
+
+/// What the generated `Lexer` has to carry, and what turns each part on.
+///
+/// The parts have different producers: a latch is written by a rule that runs
+/// actions or by a `@members` method calling its setter, while the output sink
+/// is written by anything that prints — an action, or any `@members` method. Spelled as a separate condition at each
+/// emit site, those sets were never compared, and the one that had gained a
+/// producer kept the narrower test: a members-only lexer got a method calling an
+/// `emit` its struct did not carry. They are enumerated here instead, side by
+/// side, where a part whose producers differ from its neighbour's is a
+/// difference someone reads rather than one they have to remember.
+pub struct LexerSurface {
+    /// The commit latches (`act_type`, `act_skip`, …) and `reset_actions`.
+    pub commit_latches: bool = false,
+    /// The output sink: the `act_output` field and the `emit` method.
+    pub sink: bool = false,
+    /// `push_mode` / `pop_mode` / `set_mode` and the latches they write.
+    pub mode_commands: bool = false,
+    /// The current mode a `$mode` read answers with, seeded per token.
+    pub current_mode: bool = false,
+    /// The mode invariant repeated at the commit, for the one write that
+    /// reaches the latch without passing a command method (`$mode = X`).
+    pub mode_write_guard: bool = false,
+    /// A base action op drives the lexer from the user's own module, so what it
+    /// reaches has to be `pub`.
+    pub base_driven: bool = false,
+}
+
+/// The `tokenize` loop: per mode, the matchers it runs at each position and
+/// how it picks among them, and the commit machinery the loop carries.
+pub struct LexerTokenizePlan {
+    /// One per lexer mode, by mode number.
+    pub modes: List<LexerModeDispatch>,
+    /// The grammar declares modes, so the loop keeps a mode stack.
+    pub use_modes: bool,
+    pub commits: LexerCommitMachinery,
+    /// The kinds a match is reclassified from by `classify_keyword`: empty
+    /// where the grammar has no keyword classifier.
+    pub keyword_carriers: List<String>,
+    /// The kinds a `-> skip` rule emits.
+    pub skip_kinds: List<String>,
+    /// The rules whose `apply_<rule>_actions` a winner replays, by replay index.
+    pub replayed: List<String>,
+}
+
+/// The tournament state a winner can set beyond its end and kind. An action
+/// may call any command, so a grammar that runs actions carries all of it.
+pub struct LexerCommitMachinery {
+    pub set_mode: bool,
+    pub more: bool,
+    pub channel: bool,
+    pub actions: bool,
+}
+
+/// One mode's candidates and the first-char dispatch over them.
+pub struct LexerModeDispatch {
+    /// Parser literals (default mode only), then the mode's dispatched rules,
+    /// in grammar order: a same-length tie goes to the earlier one.
+    pub calls: List<LexerTryCall>,
+    pub arms: List<LexerFirstCharArm>,
+    /// Catch-alls declared after every other candidate, run only where nothing
+    /// else matched.
+    pub last_resort: List<i32>,
+}
+
+pub struct LexerTryCall {
+    pub fn_name: String,
+    pub kind: String,
+    pub commands: LexerCommands,
+    /// The winner's `apply_<rule>_actions` index, or -1 when it runs none.
+    pub act_index: i32 = -1,
+}
+
+/// A rule's `->` commands, resolved to mode numbers and a channel id.
+pub struct LexerCommands {
+    pub push_mode: i32 = -1,
+    pub pop_mode: bool = false,
+    pub set_mode: i32 = -1,
+    pub more: bool = false,
+    pub channel: i32 = 0,
+}
+
+/// The calls a first char in `chars` runs, in grammar order.
+pub struct LexerFirstCharArm {
+    pub arm: LexerCharArm,
+    /// A split on the second char that leaves some calls out.
+    pub second: Option<LexerSecondCharSplit>,
+}
+
+pub struct LexerCharArm {
+    /// Empty for the `_` arm.
+    pub chars: List<CharRange>,
+    pub calls: List<i32>,
+}
+
+/// A first-char arm's calls split on the second char. A call every arm runs is
+/// run once, before or after the split, where grammar order allows.
+pub struct LexerSecondCharSplit {
+    pub leading: List<i32>,
+    pub arms: List<LexerCharArm>,
+    pub trailing: List<i32>,
 }
 
 /// Whether running `plan` evaluates an action of `kind` written in it, nested

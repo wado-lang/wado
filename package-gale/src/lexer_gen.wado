@@ -16,7 +16,6 @@ use {
     lexer_alias_text,
     NO_MODE,
 } from "./ir.wado";
-use { constant_patterns, open_chain_arm } from "./gen_util.wado";
 use { LitToken, LoweredGrammar } from "./gir.wado";
 use {
     LexerAltsEmit,
@@ -44,11 +43,21 @@ use {
     LexerAtnMatch,
     LexerReplayFn,
     LexerMatcherPlans,
+    LexerTokenizePlan,
+    LexerCommitMachinery,
+    LexerModeDispatch,
+    LexerTryCall,
+    LexerCommands,
+    LexerFirstCharArm,
+    LexerCharArm,
+    LexerSecondCharSplit,
+    LexerSurface,
     lexer_try_fn_name,
 } from "./lexer_gir.wado";
+use { gen_tokenize_fn } from "./lexer_emit.wado";
 use { fold_range_ci, folded_class, folded_char_class, folds_beyond_itself } from "./char_fold.wado";
-use { char_pat, src_byte, byte_lit, literal_char_mismatches } from "./lexer_char_emit.wado";
-use { gen_lexer_match_fns, gen_lexer_apply_fns, gen_lexer_leaf, apply_fn_name } from "./lexer_matcher_gen.wado";
+use { src_byte, byte_lit, literal_char_mismatches } from "./lexer_char_emit.wado";
+use { gen_lexer_match_fns, gen_lexer_apply_fns, gen_lexer_leaf } from "./lexer_matcher_gen.wado";
 use { dedup_append_arr, push_unique } from "./list_util.wado";
 use { literal_const_name } from "./ident.wado";
 use { CodeWriter, StructSpec, ImplSpec, FnSpec, GlobalSpec, Vis, wado } from "wado-lang:wadopoet";
@@ -60,7 +69,6 @@ use {
     lexer_superclass_name,
     lexer_bodies_name_unwired_base,
     lexer_action_bodies_are_base_calls,
-    super_emit_hook_expr,
 } from "./superclass.wado";
 use { MemberDecls, MemberMethod, members_present } from "./java2wado/jmembers.wado";
 use { calls_method } from "./g4/scan.wado";
@@ -314,6 +322,7 @@ pub struct LexerDecisions {
     pub act_rule_names: List<String>,
     pub routes: List<LexerRuleRoute>,
     pub plans: LexerMatcherPlans,
+    pub tokenize: LexerTokenizePlan,
     /// `name -> latn rule index` for the rules `latn_match` matches rather than a
     /// static matcher.
     pub atn_class: HashMap<String, i32>,
@@ -351,6 +360,7 @@ pub fn settle_lexer<S: AsStrSlice>(
         sc_name,
     );
     let surface = lexer_surface(!act_rule_names.is_empty(), &grammar.mode_names, members, sc_ops, mode_use);
+    let tokenize = lexer_tokenize_plan(grammar, &routes, &keywords, &act_rule_names, grammar_ci);
     return LexerDecisions {
         grammar_ci,
         keywords,
@@ -358,6 +368,7 @@ pub fn settle_lexer<S: AsStrSlice>(
         act_rule_names,
         routes,
         plans,
+        tokenize,
         atn_class,
         surface,
     };
@@ -385,47 +396,8 @@ pub fn gen_lexer<S: AsStrSlice>(
     w.write_interned();
     gen_literal_match_fns(w, lit_tokens, lexer.grammar_ci, has_members);
     gen_keyword_classifier_fn(w, &lexer.keywords);
-    gen_tokenize_fn(
-        w,
-        &grammar.lexer_rules,
-        &lexer.routes,
-        lit_tokens,
-        &grammar.mode_names,
-        &lexer.keywords,
-        &grammar.options,
-        &lexer.act_rule_names,
-        has_members,
-        sc_name,
-        &lexer.surface,
-    );
+    gen_tokenize_fn(w, &lexer.tokenize, has_members, sc_name, &lexer.surface);
     gen_token_kind_name_fn(w, &grammar.lexer_rules, lit_tokens);
-}
-
-/// What the generated `Lexer` has to carry, and what turns each part on.
-///
-/// The parts have different producers: a latch is written by a rule that runs
-/// actions or by a `@members` method calling its setter, while the output sink
-/// is written by anything that prints — an action, or any `@members` method. Spelled as a separate condition at each
-/// emit site, those sets were never compared, and the one that had gained a
-/// producer kept the narrower test: a members-only lexer got a method calling an
-/// `emit` its struct did not carry. They are enumerated here instead, side by
-/// side, where a part whose producers differ from its neighbour's is a
-/// difference someone reads rather than one they have to remember.
-pub struct LexerSurface {
-    /// The commit latches (`act_type`, `act_skip`, …) and `reset_actions`.
-    pub commit_latches: bool = false,
-    /// The output sink: the `act_output` field and the `emit` method.
-    pub sink: bool = false,
-    /// `push_mode` / `pop_mode` / `set_mode` and the latches they write.
-    pub mode_commands: bool = false,
-    /// The current mode a `$mode` read answers with, seeded per token.
-    pub current_mode: bool = false,
-    /// The mode invariant repeated at the commit, for the one write that
-    /// reaches the latch without passing a command method (`$mode = X`).
-    pub mode_write_guard: bool = false,
-    /// A base action op drives the lexer from the user's own module, so what it
-    /// reaches has to be `pub`.
-    pub base_driven: bool = false,
 }
 
 fn lexer_surface(
@@ -1568,60 +1540,6 @@ fn gen_mode_constants(w: &mut CodeWriter, mode_names: &List<String>) {
         GlobalSpec::new(`MODE_${mode_names[i]}`, "i32", `${i}`, Vis::Pub).emit(w);
     }
     w.blank();
-}
-
-/// Emit the post-tournament replay dispatch: for the winning rule (`best_act`),
-/// reset the `Lexer`'s effect latches, run its `apply_<rule>_actions`, then fold
-/// the latched effects into the tournament outcome. Only reached with
-/// `best_act >= 0`, i.e. the winner runs actions.
-fn gen_lexer_action_replay(
-    w: &mut CodeWriter,
-    act_rule_names: &List<String>,
-    use_modes: bool,
-    has_set_mode_rules: bool,
-    surface: &LexerSurface,
-) {
-    w.begin("if best_act >= 0");
-    if use_modes {
-        let mode_seed = if surface.current_mode { ", current_mode" } else { "" };
-        w.line(`lexer.reset_actions(best_kind, best_channel, mode_stack.len()${mode_seed});`);
-    } else {
-        w.line("lexer.reset_actions(best_kind, best_channel);");
-    }
-    for let mut i = 0; i < act_rule_names.len(); i += 1 {
-        let call = `${apply_fn_name(&act_rule_names[i])}(&mut lexer, start, best_end);`;
-        open_chain_arm(w, i > 0, `best_act == ${i}`);
-        w.line(&call);
-    }
-    w.end();
-    // Fold the latched effects into the tournament outcome. `best_channel` and
-    // `best_more` exist because `has_actions` forced their machinery on;
-    // `best_act_skip` feeds the `is_skip` decision below. The type / channel
-    // latches were seeded with these values, so an action that wrote neither
-    // hands them straight back.
-    w.line("best_kind = lexer.act_type;");
-    w.line("best_channel = lexer.act_channel;");
-    w.line("if lexer.act_more { best_more = true; }");
-    w.line("if lexer.act_skip { best_act_skip = true; }");
-    if use_modes {
-        // The commit applies the latches in a fixed push-pop-set order, so two
-        // of them would silently reorder. Every command method guards what it
-        // can see, which covers the invariant on its own; only a `$mode`
-        // assignment reaches the set latch without passing one, so the check is
-        // repeated here over the latches themselves exactly where that spelling
-        // exists.
-        if surface.mode_write_guard {
-            w.line(
-                `assert (if lexer.act_push_mode >= 0 { 1 } else { 0 }) + (if lexer.act_pop_mode { 1 } else { 0 }) + (if lexer.${LEXER_SET_MODE_FIELD} >= 0 { 1 } else { 0 }) <= 1, "a lexer action may issue at most one mode command per token";`,
-            );
-        }
-        w.line("if lexer.act_push_mode >= 0 { best_push_mode = lexer.act_push_mode; }");
-        w.line("if lexer.act_pop_mode { best_pop_mode = true; }");
-        if has_set_mode_rules {
-            w.line(`if lexer.${LEXER_SET_MODE_FIELD} >= 0 { best_set_mode = lexer.${LEXER_SET_MODE_FIELD}; }`);
-        }
-    }
-    w.end();
 }
 
 /// Collect the `Action`-kind ids in `alt` that codegen does not run — the exact
@@ -3630,10 +3548,10 @@ fn last_resort_calls(calls: &List<TryCall>) -> List<i32> {
     return out;
 }
 
+/// A dispatch candidate while its arms are planned: the call the plan keeps,
+/// and what the planning reads to place it.
 struct TryCall {
-    fn_name: String,
-    token_kind: String,
-    extra: String,
+    call: LexerTryCall,
     first_chars: List<[char, char]>,
     is_wildcard: bool,
     is_catch_all: bool,
@@ -3644,74 +3562,26 @@ struct TryCall {
     /// What the match can hold after its first char, for the second-char
     /// dispatch. Null when unknown.
     second_chars: Option<SecondChars>,
-    /// Index of this rule's `apply_<rule>_actions` replay, or -1 when the rule
-    /// runs no `{ ... }` action. When the rule wins the tournament, its winner
-    /// block records `best_act = act_index` so the commit dispatches the replay.
-    act_index: i32 = -1,
 }
 
-fn best_state_extras(
-    push_mode: i32,
-    pop_mode: bool,
-    set_mode: i32,
-    more: bool,
-    channel: i32,
-    emit_modes: bool,
-    has_set_mode_rules: bool,
-    has_more_rules: bool,
-    has_channel_rules: bool,
-) -> String {
-    let mut s = String::with_capacity(64);
-    if emit_modes {
-        if push_mode >= 0 {
-            s.push_str(` best_push_mode = ${push_mode};`);
-        } else {
-            s.push_str(" best_push_mode = -1;");
-        }
-        if pop_mode {
-            s.push_str(" best_pop_mode = true;");
-        } else {
-            s.push_str(" best_pop_mode = false;");
-        }
-    }
-    if has_set_mode_rules {
-        if set_mode >= 0 {
-            s.push_str(` best_set_mode = ${set_mode};`);
-        } else {
-            s.push_str(" best_set_mode = -1;");
-        }
-    }
-    if has_more_rules {
-        if more {
-            s.push_str(" best_more = true;");
-        } else {
-            s.push_str(" best_more = false;");
-        }
-    }
-    if has_channel_rules {
-        if channel != 0 {
-            s.push_str(` best_channel = ${channel};`);
-        } else {
-            s.push_str(" best_channel = 0;");
-        }
-    }
-    return s;
+fn rule_commands(rule: &LexerRule) -> LexerCommands {
+    return LexerCommands {
+        push_mode: rule.push_mode,
+        pop_mode: rule.pop_mode,
+        set_mode: rule.set_mode,
+        more: rule.more,
+        channel: rule.channel,
+    };
 }
 
-fn default_extras(use_modes: bool, has_set_mode_rules: bool, has_more_rules: bool, has_channel_rules: bool) -> String {
-    return best_state_extras(-1, false, -1, false, 0, use_modes, has_set_mode_rules, has_more_rules, has_channel_rules);
-}
-
-fn literal_command_extras(
+/// A parser literal's commands: those of the default-mode rule spelling the
+/// same text in the same folding, which the shared matcher stands in for.
+fn literal_commands(
     lit: &LitToken,
     lexer_rules: &List<LexerRule>,
     grammar_opts: &List<GrammarOption>,
     grammar_ci: bool,
-    emit_modes: bool,
-    has_set_mode_rules: bool,
-    has_more_rules: bool,
-    has_channel_rules: bool,
-) -> String {
+) -> LexerCommands {
     for let rule of lexer_rules {
         if rule.is_fragment || rule.is_virtual || rule.mode != 0 {
             continue;
@@ -3720,20 +3590,10 @@ fn literal_command_extras(
             continue;
         }
         if try_extract_fixed_text(rule) == Option::Some(lit.text) {
-            return best_state_extras(
-                rule.push_mode,
-                rule.pop_mode,
-                rule.set_mode,
-                rule.more,
-                rule.channel,
-                emit_modes,
-                has_set_mode_rules,
-                has_more_rules,
-                has_channel_rules,
-            );
+            return rule_commands(rule);
         }
     }
-    return default_extras(emit_modes, has_set_mode_rules, has_more_rules, has_channel_rules);
+    return LexerCommands {};
 }
 
 /// The kind a match of `rule` is emitted as. `type(X)` renames it; the rule
@@ -3745,30 +3605,8 @@ fn lexer_rule_token_kind(rule: &LexerRule) -> String {
     return `TK_${rule.name}`;
 }
 
-/// Compute the first-char set for a lexer rule body's first element.
-fn build_rule_try_call(
-    rule: &LexerRule,
-    all_rules: &List<LexerRule>,
-    use_modes: bool,
-    has_set_mode_rules: bool,
-    has_more_rules: bool,
-    has_channel_rules: bool,
-    grammar_opts: &List<GrammarOption>,
-) -> TryCall {
+fn build_rule_try_call(rule: &LexerRule, all_rules: &List<LexerRule>, grammar_opts: &List<GrammarOption>, act_index: i32) -> TryCall {
     let ci = resolve_ci(grammar_opts, &rule.options);
-    let fn_name = lexer_try_fn_name(&rule.name);
-    let token_kind = lexer_rule_token_kind(rule);
-    let extra = best_state_extras(
-        rule.push_mode,
-        rule.pop_mode,
-        rule.set_mode,
-        rule.more,
-        rule.channel,
-        use_modes,
-        has_set_mode_rules,
-        has_more_rules,
-        has_channel_rules,
-    );
     let [chars, is_wc] = rule_first_chars(rule, all_rules, grammar_opts);
     // A catch-all (`UNEXPECTED_CHAR : .`) matches any single character, so it
     // is redundant only in a branch whose rules all match on their first
@@ -3778,9 +3616,12 @@ fn build_rule_try_call(
         && rule.body[0].elements.len() == 1
         && rule.body[0].elements[0] matches { _::AnyChar };
     return TryCall {
-        fn_name,
-        token_kind,
-        extra,
+        call: LexerTryCall {
+            fn_name: lexer_try_fn_name(&rule.name),
+            kind: lexer_rule_token_kind(rule),
+            commands: rule_commands(rule),
+            act_index,
+        },
         first_chars: chars,
         is_wildcard: is_wc,
         is_catch_all: catch_all,
@@ -4015,19 +3856,16 @@ fn upper_bound(chars: &List<char>, c: char) -> i32 {
     return lo;
 }
 
-/// The pattern of the arm every char no other arm claims falls to.
-global FALLBACK_PATTERN: String = "_";
-
-/// One arm of the emitted first-char dispatch: a char pattern and the `try_`
-/// calls a char matching it must run, in grammar order.
-struct DispatchGroup {
-    pattern: String,
-    calls: List<i32>,
+/// The arms of the first-char dispatch: a partition of the character space at
+/// every first-set boundary, one arm per distinct call list.
+fn first_char_arms(calls: &List<TryCall>) -> List<LexerFirstCharArm> {
+    return char_arms_by_first_char(calls)
+        .into_iter()
+        .map(|arm| LexerFirstCharArm { second: second_char_split(calls, &arm.calls), arm })
+        .collect();
 }
 
-/// The arms of the emitted first-char dispatch: a partition of the character
-/// space at every first-set boundary, one arm per distinct call list.
-fn build_dispatch_groups(calls: &List<TryCall>) -> List<DispatchGroup> {
+fn char_arms_by_first_char(calls: &List<TryCall>) -> List<LexerCharArm> {
     let mut cuts = HashSet::<i32>::new();
     for let call of calls {
         if call.is_wildcard {
@@ -4047,7 +3885,7 @@ fn build_dispatch_groups(calls: &List<TryCall>) -> List<DispatchGroup> {
         range_indexes.push(build_range_index(&call.first_chars));
     }
 
-    let mut groups: List<DispatchGroup> = [];
+    let mut groups: List<LexerCharArm> = [];
     let mut group_by_calls = HashMap::<List<i32>, i32>::new();
     let mut claimed_scalars = 0;
     for let mut i = 0; i + 1 < points.len(); i += 1 {
@@ -4077,12 +3915,11 @@ fn build_dispatch_groups(calls: &List<TryCall>) -> List<DispatchGroup> {
         // Grammar order, so a same-length match goes to the first rule in the
         // grammar (ANTLR4's tie-break). Insertion order does not carry it.
         members.sort();
-        let pattern = spans.iter_ref().map(|s| char_pat(s.start, s.end)).collect().join(" | ");
         if let Some(gi) = group_by_calls.get(members) {
-            groups[gi].pattern.push_str(` | ${pattern}`);
+            groups[gi].chars.extend(&spans);
         } else {
             group_by_calls[members] = groups.len();
-            groups.push(DispatchGroup { pattern, calls: members });
+            groups.push(LexerCharArm { chars: spans, calls: members });
         }
     }
 
@@ -4101,7 +3938,7 @@ fn build_dispatch_groups(calls: &List<TryCall>) -> List<DispatchGroup> {
         }
     }
     if !wildcard_calls.is_empty() || !groups.is_empty() {
-        groups.push(DispatchGroup { pattern: String::from(FALLBACK_PATTERN), calls: wildcard_calls });
+        groups.push(LexerCharArm { chars: [], calls: wildcard_calls });
     }
 
     return groups;
@@ -4118,35 +3955,22 @@ fn build_mode_try_calls(
     grammar_opts: &List<GrammarOption>,
     grammar_ci: bool,
     act_rule_names: &List<String>,
-    use_modes: bool,
-    has_set_mode_rules: bool,
-    has_more_rules: bool,
-    has_channel_rules: bool,
 ) -> List<TryCall> {
     let mut calls: List<TryCall> = [];
     if mode == 0 {
         for let lit of lit_tokens {
-            let fn_name = lit_try_fn_name(&lit.const_name);
             let text: List<char> = lit.text.chars().collect();
             let c = text[0];
             let mut fc: List<[char, char]> = [];
             let mut fc_seen = HashSet::<i64>::new();
             // Parser literals inherit grammar-level caseInsensitive.
             add_folded_range(&mut fc, &mut fc_seen, c, c, grammar_ci);
-            let lit_extras = literal_command_extras(
-                lit,
-                lexer_rules,
-                grammar_opts,
-                grammar_ci,
-                use_modes,
-                has_set_mode_rules,
-                has_more_rules,
-                has_channel_rules,
-            );
             calls.push(TryCall {
-                fn_name,
-                token_kind: lit.const_name,
-                extra: lit_extras,
+                call: LexerTryCall {
+                    fn_name: lit_try_fn_name(&lit.const_name),
+                    kind: lit.const_name,
+                    commands: literal_commands(lit, lexer_rules, grammar_opts, grammar_ci),
+                },
                 first_chars: fc,
                 is_wildcard: false,
                 is_catch_all: false,
@@ -4162,72 +3986,33 @@ fn build_mode_try_calls(
     for let mut i = 0; i < lexer_rules.len(); i += 1 {
         let rule = &lexer_rules[i];
         if rule.mode == mode && routes[i].is_dispatched() {
-            let mut call = build_rule_try_call(
-                rule,
-                lexer_rules,
-                use_modes,
-                has_set_mode_rules,
-                has_more_rules,
-                has_channel_rules,
-                grammar_opts,
-            );
-            call.act_index = index_of_name(act_rule_names, &rule.name);
-            calls.push(call);
+            calls.push(build_rule_try_call(rule, lexer_rules, grammar_opts, index_of_name(act_rule_names, &rule.name)));
         }
     }
     return calls;
 }
 
-fn gen_dispatch_groups(
-    w: &mut CodeWriter,
-    calls: &List<TryCall>,
-    groups: &List<DispatchGroup>,
-    needs_extras: bool,
-    has_actions: bool,
-    has_members: bool,
-) {
-    if groups.len() == 1 && groups[0].pattern == FALLBACK_PATTERN {
-        gen_group_calls(w, calls, &groups[0].calls, needs_extras, has_actions, has_members);
-    } else if !groups.is_empty() {
-        // The arms are a partition, so an else-if chain's order buys nothing and
-        // would put the letters and digits behind every punctuation branch.
-        w.begin("match first_char");
-        for let g of groups {
-            if g.calls.is_empty() {
-                w.line(`${g.pattern} => {},`);
-                continue;
-            }
-            w.begin(`${g.pattern} =>`);
-            gen_second_char_dispatch(w, calls, &g.calls, needs_extras, has_actions, has_members);
-            w.end_with(",");
-        }
-        w.end();
-    }
-    let last_resort = last_resort_calls(calls);
-    if !last_resort.is_empty() {
-        w.begin("if best_end <= start");
-        gen_group_calls(w, calls, &last_resort, needs_extras, has_actions, has_members);
-        w.end();
-    }
+/// One mode's candidates and the dispatch over them.
+fn mode_dispatch(calls: List<TryCall>) -> LexerModeDispatch {
+    return LexerModeDispatch {
+        arms: first_char_arms(&calls),
+        last_resort: last_resort_calls(&calls),
+        calls: calls.into_iter().map(|c| c.call).collect(),
+    };
 }
 
-/// One first-char arm's calls, split again on the second char when that leaves
+/// A first-char arm's calls split again on the second char, where that leaves
 /// some calls out: `/` need not try `/*` comments before `/=`.
-fn gen_second_char_dispatch(
-    w: &mut CodeWriter,
-    calls: &List<TryCall>,
-    members: &List<i32>,
-    needs_extras: bool,
-    has_actions: bool,
-    has_members: bool,
-) {
+fn second_char_split(calls: &List<TryCall>, members: &List<i32>) -> Option<LexerSecondCharSplit> {
+    if members.is_empty() {
+        return null;
+    }
     let arms = second_char_arms(calls, members);
     if !arms.iter_ref().any(|a| a.calls.len() < members.len()) {
-        gen_group_calls(w, calls, members, needs_extras, has_actions, has_members);
-        return;
+        return null;
     }
-    // A call every arm runs is emitted once where grammar order allows it: the
-    // run before the first filtered call, and the run after the last.
+    // A call every arm runs is run once where grammar order allows it: the run
+    // before the first filtered call, and the run after the last.
     let admitted_everywhere = |m: i32| second_char_admits(&calls[m], -1);
     let mut lead = 0;
     while admitted_everywhere(members[lead]) {
@@ -4239,27 +4024,21 @@ fn gen_second_char_dispatch(
     }
     let leading: List<i32> = members.iter_value().take(lead).collect();
     let trailing: List<i32> = members.iter_value().skip(trail).collect();
-    gen_group_calls(w, calls, &leading, needs_extras, has_actions, has_members);
-    // Past the end, only a call that can end after one char matches, and the
-    // NUL a missing char reads as runs every such call whichever arm it lands in.
-    w.line("let second_char = char_after(&lexer.src, start);");
-    w.begin("match second_char");
-    for let arm of &arms {
-        let middle: List<i32> = arm.calls
-            .iter_value()
-            .filter(|m| !leading.contains(&m) && !trailing.contains(&m))
-            .collect();
-        w.begin(`${arm.pattern} =>`);
-        gen_group_calls(w, calls, &middle, needs_extras, has_actions, has_members);
-        w.end_with(",");
-    }
-    w.end();
-    gen_group_calls(w, calls, &trailing, needs_extras, has_actions, has_members);
+    let middle_arms: List<LexerCharArm> = arms
+        .into_iter()
+        .map(
+            |arm| LexerCharArm {
+                chars: arm.chars,
+                calls: arm.calls.iter_value().filter(|m| !leading.contains(&m) && !trailing.contains(&m)).collect(),
+            },
+        )
+        .collect();
+    return Option::Some(LexerSecondCharSplit { leading, arms: middle_arms, trailing });
 }
 
 /// A partition of the second char among `members`, each arm in grammar order.
 /// The `_` arm holds the calls `second_char_admits` places in every arm.
-fn second_char_arms(calls: &List<TryCall>, members: &List<i32>) -> List<DispatchGroup> {
+fn second_char_arms(calls: &List<TryCall>, members: &List<i32>) -> List<LexerCharArm> {
     let mut cuts = HashSet::<i32>::new();
     for let m of members {
         if let Some(s) = &calls[*m].second_chars && !s.may_end {
@@ -4271,7 +4050,7 @@ fn second_char_arms(calls: &List<TryCall>, members: &List<i32>) -> List<Dispatch
     }
     let mut points: List<i32> = cuts.into_iter().collect();
     points.sort();
-    let mut arms: List<DispatchGroup> = [];
+    let mut arms: List<LexerCharArm> = [];
     let mut arm_by_calls = HashMap::<List<i32>, i32>::new();
     let mut claimed_scalars = 0;
     for let mut i = 0; i + 1 < points.len(); i += 1 {
@@ -4283,20 +4062,19 @@ fn second_char_arms(calls: &List<TryCall>, members: &List<i32>) -> List<Dispatch
         claimed_scalars += scalar_count(&spans);
         let at = points[i];
         let arm_calls: List<i32> = members.iter_value().filter(|m| second_char_admits(&calls[m], at)).collect();
-        let pattern = spans.iter_ref().map(|s| char_pat(s.start, s.end)).collect().join(" | ");
         if let Some(ai) = arm_by_calls.get(arm_calls) {
-            arms[ai].pattern.push_str(` | ${pattern}`);
+            arms[ai].chars.extend(&spans);
         } else {
             arm_by_calls[arm_calls] = arms.len();
-            arms.push(DispatchGroup { pattern, calls: arm_calls });
+            arms.push(LexerCharArm { chars: spans, calls: arm_calls });
         }
     }
     let rest: List<i32> = members.iter_value().filter(|m| second_char_admits(&calls[m], -1)).collect();
     if claimed_scalars == SCALAR_COUNT && !arms.iter_ref().any(|a| a.calls == rest) {
         return arms;
     }
-    let mut out: List<DispatchGroup> = arms.into_iter().filter(|a| a.calls != rest).collect();
-    out.push(DispatchGroup { pattern: String::from(FALLBACK_PATTERN), calls: rest });
+    let mut out: List<LexerCharArm> = arms.into_iter().filter(|a| a.calls != rest).collect();
+    out.push(LexerCharArm { chars: [], calls: rest });
     return out;
 }
 
@@ -4307,33 +4085,6 @@ fn second_char_admits(call: &TryCall, at: i32) -> bool {
         return true;
     };
     return s.may_end || s.ranges.iter_ref().any(|r| r.0 <= at && at <= r.1);
-}
-
-fn gen_group_calls(
-    w: &mut CodeWriter,
-    calls: &List<TryCall>,
-    indices: &List<i32>,
-    needs_extras: bool,
-    has_actions: bool,
-    has_members: bool,
-) {
-    let ctx = if has_members { "&lexer" } else { "&lexer.src" };
-    // Uniform `try_*` call per candidate (keep the longest match). Single-char
-    // literals are not hand-inlined — the wado compiler folds the tiny bodies.
-    for let call_idx of indices {
-        let call = &calls[*call_idx];
-        w.line(`end = ${call.fn_name}(${ctx}, start);`);
-        // Under `has_actions` EVERY winner block reassigns `best_act` — the
-        // rule's replay index, or -1 for a literal / non-action rule — so a
-        // longer non-action match that supersedes an earlier action match does
-        // not leave `best_act` pointing at the losing action rule.
-        let act = if has_actions { ` best_act = ${call.act_index};` } else { String::new() };
-        if needs_extras {
-            w.line(`if end > best_end { best_end = end; best_kind = ${call.token_kind};${call.extra}${act} }`);
-        } else {
-            w.line(`if end > best_end { best_end = end; best_kind = ${call.token_kind};${act} }`);
-        }
-    }
 }
 
 /// Index of `name` in `names`, or -1. Small linear scan — the executed-action
@@ -4347,343 +4098,58 @@ fn index_of_name<S: AsStrSlice>(names: &List<String>, name: S) -> i32 {
     return -1;
 }
 
-fn gen_tokenize_fn<S: AsStrSlice>(
-    w: &mut CodeWriter,
-    lexer_rules: &List<LexerRule>,
+/// Plan `tokenize`: each mode's dispatch, and the commit machinery it carries.
+fn lexer_tokenize_plan(
+    grammar: &LoweredGrammar,
     routes: &List<LexerRuleRoute>,
-    lit_tokens: &List<LitToken>,
-    mode_names: &List<String>,
     keywords: &List<KeywordInfo>,
-    grammar_opts: &List<GrammarOption>,
     act_rule_names: &List<String>,
-    has_members: bool,
-    sc_name: S,
-    surface: &LexerSurface,
-) {
-    let has_actions = !act_rule_names.is_empty();
-    let use_modes = has_modes(mode_names);
-    // A lexer action may call `lx.more()` / `lx.set_channel(n)` / `lx.set_mode(m)`,
-    // so an action grammar needs the `more_start` / `best_more` / `best_channel`
-    // / `best_set_mode` commit machinery even when no rule carries the matching
-    // `-> more` / `-> channel` / `-> mode` command. `set_mode` only applies in
-    // a `mode` grammar, so its machinery is forced only under `use_modes`.
-    let has_set_mode_rules = has_set_mode(lexer_rules) || has_actions && use_modes;
-    let has_more_rules = has_more(lexer_rules) || has_actions;
-    let has_channel_rules = has_channel(lexer_rules) || has_actions;
-    let empty_opts: List<GrammarOption> = [];
-    let grammar_ci = resolve_ci(grammar_opts, &empty_opts);
-
-    let mut f = FnSpec::new("tokenize", Vis::Pub);
-    f.add_generic("S: AsStrSlice");
-    f.add_param({ name: "input", type: "S" });
-    f.set_return_type("TokenStream");
-    // `tokenize` calls the op-carrying `try_<rule>` fns, so it propagates the effect.
-    if !sc_name.is_empty() {
-        f.add_effect(sc_name);
-    }
-    f.emit(
-        w,
-        |w| {
-            w.line("let mut lexer = Lexer::new(input);");
-            // Struct-of-arrays token storage: the lexer pushes flat i32s, never a
-            // per-token aggregate. `triv_lo` marks where the current token's leading
-            // trivia begins; it advances to the next mark after each emitted token.
-            w.line("let mut ts = TokenStream::new(lexer.src);");
-            w.line("let mut triv_lo = ts.trivia_mark();");
-
-            if has_more_rules {
-                // Tracks the start position of a pending `more` sequence; -1 means
-                // no pending `more` data. When a non-`more` rule emits, it uses
-                // `more_start` as the token start so the emitted text includes
-                // all previously-`more`'d characters.
-                w.line("let mut more_start: i32 = -1;");
-            }
-
-            if use_modes {
-                w.line("let mut mode_stack: List<i32> = [];");
-                w.line("let mut current_mode: i32 = 0;");
-            }
-
-            w.begin("while !lexer.at_end()");
-            w.line("let start = lexer.pos;");
-            w.line("let mut best_end: i32 = -1;");
-            w.line("let mut best_kind: i32 = TK_ERROR;");
-            w.line("let mut end: i32 = -1;");
-            if has_actions {
-                // Which winning rule's `apply_<rule>_actions` to replay post-tournament
-                // (-1 = none). Set in the winner block alongside `best_end`/`best_kind`.
-                w.line("let mut best_act: i32 = -1;");
-                // Latched by an action's `lx.skip()` (no `best_skip` tournament var
-                // exists — skip is otherwise decided by `best_kind`).
-                w.line("let mut best_act_skip = false;");
-            }
-            w.line("let first_char = char_at(&lexer.src, start);");
-
-            if use_modes {
-                w.line("let mut best_push_mode: i32 = -1;");
-                w.line("let mut best_pop_mode = false;");
-            }
-            if has_set_mode_rules {
-                w.line("let mut best_set_mode: i32 = -1;");
-            }
-            if has_more_rules {
-                w.line("let mut best_more = false;");
-            }
-            if has_channel_rules {
-                w.line("let mut best_channel: i32 = 0;");
-            }
-
-            // Under `use_modes` every winner block assigns `best_push_mode` /
-            // `best_pop_mode`, so the extras are never empty.
-            let needs_extras = use_modes || has_set_mode_rules || has_more_rules || has_channel_rules;
-            if use_modes {
-                for let mut mi = 0; mi < mode_names.len(); mi += 1 {
-                    open_chain_arm(w, mi > 0, `current_mode == ${mi}`);
-                    let calls = build_mode_try_calls(
-                        mi,
-                        lexer_rules,
-                        lit_tokens,
-                        routes,
-                        grammar_opts,
-                        grammar_ci,
-                        act_rule_names,
-                        true,
-                        has_set_mode_rules,
-                        has_more_rules,
-                        has_channel_rules,
-                    );
-                    let groups = build_dispatch_groups(&calls);
-                    gen_dispatch_groups(w, &calls, &groups, needs_extras, has_actions, has_members);
-                }
-                w.end();  // mode dispatch
-            } else {
-                let calls = build_mode_try_calls(
-                    0,
+    grammar_ci: bool,
+) -> LexerTokenizePlan {
+    let lexer_rules = &grammar.lexer_rules;
+    let actions = !act_rule_names.is_empty();
+    let use_modes = has_modes(&grammar.mode_names);
+    // An action may call `lx.more()` / `lx.set_channel(n)` / `lx.set_mode(m)`, so
+    // a grammar that runs actions carries that machinery even where no rule
+    // writes the command. `set_mode` applies only in a `mode` grammar.
+    let commits = LexerCommitMachinery {
+        set_mode: has_set_mode(lexer_rules) || actions && use_modes,
+        more: has_more(lexer_rules) || actions,
+        channel: has_channel(lexer_rules) || actions,
+        actions,
+    };
+    let mode_count = if use_modes { grammar.mode_names.len() } else { 1 };
+    let mut modes: List<LexerModeDispatch> = [];
+    for let mi of 0..<mode_count {
+        modes.push(
+            mode_dispatch(
+                build_mode_try_calls(
+                    mi,
                     lexer_rules,
-                    lit_tokens,
+                    &grammar.lit_tokens,
                     routes,
-                    grammar_opts,
+                    &grammar.options,
                     grammar_ci,
                     act_rule_names,
-                    false,
-                    has_set_mode_rules,
-                    has_more_rules,
-                    has_channel_rules,
-                );
-                let groups = build_dispatch_groups(&calls);
-                gen_dispatch_groups(w, &calls, &groups, needs_extras, has_actions, has_members);
-            }
-
-            // A zero-length match (`best_end == start`) is legitimate when a rule
-            // matches the empty string and switches mode — antlr/antlr4#688 ("Lexer
-            // cannot match zero-length tokens"). Such a match makes forward progress
-            // only through the mode change, so accept it just when one is pending;
-            // otherwise treating `best_end == start` as a match would spin the `while`
-            // loop forever. With no modes a zero-length match can never progress, so
-            // the strict `<= start` guard is kept.
-            let no_match_guard = if use_modes {
-                // `best_push_mode` / `best_pop_mode` always exist under `use_modes`;
-                // `best_set_mode` only when the grammar has a `mode(X)` rule.
-                let mut stalled = String::from("best_push_mode < 0 && !best_pop_mode");
-                if has_set_mode_rules {
-                    stalled.push_str(" && best_set_mode < 0");
-                }
-                `best_end < start || (best_end == start && ${stalled})`;
-            } else {
-                String::from("best_end <= start");
-            };
-            w.begin(`if ${no_match_guard}`);
-            w.line("let error_end = lexer.src.ceil_char_boundary(start + 1);");
-            w.line(
-                "let _ = ts.push_token_flagged(TK_ERROR, start, error_end, triv_lo, ts.trivia_mark(), TokenFlags::LexError);",
-            );
-            w.line("triv_lo = ts.trivia_mark();");
-            w.line("lexer.pos = error_end;");
-            w.else_begin("else");
-            if !keywords.is_empty() {
-                let kinds = keyword_carrier_kinds(lexer_rules, routes, keywords, grammar_opts);
-                assert !kinds.is_empty(), "an admitted keyword's carrier, or the rule subsuming it, is dispatched";
-                let mut gate = if kinds.len() == 1 {
-                    `best_kind == ${kinds[0]}`;
-                } else {
-                    `best_kind matches { ${constant_patterns(&kinds)} }`;
-                };
-                if use_modes {
-                    gate = `current_mode == 0 && ${gate}`;
-                }
-                // The keyword precedes its carrier, so it takes the match whole: none
-                // of the carrier's commands or actions apply.
-                let mut dropped = default_extras(use_modes, has_set_mode_rules, has_more_rules, has_channel_rules);
-                if has_actions {
-                    dropped.push_str(" best_act = -1;");
-                }
-                w.begin(`if ${gate}`);
-                w.line("let kw_kind = classify_keyword(&lexer.src, start, best_end);");
-                w.line(`if kw_kind >= 0 { best_kind = kw_kind;${dropped} }`);
-                w.end();
-            }
-
-            // Winner-replay: the chosen rule's `{ ... }` actions run once, here, on the
-            // committed match — never for a losing candidate. Placed after keyword
-            // reclassification so an explicit `set_type` wins, and before the
-            // skip/more/channel commit so its effects (`best_kind`) feed them.
-            if has_actions {
-                gen_lexer_action_replay(w, act_rule_names, use_modes, has_set_mode_rules, surface);
-            }
-
-            // `more` rules accumulate text into the next emitted token. `tok_start`
-            // is the earliest start position of the current pending `more` chain,
-            // or `start` if no `more` is pending.
-            if has_more_rules {
-                w.line("let tok_start = if more_start >= 0 { more_start } else { start };");
-            } else {
-                w.line("let tok_start = start;");
-            }
-
-            let skip_names: List<String> = lexer_rules
-                .iter_ref()
-                .filter(|rule: &LexerRule| rule.skip)
-                .map(|rule: &LexerRule| `TK_${rule.name}`)
-                .collect();
-            // An action's `lx.skip()` latches `best_act_skip`; OR it into the
-            // command-derived skip decision so either route routes the token to trivia.
-            let act_skip = if has_actions { " || best_act_skip" } else { "" };
-            // Without either, `is_skip` is a compile-time `false`.
-            let has_skip = !skip_names.is_empty() || has_actions;
-            if skip_names.is_empty() {
-                if has_skip {
-                    w.line(`let is_skip = false${act_skip};`);
-                }
-            } else {
-                w.write(`let is_skip = best_kind matches { ${constant_patterns(&skip_names)} }${act_skip};\n`);
-            }
-
-            gen_lexer_emit_hook(w, sc_name, has_skip, has_more_rules, has_channel_rules);
-
-            if has_more_rules {
-                // A `more` match suppresses emission and remembers the starting
-                // position so the next non-`more` match covers the full span.
-                w.begin("if best_more");
-                w.line("if more_start < 0 { more_start = start; }");
-                if has_skip {
-                    w.else_begin("else if is_skip");
-                    w.line("ts.push_trivia(best_kind, tok_start, best_end, 0);");
-                    w.line("more_start = -1;");
-                }
-                if has_channel_rules {
-                    // Non-default channels are invisible to the parser — route to
-                    // trivia with the channel id preserved. ANTLR4 treats any
-                    // non-DEFAULT channel the same way at the parser boundary.
-                    w.else_begin("else if best_channel != 0");
-                    w.line("ts.push_trivia(best_kind, tok_start, best_end, best_channel);");
-                    w.line("more_start = -1;");
-                }
-                w.else_begin("else");
-                emit_token_commit(w, "best_kind", "tok_start", "best_end");
-                w.line("more_start = -1;");
-                w.end();
-            } else if has_skip || has_channel_rules {
-                if has_skip {
-                    w.begin("if is_skip");
-                    w.line("ts.push_trivia(best_kind, tok_start, best_end, 0);");
-                }
-                if has_channel_rules {
-                    // Non-default channels are invisible to the parser — route to
-                    // trivia with the channel id preserved. ANTLR4 treats any
-                    // non-DEFAULT channel the same way at the parser boundary.
-                    if has_skip {
-                        w.else_begin("else if best_channel != 0");
-                    } else {
-                        w.begin("if best_channel != 0");
-                    }
-                    w.line("ts.push_trivia(best_kind, tok_start, best_end, best_channel);");
-                }
-                w.else_begin("else");
-                emit_token_commit(w, "best_kind", "tok_start", "best_end");
-                w.end();
-            } else {
-                emit_token_commit(w, "best_kind", "tok_start", "best_end");
-            }
-
-            if use_modes {
-                w.begin("if best_push_mode >= 0");
-                w.line("mode_stack.push(current_mode);");
-                w.line("current_mode = best_push_mode;");
-                w.line("best_push_mode = -1;");
-                w.end();
-                w.begin("if best_pop_mode");
-                w.begin("if mode_stack.is_empty()");
-                w.line("current_mode = 0;");
-                w.else_begin("else");
-                w.line("current_mode = mode_stack[mode_stack.len() - 1];");
-                w.line("mode_stack.pop();");
-                w.end();
-                w.line("best_pop_mode = false;");
-                w.end();
-                if has_set_mode_rules {
-                    // `mode(X)` replaces the current mode directly — no stack push.
-                    w.begin("if best_set_mode >= 0");
-                    w.line("current_mode = best_set_mode;");
-                    w.line("best_set_mode = -1;");
-                    w.end();
-                }
-            }
-
-            w.line("lexer.pos = best_end;");
-            w.end();  // else
-            w.end();  // while
-            // EOF sentinel: zero-length, carrying any trailing trivia. No reset
-            // follows (the stream ends here), so this stays inline rather than
-            // using `emit_token_commit`.
-            w.line("ts.push_token(TK_EOF, lexer.pos, lexer.pos, triv_lo, ts.trivia_mark());");
-            if surface.sink {
-                w.line("ts.output = lexer.act_output;");
-            }
-            w.line("return ts;");
-        },
-    );
-    w.blank();
-}
-
-/// Call the base's `emit` hook for a token that will be pushed. Placed after
-/// the skip / more decision, so a suppressed match never reaches the base and a
-/// non-default channel still does. The hook may retype the token.
-fn gen_lexer_emit_hook<S: AsStrSlice>(
-    w: &mut CodeWriter,
-    sc_name: S,
-    has_skip: bool,
-    has_more_rules: bool,
-    has_channel_rules: bool,
-) {
-    if sc_name.is_empty() {
-        return;
+                ),
+            ),
+        );
     }
-    let mut guard = String::new();
-    if has_skip {
-        guard.push_str("!is_skip");
-    }
-    if has_more_rules {
-        if !guard.is_empty() {
-            guard.push_str(" && ");
-        }
-        guard.push_str("!best_more");
-    }
-    let channel = if has_channel_rules { "best_channel" } else { "0" };
-    let call = `best_kind = ${super_emit_hook_expr(sc_name, &channel)};`;
-    if guard.is_empty() {
-        w.line(&call);
-        return;
-    }
-    w.begin(`if ${guard}`);
-    w.line(&call);
-    w.end();
-}
-
-/// Emit a default-channel token commit: push it with the pending leading-trivia
-/// range `[triv_lo, trivia_mark())`, then reopen the range for the next token.
-fn emit_token_commit<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(w: &mut CodeWriter, kind: S, start: S1, end: S2) {
-    w.line(`ts.push_token(${kind}, ${start}, ${end}, triv_lo, ts.trivia_mark());`);
-    w.line("triv_lo = ts.trivia_mark();");
+    let keyword_carriers: List<String> = if keywords.is_empty() {
+        [];
+    } else {
+        keyword_carrier_kinds(lexer_rules, routes, keywords, &grammar.options);
+    };
+    assert keywords.is_empty() || !keyword_carriers.is_empty(),
+        "an admitted keyword's carrier, or the rule subsuming it, is dispatched";
+    return LexerTokenizePlan {
+        modes,
+        use_modes,
+        commits,
+        keyword_carriers,
+        skip_kinds: lexer_rules.iter_ref().filter(|rule| rule.skip).map(|rule| `TK_${rule.name}`).collect(),
+        replayed: *act_rule_names,
+    };
 }
 
 /// The display names ANTLR4's `Vocabulary` gives the token kinds, by kind id: a
