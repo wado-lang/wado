@@ -8,9 +8,9 @@ use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
 
 use anyhow::{Context, Result};
-use wasmtime::component::{Linker, ResourceTable};
 #[cfg(feature = "cranelift")]
 use wasmtime::OptLevel;
+use wasmtime::component::{Linker, ResourceTable};
 use wasmtime::{
     AsContext, Config, Engine, ProfilingStrategy, Store, StoreLimits, StoreLimitsBuilder,
 };
