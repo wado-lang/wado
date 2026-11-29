@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795976906663,
+  "lastUpdate": 1795989660546,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84249,6 +84249,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 334352,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ee0af02ce6ec567dff3798e8301d806aad33c0ae",
+          "message": "Merge pull request #2819 from wado-lang/perf/zlib-range-checks\n\nperf(optimize): cut zlib's range checks, compress fuel -10.8%",
+          "timestamp": "2026-11-30T06:47:34+09:00",
+          "tree_id": "0186c88c231b19cacc0285a4840377a99b3c5ee9",
+          "url": "https://github.com/wado-lang/wado/commit/ee0af02ce6ec567dff3798e8301d806aad33c0ae"
+        },
+        "date": 1795989660161,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7366,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24553,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334356,
             "unit": "bytes"
           }
         ]
