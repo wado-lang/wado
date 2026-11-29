@@ -513,7 +513,10 @@ impl Checker<'_> {
     fn found(&mut self, found: Option<Found>, span: Span) {
         match found {
             Some(Found::Error(message)) if self.closures > 0 => {
-                self.lost_write(format!("where the closure runs inside the scope, {message}"), span);
+                self.lost_write(
+                    format!("where the closure runs inside the scope, {message}"),
+                    span,
+                );
             }
             Some(Found::Error(message)) => self.error(message, span),
             Some(Found::Lost(message)) => self.lost_write(message, span),
@@ -748,7 +751,11 @@ impl AstVisitor<'_> for Checker<'_> {
             self.visit_pattern(&arm.pattern);
             let opened = self.open_arm(&m.expr, &arm.pattern);
             if let Some(guard) = &arm.guard {
-                if opened && let Some(ScopeKind::Arm { holders }) = self.scopes.last().map(|s| &s.kind) {
+                if opened {
+                    let ScopeKind::Arm { holders } = &self.scopes[self.scopes.len() - 1].kind
+                    else {
+                        unreachable!("`open_arm` opened an arm scope")
+                    };
                     self.guarded = holders.clone();
                 }
                 self.visit_expr(guard);

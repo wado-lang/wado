@@ -266,7 +266,14 @@ a field and an element take the same `&mut`, so a local no longer becomes a
 heap cell for a reference to keep.
 
 A generic body that only uses a `p: &mut T` takes every `T`. One that stores or
-returns a `&mut T` needs `T: RefMut`, as `IndexRefMut::Output` already does.
+returns a `&mut T` needs `T: RefMut`, as `IndexRefMut::Output` already does. A
+generic body's scope stores back only for an instance replaced on assignment:
+an instance written in place holds the place's own object, and copying it over
+itself would cost a whole list per call.
+
+A guard only tests its arm, so writing a binding the arm holds there is an
+error, as Rust forbids it: a guard that fails would leave the next arm matching
+the value from before the write.
 
 A `variant` falls under this rule whole, and is no case of its own. Its payload
 of an in-place type is reached through a pattern, which is the one thing a

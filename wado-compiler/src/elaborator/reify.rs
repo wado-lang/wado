@@ -6503,7 +6503,10 @@ impl<'a> Reify<'a> {
         TirExpr::new(
             TirExprKind::If {
                 condition: Box::new(replaced),
-                then_branch: TirBlock::new(vec![TirStmt::new(TirStmtKind::Expr(store), span)], span),
+                then_branch: TirBlock::new(
+                    vec![TirStmt::new(TirStmtKind::Expr(store), span)],
+                    span,
+                ),
                 else_branch: None,
             },
             TypeTable::UNIT,
@@ -10266,7 +10269,8 @@ impl<'a> Reify<'a> {
         } = &scrutinee.kind
             && is_place(expr)
         {
-            let mut place = self.bind_subscripts_ahead(ctx, (**expr).clone(), "matched_index", prefix);
+            let mut place =
+                self.bind_subscripts_ahead(ctx, (**expr).clone(), "matched_index", prefix);
             let root = place_base_mut(&mut place);
             if self.tysys.type_table.borrow().is_reference(root.type_id) {
                 *root = bind_fresh(ctx, "matched_root", root.clone(), prefix);

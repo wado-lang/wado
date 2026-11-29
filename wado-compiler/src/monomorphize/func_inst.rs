@@ -1662,7 +1662,9 @@ impl Monomorphizer {
             return;
         }
 
-        if let TirExprKind::Call { func, type_args, .. } = &expr.kind
+        if let TirExprKind::Call {
+            func, type_args, ..
+        } = &expr.kind
             && func.is_builtin_named("replaced_on_assign")
         {
             let [held] = type_args[..] else {
@@ -1671,7 +1673,11 @@ impl Monomorphizer {
             let held = self.substitute_type(held, substitution, type_table);
             if !type_table.contains_type_param(held) {
                 let answer = type_table.is_boxed_reference_target(held);
-                expr.rewrite(TirExpr::new(TirExprKind::BoolLiteral(answer), TypeTable::BOOL, expr.span));
+                expr.rewrite(TirExpr::new(
+                    TirExprKind::BoolLiteral(answer),
+                    TypeTable::BOOL,
+                    expr.span,
+                ));
                 return;
             }
         }
