@@ -6,6 +6,7 @@ use indexmap::IndexMap;
 use serde::Deserialize;
 use unicode_normalization::UnicodeNormalization;
 
+use crate::path_pattern::{PathPattern, PathPatternError};
 use crate::validate;
 use crate::version::VersionSpecifier;
 
@@ -459,6 +460,12 @@ pub enum ManifestError {
     InvalidWorldEntry { world: String, reason: String },
     /// A `[package].exports` entry names no file the package can offer.
     InvalidExport { entry: String, reason: &'static str },
+    /// A path pattern in the manifest does not parse.
+    InvalidPathPattern {
+        field: &'static str,
+        pattern: String,
+        source: PathPatternError,
+    },
 }
 
 impl fmt::Display for ManifestError {
@@ -539,6 +546,11 @@ impl fmt::Display for ManifestError {
             ManifestError::InvalidExport { entry, reason } => {
                 write!(f, "[package].exports entry {entry:?} {reason}")
             }
+            ManifestError::InvalidPathPattern {
+                field,
+                pattern,
+                source,
+            } => write!(f, "{field} {pattern:?}: {source}"),
         }
     }
 }
@@ -868,6 +880,13 @@ fn convert_workspace(raw: RawWorkspace) -> Result<Workspace, ManifestError> {
         section: "workspace".to_string(),
         field: "members".to_string(),
     })?;
+    for pattern in &members {
+        PathPattern::parse(pattern).map_err(|source| ManifestError::InvalidPathPattern {
+            field: "[workspace].members",
+            pattern: pattern.clone(),
+            source,
+        })?;
+    }
     let dependencies = convert_deps(raw.dependencies.unwrap_or_default())?;
     let dev_dependencies = convert_deps(raw.dev_dependencies.unwrap_or_default())?;
     Ok(Workspace {
@@ -2062,6 +2081,19 @@ license = "Not A License"
 "#;
         let err = root.parse::<WorkspaceManifest>().unwrap_err();
         assert_matches!(err, ManifestError::WorkspaceInvalidLicense { .. });
+    }
+
+    // A malformed `members` pattern would govern nothing, and the member it
+    // meant would silently fall outside the workspace.
+    #[test]
+    fn a_malformed_members_pattern_is_rejected() {
+        let err = "[workspace]\nmembers = [\"packages/a**\"]\n"
+            .parse::<WorkspaceManifest>()
+            .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "[workspace].members \"packages/a**\": `**` must be a whole component, not part of `a**`"
+        );
     }
 
     #[test]

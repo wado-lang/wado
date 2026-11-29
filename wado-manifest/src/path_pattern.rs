@@ -69,24 +69,31 @@ impl PathPattern {
     /// only `**` matches.
     #[must_use]
     pub fn matches(&self, path: &Path) -> bool {
-        let mut names: Vec<&str> = Vec::new();
-        for component in path.components() {
-            match component {
-                Component::CurDir => {}
-                Component::RootDir => names.push(""),
-                Component::ParentDir => names.push(".."),
-                Component::Prefix(prefix) => match prefix.as_os_str().to_str() {
-                    Some(name) => names.push(name),
-                    None => return false,
-                },
-                Component::Normal(name) => match name.to_str() {
-                    Some(name) => names.push(name),
-                    None => return false,
-                },
-            }
-        }
-        match_components(&self.components, &names)
+        path_names(path).is_some_and(|names| match_components(&self.components, &names))
     }
+
+    /// Whether some path strictly below `dir` may match, so a walk looking for
+    /// matches needs to enter `dir`.
+    #[must_use]
+    pub fn may_match_below(&self, dir: &Path) -> bool {
+        path_names(dir).is_some_and(|names| match_leading(&self.components, &names))
+    }
+}
+
+/// `path` as the components a pattern is matched against, or `None` where one
+/// is not UTF-8 and so matches nothing.
+fn path_names(path: &Path) -> Option<Vec<&str>> {
+    let mut names: Vec<&str> = Vec::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::RootDir => names.push(""),
+            Component::ParentDir => names.push(".."),
+            Component::Prefix(prefix) => names.push(prefix.as_os_str().to_str()?),
+            Component::Normal(name) => names.push(name.to_str()?),
+        }
+    }
+    Some(names)
 }
 
 fn parse_component(component: &str) -> Result<PatternComponent, PathPatternError> {
@@ -123,6 +130,17 @@ fn match_components(pattern: &[PatternComponent], names: &[&str]) -> bool {
             Some((name, names)) => match_segment(pieces, name) && match_components(rest, names),
             None => false,
         },
+    }
+}
+
+/// Whether `names` can be the leading components of a longer matching path.
+fn match_leading(pattern: &[PatternComponent], names: &[&str]) -> bool {
+    match (pattern.split_first(), names.split_first()) {
+        (None, _) => false,
+        (Some((PatternComponent::AnyDepth, _)), _) | (Some(_), None) => true,
+        (Some((PatternComponent::Segment(pieces), rest)), Some((name, names))) => {
+            match_segment(pieces, name) && match_leading(rest, names)
+        }
     }
 }
 
@@ -187,7 +205,10 @@ mod tests {
         assert!(matches("**/foo.wado", "a/b/foo.wado"));
         assert!(matches("a/**/b", "a/b"));
         assert!(matches("a/**/b", "a/x/y/b"));
-        assert!(matches("lib/**/*_test.wado", "lib/core/prelude/x_test.wado"));
+        assert!(matches(
+            "lib/**/*_test.wado",
+            "lib/core/prelude/x_test.wado"
+        ));
     }
 
     #[test]
@@ -213,6 +234,22 @@ mod tests {
     fn an_absolute_path_is_matched_through_a_leading_double_star() {
         assert!(matches("**/*foo*", "/home/u/foo_test.wado"));
         assert!(!matches("*foo*", "/home/u/foo_test.wado"));
+    }
+
+    fn may_match_below(pattern: &str, dir: &str) -> bool {
+        PathPattern::parse(pattern)
+            .expect("the pattern must parse")
+            .may_match_below(Path::new(dir))
+    }
+
+    #[test]
+    fn a_directory_is_worth_entering_only_on_the_pattern_s_way() {
+        assert!(may_match_below("packages/*", ""));
+        assert!(may_match_below("packages/*", "packages"));
+        assert!(!may_match_below("packages/*", "packages/a"));
+        assert!(!may_match_below("packages/*", "target"));
+        assert!(may_match_below("a/**/b", "a/x/y"));
+        assert!(!may_match_below("a/**/b", "c"));
     }
 
     #[test]

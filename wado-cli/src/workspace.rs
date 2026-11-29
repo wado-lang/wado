@@ -6,7 +6,6 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use glob::Pattern;
 use lexopt::Arg::Value;
 use serde::Deserialize;
 use toml::Spanned;
@@ -247,15 +246,15 @@ pub(crate) fn with_member(
     insert_member(text, &member).map(Some)
 }
 
-/// `member_dir` relative to `root`, `/`-separated, as a glob that matches
-/// only itself.
+/// `member_dir` relative to `root`, `/`-separated. A path pattern has no
+/// escape, so a `*` in a directory name stays a wildcard.
 pub(crate) fn member_entry(root: &Path, member_dir: &Path) -> String {
     let relative = member_dir
         .strip_prefix(root)
         .expect("a member lies under its workspace root");
-    let parts: Vec<String> = relative
+    let parts: Vec<&str> = relative
         .components()
-        .map(|c| Pattern::escape(c.as_os_str().to_str().expect(CANONICAL_IS_UTF8)))
+        .map(|c| c.as_os_str().to_str().expect(CANONICAL_IS_UTF8))
         .collect();
     parts.join("/")
 }
@@ -373,10 +372,10 @@ mod tests {
     }
 
     #[test]
-    fn member_entry_escapes_glob_characters() {
+    fn a_bracket_in_a_member_entry_is_literal() {
         assert_eq!(
             member_entry(Path::new("/ws"), Path::new("/ws/pkgs/[x]")),
-            "pkgs/[[]x[]]"
+            "pkgs/[x]"
         );
     }
 }

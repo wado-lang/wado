@@ -28,4 +28,4 @@ pub use provider::{
 pub use resolve::{ResolveError, resolve};
 pub use validate::{PublishError, validate_for_publish};
 pub use version::{Version, VersionError, VersionSpecifier};
-pub use workspace::{MANIFEST_FILENAME, WALK_MATCH_OPTIONS, WORKSPACE_FILENAME};
+pub use workspace::{MANIFEST_FILENAME, WORKSPACE_FILENAME};

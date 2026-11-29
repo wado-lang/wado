@@ -7,7 +7,7 @@ use wado_lsp::host::discovery::{
     Disk, PackageFiles, absolutize, governing_workspace, normalize_path, resolve_member_manifest,
 };
 use wado_manifest::{
-    LOCK_FILENAME, MANIFEST_FILENAME, Manifest, ManifestError, WORKSPACE_FILENAME,
+    LOCK_FILENAME, MANIFEST_FILENAME, Manifest, ManifestError, PathPattern, WORKSPACE_FILENAME,
     WorkspaceManifest,
 };
 
@@ -201,26 +201,38 @@ fn own_manifest_declares_license_slot(content: &str) -> bool {
     pkg.contains_key("license") || pkg.contains_key("license-file")
 }
 
-/// Member package directories of the workspace rooted at `root_dir`, expanded
-/// from its `members` globs (directories containing a `wado.toml`, excluding the
-/// root itself).
+/// Member package directories of the workspace rooted at `root_dir`: the
+/// directories below it that some `members` pattern matches and that hold a
+/// `wado.toml`. The walk enters only directories a pattern leads through, and
+/// does not follow symbolic links.
 pub(crate) fn workspace_member_dirs(root_dir: &Path, members: &[String]) -> Vec<PathBuf> {
+    let patterns: Vec<PathPattern> = members
+        .iter()
+        .map(|m| PathPattern::parse(m).expect("a parsed workspace validated its members"))
+        .collect();
     let mut dirs: Vec<PathBuf> = Vec::new();
-    for pattern in members {
-        let Some(joined) = root_dir.join(pattern).to_str().map(str::to_owned) else {
+    let mut pending = vec![PathBuf::new()];
+    while let Some(rel) = pending.pop() {
+        if !patterns.iter().any(|p| p.may_match_below(&rel)) {
+            continue;
+        }
+        let Ok(entries) = fs::read_dir(root_dir.join(&rel)) else {
             continue;
         };
-        let Ok(paths) = glob::glob(&joined) else {
-            continue;
-        };
-        for path in paths.filter_map(Result::ok) {
-            if path != root_dir && path.join(MANIFEST_FILENAME).is_file() {
-                dirs.push(path);
+        for entry in entries.filter_map(Result::ok) {
+            if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
             }
+            let child = rel.join(entry.file_name());
+            if patterns.iter().any(|p| p.matches(&child))
+                && entry.path().join(MANIFEST_FILENAME).is_file()
+            {
+                dirs.push(entry.path());
+            }
+            pending.push(child);
         }
     }
     dirs.sort();
-    dirs.dedup();
     dirs
 }
 
@@ -891,6 +903,39 @@ authors = ["Alice"]
         assert_eq!(
             dirs,
             vec![tmp.path().join("packages/a"), tmp.path().join("packages/b")]
+        );
+    }
+
+    // The root is a place on disk, not part of the pattern, so a `[` or a `*`
+    // in it is just a character.
+    #[test]
+    fn workspace_member_dirs_takes_the_root_literally() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("ws[1]*");
+        write(
+            &root.join("packages/a/wado.toml"),
+            "[package]\nname = \"a\"\n",
+        );
+        let dirs = workspace_member_dirs(&root, &["packages/*".to_string()]);
+        assert_eq!(dirs, vec![root.join("packages/a")]);
+    }
+
+    #[test]
+    fn workspace_member_dirs_reaches_any_depth_through_a_double_star() {
+        let tmp = tempfile::tempdir().unwrap();
+        for member in ["packages/a", "packages/group/b"] {
+            write(
+                &tmp.path().join(member).join("wado.toml"),
+                "[package]\nname = \"m\"\n",
+            );
+        }
+        let dirs = workspace_member_dirs(tmp.path(), &["packages/**".to_string()]);
+        assert_eq!(
+            dirs,
+            vec![
+                tmp.path().join("packages/a"),
+                tmp.path().join("packages/group/b")
+            ]
         );
     }
 

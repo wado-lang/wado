@@ -7,20 +7,14 @@ use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use wado_compiler::hashmap::IndexSet;
 use wado_lsp::host::discovery::Disk;
-use wado_manifest::Manifest;
-
-use glob::{Pattern, PatternError};
+use wado_manifest::{Manifest, PathPattern, PathPatternError};
 
 use crate::args::CliExit;
 use crate::manifest::{self as project_manifest, absolute};
 
-/// The walker's glob match options. Defined once in `wado-manifest` so
-/// workspace-member matching and file discovery interpret patterns identically.
-pub use wado_manifest::WALK_MATCH_OPTIONS;
-
 /// Which filter layer a [`GlobSet`] is, selecting only its error variant.
 pub trait GlobRole {
-    fn invalid(pattern: String, source: PatternError) -> WalkError;
+    fn invalid(pattern: String, source: PathPatternError) -> WalkError;
 }
 
 /// `[test].exclude` / `[format].exclude` / `--exclude`.
@@ -32,27 +26,21 @@ pub struct Exclude;
 pub struct Include;
 
 impl GlobRole for Exclude {
-    fn invalid(pattern: String, source: PatternError) -> WalkError {
+    fn invalid(pattern: String, source: PathPatternError) -> WalkError {
         WalkError::InvalidExclude { pattern, source }
     }
 }
 
 impl GlobRole for Include {
-    fn invalid(pattern: String, source: PatternError) -> WalkError {
+    fn invalid(pattern: String, source: PathPatternError) -> WalkError {
         WalkError::InvalidInclude { pattern, source }
     }
 }
 
-/// Compiled set of glob patterns for one filter layer.
-///
-/// Owns the [`Pattern`]s once and exposes a single matching entry point so
-/// the walker, the discovery driver, and any explicit-arg filtering all
-/// interpret patterns identically — including the `dir/**` augmentation
-/// (`glob`'s `**` requires at least one trailing path component, so `dir/**`
-/// alone would not stop the walker from descending into `dir`).
+/// The compiled path patterns of one filter layer.
 #[derive(Debug)]
 pub struct GlobSet<R> {
-    patterns: Vec<Pattern>,
+    patterns: Vec<PathPattern>,
     role: PhantomData<R>,
 }
 
@@ -71,8 +59,10 @@ impl<R: GlobRole> GlobSet<R> {
     pub fn compile<S: AsRef<str>>(patterns: &[S]) -> Result<Self, WalkError> {
         let compiled = patterns
             .iter()
-            .flat_map(|raw| augmented_patterns(raw.as_ref()))
-            .map(|(pattern, source)| Pattern::new(&pattern).map_err(|e| R::invalid(source, e)))
+            .map(|raw| {
+                let raw = raw.as_ref();
+                PathPattern::parse(raw).map_err(|e| R::invalid(raw.to_string(), e))
+            })
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self {
             patterns: compiled,
@@ -82,9 +72,7 @@ impl<R: GlobRole> GlobSet<R> {
 
     /// True when `path` (relative to the matching root) matches any pattern.
     pub fn matches(&self, path: &Path) -> bool {
-        self.patterns
-            .iter()
-            .any(|p| p.matches_path_with(path, WALK_MATCH_OPTIONS))
+        self.patterns.iter().any(|p| p.matches(path))
     }
 
     /// Convenience for already-rendered path strings.
@@ -103,19 +91,6 @@ impl<R: GlobRole> GlobSet<R> {
 pub type ExcludeSet = GlobSet<Exclude>;
 pub type IncludeSet = GlobSet<Include>;
 
-/// Yield the patterns we actually compile for one user-supplied glob.
-/// `dir/**` becomes `[dir/**, dir]` so the walker also drops the bare `dir`
-/// entry; everything else round-trips unchanged.
-fn augmented_patterns(raw: &str) -> impl Iterator<Item = (String, String)> + '_ {
-    let prefix = raw
-        .strip_suffix("/**")
-        .filter(|p| !p.is_empty())
-        .map(str::to_string);
-    let source = raw.to_string();
-    std::iter::once((raw.to_string(), source.clone()))
-        .chain(prefix.into_iter().map(move |p| (p, source.clone())))
-}
-
 #[derive(Debug)]
 pub enum WalkError {
     /// I/O failure on a specific filesystem entry (broken symlink,
@@ -124,11 +99,11 @@ pub enum WalkError {
     Io { path: PathBuf, source: io::Error },
     InvalidExclude {
         pattern: String,
-        source: PatternError,
+        source: PathPatternError,
     },
     InvalidInclude {
         pattern: String,
-        source: PatternError,
+        source: PathPatternError,
     },
 }
 
@@ -552,7 +527,9 @@ fn parse_gitmodules(content: &str) -> Vec<PathBuf> {
 
 #[derive(Debug, Clone)]
 struct GitignoreRule {
-    pattern: Pattern,
+    /// gitignore(5) syntax, matched against the `/`-separated path relative to
+    /// `base`: git's own, not Wado's path patterns.
+    pattern: Vec<char>,
     base: PathBuf,
     dir_only: bool,
     negate: bool,
@@ -602,22 +579,123 @@ fn parse_gitignore(content: &str, base: &Path) -> Vec<GitignoreRule> {
         let anchored = body.contains('/');
         let body = body.trim_prefix('/');
 
-        let pattern_str = if anchored {
+        let pattern = if anchored {
             body.to_string()
         } else {
             format!("**/{body}")
         };
 
-        if let Ok(pattern) = Pattern::new(&pattern_str) {
-            out.push(GitignoreRule {
-                pattern,
-                base: base.to_path_buf(),
-                dir_only,
-                negate,
-            });
-        }
+        out.push(GitignoreRule {
+            pattern: pattern.chars().collect(),
+            base: base.to_path_buf(),
+            dir_only,
+            negate,
+        });
     }
     out
+}
+
+/// git's wildmatch with `WM_PATHNAME`, as gitignore(5) specifies it: `*`, `?`
+/// and a bracket expression never match a `/`; `**` between separators, or at
+/// either end of the pattern, matches any number of directories; a backslash
+/// quotes the next character. An unterminated bracket expression matches
+/// nothing.
+fn wildmatch(pattern: &[char], text: &[char]) -> bool {
+    wildmatch_from(pattern, text, ComponentStart::Yes)
+}
+
+/// Whether the pattern position follows a `/` or the pattern's start, which is
+/// where a `**` may span directories.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ComponentStart {
+    Yes,
+    No,
+}
+
+fn wildmatch_from(pattern: &[char], text: &[char], start: ComponentStart) -> bool {
+    let Some((&first, rest)) = pattern.split_first() else {
+        return text.is_empty();
+    };
+    let one = |rest: &[char], accepts: &dyn Fn(char) -> bool| {
+        text.split_first()
+            .is_some_and(|(&c, text)| accepts(c) && wildmatch_from(rest, text, ComponentStart::No))
+    };
+    match first {
+        '\\' => rest
+            .split_first()
+            .is_some_and(|(&quoted, rest)| one(rest, &|c| c == quoted)),
+        '?' => one(rest, &|c| c != '/'),
+        '[' => bracket_end(rest).is_some_and(|end| {
+            one(&rest[end + 1..], &|c| {
+                c != '/' && bracket_matches(&rest[..end], c)
+            })
+        }),
+        '*' => {
+            let stars = pattern.iter().take_while(|&&c| c == '*').count();
+            let after = &pattern[stars..];
+            let spans_directories = stars >= 2
+                && start == ComponentStart::Yes
+                && after.first().is_none_or(|&c| c == '/');
+            if !spans_directories {
+                return (0..=text.len())
+                    .take_while(|&i| i == 0 || text[i - 1] != '/')
+                    .any(|i| wildmatch_from(after, &text[i..], ComponentStart::No));
+            }
+            let Some(after) = after.strip_prefix(&['/']) else {
+                return true;
+            };
+            (0..=text.len())
+                .filter(|&i| i == 0 || text[i - 1] == '/')
+                .any(|i| wildmatch_from(after, &text[i..], ComponentStart::Yes))
+        }
+        literal => text.split_first().is_some_and(|(&c, text)| {
+            let next = if c == '/' {
+                ComponentStart::Yes
+            } else {
+                ComponentStart::No
+            };
+            c == literal && wildmatch_from(rest, text, next)
+        }),
+    }
+}
+
+/// The index of the `]` closing a bracket expression whose body starts at
+/// `body`. A `]` first in the body, after an optional `!` or `^`, is a member.
+fn bracket_end(body: &[char]) -> Option<usize> {
+    let negation = usize::from(body.first().is_some_and(|&c| c == '!' || c == '^'));
+    let mut i = negation + usize::from(body.get(negation) == Some(&']'));
+    while let Some(&c) = body.get(i) {
+        match c {
+            ']' => return Some(i),
+            '\\' => i += 2,
+            _ => i += 1,
+        }
+    }
+    None
+}
+
+/// Whether `c` is a member of the bracket expression body `body`, which runs
+/// up to its closing `]`: single characters and `a-z` ranges, negated by a
+/// leading `!` or `^`, with a backslash quoting the next character.
+fn bracket_matches(body: &[char], c: char) -> bool {
+    let (negated, mut body) = match body.split_first() {
+        Some((&('!' | '^'), rest)) => (true, rest),
+        _ => (false, body),
+    };
+    let mut member = false;
+    while let Some((&first, rest)) = body.split_first() {
+        let (low, rest) = match (first, rest.split_first()) {
+            ('\\', Some((&quoted, rest))) => (quoted, rest),
+            _ => (first, rest),
+        };
+        let (high, rest) = match rest {
+            ['-', high, rest @ ..] => (*high, rest),
+            _ => (low, rest),
+        };
+        member |= (low..=high).contains(&c);
+        body = rest;
+    }
+    member != negated
 }
 
 /// The root of the git checkout holding `path`.
@@ -634,7 +712,8 @@ fn is_ignored(rules: &[GitignoreRule], path: &Path, is_dir: bool) -> bool {
         let Ok(rel) = path.strip_prefix(&rule.base) else {
             continue;
         };
-        if rule.pattern.matches_path_with(rel, WALK_MATCH_OPTIONS) {
+        let rel: Vec<char> = display_path(rel).chars().collect();
+        if wildmatch(&rule.pattern, &rel) {
             ignored = !rule.negate;
         }
     }
@@ -834,10 +913,6 @@ pathology = should-not-match\n\
 
     #[test]
     fn dir_globstar_pattern_excludes_the_directory_itself() {
-        // `glob`'s `**` only matches at least one trailing path component, so
-        // `dir/**` alone would NOT keep the walker out of `dir`. The walker
-        // augments such patterns with the bare `dir` prefix so users can
-        // type `dir/**` and expect "everything at and below dir" excluded.
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         touch(&root.join("keep.wado"));
@@ -857,9 +932,8 @@ pathology = should-not-match\n\
 
     #[test]
     fn dir_globstar_excludes_subpackage_root_too() {
-        // The same `dir/**` augmentation must apply when the directory is a
-        // sub-package boundary; otherwise a CLI `--exclude package/**` could
-        // not stop the test runner from recursing into the sub-package.
+        // `--exclude package/**` must also stop the runner from recursing
+        // into the sub-package.
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         touch(&root.join("a.wado"));
@@ -888,10 +962,6 @@ pathology = should-not-match\n\
 
     #[test]
     fn star_matches_within_one_path_component() {
-        // Sanity check that `glob`'s `*` honours path separators when set up
-        // via the walker. `src/*.wado` should match files directly under
-        // `src/` but not `src/sub/*.wado`. We rely on this for [test].exclude
-        // semantics.
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         touch(&root.join("src/top.wado"));
@@ -911,7 +981,6 @@ pathology = should-not-match\n\
 
     #[test]
     fn double_star_matches_at_any_depth() {
-        // `**/foo.wado` is the standard glob shape for "match anywhere".
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         touch(&root.join("a/foo.wado"));
@@ -933,8 +1002,55 @@ pathology = should-not-match\n\
 
     #[test]
     fn rejects_invalid_exclude_pattern() {
-        let err = ExcludeSet::compile(&["[unterminated".to_string()]).unwrap_err();
+        let err = ExcludeSet::compile(&["a**".to_string()]).unwrap_err();
         assert_matches!(err, WalkError::InvalidExclude { .. });
+    }
+
+    fn wm(pattern: &str, text: &str) -> bool {
+        let pattern: Vec<char> = pattern.chars().collect();
+        let text: Vec<char> = text.chars().collect();
+        wildmatch(&pattern, &text)
+    }
+
+    #[test]
+    fn gitignore_wildcards_stop_at_a_separator() {
+        assert!(wm("*.log", "a.log"));
+        assert!(!wm("*.log", "d/a.log"));
+        assert!(wm("a?c", "abc"));
+        assert!(!wm("a?c", "a/c"));
+        assert!(wm("***.log", "a.log"));
+    }
+
+    #[test]
+    fn gitignore_bracket_expressions() {
+        assert!(wm("[ab].wado", "a.wado"));
+        assert!(!wm("[ab].wado", "c.wado"));
+        assert!(wm("[a-c]x", "bx"));
+        assert!(wm("[!a-c]x", "dx"));
+        assert!(!wm("[^a-c]x", "bx"));
+        assert!(wm("[]]", "]"));
+        assert!(!wm("[/]", "/"));
+        assert!(!wm("[ab", "a"));
+    }
+
+    #[test]
+    fn gitignore_backslash_quotes() {
+        assert!(wm(r"\*.wado", "*.wado"));
+        assert!(!wm(r"\*.wado", "a.wado"));
+        assert!(wm(r"\#x", "#x"));
+        assert!(wm(r"[\]]", "]"));
+    }
+
+    #[test]
+    fn gitignore_double_star_spans_directories_only_as_a_component() {
+        assert!(wm("**/foo", "foo"));
+        assert!(wm("**/foo", "a/b/foo"));
+        assert!(wm("abc/**", "abc/x/y"));
+        assert!(!wm("abc/**", "abc"));
+        assert!(wm("a/**/b", "a/b"));
+        assert!(wm("a/**/b", "a/x/y/b"));
+        assert!(!wm("a**b", "a/b"));
+        assert!(wm("a**b", "axxb"));
     }
 
     // A symlink pointing nowhere names no file to discover. Refusing to run
@@ -1233,7 +1349,7 @@ pathology = should-not-match\n\
         // `WalkError::InvalidExclude`, producing a misleading "invalid
         // exclude pattern" message for what is really an `[test].include`
         // problem.
-        let err = IncludeSet::compile(&["[unterminated".to_string()]).unwrap_err();
+        let err = IncludeSet::compile(&["a**".to_string()]).unwrap_err();
         let msg = err.to_string();
         assert!(msg.contains("invalid include pattern"), "{msg}");
         assert!(!msg.contains("invalid exclude pattern"), "{msg}");
