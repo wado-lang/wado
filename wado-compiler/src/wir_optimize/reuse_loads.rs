@@ -21,12 +21,15 @@ pub(super) struct Key {
     elem: Option<Elem>,
 }
 
-/// An `array.get` of the array a [`Key`]'s chain names.
+/// An `array.get` of the array a [`Key`]'s chain names. Whether the read is
+/// typed non-null varies by site, as narrowing and `cleanup` set it, so reads
+/// differing in it name different temps.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Elem {
     extend: Extend,
     type_id: WirTypeId,
     index: Index,
+    nonnull: bool,
 }
 
 /// How an `array.get` widens a packed element, which its result depends on.
@@ -79,25 +82,25 @@ impl Index {
 
 impl Key {
     fn of(instr: &WirInstr) -> Option<Self> {
-        let (extend, type_id, array, index) = match instr {
+        let (extend, type_id, array, index, result_ty) = match instr {
             WirInstr::ArrayGet {
                 type_id,
                 array,
                 index,
-                ..
-            } => (Extend::Unpacked, type_id, array, index),
+                result_ty,
+            } => (Extend::Unpacked, type_id, array, index, result_ty),
             WirInstr::ArrayGetS {
                 type_id,
                 array,
                 index,
-                ..
-            } => (Extend::Signed, type_id, array, index),
+                result_ty,
+            } => (Extend::Signed, type_id, array, index, result_ty),
             WirInstr::ArrayGetU {
                 type_id,
                 array,
                 index,
-                ..
-            } => (Extend::Unsigned, type_id, array, index),
+                result_ty,
+            } => (Extend::Unsigned, type_id, array, index, result_ty),
             chain => return Self::of_chain(chain),
         };
         let mut key = Self::of_base(array)?;
@@ -105,6 +108,7 @@ impl Key {
             extend,
             type_id: type_id.clone(),
             index: Index::of(index)?,
+            nonnull: result_ty.is_nonnull_ref(),
         });
         Some(key)
     }
@@ -497,4 +501,68 @@ pub(super) fn reuse_loads(module: &mut WirPackage, exec: &Executor) {
             .map(|Temp { name, ty, .. }| WirInstr::DeclareLocal { name, ty });
         body.splice(0..0, decls);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+
+    fn elem_read(nullable: bool) -> WirInstr {
+        let array_ty = WirTypeId::new(0, Arc::from("a"));
+        WirInstr::ArrayGet {
+            type_id: array_ty.clone(),
+            array: Box::new(WirInstr::LocalGet {
+                name: "xs".into(),
+                result_ty: WirType::Ref {
+                    type_id: array_ty.clone(),
+                    nullable: false,
+                },
+            }),
+            index: Box::new(WirInstr::I32Const(0)),
+            result_ty: WirType::Ref {
+                type_id: array_ty,
+                nullable,
+            },
+        }
+    }
+
+    fn reuse(body: &mut [WirInstr]) {
+        Reuser {
+            types: &[],
+            callees: None,
+            keys: IndexSet::default(),
+            avail: Avail::default(),
+            temps: Vec::new(),
+            taken: IndexSet::default(),
+        }
+        .visit_body(body);
+    }
+
+    #[test]
+    fn a_read_typed_otherwise_keeps_its_own_load() {
+        let mut body = vec![
+            WirInstr::Drop(Box::new(elem_read(true))),
+            WirInstr::Drop(Box::new(elem_read(false))),
+        ];
+        reuse(&mut body);
+        let WirInstr::Drop(second) = &body[1] else {
+            panic!("{body:?}");
+        };
+        assert!(!matches!(**second, WirInstr::LocalGet { .. }), "{body:?}");
+    }
+
+    #[test]
+    fn a_read_typed_alike_takes_the_first_load() {
+        let mut body = vec![
+            WirInstr::Drop(Box::new(elem_read(false))),
+            WirInstr::Drop(Box::new(elem_read(false))),
+        ];
+        reuse(&mut body);
+        let WirInstr::Drop(second) = &body[1] else {
+            panic!("{body:?}");
+        };
+        assert!(matches!(**second, WirInstr::LocalGet { .. }), "{body:?}");
+    }
 }
