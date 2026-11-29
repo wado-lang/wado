@@ -340,6 +340,10 @@ description = "Link example/hello.wado into a native executable with `wado build
 run = """
 #!/usr/bin/env bash
 set -xe -o pipefail
+if [ "$(uname -sm)" != "Linux x86_64" ]; then
+    echo "test-exe: \\`wado build --exe\\` links on x86_64 Linux only so far" >&2
+    exit 1
+fi
 target=x86_64-unknown-linux-musl
 runtime=target/exe-runtime
 rustup target add "${target}"
