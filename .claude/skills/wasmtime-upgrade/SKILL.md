@@ -1,6 +1,6 @@
 ---
 name: wasmtime-upgrade
-description: Move the repository to a new wasmtime release — the wasmtime crates, the wasm-tools generation and cranelift-entity pinned with them, vendor/wasmtime, the WASI stdlib when its WIT changed, the store caps a new release adds, wado-run-webgpu with the wasi-gfx host crate it links, and the ICU runtime check. Use for any wasmtime version bump, major or patch.
+description: The procedure for moving the repository to a new wasmtime release. Use for any wasmtime version bump, major or patch.
 ---
 
 # wasmtime Upgrade
