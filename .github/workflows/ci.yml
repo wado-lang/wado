@@ -295,7 +295,10 @@ jobs:
         with:
           shared-key: sandbox-${{ matrix.os }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo test --locked -p wado-host --lib sandbox::tests
+      # `wado-cli` resolves the features its build of `wado` does, so
+      # tools/test-exe.sh compiles none of these units again; `mise run
+      # check-unit-graph` keeps it so.
+      - run: cargo test --locked -p wado-host -p wado-cli --lib sandbox::tests
       - if: needs.build-wado.outputs.exe == 'true'
         run: tools/test-exe.sh
       # Seatbelt logs each operation it denies, and a child it kills leaves a
@@ -314,7 +317,9 @@ jobs:
             done
 
   # The release builds `wado` for Windows, where every `cfg(not(unix))` branch
-  # compiles; no other job compiles one.
+  # compiles; no other job compiles one. It checks and does not lint: Linux's
+  # clippy lints what every platform compiles, and a lint on what only Windows
+  # compiles is not worth a second toolchain run.
   check-windows:
     name: Check (Windows)
     needs: build-wado
@@ -331,7 +336,9 @@ jobs:
         with:
           shared-key: check-windows
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo clippy --locked -p wado-host -p wado-cli --features wado-cli/dist --all-targets -- -D warnings
+      - run: cargo check --locked -p wado-host -p wado-cli --features wado-cli/dist --all-targets
+        env:
+          RUSTFLAGS: -D warnings
       - if: needs.build-wado.outputs.exe == 'true'
         shell: bash
         run: tools/test-exe.sh

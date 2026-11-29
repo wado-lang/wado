@@ -28,6 +28,10 @@ const BUILDS = {
   test: ["test", "--locked", "--workspace", "--no-run"],
   // A session's plain `cargo build`.
   workspace: ["build", "--locked", "--workspace"],
+  // What the sandbox jobs test, and the `wado` tools/test-exe.sh then builds
+  // there.
+  sandbox: ["test", "--locked", "-p", "wado-host", "-p", "wado-cli", "--lib", "--no-run"],
+  exe: ["build", "--locked", "--bin", "wado"],
 };
 
 // Each build that starts from another's units, after the one it starts from.
@@ -39,6 +43,7 @@ const REUSES: [from: keyof typeof BUILDS, to: keyof typeof BUILDS][] = [
   ["wado", "test"],
   ["e2e", "test"],
   ["test", "workspace"],
+  ["sandbox", "exe"],
 ];
 
 const E2E_MANIFEST = "wado-compiler/tests/Cargo.toml";
