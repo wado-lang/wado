@@ -18,6 +18,7 @@ use {
     NO_MODE,
 } from "./ir.wado";
 use { constant_patterns, negate_cond, open_chain_arm } from "./gen_util.wado";
+use { LitToken, LoweredGrammar } from "./gir.wado";
 use { gen_visibility_comment } from "./ir_shape.wado";
 use { dedup_append_arr, push_unique } from "./list_util.wado";
 use { literal_const_name } from "./ident.wado";
@@ -74,11 +75,6 @@ impl Display for LitName {
     pub fn fmt(&self, f: &mut Formatter) {
         f.write_str(wado`'${*self as String}'`);
     }
-}
-
-pub struct LitToken {
-    pub text: String,
-    pub const_name: String,
 }
 
 pub struct KeywordInfo {
@@ -332,70 +328,98 @@ fn rule_name_exists<S: AsStrSlice>(lexer_rules: &List<LexerRule>, name: S) -> bo
     return lexer_rules.iter_ref().any(|rule| !rule.is_fragment && rule.name == name.as_str_slice());
 }
 
+/// Every choice the lexer emit makes, settled once by `settle_lexer`:
+/// `gen_lexer` writes it and `gale dump --lexer` reports it, so neither can
+/// describe a lexer the other does not.
+pub struct LexerDecisions {
+    /// The grammar-level `caseInsensitive`, which parser literals inherit.
+    pub grammar_ci: bool,
+    pub keywords: List<KeywordInfo>,
+    /// Whether the match fns carry action bodies: the grammar runs its lexer
+    /// actions, or a wired `superClass` base receives their calls.
+    pub emits_actions: bool,
+    /// The rules whose actions run, in grammar order (`executed_action_rule_names`).
+    pub act_rule_names: List<String>,
+    pub routes: List<LexerRuleRoute>,
+    pub plans: LexerMatcherPlans,
+    /// `name -> latn rule index` for the rules `latn_match` matches rather than a
+    /// static matcher.
+    pub atn_class: HashMap<String, i32>,
+    pub surface: LexerSurface,
+}
+
+pub fn settle_lexer<S: AsStrSlice>(
+    grammar: &LoweredGrammar,
+    atn_class: HashMap<String, i32>,
+    members: &MemberDecls,
+    sc_name: S,
+    sc_ops: &List<SuperOp>,
+    mode_use: &ModeAttrUse,
+) -> LexerDecisions {
+    let empty_opts: List<GrammarOption> = [];
+    let grammar_ci = resolve_ci(&grammar.options, &empty_opts);
+    let keywords = collect_keyword_rules(&grammar.lexer_rules, &grammar.options);
+    let act_rule_names = executed_action_rule_names(&grammar.lexer_rules, grammar.lexer_executes_actions);
+    let routes = lexer_rule_routes(
+        &grammar.lexer_rules,
+        &keywords,
+        &grammar.lit_tokens,
+        &grammar.options,
+        grammar_ci,
+        &atn_class,
+        &act_rule_names,
+    );
+    check_lexer_calls_resolve(&grammar.lexer_rules, &routes, &atn_class, &act_rule_names);
+    let plans = lexer_matcher_plans(&grammar.lexer_rules, &routes, &grammar.options, &atn_class, &act_rule_names);
+    let surface = lexer_surface(!act_rule_names.is_empty(), &grammar.mode_names, members, sc_ops, mode_use);
+    return LexerDecisions {
+        grammar_ci,
+        keywords,
+        emits_actions: grammar.lexer_executes_actions || !sc_name.is_empty(),
+        act_rule_names,
+        routes,
+        plans,
+        atn_class,
+        surface,
+    };
+}
+
 pub fn gen_lexer<S: AsStrSlice>(
     w: &mut CodeWriter,
-    grammar: &Grammar,
-    lit_tokens: &List<LitToken>,
-    atn_class: &HashMap<String, i32>,
+    grammar: &LoweredGrammar,
+    lexer: &LexerDecisions,
     members: &MemberDecls,
     has_members: bool,
     sc_name: S,
     sc_ops: &List<SuperOp>,
-    mode_use: &ModeAttrUse,
 ) {
-    let empty_opts: List<GrammarOption> = [];
-    let grammar_ci = resolve_ci(&grammar.options, &empty_opts);
-    let keywords = collect_keyword_rules(&grammar.lexer_rules, &grammar.options);
-    let act_rule_names = executed_action_rule_names(grammar);
-    let routes = lexer_rule_routes(
-        &grammar.lexer_rules,
-        &keywords,
-        lit_tokens,
-        &grammar.options,
-        grammar_ci,
-        atn_class,
-        &act_rule_names,
-    );
-    // A superClass base is wired independently of the action language.
-    let ea = lexer_grammar_executes_actions(grammar) || !sc_name.is_empty();
-    let has_actions = !act_rule_names.is_empty();
-    let surface = lexer_surface(grammar, members, sc_ops, mode_use);
+    let lit_tokens = &grammar.lit_tokens;
     if !sc_name.is_empty() {
         gen_super_interface(w, sc_name, sc_ops);
     }
-    gen_lexer_struct(w, members, &surface);
-    if surface.mode_commands {
+    gen_lexer_struct(w, members, &lexer.surface);
+    if lexer.surface.mode_commands {
         gen_mode_constants(w, &grammar.mode_names);
     }
-    if has_actions {
-        gen_lexer_apply_fns(w, grammar, &act_rule_names, has_members, sc_name);
+    if !lexer.act_rule_names.is_empty() {
+        gen_lexer_apply_fns(w, &grammar.lexer_rules, &grammar.options, &lexer.act_rule_names, has_members, sc_name);
     }
-    gen_lexer_match_fns(
-        w,
-        &grammar.lexer_rules,
-        &routes,
-        &grammar.options,
-        atn_class,
-        &act_rule_names,
-        ea,
-        has_members,
-        sc_name,
-    );
+    gen_lexer_match_fns(w, &grammar.lexer_rules, lexer, &grammar.options, has_members, sc_name);
     w.write_interned();
-    gen_literal_match_fns(w, lit_tokens, grammar_ci, has_members);
-    gen_keyword_classifier_fn(w, &keywords);
+    gen_literal_match_fns(w, lit_tokens, lexer.grammar_ci, has_members);
+    gen_keyword_classifier_fn(w, &lexer.keywords);
     gen_tokenize_fn(
         w,
         &grammar.lexer_rules,
-        &routes,
+        &lexer.routes,
         lit_tokens,
         &grammar.mode_names,
-        &keywords,
+        &lexer.keywords,
         &grammar.options,
-        &act_rule_names,
+        &lexer.act_rule_names,
         has_members,
         sc_name,
-        &surface,
+        &lexer.surface,
     );
     gen_token_kind_name_fn(w, &grammar.lexer_rules, lit_tokens);
 }
@@ -428,18 +452,18 @@ pub struct LexerSurface {
 }
 
 pub fn lexer_surface(
-    grammar: &Grammar,
+    runs_actions: bool,
+    mode_names: &List<String>,
     members: &MemberDecls,
     sc_ops: &List<SuperOp>,
     mode_use: &ModeAttrUse,
 ) -> LexerSurface {
-    let runs_actions = !executed_action_rule_names(grammar).is_empty();
     let drives = runs_actions
         || members_call(members, [
             "set_type", "set_channel", "skip", "more", "push_mode", "pop_mode", "set_mode", "mode_depth",
         ]);
     let reads_mode = mode_use.reads || members_call(members, [LEXER_MODE_READER]);
-    let modes = (drives || reads_mode) && has_modes(&grammar.mode_names);
+    let modes = (drives || reads_mode) && has_modes(mode_names);
     return LexerSurface {
         commit_latches: drives || modes,
         sink: runs_actions || members_present(members),
@@ -684,32 +708,28 @@ fn lexer_flag<S: AsStrSlice, S1: AsStrSlice>(w: &mut CodeWriter, name: S, field:
 fn gen_lexer_match_fns<S: AsStrSlice>(
     w: &mut CodeWriter,
     lexer_rules: &List<LexerRule>,
-    routes: &List<LexerRuleRoute>,
+    lexer: &LexerDecisions,
     grammar_opts: &List<GrammarOption>,
-    atn_class: &HashMap<String, i32>,
-    replayed: &List<String>,
-    ea: bool,
     hm: bool,
     sc_name: S,
 ) {
-    check_lexer_calls_resolve(lexer_rules, routes, atn_class, replayed);
-    let plans = lexer_matcher_plans(lexer_rules, routes, grammar_opts, atn_class, replayed);
+    let ea = lexer.emits_actions;
     for let mut i = 0; i < lexer_rules.len(); i += 1 {
-        if routes[i].has_match_fn() {
+        if lexer.routes[i].has_match_fn() {
             gen_lexer_match_fn(
                 w,
                 &lexer_rules[i],
-                &plans.rules[i],
+                &lexer.plans.rules[i],
                 lexer_rules,
                 grammar_opts,
-                atn_class,
+                &lexer.atn_class,
                 ea,
                 hm,
                 sc_name,
             );
         }
     }
-    for let frag of &plans.fragments {
+    for let frag of &lexer.plans.fragments {
         gen_lexer_fragment_fn(w, frag, lexer_rules, ea, hm, sc_name);
     }
 }
@@ -1645,11 +1665,16 @@ pub fn lexer_rule_executes_actions(grammar_executes: bool, rule: &LexerRule) -> 
 /// reaches. Single source of truth shared by the apply-fn emit and
 /// `warn_unhandled_lexer_actions`, so a run action and a warned-unhandled
 /// action cannot disagree.
-fn lexer_rule_executed_action_ids(grammar: &Grammar, grammar_executes: bool, rule: &LexerRule, out: &mut List<i32>) {
+fn lexer_rule_executed_action_ids(
+    all_rules: &List<LexerRule>,
+    grammar_executes: bool,
+    rule: &LexerRule,
+    out: &mut List<i32>,
+) {
     if !lexer_rule_executes_actions(grammar_executes, rule) {
         return;
     }
-    for let a of &lexer_rule_run_actions(rule, &grammar.lexer_rules) {
+    for let a of &lexer_rule_run_actions(rule, all_rules) {
         out.push(a.source.action_id);
     }
 }
@@ -1711,11 +1736,10 @@ fn inlined_alts_of(elem: &LexerElement, all_rules: &List<LexerRule>) -> List<Lex
 /// Every action id codegen runs anywhere in the grammar's lexer. A fragment's
 /// actions run through the rules that inline it, not through the fragment's own
 /// entry, so the warn pass has to ask the whole grammar rather than one rule.
-pub fn lexer_grammar_run_action_ids(grammar: &Grammar) -> List<i32> {
-    let executes = lexer_grammar_executes_actions(grammar);
+pub fn lexer_grammar_run_action_ids(all_rules: &List<LexerRule>, grammar_executes: bool) -> List<i32> {
     let mut out: List<i32> = [];
-    for let rule of &grammar.lexer_rules {
-        lexer_rule_executed_action_ids(grammar, executes, rule, &mut out);
+    for let rule of all_rules {
+        lexer_rule_executed_action_ids(all_rules, grammar_executes, rule, &mut out);
     }
     return out;
 }
@@ -1725,12 +1749,11 @@ pub fn lexer_grammar_run_action_ids(grammar: &Grammar) -> List<i32> {
 /// records it in `best_act`, and the commit dispatches `apply_<name>_actions`.
 /// Empty keeps every actionless / predicate-only grammar byte-identical (no
 /// action-effect surface on `Lexer`, no `apply_*` fn, no `best_act` wiring).
-pub fn executed_action_rule_names(grammar: &Grammar) -> List<String> {
-    let executes = lexer_grammar_executes_actions(grammar);
+pub fn executed_action_rule_names(all_rules: &List<LexerRule>, grammar_executes: bool) -> List<String> {
     let mut names: List<String> = [];
-    for let rule of &grammar.lexer_rules {
+    for let rule of all_rules {
         let mut ids: List<i32> = [];
-        lexer_rule_executed_action_ids(grammar, executes, rule, &mut ids);
+        lexer_rule_executed_action_ids(all_rules, grammar_executes, rule, &mut ids);
         if ids.len() > 0 {
             names.push(rule.name);
         }
@@ -1756,19 +1779,20 @@ fn gen_mode_constants(w: &mut CodeWriter, mode_names: &List<String>) {
 /// every emit the match can take replays, restructured repeats included.
 fn gen_lexer_apply_fns<S: AsStrSlice>(
     w: &mut CodeWriter,
-    grammar: &Grammar,
+    all_rules: &List<LexerRule>,
+    grammar_opts: &List<GrammarOption>,
     replayed: &List<String>,
     has_members: bool,
     sc_name: S,
 ) {
-    for let rule of &grammar.lexer_rules {
+    for let rule of all_rules {
         if !replayed.contains(&rule.name) {
             continue;
         }
-        let ci = resolve_ci(&grammar.options, &rule.options);
+        let ci = resolve_ci(grammar_opts, &rule.options);
         // A base op reached from the replayed match carries the effect, as in
         // `try_`.
-        let replay_super = !sc_name.is_empty() && lexer_rule_replay_calls_super(rule, &grammar.lexer_rules, sc_name);
+        let replay_super = !sc_name.is_empty() && lexer_rule_replay_calls_super(rule, all_rules, sc_name);
         let mut f = FnSpec::new(&apply_fn_name(&rule.name));
         f.add_param({ name: "lx", type: "&mut Lexer" });
         f.add_param({ name: "start", type: "i32" });
@@ -1776,7 +1800,7 @@ fn gen_lexer_apply_fns<S: AsStrSlice>(
         if replay_super {
             f.add_effect(sc_name);
         }
-        f.emit(w, |w| gen_lexer_apply_replay_body(w, rule, &grammar.lexer_rules, &grammar.options, ci, has_members));
+        f.emit(w, |w| gen_lexer_apply_replay_body(w, rule, all_rules, grammar_opts, ci, has_members));
         w.blank();
     }
 }

@@ -195,7 +195,7 @@ Walk the pass pipeline like this:
    layout that changed in one place but not at consumers.
 5. Add `compiler_trace!("<pass_name>", ...)` calls at the suspect rewrite
    site to confirm which subtrees the pass visits. The `*_mut` walkers
-   in `wir_visitor.rs` and `WirInstr::for_each_boxed_child_mut` cover
+   in `wir_visitor.rs` and `WirInstr::for_each_child_mut` cover
    most rewrite needs.
 
 ## Pass-name conventions

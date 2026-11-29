@@ -21,17 +21,16 @@ use crate::name::{
 };
 use crate::primitive::PrimitiveType;
 use crate::tir::{
-    CallArg, FunctionRef, ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction,
-    TirLocal, TirMatchArm, TirModule, TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct,
-    TirVariantCase, TirVariantDecl, TypeId,
+    CallArg, FunctionRef, ResolvedType, TirBinaryOp, TirExpr, TirExprKind, TirFunction, TirLocal,
+    TirMatchArm, TirModule, TirParam, TirStmt, TirStruct, TirVariantCase, TirVariantDecl, TypeId,
 };
 use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
-    alloc_local, assign, binary, block, break_stmt, builtin_call, case_chain, cast,
+    alloc_local, assign, binary, block, break_stmt, builtin_call, case_arm, case_chain, cast,
     cm_canonical_call, expr_stmt, i32_const, if_stmt, internal_call, let_mut_stmt, let_stmt,
-    linear_alloc, linear_free, local_ref, loop_stmt, option_none, option_some, param_local,
-    return_stmt, split_packed_ptr_len, struct_literal, synth_param, synth_span,
+    linear_alloc, linear_free, local_ref, loop_stmt, match_stmt, option_none, option_some,
+    param_local, return_stmt, split_packed_ptr_len, struct_literal, synth_param, synth_span,
 };
 
 use super::cm_free::{FlatSlot, cm_shape, synthesize_free_cm_flat, synthesize_free_cm_value};
@@ -1863,59 +1862,28 @@ fn push_result_task_return_epilogue(
         lift_ctx,
     );
 
-    let span = synth_span();
-    let arm = |case_name: &str,
-               case_index: u32,
-               payload_name: String,
-               payload_local: u32,
-               payload_type: TypeId,
-               stmts: Vec<TirStmt>| TirMatchArm {
-        pattern: TirPattern::Variant {
-            enum_type: user_return_type,
-            variant_name: case_name.to_string(),
-            case_index,
-            bindings: vec![TirPattern::Binding {
-                name: payload_name,
-                local_index: payload_local,
-                type_id: payload_type,
-            }],
-            payload_type,
-        },
-        guard: None,
-        body: TirExpr::new(
-            TirExprKind::Block(TirBlock::new(stmts, span)),
-            TypeTable::UNIT,
-            span,
+    let arms = vec![
+        case_arm(
+            user_return_type,
+            names.ok_name.clone(),
+            names.ok_index,
+            ok_type_id,
+            Some((ok_payload_name, ok_payload_local)),
+            ok_stmts,
         ),
-        span,
-        consumes: true,
-    };
-    let match_expr = TirExpr::new(
-        TirExprKind::Match {
-            expr: Box::new(local_ref(result_local, "$result", user_return_type)),
-            arms: vec![
-                arm(
-                    &names.ok_name,
-                    names.ok_index,
-                    ok_payload_name,
-                    ok_payload_local,
-                    ok_type_id,
-                    ok_stmts,
-                ),
-                arm(
-                    &names.err_name,
-                    names.err_index,
-                    err_payload_name,
-                    err_payload_local,
-                    err_type_id,
-                    err_stmts,
-                ),
-            ],
-        },
-        TypeTable::UNIT,
-        span,
-    );
-    body_stmts.push(TirStmt::new(TirStmtKind::Expr(match_expr), span));
+        case_arm(
+            user_return_type,
+            names.err_name.clone(),
+            names.err_index,
+            err_type_id,
+            Some((err_payload_name, err_payload_local)),
+            err_stmts,
+        ),
+    ];
+    body_stmts.push(match_stmt(
+        local_ref(result_local, "$result", user_return_type),
+        arms,
+    ));
 
     let task_return_args: Vec<TirExpr> = flat_locals
         .iter()
@@ -2060,7 +2028,6 @@ pub(super) fn synthesize_variant_lower_to_flat(
     // a fresh local and write the flattened values into the shared
     // `flat_locals[1..]`. Unit-payload arms carry an empty body. The
     // Match is exhaustive on the variant so no wildcard arm is added.
-    let span = synth_span();
     let mut arms: Vec<TirMatchArm> = Vec::with_capacity(variant_decl.cases.len());
     for case in &variant_decl.cases {
         let case_flat = {
@@ -2069,8 +2036,8 @@ pub(super) fn synthesize_variant_lower_to_flat(
         };
 
         let mut case_stmts: Vec<TirStmt> = Vec::new();
-        let bindings: Vec<TirPattern> = if case_flat.is_empty() {
-            Vec::new()
+        let binding = if case_flat.is_empty() {
+            None
         } else {
             let payload_local = alloc_local(next_local, locals, case.payload);
             let payload_name = minted_name("case_payload", payload_local);
@@ -2089,40 +2056,21 @@ pub(super) fn synthesize_variant_lower_to_flat(
                 &flat_types[1..],
                 &mut case_stmts,
             );
-            vec![TirPattern::Binding {
-                name: payload_name,
-                local_index: payload_local,
-                type_id: case.payload,
-            }]
+            Some((payload_name, payload_local))
         };
-
-        arms.push(TirMatchArm {
-            pattern: TirPattern::Variant {
-                enum_type: value_type_id,
-                variant_name: case.name.clone(),
-                case_index: case.index,
-                bindings,
-                payload_type: case.payload,
-            },
-            guard: None,
-            body: TirExpr::new(
-                TirExprKind::Block(TirBlock::new(case_stmts, span)),
-                TypeTable::UNIT,
-                span,
-            ),
-            span,
-            consumes: true,
-        });
+        arms.push(case_arm(
+            value_type_id,
+            case.name.clone(),
+            case.index,
+            case.payload,
+            binding,
+            case_stmts,
+        ));
     }
     if !arms.is_empty() {
-        let match_expr = TirExpr::new(
-            TirExprKind::Match {
-                expr: Box::new(local_ref(value_local, "$variant_val", value_type_id)),
-                arms,
-            },
-            TypeTable::UNIT,
-            span,
-        );
-        stmts.push(TirStmt::new(TirStmtKind::Expr(match_expr), span));
+        stmts.push(match_stmt(
+            local_ref(value_local, "$variant_val", value_type_id),
+            arms,
+        ));
     }
 }

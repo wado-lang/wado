@@ -740,7 +740,7 @@ orders them. A token that only one alternative starts gets a branch of its own,
 so only a contested token runs a scan tournament. The parse emitter, the scan
 and lower's kind-set interning are three readers of that one answer rather than
 three derivations of it. Lower bakes the classification into
-`DispatchBranch.alt_class` and `ScanGroupElement.alt_classes`, and `GroupOp`
+`RuleDecision.classes` and `ScanGroupElement.alt_classes`, and `GroupOp`
 carries the built `ScanGroupElement` rather than bare scan bodies, so emit has
 nothing left to assemble a second classification into.
 
@@ -1256,7 +1256,7 @@ rest of the input admits. Fixture: `lr_atn_shared_op.g4` (`not like` against
 two suffixes that both reach the end wins (`lr_open_ended_rule_suffix.g4`,
 `lr_complement_op.g4`), and Rust's `x < <T as Tr>::C` takes `shl` because the
 predicate in `shl : LT {this.NextLT()}? LT` follows a token, which prediction
-does not see (`driver_cst_rust_test`).
+does not see (`package-gale-rust/tests/parse_test.wado`).
 
 When the simulator predicts exit, the enclosing invocations of the same loop at
 the same position exit too, unless one of them could enter there on an operator

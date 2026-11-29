@@ -9,12 +9,11 @@
 //! structured owner names; the trailing summary lists every diagnostic,
 //! including the grammar-level hosts that own no rule.
 //!
-//! GIR carries the lowered shape decisions (Direct vs Tournament,
-//! repeat strategy, per-call-site FOLLOW args). The prediction-tree section is
-//! re-built from the surface grammar + `LowerContext` through the same
-//! canonical builder the parser emitter uses — that tree is computed at
-//! emit time, not stored on GIR, so reproducing it here keeps the dump
-//! faithful to "what emit sees".
+//! GIR carries the lowered shape decisions (a rule's `RuleDecision`, repeat
+//! strategy, per-call-site FOLLOW args). The
+//! prediction-tree section re-builds each group's tree from the surface
+//! grammar through the builder lowering uses, since GIR's tree keeps neither
+//! the consumed elements nor why a node stayed ambiguous.
 
 use {
     LoweredGrammar,
@@ -27,6 +26,8 @@ use {
     RepeatOp,
     RepeatStrategy,
     alt_class_first_set,
+    RuleDecision,
+    rule_decision,
     rule_header,
 } from "./gir.wado";
 use { Grammar, Element, RepeatKind } from "./ir.wado";
@@ -38,7 +39,6 @@ use {
     build_group_prediction_tree_from_order,
     group_prediction_order,
 } from "./prediction.wado";
-use { RuleOverlap } from "./rule_overlap.wado";
 use { build_atn_with, dump_atn } from "./atn.wado";
 
 /// The `--atn` report: the surface-IR ATN the runtime simulator walks, built
@@ -100,10 +100,7 @@ fn render_rule(out: &mut String, rule: &Rule, grammar: &Grammar, lowered: &Lower
 fn rule_shape_label(rule: &Rule) -> String {
     return match rule {
         Simple(_) => "Simple",
-        MultiAlt(m) => match m.dispatch {
-            Direct(_) => "MultiAlt: Direct",
-            Tournament(_) => "MultiAlt: Tournament",
-        },
+        MultiAlt(m) => if m.decision.has_overlaps() { "MultiAlt: overlapping" } else { "MultiAlt: token-led" },
         LeftRecursive(_) => "LeftRecursive",
     };
 }
@@ -115,62 +112,31 @@ fn render_simple(out: &mut String) {
 }
 
 fn render_multi_alt(out: &mut String, m: &MultiAltRule, analysis: &GrammarAnalysis) {
-    match m.dispatch {
-        Direct(d) => {
-            out.push_str("  dispatch: Direct (token-led)\n");
-            for let branch of &d.branches {
-                out.push_str("  alt ");
-                out.push_str(`${branch.alt_index}`);
-                out.push_str(" first=");
-                push_token_set(out, &alt_class_first_set(&branch.alt_class), analysis);
-                out.push('\n');
-            }
-        },
-        Tournament(t) => {
-            out.push_str("  dispatch: Tournament (longest-match scan)\n");
-            for let mut i = 0; i < t.alts.len(); i += 1 {
-                out.push_str("  alt ");
-                out.push_str(`${t.alts[i]}`);
-                out.push_str(" (tournament order ");
-                out.push_str(`${i}`);
-                out.push_str(")\n");
-            }
-        },
-    }
-    let dispatched = match m.dispatch {
-        Direct(d) => d.branches.iter_ref().map(|b| b.alt_index).collect(),
-        Tournament(t) => t.alts,
-    };
-    for let i of 0..<m.alts.len() {
-        if !dispatched.contains(&i) {
-            out.push_str(`  alt ${i} subsumed: an earlier alternative matches all it does, so it is never taken\n`);
+    render_decision(out, &m.decision, "  ", analysis);
+}
+
+/// Each alternative the decision chooses among, with its class's first set,
+/// or why it is never taken. The prediction section shows how an overlap
+/// group chooses.
+fn render_decision<S: AsStrSlice>(out: &mut String, d: &RuleDecision, indent: S, analysis: &GrammarAnalysis) {
+    for let slot of 0..<d.non_lr_indices.len() {
+        let alt = d.non_lr_indices[slot];
+        if d.classes[slot] matches { _::Subsumed } {
+            out.push_str(
+                `${indent}alt ${alt} subsumed: an earlier alternative matches all it does, so it is never taken\n`,
+            );
+            continue;
         }
+        out.push_str(`${indent}alt ${alt} first=`);
+        push_token_set(out, &alt_class_first_set(&d.classes[slot]), analysis);
+        out.push('\n');
     }
 }
 
 fn render_left_recursive(out: &mut String, l: &LeftRecursiveRule, analysis: &GrammarAnalysis) {
     // Atom alts: the non-LR alternatives, lowered as a multi-alt body.
     out.push_str("  atom alts:\n");
-    match l.atom.dispatch {
-        Direct(d) => {
-            for let branch of &d.branches {
-                out.push_str("    alt ");
-                out.push_str(`${branch.alt_index}`);
-                out.push_str(" first=");
-                push_token_set(out, &alt_class_first_set(&branch.alt_class), analysis);
-                out.push('\n');
-            }
-        },
-        Tournament(t) => {
-            for let mut i = 0; i < t.alts.len(); i += 1 {
-                out.push_str("    alt ");
-                out.push_str(`${t.alts[i]}`);
-                out.push_str(" (tournament order ");
-                out.push_str(`${i}`);
-                out.push_str(")\n");
-            }
-        },
-    }
+    render_decision(out, &l.atom.decision, "    ", analysis);
 
     // LR alts: each carries precedence and associativity.
     out.push_str("  lr alts:\n");
@@ -235,8 +201,8 @@ fn render_lr_loop_entry(out: &mut String, l: &LeftRecursiveRule, analysis: &Gram
 // Prediction tree
 // ==========================================================================
 
-/// Render each multi-alt overlap group's prediction tree inline, off the same
-/// partition (`rule_overlap_groups`) and the same tree builder the emit reads.
+/// Render each multi-alt overlap group's prediction tree inline, off the
+/// partition lowering decided and the tree builder it ran.
 fn render_prediction(out: &mut String, rule: &Rule, grammar: &Grammar, ctx: &mut LowerContext) {
     let header = rule_header(rule);
     let surface = grammar.parser_rules.iter_ref().find(|r| r.name == header.name);
@@ -247,8 +213,10 @@ fn render_prediction(out: &mut String, rule: &Rule, grammar: &Grammar, ctx: &mut
         },
     };
 
-    ctx.set_current_rule_index(ctx.analysis.rule_index_of(&header.name));
-    let RuleOverlap { non_lr_indices, first_sets, groups, end_follow, .. } = ctx.rule_overlap(surface, rule);
+    if rule matches { Simple(_) } {
+        return;
+    }
+    let RuleDecision { non_lr_indices, first_sets, groups, end_follow, .. } = *rule_decision(rule);
     if non_lr_indices.len() < 2 {
         return;
     }

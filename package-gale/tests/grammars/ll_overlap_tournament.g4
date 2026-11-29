@@ -1,6 +1,6 @@
-// Both alts of `r` start with `A`, so lowering resolves the overlap with a
-// scan-side longest-match tournament and raises one OverlapTournament
-// diagnostic. Used to exercise the Kiln generator logging it at build time.
+// Both alts of `r` start with `A`, so they share an overlap group, and only
+// the second token tells them apart: the prediction tree dispatches past the
+// shared prefix, and both alternatives stay reachable.
 grammar OverlapTournament;
 
 r : A B | A C ;

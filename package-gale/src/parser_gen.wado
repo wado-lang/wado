@@ -3,14 +3,8 @@
 //! Not here: scaffolding (`parser_runtime_gen`), actions (`action_gen`),
 //! token-set tables (`kind_set_gen`), naming leaves (`ir_shape`, `gen_util`).
 
-use { Grammar, ParserRule, Alternative, Element, RepeatKind, AltAction, ActionSource } from "./ir.wado";
-use {
-    general_group_field_name,
-    gen_visibility_comment,
-    all_alts_are_single_token,
-    rule_alts_labeled,
-    elements_match,
-} from "./ir_shape.wado";
+use { RepeatKind, AltAction, ActionSource } from "./ir.wado";
+use { general_group_field_name, gen_visibility_comment } from "./ir_shape.wado";
 use { dedup_append_arr, push_unique } from "./list_util.wado";
 use {
     dedup_name,
@@ -25,39 +19,24 @@ use {
     rule_kind_const,
     open_chain_arm,
 } from "./gen_util.wado";
-use { bits_set, bits_test, sets_overlap, subtract_sets, union_kind_arrays } from "./token_kinds.wado";
+use { bits_set, bits_test, sets_overlap, subtract_sets, union_kind_arrays } from "./kind_sets.wado";
 use { PARSER_HANDLE, DISPATCH_KIND_LOCAL, FOLLOW_PARAM, VALS_LOCAL } from "./ident.wado";
-use { GateScope, SCAN_GATE_HANDLE, SCAN_GATE_TYPE, runnable_gate_scope } from "./scan_gate.wado";
+use { GateScope, SCAN_GATE_HANDLE, SCAN_GATE_TYPE } from "./scan_gate.wado";
 use { ATN_HANDLE, ATN_PREDICTOR_TYPE, EmitContext, SCAN_MEMO_HANDLE, scan_fn_name } from "./emit_context.wado";
 use { MetPredicate } from "./gate_conditions.wado";
-use { is_nullable } from "./grammar_analysis.wado";
-use { RuleOverlap } from "./rule_overlap.wado";
 use { CallForm, CallStmt, CodeWriter, FnSpec, GlobalSpec, wado } from "wado-lang:wadopoet";
 use { HashMap } from "core:collections";
-use {
-    PredictionNode,
-    PredictionDispatch,
-    ConsumeNode,
-    build_group_prediction_tree,
-    prediction_collect_all_indices,
-    MAX_LOOKAHEAD_DEPTH,
-} from "./prediction.wado";
 use {
     AltBranch,
     DecisionBranch,
     decision_partition,
-    alt_class_of,
-    alt_classes,
     classes_union,
     fallback_last,
     group_branch_admits,
-    has_multi_alt_groups,
     is_decision_fallback,
     scan_decision_branches,
     sort_by_match_rank,
-    sort_group_by_element_count,
 } from "./alt_grouping.wado";
-use { rule_is_left_recursive } from "./lr_util.wado";
 use {
     Admits,
     admits_enumerated,
@@ -70,7 +49,6 @@ use {
     admits_tests_nothing,
     AltClass,
     alt_class_is_nullable,
-    alt_class_tests_nothing,
     LoweredGrammar,
     Rule,
     LrAlt,
@@ -95,7 +73,12 @@ use {
     ScanGroupElement,
     ScanOptionalLookaheadElement,
     IterationDuties,
+    rule_alt_actions,
     rule_alt_body,
+    rule_decision,
+    rule_header,
+    RuleHeader,
+    RulePrediction,
     rule_alt_scan_body,
 } from "./gir.wado";
 
@@ -106,8 +89,6 @@ use {
     rule_node_ref,
     rule_span_lo_ref,
     rule_span_hi_ref,
-    body_names_binding,
-    element_names_binding,
 } from "./action_translate.wado";
 
 use {
@@ -250,15 +231,7 @@ fn parse_call_args(r: &RuleCallOp, ctx: &mut EmitContext) -> List<String> {
     return args;
 }
 
-pub fn gen_parser(
-    w: &mut CodeWriter,
-    grammar: &Grammar,
-    lowered: &LoweredGrammar,
-    members: &MemberDecls,
-    ctx: &mut EmitContext,
-)
-    contract lowered.parser_rules.len() == grammar.parser_rules.len(), "`lower` lowers each parser rule in order"
-{
+pub fn gen_parser(w: &mut CodeWriter, lowered: &LoweredGrammar, members: &MemberDecls, ctx: &mut EmitContext) {
     if ctx.settings.has_parser_superclass() {
         gen_parser_super_interface(w, &ctx.settings.parser_superclass_name, &ctx.settings.parser_superclass_ops);
     }
@@ -281,19 +254,17 @@ pub fn gen_parser(
         gen_trace_helpers(w);
     }
     let mut parse_w = CodeWriter::new();
-    for let mut i = 0; i < grammar.parser_rules.len(); i += 1 {
-        let rule = &grammar.parser_rules[i];
-        let lowered_rule = &lowered.parser_rules[i];
+    for let mut i = 0; i < lowered.parser_rules.len(); i += 1 {
         ctx.cursor.set_current_rule_index(i);
-        gen_parse_fn(&mut parse_w, rule, lowered_rule, ctx);
+        gen_parse_fn(&mut parse_w, &lowered.parser_rules[i], ctx);
     }
     gen_predicate_fns(&mut parse_w, ctx);
     if ctx.settings.emit_fragment_recovery() {
-        let entries = compute_fragment_entries(grammar, ctx);
+        let entries = compute_fragment_entries(lowered, ctx);
         gen_recover_helpers(&mut parse_w, &entries, ctx);
     }
     gen_parse_entry(&mut parse_w, lowered, ctx);
-    for let chunk of &gen_called_scan_functions(grammar, lowered, ctx) {
+    for let chunk of &gen_called_scan_functions(lowered, ctx) {
         if let Some(scans) = chunk {
             w.append(scans);
         }
@@ -378,32 +349,16 @@ fn lr_mid_operand_gated(lowered_rule: &Rule) -> bool {
     return false;
 }
 
-/// Returns the number of leading elements in the alternative that are scannable.
-/// Stops at the first unscannable element (e.g., a RuleRef to `expr`).
-fn scannable_prefix_len(elements: &List<Element>, ctx: &mut EmitContext) -> i32 {
-    let mut count: i32 = 0;
-    for let elem of elements {
-        let mut visiting: List<String> = [];
-        if !ctx.analysis.is_element_scannable(elem, &mut visiting) {
-            break;
-        }
-        count += 1;
-    }
-    return count;
-}
-
 /// Emit the scan function of `rule`'s `alt_index`, unless the rule already
 /// has one. The scan side and the parse side share it, whichever reaches it
 /// first.
-fn ensure_alt_scan_fn(w: &mut CodeWriter, rule: &ParserRule, lowered_rule: &Rule, alt_index: i32, ctx: &mut EmitContext) {
+fn ensure_alt_scan_fn(w: &mut CodeWriter, lowered_rule: &Rule, alt_index: i32, ctx: &mut EmitContext) {
     if ctx.cursor.alt_scan_fn(alt_index) matches { Some(_) } {
         return;
     }
-    assert alt_scan_is_full(&rule.alternatives[alt_index].elements, ctx);
-    let Some(scan_body) = rule_alt_scan_body(lowered_rule, alt_index) else {
-        panic(`ensure_alt_scan_fn: no scan body for alt ${alt_index}`);
-    };
-    gen_alt_scan_fn(w, `scan_${rule.snake_name}__alt_${alt_index}`, scan_body, alt_index, ctx);
+    assert rule_alt_body(lowered_rule, alt_index).unwrap().scannable, "a scan helper covers its whole alternative";
+    let scan_body = rule_alt_scan_body(lowered_rule, alt_index).unwrap();
+    gen_alt_scan_fn(w, `scan_${rule_header(lowered_rule).snake_name}__alt_${alt_index}`, scan_body, alt_index, ctx);
 }
 
 /// The one emitter of a whole-alternative scan function, which both the scan
@@ -540,12 +495,6 @@ fn add_scan_state_params(f: &mut FnSpec, ctx: &EmitContext) {
     }
 }
 
-/// Returns true if the scan function covers the entire alternative (all elements are scannable).
-/// When true, a scan success guarantees parse success so no fallthrough is needed.
-fn alt_scan_is_full(elements: &List<Element>, ctx: &mut EmitContext) -> bool {
-    return scannable_prefix_len(elements, ctx) == elements.len();
-}
-
 // Scan functions recognize parser rules by walking token kinds without building
 // CST nodes or constructing error messages. They return the token position after
 // successful recognition, or -1 on failure. Used to disambiguate Ambiguous
@@ -554,21 +503,14 @@ fn alt_scan_is_full(elements: &List<Element>, ctx: &mut EmitContext) -> bool {
 /// Per rule, its scan functions where emitted code calls one of them. Emitting
 /// a rule's scan functions can call another rule's, so this drains the calls
 /// until none is left unemitted.
-fn gen_called_scan_functions(
-    grammar: &Grammar,
-    lowered: &LoweredGrammar,
-    ctx: &mut EmitContext,
-) -> List<Option<CodeWriter>> {
+fn gen_called_scan_functions(lowered: &LoweredGrammar, ctx: &mut EmitContext) -> List<Option<CodeWriter>> {
     let was_scan = ctx.cursor.set_in_scan_fn(true);
-    let mut chunks: List<Option<CodeWriter>> = [];
-    for let mut i = 0; i < grammar.parser_rules.len(); i += 1 {
-        chunks.push(null);
-    }
+    let mut chunks: List<Option<CodeWriter>> = List::filled(lowered.parser_rules.len(), null);
     while let Some(i) = ctx.cursor.next_called_scan() {
         ctx.enter_rule(i);
         ctx.cursor.set_lr_continuation(lr_continuation_of(&lowered.parser_rules[i]));
         let mut w = CodeWriter::with_capacity(1024);
-        gen_scan_function(&mut w, &grammar.parser_rules[i], &lowered.parser_rules[i], ctx);
+        gen_scan_function(&mut w, &lowered.parser_rules[i], ctx);
         chunks[i] = Option::Some(w);
     }
     ctx.cursor.set_lr_continuation([]);
@@ -589,9 +531,11 @@ fn lr_continuation_of(lowered_rule: &Rule) -> List<i32> {
     return continuation;
 }
 
-fn gen_scan_function(w: &mut CodeWriter, rule: &ParserRule, lowered_rule: &Rule, ctx: &mut EmitContext) {
-    let name = `scan_${rule.snake_name}`;
-    if let Some(scope) = scan_gate_scope(rule, lowered_rule, ctx) {
+fn gen_scan_function(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext) {
+    let header = rule_header(lowered_rule);
+    let name = scan_fn_name(&header.snake_name);
+    assert !(lowered_rule matches { LeftRecursive(_) } && header.scan_gate_scope matches { Some(_) }), "`runnable_gate_scope` drops a left-recursive rule's scope, which no wrapper could carry";
+    if let Some(scope) = &header.scan_gate_scope {
         // A rule that sets a gate for its own extent and puts it back after
         // (`locals` + `@init` / `@after`) is a *scope*, not a write, and the
         // scan's own call stack is where its saved value belongs. A wrapper is
@@ -599,37 +543,11 @@ fn gen_scan_function(w: &mut CodeWriter, rule: &ParserRule, lowered_rule: &Rule,
         // places, and one that skipped the restore would leave the gate holding
         // a value the parse never does.
         let inner = `${name}__scoped`;
-        gen_scan_gate_scope_wrapper(w, ctx, &name, &inner, &scope);
-        gen_scan_function_named(w, rule, lowered_rule, ctx, &inner);
+        gen_scan_gate_scope_wrapper(w, ctx, &name, &inner, scope);
+        gen_scan_function_named(w, lowered_rule, ctx, &inner);
         return;
     }
-    gen_scan_function_named(w, rule, lowered_rule, ctx, &name);
-}
-
-/// The gate scope `rule` opens, or `null` where the scan cannot run it. A field
-/// the scan does not simulate has no scan gate slot to save.
-///
-/// The left-recursive case is settled before this, in `runnable_gate_scope`:
-/// such a rule's scope is unrunnable everywhere, not only in the wrapper that
-/// would have carried it, so the field is dropped from the set rather than
-/// dropped here. The assert is that `rule_is_left_recursive` really does mirror
-/// lowering's classification, which is the whole claim its doc makes.
-fn scan_gate_scope(rule: &ParserRule, lowered_rule: &Rule, ctx: &EmitContext) -> Option<GateScope> {
-    if !ctx.settings.emit_scan_gate() {
-        return null;
-    }
-    let scope = match runnable_gate_scope(rule, &ctx.settings.gate_bodies) {
-        Some(s) => if ctx.settings.scan_gate_fields.contains(&s.field) {
-            s;
-        } else {
-            return null;
-        },
-        null => {
-            return null;
-        },
-    };
-    assert !lowered_rule matches { LeftRecursive(_) }, "scan_gate_scope: lowering calls this rule left-recursive and the surface predicate does not";
-    return Option::Some(scope);
+    gen_scan_function_named(w, lowered_rule, ctx, &name);
 }
 
 fn gen_scan_gate_scope_wrapper<S: AsStrSlice, S1: AsStrSlice>(
@@ -679,44 +597,26 @@ fn scan_element_can_match_empty(se: &ScanElement, ctx: &mut EmitContext) -> bool
     };
 }
 
-/// Every alternative is one token and no action runs, so one set test decides the rule.
-fn is_compact_single_token(rule: &ParserRule, ctx: &EmitContext) -> bool {
-    return all_alts_are_single_token(&rule.alternatives) && !rule_has_emittable_actions(ctx);
-}
-
 /// A rule's scan function. A left-recursive rule's is the family
 /// `gen_scan_lr_functions` emits; every other shape gets one `scan_<rule>`.
-fn gen_scan_function_named<S: AsStrSlice>(
-    w: &mut CodeWriter,
-    rule: &ParserRule,
-    lowered_rule: &Rule,
-    ctx: &mut EmitContext,
-    fn_name: S,
-) {
+fn gen_scan_function_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext, fn_name: S) {
+    let header = rule_header(lowered_rule);
     if let LeftRecursive(l) = lowered_rule {
-        // LR rule: project the atom's alt indices into the
-        // surface-rule numbering so `gen_scan_lr_functions` can
-        // walk surface alts for the atom-side scan body.
-        let mut non_lr_indices: List<i32> = [];
-        for let alt of &l.atom.alts {
-            non_lr_indices.push(alt.alt_index);
-        }
         // ATN-class LR rule: route the scan loop through
         // `atn_lr_loop_decision` (the rule's ATN loop-entry); every scan
         // rule call brackets with the scan caller stack via
         // `gen_scan_op_element`.
         let atn_loop_dec = if l.atn_class && ctx.plan.needs_atn {
-            ctx.plan.lr_loop_entry_decision(ctx.analysis.rule_index_of(&rule.name));
+            ctx.plan.lr_loop_entry_decision(ctx.cursor.current_rule_index());
         } else {
             -1;
         };
         gen_scan_lr_functions(
             w,
-            rule,
             lowered_rule,
             &l.lr_alts,
             &l.lr_dispatch,
-            &non_lr_indices,
+            &l.atom.decision.non_lr_indices,
             &l.atom.scan_alts,
             ctx,
             fn_name,
@@ -726,14 +626,9 @@ fn gen_scan_function_named<S: AsStrSlice>(
         return;
     }
 
-    let multi_alt = if rule.alternatives.len() > 1 {
-        assert lowered_rule matches { MultiAlt(_) }, "gen_scan_function_named: lowering gives a multi-alt rule a MultiAlt body";
-        let og = ctx.rule_overlap(rule, lowered_rule);
-        gen_group_alt_scan_fns(w, rule, &og, lowered_rule, ctx);
-        Option::Some(og);
-    } else {
-        Option::<RuleOverlap>::None;
-    };
+    if lowered_rule matches { MultiAlt(_) } {
+        gen_group_alt_scan_fns(w, lowered_rule, ctx);
+    }
 
     // Only a left-recursive rule climbs precedence, so only its `scan_X`
     // declares `min_prec`.
@@ -744,7 +639,7 @@ fn gen_scan_function_named<S: AsStrSlice>(
     f.set_return_type("i32");
     // A gate scope's `__scoped` body is called by name from its wrapper, and so
     // is a memo's walk.
-    let prunable = fn_name.to_string() == scan_fn_name(&rule.snake_name);
+    let prunable = fn_name.to_string() == scan_fn_name(&header.snake_name);
     if memoized {
         let mut entry = f;
         if prunable {
@@ -760,18 +655,8 @@ fn gen_scan_function_named<S: AsStrSlice>(
         ctx,
         &f,
         |w| {
-            if rule.alternatives.len() == 1 {
-                // `lower_rule` maps every single-alt surface rule to
-                // `Rule::Simple` — multi-alt and LR shapes require 2+ surface
-                // alts. The pattern is therefore total over the shape we observe
-                // here.
-                let scan_body = if let Simple(s) = lowered_rule {
-                    &s.scan_body;
-                } else {
-                    panic(
-                        "gen_scan_function_named: single-alt rule but lowered_rule is not Simple — lower_rule invariant violated",
-                    );
-                };
+            if let Simple(s) = lowered_rule {
+                let scan_body = &s.scan_body;
                 // A rule that cannot derive the empty string must not report a
                 // zero-token match. Its body's mandatory group scans `lenient` by
                 // default, so a gate miss rewinds to the entry position and the rule
@@ -780,7 +665,7 @@ fn gen_scan_function_named<S: AsStrSlice>(
                 // entering on a trailing `';'`). Leniency inside the body is kept:
                 // only the whole-rule result is checked.
                 let mut nullable_visiting: List<String> = [];
-                let non_nullable = !ctx.analysis.rule_is_nullable(&rule.name, &mut nullable_visiting)
+                let non_nullable = !ctx.analysis.rule_is_nullable(&header.name, &mut nullable_visiting)
                     && scan_body_can_match_empty(&scan_body.elements, ctx);
                 if non_nullable {
                     w.line("let scan_start = pos;");
@@ -792,7 +677,7 @@ fn gen_scan_function_named<S: AsStrSlice>(
                 }
                 w.line("return pos;");
             } else {
-                gen_scan_pick(w, rule, lowered_rule, &multi_alt.unwrap(), ctx, fn_name);
+                gen_scan_pick(w, lowered_rule, ctx, fn_name);
             }
         },
     );
@@ -812,7 +697,6 @@ fn gen_scan_function_named<S: AsStrSlice>(
 ///     Callers without a precedence context omit min_prec and get 0.
 fn gen_scan_lr_functions<S: AsStrSlice>(
     w: &mut CodeWriter,
-    rule: &ParserRule,
     lowered_rule: &Rule,
     lr_alts: &List<LrAlt>,
     lr_dispatch: &LrDispatchData,
@@ -827,13 +711,9 @@ fn gen_scan_lr_functions<S: AsStrSlice>(
     let atom_name = `${fn_name}_atom`;
     let was_in_atom = ctx.cursor.set_lr_cont_in_atom(mid_operand_gated);
 
-    let atom_og = if non_lr_indices.len() > 1 {
-        let og = ctx.rule_overlap(rule, lowered_rule);
-        gen_group_alt_scan_fns(w, rule, &og, lowered_rule, ctx);
-        Option::Some(og);
-    } else {
-        Option::<RuleOverlap>::None;
-    };
+    if non_lr_indices.len() > 1 {
+        gen_group_alt_scan_fns(w, lowered_rule, ctx);
+    }
 
     // scan_X_atom: the choice among the non-LR alternatives.
     emit_fn(w, ctx, &scan_fn_spec(&atom_name, ctx), |w| {
@@ -842,10 +722,7 @@ fn gen_scan_lr_functions<S: AsStrSlice>(
         } else if non_lr_indices.len() == 1 {
             gen_scan_body_fn_tail(w, &atom_scan_alts[0], ctx);
         } else {
-            let Some(og) = &atom_og else {
-                panic("gen_scan_lr_functions: a multi-alt atom has its overlap groups");
-            };
-            gen_scan_pick(w, rule, lowered_rule, og, ctx, &atom_name);
+            gen_scan_pick(w, lowered_rule, ctx, &atom_name);
         }
     });
     w.blank();
@@ -880,7 +757,7 @@ fn gen_scan_lr_functions<S: AsStrSlice>(
         );
     }
     if mid_operand_gated {
-        gen_scan_lr_cut_walk(w, rule, lr_alts, lr_dispatch, ctx, fn_name, &atom_name, &f2);
+        gen_scan_lr_cut_walk(w, lr_alts, lr_dispatch, ctx, fn_name, &atom_name, &f2);
         return;
     }
     ctx.cursor.begin_ref_frame();
@@ -890,7 +767,7 @@ fn gen_scan_lr_functions<S: AsStrSlice>(
         if atn_loop_dec >= 0 {
             gen_lr_suffix_dispatch_atn(w, fn_name, lr_alts, lr_dispatch, ctx, atn_loop_dec);
         } else {
-            gen_lr_suffix_dispatch(w, fn_name, rule, lr_alts, lr_dispatch, ctx);
+            gen_lr_suffix_dispatch(w, fn_name, lr_alts, lr_dispatch, ctx);
         }
         w.line("return pos;");
     });
@@ -907,7 +784,6 @@ fn gen_scan_lr_functions<S: AsStrSlice>(
 /// go on to a cut.
 fn gen_scan_lr_cut_walk<S: AsStrSlice, S1: AsStrSlice>(
     w: &mut CodeWriter,
-    rule: &ParserRule,
     lr_alts: &List<LrAlt>,
     lr_dispatch: &LrDispatchData,
     ctx: &mut EmitContext,
@@ -954,7 +830,7 @@ fn gen_scan_lr_cut_walk<S: AsStrSlice, S1: AsStrSlice>(
             w.line(`let mut lr_bound_gates: List<${SCAN_GATE_TYPE}> = [];`);
         }
         bind_lr_loop_cont(w);
-        gen_lr_suffix_dispatch(w, fn_name, rule, lr_alts, lr_dispatch, ctx, true);
+        gen_lr_suffix_dispatch(w, fn_name, lr_alts, lr_dispatch, ctx, true);
         w.line("if lr_outer == 0 { return pos; }");
         w.begin("for let mut i = lr_bounds.len() - 1; i >= 0; i -= 1");
         if ctx.settings.emit_scan_gate() {
@@ -1298,7 +1174,6 @@ fn lr_site_is_parse(site: &LrOverlapSite) -> bool {
 fn gen_lr_suffix_dispatch<S: AsStrSlice>(
     w: &mut CodeWriter,
     fn_name: S,
-    rule: &ParserRule,
     lr_alts: &List<LrAlt>,
     lr_dispatch: &LrDispatchData,
     ctx: &mut EmitContext,
@@ -1306,7 +1181,7 @@ fn gen_lr_suffix_dispatch<S: AsStrSlice>(
 ) {
     w.begin("loop");
     w.line("let suffix_kind = if pos < tokens.len() { tokens[pos] } else { TK_EOF };");
-    emit_lr_group_chain(w, &scan_lr_site(fn_name), rule, lr_alts, lr_dispatch, ctx, mid_operand_gated);
+    emit_lr_group_chain(w, &scan_lr_site(fn_name), lr_alts, lr_dispatch, ctx, mid_operand_gated);
     w.end();  // loop
 }
 
@@ -1421,7 +1296,6 @@ fn emit_lr_overlap_branch(
     w: &mut CodeWriter,
     site: &LrOverlapSite,
     lr: &LrAlt,
-    rule: &ParserRule,
     ctx: &mut EmitContext,
     nc: &mut List<[String, i32]>,
     mid_operand_gated: bool,
@@ -1445,7 +1319,6 @@ fn emit_lr_overlap_branch(
             emit_lr_branch(
                 w,
                 lr,
-                rule,
                 b,
                 &site.scan_fn,
                 ctx,
@@ -1484,7 +1357,6 @@ fn lr_suffix_first_sets(lr_alts: &List<LrAlt>, lr_dispatch: &LrDispatchData) -> 
 fn emit_lr_group_chain(
     w: &mut CodeWriter,
     site: &LrOverlapSite,
-    rule: &ParserRule,
     lr_alts: &List<LrAlt>,
     lr_dispatch: &LrDispatchData,
     ctx: &mut EmitContext,
@@ -1498,12 +1370,11 @@ fn emit_lr_group_chain(
         open_chain_arm(w, i > 0, &ctx.admits_check_str(&admits_or_everything(&union_first), &site.kind_expr));
         if group.len() == 1 {
             let lr = &lr_alts[lr_dispatch.valid_lr_alts[group[0]]];
-            emit_lr_overlap_branch(w, site, lr, rule, ctx, &mut nc, mid_operand_gated, &NO_PREBOUND, &union_first);
+            emit_lr_overlap_branch(w, site, lr, ctx, &mut nc, mid_operand_gated, &NO_PREBOUND, &union_first);
         } else {
             emit_lr_overlap(
                 w,
                 site,
-                rule,
                 lr_alts,
                 lr_dispatch,
                 group,
@@ -1524,7 +1395,6 @@ fn emit_lr_group_chain(
 fn emit_lr_overlap(
     w: &mut CodeWriter,
     site: &LrOverlapSite,
-    rule: &ParserRule,
     lr_alts: &List<LrAlt>,
     lr_dispatch: &LrDispatchData,
     group: &List<i32>,
@@ -1558,7 +1428,7 @@ fn emit_lr_overlap(
         }
         chained = true;
         let lr = &lr_alts[lr_dispatch.valid_lr_alts[group[k]]];
-        emit_lr_overlap_branch(w, site, lr, rule, ctx, nc, mid_operand_gated, &NO_PREBOUND, &unshared);
+        emit_lr_overlap_branch(w, site, lr, ctx, nc, mid_operand_gated, &NO_PREBOUND, &unshared);
         for let tk of &unshared {
             bits_set(&mut emitted, *tk);
         }
@@ -1591,8 +1461,7 @@ fn emit_lr_overlap(
                 seconds.push([] as List<i32>);
                 continue;
             }
-            let alt = lr_alts[lr_dispatch.valid_lr_alts[group[k]]].alt_index;
-            seconds.push(compute_lr_second_token(*shared_tk, &rule.alternatives[alt].elements, ctx));
+            seconds.push(*lr_alts[lr_dispatch.valid_lr_alts[group[k]]].second_token(*shared_tk));
         }
         // Compute the sub-conditions before emitting: each local they read is
         // only declared when one of them reads it.
@@ -1605,8 +1474,7 @@ fn emit_lr_overlap(
             plans.push([
                 k,
                 lr_sub_plan(
-                    *shared_tk,
-                    &rule.alternatives[alt].elements,
+                    &seconds[k],
                     &lr_scan_local(alt),
                     &site.second_expr,
                     lr_second_token_discriminates(k, group, *shared_tk, &seconds, suffix_first_sets),
@@ -1657,10 +1525,10 @@ fn emit_lr_overlap(
             let arm_token: List<i32> = [*shared_tk];
             if k == last_k {
                 if sub_first {
-                    emit_lr_overlap_branch(w, site, lr, rule, ctx, nc, mid_operand_gated, &NO_PREBOUND, &arm_token);
+                    emit_lr_overlap_branch(w, site, lr, ctx, nc, mid_operand_gated, &NO_PREBOUND, &arm_token);
                 } else {
                     w.else_begin("else");
-                    emit_lr_overlap_branch(w, site, lr, rule, ctx, nc, mid_operand_gated, &NO_PREBOUND, &arm_token);
+                    emit_lr_overlap_branch(w, site, lr, ctx, nc, mid_operand_gated, &NO_PREBOUND, &arm_token);
                     w.end();
                 }
             } else {
@@ -1671,7 +1539,6 @@ fn emit_lr_overlap(
                     w,
                     site,
                     lr,
-                    rule,
                     ctx,
                     nc,
                     mid_operand_gated,
@@ -1688,34 +1555,22 @@ fn emit_lr_overlap(
 
 /// The scan body of a multi-alt rule or LR atom: the alternative the parse
 /// would pick, scanned. A scan that chose differently would accept a different input.
-fn gen_scan_pick<S: AsStrSlice>(
-    w: &mut CodeWriter,
-    rule: &ParserRule,
-    lowered_rule: &Rule,
-    og: &RuleOverlap,
-    ctx: &mut EmitContext,
-    fn_name: S,
-) {
+fn gen_scan_pick<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext, fn_name: S) {
     gen_scan_mark(w, ctx, "start");
     w.line("let mut pos = pos;");
-    gen_rule_pick(w, PickSide::Scan, rule, lowered_rule, ctx, og, fn_name);
+    gen_rule_pick(w, PickSide::Scan, lowered_rule, ctx, fn_name);
 }
 
 /// The scan function of every alternative a contested overlap group chooses
 /// between, emitted before the scan that calls them.
-fn gen_group_alt_scan_fns(
-    w: &mut CodeWriter,
-    rule: &ParserRule,
-    og: &RuleOverlap,
-    lowered_rule: &Rule,
-    ctx: &mut EmitContext,
-) {
-    for let group of &og.groups {
+fn gen_group_alt_scan_fns(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext) {
+    let decision = rule_decision(lowered_rule);
+    for let group of &decision.groups {
         if group.len() < 2 {
             continue;
         }
         for let gi of group {
-            ensure_alt_scan_fn(w, rule, lowered_rule, og.non_lr_indices[*gi], ctx);
+            ensure_alt_scan_fn(w, lowered_rule, decision.non_lr_indices[*gi], ctx);
         }
     }
 }
@@ -2988,20 +2843,21 @@ fn gen_scan_op_elements_in_block<S: AsStrSlice>(
     gen_scan_op_elements(w, scan_elems, start, end, ctx, `break ${label};`, gates, gate_cond, known);
 }
 
-fn gen_parse_fn(w: &mut CodeWriter, rule: &ParserRule, lowered_rule: &Rule, ctx: &mut EmitContext) {
-    ctx.enter_rule(ctx.analysis.rule_index_of(&rule.name));
+fn gen_parse_fn(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext) {
+    let header = rule_header(lowered_rule);
+    ctx.enter_rule(ctx.analysis.rule_index_of(&header.name));
     // The canonical name every other rule (and the public input entry)
     // calls. We emit the rule body under `<canonical>__inner` and wrap it
     // with a thin entry that records the rule on the rule stack when its
     // body fails — see `gen_rule_entry_wrapper`.
-    let canonical = `_parse_${rule.snake_name}`;
+    let canonical = `_parse_${header.snake_name}`;
     let inner = `${canonical}__inner`;
     match *lowered_rule {
-        Simple(_) => gen_parse_fn_simple_named(w, rule, lowered_rule, ctx, &inner),
-        MultiAlt(_) => gen_parse_fn_named(w, rule, lowered_rule, ctx, &inner),
+        Simple(_) => gen_parse_fn_simple_named(w, lowered_rule, ctx, &inner),
+        MultiAlt(_) => gen_parse_fn_named(w, lowered_rule, ctx, &inner),
         LeftRecursive(_) => {
             ctx.cursor.set_lr_continuation(lr_continuation_of(lowered_rule));
-            gen_parse_fn_named(w, rule, lowered_rule, ctx, &inner);
+            gen_parse_fn_named(w, lowered_rule, ctx, &inner);
             ctx.cursor.set_lr_continuation([]);
         },
     }
@@ -3009,7 +2865,7 @@ fn gen_parse_fn(w: &mut CodeWriter, rule: &ParserRule, lowered_rule: &Rule, ctx:
         w,
         &canonical,
         &inner,
-        rule,
+        &header.name,
         rule_takes_min_prec(lowered_rule),
         ctx.current_rule_reads_follow(),
         ctx.settings.trace,
@@ -3038,7 +2894,7 @@ fn gen_rule_entry_wrapper<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     w: &mut CodeWriter,
     outer_name: S,
     inner_name: S1,
-    rule: &ParserRule,
+    rule_display: &String,
     takes_min_prec: bool,
     emit_follow: bool,
     trace: bool,
@@ -3046,7 +2902,6 @@ fn gen_rule_entry_wrapper<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     ctx: &EmitContext,
     mid_operand_gated: bool = false,
 ) {
-    let rule_display = &rule.name;
     let returns_vals = result_type_carries_vals(result_type);
     let mut f = FnSpec::new(outer_name);
     add_parser_super_effect(&mut f, ctx);
@@ -3135,16 +2990,11 @@ fn gen_rule_entry_wrapper<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
 /// `gen_parse_fn_named` lands here). `rule_alt_body` resolves the
 /// single AltBody whose `fields` drives the struct-literal field
 /// assignments emitted after the alt body.
-fn gen_parse_fn_simple_named<S: AsStrSlice>(
-    w: &mut CodeWriter,
-    rule: &ParserRule,
-    lowered_rule: &Rule,
-    ctx: &mut EmitContext,
-    fn_name: S,
-) {
-    gen_visibility_comment(w, &rule.visibility);
+fn gen_parse_fn_simple_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext, fn_name: S) {
+    let header = rule_header(lowered_rule);
+    gen_visibility_comment(w, &header.visibility);
     let body = rule_alt_body(lowered_rule, 0).unwrap();
-    emit_rule_inner_fn(w, rule, ctx, fn_name, |w| gen_alt_body(w, rule, body, 0, &rule.after_action, ctx));
+    emit_rule_inner_fn(w, header, ctx, fn_name, |w| gen_alt_body(w, header, body, 0, &header.after_action, ctx));
     w.blank();
 }
 
@@ -3152,7 +3002,7 @@ fn gen_parse_fn_simple_named<S: AsStrSlice>(
 /// the rule's arguments, its span, and `@init` — before `body`.
 fn emit_rule_inner_fn<S: AsStrSlice>(
     w: &mut CodeWriter,
-    rule: &ParserRule,
+    rule: &RuleHeader,
     ctx: &mut EmitContext,
     fn_name: S,
     mut body: fn mut(&mut CodeWriter),
@@ -3201,28 +3051,33 @@ fn emit_seeded_alt_fn(w: &mut CodeWriter, f: &mut FnSpec, ctx: &mut EmitContext,
 /// so parsing reduces to: confirm the lookahead is in the rule's first
 /// set, consume the one token, and build the struct. The no-match path is
 /// the shared `gen_error_fallback`, so the diagnostic matches the cascade's.
-fn gen_parse_fn_single_token<S: AsStrSlice>(w: &mut CodeWriter, rule: &ParserRule, ctx: &mut EmitContext, fn_name: S) {
+fn gen_parse_fn_single_token<S: AsStrSlice>(
+    w: &mut CodeWriter,
+    rule: &RuleHeader,
+    alt_kinds: &List<i32>,
+    ctx: &mut EmitContext,
+    fn_name: S,
+) {
     gen_visibility_comment(w, &rule.visibility);
     let mut f = parse_fn_spec(fn_name, ctx);
     f.set_prunable();
     emit_fn(w, ctx, &f, |w| {
-        gen_rule_entry_sync(w, ctx, rule);
+        gen_rule_entry_sync(w, ctx);
         w.line(`let ${DISPATCH_KIND_LOCAL} = ${PARSER_HANDLE}.peek_kind();`);
-        if rule_alts_labeled(&rule.alternatives) {
+        if rule.alts_labeled() {
             // Labeled rule: emit a per-alt cascade so the matched alternative's
             // index is stamped on the node (consumers dispatch via `<rule>_alt`).
             // Each alt is exactly one token; a shared token resolves to the first
             // alt (cascade order), matching ANTLR4.
-            for let mut i = 0; i < rule.alternatives.len(); i += 1 {
-                let single: List<i32> = [ctx.analysis.terminal_kind(&rule.alternatives[i].elements[0])];
+            for let mut i = 0; i < alt_kinds.len(); i += 1 {
+                let single: List<i32> = [alt_kinds[i]];
                 open_chain_arm(w, i > 0, &ctx.kind_check_str(&single, &DISPATCH_KIND_LOCAL));
                 w.line(`p.b.set_alt(${i});`);
                 w.line(`${PARSER_HANDLE}.take();`);
                 w.line("return;");
             }
         } else {
-            let firsts = ctx.analysis.single_token_kinds(&rule.alternatives);
-            w.begin(`if ${ctx.kind_check_str(&firsts, &DISPATCH_KIND_LOCAL)}`);
+            w.begin(`if ${ctx.kind_check_str(&rule.first, &DISPATCH_KIND_LOCAL)}`);
             w.line(`${PARSER_HANDLE}.take();`);
             w.line("return;");
         }
@@ -3237,66 +3092,53 @@ fn gen_parse_fn_single_token<S: AsStrSlice>(w: &mut CodeWriter, rule: &ParserRul
 /// `RuleRef` call site carries a `RuleCallOp.follow_arg` and each tail
 /// Repeat a `RepeatOp.gate_caller_follow` flag, so the regular emit
 /// path needs no per-(rule, mask) specialisation.
-fn gen_parse_fn_named<S: AsStrSlice>(
-    w: &mut CodeWriter,
-    rule: &ParserRule,
-    lowered_rule: &Rule,
-    ctx: &mut EmitContext,
-    fn_name: S,
-)
-    contract rule.alternatives.len() > 1, "`lower_rule` makes a single-alternative rule `Simple`, which `gen_parse_fn` emits apart"
+fn gen_parse_fn_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext, fn_name: S)
+    contract !lowered_rule matches { Simple(_) }, "`gen_parse_fn` emits a `Simple` rule apart"
 {
+    let header = rule_header(lowered_rule);
     // Rules whose alts are all a single token (e.g. SQLite's 122-keyword
     // `keyword`) use a compact `{ span, token }` struct (see
     // `gen_multi_alt_cst`), built once rather than per alternative.
-    if is_compact_single_token(rule, ctx) && !ctx.current_rule_emits_vals() {
-        gen_parse_fn_single_token(w, rule, ctx, fn_name);
+    if let Some(alt_kinds) = &header.single_token_alts
+        && !rule_has_emittable_actions(ctx)
+        && !ctx.current_rule_emits_vals() {
+        gen_parse_fn_single_token(w, header, alt_kinds, ctx, fn_name);
         return;
     }
 
-    gen_visibility_comment(w, &rule.visibility);
+    gen_visibility_comment(w, &header.visibility);
 
-    let og = ctx.rule_overlap(rule, lowered_rule);
-    let has_overlaps = has_multi_alt_groups(&og.groups);
-
-    mark_gated_predicates(rule, has_overlaps, &og.groups, &og.first_sets, &og.non_lr_indices, &og.end_follow, ctx);
+    let decision = rule_decision(lowered_rule);
+    mark_gated_predicates(lowered_rule, ctx);
     let was_in_atom = ctx.cursor.set_lr_cont_in_atom(lr_mid_operand_gated(lowered_rule));
 
-    if has_overlaps {
+    if decision.has_overlaps() {
         // Pre-compute which alts' scan helpers the dispatch will call so the
         // emission loop can skip the dead ones (see `collect_referenced_scan_alts`).
         let mut referenced_scans: List<i32> = [];
-        for let group of &og.groups {
-            if group.len() > 1 {
-                let tree = build_group_prediction_tree(
-                    &rule.alternatives,
-                    group,
-                    &og.first_sets,
-                    &og.non_lr_indices,
-                    &mut ctx.analysis,
-                    &og.end_follow,
-                );
-                collect_referenced_scan_alts(&tree, &rule.alternatives, ctx, &mut referenced_scans);
+        for let tree of &decision.trees {
+            if let Some(tree) = tree {
+                collect_referenced_scan_alts(tree, lowered_rule, ctx, &mut referenced_scans);
             }
         }
 
-        for let group of &og.groups {
+        for let group of &decision.groups {
             if group.len() > 1 {
                 for let gi of group {
-                    let alt_index = og.non_lr_indices[*gi];
+                    let alt_index = decision.non_lr_indices[*gi];
                     let mut f = parse_fn_spec(`${fn_name}_alt_${alt_index}`, ctx, ctx.helpers_take_prec());
                     if ctx.current_rule_emits_vals() {
                         add_seeded_vals_param(&mut f, ctx);
                     }
                     f.set_prunable();
                     let body = rule_alt_body(lowered_rule, alt_index).unwrap();
-                    emit_seeded_alt_fn(w, &mut f, ctx, |w| gen_alt_body(w, rule, body, alt_index, &NO_AFTER, ctx));
+                    emit_seeded_alt_fn(w, &mut f, ctx, |w| gen_alt_body(w, header, body, alt_index, &NO_AFTER, ctx));
                     w.blank();
 
                     // Emit the per-alt scan helper only when the dispatch
                     // actually calls it; a token-led group leaves it dead.
                     if referenced_scans.contains(&alt_index) {
-                        ensure_alt_scan_fn(w, rule, lowered_rule, alt_index, ctx);
+                        ensure_alt_scan_fn(w, lowered_rule, alt_index, ctx);
                     }
                 }
             }
@@ -3315,21 +3157,21 @@ fn gen_parse_fn_named<S: AsStrSlice>(
         // invocation precedence (`atn_enters_cond` reads it).
         add_min_prec_param(&mut f);
         emit_seeded_alt_fn(w, &mut f, ctx, |w| {
-            gen_rule_entry_sync(w, ctx, rule);
-            gen_rule_pick(w, PickSide::Parse, rule, lowered_rule, ctx, &og, fn_name);
+            gen_rule_entry_sync(w, ctx);
+            gen_rule_pick(w, PickSide::Parse, lowered_rule, ctx, fn_name);
         });
         w.blank();
         ctx.cursor.set_lr_cont_in_atom(was_in_atom);
 
         let h_loop_dec = if l.atn_class || l.loop_checked {
-            ctx.plan.lr_loop_entry_decision(ctx.analysis.rule_index_of(&rule.name));
+            ctx.plan.lr_loop_entry_decision(ctx.cursor.current_rule_index());
         } else {
             -1;
         };
         assert !l.loop_checked || h_loop_dec >= 0, "a checked loop marked the grammar as needing the ATN, which builds every LR rule's loop entry";
         gen_lr_fn(
             w,
-            rule,
+            header,
             &l.lr_alts,
             &l.lr_dispatch,
             ctx,
@@ -3342,15 +3184,15 @@ fn gen_parse_fn_named<S: AsStrSlice>(
     } else {
         // A finished alternative leaves the block for the one `@after`; the
         // no-viable path returns past it, as ANTLR4 skips `@after` on error.
-        let after = rule_after_for(rule, lowered_rule, ctx);
+        let after = if ctx.settings.emit_actions { header.after_action } else { null };
         let emits_vals = ctx.current_rule_emits_vals();
-        emit_rule_inner_fn(w, rule, ctx, fn_name, |w| {
-            gen_rule_entry_sync(w, ctx, rule);
+        emit_rule_inner_fn(w, header, ctx, fn_name, |w| {
+            gen_rule_entry_sync(w, ctx);
             if after matches { Some(_) } {
                 w.begin(if emits_vals { "vals = alt_done:" } else { "alt_done:" });
                 ctx.cursor.set_alt_exit_label(Option::Some("alt_done"));
             }
-            gen_rule_pick(w, PickSide::Parse, rule, lowered_rule, ctx, &og, fn_name);
+            gen_rule_pick(w, PickSide::Parse, lowered_rule, ctx, fn_name);
             if let Some(a) = &after {
                 ctx.cursor.set_alt_exit_label(null);
                 if emits_vals {
@@ -3358,7 +3200,7 @@ fn gen_parse_fn_named<S: AsStrSlice>(
                 } else {
                     w.end();
                 }
-                gen_prequel_action(w, a, &rule.name, false, ctx);
+                gen_prequel_action(w, a, &header.name, false, ctx);
                 emit_alt_exit(w, ctx);
             }
         });
@@ -3369,25 +3211,13 @@ fn gen_parse_fn_named<S: AsStrSlice>(
 /// An alternative body that runs no `@after` of its own.
 global NO_AFTER: Option<ActionSource> = null;
 
-/// The `@after` a multi-alt non-LR rule's inner fn runs once, after whichever
-/// alternative finished, or `null`. LR rules run theirs elsewhere.
-fn rule_after_for(rule: &ParserRule, lowered_rule: &Rule, ctx: &EmitContext) -> Option<ActionSource> {
-    if !ctx.settings.emit_actions {
-        return null;
-    }
-    if let LeftRecursive(_) = lowered_rule {
-        return null;
-    }
-    return rule.after_action;
-}
-
 /// Emit the `trace_pick` line for a committed alternative. An all-single-token
 /// rule emits none: the `enter` line already printed the lookahead token that
 /// names the alt, so `pick literal_value alt#0` after
 /// `enter literal_value @9 '1'` is noise. Tournament and speculative picks, and
 /// picks among alts that consume sub-structure, stay.
-fn gen_trace_pick(w: &mut CodeWriter, rule: &ParserRule, alt_index: i32, ctx: &EmitContext) {
-    if !all_alts_are_single_token(&rule.alternatives) {
+fn gen_trace_pick(w: &mut CodeWriter, rule: &RuleHeader, alt_index: i32, ctx: &EmitContext) {
+    if rule.single_token_alts matches { null } {
         emit_trace_pick(w, PickSide::Parse, &rule.name, `${alt_index}`, ctx);
     }
 }
@@ -3409,22 +3239,22 @@ fn emit_trace_pick<S: AsStrSlice, S1: AsStrSlice>(
 /// Commit to the rule's alternative `alt_index` and emit its body in place.
 fn gen_picked_rule_alt(
     w: &mut CodeWriter,
-    rule: &ParserRule,
     lowered_rule: &Rule,
     alt_index: i32,
     ctx: &mut EmitContext,
     proven_first: &List<i32>,
 ) {
+    let header = rule_header(lowered_rule);
     let body = rule_alt_body(lowered_rule, alt_index).unwrap();
-    gen_trace_pick(w, rule, alt_index, ctx);
-    gen_alt_body(w, rule, body, alt_index, &NO_AFTER, ctx, proven_first);
+    gen_trace_pick(w, header, alt_index, ctx);
+    gen_alt_body(w, header, body, alt_index, &NO_AFTER, ctx, proven_first);
 }
 
 /// The one rule-level alternative body, wherever the alternative is emitted:
 /// a single-alt rule, an overlap helper, or a direct dispatch arm.
 fn gen_alt_body(
     w: &mut CodeWriter,
-    rule: &ParserRule,
+    header: &RuleHeader,
     body: &AltBody,
     alt_index: i32,
     after_action: &Option<ActionSource>,
@@ -3432,12 +3262,11 @@ fn gen_alt_body(
     proven_first: &List<i32> = &NO_KINDS,
 ) {
     // A consumer of a labeled rule dispatches on `<rule>_alt`.
-    if rule_alts_labeled(&rule.alternatives) {
+    if header.alts_labeled() {
         w.line(`p.b.set_alt(${alt_index});`);
     }
-    let alt = &rule.alternatives[alt_index];
     let after = if ctx.settings.emit_actions { after_action } else { &NO_AFTER };
-    gen_alt_elements(w, &alt.elements, &body.ops, &alt.actions, ctx, proven_first, after);
+    gen_alt_elements(w, body, ctx, proven_first, after);
     emit_alt_exit(w, ctx);
 }
 
@@ -3446,51 +3275,38 @@ fn gen_alt_body(
 fn gen_rule_pick<S: AsStrSlice>(
     w: &mut CodeWriter,
     side: PickSide,
-    rule: &ParserRule,
     lowered_rule: &Rule,
     ctx: &mut EmitContext,
-    og: &RuleOverlap,
     fn_name: S,
 )
     contract side matches { _::Scan } == ctx.cursor.in_scan_fn(), "a pick is emitted into the function its side names"
 {
-    if has_multi_alt_groups(&og.groups) {
-        gen_multi_alt_body_alt(w, side, rule, lowered_rule, ctx, og, fn_name);
+    if rule_decision(lowered_rule).has_overlaps() {
+        gen_multi_alt_body_alt(w, side, lowered_rule, ctx, fn_name);
     } else {
-        gen_multi_alt_body(w, side, rule, lowered_rule, ctx, &og.non_lr_indices);
+        gen_multi_alt_body(w, side, lowered_rule, ctx);
     }
 }
 
-fn gen_multi_alt_body(
-    w: &mut CodeWriter,
-    side: PickSide,
-    rule: &ParserRule,
-    lowered_rule: &Rule,
-    ctx: &mut EmitContext,
-    non_lr_indices: &List<i32>,
-) {
-    let max_k = MAX_LOOKAHEAD_DEPTH;
-    let mut all_pos_sets: List<List<List<i32>>> = [];
-    for let idx of non_lr_indices {
-        all_pos_sets.push(ctx.analysis.alt_position_first_sets(&rule.alternatives[*idx], max_k));
-    }
-    let depth = find_needed_depth(&all_pos_sets);
+fn gen_multi_alt_body(w: &mut CodeWriter, side: PickSide, lowered_rule: &Rule, ctx: &mut EmitContext) {
+    let decision = rule_decision(lowered_rule);
+    let non_lr_indices = &decision.non_lr_indices;
+    let all_pos_sets = &decision.position_first_sets;
+    let depth = find_needed_depth(all_pos_sets);
 
     emit_pick_kind_read(w, side);
 
     let mut untestable: List<bool> = [];
     let mut all_gate_conds: List<String> = [];
     for let mut i = 0; i < non_lr_indices.len(); i += 1 {
-        let alt = &rule.alternatives[non_lr_indices[i]];
         // An arm with no emitted condition is not one no lookahead can select:
         // `position_first_sets_from` also comes back empty for a deep-nullable
         // tail. What the alternative matches is `alt_class`'s to say.
         let no_cond = depth == 0 || all_pos_sets[i].is_empty();
-        let selected_by_nothing = alt_class_tests_nothing(&alt_class_of(alt, &mut ctx.analysis));
         // Rendered once, before any arm: a Java predicate resolves through
         // `ctx.cursor.alt_bindings()`, which `gen_alt_elements` overwrites per arm.
-        all_gate_conds.push(side_gate(side, alt, ctx));
-        untestable.push(no_cond && selected_by_nothing && all_gate_conds[i].is_empty());
+        all_gate_conds.push(side_gate(side, lowered_rule, non_lr_indices[i], ctx));
+        untestable.push(no_cond && decision.selected_by_nothing[i] && all_gate_conds[i].is_empty());
     }
 
     let order = arms_fallback_last(&untestable);
@@ -3503,7 +3319,7 @@ fn gen_multi_alt_body(
         for let i of &order {
             let first = &all_pos_sets[*i][0];
             let mut body = CodeWriter::with_capacity(256);
-            gen_pick_alt(&mut body, side, rule, lowered_rule, non_lr_indices[*i], ctx, first);
+            gen_pick_alt(&mut body, side, lowered_rule, non_lr_indices[*i], ctx, first);
             arms.push(DecisionBranch {
                 test: admits_kinds_of(first),
                 gate: and_gate(all_gate_conds[*i]),
@@ -3513,7 +3329,7 @@ fn gen_multi_alt_body(
         }
         emit_tested_arms(w, &arms, &bodies, &DISPATCH_KIND_LOCAL, ctx);
         w.end();
-        emit_no_alternative(w, side, rule, ctx);
+        emit_no_alternative(w, side, lowered_rule, ctx);
         return;
     }
 
@@ -3537,125 +3353,29 @@ fn gen_multi_alt_body(
             w.begin(`if ${gate}`);
         }
 
-        gen_pick_alt(w, side, rule, lowered_rule, alt_index, ctx, &proven_first);
+        gen_pick_alt(w, side, lowered_rule, alt_index, ctx, &proven_first);
         w.end();
     }
 
-    emit_no_alternative(w, side, rule, ctx);
+    emit_no_alternative(w, side, lowered_rule, ctx);
 }
 
-/// The actual post-dedup bindings of an alt's top-level leaf ops, so the action
-/// translator resolves a `$ref` to its real local even when a token / rule
-/// field-name collision deduped it (`e_2`), and to the rule this alternative
-/// called when the same label names a different one elsewhere
-/// (`x=a # A | x=b # B`).
-fn collect_alt_bindings(ops: &List<Op>) -> List<AltBinding> {
-    let mut out: List<AltBinding> = [];
-    for let op of ops {
-        if let Some(b) = leaf_op_binding(op) {
-            out.push(b);
-        }
-    }
-    return out;
-}
-
-fn leaf_op_binding(op: &Op) -> Option<AltBinding> {
-    return match *op {
-        Token(t) => Option::Some(AltBinding { is_token: true, base: t.dedup_base, field: t.field }),
-        Literal(l) => Option::Some(AltBinding { is_token: true, base: l.dedup_base, field: l.field }),
-        Excluded(e) => Option::Some(AltBinding { is_token: true, base: e.dedup_base, field: e.field }),
-        Wildcard(wop) => Option::Some(AltBinding { is_token: true, base: wop.dedup_base, field: wop.field }),
-        RuleCall(rc) => Option::Some(
-            AltBinding { is_token: false, base: rc.dedup_base, field: rc.field, ref_name: rc.target_name },
-        ),
-        Group(g) => if let TokenOnly(to) = &g.shape {
-            Option::Some(AltBinding { is_token: true, base: to.dedup_base, field: to.field });
-        } else {
-            null;
-        },
-        Repeat(_) | ListLabel(_) => null,
-    };
-}
-
-/// One place an alternative binds a label: the top-level element it sits in,
-/// and whether inside a group, an optional or a loop there.
-struct LabelSite {
-    binding: AltBinding,
-    at: i32,
-    nested: bool,
-}
-
-fn collect_label_sites(op: &Op, at: i32, nested: bool, out: &mut List<LabelSite>) {
-    if let Some(binding) = leaf_op_binding(op) {
-        out.push(LabelSite { binding, at, nested });
-        return;
-    }
-    match *op {
-        Repeat(r) => collect_label_sites(&r.body, at, true, out),
-        // A list label collects into a list of its own.
-        ListLabel(_) => {
-        },
-        Group(g) => {
-            for let alt of &g.alts {
-                for let inner of &alt.ops {
-                    collect_label_sites(inner, at, true, out);
-                }
-            }
-        },
-        Token(_) | Literal(_) | Excluded(_) | Wildcard(_) | RuleCall(_) => unreachable(),
-    }
-}
-
-/// Make the bindings of the alternative starting here current, declaring the
-/// local each shared label writes (`LabelReach::Shared`), and hand back the
-/// bindings to restore once it ends. `elements[first_element + i]` is `ops[i]`'s.
+/// Make `body`'s bindings current, declaring the local each shared label
+/// writes (`LabelReach::Shared`), and hand back the bindings to restore once
+/// it ends.
 fn enter_alt_label_scope(
     w: &mut CodeWriter,
-    elements: &List<Element>,
-    ops: &List<Op>,
-    actions: &List<AltAction>,
-    first_element: i32,
+    body: &AltBody,
     ctx: &mut EmitContext,
     left_operand: Option<String> = null,
-) -> List<AltBinding>
-    contract elements.len() == first_element + ops.len()
-{
+) -> List<AltBinding> {
     let outer = *ctx.cursor.alt_bindings();
     if !ctx.settings.emit_actions {
         return outer;
     }
-    let mut sites: List<LabelSite> = [];
-    for let mut i = 0; i < ops.len(); i += 1 {
-        collect_label_sites(&ops[i], i, false, &mut sites);
-    }
-    let mut shared: List<AltBinding> = [];
-    for let site of &sites {
-        let b = &site.binding;
-        if shared.iter_ref().any(|s| s.binds(b.is_token, &b.base)) || !ctx.names_binding(&b.base) {
+    for let s of &body.label_scope {
+        if !s.reach matches { _::Shared } {
             continue;
-        }
-        let same: List<&LabelSite> = sites.iter_ref().filter(|s| s.binding.binds(b.is_token, &b.base)).collect();
-        let read_first = actions
-            .iter_ref()
-            .any(|a| a.before_index - first_element <= site.at && body_names_binding(&a.source.text, &b.base))
-            || (0..<site.at).any(|j| element_names_binding(&elements[first_element + j], &b.base))
-            || ctx
-                .own_predicates_met_at(elements, actions, first_element + site.at)
-                .iter_ref()
-                .any(|a| body_names_binding(&a.source.text, &b.base));
-        assert b.is_token || same.iter_ref().all(|s| s.binding.ref_name == b.ref_name), "a rule label calls one rule (ANTLR4 error 75)";
-        if same.len() > 1 || same.iter_ref().any(|s| s.nested) || read_first {
-            shared.push(AltBinding { ..*b, reach: LabelReach::Shared, capture: b.field });
-        }
-    }
-    let mut bindings: List<AltBinding> = collect_alt_bindings(ops)
-        .into_iter()
-        .filter(|b| !shared.iter_ref().any(|s| s.binds(b.is_token, &b.base)))
-        .collect();
-    for let mut s of shared {
-        let first = s.field;
-        for let mut k = 2; bindings.iter_ref().any(|b| b.field == s.field); k += 1 {
-            s.field = `${first}_${k}`;
         }
         let holds_left_operand = !s.is_token && left_operand matches { Some(name) && name == s.base };
         let init = if holds_left_operand { `Option::Some(${s.base})` } else { unbound_label_value(s.is_token) };
@@ -3663,9 +3383,8 @@ fn enter_alt_label_scope(
         if holds_left_operand {
             capture_left_operand(w, &s.capture, ctx);
         }
-        bindings.push(s);
     }
-    ctx.cursor.set_alt_bindings(bindings);
+    ctx.cursor.set_alt_bindings(body.label_scope);
     return outer;
 }
 
@@ -3684,16 +3403,14 @@ fn capture_left_operand(w: &mut CodeWriter, field: &String, ctx: &EmitContext) {
 
 fn gen_alt_elements(
     w: &mut CodeWriter,
-    elements: &List<Element>,
-    ops: &List<Op>,
-    actions: &List<AltAction>,
+    body: &AltBody,
     ctx: &mut EmitContext,
     proven_first: &List<i32>,
     after_action: &Option<ActionSource>,
 ) {
-    let outer = enter_alt_label_scope(w, elements, ops, actions, 0, ctx);
+    let outer = enter_alt_label_scope(w, body, ctx);
     let mut name_counts: List<[String, i32]> = [];
-    gen_ops_with_actions(w, ops, actions, 0, ctx, &mut name_counts, proven_first);
+    gen_ops_with_actions(w, &body.ops, &body.actions, 0, ctx, &mut name_counts, proven_first);
     if let Some(a) = after_action {
         gen_prequel_in_scope(w, a, &ctx.current_rule_name(), false, ctx);
     }
@@ -3823,8 +3540,8 @@ fn gen_decision_sync<S: AsStrSlice>(
     );
 }
 
-fn gen_rule_entry_sync(w: &mut CodeWriter, ctx: &mut EmitContext, rule: &ParserRule) {
-    gen_decision_sync(w, ctx, ctx.plan.rule_entry_expect(ctx.analysis.rule_index_of(&rule.name)), "sync_alts");
+fn gen_rule_entry_sync(w: &mut CodeWriter, ctx: &mut EmitContext) {
+    gen_decision_sync(w, ctx, ctx.plan.rule_entry_expect(ctx.cursor.current_rule_index()), "sync_alts");
 }
 
 fn gen_loop_back_sync(w: &mut CodeWriter, ctx: &mut EmitContext, rep_op: &RepeatOp) {
@@ -4107,7 +3824,7 @@ fn open_winner_arm<S: AsStrSlice>(w: &mut CodeWriter, winner: S, order: &List<i3
 /// `atn_class` rule and checks on any other; -1 for neither.
 fn gen_lr_fn<S: AsStrSlice>(
     w: &mut CodeWriter,
-    rule: &ParserRule,
+    rule: &RuleHeader,
     lr_alts: &List<LrAlt>,
     lr_dispatch: &LrDispatchData,
     ctx: &mut EmitContext,
@@ -4183,7 +3900,7 @@ fn gen_lr_fn<S: AsStrSlice>(
                 return;
             }
             let scan_fn = ctx.scan_fn_of(&rule.snake_name);
-            let labeled = rule_alts_labeled(&rule.alternatives);
+            let labeled = rule.alts_labeled();
             if mid_operand_gated {
                 gen_scan_gate_from(w, ctx, &ScanOrigin::Parser);
                 w.line(
@@ -4212,7 +3929,6 @@ fn gen_lr_fn<S: AsStrSlice>(
             emit_lr_group_chain(
                 w,
                 &parse_lr_site(&scan_fn, &rk, labeled, loop_dec),
-                rule,
                 lr_alts,
                 lr_dispatch,
                 ctx,
@@ -4233,7 +3949,7 @@ fn gen_lr_fn<S: AsStrSlice>(
 /// `$v` reads the whole expression's value), run `@after`, and return. ANTLR
 /// runs `@after` once at `exitRule`, on the outermost (final) context. For a
 /// channel-less rule this is just the `@after` side effect and a bare return.
-fn emit_lr_after_return(w: &mut CodeWriter, rule: &ParserRule, emits_vals: bool, ctx: &mut EmitContext) {
+fn emit_lr_after_return(w: &mut CodeWriter, rule: &RuleHeader, emits_vals: bool, ctx: &mut EmitContext) {
     let has_after = ctx.settings.emit_actions && rule.after_action matches { Some(_) };
     if emits_vals && has_after {
         // `@after` reads (and may write) the final value under the name `vals`.
@@ -4264,7 +3980,7 @@ fn emit_lr_after_return(w: &mut CodeWriter, rule: &ParserRule, emits_vals: bool,
 /// precedence gate is dropped.
 fn gen_lr_fn_atn<S: AsStrSlice>(
     w: &mut CodeWriter,
-    rule: &ParserRule,
+    rule: &RuleHeader,
     lr_alts: &List<LrAlt>,
     lr_dispatch: &LrDispatchData,
     ctx: &mut EmitContext,
@@ -4272,7 +3988,7 @@ fn gen_lr_fn_atn<S: AsStrSlice>(
     decision: i32,
 ) {
     let valid = &lr_dispatch.valid_lr_alts;
-    let labeled = rule_alts_labeled(&rule.alternatives);
+    let labeled = rule.alts_labeled();
     let mut nc: List<[String, i32]> = [];
     w.begin("loop");
     w.line("if p.recovering { break; }");
@@ -4287,7 +4003,7 @@ fn gen_lr_fn_atn<S: AsStrSlice>(
                 `if ${ctx.scan_fn_of(&rule.snake_name)}_lr_${lr.alt_index}(&p.kinds, p.pos${scan_trailing_args(ctx)}) == p.pos { break; }`,
             );
         }
-        emit_lr_branch_body(w, lr, rule, rk, labeled, ctx, &mut nc, &lr.suffix_first);
+        emit_lr_branch_body(w, lr, rk, labeled, ctx, &mut nc, &lr.suffix_first);
     }
     close_chain_with_break(w, valid.len());
     // Single-token insertion can complete a suffix without consuming.
@@ -4308,7 +4024,6 @@ fn gen_lr_fn_atn<S: AsStrSlice>(
 fn emit_lr_branch<S: AsStrSlice>(
     w: &mut CodeWriter,
     lr: &LrAlt,
-    rule: &ParserRule,
     b: &LrParseBranch,
     scan_fn: S,
     ctx: &mut EmitContext,
@@ -4344,7 +4059,7 @@ fn emit_lr_branch<S: AsStrSlice>(
         w.line("break;");
         w.end();
     }
-    emit_lr_branch_body(w, lr, rule, &b.rk, b.labeled, ctx, nc, proven_first);
+    emit_lr_branch_body(w, lr, &b.rk, b.labeled, ctx, nc, proven_first);
     if b.checked_decision >= 0 {
         assert lr.loop_edge >= 0, "a suffix the loop takes is an edge of its decision";
         gen_lr_loop_check(w, b.checked_decision, ctx, LrCheckAt::IterationStart, lr.loop_edge);
@@ -4397,7 +4112,6 @@ fn lr_suffix_no_match(may_match_empty: bool) -> String {
 fn emit_lr_branch_body<S: AsStrSlice>(
     w: &mut CodeWriter,
     lr: &LrAlt,
-    rule: &ParserRule,
     rk: S,
     labeled: bool,
     ctx: &mut EmitContext,
@@ -4426,22 +4140,14 @@ fn emit_lr_branch_body<S: AsStrSlice>(
     // stands at surface position `i + 1`. The alt-initial gate (`before == 0`)
     // is never reached here — it is an LR loop-entry decision, not a suffix
     // action.
-    let actions = &rule.alternatives[lr.alt_index].actions;
+    let actions = &lr.suffix.actions;
     let ops = &lr.suffix.ops;
     // The suffix ops give the right operand's binding; the stripped leading
     // self-ref (`$l`) falls back to `prefix_self_ref.name`, which is exactly
     // the `let {name} = _lr_acc;` bound above. A label the right operand
     // rebinds holds the left operand until then.
     let left_operand: Option<String> = if emits_vals { Option::Some(lr.prefix_self_ref.name) } else { null };
-    let outer = enter_alt_label_scope(
-        w,
-        &rule.alternatives[lr.alt_index].elements,
-        ops,
-        actions,
-        1,
-        ctx,
-        left_operand,
-    );
+    let outer = enter_alt_label_scope(w, &lr.suffix, ctx, left_operand);
     gen_ops_with_actions(w, ops, actions, 1, ctx, nc, proven_first);
     leave_after_labels(w, ctx);
     ctx.cursor.set_alt_bindings(outer);
@@ -7726,97 +7432,6 @@ fn group_all_scannable(sorted_group: &List<i32>, alts: &List<AltBody>) -> bool {
     return sorted_group.iter_ref().all(|idx| alts[*idx].scannable);
 }
 
-/// The discriminator an overlap group's sub-dispatch branches on, measured on
-/// the carrier (invariant 11). Empty means "none", never "anything".
-fn compute_lr_second_token(shared_token: i32, elements: &List<Element>, ctx: &mut EmitContext) -> List<i32> {
-    for let mut i = 1; i < elements.len(); i += 1 {
-        let elem = &elements[i];
-        let mut visiting: List<String> = [];
-        if !ctx.analysis.first_of_element(elem, &mut visiting).contains(&shared_token) {
-            continue;
-        }
-        // The shared token sits inside an optional (`K_NOT?`), so whatever
-        // follows stands at offset 1 — but only when the optional is exactly
-        // that token wide; a wider or repeatable one carries offset 1 itself.
-        if is_nullable(elem) {
-            if !optional_body_is_single_token(elem, ctx) || i + 1 >= elements.len() {
-                return [];
-            }
-            return ctx.analysis.first_of_elements_from(elements, i + 1);
-        }
-        if let Group(g) = elem {
-            return group_second_token(&g.alternatives, shared_token, elements, i, ctx);
-        }
-        return suffix_second_token(elements, i, ctx);
-    }
-    return [];
-}
-
-/// Whether a nullable carrier contributes exactly one token once taken: a `?`
-/// over a single token. A `*` can come round again, so it never does.
-fn optional_body_is_single_token(elem: &Element, ctx: &mut EmitContext) -> bool {
-    let mut visiting: List<String> = [];
-    return match elem {
-        Repeat(rep) => rep.kind matches { _::Optional }
-            && ctx.analysis.element_is_single_token(&rep.element, &mut visiting),
-        _ => false,
-    };
-}
-
-/// `compute_lr_second_token` for a group: the union over the alternatives that
-/// can start with `shared_token`, empty when one of them cannot be measured.
-fn group_second_token(
-    alts: &List<Alternative>,
-    shared_token: i32,
-    elements: &List<Element>,
-    group_index: i32,
-    ctx: &mut EmitContext,
-) -> List<i32> {
-    let mut out: List<i32> = [];
-    for let alt of alts {
-        if alt.elements.is_empty() {
-            continue;
-        }
-        let mut visiting: List<String> = [];
-        if !ctx.analysis.first_of_element(&alt.elements[0], &mut visiting).contains(&shared_token) {
-            continue;
-        }
-        let inner = suffix_second_token(&alt.elements, 0, ctx);
-        if !inner.is_empty() {
-            dedup_append_arr(&mut out, &inner);
-            continue;
-        }
-        let mut single: List<String> = [];
-        if alt.elements.len() == 1 && ctx.analysis.element_is_single_token(&alt.elements[0], &mut single) {
-            let after = ctx.analysis.first_of_elements_from(elements, group_index + 1);
-            // Nothing follows the group, or what does cannot be enumerated —
-            // appending nothing would drop this alternative from the union.
-            if after.is_empty() {
-                return [];
-            }
-            dedup_append_arr(&mut out, &after);
-            continue;
-        }
-        return [];
-    }
-    return out;
-}
-
-/// The offset-1 set of `elements[start..]`, or empty when neither K-prefix walk
-/// reaches that depth. They halt at different shapes, so both are tried.
-fn suffix_second_token(elements: &List<Element>, start: i32, ctx: &mut EmitContext) -> List<i32> {
-    let mut visiting: List<String> = [];
-    let [deep, _] = ctx.analysis.deep_position_first_sets_from(elements, start, 2, &mut visiting);
-    if deep.len() >= 2 {
-        return deep[1];
-    }
-    let shallow = ctx.analysis.position_first_sets_from(elements, start, 2);
-    if shallow.len() >= 2 {
-        return shallow[1];
-    }
-    return [];
-}
-
 /// Pick how a candidate separates itself, preferring the second token.
 ///
 /// `discriminates` is false when another candidate for the same leading token
@@ -7826,18 +7441,16 @@ fn suffix_second_token(elements: &List<Element>, start: i32, ctx: &mut EmitConte
 /// separates them, being the whole suffix, so it fails where the shorter
 /// candidate is the reading.
 fn lr_sub_plan<S1: AsStrSlice, S2: AsStrSlice>(
-    shared_token: i32,
-    elements: &List<Element>,
+    second: &List<i32>,
     scan_local: S1,
     accessor: S2,
     discriminates: bool,
     ctx: &mut EmitContext,
 ) -> LrSubPlan {
-    let second = compute_lr_second_token(shared_token, elements, ctx);
     if second.is_empty() || !discriminates {
         return LrSubPlan::Prebound(scan_local.to_string());
     }
-    return LrSubPlan::SecondToken(ctx.kind_check_str(&second, accessor));
+    return LrSubPlan::SecondToken(ctx.kind_check_str(second, accessor));
 }
 
 /// How a candidate's sub-dispatch tells itself from its peers.
@@ -7973,14 +7586,14 @@ fn gen_predicate_gated_pick<S: AsStrSlice, S1: AsStrSlice>(
     w: &mut CodeWriter,
     side: PickSide,
     amb_alts: &List<i32>,
-    alts: &List<Alternative>,
+    rule: &Rule,
     fn_name: S,
     ctx: &mut EmitContext,
     rule_display: S1,
 ) {
     let mut opened = false;
     for let idx of amb_alts.sorted() {
-        let cond = side_gate(side, &alts[idx], ctx);
+        let cond = side_gate(side, rule, idx, ctx);
         if cond.is_empty() {
             if opened {
                 w.else_begin("else");
@@ -8036,25 +7649,7 @@ fn emit_scan_side_tournament(w: &mut CodeWriter, indices: &List<i32>, ctx: &Emit
     }
 }
 
-/// Whether a `Consume` node's terminal really is every reachable alt's element
-/// at `skip`, and so whether the dispatch below reads one token further. Read by
-/// both the emitter and `collect_referenced_scan_alts`, whose `skip` bookkeeping
-/// has to match it.
-fn consume_reads_past(c: &ConsumeNode, alts: &List<Alternative>, skip: i32) -> bool {
-    let mut node_alts: List<i32> = [];
-    prediction_collect_all_indices(&c.child, &mut node_alts);
-    if node_alts.is_empty() {
-        return false;
-    }
-    for let a of &node_alts {
-        if skip >= alts[*a].elements.len() || !elements_match(&c.element, &alts[*a].elements[skip]) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/// Emit lowering's `Tournament` dispatch over the per-alt
+/// Emit a scan tournament over the per-alt
 /// `<fn_name>_scan_<idx>` helpers: scan every alt from the current position,
 /// parse the one reaching furthest, ties to the first grammar alt. Requires
 /// `alts_all_scan_full`, so scan success implies parse success. Reached both
@@ -8068,6 +7663,7 @@ fn consume_reads_past(c: &ConsumeNode, alts: &List<Alternative>, skip: i32) -> b
 fn emit_scan_tournament<S: AsStrSlice, S1: AsStrSlice>(
     w: &mut CodeWriter,
     sorted_indices: &List<i32>,
+    rule: &Rule,
     fn_name: S,
     rule_display: S1,
     ctx: &mut EmitContext,
@@ -8077,9 +7673,10 @@ fn emit_scan_tournament<S: AsStrSlice, S1: AsStrSlice>(
     // a gated tournament can end with nothing viable. `emit_index_pick_dispatch`
     // runs its last alternative untested, which holds only while some
     // alternative always matches.
-    let guard_pick = fall_through_on_no_match || !candidates_ungated(sorted_indices, ctx);
+    let guard_pick = fall_through_on_no_match
+        || sorted_indices.iter_ref().any(|idx| ctx.alt_has_gate(rule_alt_actions(rule, *idx)));
     let fallback = if guard_pick || ctx.settings.trace { -1 } else { sorted_indices[sorted_indices.len() - 1] };
-    emit_scan_tournament_winner(w, sorted_indices, &rule_display, ctx, fallback);
+    emit_scan_tournament_winner(w, sorted_indices, rule, &rule_display, ctx, fallback);
     if guard_pick {
         w.begin("if _sd_best_i >= 0");
     }
@@ -8089,18 +7686,13 @@ fn emit_scan_tournament<S: AsStrSlice, S1: AsStrSlice>(
     }
 }
 
-/// Whether no candidate among `indices` carries an alt-initial gate.
-fn candidates_ungated(indices: &List<i32>, ctx: &EmitContext) -> bool {
-    let rule = ctx.current_rule();
-    return indices.iter_ref().all(|idx| !ctx.alt_has_gate(&rule.alternatives[*idx]));
-}
-
 /// The tournament's winner among `sorted_indices`, into `_sd_best_i`: -1 where
 /// no alternative scans. `fallback`, the alternative the pick commits to where
 /// none wins, scans only where another did: the pick is the same either way.
 fn emit_scan_tournament_winner<S: AsStrSlice>(
     w: &mut CodeWriter,
     sorted_indices: &List<i32>,
+    rule: &Rule,
     rule_display: S,
     ctx: &mut EmitContext,
     fallback: i32,
@@ -8123,7 +7715,7 @@ fn emit_scan_tournament_winner<S: AsStrSlice>(
         // here, where the parser is in scope, and score a refused alternative as
         // no match — otherwise the tournament picks by length an alternative the
         // parse then refuses outright.
-        let Some(gate) = tournament_gate(idx, ctx) else {
+        let Some(gate) = tournament_gate(rule, idx, ctx) else {
             w.call(scan);
             continue;
         };
@@ -8167,13 +7759,12 @@ fn gen_tournament_shadow<S: AsStrSlice>(
     decision: i32,
     sorted_indices: &List<i32>,
     numbers: &List<i32>,
-    alts: &List<Alternative>,
+    rule: &Rule,
     rule_display: S,
     ctx: &mut EmitContext,
 ) {
-    assert alts_all_scan_full(sorted_indices, alts, ctx), "every alternative reaching codegen scans in full";
     let mut lines = CodeWriter::with_capacity(512);
-    emit_scan_tournament_winner(&mut lines, sorted_indices, rule_display, ctx, -1);
+    emit_scan_tournament_winner(&mut lines, sorted_indices, rule, rule_display, ctx, -1);
     let winner = shadow_number("_sd_best_i", sorted_indices, numbers);
     lines.line(`${atn_shadow_call(decision, AtnPicker::Tournament, "p.pos", winner, "_atn_alt")};`);
     gen_shadow_block(w, "_atn_alt >= 0", lines, ctx);
@@ -8199,110 +7790,30 @@ fn gen_shadow_block<S: AsStrSlice>(w: &mut CodeWriter, guard: S, body: CodeWrite
     gen_kept_block(w, guard, &body, ctx.settings.emit_actions);
 }
 
-/// True when every alt in `indices` has a scan helper covering its whole body,
-/// so a successful scan guarantees the parse succeeds. The precondition for
-/// `emit_scan_tournament`.
-fn alts_all_scan_full(indices: &List<i32>, alts: &List<Alternative>, ctx: &mut EmitContext) -> bool {
-    for let idx of indices {
-        if !alt_scan_is_full(&alts[*idx].elements, ctx) {
-            return false;
-        }
-    }
-    return true;
-}
-
 /// The gate the tournament tests before alternative `idx`'s scan, or `null`
 /// where the scan call stands alone: the alternative has no gate, or its scan
 /// checks the gate itself. Either way its predicate is marked gated, so the
 /// body drops its inline guard; only a gate the tournament writes is rendered.
-fn tournament_gate(idx: i32, ctx: &mut EmitContext) -> Option<String> {
-    let rule = ctx.current_rule();
-    assert idx >= 0 && idx < rule.alternatives.len(), "tournament_gate: a tournament candidate is an alternative of the rule it belongs to";
-    let alt = &rule.alternatives[idx];
-    if !ctx.alt_has_gate(alt) {
+fn tournament_gate(rule: &Rule, idx: i32, ctx: &mut EmitContext) -> Option<String> {
+    let actions = rule_alt_actions(rule, idx);
+    if !ctx.alt_has_gate(actions) {
         return null;
     }
-    if alt_scan_checks_gate(idx, ctx) {
-        mark_alt_gate_answered(&alt.actions, ctx);
+    // The scan helper tests the gate itself, against a scan gate seeded from
+    // the parser's.
+    if !rule_alt_scan_body(rule, idx).unwrap().gate_cond.is_empty() {
+        mark_alt_gate_answered(actions, ctx);
         return null;
     }
-    return Option::Some(alt_gate_condition(&alt.actions, ctx));
-}
-
-/// Whether alternative `idx`'s scan helper tests its gate itself, against a
-/// scan gate seeded from the parser's.
-fn alt_scan_checks_gate(idx: i32, ctx: &EmitContext) -> bool {
-    let rule = ctx.current_rule();
-    return !ctx.alt_scan_gate_conditions(&rule.alternatives[idx]).is_empty();
-}
-
-/// The alts a `Dispatch` node's tournament fallback chooses between, in
-/// tournament order — empty when the node needs no fallback because its
-/// branches are provably complete or no tournament is available.
-fn dispatch_fallback_indices(
-    d: &PredictionDispatch,
-    alts: &List<Alternative>,
-    ctx: &mut EmitContext,
-    skip: i32,
-) -> List<i32> {
-    let mut indices: List<i32> = [];
-    for let branch of &d.branches {
-        prediction_collect_all_indices(&branch.child, &mut indices);
-    }
-    let mut sorted_indices = indices.sorted();
-    sort_group_by_element_count(&mut sorted_indices, alts);
-    if sorted_indices.len() < 2 || !alts_all_scan_full(&sorted_indices, alts, ctx) {
-        return [];
-    }
-    if dispatch_claims_every_first_token(d, &sorted_indices, alts, ctx, skip) {
-        return [];
-    }
-    return sorted_indices;
-}
-
-/// Whether `d`'s branches name every token some alt in `indices` admits at
-/// element offset `skip`.
-///
-/// Provable only at depth 0, where no branching decision has been taken and
-/// the `Consume` steps crossed terminals every alt shares, so FIRST at `skip`
-/// is exact. It is not exact for an alt whose remainder there can match empty:
-/// that alt also admits whatever follows the rule at the call site, which no
-/// FIRST-derived branch set names (`a : X Y? | X Z` on `X`). Nor for one that
-/// reaches a `.` or `~X`, which admits every token.
-fn dispatch_claims_every_first_token(
-    d: &PredictionDispatch,
-    indices: &List<i32>,
-    alts: &List<Alternative>,
-    ctx: &mut EmitContext,
-    skip: i32,
-) -> bool {
-    if d.depth != 0 {
-        return false;
-    }
-    let mut claimed: List<i32> = [];
-    for let branch of &d.branches {
-        dedup_append_arr(&mut claimed, &branch.tokens);
-    }
-    for let idx of indices {
-        if ctx.analysis.tail_is_nullable_deep(&alts[*idx].elements, skip)
-            || ctx.analysis.elements_reach_open_end(&alts[*idx].elements, skip) {
-            return false;
-        }
-        for let tk of &ctx.analysis.first_of_elements_from(&alts[*idx].elements, skip) {
-            if !claimed.contains(tk) {
-                return false;
-            }
-        }
-    }
-    return true;
+    return Option::Some(alt_gate_condition(actions, ctx));
 }
 
 fn gen_prediction_code_inner<S: AsStrSlice, S1: AsStrSlice>(
     w: &mut CodeWriter,
     side: PickSide,
-    node: &PredictionNode,
+    node: &RulePrediction,
     fn_name: S,
-    alts: &List<Alternative>,
+    rule: &Rule,
     ctx: &mut EmitContext,
     skip: i32,
     rule_display: S1,
@@ -8313,7 +7824,7 @@ fn gen_prediction_code_inner<S: AsStrSlice, S1: AsStrSlice>(
         Leaf(idx) => {
             // Lookahead leaves one alternative viable; a false predicate on it
             // leaves none, so the pick falls through to no viable alternative.
-            let gate = side_gate(side, &alts[*idx], ctx);
+            let gate = side_gate(side, rule, *idx, ctx);
             if !gate.is_empty() {
                 w.begin(`if ${gate}`);
             }
@@ -8328,54 +7839,40 @@ fn gen_prediction_code_inner<S: AsStrSlice, S1: AsStrSlice>(
             // group need not contain alt 0; regression: ll_consume_group.g4). The
             // cursor stays put, so every exit — a pick or no viable alternative —
             // leaves from the decision's start.
-            let reads_past = consume_reads_past(c, alts, skip);
-            let next_skip = if reads_past { skip + 1 } else { skip };
-            gen_prediction_code_inner(w, side, &c.child, fn_name, alts, ctx, next_skip, rule_display, &NO_KINDS, read);
+            let next_skip = if c.reads_past { skip + 1 } else { skip };
+            gen_prediction_code_inner(w, side, &c.child, fn_name, rule, ctx, next_skip, rule_display, &NO_KINDS, read);
         },
         Ambiguous(a) => {
-            assert skip == 0, "a Consume leading to an Ambiguous node is stripped when the tree is built";
-            // Sort by element count for proper ordering (single RuleRef first, etc.)
-            let mut sorted_indices = a.alts.sorted();
-            sort_group_by_element_count(&mut sorted_indices, alts);
-            if ctx.settings.emit_actions && ambiguous_group_predicate_gated(&a.alts, alts, ctx) {
-                gen_predicate_gated_pick(w, side, &a.alts, alts, fn_name, ctx, rule_display);
+            let sorted_indices = &a.tournament;
+            if ambiguous_group_predicate_gated(a, rule, ctx) {
+                gen_predicate_gated_pick(w, side, &a.alts, rule, fn_name, ctx, rule_display);
                 return;
             }
-            if ctx.ambiguous_routes_via_atn(a) {
+            if ctx.ambiguous_routes_via_atn() {
                 let in_scan = side matches { _::Scan };
                 assert !in_scan || ctx.plan.needs_atn, "a scan picks through the ATN only where every scan takes its state by `&mut`";
-                let Some(numbers) = ctx.atn_body_alt_numbers(&sorted_indices) else {
-                    unreachable();
-                };
-                let rule = ctx.cursor.current_rule_index();
-                let met = *ctx.decisions.at_rule(rule);
-                let dec = ctx.plan.atn_rule_body_decision(rule);
+                let numbers = rule_decision(rule).slots_of(sorted_indices);
+                let rule_index = ctx.cursor.current_rule_index();
+                let met = *ctx.decisions.at_rule(rule_index);
+                let dec = ctx.plan.atn_rule_body_decision(rule_index);
                 let gates = atn_decision_gates(&met, ctx, side matches { _::Scan });
                 w.line(`let _atn_alt = ${atn_gated_predict_call(dec, &gates, side, ctx)};`);
                 if side matches { _::Parse } && ctx.settings.prediction.verifies() {
-                    gen_tournament_shadow(w, dec, &sorted_indices, &numbers, alts, rule_display, ctx);
+                    gen_tournament_shadow(w, dec, sorted_indices, &numbers, rule, rule_display, ctx);
                 }
                 w.begin("if _atn_alt < 0");
                 emit_no_viable_pick(w, side, ctx);
                 w.end();
-                emit_index_pick_dispatch(w, side, "_atn_alt", &sorted_indices, fn_name, rule_display, ctx, &numbers);
+                emit_index_pick_dispatch(w, side, "_atn_alt", sorted_indices, fn_name, rule_display, ctx, &numbers);
                 return;
             }
-            // Every alternative reaching codegen scans in full:
-            // non-scannability's only source is a `RuleRef` to a name that
-            // is not a parser rule, which `ir.wado` rejects first. Assert
-            // that rather than keep the try-fail-retry lowerings only
-            // breaking it could reach.
-            assert sorted_indices.len() >= 2, "expected 2 or more";
-            let all_scan_full = alts_all_scan_full(&sorted_indices, alts, ctx);
-            assert all_scan_full;
             match side {
-                _::Parse => emit_scan_tournament(w, &sorted_indices, fn_name, rule_display, ctx),
-                _::Scan => emit_scan_side_tournament(w, &sorted_indices, ctx, false),
+                _::Parse => emit_scan_tournament(w, sorted_indices, rule, fn_name, rule_display, ctx),
+                _::Scan => emit_scan_side_tournament(w, sorted_indices, ctx, false),
             }
         },
         Dispatch(d) => {
-            let fallback = dispatch_fallback_indices(d, alts, ctx, skip);
+            let fallback = &d.fallback;
             if d.depth == 0
                 && skip == 0
                 && d.branches.len() == 1
@@ -8386,7 +7883,7 @@ fn gen_prediction_code_inner<S: AsStrSlice, S1: AsStrSlice>(
                     side,
                     &d.branches[0].child,
                     fn_name,
-                    alts,
+                    rule,
                     ctx,
                     skip,
                     rule_display,
@@ -8406,7 +7903,7 @@ fn gen_prediction_code_inner<S: AsStrSlice, S1: AsStrSlice>(
                     side,
                     &branch.child,
                     fn_name,
-                    alts,
+                    rule,
                     ctx,
                     skip,
                     rule_display,
@@ -8428,13 +7925,14 @@ fn gen_prediction_code_inner<S: AsStrSlice, S1: AsStrSlice>(
                 match side {
                     _::Parse => emit_scan_tournament(
                         w,
-                        &fallback,
+                        fallback,
+                        rule,
                         fn_name,
                         rule_display,
                         ctx,
                         /*fall_through_on_no_match=*/ true,
                     ),
-                    _::Scan => emit_scan_side_tournament(w, &fallback, ctx, true),
+                    _::Scan => emit_scan_side_tournament(w, fallback, ctx, true),
                 }
             }
             w.end();
@@ -8484,34 +7982,21 @@ fn dispatch_check_var(w: &mut CodeWriter, side: PickSide, skip: i32, depth: i32,
 /// node references a scan helper for its longest-match tournament / hybrid
 /// path, and a `Dispatch` node references one per alt of its tournament
 /// fallback. Only a pure `Leaf`/`Consume` tree leaves every helper dead.
-fn collect_referenced_scan_alts(
-    node: &PredictionNode,
-    alts: &List<Alternative>,
-    ctx: &mut EmitContext,
-    out: &mut List<i32>,
-    skip: i32 = 0,
-) {
-    match *node {
+fn collect_referenced_scan_alts(node: &RulePrediction, rule: &Rule, ctx: &EmitContext, out: &mut List<i32>) {
+    match node {
         Leaf(_) => {
         },
-        Consume(c) => {
-            let next_skip = if consume_reads_past(&c, alts, skip) { skip + 1 } else { skip };
-            collect_referenced_scan_alts(&c.child, alts, ctx, out, next_skip);
-        },
+        Consume(c) => collect_referenced_scan_alts(&c.child, rule, ctx, out),
         Dispatch(d) => {
             for let branch of &d.branches {
-                collect_referenced_scan_alts(&branch.child, alts, ctx, out, skip);
+                collect_referenced_scan_alts(&branch.child, rule, ctx, out);
             }
-            dedup_append_arr(out, &dispatch_fallback_indices(&d, alts, ctx, skip));
+            dedup_append_arr(out, &d.fallback);
         },
         Ambiguous(a) => {
-            if ctx.settings.emit_actions && ambiguous_group_predicate_gated(&a.alts, alts, ctx) {
-                return;
+            if !ambiguous_group_predicate_gated(a, rule, ctx) {
+                dedup_append_arr(out, &a.tournament);
             }
-            // The emit's tournament scans every alt, in this order.
-            let mut sorted_indices = a.alts.sorted();
-            sort_group_by_element_count(&mut sorted_indices, alts);
-            dedup_append_arr(out, &sorted_indices);
         },
     }
 }
@@ -8521,57 +8006,51 @@ fn collect_referenced_scan_alts(
 fn gen_multi_alt_body_alt<S: AsStrSlice>(
     w: &mut CodeWriter,
     side: PickSide,
-    rule: &ParserRule,
     lowered_rule: &Rule,
     ctx: &mut EmitContext,
-    og: &RuleOverlap,
     fn_name: S,
 ) {
-    let non_lr_indices = &og.non_lr_indices;
+    let decision = rule_decision(lowered_rule);
+    let non_lr_indices = &decision.non_lr_indices;
     emit_pick_kind_read(w, side);
 
     // The arms are independent `if`s that return, so an undecidable one goes
     // last or the alternatives after it are dead. The partition is over the
     // non-LR alternatives, so groups and verdicts are slots into
     // `non_lr_indices`.
-    let classes = alt_classes(
-        non_lr_indices,
-        &rule.alternatives,
-        rule_is_left_recursive(rule),
-        &og.first_sets,
-        &mut ctx.analysis,
-    );
     let mut admits: List<Admits> = [];
     let mut untestable: List<bool> = [];
-    for let group of &og.groups {
-        let ungated = group.len() != 1 || !side_has_gate(side, &rule.alternatives[non_lr_indices[group[0]]], ctx);
-        admits.push(group_branch_admits(group, &classes));
+    for let group of &decision.groups {
+        let ungated = group.len() != 1 || !side_has_gate(side, lowered_rule, non_lr_indices[group[0]], ctx);
+        admits.push(group_branch_admits(group, &decision.classes));
         untestable.push(admits_is_untestable(&admits[admits.len() - 1]) && ungated);
     }
 
     for let slot of &arms_fallback_last(&untestable) {
         let g = *slot;
-        let group = &og.groups[g];
+        let group = &decision.groups[g];
         let gate = if group.len() == 1 {
-            and_gate(side_gate(side, &rule.alternatives[non_lr_indices[group[0]]], ctx));
+            and_gate(side_gate(side, lowered_rule, non_lr_indices[group[0]], ctx));
         } else {
             String::new();
         };
         let proven = admits_kinds(&admits[g]);
         w.begin(`if ${ctx.admits_check_str(&admits[g], &DISPATCH_KIND_LOCAL)}${gate}`);
 
-        if group.len() == 1 {
-            gen_pick_alt(w, side, rule, lowered_rule, non_lr_indices[group[0]], ctx, &proven);
-        } else {
-            let tree = build_group_prediction_tree(
-                &rule.alternatives,
-                group,
-                &og.first_sets,
-                non_lr_indices,
-                &mut ctx.analysis,
-                &og.end_follow,
+        if let Some(tree) = &decision.trees[g] {
+            gen_prediction_code_inner(
+                w,
+                side,
+                tree,
+                fn_name,
+                lowered_rule,
+                ctx,
+                0,
+                &rule_header(lowered_rule).name,
+                &proven,
             );
-            gen_prediction_code_inner(w, side, &tree, fn_name, &rule.alternatives, ctx, 0, &rule.name, &proven);
+        } else {
+            gen_pick_alt(w, side, lowered_rule, non_lr_indices[group[0]], ctx, &proven);
         }
 
         w.end();
@@ -8579,28 +8058,30 @@ fn gen_multi_alt_body_alt<S: AsStrSlice>(
 
     // A nullable alternative the rule's FOLLOW selects still matches empty on a
     // lookahead nothing admits, leaving the caller to report it, as in a group.
-    if let Some(alt_index) = follow_admitted_nullable_alt(rule, non_lr_indices, &og.end_follow, ctx) {
+    if let Some(alt_index) = decision.follow_admitted_nullable {
         w.begin("scope:");
-        gen_pick_alt(w, side, rule, lowered_rule, alt_index, ctx, &NO_KINDS);
+        gen_pick_alt(w, side, lowered_rule, alt_index, ctx, &NO_KINDS);
         w.end();
     }
-    emit_no_alternative(w, side, rule, ctx);
+    emit_no_alternative(w, side, lowered_rule, ctx);
 }
 
-/// An alternative's gate as `side` evaluates it, or "" where it has none that
-/// side can. The parse's marks the predicate its condition names gated.
-fn side_gate(side: PickSide, alt: &Alternative, ctx: &mut EmitContext) -> String {
+/// The gate of `rule`'s alternative `idx` as `side` evaluates it, or "" where
+/// it has none that side can. The parse's marks the predicate its condition
+/// names gated.
+fn side_gate(side: PickSide, rule: &Rule, idx: i32, ctx: &mut EmitContext) -> String {
     return match side {
-        _::Parse => alt_gate_condition(&alt.actions, ctx),
-        _::Scan => ctx.alt_scan_gate_conditions(alt),
+        _::Parse => alt_gate_condition(rule_alt_actions(rule, idx), ctx),
+        _::Scan => rule_alt_scan_body(rule, idx).unwrap().gate_cond,
     };
 }
 
-/// Whether `side` tests a gate on `alt`, asked without registering it.
-fn side_has_gate(side: PickSide, alt: &Alternative, ctx: &EmitContext) -> bool {
+/// Whether `side` tests a gate on `rule`'s alternative `idx`, asked without
+/// registering it.
+fn side_has_gate(side: PickSide, rule: &Rule, idx: i32, ctx: &EmitContext) -> bool {
     return match side {
-        _::Parse => ctx.alt_has_gate(alt),
-        _::Scan => !ctx.alt_scan_gate_conditions(alt).is_empty(),
+        _::Parse => ctx.alt_has_gate(rule_alt_actions(rule, idx)),
+        _::Scan => !rule_alt_scan_body(rule, idx).unwrap().gate_cond.is_empty(),
     };
 }
 
@@ -8616,14 +8097,13 @@ fn emit_pick_kind_read(w: &mut CodeWriter, side: PickSide) {
 fn gen_pick_alt(
     w: &mut CodeWriter,
     side: PickSide,
-    rule: &ParserRule,
     lowered_rule: &Rule,
     alt_index: i32,
     ctx: &mut EmitContext,
     proven_first: &List<i32>,
 ) {
     match side {
-        _::Parse => gen_picked_rule_alt(w, rule, lowered_rule, alt_index, ctx, proven_first),
+        _::Parse => gen_picked_rule_alt(w, lowered_rule, alt_index, ctx, proven_first),
         _::Scan => {
             let body = rule_alt_scan_body(lowered_rule, alt_index).unwrap();
             if gen_scan_alt_in_place(w, alt_index, body, &known_at_start(proven_first), ctx) {
@@ -8634,30 +8114,11 @@ fn gen_pick_alt(
 }
 
 /// What a rule does when no alternative's test admits the lookahead.
-fn emit_no_alternative(w: &mut CodeWriter, side: PickSide, rule: &ParserRule, ctx: &mut EmitContext) {
+fn emit_no_alternative(w: &mut CodeWriter, side: PickSide, lowered_rule: &Rule, ctx: &mut EmitContext) {
     match side {
-        _::Parse => gen_error_fallback(w, rule, ctx),
+        _::Parse => gen_error_fallback(w, rule_header(lowered_rule), ctx),
         _::Scan => w.line("return -1;"),
     }
-}
-
-/// The first alternative `admit_rule_follow_into_nullable` gave the rule's FOLLOW.
-fn follow_admitted_nullable_alt(
-    rule: &ParserRule,
-    non_lr_indices: &List<i32>,
-    end_follow: &List<i32>,
-    ctx: &mut EmitContext,
-) -> Option<i32> {
-    if end_follow.is_empty() {
-        return null;
-    }
-    for let idx of non_lr_indices {
-        let alt = &rule.alternatives[*idx];
-        if alt_class_is_nullable(&alt_class_of(alt, &mut ctx.analysis)) {
-            return Option::Some(*idx);
-        }
-    }
-    return null;
 }
 
 /// `_parse_<rule>` for a left-recursive rule whose surface body
@@ -8671,16 +8132,10 @@ fn rule_takes_min_prec(rule: &Rule) -> bool {
     };
 }
 
-fn gen_error_fallback(w: &mut CodeWriter, rule: &ParserRule, ctx: &mut EmitContext) {
-    let mut expected: List<i32> = [];
-    for let alt of rule.alternatives {
-        let mut visiting: List<String> = [];
-        let first = ctx.analysis.first_of_alt(&alt, &mut visiting);
-        dedup_append_arr(&mut expected, &first);
-    }
+fn gen_error_fallback(w: &mut CodeWriter, rule: &RuleHeader, ctx: &mut EmitContext) {
     let msg = wado`"no alternative of ${rule.name} matches"`;
     // Kind ids, not names: `fail` resolves names only for the error it keeps.
-    let expected_ref = expected_set_ref(ctx, &expected);
+    let expected_ref = expected_set_ref(ctx, &rule.first);
     w.line(`p.no_viable(`);
     w.indent();
     w.line(`${msg},`);

@@ -26,8 +26,8 @@ use crate::package::Package;
 use crate::synthesis::cm_binding::{end_drop_call, resource_drop_call};
 use crate::synthesis::common;
 use crate::synthesis::common::{
-    assign, binary, builtin_call, deref_expr, expr_stmt, if_stmt, let_mut_stmt, let_stmt,
-    local_ref, not_expr, synth_span,
+    assign, binary, block_arm, builtin_call, case_arm, deref_expr, expr_stmt, if_stmt,
+    let_mut_stmt, let_stmt, local_ref, match_stmt, not_expr, synth_span,
 };
 use crate::tir;
 use crate::tir::{
@@ -1162,20 +1162,11 @@ fn drop_variant(
     cases: &[(String, u32, TypeId)],
     cx: &mut Cx,
 ) -> Vec<TirStmt> {
-    let span = synth_span();
     let arms = cases
         .iter()
         .map(|(name, index, payload)| variant_drop_arm(variant_ty, name, *index, *payload, cx))
         .collect();
-    let match_expr = TirExpr::new(
-        TirExprKind::Match {
-            expr: Box::new(scrutinee),
-            arms,
-        },
-        TypeTable::UNIT,
-        span,
-    );
-    vec![TirStmt::new(TirStmtKind::Expr(match_expr), span)]
+    vec![match_stmt(scrutinee, arms)]
 }
 
 /// Build one arm of a variant's structural-drop `match`: the case's payload,
@@ -1188,40 +1179,25 @@ fn variant_drop_arm(
     payload_ty: TypeId,
     cx: &mut Cx,
 ) -> TirMatchArm {
-    let span = synth_span();
-    let (bindings, body_stmts) = if cx.carries_affine(payload_ty) {
+    let (binding, body_stmts) = if cx.carries_affine(payload_ty) {
         let (payload_local, payload_name) = cx.alloc_local(payload_ty, "drop_v");
         let drops = drop_value(
             local_ref(payload_local, &payload_name, payload_ty),
             payload_ty,
             cx,
         );
-        let binding = TirPattern::Binding {
-            name: payload_name,
-            local_index: payload_local,
-            type_id: payload_ty,
-        };
-        (vec![binding], drops)
+        (Some((payload_name, payload_local)), drops)
     } else {
-        (Vec::new(), Vec::new())
+        (None, Vec::new())
     };
-    TirMatchArm {
-        pattern: TirPattern::Variant {
-            enum_type: variant_ty,
-            variant_name: case_name.to_string(),
-            case_index,
-            bindings,
-            payload_type: payload_ty,
-        },
-        guard: None,
-        body: TirExpr::new(
-            TirExprKind::Block(TirBlock::new(body_stmts, span)),
-            TypeTable::UNIT,
-            span,
-        ),
-        span,
-        consumes: true,
-    }
+    case_arm(
+        variant_ty,
+        case_name.to_string(),
+        case_index,
+        payload_ty,
+        binding,
+        body_stmts,
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -2759,35 +2735,16 @@ fn drop_unbound_alternatives(
     place: TirExpr,
     cx: &mut Cx,
 ) -> Vec<TirStmt> {
-    let span = synth_span();
     let arms = alternatives
         .iter()
         .map(|alternative| {
             let drops = drop_unbound(alternative, place.clone(), cx);
             let mut pattern = alternative.clone();
             BindNothing.visit_pattern(&mut pattern);
-            TirMatchArm {
-                pattern,
-                guard: None,
-                body: TirExpr::new(
-                    TirExprKind::Block(TirBlock::new(drops, span)),
-                    TypeTable::UNIT,
-                    span,
-                ),
-                span,
-                consumes: true,
-            }
+            block_arm(pattern, drops)
         })
         .collect();
-    let match_expr = TirExpr::new(
-        TirExprKind::Match {
-            expr: Box::new(place),
-            arms,
-        },
-        TypeTable::UNIT,
-        span,
-    );
-    vec![expr_stmt(match_expr)]
+    vec![match_stmt(place, arms)]
 }
 
 /// Turn each binding of a pattern into a wildcard, so matching it again stores

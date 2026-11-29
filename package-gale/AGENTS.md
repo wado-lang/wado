@@ -9,6 +9,7 @@ below hold for every change; the rest lives in companion docs:
 - [`docs/import.md`](./docs/import.md) — grammar composition: how `import S;` resolves and what a delegate contributes.
 - [`docs/testing.md`](./docs/testing.md) — the test layers and the oracle procedures.
 - [`docs/debugging.md`](./docs/debugging.md) — `gale dump`, the `trace` option, and the Rust corpus check.
+- [`package-gale-rust`](../package-gale-rust/AGENTS.md) — the Rust grammar, Gale's largest real-world test.
 - [`docs/perf.md`](./docs/perf.md) — performance notes: budget, levers, and measured perf dead-ends.
 - [`docs/dead-ends.md`](./docs/dead-ends.md) — prediction, predicate and lexer approaches that failed. The static path always has edges; the complete answer is the runtime ATN simulator. Read the area's section before retrying anything in it.
 - [`docs/design.md`](./docs/design.md) — the design.
@@ -67,7 +68,7 @@ The first rule is enforced: `permissions.deny` covers the Read tool, `.claude/ho
 - Backtrack only where it makes the parse faster — parser or lexer. The rule is about speed: a try-fail-retry loop used to settle what prediction cannot usually costs more than predicting. So disambiguate with static k-token lookahead, and route a decision static prediction cannot resolve in depth 5 to the runtime ATN simulator. A backtrack that replaces more expensive work is allowed, such as parsing directly and rewinding on failure instead of scanning ahead and then parsing again. Show it is faster with a benchmark, and keep the tree the same as the jar's. The repeat-exit probe also rewinds, but it decides nothing: it re-parses a failed element under `speculating` to record where the error is, and rolls back all but the message. Mechanics, soundness invariants, and ATN escalation: [`docs/antlr4-compatibility.md`](./docs/antlr4-compatibility.md) (Prediction & codegen design).
 - Keep generated code byte-identical for grammars that do not use a feature (actions, FOLLOW gates, ATN, `trace`) — gate every emit site on the feature.
 - Keep the ATN off any shape the static path is proven to lex or predict as the jar does, a proof rather than inputs where the two agree: an ATN-class rule inlines about a thousand lines of runtime into the generated parser. A change to what routes to the ATN, or to a static prediction trigger, runs the shapes it newly includes and newly excludes through `mise run oracle-gale <grammar.g4> <start_rule> < input` (`--tokens` for the lexer; `tools/antlr4_oracle.wado`) before it is reported. The script caches the jar under `build/antlr4/`.
-- A lexer emit decision lives in `lexer_rule_routes` and `lexer_rule_plan`, which `gen_lexer` and `gale dump --lexer` both read. A new strategy is a new plan node, never a branch in one consumer. See [`docs/debugging.md`](./docs/debugging.md).
+- A lexer emit decision lives in `lexer_rule_routes` and `lexer_rule_plan`. `settle_lexer` settles them once into `LexerDecisions`, which `gen_lexer` and `gale dump --lexer` both read. A new strategy is a new plan node, never a branch in one consumer. See [`docs/debugging.md`](./docs/debugging.md).
 
 ## Inlined Runtime
 
@@ -85,8 +86,8 @@ wado test package-gale                           # the whole package
 wado test package-gale/tests/codegen_test.wado   # one file
 ```
 
-`wado test package-gale` is the whole check for Gale work; `mise run test-wado`
-leaves this package out. CI runs it as `test-gale-o2`, which also catches the
+`wado test package-gale` and `wado test package-gale-rust` are the whole check
+for Gale work; `mise run test-wado` leaves the first out. CI runs it as `test-gale-o2`, which also catches the
 miscompiles a compiler change slips past the e2e fixtures.
 
 - Pass the package directory, never a hand-written glob. The descriptor corpus sits one directory deeper (`tests/antlr4-compat/drivers/<Category>/`), so a flat glob passes on about a third of the suite, and the fixtures it never reaches drift behind the generator.

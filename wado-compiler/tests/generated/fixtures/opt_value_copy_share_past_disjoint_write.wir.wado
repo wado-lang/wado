@@ -407,11 +407,10 @@ fn "opt_value_copy_share_past_disjoint_write.wado/$template_segment$opt_value_co
 }
 
 fn "opt_value_copy_share_past_disjoint_write.wado/$cm_export__$test_0_scan"() {
-    let elements: ref Array<i32>;
-    let used: i32;
-    if @unlikely(local.tee used("opt_value_copy_share_past_disjoint_write.wado/opt_value_copy_share_past_disjoint_write.wado/Reader::scan$spec0"(struct.new "opt_value_copy_share_past_disjoint_write.wado//Reader" { buf: used = builtin::array_len(local.tee elements(array.new_fixed<i32>(black_box(0), 7, 9))); struct.new "core:prelude/list.wado//List<i32>" { repr: elements, used: used }, pos: 0, len: 3 })) != 7) {
+    let $v_0: i32;
+    if @unlikely(local.tee $v_0("opt_value_copy_share_past_disjoint_write.wado/opt_value_copy_share_past_disjoint_write.wado/Reader::scan$spec0"(struct.new "opt_value_copy_share_past_disjoint_write.wado//Reader" { buf: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(black_box(0), 7, 9), used: 3 }, pos: 0, len: 3 })) != 7) {
         cold_path;
-        "opt_value_copy_share_past_disjoint_write.wado/$test_0_scan$cold0"(used);
+        "opt_value_copy_share_past_disjoint_write.wado/$test_0_scan$cold0"($v_0);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -1977,7 +1976,7 @@ fn "opt_value_copy_share_past_disjoint_write.wado/opt_value_copy_share_past_disj
     b239: block {
         l240: loop {
             if (if $hfs_pos_50 < 3 -> i32 {
-                if @unlikely(((0 <= $hfs_pos_50) & ($hfs_pos_50 < $licm_used_41)) == 0) {
+                if @unlikely($hfs_pos_50 >=u $licm_used_41) {
                     cold_path;
                     self.pos = $hfs_pos_50;
                     "opt_value_copy_share_past_disjoint_write.wado/opt_value_copy_share_past_disjoint_write.wado/Reader::skip$cold0$sroa[self.pos]"($hfs_pos_50, $licm_used_41);
@@ -1997,10 +1996,22 @@ fn "opt_value_copy_share_past_disjoint_write.wado/opt_value_copy_share_past_disj
     $licm_used_41 = self.pos;
     $hfs_pos_50 = $licm_buf_40.used;
     $licm_repr_42 = $licm_buf_40.repr;
+<<<<<<< HEAD
     b244: block {
         l245: loop {
             break_if b244 $licm_used_41 >= 3;
             if @unlikely(((0 <= $licm_used_41) & ($licm_used_41 < $hfs_pos_50)) == 0) {
+||||||| e9bace24ce33
+    b243: block {
+        l244: loop {
+            break_if b243 $licm_used_41 >= 3;
+            if @unlikely(((0 <= $licm_used_41) & ($licm_used_41 < $hfs_pos_50)) == 0) {
+=======
+    b243: block {
+        l244: loop {
+            break_if b243 $licm_used_41 >= 3;
+            if @unlikely($licm_used_41 >=u $hfs_pos_50) {
+>>>>>>> origin/main
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($licm_used_41, $hfs_pos_50, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("opt_value_copy_share_past_disjoint_write.wado:25"), used: 48 });
                 unreachable;
@@ -2010,7 +2021,7 @@ fn "opt_value_copy_share_past_disjoint_write.wado/opt_value_copy_share_past_disj
                 b248: block {
                     l249: loop {
                         if (if $licm_used_41 < 3 -> i32 {
-                            if @unlikely(((0 <= $licm_used_41) & ($licm_used_41 < $hfs_pos_50)) == 0) {
+                            if @unlikely($licm_used_41 >=u $hfs_pos_50) {
                                 cold_path;
                                 self.pos = $licm_used_41;
                                 "opt_value_copy_share_past_disjoint_write.wado/opt_value_copy_share_past_disjoint_write.wado/Reader::skip$cold0$sroa[self.pos]"($licm_used_41, $hfs_pos_50);

@@ -21,10 +21,14 @@ Compares WebAssembly binary sizes across different languages.
 
 ## Results
 
-Measured 2026-11-26 with rustc 1.100.0, Zig 0.17.1, wasi-sdk 34.0, and Moonbit
-0.1.20260920 (`peter-jerry-ye/wasi` 0.25.0). Sizes are toolchain- but not
-host-dependent, so a row whose toolchain has not moved does not need
-remeasuring.
+Measured 2026-11-28 with rustc 1.100.0, Zig 0.17.1, wasi-sdk 34.0, and Moonbit
+0.10.14 (`moonc v0.10.14+7d59c7ec9`, `moon` 0.1.20260920, `peter-jerry-ye/wasi`
+0.25.0). Sizes are toolchain- but not host-dependent, so a row whose program,
+dependencies and toolchain have not moved does not need remeasuring.
+
+Moonbit stays at 0.10.14, the last release found that reads `moon.mod.json`.
+0.10.16 and later reject it, and `peter-jerry-ye/wasi` 0.25.0, the latest
+published, still ships one.
 
 ### hello_world
 
@@ -52,7 +56,7 @@ Reads gzip data from stdin and decompresses it.
 
 | Language | Size (bytes) | Notes                                  |
 | -------- | -----------: | -------------------------------------- |
-| wado     |       24,979 | stdin + gzip decompress (core:zlib)    |
+| wado     |       24,910 | stdin + gzip decompress (core:zlib)    |
 | c        |       34,571 | stdin + gzip decompress (zlib 1.3.1)   |
 | zig      |       47,393 | stdin + gzip decompress (std.compress) |
 | rust     |       91,141 | stdin + gzip decompress (zlib-rs)      |
@@ -63,7 +67,7 @@ Reads SQL from stdin and writes syntax-highlighted HTML to stdout.
 
 | Language | Size (bytes) | Notes                                       |
 | -------- | -----------: | ------------------------------------------- |
-| wado     |      354,017 | Gale-generated highlighter from `SQLite.g4` |
+| wado     |      334,266 | Gale-generated highlighter from `SQLite.g4` |
 | rust     |    3,489,763 | tree-sitter + tree-sitter-sequel            |
 
 ## Usage
@@ -109,6 +113,6 @@ wasmtime is inherited from the root `mise.toml`.
 ### Manual installation
 
 ```sh
-rustup target add wasm32-wasip1                                # Rust wasm target
-curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash  # Moonbit
+rustup target add wasm32-wasip1  # Rust wasm target
+curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s '0.10.14+7d59c7ec9'  # Moonbit
 ```

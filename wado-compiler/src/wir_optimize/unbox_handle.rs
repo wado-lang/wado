@@ -525,7 +525,7 @@ impl Rewrite<'_> {
             {
                 self.lower(value);
             }
-            _ => instr.for_each_boxed_child_mut(&mut |child| self.rewrite(child)),
+            _ => instr.for_each_child_mut(&mut |child| self.rewrite(child)),
         }
     }
 

@@ -480,8 +480,16 @@ fn "spec_types_simd.wado/$test_0_lanes"() {
     let $v_3_seen: bool;
     let v_16: v128;
     v_16 = v128.const(316912650112397582603894390785);
+<<<<<<< HEAD
     w = v128.const(792281625327110816715484692490);
     $v_1 = local.tee $v_0(i32x4.extract_lane(0, local.tee sum(v_16 + w))) == 11;
+||||||| e9bace24ce33
+    $sroa_w_value_36 = v128.const(792281625327110816715484692490);
+    $v_1 = local.tee $v_0(i32x4.extract_lane(0, local.tee sum(v_16 + $sroa_w_value_36))) == 11;
+=======
+    $sroa_w_value_36 = v128.const(792281625327110816715484692490);
+    $v_1 = local.tee $v_0(i32x4.extract_lane(0, local.tee sum(v_16 i32x4.add $sroa_w_value_36))) == 11;
+>>>>>>> origin/main
     $v_2_seen = 0;
     $v_3_seen = 0;
     if @unlikely((if $v_1 -> i32 {
@@ -495,7 +503,13 @@ fn "spec_types_simd.wado/$test_0_lanes"() {
         "spec_types_simd.wado/$test_0_lanes$cold1"($v_0, $v_1, $v_2, $v_2_seen, $v_3, $v_3_seen);
         unreachable;
     }
+<<<<<<< HEAD
     if @unlikely(local.tee $v_0(i32x4.extract_lane(0, v_16 i32x4.lt w)) != -1) {
+||||||| e9bace24ce33
+    if @unlikely(local.tee $v_0(i32x4.extract_lane(0, v_16 i32x4.lt $sroa_w_value_36)) != -1) {
+=======
+    if @unlikely(local.tee $v_0(i32x4.extract_lane(0, v_16 i32x4.lt_s $sroa_w_value_36)) != -1) {
+>>>>>>> origin/main
         cold_path;
         "spec_types_simd.wado/$test_0_lanes$cold0"($v_0);
         unreachable;
