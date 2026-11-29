@@ -1790,12 +1790,9 @@ struct CtxArena {
     slot_revealed_in: List<i32>,
     slot_read_in: List<i32>,
     env: List<i32>,
-    env_base: i32,
-    env_len: i32,
-    left_env_base: i32,
-    left_env_len: i32,
     epoch: i32,
     real: RealStacks,
+    real_resets: i32,
     env_real: AtnKeyMap,
     real_slot: List<i32>,
     real_slot_in: List<i32>,
@@ -1852,12 +1849,9 @@ impl CtxArena {
             slot_revealed_in: [],
             slot_read_in: [],
             env: [],
-            env_base: 0,
-            env_len: 0,
-            left_env_base: 0,
-            left_env_len: 0,
             epoch: 0,
             real: RealStacks::new(),
+            real_resets: 0,
             env_real: AtnKeyMap::new(),
             real_slot: [],
             real_slot_in: [],
@@ -1935,10 +1929,9 @@ impl CtxArena {
         if self.real.nodes.count() >= ATN_REAL_NODE_CAP {
             self.real = RealStacks::new();
             self.closed_real.clear();
+            self.real_resets += 1;
         }
         self.env.clear();
-        self.env_base = 0;
-        self.env_len = 0;
         self.enter_epoch();
         self.caller = CTX_UNKNOWN;
         if !rstk.is_empty() {
@@ -1970,12 +1963,10 @@ impl CtxArena {
         if real <= CTX_ANY_CALLER {
             return real;
         }
-        assert self.env.len() == self.env_base + self.env_len, "the walk binds into the environment it is in";
         if !self.env_holds(real) {
-            self.real_slot[real] = self.env_len;
+            self.real_slot[real] = self.env.len();
             self.real_slot_in[real] = self.epoch;
             self.env.push(real);
-            self.env_len += 1;
         }
         return self.slot(self.real_slot[real]);
     }
@@ -1991,8 +1982,8 @@ impl CtxArena {
     fn enter_epoch(&mut self) {
         self.epoch += 1;
         self.env_real.clear();
-        for let mut k = 0; k < self.env_len; k += 1 {
-            let real = self.env[self.env_base + k];
+        for let mut k = 0; k < self.env.len(); k += 1 {
+            let real = self.env[k];
             if real > CTX_ANY_CALLER && !self.env_holds(real) {
                 self.real_slot[real] = k;
                 self.real_slot_in[real] = self.epoch;
@@ -2003,7 +1994,7 @@ impl CtxArena {
     fn real_of(&mut self, node: i32) -> i32 {
         let k = self.node_slot[node];
         if k >= 0 {
-            return self.env[self.env_base + k];
+            return self.env[k];
         }
         if node <= CTX_ANY_CALLER {
             return node;
@@ -2037,21 +2028,15 @@ impl CtxArena {
             let real = self.real_of(sources[i]);
             self.pending.push(real);
         }
-        self.left_env_base = self.env_base;
-        self.left_env_len = self.env_len;
-        self.env_base = self.env.len();
-        self.env_len = count;
-        for let mut i = 0; i < count; i += 1 {
-            self.env.push(self.pending[reals + i]);
-        }
+        self.enter_reals(&self.pending, reals, count);
         self.pending.truncate(reals);
-        self.enter_epoch();
     }
 
-    fn reenter_left_env(&mut self) {
-        self.env.truncate(self.env_base);
-        self.env_base = self.left_env_base;
-        self.env_len = self.left_env_len;
+    fn enter_reals(&mut self, reals: &List<i32>, from: i32, count: i32) {
+        self.env.clear();
+        for let mut i = from; i < from + count; i += 1 {
+            self.env.push(reals[i]);
+        }
         self.enter_epoch();
     }
 
@@ -2059,7 +2044,7 @@ impl CtxArena {
         if self.slot_revealed_in[k] == self.epoch {
             return;
         }
-        let real = self.env[self.env_base + k];
+        let real = self.env[k];
         let s = self.real.nodes.start[real];
         let n = self.real.nodes.len[real];
         let from = self.pending.len();
@@ -2802,17 +2787,17 @@ fn atn_walk(
     held: &mut List<i32>,
 ) -> [i32, bool] {
     dfa.make_room(sim);
-    let caller = dfa.arena.enter_caller_stack(sim, rule_stack, floor);
+    let caller = dfa.enter_caller_stack(sim, rule_stack, floor);
     dfa.arena.open_budget();
     let mut s = dfa.start_state(sim, decision, caller, min_prec, &AtnPreds { ..*preds, origin: caller });
+    let mut env = dfa.bound_env();
     let mut live = s;
+    let mut live_env = env;
     let mut pos = start_pos;
     loop {
         let verdict = dfa.state_verdict[s];
         if verdict == ATN_DFA_DEAD {
-            if live != s {
-                dfa.arena.reenter_left_env();
-            }
+            dfa.show_env(live_env);
             return [atn_dead_end(&mut dfa.arena, &dfa.state_configs[live], pos == start_pos + 1), false];
         }
         if verdict != ATN_DFA_UNDECIDED {
@@ -2822,18 +2807,19 @@ fn atn_walk(
             return [verdict, true];
         }
         live = s;
+        live_env = env;
         let token = if pos < tokens.len() { tokens[pos] } else { eof };
         if token == eof {
             let ended = atn_move(sim, &dfa.state_configs[s], eof, eof);
             dfa.arena.push_held_guards(&ended, held);
             let survivors = atn_unique_alts(&ended);
-            return if survivors.is_empty() {
-                [atn_dead_end(&mut dfa.arena, &dfa.state_configs[s], pos == start_pos), false];
-            } else {
-                [atn_resolve(&survivors), true];
-            };
+            if survivors.is_empty() {
+                dfa.show_env(env);
+                return [atn_dead_end(&mut dfa.arena, &dfa.state_configs[s], pos == start_pos), false];
+            }
+            return [atn_resolve(&survivors), true];
         }
-        s = dfa.step(sim, s, token, eof);
+        [s, env] = dfa.step(sim, s, env, token, eof);
         pos += 1;
     }
 }
@@ -2852,6 +2838,12 @@ internal struct AtnDfa {
     edge_seed: List<i32>,
     edge_sources_from: List<i32>,
     edge_sources: List<i32>,
+    envs: AtnKeyLists<i32>,
+    env_steps: AtnKeyMap,
+    step_state: List<i32>,
+    step_env: List<i32>,
+    shown_env: i32,
+    real_resets: i32,
     sim_serial: i32,
 }
 
@@ -2871,8 +2863,41 @@ impl AtnDfa {
             edge_seed: [],
             edge_sources_from: [],
             edge_sources: [],
+            envs: AtnKeyLists::new(),
+            env_steps: AtnKeyMap::new(),
+            step_state: [],
+            step_env: [],
+            shown_env: -1,
+            real_resets: 0,
             sim_serial: 0,
         };
+    }
+
+    fn enter_caller_stack(&mut self, sim: &AtnSim, rstk: &List<i32>, floor: i32) -> i32 {
+        let caller = self.arena.enter_caller_stack(sim, rstk, floor);
+        if self.arena.real_resets != self.real_resets {
+            self.real_resets = self.arena.real_resets;
+            self.envs = AtnKeyLists::new();
+            self.env_steps.clear();
+            self.step_state.clear();
+            self.step_env.clear();
+        }
+        self.shown_env = -1;
+        return caller;
+    }
+
+    fn bound_env(&mut self) -> i32 {
+        let from = self.envs.keys.len();
+        self.envs.keys.extend(&self.arena.env);
+        self.shown_env = self.envs.intern(from);
+        return self.shown_env;
+    }
+
+    fn show_env(&mut self, env: i32) {
+        if env != self.shown_env {
+            self.arena.enter_reals(&self.envs.keys, self.envs.start[env], self.envs.len[env]);
+            self.shown_env = env;
+        }
     }
 
     fn make_room(&mut self, sim: &AtnSim) {
@@ -2924,9 +2949,26 @@ impl AtnDfa {
         return self.add_state(sim, configs, seed);
     }
 
-    fn step(&mut self, sim: &AtnSim, s: i32, token: i32, eof: i32) -> i32
+    fn step(&mut self, sim: &AtnSim, s: i32, env: i32, token: i32, eof: i32) -> [i32, i32]
         contract token >= 0 && (token as i64) < ATN_DFA_TOKEN_SLOT
     {
+        let taken = self.edge_of(sim, s, token, eof);
+        let step_key = atn_node_pair_key(taken, env);
+        if let Some(known) = self.env_steps.get(step_key) {
+            return [self.step_state[known], self.step_env[known]];
+        }
+        self.show_env(env);
+        let next = self.take_edge(sim, taken);
+        let next_env = self.bound_env();
+        if !self.arena.closure_cut_short {
+            self.env_steps[step_key] = self.step_state.len();
+            self.step_state.push(next);
+            self.step_env.push(next_env);
+        }
+        return [next, next_env];
+    }
+
+    fn edge_of(&mut self, sim: &AtnSim, s: i32, token: i32, eof: i32) -> i32 {
         let edge = s as i64 * ATN_DFA_TOKEN_SLOT + token as i64;
         let mut taken = self.edges.get(edge).unwrap_or(-1);
         if taken < 0 {
@@ -2956,6 +2998,10 @@ impl AtnDfa {
             self.edge_sources_from.push(sources_from);
             self.edges[edge] = taken;
         }
+        return taken;
+    }
+
+    fn take_edge(&mut self, sim: &AtnSim, taken: i32) -> i32 {
         let sources_from = self.edge_sources_from[taken];
         let sources_end = if taken + 1 < self.edge_seed.len() {
             self.edge_sources_from[taken + 1];
