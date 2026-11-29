@@ -800,12 +800,6 @@ fn parse_check_bound(
         }
         return Some((BoundKey::Local(l), 0));
     }
-    minus_constant(engine, binds, op)
-}
-
-/// `B - c`, with `B` a local or a constant and `c` a non-negative constant,
-/// read as `(B, c)`.
-fn minus_constant(engine: &Engine, binds: &Binds, op: Operand) -> Option<(BoundKey, i64)> {
     let (minuend, NirBinaryOp::Sub, less) = binary_parts(engine.body, op)? else {
         return None;
     };
@@ -1361,8 +1355,8 @@ fn limit_terms(engine: &mut Engine, plan: &Plan, limit: Limit, span: Span) -> Op
 
 /// The residual terms for an `i32` check `var * stride + local + konst < B`
 /// (the stride `1` where it has none, `<=` for an inclusive limit), compared in
-/// `i64`: the largest `var`
-/// the guard admits (`H - g`, or `H - g - 1` under `<`) lands under `B`, with
+/// `i64`: the largest `var` the guard admits (`H - g`, or `H - g - 1` under
+/// `<`) lands under `B` (at it, inclusive), with
 /// `local >= 0` and `stride >= 1`. With the check's demanded `var >= 0`, every
 /// partial sum the loop computes then lies in `0..B`, so none wraps. Where that
 /// largest `var` is `>= 0`, the only case the loop runs an iteration in,

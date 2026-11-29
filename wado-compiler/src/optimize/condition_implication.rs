@@ -563,7 +563,7 @@ pub(super) fn is_seq_length(engine: &Engine, binds: &Binds, op: Operand) -> bool
 }
 
 /// Whether `op` (through copy temps) reads a length no write makes negative:
-/// a [`is_seq_length`], or a `LinearArray`'s `len`.
+/// an [`is_seq_length`], or a `LinearArray`'s `len`.
 fn is_length_read(engine: &Engine, binds: &Binds, op: Operand) -> bool {
     let Some((field_index, receiver)) = field_read(engine, binds, op) else {
         return false;
@@ -1007,12 +1007,14 @@ pub(super) fn check_conjuncts_with_le(
     collect_and_operands(engine, binds, inner, &mut parts);
     parts
         .into_iter()
-        .map(|p| match classify_conjunct(engine, binds, p) {
-            Some(part) => Some(LeConjunct::Part(part)),
-            None => match cmp_parts(engine, binds, p)? {
-                (left, NirBinaryOp::LtEq, right) => Some(LeConjunct::Le(left, right)),
-                _ => None,
-            },
+        .map(|p| {
+            if let Some(part) = classify_conjunct(engine, binds, p) {
+                return Some(LeConjunct::Part(part));
+            }
+            let (left, NirBinaryOp::LtEq, right) = cmp_parts(engine, binds, p)? else {
+                return None;
+            };
+            Some(LeConjunct::Le(left, right))
         })
         .collect()
 }

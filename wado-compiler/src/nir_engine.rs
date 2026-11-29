@@ -1205,10 +1205,10 @@ impl<'a> Engine<'a> {
         let Some(NodeRef::Expr(parent)) = self.parent_of(NodeRef::Expr(mention)) else {
             return None;
         };
-        match &self.body.exprs[parent].kind {
-            ExprKind::Assign { target, value } if *target == mention => Some(*value),
-            _ => None,
-        }
+        let ExprKind::Assign { target, value } = &self.body.exprs[parent].kind else {
+            return None;
+        };
+        (*target == mention).then_some(*value)
     }
 
     /// The value each assignment to `local` stores, or `None` where a write
