@@ -278,15 +278,15 @@ global global:core:prelude/traits.wado::$const_obj_22: ref "core:prelude/string.
 fn "match_ergonomics_binding_address_taken.wado/run"() {
     let x: ref "core:prelude//$Cell<i32>";
     let $v_1: i32;
+    let point: ref null "match_ergonomics_binding_address_taken.wado//P";
     let p: ref "match_ergonomics_binding_address_taken.wado//P";
     let $v_8: ref null "core:prelude/option.wado//Option<i32>";
     let $v_9: ref null "core:prelude/option.wado//Option<i32>";
     let $v_10: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/option.wado/Option<i32>>>";
     let $v_11: i32;
     let c: ref null "core:prelude/option.wado//Option<i32>";
-    let v_19: ref null "core:prelude//$Cell<i32>";
+    let v: ref null "core:prelude//$Cell<i32>";
     let $local_3: ref "core:prelude/option.wado//Option<i32>";
-    let $sroa_rp_value_23: ref null "match_ergonomics_binding_address_taken.wado//P";
     drop(black_box(struct.new "core:prelude//$Cell<$Cell<i32>>" { value: local.tee x(struct.new "core:prelude//$Cell<i32>" { value: black_box(42) }) }));
     if @unlikely(local.tee $v_1(x.value) != 42) {
         cold_path;
@@ -300,8 +300,8 @@ x: "), used: 97 }, s1: struct.new "core:prelude/string.wado//String" { repr: arr
 *x: "), used: 5 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
         unreachable;
     }
-    if @likely(ref.is_null(local.tee $sroa_rp_value_23(struct.new "match_ergonomics_binding_address_taken.wado//P" { x: black_box(7) })) == 0) {
-        drop(black_box(struct.new "core:prelude//$Cell<match_ergonomics_binding_address_taken.wado/P>" { value: local.tee p(ref.as_non_null($sroa_rp_value_23)) }));
+    if @likely(ref.is_null(local.tee point(struct.new "match_ergonomics_binding_address_taken.wado//P" { x: black_box(7) })) == 0) {
+        drop(black_box(struct.new "core:prelude//$Cell<match_ergonomics_binding_address_taken.wado/P>" { value: local.tee p(ref.as_non_null(point)) }));
         if @unlikely(local.tee $v_1(p.x) != 7) {
             cold_path;
             "match_ergonomics_binding_address_taken.wado/run$cold0"($v_1);
@@ -313,7 +313,7 @@ x: "), used: 97 }, s1: struct.new "core:prelude/string.wado//String" { repr: arr
     if @unlikely(local.tee $v_11($inline_nested_leaf_sroa_c_value__1: block -> i32 {
         if (if ref.is_null(local.tee c(local.tee $v_10(struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/option.wado/Option<i32>>>" { value: local.tee $v_9(ref.as_non_null(local.tee $v_8(struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: local.tee $v_1(black_box(3)) }))) }).value)) == 0 -> i32 {
             if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $local_3(ref.as_non_null(c))) -> i32 {
-                v_19 = struct.new "core:prelude//$Cell<i32>" { value: ref.cast "core:prelude/option.wado//Option<i32>::Some"($local_3).payload_0 };
+                v = struct.new "core:prelude//$Cell<i32>" { value: ref.cast "core:prelude/option.wado//Option<i32>::Some"($local_3).payload_0 };
                 1;
             } else {
                 0;
@@ -321,8 +321,8 @@ x: "), used: 97 }, s1: struct.new "core:prelude/string.wado//String" { repr: arr
         } else {
             0;
         }) {
-            drop(black_box(struct.new "core:prelude//$Cell<$Cell<i32>>" { value: ref.as_non_null(v_19) }));
-            break $inline_nested_leaf_sroa_c_value__1: v_19.value;
+            drop(black_box(struct.new "core:prelude//$Cell<$Cell<i32>>" { value: ref.as_non_null(v) }));
+            break $inline_nested_leaf_sroa_c_value__1: v.value;
         } else {
         }
         break $inline_nested_leaf_sroa_c_value__1: -1;
