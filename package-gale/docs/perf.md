@@ -545,6 +545,20 @@ re-measure before committing. Candidates read off the profile above:
   continuation out of a tournament candidate's scan where the decision is
   proven not to depend on it.
 
+- **A simulator step that misses the step memo costs about 7 µs (2026-11).**
+  Windrow over 60 of this repository's Rust files (2.1 MB, `-O2`) reads in
+  3.3 s, 69% of it in `atn_walk`. The walks take about one step per token,
+  550k in all: 54% hit the memo of a step by its bound environment, and 97% of
+  the rest hit the DFA cache, which still re-binds every source stack
+  (`enter_env`, 19% of the run) and re-reads the branch tree
+  (`known_state`, 22%). A miss comes from a stack the walk has not met:
+  each nesting level inside a walked block is another one. The steps are
+  mostly the decisions of `statements` and `expressionStatement`, which walk
+  a block-like statement to past its block, so each nesting level walks its
+  whole body again. The levers left are a step whose cost does not grow with
+  the stacks it binds, and a walk that crosses a rule invocation every
+  configuration shares by a recognition of it memoized by position.
+
 Found by reading generated code (2026-09), not yet measured on a benchmark:
 
 - [ ] **Left-recursive wraps shift the event columns.** `start_node_at` inserts
@@ -1035,6 +1049,15 @@ own shapes:
   `expr NOT? BETWEEN expr AND expr` mid operand to the simulator took
   `SELECT … BETWEEN 1 AND 10 AND y = 2` over 40 statements to 56 times as long
   on the dev profile. That shape is decided on the scan instead (`lr_cont`).
+- **A caller window ahead of the full stack** (2026-11). Hiding all but the
+  innermost K caller frames, and walking again with the whole stack where the
+  verdict reads a hidden one, raised the step memo's hits on the Windrow read
+  above from 338k to 432k at K = 4. The misses stayed at 254k, the 5.7k walks
+  taken again ate the gain (3.3 s either way), and K = 1 took 3.6 s.
+- **An any-caller stage ahead of the exact walk** (2026-11). Walking first
+  with every caller of the rule assumed, and keeping the answer only where one
+  unguarded alternative was left, took the same read from 3.3 s to 37 s: a
+  closure returning into every call site is the largest there is.
 
 ## Correctness items with a performance flavor
 
