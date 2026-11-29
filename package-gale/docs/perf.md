@@ -255,11 +255,11 @@ recognition stops before a state whose closure did either.
 
 The trees are unchanged on every `.rs` file in the repository. Dev host, `-O2`:
 
-| Input                                         |  Before |   After |
-| --------------------------------------------- | ------: | ------: |
-| `benchmark/nesting.wado`, depth 0             | 318 µs/KB | 274 µs/KB |
-| `benchmark/nesting.wado`, depth 16            | 952 µs/KB | 306 µs/KB |
-| Windrow, 60 Rust files (2.1 MB), read         |   3.3 s |  1.85 s |
+| Input                                 |    Before |     After |
+| ------------------------------------- | --------: | --------: |
+| `benchmark/nesting.wado`, depth 0     | 318 µs/KB | 274 µs/KB |
+| `benchmark/nesting.wado`, depth 16    | 952 µs/KB | 306 µs/KB |
+| Windrow, 60 Rust files (2.1 MB), read |     3.3 s |    1.85 s |
 
 ### Nesting no longer doubles the scan (landed, 2026-09)
 
