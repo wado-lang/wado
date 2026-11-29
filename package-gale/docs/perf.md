@@ -261,6 +261,23 @@ The trees are unchanged on every `.rs` file in the repository. Dev host, `-O2`:
 | `benchmark/nesting.wado`, depth 16    | 952 µs/KB | 306 µs/KB |
 | Windrow, 60 Rust files (2.1 MB), read |     3.3 s |    1.85 s |
 
+### A step reuses closures and keeps its stacks (landed, 2026-11)
+
+Two costs remained on a DFA miss: the closure of every configuration, and
+re-binding the walk's stacks to slots at each step.
+
+- `AtnClosureCache` keeps, per (ATN state, precedence), the closure of one
+  configuration on a closed bottom (`CTX_SUMMARY`). `state_of` rebases each
+  cached result onto the configuration's real stack, and turns a result that
+  pops the bottom into an exit the closure continues from. A closure that read
+  below the bottom, or was cut short, is not cached.
+- A seed keeps an open stack as the node it is, so a step enters the next state
+  with the environment it already holds. Before, each step listed the source
+  stacks of its configurations and slotted them again.
+
+The trees are unchanged on every `.rs` file in the repository. Windrow, 60 Rust
+files (2.1 MB), `-O2`, read: 1.85 s before, 1.65 s after.
+
 ### Nesting no longer doubles the scan (landed, 2026-09)
 
 Scan time used to double with each level of nesting. In Rust's `f(f(…))`, the
@@ -590,8 +607,9 @@ re-measure before committing. Candidates read off the profile above:
   (`enter_env`, 19% of the run) and re-reads the branch tree
   (`known_state`, 22%). A miss comes from a stack the walk has not met.
   Recognizing a shared invocation once per position (above) brought the read
-  to 1.85 s. The lever left is a step whose cost does not grow with the stacks
-  it binds.
+  to 1.85 s, and reusing closures and keeping the stacks a walk pushed to
+  1.65 s. Of what is left, the left-recursive expression loop's decision takes
+  13% of the read: 68k steps, 32% of them misses, about 5 per walk.
 
 Found by reading generated code (2026-09), not yet measured on a benchmark:
 
