@@ -62,10 +62,16 @@ enum Step {
 
 impl Step {
     fn overlap(&self, other: &Self) -> Overlap {
+        let exact = |same| {
+            if same {
+                Overlap::Certain
+            } else {
+                Overlap::None
+            }
+        };
         match (self, other) {
-            (Step::Field(a), Step::Field(b)) if a != b => Overlap::None,
-            (Step::At(a), Step::At(b)) if a != b => Overlap::None,
-            (Step::Field(_), Step::Field(_)) | (Step::At(_), Step::At(_)) => Overlap::Certain,
+            (Step::Field(a), Step::Field(b)) => exact(a == b),
+            (Step::At(a), Step::At(b)) => exact(a == b),
             (
                 Step::Index {
                     spelled: a,
@@ -359,12 +365,12 @@ impl Checker<'_> {
                     "`{w}` is assigned while `&mut {p}` is lent to the call around it, which \
                      stores it back over the assignment when it returns; assign before the call"
                 ))),
-                (ScopeKind::Arm { .. } | ScopeKind::Call, Overlap::Maybe) => Some(Found::Lost(
-                    format!(
+                (ScopeKind::Arm { .. } | ScopeKind::Call, Overlap::Maybe) => {
+                    Some(Found::Lost(format!(
                         "`{w}` may be the place a scope took as `{p}`, which it stores back over \
                          at its end"
-                    ),
-                )),
+                    )))
+                }
                 (ScopeKind::Turn, _) if written.holds(&scope.place) => Some(Found::Error(format!(
                     "`{w}` is assigned inside `for let … of &mut {p}`, whose turn stores its \
                      element back by index; loop over the indices instead"
