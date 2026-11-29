@@ -45,11 +45,23 @@ fn performed_exprs(body: &Body) -> EntitySet<ExprId> {
             | StmtKind::LabeledBlock { .. }
             | StmtKind::LetDestructure { .. } => continue,
         };
-        if let Some(e) = op.as_expr() {
-            performed.insert(e);
-        }
+        perform(body, op, &mut performed);
     }
     performed
+}
+
+/// A statement's operand runs as a statement, and so does the arm a
+/// statement-position `match` selects, as the frame runs it.
+fn perform(body: &Body, op: Operand, performed: &mut EntitySet<ExprId>) {
+    let Some(e) = op.as_expr() else {
+        return;
+    };
+    performed.insert(e);
+    if let ExprKind::Match { arms, .. } = &body.exprs[e].kind {
+        for arm in arms {
+            perform(body, arm.body, performed);
+        }
+    }
 }
 
 /// Every reachable statement id, in walk order.
