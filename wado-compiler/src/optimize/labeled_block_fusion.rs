@@ -2352,7 +2352,7 @@ fn plan_slot_temp_sroa(engine: &mut Engine, let_s: StmtId) -> Option<SlotTempSro
     // Ordered ahead of the read census below, which walks the whole body.
     match &labeled {
         Some((_, _, lb_block)) if body.falls_through(*lb_block) => return None,
-        None if !is_merge(body, lv) && body.unbroken_block(lv).is_none() => return None,
+        None if !yields_merge(body, lv) => return None,
         _ => {}
     }
 
@@ -2496,6 +2496,18 @@ fn is_merge(body: &Body, e: ExprId) -> bool {
         } | ExprKind::Match { .. }
             | ExprKind::Switch { .. }
     )
+}
+
+/// A merge, or a block whose statements lead up to one, such as the
+/// `{ let v = e; match tag(v) { … } }` a stored variant return leaves. A block
+/// ending in a literal is `sroa`'s to split.
+fn yields_merge(body: &Body, e: ExprId) -> bool {
+    is_merge(body, e)
+        || body
+            .unbroken_block(e)
+            .and_then(|b| body.block_tail(b))
+            .and_then(Operand::as_expr)
+            .is_some_and(|tail| yields_merge(body, tail))
 }
 
 /// Every [`Tail`] of a merge and of the merges in its arms, once `sink` has
