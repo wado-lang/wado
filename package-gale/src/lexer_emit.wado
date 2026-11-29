@@ -5,7 +5,7 @@ use {
     LexerDecisions,
     KeywordInfo,
     LexerLeaf,
-    lit_try_fn_name,
+    LexerLiteralFn,
     LexerTokenizePlan,
     LexerCommitMachinery,
     LexerModeDispatch,
@@ -16,13 +16,11 @@ use {
     LexerSurface,
     LexerTokenTable,
 } from "./lexer_gir.wado";
-use { LitToken } from "./gir.wado";
 use { char_pat, src_byte, byte_lit, literal_char_mismatches } from "./lexer_char_emit.wado";
-use { folds_beyond_itself } from "./char_fold.wado";
 use { gen_lexer_match_fns, gen_lexer_apply_fns, gen_lexer_leaf, apply_fn_name } from "./lexer_matcher_gen.wado";
 use { constant_patterns, open_chain_arm } from "./gen_util.wado";
 use { dedup_append_arr } from "./list_util.wado";
-use { SuperOp, gen_super_interface, super_emit_hook_expr } from "./superclass.wado";
+use { SuperOp, gen_super_interface, super_emit_hook_expr } from "./superclass_emit.wado";
 use { MemberDecls } from "./java2wado/jmembers.wado";
 use { LEXER_MODE_FIELD, LEXER_MODE_READER, LEXER_SET_MODE_FIELD } from "./action_translate.wado";
 use { CodeWriter, StructSpec, ImplSpec, FnSpec, GlobalSpec, Vis, wado } from "wado-lang:wadopoet";
@@ -30,8 +28,6 @@ use { CodeWriter, StructSpec, ImplSpec, FnSpec, GlobalSpec, Vis, wado } from "wa
 pub fn gen_lexer<S: AsStrSlice>(
     w: &mut CodeWriter,
     lexer: &LexerDecisions,
-    lit_tokens: &List<LitToken>,
-    mode_names: &List<String>,
     members: &MemberDecls,
     has_members: bool,
     sc_name: S,
@@ -41,13 +37,11 @@ pub fn gen_lexer<S: AsStrSlice>(
         gen_super_interface(w, sc_name, sc_ops);
     }
     gen_lexer_struct(w, members, &lexer.surface);
-    if lexer.surface.mode_commands {
-        gen_mode_constants(w, mode_names);
-    }
+    gen_mode_constants(w, &lexer.mode_constants);
     gen_lexer_apply_fns(w, &lexer.plans.replays, has_members, sc_name);
     gen_lexer_match_fns(w, &lexer.plans, lexer.emits_actions, has_members, sc_name);
     w.write_interned();
-    gen_literal_match_fns(w, lit_tokens, lexer.grammar_ci, has_members);
+    gen_literal_match_fns(w, &lexer.literals, lexer.grammar_ci, has_members);
     gen_keyword_classifier_fn(w, &lexer.keywords);
     gen_tokenize_fn(w, &lexer.tokenize, has_members, sc_name, &lexer.surface);
     gen_token_kind_name_fn(w, &lexer.tokens);
@@ -278,8 +272,10 @@ fn lexer_flag<S: AsStrSlice, S1: AsStrSlice>(w: &mut CodeWriter, name: S, field:
 
 /// Emit a `MODE_<NAME>` constant per lexer mode so a `language = Wado` action
 /// can name a target mode (`lx.push_mode(MODE_TAG)`) instead of a bare index.
-/// Only emitted for a `mode` grammar that runs actions.
 fn gen_mode_constants(w: &mut CodeWriter, mode_names: &List<String>) {
+    if mode_names.is_empty() {
+        return;
+    }
     for let mut i = 0; i < mode_names.len(); i += 1 {
         GlobalSpec::new(`MODE_${mode_names[i]}`, "i32", `${i}`, Vis::Pub).emit(w);
     }
@@ -408,10 +404,9 @@ fn keyword_char_test(kw: &KeywordInfo, pos: i32) -> String {
     return `${access} == ${byte_lit(c as u32)}`;
 }
 
-fn gen_literal_match_fns(w: &mut CodeWriter, lit_tokens: &List<LitToken>, ci: bool, hm: bool) {
-    for let lit of lit_tokens {
-        let fn_name = lit_try_fn_name(&lit.const_name);
-        let mut f = FnSpec::new(&fn_name);
+fn gen_literal_match_fns(w: &mut CodeWriter, literals: &List<LexerLiteralFn>, ci: bool, hm: bool) {
+    for let lit of literals {
+        let mut f = FnSpec::new(&lit.fn_name);
         if hm {
             f.add_param({ name: "lx", type: "&Lexer" });
         } else {
@@ -425,7 +420,7 @@ fn gen_literal_match_fns(w: &mut CodeWriter, lit_tokens: &List<LitToken>, ci: bo
             if hm {
                 w.line("let src = &lx.src;");
             }
-            if lit.text.chars().any(|c| folds_beyond_itself(c, ci)) {
+            if lit.folds {
                 w.line("let mut pos = start;");
                 gen_lexer_leaf(w, &LexerLeaf::Literal(lit.text), "return -1", ci, hm);
                 w.line("return pos;");

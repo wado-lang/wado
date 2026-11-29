@@ -43,6 +43,7 @@ use {
     synthesize_implicit_tokens,
     compose_grammars,
     superclass_bases,
+    resolve_case_insensitivity,
 } from "../ir.wado";
 use { G4Token, Token } from "./token.wado";
 use {
@@ -474,25 +475,25 @@ impl G4Parser {
         let source_files: List<String> = [];
         let action_language = action_language_from_options(&options);
         let [lexer_superclass, parser_superclass] = superclass_bases(&kind, &options);
-        return Result::<Grammar, ParseError>::Ok(
-            Grammar {
-                name,
-                kind,
-                parser_rules,
-                lexer_rules,
-                mode_names,
-                channels,
-                options,
-                named_actions,
-                imports,
-                action_language,
-                pending_refs,
-                source_files,
-                lexer_superclass,
-                parser_superclass,
-                misplaced_rule,
-            },
-        );
+        let mut grammar = Grammar {
+            name,
+            kind,
+            parser_rules,
+            lexer_rules,
+            mode_names,
+            channels,
+            options,
+            named_actions,
+            imports,
+            action_language,
+            pending_refs,
+            source_files,
+            lexer_superclass,
+            parser_superclass,
+            misplaced_rule,
+        };
+        resolve_case_insensitivity(&mut grammar);
+        return Result::<Grammar, ParseError>::Ok(grammar);
     }
 
     fn skip_prequel_blocks(&mut self, virtual_tokens: &mut List<String>) -> Result<(), ParseError> {
