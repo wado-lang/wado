@@ -487,11 +487,15 @@ fn lending_slot<'d>(
     (!slot.is_affine && !slot.is_pack).then_some(slot)
 }
 
-/// Whether `arg` is a place or a borrow of one.
+/// Whether `arg` is a place rooted at a variable, or a borrow of one.
 fn names_a_place(arg: &Expr) -> bool {
     match arg {
-        Expr::Ident(_) | Expr::FieldAccess(_) | Expr::Index(_) => true,
-        Expr::Unary(u) => matches!(u.op, ast::UnaryOp::MutRef | ast::UnaryOp::Deref) && names_a_place(&u.expr),
+        Expr::Ident(_) => true,
+        Expr::FieldAccess(fa) => names_a_place(&fa.expr),
+        Expr::Index(ix) => names_a_place(&ix.expr),
+        Expr::Unary(u) => {
+            matches!(u.op, ast::UnaryOp::MutRef | ast::UnaryOp::Deref) && names_a_place(&u.expr)
+        }
         _ => false,
     }
 }

@@ -1,10 +1,21 @@
-// A `&mut` is affine, so only an `affine` type parameter admits one.
+// A `&mut` is affine, so only an `affine` type parameter admits one. Here `&T`
+// would not meet the bound, so the argument is not lent as one.
 
 struct Counter {
     n: i32,
 }
 
-fn keep<T>(x: T) -> T {
+affine trait Bump {
+    fn bump(&mut self);
+}
+
+impl Bump for &mut Counter {
+    fn bump(&mut self) {
+        self.n += 1;
+    }
+}
+
+fn keep<T: Bump>(x: T) -> T {
     return x;
 }
 
@@ -15,4 +26,4 @@ export fn run() {
 }
 
 __DATA__
-{"compile_error": ":13:13: analysis error: affine type '&mut Counter' given for 'T', which may be copied; `affine T` would admit it"}
+{"compile_error": ":24:13: analysis error: affine type '&mut Counter' given for 'T', which may be copied; `affine T` would admit it"}
