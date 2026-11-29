@@ -318,7 +318,7 @@ fn format_usage() -> String {
     writeln!(buf).unwrap();
     writeln!(
         buf,
-        "Discovers **/*.wado under the project root (honours .gitignore, .gitmodules,"
+        "Discovers **/*.wado under the project root (skipping what git ignores, submodules,"
     )
     .unwrap();
     writeln!(

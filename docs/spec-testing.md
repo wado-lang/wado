@@ -206,7 +206,7 @@ files. It skips:
   not ignored. Outside a git checkout, or with no `git` to ask, nothing is. A
   walked directory git ignores was named on purpose, so the walk below it is
   not narrowed.
-- A directory listed in `.gitmodules`.
+- A git submodule, as the checkout's index records it.
 - A file or directory whose name starts with `.`.
 - A directory holding its own `wado.toml`. That directory is a separate
   package, walked on its own under its own `[test]` section. With no path

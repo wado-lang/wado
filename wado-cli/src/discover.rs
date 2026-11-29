@@ -157,11 +157,6 @@ fn discover_wado_files(
         path: root.to_path_buf(),
         source,
     })?;
-    let submodules = read_submodule_paths(&walk_root)?
-        .into_iter()
-        .map(|rel| walk_root.join(rel))
-        .collect::<IndexSet<_>>();
-
     let mut visited: IndexSet<PathBuf> = IndexSet::default();
     visited.insert(walk_root.clone());
 
@@ -178,7 +173,6 @@ fn discover_wado_files(
         root: &walk_root,
         excludes,
         includes,
-        submodules: &submodules,
     };
     walk_dir(
         &walk,
@@ -205,7 +199,6 @@ struct Walk<'a> {
     root: &'a Path,
     excludes: &'a ExcludeSet,
     includes: &'a IncludeSet,
-    submodules: &'a IndexSet<PathBuf>,
 }
 
 /// `git` is what git keeps where `dir` lies, or `None` where git does not
@@ -240,10 +233,6 @@ fn walk_dir(
             continue;
         };
         let is_dir = metadata.is_dir();
-
-        if is_dir && walk.submodules.contains(&path) {
-            continue;
-        }
 
         if git.is_some_and(|scope| !scope.keeps(&path)) {
             continue;
@@ -520,44 +509,6 @@ pub(crate) mod fixture {
 }
 
 // ---------------------------------------------------------------------------
-// .gitmodules parsing
-// ---------------------------------------------------------------------------
-
-fn read_submodule_paths(root: &Path) -> Result<Vec<PathBuf>, WalkError> {
-    let path = root.join(".gitmodules");
-    let content = match fs::read_to_string(&path) {
-        Ok(s) => s,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(source) => return Err(WalkError::Io { path, source }),
-    };
-    Ok(parse_gitmodules(&content))
-}
-
-fn parse_gitmodules(content: &str) -> Vec<PathBuf> {
-    let mut paths = Vec::new();
-    for line in content.lines() {
-        // Match `path = value` (leading whitespace permitted). Require a
-        // word boundary after the `path` key so we don't pick up siblings
-        // like `pathology = …`.
-        let Some(rest) = line.trim_start().strip_prefix("path") else {
-            continue;
-        };
-        if !rest
-            .chars()
-            .next()
-            .is_some_and(|c| c == '=' || c.is_whitespace())
-        {
-            continue;
-        }
-        let Some(value) = rest.trim_start().strip_prefix('=') else {
-            continue;
-        };
-        paths.push(PathBuf::from(value.trim()));
-    }
-    paths
-}
-
-// ---------------------------------------------------------------------------
 // What git ignores
 // ---------------------------------------------------------------------------
 
@@ -608,6 +559,7 @@ fn list_kept(checkout: &Path) -> Result<Option<IndexSet<PathBuf>>, WalkError> {
             "--cached",
             "--others",
             "--exclude-standard",
+            "--stage",
         ])
         .output()
     {
@@ -628,15 +580,42 @@ fn list_kept(checkout: &Path) -> Result<Option<IndexSet<PathBuf>>, WalkError> {
     }
     let mut kept: IndexSet<PathBuf> = IndexSet::default();
     for entry in output.stdout.split(|&b| b == 0).filter(|e| !e.is_empty()) {
-        // A nested repository is listed as its directory, with a trailing `/`.
         let entry = String::from_utf8_lossy(entry);
-        for ancestor in Path::new(entry.trim_end_matches('/')).ancestors() {
+        let path = match staged_entry(&entry) {
+            Some((GITLINK_MODE, _)) => continue,
+            Some((_, path)) => path,
+            // An untracked entry; a nested repository is listed as its
+            // directory, with a trailing `/`.
+            None => entry.trim_end_matches('/'),
+        };
+        for ancestor in Path::new(path).ancestors() {
             if ancestor.as_os_str().is_empty() || !kept.insert(ancestor.to_path_buf()) {
                 break;
             }
         }
     }
     Ok(Some(kept))
+}
+
+/// The mode of a submodule's entry in the index. A submodule is a checkout of
+/// its own, which no walk of this one enters.
+const GITLINK_MODE: &str = "160000";
+
+/// A tracked entry of `ls-files --stage`, `<mode> <object> <stage>\t<path>`, as
+/// its mode and path. An untracked entry is the bare path.
+fn staged_entry(entry: &str) -> Option<(&str, &str)> {
+    let (info, path) = entry.split_once('\t')?;
+    let mut fields = info.split(' ');
+    let mode = fields.next()?;
+    let object = fields.next()?;
+    let stage = fields.next()?;
+    let is_staged = fields.next().is_none()
+        && mode.len() == 6
+        && mode.bytes().all(|b| b.is_ascii_digit())
+        && object.bytes().all(|b| b.is_ascii_hexdigit())
+        && stage.len() == 1
+        && stage.bytes().all(|b| b.is_ascii_digit());
+    is_staged.then_some((mode, path))
 }
 
 /// The root of the git checkout holding `path`.
@@ -801,41 +780,28 @@ mod tests {
         assert!(!got.contains("nested/skipme.wado"));
     }
 
-    #[test]
-    fn gitmodules_parser_requires_word_boundary_after_path_key() {
-        let content = "\
-[submodule \"sub\"]\n\
-\tpath = vendor/sub\n\
-\turl  = https://example.com\n\
-[submodule \"siblings\"]\n\
-pathology = should-not-match\n\
-\tpath=vendor/no-spaces\n\
-";
-        let paths: Vec<String> = parse_gitmodules(content)
-            .iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(paths, vec!["vendor/sub", "vendor/no-spaces"]);
-    }
-
+    // A submodule is git's gitlink entry, wherever the walk starts from.
     #[test]
     fn skips_submodule_directories() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        touch(&root.join("a.wado"));
-        touch(&root.join("vendor/sub/lib.wado"));
-        fs::write(
-            root.join(".gitmodules"),
-            "[submodule \"sub\"]\n    path = vendor/sub\n    url = https://example.com\n",
-        )
-        .unwrap();
+        git_init(root);
+        touch(&root.join("pkg/a.wado"));
+        git_init(&root.join("pkg/vendor/sub"));
+        touch(&root.join("pkg/vendor/sub/lib.wado"));
+        let status = git::command()
+            .current_dir(root)
+            .args(["update-index", "--add", "--cacheinfo"])
+            .arg(format!("160000,{},pkg/vendor/sub", "1".repeat(40)))
+            .status()
+            .unwrap();
+        assert!(status.success());
 
-        let files = discover_wado_files(root, &ExcludeSet::default(), &IncludeSet::default())
+        let pkg = root.join("pkg");
+        let files = discover_wado_files(&pkg, &ExcludeSet::default(), &IncludeSet::default())
             .unwrap()
             .files;
-        let got = names_of(root, &files);
-        assert!(got.contains("a.wado"));
-        assert!(!got.iter().any(|p| p.starts_with("vendor/sub/")));
+        assert_eq!(names_of(&pkg, &files), one("a.wado"));
     }
 
     #[test]

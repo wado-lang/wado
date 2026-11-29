@@ -1742,8 +1742,8 @@ wado test --pgo                      # run the #[workload] tests into pgo/defaul
 `#[coverage(off)]` on a `fn` or an `impl` (`#![coverage(off)]` on a module)
 leaves code no test can reach out of the report.
 
-Discovery walks the current directory for every `*.wado` file, honouring
-`.gitignore`, `.gitmodules`, dot-prefixed entries, and nested `wado.toml`
+Discovery walks the current directory for every `*.wado` file, skipping what
+git ignores, submodules, dot-prefixed entries, and nested `wado.toml`
 boundaries (each sub-package is run in its own context). Add
 `[test].exclude = ["..."]` to `wado.toml` to skip extra paths. Files without
 `test` blocks are still parsed and compiled.

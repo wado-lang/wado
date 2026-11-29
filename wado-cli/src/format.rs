@@ -62,7 +62,7 @@ fn format_usage() -> String {
     .unwrap();
     writeln!(
         buf,
-        "the enclosing package's [format] exclude globs, .gitignore, and"
+        "the enclosing package's [format] exclude patterns, what git ignores, and"
     )
     .unwrap();
     writeln!(
