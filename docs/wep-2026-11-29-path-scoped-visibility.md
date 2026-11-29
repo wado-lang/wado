@@ -38,16 +38,24 @@ the surface IR and emit may not.
 ### `internal("<path>", …)` reaches only the modules it names
 
 `internal` takes an optional list of paths. An item declared
-`internal("./lower/**", "./g4/**")` is visible to the modules those paths match
-and to the file that declares it, and to no other.
+`internal("./lexer_lower.wado", "./g4/**")` is visible to the modules those
+paths match and to the file that declares it, and to no other.
 
 ```wado
-internal("./lower/**", "./g4/**") struct LexerRule { … }
+internal("./lexer_lower.wado", "./g4/**") struct LexerRule { … }
 ```
 
-A path is relative to the declaring file, as a `use` path is, and may hold
-globs. It names modules of the declaring package only, since an `internal` item
-never leaves its package.
+A path is relative to the file it is written in, as a `use` path is, and may
+hold globs. It is matched against the modules of the declaring package, as
+[The Modules of a Package](./spec-packages.md#the-modules-of-a-package) lists
+them, whatever a given compile loads. It names nothing outside that package,
+since an `internal` item never leaves it.
+
+A reach is therefore a set of the package's modules, and every comparison below
+compares sets. This revises the rule that a module has no privacy of its own
+beyond its file ([Visibility](./spec-modules.md#visibility)), which ruled out a
+`pub(crate)` / `pub(super)` family: a module still has no enclosing module to
+narrow it, and a path-scoped reach names the modules it admits instead.
 
 The ladder gains a rung between the file and the package:
 
@@ -58,8 +66,7 @@ The ladder gains a rung between the file and the package:
 | `internal`           | Every module of the package             |
 | `pub`                | Other packages                          |
 
-One path-scoped reach is narrower than another when the modules it names are a
-subset of the other's.
+One reach is narrower than another when its set is a subset of the other's.
 
 A path that matches no module draws a warning, not an error. It may be a typo,
 or a layer not written yet, and an error would stop the build in the middle of
@@ -68,23 +75,35 @@ that work, as the unused diagnostics are warnings for the same reason.
 ### `#![internal("<path>", …)]` bounds a whole module
 
 A module attribute bounds every item in the module at once, so a module that
-holds one layer states it once. Each item's reach is the narrower of its own
-modifier and the module's bound. A `pub` or `export` item in such a module is
-an error, since it claims a reach the module never gives it.
+holds one layer states it once. An item is bounded by both its own modifier and
+the module's bound, so its reach is the intersection of the two sets. A `pub`
+or `export` item in such a module is an error, since it claims a reach the
+module never gives it.
 
 ```wado
-#![internal("./lower/**", "./g4/**")]
+#![internal("./lower.wado", "./lexer_lower.wado", "./g4/**")]
 
-internal struct Grammar { … }   // reaches ./lower/** and ./g4/** only
+internal struct Grammar { … }   // reaches the three paths only
 ```
+
+### Re-exports narrow as before
+
+A `use` with a visibility modifier may narrow what it names but never widen it,
+and that rule compares sets too. `internal("./p") use { x } from "M"` is a
+re-export at a path-scoped reach, valid where its set lies inside `x`'s.
 
 ### The signature rule does the rest
 
 The existing rule that a signature names nothing less visible than the item
 applies to path-scoped reaches unchanged. A function in lowering cannot return
 a `LexerRule` to emit, and a struct emit can read cannot hold one in a field
-emit can read. So a path-scoped item cannot reach a module outside its paths by
-name or as a value, through any number of modules in between.
+emit can read. So a module outside the paths cannot name a path-scoped type,
+and cannot read a value of one, however many modules lie in between.
+
+What it can do is carry one it cannot open: a struct whose field it may not
+read, a value passed through a generic function, a closure that captured one.
+That is not a leak of the layer. The module never sees inside the value, and
+whatever reads it runs in code the paths admit.
 
 ### No rule bans what a module may reach
 
@@ -93,8 +112,9 @@ alternative. It is not adopted. It is a second concept beside visibility, a new
 module escapes it until someone adds it to the rule, and it judges imports
 rather than values: it fails a module that only imports a helper which uses the
 surface IR privately, and it passes a value of a banned type that arrives
-through a signature. Path-scoped visibility has none of these, because the
-defining side declares it and the signature rule checks it.
+through a signature, whose fields the module then reads. Path-scoped visibility
+has none of these, because the defining side declares it and the signature rule
+checks it.
 
 ## Roadmap
 
@@ -107,13 +127,23 @@ defining side declares it and the signature rule checks it.
    `--symbol <notation>` lists the modules one item reaches. `--json` gives the
    same as data, and the language service reuses it.
 3. Gale adopts them. `ir.wado` splits into the vocabulary emit shares with
-   lowering (character sets, repeat kinds, actions, options) and the surface IR
-   (`Grammar`, the rules, the elements), which takes a module bound. The places
-   the bound rejects are fixed, `LoweredGrammar`'s lexer rules and
+   lowering (character sets, repeat kinds, actions, options, `Visibility`) and
+   the surface IR (`Grammar`, the rules, the elements), which takes a module
+   bound. The lowering modules (`lower.wado`, `lexer_lower.wado`, `codegen.wado`)
+   take bounds too, so emit cannot call into lowering either. The places the
+   bounds reject are fixed, `LoweredGrammar`'s lexer rules and
    `highlight_gen`'s `LexerRule` among them. The emit tests in
-   `tests/module_graph_test.wado` are deleted.
+   `tests/module_graph_test.wado` are then deleted, since the bounds state
+   everything they checked.
 
 ## Known gaps
+
+- Whether a test module of the package must be named by a path to reach a
+  bounded item, or is admitted without one, is not decided. Gale's tests import
+  the surface IR directly.
+- The glob syntax is not decided: what `*` and `**` match, and whether a path
+  without a glob names only a file. A generated module has no source path of
+  its own, and how a path names one is not decided either.
 
 - A dependency of another package cannot be bounded this way, such as keeping
   `core:process` out of a layer.
