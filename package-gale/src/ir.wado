@@ -1286,10 +1286,42 @@ pub struct LexerRule {
     pub is_virtual: bool,
     /// Rule-level options from `options { ... }` prequel blocks.
     pub options: List<GrammarOption>,
+    /// The `caseInsensitive` the rule matches under: its own option, else the
+    /// grammar's (`resolve_case_insensitivity`).
+    pub case_insensitive: bool = false,
     pub body: List<LexerAlternative>,
     /// The ranges the source spells out, `\p{…}` aside: what a diagnostic
     /// about a written range reads.
     pub written_ranges: List<CharRange> = [],
+}
+
+/// ANTLR4's `caseInsensitive` option in `opts`, where it is set.
+fn case_insensitive_option(opts: &List<GrammarOption>) -> Option<bool> {
+    for let opt of opts {
+        if opt.name != "caseInsensitive" {
+            continue;
+        }
+        if let Ident(v) = &opt.value {
+            return Option::<bool>::Some(*v == "true");
+        }
+    }
+    return null;
+}
+
+/// The grammar-level `caseInsensitive`, which a rule without its own and a
+/// parser literal match under.
+pub fn grammar_case_insensitive(grammar_options: &List<GrammarOption>) -> bool {
+    return case_insensitive_option(grammar_options).unwrap_or(false);
+}
+
+/// Settle each rule's `case_insensitive`: a rule-level option overrides the
+/// grammar's (`doc/options.md`). Run where a grammar's options become final,
+/// so a delegate's rules take the composite's options, as `import` requires.
+pub fn resolve_case_insensitivity(grammar: &mut Grammar) {
+    let inherited = grammar_case_insensitive(&grammar.options);
+    for let rule of &mut grammar.lexer_rules {
+        rule.case_insensitive = case_insensitive_option(&rule.options).unwrap_or(inherited);
+    }
 }
 
 impl LexerRule {
@@ -1431,8 +1463,13 @@ pub fn merge_grammars(grammars: List<Grammar>) -> Grammar {
         // Preserve grammar-level options from every split. Later splits
         // override earlier ones on collision — ANTLR4 leaves conflict
         // resolution to the tool, but keeping the last value is a sensible
-        // default for Gale's merge.
+        // default for Gale's merge. A parser split's `caseInsensitive` is the
+        // exception: the jar builds the lexer from its own file, so the option
+        // reaches no lexer rule.
         for let opt of &g.options {
+            if g.kind matches { _::Parser } && opt.name == "caseInsensitive" {
+                continue;
+            }
             let mut found = false;
             for let mut i = 0; i < options.len(); i += 1 {
                 if options[i].name == opt.name {
@@ -1466,7 +1503,7 @@ pub fn merge_grammars(grammars: List<Grammar>) -> Grammar {
     } else if name.ends_with("Lexer") && name.len() > 5 {
         name = name.substr_bytes(0, name.len() - 5);
     }
-    return Grammar {
+    let mut merged = Grammar {
         name,
         kind: GrammarKind::Combined,
         parser_rules,
@@ -1482,6 +1519,8 @@ pub fn merge_grammars(grammars: List<Grammar>) -> Grammar {
         lexer_superclass,
         parser_superclass,
     };
+    resolve_case_insensitivity(&mut merged);
+    return merged;
 }
 
 /// Every supplied grammar as one: split halves concatenate, and a grammar
@@ -1516,6 +1555,7 @@ pub fn compose_grammars(grammars: List<Grammar>) -> Result<Grammar, ParseError> 
         import_delegate(&mut composite, &grammars[idx]);
     }
     drop_empty_modes(&mut composite);
+    resolve_case_insensitivity(&mut composite);
     return Result::Ok(composite);
 }
 

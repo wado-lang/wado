@@ -1,6 +1,5 @@
 use {
     Grammar,
-    GrammarOption,
     LexerRule,
     LexerAlternative,
     LexerElement,
@@ -14,6 +13,7 @@ use {
     ActionKind,
     find_lexer_rule,
     lexer_alias_text,
+    grammar_case_insensitive,
     NO_MODE,
 } from "./ir.wado";
 use { LitToken, LoweredGrammar } from "./gir.wado";
@@ -56,6 +56,7 @@ use {
     LexerTokenKind,
     lexer_try_fn_name,
     LexerDecisions,
+    LexerLiteralFn,
     KeywordInfo,
     LexerRuleRoute,
     LexerSubsumedRoute,
@@ -63,12 +64,12 @@ use {
     LexerLiteralRoute,
     lit_try_fn_name,
 } from "./lexer_gir.wado";
-use { fold_range_ci, folded_class, folded_char_class } from "./char_fold.wado";
+use { fold_range_ci, folded_class, folded_char_class, folds_beyond_itself } from "./char_fold.wado";
 use { dedup_append_arr, push_unique } from "./list_util.wado";
 use { literal_const_name } from "./ident.wado";
 use { wado } from "wado-lang:wadopoet";
+use { SuperOp } from "./superclass_emit.wado";
 use {
-    SuperOp,
     lexer_rule_match_calls_super,
     lexer_rule_replay_calls_super,
     lexer_superclass_name,
@@ -98,30 +99,6 @@ impl Display for LitName {
     pub fn fmt(&self, f: &mut Formatter) {
         f.write_str(wado`'${*self as String}'`);
     }
-}
-
-/// ANTLR4 `caseInsensitive` resolution: a rule-level option (when present)
-/// overrides the grammar-level option. ANTLR4 spec: `doc/options.md`.
-fn lookup_ci_option(opts: &List<GrammarOption>) -> Option<bool> {
-    for let opt of opts {
-        if opt.name != "caseInsensitive" {
-            continue;
-        }
-        if let Ident(v) = &opt.value {
-            return Option::<bool>::Some(*v == "true");
-        }
-    }
-    return null;
-}
-
-pub fn resolve_ci(grammar_opts: &List<GrammarOption>, rule_opts: &List<GrammarOption>) -> bool {
-    if let Some(b) = lookup_ci_option(rule_opts) {
-        return b;
-    }
-    if let Some(b) = lookup_ci_option(grammar_opts) {
-        return b;
-    }
-    return false;
 }
 
 fn class_holds(cc: &CharClass, c: char) -> bool {
@@ -295,29 +272,21 @@ pub fn settle_lexer<S: AsStrSlice>(
     sc_name: S,
     sc_ops: &List<SuperOp>,
     mode_use: &ModeAttrUse,
+    tokens: LexerTokenTable,
 ) -> LexerDecisions {
-    let empty_opts: List<GrammarOption> = [];
-    let grammar_ci = resolve_ci(&grammar.options, &empty_opts);
-    let keywords = collect_keyword_rules(&grammar.lexer_rules, &grammar.options);
+    let grammar_ci = grammar_case_insensitive(&grammar.options);
+    let keywords = collect_keyword_rules(&grammar.lexer_rules);
     let act_rule_names = executed_action_rule_names(&grammar.lexer_rules, grammar.lexer_executes_actions);
     let routes = lexer_rule_routes(
         &grammar.lexer_rules,
         &keywords,
         &grammar.lit_tokens,
-        &grammar.options,
         grammar_ci,
         &atn_class,
         &act_rule_names,
     );
     check_lexer_calls_resolve(&grammar.lexer_rules, &routes, &atn_class, &act_rule_names);
-    let plans = lexer_matcher_plans(
-        &grammar.lexer_rules,
-        &routes,
-        &grammar.options,
-        &atn_class,
-        &act_rule_names,
-        sc_name,
-    );
+    let plans = lexer_matcher_plans(&grammar.lexer_rules, &routes, &atn_class, &act_rule_names, sc_name);
     let surface = lexer_surface(!act_rule_names.is_empty(), &grammar.mode_names, members, sc_ops, mode_use);
     let tokenize = lexer_tokenize_plan(grammar, &routes, &keywords, &act_rule_names, grammar_ci);
     return LexerDecisions {
@@ -326,8 +295,17 @@ pub fn settle_lexer<S: AsStrSlice>(
         emits_actions: grammar.lexer_executes_actions || !sc_name.is_empty(),
         routes,
         plans,
+        literals: grammar.lit_tokens
+            .iter_ref()
+            .map(|lit| LexerLiteralFn {
+                fn_name: lit_try_fn_name(&lit.const_name),
+                text: lit.text,
+                folds: lit.text.chars().any(|c| folds_beyond_itself(c, grammar_ci)),
+            })
+            .collect(),
         tokenize,
-        tokens: lexer_token_table(&grammar.lexer_rules, &grammar.lit_tokens),
+        tokens,
+        mode_constants: if surface.mode_commands { grammar.mode_names } else { [] },
         surface,
     };
 }
@@ -369,14 +347,13 @@ fn lexer_rule_routes(
     lexer_rules: &List<LexerRule>,
     keywords: &List<KeywordInfo>,
     lit_tokens: &List<LitToken>,
-    grammar_opts: &List<GrammarOption>,
     grammar_ci: bool,
     atn_class: &HashMap<String, i32>,
     replayed: &List<String>,
 ) -> List<LexerRuleRoute> {
     let mut routes: List<LexerRuleRoute> = [];
     for let rule of lexer_rules {
-        let route = lexer_rule_route(rule, &routes, lexer_rules, keywords, lit_tokens, grammar_opts, grammar_ci);
+        let route = lexer_rule_route(rule, &routes, lexer_rules, keywords, lit_tokens, grammar_ci);
         routes.push(route);
     }
     let called = statically_called_rules(lexer_rules, &routes, atn_class, replayed);
@@ -434,7 +411,6 @@ fn lexer_rule_route(
     lexer_rules: &List<LexerRule>,
     keywords: &List<KeywordInfo>,
     lit_tokens: &List<LitToken>,
-    grammar_opts: &List<GrammarOption>,
     grammar_ci: bool,
 ) -> LexerRuleRoute {
     if rule.is_virtual {
@@ -454,7 +430,7 @@ fn lexer_rule_route(
             return LexerRuleRoute::Keyword(LexerKeywordRoute { carrier: kw.carrier });
         }
     }
-    if let Some(const_name) = literal_duplicate_const(rule, lexer_rules, lit_tokens, grammar_opts, grammar_ci) {
+    if let Some(const_name) = literal_duplicate_const(rule, lexer_rules, lit_tokens, grammar_ci) {
         return LexerRuleRoute::SharedLiteral(LexerLiteralRoute { const_name });
     }
     let by = lexer_rule_subsumers(rule, earlier, lexer_rules);
@@ -641,9 +617,9 @@ fn fragment_is_callable(rule: &LexerRule, all_rules: &List<LexerRule>) -> bool {
 /// Rewrite each group or fragment reference hiding a contested alternation from
 /// what follows it, so the alternation scores its arms against that suffix.
 pub fn splice_suffixed_alternations(grammar: &mut Grammar) {
-    let mut scope = SpliceScope { rules: grammar.lexer_rules, grammar_options: grammar.options, ci: false };
+    let mut scope = SpliceScope { rules: grammar.lexer_rules, ci: false };
     for let rule of &mut grammar.lexer_rules {
-        scope.ci = resolve_ci(&scope.grammar_options, &rule.options);
+        scope.ci = rule.case_insensitive;
         for let alt of &mut rule.body {
             splice_alt(alt, &scope);
         }
@@ -653,7 +629,6 @@ pub fn splice_suffixed_alternations(grammar: &mut Grammar) {
 /// What a splice reads besides the rule it rewrites.
 struct SpliceScope {
     rules: List<LexerRule>,
-    grammar_options: List<GrammarOption>,
     /// The rewritten rule's case folding, which a token rule spliced into it
     /// must share: a splice folds the body with its new owner.
     ci: bool,
@@ -822,7 +797,7 @@ fn spliceable_token_body<S: AsStrSlice>(name: S, scope: &SpliceScope) -> Option<
     if r.is_fragment
         || r.is_virtual
         || commanded
-        || resolve_ci(&scope.grammar_options, &r.options) != scope.ci
+        || r.case_insensitive != scope.ci
         || lexer_rule_reaches_self(r, rules) {
         return null;
     }
@@ -1587,7 +1562,6 @@ fn lexer_predicate_follows(alt: &LexerAlternative, after: i32, all_rules: &List<
 fn lexer_matcher_plans<S: AsStrSlice>(
     lexer_rules: &List<LexerRule>,
     routes: &List<LexerRuleRoute>,
-    grammar_opts: &List<GrammarOption>,
     atn_class: &HashMap<String, i32>,
     replayed: &List<String>,
     sc_name: S,
@@ -1598,11 +1572,11 @@ fn lexer_matcher_plans<S: AsStrSlice>(
     let mut keys: List<LexerFragmentKey> = [];
     for let mut i = 0; i < lexer_rules.len(); i += 1 {
         let rule = &lexer_rules[i];
-        let ci = resolve_ci(grammar_opts, &rule.options);
+        let ci = rule.case_insensitive;
         let static_matcher = emits_static_matcher(&routes[i], rule, atn_class);
         let replays_actions = replayed.contains(&rule.name);
         let plan = if static_matcher || replays_actions {
-            let p = lexer_rule_plan(rule, lexer_rules, grammar_opts);
+            let p = lexer_rule_plan(rule, lexer_rules);
             collect_body_calls(&p, &mut keys);
             Option::Some(p);
         } else {
@@ -1699,10 +1673,9 @@ fn collect_elem_calls(plan: &LexerElemPlan, out: &mut List<LexerFragmentKey>) {
 /// Plan `rule`'s body the way `gen_lexer_match_fn` emits it: a rule reached by
 /// call is entered with its caller's suffix still to consume, so its body
 /// alternation is not in tail position.
-fn lexer_rule_plan(rule: &LexerRule, all_rules: &List<LexerRule>, grammar_opts: &List<GrammarOption>) -> LexerBodyPlan {
-    let ci = resolve_ci(grammar_opts, &rule.options);
+fn lexer_rule_plan(rule: &LexerRule, all_rules: &List<LexerRule>) -> LexerBodyPlan {
     let tail = !lexer_rule_is_called(rule, all_rules);
-    return plan_body(&rule.body, all_rules, ci, tail);
+    return plan_body(&rule.body, all_rules, rule.case_insensitive, tail);
 }
 
 fn plan_body(alts: &List<LexerAlternative>, all_rules: &List<LexerRule>, ci: bool, tail: bool) -> LexerBodyPlan {
@@ -2499,11 +2472,7 @@ fn lexer_rule_carries_body(rule: &LexerRule, all_rules: &List<LexerRule>) -> boo
 
 /// Analyzes a lexer rule to determine if it's a fixed keyword pattern.
 /// Returns KeywordInfo if it matches a sequence of case-insensitive (or literal) chars.
-fn try_extract_keyword_info(
-    rule: &LexerRule,
-    all_rules: &List<LexerRule>,
-    grammar_opts: &List<GrammarOption>,
-) -> Option<KeywordInfo> {
+fn try_extract_keyword_info(rule: &LexerRule, all_rules: &List<LexerRule>) -> Option<KeywordInfo> {
     if rule.is_fragment || rule.body.len() != 1 {
         return null;
     }
@@ -2531,11 +2500,10 @@ fn try_extract_keyword_info(
     if alt.elements.is_empty() {
         return null;
     }
-    let rule_ci = resolve_ci(grammar_opts, &rule.options);
     let mut text = String::with_capacity(alt.elements.len());
     let mut char_ci: List<bool> = [];
     for let elem of &alt.elements {
-        if !push_keyword_chars(elem, all_rules, rule_ci, &mut text, &mut char_ci) {
+        if !push_keyword_chars(elem, all_rules, rule.case_insensitive, &mut text, &mut char_ci) {
             return null;
         }
     }
@@ -2554,7 +2522,7 @@ fn try_extract_keyword_info(
 /// lexer rule is its own dispatch path), so a candidate is admitted only when
 /// `keyword_carrier_admits` confirms the shortcut stays ANTLR4-faithful;
 /// the rest fall back to the regular dispatch path (`gen_lexer_match_fn`).
-fn collect_keyword_rules(lexer_rules: &List<LexerRule>, grammar_opts: &List<GrammarOption>) -> List<KeywordInfo> {
+fn collect_keyword_rules(lexer_rules: &List<LexerRule>) -> List<KeywordInfo> {
     let mut candidates: List<KeywordInfo> = [];
     let mut candidate_indices: List<i32> = [];
     for let mut i = 0; i < lexer_rules.len(); i += 1 {
@@ -2565,7 +2533,7 @@ fn collect_keyword_rules(lexer_rules: &List<LexerRule>, grammar_opts: &List<Gram
         if rule.is_fragment || rule.is_virtual || lexer_rule_is_called(rule, lexer_rules) {
             continue;
         }
-        let info = try_extract_keyword_info(rule, lexer_rules, grammar_opts);
+        let info = try_extract_keyword_info(rule, lexer_rules);
         if let Some(kw) = info {
             candidates.push(kw);
             candidate_indices.push(i);
@@ -2584,7 +2552,7 @@ fn collect_keyword_rules(lexer_rules: &List<LexerRule>, grammar_opts: &List<Gram
         if is_keyword_rule_name(&rule.name, &candidates) {
             continue;
         }
-        let [first_chars, is_wildcard] = rule_first_chars(rule, lexer_rules, grammar_opts);
+        let [first_chars, is_wildcard] = rule_first_chars(rule, lexer_rules);
         carrier_indices.push(i);
         carrier_first_chars.push(first_chars);
         carrier_is_wildcard.push(is_wildcard);
@@ -2596,7 +2564,6 @@ fn collect_keyword_rules(lexer_rules: &List<LexerRule>, grammar_opts: &List<Gram
             kw,
             candidate_indices[c],
             lexer_rules,
-            grammar_opts,
             &carrier_indices,
             &carrier_first_chars,
             &carrier_is_wildcard,
@@ -2621,13 +2588,11 @@ enum KeywordReading {
 fn lexer_rule_matches_keyword(
     rule: &LexerRule,
     all_rules: &List<LexerRule>,
-    grammar_opts: &List<GrammarOption>,
     kw: &KeywordInfo,
     reading: KeywordReading,
 ) -> bool {
     let mut visiting: List<String> = [rule.name];
-    let ci = resolve_ci(grammar_opts, &rule.options);
-    let ends = keyword_alts_ends(&rule.body, all_rules, grammar_opts, kw, reading, ci, &[0], &mut visiting);
+    let ends = keyword_alts_ends(&rule.body, all_rules, kw, reading, rule.case_insensitive, &[0], &mut visiting);
     return ends.contains(&kw.text.len());
 }
 
@@ -2635,7 +2600,6 @@ fn lexer_rule_matches_keyword(
 fn keyword_alts_ends(
     alts: &List<LexerAlternative>,
     all_rules: &List<LexerRule>,
-    grammar_opts: &List<GrammarOption>,
     kw: &KeywordInfo,
     reading: KeywordReading,
     ci: bool,
@@ -2649,7 +2613,7 @@ fn keyword_alts_ends(
         }
         let mut at = *starts;
         for let elem of &alt.elements {
-            at = keyword_elem_ends(elem, all_rules, grammar_opts, kw, reading, ci, &at, visiting);
+            at = keyword_elem_ends(elem, all_rules, kw, reading, ci, &at, visiting);
         }
         dedup_append_arr(&mut out, &at);
     }
@@ -2659,7 +2623,6 @@ fn keyword_alts_ends(
 fn keyword_elem_ends(
     elem: &LexerElement,
     all_rules: &List<LexerRule>,
-    grammar_opts: &List<GrammarOption>,
     kw: &KeywordInfo,
     reading: KeywordReading,
     ci: bool,
@@ -2688,12 +2651,11 @@ fn keyword_elem_ends(
             }
             let callee = callee.unwrap();
             let inlined = callee.is_fragment && !fragment_is_recursive(callee, all_rules);
-            let callee_ci = if inlined { ci } else { resolve_ci(grammar_opts, &callee.options) };
+            let callee_ci = if inlined { ci } else { callee.case_insensitive };
             visiting.push(*name);
             let ends = keyword_alts_ends(
                 &callee.body,
                 all_rules,
-                grammar_opts,
                 kw,
                 reading,
                 callee_ci,
@@ -2704,7 +2666,7 @@ fn keyword_elem_ends(
             return ends;
         },
         Group(alts) => {
-            return keyword_alts_ends(alts, all_rules, grammar_opts, kw, reading, ci, starts, visiting);
+            return keyword_alts_ends(alts, all_rules, kw, reading, ci, starts, visiting);
         },
         Repeat(rep) => {
             // A non-greedy loop stops at its shortest match, not at the keyword's end.
@@ -2717,7 +2679,6 @@ fn keyword_elem_ends(
                 let reached = keyword_elem_ends(
                     &rep.element,
                     all_rules,
-                    grammar_opts,
                     kw,
                     reading,
                     ci,
@@ -2824,7 +2785,6 @@ fn keyword_carrier_admits(
     kw: &KeywordInfo,
     kw_index: i32,
     lexer_rules: &List<LexerRule>,
-    grammar_opts: &List<GrammarOption>,
     carrier_indices: &List<i32>,
     carrier_first_chars: &List<List<[char, char]>>,
     carrier_is_wildcard: &List<bool>,
@@ -2842,9 +2802,7 @@ fn keyword_carrier_admits(
             return -1;
         }
         let rule = &lexer_rules[carrier_indices[i]];
-        if carrier < 0
-            && rule.mode == 0
-            && lexer_rule_matches_keyword(rule, lexer_rules, grammar_opts, kw, KeywordReading::Proven) {
+        if carrier < 0 && rule.mode == 0 && lexer_rule_matches_keyword(rule, lexer_rules, kw, KeywordReading::Proven) {
             carrier = i;
         }
     }
@@ -2861,7 +2819,6 @@ fn keyword_carrier_kinds(
     lexer_rules: &List<LexerRule>,
     routes: &List<LexerRuleRoute>,
     keywords: &List<KeywordInfo>,
-    grammar_opts: &List<GrammarOption>,
 ) -> List<String> {
     let mut kinds: List<String> = [];
     for let mut i = 0; i < lexer_rules.len(); i += 1 {
@@ -2870,12 +2827,12 @@ fn keyword_carrier_kinds(
             continue;
         }
         let kind = lexer_rule_token_kind(rule);
-        let [first_chars, is_wildcard] = rule_first_chars(rule, lexer_rules, grammar_opts);
+        let [first_chars, is_wildcard] = rule_first_chars(rule, lexer_rules);
         let carries = keywords
             .iter_ref()
             .any(
                 |kw| keyword_first_char_covered(kw, &first_chars, is_wildcard)
-                    && lexer_rule_matches_keyword(rule, lexer_rules, grammar_opts, kw, KeywordReading::Possible),
+                    && lexer_rule_matches_keyword(rule, lexer_rules, kw, KeywordReading::Possible),
             );
         if carries {
             push_unique(&mut kinds, kind);
@@ -2915,7 +2872,6 @@ fn literal_duplicate_const(
     rule: &LexerRule,
     all_rules: &List<LexerRule>,
     lit_tokens: &List<LitToken>,
-    grammar_opts: &List<GrammarOption>,
     grammar_ci: bool,
 ) -> Option<String> {
     if rule.mode != 0 {
@@ -2926,8 +2882,7 @@ fn literal_duplicate_const(
     if lexer_rule_carries_body(rule, all_rules) {
         return null;
     }
-    let rule_ci = resolve_ci(grammar_opts, &rule.options);
-    if rule_ci != grammar_ci {
+    if rule.case_insensitive != grammar_ci {
         return null;
     }
     let text = try_extract_fixed_text(rule);
@@ -3034,17 +2989,12 @@ fn rule_commands(rule: &LexerRule) -> LexerCommands {
 
 /// A parser literal's commands: those of the default-mode rule spelling the
 /// same text in the same folding, which the shared matcher stands in for.
-fn literal_commands(
-    lit: &LitToken,
-    lexer_rules: &List<LexerRule>,
-    grammar_opts: &List<GrammarOption>,
-    grammar_ci: bool,
-) -> LexerCommands {
+fn literal_commands(lit: &LitToken, lexer_rules: &List<LexerRule>, grammar_ci: bool) -> LexerCommands {
     for let rule of lexer_rules {
         if rule.is_fragment || rule.is_virtual || rule.mode != 0 {
             continue;
         }
-        if resolve_ci(grammar_opts, &rule.options) != grammar_ci {
+        if rule.case_insensitive != grammar_ci {
             continue;
         }
         if try_extract_fixed_text(rule) == Option::Some(lit.text) {
@@ -3063,14 +3013,8 @@ fn lexer_rule_token_kind(rule: &LexerRule) -> String {
     return `TK_${rule.name}`;
 }
 
-fn build_rule_try_call(
-    rule: &LexerRule,
-    all_rules: &List<LexerRule>,
-    grammar_opts: &List<GrammarOption>,
-    act_index: i32,
-) -> TryCall {
-    let ci = resolve_ci(grammar_opts, &rule.options);
-    let [chars, is_wc] = rule_first_chars(rule, all_rules, grammar_opts);
+fn build_rule_try_call(rule: &LexerRule, all_rules: &List<LexerRule>, act_index: i32) -> TryCall {
+    let [chars, is_wc] = rule_first_chars(rule, all_rules);
     // A catch-all (`UNEXPECTED_CHAR : .`) matches any single character, so it
     // is redundant only in a branch whose rules all match on their first
     // character and precede it — see `branch_catch_all_calls`.
@@ -3089,24 +3033,14 @@ fn build_rule_try_call(
         is_wildcard: is_wc,
         is_catch_all: catch_all,
         total_on_first_char: lexer_rule_total_on_first_char(rule, all_rules),
-        second_chars: lexer_second_chars(&rule.body, all_rules, casing_of(ci)),
+        second_chars: lexer_second_chars(&rule.body, all_rules, casing_of(rule.case_insensitive)),
     };
 }
 
 /// A rule's first-char ranges, and whether its first char is unbounded.
-fn rule_first_chars(
-    rule: &LexerRule,
-    all_rules: &List<LexerRule>,
-    grammar_opts: &List<GrammarOption>,
-) -> [List<[char, char]>, bool] {
+fn rule_first_chars(rule: &LexerRule, all_rules: &List<LexerRule>) -> [List<[char, char]>, bool] {
     let mut chars: List<[char, char]> = [];
-    let is_wc = compute_elem_first_chars(
-        &rule.body,
-        all_rules,
-        &mut chars,
-        resolve_ci(grammar_opts, &rule.options),
-        grammar_opts,
-    ).0;
+    let is_wc = compute_elem_first_chars(&rule.body, all_rules, &mut chars, rule.case_insensitive).0;
     return [chars, is_wc];
 }
 
@@ -3125,11 +3059,10 @@ pub fn compute_elem_first_chars(
     all_rules: &List<LexerRule>,
     out: &mut List<[char, char]>,
     ci: bool,
-    grammar_opts: &List<GrammarOption>,
 ) -> [bool, bool] {
     let mut seen = HashSet::<i64>::new();
     let mut visiting: List<String> = [];
-    return elem_first_chars_dedup(body, all_rules, out, &mut seen, ci, grammar_opts, &mut visiting);
+    return elem_first_chars_dedup(body, all_rules, out, &mut seen, ci, &mut visiting);
 }
 
 fn elem_first_chars_dedup(
@@ -3138,7 +3071,6 @@ fn elem_first_chars_dedup(
     out: &mut List<[char, char]>,
     seen: &mut HashSet<i64>,
     ci: bool,
-    grammar_opts: &List<GrammarOption>,
     visiting: &mut List<String>,
 ) -> [bool, bool] {
     let mut any_nullable = false;
@@ -3148,7 +3080,7 @@ fn elem_first_chars_dedup(
         }
         let mut alt_nullable = true;
         for let mut i = 0; i < alt.elements.len(); i += 1 {
-            let r = compute_single_elem_first(&alt.elements[i], all_rules, out, seen, ci, grammar_opts, visiting);
+            let r = compute_single_elem_first(&alt.elements[i], all_rules, out, seen, ci, visiting);
             if r.0 {
                 return [true, false];
             }
@@ -3184,7 +3116,6 @@ fn compute_single_elem_first(
     out: &mut List<[char, char]>,
     seen: &mut HashSet<i64>,
     ci: bool,
-    grammar_opts: &List<GrammarOption>,
     visiting: &mut List<String>,
 ) -> [bool, bool] {
     match *elem {
@@ -3212,11 +3143,11 @@ fn compute_single_elem_first(
             // already on the walk, and a callee this walk cannot fold for.
             for let rule of all_rules {
                 if rule.name == name {
-                    if visiting.contains(&rule.name) || callee_folds_other_case(rule, all_rules, grammar_opts, ci) {
+                    if visiting.contains(&rule.name) || callee_folds_other_case(rule, all_rules, ci) {
                         return [true, false];
                     }
                     visiting.push(rule.name);
-                    let r = elem_first_chars_dedup(&rule.body, all_rules, out, seen, ci, grammar_opts, visiting);
+                    let r = elem_first_chars_dedup(&rule.body, all_rules, out, seen, ci, visiting);
                     visiting.pop();
                     return r;
                 }
@@ -3224,7 +3155,7 @@ fn compute_single_elem_first(
             return [true, false];
         },
         Repeat(rep) => {
-            let inner = compute_single_elem_first(&rep.element, all_rules, out, seen, ci, grammar_opts, visiting);
+            let inner = compute_single_elem_first(&rep.element, all_rules, out, seen, ci, visiting);
             if inner.0 {
                 return [true, false];
             }
@@ -3234,7 +3165,7 @@ fn compute_single_elem_first(
             return [false, nullable];
         },
         Group(alts) => {
-            return elem_first_chars_dedup(&alts, all_rules, out, seen, ci, grammar_opts, visiting);
+            return elem_first_chars_dedup(&alts, all_rules, out, seen, ci, visiting);
         },
         _ => {
             return [true, false];
@@ -3244,16 +3175,11 @@ fn compute_single_elem_first(
 
 /// Whether `rule` has its own `try_` and folds a case the walk's `ci` does
 /// not. An inlined fragment carries the caller's folding, so it cannot.
-fn callee_folds_other_case(
-    rule: &LexerRule,
-    all_rules: &List<LexerRule>,
-    grammar_opts: &List<GrammarOption>,
-    ci: bool,
-) -> bool {
+fn callee_folds_other_case(rule: &LexerRule, all_rules: &List<LexerRule>, ci: bool) -> bool {
     if rule.is_fragment && !fragment_is_recursive(rule, all_rules) {
         return false;
     }
-    return resolve_ci(grammar_opts, &rule.options) != ci;
+    return rule.case_insensitive != ci;
 }
 
 fn range_key(start: char, end: char) -> i64 {
@@ -3422,7 +3348,6 @@ fn build_mode_try_calls(
     lexer_rules: &List<LexerRule>,
     lit_tokens: &List<LitToken>,
     routes: &List<LexerRuleRoute>,
-    grammar_opts: &List<GrammarOption>,
     grammar_ci: bool,
     act_rule_names: &List<String>,
 ) -> List<TryCall> {
@@ -3439,7 +3364,7 @@ fn build_mode_try_calls(
                 call: LexerTryCall {
                     fn_name: lit_try_fn_name(&lit.const_name),
                     kind: lit.const_name,
-                    commands: literal_commands(lit, lexer_rules, grammar_opts, grammar_ci),
+                    commands: literal_commands(lit, lexer_rules, grammar_ci),
                 },
                 first_chars: fc,
                 is_wildcard: false,
@@ -3456,7 +3381,7 @@ fn build_mode_try_calls(
     for let mut i = 0; i < lexer_rules.len(); i += 1 {
         let rule = &lexer_rules[i];
         if rule.mode == mode && routes[i].is_dispatched() {
-            calls.push(build_rule_try_call(rule, lexer_rules, grammar_opts, index_of_name(act_rule_names, &rule.name)));
+            calls.push(build_rule_try_call(rule, lexer_rules, index_of_name(act_rule_names, &rule.name)));
         }
     }
     return calls;
@@ -3598,7 +3523,6 @@ fn lexer_tokenize_plan(
                     lexer_rules,
                     &grammar.lit_tokens,
                     routes,
-                    &grammar.options,
                     grammar_ci,
                     act_rule_names,
                 ),
@@ -3608,7 +3532,7 @@ fn lexer_tokenize_plan(
     let keyword_carriers: List<String> = if keywords.is_empty() {
         [];
     } else {
-        keyword_carrier_kinds(lexer_rules, routes, keywords, &grammar.options);
+        keyword_carrier_kinds(lexer_rules, routes, keywords);
     };
     assert keywords.is_empty() || !keyword_carriers.is_empty(), "an admitted keyword's carrier, or the rule subsuming it, is dispatched";
     return LexerTokenizePlan {
@@ -3619,40 +3543,4 @@ fn lexer_tokenize_plan(
         skip_kinds: lexer_rules.iter_ref().filter(|rule| rule.skip).map(|rule| `TK_${rule.name}`).collect(),
         replayed: *act_rule_names,
     };
-}
-
-/// The display names ANTLR4's `Vocabulary` gives the token kinds, by kind id: a
-/// token defined by a single literal prints that literal, every other its name.
-pub fn vocab_display_names(
-    lexer_rules: &List<LexerRule>,
-    lit_tokens: &List<LitToken>,
-    kind_names: &List<String>,
-) -> List<String> {
-    let mut out: List<String> = [];
-    for let name of kind_names {
-        out.push(vocab_display_name(name, lexer_rules, lit_tokens));
-    }
-    return out;
-}
-
-fn vocab_display_name<S: AsStrSlice>(kind_name: S, lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToken>) -> String {
-    // `lit_name`, not hand-quoting: `token_kind_name` renders a literal through
-    // it, and the two are one vocabulary — a `'` or a newline in the text has to
-    // come back escaped the same way in both.
-    for let lit of lit_tokens {
-        if lit.const_name == kind_name.as_str_slice() {
-            return `${lit_name(lit.text)}`;
-        }
-    }
-    if let Some(rule_name) = kind_name.strip_prefix("TK_") {
-        if let Some(rule) = find_lexer_rule(lexer_rules, &rule_name) {
-            // The alias shape is exactly ANTLR4's `literalNames` entry: a rule
-            // whose whole body is one string literal.
-            if let Some(text) = lexer_alias_text(rule) {
-                return `${lit_name(text)}`;
-            }
-        }
-        return rule_name.to_string();
-    }
-    return kind_name.to_string();
 }
