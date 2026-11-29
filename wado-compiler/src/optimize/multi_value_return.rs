@@ -379,7 +379,7 @@ struct ExpectedShape<'a> {
     tail_ok: &'a IndexMap<FuncId, TypeId>,
     /// Whether a tail call is lowerable *in this position*. `wir_build` turns a
     /// labeled-block exit into a `Return` only for a `StructNew`
-    /// (`rewrite_struct_new_br_to_return`), so `break L: g(x)` would clear the
+    /// (`return_every_exit`), so `break L: g(x)` would clear the
     /// block's result type and then leave `g`'s N results stranded on the stack.
     /// Accepting the shape somewhere the lowering cannot follow is the one way
     /// this pass can produce invalid Wasm, so break positions clear it.
@@ -402,21 +402,9 @@ impl ExpectedShape<'_> {
 // Return-shape validation
 // -----------------------------------------------------------------------
 
-/// Collect every `Stmt` node in the subtree rooted at `node`.
-fn collect_stmts(body: &Body, node: NodeRef, out: &mut Vec<StmtId>) {
-    if let NodeRef::Stmt(s) = node {
-        out.push(s);
-    }
-    body.for_each_child(node, |c| collect_stmts(body, c, out));
-}
-
 fn expr_returns_match_operand(body: &Body, op: Operand, expected: &ExpectedShape<'_>) -> bool {
     op.as_expr()
         .is_some_and(|e| expr_returns_match(body, e, expected))
-}
-fn expr_break_values_match_operand(body: &Body, op: Operand, expected: &ExpectedShape<'_>) -> bool {
-    op.as_expr()
-        .is_none_or(|e| expr_break_values_match(body, e, expected))
 }
 
 /// The value of a `return`, in tail position. A `return` nested inside it is
@@ -446,9 +434,18 @@ fn expr_returns_match(body: &Body, expr: ExprId, expected: &ExpectedShape<'_>) -
             Some(t) => *struct_type == t && fields.len() == expected.arity,
             None => false,
         },
-        ExprKind::LabeledBlock { block: b, .. } => {
+        // A break to another label carries that block's value, which is free
+        // to be anything; only the exits of this one carry the aggregate.
+        ExprKind::LabeledBlock { label, block: b, .. } => {
             block_tail_returns_match(body, *b, expected)
-                && all_break_values_match_shape(body, *b, expected)
+                && body
+                    .break_values_to(NodeRef::Block(*b), label)
+                    .is_some_and(|values| {
+                        let expected = &expected.in_break_position();
+                        values
+                            .into_iter()
+                            .all(|v| expr_returns_match_operand(body, v, expected))
+                    })
         }
         ExprKind::If {
             then_branch,
@@ -471,55 +468,6 @@ fn expr_returns_match(body: &Body, expr: ExprId, expected: &ExpectedShape<'_>) -
             .all(|&b| block_tail_returns_match(body, b, expected)),
         _ => false,
     }
-}
-
-fn all_break_values_match_shape(body: &Body, block: BlockId, expected: &ExpectedShape<'_>) -> bool {
-    body.blocks[block]
-        .stmts
-        .iter()
-        .all(|&stmt| stmt_break_values_match(body, stmt, expected))
-}
-
-fn stmt_break_values_match(body: &Body, stmt: StmtId, expected: &ExpectedShape<'_>) -> bool {
-    match &body.stmts[stmt].kind {
-        StmtKind::Break { value: Some(v), .. } => {
-            let v = *v;
-            let expected = &expected.in_break_position();
-            expr_returns_match_operand(body, v, expected)
-                && expr_break_values_match_operand(body, v, expected)
-        }
-        StmtKind::Break { value: None, .. } | StmtKind::Continue => true,
-        StmtKind::If {
-            condition,
-            then_block,
-            else_block,
-        } => {
-            let (condition, then_block, else_block) = (*condition, *then_block, *else_block);
-            expr_break_values_match_operand(body, condition, expected)
-                && all_break_values_match_shape(body, then_block, expected)
-                && else_block.is_none_or(|b| all_break_values_match_shape(body, b, expected))
-        }
-        StmtKind::Loop { body: b } | StmtKind::LabeledBlock { block: b, .. } => {
-            all_break_values_match_shape(body, *b, expected)
-        }
-        StmtKind::Let { value, .. } => {
-            value.is_none_or(|v| expr_break_values_match_operand(body, v, expected))
-        }
-        StmtKind::LetDestructure { value, .. } => {
-            expr_break_values_match_operand(body, *value, expected)
-        }
-        StmtKind::Expr(e) => expr_break_values_match_operand(body, *e, expected),
-        StmtKind::Return { value: Some(e) } => expr_break_values_match_operand(body, *e, expected),
-        StmtKind::Return { value: None } => true,
-    }
-}
-
-fn expr_break_values_match(body: &Body, expr: ExprId, expected: &ExpectedShape<'_>) -> bool {
-    let mut stmts = Vec::new();
-    collect_stmts(body, NodeRef::Expr(expr), &mut stmts);
-    stmts
-        .iter()
-        .all(|&s| stmt_break_values_match(body, s, expected))
 }
 
 fn block_tail_returns_match(body: &Body, block: BlockId, expected: &ExpectedShape<'_>) -> bool {

@@ -87,8 +87,9 @@ test "re-registering a route replaces its handler in place" {
 pub struct PathParams {
     path: StrSlice,
     names: &List<String>,
-    /// The byte range of `path` each name took.
-    ranges: &List<[i32, i32]>,
+    /// The byte range of `path` each name took, as its start and then its
+    /// end: flat, since a tuple element is a heap object of its own.
+    bounds: &List<i32>,
 }
 
 impl PathParams {
@@ -114,8 +115,11 @@ impl PathParams {
     }
 
     fn value(&self, i: i32) -> StrSlice {
-        let [start, end] = self.ranges[i];
-        return unchecked self.path.slice(start, end);
+        return unchecked self.path.slice(self.start(i), self.bounds[2 * i + 1]);
+    }
+
+    fn start(&self, i: i32) -> i32 {
+        return self.bounds[2 * i];
     }
 
     /// Deserializes the parameters into the struct `T`, each into the field of
@@ -394,10 +398,10 @@ impl<H> Router<H> {
     /// nothing.
     fn insert_static(&mut self, method_opt: &Option<Method>, pattern: StrSlice, handler: H) {
         let names: List<String> = [];
-        let ranges: List<[i32, i32]> = [];
+        let bounds: List<i32> = [];
         let rm = RouteMatch {
             handler,
-            params: PathParams { path: pattern, names: &names, ranges: &ranges },
+            params: PathParams { path: pattern, names: &names, bounds: &bounds },
         };
         let key = pattern.to_string();
         self.static_routes.try_insert(key, StaticRoute { table: MethodTable::new(), matches: [] });
@@ -415,23 +419,23 @@ impl<H> Router<H> {
     }
 
     fn match_walk<S: AsStrSlice>(&self, method: &Method, path: &S) -> Option<&RouteMatch<H>> {
-        let mut m = Matcher { method, ranges: [], wildcard: null };
+        let mut m = Matcher { method, bounds: [], wildcard: null };
         if let Some(end) = self.walk(path, &mut m) && let Some(h) = self.states[end].terminal.dispatch(method) {
-            return self.hit(h, path.as_str_slice(), &self.states[end].terminal_names, &m.ranges);
+            return self.hit(h, path.as_str_slice(), &self.states[end].terminal_names, &m.bounds);
         }
         let Some(w) = m.wildcard else {
             return null;
         };
-        m.ranges.truncate(w.param_count);
-        m.ranges.push([w.pos, path.len()]);
-        return self.hit(w.handler, path.as_str_slice(), w.names, &m.ranges);
+        m.bounds.truncate(w.bound_count);
+        m.param(w.pos, path.len());
+        return self.hit(w.handler, path.as_str_slice(), w.names, &m.bounds);
     }
 
     /// A fresh match, which the returned reference keeps alive.
-    fn hit(&self, h: i32, path: StrSlice, names: &List<String>, ranges: &List<[i32, i32]>) -> Option<&RouteMatch<H>> {
+    fn hit(&self, h: i32, path: StrSlice, names: &List<String>, bounds: &List<i32>) -> Option<&RouteMatch<H>> {
         let rm = RouteMatch {
             handler: self.handlers[h],
-            params: PathParams { path, names, ranges },
+            params: PathParams { path, names, bounds },
         };
         return Option::Some(&rm);
     }
@@ -524,7 +528,7 @@ trait PathVisitor with () {
 /// takes it in case the walk finds no route.
 struct Matcher {
     method: &Method,
-    ranges: List<[i32, i32]>,
+    bounds: List<i32>,
     wildcard: Option<WildcardHit>,
 }
 
@@ -532,13 +536,14 @@ struct WildcardHit {
     handler: i32,
     names: &List<String>,
     pos: i32,
-    /// How many parameters the walk had captured there.
-    param_count: i32,
+    /// How many bounds the walk had captured there.
+    bound_count: i32,
 }
 
 impl PathVisitor for Matcher {
     fn param(&mut self, start: i32, end: i32) {
-        self.ranges.push([start, end]);
+        self.bounds.push(start);
+        self.bounds.push(end);
     }
 
     fn wildcard(&mut self, s: &DfaState, pos: i32) {
@@ -547,7 +552,7 @@ impl PathVisitor for Matcher {
                 handler,
                 names: &s.wildcard_names,
                 pos,
-                param_count: self.ranges.len(),
+                bound_count: self.bounds.len(),
             });
         }
     }
@@ -767,7 +772,7 @@ impl PathParamsDeserializer {
             Ok(v) => Result::Ok(v),
             Err(reason) => Result::Err(DeserializeError::invalid_value(
                 `path param '${self.src.names[i]}' is not a valid ${type_name}: '${value}' (${reason})`,
-                self.src.ranges[i].0 as i64,
+                self.src.start(i) as i64,
             )),
         };
     }
