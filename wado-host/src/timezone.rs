@@ -58,7 +58,10 @@ fn local_offset_nanos(secs: i64) -> Option<i64> {
     // `time_t` is `i64` on glibc/x86_64 (the conversion is a no-op there) but
     // `i32` on 32-bit Unix targets without `_TIME_BITS=64`. Keep `try_into`
     // for portability and silence the lint on the platforms where it's a no-op.
+    // The libc crate deprecates musl's `time_t` ahead of widening it on 32-bit
+    // targets; on 64-bit ones, the native executable's runtime, it is `i64`.
     #[allow(clippy::useless_conversion)]
+    #[cfg_attr(target_env = "musl", allow(deprecated))]
     let t: libc::time_t = secs.try_into().ok()?;
     let mut tm: MaybeUninit<libc::tm> = MaybeUninit::uninit();
     let ret = unsafe { libc::localtime_r(&raw const t, tm.as_mut_ptr()) };
