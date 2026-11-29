@@ -8,9 +8,13 @@ publish = false
 
 [lib]
 crate-type = ["staticlib"]
+# Its `main` is the C entry, and its component symbols only `--exe` links.
+test = false
+doctest = false
 
 [dependencies]
 anyhow = { workspace = true }
+libc = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 wado-host = { path = "../wado-host", default-features = false }
 wasmtime = { workspace = true }

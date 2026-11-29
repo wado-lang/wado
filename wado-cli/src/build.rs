@@ -215,15 +215,9 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<BuildOptions, CliExit> {
             "`--lib` and `--world` are mutually exclusive",
         ));
     }
-    let command_world = EntryPointKind::Command.world_fq();
-    if exe.is_some()
-        && (lib
-            || output.is_some()
-            || embed_entry
-            || world.is_some() && world.as_deref() != command_world)
-    {
+    if exe.is_some() && output.is_some() {
         return Err(CliExit::error(
-            "`--exe` links the wasi:cli/command world alone, and takes no `-o`, `--lib` or `--embed-entry`",
+            "`--exe` names the executable it writes; it takes no `-o`",
         ));
     }
     let to_stdout = output.as_deref() == Some(STDOUT);
@@ -235,9 +229,15 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<BuildOptions, CliExit> {
     if embed_entry && !to_stdout {
         return Err(CliExit::error("`--embed-entry` takes `-o -`"));
     }
-    let driver = to_stdout
+    // `--exe` builds what `-o -` writes for `wado run`, so it takes what that takes.
+    let driver = (to_stdout || exe.is_some())
         .then(|| driver_kind(world.as_deref(), lib, embed))
         .transpose()?;
+    if exe.is_some() && driver != Some(EntryPointKind::Command) {
+        return Err(CliExit::error(
+            "`--exe` links a wasi:cli/command program; no executable runs a service",
+        ));
+    }
 
     Ok(BuildOptions {
         input,
@@ -262,12 +262,12 @@ fn driver_kind(
 ) -> Result<EntryPointKind, CliExit> {
     if lib {
         return Err(CliExit::error(
-            "`--lib` does not take `-o -`: no driver runs a library",
+            "`--lib` does not take `-o -` or `--exe`: no driver runs a library",
         ));
     }
     if embed.wit != EmbedPolicy::Auto || embed.metadata != EmbedPolicy::Auto {
         return Err(CliExit::error(
-            "`--embed-wit` and `--embed-metadata` do not take `-o -`: \
+            "`--embed-wit` and `--embed-metadata` do not take `-o -` or `--exe`: \
              a driver's component embeds at the defaults",
         ));
     }
@@ -377,9 +377,10 @@ fn select_targets(
 pub async fn run(opts: BuildOptions) -> Result<(), CliExit> {
     if let Some(exe) = &opts.exe {
         let kind = EntryPointKind::Command;
-        let entry = manifest::resolve_input(opts.input.clone(), kind, "")?;
+        let linker = crate::exe::Linker::find()?;
+        let entry = manifest::resolve_input(opts.input.clone(), kind, &format_usage())?;
         let wasm = Box::pin(build_for_driver(&entry, kind, opts.knobs)).await?;
-        return crate::exe::link(&wasm, Path::new(exe));
+        return linker.link(&wasm, Path::new(exe));
     }
     if let Some(kind) = opts.driver {
         return Box::pin(emit_driver_component(opts, kind)).await;

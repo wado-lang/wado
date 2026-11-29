@@ -34,37 +34,53 @@ fn driver() -> Result<PathBuf, CliExit> {
     })
 }
 
-/// Links `wasm`, a `wasi:cli/command` component, into the executable `output`.
-pub fn link(wasm: &[u8], output: &Path) -> Result<(), CliExit> {
-    if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-        return Err(CliExit::error("`--exe` links on x86_64 Linux only so far"));
-    }
-    let runtime = runtime_dir()?;
-    let driver = driver()?;
-    let scratch = tempfile::tempdir()
-        .map_err(|e| CliExit::error(format!("--exe: a scratch directory: {e}")))?;
-    let payload = scratch.path().join("component.o");
-    write_component_object(wasm, &payload).map_err(|e| CliExit::error(format!("--exe: {e:#}")))?;
+/// What links an executable on this host, found before anything is compiled so
+/// a host that cannot link says so first.
+pub struct Linker {
+    runtime: PathBuf,
+    driver: PathBuf,
+}
 
-    let status = Command::new(&driver)
-        .args(["-static", "-nostdlib", "-o"])
-        .arg(output)
-        .args(["crt1.o", "crti.o", "crtbegin.o"].map(|o| runtime.join(o)))
-        .arg("-Wl,--start-group")
-        .arg(&payload)
-        .args(["libwado_runtime.a", "libunwind.a", "libc.a"].map(|o| runtime.join(o)))
-        .arg("-Wl,--end-group")
-        .args(["crtend.o", "crtn.o"].map(|o| runtime.join(o)))
-        .status()
-        .map_err(|e| CliExit::error(format!("running {}: {e}", driver.display())))?;
-    if !status.success() {
-        return Err(CliExit::error(format!(
-            "{} could not link {}",
-            driver.display(),
-            output.display()
-        )));
+impl Linker {
+    pub fn find() -> Result<Self, CliExit> {
+        if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+            return Err(CliExit::error("`--exe` links on x86_64 Linux only so far"));
+        }
+        Ok(Self {
+            runtime: runtime_dir()?,
+            driver: driver()?,
+        })
     }
-    Ok(())
+
+    /// Links `wasm`, a `wasi:cli/command` component, into the executable `output`.
+    pub fn link(&self, wasm: &[u8], output: &Path) -> Result<(), CliExit> {
+        let Self { runtime, driver } = self;
+        let scratch = tempfile::tempdir()
+            .map_err(|e| CliExit::error(format!("--exe: a scratch directory: {e}")))?;
+        let payload = scratch.path().join("component.o");
+        write_component_object(wasm, &payload)
+            .map_err(|e| CliExit::error(format!("--exe: {e:#}")))?;
+
+        let status = Command::new(driver)
+            .args(["-static", "-nostdlib", "-o"])
+            .arg(output)
+            .args(["crt1.o", "crti.o", "crtbegin.o"].map(|o| runtime.join(o)))
+            .arg("-Wl,--start-group")
+            .arg(&payload)
+            .args(["libwado_runtime.a", "libunwind.a", "libc.a"].map(|o| runtime.join(o)))
+            .arg("-Wl,--end-group")
+            .args(["crtend.o", "crtn.o"].map(|o| runtime.join(o)))
+            .status()
+            .map_err(|e| CliExit::error(format!("running {}: {e}", driver.display())))?;
+        if !status.success() {
+            return Err(CliExit::error(format!(
+                "{} could not link {}",
+                driver.display(),
+                output.display()
+            )));
+        }
+        Ok(())
+    }
 }
 
 /// `wasm` precompiled for the runtime, written to `path` as an object file.

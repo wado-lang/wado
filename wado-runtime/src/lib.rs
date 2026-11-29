@@ -84,9 +84,15 @@ async fn run(args: Vec<String>) -> Result<(), CliExit> {
     .await
 }
 
-/// The executable's entry, called by the C runtime.
+/// The executable's entry, called by the C runtime. No Rust `main` runs before
+/// it, so it ignores `SIGPIPE` as Rust's startup does for `wado run`: a write
+/// to a closed pipe then fails rather than killing the process.
 #[unsafe(no_mangle)]
 pub extern "C" fn main(argc: c_int, argv: *const *const c_char) -> c_int {
+    // SAFETY: no other thread runs yet, and `SIG_IGN` installs no handler code.
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_IGN);
+    }
     let args = arguments(argc, argv);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

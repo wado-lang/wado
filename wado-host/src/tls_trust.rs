@@ -38,11 +38,10 @@ static EXTRA_CAS: LazyLock<Vec<ExtraCa>> = LazyLock::new(|| extra_cas_in(bundle_
 
 /// Install the rustls process-level `CryptoProvider` exactly once.
 ///
-/// It pins ring. If a dependency enabled a second rustls provider, the
-/// auto-detect path used by `rustls::ClientConfig::builder()` and
-/// `WasiTlsCtxBuilder::new()` would panic with "could not automatically
-/// determine the process-level `CryptoProvider`". Both `WadoHttpHooks` and the
-/// `wasi:tls` provider call this before constructing a `ClientConfig`.
+/// reqwest and oci-client build without a provider of their own, so a client
+/// they build panics unless one is installed first. It installs ring, the one
+/// provider the workspace enables. Every client, `WadoHttpHooks`'s and the
+/// `wasi:tls` provider's `ClientConfig` included, calls this before it is built.
 pub fn install_default_crypto_provider() {
     static INIT: Once = Once::new();
     INIT.call_once(|| {
