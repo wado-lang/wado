@@ -41,15 +41,10 @@ pub fn link(wasm: &[u8], output: &Path) -> Result<(), CliExit> {
     }
     let runtime = runtime_dir()?;
     let driver = driver()?;
-    let error = |e: anyhow::Error| CliExit::error(format!("--exe: {e:#}"));
-    let engine = Engine::new(&precompile_config().map_err(error)?).map_err(|e| error(e.into()))?;
-    let cwasm = engine
-        .precompile_component(wasm)
-        .map_err(|e| error(e.into()))?;
-
-    let scratch = tempfile::tempdir().map_err(|e| error(e.into()))?;
+    let scratch = tempfile::tempdir()
+        .map_err(|e| CliExit::error(format!("--exe: a scratch directory: {e}")))?;
     let payload = scratch.path().join("component.o");
-    std::fs::write(&payload, component_object(&cwasm)).map_err(|e| error(e.into()))?;
+    write_component_object(wasm, &payload).map_err(|e| CliExit::error(format!("--exe: {e:#}")))?;
 
     let status = Command::new(&driver)
         .args(["-static", "-nostdlib", "-o"])
@@ -72,6 +67,14 @@ pub fn link(wasm: &[u8], output: &Path) -> Result<(), CliExit> {
     Ok(())
 }
 
+/// `wasm` precompiled for the runtime, written to `path` as an object file.
+fn write_component_object(wasm: &[u8], path: &Path) -> anyhow::Result<()> {
+    let engine = Engine::new(&precompile_config()?)?;
+    let cwasm = engine.precompile_component(wasm)?;
+    std::fs::write(path, component_object(&cwasm))?;
+    Ok(())
+}
+
 /// An object file holding `cwasm` under [`COMPONENT_SYMBOL`], in a section the
 /// linker maps read-only and executable, and its length under
 /// [`COMPONENT_LEN_SYMBOL`].
@@ -79,11 +82,7 @@ fn component_object(cwasm: &[u8]) -> Vec<u8> {
     const PAGE: u64 = 4096;
     let mut obj = Object::new(BinaryFormat::Elf, Architecture::X86_64, Endianness::Little);
     // Without it, the linker reads the object as asking for an executable stack.
-    obj.add_section(
-        Vec::new(),
-        b".note.GNU-stack".to_vec(),
-        SectionKind::Other,
-    );
+    obj.add_section(Vec::new(), b".note.GNU-stack".to_vec(), SectionKind::Other);
     let text = obj.add_section(
         obj.segment_name(StandardSegment::Text).to_vec(),
         b".text.wado_exe_component".to_vec(),

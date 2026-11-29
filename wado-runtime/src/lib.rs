@@ -9,7 +9,7 @@ use std::ptr::NonNull;
 use std::sync::Arc;
 
 use wado_host::exe::run_engine;
-use wado_host::options::CliExit;
+use wado_host::options::{CliExit, DirGrants};
 use wado_host::runner::{guest_state, run_loaded};
 use wasmtime::component::Component;
 use wasmtime::{CustomCodeMemory, Engine};
@@ -68,7 +68,7 @@ async fn run(args: Vec<String>) -> Result<(), CliExit> {
     let state = guest_state(
         entry,
         program_args,
-        &[(".".to_owned(), ".".to_owned())],
+        &DirGrants::default().finish(),
         engine.knobs.process.clone(),
     )?;
     run_loaded(
