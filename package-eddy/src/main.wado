@@ -127,7 +127,10 @@ export fn run() with (Stdout, Stderr, Environment, Exit, Preopens, Process, Clie
     let base = git(["merge-base", options.base, head]).trim().to_string();
     let dir = fs::join(&options.out, &head);
     let changed = paths_between(&base, &head);
-    let reviewed = reviewable(&head, &changed);
+    let reviewed = match reviewable(&head, &changed) {
+        Ok(reviewed) => reviewed,
+        Err(e) => fail(e),
+    };
     // Ahead of the record, so a change with nothing to review leaves none.
     if reviewed.is_empty() {
         write_review(&dir, &head, &[], &unreviewed_comment(&head));

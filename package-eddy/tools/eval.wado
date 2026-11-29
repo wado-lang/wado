@@ -197,7 +197,7 @@ pub fn changed_paths(sha: &String) -> List<String> with Process {
 
 /// What merge `sha` changed in `paths`, as a reviewer reads it.
 pub fn source_diff(sha: &String, paths: &List<String>, what: String, limit: i32) -> Result<String, String> with Process {
-    return diff_between(&`${*sha}^1`, sha, &reviewable(sha, paths), what, limit);
+    return diff_between(&`${*sha}^1`, sha, &reviewable(sha, paths)?, what, limit);
 }
 
 /// The pull requests merged into `origin/main`, oldest first. A merge's

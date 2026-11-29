@@ -72,8 +72,14 @@ test "git's NUL-separated output keeps a path as it is" {
 }
 
 test "a reviewer reads neither a generated path nor Markdown" {
-    assert unmarked(&["a.json", "README.md", "src/x.wado", "v/x.c"], &["a.json", "v/x.c"]) == ["src/x.wado"];
-    assert unmarked(&["docs/a.md"], &[]).is_empty();
+    assert picked(&["a.json", "README.md", "src/x.wado", "v/x.c"], &["a.json", "v/x.c"]).unwrap().paths == [
+        "src/x.wado",
+    ];
+    assert picked(&["docs/a.md"], &[]).unwrap().is_empty();
+}
+
+test "a change of no file is an error, not one with nothing to review" {
+    assert picked(&[], &[]).is_err();
 }
 
 test "a path is generated where either attribute is set" {
@@ -83,30 +89,46 @@ test "a path is generated where either attribute is set" {
     assert marked(&fields) == ["a.json", "v/x.c"];
 }
 
-/// The paths among `paths` a reviewer reads: generated, vendored and Markdown
-/// files left out.
-pub fn reviewable(head: &String, paths: &List<String>) -> List<String> with Process {
+/// The paths of a change a reviewer reads: generated, vendored and Markdown
+/// files left out. Empty where the change touches only those.
+pub struct Reviewable {
+    paths: List<String>,
+}
+
+impl Reviewable {
+    pub fn is_empty(&self) -> bool {
+        return self.paths.is_empty();
+    }
+}
+
+/// What a reviewer reads of a change to `paths` at `head`. A change of no
+/// path is an error: it means the wrong commits were compared.
+pub fn reviewable(head: &String, paths: &List<String>) -> Result<Reviewable, String> with Process {
     // At `head`: a change that adds a generated file marks it in the same
     // change, which `base` does not know of yet.
-    return unmarked(paths, &generated(head, paths));
+    return picked(paths, &generated(head, paths));
 }
 
-fn unmarked(paths: &List<String>, marks: &List<String>) -> List<String> {
-    return paths.iter_ref().filter(|p| !marks.contains_str(p) && !p.ends_with(".md")).map(|p| *p).collect();
+fn picked(paths: &List<String>, marks: &List<String>) -> Result<Reviewable, String> {
+    if paths.is_empty() {
+        return Err("the change touches no file");
+    }
+    return Ok(Reviewable {
+        paths: paths.iter_ref().filter(|p| !marks.contains_str(p) && !p.ends_with(".md")).map(|p| *p).collect(),
+    });
 }
 
-/// What changed in `paths`, which `reviewable` picked, from `base` to `head`.
-/// A diff past `limit` bytes is an error rather than clipped: the part left
-/// out may be the one that matters.
+/// What changed in `paths` from `base` to `head`. A diff past `limit` bytes is
+/// an error rather than clipped: the part left out may be the one that matters.
 pub fn diff_between(
     base: &String,
     head: &String,
-    paths: &List<String>,
+    paths: &Reviewable,
     what: String,
     limit: i32,
 ) -> Result<String, String> with Process {
     let mut diff_args = ["diff", *base, *head, "--"] as List<String>;
-    diff_args.extend(paths);
+    diff_args.extend(&paths.paths);
     // With no path, `git diff` would show every path.
     let diff = if paths.is_empty() { "" } else { git(diff_args) };
     if diff.is_empty() {
