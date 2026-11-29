@@ -40,7 +40,8 @@ const MUSL_SHUTDOWN: [&str; 2] = ["crtend.o", "crtn.o"];
 
 /// Where the runtime library and the files it links with lie. The release
 /// `wado` will carry them; until then `WADO_RUNTIME_DIR` names a directory
-/// holding the library, its [`NATIVE_LIBS`], and on Linux musl's objects.
+/// holding the library, its [`NATIVE_LIBS`], and on Linux musl's objects and
+/// the archives that list names.
 fn runtime_dir() -> Result<PathBuf, CliExit> {
     std::env::var_os("WADO_RUNTIME_DIR")
         .map(PathBuf::from)
@@ -91,13 +92,30 @@ impl Linker {
             )));
         }
         let runtime = runtime_dir()?;
-        let musl = MUSL_STARTUP
-            .iter()
-            .chain(&MUSL_SHUTDOWN)
-            .filter(|_| cfg!(target_os = "linux"));
-        if let Some(missing) = [RUNTIME_LIB, NATIVE_LIBS]
-            .iter()
-            .chain(musl)
+        let list = runtime.join(NATIVE_LIBS);
+        let native_libs: Vec<String> = std::fs::read_to_string(&list)
+            .map_err(|e| CliExit::error(format!("reading {}: {e}", list.display())))?
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
+        // Linux searches the runtime directory for each `-l` library, and
+        // would fall back to the host's own C library past it.
+        let libc: Vec<String> = if cfg!(target_os = "linux") {
+            let archives = native_libs
+                .iter()
+                .filter_map(|arg| arg.strip_prefix("-l"))
+                .map(|name| format!("lib{name}.a"));
+            MUSL_STARTUP
+                .iter()
+                .chain(&MUSL_SHUTDOWN)
+                .map(|file| (*file).to_owned())
+                .chain(archives)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if let Some(missing) = std::iter::once(RUNTIME_LIB.to_owned())
+            .chain(libc)
             .map(|file| runtime.join(file))
             .find(|path| !path.is_file())
         {
@@ -106,11 +124,6 @@ impl Linker {
                 missing.display()
             )));
         }
-        let native_libs = std::fs::read_to_string(runtime.join(NATIVE_LIBS))
-            .map_err(|e| CliExit::error(format!("reading {NATIVE_LIBS}: {e}")))?
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect();
         Ok(Self {
             runtime,
             native_libs,
@@ -177,6 +190,11 @@ impl Linker {
             .arg(self.runtime.join(RUNTIME_LIB))
             .args(&self.native_libs);
         command
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    fn command(&self, _payload: &Path, _output: &Path) -> Command {
+        unreachable!("`Linker::find` refuses a host `SUPPORTED` leaves out")
     }
 
     #[cfg(windows)]
