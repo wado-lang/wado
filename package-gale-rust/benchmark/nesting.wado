@@ -24,6 +24,6 @@ export fn run() with (Stdout, MonotonicClock) {
         let result = parse_rust(&source);
         let elapsed = MonotonicClock::now() - start;
         assert result.ok();
-        println(`depth ${depth}: ${(elapsed as f64) / 1000.0 / (source.len() as f64 / 1024.0):.1} us/KB`);
+        println(`depth ${depth}: ${elapsed as f64 / 1000.0 / (source.len() as f64 / 1024.0):.1} us/KB`);
     }
 }

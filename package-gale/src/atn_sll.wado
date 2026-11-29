@@ -429,7 +429,11 @@ impl SllExplorer {
             let kind = self.tr_kind[j];
             if kind == ATN_TR_EPSILON {
                 let label = self.tr_label[j];
-                let passed = if self.guarded && label >= 0 && label != ATN_ACTION_EDGE { alt | GUARDED as i64 } else { alt };
+                let passed = if self.guarded && label >= 0 && label != ATN_ACTION_EDGE {
+                    alt | GUARDED as i64;
+                } else {
+                    alt;
+                };
                 work.push(place_key(self.tr_target[j], c.pr, c.stack) * ALT_BITS + passed);
             } else if kind == ATN_TR_PRECEDENCE && self.tr_prec[j] >= c.pr {
                 work.push(place_key(self.tr_target[j], c.pr, c.stack) * ALT_BITS + alt);
@@ -1232,12 +1236,17 @@ pub fn gen_atn_verified_fn(w: &mut CodeWriter) {
         .add_param({ name: "verdict", type: "[i32, bool]" })
         .add_param({ name: "alt", type: "i32" })
         .set_return_type("i32")
-        .emit(w, |w| {
-            w.begin("if alt < 0");
-            w.line("return alt;");
-            w.end();
-            w.line(`return ${ATN_VERIFIED_AGAINST}(decision, ${atn_picker_code(&AtnPicker::LookaheadDfa)}, pos, verdict, alt);`);
-        });
+        .emit(
+            w,
+            |w| {
+                w.begin("if alt < 0");
+                w.line("return alt;");
+                w.end();
+                w.line(
+                    `return ${ATN_VERIFIED_AGAINST}(decision, ${atn_picker_code(&AtnPicker::LookaheadDfa)}, pos, verdict, alt);`,
+                );
+            },
+        );
     w.blank();
     FnSpec::new(ATN_SHADOW)
         .add_param({ name: "decision", type: "i32" })
