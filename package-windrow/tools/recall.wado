@@ -82,15 +82,12 @@ fn windrow_found(trees: &List<Tree>, groups: &List<Group>) -> List<Found> {
     return out;
 }
 
-/// The first group that joins a deleted node to a node apart from it, even
-/// one deleted in the same hunk: folding two adjacent copies into a helper
-/// deletes both in one.
+/// The first group with a deleted member. Every group joins it to another
+/// node, even one deleted in the same hunk: folding two adjacent copies into
+/// a helper deletes both in one.
 fn first_hit(found: &List<Found>, deleted: &HashMap<String, List<[i32, i32]>>) -> Option<String> {
     for let f of found {
-        let joined = f.members.iter_ref().any(|m| {
-            return is_deleted(m, deleted) && f.members.iter_ref().any(|n| !overlaps(m, n));
-        });
-        if joined {
+        if f.members.iter_ref().any(|m| is_deleted(m, deleted)) {
             let mut text = f.label;
             for let m of &f.members {
                 text.push_str(` ${m.path}:${m.first}-${m.last}`);
@@ -114,9 +111,14 @@ fn found_among(
     let Some(detector) = tool else {
         return windrow_found(trees, &find_similar(trees, min_tokens, similarity, measure));
     };
+    // Windrow's members are distinct nodes; a detector's report may pair a
+    // run of lines with a shifted copy of itself, which is not two copies.
     let mut out: List<Found> = [];
     for let members of detect(detector, bin, &WORK, min_tokens, similarity) {
-        out.push(Found { label: "", members });
+        assert members.len() == 2, "each detector reports pairs";
+        if !overlaps(&members[0], &members[1]) {
+            out.push(Found { label: `${detector}`, members });
+        }
     }
     return out;
 }
@@ -174,7 +176,8 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process) {
             );
         }
     }
-    assert tool matches { null } || !bin.is_empty(), "--tool takes --bin, the detector's binary";
+    assert tool matches { null } == bin.is_empty(), "--bin names the binary of a --tool other than windrow";
+    assert tool matches { null } || measure == Measure::Shape, "--names is Windrow's";
     let list = fs::read_to_string(&commits).expect("the commit list must be readable");
     let sims: List<f64> = [0.7, 0.8, 0.9];
     let mut hits: List<i32> = [0, 0, 0];

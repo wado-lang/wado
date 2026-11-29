@@ -95,6 +95,9 @@ for N in '' --names; do
 done
 ```
 
+Below 30 tokens a match is about as likely by chance as on a deduplication, hence
+the default of 40.
+
 ## Other Detectors
 
 `--tool jscpd` or `--tool similarity-rs`, with `--bin <path>`, replays the same
@@ -105,7 +108,7 @@ on Rust at 40 tokens and similarity 0.8.
 
 ### Recall
 
-similarity-rs takes over a minute per commit, so it replayed only the first 56
+similarity-rs replays a commit about 20 times slower than Windrow, so it ran only the first 56
 deduplications and 38 feature commits. The other two are shown on that subset
 as well:
 
@@ -152,6 +155,3 @@ On the same files, relative to jscpd on 4 threads:
 | similarity-rs | 190×      |
 
 Windrow spends nine tenths of its time parsing with the Gale Rust parser.
-
-Below 30 tokens a match is about as likely by chance as on a deduplication, hence
-the default of 40.

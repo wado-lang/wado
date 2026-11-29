@@ -108,7 +108,7 @@ pub fn detect(
     match detector {
         _::Jscpd => {
             let out = `${dir}.jscpd`;
-            cmd`${bin} -k ${min_tokens} --ignore-identifiers --ignore-literals --similarity=${threshold} -r json -o ${out} --silent --no-tips ${dir}`
+            cmd`${bin} -k ${min_tokens} -l 1 --ignore-identifiers --ignore-literals --similarity=${threshold} -r json -o ${out} --silent --no-tips ${dir}`
                 .read()
                 .expect("jscpd must run");
             let report = fs::read_to_string(`${out}/jscpd-report.json`).expect("jscpd writes its JSON report");
