@@ -38,12 +38,11 @@ static EXTRA_CAS: LazyLock<Vec<ExtraCa>> = LazyLock::new(|| extra_cas_in(bundle_
 
 /// Install the rustls process-level `CryptoProvider` exactly once.
 ///
-/// The workspace pulls in multiple rustls feature combinations through
-/// wasmtime's dependency graph, so the auto-detect path used by
-/// `rustls::ClientConfig::builder()` and `WasiTlsCtxBuilder::new()` panics
-/// with "could not automatically determine the process-level
-/// `CryptoProvider`". Both `WadoHttpHooks` and the `wasi:tls` provider
-/// call this before constructing a `ClientConfig`.
+/// It pins ring. If a dependency enabled a second rustls provider, the
+/// auto-detect path used by `rustls::ClientConfig::builder()` and
+/// `WasiTlsCtxBuilder::new()` would panic with "could not automatically
+/// determine the process-level `CryptoProvider`". Both `WadoHttpHooks` and the
+/// `wasi:tls` provider call this before constructing a `ClientConfig`.
 pub fn install_default_crypto_provider() {
     static INIT: Once = Once::new();
     INIT.call_once(|| {
@@ -80,6 +79,7 @@ pub fn extra_ca_certs() -> impl Iterator<Item = &'static CertificateDer<'static>
 pub fn reqwest_client() -> Result<reqwest::ClientBuilder, reqwest::Error> {
     const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
     const READ_TIMEOUT: Duration = Duration::from_secs(60);
+    install_default_crypto_provider();
     let certs = extra_ca_certs()
         .map(|der| reqwest::Certificate::from_der(der))
         .collect::<Result<Vec<_>, _>>()?;
