@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795939647696,
+  "lastUpdate": 1795942513705,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -83921,6 +83921,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b79d53a3b9396b05fbed39ec5a25066010a8087c"
         },
         "date": 1795939646667,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7302,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24910,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334753,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6d6d267505991bc91b6e60ab1e2e02da5dc457a9",
+          "message": "Merge pull request #2811 from wado-lang/ccr-61e734ae-7i3fgv\n\nfix(eddy): pass a pull request that touches nothing Eddy reads",
+          "timestamp": "2026-11-29T17:35:51+09:00",
+          "tree_id": "1113c713ee7920b058e34a37cb1fd46c4046b40a",
+          "url": "https://github.com/wado-lang/wado/commit/6d6d267505991bc91b6e60ab1e2e02da5dc457a9"
+        },
+        "date": 1795942513290,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
