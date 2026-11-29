@@ -1,10 +1,19 @@
-use { Grammar, LexerRule, ParserRule, lexer_alias_text } from "./ir.wado";
-use { LitToken, TokenSlot, token_slot_order } from "./lexer_gen.wado";
+use { LexerRule, lexer_alias_text } from "./ir.wado";
+use { TokenSlot, token_slot_order } from "./lexer_gen.wado";
 use { push_unique } from "./list_util.wado";
 use { CodeWriter, FnSpec, Vis, wado } from "wado-lang:wadopoet";
 use { HighlightRule, TokenSelector } from "./highlight_query.wado";
 use { GenSettings } from "./gen_settings.wado";
-use { Diagnostics, DiagnosticKind, DiagnosticOwner } from "./gir.wado";
+use {
+    AltBody,
+    Diagnostics,
+    DiagnosticKind,
+    DiagnosticOwner,
+    LitToken,
+    LoweredGrammar,
+    Rule,
+    rule_header,
+} from "./gir.wado";
 use { rule_kind_const } from "./gen_util.wado";
 use { HashMap } from "core:collections";
 
@@ -16,8 +25,7 @@ use { HashMap } from "core:collections";
 /// finished parse and performs none.
 pub fn gen_highlight(
     w: &mut CodeWriter,
-    grammar: &Grammar,
-    lit_tokens: &List<LitToken>,
+    grammar: &LoweredGrammar,
     query: &List<HighlightRule>,
     settings: &GenSettings,
     diagnostics: &mut Diagnostics,
@@ -26,7 +34,7 @@ pub fn gen_highlight(
         w,
         &grammar.lexer_rules,
         &grammar.parser_rules,
-        lit_tokens,
+        &grammar.lit_tokens,
         query,
         diagnostics,
     );
@@ -149,9 +157,9 @@ fn selector_desc(sel: &TokenSelector) -> String {
 
 /// Position of the named parser rule, or -1. An index rather than a reference:
 /// the caller reads the rule out of the list it already holds.
-fn parser_rule_index<S: AsStrSlice>(parser_rules: &List<ParserRule>, name: S) -> i32 {
+fn parser_rule_index<S: AsStrSlice>(parser_rules: &List<Rule>, name: S) -> i32 {
     for let mut i = 0; i < parser_rules.len(); i += 1 {
-        if parser_rules[i].name == name.as_str_slice() {
+        if rule_header(&parser_rules[i]).name == name.as_str_slice() {
             return i;
         }
     }
@@ -161,57 +169,60 @@ fn parser_rule_index<S: AsStrSlice>(parser_rules: &List<ParserRule>, name: S) ->
 /// Every token kind `rule` accepts, or `null` where an alternative is anything
 /// but one token or a delegation to such a rule (`fieldName : memberName`).
 /// `visiting` is the delegation chain being followed, which is what ends a cycle.
-fn rule_token_kinds(
-    rule: &ParserRule,
-    parser_rules: &List<ParserRule>,
-    idx: &KindIndex,
-    visiting: &mut List<String>,
-) -> Option<List<i32>>
-    contract visiting.contains(&rule.name)
+fn rule_token_kinds(rule: &Rule, parser_rules: &List<Rule>, visiting: &mut List<String>) -> Option<List<i32>>
+    contract visiting.contains(&rule_header(rule).name)
 {
     let mut kinds: List<i32> = [];
-    for let alt of &rule.alternatives {
-        if alt.elements.len() != 1 {
-            return null;
-        }
-        match &alt.elements[0] {
-            TokenRef(t) => match idx.by_name.get(t.name) {
-                Some(k) => kinds.push(k),
-                null => {
-                    return null;
-                },
-            },
-            Literal(l) => match idx.by_literal.get(l.text) {
-                Some(k) => kinds.push(k),
-                null => {
-                    return null;
-                },
-            },
-            RuleRef(r) => {
-                let at = parser_rule_index(parser_rules, &r.name);
-                if at < 0 || visiting.contains(&r.name) {
-                    return null;
-                }
-                visiting.push(r.name);
-                let delegated = rule_token_kinds(&parser_rules[at], parser_rules, idx, visiting);
-                visiting.pop();
-                match delegated {
-                    Some(inner) => {
-                        for let k of &inner {
-                            kinds.push(*k);
-                        }
-                    },
-                    null => {
-                        return null;
-                    },
-                }
-            },
-            _ => {
+    match rule {
+        Simple(s) => {
+            if !alt_token_kinds(&s.body, parser_rules, visiting, &mut kinds) {
                 return null;
-            },
-        }
+            }
+        },
+        MultiAlt(m) => {
+            for let alt of &m.alts {
+                if !alt_token_kinds(alt, parser_rules, visiting, &mut kinds) {
+                    return null;
+                }
+            }
+        },
+        // An LR alternative starts with the rule itself, so it is never one token.
+        LeftRecursive(_) => {
+            return null;
+        },
     }
     return Option::Some(kinds);
+}
+
+/// Push the token kinds `alt` accepts onto `kinds`, or answer false where it is
+/// not one token or a delegation.
+fn alt_token_kinds(alt: &AltBody, parser_rules: &List<Rule>, visiting: &mut List<String>, kinds: &mut List<i32>) -> bool {
+    if alt.ops.len() != 1 {
+        return false;
+    }
+    match &alt.ops[0] {
+        Token(t) => kinds.push(t.kind),
+        Literal(l) => kinds.push(l.kind),
+        RuleCall(r) => {
+            let at = parser_rule_index(parser_rules, &r.target_name);
+            if at < 0 || visiting.contains(&r.target_name) {
+                return false;
+            }
+            visiting.push(r.target_name);
+            let delegated = rule_token_kinds(&parser_rules[at], parser_rules, visiting);
+            visiting.pop();
+            let Some(inner) = delegated else {
+                return false;
+            };
+            for let k of &inner {
+                kinds.push(*k);
+            }
+        },
+        _ => {
+            return false;
+        },
+    }
+    return true;
 }
 
 impl ResolvedQuery {
@@ -269,7 +280,7 @@ impl ResolvedQuery {
 }
 
 fn resolve_query(
-    parser_rules: &List<ParserRule>,
+    parser_rules: &List<Rule>,
     idx: &KindIndex,
     query: &List<HighlightRule>,
     diagnostics: &mut Diagnostics,
@@ -286,13 +297,14 @@ fn resolve_query(
                 let at = parser_rule_index(parser_rules, name);
                 if at >= 0 {
                     let captured = &parser_rules[at];
-                    let mut visiting: List<String> = [captured.name];
-                    match rule_token_kinds(captured, parser_rules, idx, &mut visiting) {
+                    let captured_name = rule_header(captured).name;
+                    let mut visiting: List<String> = [captured_name];
+                    match rule_token_kinds(captured, parser_rules, &mut visiting) {
                         Some(kinds) => resolved.push_rule_capture(at, kinds, rule.capture, order),
                         null => diagnostics.warn(
                             &DiagnosticOwner::host("highlight"),
                             DiagnosticKind::HighlightQuery,
-                            `highlight query: '(${captured.name}) @${rule.capture}' needs every alternative of '${captured.name}' to be a single token, or a delegation to a rule that is`,
+                            `highlight query: '(${captured_name}) @${rule.capture}' needs every alternative of '${captured_name}' to be a single token, or a delegation to a rule that is`,
                         ),
                     }
                     continue;
@@ -340,8 +352,8 @@ fn slot_comment(slot: &TokenSlot, lexer_rules: &List<LexerRule>, lit_tokens: &Li
     };
 }
 
-fn rule_capture_literal<S: AsStrSlice>(rule: &ParserRule, capture_id: i32, order: i32, capture: S) -> String {
-    return `RuleCapture { rule_id: ${rule_kind_const(&rule.name)} as i32, capture_id: ${capture_id}, order: ${order} },  // @${capture}`;
+fn rule_capture_literal<S: AsStrSlice>(rule: &Rule, capture_id: i32, order: i32, capture: S) -> String {
+    return `RuleCapture { rule_id: ${rule_kind_const(&rule_header(rule).name)} as i32, capture_id: ${capture_id}, order: ${order} },  // @${capture}`;
 }
 
 fn gen_list_field(w: &mut CodeWriter, field: &String, rows: &List<String>) {
@@ -371,7 +383,7 @@ fn string_rows(items: &List<String>) -> List<String> {
 fn gen_highlight_mapping(
     w: &mut CodeWriter,
     lexer_rules: &List<LexerRule>,
-    parser_rules: &List<ParserRule>,
+    parser_rules: &List<Rule>,
     lit_tokens: &List<LitToken>,
     query: &List<HighlightRule>,
     diagnostics: &mut Diagnostics,

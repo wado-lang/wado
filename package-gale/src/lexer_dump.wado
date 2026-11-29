@@ -11,31 +11,26 @@ use {
     LexerRepeatElement,
 } from "./ir.wado";
 use {
+    LexerDecisions,
     LexerRuleRoute,
     LexerAltsEmit,
     LexerRepeatEmit,
     LexerGroupEmit,
-    collect_literal_tokens,
-    collect_keyword_rules,
-    resolve_ci,
     lexer_try_fn_name,
-    lexer_rule_routes,
     lexer_alt_suffix,
     find_fragment,
-    lexer_matcher_plans,
-    executed_action_rule_names,
     LexerBodyPlan,
     LexerSeqPlan,
     LexerGroupPlan,
     LexerRepeatPlan,
     LexerElemPlan,
 } from "./lexer_gen.wado";
-use { grammar_needs_latn, build_latn } from "./latn.wado";
-use { canonicalize_for_analysis } from "./codegen.wado";
+use { lower_for_emit } from "./codegen.wado";
+use { GenSettings } from "./gen_settings.wado";
 use { HashMap } from "core:collections";
 
-/// Read-only inputs every walk step needs. Assembled once from the grammar,
-/// exactly as `generate` assembles them for `gen_lexer`.
+/// Read-only inputs every walk step needs: what `lower_for_emit` settled for
+/// `gen_lexer`.
 struct DumpCtx {
     rules: List<LexerRule>,
     grammar_opts: List<GrammarOption>,
@@ -72,34 +67,19 @@ struct DumpOut {
     char_sets: i32 = 0,
 }
 
-/// Render the per-rule lexer emit report for an assembled grammar, canonicalized
-/// and read the way `generate` does for `gen_lexer`.
+/// Render the per-rule lexer emit report for an assembled grammar: the decisions
+/// `generate` settles for `gen_lexer`, read out.
 pub fn render_lexer_dump(assembled: &Grammar) -> String {
     let mut grammar = *assembled;
-    canonicalize_for_analysis(&mut grammar);
-    let empty_opts: List<GrammarOption> = [];
-    let atn_class = latn_rule_indices(&grammar);
-    let replayed = executed_action_rule_names(&grammar);
-    let ctx = DumpCtx {
-        rules: grammar.lexer_rules,
-        grammar_opts: grammar.options,
-        routes: lexer_rule_routes(
-            &grammar.lexer_rules,
-            &collect_keyword_rules(&grammar.lexer_rules, &grammar.options),
-            &collect_literal_tokens(&grammar.parser_rules),
-            &grammar.options,
-            resolve_ci(&grammar.options, &empty_opts),
-            &atn_class,
-            &replayed,
-        ),
-        atn_class,
-    };
+    let inputs = lower_for_emit(&mut grammar, GenSettings {});
+    let LexerDecisions { routes, plans, atn_class, .. } = inputs.settle_lexer();
+    let lowered = inputs.lowered;
+    let ctx = DumpCtx { rules: lowered.lexer_rules, grammar_opts: lowered.options, routes, atn_class };
 
     let mut o = DumpOut {
-        text: String::with_capacity(256 + 192 * grammar.lexer_rules.len()),
+        text: String::with_capacity(256 + 192 * ctx.rules.len()),
     };
-    o.text.push_str(`grammar ${grammar.name} (lexer)\n\n`);
-    let plans = lexer_matcher_plans(&ctx.rules, &ctx.routes, &ctx.grammar_opts, &ctx.atn_class, &replayed);
+    o.text.push_str(`grammar ${lowered.name} (lexer)\n\n`);
     for let mut i = 0; i < ctx.rules.len(); i += 1 {
         render_rule(&mut o, &ctx, &ctx.rules[i], &ctx.routes[i], &plans.rules[i]);
     }
@@ -111,22 +91,6 @@ pub fn render_lexer_dump(assembled: &Grammar) -> String {
     }
     render_summary(&mut o);
     return o.text;
-}
-
-/// The lexer-ATN routing map, built exactly as `generate` builds it: nothing
-/// unless some rule is ATN-class, then one entry per such rule.
-fn latn_rule_indices(grammar: &Grammar) -> HashMap<String, i32> {
-    let mut out = HashMap::<String, i32>::new();
-    if !grammar_needs_latn(grammar) {
-        return out;
-    }
-    let latn = build_latn(grammar);
-    for let name of &latn.atn_class_rules {
-        if let Some(idx) = latn.rule_index.get(*name) {
-            out[*name] = idx;
-        }
-    }
-    return out;
 }
 
 fn render_rule(o: &mut DumpOut, ctx: &DumpCtx, rule: &LexerRule, route: &LexerRuleRoute, plan: &Option<LexerBodyPlan>) {
