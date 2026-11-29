@@ -246,7 +246,8 @@ Fold `[a, b, c].1` to `b`.
 
 ##### `const_ascii_push`
 
-Turn a push of a constant ASCII character into a byte push.
+Turn a push of a constant ASCII character, or of a one-byte string literal, into
+a byte push.
 
 ##### `append_fuse`
 

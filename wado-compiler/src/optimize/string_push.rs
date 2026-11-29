@@ -91,12 +91,14 @@ impl Ctx {
     }
 }
 
-/// Retarget `buf.push(<const char < 0x80>)` to
-/// `buf.push_ascii_byte(<byte>)`, skipping `encode_char`'s UTF-8 width
-/// dispatch: a constant ASCII scalar is always one byte. The rewrite is an
-/// in-place call edit — swap the callee, coerce the `char` to its `u8`.
+/// Retarget a one-byte constant append, `buf.push(<const char < 0x80>)` or
+/// `buf.push_str(<one-byte literal>)`, to `buf.push_ascii_byte(<byte>)`. A
+/// constant ASCII scalar is always one byte, so `encode_char`'s UTF-8 width
+/// dispatch goes, and the literal's byte is stored rather than copied. The
+/// rewrite is an in-place call edit: swap the callee, pass the `u8`.
 pub(super) struct ConstAsciiPushRule {
     push_char_id: FuncId,
+    push_str_ids: IndexSet<FuncId>,
     push_ascii_id: FuncId,
 }
 
@@ -106,43 +108,55 @@ impl ConstAsciiPushRule {
     pub(super) fn new(ctx: &Ctx) -> Option<Self> {
         Some(Self {
             push_char_id: ctx.push_char_id,
+            push_str_ids: ctx.push_str_ids.clone(),
             push_ascii_id: ctx.push_ascii_id?,
         })
+    }
+
+    /// The byte the append `func_id(_, arg)` writes, where it is one constant
+    /// ASCII byte.
+    fn const_byte(&self, body: &Body, func_id: FuncId, arg: Operand) -> Option<u8> {
+        if func_id == self.push_char_id {
+            return u8::try_from(u32::from(body.operand_const_char(arg)?))
+                .ok()
+                .filter(u8::is_ascii);
+        }
+        if !self.push_str_ids.contains(&func_id) {
+            return None;
+        }
+        match const_str_bytes(body, arg.as_expr()?)? {
+            &[byte] => Some(byte),
+            _ => None,
+        }
     }
 }
 
 impl Rule for ConstAsciiPushRule {
     fn apply_expr(&self, engine: &mut Engine, id: ExprId) -> bool {
-        let (receiver, arg0, type_args_empty, ceiling) = {
+        let (receiver, byte, ceiling) = {
+            let body = &*engine.body;
             let ExprKind::Call {
                 func_id,
                 args,
                 type_args,
                 ceiling,
-            } = &engine.body.exprs[id].kind
+            } = &body.exprs[id].kind
             else {
                 return false;
             };
             let (Some(receiver), [arg0]) = args.split() else {
                 return false;
             };
-            if *func_id != self.push_char_id {
+            if !type_args.is_empty() {
                 return false;
             }
-            (receiver.expr, arg0.expr, type_args.is_empty(), *ceiling)
+            let Some(byte) = self.const_byte(body, *func_id, arg0.expr) else {
+                return false;
+            };
+            (receiver.expr, byte, *ceiling)
         };
-        if !type_args_empty {
-            return false;
-        }
-        let Some(ch) = engine.body.operand_const_char(arg0) else {
-            return false;
-        };
-        let code = u32::from(ch);
-        if code >= 0x80 {
-            return false;
-        }
         let byte_arg = engine.const_operand(
-            ValueKind::Int(u64::from(code), TypeTable::U8),
+            ValueKind::Int(u64::from(byte), TypeTable::U8),
             TypeTable::U8,
         );
         engine.replace_expr_kind(
@@ -187,7 +201,7 @@ const MAX_FUSED_PIECES: usize = 16;
 
 /// One append in a fused run.
 enum Piece {
-    /// A constant ASCII byte, from `push_ascii_byte`.
+    /// A constant ASCII byte, from `push_ascii_byte` or a one-byte literal.
     Byte(u8),
     /// A `push_str` argument, with its length when the argument is a literal.
     Str { arg: ExprId, const_len: Option<i32> },
@@ -254,16 +268,6 @@ impl AppendFuseRule {
             None => return None,
         };
         Some((recv, Piece::Str { arg, const_len }))
-    }
-
-    /// Whether `group` is worth a reservation of its own: two appends share
-    /// one, and a lone one-byte `push_str` turns a copy into a store.
-    fn worth_fusing(&self, body: &Body, group: &[(StmtId, Piece)]) -> bool {
-        match group {
-            [(stmt, Piece::Byte(_))] => self.push_ascii_id != Some(append_callee(body, *stmt)),
-            [_] => false,
-            _ => true,
-        }
     }
 
     /// Build the fused statements for `run`, all appending to `recv`.
@@ -492,7 +496,7 @@ impl Rule for AppendFuseRule {
                 }
             }
             for group in groups(run) {
-                if !self.worth_fusing(engine.body, &group) {
+                if group.len() < 2 {
                     out.extend(group.into_iter().map(|(stmt, _)| stmt));
                     continue;
                 }
@@ -503,7 +507,7 @@ impl Rule for AppendFuseRule {
                         .iter()
                         .map(|&(stmt, _)| append_ceiling(engine.body, stmt))
                         .min()
-                        .expect("a fused group is not empty"),
+                        .expect("a fused group holds two appends"),
                 };
                 let group = group.into_iter().map(|(_, piece)| piece).collect();
                 out.extend(self.emit(engine, recv, group, at));
@@ -518,26 +522,12 @@ impl Rule for AppendFuseRule {
     }
 }
 
-/// The append call `stmt` makes.
-fn append_call(body: &Body, stmt: StmtId) -> ExprId {
+/// The ceiling of the append call `stmt` makes.
+fn append_ceiling(body: &Body, stmt: StmtId) -> Heat {
     let StmtKind::Expr(Operand::Expr(call)) = body.stmts[stmt].kind else {
         unreachable!("an append is a call statement");
     };
-    call
-}
-
-/// The ceiling of the append call `stmt` makes.
-fn append_ceiling(body: &Body, stmt: StmtId) -> Heat {
-    body.exprs[append_call(body, stmt)].kind.ceiling()
-}
-
-/// The function the append call `stmt` makes calls.
-fn append_callee(body: &Body, stmt: StmtId) -> FuncId {
-    let (_, func_id, _) = body.exprs[append_call(body, stmt)]
-        .kind
-        .as_method_call()
-        .expect("an append is a method call");
-    func_id
+    body.exprs[call].kind.ceiling()
 }
 
 /// Where a fused run's statements go, and the ceiling its calls take.
