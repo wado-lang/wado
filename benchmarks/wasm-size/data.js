@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795916069927,
+  "lastUpdate": 1795925169935,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -83745,6 +83745,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c0b13a0d370d76a01854dfd8fff269263e7554c5"
         },
         "date": 1795916068843,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7302,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24910,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334753,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "93f345fef839c778455856c345fddf3d24d56cc4",
+          "message": "Merge pull request #2805 from wado-lang/ccr-20bd15ab-9i3f8w\n\nrefactor(gale): the lexer matchers emit from plans that hold everything they read",
+          "timestamp": "2026-11-29T12:48:24+09:00",
+          "tree_id": "37b54a8f839b2e7c6142208c7e7b8d434ad1f08e",
+          "url": "https://github.com/wado-lang/wado/commit/93f345fef839c778455856c345fddf3d24d56cc4"
+        },
+        "date": 1795925168754,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
