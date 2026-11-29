@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the runtime library for this host, link example/hello.wado against it
-# with `wado build --exe`, and run the executable. CI runs it on each platform
-# `--exe` links on, from Git Bash on Windows, where no mise is installed.
+# with `wado build --exe`, and run the executable. CI runs it on Linux, macOS
+# and Windows, from Git Bash on Windows, where no mise is installed.
 #
 # With WADO_PREBUILT set, `wado` is taken as built, as tools/dev-bin.sh takes it.
 set -xeuo pipefail
