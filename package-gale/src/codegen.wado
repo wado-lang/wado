@@ -270,7 +270,6 @@ pub struct EmitInputs {
     /// Built only where `needs_latn`, and empty otherwise.
     pub latn: LatnResult,
     pub needs_latn: bool,
-    pub num_tokens: i32,
     pub tokens: LexerTokenTable,
     /// Which of `$mode`'s fields the lexer bodies name, read before staging
     /// translated them.
@@ -341,13 +340,12 @@ pub fn lower_for_emit(grammar: &mut Grammar, options: GenSettings) -> EmitInputs
     // Ahead of lowering, so the snapshot in `LoweredGrammar.diagnostics` that
     // `gale dump` renders holds them.
     warn_lexer_rules(grammar, &settings, &latn.atn_class_rules, &mut diagnostics);
-    let num_tokens = token_kinds.len();
     let tokens = token_kinds.table;
     let mut lctx = lower_context(grammar, token_kinds, settings, diagnostics);
     // Lowered up front, so CST emission reads `AltBody.fields` and `GroupShape`,
     // and the analysis caches and interned tables pass on to the parser emit.
     let lowered = lower(grammar, &lit_tokens, &mut lctx);
-    return EmitInputs { lowered, lctx, lexer_members, parser_members, latn, needs_latn, num_tokens, tokens, mode_use };
+    return EmitInputs { lowered, lctx, lexer_members, parser_members, latn, needs_latn, tokens, mode_use };
 }
 
 pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOutput {
@@ -360,7 +358,7 @@ pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOu
         },
     );
     let lexer = inputs.settle_lexer();
-    let EmitInputs { lowered, lctx, lexer_members, parser_members, latn, needs_latn, num_tokens, .. } = inputs;
+    let EmitInputs { lowered, lctx, lexer_members, parser_members, latn, needs_latn, .. } = inputs;
     // Pre-size the output buffer from the grammar's rule count so the
     // bulk of `String::push_str` calls in `CodeWriter::line` don't
     // trigger `String::grow` doubling events. Empirical Rust*.g4 output
@@ -370,7 +368,7 @@ pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOu
     let mut w = CodeWriter::with_capacity(estimated_size);
     // Every grammar reads its recovery sets off the ATN; only the simulator's
     // grammars also embed it.
-    let atn = build_atn_with(grammar, &lowered, num_tokens);
+    let atn = build_atn_with(grammar, &lowered, lexer.tokens.kinds.len());
     let mut ctx = emit_context(&lowered, lctx, &atn);
     let emit_follow = ctx.plan.emit_follow;
     let emit_highlight = options.highlight_query matches { Some(_) };
