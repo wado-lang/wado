@@ -1,0 +1,23 @@
+// Regression test: `push_str(&line)` with `line: &String` instantiates
+// `push_str` at `&&String`, a reference to a reference, which is a `$Cell`
+// holding the `&String`. The append fusion writes a piece with
+// `internal_write_str_at` and `len`, which take the `String` itself, so a
+// source one reference too deep is not a piece: fusing it read the `$Cell` as
+// the `String` and emitted an invalid module.
+
+use { println, Stdout } from "core:cli";
+
+export fn run() with Stdout {
+    let lines: List<String> = builtin::black_box(["ab", "cde"]);
+    let mut out = "";
+    for let line of &lines {
+        out.push_str(&line);
+        out.push_str("\n");
+    }
+    println(out);
+}
+
+__DATA__
+{
+    "stdout": "ab\ncde\n\n"
+}

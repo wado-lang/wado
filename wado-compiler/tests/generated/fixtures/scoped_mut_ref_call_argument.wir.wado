@@ -3424,17 +3424,18 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/SeededHasher^cor
     let a_52: u64;
     let hi_55: i64;
     let $licm_arith_131: i32;
+    let $clamped_bound_137: i32;
     len = $mv$bytes$end - $mv$bytes$start;
     a_52 = self.state ^ builtin::i64_extend_i32_s(len);
     $load_1 = self.key;
     multivalue_bind [a_52, hi_55] = i64.mul_wide_u(a_52, $load_1);
     a_52 = a_52 ^ hi_55;
     i = 0;
-    $licm_arith_131 = $mv$bytes$end - $mv$bytes$start;
+    $clamped_bound_137 = local.tee $licm_arith_131($mv$bytes$end - $mv$bytes$start) & (($licm_arith_131 >> 31) ^ -1);
     b402: block {
         l403: loop {
             break_if b402 (i + 8) > len;
-            hi_55 = ((((((builtin::i64_extend_i32_u(if @unlikely(((0 <= i) & (i < $licm_arith_131)) == 0) {
+            hi_55 = ((((((builtin::i64_extend_i32_u(if @unlikely(i >=u $clamped_bound_137) {
                 cold_path;
                 "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, $licm_arith_131, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:105"), used: 33 });
                 unreachable;
@@ -3476,11 +3477,11 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/SeededHasher^cor
     if i < len {
         $load_1 = 0_i64;
         len = len - 1;
-        $mv$bytes$end = $mv$bytes$end - $mv$bytes$start;
+        $licm_arith_131 = local.tee $mv$bytes$end($mv$bytes$end - $mv$bytes$start) & (($mv$bytes$end >> 31) ^ -1);
         b413: block {
             l414: loop {
                 break_if b413 len < i;
-                $load_1 = ($load_1 << 8_i64) | builtin::i64_extend_i32_u(if @unlikely(((0 <= len) & (len < $mv$bytes$end)) == 0) {
+                $load_1 = ($load_1 << 8_i64) | builtin::i64_extend_i32_u(if @unlikely(len >=u $licm_arith_131) {
                     cold_path;
                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(len, $mv$bytes$end, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:112"), used: 33 });
                     unreachable;

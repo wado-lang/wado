@@ -5931,12 +5931,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::replacen<core:pr
     let $sroa_result_repr_193: ref Array<u8>;
     let $sroa_result_used_194: i32;
     let $sroa_write_back_198: ref "core:prelude/string.wado//String";
+    let $clamped_bound_203: i32;
     $sroa_result_repr_193 = builtin::array_new<u8>(local.tee len_5(local.tee $load_0(self.end)));
     $sroa_result_used_194 = 0;
     run_start = 0;
     pos_8 = 0;
     limit = len_5 - 1;
     $licm_repr_183 = self.repr;
+    $clamped_bound_203 = ($load_0 + 1) & (($load_0 >> 31) ^ -1);
     b827: block {
         l828: loop {
             break_if b827 pos_8 > limit;
@@ -5963,7 +5965,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::replacen<core:pr
                     if (run_start == 0) | (run_start == $load_0) {
                         break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_15: 1;
                     }
-                    if (run_start < 0) | (run_start > $load_0) {
+                    if $clamped_bound_203 <=u run_start {
                         break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_15: 0;
                     }
                     break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_15: (builtin::array_get_value<u8>($licm_repr_183, run_start) & 192) != 128;
@@ -5972,7 +5974,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::replacen<core:pr
                         if (pos_8 == 0) | (pos_8 == $load_0) {
                             break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_20: 1;
                         }
-                        if (pos_8 < 0) | (pos_8 > $load_0) {
+                        if $clamped_bound_203 <=u pos_8 {
                             break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_20: 0;
                         }
                         break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_20: (builtin::array_get_value<u8>($licm_repr_183, pos_8) & 192) != 128;

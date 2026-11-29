@@ -3613,6 +3613,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_be$sroa[return]"(self, n) {
     let $licm_end_19: i32;
     let $licm_start_20: i32;
     let $licm_repr_21: ref Array<u8>;
+    let $clamped_bound_24: i32;
     $load_0 = self.pos;
     if @unlikely(n > ((local.tee $load_1(self.input).end - $load_1.start) - $load_0)) {
         cold_path;
@@ -3623,7 +3624,8 @@ fn "core:cbor/core:cbor/CborDeserializer::read_be$sroa[return]"(self, n) {
     $licm_end_19 = $load_1.end;
     $licm_start_20 = $load_1.start;
     $licm_repr_21 = $load_1.repr;
-    if (if local.tee $licm_end_19($licm_end_19 - $licm_start_20) >= 0 -> i32 {
+    $clamped_bound_24 = local.tee $licm_end_19($licm_end_19 - $licm_start_20) & (($licm_end_19 >> 31) ^ -1);
+    if (if $licm_end_19 >= 0 -> i32 {
         ($load_0 >= 0) & (n <= ($licm_end_19 - $load_0));
     } else {
         0;
@@ -3654,7 +3656,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_be$sroa[return]"(self, n) {
         b431: block {
             l432: loop {
                 break_if b431 i >= n;
-                v = (v << 8_i64) | builtin::i64_extend_i32_u($contract_arg_0 = $load_0 + i; if @unlikely(((0 <= $contract_arg_0) & ($contract_arg_0 < $licm_end_19)) == 0) {
+                v = (v << 8_i64) | builtin::i64_extend_i32_u(if @unlikely(local.tee $contract_arg_0($load_0 + i) >=u $clamped_bound_24) {
                     cold_path;
                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, $licm_end_19, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:cbor:980"), used: 13 });
                     unreachable;
@@ -3874,6 +3876,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_bytes_body$sroa[return]"(self, ar
     let out_3: ref "core:prelude/list.wado//List<u8>";
     let $qm_e_5: ref "core:serde//DeserializeError";
     let $pattern_temp_0: ref "tuple//[u8, u8, u64, bool]";
+    let n_40: i32;
     let new_used_45: i32;
     let end_48: i32;
     let a_62: i32;
@@ -3925,33 +3928,33 @@ fn "core:cbor/core:cbor/CborDeserializer::read_bytes_body$sroa[return]"(self, ar
     indef = local.tee $load_1(self.input).end;
     $load_2 = $load_1.start;
     $sroa_other_repr_42_131 = $load_1.repr;
-    indef = indef - $load_2;
+    $load_3 = local.tee indef(indef - $load_2) & ((indef >> 31) ^ -1);
     $licm_repr_88 = out_3.repr;
-    $load_3 = 0 > indef;
-    n_93 = self.pos;
+    n_93 = 0 > indef;
+    end_101 = self.pos;
     block {
         l476: loop {
-            if if @unlikely(n_93 >= indef) {
+            if if @unlikely(end_101 >= indef) {
                 cold_path;
-                $qm_e_5 = "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s(n_93));
+                $qm_e_5 = "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s(end_101));
                 cold_path;
                 return 1, ref.null none, $qm_e_5;
-            }; if @unlikely(((0 <= n_93) & (n_93 < indef)) == 0) {
+            }; if @unlikely(end_101 >=u $load_3) {
                 cold_path;
-                "core:cbor/core:cbor/CborDeserializer::peek_byte$cold0$sroa[self.pos]"(n_93, indef);
+                "core:cbor/core:cbor/CborDeserializer::peek_byte$cold0$sroa[self.pos]"(end_101, indef);
                 unreachable;
-            }; builtin::array_get_value<u8>($sroa_other_repr_42_131, $load_2 + n_93) == 255 {
-                n_93 = n_93 + 1;
+            }; builtin::array_get_value<u8>($sroa_other_repr_42_131, $load_2 + end_101) == 255 {
+                end_101 = end_101 + 1;
                 $hfs_call_137 = out_3;
-                self.pos = n_93;
+                self.pos = end_101;
                 return 0, $hfs_call_137, ref.null none;
             }
             let $mv$$vr_20$1: ref null "tuple//[u8, u8, u64, bool]";
             let $mv$$vr_20$2: ref null "core:serde//DeserializeError";
-            multivalue_bind [n_93, $mv$$vr_20$1, $mv$$vr_20$2] = "core:cbor/core:cbor/CborDeserializer::read_head$sroa[return]"(self);
-            n_93 = local.tee $pattern_temp_0((if @likely(n_93 == 0) -> ref "tuple//[u8, u8, u64, bool]" {
+            multivalue_bind [end_101, $mv$$vr_20$1, $mv$$vr_20$2] = "core:cbor/core:cbor/CborDeserializer::read_head$sroa[return]"(self);
+            end_101 = local.tee $pattern_temp_0((if @likely(end_101 == 0) -> ref "tuple//[u8, u8, u64, bool]" {
                 ref.as_non_null($mv$$vr_20$1);
-            } else if @likely(n_93 == 1) -> ref "tuple//[u8, u8, u64, bool]" {
+            } else if @likely(end_101 == 1) -> ref "tuple//[u8, u8, u64, bool]" {
                 cold_path;
                 $qm_e_5 = ref.as_non_null($mv$$vr_20$2);
                 cold_path;
@@ -3960,28 +3963,28 @@ fn "core:cbor/core:cbor/CborDeserializer::read_bytes_body$sroa[return]"(self, ar
                 unreachable;
             })).0;
             arg = $pattern_temp_0.2;
-            if @unlikely(select i32(n_93 != 2, 1, $pattern_temp_0.3)) {
+            if @unlikely(select i32(end_101 != 2, 1, $pattern_temp_0.3)) {
                 cold_path;
-                n_93 = self.pos;
-                return 1, ref.null none, "core:serde/core:serde/DeserializeError::malformed<core:prelude/string.wado/String>"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("invalid chunk in indefinite byte string"), used: 39 }, builtin::i64_extend_i32_s(n_93));
+                end_101 = self.pos;
+                return 1, ref.null none, "core:serde/core:serde/DeserializeError::malformed<core:prelude/string.wado/String>"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("invalid chunk in indefinite byte string"), used: 39 }, builtin::i64_extend_i32_s(end_101));
             }
             $thread_$inline_core_cbor_CborDeserializer__append_bytes_1: block {
-                n_93 = self.pos;
-                if @unlikely(arg >u builtin::i64_extend_i32_s(indef - n_93)) {
+                end_101 = self.pos;
+                if @unlikely(arg >u builtin::i64_extend_i32_s(indef - end_101)) {
                     cold_path;
-                    $qm_e_5 = "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s(n_93));
+                    $qm_e_5 = "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s(end_101));
                     cold_path;
                     return 1, ref.null none, $qm_e_5;
                 }
-                end_101 = builtin::i32_wrap_i64(arg);
+                n_40 = builtin::i32_wrap_i64(arg);
                 $inline_core_cbor_CborDeserializer__append_bytes_1__$inline_core_prelude_list_wado_List_u8___extend_from_slice_1: block {
-                    end_48 = n_93 + end_101;
-                    if @unlikely($load_3) {
+                    end_48 = end_101 + n_40;
+                    if @unlikely(n_93) {
                         cold_path;
                         "core:prelude/numeric.wado/i32::clamp$contract_report0"(0, indef, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/slice.wado:107"), used: 27 });
                         unreachable;
                     }
-                    if @unlikely(local.tee a_62(select i32(a_62 < indef, local.tee a_62(select i32(n_93 > 0, n_93, 0)), indef)) > indef) {
+                    if @unlikely(local.tee a_62(select i32(a_62 < indef, local.tee a_62(select i32(end_101 > 0, end_101, 0)), indef)) > indef) {
                         cold_path;
                         "core:prelude/numeric.wado/i32::clamp$contract_report0"(a_62, indef, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/slice.wado:108"), used: 27 });
                         unreachable;
@@ -3997,10 +4000,10 @@ fn "core:cbor/core:cbor/CborDeserializer::read_bytes_body$sroa[return]"(self, ar
                     builtin::array_copy<u8>($licm_repr_88, out_3.used, $sroa_other_repr_42_131, a_62, end_48);
                     out_3.used = new_used_45;
                 };
-                n_93 = n_93 + end_101;
+                end_101 = end_101 + n_40;
                 break $thread_$inline_core_cbor_CborDeserializer__append_bytes_1;
             };
-            self.pos = n_93;
+            self.pos = end_101;
             continue l476;
         };
     };
@@ -4273,6 +4276,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_text_key_range$unchecked$sroa[ret
 }
 
 fn "core:cbor/core:cbor/CborDeserializer::skip_item"(self, depth) {
+    let $load_10: i32;
     let $qm_e_3: ref "core:serde//DeserializeError";
     let head: ref "tuple//[u8, u8, u64, bool]";
     let arg: u64;
@@ -4339,20 +4343,20 @@ fn "core:cbor/core:cbor/CborDeserializer::skip_item"(self, depth) {
             $mv$$vr_42$0 = local.tee $licm_input_90(self.input).end;
             indef = $licm_input_90.start;
             $licm_repr_93 = $licm_input_90.repr;
-            $mv$$vr_42$0 = $mv$$vr_42$0 - indef;
+            $av_100 = local.tee $mv$$vr_42$0($mv$$vr_42$0 - indef) & (($mv$$vr_42$0 >> 31) ^ -1);
             b547: block {
                 l548: loop {
-                    if if @unlikely(local.tee $av_100(self.pos) >= $mv$$vr_42$0) {
+                    if if @unlikely(local.tee $load_10(self.pos) >= $mv$$vr_42$0) {
                         cold_path;
-                        $qm_e_3 = "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s($av_100));
+                        $qm_e_3 = "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s($load_10));
                         cold_path;
                         return $qm_e_3;
-                    }; if @unlikely(((0 <= $av_100) & ($av_100 < $mv$$vr_42$0)) == 0) {
+                    }; if @unlikely($load_10 >=u $av_100) {
                         cold_path;
-                        "core:cbor/core:cbor/CborDeserializer::peek_byte$cold0$sroa[self.pos]"($av_100, $mv$$vr_42$0);
+                        "core:cbor/core:cbor/CborDeserializer::peek_byte$cold0$sroa[self.pos]"($load_10, $mv$$vr_42$0);
                         unreachable;
-                    }; builtin::array_get_value<u8>($licm_repr_93, indef + $av_100) == 255 {
-                        self.pos = $av_100 + 1;
+                    }; builtin::array_get_value<u8>($licm_repr_93, indef + $load_10) == 255 {
+                        self.pos = $load_10 + 1;
                         break b547;
                     }
                     if @likely(ref.is_null(local.tee $mv$$vr_42$2("core:cbor/core:cbor/CborDeserializer::skip_item"(self, depth)))) {
@@ -4399,20 +4403,20 @@ fn "core:cbor/core:cbor/CborDeserializer::skip_item"(self, depth) {
             $mv$$vr_42$0 = local.tee $licm_input_90(self.input).end;
             indef = $licm_input_90.start;
             $licm_repr_93 = $licm_input_90.repr;
-            $mv$$vr_42$0 = $mv$$vr_42$0 - indef;
+            $av_100 = local.tee $mv$$vr_42$0($mv$$vr_42$0 - indef) & (($mv$$vr_42$0 >> 31) ^ -1);
             b559: block {
                 l560: loop {
-                    if if @unlikely(local.tee $av_100(self.pos) >= $mv$$vr_42$0) {
+                    if if @unlikely(local.tee $load_10(self.pos) >= $mv$$vr_42$0) {
                         cold_path;
-                        $qm_e_3 = "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s($av_100));
+                        $qm_e_3 = "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s($load_10));
                         cold_path;
                         return $qm_e_3;
-                    }; if @unlikely(((0 <= $av_100) & ($av_100 < $mv$$vr_42$0)) == 0) {
+                    }; if @unlikely($load_10 >=u $av_100) {
                         cold_path;
-                        "core:cbor/core:cbor/CborDeserializer::peek_byte$cold0$sroa[self.pos]"($av_100, $mv$$vr_42$0);
+                        "core:cbor/core:cbor/CborDeserializer::peek_byte$cold0$sroa[self.pos]"($load_10, $mv$$vr_42$0);
                         unreachable;
-                    }; builtin::array_get_value<u8>($licm_repr_93, indef + $av_100) == 255 {
-                        self.pos = $av_100 + 1;
+                    }; builtin::array_get_value<u8>($licm_repr_93, indef + $load_10) == 255 {
+                        self.pos = $load_10 + 1;
                         break b559;
                     }
                     if @likely(ref.is_null(local.tee $mv$$vr_42$2("core:cbor/core:cbor/CborDeserializer::skip_item"(self, depth)))) {
@@ -4463,6 +4467,7 @@ fn "core:cbor/core:cbor/CborDeserializer::skip_string_raw"(self, arg, indef, maj
     let $licm_start_28: i32;
     let $licm_repr_45: ref Array<u8>;
     let $hfs_pos_47: i32;
+    let $clamped_bound_50: i32;
     if indef == 0 {
         return $inline_core_cbor_CborDeserializer__advance_0: block -> ref null "core:serde//DeserializeError" {
             indef = self.pos;
@@ -4476,7 +4481,7 @@ fn "core:cbor/core:cbor/CborDeserializer::skip_string_raw"(self, arg, indef, maj
     }
     indef = local.tee $load_1(self.input).end;
     $licm_start_28 = $load_1.start;
-    indef = indef - $licm_start_28;
+    $clamped_bound_50 = local.tee indef(indef - $licm_start_28) & ((indef >> 31) ^ -1);
     $licm_repr_45 = $load_1.repr;
     $hfs_pos_47 = self.pos;
     block {
@@ -4486,7 +4491,7 @@ fn "core:cbor/core:cbor/CborDeserializer::skip_string_raw"(self, arg, indef, maj
                 $qm_e_5 = "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s($hfs_pos_47));
                 cold_path;
                 return $qm_e_5;
-            }; if @unlikely(((0 <= $hfs_pos_47) & ($hfs_pos_47 < indef)) == 0) {
+            }; if @unlikely($hfs_pos_47 >=u $clamped_bound_50) {
                 cold_path;
                 "core:cbor/core:cbor/CborDeserializer::peek_byte$cold0$sroa[self.pos]"($hfs_pos_47, indef);
                 unreachable;
@@ -5015,7 +5020,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"
     let i: i32;
     let b0: u8;
     let $contract_arg_0: i32;
-    len = $mv$bytes$end - $mv$bytes$start;
+    let $clamped_bound_43: i32;
+    $clamped_bound_43 = local.tee len($mv$bytes$end - $mv$bytes$start) & ((len >> 31) ^ -1);
     i = 0;
     b646: block {
         l647: loop {
@@ -5051,8 +5057,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"
             }
             if (((b0 >=u 225) & (b0 <u 240)) & (b0 != 237)) & ((i + 2) < len) {
                 if (((block -> u8 {
-                    $contract_arg_0 = i + 1;
-                    if @unlikely(((0 <= $contract_arg_0) & ($contract_arg_0 < len)) == 0) {
+                    if @unlikely(local.tee $contract_arg_0(i + 1) >=u $clamped_bound_43) {
                         cold_path;
                         "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1045"), used: 29 });
                         unreachable;
@@ -5072,8 +5077,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"
             }
             if ((b0 >=u 194) & (b0 <u 224)) & ((i + 1) < len) {
                 if ((block -> u8 {
-                    b0 = i + 1;
-                    if @unlikely(((0 <= b0) & (b0 < len)) == 0) {
+                    if @unlikely(local.tee b0(i + 1) >=u $clamped_bound_43) {
                         cold_path;
                         "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(b0, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1049"), used: 29 });
                         unreachable;
@@ -6293,6 +6297,7 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Deserialize::deserial
     let $pattern_temp_0: ref "tuple//[i64, bool, i32]";
     let $licm_input_76: ref "core:prelude/slice.wado//Slice<u8>";
     let $licm_repr_79: ref Array<u8>;
+    let $clamped_bound_96: i32;
     let $mv$$vr_7$0: i32;
     let $mv$$vr_7$1: ref null "tuple//[i64, bool, i32]";
     let $mv$$vr_7$2: ref null "core:serde//DeserializeError";
@@ -6328,7 +6333,7 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Deserialize::deserial
         $vr_discriminant_$mv$$vr_20$1 = local.tee $licm_input_76(local.tee d(seq.de).input).end;
         $vr_payload_0_$mv$$vr_20$1 = $licm_input_76.start;
         $licm_repr_79 = $licm_input_76.repr;
-        $vr_discriminant_$mv$$vr_20$1 = $vr_discriminant_$mv$$vr_20$1 - $vr_payload_0_$mv$$vr_20$1;
+        $clamped_bound_96 = local.tee $vr_discriminant_$mv$$vr_20$1($vr_discriminant_$mv$$vr_20$1 - $vr_payload_0_$mv$$vr_20$1) & (($vr_discriminant_$mv$$vr_20$1 >> 31) ^ -1);
         block {
             l830: loop {
                 let $mv$$vr_21$0: i32;
@@ -6362,7 +6367,7 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Deserialize::deserial
                                 cold_path;
                                 cold_path;
                                 return 1, ref.null none, $qm_e_24;
-                            }; if @unlikely(((0 <= $mv$$vr_7$0) & ($mv$$vr_7$0 < $vr_discriminant_$mv$$vr_20$1)) == 0) {
+                            }; if @unlikely($mv$$vr_7$0 >=u $clamped_bound_96) {
                                 cold_path;
                                 "core:cbor/core:cbor/CborDeserializer::peek_byte$cold0$sroa[self.pos]"($mv$$vr_7$0, $vr_discriminant_$mv$$vr_20$1);
                                 unreachable;

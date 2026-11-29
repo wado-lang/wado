@@ -2862,12 +2862,14 @@ fn "core:base64/encode_impl$dae[pad]$spec0"($mv$data$repr, $mv$data$end, $mv$tab
     let start_126: i32;
     let $licm_repr_459: ref Array<u8>;
     let $hfs_used_460: i32;
+    let $clamped_bound_461: i32;
     if $mv$data$end == 0 {
         return struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
     }
     remainder = $mv$data$end % 3;
     out_4 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(select i32(($mv$data$end - (q * 3)) != 0, (local.tee q($mv$data$end / 3) + 1) + (($mv$data$end ^ 3) >> 31), q) * 4), used: 0 };
     q = 0;
+    $clamped_bound_461 = $mv$data$end & (($mv$data$end >> 31) ^ -1);
     $licm_repr_459 = out_4.repr;
     $hfs_used_460 = 0;
     if select i32(select i32(select i32((if (if (builtin::i64_extend_i32_s($mv$data$end) + -3_i64) < builtin::i64_extend_i32_s($mv$data$end) -> i32 {
@@ -3007,7 +3009,7 @@ fn "core:base64/encode_impl$dae[pad]$spec0"($mv$data$repr, $mv$data$end, $mv$tab
         b346: block {
             l347: loop {
                 break_if b346 (q + 2) >= $mv$data$end;
-                if @unlikely(((0 <= q) & (q < $mv$data$end)) == 0) {
+                if @unlikely(q >=u $clamped_bound_461) {
                     cold_path;
                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(q, $mv$data$end, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:base64:78"), used: 14 });
                     unreachable;
@@ -3161,9 +3163,9 @@ fn "core:base64/encode_impl$dae[pad]$spec0"($mv$data$repr, $mv$data$end, $mv$tab
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_4, q);
                 }
-                $hfs_used_460 = out_4.used;
+                $clamped_bound_461 = out_4.used;
                 out_4.used = q;
-                builtin::array_set_u8(out_4.repr, $hfs_used_460, remainder);
+                builtin::array_set_u8(out_4.repr, $clamped_bound_461, remainder);
                 break $inline_core_prelude_string_wado_String__push_51;
             }
             if @unlikely((local.tee q(out_4.used) + 4) > builtin::array_len(out_4.repr)) {
@@ -3216,20 +3218,20 @@ fn "core:base64/encode_impl$dae[pad]$spec0"($mv$data$repr, $mv$data$end, $mv$tab
             }
             if local.tee q(builtin::array_get_value<u8>($mv$table$repr, q)) <u 128 {
                 q = q & 255;
-                if @unlikely(local.tee $hfs_used_460(out_4.used + 1) > builtin::array_len(out_4.repr)) {
+                if @unlikely(local.tee $clamped_bound_461(out_4.used + 1) > builtin::array_len(out_4.repr)) {
                     cold_path;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_4, $hfs_used_460);
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_4, $clamped_bound_461);
                 }
-                b0_6 = out_4.used;
-                out_4.used = $hfs_used_460;
-                builtin::array_set_u8(out_4.repr, b0_6, q);
+                $hfs_used_460 = out_4.used;
+                out_4.used = $clamped_bound_461;
+                builtin::array_set_u8(out_4.repr, $hfs_used_460, q);
                 break $inline_core_prelude_string_wado_String__push_80;
             }
-            if @unlikely((local.tee $hfs_used_460(out_4.used) + 4) > builtin::array_len(out_4.repr)) {
+            if @unlikely((local.tee $clamped_bound_461(out_4.used) + 4) > builtin::array_len(out_4.repr)) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_4, $hfs_used_460 + 4);
+                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_4, $clamped_bound_461 + 4);
             }
-            out_4.used = local.tee $hfs_used_460(out_4.used) + "core:prelude/string.wado/encode_char"(out_4.repr, $hfs_used_460, q);
+            out_4.used = local.tee $clamped_bound_461(out_4.used) + "core:prelude/string.wado/encode_char"(out_4.repr, $clamped_bound_461, q);
         };
         $inline_core_prelude_string_wado_String__push_90: block {
             if @unlikely(local.tee remainder(((remainder << 4) | ($mv$data$end >> 4)) & 63) >= $mv$table$used) {
@@ -3243,9 +3245,9 @@ fn "core:base64/encode_impl$dae[pad]$spec0"($mv$data$repr, $mv$data$end, $mv$tab
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_4, q);
                 }
-                $hfs_used_460 = out_4.used;
+                $clamped_bound_461 = out_4.used;
                 out_4.used = q;
-                builtin::array_set_u8(out_4.repr, $hfs_used_460, remainder);
+                builtin::array_set_u8(out_4.repr, $clamped_bound_461, remainder);
                 break $inline_core_prelude_string_wado_String__push_90;
             }
             if @unlikely((local.tee q(out_4.used) + 4) > builtin::array_len(out_4.repr)) {

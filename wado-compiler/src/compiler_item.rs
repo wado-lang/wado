@@ -222,6 +222,9 @@ pub enum CompilerItem {
     /// `core:linear::ListView<T>` — what a sync import's `list<T>` parameter
     /// of numbers takes.
     ListView,
+    /// `core:linear::LinearArray<T>`, whose `len` the optimizer reads as a
+    /// length: only `core:linear` writes it, and never a negative one.
+    LinearArray,
 
     // ── Resources ─────────────────────────────────────────────────────
     /// `Future<T>` — the CM future handle a `future` type lowers to.
@@ -874,6 +877,7 @@ impl CompilerItem {
         Self::ReadInto,
         Self::ListArg,
         Self::ListView,
+        Self::LinearArray,
         Self::Future,
         Self::FutureWritable,
         Self::Subtask,
@@ -1169,6 +1173,7 @@ impl CompilerItem {
             Self::ReadInto => "read_into",
             Self::ListArg => "list_arg",
             Self::ListView => "list_view",
+            Self::LinearArray => "linear_array",
             Self::Future => "future",
             Self::FutureWritable => "future_writable",
             Self::Subtask => "subtask",
@@ -1627,7 +1632,7 @@ impl CompilerItem {
             Self::KilnRequest | Self::KilnNoOptions => generator_world,
             // Loaded only when a module imports `core:linear`, which every one
             // declaring a `&ListView<T>` parameter does.
-            Self::ListArg | Self::ListView => false,
+            Self::ListArg | Self::ListView | Self::LinearArray => false,
             // Loaded only when the user imports `core:collections`.
             Self::HashMap
             | Self::MapEntriesIter
@@ -1843,7 +1848,8 @@ impl CompilerItem {
             | Self::ArgBuffer
             | Self::CopyBuffer
             | Self::ReadInto
-            | Self::ListView => CompilerItemKind::Struct,
+            | Self::ListView
+            | Self::LinearArray => CompilerItemKind::Struct,
             Self::Future
             | Self::FutureWritable
             | Self::Stream

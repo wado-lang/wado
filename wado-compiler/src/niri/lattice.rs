@@ -11,7 +11,7 @@ use crate::const_eval::{
     MAX_SEQ_ELEMENTS, Value, eval_binary, eval_cast, eval_unary, is_moved_marker, prim_of,
 };
 use crate::module_source::ModuleSource;
-use crate::nir::{NirBinaryOp, NirUnaryOp};
+use crate::nir::{NirBinaryOp, NirUnaryOp, builtin_type_args};
 use crate::nir_arena::{ArmData, BlockId, Body, ExprId, ExprKind, Operand, PatId, StmtKind};
 use crate::nir_value_graph::{ValueId, ValueKind, value_kind_to_const};
 use crate::primitive::PrimitiveType;
@@ -569,7 +569,13 @@ impl Interpreter<'_> {
     /// A write denotes nothing — the executor performs it as a statement — and
     /// nor does a hint, which it steps past.
     pub(super) fn try_ctfe_builtin_fold(&self, body: &Body, e: ExprId) -> Lattice {
-        let ExprKind::Call { func_id, args, .. } = &body.exprs[e].kind else {
+        let ExprKind::Call {
+            func_id,
+            args,
+            type_args,
+            ..
+        } = &body.exprs[e].kind
+        else {
             return Lattice::Unevaluated;
         };
         let Some(builtin) = self.facts.builtin(func_id) else {
@@ -577,6 +583,21 @@ impl Interpreter<'_> {
         };
         let args = &args[..];
         match &builtin {
+            CtfeBuiltin::SizeOf(instance_ty) => {
+                let instance = instance_ty.as_ref().map(std::slice::from_ref);
+                let &[ty] = builtin_type_args(type_args, instance) else {
+                    unreachable!("`size_of` takes one type argument");
+                };
+                let width = self
+                    .type_table
+                    .primitive_head(ty)
+                    .and_then(PrimitiveType::any_bits_width)
+                    .expect("the elaborator admits only an `AnyBits` type argument");
+                Lattice::Const(Value::Int {
+                    value: width as u64,
+                    prim: PrimitiveType::I32,
+                })
+            }
             CtfeBuiltin::ArrayLen => {
                 let [arr] = args else {
                     unreachable!("`array_len` takes an array");

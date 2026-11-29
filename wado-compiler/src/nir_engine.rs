@@ -868,18 +868,10 @@ impl<'a> Engine<'a> {
             // `labeled_block_fusion` clones a block, `local_index` and all.
             _ => false,
         };
-        if !bound_once {
-            return false;
-        }
-        // A write through a reference leaves no assign target to see, so a local
-        // whose address was taken is out regardless of how it reads.
-        if self.body_address_taken().contains(&local) {
-            return false;
-        }
-        !self
-            .local_reads(local)
-            .iter()
-            .any(|&m| self.is_assign_target(m))
+        bound_once
+            && self
+                .local_assigned_values(local)
+                .is_some_and(|mut values| values.next().is_none())
     }
 
     /// How many `Let` statements and pattern bindings bind `local`.
@@ -1205,10 +1197,35 @@ impl<'a> Engine<'a> {
     /// Whether `mention` is the target slot (LHS place) of an `Assign`. Shared by
     /// the optimizer passes that must not treat a write place as a value read.
     pub(super) fn is_assign_target(&self, mention: ExprId) -> bool {
+        self.assigned_value(mention).is_some()
+    }
+
+    /// The value the assignment whose target is `mention` stores.
+    fn assigned_value(&self, mention: ExprId) -> Option<Operand> {
         let Some(NodeRef::Expr(parent)) = self.parent_of(NodeRef::Expr(mention)) else {
-            return false;
+            return None;
         };
-        matches!(&self.body.exprs[parent].kind, ExprKind::Assign { target, .. } if *target == mention)
+        let ExprKind::Assign { target, value } = &self.body.exprs[parent].kind else {
+            return None;
+        };
+        (*target == mention).then_some(*value)
+    }
+
+    /// The value each assignment to `local` stores, or `None` where a write
+    /// through a reference may store one no assignment shows.
+    pub fn local_assigned_values(
+        &mut self,
+        local: u32,
+    ) -> Option<impl Iterator<Item = Operand> + '_> {
+        if self.body_address_taken().contains(&local) {
+            return None;
+        }
+        let this = &*self;
+        Some(
+            this.local_reads(local)
+                .iter()
+                .filter_map(|&m| this.assigned_value(m)),
+        )
     }
 
     fn set_parent(&mut self, child: NodeRef, parent: Option<NodeRef>) {

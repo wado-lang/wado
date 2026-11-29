@@ -28,6 +28,7 @@ use crate::optimize::mod_ref;
 use crate::optimize::value_copy::mutation::MutationOracle;
 use crate::rarity::{Mark, Rarity};
 use crate::tir::{ResolvedType, TypeId};
+use crate::token::Span;
 use crate::type_table::TypeTable;
 
 /// Every reachable block, each before the blocks nested under it.
@@ -1825,4 +1826,20 @@ fn node_yields_value(engine: &Engine, node: NodeRef) -> bool {
         }
         NodeRef::Pat(_) => false,
     }
+}
+
+/// `node` and every ancestor up to the body root, innermost first.
+pub(super) fn ancestors<'e>(
+    engine: &'e Engine,
+    node: NodeRef,
+) -> impl Iterator<Item = NodeRef> + 'e {
+    std::iter::successors(Some(node), |&n| engine.parent_of(n))
+}
+
+/// Build a `Local` read expression for `index`.
+pub(super) fn local_read(engine: &mut Engine, index: u32, span: Span) -> Operand {
+    let ty = engine.locals()[index as usize].type_id;
+    let name = engine.local_name(index);
+    let e = engine.alloc_expr(ExprKind::Local { index, name }, ty, span);
+    Operand::Expr(e)
 }

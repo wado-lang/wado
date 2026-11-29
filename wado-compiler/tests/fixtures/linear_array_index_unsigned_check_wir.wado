@@ -1,0 +1,23 @@
+// A `LinearArray`'s `len` is a length, never negative, so the index contract
+// `0 <= index < len` fuses into one unsigned compare as a `List`'s does.
+use { println, Stdout } from "core:cli";
+use { LinearArray } from "core:linear";
+
+#[inline(never)]
+fn at(xs: &LinearArray<i32>, i: i32) -> i32 {
+    return xs[i];
+}
+
+export fn run() with Stdout {
+    let xs = LinearArray::<i32>::filled(builtin::black_box(3), 7);
+    println(`${at(&xs, builtin::black_box(2))}`);
+}
+
+__DATA__
+{
+  "stdout": "7\n",
+  "wir_pass": {"O2": ["nir/unsigned_range_check"]},
+  "wir_scope": "linear_array_index_unsigned_check_wir.wado/at",
+  "wir_expect:O2": ["i >=u $mv$xs$len"],
+  "wir_not_expect:O2": ["0 <= i"]
+}
