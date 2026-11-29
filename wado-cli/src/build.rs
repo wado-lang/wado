@@ -152,7 +152,7 @@ fn format_usage() -> String {
     .unwrap();
     writeln!(
         buf,
-        "A named input, which needs -o -, builds that file as `wado run` would."
+        "A named input, which needs -o - or --exe, builds that file as `wado run` would."
     )
     .unwrap();
     writeln!(buf).unwrap();
@@ -223,7 +223,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<BuildOptions, CliExit> {
     let to_stdout = output.as_deref() == Some(STDOUT);
     if input.is_some() && !to_stdout && exe.is_none() {
         return Err(CliExit::error(
-            "a named input needs `-o -`; `wado compile` writes one file to a path",
+            "a named input needs `-o -` or `--exe`; `wado compile` writes one file to a path",
         ));
     }
     if embed_entry && !to_stdout {

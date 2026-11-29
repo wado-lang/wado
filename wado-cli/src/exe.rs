@@ -34,6 +34,13 @@ fn driver() -> Result<PathBuf, CliExit> {
     })
 }
 
+/// The runtime directory's files ahead of the component object, in link order.
+const STARTUP: [&str; 3] = ["crt1.o", "crti.o", "crtbegin.o"];
+/// The libraries linked as one group with the component object.
+const LIBRARIES: [&str; 3] = ["libwado_runtime.a", "libunwind.a", "libc.a"];
+/// The runtime directory's files after the group.
+const SHUTDOWN: [&str; 2] = ["crtend.o", "crtn.o"];
+
 /// What links an executable on this host, found before anything is compiled so
 /// a host that cannot link says so first.
 pub struct Linker {
@@ -46,8 +53,21 @@ impl Linker {
         if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
             return Err(CliExit::error("`--exe` links on x86_64 Linux only so far"));
         }
+        let runtime = runtime_dir()?;
+        if let Some(missing) = STARTUP
+            .iter()
+            .chain(&LIBRARIES)
+            .chain(&SHUTDOWN)
+            .map(|file| runtime.join(file))
+            .find(|path| !path.is_file())
+        {
+            return Err(CliExit::error(format!(
+                "the runtime directory holds no {}",
+                missing.display()
+            )));
+        }
         Ok(Self {
-            runtime: runtime_dir()?,
+            runtime,
             driver: driver()?,
         })
     }
@@ -64,12 +84,12 @@ impl Linker {
         let status = Command::new(driver)
             .args(["-static", "-nostdlib", "-o"])
             .arg(output)
-            .args(["crt1.o", "crti.o", "crtbegin.o"].map(|o| runtime.join(o)))
+            .args(STARTUP.map(|o| runtime.join(o)))
             .arg("-Wl,--start-group")
             .arg(&payload)
-            .args(["libwado_runtime.a", "libunwind.a", "libc.a"].map(|o| runtime.join(o)))
+            .args(LIBRARIES.map(|o| runtime.join(o)))
             .arg("-Wl,--end-group")
-            .args(["crtend.o", "crtn.o"].map(|o| runtime.join(o)))
+            .args(SHUTDOWN.map(|o| runtime.join(o)))
             .status()
             .map_err(|e| CliExit::error(format!("running {}: {e}", driver.display())))?;
         if !status.success() {

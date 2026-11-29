@@ -90,6 +90,7 @@ async fn run(args: Vec<String>) -> Result<(), CliExit> {
 #[unsafe(no_mangle)]
 pub extern "C" fn main(argc: c_int, argv: *const *const c_char) -> c_int {
     // SAFETY: no other thread runs yet, and `SIG_IGN` installs no handler code.
+    #[cfg(unix)]
     unsafe {
         libc::signal(libc::SIGPIPE, libc::SIG_IGN);
     }
