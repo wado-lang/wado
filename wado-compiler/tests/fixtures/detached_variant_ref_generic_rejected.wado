@@ -25,5 +25,5 @@ test "unreachable" {
 __DATA__
 {
     "test": {},
-    "compile_error": "a variable cannot hold a `&mut T`: a `&mut` of a type that is not `RefMut` lasts only for a call, a pattern's arm or a loop's turn; bound `T: RefMut`, or hold a `Shared<T>` instead"
+    "compile_error": "a variable cannot hold a `&mut T`: a type that is not `RefMut` is replaced on assignment, so no held reference can name its place, and a `&mut` of one lasts only for a call, a pattern's arm or a loop's turn; make the value a cell where it is owned, `Shared::new(value)`, and hold the cell, or bound `T: RefMut` to take only types written in place"
 }

@@ -2769,11 +2769,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 && !implements(self, iterable_type_id, CompilerItem::Iterator)
                 && !implements(self, iterable_type_id, CompilerItem::ForOf)
             {
-                self.refuse_held_mut_ref(
-                    iterable_type_id,
-                    Holder::Held("a loop over an iterator"),
-                    for_of.span,
-                );
+                self.refuse_held_mut_ref(iterable_type_id, Holder::Loop, for_of.span);
             }
             // An affine operand walks `ForOf`, which `IntoIterator`'s
             // unmarked impls do not reach (WEP: Affine Types).

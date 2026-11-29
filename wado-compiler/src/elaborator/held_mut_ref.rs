@@ -22,25 +22,51 @@ pub(super) enum Holder {
     /// Anything that keeps the value: a variable, a field, a payload, an
     /// element, a returned value.
     Held(&'static str),
+    /// A `for` loop over an iterator, which keeps it across its turns.
+    Loop,
+}
+
+impl Holder {
+    fn what(self) -> &'static str {
+        match self {
+            Holder::Param => "a parameter",
+            Holder::Held(what) => what,
+            Holder::Loop => "a loop over an iterator",
+        }
+    }
 }
 
 impl<H: CompilerHost> Elaborator<'_, H> {
     /// Report a `&mut` of a type that is not `RefMut` held by `type_id`,
     /// written where `holder` says.
     pub(super) fn refuse_held_mut_ref(&self, type_id: TypeId, holder: Holder, span: Span) {
-        let Some((pointee, what)) = self.held_mut_ref(type_id, holder) else {
+        let Some((pointee, holder)) = self.held_mut_ref(type_id, holder) else {
             return;
         };
         let pointee_name = self.tysys.type_table.borrow().name(pointee);
-        let rewrite = if self.tysys.type_table.borrow().contains_rigid_param(pointee) {
-            format!("bound `{pointee_name}: RefMut`, or hold a `Shared<{pointee_name}>` instead")
-        } else {
-            format!("hold a `Shared<{pointee_name}>` instead")
+        // A loop over a cell reaches the iterator through a `&mut` again, so
+        // only a call keeps its scope. Elsewhere the fix is at the owner:
+        // holding the cell replaces holding the `&mut`.
+        let fix = match holder {
+            Holder::Loop => {
+                "advance it with `while let Some(x) = it.next()`, whose receiver lasts \
+                             for one call"
+            }
+            Holder::Param | Holder::Held(_) => {
+                "make the value a cell where it is owned, `Shared::new(value)`, and hold the cell"
+            }
         };
+        let rewrite = if self.tysys.type_table.borrow().contains_rigid_param(pointee) {
+            format!("{fix}, or bound `{pointee_name}: RefMut` to take only types written in place")
+        } else {
+            fix.to_string()
+        };
+        let what = holder.what();
         let _ = self.emit(TypeError::CannotMutate {
             message: format!(
-                "{what} cannot hold a `&mut {pointee_name}`: a `&mut` of a type that is not \
-                 `RefMut` lasts only for a call, a pattern's arm or a loop's turn; {rewrite}"
+                "{what} cannot hold a `&mut {pointee_name}`: a type that is not `RefMut` is \
+                 replaced on assignment, so no held reference can name its place, and a `&mut` \
+                 of one lasts only for a call, a pattern's arm or a loop's turn; {rewrite}"
             ),
             span,
         });
@@ -48,11 +74,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// The pointee of the first `&mut` `type_id` holds past its scope, and
     /// what holds it.
-    fn held_mut_ref(&self, type_id: TypeId, holder: Holder) -> Option<(TypeId, &'static str)> {
+    fn held_mut_ref(&self, type_id: TypeId, holder: Holder) -> Option<(TypeId, Holder)> {
         let resolved = self.tysys.type_table.borrow().get(type_id).clone();
         match resolved {
             ResolvedType::MutRef(pointee) => match holder {
-                Holder::Held(what) if !self.borrows_in_place(pointee) => Some((pointee, what)),
+                Holder::Held(_) | Holder::Loop if !self.borrows_in_place(pointee) => {
+                    Some((pointee, holder))
+                }
                 _ => self.held_mut_ref(pointee, holder),
             },
             // A `&mut` behind a `&` reads as a `&`, so nothing writes through
@@ -70,9 +98,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .find_map(|&param| self.held_mut_ref(param, Holder::Param))
                 .or_else(|| self.held_mut_ref(return_type, Holder::Held("a returned value"))),
             _ => {
-                let what = match holder {
-                    Holder::Held(what) => what,
-                    Holder::Param => "a parameter",
+                let holder = match holder {
+                    Holder::Param => Holder::Held(Holder::Param.what()),
+                    Holder::Held(_) | Holder::Loop => holder,
                 };
                 // Collected first: the bound query below writes the table.
                 let mut members = Vec::new();
@@ -85,7 +113,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     });
                 members
                     .into_iter()
-                    .find_map(|member| self.held_mut_ref(member, Holder::Held(what)))
+                    .find_map(|member| self.held_mut_ref(member, holder))
             }
         }
     }

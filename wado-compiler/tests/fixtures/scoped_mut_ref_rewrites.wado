@@ -1,0 +1,48 @@
+// The rewrites the errors for a held `&mut` of a type replaced on assignment
+// name compile and keep the write: a cell made where the value is owned, and
+// an iterator advanced one call at a time.
+
+use { println, Stdout } from "core:cli";
+
+struct Counter {
+    count: Shared<i32>,
+}
+
+fn bump(c: Counter) {
+    *c.count += 1;
+}
+
+variant Once {
+    Ready(i32),
+    Done,
+}
+
+impl Iterator for Once {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        if let Ready(n) = *self {
+            *self = Once::Done;
+            return Option::Some(n);
+        }
+        return null;
+    }
+}
+
+fn first<I: Iterator<Item = i32>>(it: &mut I) -> i32 with _ {
+    while let Some(x) = it.next() {
+        return x;
+    }
+    return -1;
+}
+
+export fn run() with Stdout {
+    let n = Shared::new(0);
+    bump(Counter { count: n });
+    let mut o = Once::Ready(3);
+    println(`${*n} ${first(&mut o)} ${o:?}`);
+}
+
+__DATA__
+{
+    "stdout": "1 3 Once::Done\n"
+}

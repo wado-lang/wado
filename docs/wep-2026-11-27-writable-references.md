@@ -421,6 +421,9 @@ Two items land with the step whose rule they serve:
   through its arguments, such as `Option<Conn>`, is not `RefMut`: a `&mut` of
   one is scoped, and a `T: RefMut` bound refuses it. `Option::take` on a field
   of one still works, through the scoped form's store back.
+- A `for` loop over a `Shared<I>` whose iterator `I` is not `RefMut` is
+  refused: the loop reaches the iterator through `&mut *c`, a `&mut I` it
+  holds across turns, although the cell is an object the loop could keep.
 - A static call through a type path (`Type::method(&mut x)`) does not lend a
   `&U` to its unmarked type parameters, as a function or method call does.
   Nor does any call whose argument is not a place rooted at a variable, such
