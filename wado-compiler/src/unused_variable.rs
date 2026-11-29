@@ -154,11 +154,11 @@ impl<'a> Binders<'a> {
         let Expr::Ident(ident) = target.place else {
             return;
         };
-        let dropped_with_it = self.sem.expr_types(target.place).into_iter().any(|ty| {
-            self.sem.carries_drop_glue(ty, self.affine_params, &|def| {
-                self.drops.implements(self.sem, def)
-            })
-        });
+        let dropped_with_it = self
+            .sem
+            .expr_types(target.place)
+            .into_iter()
+            .any(|ty| self.drops.carried_by(self.sem, ty, self.affine_params));
         if !target.indexes && !dropped_with_it {
             self.writes.insert(ident.id);
         }

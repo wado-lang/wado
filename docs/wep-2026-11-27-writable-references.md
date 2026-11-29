@@ -413,6 +413,8 @@ Two items land with the step whose rule they serve:
   of one still works, through the scoped form's store back.
 - A static call through a type path (`Type::method(&mut x)`) does not lend a
   `&U` to its unmarked type parameters, as a function or method call does.
+  Nor does any call whose argument is not a place rooted at a variable, such
+  as `keep(at(&mut x))`.
 
 ## References
 

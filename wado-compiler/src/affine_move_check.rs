@@ -287,8 +287,15 @@ impl Drops {
     }
 
     /// Whether the declaration `def` implements `Drop`.
-    pub(crate) fn implements(&self, sem: &Semantics, def: DefId) -> bool {
+    fn implements(&self, sem: &Semantics, def: DefId) -> bool {
         self.implementors.contains(&sem.types.defs().ast_id(def))
+    }
+
+    /// Whether dropping a value of `ty` acts on something, in a body whose
+    /// `affine` type parameters are `affine_params`. A value affine only for a
+    /// `&mut` it holds drops nothing.
+    pub(crate) fn carried_by(&self, sem: &Semantics, ty: TypeId, affine_params: &[TypeId]) -> bool {
+        sem.carries_drop_glue(ty, affine_params, &|def| self.implements(sem, def))
     }
 
     fn implemented_by(&self, b: &ImplBlock, sem: &Semantics) -> bool {
@@ -1343,11 +1350,7 @@ impl MoveWalker<'_, '_> {
         let head = types.representation_head(ty);
         types
             .nominal_def(head)
-            .is_some_and(|def| self.implements_drop_decl(def))
-    }
-
-    fn implements_drop_decl(&self, def: DefId) -> bool {
-        self.checker.drops.implements(self.sem(), def)
+            .is_some_and(|def| self.checker.drops.implements(self.sem(), def))
     }
 
     /// Refuse a by-value `pattern` that moves an affine part out of a value
@@ -1737,13 +1740,12 @@ impl MoveWalker<'_, '_> {
     }
 
     /// Whether a reference into a value of `ty` is guarded: dropping or moving
-    /// the value acts on something. A value affine only for a `&mut` it holds
-    /// drops nothing, so a reference into it reads what it read.
+    /// the value acts on something, so a reference into it may outlive what it
+    /// read.
     fn carries_drop_glue(&self, ty: TypeId) -> bool {
-        self.sem()
-            .carries_drop_glue(ty, self.affine_params, &|def| {
-                self.implements_drop_decl(def)
-            })
+        self.checker
+            .drops
+            .carried_by(self.sem(), ty, self.affine_params)
     }
 
     fn owns_drop_glue(&self, def: AstId) -> bool {
