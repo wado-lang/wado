@@ -14,7 +14,7 @@ A text walk sees what is written, not what the compiler resolves. It has to be
 taught each way of writing an import: a namespace import (`use ir from …`)
 passed the first version of Gale's test, and a renamed import or a re-export
 through another module each needs a case of its own. A banned name is also the
-wrong thing to look for. Emit holds a surface `LexerRule` without naming it
+wrong thing to look for. Emit reads a surface `LexerRule` without naming it
 when another module hands one over, and Gale's GIR does exactly that:
 `LoweredGrammar` carries the lexer rules in a public field.
 
@@ -52,10 +52,10 @@ them, whatever a given compile loads. It names nothing outside that package,
 since an `internal` item never leaves it.
 
 A reach is therefore a set of the package's modules, and every comparison below
-compares sets. This revises the rule that a module has no privacy of its own
-beyond its file ([Visibility](./spec-modules.md#visibility)), which ruled out a
-`pub(crate)` / `pub(super)` family: a module still has no enclosing module to
-narrow it, and a path-scoped reach names the modules it admits instead.
+compares sets. [Visibility](./spec-modules.md#visibility) says a module has no
+privacy of its own beyond its file, so there is no `pub(crate)` /
+`pub(super)` family, and that sentence changes. No enclosing module narrows an
+item still. A path-scoped reach lists the modules it admits instead.
 
 The ladder gains a rung between the file and the package:
 
@@ -144,6 +144,5 @@ checks it.
 - The glob syntax is not decided: what `*` and `**` match, and whether a path
   without a glob names only a file. A generated module has no source path of
   its own, and how a path names one is not decided either.
-
 - A dependency of another package cannot be bounded this way, such as keeping
   `core:process` out of a layer.
