@@ -50,9 +50,9 @@ use { token_hex } from "core:secure_random";
 use { Client } from "wasi:http";
 use { MonotonicClock, SystemClock } from "wasi:clocks";
 use { Random } from "wasi:random";
-use { git, try_git, paths_between, diff_between } from "./git.wado";
+use { git, try_git, paths_between, diff_between, reviewable } from "./git.wado";
 use { Credential, Usage } from "./anthropic.wado";
-use { comment, finding_id, review_comment } from "./comment.wado";
+use { comment, finding_id, review_comment, unreviewed_comment } from "./comment.wado";
 use { cost_summary } from "./cost.wado";
 use { report_all } from "./report.wado";
 use { spend_report, spends } from "./spend.wado";
@@ -118,10 +118,6 @@ export fn run() with (Stdout, Stderr, Environment, Exit, Preopens, Process, Clie
     if !(1 <= options.reviewers <= MAX_REVIEWERS) {
         fail(`--reviewers must be from 1 to ${MAX_REVIEWERS}\n${USAGE}`);
     }
-    let mut credential = match Credential::from_env() {
-        Ok(credential) => credential,
-        Err(e) => fail(e),
-    };
     let Some(head) = try_git(["rev-parse", "--verify", `${options.head}^{commit}`]) else {
         fail(
             `git finds no commit ${options.head} here. Run from the root of the main checkout: a linked worktree keeps its git directory where a child of wado run cannot reach`,
@@ -129,14 +125,27 @@ export fn run() with (Stdout, Stderr, Environment, Exit, Preopens, Process, Clie
     };
     let head = head.trim().to_string();
     let base = git(["merge-base", options.base, head]).trim().to_string();
+    let dir = fs::join(&options.out, &head);
+    let changed = paths_between(&base, &head);
+    let reviewed = reviewable(&head, &changed);
+    // Ahead of the record, so a change with nothing to review leaves none.
+    if reviewed.is_empty() {
+        write_review(&dir, &head, &[], &unreviewed_comment(&head));
+        eprintln(`eddy: nothing to review; the comment is in ${dir}`);
+        print_report([]);
+        return;
+    }
+    let mut credential = match Credential::from_env() {
+        Ok(credential) => credential,
+        Err(e) => fail(e),
+    };
     // Before the review, so one that cannot be recorded is not paid for.
     let records = fs::join(&options.reviews, &head);
     if let Err(e) = fs::create_dir_all(&records) {
         fail(`${e}`);
     }
     let earlier: Option<Attempt> = if options.report_again { Some(last_attempt(&records)) } else { null };
-    let changed = paths_between(&base, &head);
-    let diff = match diff_between(&base, &head, &changed, "branch", LIMIT) {
+    let diff = match diff_between(&base, &head, &reviewed, "branch", LIMIT) {
         Ok(diff) => diff,
         Err(e) => fail(e),
     };
@@ -231,17 +240,22 @@ ${commits.trim()}`;
         eprintln(spend_report(&s));
     }
 
-    let dir = fs::join(&options.out, &head);
-    write_findings(&dir, &head, &result.findings);
-    fs::write(
-        fs::join(&dir, "review.md"),
-        &review_comment(&result.findings, &head, &cost, &result.error, &incomplete),
-    ).unwrap();
+    write_review(&dir, &head, &result.findings, &review_comment(
+        &result.findings,
+        &head,
+        &cost,
+        &result.error,
+        &incomplete,
+    ));
     if let Some(e) = &result.error {
         fail(*e);
     }
     eprintln(`the review's comment, each finding's, and the patch that reproduces it, in ${dir}`);
-    println(String::from_utf8_lossy(to_bytes_pretty(&Report { findings: result.findings }).unwrap()));
+    print_report(result.findings);
+}
+
+fn print_report(findings: List<Finding>) with Stdout {
+    println(String::from_utf8_lossy(to_bytes_pretty(&Report { findings }).unwrap()));
 }
 
 /// The review of a head that `records` holds last.
@@ -311,9 +325,12 @@ fn unreported(step: &Reviewed) -> Reviewed {
 /// Writes finding `n`, from 1, of a review of `head` into `dir` as `<n>.md`,
 /// the pull request comment for it, and `<n>.patch` where it has one, for
 /// `git apply`. An earlier review's files there are removed first.
-fn write_findings(dir: &String, head: &String, findings: &List<Finding>) with Preopens {
+/// `dir` holding the review's comment `text`, each finding's, and each
+/// reproduction's patch, and nothing from an earlier review.
+fn write_review(dir: &String, head: &String, findings: &List<Finding>, text: &String) with Preopens {
     fs::remove_dir_all(dir).unwrap();
     fs::create_dir_all(dir).unwrap();
+    fs::write(fs::join(dir, "review.md"), text).unwrap();
     for let [i, f] of findings.into_iter().enumerate() {
         let n = i + 1;
         fs::write(fs::join(dir, `${n}.md`), &comment(f, head, &finding_id(head, n))).unwrap();

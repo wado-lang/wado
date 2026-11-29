@@ -4,7 +4,7 @@
 use { Process } from "core:process";
 use { Usage } from "../src/anthropic.wado";
 use { Call, Request } from "../src/agent.wado";
-use { git, paths_between, diff_between } from "../src/git.wado";
+use { git, paths_between, diff_between, reviewable } from "../src/git.wado";
 use { Finding, Reviewed } from "../src/review.wado";
 
 /// One pull request, as the merge commit that landed it on `main` records it.
@@ -197,7 +197,7 @@ pub fn changed_paths(sha: &String) -> List<String> with Process {
 
 /// What merge `sha` changed in `paths`, as a reviewer reads it.
 pub fn source_diff(sha: &String, paths: &List<String>, what: String, limit: i32) -> Result<String, String> with Process {
-    return diff_between(&`${*sha}^1`, sha, paths, what, limit);
+    return diff_between(&`${*sha}^1`, sha, &reviewable(sha, paths), what, limit);
 }
 
 /// The pull requests merged into `origin/main`, oldest first. A merge's

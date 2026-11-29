@@ -71,6 +71,11 @@ test "git's NUL-separated output keeps a path as it is" {
     assert nul_separated(&"").is_empty();
 }
 
+test "a reviewer reads neither a generated path nor Markdown" {
+    assert unmarked(&["a.json", "README.md", "src/x.wado", "v/x.c"], &["a.json", "v/x.c"]) == ["src/x.wado"];
+    assert unmarked(&["docs/a.md"], &[]).is_empty();
+}
+
 test "a path is generated where either attribute is set" {
     let fields = nul_separated(
         &"a.json\0linguist-generated\0true\0a.json\0linguist-vendored\0unspecified\0v/x.c\0linguist-generated\0unspecified\0v/x.c\0linguist-vendored\0set\0m.rs\0linguist-generated\0false\0m.rs\0linguist-vendored\0unspecified\0",
@@ -78,9 +83,21 @@ test "a path is generated where either attribute is set" {
     assert marked(&fields) == ["a.json", "v/x.c"];
 }
 
-/// What changed in `paths` from `base` to `head`, generated, vendored and
-/// Markdown files left out. A diff past `limit` bytes is an error rather than
-/// clipped: the part left out may be the one that matters.
+/// The paths among `paths` a reviewer reads: generated, vendored and Markdown
+/// files left out.
+pub fn reviewable(head: &String, paths: &List<String>) -> List<String> with Process {
+    // At `head`: a change that adds a generated file marks it in the same
+    // change, which `base` does not know of yet.
+    return unmarked(paths, &generated(head, paths));
+}
+
+fn unmarked(paths: &List<String>, marks: &List<String>) -> List<String> {
+    return paths.iter_ref().filter(|p| !marks.contains_str(p) && !p.ends_with(".md")).map(|p| *p).collect();
+}
+
+/// What changed in `paths`, which `reviewable` picked, from `base` to `head`.
+/// A diff past `limit` bytes is an error rather than clipped: the part left
+/// out may be the one that matters.
 pub fn diff_between(
     base: &String,
     head: &String,
@@ -88,19 +105,10 @@ pub fn diff_between(
     what: String,
     limit: i32,
 ) -> Result<String, String> with Process {
-    // At `head`: a change that adds a generated file marks it in the same
-    // change, which `base` does not know of yet.
-    let gen = generated(head, paths);
     let mut diff_args = ["diff", *base, *head, "--"] as List<String>;
-    let mut any = false;
-    for let p of paths {
-        if !gen.contains_str(p) && !p.ends_with(".md") {
-            diff_args.push(*p);
-            any = true;
-        }
-    }
+    diff_args.extend(paths);
     // With no path, `git diff` would show every path.
-    let diff = if any { git(diff_args) } else { "" };
+    let diff = if paths.is_empty() { "" } else { git(diff_args) };
     if diff.is_empty() {
         return Err(`the ${what} diff is empty`);
     }
