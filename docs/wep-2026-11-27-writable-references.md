@@ -328,13 +328,16 @@ binding of an in-place type stores nothing back, so none of this reaches it.
 - So is a second scoped `&mut` of such a place in the same call:
   `f(&mut x, &mut x)` has two stores to one place and no order to pick between
   them.
-- So is a call of a `&mut self` method on `xs`, or an assignment to it, inside
-  `for let v of &mut xs`. It may change the length, and the turn's store would
-  land on another element.
+- So is a `&mut` lend of `xs` or of a place holding it, by receiver or by
+  argument, or an assignment to it, inside `for let v of &mut xs`. It may
+  change the length, and the turn's store would land on another element.
+- So is a closure capturing a scope's binding that outlives the scope: it holds
+  the binding as a variable would.
 - A write the compiler cannot place warns under the lint `lost_write`, at the
   write: one a callee makes, one through a reference that may name the same
-  object, one to an element whose index may be the current one. It is best
-  effort, as `stale_reference` is.
+  object, one to an element whose index may be the current one, and two
+  `&mut`s of one call whose indexes may agree. It is best effort, as
+  `stale_reference` is.
 - A read of the place inside the scope sees the value from before the binding
   was written. It warns under `stale_reference` where one body shows both,
   since it is the same mistake seen from the place, and is no error: a read

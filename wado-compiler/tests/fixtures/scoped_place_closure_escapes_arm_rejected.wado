@@ -1,0 +1,18 @@
+// A closure capturing an arm's binding holds it, so storing the closure where
+// it outlives the arm is refused: a write it makes after the arm's store back
+// reaches no place.
+
+test "a closure outliving the arm it captures" {
+    let mut o: Option<i32> = Option::Some(1);
+    let mut f: fn mut() = || {};
+    if let Some(v) = &mut o {
+        f = || { *v += 10; };
+    }
+    f();
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": "scoped_place_closure_escapes_arm_rejected.wado:9:13: analysis error: a mutable reference to a field or element of a replace-on-assign type is a detached copy, so a whole-value write through it would be lost: a place holds it past the reference"
+}

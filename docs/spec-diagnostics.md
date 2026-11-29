@@ -583,7 +583,8 @@ a write it cannot place, which the store may overwrite:
 
 - one a callee makes;
 - one through a reference that may name the same object;
-- one to an element whose index may be the current one.
+- one to an element whose index may be the current one;
+- one of two `&mut` arguments of one call whose indexes may agree.
 
 It is best effort, as `stale_reference` is.
 

@@ -166,6 +166,7 @@ pub(crate) fn body_modes(body: &Block, facts: &impl BodyFacts) -> Modes {
         facts,
         modes: IndexMap::default(),
         extended: IndexSet::default(),
+        labels: Vec::new(),
     };
     walk.block(body);
     Modes {
@@ -181,6 +182,7 @@ pub(crate) fn expr_modes(expr: &Expr, facts: &impl BodyFacts) -> Modes {
         facts,
         modes: IndexMap::default(),
         extended: IndexSet::default(),
+        labels: Vec::new(),
     };
     walk.expr(expr, OperandMode::Consume);
     Modes {
@@ -193,11 +195,20 @@ struct ModeWalk<'f, F> {
     facts: &'f F,
     modes: IndexMap<AstId, OperandMode>,
     extended: IndexSet<AstId>,
+    /// The labeled blocks around the walk, innermost last, each with the mode
+    /// its value is evaluated in, which a `break` to it yields in.
+    labels: Vec<(String, OperandMode)>,
 }
 
 impl<F: BodyFacts> ModeWalk<'_, F> {
     fn block(&mut self, block: &Block) {
         self.valued_block(block, OperandMode::Consume);
+    }
+
+    fn labeled(&mut self, label: &str, block: &Block, mode: OperandMode) {
+        self.labels.push((label.to_string(), mode));
+        self.valued_block(block, mode);
+        self.labels.pop();
     }
 
     /// A block whose last statement is its value, evaluated in `mode`: a `&mut`
@@ -216,7 +227,7 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
                 self.branches(&s.condition, &s.then_block, s.else_block.as_ref(), mode);
             }
             Stmt::Match(m) => self.match_arms(&m.expr, &m.arms, mode),
-            Stmt::LabeledBlock(lb) => self.valued_block(&lb.block, mode),
+            Stmt::LabeledBlock(lb) => self.labeled(&lb.label, &lb.block, mode),
             _ => self.stmt(tail),
         }
     }
@@ -258,7 +269,13 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
             Stmt::TaskReturn(t) => self.expr(&t.value, Consume),
             Stmt::Break(b) => {
                 if let Some(value) = &b.value {
-                    self.expr(value, Consume);
+                    let target = self
+                        .labels
+                        .iter()
+                        .rev()
+                        .find(|(label, _)| Some(label) == b.label.as_ref())
+                        .map_or(Consume, |&(_, mode)| mode);
+                    self.expr(value, self.tail(value, target));
                 }
             }
             Stmt::If(s) => {
@@ -292,7 +309,7 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
                     self.expr(message, Borrow);
                 }
             }
-            Stmt::LabeledBlock(lb) => self.block(&lb.block),
+            Stmt::LabeledBlock(lb) => self.labeled(&lb.label, &lb.block, Consume),
             Stmt::Continue(_) | Stmt::Item(_) | Stmt::Error(_) => {}
         }
     }
@@ -380,7 +397,7 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
         }
         match expr {
             Expr::Block(block) => self.valued_block(block, mode),
-            Expr::LabeledBlock(lb) => self.valued_block(&lb.block, mode),
+            Expr::LabeledBlock(lb) => self.labeled(&lb.label, &lb.block, mode),
             Expr::If(if_expr) => self.branches(
                 &if_expr.condition,
                 &if_expr.then_block,

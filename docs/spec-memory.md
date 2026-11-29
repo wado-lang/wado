@@ -292,7 +292,9 @@ fixes the point its value goes back to the place:
   ([Semantics](./spec-control-flow.md#semantics) says which operands).
 
 Binding one to a variable, storing one in a value and returning one are compile
-errors. A destructuring `let` and a `let … else` bind variables with no arm to
+errors. A closure that captures a scope's binding holds it, so storing or
+returning the closure, or handing it to a callee that keeps it, is an error too;
+calling it inside the scope is not. A destructuring `let` and a `let … else` bind variables with no arm to
 end, so such a binding under a `&mut` scrutinee is an error too. State that outlives a scope is a [shared cell](#shared-cells). The rule
 is by type alone: a local, a field and an element take the same `&mut`.
 
@@ -312,9 +314,9 @@ Where the loss is certain it is a compile error:
   place holding it or to a part of it.
 - A second scoped `&mut` of the same place in one call: `f(&mut x, &mut x)` has
   two stores to one place and no order between them.
-- A call of a `&mut self` method on `xs`, or an assignment to it, inside
-  `for let v of &mut xs`. It may change the length, and the turn's store would
-  land on another element.
+- A `&mut` lend of `xs` or of a place holding it, as a `&mut self` receiver or
+  a `&mut` argument, or an assignment to it, inside `for let v of &mut xs`. It
+  may change the length, and the turn's store would land on another element.
 
 A write the compiler cannot place warns under the lint
 [`lost_write`](./spec-diagnostics.md#the-lost_write-lint), and the read warns

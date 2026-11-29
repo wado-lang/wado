@@ -17,7 +17,7 @@ use crate::name::minted_name;
 use crate::synthesis::common::{handle_identical, not_expr};
 use crate::tir::{
     LetStorage, ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirLocal, TirPattern,
-    TirStmt, TirStmtKind, TirUnaryOp, TypeId,
+    TirStmt, TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
 };
 use crate::tir_visitor::{TirOptVisitor, TirRefVisitor, opt_walk_expr, opt_walk_stmt};
 use crate::token::Span;
@@ -195,8 +195,9 @@ fn lent_only_to_scopes(
         .collect()
 }
 
-/// Whether `expr` is a `&mut` of one of `stand_ins`, or a local of
-/// `lent_locals` holding one.
+/// Whether `expr` is a `&mut` of one of `stand_ins`, a local of `lent_locals`
+/// holding one, or a closure capturing either: a write it makes after the
+/// scope's store back reaches no place.
 fn lends(stand_ins: &IndexSet<u32>, lent_locals: &IndexSet<u32>, expr: &TirExpr) -> bool {
     match &expr.kind {
         TirExprKind::Unary {
@@ -204,6 +205,8 @@ fn lends(stand_ins: &IndexSet<u32>, lent_locals: &IndexSet<u32>, expr: &TirExpr)
             expr,
         } => matches!(expr.kind, TirExprKind::Local { index, .. } if stand_ins.contains(&index)),
         TirExprKind::Local { index, .. } => lent_locals.contains(index),
+        TirExprKind::Closure { captures, .. } => capture_source_locals(captures)
+            .any(|local| stand_ins.contains(&local) || lent_locals.contains(&local)),
         _ => false,
     }
 }
@@ -605,7 +608,7 @@ impl WriteBack<'_> {
         } = &sibling.kind
             && place_root(referent) == Some(root)
         {
-            return true;
+            return !disjoint(referent, place);
         }
         if !self.type_table.is_reference(sibling.type_id) {
             return false;
@@ -1020,6 +1023,39 @@ impl WriteBack<'_> {
 enum Root {
     Local(u32),
     Capture(u32),
+}
+
+/// Whether places `a` and `b` of one root are disjoint: some field steps
+/// apart where every step above it may agree.
+fn disjoint(a: &TirExpr, b: &TirExpr) -> bool {
+    /// The field taken at each step from the root, `None` at a step that is
+    /// no field.
+    fn fields(expr: &TirExpr, out: &mut Vec<Option<u32>>) {
+        match &expr.kind {
+            TirExprKind::FieldAccess {
+                expr, field_index, ..
+            } => {
+                fields(expr, out);
+                out.push(Some(*field_index));
+            }
+            TirExprKind::Index { expr, .. }
+            | TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr,
+            } => {
+                fields(expr, out);
+                out.push(None);
+            }
+            _ => {}
+        }
+    }
+    let (mut a_fields, mut b_fields) = (Vec::new(), Vec::new());
+    fields(a, &mut a_fields);
+    fields(b, &mut b_fields);
+    a_fields
+        .iter()
+        .zip(&b_fields)
+        .any(|pair| matches!(pair, (Some(x), Some(y)) if x != y))
 }
 
 /// The slot `expr` reads storage out of, where it names storage this body can

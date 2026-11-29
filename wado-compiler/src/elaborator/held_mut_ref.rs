@@ -55,7 +55,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 Holder::Held(what) if !self.borrows_in_place(pointee) => Some((pointee, what)),
                 _ => self.held_mut_ref(pointee, holder),
             },
-            ResolvedType::Ref(pointee) => self.held_mut_ref(pointee, holder),
+            // A `&mut` behind a `&` reads as a `&`, so nothing writes through
+            // it, and a function had its own type checked where it was made.
+            ResolvedType::Ref(_) => None,
             // `<&mut I>::Item` names a type the base declares, not a value
             // holding the base.
             ResolvedType::AssocTypeProjection { .. } => None,

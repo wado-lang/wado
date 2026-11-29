@@ -1,0 +1,27 @@
+// A `&mut self` method of a place holding the walked list may change the
+// list's length as a method of the list itself does, so it is refused inside
+// the turn too.
+
+struct Stack {
+    items: List<i32>,
+}
+
+impl Stack {
+    fn clear(&mut self) {
+        self.items.truncate(0);
+    }
+}
+
+test "clearing what holds the list a turn writes back into" {
+    let mut s = Stack { items: [1, 2] };
+    for let v of &mut s.items {
+        *v += 1;
+        s.clear();
+    }
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": "scoped_place_holder_lent_in_turn_rejected.wado:19:9: analysis error: `s` is lent by `&mut` inside `for let … of &mut s.items`, whose turn stores its element back by index and may land on another element; loop over the indices instead"
+}

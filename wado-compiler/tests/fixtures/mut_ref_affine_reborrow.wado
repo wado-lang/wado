@@ -30,6 +30,11 @@ fn bump(c: &mut Counter) {
     c.n += 1;
 }
 
+fn read_through(c: &mut Counter) -> i32 {
+    let rc = &c;
+    return rc.n;
+}
+
 fn bump_through(c: &mut Cursor) {
     bump(c.at);
     c.bump();
@@ -56,6 +61,25 @@ test "a branch lends the &mut it yields, as its if is lent" {
     (if pick { ra } else { rb }).n += 1;
     bump(ra);
     assert a.n == 3 && b.n == 0;
+}
+
+test "a labeled block lends the &mut a break yields, as its tail does" {
+    let mut a = Counter { n: 0 };
+    let r = &mut a;
+    let early = builtin::black_box(true);
+    bump(out: {
+        if early {
+            break out: r;
+        }
+        r
+    });
+    bump(r);
+    assert a.n == 2;
+}
+
+test "a & of a &mut parameter reads through it" {
+    let mut a = Counter { n: 4 };
+    assert read_through(&mut a) == 4;
 }
 
 test "a by-value self lends a &mut receiver" {

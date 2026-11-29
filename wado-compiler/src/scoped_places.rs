@@ -9,8 +9,8 @@
 use crate::Lints;
 use crate::ast::{
     AstId, AstVisitor, Attribute, Block, Condition, ConditionElement, Expr, Function, IfExpr,
-    MatchExpr, Pattern, Stmt, UnaryOp, attrs_allow, inner_attrs_allow, lint, walk_block, walk_expr,
-    walk_function, walk_pattern, walk_stmt,
+    Literal, LiteralExpr, MatchExpr, Pattern, Stmt, UnaryOp, attrs_allow, inner_attrs_allow, lint,
+    walk_block, walk_expr, walk_function, walk_pattern, walk_stmt,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::module_source::ModuleSource;
@@ -45,10 +45,42 @@ pub fn scoped_place_diagnostics(sem: &Semantics, lints: Lints) -> Vec<Diagnostic
 
 /// One step from a place to a part of it. A dereference is no step: a field of
 /// a reference names the field of what it refers to.
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 enum Step {
+    /// A field, or a tuple's element: `t[1]` is `t.1`.
     Field(String),
-    Index(String),
+    /// An element at a decimal literal index.
+    At(u64),
+    /// An element at an index the syntax computes from `reads`. It names one
+    /// element while none of them is assigned: `fixed` turns false once one is.
+    Index {
+        spelled: String,
+        reads: Vec<AstId>,
+        fixed: bool,
+    },
+}
+
+impl Step {
+    fn overlap(&self, other: &Self) -> Overlap {
+        match (self, other) {
+            (Step::Field(a), Step::Field(b)) if a != b => Overlap::None,
+            (Step::At(a), Step::At(b)) if a != b => Overlap::None,
+            (Step::Field(_), Step::Field(_)) | (Step::At(_), Step::At(_)) => Overlap::Certain,
+            (
+                Step::Index {
+                    spelled: a,
+                    fixed: true,
+                    ..
+                },
+                Step::Index {
+                    spelled: b,
+                    fixed: true,
+                    ..
+                },
+            ) if a == b => Overlap::Certain,
+            _ => Overlap::Maybe,
+        }
+    }
 }
 
 /// A place the syntax names: a binding and the steps under it.
@@ -60,7 +92,7 @@ struct Place {
 }
 
 /// How a write's place relates to a scope's.
-#[derive(PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 enum Overlap {
     None,
     /// The write lands on the scope's place, on a place holding it, or on a
@@ -77,10 +109,10 @@ impl Place {
         }
         let mut overlap = Overlap::Certain;
         for (a, b) in self.steps.iter().zip(&other.steps) {
-            match (a, b) {
-                (Step::Field(a), Step::Field(b)) if a != b => return Overlap::None,
-                (Step::Index(a), Step::Index(b)) if a != b => overlap = Overlap::Maybe,
-                _ => {}
+            match a.overlap(b) {
+                Overlap::None => return Overlap::None,
+                Overlap::Maybe => overlap = Overlap::Maybe,
+                Overlap::Certain => {}
             }
         }
         overlap
@@ -88,9 +120,19 @@ impl Place {
 
     /// Whether `self` is `other` or holds it.
     fn holds(&self, other: &Self) -> bool {
-        self.root == other.root
-            && self.steps.len() <= other.steps.len()
-            && self.steps.iter().zip(&other.steps).all(|(a, b)| a == b)
+        self.steps.len() <= other.steps.len() && self.overlap(other) == Overlap::Certain
+    }
+
+    /// Note that `var` was assigned: an index reading it may name another
+    /// element now.
+    fn shift(&mut self, var: AstId) {
+        for step in &mut self.steps {
+            if let Step::Index { reads, fixed, .. } = step
+                && reads.contains(&var)
+            {
+                *fixed = false;
+            }
+        }
     }
 }
 
@@ -166,13 +208,62 @@ impl Checker<'_> {
             }
             Expr::Index(index) => {
                 let mut place = self.place(&index.expr)?;
-                let at = unparse_expr_source(&index.index);
-                place.spelled = format!("{}[{at}]", place.spelled);
-                place.steps.push(Step::Index(at));
+                let spelled = unparse_expr_source(&index.index);
+                place.spelled = format!("{}[{spelled}]", place.spelled);
+                let constant = match &index.index {
+                    Expr::Literal(LiteralExpr {
+                        value: Literal::Number(repr),
+                        ..
+                    }) => repr.replace('_', "").parse::<u64>().ok(),
+                    _ => None,
+                };
+                let tuple = self.sem.expression_type(index.expr.id()).is_some_and(|ty| {
+                    let types = &self.sem.types;
+                    types.is_tuple(types.peel_refs(ty))
+                });
+                place.steps.push(match constant {
+                    Some(n) if tuple => Step::Field(n.to_string()),
+                    Some(n) => Step::At(n),
+                    None => Step::Index {
+                        reads: self.reads(&index.index),
+                        spelled,
+                        fixed: true,
+                    },
+                });
                 Some(place)
             }
             Expr::Unary(unary) if unary.op == UnaryOp::Deref => self.place(&unary.expr),
             _ => None,
+        }
+    }
+
+    /// The variables `expr` reads.
+    fn reads(&self, expr: &Expr) -> Vec<AstId> {
+        struct Reads<'s, 'a>(&'s Checker<'a>, Vec<AstId>);
+        impl AstVisitor<'_> for Reads<'_, '_> {
+            fn visit_expr(&mut self, expr: &Expr) {
+                if let Expr::Ident(ident) = expr
+                    && let Some(symbol) = self.0.sem.referenced_symbol(ident.id)
+                {
+                    self.1.push(symbol);
+                }
+                walk_expr(self, expr);
+            }
+        }
+        let mut reads = Reads(self, Vec::new());
+        reads.visit_expr(expr);
+        reads.1
+    }
+
+    /// A write to `target`: where it is a variable an open scope's index
+    /// reads, that index may name another element from here on.
+    fn shift_scopes(&mut self, target: &Expr) {
+        if let Expr::Ident(ident) = target
+            && let Some(var) = self.sem.referenced_symbol(ident.id)
+        {
+            for scope in &mut self.scopes {
+                scope.place.shift(var);
+            }
         }
     }
 
@@ -243,6 +334,7 @@ impl Checker<'_> {
 
     /// An assignment to `target`, at `span`.
     fn assigned(&mut self, target: &Expr, span: Span) {
+        self.shift_scopes(target);
         // Rebinding a reference writes nothing it refers to.
         if let Expr::Ident(ident) = target
             && self
@@ -268,7 +360,10 @@ impl Checker<'_> {
                      stores it back over the assignment when it returns; assign before the call"
                 ))),
                 (ScopeKind::Arm { .. } | ScopeKind::Call, Overlap::Maybe) => Some(Found::Lost(
-                    format!("`{w}` may be `{p}`, which its scope stores back over at its end"),
+                    format!(
+                        "`{w}` may be the place a scope took as `{p}`, which it stores back over \
+                         at its end"
+                    ),
                 )),
                 (ScopeKind::Turn, _) if written.holds(&scope.place) => Some(Found::Error(format!(
                     "`{w}` is assigned inside `for let … of &mut {p}`, whose turn stores its \
@@ -281,12 +376,14 @@ impl Checker<'_> {
                 _ => None,
             }
         });
+        let found = found.or_else(|| self.aliased(&written));
         self.found(found, span);
     }
 
     /// A call at `span` that may write `lent`, a `&mut` operand or a receiver
     /// taken by `&mut self`.
-    fn lent(&mut self, lent: &Expr, receiver: bool, span: Span) {
+    fn lent(&mut self, lent: &Expr, span: Span) {
+        self.shift_scopes(lent);
         let Some(lent) = self.place(lent) else {
             return;
         };
@@ -294,20 +391,49 @@ impl Checker<'_> {
             let (l, p) = (&lent.spelled, &scope.place.spelled);
             match scope.kind {
                 _ if lent.overlap(&scope.place) == Overlap::None => None,
-                ScopeKind::Turn if receiver && lent.steps == scope.place.steps => {
-                    Some(Found::Error(format!(
-                        "a `&mut self` method of `{l}` is called inside `for let … of &mut {p}`, \
-                         whose turn stores its element back by index and may land on another \
-                         element; loop over the indices instead"
-                    )))
-                }
+                // The call may change the walked list's length, so the turn's
+                // store may land on another element or past the end.
+                ScopeKind::Turn if lent.holds(&scope.place) => Some(Found::Error(format!(
+                    "`{l}` is lent by `&mut` inside `for let … of &mut {p}`, whose turn stores \
+                     its element back by index and may land on another element; loop over the \
+                     indices instead"
+                ))),
                 _ => Some(Found::Lost(format!(
                     "the call may write `{l}`, which the scope of `&mut {p}` stores back over at \
                      its end"
                 ))),
             }
         });
+        let found = found.or_else(|| self.aliased(&lent));
         self.found(found, span);
+    }
+
+    /// A write to `written` through a reference that may name a scope's root:
+    /// one of the root's type, reaching the scope's place along the same steps.
+    fn aliased(&self, written: &Place) -> Option<Found> {
+        let types = &self.sem.types;
+        let pointee = |root: AstId| self.sem.local_type(root).map(|ty| types.peel_refs(ty));
+        let through = self.sem.local_type(written.root)?;
+        let holds_an_arm = self.scopes.iter().any(
+            |scope| matches!(&scope.kind, ScopeKind::Arm { holders } if holders.contains(&written.root)),
+        );
+        if !types.is_reference(through) || holds_an_arm {
+            return None;
+        }
+        self.scopes.iter().rev().find_map(|scope| {
+            let mut as_scope = written.clone();
+            as_scope.root = scope.place.root;
+            (written.root != scope.place.root
+                && pointee(written.root) == pointee(scope.place.root)
+                && as_scope.overlap(&scope.place) != Overlap::None)
+                .then(|| {
+                    Found::Lost(format!(
+                        "`{}` writes through a reference that may name `{}`, which its scope \
+                         stores back over at its end",
+                        written.spelled, scope.place.spelled
+                    ))
+                })
+        })
     }
 
     /// The verdict of the innermost scope `verdict` answers for. An arm whose
@@ -359,20 +485,36 @@ impl Checker<'_> {
             if let Expr::Unary(unary) = arg
                 && unary.op == UnaryOp::MutRef
             {
-                self.lent(&unary.expr, false, span);
+                self.lent(&unary.expr, span);
             }
         }
         for (i, (place, at)) in scoped.iter().enumerate() {
-            if let Some((other, _)) = scoped[..i]
+            let overlaps = scoped[..i]
                 .iter()
-                .find(|(other, _)| other.overlap(place) == Overlap::Certain)
-            {
-                let message = format!(
-                    "`&mut {}` and `&mut {}` are lent to one call, and each stores back to the \
-                     same place with no order between them; lend one, or pass a value",
-                    other.spelled, place.spelled
+                .map(|(other, _)| (other, other.overlap(place)));
+            let Some((other, overlap)) = overlaps
+                .filter(|(_, overlap)| *overlap != Overlap::None)
+                .max_by_key(|(_, overlap)| *overlap == Overlap::Certain)
+            else {
+                continue;
+            };
+            let (o, p) = (&other.spelled, &place.spelled);
+            if overlap == Overlap::Certain {
+                self.error(
+                    format!(
+                        "`&mut {o}` and `&mut {p}` are lent to one call, and each stores back to \
+                         the same place with no order between them; lend one, or pass a value"
+                    ),
+                    *at,
                 );
-                self.error(message, *at);
+            } else {
+                self.lost_write(
+                    format!(
+                        "`&mut {o}` and `&mut {p}` may be one place, which each stores back to \
+                         when the call returns, so one write is lost"
+                    ),
+                    *at,
+                );
             }
         }
     }
@@ -504,12 +646,10 @@ impl AstVisitor<'_> for Checker<'_> {
                 self.visit_expr(&s.iterable);
                 self.visit_pattern(&s.binding);
                 let open = self.scopes.len();
-                if let Some(place) = self.lent_place(&s.iterable)
-                    && let Pattern::Ident { id, .. } | Pattern::MutIdent { id, .. } = &s.binding
-                    && let Some(ty) = self.sem.local_type(*id)
-                    && let ResolvedType::MutRef(element) = *self.sem.types.get(ty)
-                    && self.sem.types.is_boxed_reference_target(element)
-                    && !self.sem.is_affine(element, &self.affine_params)
+                // Every walk by index stores its element back, whatever its
+                // type and however the binding destructures it.
+                if self.sem.walks_by_index(s.id)
+                    && let Some(place) = self.lent_place(&s.iterable)
                 {
                     self.open(place, ScopeKind::Turn);
                 }
@@ -560,7 +700,7 @@ impl AstVisitor<'_> for Checker<'_> {
             Expr::MethodCall(call) => {
                 self.call(&call.args, call.span, |this| walk_expr(this, expr));
                 if self.sem.method_call_takes_mut_receiver(call.id) {
-                    self.lent(&call.receiver, true, call.span);
+                    self.lent(&call.receiver, call.span);
                 }
             }
             Expr::StaticMethodCall(call) => {
