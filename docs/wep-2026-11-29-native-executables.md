@@ -58,6 +58,15 @@ On macOS, Apple's linker ad-hoc signs its output, as it does every executable it
 links. A distributor then signs it with a Developer ID and notarizes it as any
 other executable. Wado ships no code that writes Mach-O or a code signature.
 
+### The executable grants what `wado run` grants
+
+The executable reaches what `wado run` grants a program given no flags. Its
+filesystem is the current directory and what lies under it. The limit guards the
+user's machine against a bug in the program, not against a malicious one.
+
+Every argument belongs to the program, so the executable takes no flag of its
+own to widen the grant.
+
 ### What was rejected
 
 #### Append the component to a prebuilt executable
@@ -97,8 +106,6 @@ code, all of which Wado emits.
 
 ## Known Gaps
 
-- What the executable may reach by default is undecided: `wado run` grants the
-  current directory, and an executable built for others may not want to.
 - The runtime copies the component's code into memory it maps executable.
   Under the Hardened Runtime that notarization requires, that may need a JIT
   entitlement (`com.apple.security.cs.allow-jit` or
