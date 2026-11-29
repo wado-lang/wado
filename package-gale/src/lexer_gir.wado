@@ -183,9 +183,22 @@ pub struct LexerNestedPlan {
 pub struct LexerSetPlan {
     /// Folded for the matcher's case sensitivity.
     pub set: CharClass,
-    /// The construct the set test replaces, as it would be emitted otherwise:
-    /// what a dump names.
-    pub of: LexerElemPlan,
+    /// The construct the set test replaces: what a dump names.
+    pub of: LexerSetOf,
+}
+
+/// A construct a set test replaces, as written. Each arm of a group is one
+/// element, and nothing under it is planned: the emit reads only the set.
+pub variant LexerSetOf {
+    Arms(List<LexerSetOf>),
+    Not(LexerSetNot),
+    Fragment(String),
+    Leaf(LexerLeaf),
+}
+
+/// A variant cannot carry itself directly.
+pub struct LexerSetNot {
+    pub inner: LexerSetOf,
 }
 
 /// An element the emit consumes without descending into it.

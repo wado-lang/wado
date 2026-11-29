@@ -3864,6 +3864,22 @@ CMT : '/*' (CMT | .)+? '*/' ;");
     assert report.contains("ATN-class 1");
 }
 
+test "lexer dump shows the replay of a rule whose matcher does not share its plan" {
+    // `CMT` matches by `latn_match` but locates its action with a static
+    // replay; `A`'s matcher and replay share one plan, counted once.
+    let report = lexer_dump("grammar T;
+options { language = Wado; }
+r : CMT A ;
+CMT : '/*' (CMT | .)+? '*/' { lx.skip(); } ;
+A : 'a'* 'b' { lx.skip(); } ;");
+
+    assert report.contains(
+        "rule CMT — ATN-class: latn_match (latn rule 0)\n  replay apply_CMT_actions\n  repeat (CMT | .)+? then '*/' — non-greedy",
+    );
+    assert !report.contains("replay apply_A_actions");
+    assert report.contains("greedy repeat: plain 1, lookahead-aware 0; non-greedy repeat: 1");
+}
+
 test "lexer dump keeps a loop off the ATN when a negated fragment excludes the other arm's lead" {
     // JSON's STRING: `SAFE` excludes the `\\` every `ESC` starts with.
     let report = lexer_dump("grammar T;

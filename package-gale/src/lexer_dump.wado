@@ -15,8 +15,10 @@ use {
     LexerRepeatPlan,
     LexerElemPlan,
     LexerLeaf,
+    LexerSetOf,
     lexer_try_fn_name,
 } from "./lexer_gir.wado";
+use { apply_fn_name } from "./lexer_matcher_gen.wado";
 use { lower_for_emit } from "./codegen.wado";
 use { GenSettings } from "./gen_settings.wado";
 
@@ -59,9 +61,21 @@ pub fn render_lexer_dump(assembled: &Grammar) -> String {
         text: String::with_capacity(256 + 192 * routes.len()),
     };
     o.text.push_str(`grammar ${lowered.name} (lexer)\n\n`);
+    let mut next_replay = 0;
     for let mut i = 0; i < routes.len(); i += 1 {
-        render_rule(&mut o, &lowered.lexer_rules[i].name, &routes[i], &plans.rules[i]);
+        let name = &lowered.lexer_rules[i].name;
+        render_rule(&mut o, name, &routes[i], &plans.rules[i]);
+        // Replays are in rule order. A static matcher shares its replay's plan,
+        // so only a rule without one shows the replay's own.
+        if next_replay < plans.replays.len() && plans.replays[next_replay].rule == *name {
+            if !plans.rules[i] matches { Some(m) && m.body matches { Static(_) } } {
+                decision_line(&mut o, `replay ${apply_fn_name(name)}`);
+                render_body(&mut o, &plans.replays[next_replay].plan, /*top=*/ true);
+            }
+            next_replay += 1;
+        }
     }
+    assert next_replay == plans.replays.len(), "every replay belongs to a rule";
     for let frag of &plans.fragments {
         o.fragment_fns += 1;
         o.text.push_str(`fragment matcher ${frag.key.fn_name()}\n`);
@@ -242,7 +256,7 @@ fn render_elem(o: &mut DumpOut, plan: &LexerElemPlan) {
                 o.char_sets += 1;
                 decision_line(
                     o,
-                    `set ${elem_text(&sp.of, 0)} — one class test of ${sp.set.ranges.len()} ranges: every arm is one char`,
+                    `set ${set_of_text(&sp.of, 0)} — one class test of ${sp.set.ranges.len()} ranges: every arm is one char`,
                 );
             }
         },
@@ -349,18 +363,22 @@ fn seq_text(seq: &LexerSeqPlan, depth: i32) -> String {
         return "ε";
     }
     let mut s = String::with_capacity(16);
-    for let mut i = 0; i < seq.steps.len(); i += 1 {
-        if i > 0 {
-            s.push(' ');
+    let mut cur = seq;
+    loop {
+        for let step of &cur.steps {
+            if !s.is_empty() {
+                s.push(' ');
+            }
+            s.push_str(&step_text(step, depth));
         }
-        s.push_str(&step_text(&seq.steps[i], depth));
-        // A non-greedy repeat holds the rest of its sequence as its exit try.
-        if let Repeat(rp) = &seq.steps[i] && let Some(rest) = &rp.rest && !rest.steps.is_empty() {
-            s.push(' ');
-            s.push_str(&seq_text(rest, depth));
+        // A non-greedy repeat ends its sequence and holds the rest as its exit try.
+        let n = cur.steps.len();
+        if n > 0 && let Repeat(rp) = &cur.steps[n - 1] && let Some(rest) = &rp.rest {
+            cur = rest;
+        } else {
+            return s;
         }
     }
-    return s;
 }
 
 fn step_text(step: &LexerStepPlan, depth: i32) -> String {
@@ -394,8 +412,31 @@ fn elem_text(plan: &LexerElemPlan, depth: i32) -> String {
             null => body_text(&ip.body, depth + 1),
         },
         Not(nested) => `~${elem_text(&nested.inner, depth)}`,
-        CharSet(sp) => elem_text(&sp.of, depth),
+        CharSet(sp) => set_of_text(&sp.of, depth),
         Call(key) => key.name,
+        Leaf(leaf) => leaf_text(leaf),
+    };
+}
+
+fn set_of_text(of: &LexerSetOf, depth: i32) -> String {
+    if depth > ELEM_TEXT_MAX_DEPTH {
+        return "…";
+    }
+    return match of {
+        Arms(arms) => {
+            let mut s = String::with_capacity(24);
+            s.push('(');
+            for let mut i = 0; i < arms.len(); i += 1 {
+                if i > 0 {
+                    s.push_str(" | ");
+                }
+                s.push_str(&set_of_text(&arms[i], depth + 1));
+            }
+            s.push(')');
+            s;
+        },
+        Not(n) => `~${set_of_text(&n.inner, depth)}`,
+        Fragment(name) => *name,
         Leaf(leaf) => leaf_text(leaf),
     };
 }

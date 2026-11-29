@@ -33,6 +33,8 @@ use {
     LexerInlinedPlan,
     LexerNestedPlan,
     LexerSetPlan,
+    LexerSetOf,
+    LexerSetNot,
     LexerLeaf,
     LexerFragmentKey,
     LexerFragmentFn,
@@ -2192,8 +2194,7 @@ fn plan_seq(alt: &LexerAlternative, all_rules: &List<LexerRule>, ci: bool, tail:
         }
         if let Group(g_alts) = elem {
             if let Some(set) = lexer_composite_char_set(elem, all_rules, ci) {
-                let of = plan_set_of(elem, all_rules, ci);
-                steps.push(LexerStepPlan::Elem(LexerElemPlan::CharSet(LexerSetPlan { set, of })));
+                steps.push(LexerStepPlan::Elem(LexerElemPlan::CharSet(LexerSetPlan { set, of: lexer_set_of(elem) })));
                 continue;
             }
             let emit = lexer_group_emit(alt, i, all_rules, ci);
@@ -2217,15 +2218,29 @@ fn plan_seq(alt: &LexerAlternative, all_rules: &List<LexerRule>, ci: bool, tail:
 
 fn plan_elem(elem: &LexerElement, all_rules: &List<LexerRule>, ci: bool, tail: bool) -> LexerElemPlan {
     return match lexer_composite_char_set(elem, all_rules, ci) {
-        Some(set) => LexerElemPlan::CharSet(LexerSetPlan { set, of: plan_set_of(elem, all_rules, ci) }),
+        Some(set) => LexerElemPlan::CharSet(LexerSetPlan { set, of: lexer_set_of(elem) }),
         null => plan_elem_shape(elem, all_rules, ci, tail),
     };
 }
 
-/// What a set test stands in for, planned out of tail position: a set test is
-/// one char wherever it sits, so where it sits must not tell two plans apart.
-fn plan_set_of(elem: &LexerElement, all_rules: &List<LexerRule>, ci: bool) -> LexerElemPlan {
-    return plan_elem_shape(elem, all_rules, ci, false);
+/// The shape of an element `lexer_elem_char_set` reduced to a set: a group of
+/// one-element arms, a `~`, a fragment reference or a one-char leaf.
+fn lexer_set_of(elem: &LexerElement) -> LexerSetOf {
+    return match *elem {
+        Group(alts) => {
+            let mut arms: List<LexerSetOf> = [];
+            for let alt of &alts {
+                arms.push(lexer_set_of(&alt.elements[0]));
+            }
+            LexerSetOf::Arms(arms);
+        },
+        Not(n) => LexerSetOf::Not(LexerSetNot { inner: lexer_set_of(&n.element) }),
+        RuleRef(name) => LexerSetOf::Fragment(name),
+        Literal(text) => LexerSetOf::Leaf(LexerLeaf::Literal(text)),
+        CharRange(pair) => LexerSetOf::Leaf(LexerLeaf::Range(pair)),
+        CharClass(cc) => LexerSetOf::Leaf(LexerLeaf::Class(cc)),
+        _::AnyChar | Repeat(_) => unreachable(),
+    };
 }
 
 /// `elem`'s plan where no set test stands in for it.
