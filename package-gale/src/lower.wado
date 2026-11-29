@@ -81,7 +81,7 @@ use {
 } from "./ir_shape.wado";
 use { dedup_append_arr, push_unique } from "./list_util.wado";
 use { sets_overlap, subtract_sets, union_kind_arrays } from "./kind_sets.wado";
-use { lexer_grammar_executes_actions } from "./lexer_gen.wado";
+use { lexer_grammar_executes_actions } from "./lexer_lower.wado";
 use { LowerContext, LowerMarks } from "./lower_context.wado";
 use { GrammarAnalysis, close_over_callers, elements_from, is_nullable } from "./grammar_analysis.wado";
 use { GenSettings } from "./gen_settings.wado";
@@ -326,7 +326,7 @@ fn compute_gate_caller_follow(ctx: &mut LowerContext, elements: &List<Element>, 
 /// still consume `Grammar` directly in v1 (their data is also mirrored
 /// here for forward compatibility).
 ///
-/// `lit_tokens` is computed by `lexer_gen::collect_literal_tokens`
+/// `lit_tokens` is computed by `lexer_lower::collect_literal_tokens`
 /// before lowering and threaded in so a single literal-collection
 /// pass serves both the lexer and parser sides.
 ///

@@ -4,7 +4,7 @@
 // to handle arbitrary nesting depth. This is described in
 // `vendor/antlr4/doc/lexer-rules.md` (Fragments).
 //
-// Gale's `fragment_is_recursive` detection in `lexer_gen.wado`
+// Gale's `fragment_is_recursive` detection in `lexer_lower.wado`
 // promotes recursive fragments from inlined patterns to full match
 // functions; this grammar exercises that code path end-to-end.
 

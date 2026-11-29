@@ -2,8 +2,8 @@
 // lexer rules. Individual rules can *opt out* via a rule-level option
 // `options { caseInsensitive = false; }`. This is the inverse of
 // `ci_sql.g4` (which only tests the grammar-level true → rule-level
-// inherits true path) and exercises the override codegen in
-// `lexer_gen.wado`.
+// inherits true path) and exercises the override resolution in
+// `lexer_lower.wado`.
 
 grammar ci_rule_override;
 
