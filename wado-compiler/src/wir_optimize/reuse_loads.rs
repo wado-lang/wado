@@ -48,7 +48,8 @@ enum Index {
 
 impl Index {
     fn of(instr: &WirInstr) -> Option<Self> {
-        let pair = |l: &WirInstr, r: &WirInstr| Some((Box::new(Self::of(l)?), Box::new(Self::of(r)?)));
+        let pair =
+            |l: &WirInstr, r: &WirInstr| Some((Box::new(Self::of(l)?), Box::new(Self::of(r)?)));
         Some(match instr {
             WirInstr::LocalGet { name, .. } => Self::Local(name.clone()),
             WirInstr::I32Const(v) => Self::Const(*v),

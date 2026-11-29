@@ -1571,10 +1571,6 @@ pub(super) fn fuse_remaining_local_tees(module: &mut WirPackage, exec: &Executor
     });
 }
 
-/// Fuse the set-then-get pairs of the locals read once, which leaves a tee
-/// nothing reads for dead-store elimination to take back to its value. Before
-/// `coalesce_locals`, since the local goes and so hides no copy, while one
-/// merged into a live range is read elsewhere and keeps its tee.
 /// Fold each `eqz(comparison)` a forwarded or dropped local left, as a
 /// `!cond` over a CSE'd condition does once the condition lands in it.
 pub(super) fn negate_eqz_comparisons(module: &mut WirPackage, exec: &Executor) {
@@ -1585,6 +1581,10 @@ pub(super) fn negate_eqz_comparisons(module: &mut WirPackage, exec: &Executor) {
     });
 }
 
+/// Fuse the set-then-get pairs of the locals read once, which leaves a tee
+/// nothing reads for dead-store elimination to take back to its value. Before
+/// `coalesce_locals`, since the local goes and so hides no copy, while one
+/// merged into a live range is read elsewhere and keeps its tee.
 pub(super) fn fuse_once_read_local_tees(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {
         let Some(body) = func.body.as_mut() else {

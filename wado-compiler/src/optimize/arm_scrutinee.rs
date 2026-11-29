@@ -5,12 +5,11 @@
 //! it.
 
 use crate::const_eval::Value;
-use crate::nir::NirLiteralPattern;
-use crate::nir_arena::{ExprId, ExprKind, NodeRef, Operand, PatKind, StmtKind};
+use crate::nir_arena::{ExprId, ExprKind, NodeRef, Operand, StmtKind};
 use crate::nir_engine::{Engine, Rule};
-use crate::primitive::PrimitiveType;
 
 use super::arena_query::PureShape;
+use super::match_to_switch::{CaseKey, case_key};
 use super::writes::modifies_any_root;
 
 pub(super) struct ArmScrutineeRule;
@@ -23,27 +22,16 @@ impl Rule for ArmScrutineeRule {
         let Operand::Expr(scrutinee) = scrutinee else {
             return false;
         };
+        let types = engine.type_table();
+        let type_id = engine.body.exprs[scrutinee].type_id;
+        if !types.is_integer(type_id) {
+            return false;
+        }
+        let prim = types
+            .primitive_head(type_id)
+            .expect("an integer is a primitive");
         let bound = bound_value(engine, scrutinee, id);
         let body = &*engine.body;
-        let Some(prim) = engine
-            .type_table()
-            .primitive_head(body.exprs[scrutinee].type_id)
-            .filter(|p| {
-                matches!(
-                    p,
-                    PrimitiveType::I8
-                        | PrimitiveType::I16
-                        | PrimitiveType::I32
-                        | PrimitiveType::I64
-                        | PrimitiveType::U8
-                        | PrimitiveType::U16
-                        | PrimitiveType::U32
-                        | PrimitiveType::U64
-                )
-            })
-        else {
-            return false;
-        };
         let leaf = &mut |local| Some(PureShape::Local(local));
         let shapes: Vec<(PureShape, Vec<u32>)> = std::iter::once(Operand::Expr(scrutinee))
             .chain(bound)
@@ -64,7 +52,9 @@ impl Rule for ArmScrutineeRule {
                     if let NodeRef::Expr(e) = node
                         && matches!(
                             body.exprs[e].kind,
-                            ExprKind::Binary { .. } | ExprKind::Unary { .. } | ExprKind::Cast { .. }
+                            ExprKind::Binary { .. }
+                                | ExprKind::Unary { .. }
+                                | ExprKind::Cast { .. }
                         )
                         && PureShape::of(body, Operand::Expr(e), leaf).as_ref() == Some(shape)
                     {
@@ -75,7 +65,6 @@ impl Rule for ArmScrutineeRule {
         }
         let mut changed = false;
         for (e, value) in known {
-            // The raw bits, sign-extended for a signed type, as `Value::Int` holds them.
             let value = Value::Int {
                 value: value.cast_unsigned(),
                 prim,
@@ -125,12 +114,13 @@ fn known_arms(engine: &Engine, id: ExprId) -> Option<(Operand, Vec<(NodeRef, i64
             let arms = arms
                 .iter()
                 .filter_map(|arm| {
-                    let value = match &body.pats[arm.pattern].kind {
-                        PatKind::Literal(NirLiteralPattern::I128(v)) => i64::try_from(*v).ok(),
-                        PatKind::Literal(NirLiteralPattern::U128(v)) => i64::try_from(*v).ok(),
-                        _ => None,
-                    }?;
-                    Some((NodeRef::Expr(arm.body.as_expr()?), value))
+                    let CaseKey::Spans(spans) = case_key(body, arm.pattern)? else {
+                        return None;
+                    };
+                    let &[(value, hi)] = spans.as_slice() else {
+                        return None;
+                    };
+                    (value == hi).then_some((NodeRef::Expr(arm.body.as_expr()?), value))
                 })
                 .collect();
             Some((*expr, arms))
