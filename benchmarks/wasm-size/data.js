@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795943708198,
+  "lastUpdate": 1795944823855,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84029,6 +84029,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 334753,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "721b183b4783749227b0b1bcecc7d7a530d42f38",
+          "message": "Merge pull request #2807 from wado-lang/json-opt\n\nperf(nir): run fewer instructions in the JSON and CBOR decoders",
+          "timestamp": "2026-11-29T18:04:04+09:00",
+          "tree_id": "93c172941fe33225cd40f1a1665b898d6cdad3c4",
+          "url": "https://github.com/wado-lang/wado/commit/721b183b4783749227b0b1bcecc7d7a530d42f38"
+        },
+        "date": 1795944823289,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7366,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24909,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334578,
             "unit": "bytes"
           }
         ]
