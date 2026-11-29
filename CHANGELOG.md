@@ -1,5 +1,34 @@
 # Changelog
 
+## [v0.0.41](https://github.com/wado-lang/wado/compare/v0.0.40...v0.0.41) - 2026-11-29
+
+- refactor(gale): one emit walker that decides from the GIR alone by @gfx in https://github.com/wado-lang/wado/pull/2791
+- feat(cli): create packages and workspaces with `wado new` and `wado workspace` by @gfx in https://github.com/wado-lang/wado/pull/2792
+- feat(format): one blank line between declarations, and only doc comments that document something by @gfx in https://github.com/wado-lang/wado/pull/2793
+- docs: point package creation at `wado new` by @gfx in https://github.com/wado-lang/wado/pull/2796
+- feat(windrow): find code that repeats one shape across Rust and Wado by @gfx in https://github.com/wado-lang/wado/pull/2797
+- fix(sandbox): hold no host file open while a child confines itself by @gfx in https://github.com/wado-lang/wado/pull/2798
+- refactor(gale): the parser emit reads the GIR alone by @gfx in https://github.com/wado-lang/wado/pull/2800
+- feat(eddy): post only findings a test reproduced, from whole-definition searches by @gfx in https://github.com/wado-lang/wado/pull/2799
+- perf(nir): microgpt runs 10% fewer instructions in inference by @gfx in https://github.com/wado-lang/wado/pull/2801
+- feat(eddy): read each definition whole as its parser sees it by @gfx in https://github.com/wado-lang/wado/pull/2802
+- refactor(gale): the lexer emit and every dump read what generate settles by @gfx in https://github.com/wado-lang/wado/pull/2803
+- refactor(compiler): fold the copies Windrow finds in WIR and CM binding by @gfx in https://github.com/wado-lang/wado/pull/2804
+- refactor(gale): the lexer matchers emit from plans that hold everything they read by @gfx in https://github.com/wado-lang/wado/pull/2805
+- perf(core:router): match a route without allocating a tuple or an Option by @gfx in https://github.com/wado-lang/wado/pull/2806
+- docs(gale): record correctness and usability ideas, grounded in what gale dump reports by @gfx in https://github.com/wado-lang/wado/pull/2808
+- feat(cli): link a Wado program into one static native executable by @gfx in https://github.com/wado-lang/wado/pull/2809
+- refactor(gale): settle the whole lexer before emit, and emit it from plans alone by @gfx in https://github.com/wado-lang/wado/pull/2810
+- docs: map every crate and top-level directory in AGENTS.md by @gfx in https://github.com/wado-lang/wado/pull/2812
+- fix(eddy): pass a pull request that touches nothing Eddy reads by @gfx in https://github.com/wado-lang/wado/pull/2811
+- feat(windrow): measure Windrow against jscpd and similarity-rs by @gfx in https://github.com/wado-lang/wado/pull/2813
+- perf(nir): run fewer instructions in the JSON and CBOR decoders by @gfx in https://github.com/wado-lang/wado/pull/2807
+- refactor(gale): no import path leads the lexer emit to a lexer rule by @gfx in https://github.com/wado-lang/wado/pull/2815
+- chore(deps): wasmtime 51, sieve 68% faster by @gfx in https://github.com/wado-lang/wado/pull/2816
+- feat(exe): link native executables on macOS, Windows and Linux arm64 by @gfx in https://github.com/wado-lang/wado/pull/2818
+- feat!: writable references — `&mut` is an affine borrow and `Shared<T>` is the shared cell by @gfx in https://github.com/wado-lang/wado/pull/2817
+- perf(optimize): cut zlib's range checks, compress fuel -10.8% by @gfx in https://github.com/wado-lang/wado/pull/2819
+
 ## [v0.0.40](https://github.com/wado-lang/wado/compare/v0.0.39...v0.0.40) - 2026-11-28
 
 - docs: state only the current pattern-binding rule by @gfx in https://github.com/wado-lang/wado/pull/2711
