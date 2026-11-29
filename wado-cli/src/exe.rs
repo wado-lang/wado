@@ -12,7 +12,7 @@ use object::{
 use wado_host::exe::{COMPONENT_LEN_SYMBOL, COMPONENT_SYMBOL, precompile_config};
 use wado_host::options::CliExit;
 use wado_host::path_search::find_program;
-use wasmtime::Engine;
+use wasmtime::{Engine, OptLevel};
 
 /// Where the runtime library and the C library objects it links with lie.
 /// The release `wado` will carry them; until then `WADO_RUNTIME_DIR` names a
@@ -72,13 +72,14 @@ impl Linker {
         })
     }
 
-    /// Links `wasm`, a `wasi:cli/command` component, into the executable `output`.
-    pub fn link(&self, wasm: &[u8], output: &Path) -> Result<(), CliExit> {
+    /// Links `wasm`, a `wasi:cli/command` component, into the executable
+    /// `output`, its machine code compiled at `opt_level`.
+    pub fn link(&self, wasm: &[u8], opt_level: OptLevel, output: &Path) -> Result<(), CliExit> {
         let Self { runtime, driver } = self;
         let scratch = tempfile::tempdir()
             .map_err(|e| CliExit::error(format!("--exe: a scratch directory: {e}")))?;
         let payload = scratch.path().join("component.o");
-        write_component_object(wasm, &payload)
+        write_component_object(wasm, opt_level, &payload)
             .map_err(|e| CliExit::error(format!("--exe: {e:#}")))?;
 
         let status = Command::new(driver)
@@ -103,9 +104,10 @@ impl Linker {
     }
 }
 
-/// `wasm` precompiled for the runtime, written to `path` as an object file.
-fn write_component_object(wasm: &[u8], path: &Path) -> anyhow::Result<()> {
-    let engine = Engine::new(&precompile_config()?)?;
+/// `wasm` precompiled for the runtime at `opt_level`, written to `path` as an
+/// object file.
+fn write_component_object(wasm: &[u8], opt_level: OptLevel, path: &Path) -> anyhow::Result<()> {
+    let engine = Engine::new(&precompile_config(opt_level)?)?;
     let cwasm = engine.precompile_component(wasm)?;
     std::fs::write(path, component_object(&cwasm))?;
     Ok(())

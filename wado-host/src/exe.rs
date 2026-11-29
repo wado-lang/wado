@@ -48,15 +48,19 @@ pub fn runtime_triple() -> String {
     format!("{arch}-{rest}")
 }
 
-/// The configuration the component is compiled under, for the runtime's triple
-/// with no CPU feature inferred from the build machine.
+/// The configuration the component is compiled under at `opt_level`, for the
+/// runtime's triple with no CPU feature inferred from the build machine.
 ///
 /// # Errors
 ///
 /// Fails when wasmtime does not support the triple.
 #[cfg(feature = "cranelift")]
-pub fn precompile_config() -> anyhow::Result<Config> {
-    let mut config = run_engine().config();
+pub fn precompile_config(opt_level: OptLevel) -> anyhow::Result<Config> {
+    let mut config = RunEngine {
+        opt_level,
+        ..run_engine()
+    }
+    .config();
     config.target(&runtime_triple())?;
     Ok(config)
 }
