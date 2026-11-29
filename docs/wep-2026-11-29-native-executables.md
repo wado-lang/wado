@@ -69,12 +69,12 @@ runtime library and the compiler come from the same release.
 
 ### A C compiler driver links, and signs on macOS
 
-`wado build --exe` links through the C compiler driver the host already has:
-`cc` on Linux and macOS (the Xcode Command Line Tools' on macOS), and MSVC's
-`link.exe` on Windows. The driver supplies what the linker needs beyond the
-objects: the SDK root and platform version on macOS, and the C runtime on each.
-`link.exe` is not on `PATH` in an ordinary shell, so `wado` finds it, and the
-`LIB` paths it needs, from the Visual Studio installation, as `cc-rs` does.
+On Linux and macOS, `wado build --exe` links through `cc`, which on macOS comes
+with the Xcode Command Line Tools. The driver passes the linker what it needs
+beyond the objects: the C runtime, and on macOS the SDK root and platform
+version. On Windows it calls MSVC's `link.exe`. That is not on `PATH` in an
+ordinary shell, so `wado` finds it and the `LIB` paths it needs from the Visual
+Studio installation, as `cc-rs` does.
 
 When it finds none, the error says so, names the driver it looked for, and tells
 the user to install that toolchain or a compatible one. It recommends none: any
