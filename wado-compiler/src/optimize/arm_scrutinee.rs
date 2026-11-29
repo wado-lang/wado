@@ -10,7 +10,7 @@ use crate::nir_engine::{Engine, Rule};
 
 use super::arena_query::PureShape;
 use super::match_to_switch::{CaseKey, case_key};
-use super::writes::modifies_any_root;
+use super::writes::Summaries;
 
 pub(super) struct ArmScrutineeRule;
 
@@ -33,35 +33,47 @@ impl Rule for ArmScrutineeRule {
         let bound = bound_value(engine, scrutinee, id);
         let body = &*engine.body;
         let leaf = &mut |local| Some(PureShape::Local(local));
+        // A bare local is the scrutinee itself, which only a pass that knows
+        // the local's value replaces.
         let shapes: Vec<(PureShape, Vec<u32>)> = std::iter::once(Operand::Expr(scrutinee))
             .chain(bound)
-            .filter_map(|op| {
-                let shape = PureShape::of(body, op, leaf)?;
-                let mut roots = Vec::new();
-                shape.locals(&mut roots);
-                (!roots.is_empty()).then_some((shape, roots))
+            .filter_map(|op| match PureShape::of(body, op, leaf)? {
+                PureShape::Local(_) => None,
+                shape => {
+                    let mut roots = Vec::new();
+                    shape.locals(&mut roots);
+                    (!roots.is_empty()).then_some((shape, roots))
+                }
             })
             .collect();
+        if shapes.is_empty() {
+            return false;
+        }
+        let mut summaries = Summaries::default();
         let mut known: Vec<(ExprId, i64)> = Vec::new();
         for (arm, value) in arms {
-            for (shape, roots) in &shapes {
-                if modifies_any_root(engine, arm, roots) {
-                    continue;
-                }
-                body.for_each_node_under(arm, |node| {
-                    if let NodeRef::Expr(e) = node
-                        && matches!(
-                            body.exprs[e].kind,
-                            ExprKind::Binary { .. }
-                                | ExprKind::Unary { .. }
-                                | ExprKind::Cast { .. }
-                        )
-                        && PureShape::of(body, Operand::Expr(e), leaf).as_ref() == Some(shape)
-                    {
-                        known.push((e, value));
-                    }
-                });
+            let held: Vec<&PureShape> = shapes
+                .iter()
+                .filter(|(_, roots)| !summaries.modifies_any_root(engine, arm, roots))
+                .map(|(shape, _)| shape)
+                .collect();
+            if held.is_empty() {
+                continue;
             }
+            body.for_each_node_under(arm, |node| {
+                if let NodeRef::Expr(e) = node
+                    && matches!(
+                        body.exprs[e].kind,
+                        ExprKind::Binary { .. }
+                            | ExprKind::Unary { .. }
+                            | ExprKind::Cast { .. }
+                    )
+                    && let Some(shape) = PureShape::of(body, Operand::Expr(e), leaf)
+                    && held.contains(&&shape)
+                {
+                    known.push((e, value));
+                }
+            });
         }
         let mut changed = false;
         for (e, value) in known {
@@ -106,13 +118,15 @@ fn bound_value(engine: &mut Engine, scrutinee: ExprId, matched: ExprId) -> Optio
 }
 
 /// The scrutinee of the `match` or `switch` `id`, and each arm one value
-/// reaches, with that value.
+/// reaches, with that value. A guard runs between the test and the body, so a
+/// guarded arm is left out.
 fn known_arms(engine: &Engine, id: ExprId) -> Option<(Operand, Vec<(NodeRef, i64)>)> {
     let body = &*engine.body;
     match &body.exprs[id].kind {
         ExprKind::Match { expr, arms } => {
             let arms = arms
                 .iter()
+                .filter(|arm| arm.guard.is_none())
                 .filter_map(|arm| {
                     let CaseKey::Spans(spans) = case_key(body, arm.pattern)? else {
                         return None;
