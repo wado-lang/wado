@@ -27,7 +27,7 @@ use crate::ast::{AstId, GenericParam};
 use crate::defs::DefId;
 use crate::elaborator::sig;
 use crate::elaborator::solver_bridge::SolverBridge;
-use crate::name::{ARRAY_TYPE_NAME, FqTypeName, TUPLE_TYPE_NAME};
+use crate::name::{ARRAY_TYPE_NAME, FqTypeName, SHARED_TYPE_NAME, TUPLE_TYPE_NAME};
 use crate::resolve::Resolutions;
 use crate::semantics::{Destination, Operand};
 
@@ -159,6 +159,27 @@ impl TypeSystem {
         )
     }
 
+    /// Whether dropping a value of `type_id` acts on something, in a body
+    /// whose `affine` type parameters are `affine_params`: what a reference
+    /// into a local of it guards (`DropGlue`).
+    pub(crate) fn carries_drop_glue(
+        &self,
+        type_id: TypeId,
+        affine_params: &[TypeId],
+        implements_drop: &dyn Fn(DefId) -> bool,
+    ) -> bool {
+        holds_affine(
+            &DropGlue {
+                params: AffineParams {
+                    types: self,
+                    affine_params,
+                },
+                implements_drop,
+            },
+            type_id,
+        )
+    }
+
     /// The index of the first field or case of the declaration `type_id` whose
     /// type is affine in every instantiation: one a type parameter reaches
     /// holds nothing here.
@@ -171,18 +192,23 @@ impl TypeSystem {
             .position(|member| holds_affine(self, member))
     }
 
-    /// Whether a value of `type_id` reaches a `&mut`, through which a call
-    /// handed it may write without performing an effect: one it is or holds at
-    /// any depth, or one behind a function, whose captures no type shows. A
-    /// resource's state is reached only by its operations, which a callee
-    /// declares.
+    /// Whether a value of `type_id` reaches what a call handed it may write
+    /// through without performing an effect: a `&mut` it is or holds at any
+    /// depth short of a `&`, which grants reading alone; a cell; or a
+    /// function, whose captures no type shows. A resource's state is reached
+    /// only by its operations, which a callee declares.
     pub(crate) fn reaches_mut_ref(&self, type_id: TypeId) -> bool {
         self.reaches(type_id, &|_, resolved| {
             matches!(
                 resolved,
-                ResolvedType::MutRef(_) | ResolvedType::Function { .. }
+                ResolvedType::Shared(_) | ResolvedType::Function { .. }
             )
-        })
+        }) || self.reaches_from(
+            type_id,
+            &|_, resolved| matches!(resolved, ResolvedType::MutRef(_)),
+            Through::MutRefs,
+            &mut IndexSet::default(),
+        )
     }
 
     /// Whether a value of `type_id` may hold a reference: one it is or holds at
@@ -205,7 +231,18 @@ impl TypeSystem {
         operand: Operand,
         destination: Destination,
     ) -> bool {
-        let (decl, first_value) = match self.signatures.method_sig(callee) {
+        let trait_method = || {
+            let table = self.type_table.borrow();
+            let defs = table.defs();
+            let trait_ = defs.parent(callee)?;
+            let sig = &self
+                .signatures
+                .trait_sig(trait_)?
+                .method(defs.name(callee))?
+                .sig;
+            Some(sig)
+        };
+        let (decl, first_value) = match self.signatures.method_sig(callee).or_else(trait_method) {
             Some(sig) => (&sig.decl, sig.first_value_param()),
             None => match self.signatures.function_sig(callee) {
                 Some(sig) => (&sig.decl, 0),
@@ -281,7 +318,11 @@ impl TypeSystem {
             | ResolvedType::PackVar { .. }
             | ResolvedType::Unknown
             | ResolvedType::Error => return false,
-            ResolvedType::BuiltinArray(inner) => (vec![inner], Vec::new()),
+            // A cell is made from a value and never from a place, so it points
+            // into nothing; what it holds may.
+            ResolvedType::BuiltinArray(inner) | ResolvedType::Shared(inner) => {
+                (vec![inner], Vec::new())
+            }
             ResolvedType::Newtype { base_type, .. } => (vec![base_type], Vec::new()),
             ResolvedType::Tuple(elems) => (elems, Vec::new()),
             ResolvedType::Struct { type_args, .. } => (
@@ -315,13 +356,14 @@ impl TypeSystem {
     /// Whether `type_id`, or a type a value of it holds at any depth, is one
     /// `target` picks.
     fn reaches(&self, type_id: TypeId, target: &dyn Fn(TypeId, &ResolvedType) -> bool) -> bool {
-        self.reaches_from(type_id, target, &mut IndexSet::default())
+        self.reaches_from(type_id, target, Through::AllRefs, &mut IndexSet::default())
     }
 
     fn reaches_from(
         &self,
         type_id: TypeId,
         target: &dyn Fn(TypeId, &ResolvedType) -> bool,
+        through: Through,
         walked: &mut IndexSet<TypeId>,
     ) -> bool {
         let resolved = self.type_table.borrow().get(type_id).clone();
@@ -329,7 +371,7 @@ impl TypeSystem {
             return true;
         }
         let reached = match resolved {
-            ResolvedType::MutRef(inner) => vec![inner],
+            ResolvedType::MutRef(inner) | ResolvedType::Shared(inner) => vec![inner],
             ResolvedType::Function { .. } | ResolvedType::Resource { .. } => return false,
             // A parameter is answered where it is bound: an instance walks its
             // arguments.
@@ -347,6 +389,7 @@ impl TypeSystem {
             | ResolvedType::PackVar { .. }
             | ResolvedType::Unknown
             | ResolvedType::Error => return false,
+            ResolvedType::Ref(_) if through == Through::MutRefs => return false,
             ResolvedType::Ref(inner) | ResolvedType::BuiltinArray(inner) => vec![inner],
             ResolvedType::Newtype { base_type, .. } => vec![base_type],
             ResolvedType::Tuple(elems) => elems,
@@ -366,7 +409,7 @@ impl TypeSystem {
         }
         reached
             .into_iter()
-            .any(|member| self.reaches_from(member, target, walked))
+            .any(|member| self.reaches_from(member, target, through, walked))
     }
 
     /// The `Type::Case` spelling of the case the resolve walk names at a bare
@@ -494,7 +537,8 @@ impl TypeSystem {
             | ResolvedType::Tuple(_)
             | ResolvedType::Newtype { .. }
             | ResolvedType::Flags { .. }
-            | ResolvedType::BuiltinArray(_) => true,
+            | ResolvedType::BuiltinArray(_)
+            | ResolvedType::Shared(_) => true,
             _ => false,
         }
     }
@@ -510,6 +554,7 @@ impl TypeSystem {
             // `Array<T>` is declared definitionless, so it has no nominal head
             // to read; its declaration names it `Array` and carries its impls.
             ResolvedType::BuiltinArray(_) => Some(ARRAY_TYPE_NAME.to_string()),
+            ResolvedType::Shared(_) => Some(SHARED_TYPE_NAME.to_string()),
             _ => Some(
                 table
                     .nominal_head(type_id)
@@ -729,6 +774,7 @@ impl TypeSystem {
                 // (its type args are carried separately), not the full
                 // `type_name` spelling `Array<T>`.
                 ResolvedType::BuiltinArray(_) => return ARRAY_TYPE_NAME.to_string(),
+                ResolvedType::Shared(_) => return SHARED_TYPE_NAME.to_string(),
                 _ => return self.type_table.borrow().name(current),
             }
         }
@@ -1045,6 +1091,7 @@ fn constituents(table: &TypeTable, ty: TypeId) -> (Option<DefId>, Vec<TypeId>) {
         ResolvedType::Tuple(elems) => (None, elems.clone()),
         ResolvedType::Ref(inner)
         | ResolvedType::MutRef(inner)
+        | ResolvedType::Shared(inner)
         | ResolvedType::BuiltinArray(inner) => (None, vec![*inner]),
         ResolvedType::Function {
             params,
@@ -1078,6 +1125,15 @@ fn reaches(
     false
 }
 
+/// How far a walk of what a type holds goes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Through {
+    /// Into the referent of every reference.
+    AllRefs,
+    /// Into a `&mut`'s referent, and not a `&`'s.
+    MutRefs,
+}
+
 /// What a type holds inside a body that declares `affine_params`: each of
 /// them counts as affine.
 struct AffineParams<'a> {
@@ -1087,9 +1143,49 @@ struct AffineParams<'a> {
 
 impl HeldTypes for AffineParams<'_> {
     fn held(&self, type_id: TypeId) -> Held {
+        if self.is_affine_param(type_id) {
+            Held::Affine
+        } else {
+            self.types.held(type_id)
+        }
+    }
+}
+
+/// What a type holds that dropping it acts on: an affine resource, a type
+/// implementing `Drop`, or an `affine` parameter, which may be either. A
+/// `&mut` drops nothing, and neither does a type affine only for one.
+struct DropGlue<'a> {
+    params: AffineParams<'a>,
+    implements_drop: &'a dyn Fn(DefId) -> bool,
+}
+
+impl HeldTypes for DropGlue<'_> {
+    fn held(&self, type_id: TypeId) -> Held {
+        let types = self.params.types;
+        let (mut_ref, nominal) = {
+            let table = types.type_table.borrow();
+            (
+                table.represents_mut_ref(type_id),
+                table.nominal_def(table.representation_head(type_id)),
+            )
+        };
+        if mut_ref {
+            Held::Nothing
+        } else if self.params.is_affine_param(type_id)
+            || nominal.is_some_and(|def| (self.implements_drop)(def))
+        {
+            Held::Affine
+        } else {
+            types.members_held(type_id)
+        }
+    }
+}
+
+impl AffineParams<'_> {
+    fn is_affine_param(&self, type_id: TypeId) -> bool {
         let table = self.types.type_table.borrow();
         let declared_affine = |param_id: TypeId| self.affine_params.contains(&param_id);
-        let is_affine_param = match table.get(type_id) {
+        match table.get(type_id) {
             // A pack mapped through a constructor (`[..TemplateHole<T, V>]`)
             // holds its element as a parameter of the pack's name and index.
             ResolvedType::TypeParam { .. } => {
@@ -1120,12 +1216,6 @@ impl HeldTypes for AffineParams<'_> {
                     .is_affine
             }
             _ => false,
-        };
-        drop(table);
-        if is_affine_param {
-            Held::Affine
-        } else {
-            self.types.held(type_id)
         }
     }
 }
@@ -1164,7 +1254,11 @@ impl TypeSystem {
             };
         }
         match resolved {
-            ResolvedType::Ref(_) | ResolvedType::MutRef(_) => Held::Nothing,
+            // A `&mut` is never copied, so a read-only view never yields write
+            // access. A cell holds no affine value: it has no one owner to
+            // drop one.
+            ResolvedType::MutRef(_) => Held::Affine,
+            ResolvedType::Ref(_) | ResolvedType::Shared(_) => Held::Nothing,
             ResolvedType::BuiltinArray(element) => Held::Members {
                 decl: None,
                 args: Vec::new(),

@@ -1555,10 +1555,21 @@ impl<'a> Builder<'a> {
                 );
                 self.field_ref_targets.insert((recv, field_index), pointee);
             }
-            if let Some(fv) = self.walked_value(field_value) {
+            // A field holding a fresh aggregate names it by an opaque value of
+            // its own, whose fields are seeded in turn: they are read through
+            // the same root, whose writes version both levels.
+            let nested = field_value.as_expr().filter(|&e| self.fresh_aggregate(e));
+            let fv = match nested {
+                Some(_) => Some(self.pool.fresh_opaque()),
+                None => self.walked_value(field_value),
+            };
+            if let Some(fv) = fv {
                 let ver = self.heap_version_of(Some(root), field_index, Holder::Frame);
                 self.field_store.insert((recv, field_index, ver), fv);
                 seeded += 1;
+                if let Some(nested) = nested {
+                    self.seed_struct_literal_fields(root, fv, nested);
+                }
             }
         }
         compiler_trace!(
@@ -1570,6 +1581,18 @@ impl<'a> Builder<'a> {
                 _ => "",
             }
         );
+    }
+
+    /// Whether `expr` is a struct literal, or a reference to one.
+    fn fresh_aggregate(&self, expr: ExprId) -> bool {
+        match &self.body.exprs[expr].kind {
+            ExprKind::StructLiteral { .. } => true,
+            ExprKind::Unary {
+                op: NirUnaryOp::Ref | NirUnaryOp::MutRef,
+                expr: inner,
+            } => inner.as_expr().is_some_and(|e| self.fresh_aggregate(e)),
+            _ => false,
+        }
     }
 
     /// Copy `src`'s currently-live field slots onto the new binding

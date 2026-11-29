@@ -883,7 +883,7 @@ the string being built. It is in the prelude:
 <!-- {"source": "wado-compiler/lib/core/prelude/format.wado"} -->
 
 ```wado
-pub struct Formatter {
+pub affine struct Formatter {
     /// Fill character for padding (default: ' ')
     pub fill: char,
     /// Text alignment mode

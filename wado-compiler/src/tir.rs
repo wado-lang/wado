@@ -638,6 +638,33 @@ pub fn wrapped_reference(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
     expr
 }
 
+/// `expr` as the `&mut T` a cell is stored as where it is one, or itself.
+/// Erasure leaves the cast between one type.
+pub fn cell_as_mut_ref(expr: TirExpr, type_table: &mut TypeTable) -> TirExpr {
+    let Some(reference) = type_table.cell_mut_ref(expr.type_id) else {
+        return expr;
+    };
+    let span = expr.span;
+    TirExpr::new(
+        TirExprKind::Cast {
+            expr: Box::new(expr),
+            target_type: reference,
+        },
+        reference,
+        span,
+    )
+}
+
+/// `expr` read through every cell its references reach: each becomes the
+/// `&mut` it is stored as, until what that points at is no cell.
+pub fn through_cells(mut expr: TirExpr, type_table: &mut TypeTable) -> TirExpr {
+    while type_table.is_cell(type_table.peel_refs(expr.type_id)) {
+        let cell = type_table.ref_depth(type_table.peel_refs(expr.type_id));
+        expr = cell_as_mut_ref(deref_to_layers(expr, cell, type_table), type_table);
+    }
+    expr
+}
+
 /// A written shape a substituted one is made from, and the substitution that
 /// makes it, over every parameter the origin mentions: what instantiating the
 /// origin's methods applies. Binding the two shapes again cannot recover it
@@ -717,6 +744,10 @@ pub enum ResolvedType {
     // take that route — its null would be ambiguous.
     Ref(TypeId),
     MutRef(TypeId),
+    /// A shared cell holding the type, `Shared<T>`: one object under every
+    /// copy, which any path may write. Erasure makes it the `MutRef` it is
+    /// stored as, so nothing from lower on meets one.
+    Shared(TypeId),
     Function {
         /// `true` for `fn mut(...)` (closure type that may mutate its captures).
         /// `false` for `fn(...)` (read-only).

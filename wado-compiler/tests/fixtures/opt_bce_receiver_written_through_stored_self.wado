@@ -6,21 +6,20 @@ struct Buf {
     xs: List<i32>,
 }
 
-struct Keep {
+affine struct Keep {
     r: &mut Buf,
 }
 
 #[inline(never)]
-fn clear_through(k: &Keep) {
-    let k = *k;
+fn clear_through(k: &mut Keep) {
     k.r.xs.truncate(0);
 }
 
 impl Buf {
     #[inline(never)]
     fn handoff(&mut self) {
-        let k = Keep { r: self };
-        clear_through(&k);
+        let mut k = Keep { r: self };
+        clear_through(&mut k);
     }
 }
 

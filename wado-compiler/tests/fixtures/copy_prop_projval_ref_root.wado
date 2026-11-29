@@ -8,13 +8,13 @@
 use { println, Stdout } from "core:cli";
 
 struct Node { value: i32 }
-struct Graph { a: &mut Node, pad: i32 }
+affine struct Graph { a: &mut Node, pad: i32 }
 
 fn foo(s: &mut Graph, depth: i32) -> i32 {
     if depth > 0 {
         return foo(s, depth - 1);
     }
-    let root = s.a;
+    let root: &mut Node = s.a;
     let x = root.value;
     s.a.value = 999;
     return x;

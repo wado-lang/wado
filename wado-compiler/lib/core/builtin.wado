@@ -58,6 +58,14 @@ pub fn select<T>(cond: bool, if_true: T, if_false: T) -> T;
 #[side_effect(none)]
 internal fn ref_eq<T: Ref>(a: T, b: T) -> bool;
 
+/// Whether a `T` is replaced on assignment rather than written in place. A
+/// scoped `&mut` of a type parameter stores back only where it is: an
+/// instance written in place held the place's own object. Monomorphization
+/// answers it with a constant.
+#[storage(none)]
+#[side_effect(none)]
+internal fn replaced_on_assign<T>() -> bool;
+
 /// Deep-copies a value to preserve value semantics on assignment and
 /// parameter passing. Inserted at TIR build for value-semantic composite
 /// types (structs, variants, tuples). The synthesis phase replaces each

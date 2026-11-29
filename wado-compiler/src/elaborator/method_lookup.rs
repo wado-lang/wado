@@ -16,7 +16,8 @@ use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    ARRAY_TYPE_NAME, LocalMethodName, MethodName, TUPLE_TYPE_NAME, display_generic_name,
+    ARRAY_TYPE_NAME, LocalMethodName, MethodName, SHARED_TYPE_NAME, TUPLE_TYPE_NAME,
+    display_generic_name,
 };
 use crate::tir::{
     EffectRows, FunctionRef, MonomorphInfo, ProjectionAnswer, ResolvedType, SlotProjections,
@@ -101,17 +102,9 @@ enum OwedBounds {
 }
 
 /// The values [`TypeSystem::is_replace_on_assign_place_type`] answers for, which
-/// every refused `&mut` into a larger value names.
+/// a refused `&mut` pattern binding names.
 pub(super) const REPLACE_ON_ASSIGN_TYPE: &str =
     "a replace-on-assign type (primitive, enum, flags, fn, reference, extern handle)";
-
-/// Shared so the explicit `&mut x.f` and the implicit `&mut self` say
-/// the same thing about the same refusal.
-pub(super) fn replace_on_assign_place() -> String {
-    format!(
-        "a field or element of {REPLACE_ON_ASSIGN_TYPE}; use the containing value's reference directly"
-    )
-}
 
 /// Lightweight reference to an impl block: its identity, resolving to the
 /// block's digested [`ImplHeader`] via [`impl_header`]. Dispatch cannot reach
@@ -901,6 +894,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // `None` module triggers "search all loaded modules".
             ResolvedType::BuiltinArray(elem) => {
                 (ARRAY_TYPE_NAME.to_string(), None, Some(vec![*elem]), None)
+            }
+            ResolvedType::Shared(held) => {
+                (SHARED_TYPE_NAME.to_string(), None, Some(vec![*held]), None)
             }
             // Unit type () - search for impl blocks in loaded modules
             ResolvedType::Unit => (UNIT_TYPE_NAME.to_string(), None, None, None),
@@ -2180,40 +2176,34 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 span,
             });
         }
-
-        // `operators.rs` refuses the explicit `&mut x.f`; the implicit `&mut`
-        // receiver must match it. A field holding a reference hands the method
-        // its referent, which the write reaches.
-        if receiver_ast
-            .is_some_and(|e| matches!(e, ast::Expr::FieldAccess(_) | ast::Expr::Index(_)))
-            && self.reference_mutability(receiver).is_none()
-            && self.tysys.is_replace_on_assign_place_type(receiver)
-        {
-            let _ = self.emit(TypeError::CannotMutate {
-                message: format!(
-                    "cannot call `&mut self` method `{method_name}` on {}",
-                    replace_on_assign_place()
-                ),
-                span,
-            });
-        }
     }
 
     /// Whether the pointee of `ty` can be written through it: every reference
     /// layer `&mut`, read through newtypes at each. One `&` anywhere, as in
-    /// `&mut &T` or `&&mut T`, makes it immutable. `None` for a type that is no
-    /// reference at all.
+    /// `&mut &T` or `&&mut T`, makes it immutable. A cell is a layer too, and
+    /// starts the answer again: what it holds is written whatever reached the
+    /// cell, so `&Shared<T>` is mutable and `Shared<&T>` is not. `None` for a
+    /// type that is neither a reference nor a cell.
     pub(super) fn reference_mutability(&self, ty: TypeId) -> Option<bool> {
         let table = self.tysys.type_table.borrow();
         let mut mutable = None;
         let mut layer = table.representation_head(ty);
         loop {
-            let (inner, layer_mutable) = match table.get(layer) {
-                ResolvedType::Ref(inner) => (*inner, false),
-                ResolvedType::MutRef(inner) => (*inner, true),
+            let inner = match table.get(layer) {
+                ResolvedType::Ref(inner) => {
+                    mutable = Some(false);
+                    *inner
+                }
+                ResolvedType::MutRef(inner) => {
+                    mutable = Some(mutable.unwrap_or(true));
+                    *inner
+                }
+                ResolvedType::Shared(inner) => {
+                    mutable = Some(true);
+                    *inner
+                }
                 _ => return mutable,
             };
-            mutable = Some(mutable.unwrap_or(true) && layer_mutable);
             layer = table.representation_head(inner);
         }
     }
@@ -2298,7 +2288,44 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         } else {
             self.reference_mutability(inner_type) == Some(false)
         };
-        crosses_shared || self.place_roots_at_immutable_ref(inner)
+        // What a cell holds is written whatever reached the cell, so the walk
+        // ends at one.
+        crosses_shared
+            || (!self.crosses_cell(inner_type, explicit_deref)
+                && self.place_roots_at_immutable_ref(inner))
+    }
+
+    /// Whether the place `expr` reaches its storage through a cell, which no
+    /// binding's `mut` governs.
+    pub(super) fn place_crosses_cell(&self, expr: &ast::Expr) -> bool {
+        let (inner, explicit_deref) = match expr {
+            ast::Expr::FieldAccess(fa) => (&fa.expr, false),
+            ast::Expr::Index(ix) => (&ix.expr, false),
+            ast::Expr::Unary(u) if u.op == ast::UnaryOp::Deref => (&u.expr, true),
+            _ => return false,
+        };
+        self.sem
+            .types
+            .expression_types
+            .get(&inner.id())
+            .is_some_and(|&ty| self.crosses_cell(ty, explicit_deref))
+            || self.place_crosses_cell(inner)
+    }
+
+    /// Whether a step out of a base of type `ty` dereferences a cell: an
+    /// explicit `*` crosses the outermost layer alone, a field or subscript
+    /// step every one.
+    pub(super) fn crosses_cell(&self, ty: TypeId, explicit_deref: bool) -> bool {
+        let table = self.tysys.type_table.borrow();
+        let mut layer = table.representation_head(ty);
+        loop {
+            let inner = match table.get(layer) {
+                ResolvedType::Shared(_) => return true,
+                ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) if !explicit_deref => *inner,
+                _ => return false,
+            };
+            layer = table.representation_head(inner);
+        }
     }
 
     /// Whether the value `id` evaluates to is mutated in place through a
@@ -4394,10 +4421,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Whether `xs[i]` hands its element over as a copy because `IndexRefMut`
-    /// declines it — a `variant`, whose reference is a detached box (WEP
-    /// 2026-01-20's `RefMut` marker) — while `IndexRef` still aliases it. A
-    /// `&mut self` receiver has to be the alias: the copy takes the mutation
-    /// and is thrown away.
+    /// declines it: an element replaced on assignment (WEP 2026-01-20's
+    /// `RefMut` marker). A `&mut self` receiver has to be the scoped `&mut`
+    /// the store back follows; a plain copy takes the mutation and is thrown
+    /// away.
     ///
     /// Asked only where [`Self::try_resolve_index_mut_method_call`] declines,
     /// which owns every element a `&mut` does write through.
@@ -4412,18 +4439,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(index_type) = self.index_key_at(index_expr, base_type_id, ctx) else {
             return false;
         };
-        // The same two lookups `resolve_index` makes for a `&mut` subscript,
-        // newtype base included, so the answer is the route it will take.
+        // The lookup `resolve_index` makes for a `&mut` subscript, newtype base
+        // included, so the answer is the route it will take.
         let lookup_type_id = self.tysys.newtype_base_lookup(base_type_id);
-        let ref_mut = self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
+        self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
             s.find_index_mut_trait_impl_as_ref(t, Some(index_type))
-        });
-        ref_mut.is_none()
-            && self
-                .index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
-                    s.find_index_trait_impl(t, Some(index_type))
-                })
-                .is_some()
+        })
+        .is_none()
     }
 
     /// The result type of a `&mut self` method call on `xs[i]`, resolved

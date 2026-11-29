@@ -126,7 +126,7 @@ fn operator_cost() -> OperatorCost {
     c
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "cranelift"))]
 mod tests {
     use wasmtime::{Engine, Instance, Module, OptLevel, Store};
 

@@ -1,7 +1,7 @@
 // Calling a non-generic static method from within a generic function
 // should not propagate the outer generic type parameters to the callee.
 //
-// Bug: Foo::parse(s) inside deserialize<D: Deserializer> was monomorphized
+// Bug: Foo::parse(s) inside deserialize<affine D: Deserializer> was monomorphized
 // as Foo<JsonDeserializer>::parse, causing an unresolved call.
 
 use { Serialize, Serializer, SerializeError, Deserialize, Deserializer, DeserializeError, DeserializeErrorKind } from "core:serde";
@@ -21,13 +21,13 @@ impl Foo {
 }
 
 impl Serialize for Foo {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return s.serialize_string(&`${self.value}`);
     }
 }
 
 impl Deserialize for Foo {
-    fn deserialize<D: Deserializer>(d: &mut D) -> Result<Foo, DeserializeError> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Foo, DeserializeError> {
         let str = match d.deserialize_string() {
             Ok(s) => s,
             Err(e) => { return Result::Err(e); },

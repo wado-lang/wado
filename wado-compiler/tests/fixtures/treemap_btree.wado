@@ -8,7 +8,7 @@ struct BTreeNode<K, V> {
     keys: List<K>,
     values: List<V>,
     deleted: List<bool>,
-    children: List<&mut BTreeNode<K, V>>,
+    children: List<Shared<BTreeNode<K, V>>>,
     is_leaf: bool,
 }
 
@@ -78,7 +78,7 @@ impl<K: Ord, V> BTreeNode<K, V> {
 
 // TreeMap using B-tree
 struct TreeMap<K, V> {
-    root: Option<&mut BTreeNode<K, V>>,
+    root: Option<Shared<BTreeNode<K, V>>>,
     t: i32,
     size: i32,
     deleted_count: i32,
@@ -140,7 +140,7 @@ impl<K: Ord, V> TreeMap<K, V> {
             new_root.keys.push(key);
             new_root.values.push(value);
             new_root.deleted.push(false);
-            self.root = Option::Some(&mut new_root);
+            self.root = Option::Some(Shared::new(new_root));
             self.size = 1;
             return;
         }
@@ -150,11 +150,11 @@ impl<K: Ord, V> TreeMap<K, V> {
                 let mut new_root = BTreeNode::<K, V>::new_internal();
                 new_root.children.push(root);
                 self.split_child(&mut new_root, 0);
-                self.root = Option::Some(&mut new_root);
+                self.root = Option::Some(Shared::new(new_root));
             }
 
             if let Some(r) = self.root {
-                self.insert_non_full(r, key, value);
+                self.insert_non_full(&mut *r, key, value);
             }
         }
     }
@@ -195,7 +195,7 @@ impl<K: Ord, V> TreeMap<K, V> {
                 }
             }
 
-            self.insert_non_full(node.children[pos], key, value);
+            self.insert_non_full(&mut *node.children[pos], key, value);
         }
     }
 
@@ -227,7 +227,7 @@ impl<K: Ord, V> TreeMap<K, V> {
         parent.keys.push(promoted_key);
         parent.values.push(promoted_value);
         parent.deleted.push(promoted_deleted);
-        parent.children.push(&mut new_sibling);
+        parent.children.push(Shared::new(new_sibling));
 
         self.sort_node_entries(parent);
     }
@@ -254,7 +254,7 @@ impl<K: Ord, V> TreeMap<K, V> {
 
     fn delete(&mut self, key: &K) -> bool {
         if let Some(root) = self.root {
-            return self.delete_in_node(root, key);
+            return self.delete_in_node(&mut *root, key);
         }
         return false;
     }
@@ -280,7 +280,7 @@ impl<K: Ord, V> TreeMap<K, V> {
             return false;
         }
 
-        return self.delete_in_node(node.children[i], key);
+        return self.delete_in_node(&mut *node.children[i], key);
     }
 
     fn compact(&mut self) {

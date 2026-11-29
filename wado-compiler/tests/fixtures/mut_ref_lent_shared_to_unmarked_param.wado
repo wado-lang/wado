@@ -1,0 +1,38 @@
+// A `&mut U` handed to a type parameter not declared `affine` lends `&U`
+// where `&U` meets every bound the parameter declares: the body may copy what
+// it is given, which a `&` permits and a `&mut` does not.
+
+struct Counter {
+    n: i32,
+}
+
+fn copied<T>(t: T) -> [T, T] {
+    return [t, t];
+}
+
+fn same<T: Eq>(a: T, b: T) -> bool {
+    return a == b;
+}
+
+test "a &mut String passes where an AsStrSlice is expected" {
+    let mut s: String = "ab";
+    let other: &mut String = &mut s;
+    let mut buf: String = "<";
+    buf.push_str(other);
+    other.push('c');
+    assert buf == "<ab" && s == "abc";
+}
+
+test "an unbounded parameter takes the &mut as a &" {
+    let mut c = Counter { n: 1 };
+    let r = &mut c;
+    let [a, b] = copied(r);
+    r.n = 2;
+    assert a.n == 2 && b.n == 2;
+}
+
+test "a bounded parameter takes it where the & meets the bound" {
+    let mut x: List<i32> = [1];
+    let mut y: List<i32> = [1];
+    assert same(&mut x, &mut y);
+}

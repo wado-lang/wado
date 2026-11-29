@@ -50,7 +50,7 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(11)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(12)
 
-type "functype//value_copy_write_through_returned_reference_field.wado/get" = fn(ref "value_copy_write_through_returned_reference_field.wado//Holder") -> ref "value_copy_write_through_returned_reference_field.wado//Rec";  // TypeId(13)
+type "functype//value_copy_write_through_returned_reference_field.wado/get" = fn(ref null "value_copy_write_through_returned_reference_field.wado//Holder") -> ref "value_copy_write_through_returned_reference_field.wado//Rec";  // TypeId(13)
 
 type "functype//value_copy_write_through_returned_reference_field.wado/rename" = fn(ref "value_copy_write_through_returned_reference_field.wado//Rec") -> ref "core:prelude/string.wado//String";  // TypeId(14)
 
@@ -114,7 +114,7 @@ fn "value_copy_write_through_returned_reference_field.wado/rename"(other) {
 }
 
 fn "value_copy_write_through_returned_reference_field.wado/bound_then_written"(other) {
-    let h: ref "value_copy_write_through_returned_reference_field.wado//Holder";
+    let h: ref null "value_copy_write_through_returned_reference_field.wado//Holder";
     let s: ref "core:prelude/string.wado//String";
     let self_3: ref "core:prelude/string.wado//String";
     let new_used: i32;
@@ -247,7 +247,7 @@ fn "value_copy_write_through_returned_reference_field.wado/both"(s, n) {
 }
 
 fn "value_copy_write_through_returned_reference_field.wado/passed_then_written"(other) {
-    let h: ref "value_copy_write_through_returned_reference_field.wado//Holder";
+    let h: ref null "value_copy_write_through_returned_reference_field.wado//Holder";
     return "value_copy_write_through_returned_reference_field.wado/both"("value_copy_write_through_returned_reference_field.wado/get"(local.tee h(struct.new "value_copy_write_through_returned_reference_field.wado//Holder" { r: other })).name, "value_copy_write_through_returned_reference_field.wado/bump$sroa[&mut(h.r.name)]"(h.r.name));
 }
 

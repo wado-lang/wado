@@ -1,8 +1,8 @@
 // A block whose value a field access projects is evaluated first, so its
-// leading statements hoist to the binding like a bare block's do.
-// `sroa_param` narrows `read` to the field `&&x` boxes, and the call it
-// rewrites passes `{ $v0 = Box { value: x }; $v0 }.value`: left wrapped, the
-// assert's operands never folded and its failure message stayed in the module.
+// leading statements hoist to the binding like a bare block's do. `&&x` is a
+// cell holding a cell, both fresh, so reading through both folds to `x`: left
+// unfolded, the assert's operands stayed and its failure message stayed in the
+// module.
 
 fn read(r: &&i32) -> i32 {
     return **r;

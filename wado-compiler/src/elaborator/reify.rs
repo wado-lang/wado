@@ -17,7 +17,9 @@ use crate::const_eval::{format_float_repr, truncate_int};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::cast::lower_cast;
 use crate::lower::contract_checks::is_contract_clause;
-use crate::lower::plan::value_copy::place::{is_source_place, source_place_subscripts_mut};
+use crate::lower::plan::value_copy::place::{
+    is_place, is_source_place, source_place_subscripts_mut,
+};
 use crate::lower::wide_int_literal::{create_literal, method_ref};
 use crate::module_source::ModuleSource;
 use crate::name::{
@@ -60,16 +62,17 @@ use crate::elaborator::expr::{compose_union_plan, peel_to_struct};
 use crate::elaborator::float_literal::{FloatFormat, float_literal_bits};
 use crate::elaborator::method_lookup::adjusted_receiver_type;
 use crate::elaborator::sem::types::{
-    BodyFacts, CoercionKind, DeclaredAttrs, DesugarKind, ForOfIteratorInfo, FromCallFacts,
-    ImplFacts, IndirectCallee, KeyValueCoercionFacts, ListViewConversion, LiteralCallee,
-    LiteralFromCall, MethodDispatch, MethodNames, OperatorDispatch, SequenceCoercionFacts,
-    StaticMethodDispatch, impl_self_layers, with_body_facts,
+    BodyFacts, CoercionKind, DeclaredAttrs, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo,
+    FromCallFacts, ImplFacts, IndirectCallee, KeyValueCoercionFacts, ListViewConversion,
+    LiteralCallee, LiteralFromCall, MethodDispatch, MethodNames, OperatorDispatch,
+    SequenceCoercionFacts, StaticMethodDispatch, dispatched_on_cell, impl_self_layers,
+    with_body_facts,
 };
 use crate::elaborator::stmt::{
     RefBinding, collect_pattern_bindings_with_index, remap_pattern_local,
 };
 use crate::elaborator::trait_query::trait_sig_of_with;
-use crate::elaborator::types::{VarRef, newtype_member_owner};
+use crate::elaborator::types::{VarRef, newtype_member_owner, scoped_subscripts};
 use crate::elaborator::unchecked::Contracts;
 use crate::elaborator::util::{
     BoundValue, bound_value, constant_pattern_site, float_limit_pattern, literal_pattern,
@@ -92,8 +95,9 @@ use crate::pgo::MarkMap;
 use crate::rarity::Mark;
 use crate::symbol::{Symbol, SymbolKind};
 use crate::synthesis::common::{
-    bare_cast, bool_lit, builtin_call, class_in, cold_path_stmt, handle_class, handle_eq,
-    marker_stmt_mark, not_expr, ord_bool_from_cmp, rt_call,
+    assign, bare_cast, binary, bool_lit, builtin_call, class_in, cold_path_stmt, deref_expr,
+    field_access, handle_class, handle_eq, i32_const, local_ref, marker_stmt_mark, mut_ref_expr,
+    not_expr, ord_bool_from_cmp, rt_call,
 };
 use crate::tir::{
     EffectRef, ExitScope, SourceStmt, StructDef, TemplateId, TirEffectOp, TirField, TirImpl,
@@ -307,6 +311,48 @@ impl WritePlace {
     }
 }
 
+/// An element a call takes `&mut` of, read into `temp` ahead of the call and
+/// stored back after it (WEP: Writable References).
+pub(crate) struct ScopedElement {
+    temp: u32,
+    /// Binds the container's subscripts, the key and `temp`.
+    prefix: Vec<TirStmt>,
+    /// `container[key] = temp`.
+    store: TirStmt,
+}
+
+/// One step from a value into the part of it a sub-pattern matches.
+#[derive(Clone)]
+pub(crate) enum PathStep {
+    /// A struct's field or a tuple's element.
+    Field {
+        index: u32,
+        name: String,
+        type_id: TypeId,
+    },
+    /// The payload of one case of a `variant`.
+    Case {
+        variant_type: TypeId,
+        case_index: u32,
+        case_name: String,
+        payload_type: TypeId,
+    },
+}
+
+/// A pattern binding of `&mut V` under a `&mut` scrutinee, where `V` is
+/// replaced on assignment: the pattern binds the value to `bound`, the arm
+/// holds it in `held` and binds `user` to `&mut held`, and the arm's exits
+/// store `held` back along `path` (WEP: Writable References).
+pub(crate) struct HeldBinding {
+    name: String,
+    user: u32,
+    user_is_mut: bool,
+    bound: TirExpr,
+    held: TirExpr,
+    value_type: TypeId,
+    path: Vec<PathStep>,
+}
+
 /// One reify-side power-assert capture slot. Independent from
 /// [`super::assert::Capture`] so the two walks don't share state.
 pub(super) struct ReifyAssertSlot {
@@ -513,6 +559,22 @@ pub(crate) struct Reify<'a> {
     /// the place skeleton (index calls, field / deref chain) stays inline and
     /// still writes back. Empty outside `reify_compound_assign`.
     pub(crate) compound_overrides: IndexMap<AstId, TirExpr>,
+    /// The subscripts the call being reified takes as a scoped `&mut`: an
+    /// argument `&mut xs[i]` or a `&mut self` receiver `xs[i]` whose element
+    /// the container hands out only as a copy.
+    pub(crate) scoped_subscripts: IndexSet<AstId>,
+    /// What [`Self::scoped_subscripts`] read so far, for the call to store back.
+    pub(crate) scoped_elements: Vec<ScopedElement>,
+    /// The steps from the scrutinee to the sub-pattern being reified, each
+    /// with whether it was taken through a `&mut`.
+    pub(crate) pattern_path: Vec<(PathStep, bool)>,
+    /// Whether the pattern being reified is an arm's, whose end stores back.
+    pub(crate) in_arm_pattern: bool,
+    /// Whether that arm's scrutinee is reached through a `&mut`, the step a
+    /// whole-value binding takes.
+    pub(crate) arm_through_mut: bool,
+    /// The bindings the arm pattern being reified holds for its arm.
+    pub(crate) held_bindings: Vec<HeldBinding>,
     /// Call site for location literals (`#file` / `#line` / `#function`) in a
     /// default-argument expression, which report the call site rather than the
     /// callee module reify swaps to for name resolution. Set only by the
@@ -586,6 +648,12 @@ impl ownership::BodyFacts for ReifyFacts<'_, '_> {
         self.reify
             .ann_recorded_expression_type(expr)
             .is_some_and(|ty| self.reify.tysys.is_affine(ty, self.affine_params))
+    }
+
+    fn is_mut_ref(&self, expr: AstId) -> bool {
+        self.reify
+            .ann_recorded_expression_type(expr)
+            .is_some_and(|ty| self.reify.tysys.type_table.borrow().represents_mut_ref(ty))
     }
 
     fn names_variable(&self, ident: &ast::IdentExpr) -> bool {
@@ -663,6 +731,12 @@ impl<'a> Reify<'a> {
             tuple_overlay_visits: IndexMap::default(),
             emit_live,
             compound_overrides: IndexMap::default(),
+            scoped_subscripts: IndexSet::default(),
+            scoped_elements: Vec::new(),
+            pattern_path: Vec::new(),
+            in_arm_pattern: false,
+            arm_through_mut: false,
+            held_bindings: Vec::new(),
             call_site_location: None,
             pending_local_structs: IndexMap::default(),
             pending_template_structs: Vec::new(),
@@ -2829,16 +2903,29 @@ impl<'a> Reify<'a> {
                     span,
                 )
             }
-            ast::Expr::MethodCall(method_call) => {
-                self.reify_method_call(method_call, ctx, recorded_type)
-            }
+            ast::Expr::MethodCall(method_call) => self.storing_back(
+                Some(&method_call.receiver),
+                &method_call.args,
+                ctx,
+                |this, ctx| this.reify_method_call(method_call, ctx, recorded_type),
+            ),
             ast::Expr::Binary(binary) => self.reify_binary(binary, ctx, recorded_type),
             // The profile measured the author's `cold_path()` and marks its
             // region by what it found.
             ast::Expr::Call(call) if self.overridden(call.id) => {
                 TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, call.span)
             }
-            ast::Expr::Call(call) => self.reify_call(call, ctx, recorded_type),
+            ast::Expr::Call(call) => {
+                // A case holds its payload past the expression, so no point is
+                // late enough to store one back.
+                let constructs_case = self.ann_wrapped_case(call.id).is_some()
+                    || matches!(&call.callee, ast::Expr::Ident(ident)
+                        if self.ann_case_owner(ident.id).is_some());
+                let args: &[ast::Expr] = if constructs_case { &[] } else { &call.args };
+                self.storing_back(None, args, ctx, |this, ctx| {
+                    this.reify_call(call, ctx, recorded_type)
+                })
+            }
             ast::Expr::Match(match_expr) => self.reify_match_expr(
                 match_expr,
                 ctx,
@@ -2860,7 +2947,9 @@ impl<'a> Reify<'a> {
             ast::Expr::Index(index) => self.reify_index(index, ctx, recorded_type),
             ast::Expr::ComparisonChain(chain) => self.reify_comparison_chain(chain, ctx),
             ast::Expr::StaticMethodCall(static_call) => {
-                self.reify_static_method_call(static_call, ctx, recorded_type)
+                self.storing_back(None, &static_call.args, ctx, |this, ctx| {
+                    this.reify_static_method_call(static_call, ctx, recorded_type)
+                })
             }
             ast::Expr::LabeledBlock(lb) => {
                 let expected_type = branch_expectation(expected_type, recorded_type);
@@ -2911,8 +3000,8 @@ impl<'a> Reify<'a> {
                     return inner;
                 }
                 // A field is read through the one reference that is the
-                // struct's handle: any further layer is dereferenced to it,
-                // and a newtype over that reference is cast to it.
+                // struct's handle: any further layer is dereferenced to the
+                // handle, and a newtype over that reference is cast to it.
                 let inner = {
                     let tt = self.tysys.type_table.borrow();
                     let inner = if self.tysys.wraps_reference(tt.peel_refs(inner.type_id)) {
@@ -3534,6 +3623,9 @@ impl<'a> Reify<'a> {
                 TirStmt::new(TirStmtKind::Expr(iterable), for_of.span)
             }
             Some(DesugarKind::ForOfIterator) | None => {
+                if let Some(walk) = self.ann_for_of_index_walk(for_of.id) {
+                    return self.reify_index_walk(for_of, ctx, walk);
+                }
                 let Some(info) = self.ann_for_of_iterator(for_of.id) else {
                     return TirStmt::new(
                         TirStmtKind::Expr(TirExpr::new(
@@ -3567,6 +3659,7 @@ impl<'a> Reify<'a> {
         let label = minted_name("for_of", unique_id);
 
         let operand = self.reify_expr(&for_of.iterable, ctx, None);
+        let operand = tir::cell_as_mut_ref(operand, &mut self.tysys.type_table.borrow_mut());
         let iter_type = info.iter_type;
         let walked = match &info.start {
             Some(start) => {
@@ -3687,6 +3780,147 @@ impl<'a> Reify<'a> {
             TirStmtKind::LabeledBlock {
                 label,
                 block: TirBlock::new(vec![iter_let, loop_tir], span),
+            },
+            span,
+        )
+    }
+
+    /// `for let v of &mut c` walked by index:
+    ///
+    /// ```text
+    /// $for_of: { let $c = &mut c; let mut $i = 0;
+    ///     loop { if !($i < $c.len()) break;
+    ///         let mut $t = $c[$i];
+    ///         $turn: { match &mut $t { v => body } }
+    ///         $c[$i] = $t; $i += 1; } }
+    /// ```
+    ///
+    /// `continue` breaks `$turn`, and every other jump out of the body
+    /// assigns `$t` back before it leaves.
+    fn reify_index_walk(
+        &mut self,
+        for_of: &ast::ForOfStmt,
+        ctx: &mut FunctionContext,
+        walk: ForOfIndexWalk,
+    ) -> TirStmt {
+        let span = for_of.span;
+        let mut frame = ctx.enter_loop();
+        let ctx = &mut *frame;
+        let label = minted_name("for_of", ctx.fresh_serial());
+        let mut head = Vec::new();
+        let operand = self.reify_expr(&for_of.iterable, ctx, None);
+        let operand = tir::cell_as_mut_ref(operand, &mut self.tysys.type_table.borrow_mut());
+        let container = bind_fresh(ctx, "walked", operand, &mut head);
+        let (_, index) = bind_mut(ctx, "index", i32_const(0), LetStorage::Planned, &mut head);
+        let ctx = &mut ctx.enter_label(label.clone());
+
+        let len_receiver =
+            self.adjust_receiver_for(container.clone(), walk.len.self_kind, &walk.len.func, ctx);
+        let len = build_tir_method_call(
+            len_receiver,
+            walk.len.func.clone(),
+            vec![],
+            vec![],
+            TypeTable::I32,
+            span,
+        );
+        let in_range = binary(TirBinaryOp::Lt, index.clone(), len, TypeTable::BOOL);
+        let mut turn = vec![break_unless(in_range, span, span)];
+
+        let (_, held, store) = self.hold_element(
+            container,
+            index.clone(),
+            &walk.read,
+            walk.write,
+            walk.read.return_type,
+            span,
+            ctx,
+            &mut turn,
+        );
+
+        let turn_label = for_body_label(ctx.fresh_serial());
+        let (pattern, body) = {
+            let mut retarget = ctx.pushing(|ctx| &mut ctx.for_continue_labels, turn_label.clone());
+            let mut labeled = retarget.enter_label(turn_label.clone());
+            let mut scope = labeled.enter_scope();
+            let pattern = self.reify_pattern(&for_of.binding, walk.item_type, span, &mut scope);
+            (pattern, self.reify_block(&for_of.body, &mut scope, None))
+        };
+        let lent = mut_ref_expr(held, walk.item_type, span);
+        let body_type = body.tail_expr().map_or(TypeTable::UNIT, |e| e.type_id);
+        let body = TirExpr::new(TirExprKind::Block(body), body_type, span);
+        // A `let` rather than a match arm binds the loop variable: the
+        // write-back pass refuses a pattern binding that holds a copied
+        // element past the reference, which the turn's store covers here.
+        let bound = match pattern {
+            TirPattern::Binding {
+                name,
+                local_index,
+                type_id,
+            } => vec![
+                TirStmt::new(
+                    TirStmtKind::Let {
+                        name,
+                        local_index,
+                        is_mut: for_of.is_mut,
+                        type_id,
+                        value: Some(lent),
+                        storage: LetStorage::Planned,
+                    },
+                    span,
+                ),
+                TirStmt::new(TirStmtKind::Expr(body), span),
+            ],
+            pattern => vec![TirStmt::new(
+                TirStmtKind::Expr(TirExpr::new(
+                    TirExprKind::Match {
+                        expr: Box::new(lent),
+                        arms: vec![TirMatchArm {
+                            pattern,
+                            guard: None,
+                            body,
+                            span,
+                            consumes: true,
+                        }],
+                    },
+                    body_type,
+                    span,
+                )),
+                span,
+            )],
+        };
+        let mut turn_block = TirBlock::new(bound, span);
+        store_at_exits(
+            &mut turn_block,
+            Some(&turn_label),
+            std::slice::from_ref(&store),
+            ctx,
+        );
+        turn.push(TirStmt::new(
+            TirStmtKind::LabeledBlock {
+                label: turn_label,
+                block: turn_block,
+            },
+            span,
+        ));
+        turn.push(store);
+        turn.push(TirStmt::new(
+            TirStmtKind::Expr(assign(
+                index.clone(),
+                binary(TirBinaryOp::Add, index, i32_const(1), TypeTable::I32),
+            )),
+            span,
+        ));
+        head.push(TirStmt::new(
+            TirStmtKind::Loop {
+                body: TirBlock::new(turn, span),
+            },
+            span,
+        ));
+        TirStmt::new(
+            TirStmtKind::LabeledBlock {
+                label,
+                block: TirBlock::new(head, span),
             },
             span,
         )
@@ -4228,10 +4462,11 @@ impl<'a> Reify<'a> {
                 expr,
                 span: elem_span,
             } => {
-                let scrutinee = self.reify_expr(expr, ctx, None);
+                let (scrutinee, elements) = self.reify_scrutinee(expr, ctx);
                 let scrutinee = self.probe_expr(ProbeSite::Around, expr.id(), scrutinee);
                 let scrutinee_type = scrutinee.type_id;
-                let tir_pattern = self.reify_pattern(pattern, scrutinee_type, *elem_span, ctx);
+                let (tir_pattern, held) =
+                    self.reify_arm_pattern(pattern, scrutinee_type, *elem_span, ctx);
                 let inner_block = TirBlock::new(inner(self, ctx), span);
                 // Use the shared `block_result_type` so a then/else
                 // block ending in a value `If` / `Match` / nested chain
@@ -4259,32 +4494,30 @@ impl<'a> Reify<'a> {
                     None => TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span),
                 };
                 let arms = vec![
-                    TirMatchArm {
-                        pattern: tir_pattern,
-                        guard: None,
-                        body: then_body,
-                        span: *elem_span,
-                        consumes: true,
-                    },
-                    TirMatchArm {
-                        pattern: TirPattern::Wildcard,
-                        guard: None,
-                        body: else_body,
-                        span: else_arm_span,
-                        consumes: false,
-                    },
-                ];
-                TirStmt::new(
-                    TirStmtKind::Expr(TirExpr::new(
-                        TirExprKind::Match {
-                            expr: Box::new(scrutinee),
-                            arms,
+                    (
+                        TirMatchArm {
+                            pattern: tir_pattern,
+                            guard: None,
+                            body: then_body,
+                            span: *elem_span,
+                            consumes: true,
                         },
-                        match_type,
-                        span,
-                    )),
-                    span,
-                )
+                        held,
+                    ),
+                    (
+                        TirMatchArm {
+                            pattern: TirPattern::Wildcard,
+                            guard: None,
+                            body: else_body,
+                            span: else_arm_span,
+                            consumes: false,
+                        },
+                        Vec::new(),
+                    ),
+                ];
+                let matched =
+                    self.match_storing_back(scrutinee, elements, arms, match_type, span, ctx);
+                TirStmt::new(TirStmtKind::Expr(matched), span)
             }
             ast::ConditionElement::Expr(expr) => {
                 let condition = self.reify_condition_expr(expr, ctx);
@@ -4446,6 +4679,11 @@ impl<'a> Reify<'a> {
         } else {
             (left, right)
         };
+        let left = receiver_of_impl(
+            left,
+            &dispatch.function_ref,
+            &mut self.tysys.type_table.borrow_mut(),
+        );
         let self_layers = impl_self_layers(
             &dispatch.function_ref,
             left.type_id,
@@ -5457,8 +5695,8 @@ impl<'a> Reify<'a> {
         )
     }
 
-    /// A receiver spelled as the first argument (`Trait::method(recv)`) given
-    /// the references its `self` declares.
+    /// A receiver spelled as the first argument (`Trait::method(recv)`) of the
+    /// call `call` given the references its `self` declares.
     fn adjust_receiver_in_args(
         &self,
         args: &mut [CallArg],
@@ -5508,6 +5746,7 @@ impl<'a> Reify<'a> {
         func: &FunctionRef,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
+        let receiver = receiver_of_impl(receiver, func, &mut self.tysys.type_table.borrow_mut());
         let self_layers = impl_self_layers(func, receiver.type_id, &self.tysys.type_table.borrow());
         self.adjust_receiver(receiver, self_kind, self_layers, ctx)
     }
@@ -6091,6 +6330,19 @@ impl<'a> Reify<'a> {
         // resolved Index / IndexValue method and `needs_deref`. Shared with the
         // compound-assign read via `build_index_read_from_dispatch`.
         if let Some(dispatch) = self.index_read_dispatch(index) {
+            if self.scoped_subscripts.contains(&index.id)
+                && let Some(assign) = self.ann_index_assign_dispatch(index.id)
+                && !self.is_affine_type(recorded_type)
+            {
+                return self.reify_scoped_element(
+                    index,
+                    receiver,
+                    dispatch,
+                    assign,
+                    recorded_type,
+                    ctx,
+                );
+            }
             let idx_expr = self.reify_expr(&index.index, ctx, None);
             let deref_type = self.tysys.index_deref_type(Some(recorded_type), &dispatch);
             let receiver = self.adjust_operator_receiver(receiver, &dispatch, ctx);
@@ -6104,6 +6356,240 @@ impl<'a> Reify<'a> {
         // Match the recovery output with a Unit placeholder typed
         // as ERROR.
         TirExpr::new(TirExprKind::Unit, TypeTable::ERROR, index.span)
+    }
+
+    /// Reify a call with `receiver` and `args`, storing back every element it
+    /// takes as a scoped `&mut`.
+    fn storing_back(
+        &mut self,
+        receiver: Option<&ast::Expr>,
+        args: &[ast::Expr],
+        ctx: &mut FunctionContext,
+        reify: impl FnOnce(&mut Self, &mut FunctionContext) -> TirExpr,
+    ) -> TirExpr {
+        let (call, elements) = self.holding_elements(receiver, args, ctx, reify);
+        if elements.is_empty() {
+            return call;
+        }
+        self.store_back_after(call, elements, ctx)
+    }
+
+    /// `reify`, with each element `receiver` and `args` take as a scoped
+    /// `&mut` held in a temp, for the caller to store back.
+    fn holding_elements(
+        &mut self,
+        receiver: Option<&ast::Expr>,
+        args: &[ast::Expr],
+        ctx: &mut FunctionContext,
+        reify: impl FnOnce(&mut Self, &mut FunctionContext) -> TirExpr,
+    ) -> (TirExpr, Vec<ScopedElement>) {
+        let scoped: IndexSet<AstId> = scoped_subscripts(receiver, args)
+            .filter(|index| self.ann_index_assign_dispatch(index.id).is_some())
+            .map(|index| index.id)
+            .collect();
+        if scoped.is_empty() {
+            return (reify(self, ctx), Vec::new());
+        }
+        let outer_subscripts = std::mem::replace(&mut self.scoped_subscripts, scoped);
+        let outer_elements = std::mem::take(&mut self.scoped_elements);
+        let reified = reify(self, ctx);
+        self.scoped_subscripts = outer_subscripts;
+        let elements = std::mem::replace(&mut self.scoped_elements, outer_elements);
+        (reified, elements)
+    }
+
+    /// A pattern's scrutinee, with the element a `&mut xs[i]` holds.
+    fn reify_scrutinee(
+        &mut self,
+        scrutinee: &ast::Expr,
+        ctx: &mut FunctionContext,
+    ) -> (TirExpr, Vec<ScopedElement>) {
+        self.holding_elements(None, std::slice::from_ref(scrutinee), ctx, |r, ctx| {
+            r.reify_expr(scrutinee, ctx, None)
+        })
+    }
+
+    /// `&mut container[index]` as a temp holding the element, which
+    /// [`Self::store_back_after`] stores back once the call returns.
+    fn reify_scoped_element(
+        &mut self,
+        index: &ast::IndexExpr,
+        container: TirExpr,
+        read: OperatorDispatch,
+        assign: OperatorDispatch,
+        element_type: TypeId,
+        ctx: &mut FunctionContext,
+    ) -> TirExpr {
+        let span = index.span;
+        let mut prefix = Vec::new();
+        let container = self.bind_receiver_ahead(ctx, container, &mut prefix);
+        // Bound even where it is a local: a later argument may assign it.
+        let key = self.reify_expr(&index.index, ctx, None);
+        let key = if is_literal(&key) {
+            key
+        } else {
+            bind_fresh(ctx, "scoped_key", key, &mut prefix)
+        };
+        let (temp, held, store) = self.hold_element(
+            container,
+            key,
+            &read,
+            assign,
+            element_type,
+            span,
+            ctx,
+            &mut prefix,
+        );
+        self.scoped_elements.push(ScopedElement {
+            temp,
+            prefix,
+            store,
+        });
+        held
+    }
+
+    /// `let mut $t = container[key]`, which a `&mut` is taken of, and the
+    /// `container[key] = $t` that stores it back.
+    #[allow(clippy::too_many_arguments)]
+    fn hold_element(
+        &self,
+        container: TirExpr,
+        key: TirExpr,
+        read: &OperatorDispatch,
+        assign: OperatorDispatch,
+        element_type: TypeId,
+        span: Span,
+        ctx: &mut FunctionContext,
+        stmts: &mut Vec<TirStmt>,
+    ) -> (u32, TirExpr, TirStmt) {
+        let deref_type = self.tysys.index_deref_type(Some(element_type), read);
+        let read_receiver = self.adjust_operator_receiver(container.clone(), read, ctx);
+        let element = self.tysys.build_index_read_from_dispatch(
+            read_receiver,
+            key.clone(),
+            read.clone(),
+            deref_type,
+            span,
+        );
+        let (temp, held) = bind_mut(ctx, "held", element, LetStorage::Aliased, stmts);
+        ctx.address_taken_locals.insert(temp);
+        let store_receiver = self.adjust_operator_receiver(container, &assign, ctx);
+        let store = WritePlace::IndexAssign {
+            receiver: store_receiver,
+            index: Box::new(key),
+            dispatch: Box::new(assign),
+        }
+        .write(held.clone(), span);
+        let store = self.store_if_replaced(held.type_id, store, span);
+        (temp, held, TirStmt::new(TirStmtKind::Expr(store), span))
+    }
+
+    /// `store`, writing back a held value of `held_type`, where an instance of
+    /// it is replaced on assignment. A type parameter's instance written in
+    /// place held the place's own object, which the store would only copy
+    /// over itself.
+    fn store_if_replaced(&self, held_type: TypeId, store: TirExpr, span: Span) -> TirExpr {
+        if !matches!(
+            self.tysys.type_table.borrow().get(held_type),
+            ResolvedType::TypeParam { .. }
+        ) {
+            return store;
+        }
+        let mut replaced = builtin_call("replaced_on_assign", vec![], TypeTable::BOOL);
+        let TirExprKind::Call { type_args, .. } = &mut replaced.kind else {
+            unreachable!()
+        };
+        type_args.push(held_type);
+        TirExpr::new(
+            TirExprKind::If {
+                condition: Box::new(replaced),
+                then_branch: TirBlock::new(
+                    vec![TirStmt::new(TirStmtKind::Expr(store), span)],
+                    span,
+                ),
+                else_branch: None,
+            },
+            TypeTable::UNIT,
+            span,
+        )
+    }
+
+    /// `{ ..; let r = call; stores; r }`: the arguments up to the last scoped
+    /// element bound in order ahead of the call, each element read where its
+    /// argument stands, and each stored back once the call returns.
+    fn store_back_after(
+        &self,
+        mut expr: TirExpr,
+        mut elements: Vec<ScopedElement>,
+        ctx: &mut FunctionContext,
+    ) -> TirExpr {
+        let call = innermost_call(&mut expr);
+        let mut prefix = Vec::new();
+        let (callee, args, has_receiver): (Option<&mut TirExpr>, Vec<&mut TirExpr>, bool) =
+            match &mut call.kind {
+                TirExprKind::Call { args, .. } => {
+                    let has_receiver = args.receiver().is_some();
+                    (
+                        None,
+                        args.iter_mut().map(|arg| &mut arg.expr).collect(),
+                        has_receiver,
+                    )
+                }
+                TirExprKind::IndirectCall { callee, args } => {
+                    (Some(callee), args.iter_mut().collect(), false)
+                }
+                _ => unreachable!("only a call takes a scoped `&mut`"),
+            };
+        if let Some(callee) = callee {
+            let value = std::mem::replace(callee, unit_placeholder(callee.span));
+            *callee = Self::hoist_once(ctx, value, "scoped_callee", &mut prefix);
+        }
+        let last = args
+            .iter()
+            .rposition(|arg| scoped_temp(arg).is_some_and(|t| elements.iter().any(|e| e.temp == t)))
+            .expect("a scoped element is an argument of the call that read it");
+        for (position, arg) in args.into_iter().enumerate().take(last + 1) {
+            if let Some(temp) = scoped_temp(arg)
+                && let Some(at) = elements.iter().position(|e| e.temp == temp)
+            {
+                prefix.append(&mut elements[at].prefix);
+                continue;
+            }
+            let value = std::mem::replace(arg, unit_placeholder(arg.span));
+            *arg = if has_receiver && position == 0 {
+                self.bind_receiver_ahead(ctx, value, &mut prefix)
+            } else if is_mut_ref(&value) && self.tysys.is_source_place(&value) {
+                self.bind_subscripts_ahead(ctx, value, "scoped_arg_index", &mut prefix)
+            } else if is_literal(&value) {
+                value
+            } else {
+                let read = bind_fresh(ctx, "scoped_arg", value, &mut prefix);
+                self.handed_on(read)
+            };
+        }
+        assert!(
+            elements.iter().all(|e| e.prefix.is_empty()),
+            "every scoped element is an argument at or before the last"
+        );
+        let (span, type_id) = (call.span, call.type_id);
+        let returned = std::mem::replace(call, unit_placeholder(span));
+        let mut stmts = prefix;
+        if self.tysys.type_table.borrow().is_never(type_id) {
+            stmts.push(TirStmt::new(TirStmtKind::Expr(returned), span));
+        } else {
+            let result = bind_fresh(ctx, "scoped_result", returned, &mut stmts);
+            stmts.extend(elements.into_iter().map(|e| e.store));
+            stmts.push(TirStmt::new(
+                TirStmtKind::Expr(self.handed_on(result)),
+                span,
+            ));
+        }
+        *call = TirExpr::new(
+            TirExprKind::Block(TirBlock::new(stmts, span)),
+            type_id,
+            span,
+        );
+        expr
     }
 
     /// Reify a closure expression from the capture analysis in
@@ -6791,41 +7277,39 @@ impl<'a> Reify<'a> {
     /// annotate time) into a two-arm match: pattern → true, wildcard
     /// → false. Mirror `Elaborator::desugar_matches_expr`.
     fn reify_matches(&mut self, m: &ast::MatchesExpr, ctx: &mut FunctionContext) -> TirExpr {
-        let scrutinee = self.reify_expr(&m.expr, ctx, None);
+        let (scrutinee, elements) = self.reify_scrutinee(&m.expr, ctx);
         let scrutinee_type = scrutinee.type_id;
 
         let ctx = &mut ctx.enter_scope();
-        let pattern_tir = self.reify_pattern(&m.pattern, scrutinee_type, m.span, ctx);
+        let (pattern_tir, held) = self.reify_arm_pattern(&m.pattern, scrutinee_type, m.span, ctx);
         let arm_body = match &m.guard {
             Some(guard) => self.reify_condition_expr(guard, ctx),
             None => bool_lit(true, m.span),
         };
 
         let arms = vec![
-            TirMatchArm {
-                pattern: pattern_tir,
-                guard: None,
-                body: arm_body,
-                span: m.span,
-                consumes: false,
-            },
-            TirMatchArm {
-                pattern: TirPattern::Wildcard,
-                guard: None,
-                body: bool_lit(false, m.span),
-                span: m.span,
-                consumes: false,
-            },
+            (
+                TirMatchArm {
+                    pattern: pattern_tir,
+                    guard: None,
+                    body: arm_body,
+                    span: m.span,
+                    consumes: false,
+                },
+                held,
+            ),
+            (
+                TirMatchArm {
+                    pattern: TirPattern::Wildcard,
+                    guard: None,
+                    body: bool_lit(false, m.span),
+                    span: m.span,
+                    consumes: false,
+                },
+                Vec::new(),
+            ),
         ];
-
-        TirExpr::new(
-            TirExprKind::Match {
-                expr: Box::new(scrutinee),
-                arms,
-            },
-            TypeTable::BOOL,
-            m.span,
-        )
+        self.match_storing_back(scrutinee, elements, arms, TypeTable::BOOL, m.span, ctx)
     }
 
     /// A struct value's `(name, concrete type, declared index)` fields. Mirrors
@@ -7056,38 +7540,39 @@ impl<'a> Reify<'a> {
         expected_type: Option<TypeId>,
         recorded_type: TypeId,
     ) -> TirExpr {
-        let scrutinee = self.reify_expr(&match_expr.expr, ctx, None);
+        let (scrutinee, elements) = self.reify_scrutinee(&match_expr.expr, ctx);
         let scrutinee_type = scrutinee.type_id;
 
-        let arms: Vec<TirMatchArm> = match_expr
+        let arms = match_expr
             .arms
             .iter()
             .map(|arm| {
                 let ctx = &mut ctx.enter_scope();
-                let pattern = self.reify_pattern(&arm.pattern, scrutinee_type, arm.span, ctx);
+                let (pattern, held) =
+                    self.reify_arm_pattern(&arm.pattern, scrutinee_type, arm.span, ctx);
                 let guard = arm
                     .guard
                     .as_ref()
                     .map(|g| self.reify_condition_expr(g, ctx));
                 let body = self.reify_expr(&arm.body, ctx, expected_type);
                 let body = self.probe_expr(ProbeSite::Around, arm.body.id(), body);
-                TirMatchArm {
+                let arm = TirMatchArm {
                     pattern,
                     guard,
                     body,
                     span: arm.span,
                     consumes: true,
-                }
+                };
+                (arm, held)
             })
             .collect();
-
-        TirExpr::new(
-            TirExprKind::Match {
-                expr: Box::new(scrutinee),
-                arms,
-            },
+        self.match_storing_back(
+            scrutinee,
+            elements,
+            arms,
             recorded_type,
             match_expr.span,
+            ctx,
         )
     }
 
@@ -8185,7 +8670,9 @@ impl<'a> Reify<'a> {
             // elaborator's `lookup_field_type`: `&Point`, `&mut Point`, a
             // newtype `Location = Point`, and chained newtypes / `&Location`
             // all resolve their fields against the ultimate underlying struct.
-            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => {
+            ResolvedType::Ref(inner)
+            | ResolvedType::MutRef(inner)
+            | ResolvedType::Shared(inner) => {
                 return self.lookup_struct_field_index(inner, field_name);
             }
             ResolvedType::Newtype { base_type, .. } => {
@@ -9128,6 +9615,12 @@ impl<'a> Reify<'a> {
     ) -> TirPattern {
         match pattern {
             ast::Pattern::Wildcard => TirPattern::Wildcard,
+            ast::Pattern::Ident { id, name, span } | ast::Pattern::MutIdent { id, name, span }
+                if self.holds_binding(scrutinee_type) =>
+            {
+                let is_mut = matches!(pattern, ast::Pattern::MutIdent { .. });
+                self.hold_binding(name, *id, *span, is_mut, scrutinee_type, ctx)
+            }
             ast::Pattern::Ident { id, name, span } => {
                 let local_index = ctx.add_local_at(
                     name.clone(),
@@ -9229,7 +9722,12 @@ impl<'a> Reify<'a> {
                         let elem_ty = elem_types.get(i).copied().unwrap_or(TypeTable::UNKNOWN);
                         let binding_ty =
                             self.tysys.apply_scrutinee_ref_kind(scrutinee_type, elem_ty);
-                        self.reify_pattern(p, binding_ty, site, ctx)
+                        let step = PathStep::Field {
+                            index: u32::try_from(i).unwrap(),
+                            name: i.to_string(),
+                            type_id: elem_ty,
+                        };
+                        self.reify_sub_pattern(p, step, scrutinee_type, binding_ty, site, ctx)
                     })
                     .collect();
                 TirPattern::Tuple(sub_patterns, *has_rest)
@@ -9302,11 +9800,26 @@ impl<'a> Reify<'a> {
                 let binding_scrutinee = self
                     .tysys
                     .apply_scrutinee_ref_kind(scrutinee_type, payload_type);
+                let case_index = resolved_case_index(case_index, &case_name);
+                let step = PathStep::Case {
+                    variant_type: peeled_scrutinee,
+                    case_index,
+                    case_name: case_name.clone(),
+                    payload_type,
+                };
                 let sub_patterns: Vec<TirPattern> = bindings
                     .iter()
-                    .map(|p| self.reify_pattern(p, binding_scrutinee, site, ctx))
+                    .map(|p| {
+                        self.reify_sub_pattern(
+                            p,
+                            step.clone(),
+                            scrutinee_type,
+                            binding_scrutinee,
+                            site,
+                            ctx,
+                        )
+                    })
                     .collect();
-                let case_index = resolved_case_index(case_index, &case_name);
                 TirPattern::Variant {
                     enum_type: peeled_scrutinee,
                     variant_name: case_name,
@@ -9326,14 +9839,47 @@ impl<'a> Reify<'a> {
                 // arm-scope bindings at the first alternative's locals.
                 let mut resolved: Vec<TirPattern> = Vec::with_capacity(alternatives.len());
                 if let Some(first_alt) = alternatives.first() {
+                    let first_held = self.held_bindings.len();
                     let first = self.reify_pattern(first_alt, scrutinee_type, site, ctx);
-                    let first_bindings = collect_pattern_bindings_with_index(&first);
+                    let later_held = self.held_bindings.len();
+                    // A held binding binds a minted temp, whose name does not
+                    // sort with the name it stands for, so the temps pair by
+                    // the binding's name and stay out of the positional pairing.
+                    let held_bounds: IndexSet<u32> = self.held_bindings[first_held..later_held]
+                        .iter()
+                        .filter_map(|held| scoped_temp(&held.bound))
+                        .collect();
+                    let unheld = |bindings: Vec<(String, u32, TypeId)>| {
+                        bindings
+                            .into_iter()
+                            .filter(|(_, local, _)| !held_bounds.contains(local))
+                            .collect::<Vec<_>>()
+                    };
+                    let first_bindings = unheld(collect_pattern_bindings_with_index(&first));
                     resolved.push(first);
 
                     for alt in alternatives.iter().skip(1) {
-                        let alt_resolved = self.reify_pattern(alt, scrutinee_type, site, ctx);
-                        let alt_bindings = collect_pattern_bindings_with_index(&alt_resolved);
-                        let mut remapped = alt_resolved;
+                        let alt_held = self.held_bindings.len();
+                        let mut remapped = self.reify_pattern(alt, scrutinee_type, site, ctx);
+                        // Each alternative keeps its own path to store back
+                        // along, and shares the first one's locals.
+                        let (firsts, alts) = self.held_bindings.split_at_mut(alt_held);
+                        for held in alts {
+                            let first = firsts[first_held..later_held]
+                                .iter()
+                                .find(|first| first.name == held.name)
+                                .expect("every alternative binds the same names");
+                            let (Some(from), Some(to)) =
+                                (scoped_temp(&held.bound), scoped_temp(&first.bound))
+                            else {
+                                unreachable!("a held binding's temp is a local")
+                            };
+                            remap_pattern_local(&mut remapped, from, to);
+                            held.user = first.user;
+                            held.bound = first.bound.clone();
+                            held.held = first.held.clone();
+                        }
+                        let alt_bindings = unheld(collect_pattern_bindings_with_index(&remapped));
                         for (first_bind, alt_bind) in first_bindings.iter().zip(alt_bindings.iter())
                         {
                             if first_bind.1 != alt_bind.1 {
@@ -9346,11 +9892,18 @@ impl<'a> Reify<'a> {
                     // Point the arm-scope bindings at the first
                     // alternative's locals so the body reads the slot the
                     // payload was extracted into.
-                    for (name, local_index, _type_id) in &first_bindings {
+                    let held_users = self.held_bindings[first_held..later_held]
+                        .iter()
+                        .map(|held| (held.name.as_str(), held.user));
+                    for (name, local_index) in first_bindings
+                        .iter()
+                        .map(|(name, index, _)| (name.as_str(), *index))
+                        .chain(held_users)
+                    {
                         if let Some(scope) = ctx.scopes.last_mut()
                             && let Some(var) = scope.get_mut(name)
                         {
-                            var.index = *local_index;
+                            var.index = local_index;
                         }
                     }
                 }
@@ -9523,7 +10076,13 @@ impl<'a> Reify<'a> {
                 let binding_ty = self
                     .tysys
                     .apply_scrutinee_ref_kind(scrutinee_type, field_ty);
-                let pattern = self.reify_pattern(&f.pattern, binding_ty, site, ctx);
+                let step = PathStep::Field {
+                    index: field_index,
+                    name: f.field_name.clone(),
+                    type_id: field_ty,
+                };
+                let pattern =
+                    self.reify_sub_pattern(&f.pattern, step, scrutinee_type, binding_ty, site, ctx);
                 TirStructPatternField {
                     field_name: f.field_name.clone(),
                     field_index,
@@ -9537,6 +10096,407 @@ impl<'a> Reify<'a> {
             fields: tir_fields,
             has_rest,
         }
+    }
+
+    /// An arm's pattern, and the bindings it holds for the arm.
+    fn reify_arm_pattern(
+        &mut self,
+        pattern: &ast::Pattern,
+        scrutinee_type: TypeId,
+        site: Span,
+        ctx: &mut FunctionContext,
+    ) -> (TirPattern, Vec<HeldBinding>) {
+        assert!(!self.in_arm_pattern && self.held_bindings.is_empty());
+        self.in_arm_pattern = true;
+        self.arm_through_mut = matches!(
+            self.tysys
+                .peel_scrutinee_refs(scrutinee_type, RefBinding::None)
+                .1,
+            RefBinding::MutRef
+        );
+        let pattern = self.reify_pattern(pattern, scrutinee_type, site, ctx);
+        self.in_arm_pattern = false;
+        (pattern, std::mem::take(&mut self.held_bindings))
+    }
+
+    /// `pattern` as the part of the value `scrutinee_type` matches that `step`
+    /// reaches.
+    fn reify_sub_pattern(
+        &mut self,
+        pattern: &ast::Pattern,
+        step: PathStep,
+        scrutinee_type: TypeId,
+        binding_type: TypeId,
+        site: Span,
+        ctx: &mut FunctionContext,
+    ) -> TirPattern {
+        let through_mut = matches!(
+            self.tysys
+                .peel_scrutinee_refs(scrutinee_type, RefBinding::None)
+                .1,
+            RefBinding::MutRef
+        );
+        self.pattern_path.push((step, through_mut));
+        let pattern = self.reify_pattern(pattern, binding_type, site, ctx);
+        self.pattern_path.pop();
+        pattern
+    }
+
+    /// Whether a binding of `binding_type` holds its value for the arm: a
+    /// `&mut` a `&mut` scrutinee gives it, to a type replaced on assignment.
+    fn holds_binding(&self, binding_type: TypeId) -> bool {
+        let through_mut = match self.pattern_path.last() {
+            Some(&(_, through_mut)) => through_mut,
+            None => self.arm_through_mut,
+        };
+        if !(self.in_arm_pattern && through_mut) {
+            return false;
+        }
+        let ResolvedType::MutRef(value_type) = *self.tysys.type_table.borrow().get(binding_type)
+        else {
+            return false;
+        };
+        // An instance with an in-place type aliases the temp, and
+        // `store_if_replaced` drops its store.
+        let may_replace = self
+            .tysys
+            .type_table
+            .borrow()
+            .may_replace_on_assign(value_type);
+        may_replace && !self.is_affine_type(value_type)
+    }
+
+    /// The pattern binding the value into a temp, for [`HeldBinding`].
+    fn hold_binding(
+        &mut self,
+        name: &str,
+        id: AstId,
+        span: Span,
+        is_mut: bool,
+        binding_type: TypeId,
+        ctx: &mut FunctionContext,
+    ) -> TirPattern {
+        let ResolvedType::MutRef(value_type) = *self.tysys.type_table.borrow().get(binding_type)
+        else {
+            unreachable!("`holds_binding` admits a `&mut` alone")
+        };
+        let user = ctx.add_local_at(name.to_string(), binding_type, is_mut, Some(id), span);
+        let bound_name = minted_name("bound", ctx.fresh_serial());
+        let bound = ctx.add_local(bound_name.clone(), value_type, false, None);
+        let held_name = minted_name("held", ctx.fresh_serial());
+        let held = ctx.add_local(held_name.clone(), value_type, true, None);
+        ctx.address_taken_locals.insert(held);
+        self.held_bindings.push(HeldBinding {
+            name: name.to_string(),
+            user,
+            user_is_mut: is_mut,
+            bound: local_ref(bound, &bound_name, value_type),
+            held: local_ref(held, &held_name, value_type),
+            value_type,
+            path: self
+                .pattern_path
+                .iter()
+                .map(|(step, _)| step.clone())
+                .collect(),
+        });
+        TirPattern::Binding {
+            name: bound_name,
+            local_index: bound,
+            type_id: value_type,
+        }
+    }
+
+    /// The `match` of `scrutinee` over `arms`, each with the bindings its
+    /// pattern holds. An arm holding any binds `&mut` of each temp for its
+    /// guard and body, and stores each back at every exit of the body. An `|`
+    /// whose alternatives hold splits into an arm per alternative, each storing
+    /// back along its own path. The element a `&mut xs[i]` scrutinee holds is
+    /// stored back at every exit of the match.
+    fn match_storing_back(
+        &self,
+        scrutinee: TirExpr,
+        elements: Vec<ScopedElement>,
+        arms: Vec<(TirMatchArm, Vec<HeldBinding>)>,
+        match_type: TypeId,
+        span: Span,
+        ctx: &mut FunctionContext,
+    ) -> TirExpr {
+        let (mut prefix, stores): (Vec<TirStmt>, Vec<TirStmt>) = (
+            elements.iter().flat_map(|e| e.prefix.clone()).collect(),
+            elements.into_iter().map(|e| e.store).collect(),
+        );
+        let (scrutinee, place) = if arms.iter().all(|(_, held)| held.is_empty()) {
+            (scrutinee, None)
+        } else {
+            let (scrutinee, place) = self.matched_place(scrutinee, ctx, &mut prefix);
+            (scrutinee, Some(place))
+        };
+        let arms = arms
+            .into_iter()
+            .flat_map(|(arm, held)| match &place {
+                Some(place) if !held.is_empty() => self.hold_arm(arm, &held, place, ctx),
+                _ => vec![arm],
+            })
+            .collect();
+        let matched = TirExpr::new(
+            TirExprKind::Match {
+                expr: Box::new(scrutinee),
+                arms,
+            },
+            match_type,
+            span,
+        );
+        if prefix.is_empty() {
+            return matched;
+        }
+        store_back_at_exits(matched, prefix, &stores, ctx)
+    }
+
+    /// The scrutinee to match, and the place a store back writes. A `&mut` of
+    /// a place is written there, its subscripts and the reference it is
+    /// reached through read once ahead, so an arm reassigning either stores
+    /// back to the place it matched; any other `&mut` is bound once and
+    /// written through.
+    fn matched_place(
+        &self,
+        scrutinee: TirExpr,
+        ctx: &mut FunctionContext,
+        prefix: &mut Vec<TirStmt>,
+    ) -> (TirExpr, TirExpr) {
+        if let TirExprKind::Unary {
+            op: TirUnaryOp::MutRef,
+            expr,
+        } = &scrutinee.kind
+            && is_place(expr)
+        {
+            let mut place =
+                self.bind_subscripts_ahead(ctx, (**expr).clone(), "matched_index", prefix);
+            let root = place_base_mut(&mut place);
+            if self.tysys.type_table.borrow().is_reference(root.type_id) {
+                *root = bind_fresh(ctx, "matched_root", root.clone(), prefix);
+            }
+            let scrutinee = mut_ref_expr(place.clone(), scrutinee.type_id, scrutinee.span);
+            return (scrutinee, place);
+        }
+        let ResolvedType::MutRef(pointee) = *self.tysys.type_table.borrow().get(scrutinee.type_id)
+        else {
+            unreachable!("only a `&mut` scrutinee gives a binding a `&mut`")
+        };
+        let span = scrutinee.span;
+        let reference = if matches!(scrutinee.kind, TirExprKind::Local { .. }) {
+            scrutinee
+        } else {
+            bind_fresh(ctx, "matched", scrutinee, prefix)
+        };
+        let place = deref_expr(reference.clone(), pointee, span);
+        (reference, place)
+    }
+
+    fn hold_arm(
+        &self,
+        arm: TirMatchArm,
+        held: &[HeldBinding],
+        place: &TirExpr,
+        ctx: &mut FunctionContext,
+    ) -> Vec<TirMatchArm> {
+        let held_locals: IndexSet<u32> =
+            held.iter().filter_map(|h| scoped_temp(&h.bound)).collect();
+        let mut seen = 0;
+        let alternatives = alternatives_holding(&arm.pattern, &held_locals, &mut seen);
+        assert_eq!(seen, held.len(), "each held binding is one pattern binding");
+        alternatives
+            .into_iter()
+            .map(|(pattern, taken)| {
+                let span = arm.span;
+                let mut lent = Vec::new();
+                let mut stores = Vec::new();
+                for h in taken.iter().map(|&at| &held[at]) {
+                    let ref_type = self
+                        .tysys
+                        .type_table
+                        .borrow_mut()
+                        .make_mut_ref(h.value_type);
+                    let TirExprKind::Local {
+                        index: held_index,
+                        name: held_name,
+                    } = &h.held.kind
+                    else {
+                        unreachable!("a held binding's temp is a local")
+                    };
+                    lent.push(TirStmt::new(
+                        TirStmtKind::Let {
+                            name: held_name.clone(),
+                            local_index: *held_index,
+                            is_mut: true,
+                            type_id: h.value_type,
+                            value: Some(h.bound.clone()),
+                            storage: LetStorage::Aliased,
+                        },
+                        span,
+                    ));
+                    lent.push(TirStmt::new(
+                        TirStmtKind::Let {
+                            name: h.name.clone(),
+                            local_index: h.user,
+                            is_mut: h.user_is_mut,
+                            type_id: ref_type,
+                            value: Some(mut_ref_expr(h.held.clone(), ref_type, span)),
+                            storage: LetStorage::Planned,
+                        },
+                        span,
+                    ));
+                    let store = self.store_along(place.clone(), &h.path, h.held.clone(), span, ctx);
+                    let store = self.store_if_replaced(h.value_type, store, span);
+                    stores.push(TirStmt::new(TirStmtKind::Expr(store), span));
+                }
+                let guard = arm.guard.clone().map(|guard| {
+                    let mut stmts = lent.clone();
+                    stmts.push(TirStmt::new(TirStmtKind::Expr(guard), span));
+                    TirExpr::new(
+                        TirExprKind::Block(TirBlock::new(stmts, span)),
+                        TypeTable::BOOL,
+                        span,
+                    )
+                });
+                TirMatchArm {
+                    pattern,
+                    guard,
+                    body: store_back_at_exits(arm.body.clone(), lent, &stores, ctx),
+                    span,
+                    consumes: arm.consumes,
+                }
+            })
+            .collect()
+    }
+
+    /// `place = value`, where `path` leads from `place` to the part `value`
+    /// replaces. A chain of cases rebuilds the value around it; a case whose
+    /// payload is written in place stores into the payload it holds now.
+    fn store_along(
+        &self,
+        place: TirExpr,
+        path: &[PathStep],
+        value: TirExpr,
+        span: Span,
+        ctx: &mut FunctionContext,
+    ) -> TirExpr {
+        let (variant_type, case_index, case_name, payload_type, rest) = match path.split_first() {
+            None => return assign(place, value),
+            Some((
+                PathStep::Field {
+                    index,
+                    name,
+                    type_id,
+                },
+                rest,
+            )) => {
+                let field = field_access(place, *index, name.clone(), *type_id, span);
+                return self.store_along(field, rest, value, span, ctx);
+            }
+            Some((
+                PathStep::Case {
+                    variant_type,
+                    case_index,
+                    case_name,
+                    payload_type,
+                },
+                rest,
+            )) => (*variant_type, *case_index, case_name, *payload_type, rest),
+        };
+        if rest
+            .iter()
+            .all(|step| matches!(step, PathStep::Case { .. }))
+        {
+            let rebuilt = path.iter().rev().fold(value, |payload, step| {
+                let PathStep::Case {
+                    variant_type,
+                    case_index,
+                    case_name,
+                    ..
+                } = step
+                else {
+                    unreachable!()
+                };
+                construct_case(*variant_type, *case_index, case_name, payload, span)
+            });
+            let rebuilt = if rebuilt.type_id == place.type_id {
+                rebuilt
+            } else {
+                bare_cast(rebuilt, place.type_id, span)
+            };
+            return assign(place, rebuilt);
+        }
+        let in_place = !self
+            .tysys
+            .type_table
+            .borrow()
+            .is_boxed_reference_target(payload_type);
+        let (binding_type, scrutinee) = if in_place {
+            let mut tt = self.tysys.type_table.borrow_mut();
+            let place_ref = tt.make_mut_ref(place.type_id);
+            (
+                tt.make_mut_ref(payload_type),
+                mut_ref_expr(place.clone(), place_ref, span),
+            )
+        } else {
+            (payload_type, place.clone())
+        };
+        let payload_name = minted_name("payload", ctx.fresh_serial());
+        let payload = ctx.add_local(payload_name.clone(), binding_type, !in_place, None);
+        let payload_ref = local_ref(payload, &payload_name, binding_type);
+        let mut stmts = Vec::new();
+        if in_place {
+            let inner = deref_expr(payload_ref, payload_type, span);
+            let store = self.store_along(inner, rest, value, span, ctx);
+            stmts.push(TirStmt::new(TirStmtKind::Expr(store), span));
+        } else {
+            ctx.address_taken_locals.insert(payload);
+            let store = self.store_along(payload_ref.clone(), rest, value, span, ctx);
+            stmts.push(TirStmt::new(TirStmtKind::Expr(store), span));
+            let rebuilt = construct_case(variant_type, case_index, case_name, payload_ref, span);
+            stmts.push(TirStmt::new(
+                TirStmtKind::Expr(assign(place, rebuilt)),
+                span,
+            ));
+        }
+        let pattern = TirPattern::Variant {
+            enum_type: variant_type,
+            variant_name: case_name.clone(),
+            case_index,
+            bindings: vec![TirPattern::Binding {
+                name: payload_name,
+                local_index: payload,
+                type_id: binding_type,
+            }],
+            payload_type,
+        };
+        TirExpr::new(
+            TirExprKind::Match {
+                expr: Box::new(scrutinee),
+                arms: vec![
+                    TirMatchArm {
+                        pattern,
+                        guard: None,
+                        body: TirExpr::new(
+                            TirExprKind::Block(TirBlock::new(stmts, span)),
+                            TypeTable::UNIT,
+                            span,
+                        ),
+                        span,
+                        consumes: true,
+                    },
+                    TirMatchArm {
+                        pattern: TirPattern::Wildcard,
+                        guard: None,
+                        body: unit_placeholder(span),
+                        span,
+                        consumes: false,
+                    },
+                ],
+            },
+            TypeTable::UNIT,
+            span,
+        )
     }
 
     /// The case `case_name` of `owner` that annotate resolved at `site`, built
@@ -9866,6 +10826,16 @@ fn adjust_receiver_for_self_kind(
     to_layers_of(deref_to_layers(receiver, held - 1, &tt), target, &tt)
 }
 
+/// `receiver` as the receiver of `func`: read through its cells to the `&mut`
+/// of what they hold where `func` is a method of that, since the callee's
+/// `Self` is read from the receiver.
+fn receiver_of_impl(receiver: TirExpr, func: &FunctionRef, type_table: &mut TypeTable) -> TirExpr {
+    if dispatched_on_cell(func, receiver.type_id, type_table) {
+        return receiver;
+    }
+    tir::through_cells(receiver, type_table)
+}
+
 /// What a branch of a construct yielding `recorded` is reified against: the
 /// construct's own expectation, else the type its branches settled on, which a
 /// branch typed by an `Option<!>` widens to.
@@ -10080,6 +11050,123 @@ fn bind_to_local(
         span,
     ));
     TirExpr::new(TirExprKind::Local { index, name }, type_id, span)
+}
+
+/// [`bind_to_local`] under a name minted from `what`.
+fn bind_fresh(
+    ctx: &mut FunctionContext,
+    what: &str,
+    value: TirExpr,
+    stmts: &mut Vec<TirStmt>,
+) -> TirExpr {
+    let name = minted_name(what, ctx.fresh_serial());
+    bind_to_local(ctx, name, value, stmts)
+}
+
+/// [`bind_fresh`] for a mutable binding, with its slot.
+fn bind_mut(
+    ctx: &mut FunctionContext,
+    what: &str,
+    value: TirExpr,
+    storage: LetStorage,
+    stmts: &mut Vec<TirStmt>,
+) -> (u32, TirExpr) {
+    let (type_id, span) = (value.type_id, value.span);
+    let name = minted_name(what, ctx.fresh_serial());
+    let index = ctx.add_local(name.clone(), type_id, true, None);
+    stmts.push(TirStmt::new(
+        TirStmtKind::Let {
+            name: name.clone(),
+            local_index: index,
+            value: Some(value),
+            is_mut: true,
+            type_id,
+            storage,
+        },
+        span,
+    ));
+    (
+        index,
+        TirExpr::new(TirExprKind::Local { index, name }, type_id, span),
+    )
+}
+
+/// A value no statement ahead of it can change.
+fn is_literal(expr: &TirExpr) -> bool {
+    matches!(
+        expr.kind,
+        TirExprKind::IntLiteral { .. }
+            | TirExprKind::FloatLiteral { .. }
+            | TirExprKind::BoolLiteral(_)
+            | TirExprKind::CharLiteral(_)
+            | TirExprKind::StringLiteral(_)
+            | TirExprKind::Unit
+            | TirExprKind::Null
+    )
+}
+
+fn unit_placeholder(span: Span) -> TirExpr {
+    TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span)
+}
+
+/// The expression `place` reads its storage out of: its variable, or the
+/// value a call produced.
+fn place_base_mut(place: &mut TirExpr) -> &mut TirExpr {
+    // Matched twice: a borrow returned from one arm holds `place` in every arm.
+    let descends = matches!(
+        place.kind,
+        TirExprKind::FieldAccess { .. }
+            | TirExprKind::Index { .. }
+            | TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                ..
+            }
+    );
+    if !descends {
+        return place;
+    }
+    match &mut place.kind {
+        TirExprKind::FieldAccess { expr, .. }
+        | TirExprKind::Index { expr, .. }
+        | TirExprKind::Unary { expr, .. } => place_base_mut(expr),
+        _ => unreachable!(),
+    }
+}
+
+/// The local an argument names, through the references a receiver takes and
+/// the ones it auto-derefs.
+fn scoped_temp(arg: &TirExpr) -> Option<u32> {
+    match &arg.kind {
+        TirExprKind::Local { index, .. } => Some(*index),
+        TirExprKind::Unary {
+            op: TirUnaryOp::Ref | TirUnaryOp::MutRef | TirUnaryOp::Deref,
+            expr,
+        } => scoped_temp(expr),
+        _ => None,
+    }
+}
+
+/// The call `expr` ends in, under the blocks that bind its defaults ahead.
+fn innermost_call(expr: &mut TirExpr) -> &mut TirExpr {
+    let ends_in_value = matches!(
+        &expr.kind,
+        TirExprKind::Block(block)
+            if matches!(block.stmts.last().map(|s| &s.kind), Some(TirStmtKind::Expr(_)))
+    );
+    if !ends_in_value {
+        return expr;
+    }
+    let TirExprKind::Block(block) = &mut expr.kind else {
+        unreachable!()
+    };
+    let Some(TirStmt {
+        kind: TirStmtKind::Expr(tail),
+        ..
+    }) = block.stmts.last_mut()
+    else {
+        unreachable!()
+    };
+    innermost_call(tail)
 }
 
 /// `if $contract_clause() { check }`: one `contract` clause, marked for
@@ -10435,6 +11522,238 @@ fn breaks_out(body: &TirBlock) -> bool {
     };
     finder.visit_block(body);
     finder.found
+}
+
+/// The alternatives of `pattern` with no `|` holding a binding of
+/// `held_locals`, each with the indices of the held bindings it binds, which
+/// count those met so far in `seen`. Held bindings are met in the order reify
+/// pushed them: every alternative in turn, every part left to right.
+fn alternatives_holding(
+    pattern: &TirPattern,
+    held_locals: &IndexSet<u32>,
+    seen: &mut usize,
+) -> Vec<(TirPattern, Vec<usize>)> {
+    let parts = |parts: &[TirPattern], seen: &mut usize| {
+        let mut combined: Vec<(Vec<TirPattern>, Vec<usize>)> = vec![(Vec::new(), Vec::new())];
+        for part in parts {
+            let alternatives = alternatives_holding(part, held_locals, seen);
+            combined = combined
+                .into_iter()
+                .flat_map(|(done, taken)| {
+                    alternatives.iter().map(move |(alt, alt_taken)| {
+                        let mut done = done.clone();
+                        done.push(alt.clone());
+                        let mut taken = taken.clone();
+                        taken.extend(alt_taken);
+                        (done, taken)
+                    })
+                })
+                .collect();
+        }
+        combined
+    };
+    match pattern {
+        TirPattern::Binding { local_index, .. } if held_locals.contains(local_index) => {
+            *seen += 1;
+            vec![(pattern.clone(), vec![*seen - 1])]
+        }
+        TirPattern::Or(alternatives) if holds_any(pattern, held_locals) => alternatives
+            .iter()
+            .flat_map(|alt| alternatives_holding(alt, held_locals, seen))
+            .collect(),
+        TirPattern::Tuple(elements, has_rest) => parts(elements, seen)
+            .into_iter()
+            .map(|(elements, taken)| (TirPattern::Tuple(elements, *has_rest), taken))
+            .collect(),
+        TirPattern::Variant {
+            enum_type,
+            variant_name,
+            case_index,
+            bindings,
+            payload_type,
+        } => parts(bindings, seen)
+            .into_iter()
+            .map(|(bindings, taken)| {
+                let variant = TirPattern::Variant {
+                    enum_type: *enum_type,
+                    variant_name: variant_name.clone(),
+                    case_index: *case_index,
+                    bindings,
+                    payload_type: *payload_type,
+                };
+                (variant, taken)
+            })
+            .collect(),
+        TirPattern::Struct {
+            struct_type,
+            fields,
+            has_rest,
+        } => {
+            let patterns: Vec<TirPattern> = fields.iter().map(|f| f.pattern.clone()).collect();
+            parts(&patterns, seen)
+                .into_iter()
+                .map(|(patterns, taken)| {
+                    let fields = fields
+                        .iter()
+                        .zip(patterns)
+                        .map(|(f, pattern)| TirStructPatternField {
+                            field_name: f.field_name.clone(),
+                            field_index: f.field_index,
+                            pattern,
+                        })
+                        .collect();
+                    let destructured = TirPattern::Struct {
+                        struct_type: *struct_type,
+                        fields,
+                        has_rest: *has_rest,
+                    };
+                    (destructured, taken)
+                })
+                .collect()
+        }
+        _ => vec![(pattern.clone(), Vec::new())],
+    }
+}
+
+fn holds_any(pattern: &TirPattern, held_locals: &IndexSet<u32>) -> bool {
+    collect_pattern_bindings_with_index(pattern)
+        .iter()
+        .any(|(_, local, _)| held_locals.contains(local))
+}
+
+/// `body` with `lent` ahead of it, `stores` at each of its exits, and
+/// `stores` after it where it ends in a value.
+fn store_back_at_exits(
+    body: TirExpr,
+    lent: Vec<TirStmt>,
+    stores: &[TirStmt],
+    ctx: &mut FunctionContext,
+) -> TirExpr {
+    let (type_id, span) = (body.type_id, body.span);
+    let mut stmts = lent;
+    let value = if matches!(type_id, TypeTable::UNIT | TypeTable::NEVER) {
+        stmts.push(TirStmt::new(TirStmtKind::Expr(body), span));
+        None
+    } else {
+        Some(bind_fresh(ctx, "arm_value", body, &mut stmts))
+    };
+    let mut block = TirBlock::new(stmts, span);
+    store_at_exits(&mut block, None, stores, ctx);
+    if type_id != TypeTable::NEVER {
+        block.stmts.extend(stores.iter().cloned());
+    }
+    if let Some(value) = value {
+        block
+            .stmts
+            .push(TirStmt::new(TirStmtKind::Expr(value), span));
+    }
+    TirExpr::new(TirExprKind::Block(block), type_id, span)
+}
+
+fn construct_case(
+    variant_type: TypeId,
+    case_index: u32,
+    case_name: &str,
+    payload: TirExpr,
+    span: Span,
+) -> TirExpr {
+    TirExpr::new(
+        TirExprKind::VariantConstruct {
+            variant_type,
+            case_index,
+            case_name: case_name.to_string(),
+            payload: Some(Box::new(payload)),
+        },
+        variant_type,
+        span,
+    )
+}
+
+/// Put `stores` ahead of every jump out of `block`, the body of the labeled
+/// block `label` if any: a `return`, and a `break` / `continue` past every
+/// loop and label entered inside it. A value the jump carries is bound first,
+/// so it is read before the stores run. A closure's jumps are its own.
+fn store_at_exits(
+    block: &mut TirBlock,
+    label: Option<&str>,
+    stores: &[TirStmt],
+    ctx: &mut FunctionContext,
+) {
+    let mut walker = ExitStores {
+        scope: ExitScope::default(),
+        stores,
+        ctx,
+    };
+    if let Some(label) = label {
+        walker.scope.enter_label(label);
+    }
+    walker.visit_block(block);
+}
+
+struct ExitStores<'s, 'c> {
+    scope: ExitScope,
+    stores: &'s [TirStmt],
+    ctx: &'c mut FunctionContext,
+}
+
+impl TirMutVisitor for ExitStores<'_, '_> {
+    fn visit_block(&mut self, block: &mut TirBlock) {
+        let mut at = 0;
+        while at < block.stmts.len() {
+            self.visit_stmt(&mut block.stmts[at]);
+            if self.scope.exits(&block.stmts[at].kind) {
+                let mut ahead = Vec::new();
+                if let TirStmtKind::Return { value: Some(value) }
+                | TirStmtKind::Break {
+                    value: Some(value), ..
+                } = &mut block.stmts[at].kind
+                {
+                    let carried = std::mem::replace(value, unit_placeholder(value.span));
+                    *value = bind_fresh(self.ctx, "exit_value", carried, &mut ahead);
+                }
+                ahead.extend(self.stores.iter().cloned());
+                let inserted = ahead.len();
+                block.stmts.splice(at..at, ahead);
+                at += inserted;
+            }
+            at += 1;
+        }
+    }
+
+    fn visit_stmt(&mut self, stmt: &mut TirStmt) {
+        match &mut stmt.kind {
+            TirStmtKind::Loop { .. } | TirStmtKind::VariadicForOf { .. } => {
+                self.scope.enter_loop();
+                self.walk_stmt(stmt);
+                self.scope.leave_loop();
+            }
+            TirStmtKind::LabeledBlock { label, block } => {
+                self.scope.enter_label(label);
+                self.visit_block(block);
+                self.scope.leave_label();
+            }
+            TirStmtKind::Let { .. }
+            | TirStmtKind::Expr(_)
+            | TirStmtKind::Return { .. }
+            | TirStmtKind::TaskReturn { .. }
+            | TirStmtKind::If { .. }
+            | TirStmtKind::Break { .. }
+            | TirStmtKind::Continue
+            | TirStmtKind::LetDestructure { .. } => self.walk_stmt(stmt),
+        }
+    }
+
+    fn visit_expr(&mut self, expr: &mut TirExpr) {
+        match &mut expr.kind {
+            TirExprKind::Closure { .. } => {}
+            TirExprKind::LabeledBlock { label, block, .. } => {
+                self.scope.enter_label(label);
+                self.visit_block(block);
+                self.scope.leave_label();
+            }
+            _ => self.walk_expr(expr),
+        }
+    }
 }
 
 struct ExitFinder {

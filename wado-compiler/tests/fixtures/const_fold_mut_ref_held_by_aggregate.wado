@@ -1,0 +1,54 @@
+// A struct holding a `&mut` to storage no local names: a write through another
+// path to that storage is what the struct reads. Folding the read from the
+// literal the struct was built with lost the write.
+
+struct Cell {
+    value: Option<i32>,
+}
+
+affine struct Slot {
+    held: &mut Cell,
+}
+
+fn fresh() -> &mut Cell {
+    let mut held = Cell { value: null };
+    return &mut held;
+}
+
+impl Slot {
+    fn get(&self) -> i32 {
+        let Some(value) = self.held.value else {
+            return -1;
+        };
+        return value;
+    }
+
+    fn setter(&mut self, v: i32) -> fn() {
+        let target: &mut Cell = self.held;
+        return || { target.value = Option::Some(v); };
+    }
+}
+
+fn store(target: &mut Slot, v: i32) {
+    target.held.value = Option::Some(v);
+}
+
+test "a write through a closure holding the reference is read back" {
+    let mut slot = Slot { held: fresh() };
+    let set = slot.setter(3);
+    set();
+    assert slot.get() == 3;
+}
+
+test "a write through a reference passed to a call is read back" {
+    let mut slot = Slot { held: fresh() };
+    store(&mut slot, 4);
+    assert slot.get() == 4;
+}
+
+test "a write through a tuple holding the reference is read back" {
+    let mut pair = [fresh(), 1];
+    let through = &mut pair;
+    through.0.value = Option::Some(5);
+    assert pair.0.value.unwrap() == 5;
+}

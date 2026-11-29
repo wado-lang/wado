@@ -67,7 +67,7 @@ represent; `max_depth` bounds nesting, raised only for a trusted source.
 
 ## Structs
 
-### `pub struct CborSeqSerializer`
+### `pub affine struct CborSeqSerializer`
 
 _Fields are private._
 
@@ -77,7 +77,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct CborMapSerializer`
+### `pub affine struct CborMapSerializer`
 
 _Fields are private._
 
@@ -89,7 +89,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct CborStructSerializer`
+### `pub affine struct CborStructSerializer`
 
 _Fields are private._
 
@@ -99,7 +99,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct CborVariantSerializer`
+### `pub affine struct CborVariantSerializer`
 
 _Fields are private._
 
@@ -109,7 +109,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct CborSerializer`
+### `pub affine struct CborSerializer`
 
 _Fields are private._
 
@@ -155,7 +155,7 @@ _Fields are private._
 
 ##### `fn begin_variant<S: AsStrSlice, S1: AsStrSlice>(&mut self, type_name: S, variant_name: S1, disc: i32) -> Result<CborVariantSerializer, SerializeError>`
 
-### `pub struct CanonicalCborSeqSerializer`
+### `pub affine struct CanonicalCborSeqSerializer`
 
 _Fields are private._
 
@@ -165,7 +165,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct CanonicalCborMapSerializer`
+### `pub affine struct CanonicalCborMapSerializer`
 
 _Fields are private._
 
@@ -177,7 +177,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct CanonicalCborStructSerializer`
+### `pub affine struct CanonicalCborStructSerializer`
 
 _Fields are private._
 
@@ -187,7 +187,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct CanonicalCborVariantSerializer`
+### `pub affine struct CanonicalCborVariantSerializer`
 
 _Fields are private._
 
@@ -197,7 +197,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), SerializeError>`
 
-### `pub struct CanonicalCborSerializer`
+### `pub affine struct CanonicalCborSerializer`
 
 _Fields are private._
 
@@ -293,9 +293,9 @@ is the type-mismatch diagnostic, by reference so success allocates none.
 
 ##### `fn begin_variant<S: AsStrSlice>(&mut self, type_name: S, num_cases: i32) -> Result<CborVariantAccess, DeserializeError>`
 
-##### `fn deserialize_any<V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError>`
+##### `fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError>`
 
-### `pub struct CborSeqAccess`
+### `pub affine struct CborSeqAccess`
 
 _Fields are private._
 
@@ -305,7 +305,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), DeserializeError>`
 
-### `pub struct CborMapAccess`
+### `pub affine struct CborMapAccess`
 
 _Fields are private._
 
@@ -317,7 +317,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), DeserializeError>`
 
-### `pub struct CborStructAccess`
+### `pub affine struct CborStructAccess`
 
 _Fields are private._
 
@@ -333,7 +333,7 @@ _Fields are private._
 
 ##### `fn tag<S: AsStrSlice>(&mut self, key: S, on_duplicate: DuplicateFieldPolicy) -> Result<String, DeserializeError>`
 
-### `pub struct CborVariantAccess`
+### `pub affine struct CborVariantAccess`
 
 _Fields are private._
 

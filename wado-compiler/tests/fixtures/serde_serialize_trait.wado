@@ -9,7 +9,7 @@ struct SerializeError {
 
 // The core Serialize trait — a single generic method
 trait Serialize with () {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>;
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>;
 }
 
 // Minimal Serializer trait — just serialize_i32 for now
@@ -37,14 +37,14 @@ impl Serializer for TextSerializer {
 
 // Implement Serialize for i32
 impl Serialize for i32 {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return s.serialize_i32(*self);
     }
 }
 
 // Implement Serialize for String
 impl Serialize for String {
-    fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return s.serialize_string(self);
     }
 }

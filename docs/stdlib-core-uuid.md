@@ -89,11 +89,11 @@ The canonical hyphenated lowercase string form.
 
 #### `impl Serialize for Uuid`
 
-##### `fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
+##### `fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
 
 #### `impl Deserialize for Uuid`
 
-##### `fn deserialize<D: Deserializer>(d: &mut D) -> Result<Uuid, DeserializeError>`
+##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Uuid, DeserializeError>`
 
 #### `impl Eq for Uuid`
 

@@ -44,6 +44,8 @@ if [ -n "${CARGO_TARGET_DIR:-}" ]; then
 else
     target_dir="$(cd "${root}" && cargo metadata --format-version 1 --no-deps --offline |
         grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)"
+    # JSON escapes the separator of a Windows path.
+    target_dir="${target_dir//\\\\/\\}"
 fi
 exe="${target_dir}/debug/${bin}"
 

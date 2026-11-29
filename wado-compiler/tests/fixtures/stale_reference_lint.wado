@@ -1,0 +1,62 @@
+// `stale_reference` warns at a read of a `&` that an assignment to its place
+// left holding the old value, where one body shows the three, and stays silent
+// where the assignment may not have run or the reference shares the storage.
+
+use { println, Stdout } from "core:cli";
+
+struct Point { x: i32 }
+
+fn keep<T>(slot: &mut T, next: T) -> T {
+    let mut held = *slot;
+    let before = &held;
+    held = next;
+    *slot = held;
+    return *before;
+}
+
+fn branch(c: bool) -> i32 {
+    let mut n = 1;
+    let r = &n;
+    if c {
+        n = 2;
+    }
+    return *r;
+}
+
+#[allow(stale_reference)]
+fn waived() -> i32 {
+    let mut n = 1;
+    let r = &n;
+    n = 2;
+    return *r + n;
+}
+
+export fn run() with Stdout {
+    let mut n = builtin::black_box(1);
+    let r = &n;
+    n = 2;
+    println(`${*r} ${n}`);
+
+    let mut p = Point { x: 1 };
+    let f = &p.x;
+    p = Point { x: 3 };
+    let whole = &p;
+    p.x = 4;
+    println(`${*f} ${whole.x}`);
+
+    let mut i = 5;
+    let mut s = Point { x: 6 };
+    println(`${keep(&mut i, 7)} ${keep(&mut s, Point { x: 8 }).x}`);
+    println(`${branch(true)} ${waived()}`);
+}
+
+__DATA__
+{
+  "stdout": "1 2\n1 4\n5 8\n1 3\n",
+  "warnings_contains": [
+    "`r` holds a copy of `n` from before the assignment at 37:5, since a `&` of `i32` copies the value; `#[allow(stale_reference)]` waives this",
+    "`f` holds a copy of `p.x` from before the assignment at 42:5,",
+    "`before` holds a copy of `held` from before the assignment at 12:5, since a `&` of `i32` copies the value in `keep::<i32>`;"
+  ],
+  "warnings_not_contains": ["`whole`", "keep::<Point>", "assignment at 21:", "assignment at 31:"]
+}

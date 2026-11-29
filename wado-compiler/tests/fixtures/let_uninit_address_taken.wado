@@ -1,8 +1,7 @@
-// A local declared without a value whose address is taken lives in a cell.
-// The cell is allocated by the first assignment, on whichever branch makes it,
-// and every later assignment writes through it, so a reference taken in
-// between reads the new value. The WIR builder used to emit a `struct.new`
-// for the cell with no value on the stack.
+// A local declared without a value that lives in a cell, here for the closure
+// that writes it. The cell is allocated by the first assignment, on whichever
+// branch makes it, and every later assignment writes through it. The WIR
+// builder used to emit a `struct.new` for the cell with no value on the stack.
 use { println, Stdout } from "core:cli";
 
 fn show(r: &i32) -> i32 {
@@ -16,9 +15,9 @@ fn pick(flag: bool) -> i32 {
     } else {
         x = 2;
     }
-    let r = &x;
-    x = *r + 10;
-    return show(r);
+    let mut bump = || x += 10;
+    bump();
+    return x;
 }
 
 export fn run() with Stdout {

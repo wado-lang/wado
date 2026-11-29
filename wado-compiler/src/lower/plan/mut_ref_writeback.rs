@@ -7,7 +7,7 @@ use super::value_copy::analyze::{Slot, for_each_pattern_binding_in};
 use super::value_copy::callgraph::CallGraph;
 use super::value_copy::place::PlaceKind;
 use super::value_copy::reach::ClosureCaptures;
-use super::value_copy::retention::{CallRetention, FunctorRows, RefCarrying};
+use super::value_copy::retention::{CallRetention, FunctorRows, RESULT, RefCarrying, Retained};
 use super::whole_value_writes::{self, WholeValueWrites};
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::flat_package::FlatPackage;
@@ -17,7 +17,7 @@ use crate::name::minted_name;
 use crate::synthesis::common::{handle_identical, not_expr};
 use crate::tir::{
     LetStorage, ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirLocal, TirPattern,
-    TirStmt, TirStmtKind, TirUnaryOp, TypeId,
+    TirStmt, TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
 };
 use crate::tir_visitor::{TirOptVisitor, TirRefVisitor, opt_walk_expr, opt_walk_stmt};
 use crate::token::Span;
@@ -50,6 +50,11 @@ pub fn insert_write_backs(
                 )
             })
             .unwrap_or_default();
+        let lent_to_scopes = func
+            .body
+            .as_ref()
+            .map(|body| lent_only_to_scopes(&type_table, whole_value_writes::Body::Block(body)))
+            .unwrap_or_default();
         let mut pass = WriteBack {
             type_table: &type_table,
             carrying: &carrying,
@@ -62,6 +67,9 @@ pub fn insert_write_backs(
             locals,
             detached_locals: IndexSet::default(),
             referenced_locals: func.address_taken_locals.clone(),
+            lent_to_scopes,
+            stand_ins: IndexSet::default(),
+            lent_locals: IndexSet::default(),
             ref_temps: Vec::new(),
             refused: None,
         };
@@ -95,6 +103,144 @@ pub fn insert_write_backs(
     Ok(())
 }
 
+/// The `&mut` of a local of a replace type `expr` is, if it is one.
+fn mut_ref_of_local(type_table: &TypeTable, expr: &TirExpr) -> Option<u32> {
+    if let TirExprKind::Unary {
+        op: TirUnaryOp::MutRef,
+        expr: place,
+    } = &expr.kind
+        && let TirExprKind::Local { index, .. } = place.kind
+        && type_table.is_boxed_reference_target(place.type_id)
+    {
+        return Some(index);
+    }
+    None
+}
+
+/// The locals of a replace type that nothing but a scoped form takes a
+/// reference to: a call argument, or a pattern's scrutinee, whose arms store
+/// back to the local by name. Each lends a temp, so the local itself needs no
+/// cell (WEP: Writable References).
+fn lent_only_to_scopes(
+    type_table: &TypeTable,
+    body: whole_value_writes::Body<'_>,
+) -> IndexSet<u32> {
+    struct Lending<'a> {
+        type_table: &'a TypeTable,
+        lent: IndexSet<u32>,
+        referenced: IndexSet<u32>,
+    }
+    impl Lending<'_> {
+        fn lend(&mut self, expr: &TirExpr) {
+            if let Some(local) = mut_ref_of_local(self.type_table, expr) {
+                self.lent.insert(local);
+            } else {
+                self.visit_expr(expr);
+            }
+        }
+    }
+    impl TirRefVisitor for Lending<'_> {
+        fn visit_expr(&mut self, expr: &TirExpr) {
+            match &expr.kind {
+                TirExprKind::Call { args, .. } => {
+                    for arg in args {
+                        self.lend(&arg.expr);
+                    }
+                }
+                TirExprKind::IndirectCall { callee, args } => {
+                    self.visit_expr(callee);
+                    for arg in args {
+                        self.lend(arg);
+                    }
+                }
+                TirExprKind::Match { expr, arms } => {
+                    self.lend(expr);
+                    for arm in arms {
+                        self.visit_pattern(&arm.pattern);
+                        if let Some(guard) = &arm.guard {
+                            self.visit_expr(guard);
+                        }
+                        self.visit_expr(&arm.body);
+                    }
+                }
+                TirExprKind::Unary {
+                    op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
+                    expr: place,
+                } if let TirExprKind::Local { index, .. } = place.kind => {
+                    if !self.type_table.ref_is_copy(expr.type_id) {
+                        self.referenced.insert(index);
+                    }
+                }
+                TirExprKind::Closure { captures, .. } => {
+                    self.referenced
+                        .extend(captures.iter().filter_map(|capture| capture.source.local()));
+                }
+                _ => self.walk_expr_in_frame(expr),
+            }
+        }
+    }
+    let mut lending = Lending {
+        type_table,
+        lent: IndexSet::default(),
+        referenced: IndexSet::default(),
+    };
+    match body {
+        whole_value_writes::Body::Block(block) => lending.visit_block(block),
+        whole_value_writes::Body::Expr(expr) => lending.visit_expr(expr),
+    }
+    lending
+        .lent
+        .into_iter()
+        .filter(|local| !lending.referenced.contains(local))
+        .collect()
+}
+
+/// Whether `expr` is a `&mut` of one of `stand_ins`, a local of `lent_locals`
+/// holding one, or a closure capturing either: a write it makes after the
+/// scope's store back reaches no place.
+fn lends(stand_ins: &IndexSet<u32>, lent_locals: &IndexSet<u32>, expr: &TirExpr) -> bool {
+    match &expr.kind {
+        TirExprKind::Unary {
+            op: TirUnaryOp::MutRef,
+            expr,
+        } => matches!(expr.kind, TirExprKind::Local { index, .. } if stand_ins.contains(&index)),
+        TirExprKind::Local { index, .. } => lent_locals.contains(index),
+        TirExprKind::Closure { captures, .. } => capture_source_locals(captures)
+            .any(|local| stand_ins.contains(&local) || lent_locals.contains(&local)),
+        _ => false,
+    }
+}
+
+/// The `&mut` of a stand-in `expr` yields, through the values it yields.
+fn lent_in(stand_ins: &IndexSet<u32>, lent_locals: &IndexSet<u32>, expr: &TirExpr) -> Option<Span> {
+    yielded(expr, &|expr| {
+        lends(stand_ins, lent_locals, expr).then_some(expr.span)
+    })
+}
+
+/// What `leaf` answers for `expr`, or for a value it yields through a block's
+/// tail or a branch.
+fn yielded(expr: &TirExpr, leaf: &dyn Fn(&TirExpr) -> Option<Span>) -> Option<Span> {
+    if let Some(span) = leaf(expr) {
+        return Some(span);
+    }
+    match &expr.kind {
+        TirExprKind::Block(block) | TirExprKind::LabeledBlock { block, .. } => {
+            block.tail_expr().and_then(|value| yielded(value, leaf))
+        }
+        TirExprKind::If {
+            then_branch,
+            else_branch,
+            ..
+        } => std::iter::once(then_branch)
+            .chain(else_branch)
+            .filter_map(TirBlock::tail_expr)
+            .find_map(|value| yielded(value, leaf)),
+        TirExprKind::Match { arms, .. } => arms.iter().find_map(|arm| yielded(&arm.body, leaf)),
+        _ => None,
+    }
+}
+
 struct WriteBack<'a> {
     type_table: &'a TypeTable,
     carrying: &'a RefCarrying<'a>,
@@ -120,6 +266,15 @@ struct WriteBack<'a> {
     detached_locals: IndexSet<u32>,
     /// Locals this body references somewhere, which a reference value may name.
     referenced_locals: IndexSet<u32>,
+    /// Locals of a replace type only a scoped form takes `&mut` of, each lent
+    /// through a temp, so no reference value names one.
+    lent_to_scopes: IndexSet<u32>,
+    /// Mutable locals bound `Aliased` to a value of a replace type: each holds
+    /// a copy that stands in for storage elsewhere until its scope stores it
+    /// back, as `reify` reads a scoped `&mut xs[i]`.
+    stand_ins: IndexSet<u32>,
+    /// Locals bound to a `&mut` of a stand-in, such as a binding a scope lends.
+    lent_locals: IndexSet<u32>,
     ref_temps: Vec<u32>,
     /// The first detached reference with no write-back point, and why.
     refused: Option<(Span, String)>,
@@ -194,8 +349,13 @@ impl WriteBack<'_> {
 
     /// Refuse a detached reference put into storage outliving the expression
     /// that took it, which no point in this body is late enough to write back.
+    /// So is a `&mut` of a [`Self::stand_ins`] local, which its scope stores
+    /// back.
     fn refuse_stored(&mut self, expr: &TirExpr, sink: &str) {
-        if let Some(place) = self.detached_in_value_position(expr) {
+        if let Some(place) = self
+            .detached_in_value_position(expr)
+            .or_else(|| self.lent_in_value_position(expr))
+        {
             self.refuse(place, format!("{sink} holds it past the reference"));
         }
     }
@@ -204,29 +364,23 @@ impl WriteBack<'_> {
     /// reaches storage through. The first is the whole answer, since only the
     /// first refusal is reported.
     fn detached_in_value_position(&self, expr: &TirExpr) -> Option<Span> {
-        if let Some(place) = self.detached_ref(expr) {
-            return Some(place.span);
-        }
-        match &expr.kind {
-            TirExprKind::Local { index, .. } => {
-                self.detached_locals.contains(index).then_some(expr.span)
+        yielded(expr, &|expr| {
+            if let Some(place) = self.detached_ref(expr) {
+                return Some(place.span);
             }
-            TirExprKind::Block(block) | TirExprKind::LabeledBlock { block, .. } => block
-                .tail_expr()
-                .and_then(|value| self.detached_in_value_position(value)),
-            TirExprKind::If {
-                then_branch,
-                else_branch,
-                ..
-            } => std::iter::once(then_branch)
-                .chain(else_branch)
-                .filter_map(TirBlock::tail_expr)
-                .find_map(|value| self.detached_in_value_position(value)),
-            TirExprKind::Match { arms, .. } => arms
-                .iter()
-                .find_map(|arm| self.detached_in_value_position(&arm.body)),
-            _ => None,
-        }
+            match &expr.kind {
+                TirExprKind::Local { index, .. } => {
+                    self.detached_locals.contains(index).then_some(expr.span)
+                }
+                _ => None,
+            }
+        })
+    }
+
+    /// A `&mut` of a stand-in `expr` can yield, as
+    /// [`Self::detached_in_value_position`] follows the value positions.
+    fn lent_in_value_position(&self, expr: &TirExpr) -> Option<Span> {
+        lent_in(&self.stand_ins, &self.lent_locals, expr)
     }
 
     /// Note that `local` holds a detached reference. Only a binding something
@@ -241,13 +395,15 @@ impl WriteBack<'_> {
     }
 
     /// Note every pattern binding of `body` that holds a detached reference,
-    /// ahead of the walk: a sink is asked before the walk reaches a `match`
-    /// inside the value it holds.
+    /// and every stand-in and local lent one, ahead of the walk: a sink is
+    /// asked before the walk reaches a `match` inside the value it holds.
     fn hold_pattern_bindings(&mut self, body: whole_value_writes::Body<'_>) {
         let mut bindings = PatternBindings {
             type_table: self.type_table,
             carrying: self.carrying,
             detached: Vec::new(),
+            stand_ins: IndexSet::default(),
+            lent_locals: IndexSet::default(),
         };
         match body {
             whole_value_writes::Body::Block(block) => bindings.visit_block(block),
@@ -256,6 +412,13 @@ impl WriteBack<'_> {
         for (local, span) in bindings.detached {
             self.hold_detached(local, span, "a pattern binding");
         }
+        self.stand_ins = bindings.stand_ins;
+        self.lent_locals = bindings.lent_locals;
+        // A stand-in's own scope stores it back, and lending it keeps to that.
+        self.lent_to_scopes
+            .retain(|local| !self.stand_ins.contains(local));
+        self.referenced_locals
+            .retain(|local| !self.lent_to_scopes.contains(local));
     }
 
     /// Walk a closure body against its own local namespace, seeding its own
@@ -286,6 +449,12 @@ impl WriteBack<'_> {
             locals: std::mem::take(body_locals),
             detached_locals: IndexSet::default(),
             referenced_locals: address_taken_locals.clone(),
+            lent_to_scopes: lent_only_to_scopes(
+                self.type_table,
+                whole_value_writes::Body::Expr(body),
+            ),
+            stand_ins: IndexSet::default(),
+            lent_locals: IndexSet::default(),
             ref_temps: Vec::new(),
             refused: None,
         };
@@ -327,6 +496,52 @@ impl WriteBack<'_> {
         self.detached_in_value_position(arg).is_some()
     }
 
+    /// The positions whose referent the call can keep a reference to past its
+    /// end. Keeping only values read out of one keeps nothing that points at
+    /// the temp standing in for it: `Option::take` hands back what the slot
+    /// held, a reference among it, and the slot is stored back all the same.
+    fn keeps_the_referent(
+        &self,
+        retained: &Retained,
+        result: TypeId,
+        args: &[&mut TirExpr],
+    ) -> IndexSet<u32> {
+        let into =
+            |held: TypeId, referent: TypeId| self.carrying.holds_a_reference_into(held, referent);
+        let lands_in = |landing: u32, referent: TypeId| match landing {
+            RESULT => into(result, referent),
+            param => into(args[param as usize].type_id, referent),
+        };
+        retained
+            .positions()
+            .into_iter()
+            .filter(|&position| {
+                let (ResolvedType::Ref(referent) | ResolvedType::MutRef(referent)) =
+                    *self.type_table.get(args[position as usize].type_id)
+                else {
+                    return true;
+                };
+                if let Some(escape) = retained.escape(position) {
+                    return escape
+                        .types
+                        .as_ref()
+                        .is_none_or(|types| types.iter().any(|&t| into(t, referent)))
+                        || escape.landings.iter().any(|&l| lands_in(l, referent));
+                }
+                retained
+                    .destinations(position)
+                    .is_none_or(|landings| landings.iter().any(|&l| lands_in(l, referent)))
+            })
+            .collect()
+    }
+
+    /// Whether `arg` is `&mut` of a [`Self::stand_ins`] local, which its scope
+    /// stores back once the call returns, or a local holding one: a reference
+    /// the callee keeps would write a copy no store reaches.
+    fn lends_a_stand_in(&self, arg: &TirExpr) -> bool {
+        lends(&self.stand_ins, &self.lent_locals, arg)
+    }
+
     /// The place a detached `&mut` references, if `arg` is one. Of the places only
     /// `&mut local` is undetached — [`super::boxing`] collapses it to the
     /// local's own slot, so that box *is* the storage. Every other one, a
@@ -341,16 +556,17 @@ impl WriteBack<'_> {
         else {
             return None;
         };
-        let detached = matches!(
-            place.kind,
+        let detached = match place.kind {
             TirExprKind::FieldAccess { .. }
-                | TirExprKind::Index { .. }
-                | TirExprKind::Capture { .. }
-                | TirExprKind::Unary {
-                    op: TirUnaryOp::Deref,
-                    ..
-                }
-        );
+            | TirExprKind::Index { .. }
+            | TirExprKind::Capture { .. }
+            | TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                ..
+            } => true,
+            TirExprKind::Local { index, .. } => self.lent_to_scopes.contains(&index),
+            _ => false,
+        };
         (detached && self.detaches(place)).then_some(place.as_ref())
     }
 
@@ -369,7 +585,9 @@ impl WriteBack<'_> {
     fn detached_place<'e>(&self, arg: &'e TirExpr) -> Option<&'e TirExpr> {
         let place = self.detached_ref(arg)?;
         match &place.kind {
-            TirExprKind::FieldAccess { .. } | TirExprKind::Index { .. } => Some(place),
+            TirExprKind::Local { .. }
+            | TirExprKind::FieldAccess { .. }
+            | TirExprKind::Index { .. } => Some(place),
             TirExprKind::Unary {
                 op: TirUnaryOp::Deref,
                 expr: inner,
@@ -390,7 +608,7 @@ impl WriteBack<'_> {
         } = &sibling.kind
             && place_root(referent) == Some(root)
         {
-            return true;
+            return !disjoint(referent, place);
         }
         if !self.type_table.is_reference(sibling.type_id) {
             return false;
@@ -459,6 +677,48 @@ impl WriteBack<'_> {
             .read();
     }
 
+    /// `{ let t = local; match &mut t { … } }`: the arms store back to the
+    /// local by name, so the scrutinee lends a temp.
+    fn lend_scrutinee(&mut self, matched: &mut TirExpr) {
+        let TirExprKind::Match {
+            expr: scrutinee, ..
+        } = &mut matched.kind
+        else {
+            return;
+        };
+        let Some(local) = mut_ref_of_local(self.type_table, scrutinee) else {
+            return;
+        };
+        if !self.lent_to_scopes.contains(&local) {
+            return;
+        }
+        let TirExprKind::Unary { expr: place, .. } = &scrutinee.kind else {
+            unreachable!("`mut_ref_of_local` answers a `&mut`")
+        };
+        let place = (**place).clone();
+        let (ref_type, span) = (scrutinee.type_id, scrutinee.span);
+        let mut stmts = Vec::new();
+        let temp = self.bind(&mut stmts, "write_back", place, true, LetStorage::Aliased);
+        self.ref_temps.push(temp.index);
+        **scrutinee = TirExpr::new(
+            TirExprKind::Unary {
+                op: TirUnaryOp::MutRef,
+                expr: Box::new(temp.read()),
+            },
+            ref_type,
+            span,
+        );
+        let (match_type, span) = (matched.type_id, matched.span);
+        let placeholder = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span);
+        let original = std::mem::replace(matched, placeholder);
+        stmts.push(TirStmt::new(TirStmtKind::Expr(original), span));
+        *matched = TirExpr::new(
+            TirExprKind::Block(TirBlock { stmts, span }),
+            match_type,
+            span,
+        );
+    }
+
     /// `{ let t = place; let b = t; let r = f(&mut t); if t !== b { let m = t; place = m }; r }`
     /// — the call keeps its position, so a `?` on it still sees the write-back
     /// run first.
@@ -467,12 +727,12 @@ impl WriteBack<'_> {
         // until an argument is one of the few this pass has anything to say
         // about.
         let touched = match &call.kind {
-            TirExprKind::Call { args, .. } => {
-                args.iter().any(|arg| self.takes_a_detached_ref(&arg.expr))
-            }
-            TirExprKind::IndirectCall { args, .. } => {
-                args.iter().any(|arg| self.takes_a_detached_ref(arg))
-            }
+            TirExprKind::Call { args, .. } => args.iter().any(|arg| {
+                self.takes_a_detached_ref(&arg.expr) || self.lends_a_stand_in(&arg.expr)
+            }),
+            TirExprKind::IndirectCall { args, .. } => args
+                .iter()
+                .any(|arg| self.takes_a_detached_ref(arg) || self.lends_a_stand_in(arg)),
             _ => return,
         };
         if !touched {
@@ -491,13 +751,12 @@ impl WriteBack<'_> {
         }
         // A direct callee declares the positions it keeps a reference past the
         // call; an indirect one carries them on its function type.
-        let (callee, escaping, replaced, has_receiver, args): (_, _, _, _, Vec<&mut TirExpr>) =
+        let (callee, retained, replaced, has_receiver, args): (_, _, _, _, Vec<&mut TirExpr>) =
             match &mut call.kind {
                 TirExprKind::Call { func, args, .. } => (
                     func.name.clone(),
                     self.calls
-                        .of_call(func, args.len(), self.carrying.holds(call.type_id))
-                        .positions(),
+                        .of_call(func, args.len(), self.carrying.holds(call.type_id)),
                     self.replaced
                         .get(&func.module_source, &func.name)
                         .cloned()
@@ -511,7 +770,7 @@ impl WriteBack<'_> {
                     // callee's type — the same reading the copy analysis takes,
                     // so the two no longer disagree. What it replaces is still
                     // unknown, and over-approximating that only costs a store.
-                    let stores = self.functor_rows.retained(callee, args.len()).positions();
+                    let stores = self.functor_rows.retained(callee, args.len());
                     let replaced: IndexSet<u32> = (0..u32::try_from(args.len()).unwrap()).collect();
                     (
                         "a function value".to_string(),
@@ -523,6 +782,7 @@ impl WriteBack<'_> {
                 }
                 _ => return,
             };
+        let escaping = self.keeps_the_referent(&retained, call.type_id, &args);
         // What is at risk is decided by the argument's *type* and what the
         // callee does with it, never by the shape of the expression: a shape
         // this pass fails to recognise then costs a refusal, not a lost write.
@@ -530,21 +790,26 @@ impl WriteBack<'_> {
             .iter()
             .enumerate()
             .map(|(position, arg)| {
-                self.takes_a_detached_ref(arg)
-                    && (escaping.contains(&u32::try_from(position).unwrap())
-                        || replaced.contains(&u32::try_from(position).unwrap()))
+                let position = u32::try_from(position).unwrap();
+                (self.takes_a_detached_ref(arg)
+                    && (escaping.contains(&position) || replaced.contains(&position)))
+                    || (self.lends_a_stand_in(arg) && escaping.contains(&position))
             })
             .collect();
         // Only a position the callee can replace has anything to store back.
         // `replaced` over-approximates, so gating on it never hides a write:
         // saying "replaces" where it does not costs a redundant store, and the
         // analysis has no path that says "does not" where it does.
+        // A local lent to a call is lent through its temp whatever the callee
+        // does, so the local needs no cell; only a replacement is stored back.
         let detached: Vec<bool> = args
             .iter()
             .enumerate()
             .map(|(position, arg)| {
-                replaced.contains(&u32::try_from(position).unwrap())
-                    && self.detached_place(arg).is_some()
+                self.detached_place(arg).is_some_and(|place| {
+                    replaced.contains(&u32::try_from(position).unwrap())
+                        || matches!(place.kind, TirExprKind::Local { .. })
+                })
             })
             .collect();
         // Until the store back the new value is in the temp alone, so a sibling
@@ -603,6 +868,13 @@ impl WriteBack<'_> {
                 continue;
             }
             let place = self.detached_place(arg).expect("detached above");
+            // A local the callee keeps, or a sibling reaches, stays its own cell
+            // for this call, which every route then shares.
+            if matches!(place.kind, TirExprKind::Local { .. })
+                && (escaping.contains(&u32::try_from(position).unwrap()) || shared[position])
+            {
+                continue;
+            }
             if escaping.contains(&u32::try_from(position).unwrap()) {
                 self.refuse(
                     arg.span,
@@ -636,21 +908,22 @@ impl WriteBack<'_> {
                 LetStorage::Aliased,
             );
             self.ref_temps.push(temp.index);
-            // Store back only what the callee replaced. An unconditional store
-            // would also undo a write the callee made through another route to
-            // the same place — `self`, or a sibling `&mut` argument. The witness
-            // aliases what the temp held, never copies it: a copy would make
-            // every call look like a whole-value write.
-            let before = self.bind(
-                &mut prefix,
-                "before_",
-                temp.read(),
-                false,
-                LetStorage::Aliased,
+            let lent_to = TirExpr::new(
+                TirExprKind::Unary {
+                    op: TirUnaryOp::MutRef,
+                    expr: Box::new(temp.read()),
+                },
+                arg.type_id,
+                span,
             );
+            if !replaced.contains(&u32::try_from(position).unwrap()) {
+                *arg = lent_to;
+                continue;
+            }
             // The store is the temp's last read, so it hands the storage over
             // rather than copying the whole payload.
             let mut store_back: Vec<TirStmt> = Vec::new();
+            let lent_local = matches!(place.kind, TirExprKind::Local { .. });
             let moved = self.bind(
                 &mut store_back,
                 "moved_",
@@ -669,6 +942,25 @@ impl WriteBack<'_> {
                 )),
                 span,
             ));
+            // Nothing but the temp reaches a lent local, so its store needs no
+            // witness.
+            if lent_local {
+                write_backs.append(&mut store_back);
+                *arg = lent_to;
+                continue;
+            }
+            // Store back only what the callee replaced. An unconditional store
+            // would also undo a write the callee made through another route to
+            // the same place — `self`, or a sibling `&mut` argument. The witness
+            // aliases what the temp held, never copies it: a copy would make
+            // every call look like a whole-value write.
+            let before = self.bind(
+                &mut prefix,
+                "before_",
+                temp.read(),
+                false,
+                LetStorage::Aliased,
+            );
             // An `externref` has no `ref.eq`: its identity is the host's to
             // answer, unless a guest value backs it.
             let replaced = if self.type_table.is_externref(temp.type_id) {
@@ -695,14 +987,7 @@ impl WriteBack<'_> {
                 },
                 span,
             ));
-            *arg = TirExpr::new(
-                TirExprKind::Unary {
-                    op: TirUnaryOp::MutRef,
-                    expr: Box::new(temp.read()),
-                },
-                arg.type_id,
-                span,
-            );
+            *arg = lent_to;
         }
         if prefix.is_empty() {
             return;
@@ -740,6 +1025,40 @@ enum Root {
     Capture(u32),
 }
 
+/// Whether places `a` and `b` of one root are disjoint: some field steps
+/// apart where every step above it may agree.
+fn disjoint(a: &TirExpr, b: &TirExpr) -> bool {
+    /// The field taken at each step from the root, `None` at an element. A
+    /// dereference is no step: a field of a reference is the field of what it
+    /// refers to.
+    fn fields(expr: &TirExpr, out: &mut Vec<Option<u32>>) {
+        match &expr.kind {
+            TirExprKind::FieldAccess {
+                expr, field_index, ..
+            } => {
+                fields(expr, out);
+                out.push(Some(*field_index));
+            }
+            TirExprKind::Index { expr, .. } => {
+                fields(expr, out);
+                out.push(None);
+            }
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr,
+            } => fields(expr, out),
+            _ => {}
+        }
+    }
+    let (mut a_fields, mut b_fields) = (Vec::new(), Vec::new());
+    fields(a, &mut a_fields);
+    fields(b, &mut b_fields);
+    a_fields
+        .iter()
+        .zip(&b_fields)
+        .any(|pair| matches!(pair, (Some(x), Some(y)) if x != y))
+}
+
 /// The slot `expr` reads storage out of, where it names storage this body can
 /// spell again rather than a value a call produced.
 fn place_root(expr: &TirExpr) -> Option<Root> {
@@ -767,6 +1086,8 @@ struct PatternBindings<'a> {
     type_table: &'a TypeTable,
     carrying: &'a RefCarrying<'a>,
     detached: Vec<(u32, Span)>,
+    stand_ins: IndexSet<u32>,
+    lent_locals: IndexSet<u32>,
 }
 
 impl PatternBindings<'_> {
@@ -796,10 +1117,33 @@ impl PatternBindings<'_> {
 
 impl TirRefVisitor for PatternBindings<'_> {
     fn visit_stmt(&mut self, stmt: &TirStmt) {
-        if let TirStmtKind::LetDestructure { pattern, value } = &stmt.kind {
-            self.bind(pattern, value, stmt.span);
-        }
+        // A value's own `let`s first, so a value yielding a local they lend
+        // to is known to lend.
         self.walk_stmt(stmt);
+        match &stmt.kind {
+            TirStmtKind::LetDestructure { pattern, value } => {
+                self.bind(pattern, value, stmt.span);
+            }
+            TirStmtKind::Let {
+                value: Some(value),
+                local_index,
+                is_mut,
+                storage,
+                type_id,
+                ..
+            } => {
+                if *is_mut
+                    && *storage == LetStorage::Aliased
+                    && self.type_table.is_boxed_reference_target(*type_id)
+                {
+                    self.stand_ins.insert(*local_index);
+                }
+                if lent_in(&self.stand_ins, &self.lent_locals, value).is_some() {
+                    self.lent_locals.insert(*local_index);
+                }
+            }
+            _ => {}
+        }
     }
 
     fn visit_expr(&mut self, expr: &TirExpr) {
@@ -875,6 +1219,7 @@ impl TirOptVisitor for WriteBack<'_> {
         let changed = opt_walk_expr(self, expr);
         let planted = self.ref_temps.len();
         self.wrap(expr);
+        self.lend_scrutinee(expr);
         changed || self.ref_temps.len() != planted
     }
 }

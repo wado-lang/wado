@@ -59,15 +59,15 @@ type "functype//opt_call_writes_ref_pointee.wado/stored_then_call" = fn(ref "opt
 
 type "functype//opt_call_writes_ref_pointee.wado/condition_across_call" = fn(ref "opt_call_writes_ref_pointee.wado//P") -> i32;  // TypeId(21)
 
-type "functype//opt_call_writes_ref_pointee.wado/write_through" = fn(ref "opt_call_writes_ref_pointee.wado//M");  // TypeId(22)
+type "functype//opt_call_writes_ref_pointee.wado/write_through" = fn(ref null "opt_call_writes_ref_pointee.wado//M");  // TypeId(22)
 
-type "functype//opt_call_writes_ref_pointee.wado/write_through_value" = fn(ref "opt_call_writes_ref_pointee.wado//M");  // TypeId(23)
+type "functype//opt_call_writes_ref_pointee.wado/write_through_value" = fn(ref null "opt_call_writes_ref_pointee.wado//M");  // TypeId(23)
 
 type "functype//opt_call_writes_ref_pointee.wado/push_one" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(24)
 
-type "functype//opt_call_writes_ref_pointee.wado/via_mut_holder" = fn(ref "opt_call_writes_ref_pointee.wado//P", ref "opt_call_writes_ref_pointee.wado//M", bool) -> i32;  // TypeId(25)
+type "functype//opt_call_writes_ref_pointee.wado/via_mut_holder" = fn(ref "opt_call_writes_ref_pointee.wado//P", ref null "opt_call_writes_ref_pointee.wado//M", bool) -> i32;  // TypeId(25)
 
-type "functype//opt_call_writes_ref_pointee.wado/via_value_holder" = fn(ref "opt_call_writes_ref_pointee.wado//P", ref "opt_call_writes_ref_pointee.wado//M", bool) -> i32;  // TypeId(26)
+type "functype//opt_call_writes_ref_pointee.wado/via_value_holder" = fn(ref "opt_call_writes_ref_pointee.wado//P", ref null "opt_call_writes_ref_pointee.wado//M", bool) -> i32;  // TypeId(26)
 
 type "functype//opt_call_writes_ref_pointee.wado/across_unrelated_write" = fn(ref "opt_call_writes_ref_pointee.wado//P", ref "core:prelude/list.wado//List<i32>", bool) -> i32;  // TypeId(27)
 
@@ -161,14 +161,14 @@ fn "opt_call_writes_ref_pointee.wado/through_mut_ref"(r, c) {
 
 fn "opt_call_writes_ref_pointee.wado/across_call_with_mut_arg"(r, c) {
     let s: i32;
-    let n: ref "core:prelude//$Cell<i32>";
+    let $write_back_4: ref "core:prelude//$Cell<i32>";
     s = 0;
-    n = struct.new "core:prelude//$Cell<i32>" { value: 0 };
     if c {
         s = r.x * 100;
     }
-    "opt_call_writes_ref_pointee.wado/bump_global_and"(n);
-    return (s + r.x) + (n.value * 1000);
+    "opt_call_writes_ref_pointee.wado/bump_global_and"(local.tee $write_back_4(struct.new "core:prelude//$Cell<i32>" { value: 0 }));
+    c = $write_back_4.value;
+    return (s + r.x) + (c * 1000);
 }
 
 fn "opt_call_writes_ref_pointee.wado/stored_then_call"(r) {
@@ -276,7 +276,7 @@ fn "opt_call_writes_ref_pointee.wado/across_suspend_caller"(r, c, wait) {
 fn "opt_call_writes_ref_pointee.wado/run"() with Stdout {
     let c: bool;
     let p: ref "opt_call_writes_ref_pointee.wado//P";
-    let m: ref "opt_call_writes_ref_pointee.wado//M";
+    let m: ref null "opt_call_writes_ref_pointee.wado//M";
     let l: ref "core:prelude/list.wado//List<i32>";
     let is_negative_59: bool;
     let $cm_pair_7_165: i64;

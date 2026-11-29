@@ -50,11 +50,11 @@ This URI with no fragment: the resource it names.
 
 #### `impl Serialize for Uri`
 
-##### `fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
+##### `fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
 
 #### `impl Deserialize for Uri`
 
-##### `fn deserialize<D: Deserializer>(d: &mut D) -> Result<Uri, DeserializeError>`
+##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Uri, DeserializeError>`
 
 #### `impl Display for Uri`
 
@@ -86,11 +86,11 @@ This reference with no fragment.
 
 #### `impl Serialize for UriReference`
 
-##### `fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
+##### `fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
 
 #### `impl Deserialize for UriReference`
 
-##### `fn deserialize<D: Deserializer>(d: &mut D) -> Result<UriReference, DeserializeError>`
+##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<UriReference, DeserializeError>`
 
 #### `impl Display for UriReference`
 

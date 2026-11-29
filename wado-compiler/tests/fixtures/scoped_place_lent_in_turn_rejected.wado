@@ -1,0 +1,21 @@
+// Lending the walked list by `&mut` inside `for let v of &mut xs` is refused as
+// a `&mut self` method of it is: the callee may change the list's length under
+// the turn's store back by index.
+
+fn shrink(xs: &mut List<i32>) {
+    xs.truncate(0);
+}
+
+test "lending the list a turn writes back into" {
+    let mut xs: List<i32> = [1, 2];
+    for let v of &mut xs {
+        *v += 1;
+        shrink(&mut xs);
+    }
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": "scoped_place_lent_in_turn_rejected.wado:13:9: analysis error: `xs` is lent by `&mut` inside `for let … of &mut xs`, whose turn stores its element back by index and may land on another element; loop over the indices instead"
+}

@@ -1,0 +1,18 @@
+// A `&mut` is affine, so a struct holding one must say so.
+
+struct Counter {
+    n: i32,
+}
+
+struct Cursor {
+    at: &mut Counter,
+}
+
+export fn run() {
+    let mut n = Counter { n: 0 };
+    let c = Cursor { at: &mut n };
+    c.at.n += 1;
+}
+
+__DATA__
+{"compile_error": ":7:8: analysis error: `Cursor` holds an affine value in `at`, so it must be declared `affine struct`"}

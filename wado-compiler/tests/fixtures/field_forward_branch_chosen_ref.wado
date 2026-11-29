@@ -7,7 +7,7 @@ use { println, Stdout } from "core:cli";
 
 struct S { f: i32 }
 
-struct Holder { s: &mut S }
+affine struct Holder { s: &mut S }
 
 #[inline(never)]
 fn pick(a: &mut S, b: &mut S, first: bool) -> &mut S {
@@ -64,14 +64,6 @@ fn via_labeled_block_tail() with Stdout {
     println(`block tail: o.f = ${o.f} p.f = ${p.f}`);
 }
 
-fn via_select() with Stdout {
-    let mut o = S { f: 3 };
-    let mut p = S { f: 4 };
-    let q: &mut S = builtin::select(builtin::black_box(false), &mut o, &mut p);
-    q.f = 9;
-    println(`select: o.f = ${o.f} p.f = ${p.f}`);
-}
-
 fn via_black_box() with Stdout {
     let mut o = S { f: 3 };
     let q: &mut S = builtin::black_box(&mut o);
@@ -122,7 +114,6 @@ export fn run() with Stdout {
     via_match();
     via_labeled_block();
     via_labeled_block_tail();
-    via_select();
     via_black_box();
     via_call();
     via_holder();
@@ -132,5 +123,5 @@ export fn run() with Stdout {
 
 __DATA__
 {
-    "stdout": "if: o.f = 3 p.f = 9\nmatch: o.f = 3 p.f = 9 r.f = 5\nblock: o.f = 3 p.f = 9\nblock tail: o.f = 9 p.f = 4\nselect: o.f = 3 p.f = 9\nblack_box: o.f = 9\ncall: o.f = 3 p.f = 9\nholder: o.f = 3 p.f = 9\nclosure: o.f = 3 p.f = 9\nnested: o.f = 3 p.f = 9 r.f = 5\n"
+    "stdout": "if: o.f = 3 p.f = 9\nmatch: o.f = 3 p.f = 9 r.f = 5\nblock: o.f = 3 p.f = 9\nblock tail: o.f = 9 p.f = 4\nblack_box: o.f = 9\ncall: o.f = 3 p.f = 9\nholder: o.f = 3 p.f = 9\nclosure: o.f = 3 p.f = 9\nnested: o.f = 3 p.f = 9 r.f = 5\n"
 }

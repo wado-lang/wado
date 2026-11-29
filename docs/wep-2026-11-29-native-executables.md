@@ -52,7 +52,9 @@ executable calls its `run`.
 It compiles the component with `Engine::precompile_component`, on an `Engine`
 whose `Config::target` names the host's triple. A target set that way infers no
 CPU feature from the build machine, so the code runs on any CPU of the
-architecture, not only on the CI runner's.
+architecture, not only on the CI runner's. Cranelift compiles at the level the
+build's `-O` maps to, as `wado run` does. The runtime loads code of any level:
+wasmtime does not hold a `.cwasm` to the loading engine's `opt_level`.
 
 It wraps the result in an object file with the `object` crate, as one
 page-aligned section that the linker maps read-only and executable: a section of
@@ -137,12 +139,15 @@ code, all of which Wado emits.
 
 ## Roadmap
 
-- [ ] A `wado-runtime` crate builds `wado-host` without `toolchain`, on wasmtime
+- [x] A `wado-runtime` crate builds `wado-host` without `toolchain`, on wasmtime
   without Cranelift, as a static library that runs an embedded `.cwasm`.
 - [ ] The release workflow embeds that library and its native library list in
   `wado`. The C code of the runtime's dependencies (ring, ittapi) builds for
   musl with clang as the target's C compiler; no musl toolchain is needed.
-- [ ] `wado build --exe` precompiles the component, writes its object file and
-  runs the linker, and an integration test runs the executable it produces
-  on each CI platform.
+- [x] `wado build --exe` precompiles the component, writes its object file and
+  runs the linker on Linux and macOS (x86_64 and aarch64) and on x86_64 Windows.
+  On a change to what an executable is linked from, CI runs
+  `tools/test-exe.sh`, which links one and runs it, on x86_64 and aarch64 Linux,
+  aarch64 macOS and x86_64 Windows; no runner tests x86_64 macOS. It stays a
+  script, not an integration test, since it builds the runtime library first.
 - [ ] A notarized macOS executable runs with no entitlement.

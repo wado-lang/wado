@@ -52,7 +52,15 @@ fn linked_component(engine: &Engine) -> anyhow::Result<Component> {
     }
 }
 
+/// The arguments as the C runtime passed them. musl hands a static library's
+/// `std::env::args` nothing, so Unix reads `argv`; Windows' `argv` is in the
+/// ANSI code page, so it reads the UTF-16 command line instead.
 fn arguments(argc: c_int, argv: *const *const c_char) -> Vec<String> {
+    if cfg!(windows) {
+        return std::env::args_os()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+    }
     (0..usize::try_from(argc).expect("argc is never negative"))
         // SAFETY: the C runtime passes `argc` valid C strings in `argv`.
         .map(|i| unsafe { CStr::from_ptr(*argv.add(i)) })

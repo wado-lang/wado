@@ -40,6 +40,7 @@ jobs:
       contents: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      exe: ${{ steps.filter.outputs.exe }}
     steps:
       # Every checkout below passes `persist-credentials: false`: a job runs the
       # pull request's own code, which would otherwise read the token out of
@@ -60,6 +61,7 @@ jobs:
           if [ -z "$base" ] || ! git fetch --quiet --no-tags --depth=1 origin "$base"; then
             echo "No usable base ref; running full CI."
             echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "exe=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files="$(git diff --name-only "$base" HEAD)"
@@ -77,6 +79,13 @@ jobs:
           else
             echo "Docs-only change: skipping test jobs."
             echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+          # `tools/test-exe.sh` builds the runtime on four runners, so it runs
+          # only for a change to what an executable is linked from.
+          if grep -qE '^(wado-runtime/|wado-host/|wado-cli/(Cargo\.toml|src/(exe|build)\.rs)$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|tools/(test-exe|dev-bin)\.sh$|example/hello\.wado$|\.github/workflows/ci\.yml$)' <<< "$files"; then
+            echo "exe=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exe=false" >> "$GITHUB_OUTPUT"
           fi
 
       - if: steps.filter.outputs.code == 'true'
@@ -209,6 +218,11 @@ jobs:
       # Tier 1 is an optimizer fold, so these run at every level like the stdlib.
       - run: mise run test-log-levels "$LEVEL"
 
+      # The shortest level carries it, off the critical path: it already holds
+      # `wado`, and needs only the runtime built for musl.
+      - if: matrix.level == 'O0' && needs.build-wado.outputs.exe == 'true'
+        run: mise run test-exe
+
   # Every Wado program the repository runs as a tool or a test, outside the
   # stdlib, Gale and benchmark/, which have jobs of their own.
   test-wado:
@@ -281,7 +295,13 @@ jobs:
         with:
           shared-key: sandbox-${{ matrix.os }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo test --locked -p wado-host --lib sandbox::tests
+      # Where tools/test-exe.sh follows, `wado-cli` resolves the features its
+      # build of `wado` does, so that build compiles none of these units again;
+      # `mise run check-unit-graph` keeps it so. Without it, the test compiles
+      # less.
+      - run: cargo test --locked -p wado-host ${{ needs.build-wado.outputs.exe == 'true' && '-p wado-cli' || '' }} --lib sandbox::tests
+      - if: needs.build-wado.outputs.exe == 'true'
+        run: tools/test-exe.sh
       # Seatbelt logs each operation it denies, and a child it kills leaves a
       # crash report; the test sees only the exit status.
       - name: Show what the sandbox denied
@@ -298,7 +318,9 @@ jobs:
             done
 
   # The release builds `wado` for Windows, where every `cfg(not(unix))` branch
-  # compiles; no other job compiles one.
+  # compiles; no other job compiles one. It checks and does not lint: Linux's
+  # clippy lints what every platform compiles, and a lint on what only Windows
+  # compiles is not worth a second toolchain run.
   check-windows:
     name: Check (Windows)
     needs: build-wado
@@ -315,7 +337,12 @@ jobs:
         with:
           shared-key: check-windows
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo clippy --locked -p wado-host -p wado-cli --features wado-cli/dist --all-targets -- -D warnings
+      - run: cargo check --locked -p wado-host -p wado-cli --features wado-cli/dist --all-targets
+        env:
+          RUSTFLAGS: -D warnings
+      - if: needs.build-wado.outputs.exe == 'true'
+        shell: bash
+        run: tools/test-exe.sh
 
   # `wado-run-webgpu` is its own workspace, so no job above builds, lints or
   # tests it. The corpus checks and benchmark/ ride here because this job

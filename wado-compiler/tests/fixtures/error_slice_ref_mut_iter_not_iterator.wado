@@ -1,0 +1,14 @@
+// `iter_ref_mut` walks under `for` only: it is no `Iterator`, whose items
+// are copyable, and a `&mut` is not.
+
+struct Counter {
+    n: i32,
+}
+
+export fn run() {
+    let mut xs: List<Counter> = [Counter { n: 1 }];
+    let _ = xs.iter_ref_mut().map(|c: &mut Counter| c.n).collect();
+}
+
+__DATA__
+{"compile_error": ":10:13: analysis error: no method 'map' found on type 'SliceRefMutIter<Counter>'"}

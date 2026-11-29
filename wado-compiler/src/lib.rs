@@ -78,10 +78,12 @@ mod reflect_marker;
 pub mod remarks;
 pub mod remote;
 pub mod resolve;
+mod scoped_places;
 pub mod self_by_value;
 pub mod self_comparison;
 pub mod semantics;
 pub mod signature_reach;
+mod stale_reference;
 pub mod stdlib;
 pub(crate) mod stdlib_snapshot;
 pub mod test_names;
@@ -1804,8 +1806,22 @@ fn check_effects_and_moves<H: CompilerHost>(
         let _span = logger.span("effect-check/moves");
         affine_move_check::check_affine_moves_semantic(sem)
     };
+    let (scoped_errors, scoped_warnings): (Vec<_>, Vec<_>) =
+        scoped_places::scoped_place_diagnostics(sem, lints)
+            .into_iter()
+            .partition(|diag| diag.severity == Severity::Error);
     sem.write_back_effect_rows(&diags.rows);
-    let had_error = !diags.is_empty() || !move_errors.is_empty();
+    let had_error = !diags.is_empty() || !move_errors.is_empty() || !scoped_errors.is_empty();
+    for error in scoped_errors {
+        let _ = logger.error(error);
+    }
+    for warning in scoped_warnings {
+        logger.warn_at(
+            warning.code,
+            warning.message,
+            warning.span.expect("a scoped write has a span"),
+        );
+    }
     for error in diags.effects {
         let _ = logger.error(error);
     }
@@ -2051,6 +2067,7 @@ fn build_after_load<H: CompilerHost>(
             (_, None) => logger.warn(diag.code, diag.message),
         }
     }
+    let stale_reference_scope = stale_reference::StaleReferenceScope::collect(&sem, options.lints);
 
     let is_kiln_generator = match (options.target_world.as_deref(), sem.world_registry()) {
         (Some(tw), Some(reg)) => reg.is_generator_world(tw),
@@ -2572,7 +2589,6 @@ fn build_after_load<H: CompilerHost>(
         link::assert_no_stub_shadowing(&flat.functions, "monomorphize");
         bind_monomorphized(&mut flat, &mut mono, logger)?;
         refuse_instances(mono.outranked_disagreement(&flat), logger)?;
-        refuse_instances(mono.shared_mut_leak(&flat), logger)?;
         mono.finish(&mut flat);
         synthesis::traits::synthesize_monomorphized_fn_inspect_stubs(&mut flat);
     }
@@ -2580,6 +2596,9 @@ fn build_after_load<H: CompilerHost>(
     // The last of monomorphization: each instance's literal patterns, judged
     // before erasure would let a newtype instance pass as its base.
     lower_instance_patterns(&flat, logger)?;
+    for diag in stale_reference::stale_reference_diagnostics(&flat, &stale_reference_scope) {
+        logger.warn_at(diag.code, diag.message, diag.span.unwrap());
+    }
 
     // === Phase 9a: Erase Newtypes and Flags ===
     // After monomorphize (which needs distinct Newtype/Flags types for trait dispatch)
