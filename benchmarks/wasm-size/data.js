@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795925169935,
+  "lastUpdate": 1795933054378,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -83789,6 +83789,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/93f345fef839c778455856c345fddf3d24d56cc4"
         },
         "date": 1795925168754,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7302,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24910,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334753,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fc9ab91372b9be0683f3469619b33fe0c1fea570",
+          "message": "Merge pull request #2806 from wado-lang/claude/core-router-code-audit-w3uwmp\n\nperf(core:router): match a route without allocating a tuple or an Option",
+          "timestamp": "2026-11-29T15:03:17+09:00",
+          "tree_id": "7cd853b21624ccd640507ad5c6ed2dfba0cfd5c2",
+          "url": "https://github.com/wado-lang/wado/commit/fc9ab91372b9be0683f3469619b33fe0c1fea570"
+        },
+        "date": 1795933053627,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
