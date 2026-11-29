@@ -1415,6 +1415,11 @@ Returns the number of elements (`array.len`).
 Sets the element at `index` to `value` (`array.set`).
 Traps if `index` is out of bounds.
 
+#### `pub fn iter_ref_mut(&mut self) -> SliceRefMutIter<T>`
+
+Yields `&mut T` only where `T: RefMut`: a scalar element has no
+addressable cell, so a write through the reference would be lost.
+
 #### `pub fn filled(len: i32, value: T) -> Array<T>`
 
 Creates a new array of `len` elements, each set to a copy of `value`.
@@ -1427,11 +1432,6 @@ Sets every element to a copy of `value`.
 
 Copies `len` elements of `src` starting at `src_off` into self
 starting at `dst`, as if through a buffer, so `src` may be `self`.
-
-#### `pub fn iter_ref_mut(&mut self) -> SliceRefMutIter<T>`
-
-Yields `&mut T` only where `T: RefMut`: a scalar element has no
-addressable cell, so a write through the reference would be lost.
 
 #### `pub fn contains(&self, value: &T) -> bool`
 
@@ -5346,7 +5346,7 @@ If `count` is negative, replaces all occurrences.
 
 ##### `pub fn eq(&self, other: &String) -> bool`
 
-### `pub struct Formatter`
+### `pub affine struct Formatter`
 
 Formatter that writes directly into a referenced output buffer.
 The Formatter does not own its buffer; it writes into the caller's `&mut String`.
@@ -5626,13 +5626,18 @@ than Rust's `copied()`: every element read in Wado is a copy already.
 
 ##### `fn next(&mut self) -> Option<Self::Item>`
 
-### `pub struct SliceRefMutIter<T>`
+### `pub affine struct SliceRefMutIter<affine T>`
+
+What a loop walks to reach each element through a `&mut`. It is no
+`Iterator`: an iterator's items are copyable, and a `&mut` is not.
 
 _Fields are private._
 
-#### `impl Iterator for SliceRefMutIter<T>`
+#### `pub fn next(&mut self) -> Option<&mut T>`
 
-##### `fn next(&mut self) -> Option<Self::Item>`
+#### `impl ForOf for SliceRefMutIter<T>`
+
+##### `fn start(self) -> SliceRefMutIter<T>`
 
 ### `pub struct SliceWindows<T>`
 

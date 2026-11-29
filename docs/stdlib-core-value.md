@@ -189,7 +189,7 @@ _Fields are private._
 
 ##### `fn begin_variant<S: AsStrSlice>(&mut self, type_name: S, num_cases: i32) -> Result<ValueVariantAccess, DeserializeError>`
 
-##### `fn deserialize_any<V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError>`
+##### `fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError>`
 
 ### `pub struct ValueSeqAccess`
 
@@ -332,7 +332,7 @@ remaining arms are produced by binary formats such as CBOR.
 
 #### `impl Serialize for Value`
 
-##### `fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
+##### `fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
 
 #### `impl Inspect for Value`
 
@@ -340,4 +340,4 @@ remaining arms are produced by binary formats such as CBOR.
 
 #### `impl Deserialize for Value`
 
-##### `fn deserialize<D: Deserializer>(d: &mut D) -> Result<Value, DeserializeError>`
+##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Value, DeserializeError>`

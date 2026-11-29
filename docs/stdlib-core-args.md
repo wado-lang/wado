@@ -151,11 +151,11 @@ consumes its later occurrences.
 
 ##### `fn begin_variant<S: AsStrSlice>(&mut self, type_name: S, num_cases: i32) -> Result<ArgvVariantAccess, DeserializeError>`
 
-##### `fn deserialize_any<V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError>`
+##### `fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError>`
 
 An argv token is always text, so a dynamic `Deserialize` gets it raw.
 
-### `pub struct ArgvStructAccess`
+### `pub affine struct ArgvStructAccess`
 
 _Fields are private._
 
@@ -169,7 +169,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), DeserializeError>`
 
-### `pub struct ArgvSeqAccess`
+### `pub affine struct ArgvSeqAccess`
 
 _Fields are private._
 
@@ -179,7 +179,7 @@ _Fields are private._
 
 ##### `fn end(&mut self) -> Result<(), DeserializeError>`
 
-### `pub struct ArgvVariantAccess`
+### `pub affine struct ArgvVariantAccess`
 
 _Fields are private._
 
