@@ -36,9 +36,17 @@ the linker the same list.
 
 `wado build --exe` compiles the component with `Engine::precompile_component`
 for the host. It wraps the result in an object file with the `object` crate, as
-one data section under a symbol the runtime reads. The runtime finds the
-component by that symbol and deserializes it. It never reads its own file to
-find it.
+one page-aligned section of the read-only, executable segment (`__TEXT` on
+macOS, `.text` on ELF and PE), under a symbol the runtime reads. The runtime
+finds the component by that symbol and never reads its own file to find it.
+
+The runtime runs the code where it lies. It loads the component with
+`Component::deserialize_raw`, which uses the memory it is given rather than a
+copy. Its `Engine` takes a `CustomCodeMemory` whose `publish_executable` changes
+nothing, since the linker already mapped that memory executable. No page is
+remapped from writable to executable, so a notarized macOS executable needs no
+JIT entitlement (`com.apple.security.cs.allow-jit` or
+`com.apple.security.cs.allow-unsigned-executable-memory`).
 
 The runtime and the compiler that produced the `.cwasm` must configure the
 `Engine` identically, or wasmtime refuses the code. `wado-host`'s
@@ -103,11 +111,6 @@ code, all of which Wado emits.
 - [ ] `wado build --exe` precompiles the component, writes its object file and
   runs the linker, and an integration test runs the executable it produces
   on each CI platform.
-
-## Known Gaps
-
-- The runtime copies the component's code into memory it maps executable.
-  Under the Hardened Runtime that notarization requires, that may need a JIT
-  entitlement (`com.apple.security.cs.allow-jit` or
-  `com.apple.security.cs.allow-unsigned-executable-memory`). Which one, if any,
-  is unmeasured.
+- [ ] A notarized macOS executable runs with no entitlement. This holds only if
+  loading writes nothing into the `.cwasm`: wasmtime applies no relocation
+  to it, and `MmapVec::from_raw` skips `make_readonly`.
