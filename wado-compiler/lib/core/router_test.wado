@@ -5,37 +5,47 @@ use { Deserialize, DeserializeError, DeserializeErrorKind } from "core:serde";
 use { Uuid } from "core:uuid";
 use { Instant } from "core:temporal";
 
-test "router: static routes" {
+test "static routes" {
     let mut r = Router::<i32>::new();
     r.get("/health", 1);
     r.get("/api/v1/users/list", 2);
     r.get("/api/v1/users/me", 3);
 
-    assert r.match_path(Method::Get, &"/health").unwrap().handler == 1;
-    assert r.match_path(Method::Get, &"/api/v1/users/list").unwrap().handler == 2;
-    assert r.match_path(Method::Get, &"/api/v1/users/me").unwrap().handler == 3;
-    assert r.match_path(Method::Get, &"/missing") matches { null };
-    assert r.match_path(Method::Get, &"/api/v1/users") matches { null };
+    assert r.match_path(Method::Get, "/health").unwrap().handler == 1;
+    assert r.match_path(Method::Get, "/api/v1/users/list").unwrap().handler == 2;
+    assert r.match_path(Method::Get, "/api/v1/users/me").unwrap().handler == 3;
+    assert r.match_path(Method::Get, "/missing") matches { null };
+    assert r.match_path(Method::Get, "/api/v1/users") matches { null };
 }
 
-test "router: param + literal sibling, literal wins" {
+test "a path given as a view or a reference" {
+    let mut r = Router::<i32>::new();
+    r.get("/users/:id", 1);
+    let text = "/users/42?x=1";
+    let view = text.as_str_slice().slice(0, 9);
+    assert r.match_path(Method::Get, view) matches { Some(m) && m.params["id"] == "42" };
+    assert r.match_path(Method::Get, &text) matches { Some(m) && m.params["id"] == "42?x=1" };
+    assert r.allowed_methods(view) == [Method::Get];
+}
+
+test "param + literal sibling, literal wins" {
     let mut r = Router::<i32>::new();
     r.get("/users/list", 1);
     r.get("/users/:id", 2);
     r.get("/users/:id/profile", 3);
 
-    assert r.match_path(Method::Get, &"/users/list").unwrap().handler == 1;
+    assert r.match_path(Method::Get, "/users/list").unwrap().handler == 1;
 
-    let m = r.match_path(Method::Get, &"/users/42").unwrap();
+    let m = r.match_path(Method::Get, "/users/42").unwrap();
     assert m.handler == 2;
     assert m.params["id"] == "42";
 
-    let m2 = r.match_path(Method::Get, &"/users/42/profile").unwrap();
+    let m2 = r.match_path(Method::Get, "/users/42/profile").unwrap();
     assert m2.handler == 3;
     assert m2.params["id"] == "42";
 }
 
-test "router: no backtracking from literal dead-end" {
+test "no backtracking from literal dead-end" {
     // `/users/list/extra` must NOT silently match `/users/:id/extra`
     // by backtracking from the literal `list` after it dead-ends.
     let mut r = Router::<i32>::new();
@@ -45,110 +55,110 @@ test "router: no backtracking from literal dead-end" {
     r.get("/teams/:tid/new", 4);
     r.get("/teams/new/:x/y", 5);
 
-    assert r.match_path(Method::Get, &"/users/list/extra") matches { null };
-    assert r.match_path(Method::Get, &"/users/7/extra") matches { Some(m) && m.handler == 3 };
-    assert r.match_path(Method::Get, &"/teams/new/new") matches { null };
+    assert r.match_path(Method::Get, "/users/list/extra") matches { null };
+    assert r.match_path(Method::Get, "/users/7/extra") matches { Some(m) && m.handler == 3 };
+    assert r.match_path(Method::Get, "/teams/new/new") matches { null };
 }
 
-test "router: a literal's method miss does not fall to a param sibling" {
+test "a literal's method miss does not fall to a param sibling" {
     let mut r = Router::<i32>::new();
     r.get("/users/me", 1);
     r.post("/users/:id", 2);
 
-    assert r.match_path(Method::Post, &"/users/me") matches { null };
+    assert r.match_path(Method::Post, "/users/me") matches { null };
     assert r.allowed_methods("/users/me") == [Method::Get];
     r.get("/users/me/:x", 9);
-    assert r.match_path(Method::Post, &"/users/me") matches { null };
+    assert r.match_path(Method::Post, "/users/me") matches { null };
     assert r.allowed_methods("/users/me") == [Method::Get];
 }
 
-test "router: a dead end falls back to the deepest wildcard on the way" {
+test "a dead end falls back to the deepest wildcard on the way" {
     let mut r = Router::<i32>::new();
     r.get("/*rest", 1);
     r.get("/files/*rest", 2);
     r.get("/files/:id/meta", 3);
     r.get("/api/:v/x", 4);
 
-    assert r.match_path(Method::Get, &"/files/a") matches { Some(m) && m.handler == 2 && m.params["rest"] == "a" };
-    assert r.match_path(Method::Get, &"/files/a/b") matches { Some(m) && m.handler == 2 && m.params["rest"] == "a/b" };
-    assert r.match_path(Method::Get, &"/files/a/meta") matches { Some(m) && m.handler == 3 && m.params["id"] == "a" };
-    assert r.match_path(Method::Get, &"/api") matches { Some(m) && m.handler == 1 && m.params["rest"] == "api" };
-    assert r.match_path(Method::Get, &"/api/v1/y") matches { Some(m) && m.handler == 1
+    assert r.match_path(Method::Get, "/files/a") matches { Some(m) && m.handler == 2 && m.params["rest"] == "a" };
+    assert r.match_path(Method::Get, "/files/a/b") matches { Some(m) && m.handler == 2 && m.params["rest"] == "a/b" };
+    assert r.match_path(Method::Get, "/files/a/meta") matches { Some(m) && m.handler == 3 && m.params["id"] == "a" };
+    assert r.match_path(Method::Get, "/api") matches { Some(m) && m.handler == 1 && m.params["rest"] == "api" };
+    assert r.match_path(Method::Get, "/api/v1/y") matches { Some(m) && m.handler == 1
         && m.params.len() == 1
         && m.params["rest"] == "api/v1/y" };
 }
 
-test "router: a method miss falls back to a wildcard that takes the method" {
+test "a method miss falls back to a wildcard that takes the method" {
     let mut r = Router::<i32>::new();
     r.any("/*rest", 1);
     r.post("/files/*rest", 2);
     r.get("/users/:id", 3);
 
-    assert r.match_path(Method::Post, &"/users/1") matches { Some(m) && m.handler == 1 && m.params["rest"] == "users/1" };
-    assert r.match_path(Method::Get, &"/files/a") matches { Some(m) && m.handler == 1 && m.params["rest"] == "files/a" };
-    assert r.match_path(Method::Post, &"/files/a") matches { Some(m) && m.handler == 2 && m.params["rest"] == "a" };
+    assert r.match_path(Method::Post, "/users/1") matches { Some(m) && m.handler == 1 && m.params["rest"] == "users/1" };
+    assert r.match_path(Method::Get, "/files/a") matches { Some(m) && m.handler == 1 && m.params["rest"] == "files/a" };
+    assert r.match_path(Method::Post, "/files/a") matches { Some(m) && m.handler == 2 && m.params["rest"] == "a" };
 }
 
-test "router: wildcard catch-all" {
+test "wildcard catch-all" {
     let mut r = Router::<i32>::new();
     r.get("/static/*path", 9);
 
-    let m = r.match_path(Method::Get, &"/static/css/main.css").unwrap();
+    let m = r.match_path(Method::Get, "/static/css/main.css").unwrap();
     assert m.handler == 9;
     assert m.params["path"] == "css/main.css";
 }
 
-test "router: wildcard with empty tail on trailing slash" {
+test "wildcard with empty tail on trailing slash" {
     let mut r = Router::<i32>::new();
     r.get("/static/*path", 9);
 
-    let m = r.match_path(Method::Get, &"/static/").unwrap();
+    let m = r.match_path(Method::Get, "/static/").unwrap();
     assert m.handler == 9;
     assert m.params["path"] == "";
 }
 
-test "router: deep param chain" {
+test "deep param chain" {
     let mut r = Router::<i32>::new();
     r.get("/api/v1/users/:uid/posts/:pid/comments/:cid", 90);
 
-    let m = r.match_path(Method::Get, &"/api/v1/users/12/posts/34/comments/56").unwrap();
+    let m = r.match_path(Method::Get, "/api/v1/users/12/posts/34/comments/56").unwrap();
     assert m.handler == 90;
     assert m.params["uid"] == "12";
     assert m.params["pid"] == "34";
     assert m.params["cid"] == "56";
 }
 
-test "router: root pattern" {
+test "root pattern" {
     let mut r = Router::<i32>::new();
     r.get("/", 7);
     r.get("/foo", 8);
 
-    assert r.match_path(Method::Get, &"/").unwrap().handler == 7;
-    assert r.match_path(Method::Get, &"/foo").unwrap().handler == 8;
-    assert r.match_path(Method::Get, &"/bar") matches { null };
-    assert r.match_path(Method::Post, &"/") matches { null };
+    assert r.match_path(Method::Get, "/").unwrap().handler == 7;
+    assert r.match_path(Method::Get, "/foo").unwrap().handler == 8;
+    assert r.match_path(Method::Get, "/bar") matches { null };
+    assert r.match_path(Method::Post, "/") matches { null };
     assert r.allowed_methods("/") == [Method::Get];
     r.post("/*rest", 9);
-    assert r.match_path(Method::Post, &"/") matches { Some(m) && m.handler == 9 && m.params["rest"] == "" };
+    assert r.match_path(Method::Post, "/") matches { Some(m) && m.handler == 9 && m.params["rest"] == "" };
     assert r.allowed_methods("/") == [Method::Get, Method::Post];
 }
 
-test "router: trailing slash differs from no slash" {
+test "trailing slash differs from no slash" {
     let mut r = Router::<i32>::new();
     r.get("/foo", 1);
 
-    assert r.match_path(Method::Get, &"/foo").unwrap().handler == 1;
-    assert r.match_path(Method::Get, &"/foo/") matches { null };
+    assert r.match_path(Method::Get, "/foo").unwrap().handler == 1;
+    assert r.match_path(Method::Get, "/foo/") matches { null };
 }
 
-test "router: 405 vs 404 via allowed_methods" {
+test "405 vs 404 via allowed_methods" {
     let mut r = Router::<i32>::new();
     r.get("/users", 1);
     r.post("/users", 2);
 
-    assert r.match_path(Method::Get, &"/users").unwrap().handler == 1;
-    assert r.match_path(Method::Post, &"/users").unwrap().handler == 2;
-    assert r.match_path(Method::Put, &"/users") matches { null };
+    assert r.match_path(Method::Get, "/users").unwrap().handler == 1;
+    assert r.match_path(Method::Post, "/users").unwrap().handler == 2;
+    assert r.match_path(Method::Put, "/users") matches { null };
 
     let allowed = r.allowed_methods("/users");
     assert allowed.len() == 2;
@@ -157,41 +167,41 @@ test "router: 405 vs 404 via allowed_methods" {
     assert none.is_empty();
 }
 
-test "router: any matches every method including Other" {
+test "any matches every method including Other" {
     let mut r = Router::<i32>::new();
     r.any("/anything", 5);
 
-    assert r.match_path(Method::Get, &"/anything").unwrap().handler == 5;
-    assert r.match_path(Method::Post, &"/anything").unwrap().handler == 5;
-    assert r.match_path(Method::Other("PURGE"), &"/anything").unwrap().handler == 5;
+    assert r.match_path(Method::Get, "/anything").unwrap().handler == 5;
+    assert r.match_path(Method::Post, "/anything").unwrap().handler == 5;
+    assert r.match_path(Method::Other("PURGE"), "/anything").unwrap().handler == 5;
 
     // any handler does not contribute to allowed_methods (uncountable).
     assert r.allowed_methods("/anything").is_empty();
 }
 
-test "router: specific wins over any at same pattern" {
+test "specific wins over any at same pattern" {
     let mut r = Router::<i32>::new();
     r.any("/foo", 10);
     r.get("/foo", 11);
 
-    assert r.match_path(Method::Get, &"/foo").unwrap().handler == 11;
-    assert r.match_path(Method::Post, &"/foo").unwrap().handler == 10;
-    assert r.match_path(Method::Other("FOO"), &"/foo").unwrap().handler == 10;
+    assert r.match_path(Method::Get, "/foo").unwrap().handler == 11;
+    assert r.match_path(Method::Post, "/foo").unwrap().handler == 10;
+    assert r.match_path(Method::Other("FOO"), "/foo").unwrap().handler == 10;
 
     let allowed = r.allowed_methods("/foo");
     assert allowed.len() == 1;
 }
 
-test "router: any wildcard accepts custom methods" {
+test "any wildcard accepts custom methods" {
     let mut r = Router::<i32>::new();
     r.any("/anything/*rest", 7);
 
-    let m = r.match_path(Method::Other("FOO"), &"/anything/x/y").unwrap();
+    let m = r.match_path(Method::Other("FOO"), "/anything/x/y").unwrap();
     assert m.handler == 7;
     assert m.params["rest"] == "x/y";
 }
 
-test "router: shorthands all delegate to route" {
+test "shorthands all delegate to route" {
     let mut r = Router::<i32>::new();
     r.get("/g", 1);
     r.post("/p", 2);
@@ -200,32 +210,32 @@ test "router: shorthands all delegate to route" {
     r.delete("/d", 5);
     r.options("/o", 6);
 
-    assert r.match_path(Method::Get, &"/g").unwrap().handler == 1;
-    assert r.match_path(Method::Post, &"/p").unwrap().handler == 2;
-    assert r.match_path(Method::Put, &"/u").unwrap().handler == 3;
-    assert r.match_path(Method::Patch, &"/h").unwrap().handler == 4;
-    assert r.match_path(Method::Delete, &"/d").unwrap().handler == 5;
-    assert r.match_path(Method::Options, &"/o").unwrap().handler == 6;
+    assert r.match_path(Method::Get, "/g").unwrap().handler == 1;
+    assert r.match_path(Method::Post, "/p").unwrap().handler == 2;
+    assert r.match_path(Method::Put, "/u").unwrap().handler == 3;
+    assert r.match_path(Method::Patch, "/h").unwrap().handler == 4;
+    assert r.match_path(Method::Delete, "/d").unwrap().handler == 5;
+    assert r.match_path(Method::Options, "/o").unwrap().handler == 6;
 }
 
-test "router: route() escape hatch for non-shorthand methods" {
+test "route() escape hatch for non-shorthand methods" {
     let mut r = Router::<i32>::new();
     r.route(Method::Head, "/h", 1);
     r.route(Method::Other("PURGE"), "/p", 2);
 
-    assert r.match_path(Method::Head, &"/h").unwrap().handler == 1;
-    assert r.match_path(Method::Other("PURGE"), &"/p").unwrap().handler == 2;
-    assert r.match_path(Method::Get, &"/p") matches { null };
+    assert r.match_path(Method::Head, "/h").unwrap().handler == 1;
+    assert r.match_path(Method::Other("PURGE"), "/p").unwrap().handler == 2;
+    assert r.match_path(Method::Get, "/p") matches { null };
 }
 
-test "router: last-write-wins" {
+test "last-write-wins" {
     let mut r = Router::<i32>::new();
     r.get("/foo", 1);
     r.get("/foo", 2);
-    assert r.match_path(Method::Get, &"/foo").unwrap().handler == 2;
+    assert r.match_path(Method::Get, "/foo").unwrap().handler == 2;
 }
 
-test "router: many static routes, and many literal edges out of one state" {
+test "many static routes, and many literal edges out of one state" {
     let mut r = Router::<i32>::new();
     r.get("/zoo", 1);
     r.get("/apple", 2);
@@ -240,21 +250,21 @@ test "router: many static routes, and many literal edges out of one state" {
     r.get("/banana/:id", 14);
     r.get("/cherry/:id", 15);
 
-    assert r.match_path(Method::Get, &"/zoo").unwrap().handler == 1;
-    assert r.match_path(Method::Get, &"/apple").unwrap().handler == 2;
-    assert r.match_path(Method::Get, &"/mango").unwrap().handler == 3;
-    assert r.match_path(Method::Get, &"/banana").unwrap().handler == 4;
-    assert r.match_path(Method::Get, &"/cherry").unwrap().handler == 5;
-    assert r.match_path(Method::Get, &"/coconut") matches { null };
-    assert r.match_path(Method::Get, &"/zoo/7").unwrap().handler == 11;
-    assert r.match_path(Method::Get, &"/apple/7").unwrap().handler == 12;
-    assert r.match_path(Method::Get, &"/mango/7").unwrap().handler == 13;
-    assert r.match_path(Method::Get, &"/banana/7").unwrap().handler == 14;
-    assert r.match_path(Method::Get, &"/cherry/7").unwrap().handler == 15;
-    assert r.match_path(Method::Get, &"/coconut/7") matches { null };
+    assert r.match_path(Method::Get, "/zoo").unwrap().handler == 1;
+    assert r.match_path(Method::Get, "/apple").unwrap().handler == 2;
+    assert r.match_path(Method::Get, "/mango").unwrap().handler == 3;
+    assert r.match_path(Method::Get, "/banana").unwrap().handler == 4;
+    assert r.match_path(Method::Get, "/cherry").unwrap().handler == 5;
+    assert r.match_path(Method::Get, "/coconut") matches { null };
+    assert r.match_path(Method::Get, "/zoo/7").unwrap().handler == 11;
+    assert r.match_path(Method::Get, "/apple/7").unwrap().handler == 12;
+    assert r.match_path(Method::Get, "/mango/7").unwrap().handler == 13;
+    assert r.match_path(Method::Get, "/banana/7").unwrap().handler == 14;
+    assert r.match_path(Method::Get, "/cherry/7").unwrap().handler == 15;
+    assert r.match_path(Method::Get, "/coconut/7") matches { null };
 }
 
-test "router: allowed_methods lists a path's methods in registration order" {
+test "allowed_methods lists a path's methods in registration order" {
     let mut r = Router::<i32>::new();
     r.get("/users", 1);
     r.post("/users", 2);
@@ -267,7 +277,7 @@ test "router: allowed_methods lists a path's methods in registration order" {
     assert r.allowed_methods("/users/7") == [Method::Put, Method::Get];
 }
 
-test "router: allowed_methods agrees with match_path" {
+test "allowed_methods agrees with match_path" {
     let mut r = Router::<i32>::new();
     r.get("/users/me", 1);
     r.post("/users/:id", 2);
@@ -276,87 +286,87 @@ test "router: allowed_methods agrees with match_path" {
     r.any("/s", 5);
     r.put("/:name", 6);
 
-    assert r.match_path(Method::Post, &"/users/me") matches { null };
-    assert r.match_path(Method::Delete, &"/users/me") matches { Some(m) && m.handler == 4 };
+    assert r.match_path(Method::Post, "/users/me") matches { null };
+    assert r.match_path(Method::Delete, "/users/me") matches { Some(m) && m.handler == 4 };
     assert r.allowed_methods("/users/me") == [Method::Get, Method::Delete];
     assert r.allowed_methods("/users/7") == [Method::Post, Method::Get, Method::Delete];
     assert r.allowed_methods("/users/7/x") == [Method::Delete];
-    assert r.match_path(Method::Put, &"/s") matches { Some(m) && m.handler == 5 };
+    assert r.match_path(Method::Put, "/s") matches { Some(m) && m.handler == 5 };
     assert r.allowed_methods("/s").is_empty();
     r.get("/users/*rest", 7);
     assert r.allowed_methods("/users/7") == [Method::Post, Method::Get, Method::Delete];
     assert r.allowed_methods("/t") == [Method::Put];
 }
 
-test "router: generic over String handler" {
+test "generic over String handler" {
     let mut r = Router::<String>::new();
     r.get("/hello", "hi");
-    assert r.match_path(Method::Get, &"/hello").unwrap().handler == "hi";
+    assert r.match_path(Method::Get, "/hello").unwrap().handler == "hi";
 }
 
 #[expect_trap]
-test "router: panic on missing leading slash" {
+test "panic on missing leading slash" {
     let mut r = Router::<i32>::new();
     r.get("foo", 1);
 }
 
 #[expect_trap]
-test "router: panic on empty pattern" {
+test "panic on empty pattern" {
     let mut r = Router::<i32>::new();
     r.get("", 1);
 }
 
 #[expect_trap]
-test "router: panic on wildcard not last" {
+test "panic on wildcard not last" {
     let mut r = Router::<i32>::new();
     r.get("/a/*x/b", 1);
 }
 
 #[expect_trap]
-test "router: panic on empty param name" {
+test "panic on empty param name" {
     let mut r = Router::<i32>::new();
     r.get("/:", 1);
 }
 
 #[expect_trap]
-test "router: panic on empty wildcard name" {
+test "panic on empty wildcard name" {
     let mut r = Router::<i32>::new();
     r.get("/*", 1);
 }
 
 #[expect_trap]
-test "router: panic on trailing slash in pattern" {
+test "panic on trailing slash in pattern" {
     let mut r = Router::<i32>::new();
     r.get("/foo/", 1);
 }
 
 #[expect_trap]
-test "router: panic on doubled slash in pattern" {
+test "panic on doubled slash in pattern" {
     let mut r = Router::<i32>::new();
     r.get("/a//b", 1);
 }
 
 #[expect_trap]
-test "router: panic on conflicting param names at same node" {
+test "panic on conflicting param names at same node" {
     let mut r = Router::<i32>::new();
     r.get("/users/:id", 1);
     r.get("/users/:name/profile", 2);
 }
 
 #[expect_trap]
-test "router: panic on a repeated param name" {
+test "panic on a repeated param name" {
     let mut r = Router::<i32>::new();
     r.get("/a/:id/:id", 1);
 }
 
 #[expect_trap]
-test "router: panic on a wildcard named like a param" {
+test "panic on a wildcard named like a param" {
     let mut r = Router::<i32>::new();
     r.get("/a/:id/*id", 1);
 }
 
 #[expect_trap]
-test "router: panic on conflicting wildcard names at same node" {
+test "panic on conflicting wildcard names at same node" {
     let mut r = Router::<i32>::new();
     r.get("/static/*path", 1);
     r.post("/static/*tail", 2);
@@ -424,84 +434,82 @@ struct HalfParams {
 
 impl Deserialize for HalfParams;
 
-test "router: deserialize a half param rounds its text once" {
+test "deserialize a half param rounds its text once" {
     let mut r = Router::<i32>::new();
     r.get("/mix/:scale/:gain", 1);
 
-    let m = r.match_path(Method::Get, &"/mix/1.00048828125000000000000001/1.00390625000000000000000001").unwrap();
+    let m = r.match_path(Method::Get, "/mix/1.00048828125000000000000001/1.00390625000000000000000001").unwrap();
     let p = m.params.deserialize::<HalfParams>().unwrap();
     assert p.scale.to_bits() == 0x3c01;
     assert p.gain.to_bits() == 0x3f81;
 }
 
-test "router: deserialize a param type that asks for any" {
+test "deserialize a param type that asks for any" {
     let mut r = Router::<i32>::new();
     r.get("/users/:id", 1);
     r.get("/events/:at", 2);
 
-    let m = r.match_path(Method::Get, &"/users/00010203-0405-4607-8809-0a0b0c0d0e0f").unwrap();
+    let m = r.match_path(Method::Get, "/users/00010203-0405-4607-8809-0a0b0c0d0e0f").unwrap();
     let p = m.params.deserialize::<UuidParam>().unwrap();
     assert p.id.to_string() == "00010203-0405-4607-8809-0a0b0c0d0e0f";
 
-    let e = r.match_path(Method::Get, &"/events/2026-08-21T00:00:00Z").unwrap();
+    let e = r.match_path(Method::Get, "/events/2026-08-21T00:00:00Z").unwrap();
     let q = e.params.deserialize::<InstantParam>().unwrap();
     assert q.at.seconds == 1787270400;
 }
 
-test "router: deserialize rejects a malformed any-shaped param" {
+test "deserialize rejects a malformed any-shaped param" {
     let mut r = Router::<i32>::new();
     r.get("/users/:id", 1);
 
-    let m = r.match_path(Method::Get, &"/users/nope").unwrap();
+    let m = r.match_path(Method::Get, "/users/nope").unwrap();
     assert m.params.deserialize::<UuidParam>() matches { Err(_) };
 }
 
-test "router: deserialize params into struct" {
+test "deserialize params into struct" {
     let mut r = Router::<i32>::new();
     r.get("/users/:id", 1);
 
-    let m = r.match_path(Method::Get, &"/users/42").unwrap();
+    let m = r.match_path(Method::Get, "/users/42").unwrap();
     let p = m.params.deserialize::<GetUserParams>().unwrap();
     assert p.id == 42 as u64;
 }
 
-test "router: deserialize multiple snake_case params" {
+test "deserialize multiple snake_case params" {
     let mut r = Router::<i32>::new();
     // Path parameter names are matched against the Wado source field names
     // verbatim (identity), so multi-word `:user_id` binds to field `user_id`.
     r.get("/users/:user_id/posts/:post_id", 1);
 
-    let m = r.match_path(Method::Get, &"/users/7/posts/99").unwrap();
+    let m = r.match_path(Method::Get, "/users/7/posts/99").unwrap();
     let p = m.params.deserialize::<PostParams>().unwrap();
     assert p.user_id == 7;
     assert p.post_id == 99 as u32;
 }
 
-test "router: deserialize string param" {
+test "deserialize string param" {
     let mut r = Router::<i32>::new();
     r.get("/articles/:slug", 1);
 
-    let m = r.match_path(Method::Get, &"/articles/hello-world").unwrap();
+    let m = r.match_path(Method::Get, "/articles/hello-world").unwrap();
     let p = m.params.deserialize::<StringParam>().unwrap();
     assert p.slug == "hello-world";
 }
 
-test "router: deserialize empty params on static route" {
+test "deserialize empty params on static route" {
     let mut r = Router::<i32>::new();
     r.get("/health", 1);
 
-    let m = r.match_path(Method::Get, &"/health").unwrap();
+    let m = r.match_path(Method::Get, "/health").unwrap();
     assert m.params.is_empty();
-    // Deserialize into an empty struct must succeed without scanning any
-    // ranges (cursor stays at 0).
     assert m.params.deserialize::<StaticOnly>() matches { Ok(_) };
 }
 
-test "router: deserialize fails on invalid integer" {
+test "deserialize fails on invalid integer" {
     let mut r = Router::<i32>::new();
     r.get("/users/:id", 1);
 
-    let m = r.match_path(Method::Get, &"/users/notanumber").unwrap();
+    let m = r.match_path(Method::Get, "/users/notanumber").unwrap();
     let result: Result<GetUserParams, DeserializeError> = m.params.deserialize();
     assert result matches { Err(e) && e.kind == DeserializeErrorKind::InvalidValue };
     assert `${result.unwrap_err()}`.starts_with(
@@ -509,71 +517,71 @@ test "router: deserialize fails on invalid integer" {
     );
 }
 
-test "router: deserialize bool and char params" {
+test "deserialize bool and char params" {
     let mut r = Router::<i32>::new();
     r.get("/flags/:on/:grade", 1);
 
-    let m = r.match_path(Method::Get, &"/flags/true/A").unwrap();
+    let m = r.match_path(Method::Get, "/flags/true/A").unwrap();
     let p = m.params.deserialize::<FlagParams>().unwrap();
     assert p.on == true;
     assert p.grade == 'A';
 
-    let multibyte = r.match_path(Method::Get, &"/flags/false/あ").unwrap();
+    let multibyte = r.match_path(Method::Get, "/flags/false/あ").unwrap();
     let q = multibyte.params.deserialize::<FlagParams>().unwrap();
     assert q.on == false;
     assert q.grade == 'あ';
 }
 
-test "router: deserialize fails on a bool or char param it cannot parse" {
+test "deserialize fails on a bool or char param it cannot parse" {
     let mut r = Router::<i32>::new();
     r.get("/flags/:on/:grade", 1);
 
-    let bad_bool = r.match_path(Method::Get, &"/flags/TRUE/A").unwrap();
+    let bad_bool = r.match_path(Method::Get, "/flags/TRUE/A").unwrap();
     let e: Result<FlagParams, DeserializeError> = bad_bool.params.deserialize();
     assert `${e.unwrap_err()}`.starts_with(
         "on: path param 'on' is not a valid bool: 'TRUE' (provided string was not `true` or `false`)",
     );
 
-    let long_char = r.match_path(Method::Get, &"/flags/true/AB").unwrap();
+    let long_char = r.match_path(Method::Get, "/flags/true/AB").unwrap();
     let f: Result<FlagParams, DeserializeError> = long_char.params.deserialize();
     assert `${f.unwrap_err()}`.starts_with(
         "grade: path param 'grade' is not a valid char: 'AB' (too many characters in string)",
     );
 }
 
-test "router: params.get returns Option" {
+test "params.get returns Option" {
     let mut r = Router::<i32>::new();
     r.get("/users/:id", 1);
 
-    let m = r.match_path(Method::Get, &"/users/abc").unwrap();
+    let m = r.match_path(Method::Get, "/users/abc").unwrap();
     assert m.params.get("id") matches { Some(v) && v == "abc" };
     assert m.params.get("missing") matches { null };
 }
 
-test "router: deserialize rejects nested struct field" {
+test "deserialize rejects nested struct field" {
     let mut r = Router::<i32>::new();
     r.get("/items/:inner", 1);
 
-    let m = r.match_path(Method::Get, &"/items/42").unwrap();
+    let m = r.match_path(Method::Get, "/items/42").unwrap();
     let result: Result<NestedParam, DeserializeError> = m.params.deserialize();
     assert result matches { Err(e) && e.kind == DeserializeErrorKind::UnexpectedType };
 }
 
-test "router: params index by name (IndexValue)" {
+test "params index by name (IndexValue)" {
     let mut r = Router::<i32>::new();
     r.get("/users/:id/posts/:pid", 1);
 
-    let m = r.match_path(Method::Get, &"/users/42/posts/9").unwrap();
+    let m = r.match_path(Method::Get, "/users/42/posts/9").unwrap();
     assert m.params["id"] == "42";
     assert m.params["pid"] == "9";
     assert m.params.len() == 2;
 }
 
 #[expect_trap]
-test "router: indexing a missing param panics" {
+test "indexing a missing param panics" {
     let mut r = Router::<i32>::new();
     r.get("/users/:id", 1);
-    let _ = r.match_path(Method::Get, &"/users/42").unwrap().params["missing"];
+    let _ = r.match_path(Method::Get, "/users/42").unwrap().params["missing"];
 }
 
 struct WideParams {
@@ -587,18 +595,18 @@ struct WideParams {
 
 impl Deserialize for WideParams;
 
-test "router: deserialize every numeric param type" {
+test "deserialize every numeric param type" {
     let mut r = Router::<i32>::new();
     r.get("/w/:a/:b/:c/:d/:e/:f", 1);
-    let m = r.match_path(Method::Get, &"/w/-1/2/-3/1.5/2.5/6").unwrap();
+    let m = r.match_path(Method::Get, "/w/-1/2/-3/1.5/2.5/6").unwrap();
     let p = m.params.deserialize::<WideParams>().unwrap();
     assert p.a == -1 && p.b == 2 && p.c == -3 && p.d == 1.5 && p.e == 2.5 && p.f == Option::Some(6);
 }
 
-test "router: deserialize skips a param the struct does not name" {
+test "deserialize skips a param the struct does not name" {
     let mut r = Router::<i32>::new();
     r.get("/users/:id/posts/:pid", 1);
-    let m = r.match_path(Method::Get, &"/users/42/posts/9").unwrap();
+    let m = r.match_path(Method::Get, "/users/42/posts/9").unwrap();
     assert m.params.deserialize::<GetUserParams>() matches { Ok(p) && p.id == 42 };
 }
 
@@ -620,54 +628,55 @@ struct VariantParam {
 
 impl Deserialize for VariantParam;
 
-test "router: deserialize rejects compound param types" {
+test "deserialize rejects compound param types" {
     let mut r = Router::<i32>::new();
     r.get("/users/:id", 1);
-    let m = r.match_path(Method::Get, &"/users/42").unwrap();
+    let m = r.match_path(Method::Get, "/users/42").unwrap();
     assert m.params.deserialize::<ListParam>() matches { Err(e) && e.kind == DeserializeErrorKind::UnexpectedType };
     assert m.params.deserialize::<MapParam>() matches { Err(e) && e.kind == DeserializeErrorKind::UnexpectedType };
     assert m.params.deserialize::<VariantParam>() matches { Err(e) && e.kind == DeserializeErrorKind::UnexpectedType };
 }
 
-test "router: deserialize rejects a scalar root" {
+test "deserialize rejects a scalar root" {
     let mut r = Router::<i32>::new();
     r.get("/users/:id", 1);
-    let m = r.match_path(Method::Get, &"/users/42").unwrap();
+    let m = r.match_path(Method::Get, "/users/42").unwrap();
     assert m.params.deserialize::<u64>() matches { Err(e) && e.kind == DeserializeErrorKind::UnexpectedType };
     assert m.params.deserialize::<String>() matches { Err(e) && e.kind == DeserializeErrorKind::UnexpectedType };
     assert m.params.deserialize::<Uuid>() matches { Err(e) && e.kind == DeserializeErrorKind::UnexpectedType };
 }
 
-test "router: a path without a leading slash or with an empty segment" {
+test "a path without a leading slash or with an empty segment" {
     let mut r = Router::<i32>::new();
     r.get("/health", 2);
     r.get("/users/:id", 1);
     r.get("/files/*rest", 3);
-    assert r.match_path(Method::Get, &"health") matches { null };
-    assert r.match_path(Method::Get, &"users/42") matches { null };
-    assert r.match_path(Method::Get, &"") matches { null };
-    assert r.match_path(Method::Get, &"/users//42") matches { null };
-    assert r.match_path(Method::Get, &"/files//a") matches { Some(m) && m.params["rest"] == "/a" };
+    assert r.match_path(Method::Get, "health") matches { null };
+    assert r.match_path(Method::Get, "users/42") matches { null };
+    assert r.match_path(Method::Get, "") matches { null };
+    assert r.match_path(Method::Get, "/users//42") matches { null };
+    assert r.match_path(Method::Get, "/files//a") matches { Some(m) && m.params["rest"] == "/a" };
     assert r.allowed_methods("users/42").is_empty();
     assert r.allowed_methods("/users//42").is_empty();
 }
 
-test "router: a wildcard or terminal that lacks the method" {
+test "a wildcard or terminal that lacks the method" {
     let mut r = Router::<i32>::new();
     r.post("/files/*rest", 1);
     r.post("/users/:id", 2);
     r.put("/users/:id", 3);
-    assert r.match_path(Method::Get, &"/files/a/b") matches { null };
-    assert r.match_path(Method::Get, &"/files/") matches { null };
-    assert r.match_path(Method::Get, &"/users/1") matches { null };
-    assert r.match_path(Method::Put, &"/users/1") matches { Some(m) && m.handler == 3 };
-    assert r.match_path(Method::Get, &"/users/") matches { null };
+    assert r.match_path(Method::Get, "/files/a/b") matches { null };
+    assert r.match_path(Method::Get, "/files/") matches { null };
+    assert r.match_path(Method::Get, "/users/1") matches { null };
+    assert r.match_path(Method::Put, "/users/1") matches { Some(m) && m.handler == 3 };
+    assert r.match_path(Method::Get, "/users/") matches { null };
     assert r.allowed_methods("/files/a/b") == [Method::Post];
     assert r.allowed_methods("/files/") == [Method::Post];
     assert r.allowed_methods("/users/").is_empty();
+    assert r.allowed_methods("/users").is_empty();
 }
 
-test "router: re-registering a dynamic route" {
+test "re-registering a dynamic route" {
     let mut r = Router::<i32>::new();
     r.get("/a/:id/*rest", 1);
     r.post("/a/:id/*rest", 2);
@@ -677,17 +686,16 @@ test "router: re-registering a dynamic route" {
     r.any("/u/:id", 6);
     r.any("/s", 7);
     r.any("/s", 8);
-    assert r.match_path(Method::Get, &"/a/1/x") matches { Some(m) && m.handler == 3 && m.params["rest"] == "x" };
-    assert r.match_path(Method::Post, &"/a/1/x") matches { Some(m) && m.handler == 2 && m.params["id"] == "1" };
-    assert r.match_path(Method::Get, &"/u/1") matches { Some(m) && m.handler == 5 };
-    assert r.match_path(Method::Put, &"/u/1") matches { Some(m) && m.handler == 6 };
-    assert r.match_path(Method::Put, &"/s") matches { Some(m) && m.handler == 8 };
+    assert r.match_path(Method::Get, "/a/1/x") matches { Some(m) && m.handler == 3 && m.params["rest"] == "x" };
+    assert r.match_path(Method::Post, "/a/1/x") matches { Some(m) && m.handler == 2 && m.params["id"] == "1" };
+    assert r.match_path(Method::Get, "/u/1") matches { Some(m) && m.handler == 5 };
+    assert r.match_path(Method::Put, "/u/1") matches { Some(m) && m.handler == 6 };
+    assert r.match_path(Method::Put, "/s") matches { Some(m) && m.handler == 8 };
 }
 
-// What a request for `path` matches. Its trailers end is written once the
-// request is dropped: an end dropped unwritten traps, and a write waits for its
-// reader.
-
+/// What a request for `path` matches. Its trailers end is written once the
+/// request is dropped: an end dropped unwritten traps, and a write waits for its
+/// reader.
 fn match_get(
     r: &Router<i32>,
     path: Option<String>,
@@ -701,7 +709,7 @@ fn match_get(
     return matched;
 }
 
-test "router: match a wasi:http request, ignoring its query and fragment" {
+test "match a wasi:http request, ignoring its query and fragment" {
     let mut r = Router::<i32>::new();
     r.get("/users/:id", 1);
     r.get("/", 2);

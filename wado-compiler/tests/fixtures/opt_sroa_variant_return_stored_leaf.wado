@@ -1,0 +1,63 @@
+// A return whose leaves build a case on one path and hand back a variant
+// already stored on another: `self.any` here. The stored leaf disqualified the
+// whole function, so every `Some(e.idx)` the other path built was a heap object.
+// The stored value is read into the tuple instead, at the price of the tag test
+// the caller would have made anyway.
+
+struct Entry {
+    key: i32,
+    idx: i32,
+}
+
+struct Table {
+    entries: List<Entry>,
+    any: Option<i32>,
+}
+
+impl Table {
+    fn dispatch(&self, key: i32) -> Option<i32> {
+        for let e of &self.entries {
+            if e.key == key {
+                return Option::Some(e.idx);
+            }
+        }
+        return self.any;
+    }
+}
+
+fn fallback(k: i32, stored: Option<i32>) -> Option<i32> {
+    if k == 0 {
+        return Option::Some(10);
+    }
+    return stored;
+}
+
+test "a stored variant leaf beside a built one" {
+    let t = builtin::black_box(Table {
+        entries: [Entry { key: 1, idx: 7 }, Entry { key: 2, idx: 8 }],
+        any: Option::Some(9),
+    });
+    let bare = builtin::black_box(Table { entries: [], any: null });
+    let stored: Option<i32> = builtin::black_box(Option::Some(1));
+    let mut sum = 0;
+    for let k of 0..<builtin::black_box(4) {
+        if let Some(h) = t.dispatch(k) {
+            sum += h;
+        }
+        if let Some(h) = bare.dispatch(k) {
+            sum += h * 100;
+        }
+        if let Some(h) = fallback(k, stored) {
+            sum += h * 1000;
+        }
+    }
+    assert sum == 9 + 7 + 8 + 9 + 10_000 + 3_000;
+}
+
+__DATA__
+{
+    "test": {},
+    "wir_pass": {"O2": ["nir/sroa_variant_return"]},
+    "wir_scope":"/$test_0_a_stored_variant_leaf_beside_a_built_one\"",
+    "wir_not_expect:O2": ["payload_0: 10 }", "payload_0: ref_val"]
+}

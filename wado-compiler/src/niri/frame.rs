@@ -157,6 +157,13 @@ enum Flow {
     Bail,
 }
 
+fn is_selection(body: &Body, e: ExprId) -> bool {
+    matches!(
+        body.exprs[e].kind,
+        ExprKind::Match { .. } | ExprKind::If { .. }
+    )
+}
+
 /// The value `flow` leaves a value block with: its fallthrough, or what a
 /// `break` carries to the block's own label. Anything else — a `return`, a
 /// `continue`, a `break` past the block — is control, not a value, and is the
@@ -553,9 +560,16 @@ impl Interpreter<'_> {
             let (key, value) = ((module_source.clone(), name.clone()), *value);
             return self.exec_global_materialize(body, key, value);
         }
-        // A `match` or `if` this frame settles reduces to the block it selects.
-        if let Some(e) = op.as_expr() {
+        // A `match` or `if` this frame settles reduces to the branch it
+        // selects, which then runs as the statement: an assignment, a call or
+        // a block.
+        if let Some(e) = op.as_expr()
+            && is_selection(body, e)
+        {
             self.select_branch_in_place(body, e);
+            if !is_selection(body, e) {
+                return self.exec_expr_stmt(body, op);
+            }
         }
         // A block at statement position is run for what it performs. Inlining
         // leaves one where a call stood, and a unit-typed one — every `push`
