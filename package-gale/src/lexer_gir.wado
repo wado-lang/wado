@@ -446,12 +446,11 @@ pub struct LexerTokenKind {
 ///
 /// The parts have different producers: a latch is written by a rule that runs
 /// actions or by a `@members` method calling its setter, while the output sink
-/// is written by anything that prints — an action, or any `@members` method. Spelled as a separate condition at each
-/// emit site, those sets were never compared, and the one that had gained a
-/// producer kept the narrower test: a members-only lexer got a method calling an
-/// `emit` its struct did not carry. They are enumerated here instead, side by
-/// side, where a part whose producers differ from its neighbour's is a
-/// difference someone reads rather than one they have to remember.
+/// is written by anything that prints: an action, or any `@members` method.
+/// Side by side, a part whose producers differ from its neighbour's is read
+/// rather than remembered. Decided at each emit site, the sink kept a narrower
+/// test than its producers, and a members-only lexer got a method calling an
+/// `emit` its struct did not carry.
 pub struct LexerSurface {
     /// The commit latches (`act_type`, `act_skip`, …) and `reset_actions`.
     pub commit_latches: bool = false,

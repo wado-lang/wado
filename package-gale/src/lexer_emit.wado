@@ -378,7 +378,11 @@ fn keyword_arms(group: &List<KeywordInfo>, pos: i32) -> List<KeywordArm> {
     chars.sort();
     let mut arms: List<KeywordArm> = [];
     for let c of &chars {
-        let members: List<KeywordInfo> = group.iter_ref().filter(|kw| kw.accepts(pos).contains(c)).map(|kw| *kw).collect();
+        let members: List<KeywordInfo> = group
+            .iter_ref()
+            .filter(|kw| kw.accepts(pos).contains(c))
+            .map(|kw| *kw)
+            .collect();
         let pattern = byte_lit(*c as u32);
         if let Some(i) = arms.iter_ref().position(|a| a.keywords == members) {
             arms[i].pattern.push_str(` | ${pattern}`);

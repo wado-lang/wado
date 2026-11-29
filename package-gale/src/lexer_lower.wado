@@ -3065,7 +3065,12 @@ fn lexer_rule_token_kind(rule: &LexerRule) -> String {
     return `TK_${rule.name}`;
 }
 
-fn build_rule_try_call(rule: &LexerRule, all_rules: &List<LexerRule>, grammar_opts: &List<GrammarOption>, act_index: i32) -> TryCall {
+fn build_rule_try_call(
+    rule: &LexerRule,
+    all_rules: &List<LexerRule>,
+    grammar_opts: &List<GrammarOption>,
+    act_index: i32,
+) -> TryCall {
     let ci = resolve_ci(grammar_opts, &rule.options);
     let [chars, is_wc] = rule_first_chars(rule, all_rules, grammar_opts);
     // A catch-all (`UNEXPECTED_CHAR : .`) matches any single character, so it
@@ -3600,8 +3605,7 @@ fn lexer_tokenize_plan(
     } else {
         keyword_carrier_kinds(lexer_rules, routes, keywords, &grammar.options);
     };
-    assert keywords.is_empty() || !keyword_carriers.is_empty(),
-        "an admitted keyword's carrier, or the rule subsuming it, is dispatched";
+    assert keywords.is_empty() || !keyword_carriers.is_empty(), "an admitted keyword's carrier, or the rule subsuming it, is dispatched";
     return LexerTokenizePlan {
         modes,
         use_modes,
@@ -3647,4 +3651,3 @@ fn vocab_display_name<S: AsStrSlice>(kind_name: S, lexer_rules: &List<LexerRule>
     }
     return kind_name.to_string();
 }
-
