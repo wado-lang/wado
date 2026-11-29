@@ -2217,34 +2217,9 @@ fn plan_seq(alt: &LexerAlternative, all_rules: &List<LexerRule>, ci: bool, tail:
 }
 
 fn plan_elem(elem: &LexerElement, all_rules: &List<LexerRule>, ci: bool, tail: bool) -> LexerElemPlan {
-    return match lexer_composite_char_set(elem, all_rules, ci) {
-        Some(set) => LexerElemPlan::CharSet(LexerSetPlan { set, of: lexer_set_of(elem) }),
-        null => plan_elem_shape(elem, all_rules, ci, tail),
-    };
-}
-
-/// The shape of an element `lexer_elem_char_set` reduced to a set: a group of
-/// one-element arms, a `~`, a fragment reference or a one-char leaf.
-fn lexer_set_of(elem: &LexerElement) -> LexerSetOf {
-    return match *elem {
-        Group(alts) => {
-            let mut arms: List<LexerSetOf> = [];
-            for let alt of &alts {
-                arms.push(lexer_set_of(&alt.elements[0]));
-            }
-            LexerSetOf::Arms(arms);
-        },
-        Not(n) => LexerSetOf::Not(LexerSetNot { inner: lexer_set_of(&n.element) }),
-        RuleRef(name) => LexerSetOf::Fragment(name),
-        Literal(text) => LexerSetOf::Leaf(LexerLeaf::Literal(text)),
-        CharRange(pair) => LexerSetOf::Leaf(LexerLeaf::Range(pair)),
-        CharClass(cc) => LexerSetOf::Leaf(LexerLeaf::Class(cc)),
-        _::AnyChar | Repeat(_) => unreachable(),
-    };
-}
-
-/// `elem`'s plan where no set test stands in for it.
-fn plan_elem_shape(elem: &LexerElement, all_rules: &List<LexerRule>, ci: bool, tail: bool) -> LexerElemPlan {
+    if let Some(set) = lexer_composite_char_set(elem, all_rules, ci) {
+        return LexerElemPlan::CharSet(LexerSetPlan { set, of: lexer_set_of(elem) });
+    }
     return match *elem {
         Group(alts) => LexerElemPlan::Body(LexerInlinedPlan { body: plan_body(&alts, all_rules, ci, tail) }),
         Repeat(_) => panic("a repeat is always a sequence step: the g4 parser nests none under a repeat or a `~`"),
@@ -2270,6 +2245,26 @@ fn plan_elem_shape(elem: &LexerElement, all_rules: &List<LexerRule>, ci: bool, t
         CharRange(pair) => LexerElemPlan::Leaf(LexerLeaf::Range(pair)),
         CharClass(cc) => LexerElemPlan::Leaf(LexerLeaf::Class(cc)),
         _::AnyChar => LexerElemPlan::Leaf(LexerLeaf::AnyChar),
+    };
+}
+
+/// The shape of an element `lexer_elem_char_set` reduced to a set: a group of
+/// one-element arms, a `~`, a fragment reference or a one-char leaf.
+fn lexer_set_of(elem: &LexerElement) -> LexerSetOf {
+    return match *elem {
+        Group(alts) => {
+            let mut arms: List<LexerSetOf> = [];
+            for let alt of &alts {
+                arms.push(lexer_set_of(&alt.elements[0]));
+            }
+            LexerSetOf::Arms(arms);
+        },
+        Not(n) => LexerSetOf::Not(LexerSetNot { inner: lexer_set_of(&n.element) }),
+        RuleRef(name) => LexerSetOf::Fragment(name),
+        Literal(text) => LexerSetOf::Leaf(LexerLeaf::Literal(text)),
+        CharRange(pair) => LexerSetOf::Leaf(LexerLeaf::Range(pair)),
+        CharClass(cc) => LexerSetOf::Leaf(LexerLeaf::Class(cc)),
+        _::AnyChar | Repeat(_) => unreachable(),
     };
 }
 

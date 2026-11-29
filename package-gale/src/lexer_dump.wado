@@ -332,13 +332,18 @@ global ELEM_TEXT_MAX_DEPTH: i32 = 3;
 global ELEM_TEXT_MAX_RANGES: i32 = 6;
 
 fn arms_text(arms: &List<LexerSeqPlan>, depth: i32) -> String {
+    return alternation_text(arms.len(), |i| seq_text(&arms[i], depth));
+}
+
+/// `(a | b | …)`, arm `i` rendered by `arm(i)`.
+fn alternation_text(len: i32, arm: fn(i32) -> String) -> String {
     let mut s = String::with_capacity(24);
     s.push('(');
-    for let mut i = 0; i < arms.len(); i += 1 {
+    for let mut i = 0; i < len; i += 1 {
         if i > 0 {
             s.push_str(" | ");
         }
-        s.push_str(&seq_text(&arms[i], depth));
+        s.push_str(&arm(i));
     }
     s.push(')');
     return s;
@@ -423,18 +428,7 @@ fn set_of_text(of: &LexerSetOf, depth: i32) -> String {
         return "…";
     }
     return match of {
-        Arms(arms) => {
-            let mut s = String::with_capacity(24);
-            s.push('(');
-            for let mut i = 0; i < arms.len(); i += 1 {
-                if i > 0 {
-                    s.push_str(" | ");
-                }
-                s.push_str(&set_of_text(&arms[i], depth + 1));
-            }
-            s.push(')');
-            s;
-        },
+        Arms(arms) => alternation_text(arms.len(), |i| set_of_text(&arms[i], depth + 1)),
         Not(n) => `~${set_of_text(&n.inner, depth)}`,
         Fragment(name) => *name,
         Leaf(leaf) => leaf_text(leaf),
