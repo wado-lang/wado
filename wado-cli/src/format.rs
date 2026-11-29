@@ -57,17 +57,17 @@ fn format_usage() -> String {
     .unwrap();
     writeln!(
         buf,
-        "recursively for *.wado files, skipping **/generated/** and **/build/**,"
+        "recursively for *.wado files, skipping what git ignores and submodules."
     )
     .unwrap();
     writeln!(
         buf,
-        "the enclosing package's [format] exclude patterns, what git ignores, and"
+        "They also skip **/generated/**, **/build/** and the enclosing package's"
     )
     .unwrap();
     writeln!(
         buf,
-        "submodules; [format] include opts any of those back in."
+        "[format] exclude patterns; [format] include opts any of these back in."
     )
     .unwrap();
     writeln!(buf, "A file named directly is formatted regardless.").unwrap();

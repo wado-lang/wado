@@ -233,13 +233,13 @@ include = ["lib/**/*_test.wado"]
 
 `exclude` and `include` are lists of
 [path patterns](./spec-packages.md#path-patterns), relative to the package
-root. An excluded directory is not entered, so `dir/**` keeps the walk out of
-`dir`.
+root. `include` carves files back out of what `exclude` removes: a file both
+match is discovered. Neither reaches what git ignores.
 
-`include` carves files back out of what `exclude` removes: a file both match is
-discovered. While `include` has any pattern, the walk still enters an excluded
-directory to look for one, but a `wado.toml` inside an excluded directory does
-not start a run of its own.
+While `include` is empty, an excluded directory is not entered, so `dir/**`
+keeps the walk out of `dir`. While it has any pattern, the walk still enters an
+excluded directory to look for one, but a `wado.toml` inside an excluded
+directory does not start a run of its own.
 
 ### Path Arguments
 

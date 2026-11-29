@@ -1,8 +1,8 @@
 use std::env;
 use std::path::{Component, Path, PathBuf};
+use std::rc::Rc;
 use std::{fs, io};
 
-use wado_compiler::hashmap::IndexSet;
 use wado_compiler::remote::Integrity;
 use wado_lsp::host::discovery::{
     Disk, PackageFiles, absolutize, governing_workspace, normalize_path, resolve_member_manifest,
@@ -204,23 +204,28 @@ fn own_manifest_declares_license_slot(content: &str) -> bool {
 
 /// Member package directories of the workspace rooted at `root_dir`: the
 /// directories below it that some `members` pattern matches and that hold a
-/// `wado.toml`. The walk enters only directories a pattern leads through, each
-/// once, following symbolic links as `workspace_governs` reads a path.
+/// `wado.toml`. The walk enters only directories a pattern leads through,
+/// following symbolic links as `workspace_governs` reads a path, and never a
+/// directory its own path already passed through.
 pub(crate) fn workspace_member_dirs(root_dir: &Path, members: &[String]) -> Vec<PathBuf> {
     let patterns: Vec<PathPattern> = members
         .iter()
         .map(|m| PathPattern::parse(m).expect("a parsed workspace validated its members"))
         .collect();
     let mut dirs: Vec<PathBuf> = Vec::new();
-    let mut visited: IndexSet<PathBuf> = IndexSet::default();
-    let mut pending = vec![PathBuf::new()];
-    while let Some(rel) = pending.pop() {
+    let mut pending: Vec<(PathBuf, Rc<Vec<PathBuf>>)> = vec![(PathBuf::new(), Rc::default())];
+    while let Some((rel, passed)) = pending.pop() {
         let dir = root_dir.join(&rel);
-        if !patterns.iter().any(|p| p.may_match_below(&rel))
-            || !fs::canonicalize(&dir).is_ok_and(|canon| visited.insert(canon))
-        {
+        if !patterns.iter().any(|p| p.may_match_below(&rel)) {
             continue;
         }
+        let Ok(canon) = fs::canonicalize(&dir) else {
+            continue;
+        };
+        if passed.contains(&canon) {
+            continue;
+        }
+        let passed = Rc::new(passed.iter().cloned().chain([canon]).collect::<Vec<_>>());
         let Ok(entries) = fs::read_dir(&dir) else {
             continue;
         };
@@ -234,7 +239,7 @@ pub(crate) fn workspace_member_dirs(root_dir: &Path, members: &[String]) -> Vec<
             {
                 dirs.push(entry.path());
             }
-            pending.push(child);
+            pending.push((child, passed.clone()));
         }
     }
     dirs.sort();
@@ -960,6 +965,21 @@ authors = ["Alice"]
         std::os::unix::fs::symlink(root, root.join("packages/loop")).unwrap();
         let dirs = workspace_member_dirs(root, &["packages/**".to_string()]);
         assert_eq!(dirs, vec![root.join("packages/a")]);
+    }
+
+    // Two links to one directory are two paths, and each is matched.
+    #[cfg(unix)]
+    #[test]
+    fn workspace_member_dirs_matches_each_alias_of_a_directory() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        for member in ["shared/x", "shared/y"] {
+            write(&root.join(member).join("wado.toml"), "[package]\nname = \"m\"\n");
+        }
+        std::os::unix::fs::symlink(root.join("shared"), root.join("a")).unwrap();
+        std::os::unix::fs::symlink(root.join("shared"), root.join("b")).unwrap();
+        let dirs = workspace_member_dirs(root, &["a/x".to_string(), "b/y".to_string()]);
+        assert_eq!(dirs, vec![root.join("a/x"), root.join("b/y")]);
     }
 
     const WS_ROOT_LICENSE_FILE: &str = r#"
