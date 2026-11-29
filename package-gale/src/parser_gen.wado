@@ -7384,7 +7384,7 @@ fn gated_dfa_pick(atn_dec: i32, gates: &List<AtnGate>, side: PickSide, prec: &St
         return call;
     }
     ctx.cursor.note_ref(&ATN_VERIFIED);
-    let walk = `atn_predict_walk(&ATN_SIM, ${atn_dec}, &${ctx.atn_path()}.stack, ${ctx.atn_path()}.parse, ${tokens}, ${pos}, TK_EOF, ${prec}, ${atn_gate_labels(
+    let walk = `atn_predict_walk(&ATN_SIM, ${atn_dec}, &${ctx.atn_path()}.stack, ${tokens}, ${pos}, TK_EOF, ${prec}, ${atn_gate_labels(
         gates,
     )}, |_pred| true)`;
     return atn_verified_known_call(atn_dec, pos, walk, call);
@@ -7409,7 +7409,7 @@ fn atn_gate_labels(gates: &List<AtnGate>) -> String {
 fn atn_gated_verdict<S: AsStrSlice>(decision: i32, met: &List<MetPredicate>, pos: S, ctx: &mut EmitContext) -> String {
     let gates = atn_decision_gates(met, ctx, false);
     let prec = atn_prec_arg(ctx);
-    return `atn_predict_walk(&ATN_SIM, ${decision}, &${ctx.atn_path()}.stack, ${ctx.atn_path()}.parse, &p.kinds, ${pos}, TK_EOF, ${prec}, ${atn_gate_args(
+    return `atn_predict_walk(&ATN_SIM, ${decision}, &${ctx.atn_path()}.stack, &p.kinds, ${pos}, TK_EOF, ${prec}, ${atn_gate_args(
         &gates,
     )})`;
 }

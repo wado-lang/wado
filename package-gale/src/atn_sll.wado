@@ -60,16 +60,17 @@ global SLL_NO_CALLER: i32 = 0;
 /// shifted.
 global SLL_BOTTOMS: i32 = SLL_MAX_DEPTH + 2;
 
-/// How many stacks `config_key` can tell apart: it packs a stack id above 40
+/// How many stacks `config_key` can tell apart: it packs a stack id above 41
 /// bits of state, precedence and alternative.
-global SLL_MAX_STACKS: i64 = 8388608;
+global SLL_MAX_STACKS: i64 = 4194304;
 
 global STATE_BITS: i64 = 1048576;
 global PR_BITS: i64 = 1024;
-global ALT_BITS: i64 = 1024;
+global ALT_BITS: i64 = 2048;
 /// The bit of a configuration's alternative field that marks it as reached
-/// through a predicate, under `SllExplorer::guarded`.
-global GUARDED: i32 = 512;
+/// through a predicate, under `SllExplorer::guarded`. The alternatives sit
+/// below it.
+global GUARDED: i32 = 1024;
 
 fn alt_of(field: i64) -> i32 {
     return (field % GUARDED as i64) as i32;
@@ -125,7 +126,7 @@ fn place_key(state: i32, pr: i32, stack: i32) -> i64
 }
 
 fn config_key(c: &SllConfig) -> i64
-    contract 0 <= c.alt && (c.alt as i64) < ALT_BITS
+    contract 0 <= c.alt && c.alt < GUARDED
 {
     return place_key(c.state, c.pr, c.stack) * ALT_BITS + c.alt as i64;
 }
@@ -1023,14 +1024,15 @@ pub fn sll_gated_fn_name(decision: i32) -> String {
 /// checked against the simulator's verdict where the DFA made one.
 global ATN_VERIFIED_KNOWN: String = "atn_verified_known";
 
-/// The call `atn_verified_known(decision, pos, verdict, pick)`.
+/// The call `atn_verified_known(decision, pos, || walk, pick)`: the walk runs
+/// only where the DFA picked.
 pub fn atn_verified_known_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     decision: i32,
     pos: S,
-    verdict: S1,
+    walk: S1,
     pick: S2,
 ) -> String {
-    return `${ATN_VERIFIED_KNOWN}(${decision}, ${pos}, ${verdict}, ${pick})`;
+    return `${ATN_VERIFIED_KNOWN}(${decision}, ${pos}, || ${walk}, ${pick})`;
 }
 
 /// Under `prediction: "verify"`, what a shortcut's answer goes through: the answer,
@@ -1210,7 +1212,7 @@ pub fn gen_atn_verified_fn(w: &mut CodeWriter) {
         .emit(
             w,
             |w| {
-                let walk = "atn_predict_walk(&ATN_SIM, decision, &atn.stack, atn.parse, tokens, pos, TK_EOF, min_prec, &ATN_NO_PREDS.met, &ATN_NO_PREDS.own, atn_unasked)";
+                let walk = "atn_predict_walk(&ATN_SIM, decision, &atn.stack, tokens, pos, TK_EOF, min_prec, &ATN_NO_PREDS.met, &ATN_NO_PREDS.own, atn_unasked)";
                 w.line(`return ${ATN_VERIFIED_AGAINST}(decision, picker, pos, ${walk}, alt);`);
             },
         );
@@ -1233,7 +1235,7 @@ pub fn gen_atn_verified_fn(w: &mut CodeWriter) {
     FnSpec::new(ATN_VERIFIED_KNOWN)
         .add_param({ name: "decision", type: "i32" })
         .add_param({ name: "pos", type: "i32" })
-        .add_param({ name: "verdict", type: "[i32, bool]" })
+        .add_param({ name: "walk", type: "fn() -> [i32, bool]" })
         .add_param({ name: "alt", type: "i32" })
         .set_return_type("i32")
         .emit(
@@ -1243,7 +1245,7 @@ pub fn gen_atn_verified_fn(w: &mut CodeWriter) {
                 w.line("return alt;");
                 w.end();
                 w.line(
-                    `return ${ATN_VERIFIED_AGAINST}(decision, ${atn_picker_code(&AtnPicker::LookaheadDfa)}, pos, verdict, alt);`,
+                    `return ${ATN_VERIFIED_AGAINST}(decision, ${atn_picker_code(&AtnPicker::LookaheadDfa)}, pos, walk(), alt);`,
                 );
             },
         );
