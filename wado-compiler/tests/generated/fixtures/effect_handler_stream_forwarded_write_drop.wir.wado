@@ -752,7 +752,7 @@ fn "effect_handler_stream_forwarded_write_drop.wado/$initialize_modules$cold0"()
 }
 
 fn "core:prelude/async.wado/settled_copy"(handle, packed) {
-    let $load_1: ref "Array<core:prelude/async.wado/CopySettlement>";
+    let $load_2: ref "Array<core:prelude/async.wado/CopySettlement>";
     let status: i32;
     let self_32: ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>";
     let self_38: i32;
@@ -775,10 +775,10 @@ fn "core:prelude/async.wado/settled_copy"(handle, packed) {
                     "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>::remove$contract_report0"(packed, handle, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:640"), used: 27 });
                     unreachable;
                 }
-                handle = builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(local.tee $load_1(self_32.repr), packed).packed;
-                builtin::array_copy<ref "core:prelude/async.wado//CopySettlement">($load_1, packed, $load_1, packed + 1, (local.tee self_38(self_32.used) - 1) - packed);
+                handle = builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(local.tee $load_2(self_32.repr), packed).packed;
+                builtin::array_copy<ref "core:prelude/async.wado//CopySettlement">($load_2, packed, $load_2, packed + 1, (local.tee self_38(self_32.used) - 1) - packed);
                 self_32.used = local.tee packed(self_38 - 1);
-                builtin::array_set<ref "core:prelude/async.wado//CopySettlement">($load_1, packed, ref.null none);
+                builtin::array_set<ref "core:prelude/async.wado//CopySettlement">($load_2, packed, ref.null none);
                 return handle;
             }
             packed = packed + 1;
@@ -1053,11 +1053,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     ptr_13 = 0;
     block {
         l88: loop {
-            i = $mv$data$start + ptr_13;
-            $licm_arith_7 = $mv$data$end - ptr_13;
-            $licm_arith_7 = local.tee i($inline_cm_await_blocked_5: block -> i32 {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_4: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: i;
+                    break $inline_cm_stream_write_once_4: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -1067,7 +1067,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_5: at;
+                break $inline_cm_stream_write_once_4: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;

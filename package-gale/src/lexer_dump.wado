@@ -1,44 +1,26 @@
 //! `gale dump --lexer` rendering: per lexer rule, its route and the
-//! `lexer_rule_plan` tree `gen_lexer` emits from, read out.
+//! `LexerMatcherPlans` tree `gen_lexer` emits from, read out.
 
+use { Grammar, CharClass } from "./ir.wado";
+use { LexerDecisions, LexerRuleRoute } from "./lexer_gir.wado";
 use {
-    Grammar,
-    GrammarOption,
-    LexerRule,
-    LexerAlternative,
-    LexerElement,
-    CharClass,
-    LexerRepeatElement,
-} from "./ir.wado";
-use {
-    LexerDecisions,
-    LexerRuleRoute,
     LexerAltsEmit,
     LexerRepeatEmit,
     LexerGroupEmit,
-    lexer_try_fn_name,
-    lexer_alt_suffix,
-    find_fragment,
+    LexerMatcherFn,
     LexerBodyPlan,
     LexerSeqPlan,
+    LexerStepPlan,
     LexerGroupPlan,
     LexerRepeatPlan,
     LexerElemPlan,
-} from "./lexer_gen.wado";
+    LexerLeaf,
+    LexerSetOf,
+    lexer_try_fn_name,
+} from "./lexer_gir.wado";
+use { apply_fn_name } from "./lexer_matcher_gen.wado";
 use { lower_for_emit } from "./codegen.wado";
 use { GenSettings } from "./gen_settings.wado";
-use { HashMap } from "core:collections";
-
-/// Read-only inputs every walk step needs: what `lower_for_emit` settled for
-/// `gen_lexer`.
-struct DumpCtx {
-    rules: List<LexerRule>,
-    grammar_opts: List<GrammarOption>,
-    routes: List<LexerRuleRoute>,
-    /// `name -> latn rule index` for the rules routed to the runtime lexer
-    /// simulator instead of a static matcher.
-    atn_class: HashMap<String, i32>,
-}
 
 /// The report under construction: the text plus the per-strategy tallies the
 /// trailing summary prints. `scope` prefixes a decision line with the chain of
@@ -72,42 +54,52 @@ struct DumpOut {
 pub fn render_lexer_dump(assembled: &Grammar) -> String {
     let mut grammar = *assembled;
     let inputs = lower_for_emit(&mut grammar, GenSettings {});
-    let LexerDecisions { routes, plans, atn_class, .. } = inputs.settle_lexer();
+    let LexerDecisions { routes, plans, .. } = inputs.settle_lexer();
     let lowered = inputs.lowered;
-    let ctx = DumpCtx { rules: lowered.lexer_rules, grammar_opts: lowered.options, routes, atn_class };
 
     let mut o = DumpOut {
-        text: String::with_capacity(256 + 192 * ctx.rules.len()),
+        text: String::with_capacity(256 + 192 * routes.len()),
     };
     o.text.push_str(`grammar ${lowered.name} (lexer)\n\n`);
-    for let mut i = 0; i < ctx.rules.len(); i += 1 {
-        render_rule(&mut o, &ctx, &ctx.rules[i], &ctx.routes[i], &plans.rules[i]);
+    let mut next_replay = 0;
+    for let mut i = 0; i < routes.len(); i += 1 {
+        let name = &lowered.lexer_rules[i].name;
+        render_rule(&mut o, name, &routes[i], &plans.rules[i]);
+        // Replays are in rule order. A static matcher shares its replay's plan,
+        // so only a rule without one shows the replay's own.
+        if next_replay < plans.replays.len() && plans.replays[next_replay].rule == *name {
+            if !plans.rules[i] matches { Some(m) && m.body matches { Static(_) } } {
+                decision_line(&mut o, `replay ${apply_fn_name(name)}`);
+                render_body(&mut o, &plans.replays[next_replay].plan, /*top=*/ true);
+            }
+            next_replay += 1;
+        }
     }
+    assert next_replay == plans.replays.len(), "every replay belongs to a rule";
     for let frag of &plans.fragments {
-        let rule = find_fragment(&ctx.rules, &frag.key.name).expect("a fragment matcher names no fragment");
         o.fragment_fns += 1;
         o.text.push_str(`fragment matcher ${frag.key.fn_name()}\n`);
-        render_body(&mut o, &ctx, &rule.body, &frag.plan, /*top=*/ true);
+        render_body(&mut o, &frag.plan, /*top=*/ true);
     }
     render_summary(&mut o);
     return o.text;
 }
 
-fn render_rule(o: &mut DumpOut, ctx: &DumpCtx, rule: &LexerRule, route: &LexerRuleRoute, plan: &Option<LexerBodyPlan>) {
-    o.text.push_str(`rule ${rule.name} — `);
+fn render_rule(o: &mut DumpOut, name: &String, route: &LexerRuleRoute, matcher: &Option<LexerMatcherFn>) {
+    o.text.push_str(`rule ${*name} — `);
     // An ATN-class rule's matcher is one `latn_match` call: the static
     // strategies below never apply to it.
-    if let Some(idx) = ctx.atn_class.get(rule.name) && route.has_match_fn() {
+    if let Some(m) = matcher && let Atn(atn) = &m.body {
         o.route_atn += 1;
-        o.text.push_str(`ATN-class: latn_match (latn rule ${idx})\n`);
+        o.text.push_str(`ATN-class: latn_match (latn rule ${atn.index})\n`);
         return;
     }
     count_route(o, route);
-    o.text.push_str(&route_label(rule, route));
+    o.text.push_str(&route_label(name, route));
     o.text.push('\n');
 
-    if let Some(p) = plan {
-        render_body(o, ctx, &rule.body, p, /*top=*/ true);
+    if let Some(m) = matcher && let Static(s) = &m.body {
+        render_body(o, &s.plan, /*top=*/ true);
     }
 }
 
@@ -125,8 +117,8 @@ fn count_route(o: &mut DumpOut, route: &LexerRuleRoute) {
     }
 }
 
-fn route_label(rule: &LexerRule, route: &LexerRuleRoute) -> String {
-    let try_fn = lexer_try_fn_name(&rule.name);
+fn route_label(name: &String, route: &LexerRuleRoute) -> String {
+    let try_fn = lexer_try_fn_name(name);
     return match route {
         _::Matcher => `matcher ${try_fn}`,
         _::RecursiveFragment => `recursive fragment: matcher ${try_fn}`,
@@ -158,9 +150,9 @@ fn also_matcher_suffix<S: AsStrSlice>(also: bool, try_fn: S) -> String {
 /// `top` is the rule's own body alternation, reported even out of tail position
 /// — that it cannot take maximal munch is a thing someone asks this dump for.
 /// A nested one there stays quiet: its enclosing construct reported the decision.
-fn render_body(o: &mut DumpOut, ctx: &DumpCtx, alts: &List<LexerAlternative>, plan: &LexerBodyPlan, top: bool) {
+fn render_body(o: &mut DumpOut, plan: &LexerBodyPlan, top: bool) {
     match plan {
-        Single(seq) => render_seq(o, ctx, &alts[0], seq),
+        Single(seq) => render_seq(o, seq),
         Alts(ap) => {
             if top || !ap.emit matches { _::FirstMatchNotTail } {
                 if ap.emit matches { _::MaximalMunch } {
@@ -168,53 +160,47 @@ fn render_body(o: &mut DumpOut, ctx: &DumpCtx, alts: &List<LexerAlternative>, pl
                 } else {
                     o.alts_first_match += 1;
                 }
-                decision_line(o, `alternation ${alts_text(alts, 0)} — ${alts_emit_label(ap.emit)}`);
+                decision_line(o, `alternation ${arms_text(&ap.arms, 0)} — ${alts_emit_label(ap.emit)}`);
             }
-            for let mut i = 0; i < alts.len(); i += 1 {
-                render_seq(o, ctx, &alts[i], &ap.arms[i]);
+            for let arm of &ap.arms {
+                render_seq(o, arm);
             }
         },
     }
 }
 
-fn render_seq(o: &mut DumpOut, ctx: &DumpCtx, alt: &LexerAlternative, plan: &LexerSeqPlan) {
+fn render_seq(o: &mut DumpOut, plan: &LexerSeqPlan) {
     for let mut i = 0; i < plan.steps.len(); i += 1 {
         match &plan.steps[i] {
-            Repeat(rp) => render_repeat(o, ctx, alt, i, rp),
-            Group(gp) => render_group(o, ctx, alt, i, gp),
-            Elem(ep) => render_elem(o, ctx, &alt.elements[i], ep),
+            Repeat(rp) => render_repeat(o, plan, i, rp),
+            Group(gp) => render_group(o, plan, i, gp),
+            Elem(ep) => render_elem(o, ep),
         }
     }
 }
 
-fn render_group(o: &mut DumpOut, ctx: &DumpCtx, alt: &LexerAlternative, index: i32, plan: &LexerGroupPlan) {
-    let Group(g_alts) = &alt.elements[index] else {
-        panic("a group step plans something other than a group");
-    };
+fn render_group(o: &mut DumpOut, seq: &LexerSeqPlan, index: i32, plan: &LexerGroupPlan) {
     if let Some(label) = group_emit_label(plan.emit) {
         if plan.emit matches { _::ArmScoring } {
             o.group_arm_scoring += 1;
         } else {
             o.group_first_match += 1;
         }
-        decision_line(o, `alternation ${alts_text(g_alts, 0)}${suffix_text(alt, index)} — ${label}`);
+        decision_line(o, `alternation ${group_text(plan, 0)}${suffix_text(seq, index)} — ${label}`);
     }
     match &plan.shape {
         // The suffix is a step of the enclosing sequence, which renders it — the
         // scoring only peeks it.
         Scored(arms) => {
-            for let mut a = 0; a < g_alts.len(); a += 1 {
-                render_seq(o, ctx, &g_alts[a], &arms[a]);
+            for let arm of arms {
+                render_seq(o, arm);
             }
         },
-        FirstMatch(body) => render_body(o, ctx, g_alts, body, /*top=*/ false),
+        FirstMatch(body) => render_body(o, body, /*top=*/ false),
     }
 }
 
-fn render_repeat(o: &mut DumpOut, ctx: &DumpCtx, alt: &LexerAlternative, index: i32, plan: &LexerRepeatPlan) {
-    let Repeat(rep) = &alt.elements[index] else {
-        panic("a repeat step plans something other than a repeat");
-    };
+fn render_repeat(o: &mut DumpOut, seq: &LexerSeqPlan, index: i32, plan: &LexerRepeatPlan) {
     match plan.emit {
         _::NonGreedy => {
             o.repeat_non_greedy += 1;
@@ -226,64 +212,57 @@ fn render_repeat(o: &mut DumpOut, ctx: &DumpCtx, alt: &LexerAlternative, index: 
             o.repeat_plain += 1;
         },
     }
-    decision_line(
-        o,
-        `repeat ${elem_text(&alt.elements[index], 0)}${suffix_text(alt, index)} — ${repeat_emit_label(plan.emit)}`,
-    );
-    render_elem(o, ctx, &rep.element, &plan.inner);
-    if let Some(cut) = &plan.rest {
-        render_seq(o, ctx, &cut.alt, &cut.plan);
+    let suffix = match &plan.rest {
+        Some(rest) => then_text(rest),
+        null => suffix_text(seq, index),
+    };
+    decision_line(o, `repeat ${repeat_text(plan, 0)}${suffix} — ${repeat_emit_label(plan.emit)}`);
+    render_elem(o, &plan.inner);
+    if let Some(rest) = &plan.rest {
+        render_seq(o, rest);
     }
 }
 
 /// The ` then <suffix>` a decision line carries, so the reason it gives can be
 /// read against the thing it is about. Empty when nothing follows.
-fn suffix_text(alt: &LexerAlternative, index: i32) -> String {
-    let suffix = LexerAlternative { elements: lexer_alt_suffix(alt, index) };
-    if suffix.elements.is_empty() {
-        return "";
-    }
-    return ` then ${alt_text(&suffix, 0)}`;
+fn suffix_text(seq: &LexerSeqPlan, index: i32) -> String {
+    return then_text(&seq.suffix_from(index + 1));
 }
 
-fn render_elem(o: &mut DumpOut, ctx: &DumpCtx, elem: &LexerElement, plan: &LexerElemPlan) {
+fn then_text(rest: &LexerSeqPlan) -> String {
+    if rest.steps.is_empty() {
+        return "";
+    }
+    return ` then ${seq_text(rest, 0)}`;
+}
+
+fn render_elem(o: &mut DumpOut, plan: &LexerElemPlan) {
     match plan {
-        Body(body) => render_elem_body(o, ctx, elem, body),
-        Not(nested) => {
-            let Not(n) = elem else {
-                panic("a not plan against something other than a not");
+        Body(ip) => {
+            let Some(name) = &ip.fragment else {
+                render_body(o, &ip.body, /*top=*/ false);
+                return;
             };
-            render_elem(o, ctx, &n.element, &nested.inner);
+            // The fragment inlined here: the report prefixes it with that
+            // reference, as the emit nests it there.
+            let saved = o.scope;
+            o.scope = `${o.scope}${*name} › `;
+            render_body(o, &ip.body, /*top=*/ false);
+            o.scope = saved;
         },
-        CharSet(set) => {
-            if !elem matches { Not(_) } {
+        Not(nested) => render_elem(o, &nested.inner),
+        CharSet(sp) => {
+            if !sp.of matches { Not(_) } {
                 o.char_sets += 1;
                 decision_line(
                     o,
-                    `set ${elem_text(elem, 0)} — one class test of ${set.ranges.len()} ranges: every arm is one char`,
+                    `set ${set_of_text(&sp.of, 0)} — one class test of ${sp.set.ranges.len()} ranges: every arm is one char`,
                 );
             }
         },
-        Call(_) | _::Leaf => {
+        Call(_) | Leaf(_) => {
         },
     }
-}
-
-/// A group's own alternatives, or the fragment inlined at a rule reference —
-/// which the report prefixes with that reference, as the emit nests it there.
-fn render_elem_body(o: &mut DumpOut, ctx: &DumpCtx, elem: &LexerElement, body: &LexerBodyPlan) {
-    if let Group(alts) = elem {
-        render_body(o, ctx, alts, body, /*top=*/ false);
-        return;
-    }
-    let RuleRef(name) = elem else {
-        panic("a body plan against neither a group nor a rule reference");
-    };
-    let frag = find_fragment(&ctx.rules, name).expect("a body plan against a rule reference with no fragment");
-    let saved = o.scope;
-    o.scope = `${o.scope}${name} › `;
-    render_body(o, ctx, &frag.body, body, /*top=*/ false);
-    o.scope = saved;
 }
 
 fn decision_line<S: AsStrSlice>(o: &mut DumpOut, text: S) {
@@ -352,62 +331,125 @@ global ELEM_TEXT_MAX_DEPTH: i32 = 3;
 /// the class is enough.
 global ELEM_TEXT_MAX_RANGES: i32 = 6;
 
-fn alts_text(alts: &List<LexerAlternative>, depth: i32) -> String {
+fn arms_text(arms: &List<LexerSeqPlan>, depth: i32) -> String {
+    return alternation_text(arms.len(), |i| seq_text(&arms[i], depth));
+}
+
+/// `(a | b | …)`, arm `i` rendered by `arm(i)`.
+fn alternation_text(len: i32, arm: fn(i32) -> String) -> String {
     let mut s = String::with_capacity(24);
     s.push('(');
-    for let mut i = 0; i < alts.len(); i += 1 {
+    for let mut i = 0; i < len; i += 1 {
         if i > 0 {
             s.push_str(" | ");
         }
-        s.push_str(&alt_text(&alts[i], depth));
+        s.push_str(&arm(i));
     }
     s.push(')');
     return s;
 }
 
-fn alt_text(alt: &LexerAlternative, depth: i32) -> String {
-    if alt.elements.is_empty() {
+fn body_text(body: &LexerBodyPlan, depth: i32) -> String {
+    return match body {
+        Single(seq) => arms_text(&[*seq], depth),
+        Alts(ap) => arms_text(&ap.arms, depth),
+    };
+}
+
+fn group_text(plan: &LexerGroupPlan, depth: i32) -> String {
+    return match &plan.shape {
+        Scored(arms) => arms_text(arms, depth),
+        FirstMatch(body) => body_text(body, depth),
+    };
+}
+
+fn seq_text(seq: &LexerSeqPlan, depth: i32) -> String {
+    if seq.steps.is_empty() {
         return "ε";
     }
     let mut s = String::with_capacity(16);
-    for let mut i = 0; i < alt.elements.len(); i += 1 {
-        if i > 0 {
-            s.push(' ');
+    let mut cur = seq;
+    loop {
+        for let step of &cur.steps {
+            if !s.is_empty() {
+                s.push(' ');
+            }
+            s.push_str(&step_text(step, depth));
         }
-        s.push_str(&elem_text(&alt.elements[i], depth));
+        // A non-greedy repeat ends its sequence and holds the rest as its exit try.
+        let n = cur.steps.len();
+        if n > 0 && let Repeat(rp) = &cur.steps[n - 1] && let Some(rest) = &rp.rest {
+            cur = rest;
+        } else {
+            return s;
+        }
     }
-    return s;
 }
 
-fn elem_text(elem: &LexerElement, depth: i32) -> String {
+fn step_text(step: &LexerStepPlan, depth: i32) -> String {
     if depth > ELEM_TEXT_MAX_DEPTH {
         return "…";
     }
-    return match *elem {
-        Literal(text) => literal_text(&text),
-        CharRange(pair) => {
+    return match step {
+        Repeat(rp) => repeat_text(rp, depth),
+        Group(gp) => group_text(gp, depth + 1),
+        Elem(ep) => elem_text(ep, depth),
+    };
+}
+
+fn repeat_text(rp: &LexerRepeatPlan, depth: i32) -> String {
+    let kind = match rp.kind {
+        _::Star => "*",
+        _::Plus => "+",
+        _::Optional => "?",
+    };
+    let suffix = if rp.non_greedy { `${kind}?` } else { kind };
+    return `${elem_text(&rp.inner, depth)}${suffix}`;
+}
+
+fn elem_text(plan: &LexerElemPlan, depth: i32) -> String {
+    if depth > ELEM_TEXT_MAX_DEPTH {
+        return "…";
+    }
+    return match plan {
+        Body(ip) => match &ip.fragment {
+            Some(name) => *name,
+            null => body_text(&ip.body, depth + 1),
+        },
+        Not(nested) => `~${elem_text(&nested.inner, depth)}`,
+        CharSet(sp) => set_of_text(&sp.of, depth),
+        Call(key) => key.name,
+        Leaf(leaf) => leaf_text(leaf),
+    };
+}
+
+fn set_of_text(of: &LexerSetOf, depth: i32) -> String {
+    if depth > ELEM_TEXT_MAX_DEPTH {
+        return "…";
+    }
+    return match of {
+        Arms(arms) => alternation_text(arms.len(), |i| set_of_text(&arms[i], depth + 1)),
+        Not(n) => `~${set_of_text(&n.inner, depth)}`,
+        Fragment(name) => *name,
+        Leaf(leaf) => leaf_text(leaf),
+    };
+}
+
+fn leaf_text(leaf: &LexerLeaf) -> String {
+    return match leaf {
+        Literal(text) => literal_text(text),
+        Range(pair) => {
             let mut s = String::with_capacity(8);
             push_quoted_char(&mut s, pair.0);
             s.push_str("..");
             push_quoted_char(&mut s, pair.1);
             s;
         },
-        CharClass(cc) => char_class_text(&cc),
+        Class(cc) => char_class_text(cc),
         _::AnyChar => ".",
-        RuleRef(name) => name,
-        Group(alts) => alts_text(&alts, depth + 1),
-        Repeat(rep) => `${elem_text(&rep.element, depth)}${repeat_suffix(&rep)}`,
-        Not(n) => `~${elem_text(&n.element, depth)}`,
+        _::Eof => "EOF",
+        RuleCall(name) => *name,
     };
-}
-
-fn repeat_suffix(rep: &LexerRepeatElement) -> String {
-    let kind = match rep.kind {
-        _::Star => "*",
-        _::Plus => "+",
-        _::Optional => "?",
-    };
-    return if rep.non_greedy { `${kind}?` } else { kind };
 }
 
 fn literal_text<S: AsStrSlice>(text: S) -> String {

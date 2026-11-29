@@ -750,12 +750,24 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     }; builtin::i64_extend_i32_u(ptr_13) | (builtin::i64_extend_i32_s($mv$data$end) << 32_i64));
     ptr_13 = 0;
     block {
+<<<<<<< HEAD
         l128: loop {
             i = $mv$data$start + ptr_13;
             $licm_arith_7 = $mv$data$end - ptr_13;
             $licm_arith_7 = local.tee i($inline_cm_await_blocked_5: block -> i32 {
+||||||| c0b13a0d370d
+        l129: loop {
+            i = $mv$data$start + ptr_13;
+            $licm_arith_7 = $mv$data$end - ptr_13;
+            $licm_arith_7 = local.tee i($inline_cm_await_blocked_5: block -> i32 {
+=======
+        l129: loop {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_4: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
+>>>>>>> origin/main
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: i;
+                    break $inline_cm_stream_write_once_4: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -765,7 +777,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_5: at;
+                break $inline_cm_stream_write_once_4: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
@@ -825,12 +837,24 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec3$sroa[data.repr]$dae[return]"(handle
     }; builtin::i64_extend_i32_u(ptr_13) | 64424509440_i64);
     i = 0;
     block {
+<<<<<<< HEAD
         l141: loop {
             ptr_18 = ptr_13 + i;
             count_19 = 15 - i;
             count_19 = local.tee ptr_18($inline_cm_await_blocked_5: block -> i32 {
+||||||| c0b13a0d370d
+        l142: loop {
+            ptr_18 = ptr_13 + i;
+            count_19 = 15 - i;
+            count_19 = local.tee ptr_18($inline_cm_await_blocked_5: block -> i32 {
+=======
+        l142: loop {
+            count_19 = local.tee ptr_18($inline_cm_stream_write_once_4: block -> i32 {
+                ptr_18 = ptr_13 + i;
+                count_19 = 15 - i;
+>>>>>>> origin/main
                 if local.tee ptr_18("wasi/stream-write"(handle, ptr_18, select i32(count_19 < 268435455, count_19, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: ptr_18;
+                    break $inline_cm_stream_write_once_4: ptr_18;
                 }
                 ptr_18 = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, ptr_18);
@@ -840,7 +864,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec3$sroa[data.repr]$dae[return]"(handle
                 drop("mem/realloc"(count_19, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(ptr_18);
-                break $inline_cm_await_blocked_5: status;
+                break $inline_cm_stream_write_once_4: status;
             }) >>u 4;
             ptr_18 = (if local.tee ptr_18(ptr_18 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
@@ -911,12 +935,24 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec6$sroa[data.repr]$dae[return]"(handle
     }; builtin::i64_extend_i32_u(ptr_13) | 68719476736_i64);
     i = 0;
     block {
+<<<<<<< HEAD
         l156: loop {
             ptr_18 = ptr_13 + i;
             count_19 = 16 - i;
             count_19 = local.tee ptr_18($inline_cm_await_blocked_5: block -> i32 {
+||||||| c0b13a0d370d
+        l157: loop {
+            ptr_18 = ptr_13 + i;
+            count_19 = 16 - i;
+            count_19 = local.tee ptr_18($inline_cm_await_blocked_5: block -> i32 {
+=======
+        l157: loop {
+            count_19 = local.tee ptr_18($inline_cm_stream_write_once_4: block -> i32 {
+                ptr_18 = ptr_13 + i;
+                count_19 = 16 - i;
+>>>>>>> origin/main
                 if local.tee ptr_18("wasi/stream-write"(handle, ptr_18, select i32(count_19 < 268435455, count_19, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: ptr_18;
+                    break $inline_cm_stream_write_once_4: ptr_18;
                 }
                 ptr_18 = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, ptr_18);
@@ -926,7 +962,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec6$sroa[data.repr]$dae[return]"(handle
                 drop("mem/realloc"(count_19, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(ptr_18);
-                break $inline_cm_await_blocked_5: status;
+                break $inline_cm_stream_write_once_4: status;
             }) >>u 4;
             ptr_18 = (if local.tee ptr_18(ptr_18 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
@@ -986,12 +1022,24 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec2$sroa[data.repr]$dae[return]"(handle
     }; builtin::i64_extend_i32_u(ptr_13) | 47244640256_i64);
     i = 0;
     block {
+<<<<<<< HEAD
         l169: loop {
             ptr_18 = ptr_13 + i;
             count_19 = 11 - i;
             count_19 = local.tee ptr_18($inline_cm_await_blocked_5: block -> i32 {
+||||||| c0b13a0d370d
+        l170: loop {
+            ptr_18 = ptr_13 + i;
+            count_19 = 11 - i;
+            count_19 = local.tee ptr_18($inline_cm_await_blocked_5: block -> i32 {
+=======
+        l170: loop {
+            count_19 = local.tee ptr_18($inline_cm_stream_write_once_4: block -> i32 {
+                ptr_18 = ptr_13 + i;
+                count_19 = 11 - i;
+>>>>>>> origin/main
                 if local.tee ptr_18("wasi/stream-write"(handle, ptr_18, select i32(count_19 < 268435455, count_19, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: ptr_18;
+                    break $inline_cm_stream_write_once_4: ptr_18;
                 }
                 ptr_18 = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, ptr_18);
@@ -1001,7 +1049,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec2$sroa[data.repr]$dae[return]"(handle
                 drop("mem/realloc"(count_19, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(ptr_18);
-                break $inline_cm_await_blocked_5: status;
+                break $inline_cm_stream_write_once_4: status;
             }) >>u 4;
             ptr_18 = (if local.tee ptr_18(ptr_18 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
@@ -1061,12 +1109,24 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec1$sroa[data.repr]$dae[return]"(handle
     }; builtin::i64_extend_i32_u(ptr_13) | 60129542144_i64);
     i = 0;
     block {
+<<<<<<< HEAD
         l182: loop {
             ptr_18 = ptr_13 + i;
             count_19 = 14 - i;
             count_19 = local.tee ptr_18($inline_cm_await_blocked_5: block -> i32 {
+||||||| c0b13a0d370d
+        l183: loop {
+            ptr_18 = ptr_13 + i;
+            count_19 = 14 - i;
+            count_19 = local.tee ptr_18($inline_cm_await_blocked_5: block -> i32 {
+=======
+        l183: loop {
+            count_19 = local.tee ptr_18($inline_cm_stream_write_once_4: block -> i32 {
+                ptr_18 = ptr_13 + i;
+                count_19 = 14 - i;
+>>>>>>> origin/main
                 if local.tee ptr_18("wasi/stream-write"(handle, ptr_18, select i32(count_19 < 268435455, count_19, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: ptr_18;
+                    break $inline_cm_stream_write_once_4: ptr_18;
                 }
                 ptr_18 = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, ptr_18);
@@ -1076,7 +1136,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec1$sroa[data.repr]$dae[return]"(handle
                 drop("mem/realloc"(count_19, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(ptr_18);
-                break $inline_cm_await_blocked_5: status;
+                break $inline_cm_stream_write_once_4: status;
             }) >>u 4;
             ptr_18 = (if local.tee ptr_18(ptr_18 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
@@ -1136,12 +1196,24 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec5$sroa[data.repr]$dae[return]"(handle
     }; builtin::i64_extend_i32_u(ptr_13) | 25769803776_i64);
     i = 0;
     block {
+<<<<<<< HEAD
         l195: loop {
             ptr_18 = ptr_13 + i;
             count_19 = 6 - i;
             count_19 = local.tee ptr_18($inline_cm_await_blocked_5: block -> i32 {
+||||||| c0b13a0d370d
+        l196: loop {
+            ptr_18 = ptr_13 + i;
+            count_19 = 6 - i;
+            count_19 = local.tee ptr_18($inline_cm_await_blocked_5: block -> i32 {
+=======
+        l196: loop {
+            count_19 = local.tee ptr_18($inline_cm_stream_write_once_4: block -> i32 {
+                ptr_18 = ptr_13 + i;
+                count_19 = 6 - i;
+>>>>>>> origin/main
                 if local.tee ptr_18("wasi/stream-write"(handle, ptr_18, select i32(count_19 < 268435455, count_19, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: ptr_18;
+                    break $inline_cm_stream_write_once_4: ptr_18;
                 }
                 ptr_18 = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, ptr_18);
@@ -1151,7 +1223,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec5$sroa[data.repr]$dae[return]"(handle
                 drop("mem/realloc"(count_19, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(ptr_18);
-                break $inline_cm_await_blocked_5: status;
+                break $inline_cm_stream_write_once_4: status;
             }) >>u 4;
             ptr_18 = (if local.tee ptr_18(ptr_18 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
@@ -1211,12 +1283,24 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec4$sroa[data.repr]$dae[return]"(handle
     }; builtin::i64_extend_i32_u(ptr_13) | 51539607552_i64);
     i = 0;
     block {
+<<<<<<< HEAD
         l208: loop {
             ptr_18 = ptr_13 + i;
             count_19 = 12 - i;
             count_19 = local.tee ptr_18($inline_cm_await_blocked_5: block -> i32 {
+||||||| c0b13a0d370d
+        l209: loop {
+            ptr_18 = ptr_13 + i;
+            count_19 = 12 - i;
+            count_19 = local.tee ptr_18($inline_cm_await_blocked_5: block -> i32 {
+=======
+        l209: loop {
+            count_19 = local.tee ptr_18($inline_cm_stream_write_once_4: block -> i32 {
+                ptr_18 = ptr_13 + i;
+                count_19 = 12 - i;
+>>>>>>> origin/main
                 if local.tee ptr_18("wasi/stream-write"(handle, ptr_18, select i32(count_19 < 268435455, count_19, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: ptr_18;
+                    break $inline_cm_stream_write_once_4: ptr_18;
                 }
                 ptr_18 = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, ptr_18);
@@ -1226,7 +1310,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec4$sroa[data.repr]$dae[return]"(handle
                 drop("mem/realloc"(count_19, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(ptr_18);
-                break $inline_cm_await_blocked_5: status;
+                break $inline_cm_stream_write_once_4: status;
             }) >>u 4;
             ptr_18 = (if local.tee ptr_18(ptr_18 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
@@ -1286,12 +1370,24 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec0$sroa[data.repr]$dae[return]"(handle
     }; builtin::i64_extend_i32_u(ptr_13) | 42949672960_i64);
     i = 0;
     block {
+<<<<<<< HEAD
         l221: loop {
             ptr_18 = ptr_13 + i;
             count_19 = 10 - i;
             count_19 = local.tee ptr_18($inline_cm_await_blocked_5: block -> i32 {
+||||||| c0b13a0d370d
+        l222: loop {
+            ptr_18 = ptr_13 + i;
+            count_19 = 10 - i;
+            count_19 = local.tee ptr_18($inline_cm_await_blocked_5: block -> i32 {
+=======
+        l222: loop {
+            count_19 = local.tee ptr_18($inline_cm_stream_write_once_4: block -> i32 {
+                ptr_18 = ptr_13 + i;
+                count_19 = 10 - i;
+>>>>>>> origin/main
                 if local.tee ptr_18("wasi/stream-write"(handle, ptr_18, select i32(count_19 < 268435455, count_19, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: ptr_18;
+                    break $inline_cm_stream_write_once_4: ptr_18;
                 }
                 ptr_18 = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, ptr_18);
@@ -1301,7 +1397,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec0$sroa[data.repr]$dae[return]"(handle
                 drop("mem/realloc"(count_19, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(ptr_18);
-                break $inline_cm_await_blocked_5: status;
+                break $inline_cm_stream_write_once_4: status;
             }) >>u 4;
             ptr_18 = (if local.tee ptr_18(ptr_18 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
@@ -1361,12 +1457,24 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec7$sroa[data.repr]$dae[return]"(handle
     }; builtin::i64_extend_i32_u(ptr_13) | 30064771072_i64);
     i = 0;
     block {
+<<<<<<< HEAD
         l234: loop {
             ptr_18 = ptr_13 + i;
             count_19 = 7 - i;
             count_19 = local.tee ptr_18($inline_cm_await_blocked_5: block -> i32 {
+||||||| c0b13a0d370d
+        l235: loop {
+            ptr_18 = ptr_13 + i;
+            count_19 = 7 - i;
+            count_19 = local.tee ptr_18($inline_cm_await_blocked_5: block -> i32 {
+=======
+        l235: loop {
+            count_19 = local.tee ptr_18($inline_cm_stream_write_once_4: block -> i32 {
+                ptr_18 = ptr_13 + i;
+                count_19 = 7 - i;
+>>>>>>> origin/main
                 if local.tee ptr_18("wasi/stream-write"(handle, ptr_18, select i32(count_19 < 268435455, count_19, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: ptr_18;
+                    break $inline_cm_stream_write_once_4: ptr_18;
                 }
                 ptr_18 = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, ptr_18);
@@ -1376,7 +1484,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec7$sroa[data.repr]$dae[return]"(handle
                 drop("mem/realloc"(count_19, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(ptr_18);
-                break $inline_cm_await_blocked_5: status;
+                break $inline_cm_stream_write_once_4: status;
             }) >>u 4;
             ptr_18 = (if local.tee ptr_18(ptr_18 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;

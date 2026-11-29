@@ -11,6 +11,7 @@ members = [
     "wado-lsp",
     "wado-playground",
     "wado-run-pjrt",
+    "wado-runtime",
     "wado-wasm-embed",
 ]
 # `wado-run-webgpu` is a workspace of its own so that no root build compiles
@@ -26,6 +27,8 @@ rust-version = "1.100"
 [workspace.dependencies]
 datatest-mini = { version = "0.4" }
 anyhow = { version = "1" }
+# The version wasmtime already pulls in.
+object = { version = "0.40", default-features = false, features = ["write_std", "elf", "macho", "coff"] }
 fluent-uri = { version = "0.4" }
 glob = { version = "0.3" }
 indexmap = { version = "2", features = ["serde"] }
@@ -57,9 +60,9 @@ wasm-compose = { version = "0.261" }
 semver = { version = "1" }
 pubgrub = { version = "0.4" }
 spdx = { version = "0.13" }
-oci-client = { version = "0.18", default-features = false, features = ["rustls-tls"] }
+oci-client = { version = "0.18", default-features = false, features = ["rustls-tls-no-provider"] }
 # The features oci-client already enables, so a remote module's fetch adds no crate.
-reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 docker_credential = { version = "1.4" }
 # Default features minus `cache` (wasmtime's disk cache is unused — Kiln is
 # wado's cache — and it drags in zstd-sys), `coredump`, `debug-builtins`, and

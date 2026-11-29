@@ -40,6 +40,31 @@ internal fn scan(limit: i32) -> [i32, i32] {
     return first_hit(limit);
 }
 
+// A block inlined inside the exit's condition breaks to its own label with a
+// `bool`. Only the exits of the returned block carry the aggregate.
+#[inline("always")]
+internal fn matches_key(key: i32, want: i32) -> bool {
+    if key < 0 {
+        return false;
+    }
+    return key == want;
+}
+
+#[inline("always")]
+internal fn find(want: i32) -> [i32, i32] {
+    for let mut i = 0; i < 8; i += 1 {
+        if matches_key(i - 1, want) {
+            return [0, i];
+        }
+    }
+    return [1, 0];
+}
+
+#[inline("never")]
+internal fn lookup(want: i32) -> [i32, i32] {
+    return find(want);
+}
+
 export fn run() {
     let a = outer(SEED);
     assert a.0 == 0 && a.1 == 6;
@@ -50,6 +75,11 @@ export fn run() {
     assert c.0 == 0 && c.1 == 2;
     let d = scan(0);
     assert d.0 == 1 && d.1 == 0;
+
+    let e = lookup(SEED);
+    assert e.0 == 0 && e.1 == 4;
+    let f = lookup(-2);
+    assert f.0 == 1 && f.1 == 0;
 }
 
 __DATA__

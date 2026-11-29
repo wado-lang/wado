@@ -161,29 +161,29 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "value_copy_elide_same_field_mut_kept.wado/run"() {
-    let $load_1: i32;
+    let $load_2: i32;
     let used_35: i32;
     let $sroa_$sroa_s_rows_56_repr_57: ref "Array<core:prelude/list.wado/List<i32>>";
     let v: ref "core:prelude/list.wado//List<i32>";
     v = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(local.tee $sroa_$sroa_s_rows_56_repr_57(array.new_fixed<ref "core:prelude/list.wado//List<i32>">(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3), used: 3 })), 0);
     let $array_clone_src_1: ref Array<i32>;
     $array_clone_src_1 = v.repr;
-    $load_1 = v.used;
-    builtin::array_copy<i32>(builtin::array_new<i32>($load_1), 0, $array_clone_src_1, 0, $load_1);
+    $load_2 = v.used;
+    builtin::array_copy<i32>(builtin::array_new<i32>($load_2), 0, $array_clone_src_1, 0, $load_2);
     if @unlikely(local.tee used_35(local.tee v(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_$sroa_s_rows_56_repr_57, 0)).used) >= builtin::array_len(v.repr)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(v);
     }
     builtin::array_set<i32>(v.repr, used_35, 99);
     v.used = used_35 + 1;
-    if @unlikely($load_1 != 3) {
+    if @unlikely($load_2 != 3) {
         cold_path;
-        "value_copy_elide_same_field_mut_kept.wado/run$cold1"($load_1);
+        "value_copy_elide_same_field_mut_kept.wado/run$cold1"($load_2);
         unreachable;
     }
-    if @unlikely(local.tee $load_1(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_$sroa_s_rows_56_repr_57, 0).used) != 4) {
+    if @unlikely(local.tee $load_2(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_$sroa_s_rows_56_repr_57, 0).used) != 4) {
         cold_path;
-        "value_copy_elide_same_field_mut_kept.wado/run$cold0"($load_1);
+        "value_copy_elide_same_field_mut_kept.wado/run$cold0"($load_2);
         unreachable;
     }
 }

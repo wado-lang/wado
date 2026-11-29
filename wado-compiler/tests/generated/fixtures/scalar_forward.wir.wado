@@ -191,13 +191,11 @@ fn "scalar_forward.wado/run"() with Stdout {
         "scalar_forward.wado/run$cold1"(c_43);
         unreachable;
     }
-    if @unlikely(local.tee c_43(builtin::array_get_value<i32>(elements, 1)) != 16) {
+    if @unlikely(local.tee start_51(builtin::array_get_value<i32>(elements, 1)) != 16) {
         cold_path;
-        "scalar_forward.wado/run$cold0"(c_43);
+        "scalar_forward.wado/run$cold0"(start_51);
         unreachable;
     }
-    c_43 = builtin::array_get_value<i32>(elements, 0);
-    start_51 = builtin::array_get_value<i32>(elements, 1);
     $sroa_out_repr_1574 = builtin::array_new<u8>(50);
     start_76 = 0;
     $inline_core_prelude_string_wado_String__format_scalar_forward_wado__tmpl_16ca23be0fe2cd35__core_prelude_string_wado_String_i32_i32___spec0_spec0_0__$inline_core_prelude_string_wado_String__internal_push_view_26: block {
@@ -561,11 +559,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     ptr_13 = 0;
     block {
         l67: loop {
-            i = $mv$data$start + ptr_13;
-            $licm_arith_7 = $mv$data$end - ptr_13;
-            $licm_arith_7 = local.tee i($inline_cm_await_blocked_6: block -> i32 {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_5: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_6: i;
+                    break $inline_cm_stream_write_once_5: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -575,7 +573,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_6: at;
+                break $inline_cm_stream_write_once_5: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;

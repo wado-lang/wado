@@ -78,25 +78,25 @@ fn "param_spec_field_array_written_through_copy.wado/run"() with Stdout {
     let start_186: i32;
     let $sroa_slot_401: ref null Array<u8>;
     "param_spec_field_array_written_through_copy.wado/core:prelude/list.wado/List<i32>::sort_bywith()$$Closure_0$dae[cmp]$spec0$sroa[self.repr]"(local.tee $sroa_copy_repr_145(array.new_fixed<i32>(5, 3, 8, 1)));
-    i = $inline_core_prelude_array_wado_seq_eq_i32__8: block -> bool {
+    i = $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: block -> bool {
         i = 0;
         b0: block {
             l1: loop {
                 break_if b0 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(4);
                 if builtin::array_get_value<i32>($sroa_copy_repr_145, i) != builtin::array_get_value<i32>(global:param_spec_field_array_written_through_copy.wado::$const_obj_0, i) {
-                    break $inline_core_prelude_array_wado_seq_eq_i32__8: 0;
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 0;
                 }
                 i = i + 1;
                 if builtin::array_get_value<i32>($sroa_copy_repr_145, i) != builtin::array_get_value<i32>(global:param_spec_field_array_written_through_copy.wado::$const_obj_0, i) {
-                    break $inline_core_prelude_array_wado_seq_eq_i32__8: 0;
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 0;
                 }
                 i = i + 1;
                 if builtin::array_get_value<i32>($sroa_copy_repr_145, i) != builtin::array_get_value<i32>(global:param_spec_field_array_written_through_copy.wado::$const_obj_0, i) {
-                    break $inline_core_prelude_array_wado_seq_eq_i32__8: 0;
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 0;
                 }
                 i = i + 1;
                 if builtin::array_get_value<i32>($sroa_copy_repr_145, i) != builtin::array_get_value<i32>(global:param_spec_field_array_written_through_copy.wado::$const_obj_0, i) {
-                    break $inline_core_prelude_array_wado_seq_eq_i32__8: 0;
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 0;
                 }
                 i = i + 1;
                 continue l1;
@@ -106,13 +106,13 @@ fn "param_spec_field_array_written_through_copy.wado/run"() with Stdout {
             l7: loop {
                 break_if b6 i >= 4;
                 if builtin::array_get_value<i32>($sroa_copy_repr_145, i) != builtin::array_get_value<i32>(global:param_spec_field_array_written_through_copy.wado::$const_obj_0, i) {
-                    break $inline_core_prelude_array_wado_seq_eq_i32__8: 0;
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 0;
                 }
                 i = i + 1;
                 continue l7;
             };
         };
-        break $inline_core_prelude_array_wado_seq_eq_i32__8: 1;
+        break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 1;
     };
     out_19 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__internal_push_view_29: block {
@@ -234,11 +234,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     ptr_13 = 0;
     block {
         l26: loop {
-            i = $mv$data$start + ptr_13;
-            $licm_arith_7 = $mv$data$end - ptr_13;
-            $licm_arith_7 = local.tee i($inline_cm_await_blocked_5: block -> i32 {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_4: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: i;
+                    break $inline_cm_stream_write_once_4: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -248,7 +248,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_5: at;
+                break $inline_cm_stream_write_once_4: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
@@ -315,14 +315,14 @@ fn "param_spec_field_array_written_through_copy.wado/core:prelude/list.wado/List
                                 if j < b_14 {
                                     a_10 = builtin::array_get_value<i32>(self, i);
                                     b_11 = builtin::array_get_value<i32>(self, j);
-                                    if $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: block -> "core:prelude/traits.wado//enum:Ordering" {
+                                    if $inline_param_spec_field_array_written_through_copy_wado__Closure_0___call_1: block -> "core:prelude/traits.wado//enum:Ordering" {
                                         if a_10 < b_11 {
-                                            break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 0;
+                                            break $inline_param_spec_field_array_written_through_copy_wado__Closure_0___call_1: 0;
                                         }
                                         if a_10 > b_11 {
-                                            break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 2;
+                                            break $inline_param_spec_field_array_written_through_copy_wado__Closure_0___call_1: 2;
                                         }
-                                        break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 1;
+                                        break $inline_param_spec_field_array_written_through_copy_wado__Closure_0___call_1: 1;
                                     } == 2 {
                                         builtin::array_copy<i32>(buf, k, self, j, 1);
                                         j = j + 1;
@@ -343,14 +343,14 @@ fn "param_spec_field_array_written_through_copy.wado/core:prelude/list.wado/List
                                 if j < b_14 {
                                     a_10 = builtin::array_get_value<i32>(self, i);
                                     b_11 = builtin::array_get_value<i32>(self, j);
-                                    if $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: block -> "core:prelude/traits.wado//enum:Ordering" {
+                                    if $inline_param_spec_field_array_written_through_copy_wado__Closure_0___call_1: block -> "core:prelude/traits.wado//enum:Ordering" {
                                         if a_10 < b_11 {
-                                            break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 0;
+                                            break $inline_param_spec_field_array_written_through_copy_wado__Closure_0___call_1: 0;
                                         }
                                         if a_10 > b_11 {
-                                            break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 2;
+                                            break $inline_param_spec_field_array_written_through_copy_wado__Closure_0___call_1: 2;
                                         }
-                                        break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 1;
+                                        break $inline_param_spec_field_array_written_through_copy_wado__Closure_0___call_1: 1;
                                     } == 2 {
                                         builtin::array_copy<i32>(buf, k, self, j, 1);
                                         j = j + 1;
@@ -377,14 +377,14 @@ fn "param_spec_field_array_written_through_copy.wado/core:prelude/list.wado/List
                                 if j < b_14 {
                                     a_10 = builtin::array_get_value<i32>(self, i);
                                     b_11 = builtin::array_get_value<i32>(self, j);
-                                    if $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: block -> "core:prelude/traits.wado//enum:Ordering" {
+                                    if $inline_param_spec_field_array_written_through_copy_wado__Closure_0___call_1: block -> "core:prelude/traits.wado//enum:Ordering" {
                                         if a_10 < b_11 {
-                                            break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 0;
+                                            break $inline_param_spec_field_array_written_through_copy_wado__Closure_0___call_1: 0;
                                         }
                                         if a_10 > b_11 {
-                                            break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 2;
+                                            break $inline_param_spec_field_array_written_through_copy_wado__Closure_0___call_1: 2;
                                         }
-                                        break $inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 1;
+                                        break $inline_param_spec_field_array_written_through_copy_wado__Closure_0___call_1: 1;
                                     } == 2 {
                                         builtin::array_copy<i32>(buf, k, self, j, 1);
                                         j = j + 1;

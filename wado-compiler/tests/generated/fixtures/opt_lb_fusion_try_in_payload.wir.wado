@@ -385,11 +385,10 @@ fn "opt_lb_fusion_try_in_payload.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(n_15);
     }
-    n_15 = black_box(1);
     let $mv$message_160$repr: ref null Array<u8>;
-    $inline_show_clamp_0__$fused_$inline_clamp_low_sroa_return__0: block {
-        break $inline_show_clamp_0__$fused_$inline_clamp_low_sroa_return__0: multivalue_bind [$mv$message_160$repr, n_15] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_lb_fusion_try_in_payload.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec2$sroa[t.h0]"((if n_15 < 3 -> i32 {
-            break $inline_show_clamp_0__$fused_$inline_clamp_low_sroa_return__0: multivalue_bind [$mv$message_160$repr, n_15] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_lb_fusion_try_in_payload.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec2$sroa[t.h0]"(3 + black_box(0));
+    $inline_show_clamp_0: block {
+        break $inline_show_clamp_0: multivalue_bind [$mv$message_160$repr, n_15] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_lb_fusion_try_in_payload.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec2$sroa[t.h0]"((if local.tee n_15(black_box(1)) < 3 -> i32 {
+            break $inline_show_clamp_0: multivalue_bind [$mv$message_160$repr, n_15] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_lb_fusion_try_in_payload.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec2$sroa[t.h0]"(3 + black_box(0));
         } else {
             n_15;
         }) + black_box(0));
@@ -414,10 +413,9 @@ fn "opt_lb_fusion_try_in_payload.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($mv$$vr_3_22$1);
     }
-    n_15 = black_box(5);
-    $inline_show_clamp_1__$fused_$inline_clamp_low_sroa_return__0: block {
-        break $inline_show_clamp_1__$fused_$inline_clamp_low_sroa_return__0: multivalue_bind [$mv$message_160$repr, n_15] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_lb_fusion_try_in_payload.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec2$sroa[t.h0]"((if n_15 < 3 -> i32 {
-            break $inline_show_clamp_1__$fused_$inline_clamp_low_sroa_return__0: multivalue_bind [$mv$message_160$repr, n_15] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_lb_fusion_try_in_payload.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec2$sroa[t.h0]"(3 + black_box(0));
+    $inline_show_clamp_1: block {
+        break $inline_show_clamp_1: multivalue_bind [$mv$message_160$repr, n_15] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_lb_fusion_try_in_payload.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec2$sroa[t.h0]"((if local.tee n_15(black_box(5)) < 3 -> i32 {
+            break $inline_show_clamp_1: multivalue_bind [$mv$message_160$repr, n_15] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_lb_fusion_try_in_payload.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec2$sroa[t.h0]"(3 + black_box(0));
         } else {
             n_15;
         }) + black_box(0));
@@ -683,11 +681,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     ptr_13 = 0;
     block {
         l74: loop {
-            i = $mv$data$start + ptr_13;
-            $licm_arith_7 = $mv$data$end - ptr_13;
-            $licm_arith_7 = local.tee i($inline_cm_await_blocked_6: block -> i32 {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_5: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_6: i;
+                    break $inline_cm_stream_write_once_5: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -697,7 +695,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_6: at;
+                break $inline_cm_stream_write_once_5: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;

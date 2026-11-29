@@ -518,7 +518,7 @@ fn "ref_equality_struct_with_ref.wado/$cm_export__$test_2_struct_neq_with_differ
     inner2 = struct.new "ref_equality_struct_with_ref.wado//Inner" { value: 43 };
     c1 = struct.new "ref_equality_struct_with_ref.wado//Container" { name: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 }, data: inner1 };
     c2 = struct.new "ref_equality_struct_with_ref.wado//Container" { name: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 }, data: inner2 };
-    if @unlikely((inner1 = c1.data; inner2 = c2.data; inner1.value == inner2.value == 0) == 0) {
+    if @unlikely(inner1 = c1.data; inner2 = c2.data; inner1.value == inner2.value) {
         cold_path;
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<ref_equality_struct_with_ref.wado/$tmpl$aaee2e07a4b28ba2,[ref_equality_struct_with_ref.wado/Container,ref_equality_struct_with_ref.wado/Container]>"(struct.new "ref_equality_struct_with_ref.wado//$tmpl$aaee2e07a4b28ba2" { h0: c1, h1: c2, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_struct_neq_with_different_values_behind_refs at ref_equality_struct_with_ref.wado:31

@@ -17,10 +17,7 @@ use { settle_rule_follow } from "./follow_env.wado";
 use { TokenKinds, resolve_kind_ids } from "./token_kinds.wado";
 use {
     collect_literal_tokens,
-    gen_token_constants,
-    gen_lexer,
     settle_lexer,
-    LexerDecisions,
     lexer_rule_executes_actions,
     lexer_grammar_executes_actions,
     drop_fragment_actions,
@@ -30,9 +27,11 @@ use {
     lexer_grammar_run_action_ids,
     lexer_mode_attr_use,
     splice_suffixed_alternations,
-    is_case_mixed,
     resolve_ci,
-} from "./lexer_gen.wado";
+} from "./lexer_lower.wado";
+use { gen_lexer, gen_token_constants } from "./lexer_emit.wado";
+use { LexerDecisions } from "./lexer_gir.wado";
+use { is_case_mixed } from "./char_fold.wado";
 use { gen_parser } from "./parser_gen.wado";
 use { collect_members, translate_gate_bodies } from "./action_setup.wado";
 use { gen_follow_tables, gen_sync_set_globals } from "./kind_set_gen.wado";
@@ -375,12 +374,13 @@ pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOu
     let mut ctx = emit_context(&lowered, lctx, &atn);
     let emit_follow = ctx.plan.emit_follow;
     let emit_highlight = options.highlight_query matches { Some(_) };
-    gen_token_constants(&mut w, &lowered.lexer_rules, &lowered.lit_tokens);
+    gen_token_constants(&mut w, &lexer.tokens);
     let has_members = members_present(&lexer_members);
     gen_lexer(
         &mut w,
-        &lowered,
         &lexer,
+        &lowered.lit_tokens,
+        &lowered.mode_names,
         &lexer_members,
         has_members,
         &ctx.settings.superclass_name,
@@ -389,7 +389,7 @@ pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOu
     gen_node_kinds(&mut w, &lowered.parser_rules);
     gen_alt_enums(&mut w, &lowered.parser_rules);
     gen_parser(&mut w, &lowered, &parser_members, &mut ctx);
-    gen_string_tree_helper(&mut w, &lowered);
+    gen_string_tree_helper(&mut w, &lexer.tokens);
     if let Some(query) = &options.highlight_query {
         gen_highlight(&mut w, &lowered, query, &ctx.settings, &mut ctx.diagnostics);
     }

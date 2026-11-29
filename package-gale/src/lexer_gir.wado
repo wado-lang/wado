@@ -1,0 +1,574 @@
+//! The lowered lexer matchers: every `try_`, `frag_` and `apply_` body `gen_lexer`
+//! writes, with each strategy it takes settled. A plan carries everything its
+//! emit reads, so the emit and `gale dump --lexer` never reach back into the
+//! rules it was planned from.
+
+use { CharClass, CharRange, RepeatKind, AltAction, ActionKind, Visibility } from "./ir.wado";
+
+/// The emit an alternation takes, tail position included: the whole
+/// `gen_lexer_alts` decision as one value.
+pub enum LexerAltsEmit {
+    MaximalMunch,
+    /// Something after the alternation still has to be consumed, so a longer
+    /// arm could strand it.
+    FirstMatchNotTail,
+    FirstMatchFixedLenArms,
+    /// No two arms can match at the same position, so the first to match is
+    /// the only one.
+    FirstMatchArmsDisjoint,
+}
+
+/// How a repeat with a sequence around it is emitted, and — when the plain
+/// greedy loop is enough — why the lookahead-aware one was not needed.
+pub enum LexerRepeatEmit {
+    /// `*?` / `+?`: min-match loop that tries the rest of the alt first.
+    NonGreedy,
+    /// Forward scan with accept-state tracking, so the repeat can hand back the
+    /// chars the rest of the alt needs (`gen_lexer_repeat_lookahead_aware`).
+    LookaheadAware,
+    /// Nothing follows the repeat, so it cannot strand a suffix.
+    PlainNoSuffix,
+    /// An iteration of the inner can end in more than one place, so the end
+    /// of each is a choice the scan does not make.
+    PlainInnerChooses,
+    /// The inner cannot eat a char the suffix needs, and no predicate follows
+    /// to reject where it stops, so the plain loop already stops where the
+    /// suffix must start.
+    PlainSuffixDisjoint,
+}
+
+/// How an alternation that has a suffix after it is emitted, and — when
+/// first-match already gives ANTLR4's answer — why the arms need not be scored
+/// against the suffix. A tail-position alternation (no suffix) is
+/// `LexerAltsEmit`'s decision instead.
+pub enum LexerGroupEmit {
+    /// Each arm is scored on how far arm-plus-suffix reaches
+    /// (`gen_lexer_alts_lookahead_aware`).
+    ArmScoring,
+    FirstMatchSingleArm,
+    /// Nothing follows: `LexerAltsEmit` decides this one.
+    FirstMatchNoSuffix,
+    /// Every arm consumes the same fixed number of chars.
+    FirstMatchFixedLenArms,
+    /// No two arms can match at the same position, so which arm wins is not a
+    /// decision at all.
+    FirstMatchArmsDisjoint,
+}
+
+/// A body of alternatives — a rule's own, a group's, or an inlined fragment's —
+/// and every strategy the emit takes below it.
+pub variant LexerBodyPlan {
+    /// One alternative is not an alternation: no strategy to take.
+    Single(LexerSeqPlan),
+    Alts(LexerAltsPlan),
+}
+
+pub struct LexerAltsPlan {
+    pub emit: LexerAltsEmit,
+    pub arms: List<LexerSeqPlan>,
+}
+
+/// One alternative: a step per element, in source order, and the actions and
+/// predicates written between them (`AltAction.before_index` counts steps).
+pub struct LexerSeqPlan {
+    pub steps: List<LexerStepPlan>,
+    pub actions: List<AltAction> = [],
+}
+
+impl LexerSeqPlan {
+    /// Whether the steps from `from` on match wherever they start: greedy `?`
+    /// and `*` loops, which stop rather than fail, with no predicate between.
+    pub fn always_matches_from(&self, from: i32) -> bool {
+        if self.actions.iter_ref().any(|a| a.kind matches { _::Predicate } && a.before_index >= from) {
+            return false;
+        }
+        for let mut i = from; i < self.steps.len(); i += 1 {
+            let Repeat(rp) = &self.steps[i] else {
+                return false;
+            };
+            if !rp.kind matches { _::Optional | _::Star } || rp.emit matches { _::NonGreedy | _::LookaheadAware } {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// The steps from `from` on, with the actions written across them re-based
+    /// onto that start.
+    pub fn suffix_from(&self, from: i32) -> LexerSeqPlan {
+        let mut steps: List<LexerStepPlan> = [];
+        for let mut i = from; i < self.steps.len(); i += 1 {
+            steps.push(self.steps[i]);
+        }
+        let mut actions: List<AltAction> = [];
+        for let a of &self.actions {
+            if a.before_index >= from {
+                actions.push(AltAction { kind: a.kind, source: a.source, before_index: a.before_index - from });
+            }
+        }
+        return LexerSeqPlan { steps, actions };
+    }
+}
+
+pub variant LexerStepPlan {
+    /// A repeat the sequence decides for, which may consume what follows it.
+    Repeat(LexerRepeatPlan),
+    /// An alternation, with the strategy that picks between its arms.
+    Group(LexerGroupPlan),
+    /// Everything else, including an inlined fragment.
+    Elem(LexerElemPlan),
+}
+
+pub struct LexerGroupPlan {
+    pub emit: LexerGroupEmit,
+    pub shape: LexerGroupShape,
+}
+
+pub variant LexerGroupShape {
+    /// Scored arms. The suffix is only peeked, so it stays a step of the
+    /// enclosing sequence rather than being planned a second time here.
+    Scored(List<LexerSeqPlan>),
+    FirstMatch(LexerBodyPlan),
+}
+
+pub struct LexerRepeatPlan {
+    pub emit: LexerRepeatEmit,
+    pub kind: RepeatKind,
+    pub non_greedy: bool,
+    pub inner: LexerElemPlan,
+    /// A non-greedy loop's exit try: the rest of the alternative, which it
+    /// lowers outside the sequence's own tail position. `null` for every other.
+    pub rest: Option<LexerSeqPlan> = null,
+}
+
+pub variant LexerElemPlan {
+    /// A group, or a fragment inlined at this reference.
+    Body(LexerInlinedPlan),
+    Not(LexerNestedPlan),
+    /// A group, `~` or inlined fragment that consumes one char out of a set:
+    /// one class test.
+    CharSet(LexerSetPlan),
+    /// A non-recursive fragment reached through its `frag_` matcher.
+    Call(LexerFragmentKey),
+    Leaf(LexerLeaf),
+}
+
+impl LexerElemPlan {
+    /// Whether the element tests the char at the cursor and fails before it
+    /// moves the cursor: a single-char literal, a class or range, or `.`.
+    pub fn fails_in_place(&self) -> bool {
+        return match self {
+            CharSet(_) => true,
+            Leaf(leaf) => match leaf {
+                Literal(text) => text.chars().count() == 1,
+                Range(_) | Class(_) | _::AnyChar => true,
+                _::Eof | RuleCall(_) => false,
+            },
+            Body(_) | Not(_) | Call(_) => false,
+        };
+    }
+}
+
+pub struct LexerInlinedPlan {
+    pub body: LexerBodyPlan,
+    /// The fragment inlined here, or null for a group.
+    pub fragment: Option<String> = null,
+}
+
+/// A variant cannot carry itself directly.
+pub struct LexerNestedPlan {
+    pub inner: LexerElemPlan,
+}
+
+pub struct LexerSetPlan {
+    /// Folded for the matcher's case sensitivity.
+    pub set: CharClass,
+    /// The construct the set test replaces: what a dump names.
+    pub of: LexerSetOf,
+}
+
+/// A construct a set test replaces, as written. Each arm of a group is one
+/// element, and nothing under it is planned: the emit reads only the set.
+pub variant LexerSetOf {
+    Arms(List<LexerSetOf>),
+    Not(LexerSetNot),
+    Fragment(String),
+    Leaf(LexerLeaf),
+}
+
+/// A variant cannot carry itself directly.
+pub struct LexerSetNot {
+    pub inner: LexerSetOf,
+}
+
+/// An element the emit consumes without descending into it.
+pub variant LexerLeaf {
+    Literal(String),
+    Range([char, char]),
+    Class(CharClass),
+    AnyChar,
+    Eof,
+    /// A rule, or a recursive fragment, reached by its own `try_` matcher.
+    RuleCall(String),
+}
+
+/// Generated scanner-function name for the lexer rule called `name`.
+/// The rule name is used verbatim (case-preserved): lexer rule names are
+/// g4 identifiers, so `try_<name>` is always a valid Wado identifier, and
+/// preserving case keeps distinct rules distinct (`ID` vs `Id` →
+/// `try_ID` / `try_Id`) without any collision-resolution bookkeeping.
+pub fn lexer_try_fn_name<S: AsStrSlice>(name: S) -> String {
+    return `try_${name}`;
+}
+
+/// One `frag_` matcher: the fragment, planned in its caller's case folding and
+/// tail position.
+pub struct LexerFragmentKey {
+    pub name: String,
+    pub ci: bool,
+    /// Set only where it changes the plan, so equal bodies share one matcher.
+    pub tail: bool,
+}
+
+impl LexerFragmentKey {
+    /// Lexer rule names start uppercase, so the lowercase markers cannot collide.
+    pub fn fn_name(&self) -> String {
+        let ci = if self.ci { "ci_" } else { "" };
+        let tail = if self.tail { "tail_" } else { "" };
+        return `frag_${ci}${tail}${self.name}`;
+    }
+}
+
+pub struct LexerFragmentFn {
+    pub key: LexerFragmentKey,
+    pub plan: LexerBodyPlan,
+    /// A `superClass` op reached from the body makes the matcher carry its effect.
+    pub calls_super: bool,
+}
+
+/// A rule's own `try_` matcher.
+pub struct LexerMatcherFn {
+    pub rule: String,
+    pub visibility: Visibility,
+    pub calls_super: bool,
+    pub body: LexerMatcherBody,
+}
+
+pub variant LexerMatcherBody {
+    /// Matched here, in the rule's case folding.
+    Static(LexerStaticMatcher),
+    /// Delegated to the runtime lexer simulator: the static single-pass emit
+    /// cannot decide it.
+    Atn(LexerAtnMatch),
+}
+
+pub struct LexerStaticMatcher {
+    pub ci: bool,
+    pub plan: LexerBodyPlan,
+}
+
+pub struct LexerAtnMatch {
+    /// The rule's index in the `latn` tables.
+    pub index: i32,
+    /// No non-greedy subrule makes the earliest accept the answer, so the
+    /// simulator takes the longest.
+    pub longest: bool,
+}
+
+/// An executing rule's `apply_<rule>_actions`: its own match re-walked with the
+/// actions at their cursors.
+pub struct LexerReplayFn {
+    pub rule: String,
+    pub ci: bool,
+    pub calls_super: bool,
+    pub plan: LexerBodyPlan,
+    /// A predicate the walk re-evaluates must see the state the match saw, so
+    /// the actions are queued and run once the walk ends.
+    pub defers_actions: bool,
+    /// Every action the walk can queue, in source order.
+    pub run_actions: List<AltAction>,
+}
+
+/// Every matcher body the lexer emits: the `try_` matcher of each rule that has
+/// one, by declaration index; the `frag_` matchers they and the replays reach,
+/// in first-reached order; and the replays of the rules whose actions run, in
+/// grammar order.
+pub struct LexerMatcherPlans {
+    pub rules: List<Option<LexerMatcherFn>>,
+    pub fragments: List<LexerFragmentFn>,
+    pub replays: List<LexerReplayFn>,
+}
+
+/// Every choice the lexer emit makes, settled once by `settle_lexer` for
+/// `gen_lexer` to write. `gale dump --lexer` reports the routes and the matcher
+/// plans from the same value, so the two cannot describe different matchers.
+pub struct LexerDecisions {
+    /// The grammar-level `caseInsensitive`, which parser literals inherit.
+    pub grammar_ci: bool,
+    pub keywords: List<KeywordInfo>,
+    /// Whether the match fns carry action bodies: the grammar runs its lexer
+    /// actions, or a wired `superClass` base receives their calls.
+    pub emits_actions: bool,
+    pub routes: List<LexerRuleRoute>,
+    pub plans: LexerMatcherPlans,
+    pub tokenize: LexerTokenizePlan,
+    pub tokens: LexerTokenTable,
+    pub surface: LexerSurface,
+}
+
+pub struct KeywordInfo {
+    pub rule_name: String,
+    /// As written, except that a char matched in both cases is lowercase.
+    pub text: String,
+    pub char_ci: List<bool>,
+    /// The rule whose match `classify_keyword` reclassifies into this keyword.
+    /// Filled by `collect_keyword_rules`, which only returns admitted
+    /// candidates; empty on one still being considered.
+    pub carrier: String = "",
+}
+
+impl KeywordInfo {
+    /// A keyword is ASCII, so its char at `pos` is its byte there.
+    pub fn char_at(&self, pos: i32) -> char {
+        return unchecked self.text.byte_at(pos) as char;
+    }
+
+    /// The chars the keyword takes at `pos`.
+    pub fn accepts(&self, pos: i32) -> List<char> {
+        let c = self.char_at(pos);
+        if self.char_ci[pos] {
+            return [c, c.to_ascii_uppercase()];
+        }
+        return [c];
+    }
+}
+
+/// The shared matcher of the parser literal whose kind is `const_name`.
+pub fn lit_try_fn_name(const_name: &String) -> String {
+    let suffix = const_name
+        .strip_prefix("TK_LIT_")
+        .expect(`lit_try_fn_name: \`${const_name}\` is not a literal's token name`);
+    return `try_lit_${suffix}`;
+}
+
+/// Which matcher covers a lexer rule's text. `has_match_fn` reduces it to
+/// whether the rule gets a `try_` matcher of its own.
+pub variant LexerRuleRoute {
+    /// Own `try_` matcher, reached from the first-char dispatch.
+    Matcher,
+    /// A `tokens { }` entry: no text, so nothing to match.
+    Virtual,
+    /// Non-recursive fragment: a `frag_` matcher per case folding and tail
+    /// position its references need (`lexer_fragment_fns`).
+    CalledFragment,
+    /// Non-recursive fragment carrying a predicate or an action, which read the
+    /// caller's state: inlined into each rule that references it.
+    InlinedFragment,
+    /// Recursive fragment: reached by call, so it keeps its own matcher.
+    RecursiveFragment,
+    /// Recursive fragment only `latn_match` reaches, so no emitted body calls it.
+    Unreached,
+    /// Folded into the keyword classifier, which rewrites the carrier rule's
+    /// match into this keyword.
+    Keyword(LexerKeywordRoute),
+    /// Same fixed text as a parser literal, so the shared literal matcher
+    /// covers it.
+    SharedLiteral(LexerLiteralRoute),
+    /// Earlier rules take every match it could make, so it never wins.
+    Subsumed(LexerSubsumedRoute),
+}
+
+pub struct LexerSubsumedRoute {
+    pub by: List<String>,
+    /// As `LexerKeywordRoute::also_matcher`.
+    pub also_matcher: bool = false,
+}
+
+pub struct LexerKeywordRoute {
+    pub carrier: String,
+    /// A rule an emitted body calls keeps a `try_` matcher on top of the
+    /// classifier shortcut.
+    pub also_matcher: bool = false,
+}
+
+pub struct LexerLiteralRoute {
+    pub const_name: String,
+    /// As `LexerKeywordRoute::also_matcher`.
+    pub also_matcher: bool = false,
+}
+
+impl LexerRuleRoute {
+    /// Whether the first-char dispatch calls the rule's own matcher.
+    pub fn is_dispatched(&self) -> bool {
+        return self matches { _::Matcher };
+    }
+
+    /// Whether the rule gets its own `try_` matcher.
+    pub fn has_match_fn(&self) -> bool {
+        return match self {
+            _::Matcher | _::RecursiveFragment => true,
+            _::Virtual | _::CalledFragment | _::InlinedFragment | _::Unreached => false,
+            Keyword(k) => k.also_matcher,
+            SharedLiteral(l) => l.also_matcher,
+            Subsumed(s) => s.also_matcher,
+        };
+    }
+}
+
+/// The token kinds the generated module numbers, and the names each table
+/// gives them.
+pub struct LexerTokenTable {
+    /// By kind id.
+    pub kinds: List<LexerTokenKind>,
+    /// The `-> type(N)` targets, each a `TK_<N>` of value `N - 1`, so
+    /// `to_lexer_string`'s `kind + 1` gives back N.
+    pub numeric_types: List<i32>,
+}
+
+pub struct LexerTokenKind {
+    pub const_name: String,
+    /// What `token_kind_name` answers.
+    pub name: String,
+    /// ANTLR4's `Vocabulary` display name, which `TOKEN_NAMES` holds: a rule
+    /// whose whole body is one literal shows as that literal.
+    pub display: String,
+    /// Declared in `tokens { }`, matched by no lexer rule.
+    pub is_virtual: bool = false,
+}
+
+/// What the generated `Lexer` has to carry, and what turns each part on.
+///
+/// The parts have different producers: a latch is written by a rule that runs
+/// actions or by a `@members` method calling its setter, while the output sink
+/// is written by anything that prints: an action, or any `@members` method.
+/// Side by side, a part whose producers differ from its neighbour's is read
+/// rather than remembered. Decided at each emit site, the sink kept a narrower
+/// test than its producers, and a members-only lexer got a method calling an
+/// `emit` its struct did not carry.
+pub struct LexerSurface {
+    /// The commit latches (`act_type`, `act_skip`, …) and `reset_actions`.
+    pub commit_latches: bool = false,
+    /// The output sink: the `act_output` field and the `emit` method.
+    pub sink: bool = false,
+    /// `push_mode` / `pop_mode` / `set_mode` and the latches they write.
+    pub mode_commands: bool = false,
+    /// The current mode a `$mode` read answers with, seeded per token.
+    pub current_mode: bool = false,
+    /// The mode invariant repeated at the commit, for the one write that
+    /// reaches the latch without passing a command method (`$mode = X`).
+    pub mode_write_guard: bool = false,
+    /// A base action op drives the lexer from the user's own module, so what it
+    /// reaches has to be `pub`.
+    pub base_driven: bool = false,
+}
+
+/// The `tokenize` loop: per mode, the matchers it runs at each position and
+/// how it picks among them, and the commit machinery the loop carries.
+pub struct LexerTokenizePlan {
+    /// One per lexer mode, by mode number.
+    pub modes: List<LexerModeDispatch>,
+    /// The grammar declares modes, so the loop keeps a mode stack.
+    pub use_modes: bool,
+    pub commits: LexerCommitMachinery,
+    /// The kinds a match is reclassified from by `classify_keyword`: empty
+    /// where the grammar has no keyword classifier.
+    pub keyword_carriers: List<String>,
+    /// The kinds a `-> skip` rule emits.
+    pub skip_kinds: List<String>,
+    /// The rules whose `apply_<rule>_actions` a winner replays, by replay index.
+    pub replayed: List<String>,
+}
+
+/// The tournament state a winner can set beyond its end and kind. An action
+/// may call any command, so a grammar that runs actions carries all of it.
+pub struct LexerCommitMachinery {
+    pub set_mode: bool,
+    pub more: bool,
+    pub channel: bool,
+    pub actions: bool,
+}
+
+/// One mode's candidates and the first-char dispatch over them.
+pub struct LexerModeDispatch {
+    /// Parser literals (default mode only), then the mode's dispatched rules,
+    /// in grammar order: a same-length tie goes to the earlier one.
+    pub calls: List<LexerTryCall>,
+    pub arms: List<LexerFirstCharArm>,
+    /// Catch-alls declared after every other candidate, run only where nothing
+    /// else matched.
+    pub last_resort: List<i32>,
+}
+
+pub struct LexerTryCall {
+    pub fn_name: String,
+    pub kind: String,
+    pub commands: LexerCommands,
+    /// The winner's `apply_<rule>_actions` index, or -1 when it runs none.
+    pub act_index: i32 = -1,
+}
+
+/// A rule's `->` commands, resolved to mode numbers and a channel id.
+pub struct LexerCommands {
+    pub push_mode: i32 = -1,
+    pub pop_mode: bool = false,
+    pub set_mode: i32 = -1,
+    pub more: bool = false,
+    pub channel: i32 = 0,
+}
+
+/// The calls a first char in `chars` runs, in grammar order.
+pub struct LexerFirstCharArm {
+    pub arm: LexerCharArm,
+    /// A split on the second char that leaves some calls out.
+    pub second: Option<LexerSecondCharSplit>,
+}
+
+pub struct LexerCharArm {
+    /// Empty for the `_` arm.
+    pub chars: List<CharRange>,
+    pub calls: List<i32>,
+}
+
+/// A first-char arm's calls split on the second char. A call every arm runs is
+/// run once, before or after the split, where grammar order allows.
+pub struct LexerSecondCharSplit {
+    pub leading: List<i32>,
+    pub arms: List<LexerCharArm>,
+    pub trailing: List<i32>,
+}
+
+/// Whether running `plan` evaluates an action of `kind` written in it, nested
+/// bodies included. A call keeps what its matcher carries.
+pub fn elem_plan_carries(plan: &LexerElemPlan, kind: ActionKind) -> bool {
+    return match plan {
+        Body(ip) => body_plan_carries(&ip.body, kind),
+        Not(nested) => elem_plan_carries(&nested.inner, kind),
+        CharSet(_) | Call(_) | Leaf(_) => false,
+    };
+}
+
+fn body_plan_carries(plan: &LexerBodyPlan, kind: ActionKind) -> bool {
+    return match plan {
+        Single(seq) => seq_plan_carries(seq, kind),
+        Alts(ap) => ap.arms.iter_ref().any(|arm| seq_plan_carries(arm, kind)),
+    };
+}
+
+fn seq_plan_carries(plan: &LexerSeqPlan, kind: ActionKind) -> bool {
+    if plan.actions.iter_ref().any(|a| a.kind == kind) {
+        return true;
+    }
+    return plan.steps
+        .iter_ref()
+        .any(
+            |step| match step {
+                Repeat(rp) => elem_plan_carries(&rp.inner, kind)
+                    || rp.rest matches { Some(rest) && seq_plan_carries(&rest, kind) },
+                Group(gp) => match &gp.shape {
+                    Scored(arms) => arms.iter_ref().any(|arm| seq_plan_carries(arm, kind)),
+                    FirstMatch(body) => body_plan_carries(body, kind),
+                },
+                Elem(ep) => elem_plan_carries(ep, kind),
+            },
+        );
+}

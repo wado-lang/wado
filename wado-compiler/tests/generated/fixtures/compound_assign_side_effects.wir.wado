@@ -475,7 +475,7 @@ fn "compound_assign_side_effects.wado/$test_0_arr_bump_______1_evaluates_the_sub
     global:compound_assign_side_effects.wado::CALL_COUNT = global:compound_assign_side_effects.wado::CALL_COUNT + 1;
     value_25 = builtin::array_get_value<i32>(elements, 0) + 1;
     builtin::array_set<i32>(elements, 0, value_25);
-    if @unlikely((global:compound_assign_side_effects.wado::CALL_COUNT == 1) == 0) {
+    if @unlikely(global:compound_assign_side_effects.wado::CALL_COUNT != 1) {
         cold_path;
         "compound_assign_side_effects.wado/$test_0_arr_bump_______1_evaluates_the_subscript_once$cold2"();
         unreachable;
@@ -493,64 +493,59 @@ fn "compound_assign_side_effects.wado/$test_0_arr_bump_______1_evaluates_the_sub
 }
 
 fn "compound_assign_side_effects.wado/$test_2_nested_matrix_bump____j_____1_evaluates_the_row_index_once_and_writes_back"() {
+    let $load_0: ref "core:prelude/list.wado//List<i32>";
     let elements_56: ref "Array<core:prelude/list.wado/List<i32>>";
-    let self_62: ref "core:prelude/list.wado//List<i32>";
     let $v_1_67: i32;
-    let self_76: ref "core:prelude/list.wado//List<i32>";
     let self_89: i32;
     global:compound_assign_side_effects.wado::CALL_COUNT = 0;
     elements_56 = array.new_fixed<ref "core:prelude/list.wado//List<i32>">(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2), used: 2 }, struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(3, 4), used: 2 });
     global:compound_assign_side_effects.wado::CALL_COUNT = global:compound_assign_side_effects.wado::CALL_COUNT + 1;
-    self_62 = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_56, 0);
-    self_89 = self_76 = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_56, 0); self_89 = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_56, 0).used; if @unlikely(1 >= self_89) {
+    self_89 = self_89 = local.tee $load_0(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_56, 0)).used; if @unlikely(1 >= self_89) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(1, self_89, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("compound_assign_side_effects.wado:73"), used: 36 });
         unreachable;
-    }; builtin::array_get_value<i32>(self_76.repr, 1) + 10;
-    $v_1_67 = self_62.used;
+    }; builtin::array_get_value<i32>($load_0.repr, 1) + 10;
+    $v_1_67 = $load_0.used;
     if @unlikely(1 >= $v_1_67) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,index,value]"($v_1_67);
         unreachable;
     }
-    builtin::array_set<i32>(self_62.repr, 1, self_89);
-    if @unlikely((global:compound_assign_side_effects.wado::CALL_COUNT == 1) == 0) {
+    builtin::array_set<i32>($load_0.repr, 1, self_89);
+    if @unlikely(global:compound_assign_side_effects.wado::CALL_COUNT != 1) {
         cold_path;
         "compound_assign_side_effects.wado/$test_2_nested_matrix_bump____j_____1_evaluates_the_row_index_once_and_writes_back$cold3"();
         unreachable;
     }
-    self_62 = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_56, 0);
-    self_89 = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_56, 0).used;
+    self_89 = local.tee $load_0(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_56, 0)).used;
     if @unlikely(1 >= self_89) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(1, self_89, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("compound_assign_side_effects.wado:75"), used: 36 });
         unreachable;
     }
-    if @unlikely(local.tee self_89(builtin::array_get_value<i32>(self_62.repr, 1)) != 12) {
+    if @unlikely(local.tee self_89(builtin::array_get_value<i32>($load_0.repr, 1)) != 12) {
         cold_path;
         "compound_assign_side_effects.wado/$test_2_nested_matrix_bump____j_____1_evaluates_the_row_index_once_and_writes_back$cold2"(self_89);
         unreachable;
     }
-    self_62 = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_56, 0);
-    self_89 = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_56, 0).used;
+    self_89 = $load_0.used;
     if @unlikely(0 >= self_89) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, self_89, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("compound_assign_side_effects.wado:76"), used: 36 });
         unreachable;
     }
-    if @unlikely(local.tee self_89(builtin::array_get_value<i32>(self_62.repr, 0)) != 1) {
+    if @unlikely(local.tee self_89(builtin::array_get_value<i32>($load_0.repr, 0)) != 1) {
         cold_path;
         "compound_assign_side_effects.wado/$test_2_nested_matrix_bump____j_____1_evaluates_the_row_index_once_and_writes_back$cold1"(self_89);
         unreachable;
     }
-    self_62 = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_56, 1);
-    self_89 = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_56, 1).used;
+    self_89 = local.tee $load_0(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_56, 1)).used;
     if @unlikely(0 >= self_89) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, self_89, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("compound_assign_side_effects.wado:77"), used: 36 });
         unreachable;
     }
-    if @unlikely(local.tee self_89(builtin::array_get_value<i32>(self_62.repr, 0)) != 3) {
+    if @unlikely(local.tee self_89(builtin::array_get_value<i32>($load_0.repr, 0)) != 3) {
         cold_path;
         "compound_assign_side_effects.wado/$test_2_nested_matrix_bump____j_____1_evaluates_the_row_index_once_and_writes_back$cold0"(self_89);
         unreachable;
@@ -558,18 +553,19 @@ fn "compound_assign_side_effects.wado/$test_2_nested_matrix_bump____j_____1_eval
 }
 
 fn "compound_assign_side_effects.wado/$test_3_nested_arr_bump____field____1_evaluates_the_index_once_and_writes_back"() {
+    let $load_0: ref "compound_assign_side_effects.wado//Holder";
     let $v_4: i32;
     let elements: ref "Array<compound_assign_side_effects.wado/Holder>";
     global:compound_assign_side_effects.wado::CALL_COUNT = 0;
     elements = array.new_fixed<ref "compound_assign_side_effects.wado//Holder">(struct.new "compound_assign_side_effects.wado//Holder" { value: 1 }, struct.new "compound_assign_side_effects.wado//Holder" { value: 2 });
     global:compound_assign_side_effects.wado::CALL_COUNT = global:compound_assign_side_effects.wado::CALL_COUNT + 1;
-    builtin::array_get_value<ref "compound_assign_side_effects.wado//Holder">(elements, 0).value = builtin::array_get_value<ref "compound_assign_side_effects.wado//Holder">(elements, 0).value + 5;
-    if @unlikely((global:compound_assign_side_effects.wado::CALL_COUNT == 1) == 0) {
+    local.tee $load_0(builtin::array_get_value<ref "compound_assign_side_effects.wado//Holder">(elements, 0)).value = $load_0.value + 5;
+    if @unlikely(global:compound_assign_side_effects.wado::CALL_COUNT != 1) {
         cold_path;
         "compound_assign_side_effects.wado/$test_3_nested_arr_bump____field____1_evaluates_the_index_once_and_writes_back$cold2"();
         unreachable;
     }
-    if @unlikely(local.tee $v_4(builtin::array_get_value<ref "compound_assign_side_effects.wado//Holder">(elements, 0).value) != 6) {
+    if @unlikely(local.tee $v_4($load_0.value) != 6) {
         cold_path;
         "compound_assign_side_effects.wado/$test_3_nested_arr_bump____field____1_evaluates_the_index_once_and_writes_back$cold1"($v_4);
         unreachable;
@@ -589,7 +585,7 @@ fn "compound_assign_side_effects.wado/$test_4_side_effecting_custom_index_as_sub
     global:compound_assign_side_effects.wado::IDX_CALLS = global:compound_assign_side_effects.wado::IDX_CALLS + 1;
     value_41 = builtin::array_get_value<i32>(elements_22, 1) + 5;
     builtin::array_set<i32>(elements_22, 1, value_41);
-    if @unlikely((global:compound_assign_side_effects.wado::IDX_CALLS == 1) == 0) {
+    if @unlikely(global:compound_assign_side_effects.wado::IDX_CALLS != 1) {
         cold_path;
         "compound_assign_side_effects.wado/$test_4_side_effecting_custom_index_as_subscript_is_evaluated_once$cold2"();
         unreachable;
@@ -628,7 +624,7 @@ fn "compound_assign_side_effects.wado/$cm_export__$test_0_arr_bump_______1_evalu
 fn "compound_assign_side_effects.wado/$cm_export__$test_1_custom_indexassign_obj_bump_______1_evaluates_the_subscript_once"() {
     global:compound_assign_side_effects.wado::CALL_COUNT = 0;
     global:compound_assign_side_effects.wado::CALL_COUNT = global:compound_assign_side_effects.wado::CALL_COUNT + 1;
-    if @unlikely((global:compound_assign_side_effects.wado::CALL_COUNT == 1) == 0) {
+    if @unlikely(global:compound_assign_side_effects.wado::CALL_COUNT != 1) {
         cold_path;
         "compound_assign_side_effects.wado/$test_1_custom_indexassign_obj_bump_______1_evaluates_the_subscript_once$cold1"();
         unreachable;
@@ -664,7 +660,7 @@ fn "compound_assign_side_effects.wado/$cm_export__$test_5_closure_after_an_impur
         "compound_assign_side_effects.wado/$test_5_closure_after_an_impure_compound_assign_captures_the_right_local$cold1"(value_22);
         unreachable;
     }
-    if @unlikely((global:compound_assign_side_effects.wado::CALL_COUNT == 1) == 0) {
+    if @unlikely(global:compound_assign_side_effects.wado::CALL_COUNT != 1) {
         cold_path;
         "compound_assign_side_effects.wado/$test_5_closure_after_an_impure_compound_assign_captures_the_right_local$cold0"();
         unreachable;
@@ -685,7 +681,7 @@ fn "compound_assign_side_effects.wado/$cm_export__$test_6_match_subscript_with_i
         "compound_assign_side_effects.wado/$test_6_match_subscript_with_inner_locals_keeps_frame_parity_for_a_later_closure$cold1"(value_25);
         unreachable;
     }
-    if @unlikely((global:compound_assign_side_effects.wado::CALL_COUNT == 1) == 0) {
+    if @unlikely(global:compound_assign_side_effects.wado::CALL_COUNT != 1) {
         cold_path;
         "compound_assign_side_effects.wado/$test_6_match_subscript_with_inner_locals_keeps_frame_parity_for_a_later_closure$cold0"();
         unreachable;

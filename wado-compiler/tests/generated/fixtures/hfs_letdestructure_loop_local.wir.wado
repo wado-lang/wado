@@ -85,7 +85,7 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 
 fn "hfs_letdestructure_loop_local.wado/run"() with Stdout {
-    let $load_9: i32;
+    let $load_10: i32;
     let total: i32;
     let $iter_0: ref "core:prelude/slice.wado//SliceValueIter<[hfs_letdestructure_loop_local.wado/Acc,i32]>";
     let a: ref "hfs_letdestructure_loop_local.wado//Acc";
@@ -122,9 +122,9 @@ fn "hfs_letdestructure_loop_local.wado/run"() with Stdout {
             })) == 0 {
                 a = local.tee v_555(ref.as_non_null($match_5)).0;
                 n_4 = v_555.1;
-                $load_9 = a.sum + n_4;
-                total = total + $load_9;
-                a.sum = local.tee n_4($load_9 + n_4);
+                $load_10 = a.sum + n_4;
+                total = total + $load_10;
+                a.sum = local.tee n_4($load_10 + n_4);
                 total = total + n_4;
             } else {
                 break b1: $iter_0.index = $hfs_index_557;
@@ -221,9 +221,9 @@ fn "hfs_letdestructure_loop_local.wado/run"() with Stdout {
         l28: loop {
             break_if b27 (total - n_4) < 2;
             q = x /u 100_i64;
-            $load_9 = local.tee $hfs_index_557(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
-            builtin::array_set_u8(arr, total - 1, (48 + $hfs_index_557) - ($load_9 * 10));
-            builtin::array_set_u8(arr, total - 2, 48 + $load_9);
+            $load_10 = local.tee $hfs_index_557(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
+            builtin::array_set_u8(arr, total - 1, (48 + $hfs_index_557) - ($load_10 * 10));
+            builtin::array_set_u8(arr, total - 2, 48 + $load_10);
             total = total - 2;
             x = q;
             continue l28;
@@ -328,11 +328,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     ptr_13 = 0;
     block {
         l45: loop {
-            i = $mv$data$start + ptr_13;
-            $licm_arith_7 = $mv$data$end - ptr_13;
-            $licm_arith_7 = local.tee i($inline_cm_await_blocked_6: block -> i32 {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_5: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_6: i;
+                    break $inline_cm_stream_write_once_5: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -342,7 +342,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_6: at;
+                break $inline_cm_stream_write_once_5: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;

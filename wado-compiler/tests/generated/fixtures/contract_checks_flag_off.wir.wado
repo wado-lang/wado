@@ -387,14 +387,14 @@ fn "contract_checks_flag_off.wado/run"() with Stdout {
         "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"(0, end_77, 3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("contract_checks_flag_off.wado:10"), used: 32 });
         unreachable;
     }
-    if @unlikely($inline_boundary_at_72: block -> bool {
+    if @unlikely($inline_core_prelude_string_wado_StrSlice__is_char_boundary_71: block -> bool {
         if (end_77 == 0) | (end_77 == 3) {
-            break $inline_boundary_at_72: 1;
+            break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_71: 1;
         }
         if 3 <u end_77 {
-            break $inline_boundary_at_72: 0;
+            break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_71: 0;
         }
-        break $inline_boundary_at_72: (builtin::array_get_value<u8>(repr_51, end_77) & 192) != 128;
+        break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_71: (builtin::array_get_value<u8>(repr_51, end_77) & 192) != 128;
     } == 0) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report1"(1, struct.new "core:prelude/string.wado//StrSlice" { repr: repr_51, start: 0, end: 3 }, end_77, 0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("contract_checks_flag_off.wado:10"), used: 32 });
@@ -729,11 +729,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     ptr_13 = 0;
     block {
         l102: loop {
-            i = $mv$data$start + ptr_13;
-            $licm_arith_7 = $mv$data$end - ptr_13;
-            $licm_arith_7 = local.tee i($inline_cm_await_blocked_6: block -> i32 {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_5: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_6: i;
+                    break $inline_cm_stream_write_once_5: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -743,7 +743,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_6: at;
+                break $inline_cm_stream_write_once_5: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;

@@ -1,0 +1,38 @@
+// An inlined `class` reads the byte its caller just read. Nothing between
+// writes an array or the index, so the second read reuses the first.
+
+use { println, Stdout } from "core:cli";
+
+fn class(s: &String, i: i32) -> i32 {
+    let b = s.as_bytes()[i];
+    if b < 0x80 {
+        return 1;
+    }
+    return 2;
+}
+
+#[inline(never)]
+fn count(s: &String) -> i32 {
+    let mut n = 0;
+    for let i of 0..<s.len() {
+        let b = s.as_bytes()[i];
+        if b == b'"' {
+            n += 10;
+            continue;
+        }
+        n += class(s, i);
+    }
+    return n;
+}
+
+export fn run() with Stdout {
+    println(`${count(&builtin::black_box("a\"é"))}`);
+}
+
+__DATA__
+{
+    "stdout": "15\n",
+    "wir_pass": {"O2": ["wir/reuse_loads"]},
+    "wir_scope": "opt_reuse_loads_array_elem.wado/count",
+    "wir_lines": {"O2": [{"contains": ["array_get"], "count": 1}]}
+}

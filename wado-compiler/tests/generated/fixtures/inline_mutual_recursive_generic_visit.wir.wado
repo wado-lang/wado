@@ -607,11 +607,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     ptr_13 = 0;
     block {
         l57: loop {
-            i = $mv$data$start + ptr_13;
-            $licm_arith_7 = $mv$data$end - ptr_13;
-            $licm_arith_7 = local.tee i($inline_cm_await_blocked_5: block -> i32 {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_4: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: i;
+                    break $inline_cm_stream_write_once_4: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -621,7 +621,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_5: at;
+                break $inline_cm_stream_write_once_4: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
@@ -644,7 +644,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
 }
 
 fn "core:prelude/array.wado/core:prelude/array.wado/seq_eq<inline_mutual_recursive_generic_visit.wado/Node>$dae[a_start,b_start]"(a, a_end, b, b_end) {
-    let $load_2: ref "core:prelude/list.wado//List<inline_mutual_recursive_generic_visit.wado/Node>";
+    let $load_4: ref "core:prelude/list.wado//List<inline_mutual_recursive_generic_visit.wado/Node>";
     let self_6: ref "inline_mutual_recursive_generic_visit.wado//Node";
     let other_7: ref "inline_mutual_recursive_generic_visit.wado//Node";
     let $eq_self_Leaf_2: ref "inline_mutual_recursive_generic_visit.wado//LeafNode";
@@ -673,7 +673,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/seq_eq<inline_mutual_recursi
                     $eq_self_Branch_4 = ref.cast "inline_mutual_recursive_generic_visit.wado//Node::Branch"(self_6).payload_0;
                     if ref.test "inline_mutual_recursive_generic_visit.wado//Node::Branch"(other_7) {
                         $eq_other_Branch_5 = ref.cast "inline_mutual_recursive_generic_visit.wado//Node::Branch"(other_7).payload_0;
-                        break $inline_inline_mutual_recursive_generic_visit_wado_Node_core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: "core:prelude/array.wado/core:prelude/array.wado/seq_eq<inline_mutual_recursive_generic_visit.wado/Node>$dae[a_start,b_start]"(local.tee $load_2($eq_self_Branch_4.children).repr, $load_2.used, local.tee $load_2($eq_other_Branch_5.children).repr, $load_2.used);
+                        break $inline_inline_mutual_recursive_generic_visit_wado_Node_core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: "core:prelude/array.wado/core:prelude/array.wado/seq_eq<inline_mutual_recursive_generic_visit.wado/Node>$dae[a_start,b_start]"(local.tee $load_4($eq_self_Branch_4.children).repr, $load_4.used, local.tee $load_4($eq_other_Branch_5.children).repr, $load_4.used);
                     } else {
                         break $inline_inline_mutual_recursive_generic_visit_wado_Node_core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
                     }

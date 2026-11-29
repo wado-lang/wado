@@ -307,7 +307,7 @@ fn "destructuring_assign_index_swap_unchecked.wado/toks"() {
 
 fn "destructuring_assign_index_swap_unchecked.wado/both_vouched"() {
     let $load_0: ref null "Array<destructuring_assign_index_swap_unchecked.wado/Tok>";
-    let $load_5: i32;
+    let $load_9: i32;
     let ts: ref null "core:prelude/list.wado//List<destructuring_assign_index_swap_unchecked.wado/Tok>";
     let $drop_spill_2: i32;
     let $index_3: i32;
@@ -328,16 +328,16 @@ fn "destructuring_assign_index_swap_unchecked.wado/both_vouched"() {
     } else {
         $taken_10.id = $taken_7.id;
     }
-    $drop_spill_2 = ($load_5 = ts.used; if @unlikely(1 >= $load_5) {
+    $drop_spill_2 = ($load_9 = ts.used; if @unlikely(1 >= $load_9) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<destructuring_assign_index_swap_unchecked.wado/Tok>^core:prelude/traits.wado/IndexRef<i32>::index_ref$contract_report0"(0, $load_5, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("destructuring_assign_index_swap_unchecked.wado:25"), used: 49 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<destructuring_assign_index_swap_unchecked.wado/Tok>^core:prelude/traits.wado/IndexRef<i32>::index_ref$contract_report0"(0, $load_9, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("destructuring_assign_index_swap_unchecked.wado:25"), used: 49 });
         unreachable;
     }; builtin::array_get_value<ref null "destructuring_assign_index_swap_unchecked.wado//Tok">($load_0, 0).id * 10) + builtin::array_get_value<ref null "destructuring_assign_index_swap_unchecked.wado//Tok">($load_0, 1).id;
     if ref.is_null(ts) == 0 {
         $index_3 = 0;
         b8: block {
             l9: loop {
-                break_if b8 (builtin::i64_extend_i32_s($index_3) + 3_i64) >= builtin::i64_extend_i32_s($load_5);
+                break_if b8 (builtin::i64_extend_i32_s($index_3) + 3_i64) >= builtin::i64_extend_i32_s($load_9);
                 if ref.is_null(builtin::array_get_value<ref null "destructuring_assign_index_swap_unchecked.wado//Tok">($load_0, $index_3)) == 0 {
                 }
                 $index_3 = $index_3 + 1;
@@ -355,7 +355,7 @@ fn "destructuring_assign_index_swap_unchecked.wado/both_vouched"() {
         };
         b14: block {
             l15: loop {
-                break_if b14 $index_3 >= $load_5;
+                break_if b14 $index_3 >= $load_9;
                 if ref.is_null(builtin::array_get_value<ref null "destructuring_assign_index_swap_unchecked.wado//Tok">($load_0, $index_3)) == 0 {
                 }
                 $index_3 = $index_3 + 1;
@@ -978,11 +978,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     ptr_13 = 0;
     block {
         l144: loop {
-            i = $mv$data$start + ptr_13;
-            $licm_arith_7 = $mv$data$end - ptr_13;
-            $licm_arith_7 = local.tee i($inline_cm_await_blocked_5: block -> i32 {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_4: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_5: i;
+                    break $inline_cm_stream_write_once_4: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -992,7 +992,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_5: at;
+                break $inline_cm_stream_write_once_4: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;

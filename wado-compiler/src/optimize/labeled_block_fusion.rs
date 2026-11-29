@@ -2287,6 +2287,8 @@ enum SlotSource {
         /// Statements a `Block` wrapper ran before the labeled block, hoisted out.
         lead: Vec<StmtId>,
         exits: Vec<Exit>,
+        /// The exits whose value is a merge, by that value's node.
+        merged: IndexMap<ExprId, MergedExit>,
     },
     /// `let temp = match / if / switch …`, the merges nested in its arms
     /// included, all of which yield nothing once their tails assign the slots.
@@ -2350,7 +2352,7 @@ fn plan_slot_temp_sroa(engine: &mut Engine, let_s: StmtId) -> Option<SlotTempSro
     // Ordered ahead of the read census below, which walks the whole body.
     match &labeled {
         Some((_, _, lb_block)) if body.falls_through(*lb_block) => return None,
-        None if !is_merge(body, lv) => return None,
+        None if !yields_merge(body, lv) => return None,
         _ => {}
     }
 
@@ -2391,15 +2393,19 @@ fn plan_slot_temp_sroa(engine: &mut Engine, let_s: StmtId) -> Option<SlotTempSro
 
     // Only a materializing exit reads a field this pass wrote itself, and
     // `$value_copy$T` insertion is long past. Offer it where every slot is a
-    // scalar, which value semantics copy for free.
-    let materializable = pads
+    // scalar, which value semantics copy for free, or where it is a call beside
+    // a tuple, whose result nothing else holds.
+    let scalar_slots = pads
         .iter()
         .all(|p| matches!(p, Some(Pad::Int(_) | Pad::Float(_) | Pad::Bool | Pad::Char)));
     let mut sink = SlotExitChecker {
+        type_table,
+        merged: IndexMap::default(),
         widest,
         wanted: fields.iter().map(|(field_index, _)| *field_index).collect(),
-        materializable,
+        scalar_slots,
         struct_arity: None,
+        saw_tuple: false,
         saw_materialize: false,
     };
     let source = if let Some((lead, label, lb_block)) = labeled {
@@ -2409,6 +2415,7 @@ fn plan_slot_temp_sroa(engine: &mut Engine, let_s: StmtId) -> Option<SlotTempSro
             lb_block,
             lead,
             exits,
+            merged: std::mem::take(&mut sink.merged),
         }
     } else {
         let mut walk = TailWalk {
@@ -2493,6 +2500,18 @@ fn is_merge(body: &Body, e: ExprId) -> bool {
     )
 }
 
+/// A merge, or a block whose statements lead up to one, such as the
+/// `{ let v = e; match tag(v) { … } }` a stored variant return leaves. A block
+/// ending in a literal is `sroa`'s to split.
+fn yields_merge(body: &Body, e: ExprId) -> bool {
+    is_merge(body, e)
+        || body
+            .unbroken_block(e)
+            .and_then(|b| body.block_tail(b))
+            .and_then(Operand::as_expr)
+            .is_some_and(|tail| yields_merge(body, tail))
+}
+
 /// Every [`Tail`] of a merge and of the merges in its arms, once `sink` has
 /// accepted the value each hands over. An arm that diverges hands over none.
 struct TailWalk<'s, S> {
@@ -2550,21 +2569,34 @@ impl<S: ExitSink> TailWalk<'_, S> {
     }
 }
 
+/// A `break L: <merge>`: the merges its value passes through and the tails
+/// that hand it over, which assign the slots in their place as a `let temp =
+/// <merge>` source's do.
+struct MergedExit {
+    merges: Vec<ExprId>,
+    tails: Vec<Tail>,
+}
+
 /// [`ExitSink`] for the slot rule. A literal exit hands over its own operands,
-/// anything else the aggregate, which the rewrite binds and projects.
-struct SlotExitChecker {
+/// a merge each of its tails, anything else the aggregate, which the rewrite
+/// binds and projects.
+struct SlotExitChecker<'t> {
+    type_table: &'t TypeTable,
+    /// Each exit value that is a merge, by its node.
+    merged: IndexMap<ExprId, MergedExit>,
     widest: usize,
     /// The field indices the consumer projects. A struct literal's fields are
     /// named rather than positional, so width says nothing about which are
     /// there, and [`SlotExitChecker::admissible`] wants the count.
     wanted: Vec<u32>,
-    materializable: bool,
+    scalar_slots: bool,
     /// Arity of the struct the exits build, from the first literal that says.
     struct_arity: Option<usize>,
+    saw_tuple: bool,
     saw_materialize: bool,
 }
 
-impl SlotExitChecker {
+impl SlotExitChecker<'_> {
     /// A named struct is decomposed only when the reads cover every field.
     ///
     /// A `[tag, slots…]` tuple is a carrier `sroa_variant_return` made and
@@ -2573,26 +2605,47 @@ impl SlotExitChecker {
     /// `String`, whose `repr` a `s.len()` consumer never reads, and taking half
     /// of one leaves the object alive with that shape gone.
     ///
-    /// A materializing exit needs a struct-literal sibling. Alone it is
-    /// pointless, since a block whose every exit calls out allocates on each of
-    /// them anyway. Beside a tuple it would be sound, `widest` having already
-    /// proved every projected slot is carried; that case waits on something to
-    /// measure it against.
+    /// A materializing exit needs a literal sibling. Alone it is pointless,
+    /// since a block whose every exit calls out allocates on each of them
+    /// anyway.
     fn admissible(&self) -> bool {
         match self.struct_arity {
-            Some(arity) => arity == self.wanted.len(),
-            None => !self.saw_materialize,
+            Some(arity) => {
+                arity == self.wanted.len() && (self.scalar_slots || !self.saw_materialize)
+            }
+            None => self.saw_tuple || !self.saw_materialize,
         }
     }
 }
 
-impl ExitSink for SlotExitChecker {
+impl ExitSink for SlotExitChecker<'_> {
     fn visit(&mut self, body: &Body, value: Option<Operand>) -> bool {
         let Some(e) = value.and_then(Operand::as_expr) else {
             return false;
         };
+        if yields_merge(body, e) {
+            let type_table = self.type_table;
+            let mut walk = TailWalk {
+                sink: &mut *self,
+                type_table,
+                merges: Vec::new(),
+                tails: Vec::new(),
+            };
+            if !walk.merge(body, e) {
+                return false;
+            }
+            let merged = MergedExit {
+                merges: walk.merges,
+                tails: walk.tails,
+            };
+            self.merged.insert(e, merged);
+            return true;
+        }
         match &body.exprs[e].kind {
-            ExprKind::TupleLiteral { elements } => elements.len() > self.widest,
+            ExprKind::TupleLiteral { elements } => {
+                self.saw_tuple = true;
+                elements.len() > self.widest
+            }
             ExprKind::StructLiteral { fields, .. } => {
                 if self
                     .struct_arity
@@ -2605,9 +2658,9 @@ impl ExitSink for SlotExitChecker {
                     .iter()
                     .all(|w| fields.iter().any(|f| f.field_index == *w))
             }
-            _ => {
+            kind => {
                 self.saw_materialize = true;
-                self.materializable
+                self.scalar_slots || matches!(kind, ExprKind::Call { .. })
             }
         }
     }
@@ -2629,9 +2682,10 @@ fn perform_slot_temp_sroa(
             lb_block,
             lead,
             exits,
+            merged,
         } => {
             replace_exits(engine, exits, |engine, s| {
-                scalarize_exit(engine, s, label, &plan)
+                scalarize_exit(engine, s, label, merged, &plan)
             });
             let held = StmtKind::LabeledBlock {
                 label: label.clone(),
@@ -2644,15 +2698,7 @@ fn perform_slot_temp_sroa(
             merges,
             tails,
         } => {
-            scalarize_tails(engine, tails, &plan);
-            for &m in merges {
-                let node = &mut engine.body.exprs[m];
-                node.type_id = TypeTable::UNIT;
-                if let ExprKind::LabeledBlock { result_type, .. } = &mut node.kind {
-                    *result_type = TypeTable::UNIT;
-                }
-                engine.enqueue(NodeRef::Expr(m));
-            }
+            scalarize_merge(engine, merges, tails, &plan);
             (Vec::new(), StmtKind::Expr(Operand::Expr(*merge)))
         }
     };
@@ -2702,8 +2748,15 @@ fn perform_slot_temp_sroa(
 }
 
 /// What `break L: [e0, …]` becomes: the slot assignments the projections read
-/// and a value-less `break L`.
-fn scalarize_exit(engine: &mut Engine, s: StmtId, label: &str, plan: &SlotTempSroa) -> Vec<StmtId> {
+/// and a value-less `break L`. A merge exit assigns them in its tails, and runs
+/// as a statement ahead of the break.
+fn scalarize_exit(
+    engine: &mut Engine,
+    s: StmtId,
+    label: &str,
+    merged: &IndexMap<ExprId, MergedExit>,
+    plan: &SlotTempSroa,
+) -> Vec<StmtId> {
     let StmtKind::Break {
         value: Some(Operand::Expr(exit)),
         ..
@@ -2712,7 +2765,13 @@ fn scalarize_exit(engine: &mut Engine, s: StmtId, label: &str, plan: &SlotTempSr
         unreachable!("guarded by SlotExitChecker")
     };
     let span = engine.body.stmts[s].span;
-    let mut out = slot_writes(engine, exit, plan, span);
+    let mut out = match merged.get(&exit) {
+        Some(m) => {
+            scalarize_merge(engine, &m.merges, &m.tails, plan);
+            vec![engine.alloc_stmt(StmtKind::Expr(Operand::Expr(exit)), span)]
+        }
+        None => slot_writes(engine, exit, plan, span),
+    };
     let brk = engine.alloc_stmt(
         StmtKind::Break {
             label: Some(label.to_owned()),
@@ -2722,6 +2781,20 @@ fn scalarize_exit(engine: &mut Engine, s: StmtId, label: &str, plan: &SlotTempSr
     );
     out.push(brk);
     out
+}
+
+/// Each tail of a merge assigns the slots in its place, and the merges it
+/// passes through yield nothing.
+fn scalarize_merge(engine: &mut Engine, merges: &[ExprId], tails: &[Tail], plan: &SlotTempSroa) {
+    scalarize_tails(engine, tails, plan);
+    for &m in merges {
+        let node = &mut engine.body.exprs[m];
+        node.type_id = TypeTable::UNIT;
+        if let ExprKind::LabeledBlock { result_type, .. } = &mut node.kind {
+            *result_type = TypeTable::UNIT;
+        }
+        engine.enqueue(NodeRef::Expr(m));
+    }
 }
 
 /// What each merge tail becomes: the slot assignments, in the tail's place.

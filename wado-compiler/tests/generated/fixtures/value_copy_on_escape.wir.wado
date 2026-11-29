@@ -427,8 +427,7 @@ fn "value_copy_on_escape.wado/$test_1_pushing_a_variable_copies_it"() {
     "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>::grow"(local.tee $sroa_write_back_60(struct.new "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>" { repr: $sroa_outer_repr_58, used: 0 }));
     builtin::array_set<ref "core:prelude/list.wado//List<i32>">(local.tee $sroa_outer_repr_58($sroa_write_back_60.repr), 0, value_20);
     builtin::array_set<i32>(elements_15, 0, 999);
-    value_20 = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_outer_repr_58, 0);
-    self_49 = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_outer_repr_58, 0).used;
+    self_49 = local.tee value_20(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_outer_repr_58, 0)).used;
     if @unlikely(0 >= self_49) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, self_49, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("value_copy_on_escape.wado:41"), used: 28 });
@@ -453,8 +452,7 @@ fn "value_copy_on_escape.wado/$test_2_single_use_parameter_is_moved_but_the_call
     "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>::grow"(local.tee $sroa_write_back_63(struct.new "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>" { repr: $sroa_sink_repr_61, used: 0 }));
     builtin::array_set<ref "core:prelude/list.wado//List<i32>">(local.tee $sroa_sink_repr_61($sroa_write_back_63.repr), 0, v_19);
     builtin::array_set<i32>(elements_15, 0, 999);
-    v_19 = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_sink_repr_61, 0);
-    self_51 = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_sink_repr_61, 0).used;
+    self_51 = local.tee v_19(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_sink_repr_61, 0)).used;
     if @unlikely(0 >= self_51) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, self_51, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("value_copy_on_escape.wado:52"), used: 28 });

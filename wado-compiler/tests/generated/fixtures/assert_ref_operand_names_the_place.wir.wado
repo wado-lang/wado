@@ -399,15 +399,11 @@ fn "assert_ref_operand_names_the_place.wado/$hole_fmt$assert_ref_operand_names_t
 }
 
 fn "assert_ref_operand_names_the_place.wado/$cm_export__$test_0_a_reference_to_an_element"() {
-    let r: ref "assert_ref_operand_names_the_place.wado//P";
-    let $v_1_2: ref "assert_ref_operand_names_the_place.wado//P";
-    let elements: ref "Array<assert_ref_operand_names_the_place.wado/P>";
-    r = builtin::array_get_value<ref "assert_ref_operand_names_the_place.wado//P">(local.tee elements(array.new_fixed<ref "assert_ref_operand_names_the_place.wado//P">(struct.new "assert_ref_operand_names_the_place.wado//P" { a: 1 })), 0);
-    $v_1_2 = builtin::array_get_value<ref "assert_ref_operand_names_the_place.wado//P">(elements, 0);
-    if @unlikely(ref.eq(r, $v_1_2) == 0) {
+    let $load_0: ref "assert_ref_operand_names_the_place.wado//P";
+    if @unlikely(ref.eq(local.tee $load_0(builtin::array_get_value<ref "assert_ref_operand_names_the_place.wado//P">(array.new_fixed<ref "assert_ref_operand_names_the_place.wado//P">(struct.new "assert_ref_operand_names_the_place.wado//P" { a: 1 }), 0)), $load_0) == 0) {
         cold_path;
         let $mv_arg_1: ref "core:prelude/string.wado//String";
-        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<assert_ref_operand_names_the_place.wado/$tmpl$1a34def54254baf8,[&assert_ref_operand_names_the_place.wado/P,&assert_ref_operand_names_the_place.wado/P]>"(struct.new "assert_ref_operand_names_the_place.wado//$tmpl$1a34def54254baf8" { h0: r, h1: $v_1_2, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_reference_to_an_element at assert_ref_operand_names_the_place.wado:17
+        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<assert_ref_operand_names_the_place.wado/$tmpl$1a34def54254baf8,[&assert_ref_operand_names_the_place.wado/P,&assert_ref_operand_names_the_place.wado/P]>"(struct.new "assert_ref_operand_names_the_place.wado//$tmpl$1a34def54254baf8" { h0: $load_0, h1: $load_0, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_reference_to_an_element at assert_ref_operand_names_the_place.wado:17
 condition: ref_eq(r, &xs[0])
 r: "), used: 132 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_reference_to_an_element at assert_ref_operand_names_the_place.wado:17
 condition: ref_eq(r, &xs[0])

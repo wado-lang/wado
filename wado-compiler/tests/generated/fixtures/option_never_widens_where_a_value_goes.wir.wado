@@ -637,6 +637,7 @@ fn "option_never_widens_where_a_value_goes.wado/list"() {
 }
 
 fn "option_never_widens_where_a_value_goes.wado/list_with_spare_capacity"() {
+    let $load_5: ref "tuple//[core:prelude/option.wado/Option<option_never_widens_where_a_value_goes.wado/T>, i32]";
     let out: ref "Array<[core:prelude/option.wado/Option<option_never_widens_where_a_value_goes.wado/T>,i32]>";
     let index_24: i32;
     let v_25: ref "tuple//[core:prelude/option.wado/Option<!>, i32]";
@@ -659,11 +660,11 @@ fn "option_never_widens_where_a_value_goes.wado/list_with_spare_capacity"() {
             continue l6;
         };
     };
-    return ((if ref.is_null(local.tee o(builtin::array_get_value<ref "tuple//[core:prelude/option.wado/Option<option_never_widens_where_a_value_goes.wado/T>, i32]">(out, 0).0)) == 0 -> i32 {
+    return ((if ref.is_null(local.tee o(local.tee $load_5(builtin::array_get_value<ref "tuple//[core:prelude/option.wado/Option<option_never_widens_where_a_value_goes.wado/T>, i32]">(out, 0)).0)) == 0 -> i32 {
         o.n;
     } else {
         -1;
-    }) + builtin::array_get_value<ref "tuple//[core:prelude/option.wado/Option<option_never_widens_where_a_value_goes.wado/T>, i32]">(out, 0).1) + 1;
+    }) + $load_5.1) + 1;
 }
 
 fn "option_never_widens_where_a_value_goes.wado/$test_0_an_option____value_widens_to_the_option_t__it_goes_to"() {

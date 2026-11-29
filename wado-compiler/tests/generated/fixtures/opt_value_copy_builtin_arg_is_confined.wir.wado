@@ -111,10 +111,9 @@ fn "opt_value_copy_builtin_arg_is_confined.wado/run"() with Stdout {
             sum = sum + probe = builtin::array_get_value<ref "opt_value_copy_builtin_arg_is_confined.wado//Rule">($licm_repr_136, i_27).name; sum = 0; i_140 = 0; $licm_used_31 = probe.used; $licm_repr_32 = probe.repr; b2: block {
                 l3: loop {
                     break_if b2 i_140 >= $licm_used_214;
-                    probe = builtin::array_get_value<ref "core:prelude/string.wado//String">($licm_repr_215, i_140);
-                    if $inline_longest_1__$inline_core_prelude_array_wado_seq_eq_u8__4: block -> bool {
-                        if local.tee a_end(probe.used) != $licm_used_31 {
-                            break $inline_longest_1__$inline_core_prelude_array_wado_seq_eq_u8__4: 0;
+                    if $inline_longest_1__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: block -> bool {
+                        if local.tee a_end(local.tee probe(builtin::array_get_value<ref "core:prelude/string.wado//String">($licm_repr_215, i_140)).used) != $licm_used_31 {
+                            break $inline_longest_1__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: 0;
                         }
                         i_162 = 0;
                         $licm_repr_27 = probe.repr;
@@ -122,19 +121,19 @@ fn "opt_value_copy_builtin_arg_is_confined.wado/run"() with Stdout {
                             l7: loop {
                                 break_if b6 (builtin::i64_extend_i32_s(i_162) + 3_i64) >= builtin::i64_extend_i32_s(a_end);
                                 if builtin::array_get_value<u8>($licm_repr_27, i_162) != builtin::array_get_value<u8>($licm_repr_32, i_162) {
-                                    break $inline_longest_1__$inline_core_prelude_array_wado_seq_eq_u8__4: 0;
+                                    break $inline_longest_1__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: 0;
                                 }
                                 i_162 = i_162 + 1;
                                 if builtin::array_get_value<u8>($licm_repr_27, i_162) != builtin::array_get_value<u8>($licm_repr_32, i_162) {
-                                    break $inline_longest_1__$inline_core_prelude_array_wado_seq_eq_u8__4: 0;
+                                    break $inline_longest_1__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: 0;
                                 }
                                 i_162 = i_162 + 1;
                                 if builtin::array_get_value<u8>($licm_repr_27, i_162) != builtin::array_get_value<u8>($licm_repr_32, i_162) {
-                                    break $inline_longest_1__$inline_core_prelude_array_wado_seq_eq_u8__4: 0;
+                                    break $inline_longest_1__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: 0;
                                 }
                                 i_162 = i_162 + 1;
                                 if builtin::array_get_value<u8>($licm_repr_27, i_162) != builtin::array_get_value<u8>($licm_repr_32, i_162) {
-                                    break $inline_longest_1__$inline_core_prelude_array_wado_seq_eq_u8__4: 0;
+                                    break $inline_longest_1__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: 0;
                                 }
                                 i_162 = i_162 + 1;
                                 continue l7;
@@ -144,13 +143,13 @@ fn "opt_value_copy_builtin_arg_is_confined.wado/run"() with Stdout {
                             l13: loop {
                                 break_if b12 i_162 >= a_end;
                                 if builtin::array_get_value<u8>($licm_repr_27, i_162) != builtin::array_get_value<u8>($licm_repr_32, i_162) {
-                                    break $inline_longest_1__$inline_core_prelude_array_wado_seq_eq_u8__4: 0;
+                                    break $inline_longest_1__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: 0;
                                 }
                                 i_162 = i_162 + 1;
                                 continue l13;
                             };
                         };
-                        break $inline_longest_1__$inline_core_prelude_array_wado_seq_eq_u8__4: 1;
+                        break $inline_longest_1__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: 1;
                     } {
                         sum = sum + $licm_used_31;
                     }
@@ -358,11 +357,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     ptr_13 = 0;
     block {
         l55: loop {
-            i = $mv$data$start + ptr_13;
-            $licm_arith_7 = $mv$data$end - ptr_13;
-            $licm_arith_7 = local.tee i($inline_cm_await_blocked_6: block -> i32 {
+            $licm_arith_7 = local.tee i($inline_cm_stream_write_once_5: block -> i32 {
+                i = $mv$data$start + ptr_13;
+                $licm_arith_7 = $mv$data$end - ptr_13;
                 if local.tee i("wasi/stream-write"(handle, i, select i32($licm_arith_7 < 268435455, $licm_arith_7, 268435455))) != -1 {
-                    break $inline_cm_await_blocked_6: i;
+                    break $inline_cm_stream_write_once_5: i;
                 }
                 i = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, i);
@@ -372,7 +371,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
                 drop("mem/realloc"($licm_arith_7, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
                 "wasi/waitable-set-drop"(i);
-                break $inline_cm_await_blocked_6: at;
+                break $inline_cm_stream_write_once_5: at;
             }) >>u 4;
             i = (if local.tee i(i & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;

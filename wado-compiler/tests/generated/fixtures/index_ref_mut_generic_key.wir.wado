@@ -360,17 +360,16 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "index_ref_mut_generic_key.wado/$test_0"() {
+    let $load_0: ref "index_ref_mut_generic_key.wado//Cell";
     let $v_0: i32;
-    let self_17: ref "index_ref_mut_generic_key.wado//Cell";
-    let $sroa_$sroa_c_cells_62_repr_63: ref "Array<index_ref_mut_generic_key.wado/Cell>";
-    local.tee self_17(builtin::array_get_value<ref "index_ref_mut_generic_key.wado//Cell">(local.tee $sroa_$sroa_c_cells_62_repr_63(array.new_fixed<ref "index_ref_mut_generic_key.wado//Cell">(struct.new "index_ref_mut_generic_key.wado//Cell" { n: 1 })), 0)).n = self_17.n + 1;
-    if @unlikely(local.tee $v_0(builtin::array_get_value<ref "index_ref_mut_generic_key.wado//Cell">($sroa_$sroa_c_cells_62_repr_63, 0).n) != 2) {
+    local.tee $load_0(builtin::array_get_value<ref "index_ref_mut_generic_key.wado//Cell">(array.new_fixed<ref "index_ref_mut_generic_key.wado//Cell">(struct.new "index_ref_mut_generic_key.wado//Cell" { n: 1 }), 0)).n = $load_0.n + 1;
+    if @unlikely(local.tee $v_0($load_0.n) != 2) {
         cold_path;
         "index_ref_mut_generic_key.wado/$test_0$cold1"($v_0);
         unreachable;
     }
-    builtin::array_get_value<ref "index_ref_mut_generic_key.wado//Cell">($sroa_$sroa_c_cells_62_repr_63, 0).n = 7;
-    if @unlikely(local.tee $v_0(builtin::array_get_value<ref "index_ref_mut_generic_key.wado//Cell">($sroa_$sroa_c_cells_62_repr_63, 0).n) != 7) {
+    $load_0.n = 7;
+    if @unlikely(local.tee $v_0($load_0.n) != 7) {
         cold_path;
         "index_ref_mut_generic_key.wado/$test_0$cold0"($v_0);
         unreachable;

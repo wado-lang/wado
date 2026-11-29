@@ -644,7 +644,7 @@ fn "http_uninit_string_conditional_trap.wado/$cm_task_entry__handle"(request) wi
     let $sroa_result_used_19_283: i32;
     let $sroa_write_back_20_284: ref "core:prelude/list.wado//List<u8>";
     let $sroa_$temp_inline_core_prelude_string_wado_StrUtf8ByteIter_core_prelude_iter_wado_Iterator__collect_core_prelude_list_wado_List_u8___19_0_repr_290: ref Array<u8>;
-    if (ref.is_null("http_uninit_string_conditional_trap.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-path-with-query"(request)) == 0) == 0 {
+    if ref.is_null("http_uninit_string_conditional_trap.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-path-with-query"(request)) {
         body_str = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("fallback"), used: 8 };
     } else {
         body_str = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97, 98, 99, 10), used: 4 };
@@ -1075,7 +1075,7 @@ fn "core:prelude/async.wado/copy_result"(packed) {
 }
 
 fn "core:prelude/async.wado/settled_copy"(handle, packed) {
-    let $load_1: ref "Array<core:prelude/async.wado/CopySettlement>";
+    let $load_2: ref "Array<core:prelude/async.wado/CopySettlement>";
     let status: i32;
     let self_32: ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>";
     let self_38: i32;
@@ -1098,10 +1098,10 @@ fn "core:prelude/async.wado/settled_copy"(handle, packed) {
                     "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>::remove$contract_report0"(packed, handle, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:640"), used: 27 });
                     unreachable;
                 }
-                handle = builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(local.tee $load_1(self_32.repr), packed).packed;
-                builtin::array_copy<ref "core:prelude/async.wado//CopySettlement">($load_1, packed, $load_1, packed + 1, (local.tee self_38(self_32.used) - 1) - packed);
+                handle = builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(local.tee $load_2(self_32.repr), packed).packed;
+                builtin::array_copy<ref "core:prelude/async.wado//CopySettlement">($load_2, packed, $load_2, packed + 1, (local.tee self_38(self_32.used) - 1) - packed);
                 self_32.used = local.tee packed(self_38 - 1);
-                builtin::array_set<ref "core:prelude/async.wado//CopySettlement">($load_1, packed, ref.null none);
+                builtin::array_set<ref "core:prelude/async.wado//CopySettlement">($load_2, packed, ref.null none);
                 return handle;
             }
             packed = packed + 1;

@@ -23,7 +23,7 @@ use oci_client::secrets::RegistryAuth;
 use oci_client::{Client, Reference};
 use wado_compiler::hashmap::IndexMap;
 use wado_host::sync::{joined, lock};
-use wado_host::tls_trust::extra_ca_certs;
+use wado_host::tls_trust::{extra_ca_certs, install_default_crypto_provider};
 use wado_lsp::host::discovery::home_dir;
 
 pub use oci_client::Reference as OciReference;
@@ -113,6 +113,7 @@ pub async fn pull_component(reference: &Reference) -> anyhow::Result<Bytes> {
 }
 
 fn client() -> Client {
+    install_default_crypto_provider();
     let config = ClientConfig {
         extra_root_certificates: extra_root_certificates(),
         ..ClientConfig::default()

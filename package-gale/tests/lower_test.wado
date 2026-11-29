@@ -20,7 +20,7 @@ use {
     Visibility,
     prediction_guards,
 } from "../src/ir.wado";
-use { collect_literal_tokens } from "../src/lexer_gen.wado";
+use { collect_literal_tokens } from "../src/lexer_lower.wado";
 use { lower } from "../src/lower.wado";
 use { LowerContext } from "../src/lower_context.wado";
 use { GrammarAnalysis } from "../src/grammar_analysis.wado";
@@ -3014,7 +3014,7 @@ test "a prefix alt's scan operand climbs from the parse operand's precedence" {
 }
 
 // ===========================================================================
-// `lexer_gen.wado`. The focus is anonymous-literal hoisting: parser-rule
+// `lexer_lower.wado` and `lexer_emit.wado`. The focus is anonymous-literal hoisting: parser-rule
 // literals like `'x'` that ANTLR4 auto-promotes to anonymous lexer tokens must
 // be discovered by `collect_literal_tokens` regardless of which IR transformer
 // (`Not`, `Label`, `Group`, `Repeat`) wraps them. `gen_token_constants` also
@@ -3023,16 +3023,16 @@ test "a prefix alt's scan operand climbs from the parse operand's precedence" {
 
 use { count_occurrences } from "./support/text.wado";
 use { parse_grammar, lexer_dump } from "./support/fixtures.wado";
+use { gen_token_constants, gen_lexer } from "../src/lexer_emit.wado";
 use {
-    gen_token_constants,
-    gen_lexer,
+    lexer_token_table,
     settle_lexer,
-    lexer_try_fn_name,
     lexer_mode_attr_use,
     compute_elem_first_chars,
     resolve_ci,
     lit_name,
-} from "../src/lexer_gen.wado";
+} from "../src/lexer_lower.wado";
+use { lexer_try_fn_name } from "../src/lexer_gir.wado";
 use { CodeWriter } from "wado-lang:wadopoet";
 use { MemberDecls, MemberField, MemberMethod } from "../src/java2wado/jmembers.wado";
 use { SuperOp } from "../src/superclass.wado";
@@ -3125,7 +3125,7 @@ fn token_globals_for<S: AsStrSlice>(input: S) -> String {
     let g = parse_grammar(input);
     let lits = collect_literal_tokens(&g.parser_rules);
     let mut w = CodeWriter::new();
-    gen_token_constants(&mut w, &g.lexer_rules, &lits);
+    gen_token_constants(&mut w, &lexer_token_table(&g.lexer_rules, &lits));
     return w.to_string();
 }
 
@@ -3152,7 +3152,7 @@ fn lexer_source<S: AsStrSlice>(src: S) -> String {
     let no_ops: List<SuperOp> = [];
     let lowered = lower(&g, &[]);
     let lexer = settle_lexer(&lowered, HashMap::new(), &members, "", &no_ops, &lexer_mode_attr_use(&g));
-    gen_lexer(&mut w, &lowered, &lexer, &members, false, "", &no_ops);
+    gen_lexer(&mut w, &lexer, &lowered.lit_tokens, &lowered.mode_names, &members, false, "", &no_ops);
     return w.to_string();
 }
 
@@ -3740,6 +3740,25 @@ A : ('_' | D) 'z' (D | 'x')* ;");
     assert report.contains("char set 2");
 }
 
+test "lexer dump shares one fragment matcher where a set test makes tail position moot" {
+    let report = lexer_dump("grammar T;
+r : A B ;
+A : F ;
+B : F 'y' ;
+fragment F : 'x' ('a' | 'b') ;");
+
+    assert report.contains("fragment matcher frag_F");
+    assert !report.contains("frag_tail_F");
+}
+
+test "lexer dump names what follows a non-greedy repeat" {
+    let report = lexer_dump("grammar T;
+r : A ;
+A : ('a' | 'ab') 'b' .*? 'c' ;");
+
+    assert report.contains("alternation ('a' | 'ab') then 'b' .*? 'c' — ");
+}
+
 test "lexer dump reports a rule made of earlier rules as subsumed" {
     // Every match of `EITHER` is a match of `A` or `B` at the same length, and
     // both are declared first, so `EITHER` never wins and is not dispatched.
@@ -3843,6 +3862,22 @@ CMT : '/*' (CMT | .)+? '*/' ;");
 
     assert report.contains("rule CMT — ATN-class: latn_match (latn rule 0)");
     assert report.contains("ATN-class 1");
+}
+
+test "lexer dump shows the replay of a rule whose matcher does not share its plan" {
+    // `CMT` matches by `latn_match` but locates its action with a static
+    // replay; `A`'s matcher and replay share one plan, counted once.
+    let report = lexer_dump("grammar T;
+options { language = Wado; }
+r : CMT A ;
+CMT : '/*' (CMT | .)+? '*/' { lx.skip(); } ;
+A : 'a'* 'b' { lx.skip(); } ;");
+
+    assert report.contains(
+        "rule CMT — ATN-class: latn_match (latn rule 0)\n  replay apply_CMT_actions\n  repeat (CMT | .)+? then '*/' — non-greedy",
+    );
+    assert !report.contains("replay apply_A_actions");
+    assert report.contains("greedy repeat: plain 1, lookahead-aware 0; non-greedy repeat: 1");
 }
 
 test "lexer dump keeps a loop off the ATN when a negated fragment excludes the other arm's lead" {

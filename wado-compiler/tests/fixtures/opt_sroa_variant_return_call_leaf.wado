@@ -1,0 +1,54 @@
+// A return leaf that reads a local bound to a call of another candidate is
+// not a stored variant: once that callee returns a tuple, the leaf passes its
+// tuple through. Destructured as a stored leaf, the call site rebuilt the
+// variant on the heap for the destructure to take apart again.
+
+#[inline(never)]
+fn lookup(k: i32) -> Option<i32> {
+    if k > 2 {
+        return Option::Some(k * 10);
+    }
+    return null;
+}
+
+#[inline(never)]
+fn via(k: i32) -> Option<i32> {
+    let found = lookup(k);
+    if k == 0 {
+        return Option::Some(-1);
+    }
+    return found;
+}
+
+// The call at the tail of a block it is bound through is the same call.
+#[inline(never)]
+fn via_block(k: i32) -> Option<i32> {
+    let found = wrapped: {
+        let doubled = k * 2;
+        lookup(doubled)
+    };
+    if k == 0 {
+        return Option::Some(-1);
+    }
+    return found;
+}
+
+test {
+    let mut sum = 0;
+    for let k of 0..<builtin::black_box(5) {
+        if let Some(v) = via(k) {
+            sum += v;
+        }
+        if let Some(v) = via_block(k) {
+            sum += v;
+        }
+    }
+    assert sum == -1 + 30 + 40 + -1 + 40 + 60 + 80;
+}
+
+__DATA__
+{
+    "test": {},
+    "wir_pass": {"O2": ["nir/sroa_variant_return"]},
+    "wir_not_expect:O2": ["struct.new \"core:prelude/option.wado//Option<i32>::Some\""]
+}
