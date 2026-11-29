@@ -7,9 +7,13 @@ license = { workspace = true }
 
 [features]
 default = ["toolchain"]
+# What compiles Wasm to machine code. A runner keeps it; the runtime a native
+# executable links runs code compiled ahead of time and turns it off.
+cranelift = ["wasmtime/cranelift", "wasmtime/parallel-compilation"]
 # What needs the compiler. A runner calls `wado` as a program and turns this
 # off: `wado-run-webgpu`, a workspace of its own, would otherwise build it.
 toolchain = [
+    "cranelift",
     "dep:wado-compiler",
     "dep:wado-lsp",
     "dep:wado-manifest",

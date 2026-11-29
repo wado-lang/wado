@@ -23,7 +23,11 @@ use wasmtime_wasi::I32Exit;
 use wasmtime_wasi::p3::bindings::Command;
 
 use crate::gc_log;
-use crate::guest::{Guest, GuestState, create_config, fuel_spent, host_linker, new_store};
+#[cfg(feature = "cranelift")]
+use crate::guest::create_config;
+#[cfg(not(feature = "cranelift"))]
+use crate::guest::run_config;
+use crate::guest::{Guest, GuestState, fuel_spent, host_linker, new_store};
 use crate::options::{
     CliExit, CompileKnobOpt, DirGrants, HELP_SPEC, HostKnobOpt, LogLevel, NO_DIR_SPEC, OptLevel,
     OptSpec, OptsHelp, ParamOpt, ProfileMode, RuntimeKnobOpt, RuntimeKnobs, match_opt, next_arg,
@@ -358,6 +362,7 @@ impl RunOptions {
     #[must_use]
     pub fn engine(&self) -> RunEngine<'_> {
         RunEngine {
+            #[cfg(feature = "cranelift")]
             opt_level: self.opt_level.to_wasmtime(),
             profile: &self.command.profile,
             gc_log: self.command.gc_log,
@@ -545,10 +550,22 @@ fn wado_binary() -> Result<PathBuf, CliExit> {
 
 /// A run's engine: its optimization level, profile and runtime knobs.
 pub struct RunEngine<'a> {
+    #[cfg(feature = "cranelift")]
     pub opt_level: wasmtime::OptLevel,
     pub profile: &'a ProfileMode,
     pub gc_log: bool,
     pub knobs: &'a RuntimeKnobs,
+}
+
+impl RunEngine<'_> {
+    /// The configuration of this engine, and of the one that compiles for it.
+    #[must_use]
+    pub fn config(&self) -> Config {
+        #[cfg(feature = "cranelift")]
+        return create_config(self.opt_level, self.profile, self.knobs);
+        #[cfg(not(feature = "cranelift"))]
+        return run_config(self.profile, self.knobs);
+    }
 }
 
 /// Runs a component that exports `wasi:cli/run` on `state`. `link` adds what a
@@ -559,6 +576,7 @@ pub struct RunEngine<'a> {
 ///
 /// Fails when the program does not load, traps or exits with an error, or when
 /// its profile cannot be written.
+#[cfg(feature = "cranelift")]
 pub async fn run<T: Guest>(
     runner: &str,
     wasm: &[u8],
@@ -604,7 +622,7 @@ async fn run_component<T: Guest>(
     state: T,
     link: impl FnOnce(&Engine, &Component, &mut Linker<T>) -> Result<()>,
 ) -> Result<()> {
-    let mut config = create_config(run_engine.opt_level, run_engine.profile, run_engine.knobs);
+    let mut config = run_engine.config();
     configure(&mut config);
     let engine = Engine::new(&config)?;
     let component = load(&engine)?;

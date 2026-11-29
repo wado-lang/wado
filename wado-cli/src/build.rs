@@ -380,8 +380,9 @@ pub async fn run(opts: BuildOptions) -> Result<(), CliExit> {
         let kind = EntryPointKind::Command;
         let linker = Linker::find()?;
         let entry = manifest::resolve_input(opts.input.clone(), kind, &format_usage())?;
+        let opt_level = opts.knobs.opt_level.to_wasmtime();
         let wasm = Box::pin(build_for_driver(&entry, kind, opts.knobs)).await?;
-        return linker.link(&wasm, Path::new(exe));
+        return linker.link(&wasm, opt_level, Path::new(exe));
     }
     if let Some(kind) = opts.driver {
         return Box::pin(emit_driver_component(opts, kind)).await;
