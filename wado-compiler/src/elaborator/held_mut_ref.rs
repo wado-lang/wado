@@ -49,8 +49,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // holding the cell replaces holding the `&mut`.
         let fix = match holder {
             Holder::Loop => {
-                "advance it with `while let Some(x) = it.next()`, whose receiver lasts \
-                             for one call"
+                "advance it with `while let Some(x) = it.next()`, whose receiver lasts for one call"
             }
             Holder::Param | Holder::Held(_) => {
                 "make the value a cell where it is owned, `Shared::new(value)`, and hold the cell"
