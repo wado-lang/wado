@@ -4,6 +4,8 @@
 //! payload's Wasm representation ([`slot_shape`]) and pads are never read.
 //! Whatever the rewrite misses, [`rebox_stragglers`] wraps back into a variant.
 
+use std::cell::Cell;
+
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::nir::{FuncId, NirBinaryOp, NirFunction, NirLiteralPattern, NirLocal};
 use crate::nir_arena::{
@@ -596,36 +598,98 @@ fn rebox_call(
         return;
     };
     let (variant_type, layout) = scalarized[&func_id].clone();
+    let bound = Bound {
+        prefix: "rebox",
+        local_type: layout.tuple_type,
+        block_type: variant_type,
+        span,
+    };
+    bind_in_place(body, locals, call, &bound, |body, local_index, name| {
+        rebuild_variant(body, local_index, name, variant_type, &layout, span)
+    });
+}
 
-    let local_index = NirLocal::push_minted(locals, "rebox", layout.tuple_type, false);
+/// What [`bind_in_place`] binds `e` as, and what the block it leaves yields.
+struct Bound {
+    prefix: &'static str,
+    local_type: TypeId,
+    block_type: TypeId,
+    span: Span,
+}
+
+/// Turn `e` into `{ let v = e; tail(v) }` in place. `e` moves to a fresh node
+/// so its id can host the block, keeping every parent operand valid.
+fn bind_in_place(
+    body: &mut Body,
+    locals: &mut Vec<NirLocal>,
+    e: ExprId,
+    bound: &Bound,
+    tail: impl FnOnce(&mut Body, u32, &str) -> ExprId,
+) {
+    let span = bound.span;
+    let local_index = NirLocal::push_minted(locals, bound.prefix, bound.local_type, false);
     let name = locals[local_index as usize].name.clone();
-    // The call moves to a fresh node so `call`'s id can host the wrapping
-    // block, keeping every parent operand valid.
-    let moved = body.take_expr(call);
-    let call_node = body.exprs.push(moved);
+    let moved = body.take_expr(e);
+    let value = body.exprs.push(moved);
     let let_stmt = body.stmts.push(StmtNode {
         kind: StmtKind::Let {
             name: name.clone(),
             local_index,
             is_mut: false,
-            type_id: layout.tuple_type,
-            value: Some(Operand::Expr(call_node)),
+            type_id: bound.local_type,
+            value: Some(Operand::Expr(value)),
             skip_value_copy: true,
         },
         span,
     });
-
-    let match_expr = rebuild_variant(body, local_index, &name, variant_type, &layout, span);
+    let tail = tail(body, local_index, &name);
     let tail = body.stmts.push(StmtNode {
-        kind: StmtKind::Expr(Operand::Expr(match_expr)),
+        kind: StmtKind::Expr(Operand::Expr(tail)),
         span,
     });
     let block = body.blocks.push(BlockNode {
         stmts: vec![let_stmt, tail],
         span,
     });
-    body.exprs[call].kind = ExprKind::plain_block(block, variant_type, "rebox");
-    body.exprs[call].type_id = variant_type;
+    body.exprs[e].kind = ExprKind::plain_block(block, bound.block_type, bound.prefix);
+    body.exprs[e].type_id = bound.block_type;
+}
+
+/// `match tag { 0 => arm(0), …, _ => arm(last) }`. The last case is the
+/// catch-all, so the match stays exhaustive whatever the tag holds.
+fn case_match(
+    body: &mut Body,
+    tag: Operand,
+    case_count: usize,
+    type_id: TypeId,
+    span: Span,
+    mut arm: impl FnMut(&mut Body, u32) -> Operand,
+) -> ExprId {
+    let arms = (0..case_count)
+        .map(|case_index| {
+            let case_index = u32::try_from(case_index).expect("variant case index overflow");
+            let arm_body = arm(body, case_index);
+            let pattern = body.pats.push(PatNode {
+                kind: if case_index as usize + 1 == case_count {
+                    PatKind::Wildcard
+                } else {
+                    PatKind::Literal(NirLiteralPattern::I128(i128::from(case_index)))
+                },
+                span,
+            });
+            ArmData {
+                pattern,
+                guard: None,
+                body: arm_body,
+                span,
+            }
+        })
+        .collect();
+    body.exprs.push(ExprNode {
+        kind: ExprKind::Match { expr: tag, arms },
+        type_id,
+        span,
+    })
 }
 
 /// `match t.0 { k => Case(t.<slot>!) … }` — the variant a tuple local denotes.
@@ -638,69 +702,6 @@ fn rebuild_variant(
     layout: &Layout,
     span: Span,
 ) -> ExprId {
-    let mut arms: Vec<ArmData> = Vec::with_capacity(layout.case_names.len());
-    for case_index in 0..layout.case_names.len() {
-        let case_index = u32::try_from(case_index).expect("variant case index overflow");
-        let payload = layout.case_slots[case_index as usize].flat().map(|slot| {
-            let read = tuple_field(
-                body,
-                local_index,
-                name,
-                layout.tuple_type,
-                slot.index + 1,
-                layout.slot_types[slot.index],
-                span,
-            );
-            if slot.wrap_in_some {
-                let payload_type = layout.case_payloads[case_index as usize];
-                Operand::Expr(body.exprs.push(ExprNode {
-                    kind: layout.option.some_payload(read, payload_type),
-                    type_id: payload_type,
-                    span,
-                }))
-            } else {
-                read
-            }
-        });
-        let construct = match payload {
-            Some(payload) => Operand::Expr(body.exprs.push(ExprNode {
-                kind: ExprKind::VariantConstruct {
-                    variant_type,
-                    case_index,
-                    case_name: layout.case_names[case_index as usize].clone(),
-                    payload,
-                },
-                type_id: variant_type,
-                span,
-            })),
-            None => constant(
-                body,
-                ValueKind::UnitCase {
-                    variant_type,
-                    case_index,
-                },
-                variant_type,
-            ),
-        };
-        // The last case is the catch-all, so the match stays exhaustive
-        // whatever the tag holds.
-        let is_last = case_index as usize + 1 == layout.case_names.len();
-        let pattern = body.pats.push(PatNode {
-            kind: if is_last {
-                PatKind::Wildcard
-            } else {
-                PatKind::Literal(NirLiteralPattern::I128(i128::from(case_index)))
-            },
-            span,
-        });
-        arms.push(ArmData {
-            pattern,
-            guard: None,
-            body: construct,
-            span,
-        });
-    }
-
     let tag = tuple_field(
         body,
         local_index,
@@ -710,11 +711,56 @@ fn rebuild_variant(
         TypeTable::I32,
         span,
     );
-    body.exprs.push(ExprNode {
-        kind: ExprKind::Match { expr: tag, arms },
-        type_id: variant_type,
+    case_match(
+        body,
+        tag,
+        layout.case_names.len(),
+        variant_type,
         span,
-    })
+        |body, case_index| {
+            let payload = layout.case_slots[case_index as usize].flat().map(|slot| {
+                let read = tuple_field(
+                    body,
+                    local_index,
+                    name,
+                    layout.tuple_type,
+                    slot.index + 1,
+                    layout.slot_types[slot.index],
+                    span,
+                );
+                if slot.wrap_in_some {
+                    let payload_type = layout.case_payloads[case_index as usize];
+                    Operand::Expr(body.exprs.push(ExprNode {
+                        kind: layout.option.some_payload(read, payload_type),
+                        type_id: payload_type,
+                        span,
+                    }))
+                } else {
+                    read
+                }
+            });
+            match payload {
+                Some(payload) => Operand::Expr(body.exprs.push(ExprNode {
+                    kind: ExprKind::VariantConstruct {
+                        variant_type,
+                        case_index,
+                        case_name: layout.case_names[case_index as usize].clone(),
+                        payload,
+                    },
+                    type_id: variant_type,
+                    span,
+                })),
+                None => constant(
+                    body,
+                    ValueKind::UnitCase {
+                        variant_type,
+                        case_index,
+                    },
+                    variant_type,
+                ),
+            }
+        },
+    )
 }
 
 /// `t.<field>` on a named local.
@@ -1221,12 +1267,14 @@ fn collect_and_validate(
                 cand,
                 tail_ok: &tail_ok,
                 type_table,
+                builds: Cell::new(false),
             };
             // Every `Return` `rewrite_returns` reaches must turn into the result tuple.
-            (!arena_query::every_return(body, NodeRef::Block(body.root()), |value| {
-                value.is_some_and(|v| returns.value_scalarizable(v))
-            }))
-            .then_some(key)
+            let scalarizable =
+                arena_query::every_return(body, NodeRef::Block(body.root()), |value| {
+                    value.is_some_and(|v| returns.value_scalarizable(v))
+                });
+            (!scalarizable || !returns.builds.get()).then_some(key)
         });
         let refuted_by_callers = exec.map(&callers, |&caller| {
             let func = functions[caller].borrow();
@@ -1278,6 +1326,10 @@ struct Returns<'a> {
     /// The callees a tail call may reach, each with the variant it returns.
     tail_ok: &'a IndexMap<FuncId, TypeId>,
     type_table: &'a TypeTable,
+    /// Whether some leaf builds a case, returns a promoted one, or tail-calls
+    /// a callee delivering the tuple. A function whose other leaves only read
+    /// stored variants or diverge would trade no allocation for a tag test.
+    builds: Cell<bool>,
 }
 
 impl Returns<'_> {
@@ -1286,7 +1338,7 @@ impl Returns<'_> {
     fn value_scalarizable(&self, op: Operand) -> bool {
         let (body, cand) = (self.body, self.cand);
         let Some(expr) = op.as_expr() else {
-            return promoted_case(body, op).is_some();
+            return self.built(promoted_case(body, op).is_some());
         };
         if self.type_table.is_never(body.exprs[expr].type_id) {
             return true;
@@ -1294,16 +1346,30 @@ impl Returns<'_> {
         if let Some(b) = body.unbroken_block(expr) {
             return self.block_tail_scalarizable(b);
         }
+        // A candidate's result is no stored variant: once that callee returns
+        // the tuple, a later round passes the local's tuple through, and
+        // destructuring it now would box it at the call for nothing.
+        if let ExprKind::Local { index, .. } = &body.exprs[expr].kind
+            && bound_call(body, *index).is_some_and(|f| self.tail_ok.contains_key(&f))
+        {
+            return false;
+        }
+        if is_stored_leaf(body, expr, cand) {
+            return true;
+        }
         match &body.exprs[expr].kind {
-            ExprKind::VariantConstruct { variant_type, .. } => *variant_type == cand.variant_type,
+            ExprKind::VariantConstruct { variant_type, .. } => {
+                self.built(*variant_type == cand.variant_type)
+            }
             // `return g(x)` where `g` shares the variant, hence the layout: `g`
             // already returns this function's tuple, whichever round rewrote it.
-            ExprKind::Call { func_id, .. } => self
-                .tail_ok
-                .get(func_id)
-                .is_some_and(|&t| t == cand.variant_type),
+            ExprKind::Call { func_id, .. } => self.built(
+                self.tail_ok
+                    .get(func_id)
+                    .is_some_and(|&t| t == cand.variant_type),
+            ),
             ExprKind::Local { index, .. } => {
-                single_def_variant_construct(body, *index, cand).is_some()
+                self.built(single_def_variant_construct(body, *index, cand).is_some())
             }
             ExprKind::If {
                 then_branch,
@@ -1322,6 +1388,13 @@ impl Returns<'_> {
         }
     }
 
+    fn built(&self, ok: bool) -> bool {
+        if ok {
+            self.builds.set(true);
+        }
+        ok
+    }
+
     fn block_tail_scalarizable(&self, block: BlockId) -> bool {
         let Some(&last) = self.body.blocks[block].stmts.last() else {
             return false;
@@ -1332,6 +1405,23 @@ impl Returns<'_> {
             _ => false,
         }
     }
+}
+
+/// A read of a variant the function did not build, such as `return self.any`.
+/// The rewrite destructures it into the tuple where it is read, so the case the
+/// caller would have tested is tested once, here.
+fn is_stored_leaf(body: &Body, expr: ExprId, cand: &Candidate) -> bool {
+    body.exprs[expr].type_id == cand.variant_type
+        && match &body.exprs[expr].kind {
+            ExprKind::Local { index, .. } => {
+                single_def_variant_construct(body, *index, cand).is_none()
+            }
+            ExprKind::GlobalVarGet { .. }
+            | ExprKind::FieldAccess { .. }
+            | ExprKind::Index { .. }
+            | ExprKind::VariantPayload { .. } => true,
+            _ => false,
+        }
 }
 
 /// The case a promoted payload-less case returns, such as `return null`: it
@@ -1373,6 +1463,28 @@ fn single_def_variant_construct(body: &Body, local: u32, cand: &Candidate) -> Op
         }
         _ => None,
     }
+}
+
+/// The callee whose result a `let` binds `local` to.
+fn bound_call(body: &Body, local: u32) -> Option<FuncId> {
+    let mut defs: Vec<StmtId> = Vec::new();
+    let mut reads = 0usize;
+    count_local_def_use(
+        body,
+        NodeRef::Block(body.root()),
+        local,
+        &mut defs,
+        &mut reads,
+    );
+    defs.iter().find_map(|&def| {
+        let StmtKind::Let {
+            value: Some(value), ..
+        } = &body.stmts[def].kind
+        else {
+            return None;
+        };
+        tail_call_callee(body, *value)
+    })
 }
 
 fn count_local_def_use(
@@ -1760,6 +1872,7 @@ fn rewrite_callees(
             cand,
             span,
             type_table: &project.type_table.borrow(),
+            locals: &mut func.locals,
             retyped: Vec::new(),
         };
         rw.returns(&mut body, NodeRef::Block(root));
@@ -1780,6 +1893,8 @@ struct ReturnRewrite<'a> {
     cand: &'a Candidate,
     span: Span,
     type_table: &'a TypeTable,
+    /// Where a destructured stored leaf mints the local it reads once.
+    locals: &'a mut Vec<NirLocal>,
     /// The `let`-bound temps a `return t` rewrote the initializer of.
     retyped: Vec<u32>,
 }
@@ -1816,6 +1931,10 @@ impl ReturnRewrite<'_> {
         if let Some(b) = body.unbroken_block(expr) {
             retype_block(body, expr, cand.layout.tuple_type);
             self.block_tail(body, b);
+            return None;
+        }
+        if is_stored_leaf(body, expr, cand) {
+            destructure_stored(body, self.locals, expr, cand, span);
             return None;
         }
         match body.exprs[expr].kind.clone() {
@@ -1876,6 +1995,70 @@ impl ReturnRewrite<'_> {
             body.stmts[last].kind = StmtKind::Expr(new);
         }
     }
+}
+
+/// Turn the stored variant `e` into `{ let v = e; match tag(v) { k => [k, …] } }`
+/// in place: the inverse of [`rebuild_variant`].
+fn destructure_stored(
+    body: &mut Body,
+    locals: &mut Vec<NirLocal>,
+    stored: ExprId,
+    cand: &Candidate,
+    span: Span,
+) {
+    let layout = &cand.layout;
+    let bound = Bound {
+        prefix: "stored",
+        local_type: cand.variant_type,
+        block_type: layout.tuple_type,
+        span,
+    };
+    bind_in_place(body, locals, stored, &bound, |body, local_index, name| {
+        let read = |body: &mut Body| {
+            Operand::Expr(body.exprs.push(ExprNode {
+                kind: ExprKind::Local {
+                    index: local_index,
+                    name: name.to_owned(),
+                },
+                type_id: cand.variant_type,
+                span,
+            }))
+        };
+        let scrutinee = read(body);
+        let tag = Operand::Expr(body.exprs.push(ExprNode {
+            kind: ExprKind::VariantTag { expr: scrutinee },
+            type_id: TypeTable::I32,
+            span,
+        }));
+        case_match(
+            body,
+            tag,
+            layout.case_names.len(),
+            layout.tuple_type,
+            span,
+            |body, case_index| {
+                let payload_type = layout.case_payloads[case_index as usize];
+                let payload = layout.case_slots[case_index as usize].flat().map(|_| {
+                    let expr = read(body);
+                    Operand::Expr(body.exprs.push(ExprNode {
+                        kind: ExprKind::VariantPayload {
+                            expr,
+                            case_index,
+                            payload_type,
+                        },
+                        type_id: payload_type,
+                        span,
+                    }))
+                });
+                let tuple = build_result_tuple(body, cand, case_index, payload, span);
+                Operand::Expr(body.exprs.push(ExprNode {
+                    kind: tuple,
+                    type_id: layout.tuple_type,
+                    span,
+                }))
+            },
+        )
+    });
 }
 
 /// Turn the case construction `Ok(v)` into `[0, v, None]` in place.
