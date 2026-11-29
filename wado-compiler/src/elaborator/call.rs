@@ -3642,7 +3642,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// gives the body all it may do with one. Only where `&U` meets every
     /// bound the slot declares, so a slot only the `&mut` satisfies
     /// (`I: Iterator`) still names `affine`.
-    fn lent_as_shared(&mut self, slot: &ast::GenericParam, arg: TypeId) -> Option<TypeId> {
+    fn lent_as_shared(&self, slot: &ast::GenericParam, arg: TypeId) -> Option<TypeId> {
         let arg = self.apply_infer_holes(arg);
         let ResolvedType::MutRef(pointee) = *self.tysys.type_table.borrow().get(arg) else {
             return None;
