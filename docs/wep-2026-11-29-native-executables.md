@@ -32,6 +32,17 @@ The release workflow builds the runtime as a static library
 `rustc --print native-static-libs` reports them, so `wado build --exe` passes
 the linker the same list.
 
+The C library is linked statically wherever the platform allows it, so the
+executable needs no particular libc version on the user's machine:
+
+- On Linux the runtime targets musl, and `wado` carries musl's `libc.a` and
+  startup objects, as Rust's musl targets do. A static glibc is no substitute:
+  its name lookup loads NSS modules at run time, and the executable resolves
+  names.
+- On Windows the runtime links the C runtime statically (`crt-static`).
+- On macOS `libSystem` is the one supported way to reach the kernel and cannot
+  be linked statically. It is part of the OS, so this costs nothing.
+
 ### The component goes in an object file of its own
 
 `wado build --exe` takes the component `wado build` builds for the
@@ -70,9 +81,9 @@ runtime library and the compiler come from the same release.
 ### A C compiler driver links, and signs on macOS
 
 On Linux and macOS, `wado build --exe` links through `cc`, which on macOS comes
-with the Xcode Command Line Tools. The driver passes the linker what it needs
-beyond the objects: the C runtime, and on macOS the SDK root and platform
-version. On Windows it calls MSVC's `link.exe`. That is not on `PATH` in an
+with the Xcode Command Line Tools. On macOS the driver passes the linker the SDK
+root and platform version. On Linux it runs with `-static -nostdlib`, and `wado`
+passes musl's objects in place of the host's C library. On Windows it calls MSVC's `link.exe`. That is not on `PATH` in an
 ordinary shell, so `wado` finds it and the `LIB` paths it needs from the Visual
 Studio installation, as `cc-rs` does.
 
@@ -116,8 +127,8 @@ build.
 
 #### Link with a linker written in Rust
 
-`libwild` links ELF only, and a static musl link with it still needs the musl
-startup objects and `libc.a`. That is a toolchain to ship.
+`libwild` links ELF only, so macOS and Windows would still link through the
+host's toolchain, and `wado` would keep two ways to link.
 
 #### Compile the Wasm to C
 
@@ -134,11 +145,3 @@ code, all of which Wado emits.
   runs the linker, and an integration test runs the executable it produces
   on each CI platform.
 - [ ] A notarized macOS executable runs with no entitlement.
-
-## Known Gaps
-
-- On Linux the executable links the host's glibc dynamically, so it needs a
-  glibc at least as new as the one on the machine that linked it. An executable
-  linked on a recent CI runner fails to start on an older distribution.
-- The code uses no CPU feature beyond the architecture's baseline, so it gives up
-  the speed newer instructions would bring.
