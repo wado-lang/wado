@@ -516,8 +516,11 @@ expression
     | LPAREN {noStruct = 0;} innerAttribute* expression RPAREN       # GroupedExpression             // 8.2.5
     | LSQUAREBRACKET innerAttribute* arrayElements? RSQUAREBRACKET   # ArrayExpression               // 8.2.6
     | LPAREN innerAttribute* tupleElements? RPAREN                   # TupleExpression               // 8.2.7
+    // LOCAL: no `enumerationVariantExpression` alternative. Each of its forms
+    // reads what an alternative above reads, which ties win: `P { … }` is
+    // `structExprStruct`, `P(…)` the call, `P` the path. A dead candidate is
+    // not free: telling `P(…)` from the call reads to the `)`.
     | {noStruct == 0}? structExpression                              # StructExpression_             // 8.2.8
-    | {noStruct == 0}? enumerationVariantExpression                  # EnumerationVariantExpression_
     | closureExpression                                              # ClosureExpression_            // 8.2.12
     | expressionWithBlock                                            # ExpressionWithBlock_
     | macroInvocation                                                # MacroInvocationAsExpression
@@ -628,10 +631,12 @@ tupleIndex
     ;
 
 // 8.2.8
+// LOCAL: `structExprStruct` alone. `structExprTuple` and `structExprUnit` read
+// what the call and the path read, which come first; the `innerAttribute*` of
+// `structExprTuple` is the one difference, and Rust has no inner attribute
+// there.
 structExpression
     : structExprStruct
-    | structExprTuple
-    | structExprUnit
     ;
 
 structExprStruct
@@ -649,41 +654,6 @@ structExprField
 
 structBase
     : DOTDOT expression
-    ;
-
-structExprTuple
-    : pathInExpression LPAREN innerAttribute* (expression ( COMMA expression)* COMMA?)? RPAREN
-    ;
-
-structExprUnit
-    : pathInExpression
-    ;
-
-enumerationVariantExpression
-    : enumExprStruct
-    | enumExprTuple
-    | enumExprFieldless
-    ;
-
-enumExprStruct
-    : pathInExpression LCURLYBRACE enumExprFields? RCURLYBRACE
-    ;
-
-enumExprFields
-    : enumExprField (COMMA enumExprField)* COMMA?
-    ;
-
-enumExprField
-    : identifier
-    | (identifier | tupleIndex) COLON expression
-    ;
-
-enumExprTuple
-    : pathInExpression LPAREN (expression (COMMA expression)* COMMA?)? RPAREN
-    ;
-
-enumExprFieldless
-    : pathInExpression
     ;
 
 // 8.2.9
