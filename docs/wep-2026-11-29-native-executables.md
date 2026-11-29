@@ -140,7 +140,8 @@ code, all of which Wado emits.
 - [ ] A `wado-runtime` crate builds `wado-host` without `toolchain`, on wasmtime
   without Cranelift, as a static library that runs an embedded `.cwasm`.
 - [ ] The release workflow embeds that library and its native library list in
-  `wado`.
+  `wado`. The C code of the runtime's dependencies (ring, ittapi) builds for
+  musl with clang as the target's C compiler; no musl toolchain is needed.
 - [ ] `wado build --exe` precompiles the component, writes its object file and
   runs the linker, and an integration test runs the executable it produces
   on each CI platform.
