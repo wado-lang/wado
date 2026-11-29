@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795944823855,
+  "lastUpdate": 1795950292287,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84053,6 +84053,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/721b183b4783749227b0b1bcecc7d7a530d42f38"
         },
         "date": 1795944823289,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7366,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24909,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334578,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c6d00a559b487a24c03c832c5f56f1f9a626e79c",
+          "message": "Merge pull request #2815 from wado-lang/ccr-20bd15ab-9i3f8w\n\nrefactor(gale): no import path leads the lexer emit to a lexer rule",
+          "timestamp": "2026-11-29T19:50:24+09:00",
+          "tree_id": "8d5825a21d7297138b554ea5e067a6851a0556f7",
+          "url": "https://github.com/wado-lang/wado/commit/c6d00a559b487a24c03c832c5f56f1f9a626e79c"
+        },
+        "date": 1795950291514,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
