@@ -552,7 +552,13 @@ impl Interpreter<'_> {
     /// A write denotes nothing — the executor performs it as a statement — and
     /// nor does a hint, which it steps past.
     pub(super) fn try_ctfe_builtin_fold(&self, body: &Body, e: ExprId) -> Lattice {
-        let ExprKind::Call { func_id, args, .. } = &body.exprs[e].kind else {
+        let ExprKind::Call {
+            func_id,
+            args,
+            type_args,
+            ..
+        } = &body.exprs[e].kind
+        else {
             return Lattice::Unevaluated;
         };
         let Some(builtin) = self.facts.builtin(func_id) else {
@@ -560,6 +566,20 @@ impl Interpreter<'_> {
         };
         let args = &args[..];
         match &builtin {
+            CtfeBuiltin::SizeOf => {
+                let [ty] = type_args[..] else {
+                    unreachable!("`size_of` takes one type argument");
+                };
+                let width = self
+                    .type_table
+                    .primitive_head(ty)
+                    .and_then(PrimitiveType::any_bits_width)
+                    .expect("the elaborator admits only an `AnyBits` type argument");
+                Lattice::Const(Value::Int {
+                    value: width as u64,
+                    prim: PrimitiveType::I32,
+                })
+            }
             CtfeBuiltin::ArrayLen => {
                 let [arr] = args else {
                     unreachable!("`array_len` takes an array");

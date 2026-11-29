@@ -45,8 +45,9 @@ use crate::type_table::TypeTable;
 use super::arena_query::{MarkerBuiltins, block_contains_loop, has_break_to};
 use super::bounds;
 use super::condition_implication::{
-    Binds, BoundKey, Conjunct, FieldPath, InductionStep, VAR_OFFSET_MAX_DEPTH, break_guard_cmp,
-    build_copy_bindings, capture_block_binding, check_conjuncts, eliminate_condition,
+    Binds, BoundKey, Conjunct, FieldPath, InductionStep, LeConjunct, VAR_OFFSET_MAX_DEPTH,
+    break_guard_cmp, build_copy_bindings, capture_block_binding, check_conjuncts_with_le,
+    eliminate_condition,
     induction_entry, induction_step, is_seq_length, negated_operand, panic_guard_check,
     parse_bound, parse_break_guard_head, parse_const_i64, parse_var_offset, peel_capture_block,
     resolve, stmt_modifies,
@@ -549,18 +550,25 @@ fn parse_versionable_check(
 ) -> Option<Check> {
     let mut limit = None;
     let mut floors = Vec::new();
-    for part in check_conjuncts(engine, binds, cond)? {
-        match part {
-            Conjunct::Lt(left, right) => {
-                if limit.is_some() {
-                    return None;
-                }
-                limit = Some(parse_limit(engine, binds, loop_body, left, right, var)?);
-            }
-            Conjunct::AtLeast(fvar, foff, f) => {
+    for part in check_conjuncts_with_le(engine, binds, cond)? {
+        let (left, right, admits_bound) = match part {
+            LeConjunct::Part(Conjunct::Lt(left, right)) => (left, right, false),
+            LeConjunct::Le(left, right) => (left, right, true),
+            LeConjunct::Part(Conjunct::AtLeast(fvar, foff, f)) => {
                 floors.push((local_shift(engine, binds, fvar, var)?.plus(foff)?, f));
+                continue;
             }
+        };
+        if limit.is_some() {
+            return None;
         }
+        let mut parsed = parse_limit(engine, binds, loop_body, left, right, var)?;
+        // `x <= B - c` is `x + (c - 1) < B`: the shift `parse_limit` read, less
+        // one, which `Shift::plus` refuses below zero.
+        if admits_bound {
+            parsed.shift = parsed.shift.plus(-1)?;
+        }
+        limit = Some(parsed);
     }
     let proved = |l: &Limit, g: InnerGuard| {
         l.bound == g.bound && l.shift.is_konst() && l.shift.konst <= g.reach
@@ -780,8 +788,20 @@ fn parse_check_bound(
         {
             return Some((field, 0));
         }
+        // A `let` of `B - c`, as LICM hoists one, reads as that `B - c`.
+        if let Some(&value) = binds.get(&l)
+            && let Some(less) = minus_constant(engine, binds, value)
+        {
+            return Some(less);
+        }
         return Some((BoundKey::Local(l), 0));
     }
+    minus_constant(engine, binds, op)
+}
+
+/// `B - c`, with `B` a local or a constant and `c` a non-negative constant,
+/// read as `(B, c)`.
+fn minus_constant(engine: &Engine, binds: &Binds, op: Operand) -> Option<(BoundKey, i64)> {
     let (minuend, NirBinaryOp::Sub, less) = binary_parts(engine.body, op)? else {
         return None;
     };

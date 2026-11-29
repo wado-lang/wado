@@ -941,7 +941,8 @@ impl Interpreter<'_> {
             | CtfeBuiltin::Ieee754Comparison(_)
             | CtfeBuiltin::HeapBase(_)
             | CtfeBuiltin::IsMoved
-            | CtfeBuiltin::BitCount(_) => None,
+            | CtfeBuiltin::BitCount(_)
+            | CtfeBuiltin::SizeOf => None,
         }
     }
 

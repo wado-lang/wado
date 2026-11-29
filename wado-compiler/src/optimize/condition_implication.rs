@@ -574,9 +574,9 @@ fn is_length_read(engine: &Engine, binds: &Binds, op: Operand) -> bool {
 }
 
 /// Whether `op` is `>= 0` because it holds some length, if not the current one:
-/// [`is_length_read`], or a local bound once to a length. A write to the
-/// sequence after the `let` leaves [`Binds`] without the local but its value
-/// still a length.
+/// [`is_length_read`], or a local every write of which stores one. A write to
+/// the sequence after the `let` leaves [`Binds`] without the local but its
+/// value still a length.
 fn is_length_valued(engine: &mut Engine, binds: &Binds, op: Operand) -> bool {
     if is_length_read(engine, binds, op) {
         return true;
@@ -584,11 +584,26 @@ fn is_length_valued(engine: &mut Engine, binds: &Binds, op: Operand) -> bool {
     let Some(local) = operand_local(engine.body, op) else {
         return false;
     };
-    engine.local_has_one_version(local)
+    let bound_to_length = engine.local_bindings(local) == 1
         && engine.local_def(local).is_some_and(|def| {
             matches!(engine.body.stmts[def].kind, StmtKind::Let { value: Some(v), .. }
                 if is_length_read(engine, binds, v))
-        })
+        });
+    // A write through a reference stores what no assignment shows.
+    if !bound_to_length || engine.body_address_taken().contains(&local) {
+        return false;
+    }
+    let reads = engine.local_reads(local).to_vec();
+    reads.into_iter().all(|read| {
+        !engine.is_assign_target(read)
+            || matches!(
+                engine.parent_of(NodeRef::Expr(read)),
+                Some(NodeRef::Expr(assign)) if matches!(
+                    engine.body.exprs[assign].kind,
+                    ExprKind::Assign { value, .. } if is_length_read(engine, binds, value)
+                )
+            )
+    })
 }
 
 /// Whether `op` is `>= 0`: [`is_length_valued`], or a constant that is.
@@ -969,6 +984,38 @@ pub(super) fn check_conjuncts(
     parts
         .into_iter()
         .map(|p| classify_conjunct(engine, binds, p))
+        .collect()
+}
+
+/// A conjunct of [`check_conjuncts_with_le`]: one [`check_conjuncts`] reads, or
+/// an upper half `left <= right` it leaves unread.
+pub(super) enum LeConjunct {
+    Part(Conjunct),
+    Le(Operand, Operand),
+}
+
+/// [`check_conjuncts`], reading an upper half `left <= right` too, for a caller
+/// that proves it as `left < right + 1`.
+pub(super) fn check_conjuncts_with_le(
+    engine: &Engine,
+    binds: &Binds,
+    cond: Operand,
+) -> Option<Vec<LeConjunct>> {
+    if let Some((left, right)) = ge_check_operands(engine, binds, cond) {
+        return Some(vec![LeConjunct::Part(Conjunct::Lt(left, right))]);
+    }
+    let inner = negated_operand(engine, binds, cond)?;
+    let mut parts = Vec::new();
+    collect_and_operands(engine, binds, inner, &mut parts);
+    parts
+        .into_iter()
+        .map(|p| match classify_conjunct(engine, binds, p) {
+            Some(part) => Some(LeConjunct::Part(part)),
+            None => match cmp_parts(engine, binds, p)? {
+                (left, NirBinaryOp::LtEq, right) => Some(LeConjunct::Le(left, right)),
+                _ => None,
+            },
+        })
         .collect()
 }
 
