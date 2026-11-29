@@ -64,9 +64,7 @@ impl Rule for ArmScrutineeRule {
                 if let NodeRef::Expr(e) = node
                     && matches!(
                         body.exprs[e].kind,
-                        ExprKind::Binary { .. }
-                            | ExprKind::Unary { .. }
-                            | ExprKind::Cast { .. }
+                        ExprKind::Binary { .. } | ExprKind::Unary { .. } | ExprKind::Cast { .. }
                     )
                     && let Some(shape) = PureShape::of(body, Operand::Expr(e), leaf)
                     && held.contains(&&shape)

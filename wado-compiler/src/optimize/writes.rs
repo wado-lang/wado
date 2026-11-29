@@ -6,9 +6,7 @@ use std::rc::Rc;
 
 use crate::hashmap;
 use crate::nir::{FuncId, FunctionKind, NirLocal, NirParam, NirUnaryOp};
-use crate::nir_arena::{
-    self, Body, ExprId, ExprKind, NodeRef, Operand, StmtKind, Tracked,
-};
+use crate::nir_arena::{self, Body, ExprId, ExprKind, NodeRef, Operand, StmtKind, Tracked};
 use crate::nir_engine::{Engine, EngineBuffers};
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::ValueKind;

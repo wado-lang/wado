@@ -1741,8 +1741,8 @@ pub(super) fn for_each_mutated_root(
 }
 
 /// Every mutation of a local root anywhere in the subtree at `node`, on any
-/// path. [`super::writes::Summaries`] answers the other question: what a
-/// subtree may change for the code after it.
+/// path. [`super::writes::Summaries`] adds what a store through an alias or a
+/// call may change.
 pub(super) fn for_each_mutation_under(
     body: &Body,
     node: NodeRef,
