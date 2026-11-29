@@ -135,7 +135,8 @@ The sequence family's iterators:
 | -------------------- | ---------- | --------------------------------------------- |
 | `SliceValueIter<T>`  | `T`        | `iter_value()` on `Array`, `List`, or `Slice` |
 | `SliceRefIter<T>`    | `&T`       | `iter_ref()`                                  |
-| `SliceRefMutIter<T>` | `&mut T`   | `iter_ref_mut()` on `Array` or `List`         |
+| `SliceRefMutIter<T>` | `&mut T`   | `iter_ref_mut()` on `Array`                   |
+| `ListRefMutIter<T>`  | `&mut T`   | `iter_ref_mut()` on `List`                    |
 | `SliceWindows<T>`    | `Slice<T>` | `windows(size)`                               |
 | `SliceChunks<T>`     | `Slice<T>` | `chunks(size)`                                |
 
@@ -209,7 +210,7 @@ assert points[0].x == 2 && points[1].x == 3;
 
 An element type that is replaced on assignment (a primitive, `enum`, `flags`, a copyable `variant`, `fn`, or a `&` reference) is not `RefMut`, so `iter_ref_mut()` does not walk it. `for let v of &mut xs` does, [by index](./spec-control-flow.md#semantics).
 
-`SliceRefMutIter<T>` is walked by `for` and its own `next()`, and is no `Iterator`: an iterator's items are copyable, and a `&mut` is [affine](./spec-affine.md), so no adapter takes one.
+`SliceRefMutIter<T>` and `ListRefMutIter<T>` are walked by `for` and their own `next()`, and are no `Iterator`: an iterator's items are copyable, and a `&mut` is [affine](./spec-affine.md), so no adapter takes one.
 
 Indexed access writes such an element too:
 
