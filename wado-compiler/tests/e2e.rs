@@ -22,7 +22,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Duration;
-use wasmtime::Store;
+use wado_host::engine::guest_store;
 use wasmtime::component::{Component, ResourceTable};
 use wasmtime_wasi::WasiCtxBuilder;
 use wasmtime_wasi_http::p3::Request;
@@ -903,7 +903,7 @@ async fn run_http_request_async(
         tls_ctx: common::build_tls_ctx(tls_mocks),
         coverage: common::TestReport::default(),
     };
-    let mut store = Store::new(engine, state);
+    let mut store = guest_store(engine, state);
     // Set epoch deadline for timeout enforcement (HTTP tests use 5s default)
     common::limit_store(&mut store, common::DEFAULT_TIMEOUT_MS);
 

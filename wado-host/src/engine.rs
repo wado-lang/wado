@@ -53,13 +53,15 @@ pub fn default_config(opt_level: OptLevel) -> Config {
     config
 }
 
-/// A store for a guest. A device takes a model's weights in one call, past
-/// wasmtime's default cap on what a guest copies to the host, and the guest is
-/// the user's own program.
+/// A store for a guest, without the caps wasmtime sets against an untrusted
+/// one: the guest is the user's own program. A device takes a model's weights
+/// in one call, past the default cap on what a guest copies to the host, and
+/// every in-flight `wado serve` handler holds a fiber, past the default 64.
 #[must_use]
 pub fn guest_store<T: 'static>(engine: &Engine, data: T) -> Store<T> {
     let mut store = Store::new(engine, data);
     store.set_hostcall_fuel(usize::MAX);
+    store.set_max_fibers(u32::MAX);
     store
 }
 
