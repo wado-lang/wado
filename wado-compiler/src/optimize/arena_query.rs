@@ -1176,7 +1176,7 @@ impl PureShape {
             Self::Local(index) => out.push(*index),
             Self::Value(_) => {}
             Self::Field(inner, _) | Self::Unary(_, inner) | Self::Cast(_, inner) => {
-                inner.locals(out)
+                inner.locals(out);
             }
             Self::Binary(_, l, r) => {
                 l.locals(out);
