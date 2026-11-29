@@ -115,3 +115,28 @@ Not queued work: both are known edges of the static path, and the complete answe
 ## Performance
 
 Runtime performance — the benchmark state, the live profile, the directions that would move the needle, and measured dead-ends (e.g. data-driven scan) — lives in [`perf.md`](./docs/perf.md).
+
+## Ideas
+
+Untried directions for Gale's correctness and usability. None is queued work: trying one starts by measuring whether it pays.
+
+### Testing
+
+- [ ] **Generate inputs from the grammar and shrink the disagreements.** `gale sample <grammar> <rule>` would write sentences that cover every alternative of every decision, plus near-misses one token away from them (deleted, inserted, swapped). Each runs under `verify`, through `mise run oracle-gale` against the jar, and through recovery. A disagreement shrinks to a minimal grammar and input. Today the tournament bugs above surface only on whole real files (`benchmark/typescript/input.ts`, the repository's `.rs` files). Menhir's `--random-sentence` is the precedent.
+
+### `gale dump`
+
+- [ ] **`--json`.** Everything the dump reports, machine-readable: the input to diffs, to an LSP, and to the checker under "Proofs".
+- [ ] **`--explain`.** For a decision the static path cannot settle, two derivations sharing a prefix, with the token sequence that separates them only past depth 5 or never. Menhir's `--explain` writes the same for an LR conflict.
+- [ ] **Ambiguity apart from deep lookahead.** A decision that is truly ambiguous, where ANTLR4 takes the lowest alternative without a word, is usually a grammar bug. One that only needs more than 5 tokens is not. Report the two differently.
+- [ ] **What pulled in each runtime fragment.** Name the rule and decision that made the generated parser inline `atn`, `follow` or `scan_memo`, since the ATN alone adds about a thousand lines.
+- [ ] **A catalog of recovery.** For each `expect` site, a shortest input that fails there and the edit Gale makes (delete, insert or an `<error>` region), pinned as a golden. It makes the recovery divergence above reviewable as one list, and it is where a grammar author would attach an error message. Menhir's `.messages` files are the precedent.
+- [ ] **Cost warnings.** Flag a scan nested in a scan and a rule whose recursion depth grows with the input: the shapes behind the fourth-power mid-operand case and the stack exhaustion under "Robustness on hostile input".
+- [ ] **`gale interpret`.** Parse an input through the ATN simulator without generating code, and print the tree and each decision's pick. Menhir's `--interpret` is the precedent.
+
+### Proofs
+
+The root `AGENTS.md` lets a checker that only judges what a generator emitted be written in another language. Lean is the candidate.
+
+- [ ] **Check each static decision against a specification.** A Lean specification states ANTLR4's choice: the lowest alternative that stays viable in full context. Gale emits, through `gale dump --json`, each LL(k) decision's lookahead sets and the continuations they assume. A checker recomputes FIRST_k and FOLLOW_k from the grammar alone and accepts or rejects each decision, and the checker is proved to accept only decisions that agree with the specification. This turns "keep the ATN off a shape only with a proof" (Codegen in [`AGENTS.md`](./AGENTS.md)) into something a machine checks. Tournament and `longest` decisions are heuristics outside it. A sufficient condition for `longest` to agree with `exact` could be stated and checked the same way. Prior art: "Validating LR(1) parsers" (Jourdan, Pottier and Leroy, ESOP 2012), and "CoStar: A Verified ALL(*) Parser" (Lasser et al., PLDI 2021).
+- [ ] **State the soundness invariants as theorems.** Over a small model of scan and parse, prove what the invariants in [`antlr4-compatibility.md`](./docs/antlr4-compatibility.md) assert. A scan accepts whatever the parse accepts (5, 7). A rule that cannot derive the empty string never matches zero tokens (8). The scan terminates under cycle gating (5). The model can drift from the code, so it pays most once it reads the GIR the checker above reads.
