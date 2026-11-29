@@ -51,8 +51,8 @@ and the compiler come from the same release.
 Xcode Command Line Tools' `ld` on macOS, and MSVC's `link.exe` on Windows.
 
 When it finds none, the error says so, names the linker it looked for, and tells
-the user to install that linker or a compatible one. On Linux it recommends
-mold.
+the user to install that linker or a compatible one. It recommends none: any
+linker the host's C toolchain uses will do.
 
 On macOS, Apple's linker ad-hoc signs its output, as it does every executable it
 links. A distributor then signs it with a Developer ID and notarizes it as any
