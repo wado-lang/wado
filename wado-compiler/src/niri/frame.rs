@@ -158,7 +158,10 @@ enum Flow {
 }
 
 fn is_selection(body: &Body, e: ExprId) -> bool {
-    matches!(body.exprs[e].kind, ExprKind::Match { .. } | ExprKind::If { .. })
+    matches!(
+        body.exprs[e].kind,
+        ExprKind::Match { .. } | ExprKind::If { .. }
+    )
 }
 
 /// The value `flow` leaves a value block with: its fallthrough, or what a
