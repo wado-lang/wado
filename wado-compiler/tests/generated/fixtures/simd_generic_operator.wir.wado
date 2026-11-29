@@ -367,7 +367,7 @@ fn "simd_generic_operator.wado/run"() with Stdout {
     let $sroa_write_back_811: ref "core:prelude/string.wado//String";
     a_23 = v128.const(79228162532711081671548469249);
     b_24 = v128.const(158456325065422163343096938498);
-    if @unlikely(local.tee $v_0(i32x4.extract_lane(0, local.tee a_23(a_23 + b_24))) != 3) {
+    if @unlikely(local.tee $v_0(i32x4.extract_lane(0, local.tee a_23(a_23 i32x4.add b_24))) != 3) {
         cold_path;
         "simd_generic_operator.wado/run$cold7"($v_0);
         unreachable;
@@ -379,7 +379,7 @@ fn "simd_generic_operator.wado/run"() with Stdout {
     }
     b_24 = v128.const(84738284751018056278322119845064212480);
     b_34 = v128.const(85070591750041656499021422275829170176);
-    if @unlikely(local.tee $v_6(f32x4.extract_lane(0, b_24 * b_34)) != 3_f32) {
+    if @unlikely(local.tee $v_6(f32x4.extract_lane(0, b_24 f32x4.mul b_34)) != 3_f32) {
         cold_path;
         "simd_generic_operator.wado/run$cold5"($v_6);
         unreachable;
@@ -393,16 +393,16 @@ fn "simd_generic_operator.wado/run"() with Stdout {
             break_if b3 (builtin::i64_extend_i32_s($v_0) + 3_i64) >= builtin::i64_extend_i32_s(2);
             b_34 = builtin::array_get_value<v128>(elements_41, $v_0);
             $v_0 = $v_0 + 1;
-            b_24 = b_24 + b_34;
+            b_24 = b_24 i32x4.add b_34;
             b_34 = builtin::array_get_value<v128>(elements_41, $v_0);
             $v_0 = $v_0 + 1;
-            b_24 = b_24 + b_34;
+            b_24 = b_24 i32x4.add b_34;
             b_34 = builtin::array_get_value<v128>(elements_41, $v_0);
             $v_0 = $v_0 + 1;
-            b_24 = b_24 + b_34;
+            b_24 = b_24 i32x4.add b_34;
             b_34 = builtin::array_get_value<v128>(elements_41, $v_0);
             $v_0 = $v_0 + 1;
-            b_24 = b_24 + b_34;
+            b_24 = b_24 i32x4.add b_34;
             continue l4;
         };
     };
@@ -411,7 +411,7 @@ fn "simd_generic_operator.wado/run"() with Stdout {
             break_if b5 $v_0 >= 2;
             b_34 = builtin::array_get_value<v128>(elements_41, $v_0);
             $v_0 = $v_0 + 1;
-            b_24 = b_24 + b_34;
+            b_24 = b_24 i32x4.add b_34;
             continue l6;
         };
     };

@@ -215,7 +215,7 @@ fn strip_nonnull_in_return(instr: &mut WirInstr, result_nullable: &[bool]) {
             }
         }
     }
-    instr.for_each_boxed_child_mut(&mut |child| strip_nonnull_in_return(child, result_nullable));
+    instr.for_each_child_mut(&mut |child| strip_nonnull_in_return(child, result_nullable));
 }
 
 /// Recursively transform a single WIR instruction.
@@ -537,7 +537,7 @@ fn transform_instr(
 
         // For all other instructions, recurse into Box<WirInstr> children.
         _ => {
-            instr.for_each_boxed_child_mut(&mut |child| {
+            instr.for_each_child_mut(&mut |child| {
                 transform_instr(child, types, vci, nullable_map);
             });
         }

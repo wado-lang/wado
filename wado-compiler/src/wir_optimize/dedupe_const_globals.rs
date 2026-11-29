@@ -152,5 +152,5 @@ fn rewrite(instr: &mut WirInstr, rename: &IndexMap<String, String>) {
         }
         _ => {}
     }
-    instr.for_each_boxed_child_mut(&mut |child| rewrite(child, rename));
+    instr.for_each_child_mut(&mut |child| rewrite(child, rename));
 }

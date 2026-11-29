@@ -91,7 +91,7 @@ fn remap_func_ids(instr: &mut WirInstr, remap: &IndexMap<u32, u32>) {
         }
         _ => {}
     }
-    instr.for_each_boxed_child_mut(&mut |child| {
+    instr.for_each_child_mut(&mut |child| {
         remap_func_ids(child, remap);
     });
 }
