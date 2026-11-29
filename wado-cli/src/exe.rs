@@ -5,59 +5,99 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use object::write::{Object, StandardSection, StandardSegment, Symbol, SymbolSection};
+use object::write::{Object, StandardSection, Symbol, SymbolSection};
 use object::{
     Architecture, BinaryFormat, Endianness, SectionKind, SymbolFlags, SymbolKind, SymbolScope,
 };
 use wado_host::exe::{COMPONENT_LEN_SYMBOL, COMPONENT_SYMBOL, precompile_config};
 use wado_host::options::CliExit;
-use wado_host::path_search::find_program;
 use wasmtime::{Engine, OptLevel};
 
-/// Where the runtime library and the C library objects it links with lie.
-/// The release `wado` will carry them; until then `WADO_RUNTIME_DIR` names a
-/// directory holding `libwado_runtime.a` and musl's self-contained objects.
+/// The hosts `--exe` links on.
+const SUPPORTED: bool = cfg!(any(
+    all(
+        any(target_os = "linux", target_os = "macos"),
+        any(target_arch = "x86_64", target_arch = "aarch64"),
+    ),
+    all(target_os = "windows", target_arch = "x86_64"),
+));
+
+const RUNTIME_LIB: &str = if cfg!(windows) {
+    "wado_runtime.lib"
+} else {
+    "libwado_runtime.a"
+};
+
+/// The runtime directory's list of the native libraries the runtime library
+/// needs, as `rustc --print native-static-libs` reports them.
+const NATIVE_LIBS: &str = "native-static-libs.txt";
+
+/// musl's objects ahead of the rest, in link order. Linux links with
+/// `-nostdlib`, so the runtime directory carries them.
+const MUSL_STARTUP: [&str; 3] = ["crt1.o", "crti.o", "crtbegin.o"];
+/// musl's objects after the rest.
+const MUSL_SHUTDOWN: [&str; 2] = ["crtend.o", "crtn.o"];
+
+/// Where the runtime library and the files it links with lie. The release
+/// `wado` will carry them; until then `WADO_RUNTIME_DIR` names a directory
+/// holding the library, its [`NATIVE_LIBS`], and on Linux musl's objects.
 fn runtime_dir() -> Result<PathBuf, CliExit> {
     std::env::var_os("WADO_RUNTIME_DIR")
         .map(PathBuf::from)
         .ok_or_else(|| CliExit::error("set WADO_RUNTIME_DIR to the runtime library's directory"))
 }
 
-/// The C compiler driver that links on this host.
-fn driver() -> Result<PathBuf, CliExit> {
-    const DRIVER: &str = "cc";
-    find_program(DRIVER).ok_or_else(|| {
+#[cfg(not(windows))]
+type Driver = PathBuf;
+#[cfg(windows)]
+type Driver = cc::Tool;
+
+/// The linker driver on this host: `cc`, or MSVC's `link.exe` from the Visual
+/// Studio installation, which an ordinary shell has no `PATH` to.
+fn driver() -> Result<Driver, CliExit> {
+    #[cfg(not(windows))]
+    let (found, missing) = (
+        wado_host::path_search::find_program("cc"),
+        "`cc` is not on PATH",
+    );
+    #[cfg(windows)]
+    let (found, missing) = (
+        cc::windows_registry::find_tool(&wado_host::exe::runtime_triple(), "link.exe"),
+        "no Visual Studio installation holds `link.exe`",
+    );
+    found.ok_or_else(|| {
         CliExit::error(format!(
-            "no C compiler driver found: `{DRIVER}` is not on PATH; \
-             install a C toolchain that provides it, or a compatible one"
+            "no linker found: {missing}; install a C toolchain that provides it, \
+             or a compatible one"
         ))
     })
 }
-
-/// The runtime directory's files ahead of the component object, in link order.
-const STARTUP: [&str; 3] = ["crt1.o", "crti.o", "crtbegin.o"];
-/// The libraries linked as one group with the component object.
-const LIBRARIES: [&str; 3] = ["libwado_runtime.a", "libunwind.a", "libc.a"];
-/// The runtime directory's files after the group.
-const SHUTDOWN: [&str; 2] = ["crtend.o", "crtn.o"];
 
 /// What links an executable on this host, found before anything is compiled so
 /// a host that cannot link says so first.
 pub struct Linker {
     runtime: PathBuf,
-    driver: PathBuf,
+    native_libs: Vec<String>,
+    driver: Driver,
 }
 
 impl Linker {
     pub fn find() -> Result<Self, CliExit> {
-        if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-            return Err(CliExit::error("`--exe` links on x86_64 Linux only so far"));
+        if !SUPPORTED {
+            return Err(CliExit::error(format!(
+                "`--exe` does not link on {} {} yet",
+                std::env::consts::ARCH,
+                std::env::consts::OS
+            )));
         }
         let runtime = runtime_dir()?;
-        if let Some(missing) = STARTUP
+        let musl = MUSL_STARTUP
             .iter()
-            .chain(&LIBRARIES)
-            .chain(&SHUTDOWN)
+            .chain(&MUSL_SHUTDOWN)
+            .filter(|_| cfg!(target_os = "linux"));
+        if let Some(missing) = [RUNTIME_LIB, NATIVE_LIBS]
+            .iter()
+            .chain(musl)
             .map(|file| runtime.join(file))
             .find(|path| !path.is_file())
         {
@@ -66,8 +106,14 @@ impl Linker {
                 missing.display()
             )));
         }
+        let native_libs = std::fs::read_to_string(runtime.join(NATIVE_LIBS))
+            .map_err(|e| CliExit::error(format!("reading {NATIVE_LIBS}: {e}")))?
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
         Ok(Self {
             runtime,
+            native_libs,
             driver: driver()?,
         })
     }
@@ -75,32 +121,72 @@ impl Linker {
     /// Links `wasm`, a `wasi:cli/command` component, into the executable
     /// `output`, its machine code compiled at `opt_level`.
     pub fn link(&self, wasm: &[u8], opt_level: OptLevel, output: &Path) -> Result<(), CliExit> {
-        let Self { runtime, driver } = self;
         let scratch = tempfile::tempdir()
             .map_err(|e| CliExit::error(format!("--exe: a scratch directory: {e}")))?;
-        let payload = scratch.path().join("component.o");
+        // `link.exe` reads a file as an object by its extension.
+        let payload = scratch
+            .path()
+            .join(if cfg!(windows) { "component.obj" } else { "component.o" });
         write_component_object(wasm, opt_level, &payload)
             .map_err(|e| CliExit::error(format!("--exe: {e:#}")))?;
 
-        let status = Command::new(driver)
-            .args(["-static", "-nostdlib", "-o"])
-            .arg(output)
-            .args(STARTUP.map(|o| runtime.join(o)))
-            .arg("-Wl,--start-group")
-            .arg(&payload)
-            .args(LIBRARIES.map(|o| runtime.join(o)))
-            .arg("-Wl,--end-group")
-            .args(SHUTDOWN.map(|o| runtime.join(o)))
+        let mut command = self.command(&payload, output);
+        let status = command
             .status()
-            .map_err(|e| CliExit::error(format!("running {}: {e}", driver.display())))?;
+            .map_err(|e| CliExit::error(format!("running {command:?}: {e}")))?;
         if !status.success() {
             return Err(CliExit::error(format!(
-                "{} could not link {}",
-                driver.display(),
+                "the linker could not link {}",
                 output.display()
             )));
         }
         Ok(())
+    }
+
+    /// On Linux the driver links statically and takes musl from the runtime
+    /// directory rather than the host's C library, which may be another one.
+    #[cfg(target_os = "linux")]
+    fn command(&self, payload: &Path, output: &Path) -> Command {
+        let runtime = &self.runtime;
+        let mut command = Command::new(&self.driver);
+        command
+            .args(["-static", "-nostdlib", "-o"])
+            .arg(output)
+            .args(MUSL_STARTUP.map(|o| runtime.join(o)))
+            .arg("-Wl,--start-group")
+            .arg(payload)
+            .arg(runtime.join(RUNTIME_LIB))
+            .arg("-L")
+            .arg(runtime)
+            .args(&self.native_libs)
+            .arg("-Wl,--end-group")
+            .args(MUSL_SHUTDOWN.map(|o| runtime.join(o)));
+        command
+    }
+
+    /// On macOS `libSystem` cannot link statically, and the driver supplies it.
+    #[cfg(target_os = "macos")]
+    fn command(&self, payload: &Path, output: &Path) -> Command {
+        let mut command = Command::new(&self.driver);
+        command
+            .arg("-o")
+            .arg(output)
+            .arg(payload)
+            .arg(self.runtime.join(RUNTIME_LIB))
+            .args(&self.native_libs);
+        command
+    }
+
+    #[cfg(windows)]
+    fn command(&self, payload: &Path, output: &Path) -> Command {
+        let mut command = self.driver.to_command();
+        command
+            .args(["/NOLOGO", "/SUBSYSTEM:CONSOLE"])
+            .arg(format!("/OUT:{}", output.display()))
+            .arg(payload)
+            .arg(self.runtime.join(RUNTIME_LIB))
+            .args(&self.native_libs);
+        command
     }
 }
 
@@ -113,20 +199,36 @@ fn write_component_object(wasm: &[u8], opt_level: OptLevel, path: &Path) -> anyh
     Ok(())
 }
 
-/// An object file holding `cwasm` under [`COMPONENT_SYMBOL`], in a section the
-/// linker maps read-only and executable, and its length under
-/// [`COMPONENT_LEN_SYMBOL`].
+/// An object file for this host holding `cwasm` under [`COMPONENT_SYMBOL`], in
+/// a page-aligned section the linker maps read-only and executable, and its
+/// length under [`COMPONENT_LEN_SYMBOL`]. [`Linker::find`] has refused a host
+/// [`SUPPORTED`] leaves out.
 fn component_object(cwasm: &[u8]) -> Vec<u8> {
-    const PAGE: u64 = 4096;
-    let mut obj = Object::new(BinaryFormat::Elf, Architecture::X86_64, Endianness::Little);
-    // Without it, the linker reads the object as asking for an executable stack.
-    obj.add_section(Vec::new(), b".note.GNU-stack".to_vec(), SectionKind::Other);
-    let text = obj.add_section(
-        obj.segment_name(StandardSegment::Text).to_vec(),
-        b".text.wado_exe_component".to_vec(),
-        SectionKind::Text,
-    );
-    let offset = obj.append_section_data(text, cwasm, PAGE);
+    let architecture = if cfg!(target_arch = "aarch64") {
+        Architecture::Aarch64
+    } else {
+        Architecture::X86_64
+    };
+    let (format, segment, section, page): (_, &[u8], &[u8], u64) = if cfg!(target_os = "macos") {
+        // Apple's arm64 pages are 16 KiB.
+        (BinaryFormat::MachO, b"__TEXT", b"__wado_exe", 16384)
+    } else if cfg!(windows) {
+        // The linker merges a `$` suffix into `.text`.
+        (BinaryFormat::Coff, b"", b".text$wado_exe", 4096)
+    } else {
+        (BinaryFormat::Elf, b"", b".text.wado_exe_component", 4096)
+    };
+    let mut obj = Object::new(format, architecture, Endianness::Little);
+    if format == BinaryFormat::MachO {
+        obj.set_macho_build_version(macho_build_version(architecture));
+    }
+    if format == BinaryFormat::Elf {
+        // Without it, the linker reads the object as asking for an executable
+        // stack.
+        obj.add_section(Vec::new(), b".note.GNU-stack".to_vec(), SectionKind::Other);
+    }
+    let text = obj.add_section(segment.to_vec(), section.to_vec(), SectionKind::Text);
+    let offset = obj.append_section_data(text, cwasm, page);
     obj.add_symbol(Symbol {
         name: COMPONENT_SYMBOL.as_bytes().to_vec(),
         value: offset,
@@ -150,4 +252,18 @@ fn component_object(cwasm: &[u8]) -> Vec<u8> {
         flags: SymbolFlags::None,
     });
     obj.write().expect("an in-memory object always writes")
+}
+
+/// The macOS the object asks for: the oldest Rust's target for the
+/// architecture supports, which the runtime library was built for.
+fn macho_build_version(architecture: Architecture) -> object::write::MachOBuildVersion {
+    use object::macho::{PLATFORM_MACOS, Version};
+    let mut version = object::write::MachOBuildVersion::default();
+    version.platform = PLATFORM_MACOS;
+    version.minos = if architecture == Architecture::Aarch64 {
+        Version::new(11, 0, 0)
+    } else {
+        Version::new(10, 12, 0)
+    };
+    version
 }

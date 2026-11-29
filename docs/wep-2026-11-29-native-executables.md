@@ -145,8 +145,9 @@ code, all of which Wado emits.
   `wado`. The C code of the runtime's dependencies (ring, ittapi) builds for
   musl with clang as the target's C compiler; no musl toolchain is needed.
 - [x] `wado build --exe` precompiles the component, writes its object file and
-  runs the linker on x86_64 Linux. `mise run test-exe` links and runs one in
-  CI's O0 job. It stays a task, not an integration test, since it builds the
-  runtime for musl first.
-- [ ] `wado build --exe` links on macOS and Windows.
+  runs the linker on Linux and macOS (x86_64 and aarch64) and on x86_64 Windows.
+  On a change to what an executable is linked from, CI runs
+  `tools/test-exe.sh`, which links one and runs it, on x86_64 and aarch64 Linux,
+  aarch64 macOS and x86_64 Windows; no runner tests x86_64 macOS. It stays a
+  script, not an integration test, since it builds the runtime library first.
 - [ ] A notarized macOS executable runs with no entitlement.

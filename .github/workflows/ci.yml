@@ -40,6 +40,7 @@ jobs:
       contents: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      exe: ${{ steps.filter.outputs.exe }}
     steps:
       # Every checkout below passes `persist-credentials: false`: a job runs the
       # pull request's own code, which would otherwise read the token out of
@@ -60,6 +61,7 @@ jobs:
           if [ -z "$base" ] || ! git fetch --quiet --no-tags --depth=1 origin "$base"; then
             echo "No usable base ref; running full CI."
             echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "exe=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files="$(git diff --name-only "$base" HEAD)"
@@ -77,6 +79,13 @@ jobs:
           else
             echo "Docs-only change: skipping test jobs."
             echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+          # `tools/test-exe.sh` builds the runtime on four runners, so it runs
+          # only for a change to what an executable is linked from.
+          if grep -qE '^(wado-runtime/|wado-host/|wado-cli/src/(exe|build)\.rs$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|tools/test-exe\.sh$|\.github/workflows/ci\.yml$)' <<< "$files"; then
+            echo "exe=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exe=false" >> "$GITHUB_OUTPUT"
           fi
 
       - if: steps.filter.outputs.code == 'true'
@@ -211,7 +220,7 @@ jobs:
 
       # The shortest level carries it, off the critical path: it already holds
       # `wado`, and needs only the runtime built for musl.
-      - if: matrix.level == 'O0'
+      - if: matrix.level == 'O0' && needs.build-wado.outputs.exe == 'true'
         run: mise run test-exe
 
   # Every Wado program the repository runs as a tool or a test, outside the
@@ -287,6 +296,8 @@ jobs:
           shared-key: sandbox-${{ matrix.os }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test --locked -p wado-host --lib sandbox::tests
+      - if: needs.build-wado.outputs.exe == 'true'
+        run: tools/test-exe.sh
       # Seatbelt logs each operation it denies, and a child it kills leaves a
       # crash report; the test sees only the exit status.
       - name: Show what the sandbox denied
@@ -321,6 +332,9 @@ jobs:
           shared-key: check-windows
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo clippy --locked -p wado-host -p wado-cli --features wado-cli/dist --all-targets -- -D warnings
+      - if: needs.build-wado.outputs.exe == 'true'
+        shell: bash
+        run: tools/test-exe.sh
 
   # `wado-run-webgpu` is its own workspace, so no job above builds, lints or
   # tests it. The corpus checks and benchmark/ ride here because this job
