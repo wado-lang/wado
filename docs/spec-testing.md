@@ -201,10 +201,11 @@ package keeps them in the user cache, `$XDG_CACHE_HOME/wado/test/` (else
 `wado test` with no path argument walks the current directory for `*.wado`
 files. It skips:
 
-- An entry a `.gitignore` matches. Each directory's `.gitignore` applies, and
-  so do those of its ancestors up to the git repository root, with git's rules:
-  the last matching rule wins, a pattern ending in `/` matches only a
-  directory, `!` negates, and `**` spans directories. No `git` binary is needed.
+- An entry git ignores, as `git` itself answers, by every rule it reads: each
+  `.gitignore`, `.git/info/exclude` and `core.excludesFile`. A tracked file is
+  not ignored. Outside a git checkout, or with no `git` to ask, nothing is. A
+  walked directory git ignores was named on purpose, so the walk below it is
+  not narrowed.
 - A directory listed in `.gitmodules`.
 - A file or directory whose name starts with `.`.
 - A directory holding its own `wado.toml`. That directory is a separate

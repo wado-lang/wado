@@ -742,8 +742,8 @@ workspace resolves every member against.
 
 A path pattern names a set of paths. Workspace `members`, `[test]` and
 `[format]` in the manifest, and the `wado` options `--exclude` and `--filter` all
-take one. Whoever takes a pattern says what it is relative to. A `.gitignore`
-keeps git's own syntax.
+take one. Whoever takes a pattern says what it is relative to. What git ignores
+is git's to answer, so a `.gitignore` is not a path pattern.
 
 A pattern is a sequence of components separated by `/`:
 
