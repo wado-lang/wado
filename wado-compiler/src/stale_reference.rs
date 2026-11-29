@@ -11,7 +11,7 @@ use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
-use crate::name::INTERNAL_PREFIX;
+use crate::name;
 use crate::semantics::Semantics;
 use crate::tir::{
     TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
@@ -224,9 +224,7 @@ struct Walk<'a> {
 
 impl Walk<'_> {
     fn is_source_local(&self, index: u32) -> bool {
-        !self.func.locals[index as usize]
-            .name
-            .starts_with(INTERNAL_PREFIX)
+        !name::is_compiler_minted(&self.func.locals[index as usize].name)
     }
 
     fn take(&mut self, holder: u32, value: &TirExpr) {

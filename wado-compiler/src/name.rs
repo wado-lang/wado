@@ -1129,6 +1129,12 @@ pub fn is_licm_hoist(name: &str) -> bool {
     is_minted(name, LICM_HOIST)
 }
 
+/// Whether the compiler minted `name` rather than the source spelling it.
+#[must_use]
+pub fn is_compiler_minted(name: &str) -> bool {
+    name.starts_with(INTERNAL_PREFIX)
+}
+
 /// Whether `name` is one [`minted_name`] gave under `what`.
 fn is_minted(name: &str, what: &str) -> bool {
     name.strip_prefix(INTERNAL_PREFIX)
