@@ -3034,7 +3034,7 @@ use {
 use { lexer_try_fn_name } from "../src/lexer_gir.wado";
 use { CodeWriter } from "wado-lang:wadopoet";
 use { MemberDecls, MemberField, MemberMethod } from "../src/java2wado/jmembers.wado";
-use { SuperOp } from "../src/superclass.wado";
+use { SuperOp } from "../src/superclass_emit.wado";
 use { HashMap } from "core:collections";
 
 fn const_names(lits: &List<LitToken>) -> List<String> {
@@ -3477,7 +3477,7 @@ N : [0-9]+ ;
 ANY : . ;");
 
     assert report.contains(
-        "dispatch, mode 0:\n  [0-9] -> try_N\n  [a] -> by second char\n    [b] -> try_A\n    [c] -> try_B\n    _ -> nothing\n  _ -> nothing\n  last resort: try_ANY\n",
+        "dispatch, mode DEFAULT_MODE:\n  [0-9] -> try_N\n  [a] -> by second char\n    [b] -> try_A\n    [c] -> try_B\n    _ -> nothing\n  _ -> nothing\n  last resort: try_ANY\n",
     );
 }
 

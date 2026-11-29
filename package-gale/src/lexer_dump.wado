@@ -83,7 +83,7 @@ pub fn render_lexer_dump(assembled: &Grammar) -> String {
         render_body(&mut o, &frag.plan, /*top=*/ true);
     }
     for let mut mi = 0; mi < tokenize.modes.len(); mi += 1 {
-        render_dispatch(&mut o, mi, &tokenize.modes[mi]);
+        render_dispatch(&mut o, &lowered.mode_names[mi], &tokenize.modes[mi]);
     }
     render_summary(&mut o);
     return o.text;
@@ -93,8 +93,8 @@ pub fn render_lexer_dump(assembled: &Grammar) -> String {
 // The dispatch — which matchers `tokenize` tries at a position
 // ==========================================================================
 
-fn render_dispatch(o: &mut DumpOut, mode: i32, plan: &LexerModeDispatch) {
-    o.text.push_str(`\ndispatch, mode ${mode}:\n`);
+fn render_dispatch(o: &mut DumpOut, mode: &String, plan: &LexerModeDispatch) {
+    o.text.push_str(`\ndispatch, mode ${*mode}:\n`);
     for let a of &plan.arms {
         match &a.second {
             Some(split) => {
