@@ -1426,7 +1426,7 @@ pub fn borrows_temporary(body: &TirBlock, type_table: &TypeTable) -> bool {
     }
     impl TirRefVisitor for Scan<'_> {
         fn visit_expr(&mut self, expr: &TirExpr) {
-            self.found |= place::borrowed_temporary(expr, self.type_table)
+            self.found |= place::borrowed_own_value(expr, self.type_table)
                 .is_some_and(|value| needs_value_copy(value.type_id, self.type_table));
             if !self.found {
                 self.walk_expr(expr);
@@ -2682,10 +2682,10 @@ impl<'a> Analyzer<'a> {
     /// aside, and the writes recorded since, which the later arguments make
     /// after `arg` is taken.
     fn defer_write_check(&mut self, arg: &'a TirExpr, since: CallStart, own: usize) {
-        // A shared borrow of a value naming no place refers to a value of its
-        // own, which lowering takes a copy for unless nothing writes the
-        // storage it was read out of while the callee holds it.
-        let checked = match place::borrowed_temporary(arg, self.type_table) {
+        // A shared borrow of a value of its own takes a copy, which lowering
+        // skips where nothing writes the storage it was read out of while the
+        // callee holds it.
+        let checked = match place::borrowed_own_value(arg, self.type_table) {
             Some(value) => value,
             None if matches!(
                 arg.kind,
@@ -4098,7 +4098,7 @@ impl MoveEligible {
         let mut reads: IndexMap<u32, bool> = IndexMap::default();
         let mut sites = ReadSites {
             moves: self,
-            read: |local: u32, local_type: Option<TypeId>, moved: bool| {
+            read: |local: u32, local_type: Option<TypeId>, moved: bool, _: &TirExpr| {
                 let moved = moved
                     && local_type.is_some_and(|t| {
                         needs_value_copy(t, type_table) && !type_table.is_reference(t)
@@ -4116,22 +4116,42 @@ impl MoveEligible {
             .collect()
     }
 
-    /// Locals whose storage a move hands to a new owner. An immutable-source
-    /// share rooted at one of them keeps its copy: the new owner may be mutable.
-    pub fn roots(&self, func: &TirFunction) -> IndexSet<u32> {
-        let mut roots = IndexSet::default();
+    /// The storage a move hands to a new owner. An immutable-source share of
+    /// it keeps its copy: the new owner may be mutable.
+    pub fn moved_places(&self, func: &TirFunction) -> MovedPlaces {
+        let mut moved_places = MovedPlaces::default();
         if let Some(body) = &func.body {
             let mut sites = ReadSites {
                 moves: self,
-                read: |local: u32, _: Option<TypeId>, moved: bool| {
+                read: |local: u32, _: Option<TypeId>, moved: bool, site: &TirExpr| {
                     if moved {
-                        roots.insert(local);
+                        moved_places
+                            .0
+                            .entry(local)
+                            .or_default()
+                            .push(place::field_chain(site));
                     }
                 },
             };
             sites.visit_block(body);
         }
-        roots
+        moved_places
+    }
+}
+
+/// Per root local, the [`place::field_chain`] of each move out of it.
+#[derive(Default)]
+pub struct MovedPlaces(IndexMap<u32, Vec<Vec<u32>>>);
+
+impl MovedPlaces {
+    /// Whether a move hands over storage `chain`, a field chain off `root`,
+    /// shares with: one chain extends the other.
+    pub fn reaches(&self, root: u32, chain: &[u32]) -> bool {
+        self.0.get(&root).is_some_and(|moved| {
+            moved
+                .iter()
+                .any(|m| m.iter().zip(chain).all(|(a, b)| a == b))
+        })
     }
 }
 
@@ -4145,32 +4165,34 @@ struct ReadSites<'a, F> {
     read: F,
 }
 
-impl<F: FnMut(u32, Option<TypeId>, bool)> TirRefVisitor for ReadSites<'_, F> {
+impl<F: FnMut(u32, Option<TypeId>, bool, &TirExpr)> TirRefVisitor for ReadSites<'_, F> {
     fn visit_expr(&mut self, expr: &TirExpr) {
         let stripped = strip_casts(expr);
         let moved = self.moves.is_move(stripped);
         match &stripped.kind {
             TirExprKind::Closure { captures, .. } => {
                 for index in capture_source_locals(captures) {
-                    (self.read)(index, None, false);
+                    (self.read)(index, None, false, stripped);
                 }
             }
-            TirExprKind::Local { index, .. } => (self.read)(*index, Some(stripped.type_id), moved),
+            TirExprKind::Local { index, .. } => {
+                (self.read)(*index, Some(stripped.type_id), moved, stripped);
+            }
             TirExprKind::FieldAccess { expr: base, .. }
             | TirExprKind::VariantPayload { expr: base, .. }
                 if let Some((local, local_type)) = local_read(base) =>
             {
-                (self.read)(local, Some(local_type), moved);
+                (self.read)(local, Some(local_type), moved, stripped);
             }
             TirExprKind::Index { expr: base, index }
                 if let Some((local, local_type)) = local_read(base) =>
             {
-                (self.read)(local, Some(local_type), moved);
+                (self.read)(local, Some(local_type), moved, stripped);
                 self.visit_expr(index);
             }
             _ => {
                 if moved && let Some(root) = place::place_root(stripped) {
-                    (self.read)(root, None, true);
+                    (self.read)(root, None, true, stripped);
                 }
                 self.walk_expr(stripped);
             }

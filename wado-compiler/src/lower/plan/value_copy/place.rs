@@ -605,10 +605,11 @@ pub fn borrowed_value(referent: &TirExpr) -> &TirExpr {
     }
 }
 
-/// The value a shared borrow `&value` takes when `value` names no storage, so
-/// the reference refers to a value of its own.
+/// The value a shared borrow `&value` takes when the reference refers to a
+/// value of its own: `value` names no storage, or the `&` copies it
+/// ([`TypeTable::ref_is_copy`]).
 #[must_use]
-pub fn borrowed_temporary<'e>(expr: &'e TirExpr, type_table: &TypeTable) -> Option<&'e TirExpr> {
+pub fn borrowed_own_value<'e>(expr: &'e TirExpr, type_table: &TypeTable) -> Option<&'e TirExpr> {
     let TirExprKind::Unary {
         op: TirUnaryOp::Ref,
         expr: referent,
@@ -617,7 +618,7 @@ pub fn borrowed_temporary<'e>(expr: &'e TirExpr, type_table: &TypeTable) -> Opti
         return None;
     };
     let value = borrowed_value(referent);
-    (!names_storage(value, type_table)).then_some(value)
+    (type_table.ref_is_copy(expr.type_id) || !names_storage(value, type_table)).then_some(value)
 }
 
 /// Whether `value` is storage a reference to it reaches: a source place,
@@ -772,6 +773,39 @@ pub fn place_root(expr: &TirExpr) -> Option<u32> {
         } => None,
         _ => place_root(projection_base(expr)?),
     }
+}
+
+/// The field indices `expr` selects from its [`place_root`] outward, up to the
+/// first step that is no field, so the chain covers everything that step
+/// reaches.
+#[must_use]
+pub fn field_chain(expr: &TirExpr) -> Vec<u32> {
+    fn walk(expr: &TirExpr, chain: &mut Vec<u32>) -> bool {
+        match &expr.kind {
+            TirExprKind::Local { .. } => true,
+            TirExprKind::Cast { expr: inner, .. } => walk(inner, chain),
+            TirExprKind::FieldAccess {
+                expr: inner,
+                field_index,
+                ..
+            } => {
+                let whole = walk(inner, chain);
+                if whole {
+                    chain.push(*field_index);
+                }
+                whole
+            }
+            _ => {
+                if let Some(base) = projection_base(expr) {
+                    walk(base, chain);
+                }
+                false
+            }
+        }
+    }
+    let mut chain = Vec::new();
+    walk(expr, &mut chain);
+    chain
 }
 
 /// What a place is, as far as taking its address goes.
