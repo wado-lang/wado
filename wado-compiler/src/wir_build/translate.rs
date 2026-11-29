@@ -3090,7 +3090,7 @@ impl FunctionTranslator<'_, '_> {
                 // The callee descriptor comes from the function record by
                 // `func_id` (Phase 5); the call node carries no `FunctionRef`.
                 let func = &self.callee_descriptor(*func_id);
-                let type_args = crate::nir::builtin_type_args(
+                let type_args = nir::builtin_type_args(
                     type_args,
                     func.monomorph_info
                         .as_ref()
