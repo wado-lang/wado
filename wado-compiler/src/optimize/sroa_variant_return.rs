@@ -1326,9 +1326,9 @@ struct Returns<'a> {
     /// The callees a tail call may reach, each with the variant it returns.
     tail_ok: &'a IndexMap<FuncId, TypeId>,
     type_table: &'a TypeTable,
-    /// Whether some leaf is not [`is_stored_leaf`]: a case the function
-    /// builds, or a tail call that delivers the tuple. A function whose every
-    /// leaf reads a stored variant would trade no allocation for a tag test.
+    /// Whether some leaf builds a case, returns a promoted one, or tail-calls
+    /// a callee delivering the tuple. A function whose other leaves only read
+    /// stored variants or diverge would trade no allocation for a tag test.
     builds: Cell<bool>,
 }
 
@@ -1345,6 +1345,14 @@ impl Returns<'_> {
         }
         if let Some(b) = body.unbroken_block(expr) {
             return self.block_tail_scalarizable(b);
+        }
+        // A candidate's result is no stored variant: once that callee returns
+        // the tuple, a later round passes the local's tuple through, and
+        // destructuring it now would box it at the call for nothing.
+        if let ExprKind::Local { index, .. } = &body.exprs[expr].kind
+            && bound_call(body, *index).is_some_and(|f| self.tail_ok.contains_key(&f))
+        {
+            return false;
         }
         if is_stored_leaf(body, expr, cand) {
             return true;
@@ -1455,6 +1463,32 @@ fn single_def_variant_construct(body: &Body, local: u32, cand: &Candidate) -> Op
         }
         _ => None,
     }
+}
+
+/// The callee whose result a `let` binds `local` to.
+fn bound_call(body: &Body, local: u32) -> Option<FuncId> {
+    let mut defs: Vec<StmtId> = Vec::new();
+    let mut reads = 0usize;
+    count_local_def_use(
+        body,
+        NodeRef::Block(body.root()),
+        local,
+        &mut defs,
+        &mut reads,
+    );
+    defs.iter().find_map(|&def| {
+        let StmtKind::Let {
+            value: Some(Operand::Expr(value)),
+            ..
+        } = &body.stmts[def].kind
+        else {
+            return None;
+        };
+        match &body.exprs[*value].kind {
+            ExprKind::Call { func_id, .. } => Some(*func_id),
+            _ => None,
+        }
+    })
 }
 
 fn count_local_def_use(

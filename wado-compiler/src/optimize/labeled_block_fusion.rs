@@ -2620,7 +2620,7 @@ impl ExitSink for SlotExitChecker<'_> {
         let Some(e) = value.and_then(Operand::as_expr) else {
             return false;
         };
-        if is_merge(body, e) || body.unbroken_block(e).is_some() {
+        if yields_merge(body, e) {
             let type_table = self.type_table;
             let mut walk = TailWalk {
                 sink: &mut *self,

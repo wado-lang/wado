@@ -222,10 +222,11 @@ Every `Return` must produce a fresh variant value:
 - `Return(Call(g))` where `g` is another candidate returning the same variant —
   the tail-call rule;
 - `Return(null)`, the `Option::None` literal;
-- a stored variant: a read of a local no `VariantConstruct` defines, a global,
-  a field, an element or a payload, such as `return self.any`. It qualifies
-  only beside a leaf of another kind, since a function whose every leaf reads
-  one would trade no allocation for a tag test;
+- a stored variant: a read of a global, a field, an element, a payload, or a
+  local the rule above leaves whole, such as `return self.any`. A local bound to
+  another candidate's call is not one: a later round passes its tuple through.
+  A stored variant qualifies only beside a leaf that builds, since otherwise the
+  function would trade no allocation for a tag test;
 - `Block` / `If` / `Match` / `Switch` whose every leaf is one of the above;
 - a diverging (`Never`-typed) value.
 
