@@ -25,13 +25,7 @@ use { CodeWriter, FnSpec, IdGen } from "wado-lang:wadopoet";
 /// Every `try_` and `frag_` matcher. `ea` says the match fns carry action
 /// bodies; `hm`, that the grammar has members, so a matcher reads its input
 /// through `lx: &Lexer`.
-pub fn gen_lexer_match_fns<S: AsStrSlice>(
-    w: &mut CodeWriter,
-    plans: &LexerMatcherPlans,
-    ea: bool,
-    hm: bool,
-    sc_name: S,
-) {
+pub fn gen_lexer_match_fns<S: AsStrSlice>(w: &mut CodeWriter, plans: &LexerMatcherPlans, ea: bool, hm: bool, sc_name: S) {
     for let m of &plans.rules {
         if let Some(m) = m {
             gen_lexer_match_fn(w, m, ea, hm, sc_name);

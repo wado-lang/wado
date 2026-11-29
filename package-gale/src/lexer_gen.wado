@@ -49,15 +49,7 @@ use { char_pat, src_byte, byte_lit, literal_char_mismatches } from "./lexer_char
 use { gen_lexer_match_fns, gen_lexer_apply_fns, gen_lexer_leaf, apply_fn_name } from "./lexer_matcher_gen.wado";
 use { dedup_append_arr, push_unique } from "./list_util.wado";
 use { literal_const_name } from "./ident.wado";
-use {
-    CodeWriter,
-    StructSpec,
-    ImplSpec,
-    FnSpec,
-    GlobalSpec,
-    Vis,
-    wado,
-} from "wado-lang:wadopoet";
+use { CodeWriter, StructSpec, ImplSpec, FnSpec, GlobalSpec, Vis, wado } from "wado-lang:wadopoet";
 use {
     SuperOp,
     gen_super_interface,
@@ -434,7 +426,7 @@ pub struct LexerSurface {
     pub base_driven: bool = false,
 }
 
-pub fn lexer_surface(
+fn lexer_surface(
     runs_actions: bool,
     mode_names: &List<String>,
     members: &MemberDecls,
@@ -754,7 +746,7 @@ impl LexerRuleRoute {
 
 /// Every lexer rule's route, by declaration index. `atn_class` names the rules
 /// matched by `latn_match`; `replayed` names the rules with an action replay.
-pub fn lexer_rule_routes(
+fn lexer_rule_routes(
     lexer_rules: &List<LexerRule>,
     keywords: &List<KeywordInfo>,
     lit_tokens: &List<LitToken>,
@@ -984,8 +976,9 @@ fn lexer_rule_calls(rule: &LexerRule, all_rules: &List<LexerRule>) -> List<Strin
     return out;
 }
 
-/// Names `elem` reaches through a `try_` call: the `LexerLeaf::RuleCall`s its
-/// plan holds.
+/// Names `elem` reaches through a `try_` call, the `LexerLeaf::RuleCall`s its
+/// plan will hold. The routes read it, so it walks the rules the plans are
+/// built from.
 fn collect_lexer_calls(elem: &LexerElement, all_rules: &List<LexerRule>, out: &mut List<String>) {
     match *elem {
         RuleRef(name) => {
@@ -1279,7 +1272,7 @@ pub fn lexer_alts_contested(arms: &List<LexerAlternative>, rules: &List<LexerRul
 
 /// Whether a fragment references itself (directly or through another
 /// fragment), which is what keeps it from being inlined at its use sites.
-pub fn fragment_is_recursive(rule: &LexerRule, all_rules: &List<LexerRule>) -> bool {
+fn fragment_is_recursive(rule: &LexerRule, all_rules: &List<LexerRule>) -> bool {
     let mut visited: List<String> = [];
     return lexer_alts_reach(&rule.name, &rule.body, all_rules, false, &mut visited);
 }
@@ -1355,7 +1348,7 @@ pub fn lexer_elem_reaches<S: AsStrSlice>(
 
 /// Whether some lexer rule reaches `rule` through its `try_` matcher, which is
 /// then never in tail position: the caller's suffix is still to consume.
-pub fn lexer_rule_is_called(rule: &LexerRule, all_rules: &List<LexerRule>) -> bool {
+fn lexer_rule_is_called(rule: &LexerRule, all_rules: &List<LexerRule>) -> bool {
     if rule.is_fragment && !fragment_is_recursive(rule, all_rules) {
         return false;
     }
@@ -1553,7 +1546,7 @@ pub fn lexer_grammar_run_action_ids(all_rules: &List<LexerRule>, grammar_execute
 /// records it in `best_act`, and the commit dispatches `apply_<name>_actions`.
 /// Empty keeps every actionless / predicate-only grammar byte-identical (no
 /// action-effect surface on `Lexer`, no `apply_*` fn, no `best_act` wiring).
-pub fn executed_action_rule_names(all_rules: &List<LexerRule>, grammar_executes: bool) -> List<String> {
+fn executed_action_rule_names(all_rules: &List<LexerRule>, grammar_executes: bool) -> List<String> {
     let mut names: List<String> = [];
     for let rule of all_rules {
         let mut ids: List<i32> = [];
@@ -1930,7 +1923,7 @@ fn lexer_elem_fixed_len(elem: &LexerElement, all_rules: &List<LexerRule>) -> Opt
     };
 }
 
-pub fn lexer_repeat_emit(alt: &LexerAlternative, index: i32, all_rules: &List<LexerRule>, ci: bool) -> LexerRepeatEmit {
+fn lexer_repeat_emit(alt: &LexerAlternative, index: i32, all_rules: &List<LexerRule>, ci: bool) -> LexerRepeatEmit {
     let Repeat(rep) = &alt.elements[index] else {
         panic("lexer_repeat_emit: element is not a Repeat");
     };
@@ -1950,7 +1943,7 @@ pub fn lexer_repeat_emit(alt: &LexerAlternative, index: i32, all_rules: &List<Le
     return LexerRepeatEmit::LookaheadAware;
 }
 
-pub fn lexer_group_emit(alt: &LexerAlternative, index: i32, all_rules: &List<LexerRule>, ci: bool) -> LexerGroupEmit {
+fn lexer_group_emit(alt: &LexerAlternative, index: i32, all_rules: &List<LexerRule>, ci: bool) -> LexerGroupEmit {
     let Group(g_alts) = &alt.elements[index] else {
         panic("lexer_group_emit: element is not a Group");
     };
@@ -1974,7 +1967,7 @@ pub fn lexer_group_emit(alt: &LexerAlternative, index: i32, all_rules: &List<Lex
 
 /// The elements of `alt` after `after` — what a repeat or an alternation at
 /// that position has to leave behind for the rest of the sequence.
-pub fn lexer_alt_suffix(alt: &LexerAlternative, after: i32) -> List<LexerElement> {
+fn lexer_alt_suffix(alt: &LexerAlternative, after: i32) -> List<LexerElement> {
     let mut out: List<LexerElement> = [];
     for let mut j = after + 1; j < alt.elements.len(); j += 1 {
         out.push(alt.elements[j]);
@@ -2039,7 +2032,7 @@ fn lexer_predicate_follows(alt: &LexerAlternative, after: i32, all_rules: &List<
 
 /// Plan every matcher body the lexer emits. `sc_name` names the wired
 /// `superClass` base, empty when there is none.
-pub fn lexer_matcher_plans<S: AsStrSlice>(
+fn lexer_matcher_plans<S: AsStrSlice>(
     lexer_rules: &List<LexerRule>,
     routes: &List<LexerRuleRoute>,
     grammar_opts: &List<GrammarOption>,
@@ -2065,16 +2058,18 @@ pub fn lexer_matcher_plans<S: AsStrSlice>(
         };
         if replays_actions {
             let mut seen: List<String> = [rule.name];
-            replays.push(LexerReplayFn {
-                rule: rule.name,
-                ci,
-                calls_super: !sc_name.is_empty() && lexer_rule_replay_calls_super(rule, lexer_rules, sc_name),
-                plan: plan.unwrap(),
-                defers_actions: rule.body
-                    .iter_ref()
-                    .any(|a: &LexerAlternative| lexer_alt_reaches_predicate(a, lexer_rules, &mut seen)),
-                run_actions: lexer_rule_run_actions(rule, lexer_rules),
-            });
+            replays.push(
+                LexerReplayFn {
+                    rule: rule.name,
+                    ci,
+                    calls_super: !sc_name.is_empty() && lexer_rule_replay_calls_super(rule, lexer_rules, sc_name),
+                    plan: plan.unwrap(),
+                    defers_actions: rule.body
+                        .iter_ref()
+                        .any(|a: &LexerAlternative| lexer_alt_reaches_predicate(a, lexer_rules, &mut seen)),
+                    run_actions: lexer_rule_run_actions(rule, lexer_rules),
+                },
+            );
         }
         if !routes[i].has_match_fn() {
             rules.push(null);
@@ -2152,11 +2147,7 @@ fn collect_elem_calls(plan: &LexerElemPlan, out: &mut List<LexerFragmentKey>) {
 /// Plan `rule`'s body the way `gen_lexer_match_fn` emits it: a rule reached by
 /// call is entered with its caller's suffix still to consume, so its body
 /// alternation is not in tail position.
-pub fn lexer_rule_plan(
-    rule: &LexerRule,
-    all_rules: &List<LexerRule>,
-    grammar_opts: &List<GrammarOption>,
-) -> LexerBodyPlan {
+fn lexer_rule_plan(rule: &LexerRule, all_rules: &List<LexerRule>, grammar_opts: &List<GrammarOption>) -> LexerBodyPlan {
     let ci = resolve_ci(grammar_opts, &rule.options);
     let tail = !lexer_rule_is_called(rule, all_rules);
     return plan_body(&rule.body, all_rules, ci, tail);
@@ -2388,7 +2379,7 @@ struct LeadingChars {
 /// scored against the suffix. An arm whose leading chars are unknown, or that
 /// can match empty, answers "yes"; two sharing a first char answer "no" only
 /// where they part at the second.
-pub fn lexer_alts_can_collide(alts: &List<LexerAlternative>, all_rules: &List<LexerRule>, casing: Casing) -> bool {
+fn lexer_alts_can_collide(alts: &List<LexerAlternative>, all_rules: &List<LexerRule>, casing: Casing) -> bool {
     let mut sets: List<LeadingChars> = [];
     for let alt of alts {
         let mut visiting: List<String> = [];
@@ -2853,7 +2844,7 @@ fn lexer_alt_has_any_action(alt: &LexerAlternative, all_rules: &List<LexerRule>)
     return lexer_alt_carries(alt, ActionKind::Action, all_rules);
 }
 
-pub fn find_fragment<S: AsStrSlice>(all_rules: &List<LexerRule>, name: S) -> Option<&LexerRule> {
+fn find_fragment<S: AsStrSlice>(all_rules: &List<LexerRule>, name: S) -> Option<&LexerRule> {
     return all_rules.iter_ref().find(|r: &LexerRule| r.name == name.as_str_slice() && r.is_fragment);
 }
 
@@ -2998,7 +2989,7 @@ fn try_extract_keyword_info(
 /// lexer rule is its own dispatch path), so a candidate is admitted only when
 /// `keyword_carrier_admits` confirms the shortcut stays ANTLR4-faithful;
 /// the rest fall back to the regular dispatch path (`gen_lexer_match_fn`).
-pub fn collect_keyword_rules(lexer_rules: &List<LexerRule>, grammar_opts: &List<GrammarOption>) -> List<KeywordInfo> {
+fn collect_keyword_rules(lexer_rules: &List<LexerRule>, grammar_opts: &List<GrammarOption>) -> List<KeywordInfo> {
     let mut candidates: List<KeywordInfo> = [];
     let mut candidate_indices: List<i32> = [];
     for let mut i = 0; i < lexer_rules.len(); i += 1 {

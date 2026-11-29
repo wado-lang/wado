@@ -311,13 +311,17 @@ fn seq_plan_carries(plan: &LexerSeqPlan, kind: ActionKind) -> bool {
     if plan.actions.iter_ref().any(|a| a.kind == kind) {
         return true;
     }
-    return plan.steps.iter_ref().any(|step| match step {
-        Repeat(rp) => elem_plan_carries(&rp.inner, kind)
-            || rp.rest matches { Some(rest) && seq_plan_carries(&rest, kind) },
-        Group(gp) => match &gp.shape {
-            Scored(arms) => arms.iter_ref().any(|arm| seq_plan_carries(arm, kind)),
-            FirstMatch(body) => body_plan_carries(body, kind),
-        },
-        Elem(ep) => elem_plan_carries(ep, kind),
-    });
+    return plan.steps
+        .iter_ref()
+        .any(
+            |step| match step {
+                Repeat(rp) => elem_plan_carries(&rp.inner, kind)
+                    || rp.rest matches { Some(rest) && seq_plan_carries(&rest, kind) },
+                Group(gp) => match &gp.shape {
+                    Scored(arms) => arms.iter_ref().any(|arm| seq_plan_carries(arm, kind)),
+                    FirstMatch(body) => body_plan_carries(body, kind),
+                },
+                Elem(ep) => elem_plan_carries(ep, kind),
+            },
+        );
 }
