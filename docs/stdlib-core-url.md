@@ -151,11 +151,11 @@ Returns a new Url with the query string replaced by the given params.
 
 #### `impl Serialize for Url`
 
-##### `fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
+##### `fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
 
 #### `impl Deserialize for Url`
 
-##### `fn deserialize<D: Deserializer>(d: &mut D) -> Result<Url, DeserializeError>`
+##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Url, DeserializeError>`
 
 ## Variants
 

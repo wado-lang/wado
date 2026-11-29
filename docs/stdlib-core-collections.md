@@ -144,6 +144,15 @@ The value already stored under `key`, or `value` inserted and returned.
 The shape of TC39's `Map.prototype.getOrInsert`; for whether it
 inserted, use `try_insert`.
 
+#### `pub fn update(&mut self, key: K, init: V, mut f: fn mut(&mut V) with _) with _`
+
+Hands `f` the value stored under `key`, `init` inserted first where the
+key is absent, to write: one lookup for what Rust writes
+`*map.entry(k).or_insert(0) += 1`. A value written in place is written
+there. One replaced on assignment is stored under `key` once `f`
+returns, over any write `f` made to that entry through the map, and
+nowhere where `f` removed it.
+
 #### `pub fn contains_key(&self, key: K) -> bool`
 
 Returns true if the map contains a value for the specified key.
@@ -233,11 +242,11 @@ Returns a reference to the value stored under text equal to `key`.
 
 #### `impl Serialize for TreeMap<K, V>`
 
-##### `fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
+##### `fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
 
 #### `impl Deserialize for TreeMap<K, V>`
 
-##### `fn deserialize<D: Deserializer>(d: &mut D) -> Result<TreeMap<K, V>, DeserializeError>`
+##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<TreeMap<K, V>, DeserializeError>`
 
 #### `impl Inspect for TreeMap<K, V>`
 
@@ -319,11 +328,11 @@ Returns true if some element spells the same text as `value`.
 
 #### `impl Serialize for TreeSet<T>`
 
-##### `fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
+##### `fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
 
 #### `impl Deserialize for TreeSet<T>`
 
-##### `fn deserialize<D: Deserializer>(d: &mut D) -> Result<TreeSet<T>, DeserializeError>`
+##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<TreeSet<T>, DeserializeError>`
 
 #### `impl Inspect for TreeSet<T>`
 
@@ -383,6 +392,15 @@ The losing insert keeps the existing value, unlike `map[key] = value`.
 #### `pub fn get_or_insert(&mut self, key: K, value: V) -> V`
 
 The value already stored under `key`, or `value` inserted and returned.
+
+#### `pub fn update(&mut self, key: K, init: V, mut f: fn mut(&mut V) with _) with _`
+
+Hands `f` the value stored under `key`, `init` inserted first where the
+key is absent, to write: one lookup for what Rust writes
+`*map.entry(k).or_insert(0) += 1`. A value written in place is written
+there. One replaced on assignment is stored under `key` once `f`
+returns, over any write `f` made to that entry through the map, and
+nowhere where `f` removed it.
 
 #### `pub fn contains_key(&self, key: K) -> bool`
 
@@ -484,11 +502,11 @@ Returns a reference to the value stored under text equal to `key`.
 
 #### `impl Serialize for HashMap<K, V>`
 
-##### `fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
+##### `fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
 
 #### `impl Deserialize for HashMap<K, V>`
 
-##### `fn deserialize<D: Deserializer>(d: &mut D) -> Result<HashMap<K, V>, DeserializeError>`
+##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<HashMap<K, V>, DeserializeError>`
 
 ### `pub struct HashSet<T>`
 
@@ -562,11 +580,11 @@ Returns true if some element spells the same text as `value`.
 
 #### `impl Serialize for HashSet<T>`
 
-##### `fn serialize<S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
+##### `fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
 
 #### `impl Deserialize for HashSet<T>`
 
-##### `fn deserialize<D: Deserializer>(d: &mut D) -> Result<HashSet<T>, DeserializeError>`
+##### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<HashSet<T>, DeserializeError>`
 
 ### `pub struct HashIndex`
 
