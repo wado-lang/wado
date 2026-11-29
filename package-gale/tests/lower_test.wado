@@ -20,7 +20,7 @@ use {
     Visibility,
     prediction_guards,
 } from "../src/ir.wado";
-use { collect_literal_tokens } from "../src/lexer_gen.wado";
+use { collect_literal_tokens } from "../src/lexer_lower.wado";
 use { lower } from "../src/lower.wado";
 use { LowerContext } from "../src/lower_context.wado";
 use { GrammarAnalysis } from "../src/grammar_analysis.wado";
@@ -3014,7 +3014,7 @@ test "a prefix alt's scan operand climbs from the parse operand's precedence" {
 }
 
 // ===========================================================================
-// `lexer_gen.wado`. The focus is anonymous-literal hoisting: parser-rule
+// `lexer_lower.wado` and `lexer_emit.wado`. The focus is anonymous-literal hoisting: parser-rule
 // literals like `'x'` that ANTLR4 auto-promotes to anonymous lexer tokens must
 // be discovered by `collect_literal_tokens` regardless of which IR transformer
 // (`Not`, `Label`, `Group`, `Repeat`) wraps them. `gen_token_constants` also
@@ -3031,7 +3031,7 @@ use {
     compute_elem_first_chars,
     resolve_ci,
     lit_name,
-} from "../src/lexer_gen.wado";
+} from "../src/lexer_lower.wado";
 use { lexer_try_fn_name } from "../src/lexer_gir.wado";
 use { CodeWriter } from "wado-lang:wadopoet";
 use { MemberDecls, MemberField, MemberMethod } from "../src/java2wado/jmembers.wado";
