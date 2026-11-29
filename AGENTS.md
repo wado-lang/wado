@@ -164,9 +164,12 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `wado-compiler/` — the compiler: frontend, IR pipeline, optimizer, codegen. The Wado standard library (`core:*`, `wasi:*`) lives in `wado-compiler/lib/`. Internals: `docs/compiler.md`, `docs/optimizer.md`.
 - `wado-cli/` — the `wado` binary.
 - `wado-host/` — the native host pieces `wado-cli`, `wado-dev-tools`, the runners and the compiler's tests share.
+- `wado-runtime/` — the static library `wado build --exe` links a program's precompiled component with: `wado-host` without its `toolchain` feature, behind a C `main`.
+- `wado-dev-tools/` — the repository's developer subcommands: `rust-rename`, `rust-move`, the corpus checks, and the wasm-tools features tasks need.
 - `wado-run-webgpu/` — the `wado run-webgpu` subcommand, a Cargo workspace of its own that no command at the repository root builds or lints. A change that reaches every crate, such as a toolchain upgrade, runs `cargo clippy --all-targets` in `wado-run-webgpu/` too.
 - `wado-run-pjrt/` — the `wado run-pjrt` subcommand: a wasmtime host serving the package `wado-lang:pjrt`, which it also holds, from a PJRT plugin, for Loam's XLA backend.
 - `wado-lsp/` — the language service engine, also compiled to Wasm for the browser.
+- `wado-playground/` — the browser playground: the compiler and `wado-lsp` in one `wasm32-unknown-unknown` module behind a small C ABI, and the page that drives it.
 - `wado-vscode/` — the VS Code extension.
 - `wado-from-idl/` — generates the `wasi:*` and `core:kiln` stdlib modules from WIT, and `package-web`'s DOM bindings from WebIDL.
 - `wado-manifest/` — `wado.toml` / `wado.lock` parsing, validation, and dependency resolution.
