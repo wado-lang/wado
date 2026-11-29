@@ -1248,13 +1248,12 @@ fn residual(engine: &mut Engine, plan: &Plan, span: Span) -> Operand {
             None => terms,
         });
     }
-    match &plan.floor {
-        Some(floor) => and_floor_terms(engine, plan, floor, residual, span),
-        None => {
-            let residual = residual.expect("`analyze_loop` plans a limit or a floor");
-            // A constant entry is `induction_entry`'s, which steps by one.
-            and_no_wrap(engine, plan, &InductionStep::Const(1), residual, span)
-        }
+    if let Some(floor) = &plan.floor {
+        and_floor_terms(engine, plan, floor, residual, span)
+    } else {
+        let residual = residual.expect("`analyze_loop` plans a limit or a floor");
+        // A constant entry is `induction_entry`'s, which steps by one.
+        and_no_wrap(engine, plan, &InductionStep::Const(1), residual, span)
     }
 }
 
