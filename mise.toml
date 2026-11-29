@@ -354,7 +354,8 @@ cp "target/${target}/debug/libwado_runtime.a" "${runtime}/"
 self_contained="$(rustc --print sysroot)/lib/rustlib/${target}/lib/self-contained"
 cp "${self_contained}"/{crt1.o,crti.o,crtbegin.o,crtend.o,crtn.o,libc.a,libunwind.a} "${runtime}/"
 WADO_RUNTIME_DIR="${runtime}" tools/dev-bin.sh wado build --exe "${runtime}/hello" example/hello.wado
-test "$(env -i "${runtime}/hello")" = "Hello, world!"
+output="$(env -i "${runtime}/hello")"
+test "${output}" = "Hello, world!"
 """
 
 [tasks.test-e2e]
