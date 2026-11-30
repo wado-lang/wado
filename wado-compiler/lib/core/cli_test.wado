@@ -111,13 +111,12 @@ test "print_bytes writes the bytes as given" {
     assert io.out == [0x89, 0x50, 0x4E, 0x47] as List<u8>;
 }
 
-// Stdin replays `input` in chunks of `chunk` bytes, then ends as `outcome`
-// says. The stream and the future are real ones; the handler answers their
-// reads.
+// Stdin replays `input` two bytes a read, so a read crosses chunks, then ends as
+// `outcome` says. The stream and the future are real ones; the handler answers
+// their reads.
 
 affine struct MockStdin {
     input: List<u8>,
-    chunk: i32 = 2,
     outcome: Result<(), ErrorCode> = Ok(()),
     ends: List<FutureWritable<Result<(), ErrorCode>>> = [],
 }
@@ -134,7 +133,7 @@ impl Stdin for MockStdin {
 
 impl Stream<u8> for MockStdin {
     fn begin_read(&mut self, this: &Stream<u8>, max: i32, into: ReadInto) -> StartedRead<u8> {
-        let n = i32::min(i32::min(max, self.chunk), self.input.len());
+        let n = i32::min(i32::min(max, 2), self.input.len());
         let mut items: List<u8> = [];
         items.extend_from_slice(self.input.slice(0, n));
         self.input = self.input.slice(n, self.input.len()).to_list();
