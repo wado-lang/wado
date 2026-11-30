@@ -121,7 +121,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<()>::grow" = fn(ref "core:prelude/list.wado//List<()>");  // TypeId(44)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<()>::grow_to$dae[min_capacity]" = fn(ref "core:prelude/list.wado//List<()>");  // TypeId(45)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<()>::grow_to" = fn(ref "core:prelude/list.wado//List<()>", i32);  // TypeId(45)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(46)
 
@@ -204,7 +204,7 @@ fn "list_of_unit.wado/run"() with Stdout {
     builtin::array_set<()>(local.tee $sroa_copy_repr_129($sroa_write_back_110.repr), 3, nop);
     if @unlikely(8 > builtin::array_len($sroa_copy_repr_129)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<()>::grow_to$dae[min_capacity]"(local.tee $sroa_write_back_110(struct.new "core:prelude/list.wado//List<()>" { repr: $sroa_copy_repr_129, used: 4 }));
+        "core:prelude/list.wado/core:prelude/list.wado/List<()>::grow_to"(local.tee $sroa_write_back_110(struct.new "core:prelude/list.wado//List<()>" { repr: $sroa_copy_repr_129, used: 4 }), 8);
         $sroa_copy_repr_129 = $sroa_write_back_110.repr;
     }
     builtin::array_copy<()>($sroa_copy_repr_129, 4, $sroa_units_repr_102, 0, 4);
@@ -695,15 +695,15 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<()>::grow"(self) {
     self.repr = new_repr;
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<()>::grow_to$dae[min_capacity]"(self) {
+fn "core:prelude/list.wado/core:prelude/list.wado/List<()>::grow_to"(self, min_capacity) {
     let $load_0: ref Array<()>;
     let capacity: i32;
     let new_repr: ref Array<()>;
     capacity = builtin::array_len(local.tee $load_0(self.repr));
-    if 8 <= capacity {
+    if min_capacity <= capacity {
         return;
     }
-    builtin::array_copy<()>(local.tee new_repr(builtin::array_new<()>(select i32(capacity > 4, local.tee capacity(select i32(capacity > 8, local.tee capacity(capacity * 2), 8)), 4))), 0, $load_0, 0, self.used);
+    builtin::array_copy<()>(local.tee new_repr(builtin::array_new<()>(select i32(min_capacity > 4, local.tee min_capacity(select i32(capacity > min_capacity, local.tee capacity(capacity * 2), min_capacity)), 4))), 0, $load_0, 0, self.used);
     self.repr = new_repr;
 }
 

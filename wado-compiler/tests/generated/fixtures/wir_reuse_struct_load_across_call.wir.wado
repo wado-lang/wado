@@ -223,7 +223,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<wir_reuse_struct_load_across_call.wado/$tmpl$ebaa20f4a908b504,[i32]>" = fn(ref "wir_reuse_struct_load_across_call.wado//$tmpl$ebaa20f4a908b504") -> ref "core:prelude/string.wado//String";  // TypeId(77)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::reserve$dae[additional]" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(78)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::reserve" = fn(ref "core:prelude/list.wado//List<i32>", i32);  // TypeId(78)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>" = fn(ref null "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//StrSlice");  // TypeId(79)
 
@@ -413,8 +413,8 @@ fn "wir_reuse_struct_load_across_call.wado/$cm_export__run"() {
 }
 
 fn "wir_reuse_struct_load_across_call.wado/wir_reuse_struct_load_across_call.wado/Rows::push_row$cold0$dae[t,i]"(self) {
-    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::reserve$dae[additional]"(self.tag);
-    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::reserve$dae[additional]"(self.id);
+    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::reserve"(self.tag, 1);
+    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::reserve"(self.id, 1);
 }
 
 fn "wir_reuse_struct_load_across_call.wado/run$cold0"($v_0, $v_1, $v_2, $v_2_seen, $v_3, $v_3_seen) {
@@ -1135,11 +1135,10 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<wir_reuse_s
     return out_3;
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::reserve$dae[additional]"(self) {
-    let required: i32;
-    if @unlikely(local.tee required(self.used + 1) > builtin::array_len(self.repr)) {
+fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::reserve"(self, additional) {
+    if @unlikely(local.tee additional(self.used + additional) > builtin::array_len(self.repr)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow_to"(self, required);
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow_to"(self, additional);
     }
 }
 
