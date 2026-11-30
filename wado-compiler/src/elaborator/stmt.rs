@@ -3127,9 +3127,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // cell's turn is `Iterator::next` of what it holds, which no method
         // an impl gives the cell answers for.
         let (next_receiver, next_trait) = if walks_cell {
-            let held = self.tysys.type_table.borrow_mut().cell_mut_ref(iter_type);
+            let cell_ref = self.tysys.type_table.borrow_mut().cell_mut_ref(iter_type);
             (
-                held.expect("a kept cell"),
+                cell_ref.expect("a kept cell"),
                 self.tysys.required_compiler_trait(CompilerItem::Iterator),
             )
         } else {
