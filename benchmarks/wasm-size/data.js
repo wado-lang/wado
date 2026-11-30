@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796066932642,
+  "lastUpdate": 1796072885987,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84713,6 +84713,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/756026ecd39e6979af99d72bb78dafb1d8de4a76"
         },
         "date": 1796066931810,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7348,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25499,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333114,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3eb3213e64b75ad63f3f2080fba648da1f655f3b",
+          "message": "Merge pull request #2832 from wado-lang/ccr-61e734ae-7i3fgv\n\nfeat(gale): shrink a verify mismatch to a small input",
+          "timestamp": "2026-12-01T05:51:37+09:00",
+          "tree_id": "74c99cd688574d7b62e2ddcc7953ce063c51785b",
+          "url": "https://github.com/wado-lang/wado/commit/3eb3213e64b75ad63f3f2080fba648da1f655f3b"
+        },
+        "date": 1796072884870,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
