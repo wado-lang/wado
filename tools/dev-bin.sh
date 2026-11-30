@@ -23,10 +23,10 @@
 # the binary while that snapshot holds: the same variables, tools and files,
 # nothing the binary's dep-info lists, no manifest and no directory between a
 # source and the root changed since the build started, and the binary the one
-# the build left.
-# What this cannot watch, such as a `rustc` cargo is pointed at, and every
-# doubt, goes to cargo. The registry's sources go unwatched: cargo itself reads
-# them for changes only where a build script says `rerun-if-changed`.
+# the build left. What this cannot watch, such as a `rustc` cargo is pointed at,
+# and every doubt, goes to cargo. The registry's sources go unwatched: cargo
+# itself reads them for changes only where a build script says
+# `rerun-if-changed`.
 set -euo pipefail
 
 top="$(cd "$(dirname "$0")/.." && pwd)"
@@ -40,7 +40,7 @@ while true; do
             ;;
         --path) print_path=1 ;;
         --workspace)
-            root="${root}/$2"
+            root="${root}/${2:?--workspace takes a directory}"
             shift
             ;;
         *) break ;;
@@ -187,9 +187,9 @@ take_presence() {
 # reacts to: dep-info's `env-dep`s and build scripts' `rerun-if-env-changed`.
 # Cargo writes a name between a zero byte and a tag, so a name is a whole word
 # of bytes other than spaces, controls and `=`, and a variable unset at the
-# build is among them too. Nothing where cargo
-# keeps those records means a layout this does not know, which fails, and is
-# said, since it costs every later run its fast path.
+# build is among them too. Nothing where cargo keeps those records means a
+# layout this does not know, which fails, and is said, since it costs every
+# later run its fast path.
 record_words() {
     local debug="${target_dir}/debug" unit
     for unit in "${debug}"/build/*/*/fingerprint/dep-bin-"${bin}" "${debug}"/.fingerprint/*/dep-bin-"${bin}"; do
