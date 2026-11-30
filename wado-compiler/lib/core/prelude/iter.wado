@@ -451,8 +451,9 @@ pub affine trait IntoIterator with _ {
     fn into_iter(&self) -> Self::Iter;
 }
 
-/// Every Iterator is also an IntoIterator (returns a copy of itself).
-/// This allows `for let x of iter` to work directly on any iterator.
+/// Every Iterator is also an IntoIterator, which is itself: a copy of an
+/// iterator held by value, and the reference itself for a `&mut` one, which
+/// then advances what it points to.
 impl<I: Iterator> IntoIterator for I {
     type Item = I::Item;
     type Iter = I;
@@ -463,10 +464,9 @@ impl<I: Iterator> IntoIterator for I {
 }
 
 /// A `&mut` to an iterator is an iterator that advances the one it points to,
-/// so a loop, an adapter or a consumer bounded by `Iterator`, handed
-/// `&mut iter`, leaves `iter` where it stopped. One bounded by `IntoIterator`
-/// walks a copy. An adapter holds the `&mut`, which only a `RefMut` iterator
-/// can be held by.
+/// so a loop, an adapter, `into_iter` or a consumer bounded by `Iterator` or
+/// `IntoIterator`, handed `&mut iter`, leaves `iter` where it stopped. An
+/// adapter holds the `&mut`, which only a `RefMut` iterator can be held by.
 impl<affine I: Iterator + RefMut> Iterator for &mut I {
     type Item = I::Item;
 

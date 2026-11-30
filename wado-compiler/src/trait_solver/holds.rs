@@ -450,7 +450,14 @@ impl Query<'_> {
         }
         answer
             .or_else(|| {
-                if self.at_itself.as_ref() == Some(ty) {
+                // A reference asked at itself is asked at its pointee's own
+                // level too: `&mut W` over a newtype `W` does not reach what
+                // `W` inherits, which answers at `&mut Base`'s level.
+                let pointee_at_itself = matches!(
+                    &self.at_itself,
+                    Some(SolverType::Ref { inner, .. }) if **inner == *ty
+                );
+                if self.at_itself.as_ref() == Some(ty) || pointee_at_itself {
                     return Verdict::Fails;
                 }
                 let Some(base) = newtype_base(program, ty) else {

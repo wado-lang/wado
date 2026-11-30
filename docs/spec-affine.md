@@ -185,10 +185,13 @@ export fn run() {
 ```
 
 A `&mut U` a function or method call hands to an unmarked type parameter lends
-a `&U` instead, where `&U` meets every bound the parameter declares: the body
-may copy what it is given, and a `&U` permits all it may do with a `&mut U`.
-So `buf.push_str(other)` takes an `other: &mut String`. A parameter only the
-`&mut` meets, such as `I: Iterator` over `&mut I`, still needs the mark.
+a `&U` instead, where `&U` meets every bound the parameter declares as the
+`&mut U` does: the body may copy what it is given, and a `&U` permits all it may
+do with a `&mut U`. So `buf.push_str(other)` takes an `other: &mut String`. A
+parameter only the `&mut` meets, such as `I: Iterator` over `&mut I`, still
+needs the mark, and so does one the `&mut` meets by an impl of its own where
+the `&` meets it only through `U`: `I: IntoIterator` over `&mut I`, whose
+`into_iter` advances what it points to.
 
 <!-- {"fixture":"mut_ref_lent_shared_to_unmarked_param.wado"} -->
 
