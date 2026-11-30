@@ -387,7 +387,7 @@ internal fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> Genera
     gen_parser(&mut w, &lowered, &parser_members, &mut ctx);
     gen_string_tree_helper(&mut w, &lexer.tokens);
     if let Some(query) = &options.highlight_query {
-        gen_highlight(&mut w, &lowered, query, &ctx.settings, &mut ctx.diagnostics);
+        gen_highlight(&mut w, &lowered, &lexer.tokens, query, &ctx.settings, &mut ctx.diagnostics);
     }
     for let name of ctx.cursor.take_root_refs().iter_value() {
         w.note(&name);

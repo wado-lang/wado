@@ -72,10 +72,10 @@ internal struct LoweredGrammar {
     /// empty.
     pub lexer_superclass: String,
     pub parser_superclass: String,
-    /// Lexer rules in source order. Lexer emission consumes these
-    /// directly (no per-rule lowering performed in v1). The vector
-    /// includes `is_virtual = true` entries from `tokens { }` blocks.
-    pub lexer_rules: List<LexerRule>,
+    /// Lexer rules in source order, `tokens { }` entries included
+    /// (`is_virtual`). Lexer lowering settles them into the plans the lexer
+    /// emit reads, so no emitter reads them.
+    internal("./lower.wado", "./lexer_lower.wado", "./lexer_dump.wado", "../tests/**") lexer_rules: List<LexerRule>,
     /// Whether the lexer runs `{ ... }` action bodies at all
     /// (`lexer_grammar_executes_actions`).
     pub lexer_executes_actions: bool,

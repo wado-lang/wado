@@ -223,14 +223,17 @@ internal fn lexer_token_table(lexer_rules: &List<LexerRule>, lit_tokens: &List<L
         kinds.push(match *slot {
             Rule(ri) => {
                 let rule = &lexer_rules[ri];
+                let alias = lexer_alias_text(rule);
                 LexerTokenKind {
                     const_name: `TK_${rule.name}`,
                     name: rule.name,
-                    display: match lexer_alias_text(rule) {
+                    display: match alias {
                         Some(text) => `${lit_name(text)}`,
                         null => rule.name,
                     },
                     is_virtual: rule.is_virtual,
+                    rule_name: Option::Some(rule.name),
+                    literal: alias,
                 };
             },
             _::Eof => LexerTokenKind { const_name: "TK_EOF", name: "Eof", display: "Eof" },
@@ -238,7 +241,12 @@ internal fn lexer_token_table(lexer_rules: &List<LexerRule>, lit_tokens: &List<L
             Lit(li) => {
                 let lit = &lit_tokens[li];
                 let shown = `${lit_name(lit.text)}`;
-                LexerTokenKind { const_name: lit.const_name, name: shown, display: shown };
+                LexerTokenKind {
+                    const_name: lit.const_name,
+                    name: shown,
+                    display: shown,
+                    literal: Option::Some(lit.text),
+                };
             },
         });
     }
