@@ -33,7 +33,11 @@ top="$(cd "$(dirname "$0")/.." && pwd)"
 root=${top}
 print_path=
 while true; do
-    case "$1" in
+    case "${1-}" in
+        "")
+            echo "usage: tools/dev-bin.sh [--path] [--workspace <dir>] <bin> [args...]" >&2
+            exit 2
+            ;;
         --path) print_path=1 ;;
         --workspace)
             root="${root}/$2"
@@ -46,8 +50,10 @@ done
 bin=$1
 shift
 
-cargo_home=${CARGO_HOME:-${HOME}/.cargo}
-rustup_home=${RUSTUP_HOME:-${HOME}/.rustup}
+# "" where neither the variable nor HOME says: cargo then finds its home
+# elsewhere, so its configuration cannot be read here.
+cargo_home=${CARGO_HOME:-${HOME:+${HOME}/.cargo}}
+rustup_home=${RUSTUP_HOME:-${HOME:+${HOME}/.rustup}}
 
 # A fast path that forks is no longer fast, so what follows runs in this shell:
 # arrays, `printf -v`, `[[ =~ ]]`.
@@ -71,8 +77,9 @@ configs+=("${cargo_home}/config" "${cargo_home}/config.toml")
 
 # Whether an existing configuration file sets one of the keys matching `$1`.
 # A comment or a string that reads like one counts too, which only costs a run
-# through cargo.
+# through cargo, and so does a configuration this cannot find.
 configured() {
+    [ -n "${cargo_home}" ] || return 0
     local file line pattern="(^|[[:space:]{,.])[\"']?($1)[\"']?[[:space:]]*="
     for file in "${configs[@]}"; do
         [ -f "${file}" ] || continue
@@ -103,8 +110,14 @@ fi
 exe="${target_dir}/debug/${bin}"
 state="${target_dir}/debug/.dev-bin/${bin}"
 
-# The environment's names, the one fork the fast path takes besides hashing.
-read -r -d '' -a env_names < <(compgen -e) || true
+# The environment cargo receives, as `NAME=value` records and their names.
+# Bash holds only the variables whose names it can, so it asks `env`.
+env_records=()
+env_names=()
+while IFS= read -r -d '' record; do
+    env_records+=("${record}")
+    env_names+=("${record%%=*}")
+done < <(env -0 2>/dev/null)
 
 # The first executable `$1` on PATH, as bash and cargo find it, or "".
 on_path() {
@@ -134,7 +147,7 @@ fi
 # Windows' dep-info names paths as `C:\…`, which `fresh` refuses.
 snapshot_applies() {
     case "${OSTYPE:-}" in msys* | cygwin*) return 1 ;; esac
-    [ "${#sha256[@]}" -gt 0 ] || return 1
+    [ "${#sha256[@]}" -gt 0 ] && [ "${#env_names[@]}" -gt 0 ] && [ -n "${rustup_home}" ] || return 1
     local name
     for name in "${env_names[@]}"; do
         case "${name}" in
@@ -172,8 +185,9 @@ take_presence() {
 
 # Into `$1`, every word of the records cargo keeps of the variables a build
 # reacts to: dep-info's `env-dep`s and build scripts' `rerun-if-env-changed`.
-# Cargo writes a name between a zero byte and a tag, so a name is a whole word,
-# and a variable unset at the build is among them too. Nothing where cargo
+# Cargo writes a name between a zero byte and a tag, so a name is a whole word
+# of bytes other than spaces, controls and `=`, and a variable unset at the
+# build is among them too. Nothing where cargo
 # keeps those records means a layout this does not know, which fails, and is
 # said, since it costs every later run its fast path.
 record_words() {
@@ -191,7 +205,7 @@ record_words() {
         "${debug}"/.fingerprint/*/dep-* "${debug}"/build/*/output
     )
     shopt -u nullglob
-    grep -aohE '[A-Za-z_][A-Za-z0-9_]*' -- "${records[@]}" | sort -u >"$1"
+    LC_ALL=C grep -aohE '[^[:space:][:cntrl:]=]+' -- "${records[@]}" | LC_ALL=C sort -u >"$1"
 }
 
 # What must read the same for a snapshot to hold: the variables cargo reacts
@@ -200,14 +214,15 @@ record_words() {
 fingerprint() {
     local tracked
     tracked=$'\n'$(printf '%s\n' "${env_names[@]}" | grep -Fxf "$1" || true)$'\n'
-    local text= line name
-    for name in "${env_names[@]}"; do
+    local text= line name i
+    for i in "${!env_names[@]}"; do
+        name=${env_names[i]}
         case "${name}" in
             _) continue ;;
             CARGO* | RUST* | __CARGO* | PATH | HOME) ;;
             *) [[ ${tracked} == *$'\n'"${name}"$'\n'* ]] || continue ;;
         esac
-        printf -v line 'env %s=%q\n' "${name}" "${!name}"
+        printf -v line 'env %q\n' "${env_records[i]}"
         text+=${line}
     done
     printf '%s' "${text}${presence}" | "${sha256[@]}"
@@ -287,11 +302,12 @@ build() {
     fi
     (cd "${root}" && CARGO_TARGET_DIR="${target_dir}" cargo build --bin "${bin}") >&2
     [ -n "${snap}" ] || return 0
-    trap - EXIT
     if ! record "${snap}" "${before}"; then
         rm -rf "${snap}" 2>/dev/null || true
+        trap - EXIT
         return 0
     fi
+    trap - EXIT
     local old
     for old in "${state}"/s.*; do
         if [ "${old}" != "${snap}" ] && [ -f "${old}/fingerprint" ]; then rm -rf "${old}" 2>/dev/null || true; fi

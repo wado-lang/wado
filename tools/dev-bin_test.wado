@@ -37,7 +37,7 @@ if [ ! -e "$d/unknown-layout" ]; then
     unit="$CARGO_TARGET_DIR/debug/build/app/0"
     mkdir -p "$unit/fingerprint" "$unit/run"
     printf '\0\0\0\0\020\0\0\0TRACKED_BY_CARGO\0' > "$unit/fingerprint/dep-bin-app"
-    echo cargo:rerun-if-env-changed=TRACKED_BY_SCRIPT > "$unit/run/stdout"
+    printf 'cargo:rerun-if-env-changed=%s\n' TRACKED_BY_SCRIPT TRACKED_BY_SCRIPT-x86_64 > "$unit/run/stdout"
 fi
 EOF
 chmod +x "$d/bin/cargo"
@@ -171,6 +171,21 @@ test "a variable dep-info or a build script names builds again" {
     repo.run(["TRACKED_BY_CARGO="]);
     repo.run(["TRACKED_BY_CARGO=", "TRACKED_BY_SCRIPT=1"]);
     assert repo.builds() == 3;
+}
+
+test "a tracked variable whose name bash cannot hold builds again" {
+    let repo = Repo::new("odd-name");
+    repo.run([]);
+    repo.run(["TRACKED_BY_SCRIPT-x86_64=1"]);
+    assert repo.builds() == 2;
+}
+
+test "a run that knows no cargo home builds through cargo" {
+    let repo = Repo::new("no-home");
+    let unset = ["-u", "HOME", "-u", "CARGO_HOME", "-u", "RUSTUP_HOME"] as List<String>;
+    assert repo.run(unset) == "one";
+    assert repo.run(unset) == "one";
+    assert repo.builds() == 2;
 }
 
 test "a build that keeps its dep-info nowhere known leaves every run to cargo, and says so" {
