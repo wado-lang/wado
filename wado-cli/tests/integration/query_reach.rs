@@ -26,7 +26,7 @@ fn layered_package() -> tempfile::TempDir {
     write(
         "lower.wado",
         "use { Grammar, lower_only } from \"./ir.wado\";\n\
-         internal fn lowered(g: Grammar) -> i32 { return g.rules + lower_only(); }\n",
+         fn lowered(g: Grammar) -> i32 { return g.rules + lower_only(); }\n",
     );
     write("emit.wado", "internal fn emitted() -> i32 { return 0; }\n");
     dir
@@ -96,6 +96,40 @@ fn from_lists_what_one_module_is_admitted_to() {
     let entries = reach_json(dir.path(), &["--from", "emit.wado"]);
     let kinds: Vec<&Value> = entries.iter().map(|e| &e["kind"]).collect();
     assert_eq!(kinds, ["bound"], "emit.wado reaches the bound alone");
+}
+
+#[test]
+fn a_path_the_modifier_and_the_bound_both_name_is_reported_once() {
+    let dir = layered_package();
+    std::fs::remove_file(dir.path().join("lower.wado")).unwrap();
+    let entries = reach_json(dir.path(), &[]);
+    assert_eq!(
+        strings(&entry(&entries, "lower_only")["unmatched"]),
+        ["./lower.wado", "./g4/**"]
+    );
+}
+
+#[test]
+fn a_module_whose_analysis_errors_is_left_out_and_named() {
+    let dir = layered_package();
+    std::fs::write(
+        dir.path().join("broken.wado"),
+        "use { lower_only } from \"./ir.wado\";\n\
+         internal fn broken() -> i32 { return \"text\"; }\n",
+    )
+    .unwrap();
+    let out = wado_in(dir.path())
+        .args(["query", "reach", "--json"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains(
+            "left out of the report:\n  ./broken.wado\n",
+        ));
+    let entries: Vec<Value> = serde_json::from_slice(&out.get_output().stdout).unwrap();
+    assert_eq!(
+        strings(&entry(&entries, "lower_only")["used_by"]),
+        ["lower.wado"]
+    );
 }
 
 #[test]

@@ -182,17 +182,16 @@ impl Reporter<'_> {
             .filter(|(source, _)| *source != self.source && self.reaches.admits(&reach, source))
             .map(|(_, path)| path.to_string())
             .collect();
-        let unmatched = sets
-            .iter()
-            .flat_map(|set| set.named())
-            .filter(|(_, pattern)| {
-                !self
-                    .package
-                    .iter()
-                    .any(|(_, path)| pattern.matches(Path::new(path)))
-            })
-            .map(|(written, _)| written.to_string())
-            .collect();
+        let mut unmatched: Vec<String> = Vec::new();
+        for (written, pattern) in sets.iter().flat_map(|set| set.named()) {
+            let matches_one = self
+                .package
+                .iter()
+                .any(|(_, path)| pattern.matches(Path::new(path)));
+            if !matches_one && !unmatched.iter().any(|seen| seen == written) {
+                unmatched.push(written.to_string());
+            }
+        }
         ReachEntry {
             subject,
             module: self.path.to_string(),

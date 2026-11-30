@@ -440,42 +440,66 @@ async fn prepare_references_query(notation: &str, base: &str) -> Result<SymbolQu
 }
 
 /// An engine on `env`'s entry importing `target`, when given, and every `.wado`
-/// under its base directory, and the files it left out. The combined load is
-/// all-or-nothing, so if it fails (one file the analyzer can't load — e.g. a
-/// compile-time-codegen module without a build cache), re-import only the
-/// target and the files that analyze on their own, dropping the offenders.
+/// under its base directory that the analysis completes with, and the files it
+/// left out. An analysis an error stopped answers for part of the workspace, so
+/// the files the errors name are left out and the rest analyzed again. Where
+/// the errors name none of them, the files are probed one by one, since two
+/// can disagree only together: two Kiln clauses reading one schema with
+/// different options, say, which separate programs may hold.
 async fn open_workspace(
     env: &QueryEnv,
     target: Option<&str>,
     invocations: Option<InvocationIndex>,
 ) -> Result<(wado_lsp::Engine, Vec<String>), CliExit> {
-    let workspace = workspace_module_specs(&env.base_dir)?;
-    let engine = open_entry(
-        &env.uri,
-        &imports_with_target(target, &workspace),
-        invocations.clone(),
-    );
-    if engine.analyzes(&env.uri, &env.host).await {
-        return Ok((engine, Vec::new()));
-    }
-    let mut loadable = Vec::new();
+    let mut loadable: Vec<String> = workspace_module_specs(&env.base_dir)?
+        .into_iter()
+        .filter(|spec| Some(spec.as_str()) != target)
+        .collect();
     let mut dropped = Vec::new();
-    for spec in workspace {
-        if Some(spec.as_str()) == target {
-            continue;
+    loop {
+        let engine = open_entry(
+            &env.uri,
+            &imports_with_target(target, &loadable),
+            invocations.clone(),
+        );
+        let errors = engine.analysis_errors(&env.uri, &env.host).await;
+        if errors.is_empty() {
+            return Ok((engine, dropped));
         }
-        if file_analyzes(&env.base_dir, &env.host, &spec).await {
-            loadable.push(spec);
-        } else {
-            dropped.push(spec);
+        let mut failing: Vec<String> = loadable
+            .iter()
+            .filter(|spec| {
+                errors
+                    .iter()
+                    .flatten()
+                    .any(|file| names_spec(&env.base_dir, file, spec))
+            })
+            .cloned()
+            .collect();
+        if failing.is_empty() {
+            for spec in &loadable {
+                if !file_analyzes(&env.base_dir, &env.host, spec).await {
+                    failing.push(spec.clone());
+                }
+            }
         }
+        if failing.is_empty() {
+            return Err(CliExit::error(
+                "the queried module does not analyze; `wado check` reports why",
+            ));
+        }
+        loadable.retain(|spec| !failing.contains(spec));
+        dropped.extend(failing);
     }
-    let engine = open_entry(
-        &env.uri,
-        &imports_with_target(target, &loadable),
-        invocations,
-    );
-    Ok((engine, dropped))
+}
+
+/// Whether the diagnostic `file`, absolute or relative to `base_dir`, is the
+/// module `spec` names.
+fn names_spec(base_dir: &Path, file: &str, spec: &str) -> bool {
+    let relative = Path::new(file)
+        .strip_prefix(base_dir)
+        .unwrap_or(Path::new(file));
+    relative.strip_prefix("./").unwrap_or(relative) == Path::new(spec.trim_start_matches("./"))
 }
 
 /// `[target, ...extra]` with `target` first and any duplicate of it dropped.
@@ -494,7 +518,7 @@ async fn file_analyzes(base_dir: &Path, host: &FilesystemCompilerHost, spec: &st
         .to_string();
     let mut engine = wado_lsp::Engine::new();
     engine.open_document(&uri, use_declaration("__p", spec));
-    engine.analyzes(&uri, host).await
+    engine.analysis_errors(&uri, host).await.is_empty()
 }
 
 /// Relative module specs (`./sub/x.wado`) for every `.wado` file under `root`,
