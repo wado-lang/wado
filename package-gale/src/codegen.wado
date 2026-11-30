@@ -75,8 +75,10 @@ use {
     SllForest,
     gen_atn_verified_fn,
     gen_sll_decide_fn,
+    gen_sll_gated_fn,
     gen_sll_shared_fns,
     sll_decide_fn_name,
+    sll_gated_fn_name,
 } from "./atn_sll.wado";
 use { gen_lr_decide_fn, lr_decide_fn_name, lr_sim, lr_table } from "./atn_lr_table.wado";
 use {
@@ -638,20 +640,36 @@ fn warn_atn_class_lexer_predicates(grammar: &Grammar, atn_class_rules: &List<Str
     }
 }
 
+/// Each decision whose `fn_name` the kept code calls, with the node its DFA
+/// starts at in `forest`, explored with or without `guarded`.
+fn explore_used(
+    atn: &Atn,
+    eof: i32,
+    guarded: bool,
+    fn_name: fn(i32) -> String,
+    used: &HashSet<String>,
+    forest: &mut SllForest,
+) -> List<[i32, i32]> {
+    let decisions: List<i32> = (0..<atn.decision_state.len()).filter(|d| used.contains(fn_name(d))).collect();
+    if decisions.is_empty() {
+        return [];
+    }
+    let mut explorer = SllExplorer::new(atn, eof, guarded);
+    return decisions.iter_ref().map(|d| [*d, forest.add(&explorer.explore(*d))]).collect();
+}
+
 /// Emit the decision functions the kept code calls, in decision order, and the
 /// check `prediction: "verify"` routes them through.
 fn gen_atn_decide_fns(w: &mut CodeWriter, ctx: &EmitContext, atn: &Atn, used: &HashSet<String>) {
     let eof = ctx.analysis.eof_kind_id();
-    let mut explorer = SllExplorer::new(atn, eof);
     let mut forest = SllForest::new(atn.num_tokens);
-    let mut starts: List<[i32, i32]> = [];
-    for let d of 0..<atn.decision_state.len() {
-        if used.contains(sll_decide_fn_name(d)) {
-            starts.push([d, forest.add(&explorer.explore(d))]);
-        }
-    }
+    let starts = explore_used(atn, eof, false, sll_decide_fn_name, used, &mut forest);
+    let gated_starts = explore_used(atn, eof, true, sll_gated_fn_name, used, &mut forest);
     for let [d, start] of starts {
         gen_sll_decide_fn(w, d, start, &forest, &ctx.analysis);
+    }
+    for let [d, start] of gated_starts {
+        gen_sll_gated_fn(w, d, start, &forest, &ctx.analysis);
     }
     gen_sll_shared_fns(w, &forest, &ctx.analysis);
     let lr_decisions: List<i32> = (0..<atn.decision_state.len())

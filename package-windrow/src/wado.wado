@@ -44,7 +44,7 @@ pub fn read_wado(path: String, source: String) -> Result<Tree, String> {
     }
     let cst = &result.cst;
     let toks = &result.tokens;
-    let mut raw = Tree { path, source };
+    let mut raw = Tree::with_capacity(path, source, cst.row_count());
     for let mut i = 0; i < cst.row_count(); i += 1 {
         match cst.tag[i] {
             _::Open => {

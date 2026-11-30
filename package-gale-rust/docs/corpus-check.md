@@ -17,7 +17,9 @@ with a space.
 
 `--tree-hash` appends a hash of each file's tree to its line. Two runs whose
 outputs are identical built the same trees, which is the check for a change
-that must not move a prediction.
+that must not move a prediction. The hash reads each node's rule id and
+alternative number, so a grammar edit that removes a rule or an alternative
+moves every hash; compare such an edit by rule name and span instead.
 
 Every `.rs` this repository tracks parses clean, so any `ng` line is a
 regression. Each failing file reports exactly one diagnostic — it dies once and

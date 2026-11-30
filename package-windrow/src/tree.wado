@@ -2,8 +2,6 @@
 //! sorted into what its shape keeps of it. A language adapter builds one from
 //! its parser's result; nothing after that knows which grammar it came from.
 
-use { line_of } from "wado-lang:gale";
-
 /// What a token's shape keeps of it. A local name and a literal stand for any
 /// other of their class, so two copies that renamed a variable or changed a
 /// constant keep one shape. A `Spelled` name is kept as written: what it names
@@ -38,6 +36,19 @@ pub struct Tree {
 }
 
 impl Tree {
+    pub fn with_capacity(path: String, source: String, rows: i32) -> Tree {
+        return Tree {
+            path,
+            source,
+            row: List::with_capacity(rows),
+            kind: List::with_capacity(rows),
+            class: List::with_capacity(rows),
+            start: List::with_capacity(rows),
+            end: List::with_capacity(rows),
+            sequence: List::with_capacity(rows),
+        };
+    }
+
     pub fn open(&mut self, kind: i32, start: i32, end: i32) {
         self.push(Row::Open, kind, TokenClass::Fixed, start, end);
     }
@@ -68,10 +79,5 @@ impl Tree {
 
     pub fn len(&self) -> i32 {
         return self.row.len();
-    }
-
-    /// The 1-based line holding byte offset `at`.
-    pub fn line_of(&self, at: i32) -> i32 {
-        return line_of(&self.source, at);
     }
 }
