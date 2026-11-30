@@ -144,8 +144,10 @@ definition as `Array<T>` is: `pub type Shared<T>;`.
 - `*c` is the place the cell holds. It reads and writes whatever path reached
   `c`, a `&` included, and `c` needs no `mut`. A field access, a method call,
   an index and a `for` loop dereference a cell as they do a `&mut`, so
-  `for let x of c` is `for let x of &mut *c`. A cell passes where a `&T` is
-  expected, so `ref_eq(a, b)` takes two cells.
+  `for let x of c` is `for let x of &mut *c`. A cell holding an iterator that
+  is not `RefMut` is kept by the loop, which calls `next` on what it holds
+  each turn, since no `&mut` of such an iterator lasts across turns. A cell
+  passes where a `&T` is expected, so `ref_eq(a, b)` takes two cells.
 - A copy of a cell is the same cell, so the deep copy of a value stops at one.
   `Shared::new(*c)` makes a separate cell.
 - `==` compares what two cells hold, as it does for two references, and

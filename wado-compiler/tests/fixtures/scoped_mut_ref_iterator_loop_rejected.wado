@@ -38,5 +38,5 @@ test "unreachable" {
 __DATA__
 {
     "test": {},
-    "compile_error": ":23:5: analysis error: a loop over an iterator cannot hold a `&mut I`: a `&mut` of a type that is not `RefMut` lasts only for a call, a pattern's arm or a loop's turn; bound `I: RefMut`, or hold a `Shared<I>` instead; 33:5: a loop over an iterator cannot hold a `&mut Once`: a `&mut` of a type that is not `RefMut` lasts only for a call, a pattern's arm or a loop's turn; hold a `Shared<Once>` instead"
+    "compile_error": ":23:5: analysis error: a loop over an iterator cannot hold a `&mut I`: a type that is not `RefMut` is replaced on assignment, so no held reference can name its place, and a `&mut` of one lasts only for a call, a pattern's arm or a loop's turn; advance it with `while let Some(x) = it.next()`, whose receiver lasts for one call, or bound `I: RefMut` to take only types written in place; 33:5: a loop over an iterator cannot hold a `&mut Once`: a type that is not `RefMut` is replaced on assignment, so no held reference can name its place, and a `&mut` of one lasts only for a call, a pattern's arm or a loop's turn; advance it with `while let Some(x) = it.next()`, whose receiver lasts for one call"
 }

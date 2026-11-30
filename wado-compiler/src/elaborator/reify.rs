@@ -3658,8 +3658,14 @@ impl<'a> Reify<'a> {
         let iter_var = minted_name("iter", unique_id);
         let label = minted_name("for_of", unique_id);
 
-        let operand = self.reify_expr(&for_of.iterable, ctx, None);
-        let operand = tir::cell_as_mut_ref(operand, &mut self.tysys.type_table.borrow_mut());
+        let mut operand = self.reify_expr(&for_of.iterable, ctx, None);
+        if operand.type_id != info.operand_type {
+            operand = tir::cell_as_mut_ref(operand, &mut self.tysys.type_table.borrow_mut());
+            assert_eq!(
+                operand.type_id, info.operand_type,
+                "only a cell walks as another type"
+            );
+        }
         let iter_type = info.iter_type;
         let walked = match &info.start {
             Some(start) => {

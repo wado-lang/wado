@@ -1,0 +1,64 @@
+// A method an impl for `Shared<T>` gives the cell is the cell's own only where
+// the impl's bounds hold. Elsewhere the call reaches what the cell holds. An
+// impl for a newtype over a cell checks its bounds on the newtype's arguments.
+
+use { println, Stdout } from "core:cli";
+
+trait Named with () {
+    fn name(&self) -> String;
+}
+
+trait Tagged with () {
+    fn tag(&self) -> i32;
+}
+
+impl<T: Tagged> Named for Shared<T> {
+    fn name(&self) -> String {
+        return `cell ${(**self).tag()}`;
+    }
+}
+
+struct Plain {}
+
+impl Plain {
+    fn name(&self) -> String {
+        return "plain";
+    }
+}
+
+struct Labeled {}
+
+impl Tagged for Labeled {
+    fn tag(&self) -> i32 {
+        return 7;
+    }
+}
+
+struct Holder<T> {
+    v: T,
+}
+
+impl<T> Holder<T> {
+    fn name(&self) -> String {
+        return "holder";
+    }
+}
+
+type Boxed<T> = Shared<Holder<T>>;
+
+impl<T: Tagged> Named for Boxed<T> {
+    fn name(&self) -> String {
+        return `boxed ${(**self).v.tag()}`;
+    }
+}
+
+export fn run() with Stdout {
+    println(Shared::new(Plain {}).name());
+    println(Shared::new(Labeled {}).name());
+    println((Shared::new(Holder { v: Labeled {} }) as Boxed<Labeled>).name());
+}
+
+__DATA__
+{
+    "stdout": "plain\ncell 7\nboxed 7\n"
+}

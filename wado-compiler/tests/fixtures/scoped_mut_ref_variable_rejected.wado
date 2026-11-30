@@ -11,5 +11,5 @@ test "a variable holding a `&mut i32`" {
 __DATA__
 {
     "test": {},
-    "compile_error": "a variable cannot hold a `&mut i32`: a `&mut` of a type that is not `RefMut` lasts only for a call, a pattern's arm or a loop's turn; hold a `Shared<i32>` instead"
+    "compile_error": "a variable cannot hold a `&mut i32`: a type that is not `RefMut` is replaced on assignment, so no held reference can name its place, and a `&mut` of one lasts only for a call, a pattern's arm or a loop's turn; make the value a cell where it is owned, `Shared::new(value)`, and hold the cell"
 }
