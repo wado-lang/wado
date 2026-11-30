@@ -26,6 +26,7 @@ use std::rc::Rc;
 
 use indexmap::IndexMap;
 use wado_compiler::kiln::InvocationIndex;
+use wado_compiler::reach_report::{ReachEntry, Subject, reach_report};
 use wado_compiler::semantics::Semantics;
 use wado_compiler::{CompilerHost, Diagnostic as CompilerDiagnostic, LogLevel};
 
@@ -371,6 +372,33 @@ impl Engine {
             definition::find_definition(ctx, position)
         })
         .await
+    }
+
+    /// The path-scoped declarations and module bounds of what `uri` loads
+    /// ([`wado_compiler::reach_report`]), or only the declaration `notation`
+    /// names.
+    pub async fn reach_report<H: CompilerHost>(
+        &self,
+        uri: &str,
+        notation: Option<&wado_compiler::symbol_notation::SymbolNotation>,
+        host: &H,
+    ) -> Result<Vec<ReachEntry>, SymbolQueryError> {
+        let Some(notation) = notation else {
+            let snapshot = self
+                .snapshot(uri, host)
+                .await
+                .ok_or(SymbolQueryError::Unavailable)?;
+            return Ok(reach_report(&snapshot.sem));
+        };
+        let (snapshot, def) = self
+            .resolve_symbol_def(uri, notation, false, host)
+            .await?;
+        Ok(reach_report(&snapshot.sem)
+            .into_iter()
+            .filter(|entry| {
+                matches!(&entry.subject, Subject::Declaration { def: d, .. } if *d == def.ast_id)
+            })
+            .collect())
     }
 
     /// Snapshot `uri` and resolve a [symbol

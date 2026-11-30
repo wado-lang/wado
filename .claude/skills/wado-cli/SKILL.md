@@ -298,6 +298,19 @@ Patterns), repeatable and relative to that directory, leaves files out:
 wado query scip --output wado.scip --exclude 'wado-compiler/tests/**' .
 ```
 
+`reach` takes a directory (default `.`) and lists each `internal("./p", …)`
+declaration and `#![internal(…)]` bound under it: the modules it admits, which
+of them use it and which do not, and the paths that match no module. A module
+it admits but that never uses it is where the reach could be narrowed.
+`--symbol` narrows the list to one declaration, its module relative to the
+directory; `--from <module>` to the entries admitting that module, a path in its
+package:
+
+```sh
+wado query reach package-gale
+wado query reach --from src/emit.wado package-gale
+```
+
 Common options:
 
 - `--symbol <notation>` — locate by name instead of `--line`/`--column`.

@@ -152,10 +152,12 @@ checks it.
    `#![internal(…)]`, enforces them at every name, and extends the signature
    rule to them, tested from e2e fixtures. The rules are in
    [Path-Scoped Reach](./spec-modules.md#path-scoped-reach).
-3. `wado query reach [dir]` lists a package's path-scoped items and module
-   bounds, the modules each path matches and the paths that match none.
-   `--symbol <notation>` lists the modules one item reaches. `--json` gives the
-   same as data, and the language service reuses it.
+3. Done: `wado query reach [dir]` lists a package's path-scoped declarations
+   and module bounds, the modules each admits, the modules among them that use
+   it and those that do not, and the paths that match no module.
+   `--symbol <notation>` lists one declaration, `--from <module>` the ones that
+   admit that module, and `--json` gives the same as data. Still open: the
+   language service reuses it.
 4. Gale adopts them. `ir.wado` splits into the vocabulary emit shares with
    lowering (character sets, repeat kinds, actions, options, `Visibility`) and
    the surface IR (`Grammar`, the rules, the elements), which takes a module
@@ -172,6 +174,9 @@ checks it.
   not decided. Nothing needs it yet.
 - A dependency of another package cannot be bounded this way, such as keeping
   `core:process` out of a layer.
+- `wado query reach` does not list a path-scoped re-export
+  (`internal("./p") use { x }`), so nothing reports which modules import
+  through one.
 - Comparing two reaches can take time exponential in their patterns. The bound
   on names after `**` covers deep `**` chains only. Many patterns of the form
   `"./*a*zzz…"`, `"./*b*zzz…"`, … still slow a compile: ten of them take seconds.

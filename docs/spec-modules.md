@@ -134,10 +134,8 @@ the standard library.
 
 A path holding no `*` names one file, and one that names no file draws a
 warning: it can only be a misspelling. A pattern that matches nothing is not
-diagnosed, since a later file may match it.
-
-> Not yet implemented: `wado query reach` lists the patterns that match
-> nothing. Until it does, nothing reports them.
+diagnosed, since a later file may match it. `wado query reach` lists such
+patterns.
 
 #### Module Bounds
 

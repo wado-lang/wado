@@ -27,16 +27,32 @@ const NAMES_AFTER_ANY_DEPTH: usize = 4;
 /// file and the paths its patterns match.
 #[derive(Debug)]
 pub struct PathSet {
+    /// The declaring file's own path, then one pattern per path in `named`.
     patterns: Vec<PathPattern>,
+    /// Each path that resolved, as written.
+    named: Vec<String>,
     /// `internal("./a.wado")`, as source writes it.
     written: String,
 }
 
 impl PathSet {
-    fn matches(&self, path: &str) -> bool {
+    #[must_use]
+    pub fn matches(&self, path: &str) -> bool {
         self.patterns
             .iter()
             .any(|pattern| pattern.matches(Path::new(path)))
+    }
+
+    #[must_use]
+    pub fn written(&self) -> &str {
+        &self.written
+    }
+
+    /// Each path the set names, as written, beside the pattern it resolved to.
+    pub fn named(&self) -> impl Iterator<Item = (&str, &PathPattern)> {
+        let resolved = self.patterns.get(1..).unwrap_or_default();
+        assert_eq!(resolved.len(), self.named.len());
+        self.named.iter().map(String::as_str).zip(resolved)
     }
 }
 
@@ -162,6 +178,24 @@ impl Reaches {
             }
         }
         (reaches, diagnostics)
+    }
+
+    /// `module`'s path inside its package, if it is a file of one.
+    #[must_use]
+    pub fn path(&self, module: &ModuleSource) -> Option<&str> {
+        self.paths.get(module).map(String::as_str)
+    }
+
+    /// What the `internal(…)` keyed `id` resolved to.
+    #[must_use]
+    pub fn scope(&self, id: AstId) -> &PathSet {
+        &self.scopes[&id]
+    }
+
+    /// What `module`'s `#![internal(…)]` resolved to, if it has one.
+    #[must_use]
+    pub fn bound(&self, module: &ModuleSource) -> Option<&PathSet> {
+        self.bounds.get(module).map(Arc::as_ref)
     }
 
     /// How far an item of `visibility`, declared in `declaring`, reaches.
@@ -404,22 +438,32 @@ fn resolve(
         }
         let set = PathSet {
             patterns: Vec::new(),
+            named: Vec::new(),
             written,
         };
         return (set, false);
     };
     let mut patterns = vec![literal(declaring)];
+    let mut named = Vec::new();
     let mut complete = true;
     for (path, span) in paths {
         match resolve_path(declaring, path) {
-            Ok(pattern) => patterns.push(pattern),
+            Ok(pattern) => {
+                patterns.push(pattern);
+                named.push(path.to_string());
+            }
             Err(message) => {
                 report(error(&span, message));
                 complete = false;
             }
         }
     }
-    (PathSet { patterns, written }, complete)
+    let set = PathSet {
+        patterns,
+        named,
+        written,
+    };
+    (set, complete)
 }
 
 /// `written`, relative to the module at `declaring`, as a pattern over the
@@ -533,6 +577,7 @@ mod tests {
                 package: self.a.package_id(),
                 sets: vec![Arc::new(PathSet {
                     patterns,
+                    named: paths.iter().map(ToString::to_string).collect(),
                     written: format!("internal({paths:?})"),
                 })],
             }

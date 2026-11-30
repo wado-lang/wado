@@ -34,6 +34,7 @@ mod kiln_probe;
 mod lsp;
 mod manifest_integration;
 mod pgo;
+mod query_reach;
 mod remote;
 mod run_inprocess;
 mod scaffold;

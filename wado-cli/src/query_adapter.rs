@@ -14,6 +14,7 @@ use wado_lsp::{
 };
 
 use wado_compiler::kiln::InvocationIndex;
+use wado_compiler::reach_report::{ReachEntry, Subject};
 use wado_compiler::use_declaration;
 
 use crate::args::CliExit;
@@ -290,15 +291,16 @@ struct SymbolQuery {
     uri: String,
 }
 
-/// Parse notation + resolve the base directory, host, and synthetic entry URI.
-struct SymbolEnv {
-    parsed: wado_compiler::symbol_notation::SymbolNotation,
+/// A synthetic entry at a base directory, before anything is imported into it.
+struct QueryEnv {
     host: FilesystemCompilerHost,
     base_dir: std::path::PathBuf,
     uri: String,
 }
 
-async fn symbol_env(notation: &str, base: &str) -> Result<SymbolEnv, CliExit> {
+fn parse_notation(
+    notation: &str,
+) -> Result<wado_compiler::symbol_notation::SymbolNotation, CliExit> {
     let parsed = wado_compiler::symbol_notation::parse(notation)
         .map_err(|e| CliExit::error(format!("invalid symbol notation: {e}")))?;
     // Reject a module string that isn't a valid module path now, with a clean
@@ -306,10 +308,14 @@ async fn symbol_env(notation: &str, base: &str) -> Result<SymbolEnv, CliExit> {
     // panic on it downstream.
     wado_compiler::module_path::try_normalize_module_path(&parsed.module)
         .map_err(|e| CliExit::error(format!("invalid module '{}': {e}", parsed.module)))?;
+    Ok(parsed)
+}
+
+async fn query_env(base: &str) -> Result<QueryEnv, CliExit> {
     let base_dir = fs::canonicalize(base).unwrap_or_else(|_| Path::new(base).to_path_buf());
     // Synthetic entry: never read from disk (opened with explicit text), but
     // its directory anchors relative-module resolution at `base`. Its imports
-    // come from the notation, not source text, so there are no inline component
+    // come from the query, not source text, so there are no inline component
     // deps — pass empty source; manifest `[dependencies]` still resolve.
     let entry_path = base_dir.join(QUERY_ENTRY);
     let manifest_pair = load_nearest_manifest(&entry_path, &Disk).map_err(CliExit::error)?;
@@ -325,8 +331,7 @@ async fn symbol_env(notation: &str, base: &str) -> Result<SymbolEnv, CliExit> {
     let uri = wado_lsp::Uri::from_file_path(&entry_path)
         .as_str()
         .to_string();
-    Ok(SymbolEnv {
-        parsed,
+    Ok(QueryEnv {
         host,
         base_dir,
         uri,
@@ -366,7 +371,10 @@ fn open_entry(
 /// `None` when the module is not a local on-disk file (e.g. `core:` / `wasi:`
 /// / a dependency name) or the pipeline could not run, so the query degrades
 /// to consume-only. An invalid manifest governing the module is an error.
-async fn symbol_invocations(env: &SymbolEnv) -> Result<Option<InvocationIndex>, CliExit> {
+async fn symbol_invocations(
+    parsed: &wado_compiler::symbol_notation::SymbolNotation,
+    env: &QueryEnv,
+) -> Result<Option<InvocationIndex>, CliExit> {
     // `module_key` is the loader's `decl_file` for the target when the
     // synthetic entry imports it (same `normalize_module_path` the loader
     // applies to the import string). `target_abs` is the clean on-disk path
@@ -374,7 +382,7 @@ async fn symbol_invocations(env: &SymbolEnv) -> Result<Option<InvocationIndex>, 
     // module string can't corrupt the generator's relative input resolution.
     // `canonicalize` failing also rules out non-file modules (`core:` /
     // `wasi:` / a dependency name), so the query stays consume-only for them.
-    let module_key = wado_compiler::module_path::normalize_module_path(&env.parsed.module);
+    let module_key = wado_compiler::module_path::normalize_module_path(&parsed.module);
     let Ok(target_abs) = env.base_dir.join(&module_key).canonicalize() else {
         return Ok(None);
     };
@@ -403,15 +411,12 @@ async fn symbol_invocations(env: &SymbolEnv) -> Result<Option<InvocationIndex>, 
 /// Build a single-module query context (the notation's module only). Used by
 /// `definition` / `hover` / `document-highlight`.
 async fn prepare_symbol_query(notation: &str, base: &str) -> Result<SymbolQuery, CliExit> {
-    let env = symbol_env(notation, base).await?;
-    let invocations = symbol_invocations(&env).await?;
-    let engine = open_entry(
-        &env.uri,
-        std::slice::from_ref(&env.parsed.module),
-        invocations,
-    );
+    let parsed = parse_notation(notation)?;
+    let env = query_env(base).await?;
+    let invocations = symbol_invocations(&parsed, &env).await?;
+    let engine = open_entry(&env.uri, std::slice::from_ref(&parsed.module), invocations);
     Ok(SymbolQuery {
-        parsed: env.parsed,
+        parsed,
         engine,
         host: env.host,
         uri: env.uri,
@@ -420,48 +425,66 @@ async fn prepare_symbol_query(notation: &str, base: &str) -> Result<SymbolQuery,
 
 /// Build a workspace query context for `references`: the synthetic entry `use`s
 /// the target module plus every `.wado` under `base`, so use→def edges from
-/// sibling files are recorded. The combined load is all-or-nothing, so if it
-/// fails (one file the analyzer can't load — e.g. a compile-time-codegen module
-/// without a build cache), re-import only the target and the files that analyze
-/// on their own, dropping the offender.
+/// sibling files are recorded.
 async fn prepare_references_query(notation: &str, base: &str) -> Result<SymbolQuery, CliExit> {
-    let env = symbol_env(notation, base).await?;
-    let invocations = symbol_invocations(&env).await?;
-    let target = env.parsed.module.clone();
-    let workspace = workspace_module_specs(&env.base_dir)?;
-
-    let mut engine = open_entry(
-        &env.uri,
-        &imports_with_target(&target, &workspace),
-        invocations.clone(),
-    );
-    if !engine.analyzes(&env.uri, &env.host).await {
-        let mut loadable = Vec::new();
-        for spec in &workspace {
-            if *spec != target && file_analyzes(&env.base_dir, &env.host, spec).await {
-                loadable.push(spec.clone());
-            }
-        }
-        engine = open_entry(
-            &env.uri,
-            &imports_with_target(&target, &loadable),
-            invocations,
-        );
-    }
-
+    let parsed = parse_notation(notation)?;
+    let env = query_env(base).await?;
+    let invocations = symbol_invocations(&parsed, &env).await?;
+    let (engine, _) = open_workspace(&env, Some(&parsed.module), invocations).await?;
     Ok(SymbolQuery {
-        parsed: env.parsed,
+        parsed,
         engine,
         host: env.host,
         uri: env.uri,
     })
 }
 
+/// An engine on `env`'s entry importing `target`, when given, and every `.wado`
+/// under its base directory, and the files it left out. The combined load is
+/// all-or-nothing, so if it fails (one file the analyzer can't load — e.g. a
+/// compile-time-codegen module without a build cache), re-import only the
+/// target and the files that analyze on their own, dropping the offenders.
+async fn open_workspace(
+    env: &QueryEnv,
+    target: Option<&str>,
+    invocations: Option<InvocationIndex>,
+) -> Result<(wado_lsp::Engine, Vec<String>), CliExit> {
+    let workspace = workspace_module_specs(&env.base_dir)?;
+    let engine = open_entry(
+        &env.uri,
+        &imports_with_target(target, &workspace),
+        invocations.clone(),
+    );
+    if engine.analyzes(&env.uri, &env.host).await {
+        return Ok((engine, Vec::new()));
+    }
+    let mut loadable = Vec::new();
+    let mut dropped = Vec::new();
+    for spec in workspace {
+        if Some(spec.as_str()) == target {
+            continue;
+        }
+        if file_analyzes(&env.base_dir, &env.host, &spec).await {
+            loadable.push(spec);
+        } else {
+            dropped.push(spec);
+        }
+    }
+    let engine = open_entry(
+        &env.uri,
+        &imports_with_target(target, &loadable),
+        invocations,
+    );
+    Ok((engine, dropped))
+}
+
 /// `[target, ...extra]` with `target` first and any duplicate of it dropped.
-fn imports_with_target(target: &str, extra: &[String]) -> Vec<String> {
-    let mut imports = vec![target.to_string()];
-    imports.extend(extra.iter().filter(|s| s.as_str() != target).cloned());
-    imports
+fn imports_with_target(target: Option<&str>, extra: &[String]) -> Vec<String> {
+    target
+        .map(str::to_string)
+        .into_iter()
+        .chain(extra.iter().filter(|s| Some(s.as_str()) != target).cloned())
+        .collect()
 }
 
 /// Whether `spec` analyzes on its own (imported into a throwaway entry).
@@ -725,6 +748,120 @@ pub async fn run_hover_by_symbol(
         },
     );
     Ok(())
+}
+
+/// Report each path-scoped declaration and module bound of the modules under
+/// `dir`, or only the declaration `notation` names, or only those admitting
+/// the module at `from` (a path in its package).
+pub async fn run_reach(
+    dir: &str,
+    notation: Option<&str>,
+    from: Option<&str>,
+    json_output: bool,
+) -> Result<(), CliExit> {
+    let parsed = notation.map(parse_notation).transpose()?;
+    let env = query_env(dir).await?;
+    let (engine, dropped) = open_workspace(&env, None, None).await?;
+    if !dropped.is_empty() {
+        // A module left out is neither admitted nor counted as a user, so an
+        // entry may list fewer users than it has.
+        eprintln!(
+            "warning: {} files do not analyze on their own and are left out of the report:",
+            dropped.len()
+        );
+        for spec in &dropped {
+            eprintln!("  {spec}");
+        }
+    }
+    let mut entries = match engine
+        .reach_report(&env.uri, parsed.as_ref(), &env.host)
+        .await
+    {
+        Ok(entries) => entries,
+        Err(reason) => {
+            if let Some(parsed) = &parsed {
+                report_symbol_error(parsed, &reason);
+            }
+            Vec::new()
+        }
+    };
+    if let Some(from) = from {
+        let from = from.trim_start_matches("./");
+        entries.retain(|entry| entry.reaches.iter().any(|path| path == from));
+    }
+    if json_output {
+        print_reach_json(&entries);
+    } else {
+        print_reach_text(&entries);
+    }
+    warn_on_compile_errors(&env.host, entries.is_empty());
+    Ok(())
+}
+
+fn print_reach_json(entries: &[ReachEntry]) {
+    let json_entries: Vec<serde_json::Value> = entries
+        .iter()
+        .map(|entry| {
+            let mut value = json!({
+                "kind": match entry.subject {
+                    Subject::Declaration { .. } => "declaration",
+                    Subject::Bound => "bound",
+                },
+                "module": entry.module,
+                "line": entry.line,
+                "written": entry.written,
+                "reaches": entry.reaches,
+                "used_by": entry.used_by,
+                "unused": entry.unused().collect::<Vec<_>>(),
+                "unmatched": entry.unmatched,
+            });
+            if let Subject::Declaration { name, .. } = &entry.subject {
+                value["name"] = json!(name);
+            }
+            value
+        })
+        .collect();
+    println!("{}", serde_json::to_string_pretty(&json_entries).unwrap());
+}
+
+fn print_reach_text(entries: &[ReachEntry]) {
+    if entries.is_empty() {
+        println!("No path-scoped reaches.");
+        return;
+    }
+    let list = |paths: &[&str]| {
+        if paths.is_empty() {
+            "(none)".to_string()
+        } else {
+            paths.join(", ")
+        }
+    };
+    for entry in entries {
+        let (own, within) = entry
+            .written
+            .split_first()
+            .expect("an entry writes its reach");
+        match &entry.subject {
+            Subject::Declaration { name, .. } => {
+                println!("{}:{} {name} {own}", entry.module, entry.line);
+            }
+            Subject::Bound => println!("{}:{} {own}", entry.module, entry.line),
+        }
+        for bound in within {
+            println!("  within: {bound}");
+        }
+        let reaches: Vec<&str> = entry.reaches.iter().map(String::as_str).collect();
+        let used_by: Vec<&str> = entry.used_by.iter().map(String::as_str).collect();
+        let unused: Vec<&str> = entry.unused().collect();
+        println!("  reaches: {}", list(&reaches));
+        println!("  used by: {}", list(&used_by));
+        if !unused.is_empty() {
+            println!("  unused: {}", list(&unused));
+        }
+        for path in &entry.unmatched {
+            println!("  matches nothing: {path}");
+        }
+    }
 }
 
 /// An empty position-based result is ambiguous (cursor on nothing vs.
@@ -1099,7 +1236,7 @@ mod tests {
     // is gitignored — or inside a submodule — still resolves.
     #[test]
     fn the_target_is_imported_even_when_discovery_drops_it() {
-        let imports = imports_with_target("./ignored/t.wado", &["./a.wado".to_string()]);
+        let imports = imports_with_target(Some("./ignored/t.wado"), &["./a.wado".to_string()]);
         assert_eq!(imports, vec!["./ignored/t.wado", "./a.wado"]);
     }
 }
