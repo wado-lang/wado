@@ -5,7 +5,7 @@
 
 use fs from "core:fs";
 use { Preopens } from "core:fs";
-use { HashMap } from "core:collections";
+use { HashMap, HashSet } from "core:collections";
 use json from "core:json";
 use { sha256 } from "core:digest";
 use { Decl } from "./decl.wado";
@@ -92,9 +92,13 @@ impl Cache {
 
     /// Drops the entries of files not among `files`.
     pub fn keep_only(&mut self, files: &List<String>) {
+        let mut kept = HashSet::<String>::new();
+        for let f of files {
+            kept.insert(*f);
+        }
         let mut stale: List<String> = [];
         for let k of self.entries.keys() {
-            if !files.contains(k) {
+            if !kept.contains_str(k) {
                 stale.push(*k);
             }
         }
