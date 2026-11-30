@@ -4433,6 +4433,28 @@ ID : 'a'..'z'+ ;
 WS : ' ' -> skip ;
 ";
 
+fn kinds_then(head: List<i32>, tail: i32, count: i32) -> Array<i32> {
+    let mut kinds = head;
+    for let _ of 0..<count {
+        kinds.push(tail);
+    }
+    return kinds.to_array();
+}
+
+// `X` ends the invocation `A` opens before its `B`, so the summary of that
+// invocation dies at `X`, and nothing after it can matter.
+
+test "predict stops a summary at the token its invocation cannot take" {
+    let atn = build_atn(&parse(
+        "grammar T;\ns : r X | r Y ;\nr : A r B | Z ;\nA : 'a' ;\nB : 'b' ;\nZ : 'z' ;\nX : 'x' ;\nY : 'y' ;\n",
+    ).unwrap());
+    let sim = decode(&atn);
+    let d = rule_block_decision(&atn, 0);
+    let eof = 5;
+    let short = adaptive_predict(&sim, d, &kinds_then([0, 2, 3], 3, 0), 0, eof);
+    assert adaptive_predict(&sim, d, &kinds_then([0, 2, 3], 3, 100000), 0, eof) == short;
+}
+
 test "predict resolves a two-token shared-prefix decision" {
     let g = parse(K2_G4).unwrap();
     let atn = build_atn(&g);
