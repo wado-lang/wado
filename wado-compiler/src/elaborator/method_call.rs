@@ -456,25 +456,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// The `&mut T` a receiver that is a `Shared<T>`, a newtype over one or a
     /// reference to either is called through, where no `impl` written for the
-    /// cell or for a newtype naming it gives it `method_name`: a `T` that is
-    /// itself such a cell is read through in turn. `None` for any other
-    /// receiver, and for the cell's own methods.
+    /// cell or for a newtype naming it gives it `method_name` where its bounds
+    /// hold: a `T` that is itself such a cell is read through in turn. `None`
+    /// for any other receiver, and for the cell's own methods.
     fn cell_receiver_view(&self, receiver: TypeId, method_name: &str) -> Option<TypeId> {
         let mut held = None;
         'cells: loop {
-            let tt = self.tysys.type_table.borrow();
-            let mut link = tt.peel_refs(held.unwrap_or(receiver));
-            if !tt.is_cell(link) {
-                break;
-            }
+            let mut link = {
+                let tt = self.tysys.type_table.borrow();
+                let link = tt.peel_refs(held.unwrap_or(receiver));
+                if !tt.is_cell(link) {
+                    break;
+                }
+                link
+            };
             loop {
-                if self
-                    .tysys
-                    .trait_env
-                    .has_method_by_receiver(&tt.impl_receiver_key(link), method_name)
-                {
+                if self.gives_method(link, method_name) {
                     break 'cells;
                 }
+                let tt = self.tysys.type_table.borrow();
                 match tt.get(link) {
                     ResolvedType::Shared(inner) => {
                         held = Some(*inner);
@@ -485,6 +485,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         }
         held.map(|held| self.tysys.type_table.borrow_mut().make_mut_ref(held))
+    }
+
+    /// Whether an `impl` written for `receiver` gives it `method_name`, its
+    /// bounds holding for the receiver's arguments.
+    fn gives_method(&self, receiver: TypeId, method_name: &str) -> bool {
+        let key = self.tysys.type_table.borrow().impl_receiver_key(receiver);
+        let args = self.tysys.impl_position_args(receiver);
+        let trait_env = Arc::clone(&self.tysys.trait_env);
+        trait_env
+            .blocks_with_method_by_receiver(&key, method_name)
+            .any(|block| self.impl_block_applies(block, receiver, args.as_deref()))
     }
 
     /// Dispatch a method call from an already-resolved receiver TIR. See

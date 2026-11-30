@@ -947,8 +947,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 if !targets_receiver {
                     continue;
                 }
-                if !self.inherent_impl_applies(*entry, base_type_id, receiver_type_args.as_deref())
-                {
+                if !self.impl_block_applies(*entry, base_type_id, receiver_type_args.as_deref()) {
                     continue;
                 }
                 if let Some(info) = self.tysys.inherent_method_info(
@@ -971,7 +970,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let trait_env = Arc::clone(&self.tysys.trait_env);
                 let header = impl_header(&trait_env, &impl_ref);
                 if self.get_type_name(&header.ty) != struct_name
-                    || !self.inherent_impl_applies(
+                    || !self.impl_block_applies(
                         *entry,
                         base_type_id,
                         receiver_type_args.as_deref(),
@@ -1032,10 +1031,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         None
     }
 
-    /// Whether an inherent `impl` block accepts a receiver with these type
-    /// arguments — its target's concrete positions must match, and its type
-    /// parameters' bounds must hold.
-    fn inherent_impl_applies(
+    /// Whether an `impl` block accepts a receiver with these type arguments —
+    /// its target's concrete positions must match, and its type parameters'
+    /// bounds must hold.
+    pub(super) fn impl_block_applies(
         &self,
         def: DefId,
         receiver: TypeId,
