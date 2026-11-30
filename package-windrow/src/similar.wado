@@ -45,12 +45,12 @@ pub struct Site {
 }
 
 impl Site {
-    /// The rows from `row` to `last`'s close in the `file`th tree.
-    fn of(file: i32, tree: &Tree, lines: &LineIndex, row: i32, last: i32) -> Site {
+    /// The rows from `row` to `last`'s close, in a tree `Scanner::push` numbers.
+    fn of(tree: &Tree, lines: &LineIndex, row: i32, last: i32) -> Site {
         let start = tree.start[row];
         let end = tree.end[last];
         return Site {
-            file,
+            file: 0,
             start,
             end,
             first_line: lines.line_of(start),
@@ -193,17 +193,10 @@ struct Frame {
     inner: List<[i32, i32]>,
 }
 
-/// Gathers the units of one tree, the `file`th, and returns the row each starts at.
-fn gather(
-    units: &mut Units,
-    hasher: &Hasher,
-    file: i32,
-    tree: &Tree,
-    lines: &LineIndex,
-    s: &Shapes,
-    min_tokens: i32,
-) -> List<i32> {
-    let first_unit = units.tokens.len();
+/// Gathers the units of one tree, and returns the row each starts at.
+fn gather(units: &mut Units, hasher: &Hasher, tree: &Tree, lines: &LineIndex, s: &Shapes, min_tokens: i32) -> List<i32>
+    contract units.tokens.is_empty(), "a unit's index must be its index in the rows returned"
+{
     let mut rows: List<i32> = [];
     let mut frames: List<Frame> = [];
     let mut unclaimed: List<i32> = [];
@@ -251,7 +244,7 @@ fn gather(
         if spans_more {
             units.push(
                 hasher,
-                Site::of(file, tree, lines, frame.row, frame.row),
+                Site::of(tree, lines, frame.row, frame.row),
                 s.tokens[frame.row],
                 -1,
                 &frame.signature,
@@ -263,7 +256,7 @@ fn gather(
         // Units close inside out, so the ones closed since this one opened
         // are on top of `unclaimed`, and this one encloses them.
         if frame.unit >= 0 {
-            while let Some(inner) = unclaimed.last() && s.first[rows[inner - first_unit]] >= start {
+            while let Some(inner) = unclaimed.last() && s.first[rows[inner]] >= start {
                 units.parent[inner] = frame.unit;
                 unclaimed.pop();
             }
@@ -284,22 +277,19 @@ fn gather(
 /// Each shortest run of a sequence's children, two or more, spanning at
 /// least `min_tokens`: a copy is often a few statements of a longer block,
 /// which no single node holds. Each run is enclosed by the nearest unit
-/// enclosing its sequence. `rows` holds the row of each unit `gather` made for
-/// this tree, the first of them `first_unit`.
+/// enclosing its sequence. `rows` holds the row of each unit `gather` made.
 fn gather_runs(
     units: &mut Units,
     hasher: &Hasher,
-    file: i32,
     tree: &Tree,
     lines: &LineIndex,
     s: &Shapes,
     min_tokens: i32,
-    first_unit: i32,
     rows: &List<i32>,
 ) {
     let mut unit_of_row: List<i32> = List::filled(tree.len(), -1);
     for let mut i = 0; i < rows.len(); i += 1 {
-        unit_of_row[rows[i]] = first_unit + i;
+        unit_of_row[rows[i]] = i;
     }
     let mut children: List<List<i32>> = List::filled(tree.len(), []);
     for let mut i = 0; i < tree.len(); i += 1 {
@@ -340,7 +330,7 @@ fn gather_runs(
                 }
                 hasher.take_name(&mut names, &s.word, at);
             }
-            units.push(hasher, Site::of(file, tree, lines, kids[i], kids[j]), end - start, parent, &signature, &names);
+            units.push(hasher, Site::of(tree, lines, kids[i], kids[j]), end - start, parent, &signature, &names);
         }
     }
 }
@@ -459,8 +449,8 @@ impl Scanner {
         let mut units = Units::empty();
         let s = shapes(tree);
         let lines = LineIndex::of(&tree.source);
-        let rows = gather(&mut units, &self.hasher, 0, tree, &lines, &s, self.min_tokens);
-        gather_runs(&mut units, &self.hasher, 0, tree, &lines, &s, self.min_tokens, 0, &rows);
+        let rows = gather(&mut units, &self.hasher, tree, &lines, &s, self.min_tokens);
+        gather_runs(&mut units, &self.hasher, tree, &lines, &s, self.min_tokens, &rows);
         return FileUnits { units, names: self.hasher.names };
     }
 
@@ -510,7 +500,7 @@ impl FileUnits {
     pub fn to_bytes(&self) -> ByteList {
         let u = &self.units;
         let n = u.tokens.len();
-        let mut out: ByteList = [];
+        let mut out = ByteList::with_capacity(5 + n * 25 + (u.signature.len() + u.names.len()) * 2);
         put_i32(&mut out, n);
         out.push(if self.names { 1 } else { 0 });
         for let site of &u.site {
@@ -563,9 +553,10 @@ impl FileUnits {
 }
 
 fn put_i32(out: &mut ByteList, v: i32) {
-    for let shift of [0, 8, 16, 24] as List<i32> {
-        out.push((v >> shift) as u8);
-    }
+    out.push(v as u8);
+    out.push((v >> 8) as u8);
+    out.push((v >> 16) as u8);
+    out.push((v >> 24) as u8);
 }
 
 fn put_u16(out: &mut ByteList, v: u16) {

@@ -5,40 +5,48 @@
 //! once and replaced whole, so scans running at once share the directory.
 
 use fs from "core:fs";
-use { Preopens } from "core:fs";
-use { sha256 } from "core:digest";
+use { Preopens, FsError } from "core:fs";
+use { sha256, Sha256, Digest } from "core:digest";
 use { FileUnits, Scanner } from "./similar.wado";
 
 pub struct Cache {
     dir: String,
 }
 
+/// Where the units of one source are kept.
+pub struct Entry {
+    path: String,
+}
+
 impl Cache {
     /// The entries a scan by `scanner` reads and writes under `root`.
-    pub fn of(root: &String, scanner: &Scanner) -> Cache {
-        return Cache { dir: fs::join(root, &sha256(&scanner.fingerprint()).to_hex()) };
+    pub fn of(root: &String, scanner: &Scanner) -> Result<Cache, FsError> with Preopens {
+        let dir = fs::join(root, &sha256(&scanner.fingerprint()).to_hex());
+        fs::create_dir_all(&dir)?;
+        return Ok(Cache { dir });
     }
 
-    /// The units stored for `source`, read as the language of `path`'s extension.
-    pub fn get(&self, path: &String, source: &String) -> Option<FileUnits> with Preopens {
-        return match fs::read(&self.entry(path, source)) {
+    /// The entry of `source`, read as the language of `path`'s extension.
+    pub fn entry(&self, path: &String, source: &String) -> Entry {
+        let mut key = Sha256::new();
+        if let Some(ext) = fs::extension(path) {
+            key.update(&ext.as_bytes());
+        }
+        key.update(&b"\x00");
+        key.update(source);
+        return Entry { path: fs::join(&self.dir, &key.finalize().to_hex()) };
+    }
+}
+
+impl Entry {
+    pub fn get(&self) -> Option<FileUnits> with Preopens {
+        return match fs::read(&self.path) {
             Ok(bytes) => Some(FileUnits::from_bytes(&bytes)),
             Err(_) => null,
         };
     }
 
-    pub fn put(&self, path: &String, source: &String, units: &FileUnits) -> Result<(), String> with Preopens {
-        fs::create_dir_all(&self.dir).map_err(|e| `${e}`)?;
-        return fs::write(&self.entry(path, source), &units.to_bytes()).map_err(|e| `${e}`);
-    }
-
-    fn entry(&self, path: &String, source: &String) -> String {
-        let mut keyed = match fs::extension(path) {
-            Some(ext) => ext.to_string(),
-            null => "",
-        };
-        keyed.push_str("\u{0}");
-        keyed.push_str(source);
-        return fs::join(&self.dir, &sha256(&keyed).to_hex());
+    pub fn put(&self, units: &FileUnits) -> Result<(), FsError> with Preopens {
+        return fs::write(&self.path, &units.to_bytes());
     }
 }

@@ -139,7 +139,7 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
         },
     };
     let mut scanner = Scanner::new(min_tokens, measure);
-    let cache = cache_dir.map(|dir| Cache::of(&dir, &scanner));
+    let cache = cache_dir.map(|dir| Cache::of(&dir, &scanner).expect("--cache takes a directory it can create"));
     let mut paths_read: List<String> = [];
     let mut files = 0;
     let mut hits = 0;
@@ -157,7 +157,8 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
         };
         files += 1;
         bytes += source.len();
-        if let Some(cache) = &cache && let Some(units) = cache.get(&path, &source) {
+        let entry = cache.map(|c| c.entry(&path, &source));
+        if let Some(entry) = &entry && let Some(units) = entry.get() {
             scanner.push(&units);
             paths_read.push(path);
             hits += 1;
@@ -166,7 +167,7 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
         match read_source(path, source) {
             Ok(tree) => {
                 let units = scanner.units_of(&tree);
-                if let Some(cache) = &cache && let Err(e) = cache.put(&path, &tree.source, &units) {
+                if let Some(entry) = &entry && let Err(e) = entry.put(&units) {
                     eprintln(`not cached: ${e}`);
                 }
                 scanner.push(&units);
