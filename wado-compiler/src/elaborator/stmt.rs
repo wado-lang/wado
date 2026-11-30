@@ -2725,7 +2725,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // A cell walks as the `&mut` it is stored as, unless it holds an
             // iterator that is not `RefMut`: no `&mut` of that lasts across
             // turns, so the loop keeps the cell instead.
-            let walks_cell = self.cell_walks_itself(iterable_type_id);
+            let walks_cell = self.loop_keeps_cell(iterable_type_id);
             let iterable_type_id = if walks_cell {
                 iterable_type_id
             } else {
@@ -3019,7 +3019,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // walked the same way, which copies or moves any other as `into_iter`
         // and `start` would. So is a cell holding an iterator, whose `next`
         // advances what it holds.
-        let walks_cell = self.cell_walks_itself(into_iter_receiver_type);
+        let walks_cell = self.loop_keeps_cell(into_iter_receiver_type);
         let walks_operand = walks_cell
             || !reference_states_its_walk
                 && {
@@ -3028,12 +3028,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         || tt.representation_awaits_substitution(into_iter_receiver_type)
                 }
                 && iterator.as_ref().is_some_and(|trait_| {
-                self.tysys.type_implements_trait(
-                    &self.annotate_ctx,
-                    into_iter_receiver_type,
-                    trait_,
-                )
-            });
+                    self.tysys.type_implements_trait(
+                        &self.annotate_ctx,
+                        into_iter_receiver_type,
+                        trait_,
+                    )
+                });
         // An affine value moves into the loop through `ForOf::start`, so the
         // loop owns what it walks. A copyable one walks its `IntoIterator`,
         // whose iterator shares the operand's storage where a moved one would
@@ -3252,11 +3252,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether a loop over `operand` keeps it as a cell and advances what it
     /// holds by a call each turn: it holds an iterator that the `&mut` the
     /// cell is stored as does not walk, since that iterator is not `RefMut`.
-    fn cell_walks_itself(&self, operand: TypeId) -> bool {
+    fn loop_keeps_cell(&self, operand: TypeId) -> bool {
         let Some(cell_ref) = self.tysys.type_table.borrow_mut().cell_mut_ref(operand) else {
             return false;
         };
-        let held = self.tysys.type_table.borrow().ref_pointee(cell_ref).expect("a `&mut`");
+        let held = self
+            .tysys
+            .type_table
+            .borrow()
+            .ref_pointee(cell_ref)
+            .expect("a `&mut`");
         self.tysys
             .compiler_trait(CompilerItem::Iterator)
             .is_some_and(|iterator| {
