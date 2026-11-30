@@ -224,11 +224,80 @@ and after. Dev host, `-O2`, one `wado run` of that tool:
 | The 10 largest `.rs`, 2.8 MB     |            6.5 |
 | Every tracked `.rs`, in 4 shards |            6.8 |
 
+### A walk recognizes a shared invocation once per position (landed, 2026-11)
+
+The decisions of Rust's `statements` and `expressionStatement` walk a
+block-like statement to past its block, so each nesting level walked its whole
+body again. Each of those steps re-bound every stack its state names, because
+the stacks run down to the walk's caller.
+
+After a step, the walk groups its configurations by alternative and guard. For
+each group it finds the deepest frame every stack in it passes through. If the
+frames above that one are the same in every group, the walk is inside one
+invocation for all of them, whatever lies below. It then recognizes the
+invocation on stacks that end at a closed bottom (`CTX_SUMMARY`):
+
+- A recognition stops where a configuration pops that bottom, or where the next
+  token would kill every configuration.
+- A recognition uses no environment, so each of its steps is a lookup in the
+  DFA cache.
+- The answer is the position it stopped at and its state there, kept per parse
+  by the invocation's configurations and the start position. Every decision
+  that walks the same tokens reuses it, and so does a recognition nested in
+  another one.
+- The walk then rebases the state's stacks onto each group's frame and goes on
+  from there (`AtnDfa::jump_of`).
+
+Two closures read below the bottom: one that would collapse a call into its
+caller's loop, and one that merges the bottom with another stack (a rule
+re-entered at the state it already holds, as a left-recursive rule does). A
+recognition stops before a state whose closure did either.
+
+A walk takes a recognition only from a state that leaves the decision open, so
+it never passes a state the ordinary walk would stop at.
+
+The trees are unchanged on every `.rs` file in the repository. Dev host, `-O2`,
+`package-gale-rust/benchmark/nesting.wado` by `wado run -O2`, and Windrow's
+read of 60 Rust files (2.1 MB) by `wado run -O2 package-windrow/src/main.wado -- <files>`:
+
+| Input                                 | Before / after |
+| ------------------------------------- | -------------: |
+| `benchmark/nesting.wado`, depth 0     |            1.2 |
+| `benchmark/nesting.wado`, depth 16    |            3.1 |
+| Windrow, 60 Rust files (2.1 MB), read |            1.8 |
+
+### A step reuses closures and keeps its stacks (landed, 2026-11)
+
+- `AtnClosureCache` keeps, per (ATN state, precedence), the closure of one
+  configuration on a closed bottom (`CTX_SUMMARY`). `state_of` rebases each
+  cached result onto the configuration's real stack, and turns a result that
+  pops the bottom into an exit the closure continues from. A closure that read
+  below the bottom, or was cut short, is not cached.
+- A seed keeps an open stack as the node it is, so a step enters the next state
+  with the environment it already holds.
+- A verdict collects the guards its state's configurations hold, and most
+  states hold none, so each state records whether it does (`state_guarded`).
+
+The trees are unchanged on every `.rs` file in the repository. Windrow's read of
+the same 60 files, by the same command, each row measured against the one above
+it on one host and run:
+
+| Change                                          | Before / after |
+| ----------------------------------------------- | -------------: |
+| The closure cache, and seeds keeping stacks     |           1.12 |
+| `state_guarded`, and Windrow sizing a tree once |            1.1 |
+
+A state's slots are numbered by where the walk bound them, so one shape of seed
+under two numberings is two states. Renumbering a seed's slots in order on a
+miss made 2.4% fewer states (10,804 to 10,541) and slowed the walk overall, so
+the numbering is not what multiplies the states.
+
 ### Nesting no longer doubles the scan (landed, 2026-09)
 
 Scan time used to double with each level of nesting. In Rust's `f(f(…))`, the
-atom tournament scans the argument once for `enumerationVariantExpression`'s
-`Path(args)`, and the LR loop scans it again for the call suffix. `A { x: … }`
+atom tournament scanned the argument once for `enumerationVariantExpression`'s
+`Path(args)` (an alternative the grammar dropped in 2026-11), and the LR loop
+scans it again for the call suffix. `A { x: … }`
 and `((…))` do the same through two candidates that share a prefix. The
 parse-side tournaments repeat all of it.
 
@@ -544,6 +613,13 @@ re-measure before committing. Candidates read off the profile above:
   table; a cache of each read by position and continuation; and leaving the
   continuation out of a tournament candidate's scan where the decision is
   proven not to depend on it.
+
+- **The left-recursive expression loop's decision takes 13% of Windrow's read
+  (2026-11).** Windrow over 60 of this repository's Rust files (2.1 MB, `-O2`)
+  asks the simulator there 17.7k times, nearly always at `.` (method call,
+  field, tuple index or `await`), each at its own position, and each walks
+  about 4 tokens: `x.f(` is settled only past the `)`, where the method call
+  covers a field and then a call.
 
 Found by reading generated code (2026-09), not yet measured on a benchmark:
 
@@ -1035,6 +1111,21 @@ own shapes:
   `expr NOT? BETWEEN expr AND expr` mid operand to the simulator took
   `SELECT … BETWEEN 1 AND 10 AND y = 2` over 40 statements to 56 times as long
   on the dev profile. That shape is decided on the scan instead (`lr_cont`).
+- **A caller window ahead of the full stack** (2026-11). Hiding all but the
+  innermost K caller frames, and walking again with the whole stack where the
+  verdict reads a hidden one, raised the step memo's hits on the Windrow read
+  above from 338k to 432k at K = 4. The misses stayed at 254k, the 5.7k walks
+  taken again ate the gain (the same read time either way), and K = 1 took 1.1
+  times as long.
+- **An any-caller stage ahead of the exact walk** (2026-11). Walking first
+  with every caller of the rule assumed, and keeping the answer only where one
+  unguarded alternative was left, made the same read 11 times as long: a
+  closure returning into every call site is the largest there is.
+- **Renumbering a seed's slots** (2026-11). A state's slots are numbered by
+  where the walk bound them, so one shape of seed under two numberings is two
+  states. Renumbering a seed's slots in order on a miss made 2.4% fewer states
+  (10,804 to 10,541) on the same read and slowed the walk overall, so the
+  numbering is not what multiplies the states.
 
 ## Correctness items with a performance flavor
 

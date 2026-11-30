@@ -50,7 +50,7 @@ impl Language {
 pub fn classify(raw: &Tree, lang: &Language) -> Tree {
     let n = raw.len();
     let mut test_code: List<bool> = List::filled(n, false);
-    let mut token_kinds: List<i32> = [];
+    let mut token_kinds = List::<i32>::with_capacity(n);
     let mut open: List<i32> = [];
     for let mut i = 0; i < n; i += 1 {
         match raw.row[i] {
@@ -69,7 +69,7 @@ pub fn classify(raw: &Tree, lang: &Language) -> Tree {
             _::Token => token_kinds.push(raw.kind[i]),
         }
     }
-    let mut tree = Tree { path: raw.path, source: raw.source };
+    let mut tree = Tree::with_capacity(raw.path, raw.source, n);
     let mut depth = 0;
     let mut skip_until = -1;
     let mut token = -1;
