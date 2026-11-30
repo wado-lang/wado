@@ -177,7 +177,7 @@ fn a_subdirectory_reports_its_own_entries_against_the_whole_package() {
     assert_eq!(entries.len(), 1, "{entries:#?}");
     let inner = entry(&entries, "inner_only");
     assert_eq!(strings(&inner["reaches"]), ["lower.wado"]);
-    assert!(strings(&inner["unmatched"]).is_empty());
+    assert_eq!(strings(&inner["unmatched"]), [] as [&str; 0]);
 }
 
 #[test]
