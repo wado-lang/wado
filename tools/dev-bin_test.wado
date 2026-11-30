@@ -1,0 +1,239 @@
+//! `tools/dev-bin.sh` against a stand-in `cargo` that logs each build, in a
+//! repository of its own under `target/`: whether a run builds is what the log
+//! says.
+
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+use { cmd, Process } from "core:process";
+
+/// The stand-in builds `app` from `src/main.rs`, which holds what the binary
+/// prints, and lists `src/lib.rs` as read too. Where cargo keeps what it
+/// tracks, it records the variable `TRACKED_BY_CARGO` as dep-info does and
+/// `TRACKED_BY_SCRIPT` as a build script does; `unknown-layout` keeps it from
+/// keeping them anywhere. `during`, where it exists, runs while it builds, and
+/// failing fails the build. The sources are dated in the past, so a run right
+/// after the setup is not one a clock tick decides.
+global SETUP: String = #"
+d=$1
+mkdir -p "$d/repo/tools" "$d/repo/src" "$d/repo/target" "$d/bin" "$d/home" "$d/tmp"
+cp tools/dev-bin.sh "$d/repo/tools/"
+cat > "$d/bin/cargo" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+d=$(cd "$(dirname "$0")/.." && pwd)
+if [ "$1" = metadata ]; then
+    echo "{\"target_directory\":\"$d/repo/target\"}"
+    exit
+fi
+[ "$1" = build ]
+echo build >> "$d/log"
+if [ -x "$d/during" ]; then "$d/during"; fi
+mkdir -p "$CARGO_TARGET_DIR/debug"
+exe="$CARGO_TARGET_DIR/debug/app"
+printf '#!/bin/sh\necho %s\n' "$(cat "$d/repo/src/main.rs")" > "$exe"
+chmod +x "$exe"
+echo "$exe: $d/repo/src/main.rs $d/repo/src/lib.rs" > "$exe.d"
+if [ ! -e "$d/unknown-layout" ]; then
+    unit="$CARGO_TARGET_DIR/debug/build/app/0"
+    mkdir -p "$unit/fingerprint" "$unit/run"
+    printf '\0\0\0\0\020\0\0\0TRACKED_BY_CARGO\0' > "$unit/fingerprint/dep-bin-app"
+    printf 'cargo:rerun-if-env-changed=%s\n' TRACKED_BY_SCRIPT TRACKED_BY_SCRIPT-x86_64 > "$unit/run/stdout"
+fi
+EOF
+chmod +x "$d/bin/cargo"
+echo one > "$d/repo/src/main.rs"
+echo lib > "$d/repo/src/lib.rs"
+echo '[package]' > "$d/repo/Cargo.toml"
+touch -t 202001010000 "$d/repo/src/main.rs" "$d/repo/src/lib.rs" "$d/repo/Cargo.toml" \
+    "$d/repo/src" "$d/repo/tools" "$d/repo/target" "$d/repo"
+"#;
+
+/// `wado test` gives each process a HOME and TMPDIR of its own, which would
+/// make every run's environment new.
+global RUN: String = #"
+d=$(pwd)/$1
+shift
+cd "$d/repo"
+PATH="$d/bin:$PATH" HOME="$d/home" CARGO_HOME="$d/home/.cargo" RUSTUP_HOME="$d/home/.rustup" TMPDIR="$d/tmp" \
+    "$@" tools/dev-bin.sh app
+"#;
+
+struct Repo {
+    dir: String,
+}
+
+fn bash(script: &String, args: List<String>) -> String with Process {
+    let mut argv = ["-euc", *script, "bash"] as List<String>;
+    argv.extend(&args);
+    let out = cmd`bash ${argv}`.read().unwrap();
+    return String::from_utf8_lossy(out).trim().to_string();
+}
+
+impl Repo {
+    fn new(name: String) -> Repo with (Process, Preopens) {
+        let dir = `target/dev-bin-test/${name}`;
+        fs::remove_dir_all(&dir).unwrap();
+        bash(&SETUP, [dir]);
+        return Repo { dir };
+    }
+
+    /// What the binary printed, run under `env` (`VAR=value` words).
+    fn run(&self, env: List<String>) -> String with Process {
+        let mut args = [self.dir] as List<String>;
+        if !env.is_empty() {
+            args.push("env");
+            args.extend(&env);
+        }
+        return bash(&RUN, args);
+    }
+
+    fn builds(&self) -> i32 with Preopens {
+        let Ok(log) = fs::read_to_string(fs::join(&self.dir, "log")) else {
+            return 0;
+        };
+        return log.lines().count();
+    }
+
+    fn sh(&self, script: String) with Process {
+        bash(&`cd ${self.dir}; ${script}`, []);
+    }
+
+    /// Runs `script` in the repository while the next build runs.
+    fn during(&self, script: String) with Process {
+        self.sh(`printf '#!/bin/sh\n%s\n' '${script}' > during; chmod +x during`);
+    }
+
+    fn remove(&self, path: String) with Preopens {
+        fs::remove_file(fs::join(&self.dir, path)).unwrap();
+    }
+}
+
+test "a second run takes the binary the first built, without cargo" {
+    let repo = Repo::new("fresh");
+    assert repo.run([]) == "one";
+    assert repo.run([]) == "one";
+    assert repo.builds() == 1;
+}
+
+test "an edited source builds again" {
+    let repo = Repo::new("edited");
+    repo.run([]);
+    repo.sh("echo two > repo/src/main.rs");
+    assert repo.run([]) == "two";
+    assert repo.builds() == 2;
+}
+
+test "a source edited while cargo builds builds again on the next run" {
+    let repo = Repo::new("edited-during");
+    repo.during("echo changed >> src/lib.rs");
+    repo.run([]);
+    repo.remove("during");
+    repo.run([]);
+    assert repo.builds() == 2;
+}
+
+test "a binary another build replaced builds again" {
+    let repo = Repo::new("replaced");
+    repo.run([]);
+    repo.sh("printf '#!/bin/sh\\necho other\\n' > app && chmod +x app && mv app repo/target/debug/app");
+    assert repo.run([]) == "one";
+    assert repo.builds() == 2;
+}
+
+test "a binary rewritten in place builds again" {
+    let repo = Repo::new("rewritten");
+    repo.run([]);
+    repo.sh("printf '#!/bin/sh\\necho other\\n' > repo/target/debug/app");
+    assert repo.run([]) == "one";
+    assert repo.builds() == 2;
+}
+
+test "a changed environment builds again, and the same one again does not" {
+    let repo = Repo::new("environment");
+    repo.run([]);
+    repo.run(["RUSTFLAGS=-Cdebuginfo=0"]);
+    assert repo.builds() == 2;
+    repo.run(["RUSTFLAGS=-Cdebuginfo=0"]);
+    assert repo.builds() == 2;
+}
+
+test "a variable cargo does not track leaves the binary fresh" {
+    let repo = Repo::new("untracked");
+    repo.run(["UNTRACKED=1"]);
+    repo.run(["UNTRACKED=2"]);
+    repo.run([]);
+    assert repo.builds() == 1;
+}
+
+test "a variable dep-info or a build script names builds again" {
+    let repo = Repo::new("tracked");
+    repo.run([]);
+    repo.run(["TRACKED_BY_CARGO="]);
+    repo.run(["TRACKED_BY_CARGO=", "TRACKED_BY_SCRIPT=1"]);
+    assert repo.builds() == 3;
+}
+
+test "a tracked variable whose name bash cannot hold builds again" {
+    let repo = Repo::new("odd-name");
+    repo.run([]);
+    repo.run(["TRACKED_BY_SCRIPT-x86_64=1"]);
+    assert repo.builds() == 2;
+}
+
+test "a run that knows no cargo home builds through cargo" {
+    let repo = Repo::new("no-home");
+    let unset = ["-u", "HOME", "-u", "CARGO_HOME", "-u", "RUSTUP_HOME"] as List<String>;
+    assert repo.run(unset) == "one";
+    assert repo.run(unset) == "one";
+    assert repo.builds() == 2;
+}
+
+test "a build that keeps its dep-info nowhere known leaves every run to cargo, and says so" {
+    let repo = Repo::new("unknown-layout");
+    repo.sh("touch unknown-layout");
+    let out = cmd`bash -euc ${RUN} bash ${repo.dir}`.output().unwrap();
+    assert String::from_utf8_lossy(out.stderr).contains("dev-bin.sh: no record of what cargo tracks");
+    repo.run([]);
+    assert repo.builds() == 2;
+}
+
+test "a removed source builds again" {
+    let repo = Repo::new("removed");
+    repo.run([]);
+    repo.remove("repo/src/lib.rs");
+    repo.run([]);
+    assert repo.builds() == 2;
+}
+
+test "a cargo configuration that appears builds again" {
+    let repo = Repo::new("configured");
+    repo.run([]);
+    repo.sh("mkdir -p home/.cargo && echo '[registry]' > home/.cargo/config.toml");
+    repo.run([]);
+    assert repo.builds() == 2;
+}
+
+test "a manifest removed while cargo builds builds again on the next run" {
+    let repo = Repo::new("manifest-during");
+    repo.sh("echo '[package]' > repo/src/Cargo.toml && touch -t 202001010000 repo/src/Cargo.toml repo/src");
+    repo.during("mv src/Cargo.toml ../gone.toml");
+    repo.run([]);
+    repo.remove("during");
+    repo.run([]);
+    assert repo.builds() == 2;
+}
+
+test "a failed build leaves the next run to cargo" {
+    let repo = Repo::new("failed");
+    repo.run([]);
+    repo.sh("echo two > repo/src/main.rs");
+    repo.during("exit 1");
+    repo.sh("printf '#!/bin/sh\\necho \"$@\" >> \"$(dirname \"$0\")/../removed\"\\n' > bin/rm; chmod +x bin/rm");
+    assert cmd`bash -euc ${RUN} bash ${repo.dir}`.output().unwrap().status != _::Exited(0);
+    let removed = fs::read_to_string(fs::join(&repo.dir, "removed")).unwrap();
+    assert removed.contains("/target/debug/.dev-bin/app/s."), "the failed build's snapshot is removed";
+    repo.remove("bin/rm");
+    repo.remove("during");
+    assert repo.run([]) == "two";
+    assert repo.builds() == 3;
+}
