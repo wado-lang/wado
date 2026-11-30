@@ -1225,6 +1225,17 @@ fn row_holds(engine: &mut Engine, row: &Lin, span: Span) -> Operand {
         };
         return alloc_pred(engine, read, op, k, span);
     }
+    // `x >= y`, which `i32` compares as it is.
+    if let [(a, ca), (b, cb)] = row.terms[..]
+        && row.k == 0
+        && ca == -cb
+        && ca.abs() == 1
+    {
+        let (x, y) = if ca == 1 { (a, b) } else { (b, a) };
+        let x = local_read(engine, x, span);
+        let y = local_read(engine, y, span);
+        return alloc_pred(engine, x, NirBinaryOp::GtEq, y, span);
+    }
     let mut sides: [Option<Operand>; 2] = [None, None];
     for &(x, c) in &row.terms {
         let read = local_read(engine, x, span);

@@ -1482,10 +1482,10 @@ fn "core:cbor/core:cbor/CborDeserializer::read_be$sroa[return]"(self, n) {
     let $load_1: ref "core:prelude/slice.wado//Slice<u8>";
     let v: u64;
     let i: i32;
-    let $contract_arg_0: i32;
     let $licm_end_20: i32;
     let $licm_start_21: i32;
     let $licm_repr_22: ref Array<u8>;
+    let $licm_arith_23: i32;
     let $clamped_bound_25: i32;
     $load_0 = self.pos;
     if @unlikely(n > ((local.tee $load_1(self.input).end - $load_1.start) - $load_0)) {
@@ -1497,22 +1497,22 @@ fn "core:cbor/core:cbor/CborDeserializer::read_be$sroa[return]"(self, n) {
     $licm_end_20 = $load_1.end;
     $licm_start_21 = $load_1.start;
     $licm_repr_22 = $load_1.repr;
-    $clamped_bound_25 = local.tee $licm_end_20($licm_end_20 - $licm_start_21) & (($licm_end_20 >> 31) ^ -1);
-    if (if $licm_end_20 >= 0 -> i32 {
-        ($load_0 >= 0) & (n <= ($licm_end_20 - $load_0));
+    $clamped_bound_25 = local.tee $licm_arith_23($licm_end_20 - $licm_start_21) & (($licm_arith_23 >> 31) ^ -1);
+    if (if $licm_arith_23 >= 0 -> i32 {
+        ($load_0 >= 0) & (n <= ($licm_arith_23 - $load_0));
     } else {
         0;
     }) {
         b180: block {
             l181: loop {
                 break_if b180 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(n);
-                v = (v << 8_i64) | builtin::i64_extend_i32_u($contract_arg_0 = $load_0 + i; builtin::array_get_value<u8>($licm_repr_22, $licm_start_21 + $contract_arg_0));
+                v = (v << 8_i64) | builtin::i64_extend_i32_u($licm_end_20 = $load_0 + i; builtin::array_get_value<u8>($licm_repr_22, $licm_start_21 + $licm_end_20));
                 i = i + 1;
-                v = (v << 8_i64) | builtin::i64_extend_i32_u($contract_arg_0 = $load_0 + i; builtin::array_get_value<u8>($licm_repr_22, $licm_start_21 + $contract_arg_0));
+                v = (v << 8_i64) | builtin::i64_extend_i32_u($licm_end_20 = $load_0 + i; builtin::array_get_value<u8>($licm_repr_22, $licm_start_21 + $licm_end_20));
                 i = i + 1;
-                v = (v << 8_i64) | builtin::i64_extend_i32_u($contract_arg_0 = $load_0 + i; builtin::array_get_value<u8>($licm_repr_22, $licm_start_21 + $contract_arg_0));
+                v = (v << 8_i64) | builtin::i64_extend_i32_u($licm_end_20 = $load_0 + i; builtin::array_get_value<u8>($licm_repr_22, $licm_start_21 + $licm_end_20));
                 i = i + 1;
-                v = (v << 8_i64) | builtin::i64_extend_i32_u($contract_arg_0 = $load_0 + i; builtin::array_get_value<u8>($licm_repr_22, $licm_start_21 + $contract_arg_0));
+                v = (v << 8_i64) | builtin::i64_extend_i32_u($licm_end_20 = $load_0 + i; builtin::array_get_value<u8>($licm_repr_22, $licm_start_21 + $licm_end_20));
                 i = i + 1;
                 continue l181;
             };
@@ -1520,22 +1520,53 @@ fn "core:cbor/core:cbor/CborDeserializer::read_be$sroa[return]"(self, n) {
         b182: block {
             l183: loop {
                 break_if b182 i >= n;
-                v = (v << 8_i64) | builtin::i64_extend_i32_u($contract_arg_0 = $load_0 + i; builtin::array_get_value<u8>($licm_repr_22, $licm_start_21 + $contract_arg_0));
+                v = (v << 8_i64) | builtin::i64_extend_i32_u($licm_end_20 = $load_0 + i; builtin::array_get_value<u8>($licm_repr_22, $licm_start_21 + $licm_end_20));
                 i = i + 1;
                 continue l183;
             };
         };
+    } else if (if select i32((if builtin::i64_extend_i32_s($licm_end_20) >= (builtin::i64_extend_i32_s($licm_start_21) + -2147483648_i64) -> i32 {
+        builtin::i64_extend_i32_s($licm_start_21) >= (builtin::i64_extend_i32_s($licm_end_20) + -2147483647_i64);
     } else {
-        b184: block {
-            l185: loop {
-                break_if b184 i >= n;
-                v = (v << 8_i64) | builtin::i64_extend_i32_u(if @unlikely(local.tee $contract_arg_0($load_0 + i) >=u $clamped_bound_25) {
-                    cold_path;
-                    "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, $licm_end_20, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:cbor:980"), used: 13 });
-                    unreachable;
-                }; builtin::array_get_value<u8>($licm_repr_22, $licm_start_21 + $contract_arg_0));
+        0;
+    }), $load_0 >= 0, 0) -> i32 {
+        builtin::i64_extend_i32_s($licm_arith_23) >= ((builtin::i64_extend_i32_s(n) + builtin::i64_extend_i32_s($load_0)) + 0_i64);
+    } else {
+        0;
+    }) {
+        b187: block {
+            l188: loop {
+                break_if b187 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(n);
+                v = (v << 8_i64) | builtin::i64_extend_i32_u($licm_end_20 = $load_0 + i; builtin::array_get_value<u8>($licm_repr_22, $licm_start_21 + $licm_end_20));
                 i = i + 1;
-                continue l185;
+                v = (v << 8_i64) | builtin::i64_extend_i32_u($licm_end_20 = $load_0 + i; builtin::array_get_value<u8>($licm_repr_22, $licm_start_21 + $licm_end_20));
+                i = i + 1;
+                v = (v << 8_i64) | builtin::i64_extend_i32_u($licm_end_20 = $load_0 + i; builtin::array_get_value<u8>($licm_repr_22, $licm_start_21 + $licm_end_20));
+                i = i + 1;
+                v = (v << 8_i64) | builtin::i64_extend_i32_u($licm_end_20 = $load_0 + i; builtin::array_get_value<u8>($licm_repr_22, $licm_start_21 + $licm_end_20));
+                i = i + 1;
+                continue l188;
+            };
+        };
+        b189: block {
+            l190: loop {
+                break_if b189 i >= n;
+                v = (v << 8_i64) | builtin::i64_extend_i32_u($licm_end_20 = $load_0 + i; builtin::array_get_value<u8>($licm_repr_22, $licm_start_21 + $licm_end_20));
+                i = i + 1;
+                continue l190;
+            };
+        };
+    } else {
+        b191: block {
+            l192: loop {
+                break_if b191 i >= n;
+                v = (v << 8_i64) | builtin::i64_extend_i32_u(if @unlikely(local.tee $licm_end_20($load_0 + i) >=u $clamped_bound_25) {
+                    cold_path;
+                    "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($licm_end_20, $licm_arith_23, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:cbor:980"), used: 13 });
+                    unreachable;
+                }; builtin::array_get_value<u8>($licm_repr_22, $licm_start_21 + $licm_end_20));
+                i = i + 1;
+                continue l192;
             };
         };
     }
@@ -1656,11 +1687,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_bytes_body$sroa[return]"(self, ar
                     "core:prelude/numeric.wado/i32::clamp$contract_report0"(0, $load_2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/slice.wado:107"), used: 27 });
                     unreachable;
                 }
-                if @unlikely(local.tee indef(select i32(indef < $load_2, local.tee indef(select i32(indef > 0, indef, 0)), $load_2)) > $load_2) {
-                    cold_path;
-                    "core:prelude/numeric.wado/i32::clamp$contract_report0"(indef, $load_2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/slice.wado:108"), used: 27 });
-                    unreachable;
-                }
+                indef = select i32(indef < $load_2, local.tee indef(select i32(indef > 0, indef, 0)), $load_2);
                 $load_2 = select i32(end_107 < $load_2, local.tee end_107(select i32(end_107 > indef, end_107, indef)), $load_2);
                 $sroa_other_repr_43_137 = $load_1.repr;
                 indef = $load_3 + indef;
@@ -1685,7 +1712,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_bytes_body$sroa[return]"(self, ar
     n_98 = 0 > indef;
     end_107 = self.pos;
     block {
-        l208: loop {
+        l214: loop {
             if if @unlikely(end_107 >= indef) {
                 cold_path;
                 $qm_e_5 = struct.new "core:serde//DeserializeError" {};
@@ -1735,11 +1762,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_bytes_body$sroa[return]"(self, ar
                         "core:prelude/numeric.wado/i32::clamp$contract_report0"(0, indef, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/slice.wado:107"), used: 27 });
                         unreachable;
                     }
-                    if @unlikely(local.tee a_67(select i32(a_67 < indef, local.tee a_67(select i32(end_107 > 0, end_107, 0)), indef)) > indef) {
-                        cold_path;
-                        "core:prelude/numeric.wado/i32::clamp$contract_report0"(a_67, indef, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/slice.wado:108"), used: 27 });
-                        unreachable;
-                    }
+                    a_67 = select i32(a_67 < indef, local.tee a_67(select i32(end_107 > 0, end_107, 0)), indef);
                     end_53 = select i32(end_53 < indef, local.tee end_53(select i32(end_53 > a_67, end_53, a_67)), indef);
                     a_67 = $load_2 + a_67;
                     break_if $inline_core_cbor_CborDeserializer__append_bytes_1__$inline_core_prelude_list_wado_List_u8___extend_from_slice_2 local.tee end_53(($load_2 + end_53) - a_67) == 0;
@@ -1755,7 +1778,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_bytes_body$sroa[return]"(self, ar
                 break $thread_$inline_core_cbor_CborDeserializer__append_bytes_1;
             };
             self.pos = end_107;
-            continue l208;
+            continue l214;
         };
     };
 }
@@ -1811,9 +1834,9 @@ fn "core:cbor/core:cbor/CborDeserializer::read_bignum_mag$sroa[return]"(self) {
     indef = 0;
     $licm_repr_40 = bytes.repr;
     $licm_arith_41 = $mv$$vr_21$0 - 1;
-    b225: block {
-        l226: loop {
-            break_if b225 (builtin::i64_extend_i32_s(indef) + 3_i64) >= builtin::i64_extend_i32_s($mv$$vr_21$0);
+    b230: block {
+        l231: loop {
+            break_if b230 (builtin::i64_extend_i32_s(indef) + 3_i64) >= builtin::i64_extend_i32_s($mv$$vr_21$0);
             b = builtin::i64_extend_i32_u(builtin::array_get_value<u8>($licm_repr_40, indef));
             if local.tee pr($licm_arith_41 - indef) < 8 {
                 lo = lo | (b << builtin::i64_extend_i32_s(pr * 8));
@@ -1842,12 +1865,12 @@ fn "core:cbor/core:cbor/CborDeserializer::read_bignum_mag$sroa[return]"(self) {
                 arg = arg | (b << builtin::i64_extend_i32_s((pr - 8) * 8));
             }
             indef = indef + 1;
-            continue l226;
+            continue l231;
         };
     };
-    b231: block {
-        l232: loop {
-            break_if b231 indef >= $mv$$vr_21$0;
+    b236: block {
+        l237: loop {
+            break_if b236 indef >= $mv$$vr_21$0;
             b = builtin::i64_extend_i32_u(builtin::array_get_value<u8>($licm_repr_40, indef));
             if local.tee pr($licm_arith_41 - indef) < 8 {
                 lo = lo | (b << builtin::i64_extend_i32_s(pr * 8));
@@ -1855,7 +1878,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_bignum_mag$sroa[return]"(self) {
                 arg = arg | (b << builtin::i64_extend_i32_s((pr - 8) * 8));
             }
             indef = indef + 1;
-            continue l232;
+            continue l237;
         };
     };
     return 0, struct.new "core:prelude/int128.wado//u128" { low: lo, high: arg }, ref.null none;
@@ -1866,7 +1889,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_unsigned_u128$sroa[return]"(self)
     let arg: u64;
     let $pattern_temp_0: ref "tuple//[u8, u8, u64, bool]";
     block {
-        l235: loop {
+        l240: loop {
             let $mv$$vr_8$0: i32;
             let $mv$$vr_8$1: ref null "tuple//[u8, u8, u64, bool]";
             let $mv$$vr_8$2: ref null "core:serde//DeserializeError";
@@ -1888,7 +1911,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_unsigned_u128$sroa[return]"(self)
                 cold_path;
                 return 1, ref.null none, struct.new "core:serde//DeserializeError" {};
             } else if @likely($mv$$vr_8$0 == 6) {
-                continue_if l235 @likely(((((((arg == 0_i64) | (arg == 1_i64)) | (arg == 21_i64)) | (arg == 22_i64)) | (arg == 23_i64)) | (arg == 37_i64)) | (arg == 55799_i64));
+                continue_if l240 @likely(((((((arg == 0_i64) | (arg == 1_i64)) | (arg == 21_i64)) | (arg == 22_i64)) | (arg == 23_i64)) | (arg == 37_i64)) | (arg == 55799_i64));
                 if arg == 2_i64 {
                     return "core:cbor/core:cbor/CborDeserializer::read_bignum_mag$sroa[return]"(self);
                 } else if @unlikely(arg == 3_i64) {
@@ -2068,17 +2091,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
 fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::count"(self) {
     let n: i32;
     n = 0;
-    b269: block {
-        l270: loop {
+    b274: block {
+        l275: loop {
             let $mv$$match_2$0: i32;
             let $mv$$match_2$1: char;
             multivalue_bind [$mv$$match_2$0, $mv$$match_2$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"(self);
             if $mv$$match_2$0 == 1 {
                 n = n + 1;
             } else {
-                break b269;
+                break b274;
             }
-            continue l270;
+            continue l275;
         };
     };
     return n;
@@ -2759,12 +2782,12 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelud
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self, c, n) {
     let i: i32;
     i = 0;
-    b354: block {
-        l355: loop {
-            break_if b354 i >= n;
+    b359: block {
+        l360: loop {
+            break_if b359 i >= n;
             "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
             i = i + 1;
-            continue l355;
+            continue l360;
         };
     };
 }

@@ -3627,10 +3627,116 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$spec0$dae[
                     continue l428;
                 };
             };
+        } else if first >= -2147483646 {
+            b436: block {
+                l437: loop {
+                    break_if b436 (builtin::i64_extend_i32_s(i_119) + 1_i64) >= builtin::i64_extend_i32_s($v_9_42);
+                    c = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
+                        if (local.tee c(builtin::array_get_value<u8>($load_0, first + i_119)) >= 48) & (c <= 57) {
+                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: c - 48;
+                        }
+                        if (c >= 97) & (c <= 122) {
+                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: (c - 97) + 10;
+                        }
+                        if (c >= 65) & (c <= 90) {
+                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: (c - 65) + 10;
+                        }
+                        break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: -1;
+                    };
+                    if radix <=u c {
+                        radix = 1;
+                        $sroa_slot_146 = 0_i64;
+                        first = 1;
+                        break $inline_parse_u64_digits_unchecked_sroa_return__0;
+                    }
+                    d64_121 = builtin::i64_extend_i32_s(c);
+                    if (if acc_118 >u max_before_mul_116 -> i32 {
+                        1;
+                    } else {
+                        (acc_118 == max_before_mul_116) & (d64_121 >u max_digit_for_overflow_117);
+                    }) {
+                        radix = 1;
+                        $sroa_slot_146 = 0_i64;
+                        first = 2;
+                        break $inline_parse_u64_digits_unchecked_sroa_return__0;
+                    }
+                    acc_118 = (acc_118 * $sroa_slot_146) + d64_121;
+                    i_119 = i_119 + 1;
+                    c = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
+                        if (local.tee c(builtin::array_get_value<u8>($load_0, first + i_119)) >= 48) & (c <= 57) {
+                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: c - 48;
+                        }
+                        if (c >= 97) & (c <= 122) {
+                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: (c - 97) + 10;
+                        }
+                        if (c >= 65) & (c <= 90) {
+                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: (c - 65) + 10;
+                        }
+                        break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: -1;
+                    };
+                    if radix <=u c {
+                        radix = 1;
+                        $sroa_slot_146 = 0_i64;
+                        first = 1;
+                        break $inline_parse_u64_digits_unchecked_sroa_return__0;
+                    }
+                    d64_121 = builtin::i64_extend_i32_s(c);
+                    if (if acc_118 >u max_before_mul_116 -> i32 {
+                        1;
+                    } else {
+                        (acc_118 == max_before_mul_116) & (d64_121 >u max_digit_for_overflow_117);
+                    }) {
+                        radix = 1;
+                        $sroa_slot_146 = 0_i64;
+                        first = 2;
+                        break $inline_parse_u64_digits_unchecked_sroa_return__0;
+                    }
+                    acc_118 = (acc_118 * $sroa_slot_146) + d64_121;
+                    i_119 = i_119 + 1;
+                    continue l437;
+                };
+            };
+            b450: block {
+                l451: loop {
+                    break_if b450 i_119 >= $v_9_42;
+                    c = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
+                        if (local.tee c(builtin::array_get_value<u8>($load_0, first + i_119)) >= 48) & (c <= 57) {
+                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: c - 48;
+                        }
+                        if (c >= 97) & (c <= 122) {
+                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: (c - 97) + 10;
+                        }
+                        if (c >= 65) & (c <= 90) {
+                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: (c - 65) + 10;
+                        }
+                        break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: -1;
+                    };
+                    if radix <=u c {
+                        radix = 1;
+                        $sroa_slot_146 = 0_i64;
+                        first = 1;
+                        break $inline_parse_u64_digits_unchecked_sroa_return__0;
+                    }
+                    d64_121 = builtin::i64_extend_i32_s(c);
+                    if (if acc_118 >u max_before_mul_116 -> i32 {
+                        1;
+                    } else {
+                        (acc_118 == max_before_mul_116) & (d64_121 >u max_digit_for_overflow_117);
+                    }) {
+                        radix = 1;
+                        $sroa_slot_146 = 0_i64;
+                        first = 2;
+                        break $inline_parse_u64_digits_unchecked_sroa_return__0;
+                    }
+                    acc_118 = (acc_118 * $sroa_slot_146) + d64_121;
+                    i_119 = i_119 + 1;
+                    continue l451;
+                };
+            };
         } else {
-            b435: block {
-                l436: loop {
-                    break_if b435 i_119 >= $v_9_42;
+            b458: block {
+                l459: loop {
+                    break_if b458 i_119 >= $v_9_42;
                     c = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
                         if @unlikely(i_119 >= $licm_arith_32) {
                             cold_path;
@@ -3667,7 +3773,7 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$spec0$dae[
                     }
                     acc_118 = (acc_118 * $sroa_slot_146) + d64_121;
                     i_119 = i_119 + 1;
-                    continue l436;
+                    continue l459;
                 };
             };
         }
@@ -3722,12 +3828,12 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent"(s
     i = 0;
     $licm_indent_8 = self.indent;
     $licm_buf_9 = self.buf;
-    b452: block {
-        l453: loop {
-            break_if b452 i >= $licm_indent_8;
+    b475: block {
+        l476: loop {
+            break_if b475 i >= $licm_indent_8;
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec0"($licm_buf_9, global:core:prelude/format.wado::$const_obj_0);
             i = i + 1;
-            continue l453;
+            continue l476;
         };
     };
 }
@@ -3789,17 +3895,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
 fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::count"(self) {
     let n: i32;
     n = 0;
-    b460: block {
-        l461: loop {
+    b483: block {
+        l484: loop {
             let $mv$$match_2$0: i32;
             let $mv$$match_2$1: char;
             multivalue_bind [$mv$$match_2$0, $mv$$match_2$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"(self);
             if $mv$$match_2$0 == 1 {
                 n = n + 1;
             } else {
-                break b460;
+                break b483;
             }
-            continue l461;
+            continue l484;
         };
     };
     return n;
@@ -4794,12 +4900,12 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelud
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self, c, n) {
     let i: i32;
     i = 0;
-    b571: block {
-        l572: loop {
-            break_if b571 i >= n;
+    b594: block {
+        l595: loop {
+            break_if b594 i >= n;
             "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
             i = i + 1;
-            continue l572;
+            continue l595;
         };
     };
 }
