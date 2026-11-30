@@ -408,18 +408,19 @@ fn "slot_temp_sroa.wado/$cm_export__run"() {
 
 fn "slot_temp_sroa.wado/outer$sroa[return]$spec0$dae[k]"($mv$m$repr, $mv$m$used) {
     let $qm_e: ref "core:prelude/string.wado//String";
-    if @unlikely(local.tee $mv$m$used("slot_temp_sroa.wado/find$spec0$dae[k]"($mv$m$repr, $mv$m$used)) < 0) {
+    let i: i32;
+    if @unlikely(local.tee i("slot_temp_sroa.wado/find$spec0$dae[k]"($mv$m$repr, $mv$m$used)) < 0) {
         cold_path;
         $qm_e = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 111, 112, 101), used: 4 };
         cold_path;
         return 1, 0, $qm_e;
     }
-    if @unlikely($mv$m$used >=u 3) {
+    if @unlikely(i >=u $mv$m$used) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($mv$m$used, 3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("slot_temp_sroa.wado:26"), used: 22 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, $mv$m$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("slot_temp_sroa.wado:26"), used: 22 });
         unreachable;
     }
-    $mv$m$used = builtin::array_get_value<i32>($mv$m$repr, $mv$m$used);
+    $mv$m$used = builtin::array_get_value<i32>($mv$m$repr, i);
     return 0, $mv$m$used * 2, ref.null none;
 }
 

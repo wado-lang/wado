@@ -154,7 +154,7 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pre
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(59)
 
-type "functype//opt_multi_value_param_block_tail_argument.wado/opt_multi_value_param_block_tail_argument.wado/Table::find$sroa[self.width]" = fn(i32, ref Array<u8>, i32, i32) -> i32;  // TypeId(60)
+type "functype//opt_multi_value_param_block_tail_argument.wado/opt_multi_value_param_block_tail_argument.wado/Table::find$sroa[self.width]" = fn(i32, i32, i32) -> i32;  // TypeId(60)
 
 type "functype//core:prelude/numeric.wado/i32::div_ceil$sroa[self.value]" = fn(i32, i32) -> i32;  // TypeId(61)
 
@@ -886,8 +886,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     };
 }
 
-fn "opt_multi_value_param_block_tail_argument.wado/opt_multi_value_param_block_tail_argument.wado/Table::find$sroa[self.width]"(self, $mv$key$repr, $mv$key$start, $mv$key$end) {
-    return select i32($mv$key$end == self, 1, -1);
+fn "opt_multi_value_param_block_tail_argument.wado/opt_multi_value_param_block_tail_argument.wado/Table::find$sroa[self.width]"(self, $mv$key$start, $mv$key$end) {
+    return select i32(($mv$key$end - $mv$key$start) == self, 1, -1);
 }
 
 fn "core:prelude/numeric.wado/i32::div_ceil$sroa[self.value]"(self, rhs) {
@@ -912,7 +912,7 @@ fn "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(self, f, base, upp
 
 fn "opt_multi_value_param_block_tail_argument.wado/opt_multi_value_param_block_tail_argument.wado/Table::lookup<&core:prelude/string.wado/String>$sroa[self.width,return]"(self, $mv$key$repr, $mv$key$used) {
     if local.tee self(block -> i32 {
-        "opt_multi_value_param_block_tail_argument.wado/opt_multi_value_param_block_tail_argument.wado/Table::find$sroa[self.width]"(self, $mv$key$repr, 0, $mv$key$used);
+        "opt_multi_value_param_block_tail_argument.wado/opt_multi_value_param_block_tail_argument.wado/Table::find$sroa[self.width]"(self, 0, $mv$key$used);
     }) < 0 {
         return 0, 0;
     }

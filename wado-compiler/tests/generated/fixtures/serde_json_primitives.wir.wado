@@ -7175,14 +7175,15 @@ fn "core:json/core:json/read_number_text<i32>$sroa[return]$dae[offset]$spec0"($m
 
 fn "core:json/core:json/JsonDeserializer::peek"($mv$self$input, $mv$self$pos) {
     let $load_0: i32;
-    if $mv$self$pos >= local.tee $load_0($mv$self$input.end) {
+    let $load_1: i32;
+    if $mv$self$pos >= (local.tee $load_0($mv$self$input.end) - local.tee $load_1($mv$self$input.start)) {
         return -1;
     }
-    return if @unlikely(((0 <= $mv$self$pos) & ($mv$self$pos < $load_0)) == 0) {
+    return $load_0 = $load_0 - $load_1, if @unlikely(((0 <= $mv$self$pos) & ($mv$self$pos < $load_0)) == 0) {
         cold_path;
         "core:json/core:json/JsonDeserializer::peek$cold0$sroa[self.pos]"($mv$self$pos, $load_0);
         unreachable;
-    }, builtin::array_get_value<u8>($mv$self$input.repr, $mv$self$pos);
+    }, builtin::array_get_value<u8>($mv$self$input.repr, $load_1 + $mv$self$pos);
 }
 
 fn "core:json/core:json/JsonDeserializer::peek_after_whitespace"(self) {
@@ -8430,47 +8431,50 @@ fn "core:json/core:json/JsonDeserializer^core:serde/Deserializer::deserialize_f6
 fn "core:json/core:json/JsonDeserializer^core:serde/Deserializer::deserialize_bool$sroa[return]"(self) {
     let $load_0: i32;
     let $load_1: ref "core:prelude/slice.wado//Slice<u8>";
+    let $load_3: i32;
     let $load_5: ref Array<u8>;
     let lead: i32;
     let $qm_e_4: ref "core:serde//DeserializeError";
+    let $v_1_9: i32;
     let $v_2_10: bool;
+    let $v_1_23: i32;
     if @unlikely(local.tee lead("core:json/core:json/JsonDeserializer::peek_after_whitespace"(self)) < 0) {
         cold_path;
         return 1, 0, struct.new "core:serde//DeserializeError" { kind: 8 };
     }
     $load_0 = self.pos;
     if local.tee lead(lead & 255) == 116 {
-        lead = local.tee $load_1(self.input).end;
-        if @unlikely((if local.tee $v_2_10($load_0 < lead) -> i32 {
-            if @unlikely(((0 <= $load_0) & ($load_0 < lead)) == 0) {
+        $v_1_9 = local.tee lead(local.tee $load_1(self.input).end) - local.tee $load_3($load_1.start);
+        if @unlikely((if local.tee $v_2_10($load_0 < $v_1_9) -> i32 {
+            $v_1_23 = lead - $load_3; if @unlikely(((0 <= $load_0) & ($load_0 < $v_1_23)) == 0) {
                 cold_path;
-                "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($load_0, lead, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2597"), used: 14 });
+                "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($load_0, $v_1_23, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2597"), used: 14 });
                 unreachable;
-            }; builtin::array_get_value<u8>($load_1.repr, $load_0) == 116;
+            }; builtin::array_get_value<u8>($load_1.repr, $load_3 + $load_0) == 116;
         } else {
             0;
         }) == 0) {
             cold_path;
-            "core:json/core:json/JsonDeserializer::expect_true$contract_report0"($v_2_10, self, $load_0, lead, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2597"), used: 14 });
+            "core:json/core:json/JsonDeserializer::expect_true$contract_report0"($v_2_10, self, $load_0, $v_1_9, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2597"), used: 14 });
             unreachable;
         }
         $thread_$inline_core_json_JsonDeserializer__expect_true_unchecked_4: block {
-            if ($load_0 + 4) <= lead {
-                if $v_2_10 = $load_0 + 1; if @unlikely(((0 <= $v_2_10) & ($v_2_10 < lead)) == 0) {
+            if ($load_0 + 4) <= (lead - $load_3) {
+                if $v_1_9 = $load_0 + 1; $v_2_10 = lead - $load_3; if @unlikely(((0 <= $v_1_9) & ($v_1_9 < $v_2_10)) == 0) {
                     cold_path;
-                    "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($v_2_10, lead, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2009"), used: 14 });
+                    "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($v_1_9, $v_2_10, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2009"), used: 14 });
                     unreachable;
-                }; builtin::array_get_value<u8>(local.tee $load_5($load_1.repr), $v_2_10) == 114 {
-                    if $v_2_10 = $load_0 + 2; if @unlikely(((0 <= $v_2_10) & ($v_2_10 < lead)) == 0) {
+                }; builtin::array_get_value<u8>(local.tee $load_5($load_1.repr), $load_3 + $v_1_9) == 114 {
+                    if $v_1_9 = $load_0 + 2; $v_2_10 = lead - $load_3; if @unlikely(((0 <= $v_1_9) & ($v_1_9 < $v_2_10)) == 0) {
                         cold_path;
-                        "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($v_2_10, lead, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2010"), used: 14 });
+                        "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($v_1_9, $v_2_10, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2010"), used: 14 });
                         unreachable;
-                    }; builtin::array_get_value<u8>($load_5, $v_2_10) == 117 {
-                        if $v_2_10 = $load_0 + 3; if @unlikely(((0 <= $v_2_10) & ($v_2_10 < lead)) == 0) {
+                    }; builtin::array_get_value<u8>($load_5, $load_3 + $v_1_9) == 117 {
+                        if $v_1_9 = $load_0 + 3; lead = lead - $load_3; if @unlikely(((0 <= $v_1_9) & ($v_1_9 < lead)) == 0) {
                             cold_path;
-                            "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($v_2_10, lead, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2011"), used: 14 });
+                            "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($v_1_9, lead, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2011"), used: 14 });
                             unreachable;
-                        }; builtin::array_get_value<u8>($load_5, $v_2_10) == 101 {
+                        }; builtin::array_get_value<u8>($load_5, $load_3 + $v_1_9) == 101 {
                             self.pos = $load_0 + 4;
                             break $thread_$inline_core_json_JsonDeserializer__expect_true_unchecked_4;
                         }
@@ -8484,42 +8488,42 @@ fn "core:json/core:json/JsonDeserializer^core:serde/Deserializer::deserialize_bo
         };
         return 0, 1, ref.null none;
     } else if lead == 102 {
-        lead = local.tee $load_1(self.input).end;
-        if @unlikely((if local.tee $v_2_10($load_0 < lead) -> i32 {
-            if @unlikely(((0 <= $load_0) & ($load_0 < lead)) == 0) {
+        $v_1_9 = local.tee lead(local.tee $load_1(self.input).end) - local.tee $load_3($load_1.start);
+        if @unlikely((if local.tee $v_2_10($load_0 < $v_1_9) -> i32 {
+            $v_1_23 = lead - $load_3; if @unlikely(((0 <= $load_0) & ($load_0 < $v_1_23)) == 0) {
                 cold_path;
-                "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($load_0, lead, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2601"), used: 14 });
+                "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($load_0, $v_1_23, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2601"), used: 14 });
                 unreachable;
-            }; builtin::array_get_value<u8>($load_1.repr, $load_0) == 102;
+            }; builtin::array_get_value<u8>($load_1.repr, $load_3 + $load_0) == 102;
         } else {
             0;
         }) == 0) {
             cold_path;
-            "core:json/core:json/JsonDeserializer::expect_false$contract_report0"($v_2_10, self, $load_0, lead, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2601"), used: 14 });
+            "core:json/core:json/JsonDeserializer::expect_false$contract_report0"($v_2_10, self, $load_0, $v_1_9, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2601"), used: 14 });
             unreachable;
         }
         $thread_$inline_core_json_JsonDeserializer__expect_false_unchecked_17: block {
-            if ($load_0 + 5) <= lead {
-                if $v_2_10 = $load_0 + 1; if @unlikely(((0 <= $v_2_10) & ($v_2_10 < lead)) == 0) {
+            if ($load_0 + 5) <= (lead - $load_3) {
+                if $v_1_9 = $load_0 + 1; $v_2_10 = lead - $load_3; if @unlikely(((0 <= $v_1_9) & ($v_1_9 < $v_2_10)) == 0) {
                     cold_path;
-                    "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($v_2_10, lead, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2022"), used: 14 });
+                    "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($v_1_9, $v_2_10, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2022"), used: 14 });
                     unreachable;
-                }; builtin::array_get_value<u8>(local.tee $load_5($load_1.repr), $v_2_10) == 97 {
-                    if $v_2_10 = $load_0 + 2; if @unlikely(((0 <= $v_2_10) & ($v_2_10 < lead)) == 0) {
+                }; builtin::array_get_value<u8>(local.tee $load_5($load_1.repr), $load_3 + $v_1_9) == 97 {
+                    if $v_1_9 = $load_0 + 2; $v_2_10 = lead - $load_3; if @unlikely(((0 <= $v_1_9) & ($v_1_9 < $v_2_10)) == 0) {
                         cold_path;
-                        "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($v_2_10, lead, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2023"), used: 14 });
+                        "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($v_1_9, $v_2_10, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2023"), used: 14 });
                         unreachable;
-                    }; builtin::array_get_value<u8>($load_5, $v_2_10) == 108 {
-                        if $v_2_10 = $load_0 + 3; if @unlikely(((0 <= $v_2_10) & ($v_2_10 < lead)) == 0) {
+                    }; builtin::array_get_value<u8>($load_5, $load_3 + $v_1_9) == 108 {
+                        if $v_1_9 = $load_0 + 3; $v_2_10 = lead - $load_3; if @unlikely(((0 <= $v_1_9) & ($v_1_9 < $v_2_10)) == 0) {
                             cold_path;
-                            "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($v_2_10, lead, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2024"), used: 14 });
+                            "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($v_1_9, $v_2_10, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2024"), used: 14 });
                             unreachable;
-                        }; builtin::array_get_value<u8>($load_5, $v_2_10) == 115 {
-                            if $v_2_10 = $load_0 + 4; if @unlikely(((0 <= $v_2_10) & ($v_2_10 < lead)) == 0) {
+                        }; builtin::array_get_value<u8>($load_5, $load_3 + $v_1_9) == 115 {
+                            if $v_1_9 = $load_0 + 4; lead = lead - $load_3; if @unlikely(((0 <= $v_1_9) & ($v_1_9 < lead)) == 0) {
                                 cold_path;
-                                "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($v_2_10, lead, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2025"), used: 14 });
+                                "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($v_1_9, lead, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:2025"), used: 14 });
                                 unreachable;
-                            }; builtin::array_get_value<u8>($load_5, $v_2_10) == 101 {
+                            }; builtin::array_get_value<u8>($load_5, $load_3 + $v_1_9) == 101 {
                                 self.pos = $load_0 + 5;
                                 break $thread_$inline_core_json_JsonDeserializer__expect_false_unchecked_17;
                             }

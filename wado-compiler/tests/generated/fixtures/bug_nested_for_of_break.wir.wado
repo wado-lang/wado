@@ -175,7 +175,7 @@ type "functype//bug_nested_for_of_break.wado/$cm_export__$test_0_nested_for_of_w
 
 type "functype//bug_nested_for_of_break.wado/$cm_export__$test_1_inner_break_stops_at_the_first_precedence_edge" = fn();  // TypeId(31)
 
-type "functype//bug_nested_for_of_break.wado/loop_entry_decision$spec2$dae[rule]" = fn(ref "core:prelude/list.wado//List<bug_nested_for_of_break.wado/State>") -> i32;  // TypeId(32)
+type "functype//bug_nested_for_of_break.wado/loop_entry_decision$spec2$dae[rule]" = fn(ref "Array<bug_nested_for_of_break.wado/State>", i32) -> i32;  // TypeId(32)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(33)
 
@@ -588,7 +588,7 @@ fn "bug_nested_for_of_break.wado/$cm_export__$test_0_nested_for_of_with_break_se
 fn "bug_nested_for_of_break.wado/$cm_export__$test_1_inner_break_stops_at_the_first_precedence_edge"() {
     let states: ref "core:prelude/list.wado//List<bug_nested_for_of_break.wado/State>";
     let $v_1: i32;
-    if @unlikely(local.tee $v_1("bug_nested_for_of_break.wado/loop_entry_decision$spec2$dae[rule]"(local.tee states(struct.new "core:prelude/list.wado//List<bug_nested_for_of_break.wado/State>" { repr: array.new_fixed<ref "bug_nested_for_of_break.wado//State">(struct.new "bug_nested_for_of_break.wado//State" { kind: 9, rule: 3, decision: 4, transitions: struct.new "core:prelude/list.wado//List<bug_nested_for_of_break.wado/Transition>" { repr: array.new_fixed<ref "bug_nested_for_of_break.wado//Transition">(struct.new "bug_nested_for_of_break.wado//Transition" { kind: 5 }, struct.new "bug_nested_for_of_break.wado//Transition" { kind: 1 }), used: 2 } }), used: 1 }))) != 4) {
+    if @unlikely(local.tee $v_1("bug_nested_for_of_break.wado/loop_entry_decision$spec2$dae[rule]"(local.tee states(struct.new "core:prelude/list.wado//List<bug_nested_for_of_break.wado/State>" { repr: array.new_fixed<ref "bug_nested_for_of_break.wado//State">(struct.new "bug_nested_for_of_break.wado//State" { kind: 9, rule: 3, decision: 4, transitions: struct.new "core:prelude/list.wado//List<bug_nested_for_of_break.wado/Transition>" { repr: array.new_fixed<ref "bug_nested_for_of_break.wado//Transition">(struct.new "bug_nested_for_of_break.wado//Transition" { kind: 5 }, struct.new "bug_nested_for_of_break.wado//Transition" { kind: 1 }), used: 2 } }), used: 1 }).repr, 1)) != 4) {
         cold_path;
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<bug_nested_for_of_break.wado/$tmpl$bdd7a56427b1864d,[core:prelude/list.wado/List<bug_nested_for_of_break.wado/State>,i32]>"(struct.new "bug_nested_for_of_break.wado//$tmpl$bdd7a56427b1864d" { h0: states, h1: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_inner_break_stops_at_the_first_precedence_edge at bug_nested_for_of_break.wado:84
@@ -603,25 +603,23 @@ loop_entry_decision(&states, 3): "), used: 34 }, s2: struct.new "core:prelude/st
     "wasi/task-return"(0);
 }
 
-fn "bug_nested_for_of_break.wado/loop_entry_decision$spec2$dae[rule]"(states) {
-    let $load_5: ref "core:prelude/list.wado//List<bug_nested_for_of_break.wado/Transition>";
+fn "bug_nested_for_of_break.wado/loop_entry_decision$spec2$dae[rule]"($mv$states$repr, $mv$states$used) {
+    let $load_4: ref "core:prelude/list.wado//List<bug_nested_for_of_break.wado/Transition>";
     let i: i32;
     let st: ref "bug_nested_for_of_break.wado//State";
     let has_prec: bool;
     let end: i32;
     let ref_val: ref "bug_nested_for_of_break.wado//Transition";
-    let $licm_repr_28: ref "Array<bug_nested_for_of_break.wado/State>";
     let $sroa_$iter_1_repr_29: ref "Array<bug_nested_for_of_break.wado/Transition>";
     let $sroa_$iter_1_index_30: i32;
     i = 0;
-    $licm_repr_28 = states.repr;
     b25: block {
         l26: loop {
-            break_if b25 i >= 1;
-            if ((local.tee st(builtin::array_get_value<ref "bug_nested_for_of_break.wado//State">($licm_repr_28, i)).kind == 9) & (st.rule == 3)) & (st.decision >= 0) {
+            break_if b25 i >= $mv$states$used;
+            if ((local.tee st(builtin::array_get_value<ref "bug_nested_for_of_break.wado//State">($mv$states$repr, i)).kind == 9) & (st.rule == 3)) & (st.decision >= 0) {
                 has_prec = 0;
-                end = local.tee $load_5(st.transitions).used;
-                $sroa_$iter_1_repr_29 = $load_5.repr;
+                end = local.tee $load_4(st.transitions).used;
+                $sroa_$iter_1_repr_29 = $load_4.repr;
                 $sroa_$iter_1_index_30 = 0;
                 b28: block {
                     l29: loop {

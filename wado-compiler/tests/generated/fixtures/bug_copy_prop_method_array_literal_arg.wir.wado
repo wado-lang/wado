@@ -1841,54 +1841,57 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecke
 }
 
 fn "bug_copy_prop_method_array_literal_arg.wado/bug_copy_prop_method_array_literal_arg.wado/State::match_set$sroa[return]$spec0$lend"(self, $mv$included$repr, $mv$included$used) {
-    let $load_0: i32;
-    let $load_1: ref "core:prelude/list.wado//List<bug_copy_prop_method_array_literal_arg.wado/Token>";
-    let k: i32;
+    let $load_0: ref "core:prelude/list.wado//List<bug_copy_prop_method_array_literal_arg.wado/Token>";
+    let $load_2: i32;
+    let self_20: i32;
     let item: i32;
     let tok: ref "bug_copy_prop_method_array_literal_arg.wado//Token";
+    let $licm_used_51: i32;
     let $licm_repr_52: ref "Array<bug_copy_prop_method_array_literal_arg.wado/Token>";
     let $licm_arith_53: bool;
     let $sroa_$iter_0_index_55: i32;
     let $hfs_call_58: ref null "bug_copy_prop_method_array_literal_arg.wado//Token";
-    if @unlikely(local.tee $load_0(self.pos) >=u 2) {
+    self_20 = local.tee $load_0(self.tokens).used;
+    if @unlikely(local.tee $load_2(self.pos) >=u self_20) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<bug_copy_prop_method_array_literal_arg.wado/Token>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($load_0, 2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("bug_copy_prop_method_array_literal_arg.wado:41"), used: 46 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<bug_copy_prop_method_array_literal_arg.wado/Token>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($load_2, self_20, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("bug_copy_prop_method_array_literal_arg.wado:41"), used: 46 });
         unreachable;
     }
-    k = builtin::array_get_value<ref "bug_copy_prop_method_array_literal_arg.wado//Token">(local.tee $load_1(self.tokens).repr, $load_0).kind;
+    self_20 = builtin::array_get_value<ref "bug_copy_prop_method_array_literal_arg.wado//Token">($load_0.repr, $load_2).kind;
     $sroa_$iter_0_index_55 = 0;
-    $licm_repr_52 = $load_1.repr;
-    $licm_arith_53 = k == 0;
+    $licm_used_51 = $load_0.used;
+    $licm_repr_52 = $load_0.repr;
+    $licm_arith_53 = self_20 == 0;
     b190: block {
         l191: loop {
             if $sroa_$iter_0_index_55 >= 2 {
-                self.pos = $load_0;
+                self.pos = $load_2;
                 break b190;
             }
             item = builtin::array_get_value<i32>($mv$included$repr, $sroa_$iter_0_index_55);
             $sroa_$iter_0_index_55 = $sroa_$iter_0_index_55 + 1;
-            if item == k {
+            if item == self_20 {
                 if $licm_arith_53 {
-                    if @unlikely($load_0 >=u 2) {
+                    if @unlikely($load_2 >=u $licm_used_51) {
                         cold_path;
-                        self.pos = $load_0;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<bug_copy_prop_method_array_literal_arg.wado/Token>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($load_0, 2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("bug_copy_prop_method_array_literal_arg.wado:47"), used: 46 });
+                        self.pos = $load_2;
+                        "core:prelude/list.wado/core:prelude/list.wado/List<bug_copy_prop_method_array_literal_arg.wado/Token>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($load_2, $licm_used_51, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("bug_copy_prop_method_array_literal_arg.wado:47"), used: 46 });
                         unreachable;
                     }
-                    $hfs_call_58 = builtin::array_get_value<ref "bug_copy_prop_method_array_literal_arg.wado//Token">($licm_repr_52, $load_0);
-                    self.pos = $load_0;
+                    $hfs_call_58 = builtin::array_get_value<ref "bug_copy_prop_method_array_literal_arg.wado//Token">($licm_repr_52, $load_2);
+                    self.pos = $load_2;
                     return 0, $hfs_call_58, ref.null none;
                 }
-                if @unlikely($load_0 >=u 2) {
+                if @unlikely($load_2 >=u $licm_used_51) {
                     cold_path;
-                    self.pos = $load_0;
-                    "bug_copy_prop_method_array_literal_arg.wado/bug_copy_prop_method_array_literal_arg.wado/State::advance$cold0$sroa[self.pos]"($load_0, 2);
+                    self.pos = $load_2;
+                    "bug_copy_prop_method_array_literal_arg.wado/bug_copy_prop_method_array_literal_arg.wado/State::advance$cold0$sroa[self.pos]"($load_2, $licm_used_51);
                     unreachable;
                 }
-                tok = builtin::array_get_value<ref "bug_copy_prop_method_array_literal_arg.wado//Token">($licm_repr_52, $load_0);
-                $load_0 = $load_0 + 1;
+                tok = builtin::array_get_value<ref "bug_copy_prop_method_array_literal_arg.wado//Token">($licm_repr_52, $load_2);
+                $load_2 = $load_2 + 1;
                 $hfs_call_58 = tok;
-                self.pos = $load_0;
+                self.pos = $load_2;
                 return 0, $hfs_call_58, ref.null none;
             }
             continue l191;

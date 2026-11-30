@@ -8143,6 +8143,9 @@ fn "core:serde/impl_reach_partial_deserialize_derives_elsewhere.wado/Pair<i32,i6
     let $licm_input_460: ref "core:prelude/slice.wado//Slice<u8>";
     let $licm_scratch_461: ref "core:json//ScannedNumber";
     let $licm_repr_462: ref Array<u8>;
+    let $licm_start_463: i32;
+    let $licm_arith_465: i32;
+    let $clamped_bound_466: i32;
     $sroa_$sroa_slots_0_119_0_149 = 0;
     $sroa_$sroa_slots_0_119_1_150 = 0;
     $sroa_$sroa_slots_1_120_0_151 = 0;
@@ -8175,6 +8178,8 @@ fn "core:serde/impl_reach_partial_deserialize_derives_elsewhere.wado/Pair<i32,i6
     $licm_input_460 = d.input;
     $licm_scratch_461 = d.scratch;
     $licm_repr_462 = $licm_input_460.repr;
+    $licm_start_463 = $licm_input_460.start;
+    $clamped_bound_466 = local.tee $licm_arith_465($licm_input_460.end - $licm_start_463) & (($licm_arith_465 >> 31) ^ -1);
     b1137: block {
         l1138: loop {
             let $match_scrut_1: ref "core:prelude/option.wado//Result<core:prelude/option.wado/Option<i32>,core:serde/DeserializeError>";
@@ -8242,15 +8247,15 @@ fn "core:serde/impl_reach_partial_deserialize_derives_elsewhere.wado/Pair<i32,i6
                                 taken = taken + 1;
                             }
                             digits_start = taken;
-                            if local.tee cap(taken + 18) > 13 {
-                                cap = 13;
+                            if local.tee cap(taken + 18) > $licm_arith_465 {
+                                cap = $licm_arith_465;
                             }
                             $sroa_$sroa_slots_1_120_1_152 = 0_i64;
-                            if (cap <= 13) & (taken >= 0) {
+                            if (cap <= $licm_arith_465) & (taken >= 0) {
                                 b1153: block {
                                     l1154: loop {
                                         break_if b1153 taken >= cap;
-                                        break_if b1153 local.tee d_402(builtin::array_get_value<u8>($licm_repr_462, taken) - 48) >u 9;
+                                        break_if b1153 local.tee d_402(builtin::array_get_value<u8>($licm_repr_462, $licm_start_463 + taken) - 48) >u 9;
                                         $sroa_$sroa_slots_1_120_1_152 = ($sroa_$sroa_slots_1_120_1_152 * 10_i64) + builtin::i64_extend_i32_u(d_402);
                                         taken = taken + 1;
                                         continue l1154;
@@ -8260,11 +8265,11 @@ fn "core:serde/impl_reach_partial_deserialize_derives_elsewhere.wado/Pair<i32,i6
                                 b1155: block {
                                     l1156: loop {
                                         break_if b1155 taken >= cap;
-                                        break_if b1155 local.tee d_402(if @unlikely(taken >=u 13) {
+                                        break_if b1155 local.tee d_402(if @unlikely(taken >=u $clamped_bound_466) {
                                             cold_path;
-                                            "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(taken, 13, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1830"), used: 14 });
+                                            "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(taken, $licm_arith_465, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1830"), used: 14 });
                                             unreachable;
-                                        }; builtin::array_get_value<u8>($licm_repr_462, taken) - 48) >u 9;
+                                        }; builtin::array_get_value<u8>($licm_repr_462, $licm_start_463 + taken) - 48) >u 9;
                                         $sroa_$sroa_slots_1_120_1_152 = ($sroa_$sroa_slots_1_120_1_152 * 10_i64) + builtin::i64_extend_i32_u(d_402);
                                         taken = taken + 1;
                                         continue l1156;
@@ -8273,19 +8278,19 @@ fn "core:serde/impl_reach_partial_deserialize_derives_elsewhere.wado/Pair<i32,i6
                             }
                             break_if $inline_core_json_JsonDeserializer__parse_i64_with_lead_sroa_return__0__fast taken == digits_start;
                             if (taken - digits_start) > 1 {
-                                break_if $inline_core_json_JsonDeserializer__parse_i64_with_lead_sroa_return__0__fast if @unlikely(digits_start >=u 13) {
+                                break_if $inline_core_json_JsonDeserializer__parse_i64_with_lead_sroa_return__0__fast if @unlikely(digits_start >=u $clamped_bound_466) {
                                     cold_path;
-                                    "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(digits_start, 13, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1841"), used: 14 });
+                                    "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(digits_start, $licm_arith_465, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1841"), used: 14 });
                                     unreachable;
-                                }; builtin::array_get_value<u8>($licm_repr_462, digits_start) == 48;
+                                }; builtin::array_get_value<u8>($licm_repr_462, $licm_start_463 + digits_start) == 48;
                             }
-                            if taken < 13 {
+                            if taken < $licm_arith_465 {
                                 if @unlikely(0 > taken) {
                                     cold_path;
-                                    "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(taken, 13, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1845"), used: 14 });
+                                    "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(taken, $licm_arith_465, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1845"), used: 14 });
                                     unreachable;
                                 }
-                                break_if $inline_core_json_JsonDeserializer__parse_i64_with_lead_sroa_return__0__fast (((local.tee digits_start(builtin::array_get_value<u8>($licm_repr_462, taken)) == 46) | (digits_start == 101)) | (digits_start == 69)) | ((digits_start - 48) <=u 9);
+                                break_if $inline_core_json_JsonDeserializer__parse_i64_with_lead_sroa_return__0__fast (((local.tee digits_start(builtin::array_get_value<u8>($licm_repr_462, $licm_start_463 + taken)) == 46) | (digits_start == 101)) | (digits_start == 69)) | ((digits_start - 48) <=u 9);
                             }
                             d.pos = taken;
                             if $mv$$local_47$0 {

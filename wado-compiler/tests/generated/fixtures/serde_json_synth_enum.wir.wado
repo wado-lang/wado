@@ -4201,6 +4201,7 @@ fn "core:serde/serde_json_synth_enum.wado/Color^core:serde/Deserialize::deserial
     let name_41: ref "core:prelude/string.wado//String";
     let $licm_repr_167: ref Array<u8>;
     let $licm_repr_168: ref Array<u8>;
+    let max_depth: i32;
     va_4 = (if @likely(local.tee lead(local.tee $vr_32($inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant__core_prelude_string_wado_String__sroa_return__1: block -> ref null "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" {
         if @unlikely(local.tee lead("core:json/core:json/JsonDeserializer::peek_after_whitespace"(d)) < 0) {
             cold_path;
@@ -4234,9 +4235,9 @@ fn "core:serde/serde_json_synth_enum.wado/Color^core:serde/Deserialize::deserial
                     cold_path;
                     break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant__core_prelude_string_wado_String__sroa_return__1: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$0, 2: $qm_e_40 };
                 };
-                d.depth = if @unlikely(local.tee lead(d.depth + 1) > 100) {
+                d.depth = lead = d.depth; max_depth = d.max_depth; if @unlikely(local.tee lead(lead + 1) > max_depth) {
                     cold_path;
-                    $qm_e_40 = struct.new "core:serde//DeserializeError" { message: "core:prelude/string.wado/core:prelude/string.wado/String::format<core:serde/$tmpl$fb51c04d54491732,[i32]>"(struct.new "core:serde//$tmpl$fb51c04d54491732" { h0: 100, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("exceeded maximum nesting depth of "), used: 34 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("exceeded maximum nesting depth of "), used: 34 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
+                    $qm_e_40 = struct.new "core:serde//DeserializeError" { message: "core:prelude/string.wado/core:prelude/string.wado/String::format<core:serde/$tmpl$fb51c04d54491732,[i32]>"(struct.new "core:serde//$tmpl$fb51c04d54491732" { h0: max_depth, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("exceeded maximum nesting depth of "), used: 34 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("exceeded maximum nesting depth of "), used: 34 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
                     cold_path;
                     cold_path;
                     break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant__core_prelude_string_wado_String__sroa_return__1: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$0, 2: $qm_e_40 };
@@ -4938,7 +4939,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:serde/
     out_3 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((local.tee self_9("core:serde/core:serde/$tmpl$fb51c04d54491732^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_9.start) + (local.tee self_9("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:serde/$tmpl$fb51c04d54491732,i32>::lit$sroa[self.index]"(0, local.tee $load_2(t.s0), local.tee $load_3(t.r0), local.tee $load_4(t.s1), local.tee $load_5(t.r1))).end - self_9.start + 16)), used: 0 };
     "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to"("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:serde/$tmpl$fb51c04d54491732,i32>::lit$sroa[self.index]"(0, $load_2, $load_3, $load_4, $load_5), out_3);
     $temp_inline_core_prelude_reflect_wado_TemplateHole_core_serde__tmpl_fb51c04d54491732_i32___fmt_7_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(out_3);
-    "core:serde/$hole_fmt$core:serde/$tmpl$fb51c04d54491732$sroa[t.h0]"(100, 0, $temp_inline_core_prelude_reflect_wado_TemplateHole_core_serde__tmpl_fb51c04d54491732_i32___fmt_7_0);
+    "core:serde/$hole_fmt$core:serde/$tmpl$fb51c04d54491732$sroa[t.h0]"(t.h0, 0, $temp_inline_core_prelude_reflect_wado_TemplateHole_core_serde__tmpl_fb51c04d54491732_i32___fmt_7_0);
     "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to"("core:serde/core:serde/$tmpl$fb51c04d54491732^core:prelude/reflect.wado/ReflectTemplate::tail"(t), out_3);
     return out_3;
 }

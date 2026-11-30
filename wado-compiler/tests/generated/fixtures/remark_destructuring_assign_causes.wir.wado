@@ -1388,12 +1388,18 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
 }
 
 fn "remark_destructuring_assign_causes.wado/remark_destructuring_assign_causes.wado/Shelf^core:prelude/traits.wado/IndexAssign<i32>::index_assign$sroa[&mut(self.rows)]"(self, index, $mv$value$repr, $mv$value$used) {
+    let $load_0: i32;
     let $deref_ref_6: ref "core:prelude/list.wado//List<i32>";
-    if index <u 2 {
+    if index <u local.tee $load_0(self.used) {
         local.tee $deref_ref_6(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(self.repr, index)).repr = $mv$value$repr;
         $deref_ref_6.used = $mv$value$used;
     } else {
         $deref_ref_6 = struct.new "core:prelude/list.wado//List<i32>" { repr: let $array_clone_dst_2: ref Array<i32>; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($mv$value$used)), 0, $mv$value$repr, 0, $mv$value$used); $array_clone_dst_2, used: $mv$value$used };
+        if @unlikely(index >=u $load_0) {
+            cold_path;
+            "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(index, $load_0);
+            unreachable;
+        }
         builtin::array_set<ref "core:prelude/list.wado//List<i32>">(self.repr, index, $deref_ref_6);
     }
 }
@@ -1410,16 +1416,16 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$dae[alt_prefix]"(f, is_negative, self);
     arr = f.buf.repr;
     self = is_negative + self;
-    b162: block {
-        l163: loop {
-            break_if b162 (self - is_negative) < 2;
+    b163: block {
+        l164: loop {
+            break_if b163 (self - is_negative) < 2;
             q = abs_val /u 100_i64;
             tens = local.tee pair(builtin::i32_wrap_i64(abs_val - (q * 100_i64))) / 10;
             builtin::array_set_u8(arr, self - 1, (48 + pair) - (tens * 10));
             builtin::array_set_u8(arr, self - 2, 48 + tens);
             self = self - 2;
             abs_val = q;
-            continue l163;
+            continue l164;
         };
     };
     if self > is_negative {

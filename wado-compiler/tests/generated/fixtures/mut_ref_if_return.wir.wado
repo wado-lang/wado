@@ -321,15 +321,18 @@ fn "mut_ref_if_return.wado/parse_item$sroa[return]"(p) {
 
 fn "mut_ref_if_return.wado/parse_root$sroa[return]"(p) {
     let $qm_e: ref "core:prelude/string.wado//String";
+    let $licm_tokens_19: ref "core:prelude/list.wado//List<mut_ref_if_return.wado/Token>";
+    let $licm_used_20: i32;
     let $licm_repr_21: ref "Array<mut_ref_if_return.wado/Token>";
     let $licm_pos_22: i32;
-    $licm_repr_21 = p.tokens.repr;
+    $licm_used_20 = local.tee $licm_tokens_19(p.tokens).used;
+    $licm_repr_21 = $licm_tokens_19.repr;
     $licm_pos_22 = p.pos;
     b4: block {
         l5: loop {
-            break_if b4 if @unlikely($licm_pos_22 >=u 2) {
+            break_if b4 if @unlikely($licm_pos_22 >=u $licm_used_20) {
                 cold_path;
-                "mut_ref_if_return.wado/mut_ref_if_return.wado/Parser::peek_kind$cold0$sroa[self.pos]"($licm_pos_22, 2);
+                "mut_ref_if_return.wado/mut_ref_if_return.wado/Parser::peek_kind$cold0$sroa[self.pos]"($licm_pos_22, $licm_used_20);
                 unreachable;
             }; builtin::array_get_value<ref "mut_ref_if_return.wado//Token">($licm_repr_21, $licm_pos_22).kind != 1;
             let $mv$$vr_6$0: i32;
@@ -350,9 +353,9 @@ fn "mut_ref_if_return.wado/parse_root$sroa[return]"(p) {
             continue l5;
         };
     };
-    if @unlikely(local.tee $licm_pos_22(p.pos) != 1) {
+    if @unlikely(local.tee $licm_used_20(p.pos) != 1) {
         cold_path;
-        "mut_ref_if_return.wado/parse_root$cold0$sroa[p.pos]"($licm_pos_22, $licm_pos_22);
+        "mut_ref_if_return.wado/parse_root$cold0$sroa[p.pos]"($licm_used_20, $licm_used_20);
         unreachable;
     }
     return 0, 0, ref.null none;

@@ -3960,15 +3960,16 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_stri
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterStepBy<core:prelude/range.wado/RangeExclusive<i32>>>with()$spec0"(iter) {
-    let $load_2: i32;
+    let $load_3: i32;
     let $sroa_result_repr_13: ref Array<i32>;
     let $sroa_result_used_14: i32;
     let remaining: i32;
     let $sroa_write_back_15_40: ref "core:prelude/list.wado//List<i32>";
     let $licm_inner_46: ref "core:prelude/range.wado//RangeExclusive<i32>";
+    let $licm_end_47: i32;
     $sroa_result_repr_13 = array.new_fixed<i32>();
     $sroa_result_used_14 = 0;
-    $licm_inner_46 = iter.inner;
+    $licm_end_47 = local.tee $licm_inner_46(iter.inner).end;
     b491: block {
         l492: loop {
             $fused_$inline_core_prelude_iter_wado_IterStepBy_core_prelude_range_wado_RangeExclusive_i32___core_prelude_iter_wado_Iterator__nextwith___sroa_return__spec0_0: block {
@@ -3976,15 +3977,15 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wa
                     remaining = 2;
                     b494: block {
                         l495: loop {
-                            break_if b494 local.tee $load_2($licm_inner_46.start) >= 10;
-                            $licm_inner_46.start = $load_2 + 1;
+                            break_if b494 local.tee $load_3($licm_inner_46.start) >= $licm_end_47;
+                            $licm_inner_46.start = $load_3 + 1;
                             if remaining <= 0 {
                                 if @unlikely($sroa_result_used_14 >= builtin::array_len($sroa_result_repr_13)) {
                                     cold_path;
                                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_15_40(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_result_repr_13, used: $sroa_result_used_14 }));
                                     $sroa_result_repr_13 = $sroa_write_back_15_40.repr;
                                 }
-                                builtin::array_set<i32>($sroa_result_repr_13, $sroa_result_used_14, $load_2);
+                                builtin::array_set<i32>($sroa_result_repr_13, $sroa_result_used_14, $load_3);
                                 $sroa_result_used_14 = $sroa_result_used_14 + 1;
                                 break $fused_$inline_core_prelude_iter_wado_IterStepBy_core_prelude_range_wado_RangeExclusive_i32___core_prelude_iter_wado_Iterator__nextwith___sroa_return__spec0_0;
                             }
@@ -3995,7 +3996,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wa
                     break b491;
                 }
                 iter.started = 1;
-                break_if b491 local.tee remaining($licm_inner_46.start) >= 10;
+                break_if b491 local.tee remaining($licm_inner_46.start) >= $licm_end_47;
                 $licm_inner_46.start = remaining + 1;
                 if @unlikely($sroa_result_used_14 >= builtin::array_len($sroa_result_repr_13)) {
                     cold_path;

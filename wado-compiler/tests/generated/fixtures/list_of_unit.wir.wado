@@ -703,7 +703,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<()>::grow_to$dae[min_capa
     if 8 <= capacity {
         return;
     }
-    builtin::array_copy<()>(local.tee new_repr(builtin::array_new<()>(select i32(capacity > 4, local.tee capacity(select i32(capacity > 8, local.tee capacity(capacity * 2), 8)), 4))), 0, $load_0, 0, 4);
+    builtin::array_copy<()>(local.tee new_repr(builtin::array_new<()>(select i32(capacity > 4, local.tee capacity(select i32(capacity > 8, local.tee capacity(capacity * 2), 8)), 4))), 0, $load_0, 0, self.used);
     self.repr = new_repr;
 }
 

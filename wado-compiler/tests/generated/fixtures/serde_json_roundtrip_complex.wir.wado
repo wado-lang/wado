@@ -13176,14 +13176,15 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/$tmpl$59e1626922
 
 fn "core:json/core:json/JsonDeserializer::peek"($mv$self$input, $mv$self$pos) {
     let $load_0: i32;
-    if $mv$self$pos >= local.tee $load_0($mv$self$input.end) {
+    let $load_1: i32;
+    if $mv$self$pos >= (local.tee $load_0($mv$self$input.end) - local.tee $load_1($mv$self$input.start)) {
         return -1;
     }
-    return if @unlikely(((0 <= $mv$self$pos) & ($mv$self$pos < $load_0)) == 0) {
+    return $load_0 = $load_0 - $load_1, if @unlikely(((0 <= $mv$self$pos) & ($mv$self$pos < $load_0)) == 0) {
         cold_path;
         "core:json/core:json/JsonDeserializer::peek$cold0$sroa[self.pos]"($mv$self$pos, $load_0);
         unreachable;
-    }, builtin::array_get_value<u8>($mv$self$input.repr, $mv$self$pos);
+    }, builtin::array_get_value<u8>($mv$self$input.repr, $load_1 + $mv$self$pos);
 }
 
 fn "core:json/core:json/JsonDeserializer::peek_after_whitespace"(self) {
@@ -17139,9 +17140,9 @@ fn "core:serde/core:prelude/option.wado/Result<i32,core:prelude/string.wado/Stri
                     cold_path;
                     break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant_core_prelude_string_wado_String__sroa_return__0: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$0, 2: $qm_e_29 };
                 };
-                d.depth = lead_26 = d.depth; offset = builtin::i64_extend_i32_s(d.pos); if @unlikely(local.tee lead_26(lead_26 + 1) > 100) {
+                d.depth = lead_26 = d.depth; $av_528 = d.max_depth; offset = builtin::i64_extend_i32_s(d.pos); if @unlikely(local.tee lead_26(lead_26 + 1) > $av_528) {
                     cold_path;
-                    $qm_e_29 = "core:serde/core:serde/DeserializeError::depth_limit<core:prelude/string.wado/String>"("core:prelude/string.wado/core:prelude/string.wado/String::format<core:serde/$tmpl$fb51c04d54491732,[i32]>"(struct.new "core:serde//$tmpl$fb51c04d54491732" { h0: 100, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("exceeded maximum nesting depth of "), used: 34 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("exceeded maximum nesting depth of "), used: 34 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), offset);
+                    $qm_e_29 = "core:serde/core:serde/DeserializeError::depth_limit<core:prelude/string.wado/String>"("core:prelude/string.wado/core:prelude/string.wado/String::format<core:serde/$tmpl$fb51c04d54491732,[i32]>"(struct.new "core:serde//$tmpl$fb51c04d54491732" { h0: $av_528, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("exceeded maximum nesting depth of "), used: 34 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("exceeded maximum nesting depth of "), used: 34 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), offset);
                     cold_path;
                     cold_path;
                     break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant_core_prelude_string_wado_String__sroa_return__0: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$0, 2: $qm_e_29 };
@@ -17722,9 +17723,9 @@ fn "core:json/core:json/JsonDeserializer^core:serde/Deserializer::begin_variant<
                 cold_path;
                 return struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$0, 2: $qm_e_4 };
             };
-            self.depth = lead = self.depth; offset = builtin::i64_extend_i32_s(self.pos); if @unlikely(local.tee lead(lead + 1) > 100) {
+            self.depth = lead = self.depth; $av_35 = self.max_depth; offset = builtin::i64_extend_i32_s(self.pos); if @unlikely(local.tee lead(lead + 1) > $av_35) {
                 cold_path;
-                $qm_e_4 = "core:serde/core:serde/DeserializeError::depth_limit<core:prelude/string.wado/String>"("core:prelude/string.wado/core:prelude/string.wado/String::format<core:serde/$tmpl$fb51c04d54491732,[i32]>"(struct.new "core:serde//$tmpl$fb51c04d54491732" { h0: 100, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("exceeded maximum nesting depth of "), used: 34 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("exceeded maximum nesting depth of "), used: 34 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), offset);
+                $qm_e_4 = "core:serde/core:serde/DeserializeError::depth_limit<core:prelude/string.wado/String>"("core:prelude/string.wado/core:prelude/string.wado/String::format<core:serde/$tmpl$fb51c04d54491732,[i32]>"(struct.new "core:serde//$tmpl$fb51c04d54491732" { h0: $av_35, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("exceeded maximum nesting depth of "), used: 34 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("exceeded maximum nesting depth of "), used: 34 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), offset);
                 cold_path;
                 cold_path;
                 return struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$0, 2: $qm_e_4 };

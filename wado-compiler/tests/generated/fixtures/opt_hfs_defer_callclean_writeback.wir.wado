@@ -881,20 +881,23 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::chars"($mv$self$
 
 fn "opt_hfs_defer_callclean_writeback.wado/opt_hfs_defer_callclean_writeback.wado/Cursor::skip_spaces"(self) {
     let b: i32;
+    let $licm_data_14: ref "core:prelude/list.wado//List<u8>";
+    let $licm_used_15: i32;
     let $licm_repr_16: ref Array<u8>;
     let $hfs_pos_17: i32;
-    $licm_repr_16 = self.data.repr;
+    $licm_used_15 = local.tee $licm_data_14(self.data).used;
+    $licm_repr_16 = $licm_data_14.repr;
     $hfs_pos_17 = self.pos;
     b98: block {
         l99: loop {
-            if $hfs_pos_17 >= 7 {
+            if $hfs_pos_17 >= $licm_used_15 {
                 self.pos = $hfs_pos_17;
                 break b98;
             }
-            if @unlikely($hfs_pos_17 >=u 7) {
+            if @unlikely($hfs_pos_17 >=u $licm_used_15) {
                 cold_path;
                 self.pos = $hfs_pos_17;
-                "opt_hfs_defer_callclean_writeback.wado/opt_hfs_defer_callclean_writeback.wado/Cursor::skip_spaces$cold0$sroa[self.pos]"($hfs_pos_17, 7);
+                "opt_hfs_defer_callclean_writeback.wado/opt_hfs_defer_callclean_writeback.wado/Cursor::skip_spaces$cold0$sroa[self.pos]"($hfs_pos_17, $licm_used_15);
                 unreachable;
             }
             if local.tee b(builtin::array_get_value<u8>($licm_repr_16, $hfs_pos_17)) > 32 {

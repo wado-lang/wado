@@ -201,7 +201,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slic
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::chars" = fn(ref Array<u8>, i32, i32) -> [ref Array<u8>, i32, i32];  // TypeId(73)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::push" = fn(ref "core:prelude/list.wado//List<i32>", i32);  // TypeId(74)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::push$dae[value]" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(74)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,[i32,i32]>" = fn(ref "core:prelude/list.wado//$tmpl$4432d2d1cbeba55c") -> ref "core:prelude/string.wado//String";  // TypeId(75)
 
@@ -337,7 +337,7 @@ fn "cold_outline_root_region.wado/run"() {
         b8: block {
             l9: loop {
                 break_if b8 global:cold_outline_root_region.wado::SEEN.used > id_1;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>::push"(global:cold_outline_root_region.wado::SEEN, 0);
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>::push$dae[value]"(global:cold_outline_root_region.wado::SEEN);
                 continue l9;
             };
         };
@@ -424,7 +424,7 @@ fn "cold_outline_root_region.wado/note$cold0"(id) {
     b25: block {
         l26: loop {
             break_if b25 global:cold_outline_root_region.wado::SEEN.used > id;
-            "core:prelude/list.wado/core:prelude/list.wado/List<i32>::push"(global:cold_outline_root_region.wado::SEEN, 0);
+            "core:prelude/list.wado/core:prelude/list.wado/List<i32>::push$dae[value]"(global:cold_outline_root_region.wado::SEEN);
             continue l26;
         };
     };
@@ -1130,13 +1130,13 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::chars"($mv$self$
     return $mv$self$repr, $mv$self$end, $mv$self$start;
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::push"(self, value) {
+fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::push$dae[value]"(self) {
     let used: i32;
     if @unlikely(local.tee used(self.used) >= builtin::array_len(self.repr)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self);
     }
-    builtin::array_set<i32>(self.repr, used, value);
+    builtin::array_set<i32>(self.repr, used, 0);
     self.used = used + 1;
 }
 

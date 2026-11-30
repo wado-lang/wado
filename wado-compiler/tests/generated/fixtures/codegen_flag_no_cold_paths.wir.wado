@@ -654,7 +654,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<codegen_fla
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(self, is_negative, $mv$alt_prefix$repr, $mv$alt_prefix$used, digit_count) {
     let $load_0: bool;
-    let $load_2: i32;
     let $load_5: ref Array<u8>;
     let $load_76: char;
     let sign_len: i32;
@@ -662,15 +661,12 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     let self_22: ref "core:prelude/string.wado//String";
     let new_repr_36: ref Array<u8>;
     let i_576: i32;
+    let $av_589: i32;
     $load_0 = self.sign_plus;
     sign_len = select i32(select i32(is_negative, 1, $load_0), 1, 0);
     prefix_len = select i32(self.alternate, $mv$alt_prefix$used, 0);
     sign_len = (sign_len + prefix_len) + digit_count;
-    if (if local.tee $load_2(self.width) <= 0 -> i32 {
-        1;
-    } else {
-        sign_len >= $load_2;
-    }) {
+    if (local.tee $av_589(self.width) <= 0) | (sign_len >= $av_589) {
         if is_negative {
             if local.tee $load_0(local.tee is_negative(local.tee self_22(self.buf).used) + 1) > builtin::array_len(local.tee $load_5(self_22.repr)) {
                 $inline_core_prelude_string_wado_String__grow_8: block {
@@ -721,14 +717,14 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         self_22.used = $mv$alt_prefix$used;
         return is_negative;
     }
-    sign_len = $load_2 - sign_len;
+    sign_len = $av_589 - sign_len;
     if self.zero_pad {
         if is_negative {
             if local.tee $load_0(local.tee is_negative(local.tee self_22(self.buf).used) + 1) > builtin::array_len(local.tee $load_5(self_22.repr)) {
                 $inline_core_prelude_string_wado_String__grow_50: block {
-                    $load_2 = builtin::array_len($load_5);
-                    break_if $inline_core_prelude_string_wado_String__grow_50 $load_0 <= $load_2;
-                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(select i32($load_2 > 8, local.tee $load_2(select i32($load_2 > $load_0, local.tee $load_2($load_2 * 2), $load_0)), 8))), 0, $load_5, 0, is_negative);
+                    $av_589 = builtin::array_len($load_5);
+                    break_if $inline_core_prelude_string_wado_String__grow_50 $load_0 <= $av_589;
+                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(select i32($av_589 > 8, local.tee $av_589(select i32($av_589 > $load_0, local.tee $av_589($av_589 * 2), $load_0)), 8))), 0, $load_5, 0, is_negative);
                     self_22.repr = new_repr_36;
                 };
             }
@@ -737,9 +733,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         } else if $load_0 {
             if local.tee $load_0(local.tee is_negative(local.tee self_22(self.buf).used) + 1) > builtin::array_len(local.tee $load_5(self_22.repr)) {
                 $inline_core_prelude_string_wado_String__grow_61: block {
-                    $load_2 = builtin::array_len($load_5);
-                    break_if $inline_core_prelude_string_wado_String__grow_61 $load_0 <= $load_2;
-                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(select i32($load_2 > 8, local.tee $load_2(select i32($load_2 > $load_0, local.tee $load_2($load_2 * 2), $load_0)), 8))), 0, $load_5, 0, is_negative);
+                    $av_589 = builtin::array_len($load_5);
+                    break_if $inline_core_prelude_string_wado_String__grow_61 $load_0 <= $av_589;
+                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(select i32($av_589 > 8, local.tee $av_589(select i32($av_589 > $load_0, local.tee $av_589($av_589 * 2), $load_0)), 8))), 0, $load_5, 0, is_negative);
                     self_22.repr = new_repr_36;
                 };
             }
@@ -764,12 +760,12 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         }
         self_22 = self.buf;
         is_negative = 0;
-        b86: block {
-            l87: loop {
-                break_if b86 is_negative >= sign_len;
+        b85: block {
+            l86: loop {
+                break_if b85 is_negative >= sign_len;
                 "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self_22, 48);
                 is_negative = is_negative + 1;
-                continue l87;
+                continue l86;
             };
         };
         if local.tee $mv$alt_prefix$used(local.tee is_negative(self_22.used) + digit_count) > builtin::array_len(local.tee $mv$alt_prefix$repr(self_22.repr)) {
@@ -783,13 +779,13 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         self_22.used = $mv$alt_prefix$used;
         return is_negative;
     }
-    if local.tee $load_2(self.align) == 0 {
+    if local.tee $av_589(self.align) == 0 {
         if is_negative {
             if local.tee $load_0(local.tee is_negative(local.tee self_22(self.buf).used) + 1) > builtin::array_len(local.tee $load_5(self_22.repr)) {
                 $inline_core_prelude_string_wado_String__grow_92: block {
-                    $load_2 = builtin::array_len($load_5);
-                    break_if $inline_core_prelude_string_wado_String__grow_92 $load_0 <= $load_2;
-                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(select i32($load_2 > 8, local.tee $load_2(select i32($load_2 > $load_0, local.tee $load_2($load_2 * 2), $load_0)), 8))), 0, $load_5, 0, is_negative);
+                    $av_589 = builtin::array_len($load_5);
+                    break_if $inline_core_prelude_string_wado_String__grow_92 $load_0 <= $av_589;
+                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(select i32($av_589 > 8, local.tee $av_589(select i32($av_589 > $load_0, local.tee $av_589($av_589 * 2), $load_0)), 8))), 0, $load_5, 0, is_negative);
                     self_22.repr = new_repr_36;
                 };
             }
@@ -798,9 +794,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         } else if $load_0 {
             if local.tee $load_0(local.tee is_negative(local.tee self_22(self.buf).used) + 1) > builtin::array_len(local.tee $load_5(self_22.repr)) {
                 $inline_core_prelude_string_wado_String__grow_103: block {
-                    $load_2 = builtin::array_len($load_5);
-                    break_if $inline_core_prelude_string_wado_String__grow_103 $load_0 <= $load_2;
-                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(select i32($load_2 > 8, local.tee $load_2(select i32($load_2 > $load_0, local.tee $load_2($load_2 * 2), $load_0)), 8))), 0, $load_5, 0, is_negative);
+                    $av_589 = builtin::array_len($load_5);
+                    break_if $inline_core_prelude_string_wado_String__grow_103 $load_0 <= $av_589;
+                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(select i32($av_589 > 8, local.tee $av_589(select i32($av_589 > $load_0, local.tee $av_589($av_589 * 2), $load_0)), 8))), 0, $load_5, 0, is_negative);
                     self_22.repr = new_repr_36;
                 };
             }
@@ -834,35 +830,35 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         self_22.used = $mv$alt_prefix$used;
         $mv$alt_prefix$used = self.fill;
         digit_count = 0;
-        b97: block {
-            l98: loop {
-                break_if b97 digit_count >= sign_len;
+        b96: block {
+            l97: loop {
+                break_if b96 digit_count >= sign_len;
                 "core:prelude/string.wado/core:prelude/string.wado/String::push"(self_22, $mv$alt_prefix$used);
                 digit_count = digit_count + 1;
-                continue l98;
+                continue l97;
             };
         };
         return is_negative;
-    } else if $load_2 == 1 {
-        $load_2 = sign_len / 2;
-        sign_len = sign_len - $load_2;
+    } else if $av_589 == 1 {
+        $av_589 = sign_len / 2;
+        sign_len = sign_len - $av_589;
         self_22 = self.buf;
         $load_76 = self.fill;
         i_576 = 0;
-        b100: block {
-            l101: loop {
-                break_if b100 i_576 >= $load_2;
+        b99: block {
+            l100: loop {
+                break_if b99 i_576 >= $av_589;
                 "core:prelude/string.wado/core:prelude/string.wado/String::push"(self_22, $load_76);
                 i_576 = i_576 + 1;
-                continue l101;
+                continue l100;
             };
         };
         if is_negative {
             if local.tee $load_0(local.tee is_negative(self_22.used) + 1) > builtin::array_len(local.tee $load_5(self_22.repr)) {
                 $inline_core_prelude_string_wado_String__grow_134: block {
-                    $load_2 = builtin::array_len($load_5);
-                    break_if $inline_core_prelude_string_wado_String__grow_134 $load_0 <= $load_2;
-                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(select i32($load_2 > 8, local.tee $load_2(select i32($load_2 > $load_0, local.tee $load_2($load_2 * 2), $load_0)), 8))), 0, $load_5, 0, is_negative);
+                    $av_589 = builtin::array_len($load_5);
+                    break_if $inline_core_prelude_string_wado_String__grow_134 $load_0 <= $av_589;
+                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(select i32($av_589 > 8, local.tee $av_589(select i32($av_589 > $load_0, local.tee $av_589($av_589 * 2), $load_0)), 8))), 0, $load_5, 0, is_negative);
                     self_22.repr = new_repr_36;
                 };
             }
@@ -871,9 +867,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         } else if $load_0 {
             if local.tee $load_0(local.tee is_negative(self_22.used) + 1) > builtin::array_len(local.tee $load_5(self_22.repr)) {
                 $inline_core_prelude_string_wado_String__grow_145: block {
-                    $load_2 = builtin::array_len($load_5);
-                    break_if $inline_core_prelude_string_wado_String__grow_145 $load_0 <= $load_2;
-                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(select i32($load_2 > 8, local.tee $load_2(select i32($load_2 > $load_0, local.tee $load_2($load_2 * 2), $load_0)), 8))), 0, $load_5, 0, is_negative);
+                    $av_589 = builtin::array_len($load_5);
+                    break_if $inline_core_prelude_string_wado_String__grow_145 $load_0 <= $av_589;
+                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(select i32($av_589 > 8, local.tee $av_589(select i32($av_589 > $load_0, local.tee $av_589($av_589 * 2), $load_0)), 8))), 0, $load_5, 0, is_negative);
                     self_22.repr = new_repr_36;
                 };
             }
@@ -905,25 +901,25 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         }
         self_22.used = $mv$alt_prefix$used;
         $mv$alt_prefix$used = 0;
-        b109: block {
-            l110: loop {
-                break_if b109 $mv$alt_prefix$used >= sign_len;
+        b108: block {
+            l109: loop {
+                break_if b108 $mv$alt_prefix$used >= sign_len;
                 "core:prelude/string.wado/core:prelude/string.wado/String::push"(self_22, $load_76);
                 $mv$alt_prefix$used = $mv$alt_prefix$used + 1;
-                continue l110;
+                continue l109;
             };
         };
         return is_negative;
     } else {
         self_22 = self.buf;
-        $load_2 = self.fill;
+        $av_589 = self.fill;
         $load_76 = 0;
-        b111: block {
-            l112: loop {
-                break_if b111 $load_76 >= sign_len;
-                "core:prelude/string.wado/core:prelude/string.wado/String::push"(self_22, $load_2);
+        b110: block {
+            l111: loop {
+                break_if b110 $load_76 >= sign_len;
+                "core:prelude/string.wado/core:prelude/string.wado/String::push"(self_22, $av_589);
                 $load_76 = $load_76 + 1;
-                continue l112;
+                continue l111;
             };
         };
         if is_negative {

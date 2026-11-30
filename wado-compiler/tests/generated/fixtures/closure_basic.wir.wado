@@ -2777,42 +2777,44 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<fn(i32)->i32>::grow"(self
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterFilter<core:prelude/slice.wado/SliceValueIter<i32>,fn mut(i32)->bool>>with()"(iter) {
-    let $load_3: i32;
+    let $load_4: i32;
     let $sroa_result_repr_13: ref Array<i32>;
     let $sroa_result_used_14: i32;
     let $sroa_write_back_15: ref "core:prelude/list.wado//List<i32>";
     let $sroa_slot_27: i32;
     let $licm_inner_28: ref "core:prelude/slice.wado//SliceValueIter<i32>";
     let $licm_pred_29: ref "canonical//CanonicalClosure_3";
+    let $licm_end_30: i32;
     let $licm_repr_31: ref Array<i32>;
     $sroa_result_repr_13 = array.new_fixed<i32>();
     $sroa_result_used_14 = 0;
     $licm_inner_28 = iter.inner;
     $licm_pred_29 = iter.pred;
+    $licm_end_30 = $licm_inner_28.end;
     $licm_repr_31 = $licm_inner_28.repr;
     b261: block {
         l262: loop {
             $inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_mut_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__0: block {
                 block {
                     l264: loop {
-                        if local.tee $load_3($licm_inner_28.index) >= 10 {
-                            $load_3 = 0;
+                        if local.tee $load_4($licm_inner_28.index) >= $licm_end_30 {
+                            $load_4 = 0;
                             $sroa_slot_27 = 0;
                             break $inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_mut_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__0;
                         }
-                        $sroa_slot_27 = builtin::array_get_value<i32>($licm_repr_31, $load_3);
-                        $licm_inner_28.index = $load_3 + 1;
+                        $sroa_slot_27 = builtin::array_get_value<i32>($licm_repr_31, $load_4);
+                        $licm_inner_28.index = $load_4 + 1;
                         if block -> bool {
                             call_ref "functype/$canonical_closure_fn_3"($licm_pred_29.func, $licm_pred_29.env, $sroa_slot_27);
                         } {
-                            $load_3 = 1;
+                            $load_4 = 1;
                             break $inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_mut_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__0;
                         }
                         continue l264;
                     };
                 };
             };
-            if $load_3 == 1 {
+            if $load_4 == 1 {
                 if @unlikely($sroa_result_used_14 >= builtin::array_len($sroa_result_repr_13)) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_15(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_result_repr_13, used: $sroa_result_used_14 }));
@@ -2836,19 +2838,21 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wa
     let $sroa_write_back_22: ref "core:prelude/list.wado//List<i32>";
     let $licm_inner_23: ref "core:prelude/slice.wado//SliceValueIter<i32>";
     let $licm_f_24: ref "canonical//CanonicalClosure_0";
+    let $licm_end_25: i32;
     let $licm_repr_26: ref Array<i32>;
     let $hfs_index_27: i32;
     $sroa_result_repr_20 = array.new_fixed<i32>();
     $sroa_result_used_21 = 0;
     $licm_inner_23 = iter.inner;
     $licm_f_24 = iter.f;
+    $licm_end_25 = $licm_inner_23.end;
     $licm_repr_26 = $licm_inner_23.repr;
     $hfs_index_27 = $licm_inner_23.index;
     b270: block {
         l271: loop {
             $fused_$inline_core_prelude_iter_wado_IterMap_core_prelude_slice_wado_SliceValueIter_i32__fn_mut_i32___i32__core_prelude_iter_wado_Iterator__next_sroa_return__1: block {
                 $fused_$inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__2: block {
-                    break_if $fused_$inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__2 $hfs_index_27 >= 5;
+                    break_if $fused_$inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__2 $hfs_index_27 >= $licm_end_25;
                     item_10 = builtin::array_get_value<i32>($licm_repr_26, $hfs_index_27);
                     $hfs_index_27 = $hfs_index_27 + 1;
                     item_10 = block -> i32 {
@@ -2877,18 +2881,20 @@ fn "core:prelude/iter.wado/core:prelude/iter.wado/IterMap<core:prelude/iter.wado
     let item_7: i32;
     let $licm_inner_6: ref "core:prelude/slice.wado//SliceValueIter<i32>";
     let $licm_pred_7: ref "canonical//CanonicalClosure_3";
+    let $licm_end_8: i32;
     let $licm_repr_9: ref Array<i32>;
     let $licm_f_14: ref "canonical//CanonicalClosure_0";
     let $hfs_index_15: i32;
     $fused_$inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_mut_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__0: block {
         $licm_inner_6 = local.tee $load_0(self.inner).inner;
         $licm_pred_7 = $load_0.pred;
+        $licm_end_8 = $licm_inner_6.end;
         $licm_repr_9 = $licm_inner_6.repr;
         $licm_f_14 = self.f;
         $hfs_index_15 = $licm_inner_6.index;
         block {
             l275: loop {
-                if $hfs_index_15 >= 10 {
+                if $hfs_index_15 >= $licm_end_8 {
                     $licm_inner_6.index = $hfs_index_15;
                     break $fused_$inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_mut_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__0;
                 }
@@ -2897,11 +2903,11 @@ fn "core:prelude/iter.wado/core:prelude/iter.wado/IterMap<core:prelude/iter.wado
                 if block -> bool {
                     call_ref "functype/$canonical_closure_fn_3"($licm_pred_7.func, $licm_pred_7.env, item_7);
                 } {
-                    item_7 = block -> i32 {
+                    $licm_end_8 = block -> i32 {
                         call_ref "functype/$canonical_closure_fn_0"($licm_f_14.func, $licm_f_14.env, item_7);
                     };
                     $licm_inner_6.index = $hfs_index_15;
-                    return 1, item_7;
+                    return 1, $licm_end_8;
                 }
                 continue l275;
             };

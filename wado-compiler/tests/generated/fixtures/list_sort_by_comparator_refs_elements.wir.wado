@@ -1468,6 +1468,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
 }
 
 fn "list_sort_by_comparator_refs_elements.wado/core:prelude/list.wado/List<list_sort_by_comparator_refs_elements.wado/P>::sort_bywith()$$Closure_0$sroa[cmp.$capture_0]"(self, cmp) {
+    let n: i32;
     let buf: ref "Array<list_sort_by_comparator_refs_elements.wado/P>";
     let width: i32;
     let start: i32;
@@ -1481,22 +1482,25 @@ fn "list_sort_by_comparator_refs_elements.wado/core:prelude/list.wado/List<list_
     let used: i32;
     let other: i32;
     let $licm_repr_32: ref "Array<list_sort_by_comparator_refs_elements.wado/P>";
-    buf = builtin::array_new<ref "list_sort_by_comparator_refs_elements.wado//P">(2);
+    if local.tee n(self.used) <= 1 {
+        return;
+    }
+    buf = builtin::array_new<ref "list_sort_by_comparator_refs_elements.wado//P">(n);
     width = 1;
     $licm_repr_32 = self.repr;
-    b192: block {
-        l193: loop {
+    b193: block {
+        l194: loop {
             start = 0;
-            b194: block {
-                l195: loop {
-                    break_if b194 width >= (2 - start);
-                    b_15 = local.tee mid(start + width) + b_15 = 2 - mid; select i32(width < b_15, width, b_15);
+            b195: block {
+                l196: loop {
+                    break_if b195 width >= (n - start);
+                    b_15 = local.tee mid(start + width) + b_15 = n - mid; select i32(width < b_15, width, b_15);
                     i = start;
                     j = mid;
                     k = start;
-                    b196: block {
-                        l197: loop {
-                            break_if b196 k >= b_15;
+                    b197: block {
+                        l198: loop {
+                            break_if b197 k >= b_15;
                             if i < mid {
                                 if j < b_15 {
                                     a_11 = builtin::array_get_value<ref "list_sort_by_comparator_refs_elements.wado//P">($licm_repr_32, i);
@@ -1533,17 +1537,17 @@ fn "list_sort_by_comparator_refs_elements.wado/core:prelude/list.wado/List<list_
                                 j = j + 1;
                             }
                             k = k + 1;
-                            continue l197;
+                            continue l198;
                         };
                     };
                     builtin::array_copy<ref "list_sort_by_comparator_refs_elements.wado//P">($licm_repr_32, start, buf, start, b_15 - start);
                     start = b_15;
-                    continue l195;
+                    continue l196;
                 };
             };
-            break_if b192 width >= (2 - width);
+            break_if b193 width >= (n - width);
             width = width * 2;
-            continue l193;
+            continue l194;
         };
     };
 }

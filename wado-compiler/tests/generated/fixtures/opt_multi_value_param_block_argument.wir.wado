@@ -402,9 +402,11 @@ condition: key_lookup::<Keys>(&h, builtin::black_box(1), 3) matches { Some(0) }
 }
 
 fn "opt_multi_value_param_block_argument.wado/opt_multi_value_param_block_argument.wado/key_index<opt_multi_value_param_block_argument.wado/Keys>$spec0$dae[end]"(h, start) {
+    let $load_0: ref "core:prelude/slice.wado//Slice<u8>";
+    let $load_2: i32;
     let len: i32;
     let a_28: i32;
-    len = h.input.end;
+    len = local.tee $load_0(h.input).end - local.tee $load_2($load_0.start);
     if @unlikely(0 > len) {
         cold_path;
         "core:prelude/numeric.wado/i32::clamp$contract_report0"(0, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/slice.wado:107"), used: 27 });
@@ -416,9 +418,9 @@ fn "opt_multi_value_param_block_argument.wado/opt_multi_value_param_block_argume
         unreachable;
     }
     len = select i32(a_28 < len, local.tee a_28(select i32(3 > start, 3, start)), len);
-    multivalue_bind [start, len] = "opt_multi_value_param_block_argument.wado/opt_multi_value_param_block_argument.wado/Keys^opt_multi_value_param_block_argument.wado/Schema::lookup$sroa[return]"(start, len);
+    multivalue_bind [start, $load_2] = (start = $load_2 + start; $load_2 = $load_2 + len; "opt_multi_value_param_block_argument.wado/opt_multi_value_param_block_argument.wado/Keys^opt_multi_value_param_block_argument.wado/Schema::lookup$sroa[return]"(start, $load_2));
     return (if start == 1 -> i32 {
-        len;
+        $load_2;
     } else if @likely(start == 0) -> i32 {
         -1;
     } else {
@@ -427,9 +429,11 @@ fn "opt_multi_value_param_block_argument.wado/opt_multi_value_param_block_argume
 }
 
 fn "opt_multi_value_param_block_argument.wado/opt_multi_value_param_block_argument.wado/key_index<opt_multi_value_param_block_argument.wado/Keys>$spec1$dae[end]"(h, start) {
+    let $load_0: ref "core:prelude/slice.wado//Slice<u8>";
+    let $load_2: i32;
     let len: i32;
     let a_28: i32;
-    len = h.input.end;
+    len = local.tee $load_0(h.input).end - local.tee $load_2($load_0.start);
     if @unlikely(0 > len) {
         cold_path;
         "core:prelude/numeric.wado/i32::clamp$contract_report0"(0, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/slice.wado:107"), used: 27 });
@@ -441,9 +445,9 @@ fn "opt_multi_value_param_block_argument.wado/opt_multi_value_param_block_argume
         unreachable;
     }
     len = select i32(a_28 < len, local.tee a_28(select i32(5 > start, 5, start)), len);
-    multivalue_bind [start, len] = "opt_multi_value_param_block_argument.wado/opt_multi_value_param_block_argument.wado/Keys^opt_multi_value_param_block_argument.wado/Schema::lookup$sroa[return]"(start, len);
+    multivalue_bind [start, $load_2] = (start = $load_2 + start; $load_2 = $load_2 + len; "opt_multi_value_param_block_argument.wado/opt_multi_value_param_block_argument.wado/Keys^opt_multi_value_param_block_argument.wado/Schema::lookup$sroa[return]"(start, $load_2));
     return (if start == 1 -> i32 {
-        len;
+        $load_2;
     } else if @likely(start == 0) -> i32 {
         -1;
     } else {

@@ -239,7 +239,7 @@ type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(62)
 
 type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(63)
 
-type "functype//core:rt/coverage_probe" = fn(i32);  // TypeId(64)
+type "functype//core:rt/coverage_probe$dae[id]" = fn();  // TypeId(64)
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(65)
 
@@ -505,7 +505,7 @@ fn "coverage_early_exit.wado/$test_0_the_paths_taken"() {
         } else if $mv$$vr_17$0 == 1 -> i32 {
             cold_path;
             $mv_field_2 = ref.as_non_null($sroa_slot_85);
-            "core:rt/coverage_probe"(2);
+            "core:rt/coverage_probe$dae[id]"();
             cold_path;
             "core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<core:prelude/string.wado/String>"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("called Result::unwrap() on an Err value"), used: 39 }, $mv_field_2);
             unreachable;
@@ -1208,18 +1208,18 @@ fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-fn "core:rt/coverage_probe"(id) {
+fn "core:rt/coverage_probe$dae[id]"() {
     let len: i32;
     let count: i64;
     len = builtin::array_len(global:core:rt::COVERAGE_COUNTS);
-    if id < len {
-        if local.tee count(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, id)) != 0_i64 {
-            builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, id, count + 1_i64);
+    if 2 < len {
+        if local.tee count(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, 2)) != 0_i64 {
+            builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, 2, count + 1_i64);
             return;
         }
     }
     cold_path;
-    "core:rt/coverage_probe$cold0"(id, len);
+    "core:rt/coverage_probe$cold0"(2, len);
 }
 
 fn "core:rt/unreachable"() {

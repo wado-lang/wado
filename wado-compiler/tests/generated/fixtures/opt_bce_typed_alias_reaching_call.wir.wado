@@ -223,6 +223,7 @@ fn "opt_bce_typed_alias_reaching_call.wado/clear"(h) {
 }
 
 fn "opt_bce_typed_alias_reaching_call.wado/read_after_clear"(a, h, i) {
+    let $load_2: ref "core:prelude/list.wado//List<i32>";
     let n: i32;
     n = a.len;
     "opt_bce_typed_alias_reaching_call.wado/clear"(h);
@@ -233,12 +234,13 @@ fn "opt_bce_typed_alias_reaching_call.wado/read_after_clear"(a, h, i) {
             "opt_bce_typed_alias_reaching_call.wado/opt_bce_typed_alias_reaching_call.wado/Buf::at$contract_report0"(i, n, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("opt_bce_typed_alias_reaching_call.wado:33"), used: 41 });
             unreachable;
         }
-        if @unlikely(i >= 3) {
+        n = local.tee $load_2(a.data).used;
+        if @unlikely(i >= n) {
             cold_path;
-            "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, 3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("opt_bce_typed_alias_reaching_call.wado:19"), used: 41 });
+            "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, n, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("opt_bce_typed_alias_reaching_call.wado:19"), used: 41 });
             unreachable;
         }
-        return builtin::array_get_value<i32>(a.data.repr, i);
+        return builtin::array_get_value<i32>($load_2.repr, i);
     }
     return -1;
 }
