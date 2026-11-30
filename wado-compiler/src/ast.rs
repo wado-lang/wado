@@ -377,11 +377,6 @@ impl Module {
         &self.path_scopes
     }
 
-    /// The paths of the `internal(…)` modifier `id` names.
-    pub fn path_scope(&self, id: AstId) -> &PathScope {
-        &self.path_scopes[&id]
-    }
-
     pub(crate) fn set_path_scopes(&mut self, scopes: PathScopes) {
         self.path_scopes = scopes;
     }
@@ -2756,7 +2751,7 @@ pub enum Visibility {
     #[default]
     Private,
     /// `internal("./p", …)`: visible to the defining file and the modules its
-    /// paths match, which [`Module::path_scope`] holds under this id.
+    /// paths match, which [`Module::path_scopes`] holds under this id.
     Within(AstId),
     /// `internal`: visible to other files in the same package.
     Internal,

@@ -301,9 +301,15 @@ impl Reaches {
                 if a_package != b_package {
                     return Reach::Nowhere;
                 }
+                let mut sets = a_sets.clone();
+                for set in b_sets {
+                    if !sets.iter().any(|held| Arc::ptr_eq(held, set)) {
+                        sets.push(Arc::clone(set));
+                    }
+                }
                 Reach::Within {
                     package: a_package.clone(),
-                    sets: a_sets.iter().chain(b_sets).cloned().collect(),
+                    sets,
                 }
             }
         }
@@ -460,7 +466,10 @@ fn claims_beyond_bound(module: &Module) -> Vec<(Span, &'static str)> {
             let (visibility, is_export) = match item {
                 Item::Use(decl) => (decl.visibility, decl.is_export),
                 Item::Function(d) => (d.visibility, d.is_export),
-                other => (other.visibility()?, false),
+                other => (
+                    other.visibility()?,
+                    other.type_decl().is_some_and(|head| head.is_export),
+                ),
             };
             let claim = if is_export {
                 "export"
@@ -487,6 +496,96 @@ mod tests {
         assert!(up.matches(Path::new("src/ir.wado")));
         let tests = resolve_path("src/ir.wado", "../tests/**").unwrap();
         assert!(tests.matches(Path::new("tests/a/b_test.wado")));
+    }
+
+    /// `a.wado`, `src/b.wado` and `src/c.wado` of one package, and the sets
+    /// `a.wado` writes.
+    struct Package {
+        reaches: Reaches,
+        a: ModuleSource,
+        b: ModuleSource,
+        c: ModuleSource,
+    }
+
+    impl Package {
+        fn new() -> Self {
+            let mut interner = ModuleSourceInterner::new();
+            let [a, b, c] = ["./a.wado", "./src/b.wado", "./src/c.wado"].map(|p| interner.local(p));
+            let mut reaches = Reaches::default();
+            for (source, path) in [(&a, "a.wado"), (&b, "src/b.wado"), (&c, "src/c.wado")] {
+                reaches.paths.insert(source.clone(), path.to_string());
+            }
+            Self { reaches, a, b, c }
+        }
+
+        /// What `a.wado`'s `internal(paths…)` admits.
+        fn within(&self, paths: &[&str]) -> Reach {
+            let mut patterns = vec![literal("a.wado")];
+            patterns.extend(paths.iter().map(|p| resolve_path("a.wado", p).unwrap()));
+            Reach::Within {
+                package: self.a.package_id(),
+                sets: vec![Arc::new(PathSet {
+                    patterns,
+                    written: format!("internal({paths:?})"),
+                })],
+            }
+        }
+
+        fn package(&self) -> Reach {
+            Reach::Within {
+                package: self.a.package_id(),
+                sets: Vec::new(),
+            }
+        }
+    }
+
+    #[test]
+    fn a_path_set_admits_its_file_and_the_modules_it_matches() {
+        let p = Package::new();
+        let src = p.within(&["./src/*.wado"]);
+        assert!(p.reaches.admits(&src, &p.a));
+        assert!(p.reaches.admits(&src, &p.b));
+        let only_b = p.within(&["./src/b.wado"]);
+        assert!(!p.reaches.admits(&only_b, &p.c));
+        assert!(!p.reaches.admits(&src, &ModuleSource::rt()), "another package");
+    }
+
+    #[test]
+    fn a_reach_lies_within_another_by_the_paths_it_could_admit() {
+        let p = Package::new();
+        let (b, src) = (p.within(&["./src/b.wado"]), p.within(&["./src/*.wado"]));
+        assert!(p.reaches.lies_within(&b, &src));
+        assert!(!p.reaches.lies_within(&src, &b), "a later src/d.wado");
+        assert!(p.reaches.lies_within(&src, &p.package()));
+        assert!(!p.reaches.lies_within(&p.package(), &src));
+        let own = Reach::File(p.a.clone());
+        assert!(p.reaches.lies_within(&p.within(&[]), &own));
+        assert!(!p.reaches.lies_within(&b, &own));
+        assert!(!p.reaches.lies_within(&p.package(), &own));
+        assert!(p.reaches.lies_within(&own, &b));
+        assert!(!p.reaches.lies_within(&Reach::File(p.c.clone()), &b));
+    }
+
+    #[test]
+    fn a_meet_admits_what_both_reaches_do() {
+        let p = Package::new();
+        let (b, c) = (p.within(&["./src/b.wado"]), p.within(&["./src/c.wado"]));
+        let both = p.reaches.meet(&b, &c);
+        assert!(!p.reaches.admits(&both, &p.b) && !p.reaches.admits(&both, &p.c));
+        assert!(p.reaches.admits(&both, &p.a), "each set holds its own file");
+        let core = Reach::Within {
+            package: PackageId::Core,
+            sets: Vec::new(),
+        };
+        assert!(matches!(p.reaches.meet(&b, &core), Reach::Nowhere));
+        let Reach::Within { sets, .. } = p.reaches.meet(&b, &b) else {
+            unreachable!("a reach meets itself in itself")
+        };
+        assert_eq!(sets.len(), 1, "a set met with itself is listed once");
+        assert!(matches!(
+            p.reaches.meet(&b, &Reach::File(p.c.clone())),
+            Reach::Nowhere
+        ));
     }
 
     #[test]

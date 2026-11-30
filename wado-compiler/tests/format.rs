@@ -313,6 +313,16 @@ fn test_format_keeps_path_scoped_reach() {
     assert_format_preserves_ast(source);
 }
 
+/// A block comment among an `internal(…)`'s paths stays where it was written.
+#[test]
+fn test_format_keeps_a_comment_inside_a_path_scope() {
+    let source = "internal(/* emit */ \"./a.wado\", /* tests */ \"../t/**\") fn f() {\n}\n";
+    assert_eq!(
+        wado_compiler::format(source).expect("format failed"),
+        source
+    );
+}
+
 /// An attribute array of identifiers prints back unquoted, as written.
 #[test]
 fn test_format_keeps_identifier_attribute_array() {

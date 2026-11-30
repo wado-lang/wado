@@ -600,6 +600,9 @@ pub enum AttributeFault {
     Key { key: String, target: AttrTarget },
     /// A key one declaration's attributes already set.
     Repeated { key: String },
+    /// A module attribute a second copy of which would change what the first
+    /// says.
+    RepeatedInModule,
     /// A `name_policy` naming no policy.
     NamePolicy { value: String },
     /// A standard library attribute written in a program.
@@ -645,6 +648,7 @@ impl AttributeFault {
             Self::Repeated { key } => {
                 format!("`{name}({key})` is written twice on one declaration")
             }
+            Self::RepeatedInModule => format!("`#![{name}]` is written twice in one module"),
             Self::NamePolicy { value } => {
                 let known: Vec<&str> = NamePolicy::WRITTEN.iter().map(|(n, _)| *n).collect();
                 format!(
@@ -717,6 +721,9 @@ pub fn check(written: &WrittenAttribute<'_>, in_program: bool) -> Option<Attribu
     }
     if name == WIRE {
         return wire_fault(written, schema);
+    }
+    if name == INTERNAL && written.earlier_in_module.iter().any(|attr| attr.name == INTERNAL) {
+        return Some(AttributeFault::RepeatedInModule);
     }
     if name == COVERAGE && !matches!(args, [AttrArg::Ident(word)] if word == "off") {
         return Some(AttributeFault::Arguments { schema });
@@ -861,6 +868,8 @@ pub struct WrittenAttribute<'a> {
     pub span: Span,
     /// The attributes written before this one on the same declaration.
     pub earlier: &'a [Attribute],
+    /// For a module attribute, the module attributes written before it.
+    pub earlier_in_module: &'a [InnerAttribute],
     /// The module is marked `#![TODO]`, so each of its tests traps by design.
     pub in_todo_module: bool,
 }
@@ -879,17 +888,20 @@ impl<'a> WrittenAttribute<'a> {
             target,
             span: attr.span,
             earlier: &attrs[..index],
+            earlier_in_module: &[],
             in_todo_module,
         }
     }
 
-    fn inner(attr: &'a InnerAttribute) -> Self {
+    fn inner(attrs: &'a [InnerAttribute], index: usize) -> Self {
+        let attr = &attrs[index];
         Self {
             name: &attr.name,
             args: &attr.args,
             target: AttrTarget::Module,
             span: attr.span,
             earlier: &[],
+            earlier_in_module: &attrs[..index],
             in_todo_module: false,
         }
     }
@@ -897,8 +909,9 @@ impl<'a> WrittenAttribute<'a> {
 
 /// Call `f` for every attribute written in `module`, with the place it sits.
 pub fn for_each_attribute(module: &Module, mut f: impl FnMut(WrittenAttribute<'_>)) {
-    for attr in module.inner_attributes() {
-        f(WrittenAttribute::inner(attr));
+    let inner = module.inner_attributes();
+    for index in 0..inner.len() {
+        f(WrittenAttribute::inner(inner, index));
     }
     let mut walk = AttributeWalk {
         report: &mut f,
@@ -1039,6 +1052,7 @@ mod tests {
                 target,
                 span: Span::default(),
                 earlier: &[],
+                earlier_in_module: &[],
                 in_todo_module: false,
             },
             false,
@@ -1054,6 +1068,7 @@ mod tests {
             target: AttrTarget::Module,
             span: Span::default(),
             earlier: &[],
+            earlier_in_module: &[],
             in_todo_module: false,
         };
         assert_eq!(check(&written, true), Some(AttributeFault::StdlibOnly));

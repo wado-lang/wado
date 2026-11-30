@@ -215,25 +215,21 @@ fn emit_kw_if_into(cond: bool, kw: &str, output: &mut String) {
     }
 }
 
-/// The leading keyword of a type or `use` declaration; `export` implies `pub`
-/// and is written alone. `scopes` as [`Visibility::keyword`] takes them.
-fn type_decl_keyword(
-    visibility: Visibility,
-    is_export: bool,
-    scopes: Option<&PathScopes>,
-) -> String {
+/// The leading keyword of a type declaration in a one-line signature, its
+/// paths elided; `export` implies `pub` and is written alone.
+fn type_decl_keyword(visibility: Visibility, is_export: bool) -> String {
     if is_export {
         "export ".to_string()
     } else {
-        visibility.keyword(scopes)
+        visibility.keyword(None)
     }
 }
 
 /// Leading keyword for a function declaration; `export` implies `pub` and is
 /// emitted alone, with the world exports it names.
-fn function_decl_keyword_into(f: &Function, scopes: Option<&PathScopes>, output: &mut String) {
+fn function_decl_keyword_into(f: &Function, output: &mut String) {
     if !f.is_export {
-        output.push_str(&f.visibility.keyword(scopes));
+        output.push_str(&f.visibility.keyword(None));
         return;
     }
     output.push_str("export");
@@ -689,6 +685,16 @@ impl<'a> Unparser<'a> {
 
     pub fn unparse(mut self, module: &Module) -> String {
         self.path_scopes.clone_from(module.path_scopes());
+        // A comment among an `internal(…)`'s paths is placed by
+        // `emit_visibility` alone: no node's leading run may take it ahead of
+        // its item.
+        for scope in self.path_scopes.values() {
+            for comment in &self.all_comments {
+                if (scope.span.start..scope.span.end).contains(&comment.span.start) {
+                    self.emitted_comments.insert(comment.span.start);
+                }
+            }
+        }
         if let Some(shebang) = module.shebang() {
             self.output.push_str(shebang);
             self.output.push('\n');
@@ -776,11 +782,7 @@ impl<'a> Unparser<'a> {
 
     fn unparse_use(&mut self, u: &UseDecl) {
         self.emit_outer_attrs(u.id, &u.attrs);
-        self.output.push_str(&type_decl_keyword(
-            u.visibility,
-            u.is_export,
-            Some(&self.path_scopes),
-        ));
+        self.emit_decl_keyword(u.visibility, u.is_export);
 
         // The line is rendered as a `(imports_wrapped, with_multiline)` choice.
         // We try candidates in preference order and keep the first whose every
@@ -1115,7 +1117,11 @@ impl<'a> Unparser<'a> {
     /// method's hidden holder keeps rather than its body.
     fn unparse_function_with_contracts(&mut self, f: &Function, contracts: &[&AssertStmt]) {
         self.emit_outer_attrs(f.id, &f.attrs);
-        function_decl_keyword_into(f, Some(&self.path_scopes), &mut self.output);
+        if f.is_export {
+            function_decl_keyword_into(f, &mut self.output);
+        } else {
+            self.emit_visibility(f.visibility);
+        }
         self.emit_kw_if(f.is_async, "async ");
 
         self.output.push_str("fn ");
@@ -1193,11 +1199,7 @@ impl<'a> Unparser<'a> {
 
     fn unparse_struct(&mut self, s: &StructDecl) {
         self.emit_outer_attrs(s.id, &s.attrs);
-        self.output.push_str(&type_decl_keyword(
-            s.visibility,
-            s.is_export,
-            Some(&self.path_scopes),
-        ));
+        self.emit_decl_keyword(s.visibility, s.is_export);
 
         self.emit_kw_if(s.is_affine, "affine ");
         self.output.push_str("struct ");
@@ -1214,8 +1216,7 @@ impl<'a> Unparser<'a> {
     }
 
     fn unparse_struct_field(&mut self, field: &StructField) {
-        self.output
-            .push_str(&field.visibility.keyword(Some(&self.path_scopes)));
+        self.emit_visibility(field.visibility);
         self.output.push_str(&field.name);
         self.output.push_str(": ");
         self.unparse_type(&field.ty);
@@ -1266,11 +1267,7 @@ impl<'a> Unparser<'a> {
 
     fn unparse_enum(&mut self, e: &EnumDecl) {
         self.emit_outer_attrs(e.id, &e.attrs);
-        self.output.push_str(&type_decl_keyword(
-            e.visibility,
-            e.is_export,
-            Some(&self.path_scopes),
-        ));
+        self.emit_decl_keyword(e.visibility, e.is_export);
 
         self.output.push_str("enum ");
         self.output.push_str(&e.name);
@@ -1292,11 +1289,7 @@ impl<'a> Unparser<'a> {
 
     fn unparse_variant(&mut self, v: &VariantDecl) {
         self.emit_outer_attrs(v.id, &v.attrs);
-        self.output.push_str(&type_decl_keyword(
-            v.visibility,
-            v.is_export,
-            Some(&self.path_scopes),
-        ));
+        self.emit_decl_keyword(v.visibility, v.is_export);
 
         self.emit_kw_if(v.is_affine, "affine ");
         self.output.push_str("variant ");
@@ -1324,11 +1317,7 @@ impl<'a> Unparser<'a> {
 
     fn unparse_flags(&mut self, f: &FlagsDecl) {
         self.emit_outer_attrs(f.id, f.attributes.as_deref().unwrap_or(&[]));
-        self.output.push_str(&type_decl_keyword(
-            f.visibility,
-            f.is_export,
-            Some(&self.path_scopes),
-        ));
+        self.emit_decl_keyword(f.visibility, f.is_export);
 
         self.output.push_str("flags ");
         self.output.push_str(&f.name);
@@ -1362,11 +1351,7 @@ impl<'a> Unparser<'a> {
 
     fn unparse_newtype(&mut self, t: &Newtype) {
         self.emit_outer_attrs(t.id, &t.attrs);
-        self.output.push_str(&type_decl_keyword(
-            t.visibility,
-            t.is_export,
-            Some(&self.path_scopes),
-        ));
+        self.emit_decl_keyword(t.visibility, t.is_export);
         self.output.push_str("type ");
         self.output.push_str(&t.name);
         self.unparse_generic_params(&t.type_params);
@@ -1478,8 +1463,7 @@ impl<'a> Unparser<'a> {
                 this.output.push(';');
             }),
             Member::Const(constant) => self.emit_member(id, span, attrs, |this| {
-                this.output
-                    .push_str(&constant.visibility.keyword(Some(&this.path_scopes)));
+                this.emit_visibility(constant.visibility);
                 this.output.push_str("const ");
                 this.output.push_str(&constant.name);
                 this.output.push_str(": ");
@@ -3008,9 +2992,60 @@ impl<'a> Unparser<'a> {
         }
     }
 
+    /// The modifier, an `internal(…)` with its paths and the block comments
+    /// written among them.
     fn emit_visibility(&mut self, visibility: Visibility) {
-        self.output
-            .push_str(&visibility.keyword(Some(&self.path_scopes)));
+        let Visibility::Within(id) = visibility else {
+            self.output.push_str(&visibility.keyword(None));
+            return;
+        };
+        let scope = self.path_scopes[&id].clone();
+        self.output.push_str("internal(");
+        let mut lo = scope.span.start;
+        for (i, path) in scope.paths.iter().enumerate() {
+            if i > 0 {
+                self.output.push_str(", ");
+            }
+            self.emit_scope_comments(lo, path.span.start);
+            self.output.push_str(&path.path.as_written());
+            lo = path.span.end;
+        }
+        self.emit_scope_comments(lo, scope.span.end);
+        if self.output.ends_with(' ') {
+            self.output.pop();
+        }
+        self.output.push_str(") ");
+    }
+
+    /// The comments in `lo..hi` of a path scope, which `unparse` set aside for
+    /// it: a block comment inline, a line comment ending its line.
+    fn emit_scope_comments(&mut self, lo: usize, hi: usize) {
+        let first = self.all_comments.partition_point(|c| c.span.start < lo);
+        let comments: Vec<Comment> = self.all_comments[first..]
+            .iter()
+            .take_while(|c| c.span.start < hi)
+            .cloned()
+            .collect();
+        for comment in &comments {
+            self.emit_comment(comment);
+            match comment.kind {
+                CommentKind::Block => self.output.push(' '),
+                CommentKind::Line | CommentKind::DocLine | CommentKind::ModuleDoc => {
+                    self.output.push('\n');
+                    self.indent_if_at_line_start();
+                }
+            }
+        }
+    }
+
+    /// The leading keyword of a type or `use` declaration; `export` implies
+    /// `pub` and is written alone.
+    fn emit_decl_keyword(&mut self, visibility: Visibility, is_export: bool) {
+        if is_export {
+            self.output.push_str("export ");
+        } else {
+            self.emit_visibility(visibility);
+        }
     }
 
     /// Run `f`; wrap its output in `( ... )` when `cond` is true. Used to
@@ -4128,7 +4163,7 @@ pub fn unparse_attributes(attrs: &[Attribute]) -> Vec<String> {
 }
 
 pub fn unparse_function_signature_into(f: &Function, output: &mut String) {
-    function_decl_keyword_into(f, None, output);
+    function_decl_keyword_into(f, output);
     emit_kw_if_into(f.is_async, "async ", output);
     output.push_str("fn ");
     output.push_str(&f.name);
@@ -4169,7 +4204,7 @@ fn emit_decl_header(
 pub fn unparse_variant_header(v: &VariantDecl) -> String {
     let mut out = String::new();
     emit_decl_header(
-        &type_decl_keyword(v.visibility, v.is_export, None),
+        &type_decl_keyword(v.visibility, v.is_export),
         if v.is_affine {
             "affine variant "
         } else {
@@ -4185,7 +4220,7 @@ pub fn unparse_variant_header(v: &VariantDecl) -> String {
 pub fn unparse_flags_header(fl: &FlagsDecl) -> String {
     let mut out = String::new();
     emit_decl_header(
-        &type_decl_keyword(fl.visibility, fl.is_export, None),
+        &type_decl_keyword(fl.visibility, fl.is_export),
         "flags ",
         &fl.name,
         &[],
@@ -4239,7 +4274,7 @@ pub fn unparse_assoc_type_decl(decl: &AssociatedTypeDecl) -> String {
 pub fn unparse_struct_signature(s: &StructDecl, public_only: bool) -> String {
     let mut out = String::new();
     emit_decl_header(
-        &type_decl_keyword(s.visibility, s.is_export, None),
+        &type_decl_keyword(s.visibility, s.is_export),
         if s.is_affine {
             "affine struct "
         } else {
@@ -4344,7 +4379,7 @@ pub fn unparse_impl_block_signature(
 pub fn unparse_enum_signature(e: &EnumDecl) -> String {
     let mut out = String::new();
     emit_decl_header(
-        &type_decl_keyword(e.visibility, e.is_export, None),
+        &type_decl_keyword(e.visibility, e.is_export),
         "enum ",
         &e.name,
         &e.type_params,
@@ -4358,7 +4393,7 @@ pub fn unparse_enum_signature(e: &EnumDecl) -> String {
 pub fn unparse_newtype_signature(n: &Newtype) -> String {
     let mut out = String::new();
     emit_decl_header(
-        &type_decl_keyword(n.visibility, n.is_export, None),
+        &type_decl_keyword(n.visibility, n.is_export),
         "type ",
         &n.name,
         &n.type_params,

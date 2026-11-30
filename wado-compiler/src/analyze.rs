@@ -503,7 +503,7 @@ pub(crate) fn symbol_not_visible_message(
         ),
         Reach::Within { .. } => format!(
             "symbol '{name}' in '{module_source}' is {}, and this module is not one of \
-             them; add its path, or widen the declaration",
+             them; widen the declaration",
             reach.phrase()
         ),
         // `Everywhere` never reaches here (always importable); folded in for exhaustiveness.
@@ -523,8 +523,7 @@ pub(crate) fn member_not_visible_message(what: &str, verb: &str, reach: &Reach) 
              mark it `pub` to expose it across packages"
         ),
         Reach::Within { .. } => format!(
-            "{what} is {}, and this module is not one of them; add its path, or widen the \
-             declaration",
+            "{what} is {}, and this module is not one of them; widen the declaration",
             reach.phrase()
         ),
         Reach::File(_) | Reach::Nowhere | Reach::Everywhere => format!(
@@ -1088,6 +1087,7 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                 | AttributeFault::Arguments { .. }
                 | AttributeFault::Key { .. }
                 | AttributeFault::Repeated { .. }
+                | AttributeFault::RepeatedInModule
                 | AttributeFault::NamePolicy { .. }
                 | AttributeFault::StdlibOnly
                 | AttributeFault::TrapsByDesign { .. }

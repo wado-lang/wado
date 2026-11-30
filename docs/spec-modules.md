@@ -139,7 +139,7 @@ diagnosed, since a later file may match it; `wado query reach` lists those.
 the modules both its own modifier and the bound admit, so `internal` in a
 bounded module reaches what the bound names. A `pub` or `export` item, or a
 `pub use`, in a bounded module is an error, since it claims a reach the bound
-never gives.
+never gives. A module writes one bound; a second is an error.
 
 <!-- {"fixture":"sub/internal_module_bound_lib.wado"} -->
 

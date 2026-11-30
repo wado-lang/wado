@@ -83,11 +83,17 @@ impl StructClosure {
 
     /// "widen `f` to `pub`": what opens the struct.
     pub(crate) fn widen(&self) -> String {
-        format!(
-            "widen `{}` to `{}`",
-            self.field,
-            self.struct_visibility.keyword(None).trim_end()
-        )
+        match self.struct_visibility {
+            Visibility::Within(_) => format!(
+                "widen `{}` to reach every module `{}` reaches",
+                self.field, self.struct_name
+            ),
+            Visibility::Private | Visibility::Internal | Visibility::Public => format!(
+                "widen `{}` to `{}`",
+                self.field,
+                self.struct_visibility.keyword(None).trim_end()
+            ),
+        }
     }
 }
 

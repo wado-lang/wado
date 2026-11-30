@@ -725,7 +725,10 @@ impl Parser {
             return Ok(Visibility::Internal);
         }
         self.advance();
-        let id = self.alloc_ast_id();
+        // No comment is the scope's own: the unparser places the ones among
+        // its paths by position, and any other belongs to the item.
+        let id = AstId::new(self.ast_id_space, self.next_ast_id);
+        self.next_ast_id += 1;
         let mut paths = Vec::new();
         loop {
             if !matches!(self.peek_kind(), TokenKind::StringLit { .. }) {
