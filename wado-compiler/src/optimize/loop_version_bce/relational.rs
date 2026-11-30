@@ -79,6 +79,10 @@ impl Lin {
 
     /// `self + scale · other`.
     fn plus(&self, other: &Lin, scale: i128) -> Lin {
+        assert!(
+            other.within_caps() && scale.abs() <= COEFF_CAP,
+            "the product must fit an `i128`"
+        );
         let mut terms = Vec::with_capacity(self.terms.len() + other.terms.len());
         let (mut i, mut j) = (0, 0);
         while i < self.terms.len() || j < other.terms.len() {
@@ -522,8 +526,8 @@ impl Walk<'_, '_> {
         let sum = match op {
             NirBinaryOp::Add => a.plus(&b, 1),
             NirBinaryOp::Sub => a.plus(&b, -1),
-            NirBinaryOp::Mul if a.terms.is_empty() => b.scaled(a.k),
-            NirBinaryOp::Mul if b.terms.is_empty() => a.scaled(b.k),
+            NirBinaryOp::Mul if a.terms.is_empty() && a.k.abs() <= COEFF_CAP => b.scaled(a.k),
+            NirBinaryOp::Mul if b.terms.is_empty() && b.k.abs() <= COEFF_CAP => a.scaled(b.k),
             _ => return None,
         };
         if !sum.within_caps() {

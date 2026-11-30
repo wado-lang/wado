@@ -531,23 +531,10 @@ impl Bindings {
         field: u32,
     ) -> Option<Operand> {
         let object = self.object(body, type_table, facts, op)?;
-        match &body.exprs[object].kind {
-            ExprKind::StructLiteral { fields, .. } => {
-                let ty = body.exprs[object].type_id;
-                let f = fields.iter().find(|f| f.field_index == field)?;
-                facts
-                    .holds_built_or_null(type_table, ty, field)
-                    .then_some(f.value)
-            }
-            ExprKind::Call { func_id, args, .. } => {
-                let &(_, position) = facts
-                    .returned_args(*func_id)
-                    .iter()
-                    .find(|(f, _)| *f == field)?;
-                Some(args[position].expr)
-            }
-            _ => unreachable!("`object` returns a struct literal or a summarized call"),
-        }
+        held_fields(body, type_table, facts, object)
+            .into_iter()
+            .find(|&(f, _)| f == field)
+            .map(|(_, held)| held)
     }
 
     /// The struct literal or summarized call that built the object `op`
@@ -589,23 +576,9 @@ impl Bindings {
         let Some(object) = self.object(body, type_table, facts, op) else {
             return Vec::new();
         };
-        let fields: Vec<u32> = match &body.exprs[object].kind {
-            ExprKind::StructLiteral { fields, .. } => {
-                fields.iter().map(|f| f.field_index).collect()
-            }
-            ExprKind::Call { func_id, .. } => facts
-                .returned_args(*func_id)
-                .iter()
-                .map(|&(f, _)| f)
-                .collect(),
-            _ => unreachable!("`object` returns a struct literal or a summarized call"),
-        };
         let owner = body.exprs[object].type_id;
         let mut out = Vec::new();
-        for field in fields {
-            let Some(held) = self.field_operand(body, type_table, facts, op, field) else {
-                continue;
-            };
+        for (field, held) in held_fields(body, type_table, facts, object) {
             if let Some((value, ty)) = self.int(body, held) {
                 if facts.is_immutable(type_table, owner, field) {
                     out.push((vec![field], value, ty));
@@ -632,5 +605,31 @@ impl Bindings {
             return self.fixed(index).then_some(position);
         }
         self.param_position(body, params, (*self.single.get(&index)?)?)
+    }
+}
+
+/// The fields `object`, a struct literal or a summarized call, holds as built,
+/// with the operand each holds.
+fn held_fields(
+    body: &Body,
+    type_table: &TypeTable,
+    facts: &FieldFacts,
+    object: ExprId,
+) -> Vec<(u32, Operand)> {
+    match &body.exprs[object].kind {
+        ExprKind::StructLiteral { fields, .. } => {
+            let ty = body.exprs[object].type_id;
+            fields
+                .iter()
+                .filter(|f| facts.holds_built_or_null(type_table, ty, f.field_index))
+                .map(|f| (f.field_index, f.value))
+                .collect()
+        }
+        ExprKind::Call { func_id, args, .. } => facts
+            .returned_args(*func_id)
+            .iter()
+            .map(|&(f, position)| (f, args[position].expr))
+            .collect(),
+        _ => unreachable!("`object` returns a struct literal or a summarized call"),
     }
 }
