@@ -1052,7 +1052,7 @@ fn and_operands(engine: &Engine, binds: &Binds, op: Operand) -> Option<(Operand,
 
 /// The `(condition, then, else)` of a two-armed choice, skeleton or promoted: an
 /// `if` whose branches each yield one operand, or the `Select` it promotes to.
-fn choice_arms(engine: &Engine, op: Operand) -> Option<(Operand, Operand, Operand)> {
+pub(super) fn choice_arms(engine: &Engine, op: Operand) -> Option<(Operand, Operand, Operand)> {
     match op {
         Operand::Expr(e) => {
             let ExprKind::If {

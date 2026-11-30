@@ -22,6 +22,7 @@
 //! a floor under `i + k`, follows from the guard once `i + g` cannot wrap: its
 //! residual term under `i < H` is `H + g - 1 <= MAX`, whatever `B` is.
 
+mod relational;
 mod reload;
 
 use std::ops::ControlFlow;
@@ -265,14 +266,14 @@ pub(super) fn version_loops(
                     });
                 }
             }
-            if plans.is_empty() && unversioned.is_empty() {
-                return false;
-            }
-
             let fast_arms: Vec<FastArm> = plans
                 .iter()
                 .map(|plan| apply_version(&mut engine, &binds, type_table, plan))
                 .collect();
+            let related = relational::eliminate(&mut engine, descriptors);
+            if plans.is_empty() && unversioned.is_empty() && !related {
+                return false;
+            }
 
             // Sweep the deleted checks' residue: the `if false { panic }` shells
             // and any now-write-only condition temps. The proofs are taken after
@@ -286,7 +287,7 @@ pub(super) fn version_loops(
             let elide_rule = ElideRule::new(calls);
             let prune_rule = BranchPruneRule { markers };
             let rules: [&dyn Rule; 2] = [&prune_rule, &elide_rule];
-            if !plans.is_empty() {
+            if !plans.is_empty() || related {
                 engine.run(&rules);
             }
 
@@ -320,7 +321,7 @@ pub(super) fn version_loops(
             if filled {
                 engine.run(&rules);
             }
-            filled || !plans.is_empty()
+            filled || !plans.is_empty() || related
         },
     );
     versioned.into_iter().any(|changed| changed)
