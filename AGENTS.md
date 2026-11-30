@@ -78,6 +78,7 @@ mise run format          # format Rust, Markdown, and Wado files
 - A wasm-tools CLI feature a task or skill needs is a `wado-dev-tools` subcommand, built on the wasm-tools crates the workspace pins. Nothing installs the CLI.
 - Never edit a generated file: change its generator or source and regenerate. A generated file carries `-diff` in `.gitattributes`, so `git diff`, `git show` and `git log -p` report it as changed without printing it, and the sources stay readable. Regenerate and commit those; do not read them. `--text` prints one where you do want it. `rg` reads them like any other file; `git grep` calls them binary.
 - `git diff <base> -- $(tools/changed-sources.sh)` narrows further, to the changed paths themselves: a stat line or a rename for a generated or vendored file is gone too.
+- To find a Rust or Wado declaration by its signature or by what it does, rather than by a name you already know, `package-firebrand` can search for it; [its README](./package-firebrand/README.md) says how.
 
 ## General Rules
 
