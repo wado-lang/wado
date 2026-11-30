@@ -40678,6 +40678,12 @@ impl Display for VerifyMismatch {
     }
 }
 
+impl Inspect for VerifyMismatch {
+    fn inspect(&self, f: &mut Formatter) {
+        f.write_str(`${self}`);
+    }
+}
+
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> Result<ParseResult, VerifyMismatch> {
     assert max_errors >= 1;
     let follow_outer = follow_links_enter();
