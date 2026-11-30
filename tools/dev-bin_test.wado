@@ -7,9 +7,12 @@ use { Preopens } from "core:fs";
 use { cmd, Process } from "core:process";
 
 /// The stand-in builds `app` from `src/main.rs`, which holds what the binary
-/// prints, and lists `src/lib.rs` as read too. `during`, where it exists, runs
-/// while it builds, and failing fails the build. The sources are dated in the
-/// past, so a run right after the setup is not one a clock tick decides.
+/// prints, and lists `src/lib.rs` as read too. Where cargo keeps what it
+/// tracks, it records the variable `TRACKED_BY_CARGO` as dep-info does and
+/// `TRACKED_BY_SCRIPT` as a build script does; `unknown-layout` keeps it from
+/// keeping them anywhere. `during`, where it exists, runs while it builds, and
+/// failing fails the build. The sources are dated in the past, so a run right
+/// after the setup is not one a clock tick decides.
 global SETUP: String = #"
 d=$1
 mkdir -p "$d/repo/tools" "$d/repo/src" "$d/repo/target" "$d/bin" "$d/home" "$d/tmp"
@@ -30,6 +33,12 @@ exe="$CARGO_TARGET_DIR/debug/app"
 printf '#!/bin/sh\necho %s\n' "$(cat "$d/repo/src/main.rs")" > "$exe"
 chmod +x "$exe"
 echo "$exe: $d/repo/src/main.rs $d/repo/src/lib.rs" > "$exe.d"
+if [ ! -e "$d/unknown-layout" ]; then
+    unit="$CARGO_TARGET_DIR/debug/build/app/0"
+    mkdir -p "$unit/fingerprint" "$unit/run"
+    printf '\0\0\0\0\020\0\0\0TRACKED_BY_CARGO\0' > "$unit/fingerprint/dep-bin-app"
+    echo cargo:rerun-if-env-changed=TRACKED_BY_SCRIPT > "$unit/run/stdout"
+fi
 EOF
 chmod +x "$d/bin/cargo"
 echo one > "$d/repo/src/main.rs"
@@ -145,6 +154,30 @@ test "a changed environment builds again, and the same one again does not" {
     repo.run(["RUSTFLAGS=-Cdebuginfo=0"]);
     assert repo.builds() == 2;
     repo.run(["RUSTFLAGS=-Cdebuginfo=0"]);
+    assert repo.builds() == 2;
+}
+
+test "a variable cargo does not track leaves the binary fresh" {
+    let repo = Repo::new("untracked");
+    repo.run(["UNTRACKED=1"]);
+    repo.run(["UNTRACKED=2"]);
+    repo.run([]);
+    assert repo.builds() == 1;
+}
+
+test "a variable dep-info or a build script names builds again" {
+    let repo = Repo::new("tracked");
+    repo.run([]);
+    repo.run(["TRACKED_BY_CARGO="]);
+    repo.run(["TRACKED_BY_CARGO=", "TRACKED_BY_SCRIPT=1"]);
+    assert repo.builds() == 3;
+}
+
+test "a build that keeps its dep-info nowhere known leaves every run to cargo" {
+    let repo = Repo::new("unknown-layout");
+    repo.sh("touch unknown-layout");
+    repo.run([]);
+    repo.run([]);
     assert repo.builds() == 2;
 }
 

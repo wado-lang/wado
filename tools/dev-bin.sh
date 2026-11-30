@@ -18,11 +18,12 @@
 #
 # Otherwise the binary runs without cargo only where cargo would find nothing to
 # do: cargo takes ten times as long as hello world to find that out. Each build
-# records a snapshot: when it started, the binary it left, the environment, and
-# which of the files that steer cargo existed. A later run takes the binary
-# while that snapshot holds: the same environment, tools and files, nothing the
-# binary's dep-info lists, no manifest and no directory between a source and the
-# root changed since the build started, and the binary the one the build left.
+# records a snapshot: when it started, the binary it left, the variables cargo
+# reacts to, and which of the files that steer cargo existed. A later run takes
+# the binary while that snapshot holds: the same variables, tools and files,
+# nothing the binary's dep-info lists, no manifest and no directory between a
+# source and the root changed since the build started, and the binary the one
+# the build left.
 # What this cannot watch, such as a `rustc` cargo is pointed at, and every
 # doubt, goes to cargo. The registry's sources go unwatched: cargo itself reads
 # them for changes only where a build script says `rerun-if-changed`.
@@ -160,21 +161,52 @@ for tool in "${cargo_bin}" "${rustc_bin}"; do
     watched+=("${tool}" "${dir}" "${dir}/../lib" "${dir}"/../lib/librustc_driver-*)
 done
 
-# What must read the same for a snapshot to hold: the environment but `_`,
-# which bash sets per command, the tools PATH finds, and which watched paths
-# exist. Stored as its SHA-256: the environment holds secrets.
+# The tools PATH finds and which watched paths exist, into `presence`.
+take_presence() {
+    local path
+    presence="tool ${cargo_bin}"$'\n'"tool ${rustc_bin}"$'\n'
+    for path in "${watched[@]}"; do
+        if [ -e "${path}" ]; then presence+="has ${path}"$'\n'; fi
+    done
+}
+
+# Into `$1`, every word of the records cargo keeps of the variables a build
+# reacts to: dep-info's `env-dep`s and build scripts' `rerun-if-env-changed`.
+# Cargo writes a name between a zero byte and a tag, so a name is a whole word,
+# and a variable unset at the build is among them too. Nothing where cargo
+# keeps those records means a layout this does not know, which fails.
+record_words() {
+    local debug="${target_dir}/debug" unit
+    for unit in "${debug}"/build/*/*/fingerprint/dep-bin-"${bin}" "${debug}"/.fingerprint/*/dep-bin-"${bin}"; do
+        [ -f "${unit}" ] && break
+    done
+    [ -f "${unit}" ] || return 1
+    shopt -s nullglob
+    local records=(
+        "${debug}"/build/*/*/fingerprint/dep-* "${debug}"/build/*/*/run/stdout
+        "${debug}"/.fingerprint/*/dep-* "${debug}"/build/*/output
+    )
+    shopt -u nullglob
+    grep -aohE '[A-Za-z_][A-Za-z0-9_]*' -- "${records[@]}" | sort -u >"$1"
+}
+
+# What must read the same for a snapshot to hold: the variables cargo reacts
+# to, its own and rustc's family and those the words `$1` name, and `presence`.
+# Stored as its SHA-256: the environment holds secrets.
 fingerprint() {
-    local text= line name path
+    local tracked
+    tracked=$'\n'$(printf '%s\n' "${env_names[@]}" | grep -Fxf "$1" || true)$'\n'
+    local text= line name
     for name in "${env_names[@]}"; do
-        [ "${name}" != _ ] || continue
-        printf -v line 'env %s=%q\n' "${name}" "${!name-}"
+        case "${name}" in
+            _) continue ;;
+            CARGO* | RUST* | __CARGO* | PATH | HOME) ;;
+            *) [[ ${tracked} == *$'\n'"${name}"$'\n'* ]] || continue ;;
+        esac
+        printf -v line 'env %s=%q\n' "${name}" "${!name}"
         text+=${line}
     done
-    text+="tool ${cargo_bin}"$'\n'"tool ${rustc_bin}"$'\n'
-    for path in "${watched[@]}"; do
-        if [ -e "${path}" ]; then text+="has ${path}"$'\n'; fi
-    done
-    printf '%s' "${text}" | "${sha256[@]}"
+    printf '%s' "${text}${presence}" | "${sha256[@]}"
 }
 
 # Whether the snapshot `current` names still holds, so that cargo would find the
@@ -186,7 +218,8 @@ fresh() {
     read -r name <"${state}/current" || return 1
     local snap="${state}/${name}"
     local since="${snap}/since"
-    [ -f "${since}" ] && [ -f "${snap}/exe" ] && [ -f "${snap}/fingerprint" ] || return 1
+    [ -f "${since}" ] && [ -f "${snap}/exe" ] && [ -f "${snap}/fingerprint" ] && [ -f "${snap}/words" ] ||
+        return 1
     # The same file, as its link says, and unwritten since, as its time says.
     [ "${exe}" -ef "${snap}/bin" ] || return 1
     if [ "${exe}" -nt "${snap}/exe" ] || [ "${exe}" -ot "${snap}/exe" ]; then return 1; fi
@@ -227,7 +260,8 @@ fresh() {
 
     local recorded
     read -r recorded <"${snap}/fingerprint" || return 1
-    [ "${recorded}" = "$(fingerprint)" ]
+    take_presence
+    [ "${recorded}" = "$(fingerprint "${snap}/words")" ]
 }
 
 # Build, then record the snapshot `fresh` checks: a directory of its own, named
@@ -236,7 +270,10 @@ build() {
     local snap= before=
     if snapshot_applies && mkdir -p "${state}" && snap=$(mktemp -d "${state}/s.XXXXXX"); then
         trap 'rm -rf "${snap}" 2>/dev/null' EXIT
-        if ! { touch "${snap}/since" && before=$(fingerprint); }; then
+        if touch "${snap}/since"; then
+            take_presence
+            before=${presence}
+        else
             rm -rf "${snap}" 2>/dev/null || true
             trap - EXIT
             snap=
@@ -257,17 +294,20 @@ build() {
     done
 }
 
-# A binary written after cargo returned is another build's, and a fingerprint
-# that moved during the build describes neither state. The link keeps the
-# binary's file from being reused for another while the snapshot names it.
+# A binary written after cargo returned is another build's, and a watched path
+# that came or went during the build leaves neither state described. The link
+# keeps the binary's file from being reused for another while the snapshot
+# names it.
 record() {
     local snap=$1 before=$2
     touch "${snap}/end" && ln "${exe}" "${snap}/bin" && touch -r "${exe}" "${snap}/exe" || return 1
     ! [ "${snap}/exe" -nt "${snap}/end" ] && [ "${exe}" -ef "${snap}/bin" ] || return 1
+    take_presence
+    [ "${presence}" = "${before}" ] || return 1
+    record_words "${snap}/words" || return 1
     local after
-    after=$(fingerprint)
-    [ "${after}" = "${before}" ] || return 1
-    printf '%s\n' "${after}" >"${snap}/fingerprint" &&
+    after=$(fingerprint "${snap}/words") &&
+        printf '%s\n' "${after}" >"${snap}/fingerprint" &&
         printf '%s\n' "${snap##*/}" >"${state}/current.$$" &&
         mv -f "${state}/current.$$" "${state}/current"
 }
