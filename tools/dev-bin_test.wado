@@ -228,7 +228,11 @@ test "a failed build leaves the next run to cargo" {
     repo.run([]);
     repo.sh("echo two > repo/src/main.rs");
     repo.during("exit 1");
+    repo.sh("printf '#!/bin/sh\\necho \"$@\" >> \"$(dirname \"$0\")/../removed\"\\n' > bin/rm; chmod +x bin/rm");
     assert cmd`bash -euc ${RUN} bash ${repo.dir}`.output().unwrap().status != _::Exited(0);
+    let removed = fs::read_to_string(fs::join(&repo.dir, "removed")).unwrap();
+    assert removed.contains("/target/debug/.dev-bin/app/s."), "the failed build's snapshot is removed";
+    repo.remove("bin/rm");
     repo.remove("during");
     assert repo.run([]) == "two";
     assert repo.builds() == 3;

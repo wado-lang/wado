@@ -288,7 +288,10 @@ fresh() {
 build() {
     local snap= before=
     if snapshot_applies && mkdir -p "${state}" && snap=$(mktemp -d "${state}/s.XXXXXX"); then
-        trap 'rm -rf "${snap}" 2>/dev/null' EXIT
+        # Expanded now: the trap runs where this function's locals are gone.
+        local quoted
+        printf -v quoted '%q' "${snap}"
+        trap "rm -rf ${quoted} 2>/dev/null" EXIT
         if touch "${snap}/since"; then
             take_presence
             before=${presence}
