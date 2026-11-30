@@ -172,3 +172,6 @@ checks it.
   not decided. Nothing needs it yet.
 - A dependency of another package cannot be bounded this way, such as keeping
   `core:process` out of a layer.
+- Comparing two reaches can take time exponential in their patterns. The bound
+  on names after `**` covers deep `**` chains only. Many patterns of the form
+  `"./*a*zzz…"`, `"./*b*zzz…"`, … still slow a compile: ten of them take seconds.
