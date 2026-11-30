@@ -1,4 +1,4 @@
-use { is_test_attribute } from "../src/test_attribute.wado";
+use { is_test_attribute } from "../src/lib.wado";
 
 test "attributes that mark test code" {
     assert is_test_attribute("#[test]".as_str_slice());
@@ -10,6 +10,8 @@ test "attributes that mark test code" {
     assert is_test_attribute("#![cfg(test)]".as_str_slice());
     assert is_test_attribute("#[cfg(all(test, feature = \"x\"))]".as_str_slice());
     assert is_test_attribute("#[cfg(any(test, test))]".as_str_slice());
+    assert is_test_attribute("#[cfg(test /* = \" */)]".as_str_slice());
+    assert is_test_attribute("#[cfg(test // x\n)]".as_str_slice());
 }
 
 test "attributes that do not" {
@@ -20,4 +22,5 @@ test "attributes that do not" {
     assert !is_test_attribute("#[cfg(not(test))]".as_str_slice());
     assert !is_test_attribute("#[cfg(feature = \"test\")]".as_str_slice());
     assert !is_test_attribute("#[doc = \"cfg(test)]\"]".as_str_slice());
+    assert !is_test_attribute("#[doc = '\"']".as_str_slice());
 }

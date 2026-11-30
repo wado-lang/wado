@@ -9,7 +9,7 @@ use rust from "../assets/grammar/RustLexer.g4"
         },
     };
 use { RustLexerBase, RustParserBase, LexerView, Parser } from "../assets/grammar/RustLexer.g4";
-pub use { is_test_attribute } from "./test_attribute.wado";
+use { marks_test } from "./test_attribute.wado";
 pub use {
     token_kind_name,
     NodeKind,
@@ -94,6 +94,31 @@ pub fn with_rust_bases<T>(recognize: fn() -> T with (RustLexerBase, RustParserBa
 /// Parses a whole Rust source file.
 pub fn parse_rust<S: AsStrSlice>(source: S) -> rust::ParseResult {
     return with_rust_bases(|| rust::parse(source));
+}
+
+/// Whether the attribute `text` (`#[…]` or `#![…]`) marks its item, or its
+/// file, as test code. It is read as the lexer reads it, so a comment inside
+/// it is nothing and a literal is one token.
+pub fn is_test_attribute<S: AsStrSlice>(text: S) -> bool {
+    let tokens = with_rust_bases(|| rust::tokenize(text));
+    let mut compact = "";
+    for let t of 0..<tokens.len() {
+        let kind = tokens.kind_at(t);
+        if kind == rust::TK_EOF {
+            break;
+        }
+        let literal = [
+            rust::TK_CHAR_LITERAL, rust::TK_STRING_LITERAL, rust::TK_RAW_STRING_LITERAL, rust::TK_BYTE_LITERAL,
+            rust::TK_BYTE_STRING_LITERAL, rust::TK_RAW_BYTE_STRING_LITERAL, rust::TK_C_STRING_LITERAL,
+            rust::TK_RAW_C_STRING_LITERAL,
+        ] as List<i32>;
+        if literal.contains(&kind) {
+            compact.push_str("\"\"");
+        } else {
+            compact.push_str(&tokens.token_text(t));
+        }
+    }
+    return marks_test(compact.as_str_slice());
 }
 
 /// The syntax errors in Rust `source`, one rendered message each; empty when
