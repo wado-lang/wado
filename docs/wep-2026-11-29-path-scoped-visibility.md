@@ -45,10 +45,14 @@ paths match and to the file that declares it, and to no other.
 internal("./lexer_lower.wado", "./g4/**") struct LexerRule { … }
 ```
 
-A path is relative to the file it is written in, as a `use` path is, and is a
-[path pattern](./spec-packages.md#path-patterns), the syntax the manifest's
-`members` and `[test].exclude` take: `*` stays inside a component, and `**`
-spans directories. A path without a `*` names one file. It is
+A path is relative to the file it is written in, as a `use` path is. Its
+leading `./` and `../` components name the directory it starts from, and the
+rest is a [path pattern](./spec-packages.md#path-patterns) matched below that
+directory, the syntax the manifest's `members` and `[test].exclude` take: `*`
+stays inside a component, and `**` spans directories. So `"../tests/**"` names
+every module under the parent's `tests`, and a `..` after the first other
+component is malformed, as it is in any path pattern. A path without a `*`
+names one file. It is
 matched against the modules of the declaring package, as
 [The Modules of a Package](./spec-packages.md#the-modules-of-a-package) lists
 them, whatever a given compile loads. It names nothing outside that package,
