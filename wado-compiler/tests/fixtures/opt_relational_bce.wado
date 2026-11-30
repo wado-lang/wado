@@ -1,0 +1,50 @@
+// A bounds check proved from relations between locals, none of them the loop's
+// induction variable: `j < pos` from the early exit and `k < reach <= len - pos`
+// put `j + k` and `pos + k` under `bytes.len()`. The proof needs `pos >= 0`
+// and `pos + reach <= len`, which hold for every value the loop sees but no
+// fact states, so the loop tests them once at entry: the fast copy reads with
+// no check, and the original keeps both.
+
+use { println, Stdout } from "core:cli";
+
+#[inline(never)]
+fn probe(bytes: &List<u8>, pos: i32, start: i32, k: i32) -> i32 {
+    let span = bytes.len() - pos;
+    let reach = if span < 8 { span } else { 8 };
+    let mut j = start;
+    let mut hits = 0;
+    while j >= 0 {
+        if pos - j <= 0 {
+            break;
+        }
+        if k >= 1 && k < reach && bytes[j + k] == bytes[pos + k] {
+            hits += 1;
+        }
+        j -= 3;
+    }
+    return hits;
+}
+
+export fn run() with Stdout {
+    let bytes: List<u8> = [1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2];
+    let bytes = builtin::black_box(bytes);
+    let pos = builtin::black_box(8);
+    let one = builtin::black_box(1);
+    let a = probe(&bytes, pos, builtin::black_box(6), one);
+    let b = probe(&bytes, pos, builtin::black_box(7), builtin::black_box(3));
+    // This call fails the entry test and runs the original loop.
+    let c = probe(&bytes, builtin::black_box(-4), builtin::black_box(3), one);
+    println(`${a} ${b} ${c}`);
+}
+
+__DATA__
+{
+    "stdout": "2 1 0\n",
+    "wir_pass": {"O2": ["nir/loop_version_bce"]},
+    "wir_scope": "probe",
+    "wir_lines": {
+        "O2": [
+            {"contains": ["== builtin::array_get_value"], "not_contains": ["@unlikely"], "count": 1}
+        ]
+    }
+}

@@ -417,6 +417,7 @@ struct Head {
     is_cm_export: bool,
     inline_hint: InlineHint,
     compiler_item: Option<CompilerItem>,
+    optimizer_callee: Option<Vec<CompilerItem>>,
     export_name: Option<String>,
     allocator_tag: Option<String>,
     kind: FunctionKind,
@@ -450,6 +451,7 @@ impl Head {
             is_cm_export,
             inline_hint,
             compiler_item,
+            optimizer_callee,
             export_name,
             allocator_tag,
             kind,
@@ -482,6 +484,7 @@ impl Head {
             is_cm_export: *is_cm_export,
             inline_hint: *inline_hint,
             compiler_item: *compiler_item,
+            optimizer_callee: optimizer_callee.clone(),
             export_name: export_name.clone(),
             allocator_tag: allocator_tag.clone(),
             kind: kind.clone(),
@@ -515,6 +518,7 @@ impl Head {
             is_cm_export,
             inline_hint,
             compiler_item,
+            optimizer_callee,
             export_name,
             allocator_tag,
             kind,
@@ -546,6 +550,7 @@ impl Head {
             && self.is_cm_export == *is_cm_export
             && self.inline_hint == *inline_hint
             && self.compiler_item == *compiler_item
+            && self.optimizer_callee == *optimizer_callee
             && self.export_name == *export_name
             && self.allocator_tag == *allocator_tag
             && self.kind == *kind
@@ -704,6 +709,11 @@ pub struct NirFunction {
     /// [`crate::compiler_item::CompilerItem`].
     pub compiler_item: Option<CompilerItem>,
 
+    /// The items a rewrite turns calls of into calls of this function, where
+    /// `#[optimizer_callee]` says the optimizer may add calls to it: its calls
+    /// today are not all it will have.
+    pub optimizer_callee: Option<Vec<CompilerItem>>,
+
     /// Custom wasm export name from `#[export_name("...")]` attribute.
     pub export_name: Option<String>,
 
@@ -861,6 +871,7 @@ impl NirFunction {
             is_cm_export: false,
             inline_hint: InlineHint::default(),
             compiler_item: None,
+            optimizer_callee: None,
             export_name: None,
             allocator_tag: None,
             kind: FunctionKind::default(),
@@ -882,6 +893,11 @@ impl NirFunction {
     #[inline]
     pub fn is_method(&self) -> bool {
         self.method_info.is_some()
+    }
+
+    /// The items a rewrite turns calls of into calls of this function.
+    pub fn rewritten_from(&self) -> &[CompilerItem] {
+        self.optimizer_callee.as_deref().unwrap_or_default()
     }
 
     /// Returns true if this is the synthesized `$call` method on a

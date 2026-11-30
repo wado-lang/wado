@@ -546,6 +546,24 @@ pub fn realloc(oldptr: i32, oldsize: i32, align: i32, newsize: i32) -> i32;
 
 Binds a stdlib declaration to the language item of that name, such as `#[compiler_item("option")]` on `variant Option` or `#[compiler_item("display")]` on the `Display` trait.
 
+### `#[optimizer_callee]` / `#[optimizer_callee(from = ["…"])]`
+
+Says the optimizer may add calls to this stdlib function, so the calls a
+program makes are not all it will have, and nothing is assumed of its
+parameters from them. A rewrite adds calls to a function only where it carries
+this attribute.
+
+`from` names the compiler items whose calls a rewrite turns into calls of this
+one. The function then stays in the program wherever one of them does, and it
+is a `#[compiler_item]` itself, since a rewrite finds its callee by item.
+
+<!-- {"source":"wado-compiler/lib/core/prelude/string.wado"} -->
+
+```wado
+#[compiler_item("string_push_ascii")]
+#[optimizer_callee(from = ["string_push_char"])]
+```
+
 ### `#[immediate(...)]`
 
 Names a parameter that becomes a Wasm immediate: the argument's literal value is

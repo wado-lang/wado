@@ -69,6 +69,7 @@ pub trait TirMutVisitor {
             is_cm_export: _,
             inline_hint: _,
             compiler_item: _,
+            optimizer_callee: _,
             export_name: _,
             allocator_tag: _,
             kind,

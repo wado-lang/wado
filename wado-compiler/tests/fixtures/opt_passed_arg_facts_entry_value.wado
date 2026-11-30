@@ -1,0 +1,28 @@
+// What a caller passes from its own parameter includes the value that parameter
+// entered with, not only the ones its body assigns, so a mask none of them
+// carries is not what the callee's parameter holds.
+
+#[inline(never)]
+fn checked(h: i32) -> i32 {
+    if h >= 16 {
+        panic("out of range");
+    }
+    return h;
+}
+
+#[inline(never)]
+fn reset_then_pass(mut n: i32, reset: bool) -> i32 {
+    if reset {
+        n = 3;
+    }
+    return checked(n);
+}
+
+test "an assigned value" {
+    assert reset_then_pass(builtin::black_box(100), builtin::black_box(true)) == 3;
+}
+
+#[expect_trap]
+test "the value it entered with" {
+    reset_then_pass(builtin::black_box(100), builtin::black_box(false));
+}

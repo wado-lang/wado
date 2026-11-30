@@ -248,6 +248,7 @@ pub(super) fn freeze_pure_arith(
             if func.body.is_none() {
                 return (changed, refusals);
             }
+            let id = func.id;
             let FuncParts {
                 body,
                 locals,
@@ -264,7 +265,7 @@ pub(super) fn freeze_pure_arith(
                 .as_ref()
                 .map(|e| e.body_call_writes(body))
                 .unwrap_or_default();
-            let mut engine = facts.engine(body, buffers, locals, params, address_taken_locals);
+            let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);
             engine.seed_params();
             engine.set_call_writes(call_writes);
 

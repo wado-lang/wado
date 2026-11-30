@@ -106,6 +106,14 @@ fn collect_closure_call_keys(project: &NirPackage) -> IndexSet<FnKey> {
         .collect()
 }
 
+/// Whether the calls to `func` today are every call it will have, so what they
+/// all pass holds of its parameters.
+pub(super) fn callers_are_contract(project: &NirPackage, func: &NirFunction) -> bool {
+    func.optimizer_callee.is_none()
+        && func.id.is_some_and(|id| !project.may_gain_callers(id))
+        && is_dae_sroa_eligible(func, false)
+}
+
 /// Shared pinning predicate for `dae` and `sroa_param`: both refuse the same
 /// world-boundary and ABI-fixed shapes, and both accept a concrete trait-impl
 /// method (post-monomorphization every call site carries a resolved `func_id`).

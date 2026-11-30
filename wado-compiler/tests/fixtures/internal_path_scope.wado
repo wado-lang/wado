@@ -1,0 +1,11 @@
+// `internal(…)` names the modules of the package an item reaches, by path
+// from the declaring file.
+
+use { shared, Holder } from "./sub/internal_path_scope_lib.wado";
+
+test {
+    assert shared().value == 1;
+    let h = Holder { value: 2 };
+    assert h.value == 2;
+    assert Holder::make().value == 3;
+}

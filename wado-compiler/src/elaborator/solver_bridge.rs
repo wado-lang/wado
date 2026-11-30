@@ -1934,7 +1934,7 @@ impl SolverBridge {
                 continue;
             }
             let members = channel(&mut info.fields.iter().map(|(_, ty, _)| *ty));
-            let inputs = match info.closure() {
+            let inputs = match info.closure(defs.reaches()) {
                 Some(_) => Some(never.clone()),
                 None => members.clone(),
             };

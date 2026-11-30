@@ -1,0 +1,12 @@
+internal("../internal_path_scope.wado", "../internal_path_scope_*_err.wado")
+fn shared() -> Holder { return Holder { value: 1 }; }
+
+internal struct Holder {
+    internal("../internal_path_scope.wado") value: i32,
+}
+
+impl Holder {
+    internal("../internal_path_scope.wado") fn make() -> Holder {
+        return Holder { value: 3 };
+    }
+}

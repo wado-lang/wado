@@ -1451,6 +1451,7 @@ impl Monomorphizer {
             is_cm_export: false,
             inline_hint: generic.inline_hint,
             compiler_item: generic.compiler_item,
+            optimizer_callee: generic.optimizer_callee.clone(),
             export_name: generic.export_name.clone(),
             allocator_tag: generic.allocator_tag.clone(),
             kind: FunctionKind::Regular,

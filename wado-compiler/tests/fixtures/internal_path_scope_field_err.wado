@@ -1,0 +1,12 @@
+// `shared` names this file, but `Holder.value` names only another one.
+
+use { shared } from "./sub/internal_path_scope_lib.wado";
+
+test {
+    assert shared().value == 1;
+}
+
+__DATA__
+{
+  "compile_error": "field `value` of struct `Holder` is reached only from its own file and the modules `internal(\"../internal_path_scope.wado\")` names, and this module is not one of them"
+}

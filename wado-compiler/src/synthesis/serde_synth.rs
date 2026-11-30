@@ -491,6 +491,7 @@ fn field_schema_method_fn(
         is_dispatch_wrapper: false,
         inline_hint: InlineHint::Auto,
         compiler_item: None,
+        optimizer_callee: None,
         export_name: None,
         allocator_tag: None,
         kind: FunctionKind::Regular,

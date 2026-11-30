@@ -39,7 +39,8 @@ fn drain(cur: &mut Cursor) -> i32 {
 }
 
 export fn run() with Stdout {
-    let mut data = Inner { limit: 5, pos: 0, acc: 0 };
+    // An opaque `limit`, so no call-site constant stands in for the read.
+    let mut data = Inner { limit: builtin::black_box(5), pos: 0, acc: 0 };
     let mut cur = Cursor { inner: &mut data, started: false };
     let result = drain(&mut cur);
     // pos walks 0,1,2,3,4 -> acc = 0+1+2+3+4 = 10

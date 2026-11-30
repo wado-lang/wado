@@ -44,7 +44,7 @@ published, still ships one.
 
 | Language | Size (bytes) |
 | -------- | -----------: |
-| wado     |        7,366 |
+| wado     |        7,348 |
 | c        |       17,988 |
 | moonbit  |       23,593 |
 | zig      |       36,087 |
@@ -56,7 +56,7 @@ Reads gzip data from stdin and decompresses it.
 
 | Language | Size (bytes) | Notes                                  |
 | -------- | -----------: | -------------------------------------- |
-| wado     |       24,775 | stdin + gzip decompress (core:zlib)    |
+| wado     |       25,520 | stdin + gzip decompress (core:zlib)    |
 | c        |       34,571 | stdin + gzip decompress (zlib 1.3.1)   |
 | zig      |       47,393 | stdin + gzip decompress (std.compress) |
 | rust     |       91,141 | stdin + gzip decompress (zlib-rs)      |
@@ -67,7 +67,7 @@ Reads SQL from stdin and writes syntax-highlighted HTML to stdout.
 
 | Language | Size (bytes) | Notes                                       |
 | -------- | -----------: | ------------------------------------------- |
-| wado     |      334,582 | Gale-generated highlighter from `SQLite.g4` |
+| wado     |      333,122 | Gale-generated highlighter from `SQLite.g4` |
 | rust     |    3,489,763 | tree-sitter + tree-sitter-sequel            |
 
 ## Usage

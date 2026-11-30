@@ -1,0 +1,23 @@
+// A path without `*` that names no file misspells one, and a reach that
+// admits only its own file makes the item private.
+
+internal("./sub/internal_path_scope_lib.wado", "./sub/no_such_file.wado")
+fn misspelled() -> i32 { return 1; }
+
+internal("./internal_path_warnings.wado") fn only_here() -> i32 { return 2; }
+
+internal("./sub/*_nothing_matches.wado") fn pattern() -> i32 { return 3; }
+
+test {
+    assert misspelled() + only_here() + pattern() == 6;
+}
+
+__DATA__
+{
+  "test": {},
+  "warnings_contains": [
+    "`./sub/no_such_file.wado` names no file",
+    "this reach admits no module but its own file"
+  ],
+  "warnings_not_contains": ["internal_path_scope_lib.wado", "nothing_matches"]
+}
