@@ -37,7 +37,9 @@ mise run on-task-started
    a rate that rounds to a tie across runs cannot pair with the wrong ms/iter.
    Which benchmarks run, and in what order, is `benchmark/mise.toml`'s `all`
    task.
-3. Run http-routing separately (needs `oha` + pinned cores):
+3. Run http-routing only when the user names it: its time is in the host, so a
+   compiler change barely moves it, and its tables keep their last figures
+   otherwise. It runs separately (needs `oha` + pinned cores):
    `SLICE=10 ROUNDS=3 SHAPES="1 4" mise run benchmark-http-routing`. It keeps
    the per-(server, request) max internally, so one invocation suffices, and it
    measures one worker shape per entry in `SHAPES`. Add `HEADROOM_CHECK=1` when
