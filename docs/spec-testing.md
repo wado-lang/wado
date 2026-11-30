@@ -201,11 +201,12 @@ package keeps them in the user cache, `$XDG_CACHE_HOME/wado/test/` (else
 `wado test` with no path argument walks the current directory for `*.wado`
 files. It skips:
 
-- An entry a `.gitignore` matches. Each directory's `.gitignore` applies, and
-  so do those of its ancestors up to the git repository root, with git's rules:
-  the last matching rule wins, a pattern ending in `/` matches only a
-  directory, `!` negates, and `**` spans directories. No `git` binary is needed.
-- A directory listed in `.gitmodules`.
+- An entry git ignores, as `git` itself answers, by every rule it reads: each
+  `.gitignore`, `.git/info/exclude` and `core.excludesFile`. A tracked file is
+  not ignored. Outside a git checkout, or with no `git` to ask, nothing is. A
+  walked directory git ignores was named on purpose, so the walk below it is
+  not narrowed.
+- A git submodule, as the checkout's index records it.
 - A file or directory whose name starts with `.`.
 - A directory holding its own `wado.toml`. That directory is a separate
   package, walked on its own under its own `[test]` section. With no path
@@ -230,14 +231,15 @@ exclude = ["tests/fixtures/**"]
 include = ["lib/**/*_test.wado"]
 ```
 
-`exclude` and `include` are lists of glob patterns, matched against a path
-relative to the package root. `*` and `?` stop at a `/`, and `**` spans
-directories. `dir/**` also matches `dir` itself, so the walk does not enter it.
+`exclude` and `include` are lists of
+[path patterns](./spec-packages.md#path-patterns), relative to the package
+root. `include` carves files back out of what `exclude` removes: a file both
+match is discovered. Neither reaches what git ignores.
 
-`include` carves files back out of what `exclude` removes: a file both match is
-discovered. While `include` has any pattern, the walk still enters an excluded
-directory to look for one, but a `wado.toml` inside an excluded directory does
-not start a run of its own.
+While `include` is empty, an excluded directory is not entered, so `dir/**`
+keeps the walk out of `dir`. While it has any pattern, the walk still enters an
+excluded directory to look for one, but a `wado.toml` inside an excluded
+directory does not start a run of its own.
 
 ### Path Arguments
 

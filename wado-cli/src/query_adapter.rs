@@ -1022,7 +1022,7 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
-    use crate::discover::fixture::touch;
+    use crate::discover::fixture::{git_init, touch};
 
     fn specs(root: &Path) -> BTreeSet<String> {
         workspace_module_specs(root).unwrap().into_iter().collect()
@@ -1071,6 +1071,7 @@ mod tests {
     fn a_gitignored_file_is_not_in_the_workspace() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
+        git_init(root);
         touch(&root.join("a.wado"));
         touch(&root.join("target/gen.wado"));
         fs::write(root.join(".gitignore"), "target/\n").unwrap();

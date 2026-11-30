@@ -291,8 +291,8 @@ the raw hints instead, positioned in the LSP's default UTF-16 encoding.
 `scip` takes a directory (default `.`) and writes a
 [SCIP](https://github.com/scip-code/scip) index of every `.wado` file under it,
 each analyzed as its own entry, to `--output` (default `index.scip`).
-`--exclude <glob>`, repeatable and relative to that directory, leaves files
-out:
+`--exclude <pattern>`, a path pattern (`docs/spec-packages.md` § Path
+Patterns), repeatable and relative to that directory, leaves files out:
 
 ```sh
 wado query scip --output wado.scip --exclude 'wado-compiler/tests/**' .
@@ -322,8 +322,8 @@ package skips `**/generated/**` and `**/build/**` plus its own `[format] exclude
 `tests/**`, so the e2e fixtures and the golden format fixtures keep the
 hand-authored layouts that are part of the test.
 
-A directory argument is walked from the package that encloses it, so the globs
-match as authored whichever subdirectory you name. `wado format -w wado-compiler/tests` formats nothing and reports that directory as empty.
+A directory argument is walked from the package that encloses it, so the
+patterns match as authored whichever subdirectory you name. `wado format -w wado-compiler/tests` formats nothing and reports that directory as empty.
 
 **Caution:** naming a file bypasses the filters. The golden-fixture scripts
 rewrite excluded fixtures that way, so `wado format -w wado-compiler/tests/fixtures/x.wado` reformats it too, silently discarding a

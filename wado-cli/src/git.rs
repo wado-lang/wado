@@ -16,7 +16,6 @@ use wado_lsp::host::discovery::{
 };
 use wado_manifest::{GitTagInfo, MANIFEST_FILENAME, Manifest, ProviderError};
 
-use crate::args::CliExit;
 use crate::cache::{hold, root};
 use crate::discover::checkout_root;
 use crate::registry::parse_version_tag;
@@ -337,7 +336,7 @@ pub(crate) fn command() -> Command {
 /// ignore rules git reads, `.git/info/exclude` and `core.excludesFile`
 /// included. Outside a checkout, or with no `git` to ask, nothing is ignored,
 /// since no commit can then take the path either way.
-pub(crate) fn ignores(path: &Path) -> Result<bool, CliExit> {
+pub(crate) fn ignores(path: &Path) -> Result<bool, String> {
     let Some(checkout) = checkout_root(path) else {
         return Ok(false);
     };
@@ -349,16 +348,16 @@ pub(crate) fn ignores(path: &Path) -> Result<bool, CliExit> {
     {
         Ok(output) => output,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
-        Err(e) => return Err(CliExit::error(format!("running git check-ignore: {e}"))),
+        Err(e) => return Err(format!("running git check-ignore: {e}")),
     };
     match output.status.code() {
         Some(0) => Ok(true),
         Some(1) => Ok(false),
-        _ => Err(CliExit::error(format!(
+        _ => Err(format!(
             "git check-ignore {}: {}",
             path.display(),
             String::from_utf8_lossy(&output.stderr).trim()
-        ))),
+        )),
     }
 }
 

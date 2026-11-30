@@ -2705,9 +2705,7 @@ fn test_test_tap_format_produces_a_tap14_document() {
 
 #[test]
 fn test_test_filter_keeps_matching_path() {
-    // --filter is a path-based wildcard. `*` does not cross path
-    // separators (consistent with shell glob and `.gitignore`); use `**`
-    // to match across directories.
+    // `*` stays inside one path component; `**` spans directories.
     wado_test()
         .args([
             "--filter",
