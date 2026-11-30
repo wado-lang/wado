@@ -98,6 +98,7 @@ impl<affine T> List<T> {
     }
 
     /// Returns the total number of elements the list can hold without reallocating.
+    #[optimizer_callee]
     pub fn capacity(&self) -> i32 {
         return self.repr.len();
     }
@@ -131,6 +132,7 @@ impl<affine T> List<T> {
     /// instead of one per element, when the call is marked `unchecked`. The
     /// Wasm array bounds check still guards the store, so an under-reserved call
     /// traps rather than corrupting memory.
+    #[optimizer_callee]
     pub fn push_within_capacity(&mut self, value: T)
         contract self.len() < self.capacity(), "capacity must be reserved before the push"
     {
