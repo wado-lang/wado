@@ -6,7 +6,7 @@
 
 use { is_source, read_source, Scanner, Measure, AddedLines } from "./lib.wado";
 use { left_out_among } from "./left_out.wado";
-use { Cache } from "./cache.wado";
+use { Cache, trim, LIMIT } from "./cache.wado";
 use { args, println, eprintln, read_stdin, Stdin, Stdout, Stderr, Environment } from "core:cli";
 use fs from "core:fs";
 use { Preopens, WalkEntry } from "core:fs";
@@ -175,6 +175,9 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
             },
             Err(message) => eprintln(`skipped ${path}: ${message}`),
         }
+    }
+    if let Some(dir) = &cache_dir && let Err(e) = trim(dir, LIMIT) {
+        eprintln(`cache not trimmed: ${e}`);
     }
     let parsed = MonotonicClock::now();
     let mut groups = scanner.groups(similarity);

@@ -54,8 +54,9 @@ read, and counts the lines added under a header with no `b/` path, as
 content, so a later scan parses only the files whose content it has not seen.
 An entry is keyed by the source's extension and content, under a directory
 keyed by the options that change what is gathered, so neither an edit nor an
-option reads a stale one. Scans sharing a directory may run at once. Nothing
-removes an entry no file has any more: delete the directory to reclaim it.
+option reads a stale one. Scans sharing a directory may run at once. Each scan
+then removes the entries written longest ago until the directory holds at most
+256 MB (`LIMIT` in `src/cache.wado`).
 
 Each group prints its largest member's size, the least similarity between two
 of its members, and every member's lines, the groups that repeat the most

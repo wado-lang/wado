@@ -2,10 +2,11 @@
 //! An entry is named by the digest of the file's language and content, under a
 //! directory named by the digest of the scanner's fingerprint, so neither a
 //! changed file nor a changed option reads a stale entry. An entry is written
-//! once and replaced whole, so scans running at once share the directory.
+//! once and replaced whole, so scans running at once share the directory: one
+//! that trims it removes entries the other reads again on its next scan.
 
 use fs from "core:fs";
-use { Preopens, FsError } from "core:fs";
+use { Preopens, FsError, Instant } from "core:fs";
 use { sha256, Sha256, Digest } from "core:digest";
 use { FileUnits, Scanner } from "./similar.wado";
 
@@ -36,6 +37,40 @@ impl Cache {
         key.update(source);
         return Entry { path: fs::join(&self.dir, &key.finalize().to_hex()) };
     }
+}
+
+/// What a cache holds at most, in bytes, once `trim` has run: a scan of this
+/// repository writes about a seventh of it.
+pub global LIMIT: u64 = 256_000_000;
+
+struct Stored {
+    path: String,
+    size: u64,
+    modified: Option<Instant>,
+}
+
+/// Removes the entries under `root` written longest ago, until those left
+/// hold at most `limit` bytes, and returns how many it removed.
+pub fn trim(root: &String, limit: u64) -> Result<i32, FsError> with Preopens {
+    let mut stored: List<Stored> = [];
+    for let found of fs::walk_dir(root)? {
+        let entry = found?;
+        if entry.type matches { _::File } {
+            let meta = fs::metadata(&entry.path)?;
+            stored.push(Stored { path: entry.path, size: meta.size, modified: meta.modified });
+        }
+    }
+    stored.sort_by(|a, b| b.modified.cmp(&a.modified));
+    let mut kept: u64 = 0;
+    let mut removed = 0;
+    for let s of &stored {
+        kept += s.size;
+        if kept > limit {
+            fs::remove_file(&s.path)?;
+            removed += 1;
+        }
+    }
+    return Ok(removed);
 }
 
 impl Entry {
