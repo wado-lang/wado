@@ -2734,8 +2734,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // order chose there answers the reference itself, so that is its
         // receiver.
         let receiver_type_id = match through_ref {
-            Some(kind) if is_blanket_type_param => receiver_type_id
-                .map(|referent| self.tysys.type_table.borrow_mut().make_ref_of(kind, referent)),
+            Some(kind) if is_blanket_type_param => receiver_type_id.map(|referent| {
+                self.tysys
+                    .type_table
+                    .borrow_mut()
+                    .make_ref_of(kind, referent)
+            }),
             _ => receiver_type_id,
         };
         // Qualified in the impl's own frame by the decl pass: the call site's

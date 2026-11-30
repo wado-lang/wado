@@ -31,8 +31,7 @@ use crate::name::FqTraitName;
 use crate::synthesis::template::{
     answering_block_module, blanket_impl_args, blanket_is_reflect_keyed, has_reflect_kind,
     method_template_at, ranked_ref_blanket, ranked_value_blanket, ref_blanket_instance,
-    value_blanket_subject,
-    trait_call_template, written_impl_at, written_newtype_link,
+    trait_call_template, value_blanket_subject, written_impl_at, written_newtype_link,
 };
 use crate::tir;
 use crate::token::Span;
@@ -3219,17 +3218,20 @@ impl Monomorphizer {
         // newtype inheritance reuses it — and only a blanket in `blanket_impls`.
         // A value blanket answering the reference precedes any impl on what
         // it points to.
-        let generic_or_concrete = at_reference.is_none().then(|| {
-            self.functions.generic_or_concrete_impl_module(
-                &new_info,
-                receiver_module.as_ref(),
-                receiver_type_id,
-                type_table,
-            )
-        });
+        let generic_or_concrete = at_reference
+            .is_none()
+            .then(|| {
+                self.functions.generic_or_concrete_impl_module(
+                    &new_info,
+                    receiver_module.as_ref(),
+                    receiver_type_id,
+                    type_table,
+                )
+            })
+            .flatten();
         // Module and receiver param must be read off this same blanket: the
         // call-site type-param head matches only a direct `T::method` call.
-        let blanket = if ref_impl.is_none() && generic_or_concrete.flatten().is_none() {
+        let blanket = if ref_impl.is_none() && generic_or_concrete.is_none() {
             new_info.trait_name.as_ref().and_then(|tn| {
                 ranked_value_blanket(&self.functions.trait_env, tn, subject, type_table).cloned()
             })
@@ -3272,12 +3274,7 @@ impl Monomorphizer {
         // that instance.
         let served_by_receiver_scan = receiver_has_type_args && blanket_module.is_none();
         let trait_slots = template.as_ref().and_then(|template| {
-            self.trait_bound_slots(
-                template,
-                subject,
-                &new_info.trait_type_args,
-                type_table,
-            )
+            self.trait_bound_slots(template, subject, &new_info.trait_type_args, type_table)
         });
         let monomorph_info = if let Some(impl_type_args) = trait_slots {
             Some(MonomorphInfo {
@@ -3292,7 +3289,6 @@ impl Monomorphizer {
             // Blanket impl: an associated-type projection (`S::SeqSerializer^…`)
             // keeps `new_func_name`; every other blanket is keyed by its own
             // receiver param.
-            let recv_inner = subject;
             // A blanket `impl<T: Bound<Assoc = P>, P> Trait for T` is keyed by
             // `[T, T::Assoc, …]`, so its instance name matches the template's
             // arity. A plain one-arg blanket (`impl<I: Iterator> IntoIterator
@@ -3301,7 +3297,7 @@ impl Monomorphizer {
                 blanket_impl_args(
                     &self.functions.trait_env,
                     b,
-                    recv_inner,
+                    subject,
                     &new_info.trait_type_args,
                     type_table,
                 )
@@ -3317,7 +3313,7 @@ impl Monomorphizer {
                 // A value blanket is keyed by the receiver it serves. The
                 // enclosing function's arguments name that only where the
                 // receiver is its first parameter, never for `X::Item`.
-                _ if blanket.is_some() => vec![recv_inner],
+                _ if blanket.is_some() => vec![subject],
                 _ => type_args,
             };
             Some(MonomorphInfo {

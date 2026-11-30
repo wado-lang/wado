@@ -124,9 +124,15 @@ pub fn holds_with_args(
     .holds(ty, trait_, args)
 }
 
-/// [`holds`] at `ty` itself: an answer a newtype inherits from its base, or a
-/// reference from its pointee, does not count.
-pub fn holds_itself(program: &Program, env: &Env, ty: &SolverType, trait_: TraitDeclId) -> Verdict {
+/// [`holds_with_args`] at `ty` itself: an answer a newtype inherits from its
+/// base, or a reference from its pointee, does not count.
+pub fn holds_itself(
+    program: &Program,
+    env: &Env,
+    ty: &SolverType,
+    trait_: TraitDeclId,
+    args: &[SolverType],
+) -> Verdict {
     Query {
         program,
         env,
@@ -135,7 +141,7 @@ pub fn holds_itself(program: &Program, env: &Env, ty: &SolverType, trait_: Trait
         at_itself: Some(ty.clone()),
         following: Vec::new(),
     }
-    .holds(ty, trait_, &[])
+    .holds(ty, trait_, args)
 }
 
 /// `requests` with every body they owe in turn: a structural body calls its
@@ -234,8 +240,7 @@ struct Query<'a> {
     member_next: bool,
     /// A type this query answers about at the type itself, without inheriting
     /// its newtype base's impls or, for a reference, its pointee's. Selection
-    /// asks this way so that a blanket
-    /// whose bound only the base carries is a candidate at the base's level and
+    /// asks this way so that a blanket whose bound only the base carries is a candidate at the base's level and
     /// not at the newtype's — rank 1's question
     /// (`docs/wep-2026-09-01-trait-resolution.md`). The subject stays the same
     /// through a chained blanket's bounds, so the restriction travels with it.

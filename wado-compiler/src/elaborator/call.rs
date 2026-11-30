@@ -3655,8 +3655,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             bound.type_args.is_empty()
                 && self.tysys.bound_written(bound).is_some_and(|trait_| {
                     self.tysys.type_implements_trait(ctx, shared, &trait_)
-                        && (!self.tysys.solver().holds_itself(&self.tysys, ctx, arg, &trait_)
-                            || self.tysys.solver().holds_itself(&self.tysys, ctx, shared, &trait_))
+                        && (!self
+                            .tysys
+                            .solver()
+                            .holds_itself(&self.tysys, ctx, arg, &trait_)
+                            || self
+                                .tysys
+                                .solver()
+                                .holds_itself(&self.tysys, ctx, shared, &trait_))
                 })
         });
         meets.then_some(shared)

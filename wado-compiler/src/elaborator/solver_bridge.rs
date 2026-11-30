@@ -17,9 +17,10 @@ use crate::trait_solver::{
     ArgDefault, AssocEquality, AssocId, Candidate, Candidates, Declaration, Env, Fact, ImplDef,
     ImplId, ImplOrigin, MethodId, ModuleId, ModuleScope, ParamBound, ParamDef, Pin, Program,
     RefRule, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict,
-    answering_link, answers_at_reference, bound_candidates, bound_candidates_at_any_args, candidates, cmp_giving_eq,
-    comparison_row, derive, derive_alongside, holds_itself, holds_with_args, instance_candidates, mark_rejected,
-    owed, pair_comparisons, rank, rank_open, sourced, written_comparison, written_over,
+    answering_link, answers_at_reference, bound_candidates, bound_candidates_at_any_args,
+    candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_itself,
+    holds_with_args, instance_candidates, mark_rejected, owed, pair_comparisons, rank, rank_open,
+    sourced, written_comparison, written_over,
 };
 use crate::type_table::{AnonStructId, TypeTable};
 
@@ -2483,10 +2484,9 @@ impl SolverBridge {
     ) -> bool {
         self.question(tysys, ctx, type_id, asked, Variables::Refused)
             .is_ok_and(|q| {
-                q.args.is_empty()
-                    && holds_itself(&self.program, &q.env, &q.ty, q.trait_)
-                        .settled()
-                        .is_some()
+                holds_itself(&self.program, &q.env, &q.ty, q.trait_, &q.args)
+                    .settled()
+                    .is_some()
             })
     }
 

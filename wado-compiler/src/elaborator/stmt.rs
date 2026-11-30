@@ -3042,7 +3042,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // unless a `ForOf` written for it says otherwise.
         let walks_value = reference_starts_its_walk
             || !walks_operand
-                && !self.tysys.type_table.borrow().is_reference(into_iter_receiver_type)
+                && !self
+                    .tysys
+                    .type_table
+                    .borrow()
+                    .is_reference(into_iter_receiver_type)
                 && self.tysys.is_affine(
                     into_iter_receiver_type,
                     &self.annotate_ctx.trait_ctx.affine_params(),
