@@ -1904,15 +1904,16 @@ eq_constant_time(&mac, &expected);   // any AsByteSlice: ByteList, String, …
 
 ### core:cli
 
-`println` / `eprintln` / `print` / `eprint`, `args`, `program_name`, `env`, `cwd`,
-`exit`; `log_stdout` / `log_stderr` print with no effect. See
-[`core:cli`](./stdlib-core-cli.md).
+`println` / `eprintln` / `print` / `eprint`, `read_stdin`, `args`,
+`program_name`, `env`, `cwd`, `exit`; `log_stdout` / `log_stderr` print with no
+effect. See [`core:cli`](./stdlib-core-cli.md).
 
 ```wado
-use { println, eprintln, print, eprint, Stdout, Stderr } from "core:cli";
+use { println, eprintln, print, eprint, read_stdin, Stdin, Stdout, Stderr } from "core:cli";
 use { args, program_name, env } from "core:cli";
 
 println("hello");
+let input = read_stdin()?;   // Result<ByteList, ErrorCode>, read to its end
 for let arg of args() { println(`arg: ${arg}`); }   // what follows the program name
 program_name();   // Some("app.wado") under `wado run app.wado`, never the runner
 if let Some(home) = env("HOME") { println(`HOME=${home}`); }

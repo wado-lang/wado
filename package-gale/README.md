@@ -239,10 +239,12 @@ refused.
 
 `"verify"` builds the tree `"exact"` builds. Wherever `"exact"` asks the
 simulator to settle an ambiguity, the parser also runs the pick `"longest"`
-would make there, and keeps the first decision where the two differ. A parse
-that ends with no syntax error then panics, naming that decision. One that ends
-with a syntax error does not: on input the jar rejects, the simulator's pick is
-a guess at how to fail, and a different pick is not a wrong one. The
+would make there, and keeps the first decision where the two differ. Every
+parse entry then returns `Result<ParseResult, VerifyMismatch>`. A parse that
+ends with no syntax error returns that decision as the error: its rule, number
+and token, both picks, and the parse. One that ends with a syntax error does not: on input
+the jar rejects, the simulator's pick is a guess at how to fail, and a different
+pick is not a wrong one. The
 left-recursion loop's choice of suffix, the lookahead DFA and the LR table are
 static shortcuts `"exact"` takes too, and are checked against the simulator the
 same way. A non-greedy `??` `*?` `+?` is not checked, nor is a decision in a
@@ -254,6 +256,35 @@ predicates print is taken back out of the output, but a predicate that changes
 the parser's state changes it again, so under `"verify"` it can change the
 parse. It is for finding where the tournament departs from ANTLR4 over real
 inputs, not for use.
+
+A mismatch found on a large input can be shrunk to a small one that still
+shows it. `wado-lang:gale` exports `reduce`, which cuts the text down guided by
+its syntax tree, and `ReduceTree`, the tree it reads. A parser generated under
+`"verify"` also carries `walk_spans`, which builds that tree from a parse:
+
+```wado
+use { reduce, ReduceTree } from "wado-lang:gale";
+use { parse, walk_spans } from "./Arith.g4"
+    with { generator: { module: "wado-lang:gale", options: { prediction: "verify" } } };
+
+fn tree_of(text: &String) -> ReduceTree {
+    let p = parse(text).unwrap_err().parse;
+    let mut tree = ReduceTree::new();
+    walk_spans(&p.cst, &p.tokens, |k, s, e| tree.open(k, s, e), |s, e| tree.leaf(s, e), || tree.close());
+    return tree;
+}
+
+fn shrink(input: String) -> String {
+    let target = parse(&input).unwrap_err();
+    return reduce(input, tree_of, |text| parse(text) matches {
+        Err(m) && m.decision == target.decision && m.picker == target.picker
+    });
+}
+```
+
+The test passed to `reduce` must accept the input it starts from, and it is
+asked once per distinct candidate. [`docs/reducer.md`](./docs/reducer.md) says
+how the reducer works.
 
 The generated SQLite parser is 1.0 MB under `"longest"`, 2.9 MB under `"exact"`
 and 3.5 MB under `"verify"` (`gale gen --prediction <mode>`).

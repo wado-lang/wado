@@ -1,0 +1,20 @@
+use { verified } from "../src/verified.wado";
+
+// Reduced by `tools/reduce.wado` from `wado-cli/src/registry.rs`: in `type_`,
+// the tournament picks 2 and the simulator 0.
+
+#[TODO]
+test "the tournament agrees with the simulator on a bound list ending in `+`" {
+    let source = "fn on_blocking()
+where T: , F: FnOnce() -> ProviderError +
+{
+}
+";
+    // A parse with a syntax error verifies nothing, so it must not pass this.
+    match verified(&source) {
+        Ok(r) => {
+            assert r.diagnostics.is_empty();
+        },
+        Err(m) => panic(`${m}`),
+    }
+}

@@ -53,15 +53,23 @@ global TESTS: String = "package-gale/tests";
 /// A plain literal, so the template it emits stays unexpanded here.
 global ASSERT_LINE: String = "    assert actual == norm, `\\ninput:    ${input}\\nexpected: ${norm}\\nactual:   ${actual}`;";
 
-/// One pinned grammar. `generator` is the `generator: { … }` the test file
-/// imports it with, as written there.
+/// One pinned grammar. Under `prediction: "verify"` its parse returns a
+/// `Result`.
 struct Target {
     key: String,
     grammar: String,
     start: String,
     module: String,
     cases: String,
-    generator: String,
+    verifies: bool,
+}
+
+impl Target {
+    /// The `generator: { … }` the test file imports it with, as written there.
+    fn generator(&self) -> String {
+        let options = if self.verifies { ", options: { prediction: \"verify\" }" } else { "" };
+        return `{ module: "../src/generator.wado", output_dir: "./generated/cst_${self.key}"${options} }`;
+    }
 }
 
 fn targets() -> List<Target> {
@@ -72,7 +80,7 @@ fn targets() -> List<Target> {
             start: "parse",
             module: "sqlite",
             cases: "tests/oracle/sqlite/cases.sql",
-            generator: "{ module: \"../src/generator.wado\", output_dir: \"./generated/cst_sqlite\", options: { prediction: \"verify\" } }",
+            verifies: true,
         },
         Target {
             key: "json",
@@ -80,7 +88,7 @@ fn targets() -> List<Target> {
             start: "json",
             module: "json",
             cases: "tests/oracle/json/cases.json",
-            generator: "{ module: \"../src/generator.wado\", output_dir: \"./generated/cst_json\" }",
+            verifies: false,
         },
     ];
 }
@@ -88,7 +96,7 @@ fn targets() -> List<Target> {
 /// Gale's tree for `input`, by the parser the target's test file imports.
 fn gale_tree(key: &String, input: &String) -> String {
     if *key == "sqlite" {
-        return sqlite::to_string_tree(&sqlite::parse(input));
+        return sqlite::to_string_tree(&sqlite::parse(input).unwrap());
     }
     assert *key == "json";
     return json::to_string_tree(&json::parse(input));
@@ -187,6 +195,7 @@ fn regen(jar: &Jar, target: &Target) -> Result<(), String> with (Process, Preope
     let [tests, count, todo] = tests?;
 
     let module = target.module;
+    let unwrap = if target.verifies { ".unwrap()" } else { "" };
     let out = fs::join(TESTS, `driver_cst_${target.key}_oracle_test.wado`);
     let text = wado`#![generated(by = "package-gale/tools/regen_oracle.wado")]
 // Do not edit by hand — re-run tools/regen_oracle.wado ${target.key} to regenerate.
@@ -198,12 +207,12 @@ fn regen(jar: &Jar, target: &Target) -> Result<(), String> with (Process, Preope
 
 use ${module} from "./grammars/${target.grammar}"
     with {
-        generator: ${target.generator},
+        generator: ${target.generator()},
     };
 use { normalize_tree } from "./support/tree_compare.wado";
 
 fn assert_tree<S: AsStrSlice, S1: AsStrSlice>(input: S, expected: S1) {
-    let result = ${module}::parse(input);
+    let result = ${module}::parse(input)${unwrap};
     let actual = ${module}::to_string_tree(&result);
     let norm = normalize_tree(expected);
 ${ASSERT_LINE}

@@ -1,0 +1,44 @@
+//! The source files a search reads: those Git tracks or would track. A
+//! generated file is kept, since `wasi:*` and the DOM bindings are code to
+//! call. Test code is left out unless asked for.
+
+use { availability, cmd, Availability, Process } from "core:process";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+
+/// Whether a path names a file in a language Firebrand reads.
+pub fn is_source(path: &String) -> bool {
+    return path.ends_with(".rs") || path.ends_with(".wado");
+}
+
+/// Whether `path` holds test code by where it is: under a `tests` directory,
+/// in a `tests.rs` that a `#[cfg(test)] mod tests;` reads, or in a
+/// `*_test.wado` beside the module it tests.
+pub fn is_test_path(path: &String) -> bool {
+    let parts: List<String> = path.split("/").collect();
+    let file = parts[parts.len() - 1];
+    let stem = match file.rsplit_once(".") {
+        Some([s, _]) => s.to_string(),
+        null => file,
+    };
+    return parts.contains_str("tests") || stem == "tests" || stem.ends_with("_test");
+}
+
+/// The Rust and Wado files under `roots`, or why Git could not list them.
+/// `all` keeps the test code.
+pub fn source_files(roots: &List<String>, all: bool) -> Result<List<String>, String> with (Process, Preopens) {
+    let spawning = availability();
+    if spawning != Availability::Available {
+        return Result::Err(`this host does not run git (${spawning})`);
+    }
+    let listed = cmd`git ls-files -z --cached --others --exclude-standard -- ${roots}`.read().map_err(|e| `${e}`)?;
+    let mut paths: List<String> = [];
+    for let p of String::try_from_utf8(listed).map_err(|e| `${e}`)?.split("\u{0}") {
+        let path = p.to_string();
+        // The index still lists a file deleted from the work tree.
+        if is_source(&path) && (all || !is_test_path(&path)) && fs::exists(&path) {
+            paths.push(path);
+        }
+    }
+    return Result::Ok(paths);
+}

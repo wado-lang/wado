@@ -3113,7 +3113,7 @@ fn "core:zlib/read_dynamic_tables$sroa[return]"(state, input) {
     let $licm_ptr_232: i32;
     let $hfs_next_235: i32;
     let $av_236: u64;
-    let $av_241: u64;
+    let $av_243: u64;
     let $mv$$match_45$0: i32;
     let $mv$$match_45$1: "core:zlib//enum:ZlibError";
     multivalue_bind [$mv$$match_45$0, $mv$$match_45$1] = "core:zlib/core:zlib/InflateState::need_bits$unchecked$sroa[return]"(state, input, 14);
@@ -3275,7 +3275,7 @@ fn "core:zlib/read_dynamic_tables$sroa[return]"(state, input) {
             };
             root = select i32(value_65 == 18, 11, 3);
             hold_179 = builtin::i64_extend_i32_s(op);
-            op = root + root = builtin::i32_wrap_i64(local.tee $av_241(state.hold) & ((1_i64 << hold_179) - 1_i64)); state.hold = $av_241 >>u hold_179; state.bits = state.bits - op; root;
+            op = root + root = builtin::i32_wrap_i64(local.tee $av_243(state.hold) & ((1_i64 << hold_179) - 1_i64)); state.hold = $av_243 >>u hold_179; state.bits = state.bits - op; root;
             if @unlikely(((value_65 == 16) & ($mv$$match_46$1 == 0)) | (($mv$$match_46$1 + op) > $mv$$match_45$1)) {
                 cold_path;
                 return 1, 12;
@@ -9076,11 +9076,10 @@ fn "core:zlib/core:zlib/BitWriter::flush"(self) {
     let used_3: i32;
     let $licm_output_15: ref "core:prelude/list.wado//List<u8>";
     let $licm_repr_16: ref Array<u8>;
-    let $av_17: i32;
     $licm_repr_16 = local.tee $licm_output_15(self.output).repr;
     b1426: block {
         l1427: loop {
-            break_if b1426 local.tee $av_17(self.bits) < 8;
+            break_if b1426 self.bits < 8;
             value_2 = builtin::i32_wrap_i64(self.buf & 255_i64);
             if @unlikely(local.tee used_3($licm_output_15.used) >= builtin::array_len($licm_repr_16)) {
                 cold_path;
@@ -9090,19 +9089,19 @@ fn "core:zlib/core:zlib/BitWriter::flush"(self) {
             builtin::array_set_u8($licm_repr_16, used_3, value_2);
             $licm_output_15.used = used_3 + 1;
             self.buf = self.buf >>u 8_i64;
-            self.bits = $av_17 - 8;
+            self.bits = self.bits - 8;
             continue l1427;
         };
     };
     if self.bits > 0 {
         $licm_output_15 = self.output;
-        $av_17 = builtin::i32_wrap_i64(self.buf & 255_i64);
-        if @unlikely(local.tee value_2($licm_output_15.used) >= builtin::array_len($licm_output_15.repr)) {
+        value_2 = builtin::i32_wrap_i64(self.buf & 255_i64);
+        if @unlikely(local.tee used_3($licm_output_15.used) >= builtin::array_len($licm_output_15.repr)) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"($licm_output_15);
         }
-        builtin::array_set_u8($licm_output_15.repr, value_2, $av_17);
-        $licm_output_15.used = value_2 + 1;
+        builtin::array_set_u8($licm_output_15.repr, used_3, value_2);
+        $licm_output_15.used = used_3 + 1;
         self.buf = 0_i64;
         self.bits = 0;
     }

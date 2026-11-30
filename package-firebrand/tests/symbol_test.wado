@@ -1,0 +1,83 @@
+use { Decl, DeclKind } from "../src/decl.wado";
+use { names_decl, parse_symbol } from "../src/symbol.wado";
+
+fn decl(path: String, owner: String, owner_names: List<String>, name: String) -> Decl {
+    return Decl { path, line: 1, kind: DeclKind::Fn, name, owner, owner_names, head: "", doc: "" };
+}
+
+fn shown(query: String) -> String {
+    return match parse_symbol(&query) {
+        Some(s) => `${s.module.join("/")} | ${s.owner.unwrap_or("-")} | ${s.name}`,
+        null => "none",
+    };
+}
+
+test "symbol shapes" {
+    assert shown("HashMap::get_ref_str") == " | HashMap | get_ref_str";
+    assert shown("HashMap.get_ref_str") == " | HashMap | get_ref_str";
+    assert shown("f64::sin") == " | f64 | sin";
+    assert shown("core:cbor#CborDeserializer.peek_byte") == "core/cbor | CborDeserializer | peek_byte";
+    assert shown("core:json#from_string") == "core/json | - | from_string";
+    assert shown("./example/hello.wado#run") == "example/hello | - | run";
+    assert shown("wado-lang:gale#generate") == "package_gale | - | generate";
+    assert shown("wado-lang:loam/src/graph.wado#Graph.new") == "package_loam/src/graph | Graph | new";
+    assert shown("wado_compiler::type_table::TypeTable::find_builtin_array") == "wado_compiler/type_table | TypeTable | find_builtin_array";
+    assert shown("crate::lexer::tokenize") == "crate | lexer | tokenize";
+}
+
+test "other queries are no symbol" {
+    assert shown("get_ref_str") == "none";
+    assert shown("hashmap get by view") == "none";
+    assert shown("(&self) -> Option<&V>") == "none";
+}
+
+fn named(query: String, d: &Decl) -> bool {
+    return names_decl(&parse_symbol(&query).unwrap(), d);
+}
+
+test "a symbol names its declaration and no other" {
+    let get = decl(
+        "wado-compiler/lib/core/collections/hashmap.wado",
+        "impl<V: Ref> HashMap<String, V>",
+        ["HashMap"],
+        "get_ref_str",
+    );
+    assert named("HashMap::get_ref_str", &get);
+    assert named("core:collections#HashMap.get_ref_str", &get);
+    assert !named("core:json#HashMap.get_ref_str", &get);
+    assert !named("TreeMap::get_ref_str", &get);
+    assert !named("core:collections#get_ref_str", &get);
+
+    let find = decl("wado-compiler/src/type_table.rs", "impl TypeTable", ["TypeTable"], "find_builtin_array");
+    assert named("wado_compiler::type_table::TypeTable::find_builtin_array", &find);
+    assert named("crate::type_table::TypeTable::find_builtin_array", &find);
+    assert !named("wado_lsp::type_table::TypeTable::find_builtin_array", &find);
+
+    let top = decl("package-gale/src/codegen.wado", "", [], "generate");
+    assert named("wado-lang:gale#generate", &top);
+    assert named("wado-lang:gale/src/codegen.wado#generate", &top);
+    assert named("./package-gale/src/codegen.wado#generate", &top);
+    assert named("codegen::generate", &top);
+    assert !named("lexer::generate", &top);
+}
+
+test "an inline module is a module segment" {
+    let run = Decl {
+        ..decl("src/lib.rs", "", [], "run"),
+        modules: ["nested"],
+    };
+    assert names_decl(&parse_symbol(&"crate::nested::run").unwrap(), &run);
+    assert !names_decl(&parse_symbol(&"crate::other::run").unwrap(), &run);
+}
+
+test "an owner in lower case, as a primitive's impl has" {
+    let sin = decl("wado-compiler/lib/core/prelude/numeric.wado", "impl f64", ["f64"], "sin");
+    assert named("f64::sin", &sin);
+    assert !named("f32::sin", &sin);
+}
+
+test "either side of a trait impl owns its members" {
+    let next = decl("a.wado", "impl Iterator for Countdown", ["Iterator", "Countdown"], "next");
+    assert named("Iterator::next", &next);
+    assert named("Countdown::next", &next);
+}

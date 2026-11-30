@@ -1,0 +1,253 @@
+//! Reading a unified diff by the lines the change leaves.
+
+use { HashMap } from "core:collections";
+
+/// What one line of a unified diff is. A line inside a hunk is read by its
+/// first character alone, so a removed line that reads `--- x` or an added one
+/// that reads `+++ b/x` is a line of the file, not a header.
+pub variant DiffLine {
+    /// `diff --git …`, which starts a file's part.
+    Start,
+    /// `+++ b/<path>`: the path of the file the part's hunks change.
+    File(String),
+    /// `+++ /dev/null`: the file the change deleted, by the path the part's
+    /// `--- a/<path>` gave it.
+    Deleted(String),
+    /// A hunk header: its new side's first line and its line count.
+    Hunk([i32, i32]),
+    Added,
+    Removed,
+    Context,
+    /// A header line before the hunks, or git's note that a side ends without
+    /// a newline.
+    Other,
+}
+
+/// Each line of `diff`, with what it is.
+pub fn diff_lines(diff: &String) -> List<[String, DiffLine]> {
+    let mut out: List<[String, DiffLine]> = [];
+    let mut in_hunk = false;
+    let mut old_path = "";
+    for let l of diff.lines() {
+        let line = l.to_string();
+        let kind = if l.starts_with("diff --git ") {
+            in_hunk = false;
+            DiffLine::Start;
+        } else if let Some(hunk) = l.strip_prefix("@@ ") {
+            in_hunk = true;
+            DiffLine::Hunk(new_side(hunk.to_string()));
+        } else if !in_hunk && let Some(path) = header_path(l, "--- ", "a/") {
+            old_path = path;
+            DiffLine::Other;
+        } else if !in_hunk && l == "+++ /dev/null" {
+            DiffLine::Deleted(old_path);
+        } else if !in_hunk && let Some(path) = header_path(l, "+++ ", "b/") {
+            DiffLine::File(path);
+        } else if !in_hunk || l.starts_with("\\") {
+            DiffLine::Other;
+        } else if l.starts_with("+") {
+            DiffLine::Added;
+        } else if l.starts_with("-") {
+            DiffLine::Removed;
+        } else {
+            DiffLine::Context;
+        };
+        out.push([line, kind]);
+    }
+    return out;
+}
+
+/// The path a `marker` header names on `side` (`a/` or `b/`). Git quotes a path
+/// C-style when it holds a byte it would otherwise have to escape, which
+/// `core.quotePath` widens to every byte past ASCII.
+fn header_path<S: AsStrSlice>(line: S, marker: String, side: String) -> Option<String> {
+    let Some(rest) = line.as_str_slice().strip_prefix(&marker) else {
+        return null;
+    };
+    let named = if rest.starts_with("\"") { unquoted(rest.to_string()) } else { rest.to_string() };
+    return named.strip_prefix(&side).map(|p| p.to_string());
+}
+
+/// A C-style quoted string's text: its escapes are single characters or three
+/// octal digits, one byte each.
+fn unquoted(quoted: String) -> String {
+    let b: List<u8> = quoted.bytes().collect();
+    let mut out: List<u8> = [];
+    let mut i = 1;
+    while i < b.len() - 1 {
+        if b[i] != b'\\' {
+            out.push(b[i]);
+            i += 1;
+            continue;
+        }
+        let c = b[i + 1];
+        if b'0' <= c && c <= b'7' {
+            out.push(c - b'0' << 6 | b[i + 2] - b'0' << 3 | b[i + 3] - b'0');
+            i += 4;
+            continue;
+        }
+        out.push(match c {
+            b'a' => 7,
+            b'b' => 8,
+            b't' => 9,
+            b'n' => 10,
+            b'v' => 11,
+            b'f' => 12,
+            b'r' => 13,
+            _ => c,
+        });
+        i += 2;
+    }
+    return String::from_utf8_lossy(out as ByteList);
+}
+
+/// The paths of the files `diff` changes and leaves in place.
+pub fn diff_files(diff: &String) -> List<String> {
+    let mut out: List<String> = [];
+    for let [_, kind] of diff_lines(diff) {
+        if let _::File(path) = kind {
+            out.push(path);
+        }
+    }
+    return out;
+}
+
+/// The lines a diff adds, by the path of their file: what a change wrote, as
+/// against what it kept around it or took away.
+pub struct AddedLines {
+    lines: HashMap<String, List<i32>>,
+    /// The lines added under a header that names no `b/` path, as a diff
+    /// written with `diff.noprefix` or `diff.mnemonicPrefix` gives.
+    pub unplaced: i32,
+}
+
+impl AddedLines {
+    pub fn of(diff: &String) -> AddedLines {
+        let mut lines = HashMap::<String, List<i32>>::new();
+        let [mut path, mut n, mut unplaced] = ["", 0, 0];
+        for let [_, kind] of diff_lines(diff) {
+            match kind {
+                _::Start | _::Deleted(_) => path = "",
+                _::File(p) => path = p,
+                _::Hunk([start, _]) => n = start,
+                _::Added => {
+                    if path.is_empty() {
+                        unplaced += 1;
+                    } else {
+                        lines.update(path, [], |l| l.push(n));
+                    }
+                    n += 1;
+                },
+                _::Context => n += 1,
+                _::Removed | _::Other => {
+                },
+            }
+        }
+        return AddedLines { lines, unplaced };
+    }
+
+    /// The paths the diff adds lines to.
+    pub fn files(&self) -> List<String> {
+        return self.lines.keys().map(|path| *path).collect();
+    }
+
+    /// Whether the diff adds a line of `path` from `first` to `last`, both
+    /// 1-based and inclusive.
+    pub fn touches(&self, path: &String, first: i32, last: i32) -> bool {
+        let Some(lines) = self.lines.get_ref_str(path) else {
+            return false;
+        };
+        return lines.iter_ref().any(|l| first <= *l && *l <= last);
+    }
+}
+
+/// The first line and the line count of the new side of a hunk header's
+/// ranges, `-a,b +c,d @@ …`. A count left out is 1.
+fn new_side(ranges: String) -> [i32, i32] {
+    let new = ranges.split(" ").collect()[1];
+    let numbers: List<String> = new.trim_prefix("+").split(",").map(|n| n.to_string()).collect();
+    let count = if numbers.len() > 1 { i32::from_str(&numbers[1]).unwrap() } else { 1 };
+    return [i32::from_str(&numbers[0]).unwrap(), count];
+}
+
+test "inside a hunk a line is a line of the file, whatever header it reads as" {
+    let diff = "diff --git a/f b/f
+--- a/f
++++ b/f
+@@ -1,2 +1,2 @@
+--- a/g
+-++ b/g
+++++ b/g
+diff --git a/old b/old
+--- a/old
++++ /dev/null
+@@ -1 +0,0 @@
+-x
+";
+    let kinds: List<DiffLine> = diff_lines(&diff).into_iter().map(|l| l[1]).collect();
+    assert kinds[4] == DiffLine::Removed && kinds[5] == DiffLine::Removed && kinds[6] == DiffLine::Added;
+    assert kinds[9] == DiffLine::Deleted("old");
+    assert diff_files(&diff) == ["f"];
+}
+
+test "a path git quotes is read as the path it quotes" {
+    let diff = #"diff --git "a/caf\303\251 \"x\".wado" "b/caf\303\251 \"x\".wado"
+--- "a/caf\303\251 \"x\".wado"
++++ "b/caf\303\251 \"x\".wado"
+@@ -0,0 +1 @@
++x
+diff --git "a/tab\t" "a/tab\t"
+--- "a/tab\t"
++++ /dev/null
+@@ -1 +0,0 @@
+-x
+"#;
+    assert diff_files(&diff) == ["café \"x\".wado"];
+    assert diff_lines(&diff)[7][1] == DiffLine::Deleted("tab\t");
+}
+
+test "the lines a diff adds under no b/ path are counted, not placed" {
+    let diff = "diff --git w/src/a.rs w/src/a.rs
+--- c/src/a.rs
++++ w/src/a.rs
+@@ -1 +1,2 @@
+ kept
++added
++again
+";
+    let added = AddedLines::of(&diff);
+    assert added.unplaced == 2;
+    assert added.files().is_empty();
+}
+
+test "a diff touches the lines it adds, not those it keeps or removes" {
+    let diff = "diff --git a/src/a.rs b/src/a.rs
+--- a/src/a.rs
++++ b/src/a.rs
+@@ -10,3 +12,4 @@ fn f() {
+ context
+-gone
++added
+@@ -40 +43 @@
+-old
++new
+diff --git a/src/b.rs b/src/b.rs
+--- a/src/b.rs
++++ b/src/b.rs
+@@ -1,3 +1,2 @@
+ kept
+-dropped
+ kept
+diff --git a/gone.rs b/gone.rs
+--- a/gone.rs
++++ /dev/null
+@@ -1 +0,0 @@
+-x
+";
+    let added = AddedLines::of(&diff);
+    assert added.files() == ["src/a.rs"] && added.unplaced == 0;
+    assert added.touches(&"src/a.rs", 13, 13) && added.touches(&"src/a.rs", 40, 50);
+    assert !added.touches(&"src/a.rs", 12, 12) && !added.touches(&"src/a.rs", 14, 42);
+    assert !added.touches(&"src/b.rs", 1, 100);
+    assert !added.touches(&"gone.rs", 1, 100) && !added.touches(&"src/c.rs", 1, 100);
+}

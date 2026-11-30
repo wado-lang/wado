@@ -1,0 +1,80 @@
+//! Whether a Rust attribute marks what it is attached to as test code.
+
+/// Whether an attribute, spelled as its tokens' texts joined with no space and
+/// each literal emptied to `""`, marks its item, or its file, as test code:
+/// `#[test]` or a harness's own, whose path ends in `test`, `_test` or `rstest`
+/// (`#[tokio::test(flavor = "multi_thread")]`, `#[wasm_bindgen_test]`), or a
+/// `cfg` that holds only under test.
+internal fn marks_test(compact: StrSlice) -> bool {
+    let Some(body) = compact.trim_prefix("#!").trim_prefix("#").strip_prefix("[") else {
+        return false;
+    };
+    let mut path_end = 0;
+    while path_end < body.len() && !ends_path(unchecked body.byte_at(path_end)) {
+        path_end += 1;
+    }
+    let path = body.slice(0, path_end);
+    let last = match path.rsplit_once("::") {
+        Some([_, l]) => l,
+        null => path,
+    };
+    if last == "test" || last == "rstest" || last.ends_with("_test") {
+        return true;
+    }
+    if path == "cfg"
+        && let Some(inner) = body.slice(path_end, body.len()).strip_prefix("(")
+        && let Some(cfg) = inner.strip_suffix(")]") {
+        return holds_only_under_test(cfg);
+    }
+    return false;
+}
+
+fn ends_path(b: u8) -> bool {
+    return b == b'(' || b == b'=' || b == b']';
+}
+
+/// Whether a `cfg` predicate implies `test`: `test` itself, an `all` one of
+/// whose terms does, or an `any` every term of which does. `not` holds outside
+/// tests too.
+fn holds_only_under_test(predicate: StrSlice) -> bool {
+    if predicate == "test" {
+        return true;
+    }
+    if let Some(terms) = arguments_of(predicate, "all") {
+        return terms.iter_ref().any(|t| holds_only_under_test(*t));
+    }
+    if let Some(terms) = arguments_of(predicate, "any") {
+        return !terms.is_empty() && terms.iter_ref().all(|t| holds_only_under_test(*t));
+    }
+    return false;
+}
+
+/// The comma-separated terms of `name(...)`, or `None` for any other predicate.
+fn arguments_of(predicate: StrSlice, name: String) -> Option<List<StrSlice>> {
+    let Some(inner) = predicate.strip_prefix(name) else {
+        return null;
+    };
+    let Some(open) = inner.strip_prefix("(") else {
+        return null;
+    };
+    let Some(terms) = open.strip_suffix(")") else {
+        return null;
+    };
+    let mut out: List<StrSlice> = [];
+    let mut depth = 0;
+    let mut start = 0;
+    for let mut i = 0; i <= terms.len(); i += 1 {
+        let b = if i < terms.len() { unchecked terms.byte_at(i) } else { b',' };
+        if b == b'(' {
+            depth += 1;
+        } else if b == b')' {
+            depth -= 1;
+        } else if b == b',' && depth == 0 {
+            if i > start {
+                out.push(terms.slice(start, i));
+            }
+            start = i + 1;
+        }
+    }
+    return Some(out);
+}

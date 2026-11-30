@@ -60,11 +60,14 @@ fn parses_each<S: AsStrSlice>(
     cases: List<[String, String]>,
     options: &GenerateOptions = &DEFAULT_OPTIONS,
 ) -> String with EvalHost {
+    let verifies = options.prediction.verifies();
+    let show = if verifies { "show_verified" } else { "show" };
     let mut body = String::new();
     for let [rule, input] of cases {
-        body.push_str(wado`show("${input}", parse_${rule}("${input}"));\n`);
+        body.push_str(wado`${show}("${input}", parse_${rule}("${input}"));\n`);
     }
-    return run_beside(gen_with(grammar, options).source, body, SHOW_FN).stdout;
+    let fns = if verifies { `${SHOW_FN}\n${SHOW_VERIFIED_FN}` } else { SHOW_FN };
+    return run_beside(gen_with(grammar, options).source, body, fns).stdout;
 }
 
 /// The tokens the lexer generated from `grammar` makes of each input, one line
@@ -115,6 +118,14 @@ global SHOW_FN: String = "fn show(input: String, r: ParseResult) with Stdout {
     let shown = if r.ok() { to_string_tree(&r) } else { \"error\" };
     let output = if r.output.is_empty() { \"\" } else { ` [${r.output}]` };
     println(`${input} => ${shown}${output}`);
+}";
+
+/// `show` for a `verify` parse, which names the first pick that differed.
+global SHOW_VERIFIED_FN: String = "fn show_verified(input: String, r: Result<ParseResult, VerifyMismatch>) with Stdout {
+    match r {
+        Ok(r) => show(input, r),
+        Err(m) => println(`${input} => mismatch: ${m}`),
+    }
 }";
 
 global SHOW_TOKENS_FN: String = "fn show_tokens(label: String, toks: &TokenStream) with Stdout {
@@ -758,16 +769,30 @@ test "verify builds exact's tree and reports where the tournament picks otherwis
     assert parses(OPAQUE_CONTINUED_G4, "r", ["Z Z"], &verify) == "Z Z => (r (a (b Z Z)))\n";
     assert parses(OPAQUE_CONTINUED_G4, "r", ["Z Z X"]) == "Z Z X => (r (a (b Z Z)) X)\n";
     assert parses(OPAQUE_CONTINUED_G4, "r", ["Z Z X"], &LONGEST) == "Z Z X => (r (a (b Z Z) X))\n";
-    let out = eval_beside(
-        gen_with(OPAQUE_CONTINUED_G4, &verify).source,
-        wado`show("Z Z X", parse_r("Z Z X"));\n`,
-        SHOW_FN,
-    );
-    assert !out.status matches { Exited(0) };
-    assert out.stderr.contains("prediction verify: decision "), out.stderr;
-    assert out.stderr.contains(" at token 0: the tournament picks 1, the simulator 0"), out.stderr;
+    let mismatch = parses(OPAQUE_CONTINUED_G4, "r", ["Z Z X"], &verify);
+    assert mismatch.starts_with("Z Z X => mismatch: decision "), mismatch;
+    assert mismatch.ends_with(" in a at token 0: the tournament picks 1, the simulator 0\n"), mismatch;
     // A syntax error later in the input outweighs the report.
     assert parses(OPAQUE_CONTINUED_G4, "r", ["Z Z X Z"], &verify) == "Z Z X Z => error\n";
+}
+
+test "verify walks the mismatched parse's tree as byte spans, for the reducer" {
+    let verify = GenerateOptions { prediction: PredictionMode::Verify };
+    let source = gen_with(OPAQUE_CONTINUED_G4, &verify).source;
+    let walked = run_beside(
+        source,
+        "let p = parse(\"Z Z X\").unwrap_err().parse;
+let mut out = String::new();
+walk_spans(&p.cst, &p.tokens, |kind, start, end| out.push_str(`(${kind} ${start}-${end} `), |start, end| out.push_str(`${start}-${end} `), || out.push_str(\") \"));
+println(out);
+",
+    ).stdout;
+    assert walked == "(0 0-5 (1 0-3 (2 0-3 0-1 2-3 ) ) 4-5 5-5 ) \n", walked;
+    let inspected = run_beside(source, "let m = parse(\"Z Z X\").unwrap_err();
+println(`${`${m:?}` == `${m}`}`);
+").stdout;
+    assert inspected == "true\n", inspected;
+    assert !gen_source(OPAQUE_CONTINUED_G4).contains("fn walk_spans");
 }
 
 // `(a | a B)` shares `a`, which hides the deciding token. The tournament takes
@@ -790,9 +815,8 @@ test "exact lets the simulator decide a group" {
 test "verify checks a group's tournament against the simulator" {
     let verify = GenerateOptions { prediction: PredictionMode::Verify };
     assert parses(GROUP_LONGEST_G4, "s", ["a b b"], &verify) == "a b b => (s (a a) b b)\n";
-    let out = eval_beside(gen_with(GROUP_LONGEST_G4, &verify).source, wado`show("a b", parse_s("a b"));\n`, SHOW_FN);
-    assert !out.status matches { Exited(0) };
-    assert out.stderr.contains(" at token 0: the tournament picks 1, the simulator 0");
+    let mismatch = parses(GROUP_LONGEST_G4, "s", ["a b"], &verify);
+    assert mismatch.ends_with(" in s at token 0: the tournament picks 1, the simulator 0\n"), mismatch;
 }
 
 // The atoms `n …` and `f …` share `any`, and one holds a group tournament, so
@@ -942,14 +966,12 @@ test "verify checks a contested repeat against the simulator" {
         ["t", "c d d d"],
     ], &verify);
     assert agreed == "a b => (s (a a) b)\na a a b => (s (a a) (a a) (a a) b)\nc d d => (t c (c d) (c d))\nc d d d => (t c (c d d) (c d))\n", agreed;
-    let source = gen_with(CONTESTED_REPEATS_G4, &verify).source;
-    for let [rule, input] of [
+    let differed = parses_each(CONTESTED_REPEATS_G4, [
         ["u", "a a b"],
         ["u", "a b a b"],
-    ] {
-        let out = eval_beside(source, wado`show("${input}", parse_${rule}("${input}"));\n`, SHOW_FN);
-        assert !out.status matches { Exited(0) }, input;
-        assert out.stderr.contains(": the repeat picks "), out.stderr;
+    ], &verify);
+    for let line of differed.lines() {
+        assert line.contains(" => mismatch: ") && line.contains(": the repeat picks "), differed;
     }
 }
 
@@ -1016,11 +1038,10 @@ WS : ' ' -> skip ;
     assert agreed == "a c d => (s (e (e a) c d))
 a c d c d => (s (e (e (e a) c d) c d))
 ";
-    let source = gen_with(g4, &verify).source;
-    for let input of ["a c d d", "a c d d d"] {
-        let out = eval_beside(source, wado`show("${input}", parse_s("${input}"));\n`, SHOW_FN);
-        assert !out.status matches { Exited(0) };
-        assert out.stderr.contains(" at token 2: the tournament picks 1, the simulator 0"), out.stderr;
+    let differed = parses(g4, "s", ["a c d d", "a c d d d"], &verify);
+    for let line of differed.lines() {
+        assert line.contains(" => mismatch: ")
+            && line.ends_with(" in e at token 2: the tournament picks 1, the simulator 0"), differed;
     }
 }
 
@@ -1319,13 +1340,8 @@ test "verify checks a decision meeting a predicate" {
             "the repeat",
         ],
     ] {
-        let out = eval_beside(
-            gen_with(g4, &verify).source,
-            wado`show("${input}", parse_${rule}("${input}"));\n`,
-            SHOW_FN,
-        );
-        assert !out.status matches { Exited(0) }, input;
-        assert out.stderr.contains(`: ${picker} picks `), out.stderr;
+        let differed = parses(g4, rule, [input], &verify);
+        assert differed.contains(" => mismatch: ") && differed.contains(`: ${picker} picks `), differed;
     }
 }
 
@@ -5139,9 +5155,8 @@ WS : ' ' -> skip ;
         assert parses(g4("true"), "s", ["a c d"], &GenerateOptions { prediction }) == "a c d => (s (r a c d))\n";
     }
     assert parses(g4("false"), "s", ["a c d"]) == "a c d => (s (r (x a c) d))\n";
-    let verify = gen_with(g4("false"), &GenerateOptions { prediction: PredictionMode::Verify }).source;
-    let out = eval_beside(verify, wado`show("a c d", parse_s("a c d"));\n`, SHOW_FN);
-    assert out.stderr.contains(": the tournament picks 0, the simulator 1"), out.stderr;
+    let differed = parses(g4("false"), "s", ["a c d"], &GenerateOptions { prediction: PredictionMode::Verify });
+    assert differed.ends_with(": the tournament picks 0, the simulator 1\n"), differed;
 }
 
 // The scan cannot answer `$d>0`, a local it does not simulate, but it still
@@ -5176,9 +5191,8 @@ A : 'a' ; B : 'b' ; C : 'c' ;
 WS : ' ' -> skip ;
 ";
     assert parses(g4, "s", ["a b c"], &GenerateOptions { prediction: PredictionMode::Exact }) == "a b c => (s (a a) (b b) c)\n";
-    let verify = gen_with(g4, &GenerateOptions { prediction: PredictionMode::Verify }).source;
-    let out = eval_beside(verify, wado`show("a b c", parse_s("a b c"));\n`, SHOW_FN);
-    assert out.stderr.contains(": the tournament picks 1, the simulator 0"), out.stderr;
+    let differed = parses(g4, "s", ["a b c"], &GenerateOptions { prediction: PredictionMode::Verify });
+    assert differed.ends_with(": the tournament picks 1, the simulator 0\n"), differed;
 }
 
 // A group inside a left-recursive suffix parses as the simulator picks where
@@ -5198,9 +5212,8 @@ WS : ' ' -> skip ;
     let tree = "x . a b => (s (e (e x) . (a a) b))\n";
     assert parses(g4("({true}? a | a B) B"), "s", ["x . a b"]) == tree;
     assert parses(g4("(a | a B) B"), "s", ["x . a b"]) == tree;
-    let verify = gen_with(g4("(a | a B) B?"), &GenerateOptions { prediction: PredictionMode::Verify }).source;
-    let out = eval_beside(verify, wado`show("x . a b", parse_s("x . a b"));\n`, SHOW_FN);
-    assert out.stderr.contains(": the tournament picks 1, the simulator 0"), out.stderr;
+    let differed = parses(g4("(a | a B) B?"), "s", ["x . a b"], &GenerateOptions { prediction: PredictionMode::Verify });
+    assert differed.ends_with(": the tournament picks 1, the simulator 0\n"), differed;
 }
 
 // `x` matches empty, so entering it consumes nothing, but it still adds a node.

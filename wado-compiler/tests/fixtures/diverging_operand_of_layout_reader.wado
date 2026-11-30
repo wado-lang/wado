@@ -1,0 +1,98 @@
+// A callee whose body is `return unreachable();` inlines to a block yielding
+// that call, and collapsing the block onto the call gave the slot the call's
+// type, `!`. A match scrutinee, a field's receiver, a tuple element's, a case
+// test's, a destructured value and an assignment's receiver each take their
+// layout from that slot's type, which `!` does not have, so the WIR builder
+// crashed.
+
+struct P {
+    x: i32,
+    y: i32,
+}
+
+fn point() -> P {
+    return unreachable();
+}
+
+fn pair() -> [i32, i32] {
+    return unreachable();
+}
+
+fn opt() -> Option<i32> {
+    return unreachable();
+}
+
+fn result() -> Result<i32, String> {
+    return unreachable();
+}
+
+fn held(p: &mut P) -> &mut P {
+    return unreachable();
+}
+
+fn matched(go: bool) -> i32 {
+    if go {
+        return match result() {
+            Ok(v) => v,
+            Err(_) => 2,
+        };
+    }
+    return 1;
+}
+
+fn field(go: bool) -> i32 {
+    if go {
+        return point().x;
+    }
+    return 1;
+}
+
+fn element(go: bool) -> i32 {
+    if go {
+        return pair().1;
+    }
+    return 1;
+}
+
+fn tested(go: bool) -> bool {
+    if go {
+        return opt() matches { Some(_) };
+    }
+    return true;
+}
+
+fn bound(go: bool) -> i32 {
+    if go {
+        if let Some(v) = opt() {
+            return v;
+        }
+    }
+    return 1;
+}
+
+fn destructured(go: bool) -> i32 {
+    if go {
+        let [a, b] = pair();
+        return a + b;
+    }
+    return 1;
+}
+
+fn assigned(go: bool) -> i32 {
+    let mut p = P { x: 1, y: 2 };
+    if go {
+        held(&mut p).x = 7;
+    }
+    return p.x;
+}
+
+test "a read of a call that never returns compiles and is never reached" {
+    let go = builtin::black_box(false);
+    assert matched(go) == 1;
+    assert field(go) == 1;
+    assert element(go) == 1;
+    assert tested(go);
+    assert bound(go) == 1;
+    assert destructured(go) == 1;
+    assert assigned(go) == 1;
+}

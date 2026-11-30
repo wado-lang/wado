@@ -1,0 +1,124 @@
+//! Each file's declarations, kept between runs: parsing every file again
+//! would take most of a run, and a file whose size and modification time stay
+//! the same is taken as unchanged. The cache is stamped with the code that
+//! extracted it, so a change to the extraction or a grammar drops it whole.
+
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+use { HashMap, HashSet } from "core:collections";
+use json from "core:json";
+use { sha256 } from "core:digest";
+use { Decl } from "./decl.wado";
+
+struct Entry {
+    size: u64,
+    seconds: i64,
+    nanoseconds: u32,
+    decls: List<Decl>,
+}
+
+struct Stored {
+    extractor: String,
+    entries: HashMap<String, Entry>,
+}
+
+pub struct Cache {
+    extractor: String,
+    entries: HashMap<String, Entry>,
+    changed: bool = false,
+}
+
+/// The digest of what decides a file's declarations.
+fn extractor() -> String {
+    let mut text = "";
+    text.push_str(#include_str("./decl.wado"));
+    text.push_str(#include_str("./rust.wado"));
+    text.push_str(#include_str("./wado.wado"));
+    text.push_str(#include_str("../../package-gale-rust/src/lib.wado"));
+    text.push_str(#include_str("../../package-gale-rust/src/test_attribute.wado"));
+    text.push_str(#include_str("../../package-gale-rust/assets/grammar/RustLexer.g4"));
+    text.push_str(#include_str("../../package-gale-rust/assets/grammar/RustParser.g4"));
+    text.push_str(#include_str("../../package-wado/assets/grammar/Wado.g4"));
+    let mut hex = "";
+    for let b of sha256(&text) {
+        hex.push_str(`${b:02x}`);
+    }
+    return hex;
+}
+
+/// The cache stored at `path`, or an empty one where none is, it does not
+/// read, or other code extracted it.
+pub fn load(path: &String) -> Cache with Preopens {
+    let stamp = extractor();
+    let Ok(text) = fs::read_to_string(path) else {
+        return Cache { extractor: stamp, entries: HashMap::<String, Entry>::new() };
+    };
+    return match json::from_string::<Stored>(text) {
+        Ok(stored) && stored.extractor == stamp => Cache { extractor: stamp, entries: stored.entries },
+        _ => Cache { extractor: stamp, entries: HashMap::<String, Entry>::new(), changed: true },
+    };
+}
+
+impl Cache {
+    /// The declarations of `file`, from the cache while it is unchanged, else
+    /// from `read`. A file `read` fails on keeps no entry, and its error is
+    /// returned.
+    pub fn decls(
+        &mut self,
+        file: &String,
+        read: fn(&String) -> Result<List<Decl>, String> with Preopens,
+    ) -> Result<List<Decl>, String> with Preopens {
+        let meta = fs::metadata(file).map_err(|e| `${e}`)?;
+        // Without a modification time, nothing tells a change apart.
+        let Some(modified) = meta.modified else {
+            return read(file);
+        };
+        if let Some(e) = self.entries.get_ref_str(file)
+            && e.size == meta.size
+            && e.seconds == modified.seconds
+            && e.nanoseconds == modified.nanoseconds {
+            return Result::Ok(e.decls);
+        }
+        self.changed = true;
+        self.entries.remove(*file);
+        let decls = read(file)?;
+        self.entries[*file] = Entry {
+            size: meta.size,
+            seconds: modified.seconds,
+            nanoseconds: modified.nanoseconds,
+            decls,
+        };
+        return Result::Ok(decls);
+    }
+
+    /// Drops the entries of files not among `files`.
+    pub fn keep_only(&mut self, files: &List<String>) {
+        let mut kept = HashSet::<String>::new();
+        for let f of files {
+            kept.insert(*f);
+        }
+        let mut stale: List<String> = [];
+        for let k of self.entries.keys() {
+            if !kept.contains_str(k) {
+                stale.push(*k);
+            }
+        }
+        for let k of stale {
+            self.entries.remove(k);
+            self.changed = true;
+        }
+    }
+
+    /// Writes the cache to `path` if it changed.
+    pub fn store(&self, path: &String) -> Result<(), String> with Preopens {
+        if !self.changed {
+            return Result::Ok(());
+        }
+        if let Some(dir) = fs::parent(path) && !dir.is_empty() {
+            fs::create_dir_all(dir).map_err(|e| `${e}`)?;
+        }
+        let stored = Stored { extractor: self.extractor, entries: self.entries };
+        let text = json::to_string(&stored).map_err(|e| `${e}`)?;
+        return fs::write(path, &text).map_err(|e| `${e}`);
+    }
+}

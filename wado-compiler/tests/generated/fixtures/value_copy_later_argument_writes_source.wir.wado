@@ -545,7 +545,7 @@ fn "value_copy_later_argument_writes_source.wado/count"($mv$s$repr, $mv$s$used, 
 fn "value_copy_later_argument_writes_source.wado/run"() {
     let $load_1: ref "core:prelude/list.wado//List<i32>";
     let $load_5: i32;
-    let $load_167: i32;
+    let $load_154: i32;
     let x: ref "value_copy_later_argument_writes_source.wado//Pair";
     let $v_1_1: ref null "value_copy_later_argument_writes_source.wado//Pair";
     let bump_u: ref "canonical//CanonicalClosure_0";
@@ -627,7 +627,7 @@ two(z, then: { bump(r); z; }): "), used: 32 }, s3: struct.new "core:prelude/stri
         $mv_field_1 = x.a;
         $mv_field_5 = struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = local.tee $load_1(x.s).repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(0)), 0, $array_clone_src_2, 0, 0); $array_clone_dst_3, used: 0 };
         x.a = local.tee $load_5($mv_field_1 + 1000);
-        $v_1_1 = struct.new "value_copy_later_argument_writes_source.wado//Pair" { a: $load_5, s: struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = $load_1.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(0)), 0, $array_clone_src_2, 0, 0); $array_clone_dst_3, used: 0 } };
+        $v_1_1 = struct.new "value_copy_later_argument_writes_source.wado//Pair" { a: $load_5, s: struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = $load_1.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(local.tee $load_5($load_1.used))), 0, $array_clone_src_2, 0, $load_5); $array_clone_dst_3, used: $load_5 } };
         "value_copy_later_argument_writes_source.wado/two"($mv_field_1, $mv_field_5, $v_1_1.a, $v_1_1.s);
     }) != 1011) {
         cold_path;
@@ -750,9 +750,9 @@ two(G, then: { bump_global(); G; }): "), used: 38 }, s3: struct.new "core:prelud
     global:value_copy_later_argument_writes_source.wado::GH.w = x;
     if @unlikely(local.tee $mv_field_1(block -> i32 {
         $mv_field_1 = x.a;
-        $mv_field_5 = struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = local.tee $load_1(x.s).repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(0)), 0, $array_clone_src_2, 0, 0); $array_clone_dst_3, used: 0 };
+        $mv_field_5 = struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = local.tee $load_1(x.s).repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(local.tee $load_5($load_1.used))), 0, $array_clone_src_2, 0, $load_5); $array_clone_dst_3, used: $load_5 };
         "value_copy_later_argument_writes_source.wado/bump_global_held"();
-        $v_1_1 = struct.new "value_copy_later_argument_writes_source.wado//Pair" { a: x.a, s: struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = $load_1.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(0)), 0, $array_clone_src_2, 0, 0); $array_clone_dst_3, used: 0 } };
+        $v_1_1 = struct.new "value_copy_later_argument_writes_source.wado//Pair" { a: x.a, s: struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = $load_1.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(local.tee $load_5($load_1.used))), 0, $array_clone_src_2, 0, $load_5); $array_clone_dst_3, used: $load_5 } };
         "value_copy_later_argument_writes_source.wado/two"($mv_field_1, $mv_field_5, $v_1_1.a, $v_1_1.s);
     }) != 1011) {
         cold_path;
@@ -856,7 +856,7 @@ count(global_items(), then: { GD.s.push(1); GD.s.len(); }): "), used: 61 }, s3: 
         $load_5 = x.a;
         $mv_field_5 = struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = local.tee $load_1(x.s).repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(0)), 0, $array_clone_src_2, 0, 0); $array_clone_dst_3, used: 0 };
         select ref "value_copy_later_argument_writes_source.wado//Pair"($mv_field_1, x, x).a = 1001;
-        $v_1_1 = struct.new "value_copy_later_argument_writes_source.wado//Pair" { a: x.a, s: struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = $load_1.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(0)), 0, $array_clone_src_2, 0, 0); $array_clone_dst_3, used: 0 } };
+        $v_1_1 = struct.new "value_copy_later_argument_writes_source.wado//Pair" { a: x.a, s: struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = $load_1.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(local.tee $load_154($load_1.used))), 0, $array_clone_src_2, 0, $load_154); $array_clone_dst_3, used: $load_154 } };
         "value_copy_later_argument_writes_source.wado/two"($load_5, $mv_field_5, $v_1_1.a, $v_1_1.s);
     }) != 1011) {
         cold_path;
@@ -877,7 +877,7 @@ two(f, then: { (if c { picked.w } else { picked.w }).a = 1001; f; }): "), used: 
         $load_5 = $v_57.a;
         $mv_field_5 = struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = local.tee $load_1($v_57.s).repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(0)), 0, $array_clone_src_2, 0, 0); $array_clone_dst_3, used: 0 };
         select ref "value_copy_later_argument_writes_source.wado//Pair"($mv_field_1 == 0, o, $v_57).a = 1001;
-        $v_1_1 = struct.new "value_copy_later_argument_writes_source.wado//Pair" { a: $v_57.a, s: struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = $load_1.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(0)), 0, $array_clone_src_2, 0, 0); $array_clone_dst_3, used: 0 } };
+        $v_1_1 = struct.new "value_copy_later_argument_writes_source.wado//Pair" { a: $v_57.a, s: struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = $load_1.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(local.tee $load_154($load_1.used))), 0, $array_clone_src_2, 0, $load_154); $array_clone_dst_3, used: $load_154 } };
         "value_copy_later_argument_writes_source.wado/two"($load_5, $mv_field_5, $v_1_1.a, $v_1_1.s);
     }) != 1011) {
         cold_path;
@@ -894,9 +894,9 @@ two(s, then: { (if !c { into_o.w } else { into_s.w }).a = 1001; s; }): "), used:
     }
     if @unlikely(local.tee $load_5(block -> i32 {
         $load_5 = $v_57.a;
-        $mv_field_5 = struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = local.tee $load_1($v_57.s).repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(local.tee $load_167($load_1.used))), 0, $array_clone_src_2, 0, $load_167); $array_clone_dst_3, used: $load_167 };
+        $mv_field_5 = struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = local.tee $load_1($v_57.s).repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(local.tee $load_154($load_1.used))), 0, $array_clone_src_2, 0, $load_154); $array_clone_dst_3, used: $load_154 };
         select ref "value_copy_later_argument_writes_source.wado//Pair"($mv_field_1, $v_57, o).a = 2001;
-        $v_1_1 = struct.new "value_copy_later_argument_writes_source.wado//Pair" { a: $v_57.a, s: struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = $load_1.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(local.tee $load_167($load_1.used))), 0, $array_clone_src_2, 0, $load_167); $array_clone_dst_3, used: $load_167 } };
+        $v_1_1 = struct.new "value_copy_later_argument_writes_source.wado//Pair" { a: $v_57.a, s: struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = $load_1.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(local.tee $load_154($load_1.used))), 0, $array_clone_src_2, 0, $load_154); $array_clone_dst_3, used: $load_154 } };
         "value_copy_later_argument_writes_source.wado/two"($load_5, $mv_field_5, $v_1_1.a, $v_1_1.s);
     }) != 12011) {
         cold_path;
@@ -914,13 +914,13 @@ two(s, then: { (if c { into_s.w } else { into_o.w }).a = 2001; s; }): "), used: 
     $v_57 = global:value_copy_later_argument_writes_source.wado::UNHELD;
     if @unlikely(local.tee $load_5(block -> i32 {
         $load_5 = $v_57.a;
-        $load_1 = struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = local.tee $load_1($v_57.s).repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(local.tee $load_167($load_1.used))), 0, $array_clone_src_2, 0, $load_167); $array_clone_dst_3, used: $load_167 };
+        $load_1 = struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = local.tee $load_1($v_57.s).repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(local.tee $load_154($load_1.used))), 0, $array_clone_src_2, 0, $load_154); $array_clone_dst_3, used: $load_154 };
         (if $mv_field_1 -> ref "value_copy_later_argument_writes_source.wado//Pair" {
             global:value_copy_later_argument_writes_source.wado::UNHELD;
         } else {
             x;
         }).a = 1001;
-        $v_1_1 = struct.new "value_copy_later_argument_writes_source.wado//Pair" { a: local.tee $v_57(global:value_copy_later_argument_writes_source.wado::UNHELD).a, s: struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = local.tee $mv_field_5($v_57.s).repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(local.tee $load_167($mv_field_5.used))), 0, $array_clone_src_2, 0, $load_167); $array_clone_dst_3, used: $load_167 } };
+        $v_1_1 = struct.new "value_copy_later_argument_writes_source.wado//Pair" { a: local.tee $v_57(global:value_copy_later_argument_writes_source.wado::UNHELD).a, s: struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = local.tee $mv_field_5($v_57.s).repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(local.tee $load_154($mv_field_5.used))), 0, $array_clone_src_2, 0, $load_154); $array_clone_dst_3, used: $load_154 } };
         "value_copy_later_argument_writes_source.wado/two"($load_5, $load_1, $v_1_1.a, $v_1_1.s);
     }) != 1001) {
         cold_path;
@@ -938,7 +938,7 @@ two(UNHELD, then: { (if c { &mut UNHELD } else { picked.w }).a = 1001; UNHELD; }
     $v_57 = global:value_copy_later_argument_writes_source.wado::UNHELD;
     if @unlikely(local.tee $mv_field_1(block -> i32 {
         $load_5 = $v_57.a;
-        $load_1 = struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = local.tee $load_1($v_57.s).repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(local.tee $load_167($load_1.used))), 0, $array_clone_src_2, 0, $load_167); $array_clone_dst_3, used: $load_167 };
+        $load_1 = struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_2 = local.tee $load_1($v_57.s).repr; builtin::array_copy<i32>(local.tee $array_clone_dst_3(builtin::array_new<i32>(local.tee $load_154($load_1.used))), 0, $array_clone_src_2, 0, $load_154); $array_clone_dst_3, used: $load_154 };
         "value_copy_later_argument_writes_source.wado/bump_a"((if $mv_field_1 -> ref "value_copy_later_argument_writes_source.wado//Pair" {
             global:value_copy_later_argument_writes_source.wado::UNHELD;
         } else {

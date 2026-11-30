@@ -2652,17 +2652,15 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
 }
 
 fn "core:collections/entries.wado/core:collections/entries.wado/EntryLog<core:prelude/string.wado/String,i32>::grow"(self, cap) {
+    let $load_1: i32;
     let keys: ref "Array<core:prelude/string.wado/String>";
     let values: ref Array<i32>;
     let alive: ref Array<bool>;
-    let $av_13: i32;
-    keys = builtin::array_new<ref "core:prelude/string.wado//String">(cap);
-    $av_13 = self.count;
-    builtin::array_copy<ref "core:prelude/string.wado//String">(keys, 0, self.keys, 0, $av_13);
+    builtin::array_copy<ref "core:prelude/string.wado//String">(local.tee keys(builtin::array_new<ref "core:prelude/string.wado//String">(cap)), 0, self.keys, 0, local.tee $load_1(self.count));
     self.keys = keys;
-    builtin::array_copy<i32>(local.tee values(builtin::array_new<i32>(cap)), 0, self.values, 0, $av_13);
+    builtin::array_copy<i32>(local.tee values(builtin::array_new<i32>(cap)), 0, self.values, 0, $load_1);
     self.values = values;
-    builtin::array_copy<bool>(local.tee alive(builtin::array_new<bool>(cap)), 0, self.alive, 0, $av_13);
+    builtin::array_copy<bool>(local.tee alive(builtin::array_new<bool>(cap)), 0, self.alive, 0, $load_1);
     self.alive = alive;
 }
 
@@ -2900,22 +2898,20 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
 }
 
 fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:prelude/string.wado/String,i32>::resize_nodes$unchecked"(self, cap) {
+    let $load_1: i32;
     let $load_7: ref Array<i32>;
     let lens: ref Array<i32>;
     let nkeys: ref "Array<core:prelude/string.wado/String>";
-    let $av_31: i32;
-    lens = builtin::array_new<i32>(cap);
-    $av_31 = self.nodes;
-    builtin::array_copy<i32>(lens, 0, self.lens, 0, $av_31);
+    builtin::array_copy<i32>(local.tee lens(builtin::array_new<i32>(cap)), 0, self.lens, 0, local.tee $load_1(self.nodes));
     self.lens = lens;
-    builtin::array_copy<i32>(local.tee lens(builtin::array_new<i32>(cap * 31)), 0, self.slots, 0, $av_31 * 31);
+    builtin::array_copy<i32>(local.tee lens(builtin::array_new<i32>(cap * 31)), 0, self.slots, 0, $load_1 * 31);
     self.slots = lens;
-    builtin::array_copy<ref "core:prelude/string.wado//String">(local.tee nkeys(builtin::array_new<ref "core:prelude/string.wado//String">(cap * 31)), 0, self.nkeys, 0, $av_31 * 31);
+    builtin::array_copy<ref "core:prelude/string.wado//String">(local.tee nkeys(builtin::array_new<ref "core:prelude/string.wado//String">(cap * 31)), 0, self.nkeys, 0, $load_1 * 31);
     self.nkeys = nkeys;
     lens = builtin::array_new<i32>(select i32(cap > 1, cap * 32, 0));
     cap = builtin::array_len(local.tee $load_7(self.kids));
-    $av_31 = builtin::array_len(lens);
-    cap = select i32(cap < $av_31, cap, $av_31);
+    $load_1 = builtin::array_len(lens);
+    cap = select i32(cap < $load_1, cap, $load_1);
     builtin::array_copy<i32>(lens, 0, $load_7, 0, cap);
     self.kids = lens;
 }
