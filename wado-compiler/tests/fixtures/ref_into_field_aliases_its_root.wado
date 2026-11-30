@@ -1,0 +1,32 @@
+// A reference into a field of a local (`&mut b.slot`) shares `b`'s storage,
+// so a write through it must reach a later read of `b.slot.v`. Bound directly,
+// the value graph follows the reference to `b`; reached through a block's or
+// an `if`'s value, it did not, and the alias analysis counted only `&b` itself
+// as aliasing `b`, so the read forwarded the stale `1`.
+
+struct Slot {
+    v: i32,
+}
+
+struct Bag {
+    slot: Slot,
+}
+
+test "a reference out of a block's value writes into the field" {
+    let mut b = Bag { slot: Slot { v: 1 } };
+    while builtin::black_box(false) { builtin::black_box(b); }
+    let s = pick: {
+        while builtin::black_box(false) { }
+        break pick: &mut b.slot;
+    };
+    s.v = 7;
+    assert b.slot.v == 7;
+}
+
+test "a reference out of an if writes into the field" {
+    let mut b = Bag { slot: Slot { v: 1 } };
+    while builtin::black_box(false) { builtin::black_box(b); }
+    let s = if builtin::black_box(true) { &mut b.slot } else { &mut b.slot };
+    s.v = 7;
+    assert b.slot.v == 7;
+}

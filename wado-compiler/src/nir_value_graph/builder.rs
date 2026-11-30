@@ -1328,16 +1328,19 @@ impl<'a> Builder<'a> {
                     }
                     ExprKind::FieldAccess { field_index, .. } => {
                         let (root, recv_v, bare_local, holder) = field_place.expect("field target");
-                        // A non-aliased bare-`Local` root takes the precise
-                        // per-slot bump — a write to `a.f` leaves every other
-                        // object's `f` untouched. An aliased root, or a deeper
-                        // place (`a.b.f`, whose pointee may be shared), bumps
-                        // the field globally so every alias of `f` is
-                        // invalidated.
+                        // A non-aliased bare-`Local` root holding its own
+                        // object takes the precise per-slot bump — a write to
+                        // `a.f` leaves every other object's `f` untouched. An
+                        // aliased root, a deeper place (`a.b.f`, whose pointee
+                        // may be shared), or a reference whose pointee is
+                        // unknown (`&mut b.slot` out of a block's value, the
+                        // inside of `b`) bumps the field globally so every
+                        // alias of `f` is invalidated.
                         let seed = self.seed_root_apart(recv_v, root);
                         match root {
                             Some(r)
                                 if bare_local
+                                    && matches!(holder, Holder::Frame)
                                     && !self.aliased.contains(&r)
                                     && seed.is_none_or(|s| !self.aliased.contains(&s)) =>
                             {
