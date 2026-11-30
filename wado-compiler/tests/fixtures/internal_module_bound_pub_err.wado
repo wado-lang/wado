@@ -1,0 +1,14 @@
+// A bounded module cannot publish: `pub` would reach past its bound.
+
+#![internal("./internal_module_bound_pub_err.wado")]
+
+pub fn published() -> i32 { return 1; }
+
+test {
+    assert published() == 1;
+}
+
+__DATA__
+{
+  "compile_error": ":5:5: analysis error: a `pub` item claims a reach this module's `#![internal(…)]` never gives it; mark it `internal`"
+}

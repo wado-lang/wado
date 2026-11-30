@@ -31,6 +31,7 @@ use crate::name::wado_identifier;
 use crate::parallel::lock;
 use crate::parser::Parser;
 use crate::path::{is_cwd_relative, normalize};
+use crate::reach::written_paths;
 use crate::remote::{
     Integrity, PinnedBy, check_digest, is_remote, next_in_pin_order, pin_of, url_fault,
 };
@@ -1789,6 +1790,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             self.handle_wasm_source(source, kind, site).await?;
         }
 
+        self.warn_reach_paths_naming_no_file().await;
         self.check_remote_pins()?;
         self.check_stdlib_identities()?;
         for import_path in self.loaded.keys().filter_map(stdlib_cache_key) {
@@ -1815,6 +1817,37 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             imports: self.imports,
             asset_origins: self.asset_origins,
         })
+    }
+
+    /// Warn at each path an `internal(…)` or `#![internal(…)]` writes without
+    /// a `*` that names no file: it cannot mean a module that is yet to be
+    /// written, so it misspells one. A pattern matching nothing is left to
+    /// `wado query reach`, which lists the files.
+    async fn warn_reach_paths_naming_no_file(&self) {
+        for (source, module) in &self.loaded {
+            let file = decl_file_of(source);
+            if file.is_empty() || is_remote(file) {
+                continue;
+            }
+            for (written, span) in written_paths(module) {
+                let anchored = written.starts_with("./") || written.starts_with("../");
+                if !anchored || written.contains('*') {
+                    continue;
+                }
+                if !self
+                    .host
+                    .source_exists(&resolve_module_path(file, written))
+                    .await
+                {
+                    self.host.emit_diagnostic(Diagnostic {
+                        severity: Severity::Warning,
+                        code: Code::ReachPathNamesNoFile,
+                        message: format!("`{written}` names no file"),
+                        span: Some(DiagnosticSpan::from_span(&span, Some(file))),
+                    });
+                }
+            }
+        }
     }
 
     /// Hold every loaded module to [`stdlib_identity_of`]'s rule. The entry's

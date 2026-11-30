@@ -297,6 +297,22 @@ fn test_format_keeps_affine_declarations() {
     assert_format_preserves_ast(source);
 }
 
+#[test]
+fn test_format_keeps_path_scoped_reach() {
+    let source = concat!(
+        "#![internal(\"./a.wado\", \"../b/**\")]\n",
+        "\n",
+        "internal(\"./x.wado\", \"./y.wado\") fn f() -> i32 {\n",
+        "    return 1;\n",
+        "}\n",
+    );
+    assert_eq!(
+        wado_compiler::format(source).expect("format failed"),
+        source
+    );
+    assert_format_preserves_ast(source);
+}
+
 /// An attribute array of identifiers prints back unquoted, as written.
 #[test]
 fn test_format_keeps_identifier_attribute_array() {

@@ -75,8 +75,13 @@ item
 
 // Only an export runs asynchronously.
 itemModifiers
-    : 'internal'
+    : internalReach
     | 'pub'? ('export' 'async'?)?
+    ;
+
+// The paths name the modules of the package it reaches.
+internalReach
+    : 'internal' ('(' STRING_LITERAL (',' STRING_LITERAL)* ','? ')')?
     ;
 
 exportTargets
@@ -122,7 +127,7 @@ attribute
     ;
 
 innerAttribute
-    : '#' '!' '[' identifier attrArgs? ']'
+    : '#' '!' '[' (identifier | 'internal') attrArgs? ']'
     ;
 
 attrArgs
@@ -285,7 +290,7 @@ fieldList
     ;
 
 fieldDecl
-    : attribute* ('pub' | 'internal')? fieldName ':' typeRef ('=' expression)?
+    : attribute* ('pub' | internalReach)? fieldName ':' typeRef ('=' expression)?
     ;
 
 enumDecl
@@ -375,7 +380,7 @@ implMemberBody
     : 'type' name genericParams? '=' typeRef ';'
     | '..' ('trap' | 'forward')
     | 'export' 'async'? 'fn' methodSig
-    | ('pub' | 'internal')? implPubMember
+    | ('pub' | internalReach)? implPubMember
     ;
 
 implPubMember

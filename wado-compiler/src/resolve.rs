@@ -15,6 +15,7 @@ use crate::hashmap;
 use crate::hashmap::IndexMap;
 use crate::lexer::WILDCARD;
 use crate::module_source::ModuleSource;
+use crate::reach::Reach;
 use crate::name::{
     DeclaredHead, NAMESPACE_MEMBER_SEP, namespace_member_alias, repeat_pack_name,
     split_namespace_member,
@@ -255,18 +256,19 @@ impl Scopes {
         // A prelude name is read from modules outside `core:`, so a declaration
         // and a re-export alike must reach that far on their own.
         let prelude = ModuleSource::prelude();
-        let in_another_package = false;
         let mut surface: IndexMap<String, DefId> = IndexMap::default();
         for name in symbols.reexport_names(&prelude) {
             let reexport_reaches = symbols
                 .get_reexport(&prelude, &name)
-                .is_some_and(|r| r.visibility.reachable_from(in_another_package));
+                .is_some_and(|r| {
+                    matches!(symbols.reaches().reach(r.visibility, &prelude), Reach::Everywhere)
+                });
             if reexport_reaches && let Some(sym) = symbols.lookup_in_module(&prelude, &name) {
                 surface.insert(name, defs.def_at(sym.defined_at));
             }
         }
         for sym in symbols.get_module_symbols(&prelude) {
-            if sym.visibility.reachable_from(in_another_package) {
+            if matches!(symbols.reach_of(sym), Reach::Everywhere) {
                 surface
                     .entry(sym.name.clone())
                     .or_insert(defs.def_at(sym.defined_at));

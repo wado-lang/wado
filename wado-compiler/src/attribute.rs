@@ -25,6 +25,7 @@ pub const EXPORT_NAME: &str = "export_name";
 pub const GENERATED: &str = "generated";
 pub const IMMEDIATE: &str = "immediate";
 pub const INLINE: &str = "inline";
+pub const INTERNAL: &str = "internal";
 pub const NO_PRELUDE: &str = "no_prelude";
 pub const PARAM: &str = "param";
 pub const SECRET: &str = "secret";
@@ -427,6 +428,14 @@ pub const ATTRIBUTES: &[AttributeSchema] = &[
         targets: FUNCTION_TARGET,
         args: AttrArgs::OptionalWords,
         summary: "how the inliner should treat this function",
+        stdlib_only: false,
+        bodyless: None,
+    },
+    AttributeSchema {
+        name: INTERNAL,
+        targets: MODULE_TARGET,
+        args: AttrArgs::Strings,
+        summary: "the modules every item of the file may reach, by path",
         stdlib_only: false,
         bodyless: None,
     },

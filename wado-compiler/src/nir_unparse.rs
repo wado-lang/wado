@@ -205,7 +205,7 @@ impl<'a> NirUnparser<'a> {
         self.emit_indented_block(|this| {
             for field in &s.fields {
                 this.write_indent();
-                this.output.push_str(field.visibility.keyword());
+                this.output.push_str(&field.visibility.keyword(None));
                 this.output.push_str(&field.name);
                 this.output.push_str(": ");
                 this.output

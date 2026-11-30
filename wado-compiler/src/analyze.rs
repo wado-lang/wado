@@ -19,6 +19,7 @@ use crate::loader::{resolve_use_decl_source, wasm_asset_kind_from_attrs};
 use crate::logger::{Bail, Logger};
 use crate::module_path::validate_module_path;
 use crate::module_source::{ModuleSource, ModuleSourceInterner, PackageId};
+use crate::reach::{Reach, Reaches};
 use crate::name::{interface_basename, mangle_local_method, namespace_member_alias};
 use crate::path::is_cwd_relative;
 use crate::remote::is_remote;
@@ -229,7 +230,7 @@ pub enum AnalyzeError {
     SymbolNotVisible {
         name: String,
         module_source: ModuleSource,
-        visibility: Visibility,
+        reach: Reach,
         span: Span,
     },
     /// A `pub use` / `internal use` that promises more reach than the item it
@@ -237,7 +238,7 @@ pub enum AnalyzeError {
     ReExportWidensVisibility {
         name: String,
         module_source: ModuleSource,
-        source_visibility: Visibility,
+        source_reach: Reach,
         reexport_visibility: Visibility,
         span: Span,
     },
@@ -397,17 +398,17 @@ impl AnalyzeError {
             AnalyzeError::SymbolNotVisible {
                 name,
                 module_source,
-                visibility,
+                reach,
                 span,
             } => (
                 Code::PrivateSymbol,
-                symbol_not_visible_message(name, module_source, *visibility),
+                symbol_not_visible_message(name, module_source, reach),
                 *span,
             ),
             AnalyzeError::ReExportWidensVisibility {
                 name,
                 module_source,
-                source_visibility,
+                source_reach,
                 reexport_visibility,
                 span,
             } => (
@@ -415,7 +416,7 @@ impl AnalyzeError {
                 reexport_widens_message(
                     name,
                     module_source,
-                    *source_visibility,
+                    source_reach,
                     *reexport_visibility,
                 ),
                 *span,
@@ -483,36 +484,57 @@ pub enum Unpublishable {
 fn reexport_widens_message(
     name: &str,
     module_source: &ModuleSource,
-    source_visibility: Visibility,
+    source_reach: &Reach,
     reexport_visibility: Visibility,
 ) -> String {
-    let reexport = reexport_visibility.keyword().trim_end();
-    let declared = match source_visibility {
-        Visibility::Private => "file-private".to_string(),
-        Visibility::Internal | Visibility::Public => {
-            format!("`{}`", source_visibility.keyword().trim_end())
-        }
-    };
+    let reexport = reexport_visibility.keyword(None);
+    let reexport = reexport.trim_end();
     format!(
         "`{reexport} use` of '{name}' reaches further than '{name}' itself, which is \
-         {declared} in '{module_source}'; widen the declaration, or narrow the re-export"
+         {} in '{module_source}'; widen the declaration, or narrow the re-export",
+        source_reach.phrase()
     )
 }
 
 pub(crate) fn symbol_not_visible_message(
     name: &str,
     module_source: &ModuleSource,
-    visibility: Visibility,
+    reach: &Reach,
 ) -> String {
-    match visibility {
-        Visibility::Internal => format!(
+    match reach {
+        Reach::Within { sets, .. } if sets.is_empty() => format!(
             "symbol '{name}' is `internal` to '{module_source}' and cannot be imported \
              from another package; mark it `pub` to export it across packages"
         ),
-        // `Public` never reaches here (always importable); folded in for exhaustiveness.
-        Visibility::Private | Visibility::Public => format!(
+        Reach::Within { .. } => format!(
+            "symbol '{name}' in '{module_source}' is {}, and this module is not one of \
+             them; add its path, or widen the declaration",
+            reach.phrase()
+        ),
+        // `Everywhere` never reaches here (always importable); folded in for exhaustiveness.
+        Reach::File(_) | Reach::Nowhere | Reach::Everywhere => format!(
             "symbol '{name}' is private to '{module_source}' and cannot be imported; \
              mark it `internal` (same package) or `pub` (cross package) to export it"
+        ),
+    }
+}
+
+/// Why a field or member `what` cannot be `verb` (accessed, called, read)
+/// from here.
+pub(crate) fn member_not_visible_message(what: &str, verb: &str, reach: &Reach) -> String {
+    match reach {
+        Reach::Within { sets, .. } if sets.is_empty() => format!(
+            "{what} is `internal` to its package and cannot be {verb} from another package; \
+             mark it `pub` to expose it across packages"
+        ),
+        Reach::Within { .. } => format!(
+            "{what} is {}, and this module is not one of them; add its path, or widen the \
+             declaration",
+            reach.phrase()
+        ),
+        Reach::File(_) | Reach::Nowhere | Reach::Everywhere => format!(
+            "{what} is private to its defining file; mark it `internal` (same package) or `pub` \
+             (cross package) to widen access"
         ),
     }
 }
@@ -1003,6 +1025,24 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
         self.implicit_modules = implicit_modules;
         self.entry_module_source = entry_source.clone();
 
+        let (reaches, faults) = Reaches::build(modules, &self.interner.borrow());
+        for (source, fault) in faults {
+            match fault.severity {
+                Severity::Warning => {
+                    let mut span = fault.span.expect("a reach is diagnosed where it is written");
+                    span.file = source.source_path();
+                    self.logger.warn_at(fault.code, fault.message, span);
+                }
+                Severity::Error => {
+                    let _ = self.logger.error_in(&source, fault);
+                }
+                Severity::Fatal | Severity::Info | Severity::Debug => {
+                    unreachable!("a reach is diagnosed as an error or a warning")
+                }
+            }
+        }
+        self.symbols.set_reaches(reaches);
+
         for (source, module) in modules {
             self.collect_definitions(module, source);
         }
@@ -1332,16 +1372,16 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
         name: &str,
         span: Span,
     ) -> Result<(), Bail> {
-        if let Some(visibility) =
-            self.symbols
-                .visibility_barrier(from_module_source, target_module, name)
+        if let Some(reach) = self
+            .symbols
+            .visibility_barrier(from_module_source, target_module, name)
         {
             self.logger.error_in(
                 from_module_source,
                 AnalyzeError::SymbolNotVisible {
                     name: name.to_string(),
                     module_source: target_module.clone(),
-                    visibility,
+                    reach,
                     span,
                 },
             )?;
@@ -1362,13 +1402,12 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
         if !reexport_visibility.reaches_beyond_file() {
             return Ok(());
         }
-        let Some(source_visibility) = self
-            .symbols
-            .effective_visibility_in_module(target_module, name)
-        else {
+        let Some(source_reach) = self.symbols.effective_reach_in_module(target_module, name) else {
             return Ok(());
         };
-        if reexport_visibility.reaches_no_further_than(source_visibility) {
+        let reaches = self.symbols.reaches();
+        let reexport_reach = reaches.reach(reexport_visibility, from_module_source);
+        if reaches.lies_within(&reexport_reach, &source_reach) {
             return Ok(());
         }
         self.logger.error_in(
@@ -1376,7 +1415,7 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
             AnalyzeError::ReExportWidensVisibility {
                 name: name.to_string(),
                 module_source: target_module.clone(),
-                source_visibility,
+                source_reach,
                 reexport_visibility,
                 span,
             },

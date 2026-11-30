@@ -61,9 +61,9 @@ whether it will is undecided
 ([Registries](./spec-packages.md#registries)). A non-Wado CM consumer sees
 `export` items only.
 
-`pub` is absolute. A module has no privacy of its own beyond its file, so there
-is no `pub(crate)` / `pub(super)` family, and no enclosing module can narrow a
-`pub` item.
+`pub` is absolute. No enclosing module narrows an item, so there is no
+`pub(crate)` / `pub(super)` family. A reach narrower than the package lists the
+modules it admits instead ([Path-Scoped Reach](#path-scoped-reach)).
 
 The ladder applies to top-level items, struct fields, and `impl` members
 (methods, associated constants); reaching one beyond its rung is a compile
@@ -89,6 +89,69 @@ test {
 [The Modules of a Package](./spec-packages.md#the-modules-of-a-package) lists
 them.
 
+### Path-Scoped Reach
+
+`internal` takes an optional list of paths. An item declared
+`internal("./a.wado", "./g4/**")` reaches the file that declares it and the
+modules of its package those paths match, and no other module. Its rung sits
+between the file and the package:
+
+| Keyword              | Reach                                   |
+| -------------------- | --------------------------------------- |
+| (none)               | The defining file                       |
+| `internal("./p", …)` | The defining file and the modules named |
+| `internal`           | Every module of the package             |
+| `pub`                | Other packages                          |
+
+<!-- {"fixture":"sub/internal_path_scope_lib.wado"} -->
+
+```wado
+internal("../internal_path_scope.wado", "../internal_path_scope_*_err.wado")
+fn shared() -> Holder { return Holder { value: 1 }; }
+
+internal struct Holder {
+    internal("../internal_path_scope.wado") value: i32,
+}
+```
+
+A path is relative to the file it is written in, as a `use` path is, and must
+start with `./` or `../`. Those leading components name the directory it starts
+from, and the rest is a [path pattern](./spec-packages.md#path-patterns) matched
+below it: `*` stays inside a component, `**` spans directories, and a `..` after
+the first other component is an error. A path that climbs out of the package
+root is an error too, since an `internal` item never leaves its package. A
+module that is no file of a package, such as a generated one, takes no paths.
+
+A path matches against every module the package could hold, not against the
+files a compile loads, so a reach is a set of paths. One reach lies within
+another when every path the first admits, the second admits too. That is how
+every rule below compares two reaches, and so no answer changes when a file is
+added. `core:` and `wasi:` modules follow the same rule, by their paths inside
+the standard library.
+
+A path holding no `*` names one file, and one that names no file draws a
+warning: it can only be a misspelling. A pattern that matches nothing is not
+diagnosed, since a later file may match it; `wado query reach` lists those.
+
+#### Module Bounds
+
+`#![internal("<path>", …)]` bounds every item of its module. An item reaches
+the modules both its own modifier and the bound admit, so `internal` in a
+bounded module reaches what the bound names. A `pub` or `export` item, or a
+`pub use`, in a bounded module is an error, since it claims a reach the bound
+never gives.
+
+<!-- {"fixture":"sub/internal_module_bound_lib.wado"} -->
+
+```wado
+#![internal("../internal_module_bound*.wado")]
+
+internal fn bounded() -> i32 { return 1; }
+```
+
+A reach that, its bound applied, admits no module but its own file draws a
+warning: the item is private in all but name.
+
 ### Signature Reach
 
 An item's signature may not name a declaration that reaches less far than the
@@ -106,7 +169,8 @@ pub fn make() -> Hidden { return Hidden { n: 0 }; }   // ERROR: widen `Hidden`, 
 ```
 
 The rule holds at every rung: an `internal` item may not name a file-private
-type either. `export` counts as `pub` here. Whether the type crosses the CM
+type either, nor one whose path-scoped reach leaves out a module the item
+reaches. `export` counts as `pub` here. Whether the type crosses the CM
 boundary is a separate question, answered at the definition site.
 
 Where an item carries no modifier of its own, its reach comes from what encloses
@@ -146,6 +210,7 @@ as members of the importing module, at the modifier's reach:
 | ----------------------------- | ------------------------------------------- |
 | `pub use { x } from "M"`      | `x` joins this module's public API          |
 | `internal use { x } from "M"` | `x` is re-exported package-internal         |
+| `internal("./p") use { x } from "M"` | `x` is re-exported to the modules named |
 | `use { x } from "M"`          | file-private import; `x` is not re-exported |
 
 A re-export cannot reach further than `x` itself, so `pub use { x }` requires
@@ -153,13 +218,14 @@ A re-export cannot reach further than `x` itself, so `pub use { x }` requires
 allowed.
 
 A module can re-export only a name it can see: `x` must be importable there
-(`x` is `pub`, or `x` is `internal` and `M` is in this package). Re-exporting a
-file-private name is a visibility error, like any other import.
+(`x` is `pub`, or `x` is `internal` and this module is one it reaches).
+Re-exporting a file-private name is a visibility error, like any other import.
 
 A name reached through a chain of re-exports reaches as far as the narrowest
 hop in the chain.
 
-Rationale: [WEP: Visibility — `internal` / `pub` / `export`](./wep-2026-06-25-visibility-internal-pub-export.md).
+Rationale: [WEP: Visibility — `internal` / `pub` / `export`](./wep-2026-06-25-visibility-internal-pub-export.md)
+and [WEP: Path-Scoped Visibility](./wep-2026-11-29-path-scoped-visibility.md).
 
 ## Module Source Types
 

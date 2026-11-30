@@ -20,10 +20,11 @@ use crate::ast::{
     TaggedTemplateExpr, TaskReturnStmt, TemplatePart, TemplateStringExpr, TestDecl, TraitBound,
     TraitDecl, TraitHead, TryOpExpr, TupleComprehensionExpr, TupleLiteralExpr, TupleTypeDecl, Type,
     UnaryExpr, UnaryOp, UseDecl, UseItem, UseItemSimple, UseNameSpelling, VariantCase, VariantDecl,
-    Visibility, WhileStmt, WithHandlerExpr, WorldDecl, WorldExport, WorldExportFn,
+    PathScope, PathScopes, ScopePath, Visibility, WhileStmt, WithHandlerExpr, WorldDecl, WorldExport,
+    WorldExportFn,
     WorldExportInterface, WorldImport, repeat_outside_signature,
 };
-use crate::attribute::{CANONICAL, CM, GENERATED, TODO};
+use crate::attribute::{CANONICAL, CM, GENERATED, INTERNAL, TODO};
 use crate::comment::{Comment, TriviaMap, doc_block};
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::escape::{quoted, string_value};
@@ -63,6 +64,8 @@ pub struct Parser {
     /// Inner attributes parsed before items. Retained even if parsing fails later,
     /// so callers can check `has_todo()` after a parse error.
     parsed_inner_attributes: Vec<InnerAttribute>,
+    /// Each `internal(…)` modifier's paths, collected as they are parsed.
+    path_scopes: PathScopes,
     /// The [`crate::ast::AstIdSpace`] every id this parser allocates lives
     /// in. Fresh per top-level parser; template-interpolation sub-parsers
     /// inherit the parent's space (see `parse_interpolation_expr`) so a
@@ -348,6 +351,7 @@ impl Parser {
             data_section,
             include_paths: hashmap::IndexMap::default(),
             parsed_inner_attributes: Vec::new(),
+            path_scopes: hashmap::IndexMap::default(),
             ast_id_space,
             next_ast_id: 0,
             comments,
@@ -691,7 +695,7 @@ impl Parser {
         }
 
         let has_syntax_errors = !self.errors.is_empty();
-        Module::with_metadata(
+        let mut module = Module::with_metadata(
             Arc::clone(&self.source),
             items,
             inner_attributes,
@@ -702,7 +706,56 @@ impl Parser {
             self.next_ast_id,
             has_syntax_errors,
             std::mem::take(&mut self.contextual_keywords),
-        )
+        );
+        module.set_path_scopes(std::mem::take(&mut self.path_scopes));
+        module
+    }
+
+    /// `pub`, `internal`, `internal("./p", …)`, or none of them.
+    fn parse_visibility(&mut self) -> ParseResult<Visibility> {
+        if self.check(&TokenKind::Pub) {
+            self.advance();
+            return Ok(Visibility::Public);
+        }
+        if !self.check(&TokenKind::Internal) {
+            return Ok(Visibility::Private);
+        }
+        let start = self.advance().span;
+        if !self.check(&TokenKind::LParen) {
+            return Ok(Visibility::Internal);
+        }
+        self.advance();
+        let id = self.alloc_ast_id();
+        let mut paths = Vec::new();
+        loop {
+            if !matches!(self.peek_kind(), TokenKind::StringLit { .. }) {
+                return Err(self.error_at_span(
+                    self.peek().span,
+                    "`internal(…)` lists the paths of the modules it reaches, as string literals",
+                ));
+            }
+            let span = self.peek().span;
+            paths.push(ScopePath {
+                path: self.take_string()?,
+                span,
+            });
+            if !self.check(&TokenKind::Comma) {
+                break;
+            }
+            self.advance();
+            if self.check(&TokenKind::RParen) {
+                break;
+            }
+        }
+        let end = self.expect(&TokenKind::RParen)?.span;
+        self.path_scopes.insert(
+            id,
+            PathScope {
+                paths,
+                span: start.merge(&end),
+            },
+        );
+        Ok(Visibility::Within(id))
     }
 
     /// True when the current token is a *hard* item keyword: a reserved word
@@ -1534,18 +1587,12 @@ impl Parser {
         // `internal` and `pub` are mutually exclusive.
         // See docs/wep-2026-06-25-visibility-internal-pub-export.md.
         let vis_span = self.peek().span;
-        let has_internal = if self.check(&TokenKind::Internal) {
+        let mut visibility = self.parse_visibility()?;
+        let has_internal = visibility.is_internal();
+        let has_pub = has_internal && self.check(&TokenKind::Pub);
+        if has_pub {
             self.advance();
-            true
-        } else {
-            false
-        };
-        let has_pub = if self.check(&TokenKind::Pub) {
-            self.advance();
-            true
-        } else {
-            false
-        };
+        }
 
         // `export` implies `pub` (a CM export is part of the public API).
         let has_export = if self.check(&TokenKind::Export) {
@@ -1568,13 +1615,9 @@ impl Parser {
             ));
         }
 
-        let visibility = if has_pub || has_export {
-            Visibility::Public
-        } else if has_internal {
-            Visibility::Internal
-        } else {
-            Visibility::Private
-        };
+        if has_export {
+            visibility = Visibility::Public;
+        }
 
         // Parse optional `async` modifier after `export` (only valid on exported fns)
         let is_async = if has_export && self.check(&TokenKind::Async) {
@@ -1778,7 +1821,13 @@ impl Parser {
         self.expect(&TokenKind::Not)?;
         self.expect(&TokenKind::LBracket)?;
 
-        let name = self.consume_ident()?;
+        // `#![internal("./p", …)]` bounds the module; the keyword names it.
+        let name = if self.check(&TokenKind::Internal) {
+            self.advance();
+            INTERNAL.to_string()
+        } else {
+            self.consume_ident()?
+        };
 
         let args = if self.check(&TokenKind::LParen) {
             self.advance();
@@ -2087,9 +2136,9 @@ impl Parser {
         // Check for wildcard import: `use _ from "..."`
         let mut items_span = None;
         let modifier = if is_export {
-            "export"
+            "export".to_string()
         } else {
-            visibility.keyword().trim_end()
+            visibility.keyword(Some(&self.path_scopes)).trim_end().to_string()
         };
         let items = if self.check(&TokenKind::Underscore) {
             let span = self.advance().span;
@@ -6436,15 +6485,7 @@ impl Parser {
             self.reject_resource_linearity(&attrs)?;
             let id = self.alloc_ast_id();
             let start_span = self.peek().span;
-            let visibility = if self.check(&TokenKind::Pub) {
-                self.advance();
-                Visibility::Public
-            } else if self.check(&TokenKind::Internal) {
-                self.advance();
-                Visibility::Internal
-            } else {
-                Visibility::Private
-            };
+            let visibility = self.parse_visibility()?;
             // Allow keywords as field names (unambiguous in context)
             let name_span = self.peek().span;
             let name = self.consume_field_name()?;
@@ -6906,15 +6947,7 @@ impl Parser {
                         "`export` is not allowed on impl members; methods cannot be exported at the Component Model boundary",
                     ));
                 }
-                let member_vis = if self.check(&TokenKind::Pub) {
-                    self.advance();
-                    Visibility::Public
-                } else if self.check(&TokenKind::Internal) {
-                    self.advance();
-                    Visibility::Internal
-                } else {
-                    Visibility::Private
-                };
+                let member_vis = self.parse_visibility()?;
 
                 // Check if this is an associated constant: `[pub] const NAME: Type = expr;`
                 if self.check(&TokenKind::Const) {

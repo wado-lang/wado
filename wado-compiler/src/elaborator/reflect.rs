@@ -723,7 +723,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .type_table
             .borrow()
             .reflect_structure_head(self_ty);
-        self.struct_fields_of_type(head)?.closure()
+        self.struct_fields_of_type(head)?
+            .closure(self.symbols.reaches())
     }
 
     /// The variant `ReflectVariant::<T>` targets: its declared name, the

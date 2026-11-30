@@ -690,16 +690,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         name: &str,
         span: Span,
     ) {
-        let Some(visibility) =
-            self.symbols
-                .visibility_barrier(&self.current_module_source, target, name)
+        let Some(reach) = self
+            .symbols
+            .visibility_barrier(&self.current_module_source, target, name)
         else {
             return;
         };
         let _ = self.emit(types::TypeError::PrivateNamespacedSymbol {
             name: name.to_string(),
             module_source: target.clone(),
-            visibility,
+            reach,
             span,
         });
     }

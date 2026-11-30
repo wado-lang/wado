@@ -498,7 +498,7 @@ struct ReflectTarget {
 }
 
 /// Whether a struct may be built from its fields through reflection
-/// ([`Visibility::first_hidden_field`]).
+/// ([`crate::reach::Reaches::first_hidden_field`]).
 #[derive(Clone, Copy)]
 enum Openness {
     /// `FieldInputs` is `FieldTypes`.
@@ -539,10 +539,11 @@ fn collect_reflect_targets(module: &TirModule) -> Vec<ReflectTarget> {
                     doc: f.doc.clone(),
                 })
                 .collect(),
-            openness: match s
-                .visibility
-                .first_hidden_field(s.fields.iter().map(|f| f.visibility))
-            {
+            openness: match tt.defs().reaches().first_hidden_field(
+                s.visibility,
+                &s.module_source,
+                s.fields.iter().map(|f| f.visibility),
+            ) {
                 Some(_) => Openness::Closed,
                 None => Openness::Open,
             },

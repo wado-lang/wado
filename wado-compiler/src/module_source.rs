@@ -388,6 +388,45 @@ impl ModuleSourceInterner {
         answer
     }
 
+    /// Where `source` lies inside its package, `/`-separated: the path a
+    /// path-scoped `internal(…)` matches it by. `core:*` and `wasi:*` lie in
+    /// their trees under the stdlib, and a stdlib test, which joins `core:*`,
+    /// in the same one, and a module in no package lies under the directory
+    /// its name is spelled from. `None` for a module that is no such file: a
+    /// generated, remote or Wasm module, or one outside that directory or
+    /// tree.
+    pub fn package_path(&self, source: &ModuleSource) -> Option<String> {
+        let in_tree = |name: &str| match name.strip_suffix(".wado") {
+            Some(_) => name.to_string(),
+            None => format!("{name}.wado"),
+        };
+        match source {
+            ModuleSource::Core { name } => Some(in_tree(name)),
+            ModuleSource::Binding { interface, .. } => Some(in_tree(interface)),
+            ModuleSource::Local { .. } | ModuleSource::Dependency { .. } | ModuleSource::EntryPoint { .. } => {
+                let file = source.file()?;
+                let dir = self.dirs.get(module_parent_dir(&file))?;
+                let Some(package) = &dir.package else {
+                    // The modules in no package share the scope a package
+                    // would give them, rooted where their names are.
+                    let path = from_root(&self.build_root, &join_dir(&dir.path, file_name(&file)));
+                    return (!path.starts_with("../")).then_some(path);
+                };
+                let path = join_dir(&package.dir, file_name(&file));
+                if source.package_id() != PackageId::Core {
+                    return Some(path);
+                }
+                path.strip_prefix(STDLIB_TEST_CORE_DIR)
+                    .and_then(|rest| rest.strip_prefix('/'))
+                    .map(str::to_string)
+            }
+            ModuleSource::Redirected { .. }
+            | ModuleSource::Remote { .. }
+            | ModuleSource::Wasm { .. }
+            | ModuleSource::Effect(_) => None,
+        }
+    }
+
     /// The root of the package the module at `path` lies in.
     fn root_of(&mut self, path: &str, host: &impl PackageHost) -> Option<String> {
         self.dir_of(path, host).package.map(|package| package.root)
@@ -1458,6 +1497,10 @@ fn climb(path: &str, dir: &str) -> String {
     let ups = dir.split('/').filter(|segment| !segment.is_empty()).count();
     join_dir(path, &"../".repeat(ups))
 }
+
+/// Where the package of a stdlib test, the compiler crate's, holds the tree
+/// `core:*` names its modules in.
+const STDLIB_TEST_CORE_DIR: &str = "lib/core";
 
 /// The last segment of `path`, its counterpart to [`module_parent_dir`].
 fn file_name(path: &str) -> &str {

@@ -1259,10 +1259,15 @@ CM-surface flag (`export`). `core:*` and `wasi:*` are each their own package.
 
 ```wado
 fn helper() { }               // file-private (default)
+internal("./lower.wado", "./g4/**") fn rule() { }  // this file and the modules named
 internal fn build_ast() { }   // package-internal
 pub fn map() { }              // library API (Wado-native)
 export fn run() { }           // library API + CM boundary
 ```
+
+A path in `internal(…)` starts with `./` or `../` and is a path pattern. A
+module's `#![internal("./p", …)]` bounds every item in it, so the module holds
+no `pub` item. See [the spec](./spec-modules.md#path-scoped-reach).
 
 `internal` and `pub` are mutually exclusive; `export` already implies `pub`, so
 `pub export` is just `export`. Importing a symbol that is not visible at the

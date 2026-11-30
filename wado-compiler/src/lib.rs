@@ -74,6 +74,7 @@ pub mod pgo;
 mod prelower_reach;
 pub mod primitive;
 pub mod rarity;
+pub mod reach;
 mod reflect_marker;
 pub mod remarks;
 pub mod remote;
