@@ -148,11 +148,7 @@ impl AddedLines {
 
     /// The paths the diff adds lines to.
     pub fn files(&self) -> List<String> {
-        let mut out: List<String> = [];
-        for let [path, _] of self.lines.entries() {
-            out.push(*path);
-        }
-        return out;
+        return self.lines.keys().map(|path| *path).collect();
     }
 
     /// Whether the diff adds a line of `path` from `first` to `last`, both
