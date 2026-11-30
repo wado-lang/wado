@@ -261,6 +261,7 @@ pub(super) fn builder_alias_sets(
     // `collect_aliased_node` misses it and the value graph would forward `recv`'s
     // pre-call fields across the call (`x.bump(); x.value` — a miscompile). Mark
     // the receiver root via the `build_alias_info` hook, sharing its walk.
+    let mut interior_referenced = IndexSet::default();
     let AliasWalkResult {
         info,
         syntactic_mut,
@@ -272,6 +273,9 @@ pub(super) fn builder_alias_sets(
         first_param_types,
         call_immutability,
         |body, node| {
+            if let Some(root) = interior_reference_root(body, node) {
+                interior_referenced.insert(root);
+            }
             if let NodeRef::Expr(e) = node
                 && let ExprKind::Call { args, func_id, .. } = &body.exprs[e].kind
                 && let Some(re) = args.receiver().and_then(|a| a.expr.as_expr())
@@ -302,7 +306,28 @@ pub(super) fn builder_alias_sets(
     AliasSets {
         aliased,
         mut_escaped,
+        interior_referenced,
     }
+}
+
+/// The local a reference to a projection roots at: `b` for `&mut b.slot`, and
+/// none for `&b`, which an alias group pairs with its holder by type.
+fn interior_reference_root(body: &Body, node: NodeRef) -> Option<u32> {
+    let NodeRef::Expr(e) = node else {
+        return None;
+    };
+    let ExprKind::Unary {
+        op: NirUnaryOp::Ref | NirUnaryOp::MutRef,
+        expr: inner,
+    } = &body.exprs[e].kind
+    else {
+        return None;
+    };
+    let inner = inner.as_expr()?;
+    if matches!(body.exprs[inner].kind, ExprKind::Local { .. }) {
+        return None;
+    }
+    storage_root(body, inner)
 }
 
 /// Compute `mut_escaped` subtractively from `aliased`: keep every local that is

@@ -294,6 +294,9 @@ pub struct AliasSets {
     pub aliased: IndexSet<u32>,
     /// The subset of `aliased` a call may mutate.
     pub mut_escaped: IndexSet<u32>,
+    /// Locals a reference to one of their projections roots at (`&mut b.slot`):
+    /// a write through a reference whose pointee is unknown may land in them.
+    pub interior_referenced: IndexSet<u32>,
 }
 
 /// Scoped re-valuation of one inlined block, seeded with the call site's
@@ -526,6 +529,8 @@ struct Builder<'a> {
     /// Locals a call may mutate (mutable escape). Only these are bumped by
     /// [`Builder::bump_call_effects`]. See [`build`].
     mut_escaped: IndexSet<u32>,
+    /// [`AliasSets::interior_referenced`].
+    interior_referenced: IndexSet<u32>,
     /// Receivers bound to a struct literal, or a reference to one (`&S { … }`):
     /// an object the frame just built, which nothing outside it reaches unless
     /// it escapes, and escaping marks it `mut_escaped` as for any other local.
@@ -613,6 +618,7 @@ impl<'a> Builder<'a> {
             },
             aliased: alias.aliased.clone(),
             mut_escaped: alias.mut_escaped.clone(),
+            interior_referenced: alias.interior_referenced.clone(),
             mut_escaped_sorted: {
                 let mut v: Vec<u32> = alias.mut_escaped.iter().copied().collect();
                 v.sort_unstable();
@@ -1328,19 +1334,24 @@ impl<'a> Builder<'a> {
                     }
                     ExprKind::FieldAccess { field_index, .. } => {
                         let (root, recv_v, bare_local, holder) = field_place.expect("field target");
-                        // A non-aliased bare-`Local` root holding its own
-                        // object takes the precise per-slot bump — a write to
-                        // `a.f` leaves every other object's `f` untouched. An
-                        // aliased root, a deeper place (`a.b.f`, whose pointee
-                        // may be shared), or a reference whose pointee is
-                        // unknown (`&mut b.slot` out of a block's value, the
-                        // inside of `b`) bumps the field globally so every
-                        // alias of `f` is invalidated.
+                        // A non-aliased bare-`Local` root takes the precise
+                        // per-slot bump — a write to `a.f` leaves every other
+                        // object's `f` untouched. An aliased root, or a deeper
+                        // place (`a.b.f`, whose pointee may be shared), bumps
+                        // the field globally so every alias of `f` is
+                        // invalidated.
                         let seed = self.seed_root_apart(recv_v, root);
+                        // A reference whose pointee is unknown may point
+                        // inside a local (`&mut b.slot` out of a block's
+                        // value), which no alias group pairs it with.
+                        if let Holder::Foreign(_) = holder {
+                            for &local in &self.interior_referenced {
+                                self.heap_state.bump_local(local);
+                            }
+                        }
                         match root {
                             Some(r)
                                 if bare_local
-                                    && matches!(holder, Holder::Frame)
                                     && !self.aliased.contains(&r)
                                     && seed.is_none_or(|s| !self.aliased.contains(&s)) =>
                             {
