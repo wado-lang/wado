@@ -145,6 +145,11 @@ pub struct NirPackage {
     /// Functions `optimize/param_spec` minted, which a later call with the
     /// same bindings is pointed at again ([`Self::may_gain_callers`]).
     pub param_spec_clones: IndexSet<FuncId>,
+    /// Functions a pass points calls at that it writes itself: the `List<T>`
+    /// methods `optimize/container_sroa` calls per field, and the shallow copies
+    /// `optimize/value_copy_demote` retargets deep ones to
+    /// ([`Self::may_gain_callers`]).
+    pub minted_call_targets: IndexSet<FuncId>,
     /// Functions `optimize/copy_elision` minted to lend the parts they return
     /// rather than copy them, with what each lends. A clone lends nothing
     /// further, and a call that becomes lendable in a later round moves to the
@@ -485,11 +490,12 @@ impl NirPackage {
     /// overrides it per opt level.
     pub const DEFAULT_STRING_INLINE_MAX_BYTES: usize = 4;
 
-    /// Whether `id` is a clone a later round may point more calls at, so that
-    /// its current call sites are not its whole contract.
+    /// Whether a later pass may point more calls at `id`, so that its current
+    /// call sites are not its whole contract.
     pub fn may_gain_callers(&self, id: FuncId) -> bool {
         self.sroa_param_clones.contains(&id)
             || self.param_spec_clones.contains(&id)
+            || self.minted_call_targets.contains(&id)
             || self.lending_clones.contains_key(&id)
     }
 

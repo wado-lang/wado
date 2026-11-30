@@ -146,9 +146,14 @@ impl Lin {
             }
             self.k = self.k.div_euclid(g);
         }
-        let fits = self.terms.iter().all(|&(_, c)| c.abs() <= COEFF_CAP)
-            && self.k.abs() <= COEFF_CAP * COEFF_CAP;
-        fits.then_some(self)
+        self.within_caps().then_some(self)
+    }
+
+    /// Whether the product of two such forms, and the sum of two products,
+    /// fits an `i128`.
+    fn within_caps(&self) -> bool {
+        self.terms.iter().all(|&(_, c)| c.abs() <= COEFF_CAP)
+            && self.k.abs() <= COEFF_CAP * COEFF_CAP
     }
 }
 
@@ -276,7 +281,16 @@ enum Projection {
 }
 
 /// Eliminate `vars` from `rows`.
-fn project(mut rows: Vec<Row>, vars: &[u32]) -> Projection {
+fn project(rows: Vec<Row>, vars: &[u32]) -> Projection {
+    let mut rows: Vec<Row> = rows
+        .into_iter()
+        .filter_map(|r| {
+            Some(Row {
+                lin: r.lin.normalized()?,
+                ..r
+            })
+        })
+        .collect();
     let mut left: Vec<u32> = vars.to_vec();
     while !left.is_empty() {
         // The variable whose elimination makes the fewest rows.
@@ -512,6 +526,9 @@ impl Walk<'_, '_> {
             NirBinaryOp::Mul if b.terms.is_empty() => a.scaled(b.k),
             _ => return None,
         };
+        if !sum.within_caps() {
+            return None;
+        }
         needs.extend(b_needs);
         needs.push(sum.clone());
         Some((sum, needs))

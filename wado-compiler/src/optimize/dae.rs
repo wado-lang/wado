@@ -108,7 +108,7 @@ fn collect_closure_call_keys(project: &NirPackage) -> IndexSet<FnKey> {
 
 /// Whether the calls to `func` today are every call it will have, so what they
 /// all pass holds of its parameters. A compiler item an optimizer rewrite
-/// calls, or a clone a later round points more calls at, can gain callers.
+/// calls gains callers too.
 pub(super) fn callers_are_contract(project: &NirPackage, func: &NirFunction) -> bool {
     func.id.is_some_and(|id| !project.may_gain_callers(id))
         && func

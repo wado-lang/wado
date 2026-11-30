@@ -42,7 +42,7 @@ pub(super) fn field_facts(
     // One per function, `None` for a dead one or one with no body.
     let bindings: Vec<Option<Bindings>> = exec.map(&project.functions, |f| {
         let f = f.borrow();
-        (!f.is_dead).then(|| f.body.as_ref().map(Bindings::of))?
+        (!f.is_dead).then(|| Some(Bindings::of(f.body.as_ref()?, &f.params)))?
     });
     let functions = &project.functions;
     let returned = exec.map_indices(functions.len(), |i| {
@@ -144,7 +144,7 @@ fn passed_args(
         .iter()
         .map(|g| {
             let body = g.init.slot_expr().body();
-            scan(body, &Bindings::of(body))
+            scan(body, &Bindings::of(body, &[]))
         })
         .collect();
     for (id, site) in per_function.into_iter().chain(per_global).flatten() {
@@ -333,15 +333,17 @@ struct Bindings {
     single: IndexMap<u32, Option<Operand>>,
     /// Locals an assignment changes.
     assigned: IndexSet<u32>,
-    /// Every value each local is bound or assigned.
+    /// Every value each local is bound or assigned. A parameter also holds the
+    /// value it entered with, which no write names.
     writes: IndexMap<u32, Vec<Operand>>,
+    params: IndexSet<u32>,
     /// Locals a write gives no value to read: one a pattern binds or a `&mut`
     /// reaches.
     unknown: IndexSet<u32>,
 }
 
 impl Bindings {
-    fn of(body: &Body) -> Self {
+    fn of(body: &Body, params: &[NirParam]) -> Self {
         let mut lets: IndexMap<u32, (u32, Option<Operand>)> = IndexMap::default();
         let mut pattern_bound = IndexSet::default();
         let mut assigned = IndexSet::default();
@@ -391,6 +393,7 @@ impl Bindings {
             single: IndexMap::default(),
             assigned,
             writes,
+            params: params.iter().map(|p| p.local_index).collect(),
             unknown,
         };
         bindings.single = lets
@@ -421,7 +424,8 @@ impl Bindings {
                 .or_else(|| self.non_negative(body, left));
         }
         let local = operand_local(body, op)?;
-        if self.unknown.contains(&local) || !visiting.insert(local) {
+        if self.unknown.contains(&local) || self.params.contains(&local) || !visiting.insert(local)
+        {
             return None;
         }
         let most = self.writes.get(&local)?.iter().try_fold(0, |most, &value| {

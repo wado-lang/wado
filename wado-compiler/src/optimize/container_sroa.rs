@@ -236,6 +236,9 @@ pub fn scalarize_containers(project: &mut NirPackage, gate: &mut FunctionGate) -
     if catalog.is_empty() {
         return false;
     }
+    project
+        .minted_call_targets
+        .extend(catalog.values().map(|&(_, id)| id));
 
     let struct_index = StructDecls::new(&project.structs);
     let value_copy_ids = project.value_copy_func_ids();
