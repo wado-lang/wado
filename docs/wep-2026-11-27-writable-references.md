@@ -144,8 +144,10 @@ definition as `Array<T>` is: `pub type Shared<T>;`.
 - `*c` is the place the cell holds. It reads and writes whatever path reached
   `c`, a `&` included, and `c` needs no `mut`. A field access, a method call,
   an index and a `for` loop dereference a cell as they do a `&mut`, so
-  `for let x of c` is `for let x of &mut *c`. A cell passes where a `&T` is
-  expected, so `ref_eq(a, b)` takes two cells.
+  `for let x of c` is `for let x of &mut *c`. A cell holding an iterator that
+  is not `RefMut` is an iterator of its own, which the loop walks instead,
+  since no `&mut` of such an iterator lasts across turns. A cell passes where
+  a `&T` is expected, so `ref_eq(a, b)` takes two cells.
 - A copy of a cell is the same cell, so the deep copy of a value stops at one.
   `Shared::new(*c)` makes a separate cell.
 - `==` compares what two cells hold, as it does for two references, and
@@ -421,9 +423,6 @@ Two items land with the step whose rule they serve:
   through its arguments, such as `Option<Conn>`, is not `RefMut`: a `&mut` of
   one is scoped, and a `T: RefMut` bound refuses it. `Option::take` on a field
   of one still works, through the scoped form's store back.
-- A `for` loop over a `Shared<I>` whose iterator `I` is not `RefMut` is
-  refused: the loop reaches the iterator through `&mut *c`, a `&mut I` it
-  holds across turns, although the cell is an object the loop could keep.
 - A static call through a type path (`Type::method(&mut x)`) does not lend a
   `&U` to its unmarked type parameters, as a function or method call does.
   Nor does any call whose argument is not a place rooted at a variable, such

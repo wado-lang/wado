@@ -1282,6 +1282,9 @@ pub(crate) fn dispatched_on_cell(
 /// without re-dispatching.
 #[derive(Clone)]
 pub(crate) struct ForOfIteratorInfo {
+    /// What the loop walks the operand as: a cell is walked as the `&mut` it
+    /// is stored as, unless it is an iterator of its own.
+    pub(crate) operand_type: TypeId,
     /// The call that turns the operand into what the loop walks. `None` where
     /// the loop walks the operand as it stands: an iterator that is a
     /// reference, or of a type its instance settles.

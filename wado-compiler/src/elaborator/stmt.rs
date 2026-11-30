@@ -2722,11 +2722,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 );
             }
         } else {
-            // A cell walks as the `&mut` it is stored as.
+            // A cell walks as the `&mut` it is stored as, unless it holds an
+            // iterator that is not `RefMut`: no `&mut` of that lasts across
+            // turns, and the cell is an iterator of its own.
             let iterable_type_id = {
-                let mut tt = self.tysys.type_table.borrow_mut();
-                tt.cell_mut_ref(iterable_type_id)
-                    .unwrap_or(iterable_type_id)
+                let cell_ref = self
+                    .tysys
+                    .type_table
+                    .borrow_mut()
+                    .cell_mut_ref(iterable_type_id);
+                match cell_ref {
+                    Some(cell_ref) if !self.cell_walks_itself(iterable_type_id, cell_ref) => {
+                        cell_ref
+                    }
+                    _ => iterable_type_id,
+                }
             };
             if !is_enumerate && let Some(walk) = self.index_walk(iterable_type_id, for_of.span, ctx)
             {
@@ -2988,8 +2998,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// binding `$iter_N = iterable.into_iter()` around a `loop` that matches
     /// `$iter_N.next()`, breaking on `None`. The synthetic local and both
     /// dispatches carry no defining `AstId`, so clicking `for` does not drag the
-    /// user into `Iterator::next`. `into_iter_receiver_type` is the type of
-    /// `for_of.iterable` as written, or `ERROR` where it cannot be iterated.
+    /// user into `Iterator::next`. `into_iter_receiver_type` is the type the
+    /// loop walks `for_of.iterable` as, or `ERROR` where it cannot be iterated.
     fn resolve_iterator_for_of(
         &mut self,
         for_of: &ForOfStmt,
@@ -3006,16 +3016,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.reference_states(into_iter_receiver_type, CompilerItem::ForOf);
         let reference_states_its_walk = reference_starts_its_walk
             || self.reference_states(into_iter_receiver_type, CompilerItem::IntoIterator);
-        // An iterator that is a reference advances what it points to, so the
-        // loop walks it as it stands: `into_iter` and `start` reach the
-        // referent, and would walk a copy of it or move it out. An iterator
-        // of a type the instance settles may be such a reference, and is
-        // walked the same way, which copies or moves any other as `into_iter`
-        // and `start` would.
+        // An iterator that is a reference or a cell advances what it points
+        // to, so the loop walks it as it stands: `into_iter` and `start` reach
+        // the referent, and would walk a copy of it or move it out. An
+        // iterator of a type the instance settles may be such a reference,
+        // and is walked the same way, which copies or moves any other as
+        // `into_iter` and `start` would.
         let walks_operand = !reference_states_its_walk
             && {
                 let tt = self.tysys.type_table.borrow();
                 tt.is_reference(into_iter_receiver_type)
+                    || tt.is_cell(into_iter_receiver_type)
                     || tt.representation_awaits_substitution(into_iter_receiver_type)
             }
             && iterator.as_ref().is_some_and(|trait_| {
@@ -3174,6 +3185,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.record_for_of_iterator(
                 for_of.id,
                 ForOfIteratorInfo {
+                    operand_type: into_iter_receiver_type,
                     start: start.map(|start| ForOfStart {
                         def: start.method_def,
                         func: start.func,
@@ -3235,6 +3247,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         .any(|entry| tt.impl_reaches_instance(entry, operand))
                 })
             })
+    }
+
+    /// Whether a loop over `cell` walks the cell as an iterator rather than
+    /// `cell_ref`, the `&mut` it is stored as: what it holds is an iterator
+    /// that `&mut` does not walk.
+    fn cell_walks_itself(&self, cell: TypeId, cell_ref: TypeId) -> bool {
+        let Some(iterator) = self.tysys.compiler_trait(CompilerItem::Iterator) else {
+            return false;
+        };
+        let implements = |ty: TypeId| {
+            self.tysys
+                .type_implements_trait(&self.annotate_ctx, ty, &iterator)
+        };
+        implements(cell) && !implements(cell_ref)
     }
 
     /// The walk `for let v of &mut c` takes by index where `&mut c` states no

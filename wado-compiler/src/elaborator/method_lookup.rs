@@ -390,12 +390,17 @@ impl TypeSystem {
     }
 
     /// What a receiver fills the positions [`impl_target_args`] reads, a
-    /// reference read through to its pointee's (WEP 2026-08-12). A block
-    /// targeting a function type reads
+    /// reference read through to its pointee's (WEP 2026-08-12). A cell is
+    /// not read through: a method of what it holds is called on the `&mut`
+    /// it is stored as, so a cell receiver is one an impl for the cell
+    /// answers. A block targeting a function type reads
     /// [`TypeTable::function_target_position`] instead.
     pub(crate) fn impl_position_args(&self, receiver: TypeId) -> Option<Vec<TypeId>> {
-        let pointee = self.through_ref(receiver);
         let tt = self.type_table.borrow();
+        let pointee = match tt.get(receiver) {
+            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => *inner,
+            _ => receiver,
+        };
         tt.nominal_type_args(tt.representation_head(pointee))
             .filter(|args| !args.is_empty())
     }

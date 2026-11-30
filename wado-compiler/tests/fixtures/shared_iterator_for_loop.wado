@@ -1,0 +1,50 @@
+// A `for` loop over a cell holding an iterator advances the iterator the cell
+// holds, whether or not the iterator is written in place: every copy of the
+// cell sees where the loop stopped.
+
+use { println, Stdout } from "core:cli";
+
+variant Countdown {
+    From(i32),
+    Done,
+}
+
+impl Iterator for Countdown {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        if let From(n) = *self {
+            *self = if n > 1 { Countdown::From(n - 1) } else { Countdown::Done };
+            return Option::Some(n);
+        }
+        return null;
+    }
+}
+
+export fn run() with Stdout {
+    let c = Shared::new(Countdown::From(4));
+    let same = c;
+    for let n of c {
+        println(`${n}`);
+        if n == 3 {
+            break;
+        }
+    }
+    println(`${*same:?}`);
+    for let n of same {
+        println(`${n}`);
+    }
+    println(`${*c:?}`);
+
+    let r = Shared::new(0..<4);
+    for let i of r {
+        if i == 1 {
+            break;
+        }
+    }
+    println(`${r.next():?}`);
+}
+
+__DATA__
+{
+    "stdout": "4\n3\nCountdown::From(2)\n2\n1\nCountdown::Done\nOption::Some(2)\n"
+}
