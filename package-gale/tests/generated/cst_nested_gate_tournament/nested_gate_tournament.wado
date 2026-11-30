@@ -2454,9 +2454,12 @@ impl ClosureScratch {
         self.popped = 0;
     }
 
-    fn next_work(&mut self) -> Option<AtnConfig> {
+    fn next_work(&mut self, arena: &mut CtxArena) -> Option<AtnConfig> {
         self.popped += 1;
         if self.popped > ATN_CLOSURE_GUARD {
+            if !self.work.is_empty() {
+                arena.closure_cut_short = true;
+            }
             return null;
         }
         return self.work.pop();
@@ -2472,7 +2475,7 @@ fn atn_closure(
     preds: &AtnPreds = &ATN_NO_PREDS,
 ) -> List<AtnConfig> {
     scratch.begin(seeds);
-    while let Some(c) = scratch.next_work() {
+    while let Some(c) = scratch.next_work(arena) {
         if c.state == lr_loop_unconsumed
             && sim.tr_kind[sim.state_tr_start[c.state] + c.alt % ATN_FAILED_ALT] == ATN_TR_PRECEDENCE {
             continue;
@@ -2493,7 +2496,7 @@ fn atn_closure_cached(
     cache: &mut AtnClosureCache,
 ) -> List<AtnConfig> {
     scratch.begin(seeds);
-    while let Some(c) = scratch.next_work() {
+    while let Some(c) = scratch.next_work(arena) {
         let pctx = atn_unexpanded(arena, scratch, &c);
         if pctx < 0 {
             continue;
@@ -3037,9 +3040,16 @@ fn atn_walk(
             return [atn_resolve(&survivors), true];
         }
         let taken = dfa.edge_of(sim, s, token, eof);
-        let [reached, jump] = dfa.summarized(sim, taken, tokens, pos + 1, eof);
-        [s, env] = dfa.step(sim, jump, env);
-        pos = reached;
+        [s, env] = dfa.step(sim, taken, env);
+        pos += 1;
+        if dfa.state_verdict[s] == ATN_DFA_UNDECIDED {
+            let [reached, jump] = dfa.summarized(sim, taken, tokens, pos, eof);
+            if jump != taken {
+                [s, env] = dfa.step(sim, jump, live_env);
+                pos = reached;
+                assert dfa.state_verdict[s] != ATN_DFA_DEAD, "a summary lands past a consumed token, where some configuration lives";
+            }
+        }
     }
 }
 
