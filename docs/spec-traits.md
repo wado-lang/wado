@@ -200,8 +200,8 @@ A call's candidates come from two places:
   satisfies. A reference receiver is its `T` only where impls for the reference
   itself satisfy the bounds, as `impl<I: Iterator> IntoIterator for I` answers
   `&mut I`. Bounds the reference meets
-  [through its referent](#a-reference-as-a-type-argument) make the referent
-  `T`, one level down.
+  [through its referent](#a-reference-as-a-type-argument), or by an impl the
+  referent inherits as a newtype, make the referent `T`, one level down.
 - Every reference blanket (`impl<T: Bound> Tr for &T`) whose bounds the pointee
   of a reference receiver satisfies.
 

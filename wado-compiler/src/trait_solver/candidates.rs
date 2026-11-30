@@ -224,6 +224,15 @@ fn collect(
             if depth >= own_levels && program.not_inherited.contains(&impl_) {
                 continue;
             }
+            // A value blanket answers a reference only as the receiver itself:
+            // one reached through another reference or a newtype is the
+            // pointee's to answer, so every consumer asks `holds_itself` alone.
+            if depth > 0
+                && matches!(def.target, SolverType::Param(_))
+                && matches!(ty, SolverType::Ref { .. })
+            {
+                continue;
+            }
             let own = program
                 .impl_methods
                 .get(&impl_)

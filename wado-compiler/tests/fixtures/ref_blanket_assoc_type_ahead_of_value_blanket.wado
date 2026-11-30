@@ -1,0 +1,42 @@
+// A reference meets both blankets' bounds, `&Foo: Eq` by its own impl, and the
+// `&T` blanket ranks ahead at the reference's level. `T::Out` reads that
+// blanket's, whichever of the two is declared first.
+use { println, Stdout } from "core:cli";
+
+struct Foo {
+    x: i32,
+}
+
+trait Tr with () {
+    type Out;
+    fn out(&self) -> Self::Out;
+}
+
+impl<T: Eq> Tr for &T {
+    type Out = i32;
+    fn out(&self) -> i32 {
+        return 7;
+    }
+}
+
+impl<T: Eq> Tr for T {
+    type Out = T;
+    fn out(&self) -> T {
+        return *self;
+    }
+}
+
+fn out_of<T: Tr>(t: T) -> T::Out {
+    return t.out();
+}
+
+export fn run() with Stdout {
+    let f = Foo { x: 1 };
+    let o: i32 = out_of(&f);
+    println(`${o}`);
+}
+
+__DATA__
+{
+    "stdout": "7\n"
+}

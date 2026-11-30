@@ -4035,6 +4035,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     target: header.ty.clone(),
                 });
             }
+            // At the reference's level a `&T` blanket ranks ahead of a value
+            // blanket, as it does in dispatch, so only one registers.
+            if reference.is_some() && result.iter().any(|info| info.subject != concrete_type_id) {
+                result.retain(|info| info.subject != concrete_type_id);
+            }
             result
         };
         // A reference no blanket reaches answers through what it points to.

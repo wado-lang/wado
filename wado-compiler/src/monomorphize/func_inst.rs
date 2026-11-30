@@ -2889,18 +2889,24 @@ impl Monomorphizer {
         Some((named, template))
     }
 
-    /// The reference a type-param receiver binds, where the value blanket the
-    /// order selects answers that reference itself rather than its pointee.
+    /// The reference a type-param receiver is at this instance, where the
+    /// value blanket the order selects answers that reference itself rather
+    /// than its pointee: the parameter bound to one (`I = &mut Steps`), or a
+    /// reference to the parameter the call was written through (`&mut I`).
     fn blanket_subject_at_reference(
         &self,
         info: &LocalMethodName,
         substitution: &TypeArgMap,
-        type_table: &TypeTable,
+        type_table: &mut TypeTable,
     ) -> Option<TypeId> {
         let trait_name = info.trait_name.as_ref()?;
         let bound = self.receiver_param_answer(info, substitution)?;
+        let receiver = match info.receiver.ref_kind() {
+            Some(kind) => type_table.make_ref_of(kind, bound),
+            None => bound,
+        };
         let subject =
-            value_blanket_subject(&self.functions.trait_env, trait_name, bound, type_table);
+            value_blanket_subject(&self.functions.trait_env, trait_name, receiver, type_table);
         type_table.is_reference(subject).then_some(subject)
     }
 
@@ -2976,15 +2982,14 @@ impl Monomorphizer {
             .then(|| self.ref_impl_at_instance(&info, substitution, type_table))
             .flatten()
             .unzip();
-        let at_reference = info
-            .is_type_param_receiver
-            .then(|| self.blanket_subject_at_reference(&info, substitution, type_table))
-            .flatten();
         if ref_impl.is_none()
             && self.try_ref_blanket_shortcut(method_func, &info, substitution, type_table)
         {
             return;
         }
+        let at_reference = (info.is_type_param_receiver && ref_impl.is_none())
+            .then(|| self.blanket_subject_at_reference(&info, substitution, type_table))
+            .flatten();
         if self.is_universal_ref_blanket_call(method_func) {
             self.substitute_ref_blanket_pointee(method_func, &info, substitution, type_table);
             return;
