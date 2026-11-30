@@ -36,13 +36,13 @@ pub fn diff_lines(diff: &String) -> List<[String, DiffLine]> {
         } else if let Some(hunk) = l.strip_prefix("@@ ") {
             in_hunk = true;
             DiffLine::Hunk(new_side(hunk.to_string()));
-        } else if !in_hunk && let Some(path) = l.strip_prefix("--- a/") {
-            old_path = path.to_string();
+        } else if !in_hunk && let Some(path) = header_path(l, "--- ", "a/") {
+            old_path = path;
             DiffLine::Other;
         } else if !in_hunk && l == "+++ /dev/null" {
             DiffLine::Deleted(old_path);
-        } else if !in_hunk && let Some(path) = l.strip_prefix("+++ b/") {
-            DiffLine::File(path.to_string());
+        } else if !in_hunk && let Some(path) = header_path(l, "+++ ", "b/") {
+            DiffLine::File(path);
         } else if !in_hunk || l.starts_with("\\") {
             DiffLine::Other;
         } else if l.starts_with("+") {
@@ -55,6 +55,50 @@ pub fn diff_lines(diff: &String) -> List<[String, DiffLine]> {
         out.push([line, kind]);
     }
     return out;
+}
+
+/// The path a `marker` header names on `side` (`a/` or `b/`). Git quotes a path
+/// C-style when it holds a byte it would otherwise have to escape, which
+/// `core.quotePath` widens to every byte past ASCII.
+fn header_path<S: AsStrSlice>(line: S, marker: String, side: String) -> Option<String> {
+    let Some(rest) = line.as_str_slice().strip_prefix(&marker) else {
+        return null;
+    };
+    let named = if rest.starts_with("\"") { unquoted(rest.to_string()) } else { rest.to_string() };
+    return named.strip_prefix(&side).map(|p| p.to_string());
+}
+
+/// A C-style quoted string's text: its escapes are single characters or three
+/// octal digits, one byte each.
+fn unquoted(quoted: String) -> String {
+    let b: List<u8> = quoted.bytes().collect();
+    let mut out: List<u8> = [];
+    let mut i = 1;
+    while i < b.len() - 1 {
+        if b[i] != b'\\' {
+            out.push(b[i]);
+            i += 1;
+            continue;
+        }
+        let c = b[i + 1];
+        if b'0' <= c && c <= b'7' {
+            out.push(c - b'0' << 6 | b[i + 2] - b'0' << 3 | b[i + 3] - b'0');
+            i += 4;
+            continue;
+        }
+        out.push(match c {
+            b'a' => 7,
+            b'b' => 8,
+            b't' => 9,
+            b'n' => 10,
+            b'v' => 11,
+            b'f' => 12,
+            b'r' => 13,
+            _ => c,
+        });
+        i += 2;
+    }
+    return String::from_utf8_lossy(out as ByteList);
 }
 
 /// The paths of the files `diff` changes and leaves in place.
@@ -72,19 +116,24 @@ pub fn diff_files(diff: &String) -> List<String> {
 /// against what it kept around it or took away.
 pub struct AddedLines {
     lines: HashMap<String, List<i32>>,
+    /// The lines added under a header that names no `b/` path, as a diff
+    /// written with `diff.noprefix` or `diff.mnemonicPrefix` gives.
+    pub unplaced: i32,
 }
 
 impl AddedLines {
     pub fn of(diff: &String) -> AddedLines {
         let mut lines = HashMap::<String, List<i32>>::new();
-        let [mut path, mut n] = ["", 0];
+        let [mut path, mut n, mut unplaced] = ["", 0, 0];
         for let [_, kind] of diff_lines(diff) {
             match kind {
                 _::Start | _::Deleted(_) => path = "",
                 _::File(p) => path = p,
                 _::Hunk([start, _]) => n = start,
                 _::Added => {
-                    if !path.is_empty() {
+                    if path.is_empty() {
+                        unplaced += 1;
+                    } else {
                         lines.update(path, [], |l| l.push(n));
                     }
                     n += 1;
@@ -94,7 +143,16 @@ impl AddedLines {
                 },
             }
         }
-        return AddedLines { lines };
+        return AddedLines { lines, unplaced };
+    }
+
+    /// The paths the diff adds lines to.
+    pub fn files(&self) -> List<String> {
+        let mut out: List<String> = [];
+        for let [path, _] of self.lines.entries() {
+            out.push(*path);
+        }
+        return out;
     }
 
     /// Whether the diff adds a line of `path` from `first` to `last`, both
@@ -136,6 +194,36 @@ diff --git a/old b/old
     assert diff_files(&diff) == ["f"];
 }
 
+test "a path git quotes is read as the path it quotes" {
+    let diff = #"diff --git "a/caf\303\251 \"x\".wado" "b/caf\303\251 \"x\".wado"
+--- "a/caf\303\251 \"x\".wado"
++++ "b/caf\303\251 \"x\".wado"
+@@ -0,0 +1 @@
++x
+diff --git "a/tab\t" "a/tab\t"
+--- "a/tab\t"
++++ /dev/null
+@@ -1 +0,0 @@
+-x
+"#;
+    assert diff_files(&diff) == ["café \"x\".wado"];
+    assert diff_lines(&diff)[7][1] == DiffLine::Deleted("tab\t");
+}
+
+test "the lines a diff adds under no b/ path are counted, not placed" {
+    let diff = "diff --git w/src/a.rs w/src/a.rs
+--- c/src/a.rs
++++ w/src/a.rs
+@@ -1 +1,2 @@
+ kept
++added
++again
+";
+    let added = AddedLines::of(&diff);
+    assert added.unplaced == 2;
+    assert added.files().is_empty();
+}
+
 test "a diff touches the lines it adds, not those it keeps or removes" {
     let diff = "diff --git a/src/a.rs b/src/a.rs
 --- a/src/a.rs
@@ -161,6 +249,7 @@ diff --git a/gone.rs b/gone.rs
 -x
 ";
     let added = AddedLines::of(&diff);
+    assert added.files() == ["src/a.rs"] && added.unplaced == 0;
     assert added.touches(&"src/a.rs", 13, 13) && added.touches(&"src/a.rs", 40, 50);
     assert !added.touches(&"src/a.rs", 12, 12) && !added.touches(&"src/a.rs", 14, 42);
     assert !added.touches(&"src/b.rs", 1, 100);

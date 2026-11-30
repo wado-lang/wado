@@ -39,11 +39,16 @@ logic written as a loop and as an iterator chain shares those, not its runs.
 `--diff` reads a unified diff on standard input and reports only the groups
 with a member on a line the diff adds, so a change is checked against the
 whole tree for copies it wrote. The diff's paths are read from where Windrow
-runs, so run it from the repository root:
+runs, so run it from the repository root. Its line numbers must be the working
+tree's, which Windrow reads, so diff against the working tree:
 
 ```sh
-git diff origin/main... | wado run package-windrow/src/main.wado -- --diff .
+git diff $(git merge-base origin/main HEAD) | wado run package-windrow/src/main.wado -- --diff .
 ```
+
+Standard error names a source file the diff adds lines to that Windrow did not
+read, and counts the lines added under a header with no `b/` path, as
+`diff.noprefix` writes.
 
 Each group prints its largest member's size, the least similarity between two
 of its members, and every member's lines, the groups that repeat the most

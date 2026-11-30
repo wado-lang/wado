@@ -37,6 +37,10 @@ fn source_files(root: &String) -> List<String> with (Stderr, Preopens, Process) 
         return out;
     }
     match git_files(root) {
+        // Only a submodule lists as a directory, and an ignored one lists nothing.
+        Ok(listed) && listed.iter_ref().all(|p| fs::metadata(p) matches { Ok(m) && m.type matches { _::Directory } }) => {
+            eprintln(`walking ${root}, under which git lists no file: a submodule, or ignored`);
+        },
         Ok(listed) => {
             for let path of listed {
                 if is_source(&path) {
@@ -70,7 +74,9 @@ fn source_files(root: &String) -> List<String> with (Stderr, Preopens, Process) 
 /// The files Git lists under `root`, tracked or not but never ignored, and none
 /// inside a submodule: the code that is this repository's to fold.
 fn git_files(root: &String) -> Result<List<String>, String> with Process {
-    let listed = git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *root])?;
+    let listed = git([
+        "--literal-pathspecs", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *root,
+    ])?;
     return Result::Ok(listed.split("\u{0}").filter(|p| !p.is_empty()).map(|p| p.to_string()).collect());
 }
 
@@ -94,6 +100,7 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
         } else if argv[i] == "--names" {
             measure = Measure::ShapeOrNames;
         } else if argv[i] == "--diff" {
+            assert added matches { null }, "--diff reads stdin once";
             let diff = String::try_from_utf8(read_stdin().expect("--diff reads a diff on stdin"));
             added = Some(AddedLines::of(&diff.expect("--diff reads a diff in UTF-8")));
         } else if argv[i] == "--similarity" {
@@ -152,6 +159,14 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
     let parsed = MonotonicClock::now();
     let mut groups = scanner.groups(similarity);
     if let Some(added) = added {
+        if added.unplaced > 0 {
+            eprintln(`the diff adds ${added.unplaced} lines under no b/ path, which no group is checked against`);
+        }
+        for let file of added.files() {
+            if is_source(&file) && !seen.contains_str(&file) {
+                eprintln(`the diff adds lines to ${file}, which was not read: its path is read from where Windrow runs`);
+            }
+        }
         groups = groups
             .into_iter()
             .filter(|g| g.sites.iter_ref().any(|s| added.touches(&paths_read[s.file], s.first_line, s.last_line)))
