@@ -27,3 +27,5 @@ the node and token kinds.
 - `tools/inline_paths.wado` lists the `crate::` and `super::` paths a file
   writes outside a module-level `use`; `mise run check-rust-paths` runs it.
 - `benchmark/parse.wado` times the parser on `benchmark/input.rs`.
+- `benchmark/nesting.wado` times the same statements nested in blocks to each
+  depth, per kilobyte.

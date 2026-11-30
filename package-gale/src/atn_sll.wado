@@ -23,6 +23,7 @@ use {
     ATN_TR_RULE,
     ATN_TR_PRECEDENCE,
     ATN_TR_SET,
+    ATN_ACTION_EDGE,
     atn_tr_consumes,
 } from "./runtime/atn.wado";
 use { HashMap } from "core:collections";
@@ -59,13 +60,25 @@ global SLL_NO_CALLER: i32 = 0;
 /// shifted.
 global SLL_BOTTOMS: i32 = SLL_MAX_DEPTH + 2;
 
-/// How many stacks `config_key` can tell apart: it packs a stack id above 40
+/// How many stacks `config_key` can tell apart: it packs a stack id above 41
 /// bits of state, precedence and alternative.
-global SLL_MAX_STACKS: i64 = 8388608;
+global SLL_MAX_STACKS: i64 = 4194304;
 
 global STATE_BITS: i64 = 1048576;
 global PR_BITS: i64 = 1024;
-global ALT_BITS: i64 = 1024;
+global ALT_BITS: i64 = 2048;
+/// The bit of a configuration's alternative field that marks it as reached
+/// through a predicate, under `SllExplorer::guarded`. The alternatives sit
+/// below it.
+global GUARDED: i32 = 1024;
+
+fn alt_of(field: i64) -> i32 {
+    return (field % GUARDED as i64) as i32;
+}
+
+fn is_guarded(field: i64) -> bool {
+    return field % ALT_BITS >= GUARDED as i64;
+}
 
 /// One state of a decision's DFA.
 pub variant SllNode {
@@ -113,7 +126,7 @@ fn place_key(state: i32, pr: i32, stack: i32) -> i64
 }
 
 fn config_key(c: &SllConfig) -> i64
-    contract 0 <= c.alt && (c.alt as i64) < ALT_BITS
+    contract 0 <= c.alt && c.alt < GUARDED
 {
     return place_key(c.state, c.pr, c.stack) * ALT_BITS + c.alt as i64;
 }
@@ -269,6 +282,10 @@ pub struct SllExplorer {
     tr_target: List<i32>,
     tr_follow: List<i32>,
     tr_prec: List<i32>,
+    tr_label: List<i32>,
+    /// Whether a configuration that crosses a predicate is marked, for a
+    /// decision the parser asks with its predicates.
+    guarded: bool,
     /// Per chain, its top frame and the chain below it.
     chain_ret: List<i32>,
     chain_rpr: List<i32>,
@@ -286,7 +303,9 @@ pub struct SllExplorer {
 }
 
 impl SllExplorer {
-    pub fn new(atn: &Atn, eof: i32) -> SllExplorer {
+    /// An explorer whose DFAs settle only on alternatives no predicate guards
+    /// where `guarded`, and otherwise read every predicate as holding.
+    pub fn new(atn: &Atn, eof: i32, guarded: bool) -> SllExplorer {
         let mut consuming: List<bool> = [];
         let mut stop_rule: List<i32> = [];
         let mut tr_start: List<i32> = [];
@@ -294,6 +313,7 @@ impl SllExplorer {
         let mut tr_target: List<i32> = [];
         let mut tr_follow: List<i32> = [];
         let mut tr_prec: List<i32> = [];
+        let mut tr_label: List<i32> = [];
         let mut token_entered = List::<bool>::filled(atn.states.len(), false);
         for let st of &atn.states {
             consuming.push(!st.transitions.is_empty() && atn_tr_consumes(st.transitions[0].kind));
@@ -308,6 +328,7 @@ impl SllExplorer {
                 tr_target.push(t.target);
                 tr_follow.push(t.follow);
                 tr_prec.push(t.prec);
+                tr_label.push(t.label);
             }
         }
         tr_start.push(tr_kind.len());
@@ -322,6 +343,8 @@ impl SllExplorer {
             tr_target,
             tr_follow,
             tr_prec,
+            tr_label,
+            guarded,
             chain_ret: [-1],
             chain_rpr: [0],
             chain_parent: [-1],
@@ -405,7 +428,15 @@ impl SllExplorer {
         }
         for let j of self.tr_start[c.state]..<self.tr_start[c.state + 1] {
             let kind = self.tr_kind[j];
-            if kind == ATN_TR_EPSILON || kind == ATN_TR_PRECEDENCE && self.tr_prec[j] >= c.pr {
+            if kind == ATN_TR_EPSILON {
+                let label = self.tr_label[j];
+                let passed = if self.guarded && label >= 0 && label != ATN_ACTION_EDGE {
+                    alt | GUARDED as i64;
+                } else {
+                    alt;
+                };
+                work.push(place_key(self.tr_target[j], c.pr, c.stack) * ALT_BITS + passed);
+            } else if kind == ATN_TR_PRECEDENCE && self.tr_prec[j] >= c.pr {
                 work.push(place_key(self.tr_target[j], c.pr, c.stack) * ALT_BITS + alt);
             } else if kind == ATN_TR_RULE && self.tr_target[j] >= 0 {
                 let stack = self.push_stack(self.tr_follow[j], c.pr, c.stack);
@@ -457,7 +488,7 @@ impl SllExplorer {
             let shift = frame_shift(place);
             let alt = *s % ALT_BITS;
             for let p of &self.closures[memo] {
-                keys.push((*p + shift) * ALT_BITS + alt);
+                keys.push((*p / ALT_BITS + shift) * ALT_BITS + (alt | *p % ALT_BITS));
             }
         }
         return Option::Some(merge_runs(keys, runs));
@@ -487,7 +518,8 @@ impl SllExplorer {
 
     /// The consuming places `place` reaches at token step `step`, short of its
     /// `frame_shift`, in no order, or only the first one with `first_only`;
-    /// `null` once the budget runs out.
+    /// `null` once the budget runs out. Each is a key of alternative 0,
+    /// `GUARDED` where a predicate stands on the way.
     fn walk(&mut self, place: i64, step: i32, first_only: bool) -> Option<List<i64>> {
         self.seen.clear();
         let mut work: List<i64> = [(place - frame_shift(place)) * ALT_BITS];
@@ -500,7 +532,7 @@ impl SllExplorer {
                 return null;
             }
             if self.expand(key, step, &mut work) {
-                kept.push(key / ALT_BITS);
+                kept.push(key);
                 if first_only {
                     break;
                 }
@@ -526,7 +558,7 @@ impl SllExplorer {
         let mut kept: List<i64> = [];
         while let Some(key) = work.pop() {
             let c = config_of(key);
-            if c.state == dstate && ts[c.alt].kind == ATN_TR_PRECEDENCE || !self.seen.insert(key) {
+            if c.state == dstate && ts[alt_of(c.alt as i64)].kind == ATN_TR_PRECEDENCE || !self.seen.insert(key) {
                 continue;
             }
             if !self.spend() {
@@ -610,7 +642,7 @@ impl SllExplorer {
             let mut has_lowest = false;
             let mut has_other = false;
             while i < configs.len() && configs[i] / ALT_BITS == place {
-                if (configs[i] % ALT_BITS) as i32 == lowest {
+                if alt_of(configs[i]) == lowest {
                     has_lowest = true;
                 } else {
                     has_other = true;
@@ -624,30 +656,36 @@ impl SllExplorer {
         return true;
     }
 
-    /// The alternative `configs` leave alone, if they leave one.
+    /// The alternative `configs` leave alone, if they leave one. One a
+    /// predicate guards is left to the simulator: the predicate may fail, and a
+    /// predicate on another alternative's way only takes that one out.
     fn settled(configs: &List<i64>) -> Option<i32> {
         if configs.is_empty() {
             return null;
         }
-        let mut lowest = configs[0] % ALT_BITS;
+        let mut lowest = alt_of(configs[0]);
         let mut alone = true;
         for let key of configs {
-            let alt = *key % ALT_BITS;
+            let alt = alt_of(*key);
             if alt != lowest {
                 alone = false;
-                lowest = i64::min(lowest, alt);
+                lowest = i32::min(lowest, alt);
             }
         }
-        if !alone && !SllExplorer::lowest_alt_covers_rest(configs, lowest as i32) {
+        if !alone && !SllExplorer::lowest_alt_covers_rest(configs, lowest) {
             return null;
         }
-        return Option::Some(lowest as i32);
+        if configs.iter_ref().any(|k| alt_of(*k) == lowest && is_guarded(*k)) {
+            return null;
+        }
+        return Option::Some(lowest);
     }
 
     /// The DFA of decision `decision`.
     pub fn explore(&mut self, decision: i32) -> SllDfa {
         let entry = &self.atn.states[self.atn.decision_state[decision]];
         assert entry.transitions.len() > 1, "a decision the parser asks must offer alternatives";
+        assert entry.transitions.len() <= GUARDED, "an alternative's index must fit below the guard bit";
         if self.stacks_full() {
             self.drop_stacks();
         }
@@ -975,6 +1013,28 @@ pub fn sll_decide_fn_name(decision: i32) -> String {
     return `atn_decide_${decision}`;
 }
 
+/// The function a parser reads `decision`'s DFA through where it predicts
+/// under predicates: the alternative the DFA settles, or -1, where the
+/// simulator decides with the predicates.
+pub fn sll_gated_fn_name(decision: i32) -> String {
+    return `atn_gated_${decision}`;
+}
+
+/// Under `prediction: "verify"`, what a gated DFA's pick goes through: the pick,
+/// checked against the simulator's verdict where the DFA made one.
+global ATN_VERIFIED_KNOWN: String = "atn_verified_known";
+
+/// The call `atn_verified_known(decision, pos, || walk, pick)`: the walk runs
+/// only where the DFA picked.
+pub fn atn_verified_known_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
+    decision: i32,
+    pos: S,
+    walk: S1,
+    pick: S2,
+) -> String {
+    return `${ATN_VERIFIED_KNOWN}(${decision}, ${pos}, || ${walk}, ${pick})`;
+}
+
 /// Under `prediction: "verify"`, what a shortcut's answer goes through: the answer,
 /// checked against the simulator's.
 pub global ATN_VERIFIED: String = "atn_verified";
@@ -1037,6 +1097,20 @@ pub fn gen_sll_decide_fn(w: &mut CodeWriter, decision: i32, start: i32, forest: 
         gen_sll_node(w, forest, start, 0, analysis);
         w.line(`return atn_predict_once(&ATN_SIM, ${decision}, atn, tokens, pos, TK_EOF, min_prec);`);
     });
+    w.blank();
+}
+
+/// Emit `sll_gated_fn_name(decision)`, which reads the DFA `forest` holds from
+/// node `start`.
+pub fn gen_sll_gated_fn(w: &mut CodeWriter, decision: i32, start: i32, forest: &SllForest, analysis: &GrammarAnalysis) {
+    FnSpec::new(sll_gated_fn_name(decision))
+        .add_param({ name: "tokens", type: "&Array<i32>" })
+        .add_param({ name: "pos", type: "i32" })
+        .set_return_type("i32")
+        .emit(w, |w| {
+            gen_sll_node(w, forest, start, 0, analysis);
+            w.line("return -1;");
+        });
     w.blank();
 }
 
@@ -1157,6 +1231,24 @@ pub fn gen_atn_verified_fn(w: &mut CodeWriter) {
             w.end();
             w.line("return alt;");
         });
+    w.blank();
+    FnSpec::new(ATN_VERIFIED_KNOWN)
+        .add_param({ name: "decision", type: "i32" })
+        .add_param({ name: "pos", type: "i32" })
+        .add_param({ name: "walk", type: "fn() -> [i32, bool]" })
+        .add_param({ name: "alt", type: "i32" })
+        .set_return_type("i32")
+        .emit(
+            w,
+            |w| {
+                w.begin("if alt < 0");
+                w.line("return alt;");
+                w.end();
+                w.line(
+                    `return ${ATN_VERIFIED_AGAINST}(decision, ${atn_picker_code(&AtnPicker::LookaheadDfa)}, pos, walk(), alt);`,
+                );
+            },
+        );
     w.blank();
     FnSpec::new(ATN_SHADOW)
         .add_param({ name: "decision", type: "i32" })

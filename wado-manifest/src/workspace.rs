@@ -5,35 +5,25 @@
 
 use std::path::Path;
 
-use glob::{MatchOptions, Pattern};
+use crate::path_pattern::PathPattern;
 
 pub const MANIFEST_FILENAME: &str = "wado.toml";
 
 /// A workspace's file. It and a `wado.toml` never share a directory.
 pub const WORKSPACE_FILENAME: &str = "wado-workspace.toml";
 
-/// Glob match options shared by the file walker (`wado-cli`'s discover, which
-/// re-exports this) and workspace-member matching, so `members` globs and the
-/// `[test].exclude` / `--filter` patterns are interpreted identically.
-/// `require_literal_separator: true` makes `*` honour path components
-/// (`src/*.wado` matches direct children only; `**` is required to cross
-/// directories) — standard shell / `.gitignore` convention.
-pub const WALK_MATCH_OPTIONS: MatchOptions = MatchOptions {
-    case_sensitive: true,
-    require_literal_separator: true,
-    require_literal_leading_dot: false,
-};
-
-/// Whether `member_dir` matches any `members` glob, evaluated against the
-/// member path relative to the workspace root. No filesystem walk.
+/// Whether `member_dir` matches any `members` pattern, evaluated against the
+/// member path relative to the workspace root. No filesystem walk. A pattern
+/// that does not parse governs nothing: `members` may come from a lenient read
+/// of a workspace file that full parsing rejects.
 #[must_use]
 pub fn workspace_governs(root_dir: &Path, members: &[String], member_dir: &Path) -> bool {
     let Ok(rel) = member_dir.strip_prefix(root_dir) else {
         return false;
     };
-    members.iter().any(|pattern| {
-        Pattern::new(pattern).is_ok_and(|p| p.matches_path_with(rel, WALK_MATCH_OPTIONS))
-    })
+    members
+        .iter()
+        .any(|pattern| PathPattern::parse(pattern).is_ok_and(|p| p.matches(rel)))
 }
 
 #[cfg(test)]
@@ -59,7 +49,6 @@ mod tests {
 
     #[test]
     fn a_star_does_not_cross_directories() {
-        // `require_literal_separator`: `packages/*` covers direct children only.
         let root = PathBuf::from("/ws");
         let members = ["packages/*".to_string()];
         assert!(!workspace_governs(

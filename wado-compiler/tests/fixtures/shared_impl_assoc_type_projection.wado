@@ -1,0 +1,37 @@
+// An impl for `Shared<I>` binds `I` to what the cell holds, so an associated
+// type it projects through `I` names that type's own.
+
+use { println, Stdout } from "core:cli";
+
+trait Get with () {
+    type Out;
+    fn get(&self) -> Self::Out;
+}
+
+struct Holder<T> {
+    v: T,
+}
+
+impl<T> Get for Holder<T> {
+    type Out = T;
+    fn get(&self) -> T {
+        return self.v;
+    }
+}
+
+impl<I: Get> Get for Shared<I> {
+    type Out = I::Out;
+    fn get(&self) -> Self::Out {
+        return (**self).get();
+    }
+}
+
+export fn run() with Stdout {
+    let s = Shared::new(Holder { v: 8 });
+    println(`${s.get()}`);
+}
+
+__DATA__
+{
+    "stdout": "8\n"
+}

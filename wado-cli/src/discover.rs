@@ -1,26 +1,23 @@
 //! Source discovery for `wado test`, `wado format` and `wado query`, respecting
 //! package boundaries, ignore rules and caller filters.
 
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
-use wado_compiler::hashmap::IndexSet;
+use std::rc::Rc;
+use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_lsp::host::discovery::Disk;
-use wado_manifest::Manifest;
-
-use glob::{Pattern, PatternError};
+use wado_manifest::{Manifest, PathPattern, PathPatternError};
 
 use crate::args::CliExit;
+use crate::git;
 use crate::manifest::{self as project_manifest, absolute};
-
-/// The walker's glob match options. Defined once in `wado-manifest` so
-/// workspace-member matching and file discovery interpret patterns identically.
-pub use wado_manifest::WALK_MATCH_OPTIONS;
 
 /// Which filter layer a [`GlobSet`] is, selecting only its error variant.
 pub trait GlobRole {
-    fn invalid(pattern: String, source: PatternError) -> WalkError;
+    fn invalid(pattern: String, source: PathPatternError) -> WalkError;
 }
 
 /// `[test].exclude` / `[format].exclude` / `--exclude`.
@@ -32,27 +29,21 @@ pub struct Exclude;
 pub struct Include;
 
 impl GlobRole for Exclude {
-    fn invalid(pattern: String, source: PatternError) -> WalkError {
+    fn invalid(pattern: String, source: PathPatternError) -> WalkError {
         WalkError::InvalidExclude { pattern, source }
     }
 }
 
 impl GlobRole for Include {
-    fn invalid(pattern: String, source: PatternError) -> WalkError {
+    fn invalid(pattern: String, source: PathPatternError) -> WalkError {
         WalkError::InvalidInclude { pattern, source }
     }
 }
 
-/// Compiled set of glob patterns for one filter layer.
-///
-/// Owns the [`Pattern`]s once and exposes a single matching entry point so
-/// the walker, the discovery driver, and any explicit-arg filtering all
-/// interpret patterns identically — including the `dir/**` augmentation
-/// (`glob`'s `**` requires at least one trailing path component, so `dir/**`
-/// alone would not stop the walker from descending into `dir`).
+/// The compiled path patterns of one filter layer.
 #[derive(Debug)]
 pub struct GlobSet<R> {
-    patterns: Vec<Pattern>,
+    patterns: Vec<PathPattern>,
     role: PhantomData<R>,
 }
 
@@ -71,8 +62,10 @@ impl<R: GlobRole> GlobSet<R> {
     pub fn compile<S: AsRef<str>>(patterns: &[S]) -> Result<Self, WalkError> {
         let compiled = patterns
             .iter()
-            .flat_map(|raw| augmented_patterns(raw.as_ref()))
-            .map(|(pattern, source)| Pattern::new(&pattern).map_err(|e| R::invalid(source, e)))
+            .map(|raw| {
+                let raw = raw.as_ref();
+                PathPattern::parse(raw).map_err(|e| R::invalid(raw.to_string(), e))
+            })
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self {
             patterns: compiled,
@@ -82,9 +75,7 @@ impl<R: GlobRole> GlobSet<R> {
 
     /// True when `path` (relative to the matching root) matches any pattern.
     pub fn matches(&self, path: &Path) -> bool {
-        self.patterns
-            .iter()
-            .any(|p| p.matches_path_with(path, WALK_MATCH_OPTIONS))
+        self.patterns.iter().any(|p| p.matches(path))
     }
 
     /// Convenience for already-rendered path strings.
@@ -103,19 +94,6 @@ impl<R: GlobRole> GlobSet<R> {
 pub type ExcludeSet = GlobSet<Exclude>;
 pub type IncludeSet = GlobSet<Include>;
 
-/// Yield the patterns we actually compile for one user-supplied glob.
-/// `dir/**` becomes `[dir/**, dir]` so the walker also drops the bare `dir`
-/// entry; everything else round-trips unchanged.
-fn augmented_patterns(raw: &str) -> impl Iterator<Item = (String, String)> + '_ {
-    let prefix = raw
-        .strip_suffix("/**")
-        .filter(|p| !p.is_empty())
-        .map(str::to_string);
-    let source = raw.to_string();
-    std::iter::once((raw.to_string(), source.clone()))
-        .chain(prefix.into_iter().map(move |p| (p, source.clone())))
-}
-
 #[derive(Debug)]
 pub enum WalkError {
     /// I/O failure on a specific filesystem entry (broken symlink,
@@ -124,12 +102,14 @@ pub enum WalkError {
     Io { path: PathBuf, source: io::Error },
     InvalidExclude {
         pattern: String,
-        source: PatternError,
+        source: PathPatternError,
     },
     InvalidInclude {
         pattern: String,
-        source: PatternError,
+        source: PathPatternError,
     },
+    /// Asking git what it ignores failed.
+    Git(String),
 }
 
 impl std::fmt::Display for WalkError {
@@ -144,6 +124,7 @@ impl std::fmt::Display for WalkError {
             WalkError::InvalidInclude { pattern, source } => {
                 write!(f, "invalid include pattern {pattern:?}: {source}")
             }
+            WalkError::Git(message) => f.write_str(message),
         }
     }
 }
@@ -162,45 +143,37 @@ struct DiscoveryResult {
 
 /// Discover all `*.wado` files reachable from `root`.
 ///
-/// `excludes` are shell-style globs evaluated against paths relative to `root`.
+/// `excludes` are path patterns matched against paths relative to `root`.
 /// Returned paths are absolute (relative to whatever `root` was given) and
 /// sorted for stable output. Returned sub-package roots are sorted as well.
 fn discover_wado_files(
     root: &Path,
     excludes: &ExcludeSet,
     includes: &IncludeSet,
+    listings: &mut GitListings,
 ) -> Result<DiscoveryResult, WalkError> {
     let walk_root = fs::canonicalize(root).map_err(|source| WalkError::Io {
         path: root.to_path_buf(),
         source,
     })?;
-    let submodules = read_submodule_paths(&walk_root)?
-        .into_iter()
-        .map(|rel| walk_root.join(rel))
-        .collect::<IndexSet<_>>();
-
     let mut visited: IndexSet<PathBuf> = IndexSet::default();
     visited.insert(walk_root.clone());
 
     let mut result = DiscoveryResult::default();
-    let mut rules: Vec<GitignoreRule> = Vec::new();
-    if let Some(checkout) = checkout_root(&walk_root) {
-        let above: Vec<&Path> = walk_root
-            .ancestors()
-            .skip(1)
-            .take_while(|dir| dir.starts_with(checkout))
-            .collect();
-        for dir in above.into_iter().rev() {
-            load_gitignore(dir, &mut rules)?;
-        }
-    }
-    walk_dir(
-        &walk_root,
-        &walk_root,
+    let git = match checkout_root(&walk_root) {
+        Some(checkout) => listings.root_scope(checkout, &walk_root)?,
+        None => None,
+    };
+    let walk = Walk {
+        root: &walk_root,
         excludes,
         includes,
-        &submodules,
-        &mut rules,
+    };
+    walk_dir(
+        &walk,
+        &walk_root,
+        git.as_ref(),
+        listings,
         &mut visited,
         &mut result,
     )?;
@@ -216,18 +189,23 @@ fn discover_wado_files(
     Ok(result)
 }
 
+/// What a walk holds fixed from its root down.
+struct Walk<'a> {
+    root: &'a Path,
+    excludes: &'a ExcludeSet,
+    includes: &'a IncludeSet,
+}
+
+/// `git` is what git keeps where `dir` lies, or `None` where git does not
+/// speak: outside a checkout, or below a symbolic link.
 fn walk_dir(
+    walk: &Walk<'_>,
     dir: &Path,
-    root: &Path,
-    excludes: &ExcludeSet,
-    includes: &IncludeSet,
-    submodules: &IndexSet<PathBuf>,
-    rules: &mut Vec<GitignoreRule>,
+    git: Option<&GitScope>,
+    listings: &mut GitListings,
     visited: &mut IndexSet<PathBuf>,
     out: &mut DiscoveryResult,
 ) -> Result<(), WalkError> {
-    let added_rules = load_gitignore(dir, rules)?;
-
     let mut entries: Vec<_> = fs::read_dir(dir)
         .map_err(|source| WalkError::Io {
             path: dir.to_path_buf(),
@@ -251,11 +229,7 @@ fn walk_dir(
         };
         let is_dir = metadata.is_dir();
 
-        if is_dir && submodules.contains(&path) {
-            continue;
-        }
-
-        if is_ignored(rules, &path, is_dir) {
+        if git.is_some_and(|scope| !scope.keeps(&path)) {
             continue;
         }
 
@@ -273,11 +247,11 @@ fn walk_dir(
         // user's `exclude` overrides cross-package recursion regardless of
         // what include patterns this package declares.
         let mut excluded_descend = false;
-        if let Ok(rel) = path.strip_prefix(root)
-            && excludes.matches(rel)
-            && !includes.matches(rel)
+        if let Ok(rel) = path.strip_prefix(walk.root)
+            && walk.excludes.matches(rel)
+            && !walk.includes.matches(rel)
         {
-            if is_dir && !includes.is_empty() {
+            if is_dir && !walk.includes.is_empty() {
                 excluded_descend = true;
             } else {
                 continue;
@@ -302,15 +276,18 @@ fn walk_dir(
                 continue;
             }
 
-            walk_dir(
-                &path, root, excludes, includes, submodules, rules, visited, out,
-            )?;
+            let below = if entry.file_type().is_ok_and(|t| t.is_symlink()) {
+                None
+            } else if path.join(".git").exists() {
+                listings.scope(&path, &path)?
+            } else {
+                git.cloned()
+            };
+            walk_dir(walk, &path, below.as_ref(), listings, visited, out)?;
         } else if path.extension().is_some_and(|ext| ext == "wado") {
             out.files.push(path);
         }
     }
-
-    rules.truncate(rules.len() - added_rules);
     Ok(())
 }
 
@@ -374,8 +351,8 @@ pub fn filters_at<S: AsRef<str>>(
 }
 
 /// Filters that drop nothing, for a caller that must see what a package
-/// excludes. `.gitignore` and submodules still prune: they hide a file from
-/// the repository, not from one subcommand.
+/// excludes. What git ignores, and submodules, still prune: they hide a file
+/// from the repository, not from one subcommand.
 pub fn no_filters(_pkg_root: &Path) -> Result<(ExcludeSet, IncludeSet), CliExit> {
     Ok((ExcludeSet::default(), IncludeSet::default()))
 }
@@ -384,9 +361,10 @@ pub fn no_filters(_pkg_root: &Path) -> Result<(ExcludeSet, IncludeSet), CliExit>
 /// one per transitively discovered sub-package, depth-first and root-first.
 pub fn discover_tree(root: &Path, filters: Filters<'_>) -> Result<Vec<PackageFiles>, CliExit> {
     let mut packages = Vec::new();
+    let mut listings = GitListings::default();
     let mut queue = vec![root.to_path_buf()];
     while let Some(pkg_root) = queue.pop() {
-        let result = walk_package(&pkg_root, filters)?;
+        let result = walk_package(&pkg_root, filters, &mut listings)?;
         queue.extend(result.subpackages.into_iter().rev());
         packages.push(PackageFiles {
             root: pkg_root,
@@ -398,12 +376,16 @@ pub fn discover_tree(root: &Path, filters: Filters<'_>) -> Result<Vec<PackageFil
 
 /// The `*.wado` files of the package at `root`, its sub-packages left out.
 pub fn package_files(root: &Path, filters: Filters<'_>) -> Result<Vec<PathBuf>, CliExit> {
-    Ok(walk_package(root, filters)?.files)
+    Ok(walk_package(root, filters, &mut GitListings::default())?.files)
 }
 
-fn walk_package(root: &Path, filters: Filters<'_>) -> Result<DiscoveryResult, CliExit> {
+fn walk_package(
+    root: &Path,
+    filters: Filters<'_>,
+    listings: &mut GitListings,
+) -> Result<DiscoveryResult, CliExit> {
     let (excludes, includes) = filters(root)?;
-    discover_wado_files(root, &excludes, &includes).map_err(CliExit::error)
+    discover_wado_files(root, &excludes, &includes, listings).map_err(CliExit::error)
 }
 
 /// The `*.wado` files one directory argument expands to. Matching nothing is
@@ -485,9 +467,22 @@ pub(crate) mod fixture {
     use std::fs;
     use std::path::Path;
 
+    use crate::git;
+
     /// The one-name set a discovery assertion compares against.
     pub(crate) fn one(name: &str) -> BTreeSet<String> {
         [name.to_string()].into_iter().collect()
+    }
+
+    /// Make `dir` a git checkout, so what it ignores is ignored.
+    pub(crate) fn git_init(dir: &Path) {
+        fs::create_dir_all(dir).unwrap();
+        let status = git::command()
+            .current_dir(dir)
+            .args(["init", "-q"])
+            .status()
+            .unwrap();
+        assert!(status.success());
     }
 
     /// Create an empty file, and the directories leading to it.
@@ -509,136 +504,145 @@ pub(crate) mod fixture {
 }
 
 // ---------------------------------------------------------------------------
-// .gitmodules parsing
+// What git ignores
 // ---------------------------------------------------------------------------
 
-fn read_submodule_paths(root: &Path) -> Result<Vec<PathBuf>, WalkError> {
-    let path = root.join(".gitmodules");
-    let content = match fs::read_to_string(&path) {
-        Ok(s) => s,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(source) => return Err(WalkError::Io { path, source }),
-    };
-    Ok(parse_gitmodules(&content))
-}
-
-fn parse_gitmodules(content: &str) -> Vec<PathBuf> {
-    let mut paths = Vec::new();
-    for line in content.lines() {
-        // Match `path = value` (leading whitespace permitted). Require a
-        // word boundary after the `path` key so we don't pick up siblings
-        // like `pathology = …`.
-        let Some(rest) = line.trim_start().strip_prefix("path") else {
-            continue;
-        };
-        if !rest
-            .chars()
-            .next()
-            .is_some_and(|c| c == '=' || c.is_whitespace())
-        {
-            continue;
-        }
-        let Some(value) = rest.trim_start().strip_prefix('=') else {
-            continue;
-        };
-        paths.push(PathBuf::from(value.trim()));
-    }
-    paths
-}
-
-// ---------------------------------------------------------------------------
-// .gitignore parsing
-// ---------------------------------------------------------------------------
-
+/// What git keeps of one checkout under the directory listed, as `git ls-files
+/// --cached --others --exclude-standard` lists it: every file tracked, or untracked and not
+/// ignored, and every directory leading to one, submodules left out. A path it
+/// leaves out is a submodule or one git ignores, by any rule git reads: each
+/// `.gitignore`, `.git/info/exclude` and `core.excludesFile`.
 #[derive(Debug, Clone)]
-struct GitignoreRule {
-    pattern: Pattern,
-    base: PathBuf,
-    dir_only: bool,
-    negate: bool,
+struct GitScope {
+    checkout: PathBuf,
+    kept: Rc<IndexSet<PathBuf>>,
 }
 
-/// Append rules from `dir/.gitignore` (if it exists) to `rules`. Returns the
-/// number of rules added so the caller can truncate them after leaving `dir`.
-/// Missing `.gitignore` files are non-fatal; other I/O failures (permission
-/// denied, broken symlink, ...) are propagated so the user is told instead
-/// of silently losing ignore coverage.
-fn load_gitignore(dir: &Path, rules: &mut Vec<GitignoreRule>) -> Result<usize, WalkError> {
-    let path = dir.join(".gitignore");
-    let content = match fs::read_to_string(&path) {
-        Ok(s) => s,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
-        Err(source) => return Err(WalkError::Io { path, source }),
-    };
-    let added = parse_gitignore(&content, dir);
-    let n = added.len();
-    rules.extend(added);
-    Ok(n)
+impl GitScope {
+    fn keeps(&self, path: &Path) -> bool {
+        let rel = path
+            .strip_prefix(&self.checkout)
+            .expect("a scope is consulted only under its checkout");
+        rel.as_os_str().is_empty() || self.kept.contains(rel)
+    }
 }
 
-fn parse_gitignore(content: &str, base: &Path) -> Vec<GitignoreRule> {
-    let mut out = Vec::new();
-    for raw in content.lines() {
-        let line = raw.trim_end();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
+/// The listings one discovery has read: per checkout, each directory listed
+/// and what git keeps under it. `None` where there is no `git` to ask, and so
+/// nothing is ignored.
+#[derive(Debug, Default)]
+struct GitListings(IndexMap<PathBuf, Vec<(PathBuf, Option<Rc<IndexSet<PathBuf>>>)>>);
+
+impl GitListings {
+    /// The scope a walk from `root` starts in. A root git ignores was named on
+    /// purpose, as a file is, so its walk is not narrowed to what git keeps.
+    fn root_scope(&mut self, checkout: &Path, root: &Path) -> Result<Option<GitScope>, WalkError> {
+        let scope = self.scope(checkout, root)?;
+        if let Some(scope) = &scope
+            && !scope.keeps(root)
+            && git::ignores(root).map_err(WalkError::Git)?
+        {
+            return Ok(None);
         }
+        Ok(scope)
+    }
 
-        let (negate, body) = match line.strip_prefix('!') {
-            Some(rest) => (true, rest),
-            None => (false, line),
-        };
-
-        let (dir_only, body) = match body.strip_suffix('/') {
-            Some(rest) => (true, rest),
-            None => (false, body),
-        };
-
-        if body.is_empty() {
-            continue;
-        }
-
-        // Anchored if there is any '/' inside the (already-stripped) body.
-        let anchored = body.contains('/');
-        let body = body.trim_prefix('/');
-
-        let pattern_str = if anchored {
-            body.to_string()
+    /// What git keeps of `checkout` under `dir`, listed once per discovery.
+    fn scope(&mut self, checkout: &Path, dir: &Path) -> Result<Option<GitScope>, WalkError> {
+        let rel = dir
+            .strip_prefix(checkout)
+            .expect("a directory lies under its checkout");
+        let listed = self.0.entry(checkout.to_path_buf()).or_default();
+        let kept = if let Some((_, kept)) = listed.iter().find(|(under, _)| rel.starts_with(under))
+        {
+            kept.clone()
         } else {
-            format!("**/{body}")
+            let kept = list_kept(checkout, rel)?.map(Rc::new);
+            listed.push((rel.to_path_buf(), kept.clone()));
+            kept
         };
+        Ok(kept.map(|kept| GitScope {
+            checkout: checkout.to_path_buf(),
+            kept,
+        }))
+    }
+}
 
-        if let Ok(pattern) = Pattern::new(&pattern_str) {
-            out.push(GitignoreRule {
-                pattern,
-                base: base.to_path_buf(),
-                dir_only,
-                negate,
+fn list_kept(checkout: &Path, under: &Path) -> Result<Option<IndexSet<PathBuf>>, WalkError> {
+    let mut command = git::command();
+    command.current_dir(checkout).args([
+        "ls-files",
+        "-z",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "--stage",
+    ]);
+    if !under.as_os_str().is_empty() {
+        let mut pathspec = OsString::from(":(literal)");
+        pathspec.push(under);
+        command.arg("--").arg(pathspec);
+    }
+    let output = match command.output() {
+        Ok(output) => output,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(WalkError::Io {
+                path: checkout.to_path_buf(),
+                source,
             });
         }
+    };
+    if !output.status.success() {
+        return Err(WalkError::Git(format!(
+            "git ls-files in {}: {}",
+            checkout.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
     }
-    out
+    let mut kept: IndexSet<PathBuf> = IndexSet::default();
+    for entry in output.stdout.split(|&b| b == 0).filter(|e| !e.is_empty()) {
+        let entry = String::from_utf8_lossy(entry);
+        let path = match staged_entry(&entry) {
+            Some((GITLINK_MODE, _)) => continue,
+            Some((_, path)) => path,
+            // An untracked entry; a nested repository is listed as its
+            // directory, with a trailing `/`.
+            None => entry.trim_end_matches('/'),
+        };
+        for ancestor in Path::new(path).ancestors() {
+            if ancestor.as_os_str().is_empty() || !kept.insert(ancestor.to_path_buf()) {
+                break;
+            }
+        }
+    }
+    Ok(Some(kept))
+}
+
+/// The mode of a submodule's entry in the index. A submodule is a checkout of
+/// its own, which no walk of this one enters.
+const GITLINK_MODE: &str = "160000";
+
+/// A tracked entry of `ls-files --stage`, `<mode> <object> <stage>\t<path>`, as
+/// its mode and path. An untracked entry is the bare path.
+fn staged_entry(entry: &str) -> Option<(&str, &str)> {
+    let (info, path) = entry.split_once('\t')?;
+    let mut fields = info.split(' ');
+    let mode = fields.next()?;
+    let object = fields.next()?;
+    let stage = fields.next()?;
+    let is_staged = fields.next().is_none()
+        && mode.len() == 6
+        && mode.bytes().all(|b| b.is_ascii_digit())
+        && object.bytes().all(|b| b.is_ascii_hexdigit())
+        && stage.len() == 1
+        && stage.bytes().all(|b| b.is_ascii_digit());
+    is_staged.then_some((mode, path))
 }
 
 /// The root of the git checkout holding `path`.
 pub(crate) fn checkout_root(path: &Path) -> Option<&Path> {
     path.ancestors().find(|dir| dir.join(".git").exists())
-}
-
-fn is_ignored(rules: &[GitignoreRule], path: &Path, is_dir: bool) -> bool {
-    let mut ignored = false;
-    for rule in rules {
-        if rule.dir_only && !is_dir {
-            continue;
-        }
-        let Ok(rel) = path.strip_prefix(&rule.base) else {
-            continue;
-        };
-        if rule.pattern.matches_path_with(rel, WALK_MATCH_OPTIONS) {
-            ignored = !rule.negate;
-        }
-    }
-    ignored
 }
 
 // ---------------------------------------------------------------------------
@@ -651,7 +655,16 @@ mod tests {
     use std::assert_matches;
     use std::collections::BTreeSet;
 
-    use super::fixture::{one, touch, write_manifest};
+    use super::discover_wado_files as discover_with_listings;
+    use super::fixture::{git_init, one, touch, write_manifest};
+
+    fn discover_wado_files(
+        root: &Path,
+        excludes: &ExcludeSet,
+        includes: &IncludeSet,
+    ) -> Result<DiscoveryResult, WalkError> {
+        discover_with_listings(root, excludes, includes, &mut GitListings::default())
+    }
 
     fn names_of(root: &Path, paths: &[PathBuf]) -> BTreeSet<String> {
         paths
@@ -703,9 +716,83 @@ mod tests {
     }
 
     #[test]
+    fn honours_git_info_exclude() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        git_init(root);
+        fs::write(root.join(".git/info/exclude"), "local.wado\n").unwrap();
+        touch(&root.join("a.wado"));
+        touch(&root.join("local.wado"));
+
+        let files = discover_wado_files(root, &ExcludeSet::default(), &IncludeSet::default())
+            .unwrap()
+            .files;
+        assert_eq!(names_of(root, &files), one("a.wado"));
+    }
+
+    // Naming a directory git ignores asks for it, as naming a file does.
+    #[test]
+    fn an_ignored_walk_root_is_walked_whole() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        git_init(root);
+        fs::write(root.join(".gitignore"), "scratch/\n").unwrap();
+        touch(&root.join("scratch/a.wado"));
+
+        let scratch = root.join("scratch");
+        let files = discover_wado_files(&scratch, &ExcludeSet::default(), &IncludeSet::default())
+            .unwrap()
+            .files;
+        assert_eq!(names_of(&scratch, &files), one("a.wado"));
+    }
+
+    // A root git keeps nothing under is not one git ignores: its files are
+    // still each asked about.
+    #[test]
+    fn a_kept_root_holding_only_ignored_files_yields_none() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        git_init(root);
+        fs::write(root.join(".gitignore"), "*.gen.wado\n").unwrap();
+        touch(&root.join("gen/x.gen.wado"));
+
+        let files = discover_wado_files(
+            &root.join("gen"),
+            &ExcludeSet::default(),
+            &IncludeSet::default(),
+        )
+        .unwrap()
+        .files;
+        assert_eq!(files, Vec::<PathBuf>::new());
+    }
+
+    // The listing covers the walk, not the whole checkout.
+    #[test]
+    fn git_lists_only_what_lies_under_the_walk_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        git_init(&root);
+        touch(&root.join("pkg/a.wado"));
+        touch(&root.join("other/b.wado"));
+
+        let mut listings = GitListings::default();
+        discover_with_listings(
+            &root.join("pkg"),
+            &ExcludeSet::default(),
+            &IncludeSet::default(),
+            &mut listings,
+        )
+        .unwrap();
+        let scope = listings.scope(&root, &root.join("pkg")).unwrap().unwrap();
+        assert!(scope.keeps(&root.join("pkg/a.wado")));
+        assert!(!scope.kept.contains(Path::new("other/b.wado")));
+    }
+
+    #[test]
     fn honours_gitignore_at_root() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
+        git_init(root);
         touch(&root.join("a.wado"));
         touch(&root.join("target/build.wado"));
         fs::write(root.join(".gitignore"), "target/\n").unwrap();
@@ -722,6 +809,7 @@ mod tests {
     fn honours_nested_gitignore_with_negation() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
+        git_init(root);
         touch(&root.join("pkg/a.wado"));
         touch(&root.join("pkg/skip/b.wado"));
         touch(&root.join("pkg/skip/keep.wado"));
@@ -741,6 +829,7 @@ mod tests {
     fn unanchored_gitignore_pattern_matches_anywhere() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
+        git_init(root);
         touch(&root.join("a.wado"));
         touch(&root.join("nested/a.wado"));
         touch(&root.join("nested/skipme.wado"));
@@ -755,41 +844,28 @@ mod tests {
         assert!(!got.contains("nested/skipme.wado"));
     }
 
-    #[test]
-    fn gitmodules_parser_requires_word_boundary_after_path_key() {
-        let content = "\
-[submodule \"sub\"]\n\
-\tpath = vendor/sub\n\
-\turl  = https://example.com\n\
-[submodule \"siblings\"]\n\
-pathology = should-not-match\n\
-\tpath=vendor/no-spaces\n\
-";
-        let paths: Vec<String> = parse_gitmodules(content)
-            .iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(paths, vec!["vendor/sub", "vendor/no-spaces"]);
-    }
-
+    // A submodule is git's gitlink entry, wherever the walk starts from.
     #[test]
     fn skips_submodule_directories() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        touch(&root.join("a.wado"));
-        touch(&root.join("vendor/sub/lib.wado"));
-        fs::write(
-            root.join(".gitmodules"),
-            "[submodule \"sub\"]\n    path = vendor/sub\n    url = https://example.com\n",
-        )
-        .unwrap();
+        git_init(root);
+        touch(&root.join("pkg/a.wado"));
+        git_init(&root.join("pkg/vendor/sub"));
+        touch(&root.join("pkg/vendor/sub/lib.wado"));
+        let status = git::command()
+            .current_dir(root)
+            .args(["update-index", "--add", "--cacheinfo"])
+            .arg(format!("160000,{},pkg/vendor/sub", "1".repeat(40)))
+            .status()
+            .unwrap();
+        assert!(status.success());
 
-        let files = discover_wado_files(root, &ExcludeSet::default(), &IncludeSet::default())
+        let pkg = root.join("pkg");
+        let files = discover_wado_files(&pkg, &ExcludeSet::default(), &IncludeSet::default())
             .unwrap()
             .files;
-        let got = names_of(root, &files);
-        assert!(got.contains("a.wado"));
-        assert!(!got.iter().any(|p| p.starts_with("vendor/sub/")));
+        assert_eq!(names_of(&pkg, &files), one("a.wado"));
     }
 
     #[test]
@@ -834,10 +910,6 @@ pathology = should-not-match\n\
 
     #[test]
     fn dir_globstar_pattern_excludes_the_directory_itself() {
-        // `glob`'s `**` only matches at least one trailing path component, so
-        // `dir/**` alone would NOT keep the walker out of `dir`. The walker
-        // augments such patterns with the bare `dir` prefix so users can
-        // type `dir/**` and expect "everything at and below dir" excluded.
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         touch(&root.join("keep.wado"));
@@ -857,9 +929,8 @@ pathology = should-not-match\n\
 
     #[test]
     fn dir_globstar_excludes_subpackage_root_too() {
-        // The same `dir/**` augmentation must apply when the directory is a
-        // sub-package boundary; otherwise a CLI `--exclude package/**` could
-        // not stop the test runner from recursing into the sub-package.
+        // `--exclude package/**` must also stop the runner from recursing
+        // into the sub-package.
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         touch(&root.join("a.wado"));
@@ -888,10 +959,6 @@ pathology = should-not-match\n\
 
     #[test]
     fn star_matches_within_one_path_component() {
-        // Sanity check that `glob`'s `*` honours path separators when set up
-        // via the walker. `src/*.wado` should match files directly under
-        // `src/` but not `src/sub/*.wado`. We rely on this for [test].exclude
-        // semantics.
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         touch(&root.join("src/top.wado"));
@@ -911,7 +978,6 @@ pathology = should-not-match\n\
 
     #[test]
     fn double_star_matches_at_any_depth() {
-        // `**/foo.wado` is the standard glob shape for "match anywhere".
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         touch(&root.join("a/foo.wado"));
@@ -933,7 +999,7 @@ pathology = should-not-match\n\
 
     #[test]
     fn rejects_invalid_exclude_pattern() {
-        let err = ExcludeSet::compile(&["[unterminated".to_string()]).unwrap_err();
+        let err = ExcludeSet::compile(&["a**".to_string()]).unwrap_err();
         assert_matches!(err, WalkError::InvalidExclude { .. });
     }
 
@@ -1061,7 +1127,7 @@ pathology = should-not-match\n\
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         let sub = root.join("sub");
-        touch(&root.join(".git/HEAD"));
+        git_init(root);
         fs::create_dir_all(&sub).unwrap();
         write_manifest(root, "[test]\n");
         write_manifest(&sub, "[test]\n");
@@ -1090,35 +1156,38 @@ pathology = should-not-match\n\
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         let sub = root.join("sub");
+        git_init(root);
         fs::write(root.join(".gitignore"), "*.wado\n").unwrap();
-        touch(&sub.join(".git/HEAD"));
+        git_init(&sub);
         touch(&sub.join("source.wado"));
 
         let files = files_in_dir(&sub, &no_filters).unwrap();
         assert_eq!(names_of(&sub, &files), one("source.wado"));
     }
 
+    // A `.gitignore` git does not read is no ignore rule.
     #[test]
-    fn unversioned_package_ignores_unrelated_ancestor_rules() {
+    fn outside_a_checkout_nothing_is_ignored() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        let sub = root.join("sub");
         assert!(root.ancestors().all(|dir| !dir.join(".git").exists()));
-        fs::create_dir_all(&sub).unwrap();
-        write_manifest(&sub, "[test]\n");
-        fs::write(root.join(".gitignore"), "*.wado\n").unwrap();
-        fs::write(sub.join(".gitignore"), "ignored.wado\n").unwrap();
-        touch(&sub.join("source.wado"));
-        touch(&sub.join("ignored.wado"));
+        write_manifest(root, "[test]\n");
+        fs::write(root.join(".gitignore"), "ignored.wado\n").unwrap();
+        touch(&root.join("source.wado"));
+        touch(&root.join("ignored.wado"));
 
-        let files = files_in_dir(&sub, &no_filters).unwrap();
-        assert_eq!(names_of(&sub, &files), one("source.wado"));
-        let files: Vec<_> = discover_tree(&sub, &no_filters)
+        let files: Vec<_> = discover_tree(root, &no_filters)
             .unwrap()
             .into_iter()
             .flat_map(|package| package.files)
             .collect();
-        assert_eq!(names_of(&sub, &files), one("source.wado"));
+        assert_eq!(
+            names_of(root, &files),
+            ["ignored.wado", "source.wado"]
+                .into_iter()
+                .map(str::to_string)
+                .collect()
+        );
     }
 
     // Which section a subcommand names is its own business; the driver is the
@@ -1233,7 +1302,7 @@ pathology = should-not-match\n\
         // `WalkError::InvalidExclude`, producing a misleading "invalid
         // exclude pattern" message for what is really an `[test].include`
         // problem.
-        let err = IncludeSet::compile(&["[unterminated".to_string()]).unwrap_err();
+        let err = IncludeSet::compile(&["a**".to_string()]).unwrap_err();
         let msg = err.to_string();
         assert!(msg.contains("invalid include pattern"), "{msg}");
         assert!(!msg.contains("invalid exclude pattern"), "{msg}");

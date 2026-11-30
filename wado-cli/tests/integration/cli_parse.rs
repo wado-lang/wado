@@ -692,7 +692,7 @@ fn test_with_filter_no_match_exits_cleanly() {
 
 #[test]
 fn test_with_invalid_filter_pattern() {
-    let parser = Parser::from_args(&["--filter", "[unterminated", "a.wado"]);
+    let parser = Parser::from_args(&["--filter", "a**", "a.wado"]);
     assert_err(
         wado_cli::test::parse_args(parser),
         "invalid --filter pattern",

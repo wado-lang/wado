@@ -692,7 +692,8 @@ what it reads. That is how a package accepts new content at a URL.
 A workspace is a set of packages developed together. It is not a package itself:
 it is declared by a `wado-workspace.toml`, which has no `[package]`, and no
 `wado.toml` shares its directory. Its `[workspace]` table's `members` lists the
-member directories as glob patterns, so a package under the workspace that
+member directories as [path patterns](#path-patterns) relative to the
+workspace's directory, so a package under the workspace that
 `members` leaves out is in no workspace:
 
 ```toml
@@ -736,6 +737,40 @@ Any other `[package]` field belongs to the member. A key in `[workspace.package]
 that is not one of the seven draws the unknown-key warning. Besides
 `[workspace]`, the file holds only `[registries]`, which publishing the
 workspace resolves every member against.
+
+## Path Patterns
+
+A path pattern names a set of paths. Workspace `members`, `[test]` and
+`[format]` in the manifest, and the `wado` options `--exclude` and `--filter` all
+take one. Whoever takes a pattern says what it is relative to. What git ignores
+is git's to answer, so a `.gitignore` is not a path pattern.
+
+A pattern is a sequence of components separated by `/`:
+
+| Component        | Matches                                                        |
+| ---------------- | -------------------------------------------------------------- |
+| `**`             | Zero or more whole components                                  |
+| Text with no `*` | One component spelled exactly so                               |
+| Text with `*`    | One component; each `*` matches any run of characters, or none |
+
+A pattern matches a path when its components match the path's components in
+order, each consumed whole. So `*` never matches a `/`, and `dir/**` matches
+`dir` itself as well as everything below it. `**/x.wado` matches `x.wado` at
+any depth.
+
+Every other character stands for itself: `?`, `[` and `\` included. A match is
+case-sensitive, and a name starting with `.` is not special.
+
+A pattern is malformed, and an error where it is read, when it:
+
+- is empty, or only `.` components,
+- has an empty component (`a//b`, a leading or a trailing `/`),
+- has `**` inside a longer component (`a**`), or
+- has a `..` component, which no path it is matched against holds.
+
+A `.` component is skipped, in a pattern and in a path alike, so
+`./packages/*` is `packages/*`. The root of an absolute path is an empty first
+component, which only a leading `**` matches.
 
 ## Publishing
 

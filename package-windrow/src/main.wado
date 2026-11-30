@@ -2,7 +2,7 @@
 //! and `.wado` file under the paths, and the groups of nodes alike among them,
 //! largest first.
 
-use { is_source, read_source, find_similar, Tree, Measure } from "./lib.wado";
+use { is_source, read_source, Scanner, Measure } from "./lib.wado";
 use { generated_among } from "./generated.wado";
 use { args, println, eprintln, Stdout, Stderr, Environment } from "core:cli";
 use fs from "core:fs";
@@ -99,7 +99,8 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process, MonotonicC
             HashSet::<String>::new();
         },
     };
-    let mut trees: List<Tree> = [];
+    let mut scanner = Scanner::new(min_tokens, measure);
+    let mut paths_read: List<String> = [];
     let mut files = 0;
     let mut bytes = 0;
     for let path of paths {
@@ -116,20 +117,20 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process, MonotonicC
         files += 1;
         bytes += source.len();
         match read_source(path, source) {
-            Ok(tree) => trees.push(tree),
+            Ok(tree) => {
+                scanner.add(&tree);
+                paths_read.push(path);
+            },
             Err(message) => eprintln(`skipped ${path}: ${message}`),
         }
     }
     let parsed = MonotonicClock::now();
-    let groups = find_similar(&trees, min_tokens, similarity, measure);
+    let groups = scanner.groups(similarity);
     let compared = MonotonicClock::now();
     for let group of &groups {
         println(`${group.tokens} tokens x ${group.sites.len()}, similarity ${group.similarity:.2}`);
         for let site of &group.sites {
-            let tree = &trees[site.tree];
-            let first = tree.line_of(site.start(&trees));
-            let last = tree.line_of(site.end(&trees));
-            println(`  ${tree.path}:${first}-${last}`);
+            println(`  ${paths_read[site.file]}:${site.first_line}-${site.last_line}`);
         }
     }
     let total = compared - started;

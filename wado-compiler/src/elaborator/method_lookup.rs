@@ -390,12 +390,17 @@ impl TypeSystem {
     }
 
     /// What a receiver fills the positions [`impl_target_args`] reads, a
-    /// reference read through to its pointee's (WEP 2026-08-12). A block
-    /// targeting a function type reads
+    /// reference read through to its pointee's (WEP 2026-08-12). A cell is
+    /// not read through: a method of what it holds is called on the `&mut`
+    /// it is stored as, so a cell receiver is one an impl for the cell
+    /// answers. A block targeting a function type reads
     /// [`TypeTable::function_target_position`] instead.
     pub(crate) fn impl_position_args(&self, receiver: TypeId) -> Option<Vec<TypeId>> {
-        let pointee = self.through_ref(receiver);
         let tt = self.type_table.borrow();
+        let pointee = match tt.get(receiver) {
+            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => *inner,
+            _ => receiver,
+        };
         tt.nominal_type_args(tt.representation_head(pointee))
             .filter(|args| !args.is_empty())
     }
@@ -942,8 +947,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 if !targets_receiver {
                     continue;
                 }
-                if !self.inherent_impl_applies(*entry, base_type_id, receiver_type_args.as_deref())
-                {
+                if !self.impl_block_applies(*entry, base_type_id, receiver_type_args.as_deref()) {
                     continue;
                 }
                 if let Some(info) = self.tysys.inherent_method_info(
@@ -966,11 +970,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let trait_env = Arc::clone(&self.tysys.trait_env);
                 let header = impl_header(&trait_env, &impl_ref);
                 if self.get_type_name(&header.ty) != struct_name
-                    || !self.inherent_impl_applies(
-                        *entry,
-                        base_type_id,
-                        receiver_type_args.as_deref(),
-                    )
+                    || !self.impl_block_applies(*entry, base_type_id, receiver_type_args.as_deref())
                 {
                     continue;
                 }
@@ -1027,10 +1027,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         None
     }
 
-    /// Whether an inherent `impl` block accepts a receiver with these type
-    /// arguments — its target's concrete positions must match, and its type
-    /// parameters' bounds must hold.
-    fn inherent_impl_applies(
+    /// Whether an `impl` block accepts a receiver with these type arguments —
+    /// its target's concrete positions must match, and its type parameters'
+    /// bounds must hold.
+    pub(super) fn impl_block_applies(
         &self,
         def: DefId,
         receiver: TypeId,

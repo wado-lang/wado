@@ -217,7 +217,10 @@ pub(crate) fn init_package(dir: &Path, opts: &InitOptions) -> Result<(), CliExit
             }),
             // Inside an ignored workspace git reads no ignore rule, so it cannot
             // tell scratch space there from a member: every package joins.
-            Some(_) if git::ignores(&dir)? && !git::ignores(&root)? => {
+            Some(_)
+                if git::ignores(&dir).map_err(CliExit::error)?
+                    && !git::ignores(&root).map_err(CliExit::error)? =>
+            {
                 eprintln!(
                     "{} is ignored by git, so it does not join the workspace",
                     dir.display()
@@ -299,7 +302,7 @@ pub(crate) fn init_package(dir: &Path, opts: &InitOptions) -> Result<(), CliExit
         write_workspace(
             &membership.root,
             &membership.text,
-            &member_entry(&membership.root, &dir),
+            &member_entry(&membership.root, &dir)?,
         )?;
     }
     fs::write(dir.join(MANIFEST_FILENAME), &content)
