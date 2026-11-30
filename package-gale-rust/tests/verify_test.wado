@@ -10,7 +10,9 @@ where T: , F: FnOnce() -> ProviderError +
 {
 }
 ";
-    if let Err(m) = verified(&source) {
-        panic(`${m}`);
+    // A parse with a syntax error verifies nothing, so it must not pass this.
+    match verified(&source) {
+        Ok(r) => assert r.diagnostics.is_empty(),
+        Err(m) => panic(`${m}`),
     }
 }

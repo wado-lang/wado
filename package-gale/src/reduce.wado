@@ -1,7 +1,8 @@
 //! Shrinks a text to a smaller one a test still accepts, guided by its syntax
 //! tree. Each pass visits the tree's nodes largest first. It hoists a node into
 //! a descendant of the same kind, then runs ddmin over the node's children.
-//! The passes repeat until one removes nothing. See `docs/reducer.md`.
+//! Once a pass removes nothing, the text between tokens shrinks, and the passes
+//! repeat until neither removes anything. See `docs/reducer.md`.
 
 use { HashMap } from "core:collections";
 
@@ -96,10 +97,12 @@ pub fn reduce(
     let mut current = text;
     loop {
         let tree = tree_of(&current);
-        let cuts = pass(&current, &tree, interesting, &mut seen);
+        let mut cuts = pass(&current, &tree, interesting, &mut seen);
         if cuts.is_empty() {
-            let gaps = ddmin_cuts(&current, &[], gap_cuts(&current, &tree), interesting, &mut seen);
-            return render(&current, &gaps);
+            cuts = ddmin_cuts(&current, &[], gap_cuts(&current, &tree), interesting, &mut seen);
+            if cuts.is_empty() {
+                return current;
+            }
         }
         current = render(&current, &cuts);
     }

@@ -79,13 +79,13 @@ as Perses orders them:
 
 A candidate is spliced out of the text by byte spans. Rendering tokens back
 from their kinds would change what the lexer reads, as `>>` and `> >` differ in
-Rust. The engine parses the text again after each round, and stops after a
-round that removes nothing, which leaves the result 1-tree-minimal. A last
-ddmin then squeezes the text between tokens: each run down to one whitespace
-byte, and the runs at either end of the text away. Outcomes are cached by the
-candidate's text.
+Rust. The engine parses the text again after each round. After a round that
+removes nothing, ddmin squeezes the text between tokens: each run down to one
+whitespace byte, and the runs at either end of the text away. The engine stops
+when neither removes anything, which leaves the result 1-tree-minimal.
+Outcomes are cached by the candidate's text.
 
-On `wado-cli/src/registry.rs`, the Rust divergence reduces in 172 tests to
+On `wado-cli/src/registry.rs`, the Rust divergence reduces in 232 tests to
 `fn on_blocking() where T: , F: FnOnce() -> ProviderError + { }`.
 
 ### The Input Phase
