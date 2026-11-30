@@ -76,6 +76,15 @@ pub fn answering_link(
     Some((link, at))
 }
 
+/// Whether `c` answers `receiver` at one of its chain's reference levels.
+#[must_use]
+pub fn answers_at_reference(program: &Program, receiver: &SolverType, c: &Candidate) -> bool {
+    matches!(
+        chain(program, receiver)[c.depth as usize],
+        SolverType::Ref { .. }
+    )
+}
+
 /// The impls of `trait_` that could answer a bound on `ty` writing `args`, for
 /// [`rank`](super::rank) to order as it orders a call's. A bound needs no import.
 #[must_use]

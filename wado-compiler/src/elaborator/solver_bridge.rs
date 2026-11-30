@@ -17,8 +17,8 @@ use crate::trait_solver::{
     ArgDefault, AssocEquality, AssocId, Candidate, Candidates, Declaration, Env, Fact, ImplDef,
     ImplId, ImplOrigin, MethodId, ModuleId, ModuleScope, ParamBound, ParamDef, Pin, Program,
     RefRule, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict,
-    answering_link, bound_candidates, bound_candidates_at_any_args, candidates, cmp_giving_eq,
-    comparison_row, derive, derive_alongside, holds_with_args, instance_candidates, mark_rejected,
+    answering_link, answers_at_reference, bound_candidates, bound_candidates_at_any_args, candidates, cmp_giving_eq,
+    comparison_row, derive, derive_alongside, holds_itself, holds_with_args, instance_candidates, mark_rejected,
     owed, pair_comparisons, rank, rank_open, sourced, written_comparison, written_over,
 };
 use crate::type_table::{AnonStructId, TypeTable};
@@ -2472,6 +2472,24 @@ impl SolverBridge {
         }
     }
 
+    /// Whether `type_id` satisfies `asked` by an impl of its own, not one a
+    /// reference has from its pointee or a newtype from its base.
+    pub(super) fn holds_itself(
+        &self,
+        tysys: &TypeSystem,
+        ctx: &scope::Scope,
+        type_id: TypeId,
+        asked: &FqTraitName,
+    ) -> bool {
+        self.question(tysys, ctx, type_id, asked, Variables::Refused)
+            .is_ok_and(|q| {
+                q.args.is_empty()
+                    && holds_itself(&self.program, &q.env, &q.ty, q.trait_)
+                        .settled()
+                        .is_some()
+            })
+    }
+
     /// Each anonymous shape `id` is built over, with its lowering: what a
     /// body owed at a shape names it by.
     fn shapes_in(
@@ -2904,12 +2922,7 @@ impl SolverBridge {
         // first, the pointee's after (`method_call.rs`) — so the reference pass
         // is answered from the reference level alone.
         if through_ref.is_some() {
-            let on_ref = |c: &Candidate| {
-                matches!(
-                    self.program.impls()[&c.impl_].target,
-                    SolverType::Ref { .. }
-                )
-            };
+            let on_ref = |c: &Candidate| answers_at_reference(&self.program, ty, c);
             found.in_scope.retain(on_ref);
             found.out_of_scope.retain(on_ref);
         }

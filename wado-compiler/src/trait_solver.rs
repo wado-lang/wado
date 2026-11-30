@@ -11,12 +11,14 @@ mod rank;
 mod testing;
 
 pub use candidates::{
-    Candidates, answering_link, bound_candidates, bound_candidates_at_any_args, candidates,
+    Candidates, answering_link, answers_at_reference, bound_candidates, bound_candidates_at_any_args, candidates,
     cmp_giving_eq, instance_candidates,
 };
 pub use coherence::{CoherenceError, coherence_errors, mark_rejected};
 pub use derive::{derive, derive_alongside, pair_comparisons, sourced, written_over};
-pub use holds::{Holds, Verdict, comparison_row, holds, holds_with_args, owed, written_comparison};
+pub use holds::{
+    Holds, Verdict, comparison_row, holds, holds_itself, holds_with_args, owed, written_comparison,
+};
 pub use program::{
     ArgDefault, AssocEquality, AssocId, Declaration, DerivationRequest, Env, Fact, ImplDef, ImplId,
     ImplOrigin, MethodId, ModuleId, ModuleScope, ParamBound, ParamDef, Pin, Program, RefRule,

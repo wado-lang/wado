@@ -1,0 +1,33 @@
+// A `&mut Steps` meets `IntoIterator` by an impl of its own, whose `into_iter`
+// advances what it points to; a `&Steps` meets it only through `Steps`, whose
+// `into_iter` copies. So the `&mut` is not lent as a `&`, and the parameter
+// has to admit it.
+struct Steps {
+    n: i32,
+}
+
+impl Iterator for Steps {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        if self.n == 0 {
+            return null;
+        }
+        self.n -= 1;
+        return Option::Some(self.n);
+    }
+}
+
+fn first_of<I: IntoIterator<Item = i32>>(it: I) -> Option<i32> with _ {
+    let mut i = it.into_iter();
+    return i.next();
+}
+
+export fn run() {
+    let mut s = Steps { n: 5 };
+    let _ = first_of(&mut s);
+}
+
+__DATA__
+{
+    "compile_error": ":27:13: error: affine type '&mut Steps' given for 'I', which may be copied; `affine I` would admit it"
+}

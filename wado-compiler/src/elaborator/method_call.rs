@@ -1567,10 +1567,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 is_blanket: false,
             })
         } else if let Some(binder) = blanket_binder {
+            // A value blanket the reference pass adopted answers the
+            // reference itself.
+            let instance = match matched_ref_kind {
+                Some(kind) => self
+                    .tysys
+                    .type_table
+                    .borrow_mut()
+                    .make_ref_of(kind, base_type_id),
+                None => base_type_id,
+            };
             Some(self.blanket_monomorph_info(
                 MethodName::format_local(&binder, trait_name.as_ref(), method_name),
                 dispatched_impl_block,
-                base_type_id,
+                instance,
                 &trait_args,
                 method_type_args.clone(),
             ))
