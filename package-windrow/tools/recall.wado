@@ -70,12 +70,7 @@ fn windrow_found(trees: &List<Tree>, groups: &List<Group>) -> List<Found> {
     for let g of groups {
         let mut members: List<Span> = [];
         for let s of &g.sites {
-            let t = &trees[s.tree];
-            members.push(Span {
-                path: t.path,
-                first: t.line_of(s.start(trees)),
-                last: t.line_of(s.end(trees)),
-            });
+            members.push(Span { path: trees[s.file].path, first: s.first_line, last: s.last_line });
         }
         out.push(Found { label: `${g.similarity:.2} ${g.tokens}t`, members });
     }

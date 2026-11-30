@@ -48,8 +48,8 @@ test "two functions equal up to names and constants are one group" {
     assert groups.len() == 1;
     assert groups[0].similarity == 1.0;
     assert groups[0].sites.len() == 2;
-    assert groups[0].sites[0].tree == 0;
-    assert groups[0].sites[1].tree == 1;
+    assert groups[0].sites[0].file == 0;
+    assert groups[0].sites[1].file == 1;
 }
 
 test "a group is reported at the largest node that is alike" {
@@ -60,8 +60,8 @@ test "a group is reported at the largest node that is alike" {
     let groups = find_similar(&trees, 10, 0.9);
     assert groups.len() == 1;
     for let site of &groups[0].sites {
-        assert site.start(&trees) == 0;
-        assert site.end(&trees) == trees[site.tree].source.len();
+        assert site.start == 0;
+        assert site.end == trees[site.file].source.len();
     }
 }
 
@@ -100,14 +100,14 @@ test "a group's inner nodes join no other group together" {
     let groups = find_similar(&trees, 20, 0.8);
     let mut joining_a_and_b = 0;
     for let g of &groups {
-        let in_a = g.sites.iter_ref().any(|s| s.tree == 0);
-        let in_b = g.sites.iter_ref().any(|s| s.tree == 1);
+        let in_a = g.sites.iter_ref().any(|s| s.file == 0);
+        let in_b = g.sites.iter_ref().any(|s| s.file == 1);
         if in_a && in_b {
             joining_a_and_b += 1;
         }
     }
     assert joining_a_and_b == 1;
-    assert groups.iter_ref().any(|g| g.sites.iter_ref().any(|s| s.tree == 2));
+    assert groups.iter_ref().any(|g| g.sites.iter_ref().any(|s| s.file == 2));
 }
 
 test "a group holds no two members too different in size to pair" {
@@ -134,13 +134,13 @@ ${body}    }
         tree("c.rs", with_drops("c", 6)),
     ];
     let groups = find_similar(&trees, 20, 0.8);
-    let whole = |s: &Site| s.start(&trees) == 0;
+    let whole = |s: &Site| s.start == 0;
     for let g of &groups {
-        let in_a = g.sites.iter_ref().any(|s| s.tree == 0 && whole(s));
-        let in_c = g.sites.iter_ref().any(|s| s.tree == 2 && whole(s));
+        let in_a = g.sites.iter_ref().any(|s| s.file == 0 && whole(s));
+        let in_c = g.sites.iter_ref().any(|s| s.file == 2 && whole(s));
         assert !(in_a && in_c);
     }
-    assert groups.iter_ref().any(|g| g.sites.iter_ref().any(|s| s.tree == 1 && whole(s)));
+    assert groups.iter_ref().any(|g| g.sites.iter_ref().any(|s| s.file == 1 && whole(s)));
 }
 
 test "a copy shared by two larger copies is reported" {
@@ -170,7 +170,7 @@ ${shared}    let r = Report::new(sum, items.first(), 0, 1);
         tree("d.rs", with_tail),
     ];
     let groups = find_similar(&trees, 20, 0.9);
-    let in_tree = |g: &Group, t: i32| g.sites.iter_ref().any(|s| s.tree == t);
+    let in_tree = |g: &Group, t: i32| g.sites.iter_ref().any(|s| s.file == t);
     assert groups.iter_ref().any(|g| (in_tree(g, 0) || in_tree(g, 1)) && (in_tree(g, 2) || in_tree(g, 3)));
 }
 
@@ -205,7 +205,7 @@ test "a run of statements in a longer block is compared" {
     let groups = find_similar(&trees, 20, 0.6);
     assert groups.len() >= 1;
     let site = groups[0].sites[0];
-    assert trees[0].line_of(site.start(&trees)) >= 4;
+    assert site.first_line >= 4;
 }
 
 test "a run may start at a statement long enough alone" {
@@ -225,7 +225,7 @@ ${shared}    z.close();
         tree("a.rs", a),
         tree("b.rs", b),
     ];
-    let reaches_report = |s: &Site| trees[s.tree].line_of(s.end(&trees)) == 5;
+    let reaches_report = |s: &Site| s.last_line == 5;
     let groups = find_similar(&trees, 40, 0.9);
     assert groups.iter_ref().any(|g| g.sites.len() == 2 && g.sites.iter_ref().all(reaches_report));
 }
@@ -257,8 +257,8 @@ test "one logic in two syntaxes is alike by the names it calls" {
     ];
     let groups = find_similar(&trees, 20, 0.65, Measure::ShapeOrNames);
     assert groups.len() == 1;
-    assert groups[0].sites.iter_ref().all(|s| s.start(&trees) == 0);
-    assert find_similar(&trees, 20, 0.65).iter_ref().all(|g| g.sites[0].start(&trees) > 0);
+    assert groups[0].sites.iter_ref().all(|s| s.start == 0);
+    assert find_similar(&trees, 20, 0.65).iter_ref().all(|g| g.sites[0].start > 0);
 }
 
 test "one name called many times is too few names to compare by" {
@@ -284,7 +284,7 @@ test "one name called many times is too few names to compare by" {
     assert by_names.len() == by_shape.len();
     for let mut i = 0; i < by_shape.len(); i += 1 {
         assert by_names[i].similarity == by_shape[i].similarity;
-        assert by_names[i].sites[0].row == by_shape[i].sites[0].row;
+        assert by_names[i].sites[0] == by_shape[i].sites[0];
     }
 }
 
@@ -322,7 +322,7 @@ test "wado code is compared, its test blocks left out" {
     ];
     let groups = find_similar(&trees, 20, 1.0);
     assert groups.len() == 1;
-    assert groups[0].sites.iter_ref().all(|s| s.tree < 2);
+    assert groups[0].sites.iter_ref().all(|s| s.file < 2);
     let without_b: List<Tree> = [trees[0], trees[2]];
     assert find_similar(&without_b, 20, 0.8).is_empty();
 }

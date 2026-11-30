@@ -7,6 +7,7 @@
 use { Tree } from "./tree.wado";
 use { Shapes, shapes, is_spelled } from "./shape.wado";
 use { HashMap } from "core:collections";
+use { LineIndex } from "wado-lang:gale";
 
 global K: i32 = 6;
 global H: i32 = 64;
@@ -33,21 +34,28 @@ global MIN_NAMES: i32 = 8;
 global SHAPE_FLOOR: f64 = 0.4;
 
 /// What is compared: a node, or a run of the children of a sequence node. It
-/// is in the tree at `tree`, an index into the scanned list, and spans the
-/// rows from `row` to `last`'s close; `last == row` for a node.
+/// is in the `file`th tree scanned, from byte `start` to byte `end`, on the
+/// 1-based lines `first_line` to `last_line`.
 pub struct Site {
-    pub tree: i32,
-    pub row: i32,
-    pub last: i32,
+    pub file: i32,
+    pub start: i32,
+    pub end: i32,
+    pub first_line: i32,
+    pub last_line: i32,
 }
 
 impl Site {
-    pub fn start(&self, trees: &List<Tree>) -> i32 {
-        return trees[self.tree].start[self.row];
-    }
-
-    pub fn end(&self, trees: &List<Tree>) -> i32 {
-        return trees[self.tree].end[self.last];
+    /// The rows from `row` to `last`'s close in the `file`th tree.
+    fn of(file: i32, tree: &Tree, lines: &LineIndex, row: i32, last: i32) -> Site {
+        let start = tree.start[row];
+        let end = tree.end[last];
+        return Site {
+            file,
+            start,
+            end,
+            first_line: lines.line_of(start),
+            last_line: lines.line_of(end),
+        };
     }
 }
 
@@ -134,7 +142,8 @@ struct Units {
     tokens: List<i32>,
     /// The nearest enclosing unit, or -1.
     parent: List<i32>,
-    /// `H` values per unit, of its runs and of its spelled names.
+    /// `H` values per unit, of its runs and, where the measure reads them, of
+    /// its spelled names.
     signature: List<u64>,
     names: List<u64>,
     /// Whether a unit spells enough names to compare by them.
@@ -142,13 +151,16 @@ struct Units {
 }
 
 impl Units {
-    fn push(&mut self, site: Site, tokens: i32, parent: i32, signature: &List<u64>, names: &List<u64>) {
+    fn push(&mut self, hasher: &Hasher, site: Site, tokens: i32, parent: i32, signature: &List<u64>, names: &List<u64>) {
         self.site.push(site);
         self.tokens.push(tokens);
         self.parent.push(parent);
-        for let mut j = 0; j < H; j += 1 {
-            self.signature.push(signature[j]);
-            self.names.push(names[j]);
+        self.signature.extend(signature);
+        if hasher.names {
+            self.names.extend(names);
+            self.named.push(has_names(names, hasher));
+        } else {
+            self.named.push(false);
         }
     }
 }
@@ -164,7 +176,18 @@ struct Frame {
     inner: List<[i32, i32]>,
 }
 
-fn gather(units: &mut Units, hasher: &Hasher, t: i32, tree: &Tree, s: &Shapes, min_tokens: i32) {
+/// Gathers the units of one tree, the `file`th, and returns the row each starts at.
+fn gather(
+    units: &mut Units,
+    hasher: &Hasher,
+    file: i32,
+    tree: &Tree,
+    lines: &LineIndex,
+    s: &Shapes,
+    min_tokens: i32,
+) -> List<i32> {
+    let first_unit = units.tokens.len();
+    let mut rows: List<i32> = [];
     let mut frames: List<Frame> = [];
     let mut unclaimed: List<i32> = [];
     for let mut i = 0; i < tree.len(); i += 1 {
@@ -210,18 +233,20 @@ fn gather(units: &mut Units, hasher: &Hasher, t: i32, tree: &Tree, s: &Shapes, m
         let spans_more = frames.is_empty() || s.tokens[frames[frames.len() - 1].row] > s.tokens[frame.row];
         if spans_more {
             units.push(
-                Site { tree: t, row: frame.row, last: frame.row },
+                hasher,
+                Site::of(file, tree, lines, frame.row, frame.row),
                 s.tokens[frame.row],
                 -1,
                 &frame.signature,
                 &frame.names,
             );
+            rows.push(frame.row);
             frame.unit = units.tokens.len() - 1;
         }
         // Units close inside out, so the ones closed since this one opened
         // are on top of `unclaimed`, and this one encloses them.
         if frame.unit >= 0 {
-            while let Some(inner) = unclaimed.last() && s.first[units.site[inner].row] >= start {
+            while let Some(inner) = unclaimed.last() && s.first[rows[inner - first_unit]] >= start {
                 units.parent[inner] = frame.unit;
                 unclaimed.pop();
             }
@@ -236,17 +261,28 @@ fn gather(units: &mut Units, hasher: &Hasher, t: i32, tree: &Tree, s: &Shapes, m
             frames[top].inner.push([start, end]);
         }
     }
+    return rows;
 }
 
 /// Each shortest run of a sequence's children, two or more, spanning at
 /// least `min_tokens`: a copy is often a few statements of a longer block,
 /// which no single node holds. Each run is enclosed by the nearest unit
-/// enclosing its sequence. `first_unit` is the first unit `gather` made for
-/// this tree.
-fn gather_runs(units: &mut Units, hasher: &Hasher, t: i32, tree: &Tree, s: &Shapes, min_tokens: i32, first_unit: i32) {
+/// enclosing its sequence. `rows` holds the row of each unit `gather` made for
+/// this tree, the first of them `first_unit`.
+fn gather_runs(
+    units: &mut Units,
+    hasher: &Hasher,
+    file: i32,
+    tree: &Tree,
+    lines: &LineIndex,
+    s: &Shapes,
+    min_tokens: i32,
+    first_unit: i32,
+    rows: &List<i32>,
+) {
     let mut unit_of_row: List<i32> = List::filled(tree.len(), -1);
-    for let mut u = first_unit; u < units.tokens.len(); u += 1 {
-        unit_of_row[units.site[u].row] = u;
+    for let mut i = 0; i < rows.len(); i += 1 {
+        unit_of_row[rows[i]] = first_unit + i;
     }
     let mut children: List<List<i32>> = List::filled(tree.len(), []);
     for let mut i = 0; i < tree.len(); i += 1 {
@@ -287,7 +323,7 @@ fn gather_runs(units: &mut Units, hasher: &Hasher, t: i32, tree: &Tree, s: &Shap
                 }
                 hasher.take_name(&mut names, &s.word, at);
             }
-            units.push(Site { tree: t, row: kids[i], last: kids[j] }, end - start, parent, &signature, &names);
+            units.push(hasher, Site::of(file, tree, lines, kids[i], kids[j]), end - start, parent, &signature, &names);
         }
     }
 }
@@ -319,10 +355,10 @@ fn estimate(units: &Units, a: i32, b: i32) -> f64 {
 
 /// How alike two units are, where they may pair at all: apart, of sizes within
 /// `similarity` of each other, and at least that alike.
-fn pair_similarity(trees: &List<Tree>, units: &Units, a: i32, b: i32, similarity: f64) -> Option<f64> {
+fn pair_similarity(units: &Units, a: i32, b: i32, similarity: f64) -> Option<f64> {
     let small = i32::min(units.tokens[a], units.tokens[b]);
     let large = i32::max(units.tokens[a], units.tokens[b]);
-    if (small as f64) < similarity * large as f64 || overlaps(trees, units, a, b) {
+    if (small as f64) < similarity * large as f64 || sites_overlap(&units.site[a], &units.site[b]) {
         return null;
     }
     let estimated = estimate(units, a, b);
@@ -339,13 +375,13 @@ fn agreement(signatures: &List<u64>, a: i32, b: i32) -> f64 {
     return equal as f64 / H as f64;
 }
 
-/// Whether a unit spells `MIN_NAMES` distinct names. Each of a few names is the
-/// least in some of the `H` slots, so its signature holds every one, though
-/// in each slot as a different value.
-fn has_names(units: &Units, hasher: &Hasher, u: i32) -> bool {
+/// Whether a signature of names holds `MIN_NAMES` distinct ones. Each of a few
+/// names is the least in some of the `H` slots, so the signature holds every
+/// one, though in each slot as a different value.
+fn has_names(names: &List<u64>, hasher: &Hasher) -> bool {
     let mut seen: List<u64> = [];
     for let mut j = 0; j < H && seen.len() < MIN_NAMES; j += 1 {
-        let v = units.names[u * H + j];
+        let v = names[j];
         if v == EMPTY {
             continue;
         }
@@ -357,12 +393,8 @@ fn has_names(units: &Units, hasher: &Hasher, u: i32) -> bool {
     return seen.len() >= MIN_NAMES;
 }
 
-fn overlaps(trees: &List<Tree>, units: &Units, a: i32, b: i32) -> bool {
-    return sites_overlap(trees, &units.site[a], &units.site[b]);
-}
-
-fn sites_overlap(trees: &List<Tree>, x: &Site, y: &Site) -> bool {
-    return x.tree == y.tree && x.start(trees) < y.end(trees) && y.start(trees) < x.end(trees);
+fn sites_overlap(x: &Site, y: &Site) -> bool {
+    return x.file == y.file && x.start < y.end && y.start < x.end;
 }
 
 /// The unit and every unit enclosing it.
@@ -380,28 +412,59 @@ pub enum Measure {
     ShapeOrNames,
 }
 
+/// The signatures of every tree added so far. A tree itself is not kept, so a
+/// repository's trees never need to fit in memory at once.
+pub struct Scanner {
+    hasher: Hasher,
+    units: Units,
+    min_tokens: i32,
+    files: i32,
+}
+
+impl Scanner {
+    pub fn new(min_tokens: i32, measure: Measure = Measure::Shape) -> Scanner {
+        assert min_tokens >= K, "a node shorter than one run has no runs to compare";
+        return Scanner {
+            hasher: Hasher::new(measure),
+            units: Units { site: [], tokens: [], parent: [], signature: [], names: [], named: [] },
+            min_tokens,
+            files: 0,
+        };
+    }
+
+    /// Adds a tree, whose sites name it by the number of trees added before it.
+    pub fn add(&mut self, tree: &Tree) {
+        let file = self.files;
+        self.files += 1;
+        let s = shapes(tree);
+        let lines = LineIndex::of(&tree.source);
+        let first_unit = self.units.tokens.len();
+        let rows = gather(&mut self.units, &self.hasher, file, tree, &lines, &s, self.min_tokens);
+        gather_runs(&mut self.units, &self.hasher, file, tree, &lines, &s, self.min_tokens, first_unit, &rows);
+    }
+
+    pub fn groups(&self, similarity: f64) -> List<Group> {
+        return groups_of(&self.units, similarity);
+    }
+}
+
 pub fn find_similar(
     trees: &List<Tree>,
     min_tokens: i32,
     similarity: f64,
     measure: Measure = Measure::Shape,
 ) -> List<Group> {
-    assert min_tokens >= K, "a node shorter than one run has no runs to compare";
-    let hasher = Hasher::new(measure);
-    let mut units = Units { site: [], tokens: [], parent: [], signature: [], names: [], named: [] };
-    for let mut t = 0; t < trees.len(); t += 1 {
-        let s = shapes(&trees[t]);
-        let first_unit = units.tokens.len();
-        gather(&mut units, &hasher, t, &trees[t], &s, min_tokens);
-        gather_runs(&mut units, &hasher, t, &trees[t], &s, min_tokens, first_unit);
+    let mut scanner = Scanner::new(min_tokens, measure);
+    for let tree of trees {
+        scanner.add(tree);
     }
-    for let mut u = 0; u < units.tokens.len(); u += 1 {
-        units.named.push(has_names(&units, &hasher, u));
-    }
+    return scanner.groups(similarity);
+}
 
+fn groups_of(units: &Units, similarity: f64) -> List<Group> {
     let mut buckets = HashMap::<u64, List<i32>>::new();
     for let mut u = 0; u < units.tokens.len(); u += 1 {
-        let runs = distinct_runs(&units, u);
+        let runs = distinct_runs(units, u);
         if runs < RICH_RUNS && runs < MIN_DISTINCT * (units.tokens[u] - K + 1) as f64 {
             continue;
         }
@@ -424,7 +487,7 @@ pub fn find_similar(
                 if alike.contains_key(key) {
                     continue;
                 }
-                if let Some(estimated) = pair_similarity(trees, &units, a, b, similarity) {
+                if let Some(estimated) = pair_similarity(units, a, b, similarity) {
                     alike[key] = estimated;
                 }
             }
@@ -433,12 +496,12 @@ pub fn find_similar(
 
     let mut outermost: List<[u64, f64]> = [];
     for let [key, sim] of alike.entries() {
-        if !inside_alike(&units, &alike, (*key >> 32) as i32, *key as i32) {
+        if !inside_alike(units, &alike, (*key >> 32) as i32, *key as i32) {
             outermost.push([*key, *sim]);
         }
     }
     outermost.sort_by(|p, q| q.1.cmp(&p.1));
-    return join(trees, &units, &alike, &outermost, similarity);
+    return join(units, &alike, &outermost, similarity);
 }
 
 /// Files unit `u` under each band of its signature. Bands of different
@@ -473,13 +536,7 @@ fn inside_alike(units: &Units, alike: &HashMap<u64, f64>, a: i32, b: i32) -> boo
 /// Groups in which every two members are alike, joined from the most alike
 /// pair down: chaining pairs instead would let a group drift from its first
 /// member one small step at a time.
-fn join(
-    trees: &List<Tree>,
-    units: &Units,
-    alike: &HashMap<u64, f64>,
-    pairs: &List<[u64, f64]>,
-    similarity: f64,
-) -> List<Group> {
+fn join(units: &Units, alike: &HashMap<u64, f64>, pairs: &List<[u64, f64]>, similarity: f64) -> List<Group> {
     let mut group_of: List<i32> = List::filled(units.tokens.len(), -1);
     let mut members: List<List<i32>> = [];
     let mut lowest: List<f64> = [];
@@ -495,7 +552,7 @@ fn join(
         let mut all_alike = true;
         for let x of &side_a {
             for let y of &side_b {
-                match pair_similarity(trees, units, *x, *y, similarity) {
+                match pair_similarity(units, *x, *y, similarity) {
                     Some(e) && !inside_alike(units, alike, *x, *y) => low = f64::min(low, e),
                     _ => all_alike = false,
                 }
@@ -541,7 +598,7 @@ fn join(
     let mut kept: List<Group> = [];
     for let group of &groups {
         let covered_by = |k: &Group| {
-            return group.sites.iter_ref().all(|x| k.sites.iter_ref().any(|y| sites_overlap(trees, x, y)));
+            return group.sites.iter_ref().all(|x| k.sites.iter_ref().any(|y| sites_overlap(x, y)));
         };
         if !kept.iter_ref().any(covered_by) {
             kept.push(*group);

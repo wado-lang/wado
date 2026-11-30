@@ -7,6 +7,7 @@ use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { HashMap } from "core:collections";
 use { from_string, to_string_pretty } from "core:json";
+use { line_starts, line_at } from "./runtime/lex.wado";
 
 /// The paths to process: every `--paths-from <file>` list, one path per line,
 /// plus any bare argument ending in `extension`. `flags` are the arguments the
@@ -48,15 +49,23 @@ pub fn collect_paths<S: AsStrSlice>(
 
 /// The 1-based line holding byte offset `at`.
 pub fn line_of<S: AsStrSlice>(source: S, at: i32) -> i32 {
-    let mut line = 1;
-    let mut i = 0;
-    while i < at && i < source.len() {
-        if unchecked source.byte_at(i) == b'\n' {
-            line += 1;
-        }
-        i += 1;
+    return LineIndex::of(source).line_of(at);
+}
+
+/// Where each line of a source starts, for finding the line of many offsets.
+pub struct LineIndex {
+    starts: List<i32>,
+}
+
+impl LineIndex {
+    pub fn of<S: AsStrSlice>(source: S) -> LineIndex {
+        return LineIndex { starts: line_starts(&source.as_str_slice()) };
     }
-    return line;
+
+    /// The 1-based line holding byte offset `at`.
+    pub fn line_of(&self, at: i32) -> i32 {
+        return line_at(&self.starts, at);
+    }
 }
 
 fn read_baseline(path: &String) -> Option<HashMap<String, i32>> with (Stderr, Preopens) {
