@@ -1,8 +1,10 @@
-//! `windrow [--min-tokens N] [--similarity S] [--names] <path>…`: every `.rs`
-//! and `.wado` file under the paths, and the groups of nodes alike among them,
-//! largest first.
+//! `windrow [--min-tokens N] [--similarity S] [--names] [--diff] <path>…`: every
+//! `.rs` and `.wado` file under the paths, and the groups of nodes alike among
+//! them, largest first. `--diff` reads a unified diff on standard input and
+//! keeps the groups with a member on a line it adds.
 
-use { is_source, read_source, Scanner, Measure } from "./lib.wado";
+use { is_source, read_source, Scanner, Measure, AddedLines } from "./lib.wado";
+use { Stdin } from "wasi:cli";
 use { generated_among } from "./generated.wado";
 use { args, println, eprintln, Stdout, Stderr, Environment } from "core:cli";
 use fs from "core:fs";
@@ -54,16 +56,25 @@ fn source_files(root: &String) -> List<String> with (Stderr, Preopens) {
     return out;
 }
 
+fn read_stdin() -> String with Stdin {
+    let [rx, done] = Stdin::read_via_stream();
+    let bytes = rx.read_to_end_bytes();
+    rx.drop();
+    done.drop();
+    return String::try_from_utf8(bytes).expect("--diff reads a diff in UTF-8");
+}
+
 fn seconds(span: Mark) -> f64 {
     return span as u64 as f64 / 1e9;
 }
 
-export fn run() with (Stdout, Stderr, Environment, Preopens, Process, MonotonicClock) {
+export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, MonotonicClock) {
     let started = MonotonicClock::now();
     let argv = args();
     let mut min_tokens = 40;
     let mut similarity = 0.8;
     let mut measure = Measure::Shape;
+    let mut added: Option<AddedLines> = null;
     let mut roots: List<String> = [];
     for let mut i = 0; i < argv.len(); i += 1 {
         if argv[i] == "--min-tokens" {
@@ -72,6 +83,8 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process, MonotonicC
             min_tokens = i32::from_str(&argv[i]).expect("--min-tokens takes a number");
         } else if argv[i] == "--names" {
             measure = Measure::ShapeOrNames;
+        } else if argv[i] == "--diff" {
+            added = Some(AddedLines::of(&read_stdin()));
         } else if argv[i] == "--similarity" {
             i += 1;
             assert i < argv.len(), "--similarity takes a number";
@@ -87,7 +100,8 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process, MonotonicC
     let mut paths: List<String> = [];
     for let root of &roots {
         for let path of source_files(root) {
-            if seen.insert(fs::normalize(&path).expect("a walked path stays in the preopen")) {
+            let path = fs::normalize(&path).expect("a walked path stays in the preopen");
+            if seen.insert(path) {
                 paths.push(path);
             }
         }
@@ -125,7 +139,13 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process, MonotonicC
         }
     }
     let parsed = MonotonicClock::now();
-    let groups = scanner.groups(similarity);
+    let mut groups = scanner.groups(similarity);
+    if let Some(added) = added {
+        groups = groups
+            .into_iter()
+            .filter(|g| g.sites.iter_ref().any(|s| added.touches(&paths_read[s.file], s.first_line, s.last_line)))
+            .collect();
+    }
     let compared = MonotonicClock::now();
     for let group of &groups {
         println(`${group.tokens} tokens x ${group.sites.len()}, similarity ${group.similarity:.2}`);

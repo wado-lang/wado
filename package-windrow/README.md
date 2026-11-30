@@ -13,7 +13,7 @@ works for any language Gale has a grammar for. It reads Rust and Wado.
 ## Usage
 
 ```sh
-wado run package-windrow/src/main.wado -- [--min-tokens N] [--similarity S] [--names] <path>…
+wado run package-windrow/src/main.wado -- [--min-tokens N] [--similarity S] [--names] [--diff] <path>…
 ```
 
 A path is a `.rs` or `.wado` file, or a directory walked for them. The walk
@@ -26,6 +26,15 @@ default is 40.
 `--names` also counts two nodes alike by the names they call, types, methods
 and paths, when both call at least eight and are somewhat alike in shape: one
 logic written as a loop and as an iterator chain shares those, not its runs.
+`--diff` reads a unified diff on standard input and reports only the groups
+with a member on a line the diff adds, so a change is checked against the
+whole tree for copies it wrote. The diff's paths are read from where Windrow
+runs, so run it from the repository root:
+
+```sh
+git diff origin/main... | wado run package-windrow/src/main.wado -- --diff .
+```
+
 Each group prints its largest member's size, the least similarity between two
 of its members, and every member's lines, the groups that repeat the most
 tokens first:
