@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796021534121,
+  "lastUpdate": 1796022780295,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84493,6 +84493,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/ae7c135c6eb9e73247af88855245676fd040393a"
         },
         "date": 1796021532982,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7366,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24553,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334356,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "376cbe4a9ecc85be4ceb582b4f35f4a57ce0f3da",
+          "message": "Merge pull request #2827 from wado-lang/ccr-0a1416c4-704p3b\n\nfeat(shared): a for loop walks a cell holding any iterator",
+          "timestamp": "2026-11-30T15:37:12+09:00",
+          "tree_id": "47a5a665c9dc17b5cf1018d53a4ea54a9d209022",
+          "url": "https://github.com/wado-lang/wado/commit/376cbe4a9ecc85be4ceb582b4f35f4a57ce0f3da"
+        },
+        "date": 1796022779104,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
