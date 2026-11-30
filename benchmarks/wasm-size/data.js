@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796050351147,
+  "lastUpdate": 1796066932642,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84689,6 +84689,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 333122,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "756026ecd39e6979af99d72bb78dafb1d8de4a76",
+          "message": "Merge pull request #2833 from wado-lang/claude/emi-fix-20261201\n\nfix(EMI): a write through a reference into a field, and a read of a never-returning call",
+          "timestamp": "2026-12-01T04:14:06+09:00",
+          "tree_id": "56287e376ecb642126c122dac27aab5ba4b819b9",
+          "url": "https://github.com/wado-lang/wado/commit/756026ecd39e6979af99d72bb78dafb1d8de4a76"
+        },
+        "date": 1796066931810,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7348,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25499,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333114,
             "unit": "bytes"
           }
         ]
