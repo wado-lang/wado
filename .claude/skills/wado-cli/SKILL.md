@@ -301,10 +301,12 @@ wado query scip --output wado.scip --exclude 'wado-compiler/tests/**' .
 `reach` takes a directory (default `.`) and lists each `internal("./p", …)`
 declaration and `#![internal(…)]` bound under it: the modules it admits, which
 of them use it and which do not, and the paths that match no module. A module
-it admits but that never uses it is where the reach could be narrowed.
-`--symbol` narrows the list to one declaration, its module relative to the
-directory; `--from <module>` to the entries admitting that module, a path in its
-package:
+it admits but that never uses it is where the reach could be narrowed. It
+loads the directory's whole package, since a reach admits modules anywhere in
+it. `--symbol` narrows the list to what bounds one declaration: its own
+modifier, or else its module's bound. `--from <module>` narrows it to the
+entries admitting that module. Both name a module by its path in the package.
+A module whose analysis errors is left out and named on stderr:
 
 ```sh
 wado query reach package-gale

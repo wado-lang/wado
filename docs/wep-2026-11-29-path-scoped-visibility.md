@@ -155,7 +155,7 @@ checks it.
 3. Done: `wado query reach [dir]` lists a package's path-scoped declarations
    and module bounds, the modules each admits, the modules among them that use
    it and those that do not, and the paths that match no module.
-   `--symbol <notation>` lists one declaration, `--from <module>` the ones that
+   `--symbol <notation>` lists what bounds one declaration, `--from <module>` the ones that
    admit that module, and `--json` gives the same as data. Still open: the
    language service reuses it.
 4. Gale adopts them. Done: the vocabulary emit shares with lowering

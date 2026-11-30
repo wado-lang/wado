@@ -430,7 +430,7 @@ async fn prepare_references_query(notation: &str, base: &str) -> Result<SymbolQu
     let parsed = parse_notation(notation)?;
     let env = query_env(base).await?;
     let invocations = symbol_invocations(&parsed, &env).await?;
-    let engine = open_workspace(&env, &env.base_dir, Some(&parsed.module), invocations).await?;
+    let engine = open_workspace(&env, Some(&parsed.module), invocations).await?;
     Ok(SymbolQuery {
         parsed,
         engine,
@@ -440,7 +440,7 @@ async fn prepare_references_query(notation: &str, base: &str) -> Result<SymbolQu
 }
 
 /// An engine on `env`'s entry importing `target`, when given, and every `.wado`
-/// under `root` that the analysis completes with. An analysis an error stopped
+/// under its base directory that the analysis completes with. An analysis an error stopped
 /// answers for part of the workspace, so the files the errors name are left
 /// out and the rest analyzed again. Where the errors name none of them, the
 /// files are probed one by one, since two can disagree only together: two
@@ -449,11 +449,10 @@ async fn prepare_references_query(notation: &str, base: &str) -> Result<SymbolQu
 /// warned of, since either leaves the answer short.
 async fn open_workspace(
     env: &QueryEnv,
-    root: &Path,
     target: Option<&str>,
     invocations: Option<InvocationIndex>,
 ) -> Result<wado_lsp::Engine, CliExit> {
-    let mut loadable: Vec<String> = workspace_module_specs(root)?
+    let mut loadable: Vec<String> = workspace_module_specs(&env.base_dir)?
         .into_iter()
         .filter(|spec| Some(spec.as_str()) != target)
         .collect();
@@ -812,7 +811,16 @@ pub async fn run_reach(
     let dir = fs::canonicalize(dir).map_err(|e| CliExit::error(format!("{dir}: {e}")))?;
     let root = package_root(&dir, &Disk).unwrap_or_else(|| dir.clone());
     let env = query_env(&root.to_string_lossy()).await?;
-    let engine = open_workspace(&env, &env.base_dir, None, None).await?;
+    let from = from.map(|from| from.trim_start_matches("./"));
+    if let Some(from) = from
+        && !env.base_dir.join(from).is_file()
+    {
+        return Err(CliExit::error(format!(
+            "--from {from}: no such module in the package at {}",
+            env.base_dir.display()
+        )));
+    }
+    let engine = open_workspace(&env, None, None).await?;
     let mut entries = match engine
         .reach_report(&env.uri, parsed.as_ref(), &env.host)
         .await
@@ -832,13 +840,6 @@ pub async fn run_reach(
         entries.retain(|entry| Path::new(&entry.module).starts_with(under));
     }
     if let Some(from) = from {
-        let from = from.trim_start_matches("./");
-        if !env.base_dir.join(from).is_file() {
-            return Err(CliExit::error(format!(
-                "--from {from}: no such module in the package at {}",
-                env.base_dir.display()
-            )));
-        }
         entries.retain(|entry| entry.reaches.iter().any(|path| path == from));
     }
     if json_output {

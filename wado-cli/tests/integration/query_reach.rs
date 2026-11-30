@@ -187,7 +187,9 @@ fn from_a_path_naming_no_module_is_an_error() {
         .args(["query", "reach", "--from", "missing.wado"])
         .assert()
         .failure()
-        .stderr(predicate::str::contains("--from missing.wado: no such module"));
+        .stderr(predicate::str::contains(
+            "--from missing.wado: no such module",
+        ));
 }
 
 #[test]

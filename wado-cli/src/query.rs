@@ -320,7 +320,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<QueryOptions, CliExit> {
                     QueryKind::Diagnostics | QueryKind::InlayHints | QueryKind::Scip
                 ),
         ),
-        // `reach` reads its notation's module from the directory it reports on.
+        // `reach` reads its notation's module from the package it reports on.
         ("--base", base.is_some() && (symbol.is_none() || reach)),
         ("--from", from.is_some() && !reach),
         ("--line", line.is_some() && !kind.reads_position()),
