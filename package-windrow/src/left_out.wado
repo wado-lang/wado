@@ -3,8 +3,9 @@
 //! marked `-windrow` repeats a shape on purpose, so their copies are no one's
 //! to fold.
 
-use { availability, cmd, Availability, Process } from "core:process";
+use { Process } from "core:process";
 use { HashSet } from "core:collections";
+use { git } from "./git.wado";
 
 /// The paths among `paths` that are left out, as Git reads every
 /// `.gitattributes` that applies, or why Git could not tell.
@@ -12,12 +13,9 @@ pub fn left_out_among(paths: List<String>) -> Result<HashSet<String>, String> wi
     if paths.is_empty() {
         return Result::Ok(HashSet::<String>::new());
     }
-    let spawning = availability();
-    if spawning != Availability::Available {
-        return Result::Err(`this host does not run git (${spawning})`);
-    }
-    let bytes = cmd`git check-attr -z linguist-generated windrow -- ${paths}`.read().map_err(|e| `${e}`)?;
-    return Result::Ok(marked_left_out(String::try_from_utf8(bytes).expect("git echoes the UTF-8 paths it was given")));
+    let mut args: List<String> = ["check-attr", "-z", "linguist-generated", "windrow", "--"];
+    args.extend(&paths);
+    return Result::Ok(marked_left_out(git(args)?));
 }
 
 /// The paths `git check-attr -z linguist-generated windrow` printed as left

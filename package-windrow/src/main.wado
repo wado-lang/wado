@@ -10,7 +10,8 @@ use { args, println, eprintln, Stdout, Stderr, Environment } from "core:cli";
 use fs from "core:fs";
 use { Preopens, WalkEntry } from "core:fs";
 use { HashSet } from "core:collections";
-use { availability, cmd, Availability, Process } from "core:process";
+use { Process } from "core:process";
+use { git } from "./git.wado";
 use { MonotonicClock, Mark } from "wasi:clocks";
 
 /// Whether a walk outside a Git work tree descends into a directory: not a
@@ -70,11 +71,7 @@ fn source_files(root: &String) -> List<String> with (Stderr, Preopens, Process) 
 /// The files Git lists under `root`, tracked or not but never ignored, and none
 /// inside a submodule: the code that is this repository's to fold.
 fn git_files(root: &String) -> Result<List<String>, String> with Process {
-    if availability() != Availability::Available {
-        return Result::Err("this host does not run git");
-    }
-    let bytes = cmd`git ls-files -z --cached --others --exclude-standard -- ${root}`.read().map_err(|e| `${e}`)?;
-    let listed = String::try_from_utf8(bytes).expect("git lists paths in UTF-8");
+    let listed = git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *root])?;
     return Result::Ok(listed.split("\u{0}").filter(|p| !p.is_empty()).map(|p| p.to_string()).collect());
 }
 
