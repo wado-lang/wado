@@ -5,13 +5,13 @@
 //! A reach admits the modules of its package, and the loaded modules are taken
 //! as that package: the caller loads every file of it.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::ast::{AstId, Item, Module, Visibility};
-use crate::hashmap::{IndexMap, IndexSet};
+use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
-use crate::attribute::INTERNAL;
-use crate::reach::{PathSet, Reaches};
+use crate::reach::{PathSet, Reaches, bound_attribute};
 use crate::semantics::Semantics;
 use crate::token::Span;
 use crate::unparse::unparse_type_into;
@@ -56,7 +56,7 @@ impl ReachEntry {
 #[must_use]
 pub fn reach_report(sem: &Semantics) -> Vec<ReachEntry> {
     let reaches = sem.symbols.reaches();
-    let users = Users::collect(sem);
+    let users = Users::collect(sem, reaches);
     let mut entries = Vec::new();
     for (source, module) in &sem.modules {
         if !matches!(source, ModuleSource::Local { .. }) {
@@ -66,17 +66,14 @@ pub fn reach_report(sem: &Semantics) -> Vec<ReachEntry> {
             continue;
         };
         let report = Reporter {
-            sem,
             reaches,
             source,
             path,
             bound: reaches.bound(source),
+            package: package_paths(sem, reaches, source),
         };
         if let Some(bound) = report.bound {
-            let span = module
-                .inner_attributes
-                .iter()
-                .find(|attr| attr.name == INTERNAL)
+            let span = bound_attribute(module)
                 .expect("a bound is written as an attribute")
                 .span;
             entries.push(report.entry(
@@ -84,7 +81,7 @@ pub fn reach_report(sem: &Semantics) -> Vec<ReachEntry> {
                 span,
                 Visibility::Internal,
                 vec![bound],
-                users.of_module(source),
+                owned(users.by_module.get(source)),
             ));
         }
         for (name, id, visibility, span) in scoped_declarations(module) {
@@ -98,7 +95,7 @@ pub fn reach_report(sem: &Semantics) -> Vec<ReachEntry> {
                 span,
                 visibility,
                 sets,
-                users.of_def(id),
+                owned(users.by_def.get(&id)),
             ));
         }
     }
@@ -106,14 +103,32 @@ pub fn reach_report(sem: &Semantics) -> Vec<ReachEntry> {
     entries
 }
 
-/// The modules naming each declaration, and each module's declarations.
+/// The loaded modules of `source`'s package but the query's entry, by path.
+fn package_paths<'s>(
+    sem: &'s Semantics,
+    reaches: &'s Reaches,
+    source: &ModuleSource,
+) -> Vec<(&'s ModuleSource, &'s str)> {
+    let package = source.package_id();
+    let mut paths: Vec<(&ModuleSource, &str)> = sem
+        .modules
+        .keys()
+        .filter(|module| **module != sem.entry_module_source && module.package_id() == package)
+        .filter_map(|module| Some((module, reaches.path(module)?)))
+        .collect();
+    paths.sort_by_key(|(_, path)| *path);
+    paths
+}
+
+/// The paths of the modules naming each declaration, and naming anything a
+/// module declares.
 struct Users<'s> {
-    by_def: IndexMap<AstId, IndexSet<&'s ModuleSource>>,
-    by_module: IndexMap<&'s ModuleSource, IndexSet<&'s ModuleSource>>,
+    by_def: IndexMap<AstId, BTreeSet<&'s str>>,
+    by_module: IndexMap<&'s ModuleSource, BTreeSet<&'s str>>,
 }
 
 impl<'s> Users<'s> {
-    fn collect(sem: &'s Semantics) -> Self {
+    fn collect(sem: &'s Semantics, reaches: &'s Reaches) -> Self {
         let mut users = Self {
             by_def: IndexMap::default(),
             by_module: IndexMap::default(),
@@ -122,36 +137,33 @@ impl<'s> Users<'s> {
             let (Some(from), Some(home)) = (sem.module_of_id(use_id), sem.module_of_id(def)) else {
                 continue;
             };
+            let Some(from_path) = reaches.path(from) else {
+                continue;
+            };
             if from == home || *from == sem.entry_module_source {
                 continue;
             }
-            users.by_def.entry(def).or_default().insert(from);
-            users.by_module.entry(home).or_default().insert(from);
+            users.by_def.entry(def).or_default().insert(from_path);
+            users.by_module.entry(home).or_default().insert(from_path);
         }
         users
     }
+}
 
-    fn of_def(&self, def: AstId) -> Vec<&'s ModuleSource> {
-        self.by_def
-            .get(&def)
-            .map(|from| from.iter().copied().collect())
-            .unwrap_or_default()
-    }
-
-    fn of_module(&self, module: &ModuleSource) -> Vec<&'s ModuleSource> {
-        self.by_module
-            .get(module)
-            .map(|from| from.iter().copied().collect())
-            .unwrap_or_default()
-    }
+fn owned(paths: Option<&BTreeSet<&str>>) -> Vec<String> {
+    paths
+        .into_iter()
+        .flatten()
+        .map(ToString::to_string)
+        .collect()
 }
 
 struct Reporter<'s> {
-    sem: &'s Semantics,
     reaches: &'s Reaches,
     source: &'s ModuleSource,
     path: &'s str,
     bound: Option<&'s PathSet>,
+    package: Vec<(&'s ModuleSource, &'s str)>,
 }
 
 impl Reporter<'_> {
@@ -161,11 +173,11 @@ impl Reporter<'_> {
         span: Span,
         visibility: Visibility,
         sets: Vec<&PathSet>,
-        users: Vec<&ModuleSource>,
+        used_by: Vec<String>,
     ) -> ReachEntry {
         let reach = self.reaches.reach(visibility, self.source);
-        let package = self.package_paths();
-        let reaches = package
+        let reaches = self
+            .package
             .iter()
             .filter(|(source, _)| *source != self.source && self.reaches.admits(&reach, source))
             .map(|(_, path)| path.to_string())
@@ -174,18 +186,13 @@ impl Reporter<'_> {
             .iter()
             .flat_map(|set| set.named())
             .filter(|(_, pattern)| {
-                !package
+                !self
+                    .package
                     .iter()
                     .any(|(_, path)| pattern.matches(Path::new(path)))
             })
             .map(|(written, _)| written.to_string())
             .collect();
-        let mut used_by: Vec<String> = users
-            .into_iter()
-            .filter_map(|source| self.reaches.path(source))
-            .map(ToString::to_string)
-            .collect();
-        used_by.sort();
         ReachEntry {
             subject,
             module: self.path.to_string(),
@@ -195,22 +202,6 @@ impl Reporter<'_> {
             unmatched,
             used_by,
         }
-    }
-
-    /// The loaded modules of the declaring package, by path.
-    fn package_paths(&self) -> Vec<(&ModuleSource, &str)> {
-        let package = self.source.package_id();
-        let mut paths: Vec<(&ModuleSource, &str)> = self
-            .sem
-            .modules
-            .keys()
-            .filter(|source| {
-                **source != self.sem.entry_module_source && source.package_id() == package
-            })
-            .filter_map(|source| Some((source, self.reaches.path(source)?)))
-            .collect();
-        paths.sort_by_key(|(_, path)| *path);
-        paths
     }
 }
 

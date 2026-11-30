@@ -36,8 +36,7 @@ pub struct PathSet {
 }
 
 impl PathSet {
-    #[must_use]
-    pub fn matches(&self, path: &str) -> bool {
+    fn matches(&self, path: &str) -> bool {
         self.patterns
             .iter()
             .any(|pattern| pattern.matches(Path::new(path)))
@@ -367,7 +366,9 @@ fn scope_paths(scope: &PathScope) -> Vec<(&str, Span)> {
         .collect()
 }
 
-fn bound_attribute(module: &Module) -> Option<&InnerAttribute> {
+/// A module's `#![internal(…)]`.
+#[must_use]
+pub fn bound_attribute(module: &Module) -> Option<&InnerAttribute> {
     module
         .inner_attributes
         .iter()

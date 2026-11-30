@@ -401,7 +401,6 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<QueryOptions, CliExit> {
 
 pub async fn run(opts: QueryOptions) -> Result<(), CliExit> {
     let public_only = !opts.all;
-    // `reach` takes its notation from the directory it reports on, not --base.
     if opts.kind == QueryKind::Reach {
         return query_adapter::run_reach(
             opts.input.as_deref().unwrap_or("."),

@@ -390,9 +390,7 @@ impl Engine {
                 .ok_or(SymbolQueryError::Unavailable)?;
             return Ok(reach_report(&snapshot.sem));
         };
-        let (snapshot, def) = self
-            .resolve_symbol_def(uri, notation, false, host)
-            .await?;
+        let (snapshot, def) = self.resolve_symbol_def(uri, notation, false, host).await?;
         Ok(reach_report(&snapshot.sem)
             .into_iter()
             .filter(|entry| {

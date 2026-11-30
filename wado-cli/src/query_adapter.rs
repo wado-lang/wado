@@ -829,7 +829,7 @@ fn print_reach_text(entries: &[ReachEntry]) {
         println!("No path-scoped reaches.");
         return;
     }
-    let list = |paths: &[&str]| {
+    let list = |paths: &[String]| {
         if paths.is_empty() {
             "(none)".to_string()
         } else {
@@ -850,13 +850,11 @@ fn print_reach_text(entries: &[ReachEntry]) {
         for bound in within {
             println!("  within: {bound}");
         }
-        let reaches: Vec<&str> = entry.reaches.iter().map(String::as_str).collect();
-        let used_by: Vec<&str> = entry.used_by.iter().map(String::as_str).collect();
+        println!("  reaches: {}", list(&entry.reaches));
+        println!("  used by: {}", list(&entry.used_by));
         let unused: Vec<&str> = entry.unused().collect();
-        println!("  reaches: {}", list(&reaches));
-        println!("  used by: {}", list(&used_by));
         if !unused.is_empty() {
-            println!("  unused: {}", list(&unused));
+            println!("  unused: {}", unused.join(", "));
         }
         for path in &entry.unmatched {
             println!("  matches nothing: {path}");
