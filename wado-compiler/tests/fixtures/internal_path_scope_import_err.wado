@@ -1,0 +1,10 @@
+use { make_other } from "./sub/internal_path_scope_other.wado";
+
+test {
+    assert make_other() == 1;
+}
+
+__DATA__
+{
+  "compile_error": ":1:7: analysis error: symbol 'make_other' in 'sub/internal_path_scope_other.wado' is reached only from its own file and the modules `internal(\"./internal_path_scope_lib.wado\")` names, and this module is not one of them"
+}

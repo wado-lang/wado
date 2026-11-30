@@ -2839,7 +2839,7 @@ fn "core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/asy
         };
         if !$cond {
             "core:builtin::cold_path"();
-            "core:rt::panic"("core:prelude/string.wado::core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,[i32,i32]>"($tmpl$4432d2d1cbeba55c { h0: index, h1: $v_1, s0: String { repr: packed"Assertion failed in List::index_assign at core:prelude/list.wado:401\ncondition: 0 <= index < self.used\nindex: ", used: 110 }, r0: String { repr: packed"Assertion failed in List::index_assign at core:prelude/list.wado:401\ncondition: 0 <= index < self.used\nindex: ", used: 110 }, s1: String { repr: packed"\nself.used: ", used: 12 }, r1: String { repr: packed"\nself.used: ", used: 12 }, s2: String { repr: packed"\n", used: 1 }, r2: String { repr: packed"\n", used: 1 } }));
+            "core:rt::panic"("core:prelude/string.wado::core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,[i32,i32]>"($tmpl$4432d2d1cbeba55c { h0: index, h1: $v_1, s0: String { repr: packed"Assertion failed in List::index_assign at core:prelude/list.wado:409\ncondition: 0 <= index < self.used\nindex: ", used: 110 }, r0: String { repr: packed"Assertion failed in List::index_assign at core:prelude/list.wado:409\ncondition: 0 <= index < self.used\nindex: ", used: 110 }, s1: String { repr: packed"\nself.used: ", used: 12 }, r1: String { repr: packed"\nself.used: ", used: 12 }, s2: String { repr: packed"\n", used: 1 }, r2: String { repr: packed"\n", used: 1 } }));
         }
     }
     self.repr."Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/IndexAssign<i32>::index_assign"(index, value);
@@ -3417,6 +3417,10 @@ pub fn "$variant_tag$core:prelude/option.wado/Option<wasi:cli/terminal_input.wad
     return $variant_tag(self.value);
 }
 
+pub fn "$variant_tag$core:prelude/option.wado/Option<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>"(self: &core:prelude/option.wado/Option<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>) -> i32 {
+    return $variant_tag(self.value);
+}
+
 pub fn "$variant_tag$core:prelude/option.wado/Option<core:prelude/async.wado/CopyResult>"(self: &core:prelude/option.wado/Option<core:prelude/async.wado/CopyResult>) -> i32 {
     return $variant_tag(self.value);
 }
@@ -3541,6 +3545,10 @@ pub fn "$variant_tag$core:prelude/option.wado/Option<&mut bool>"(self: &core:pre
     return $variant_tag(self.value);
 }
 
+pub fn "$variant_tag$core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,wasi:cli/types.wado/ErrorCode>"(self: &core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,wasi:cli/types.wado/ErrorCode>) -> i32 {
+    return $variant_tag(self.value);
+}
+
 pub fn "$variant_tag$core:prelude/option.wado/Option<core:prelude/option.wado/Option<&mut bool>>"(self: &core:prelude/option.wado/Option<core:prelude/option.wado/Option<&mut bool>>) -> i32 {
     return $variant_tag(self.value);
 }
@@ -3556,6 +3564,17 @@ pub fn "$initialize_modules"() {
     "core:builtin::cold_path"();
     "core:rt::$initialize_module"();
     mess_dirty.wado::$modules_initialized = true;
+}
+
+fn "$value_copy$core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,wasi:cli/types.wado/ErrorCode>"(v: core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,wasi:cli/types.wado/ErrorCode>) -> core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,wasi:cli/types.wado/ErrorCode> {
+    return match v {
+        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,wasi:cli/types.wado/ErrorCode>::Ok("mess_dirty.wado::$value_copy$core:prelude/list.wado/List<u8>"($vc_payload_0)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,wasi:cli/types.wado/ErrorCode>::Err($vc_payload_1),
+    };
+}
+
+fn "$value_copy$core:prelude/list.wado/List<u8>"(v: core:prelude/list.wado/List<u8>) -> core:prelude/list.wado/List<u8> {
+    return List<u8> { repr: "core:builtin::array_clone_prefix"::<u8>(&v.repr, v.used), used: v.used };
 }
 
 fn "$value_copy$core:prelude/option.wado/Option<Array<u8>>"(v: core:prelude/option.wado/Option<Array<u8>>) -> core:prelude/option.wado/Option<Array<u8>> {
@@ -3584,10 +3603,6 @@ fn "$value_copy$core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>
         None => v,
         Some($vc_payload_1) => core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>::Some("mess_dirty.wado::$value_copy$core:prelude/list.wado/List<u8>"($vc_payload_1)),
     };
-}
-
-fn "$value_copy$core:prelude/list.wado/List<u8>"(v: core:prelude/list.wado/List<u8>) -> core:prelude/list.wado/List<u8> {
-    return List<u8> { repr: "core:builtin::array_clone_prefix"::<u8>(&v.repr, v.used), used: v.used };
 }
 
 fn "$value_copy$core:prelude/option.wado/Option<Array<core:prelude/async.wado/CopySettlement>>"(v: core:prelude/option.wado/Option<Array<core:prelude/async.wado/CopySettlement>>) -> core:prelude/option.wado/Option<Array<core:prelude/async.wado/CopySettlement>> {
@@ -4272,7 +4287,7 @@ fn array_set();
 
 fn array_get_value();
 
-fn array_clone();
-
 fn array_clone_prefix();
+
+fn array_clone();
 

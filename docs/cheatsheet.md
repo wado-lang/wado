@@ -1259,10 +1259,15 @@ CM-surface flag (`export`). `core:*` and `wasi:*` are each their own package.
 
 ```wado
 fn helper() { }               // file-private (default)
+internal("./lower.wado", "./g4/**") fn rule() { }  // this file and the modules named
 internal fn build_ast() { }   // package-internal
 pub fn map() { }              // library API (Wado-native)
 export fn run() { }           // library API + CM boundary
 ```
+
+A path in `internal(…)` starts with `./` or `../` and is a path pattern. A
+module's `#![internal("./p", …)]` bounds every item in it, so the module holds
+no `pub` item. See [the spec](./spec-modules.md#path-scoped-reach).
 
 `internal` and `pub` are mutually exclusive; `export` already implies `pub`, so
 `pub export` is just `export`. Importing a symbol that is not visible at the
@@ -1899,15 +1904,16 @@ eq_constant_time(&mac, &expected);   // any AsByteSlice: ByteList, String, …
 
 ### core:cli
 
-`println` / `eprintln` / `print` / `eprint`, `args`, `program_name`, `env`, `cwd`,
-`exit`; `log_stdout` / `log_stderr` print with no effect. See
-[`core:cli`](./stdlib-core-cli.md).
+`println` / `eprintln` / `print` / `eprint`, `read_stdin`, `args`,
+`program_name`, `env`, `cwd`, `exit`; `log_stdout` / `log_stderr` print with no
+effect. See [`core:cli`](./stdlib-core-cli.md).
 
 ```wado
-use { println, eprintln, print, eprint, Stdout, Stderr } from "core:cli";
+use { println, eprintln, print, eprint, read_stdin, Stdin, Stdout, Stderr } from "core:cli";
 use { args, program_name, env } from "core:cli";
 
 println("hello");
+let input = read_stdin()?;   // Result<ByteList, ErrorCode>, read to its end
 for let arg of args() { println(`arg: ${arg}`); }   // what follows the program name
 program_name();   // Some("app.wado") under `wado run app.wado`, never the runner
 if let Some(home) = env("HOME") { println(`HOME=${home}`); }

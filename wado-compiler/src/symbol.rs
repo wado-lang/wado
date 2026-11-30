@@ -10,8 +10,11 @@
 use crate::hashmap::IndexMap;
 
 use crate::ast::{AstId, CmImport, UseNameSpelling, Visibility};
+use std::sync::Arc;
+
 use crate::module_source::ModuleSource;
 use crate::name::{mangle_local_method, split_local_method};
+use crate::reach::{Reach, Reaches};
 use crate::token::Span;
 
 /// The kind of symbol and its associated data
@@ -264,6 +267,8 @@ pub struct SymbolTable {
     /// each with its declaring node. They are read without an import, so the
     /// prelude tier takes them and [`Self::is_prelude_type`] reserves them.
     prelude_builtin_types: IndexMap<String, AstId>,
+    /// What every visibility reaches.
+    reaches: Arc<Reaches>,
 }
 
 #[expect(clippy::disallowed_methods, reason = "the table's own lookups")]
@@ -271,6 +276,20 @@ impl SymbolTable {
     /// Create a new empty symbol table
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn set_reaches(&mut self, reaches: Reaches) {
+        self.reaches = Arc::new(reaches);
+    }
+
+    pub fn reaches(&self) -> &Arc<Reaches> {
+        &self.reaches
+    }
+
+    /// How far `symbol` reaches from its own declaration.
+    pub fn reach_of(&self, symbol: &Symbol) -> Reach {
+        self.reaches
+            .reach(symbol.visibility, symbol.module_source())
     }
 
     /// Iterate every symbol with its canonical key, across all modules.
@@ -394,16 +413,16 @@ impl SymbolTable {
     /// chains and narrowing at every hop.
     ///
     /// A re-export cannot grant more reach than the item it names, so the
-    /// answer is the narrowest visibility on the chain.
-    pub fn effective_visibility_in_module(
+    /// answer is what every hop on the chain admits.
+    pub fn effective_reach_in_module(
         &self,
         module_source: &ModuleSource,
         name: &str,
-    ) -> Option<Visibility> {
-        self.effective_visibility_with_visited(module_source, name, &mut Vec::new())
+    ) -> Option<Reach> {
+        self.effective_reach_with_visited(module_source, name, &mut Vec::new())
     }
 
-    /// The visibility barring `from` from naming `name` in `target`, or `None`
+    /// The reach barring `from` from naming `name` in `target`, or `None`
     /// when it may. The one answer to "can this module reach that symbol",
     /// asked both by `use` and by a namespace-qualified path — reaching a
     /// symbol does not depend on which syntax names it.
@@ -412,9 +431,9 @@ impl SymbolTable {
         from: &ModuleSource,
         target: &ModuleSource,
         name: &str,
-    ) -> Option<Visibility> {
-        let visibility = self.effective_visibility_in_module(target, name)?;
-        (!visibility.reachable_from(target.same_package(from))).then_some(visibility)
+    ) -> Option<Reach> {
+        let reach = self.effective_reach_in_module(target, name)?;
+        (!self.reaches.admits(&reach, from)).then_some(reach)
     }
 
     /// Each interface `target` offers that the full interface name `name` names,
@@ -484,12 +503,12 @@ impl SymbolTable {
             })
     }
 
-    fn effective_visibility_with_visited(
+    fn effective_reach_with_visited(
         &self,
         module_source: &ModuleSource,
         name: &str,
         visited: &mut Vec<(ModuleSource, String)>,
-    ) -> Option<Visibility> {
+    ) -> Option<Reach> {
         let visit_key = (module_source.clone(), name.to_string());
         if visited.contains(&visit_key) {
             return None;
@@ -502,26 +521,26 @@ impl SymbolTable {
             .and_then(|module| module.get(name))
             .and_then(|key| self.symbols.get(key))
         {
-            return Some(symbol.visibility);
+            return Some(self.reach_of(symbol));
         }
 
         if let Some(reexport) = self.get_reexport(module_source, name) {
-            let source = self.effective_visibility_with_visited(
+            let source = self.effective_reach_with_visited(
                 &reexport.source_module,
                 &reexport.source_name,
                 visited,
             )?;
-            return Some(reexport.visibility.narrower(source));
+            let own = self.reaches.reach(reexport.visibility, module_source);
+            return Some(self.reaches.meet(&own, &source));
         }
 
         // A member reaches as far as the owner reaches from here, and no
         // farther than it reaches from its own declaration.
         let (owner, _) = split_local_method(name)?;
-        let owner_reach = self.effective_visibility_with_visited(module_source, owner, visited)?;
+        let owner_reach = self.effective_reach_with_visited(module_source, owner, visited)?;
         let (declaring, qualified) = self.declared_member(module_source, name, &mut Vec::new())?;
-        let member_reach =
-            self.effective_visibility_with_visited(&declaring, &qualified, visited)?;
-        Some(owner_reach.narrower(member_reach))
+        let member_reach = self.effective_reach_with_visited(&declaring, &qualified, visited)?;
+        Some(self.reaches.meet(&owner_reach, &member_reach))
     }
 
     /// Names a module re-exports via `pub use`, in declaration order.

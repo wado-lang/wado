@@ -16,7 +16,7 @@ use wado_compiler::ast::TodoMark;
 use wado_compiler::coverage::{CoverageScope, read_from_component};
 use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_lsp::host::discovery::Disk;
-use wado_manifest::PathPattern;
+use wado_path_pattern::PathPattern;
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Engine, GuestProfiler, Trap, UpdateDeadline};
 

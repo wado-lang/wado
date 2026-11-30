@@ -3,7 +3,6 @@ pub mod dependency;
 mod lockfile;
 mod manifest;
 mod metadata;
-mod path_pattern;
 mod provider;
 mod resolve;
 mod validate;
@@ -21,7 +20,6 @@ pub use metadata::{
     LICENSE_SECTION, MetadataSection, REPOSITORY_DIRECTORY_SECTION, license_ref_id,
     metadata_sections,
 };
-pub use path_pattern::{PathPattern, PathPatternError};
 pub use provider::{
     DependencyProvider, GitTagInfo, InMemoryDependencyProvider, ProviderError, RegistryPackageInfo,
 };

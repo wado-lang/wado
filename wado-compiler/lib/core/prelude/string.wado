@@ -522,6 +522,7 @@ impl String {
 
     /// Get the length of the string in bytes
     #[compiler_item("string_len")]
+    #[optimizer_callee(from = ["string_push_str", "string_push_ascii"])]
     pub fn len(&self) -> i32 {
         return self.used;
     }
@@ -550,6 +551,7 @@ impl String {
     /// write can state the invariant; the caller restores it before anything
     /// reads the string.
     #[compiler_item("string_set_byte_unchecked")]
+    #[optimizer_callee(from = ["string_push_str", "string_push_ascii"])]
     internal fn internal_set_byte_unchecked(&mut self, index: i32, value: u8) {
         unchecked self.set_byte_at(index, value);
     }
@@ -603,6 +605,7 @@ impl String {
     /// (stdlib use only). The length is advanced immediately, so the caller MUST fill
     /// all `n` bytes.
     #[compiler_item("string_reserve_uninit")]
+    #[optimizer_callee(from = ["string_push_str", "string_push_ascii"])]
     internal fn internal_reserve_uninit(&mut self, n: i32) -> i32 {
         let new_used = self.used + n;
         if new_used > self.repr.len() {
@@ -623,6 +626,7 @@ impl String {
     /// Only the optimizer's append fusion calls it, so whether it runs says
     /// what `-O` did, not what a test reached.
     #[compiler_item("string_write_str_at")]
+    #[optimizer_callee(from = ["string_push_str", "string_push_ascii"])]
     #[coverage(off)]
     internal fn internal_write_str_at(&mut self, offset: i32, s: &String, n: i32) {
         builtin::array_copy(&mut self.repr as &mut Array<u8>, offset, &s.repr as &Array<u8>, 0, n);
@@ -747,6 +751,7 @@ impl String {
     // `encode_char`'s width dispatch.
 
     #[compiler_item("string_push_ascii")]
+    #[optimizer_callee(from = ["string_push_char"])]
     fn push_ascii_byte(&mut self, byte: u8) {
         let start = self.internal_reserve_uninit(1);
         self.internal_set_byte_unchecked(start, byte);

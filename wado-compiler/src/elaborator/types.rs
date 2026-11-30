@@ -6,7 +6,7 @@ use std::ops::{Deref, DerefMut};
 
 use crate::hashmap::{IndexMap, IndexSet};
 
-use crate::analyze::symbol_not_visible_message;
+use crate::analyze::{member_not_visible_message, symbol_not_visible_message};
 use crate::ast::{self, AstId, Expr, Visibility, repeat_outside_signature};
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::defs::DefId;
@@ -23,6 +23,7 @@ use crate::module_source::ModuleSource;
 use crate::name::{
     FqTraitName, FqTypeName, minted_name, unalias_namespace_member, written_param_name,
 };
+use crate::reach::{Reach, Reaches};
 use crate::resolve::{Resolution, Resolutions};
 use crate::tir::{ResolvedType, StructDef, TirLocal, TypeArgMap, TypeId};
 use crate::token::Span;
@@ -62,9 +63,10 @@ pub(crate) struct StructFieldInfo {
 pub(crate) struct StructClosure {
     /// The declaration, never a newtype over it: the reaches are its own.
     struct_name: String,
-    struct_reach: Visibility,
+    struct_visibility: Visibility,
+    struct_reach: Reach,
     field: String,
-    field_reach: Visibility,
+    field_reach: Reach,
 }
 
 impl StructClosure {
@@ -74,18 +76,24 @@ impl StructClosure {
         format!(
             "`{struct_name}` is closed: its field `{}` is {} while `{struct_name}` is {}",
             self.field,
-            self.field_reach.reach_phrase(),
-            self.struct_reach.reach_phrase(),
+            self.field_reach.phrase(),
+            self.struct_reach.phrase(),
         )
     }
 
     /// "widen `f` to `pub`": what opens the struct.
     pub(crate) fn widen(&self) -> String {
-        format!(
-            "widen `{}` to `{}`",
-            self.field,
-            self.struct_reach.keyword().trim_end()
-        )
+        match self.struct_visibility {
+            Visibility::Within(_) => format!(
+                "widen `{}` to reach every module `{}` reaches",
+                self.field, self.struct_name
+            ),
+            Visibility::Private | Visibility::Internal | Visibility::Public => format!(
+                "widen `{}` to `{}`",
+                self.field,
+                self.struct_visibility.keyword(None).trim_end()
+            ),
+        }
     }
 }
 
@@ -195,17 +203,20 @@ impl StructFieldInfo {
     }
 
     /// What makes the struct closed, if anything
-    /// ([`Visibility::first_hidden_field`]).
-    pub(super) fn closure(&self) -> Option<StructClosure> {
-        let index = self
-            .visibility
-            .first_hidden_field(self.fields.iter().map(|(_, _, vis)| *vis))?;
-        let (field, _, field_reach) = &self.fields[index];
+    /// ([`Reaches::first_hidden_field`]).
+    pub(super) fn closure(&self, reaches: &Reaches) -> Option<StructClosure> {
+        let index = reaches.first_hidden_field(
+            self.visibility,
+            &self.module_source,
+            self.fields.iter().map(|(_, _, vis)| *vis),
+        )?;
+        let (field, _, field_visibility) = &self.fields[index];
         Some(StructClosure {
             struct_name: self.name.clone(),
-            struct_reach: self.visibility,
+            struct_visibility: self.visibility,
+            struct_reach: reaches.reach(self.visibility, &self.module_source),
             field: field.clone(),
-            field_reach: *field_reach,
+            field_reach: reaches.reach(*field_visibility, &self.module_source),
         })
     }
 }
@@ -1360,7 +1371,7 @@ pub enum TypeError {
     PrivateFieldAccess {
         struct_name: String,
         field_name: String,
-        visibility: Visibility,
+        reach: Reach,
         span: Span,
     },
 
@@ -1379,7 +1390,7 @@ pub enum TypeError {
     PrivateNamespacedSymbol {
         name: String,
         module_source: ModuleSource,
-        visibility: Visibility,
+        reach: Reach,
         span: Span,
     },
 
@@ -1389,7 +1400,7 @@ pub enum TypeError {
         type_name: String,
         member_name: String,
         member_kind: ImplMemberKind,
-        visibility: Visibility,
+        reach: Reach,
         span: Span,
     },
 
@@ -2917,25 +2928,15 @@ impl TypeError {
             TypeError::PrivateFieldAccess {
                 struct_name,
                 field_name,
-                visibility,
+                reach,
                 span,
             } => (
                 Code::PrivateSymbol,
-                match visibility {
-                    Visibility::Internal => format!(
-                        "field `{field_name}` of struct `{struct_name}` is `internal` to its \
-                         package and cannot be accessed from another package; mark it `pub` to \
-                         expose it across packages"
-                    ),
-                    Visibility::Private => format!(
-                        "field `{field_name}` of struct `{struct_name}` is private to its defining \
-                         file; mark it `internal` (same package) or `pub` (cross package) to widen \
-                         access"
-                    ),
-                    Visibility::Public => {
-                        unreachable!("a `pub` field is reachable from every module")
-                    }
-                },
+                member_not_visible_message(
+                    &format!("field `{field_name}` of struct `{struct_name}`"),
+                    "accessed",
+                    reach,
+                ),
                 *span,
             ),
             TypeError::HiddenFieldsOmitted {
@@ -2958,39 +2959,26 @@ impl TypeError {
             TypeError::PrivateNamespacedSymbol {
                 name,
                 module_source,
-                visibility,
+                reach,
                 span,
             } => (
                 Code::PrivateSymbol,
-                symbol_not_visible_message(name, module_source, *visibility),
+                symbol_not_visible_message(name, module_source, reach),
                 *span,
             ),
             TypeError::PrivateMemberAccess {
                 type_name,
                 member_name,
                 member_kind,
-                visibility,
+                reach,
                 span,
             } => (
                 Code::PrivateSymbol,
-                {
-                    let kind = member_kind.noun();
-                    let verb = member_kind.verb();
-                    match visibility {
-                        Visibility::Internal => format!(
-                            "{kind} `{member_name}` of `{type_name}` is `internal` to its package \
-                             and cannot be {verb} from another package; mark it `pub` to \
-                             expose it across packages"
-                        ),
-                        Visibility::Private | Visibility::Public => {
-                            format!(
-                                "{kind} `{member_name}` of `{type_name}` is private to its defining \
-                                 file; mark it `internal` (same package) or `pub` (cross \
-                                 package) to widen access"
-                            )
-                        }
-                    }
-                },
+                member_not_visible_message(
+                    &format!("{} `{member_name}` of `{type_name}`", member_kind.noun()),
+                    member_kind.verb(),
+                    reach,
+                ),
                 *span,
             ),
             TypeError::MethodNotFound {

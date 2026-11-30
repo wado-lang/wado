@@ -10,9 +10,12 @@ use crate::ast::{
 };
 use crate::component_model::cm_definition;
 use crate::hashmap::{IndexMap, IndexSet};
+use std::sync::Arc;
+
 use crate::module_source::ModuleSource;
 use crate::name::TUPLE_TYPE_NAME;
 use crate::primitive::PrimitiveType;
+use crate::reach::{Reach, Reaches};
 use crate::symbol::{SymbolKind, SymbolTable};
 use crate::token::Span;
 
@@ -225,6 +228,8 @@ pub struct DefTable {
     publishers: IndexMap<DefId, Vec<(ModuleSource, String)>>,
     /// The types a `#[cm(…)]` binds to an interface of their own.
     cm_bound: IndexSet<DefId>,
+    /// What every visibility reaches, as the symbol table resolved it.
+    reaches: Arc<Reaches>,
 }
 
 impl DefTable {
@@ -248,6 +253,7 @@ impl DefTable {
         symbols: &SymbolTable,
     ) -> Self {
         let mut table = seed.cloned().unwrap_or_default();
+        table.reaches = Arc::clone(symbols.reaches());
         for (ast_id, symbol) in symbols.iter() {
             if table.by_ast_id.contains_key(ast_id) {
                 continue;
@@ -615,8 +621,17 @@ impl DefTable {
     /// Whether code in `module` may name `def`, as its visibility allows.
     #[must_use]
     pub fn nameable_from(&self, def: DefId, module: &ModuleSource) -> bool {
-        self.visibility(def)
-            .reachable_from(self.module(def).same_package(module))
+        self.reaches.admits(&self.reach(def), module)
+    }
+
+    /// How far `def` reaches from its own declaration.
+    #[must_use]
+    pub fn reach(&self, def: DefId) -> Reach {
+        self.reaches.reach(self.visibility(def), self.module(def))
+    }
+
+    pub fn reaches(&self) -> &Reaches {
+        &self.reaches
     }
 
     #[must_use]

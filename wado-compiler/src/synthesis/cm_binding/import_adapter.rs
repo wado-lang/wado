@@ -129,6 +129,7 @@ pub(super) fn make_binding_function(
         is_cm_export: false,
         inline_hint: InlineHint::Auto,
         compiler_item: None,
+        optimizer_callee: None,
         export_name: None,
         allocator_tag: None,
         kind: FunctionKind::Regular,

@@ -167,6 +167,15 @@ pub enum Code {
     /// Import of a symbol that is not visible at the import site
     /// (file-private, or `internal` reached from another package).
     PrivateSymbol,
+    /// A path in `internal(…)` or `#![internal(…)]` that names no place in
+    /// the package.
+    InvalidReachPath,
+    /// A path in `internal(…)` or `#![internal(…)]`, holding no `*`, that
+    /// names no file.
+    ReachPathNamesNoFile,
+    /// An `internal(…)` or `#![internal(…)]` that, its bound applied, admits no
+    /// module but its own file.
+    ReachNoFurtherThanFile,
     /// A `use ... with { ... }` key nothing reads, or a value of the wrong kind.
     ImportAttrInvalid,
 
@@ -374,6 +383,9 @@ impl std::fmt::Display for Code {
             Code::CircularDependency => "CIRCULAR_DEPENDENCY",
             Code::StdlibAttr => "STDLIB_ATTR",
             Code::PrivateSymbol => "PRIVATE_SYMBOL",
+            Code::InvalidReachPath => "INVALID_REACH_PATH",
+            Code::ReachPathNamesNoFile => "REACH_PATH_NAMES_NO_FILE",
+            Code::ReachNoFurtherThanFile => "REACH_NO_FURTHER_THAN_FILE",
             Code::ImportAttrInvalid => "IMPORT_ATTR_INVALID",
             Code::FileReadError => "FILE_READ_ERROR",
             Code::RemoteIntegrity => "REMOTE_INTEGRITY",

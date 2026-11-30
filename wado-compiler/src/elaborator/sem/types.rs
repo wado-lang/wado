@@ -468,12 +468,14 @@ pub(crate) struct TypeAnnotations {
 
 /// What a function's declaration attributes state: the facts a body-less one
 /// declares with `#[storage]` and `#[side_effect]`, the parameters
-/// `#[immediate]` names, and the item `#[compiler_item]` names.
+/// `#[immediate]` names, the item `#[compiler_item]` names, and the items
+/// `#[optimizer_callee]` is rewritten from.
 #[derive(Clone)]
 pub(crate) struct DeclaredAttrs {
     pub(crate) facts: Option<BuiltinFacts<String>>,
     pub(crate) immediates: Vec<String>,
     pub(crate) compiler_item: Option<CompilerItem>,
+    pub(crate) optimizer_callee: Option<Vec<CompilerItem>>,
 }
 
 /// A destructuring assignment that keeps its desugaring, which copies each

@@ -906,6 +906,9 @@ fn within_node_budget(instr: &WirInstr, budget: u32) -> bool {
     walk(instr, &mut count, budget)
 }
 
+/// The nodes an arm [`try_select_pure_if`] speculates may hold.
+pub(crate) const SPECULATED_ARM_NODES: u32 = 5;
+
 /// Fold `if c { a } else { b }` → `select(c, a, b)` for two cheap, pure,
 /// trap-free arms — the branchless form of a value-producing `if`.
 ///
@@ -918,7 +921,6 @@ fn within_node_budget(instr: &WirInstr, budget: u32) -> bool {
 /// replaces. It also evaluates them *before* its condition — Wasm pops the
 /// condition last — so the condition must write nothing they read.
 fn try_select_pure_if(instr: &mut WirInstr, null: &Nullability) -> bool {
-    const ARM_NODE_BUDGET: u32 = 5;
     let WirInstr::If {
         condition,
         result: Some(ty),
@@ -948,7 +950,7 @@ fn try_select_pure_if(instr: &mut WirInstr, null: &Nullability) -> bool {
     let arm_ok = |arm: &WirInstr| {
         is_side_effect_free(arm)
             && !may_trap_in(arm, null)
-            && within_node_budget(arm, ARM_NODE_BUDGET)
+            && within_node_budget(arm, SPECULATED_ARM_NODES)
             && !cond_writes.overlaps(&Footprint::reads(arm))
     };
     if !arm_ok(a) || !arm_ok(b) {
