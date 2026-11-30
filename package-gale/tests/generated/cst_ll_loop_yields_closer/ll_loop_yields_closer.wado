@@ -3339,11 +3339,15 @@ impl AtnDfa {
                 }
                 entries.sort();
             }
-            if entries.is_empty() || k > classes_from && entries != first {
+            if k > classes_from && entries != first {
                 sums.drop_classes(classes_from);
                 return -1;
             }
             first = entries;
+        }
+        if first.is_empty() {
+            sums.drop_classes(classes_from);
+            return -1;
         }
         let from = self.seeds.keys.len();
         for let e of first {
