@@ -276,7 +276,9 @@ fn tree_of(text: &String) -> ReduceTree {
 
 fn shrink(input: String) -> String {
     let target = parse(&input).unwrap_err();
-    return reduce(input, tree_of, |text| parse(text) matches { Err(m) && m.decision == target.decision });
+    return reduce(input, tree_of, |text| parse(text) matches {
+        Err(m) && m.decision == target.decision && m.picker == target.picker
+    });
 }
 ```
 

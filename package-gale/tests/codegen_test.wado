@@ -801,6 +801,11 @@ println(out);
 ",
     ).stdout;
     assert walked == "(0 0-5 (1 0-3 (2 0-3 0-1 2-3 ) ) 4-5 5-5 ) \n", walked;
+    // `unwrap` panics with `${e:?}`, which must not dump the parse.
+    let inspected = run_beside(source, "let m = parse(\"Z Z X\").unwrap_err();
+println(`${`${m:?}` == `${m}`}`);
+").stdout;
+    assert inspected == "true\n", inspected;
     assert !gen_source(OPAQUE_CONTINUED_G4).contains("fn walk_spans");
 }
 

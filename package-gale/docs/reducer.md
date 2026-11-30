@@ -2,12 +2,9 @@
 
 The reducer shrinks a case where `prediction: "verify"` reports a difference to
 a small grammar and a small input that still show it. Gale's own rule is that a
-fix starts from a failing test. The TypeScript and Rust divergences in
-[`TODO.md`](../TODO.md) show only on whole files (token 595 of
-`benchmark/typescript/input.ts`, token 426 of `wado-cli/src/registry.rs`), so
-neither has a test to fix against yet.
-
-This document is a design. Nothing in it is built.
+fix starts from a failing test, and the divergences in [`TODO.md`](../TODO.md)
+first show on whole files. The engine and the input phase are built, and the
+Rust divergence is reduced; the Plan below says what is left.
 
 ## Prior Art
 
@@ -54,9 +51,9 @@ The signature is what keeps the reduction on one bug.
 
 | Run (dev `wado`, cache warm)                                 | Time per run |
 | ------------------------------------------------------------ | -----------: |
-| A program that prints one line                               |        28 ms |
-| `package-gale-rust/tools/corpus_check.wado` on an empty file |      1000 ms |
-| The same on `wado-cli/src/registry.rs` (10 KB)               |      1000 ms |
+| A program that prints one line                               |           1× |
+| `package-gale-rust/tools/corpus_check.wado` on an empty file |          35× |
+| The same on `wado-cli/src/registry.rs` (10 KB)               |          35× |
 
 Measured with `date +%s%N` around `target/debug/wado run …` on four cores.
 Loading the Rust parser's component accounts for nearly all of the time; the
@@ -106,7 +103,8 @@ as `package-gale-rust/tests/verify_test.wado` holds the Rust one.
 The engine parses the grammar with Gale's ANTLRv4 parser and its `Antlr4Base`
 port, which `driver_cst_antlr4_test.wado` holds today. Each candidate is written
 out, generated and compiled into the input phase's tool, and run on the reduced
-input as a subprocess. A candidate costs seconds, so the phases alternate:
+input as a subprocess. A candidate costs a generate and a compile, far more
+than a parse, so the phases alternate:
 input, then grammar, then input again. A candidate that no longer generates
 fails the test like any other.
 

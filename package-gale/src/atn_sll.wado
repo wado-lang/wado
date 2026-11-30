@@ -1212,6 +1212,17 @@ pub fn gen_verify_mismatch_type(w: &mut CodeWriter) {
         },
     );
     w.blank();
+    // `unwrap` panics with `${e:?}`, so the parse stays out of it.
+    ImplSpec::new_trait("Inspect", VERIFY_MISMATCH).emit(
+        w,
+        |w| {
+            FnSpec::new("inspect")
+                .set_receiver("&self")
+                .add_param({ name: "f", type: "&mut Formatter" })
+                .emit(w, |w| w.line("f.write_str(`${self}`);"));
+        },
+    );
+    w.blank();
 }
 
 /// Emit what `prediction: "verify"` checks through. `ATN_VERIFIED` asks the
