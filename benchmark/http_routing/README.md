@@ -120,7 +120,7 @@ Tunables (env vars):
 # CONNECTIONS_PER_WORKER: offered concurrency per worker (default 200)
 # OHA_CORE_COUNT: cores for the load generator (default 4)
 # HEADROOM_CHECK: 1 to verify oha is not the ceiling (default 0)
-# WADO_BIN: the wado binary to serve with (default ../../target/release/wado)
+# WADO_BIN: the wado binary to serve with (default ../../target/debug/wado)
 # WADO_RUN_FLAGS: appended to `wado serve`, e.g. "--function-alignment 64"
 # SERVERS: the servers to measure (default "wado node bun axum")
 SLICE=10 ROUNDS=3 SHAPES="1 4" mise run -C benchmark http-routing

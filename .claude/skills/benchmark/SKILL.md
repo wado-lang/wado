@@ -95,7 +95,7 @@ profiles match its code once it goes up for review.
 ## Sweeping a compiler knob
 
 `WADO_BENCH_FLAGS` is appended to every `wado compile` / `wado run` the harness
-issues, so an arm costs a benchmark run rather than a release rebuild:
+issues, so an arm costs a benchmark run rather than a rebuild:
 
 ```sh
 set -e  # a failed arm would leave pick.ts choosing among the rest

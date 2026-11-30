@@ -47,14 +47,6 @@ phase N times so it clears the fixed setup (aim ≥ ~200 samples). Firefox
 Profiler (`profiler.firefox.com`) gives a flame graph; `perf` + `--profile jitdump` gives instruction-level (store- vs compute-bound), see
 `docs/jitdump-profiling.md`.
 
-**Dev-profile inflation:** a `cargo run` `wado` JITs guest code near-release but
-runs the wasmtime runtime / GC / allocator at dev speed (~4–5× slower), so
-profiles over-weight allocation/GC frames — read percentages as relative and
-**size any GC or allocation win by its release number, not the dev multiple**. A
-flat-CST rewrite that cut a benchmark ~3× on dev gained ~1.47× on release,
-because release GC was only ~⅓ of wall-clock to begin with. Pure compute does not
-inflate, so a compute-bound win carries over intact.
-
 **A sample lands at the next epoch check, not where the time went.** The guest
 profiler samples on an epoch deadline and wasmtime checks the epoch at function
 entries and loop headers, so straight-line code is charged to whichever it
@@ -69,8 +61,8 @@ The profile ranks candidates; it does not locate them.
 fields. Rewriting that same function cut 44% off cbor-twitter's decode, where
 `User` has 40. Profile a per-item cost on the input whose items are widest.
 
-**Rule out a super-linear pass before blaming GC** — that same inflation makes an
-algorithmic blow-up read as GC-bound; sweep input size to tell them apart.
+**Rule out a super-linear pass before blaming GC** — an algorithmic blow-up can
+read as GC-bound; sweep input size to tell them apart.
 Faster-than-linear growth is a hypothesis and not a verdict, since a live set can
 grow that way too, so the WIR is what settles which.
 
@@ -354,15 +346,11 @@ While the user is iterating, the reading is 4–5 back-to-back pairs on the targ
 row's `(no-pgo)` build plus the wasm hash; the whole-suite A/B below, PGO rows
 included, is for the wrap-up.
 
-**A dev-build A/B is only valid where the dev build is.** The inflation §1
-describes flips A/B verdicts, not only profile weights. Dev runs the wasmtime
-runtime, GC and allocator at dev speed, so a row bound by allocation reads a
-different winner. json-canada is store- and compute-bound, so it matched release
-to under 2% and made a fast stdlib loop possible. On the same change dev
-called syntax-highlight -1.2% where release said **+1.4%**, and cbor-canada and
-cbor-twitter deserialize -2.9% and -1.2% where release said +0.3%. Every row that
-moved is a deserialize or a CST build, which is what allocates. Iterate on
-dev, then settle any row whose work is building an object graph on release.
+**The dev build times as release does.** `Cargo.toml` builds wasmtime optimized
+in the dev profile, so its GC and allocator run at release speed. One commit
+built both ways emitted identical wasm, and four alternating rounds read every
+row as noise: JSON and CBOR in both directions, syntax_highlight, sqlite_parse,
+gale_gen, microgpt and sieve.
 
 Scratch files below go in `scratchpad/`. A path handed to the harness, which
 runs from `benchmark/`, must be absolute.
@@ -399,12 +387,13 @@ which CI holds every pull request to.
 ### A/B-ing a compiler change
 
 Build the head arm first: every command below compares against
-`target/release/wado`, and a stale one compares main with itself. Both arms are
-release `dist` binaries named by `WADO_BIN`: the baseline is one, and without
-`WADO_BIN` the harness runs the dev build, whose host differs from it.
+`scratchpad/wado-head`, and a stale one compares main with itself. Both arms are
+`dist` binaries named by `WADO_BIN`, each carrying its own stdlib. The copy
+keeps the head arm from the `wado` wrapper, which rebuilds `target/debug/wado`
+without `dist`.
 
 ```sh
-cargo build --release -p wado-cli --features dist --bin wado
+cargo build -p wado-cli --features dist --bin wado && cp target/debug/wado scratchpad/wado-head
 ```
 
 Run every benchmark at `-O0` through `-O3` before trusting an optimizer change:
@@ -427,7 +416,7 @@ cp "$(mise run benchmark-baseline)" scratchpad/wado-main   # slow the first time
 ```sh
 # alternate, so neither arm always goes second
 WADO_BIN="$PWD/scratchpad/wado-main" mise run benchmark-all > scratchpad/b1.log 2>&1
-WADO_BIN="$PWD/target/release/wado" mise run benchmark-all > scratchpad/h1.log 2>&1  # …and so on, 3 each
+WADO_BIN="$PWD/scratchpad/wado-head" mise run benchmark-all > scratchpad/h1.log 2>&1  # …and so on, 3 each
 mise exec -- node benchmark/ab.ts --base scratchpad/b{1,2,3}.log --head scratchpad/h{1,2,3}.log
 ```
 
@@ -479,7 +468,7 @@ for f in benchmark/*/*.wado; do
   case "$f" in */http_routing/*) world=--world=wasi:http/service ;; esac
   scratchpad/wado-main compile -O2 ${world:+"$world"} -o scratchpad/b.wasm "$f" > scratchpad/cc.log 2>&1 \
     || { echo "FAILED  $f"; cat scratchpad/cc.log; continue; }
-  target/release/wado compile -O2 ${world:+"$world"} -o scratchpad/h.wasm "$f" > scratchpad/cc.log 2>&1 \
+  scratchpad/wado-head compile -O2 ${world:+"$world"} -o scratchpad/h.wasm "$f" > scratchpad/cc.log 2>&1 \
     || { echo "FAILED  $f"; cat scratchpad/cc.log; continue; }
   cmp -s scratchpad/b.wasm scratchpad/h.wasm || echo "DIFFERS $f"
 done
@@ -518,7 +507,7 @@ that one benchmark back to back and check the ranking holds pair by pair.
 ```sh
 for i in 1 2 3 4 5; do
   scratchpad/wado-main run -O2 benchmark/sieve/sieve.wado
-  target/release/wado run -O2 benchmark/sieve/sieve.wado
+  scratchpad/wado-head run -O2 benchmark/sieve/sieve.wado
 done
 ```
 
@@ -527,8 +516,8 @@ done
 A change to `lib/core/*.wado` needs two compilers as well, which the source tree
 hides: a build with the `dist` feature embeds the stdlib, where any other reads
 it from disk. `benchmark/wado.sh` falls back to the dev build whenever `WADO_BIN`
-is unset, so an arm is a release `dist` binary, which carries its own stdlib
-wherever the tree stands.
+is unset, so an arm is a `dist` binary, which carries its own stdlib wherever
+the tree stands.
 
 `mise run benchmark-stdlib-arms` builds one binary per arm, the branch's fork
 point as `benchmark-baseline` builds a baseline and `HEAD` in place, and prints
