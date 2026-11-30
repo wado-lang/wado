@@ -789,6 +789,21 @@ test "verify builds exact's tree and reports where the tournament picks otherwis
     assert parses(OPAQUE_CONTINUED_G4, "r", ["Z Z X Z"], &verify) == "Z Z X Z => error\n";
 }
 
+test "verify walks the mismatched parse's tree as byte spans, for the reducer" {
+    let verify = GenerateOptions { prediction: PredictionMode::Verify };
+    let source = gen_with(OPAQUE_CONTINUED_G4, &verify).source;
+    let walked = run_beside(
+        source,
+        "let p = parse(\"Z Z X\").unwrap_err().parse;
+let mut out = String::new();
+walk_spans(&p.cst, &p.tokens, |kind, start, end| out.push_str(`(${kind} ${start}-${end} `), |start, end| out.push_str(`${start}-${end} `), || out.push_str(\") \"));
+println(out);
+",
+    ).stdout;
+    assert walked == "(0 0-5 (1 0-3 (2 0-3 0-1 2-3 ) ) 4-5 5-5 ) \n", walked;
+    assert !gen_source(OPAQUE_CONTINUED_G4).contains("fn walk_spans");
+}
+
 // `(a | a B)` shares `a`, which hides the deciding token. The tournament takes
 // the longest scan, `a B`, and strands the `B` the rule still owes.
 

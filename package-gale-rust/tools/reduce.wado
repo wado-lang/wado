@@ -58,23 +58,9 @@ fn verified(source: &String) -> Result<rust::ParseResult, rust::VerifyMismatch> 
 
 /// The tree of a source `verified` reports a mismatch on.
 fn tree_of(source: &String) -> ReduceTree {
-    let result = verified(source).unwrap_err().parse;
-    let cst = &result.cst;
+    let p = verified(source).unwrap_err().parse;
     let mut tree = ReduceTree::new();
-    for let i of 0..<cst.row_count() {
-        match cst.tag[i] {
-            _::Open => {
-                let span = cst.span(i);
-                tree.open(cst.kind(i) as i32, span.start, span.end);
-            },
-            _::Close => tree.close(),
-            _::Tok => {
-                let span = result.tokens.span_at(cst.token_index(i));
-                tree.leaf(span.start, span.end);
-            },
-            _ => unreachable(),
-        }
-    }
+    rust::walk_spans(&p.cst, &p.tokens, |k, s, e| tree.open(k, s, e), |s, e| tree.leaf(s, e), || tree.close());
     return tree;
 }
 

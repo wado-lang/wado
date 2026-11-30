@@ -72,8 +72,9 @@ each candidate grammar is a new parser to generate and compile.
 ### One Engine
 
 The engine takes a text, a function that gives the `ReduceTree` of a text, and
-the test. A generated parser inlines its own `CstStore`, so the caller walks it
-into the neutral `ReduceTree`. Each round visits the rule nodes largest first,
+the test. A generated parser inlines its own `CstStore`, so under `verify` it
+also carries `walk_spans`, which hands the caller each node's rule and span to
+build the neutral `ReduceTree` from. Each round visits the rule nodes largest first,
 as Perses orders them:
 
 1. Hoist: replace a node with a descendant of the same rule.
@@ -94,7 +95,9 @@ On `wado-cli/src/registry.rs`, the Rust divergence reduces in 172 tests to
 
 A small tool per grammar imports it with `prediction: "verify"` and runs the
 engine in one process, which `wado-lang:gale` exports. Since the mismatch is a
-returned value, a test is one parse.
+returned value, a test is one parse. What the tool holds of its grammar is the
+Kiln clause, the base handlers where the grammar has a base, and the test:
+`package-gale-rust/tools/reduce.wado` is the model to copy.
 
 ### The Grammar Phase
 
