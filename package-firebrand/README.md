@@ -21,7 +21,8 @@ common one.
 A query that also spells a signature's punctuation (`(`, `->`, `&`, `<`, `:`)
 is a pattern as well. A signature holds the pattern when it has the pattern's
 tokens in order, gaps allowed, and `_` matches any one token. A signature that
-holds it ranks first. With `--exact`, only those are printed.
+holds it ranks first. With `--exact`, only those are printed, and a query
+without that punctuation is refused.
 
 ```sh
 wado run package-firebrand/src/main.wado -- "hashmap get by view"
@@ -39,15 +40,18 @@ reads three spellings of one:
 | A Rust path                                                   | `wado_compiler::type_table::TypeTable::find_builtin_array`         |
 | A Wado module and member, as `wado query --symbol` takes them | `core:cbor#CborDeserializer.peek_byte`, `./example/hello.wado#run` |
 
-The last segment is the declaration's name. The one before it names the owner
-when it starts with a capital: the type an `impl` names (either side of
-`impl Trait for Type`), or a trait, interface or resource. A symbol without an
-owner names only top-level declarations. Each remaining segment must name a
-directory or the file of the declaration's path, in order. `-` reads as `_`, a
-`wado-lang:<name>` module is the `package-<name>` directory, and `crate`,
-`self` and `super` match anywhere. A symbol that names nothing prints the
-nearest matches of the free-text search instead, after a line on standard
-error saying so.
+The last segment is the declaration's name. The one before it names the owner:
+the type an `impl` names (either side of `impl Trait for Type`, and `f64` in
+`impl f64`), or a trait, interface or resource. In a path that segment may
+instead be the last module segment, so `type_table::find` names a top-level
+function. A symbol without an owner names only top-level declarations. Each
+remaining segment must name a directory or the file of the declaration's path,
+in order. `-` reads as `_`, a `wado-lang:<name>` module is the `package-<name>`
+directory, and `crate`, `self` and `super` match anywhere.
+
+A symbol prints at most `--limit` declarations, saying on standard error how
+many more it names. One that names nothing prints the nearest matches of the
+free-text search instead, after a line on standard error saying so.
 
 Each hit is one line: the path and line, the owner in brackets, the signature,
 and the first line of the doc comment.
@@ -57,14 +61,16 @@ wado-compiler/lib/core/collections/hashmap.wado:457: [impl<V: Ref> HashMap<Strin
 ```
 
 The paths default to the current directory. Firebrand reads the files Git
-tracks or would track under them, less those `.gitattributes` marks
-`linguist-generated`. It also leaves out the compiler's e2e fixtures and
-Gale's generated tests, which are test programs rather than code to call;
-`--all` keeps them. A Rust item under `#[test]` or `#[cfg(test)]` and a Wado
-`test` block are left out.
+tracks or would track under them, generated ones included: `wasi:*` and the
+DOM bindings are code to call. It leaves test code out, which `--all` keeps: a
+file under a `tests` directory, a `tests.rs` or a `*_test.wado`; a Rust item
+under `#[test]` or a `cfg` that holds only under test; and a Wado `test` block.
+A declaration inside a function's body is local to it and never listed.
 
 ## Cache
 
 Parsing every file takes most of a cold run, so Firebrand keeps each file's
 declarations in `--cache` (by default `scratchpad/firebrand-cache.json`). A file
-whose size and modification time are unchanged is not parsed again.
+whose size and modification time are unchanged is not parsed again. The cache
+is stamped with a digest of the extraction's sources and the grammars, so a
+change to either drops it whole.

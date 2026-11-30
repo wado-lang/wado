@@ -187,7 +187,7 @@ fn dedup(words: List<String>) -> List<String> {
 
 /// Keywords of either language, which say nothing about what a declaration
 /// is for.
-internal global KEYWORDS: List<String> = [
+global KEYWORDS: List<String> = [
     "affine", "as", "async", "const", "crate", "dyn", "enum", "export", "extern", "flags", "fn", "for", "impl", "in",
     "interface", "internal", "let", "mut", "pub", "ref", "resource", "self", "struct", "super", "trait", "type",
     "unsafe", "variant", "where", "with",
@@ -325,7 +325,7 @@ pub fn code_tokens(text: &String) -> List<String> {
 
 /// The query's tokens as a signature pattern, where it spells a signature's
 /// punctuation.
-fn signature_pattern(query: &String) -> Option<List<String>> {
+pub fn signature_pattern(query: &String) -> Option<List<String>> {
     let tokens = code_tokens(query);
     let shaped = tokens.iter_ref().any(|t| *t == "(" || *t == "->" || *t == "&" || *t == "<" || *t == ":");
     return if shaped { Some(tokens) } else { null };

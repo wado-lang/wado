@@ -1,11 +1,13 @@
 //! Each file's declarations, kept between runs: parsing every file again
 //! would take most of a run, and a file whose size and modification time stay
-//! the same is taken as unchanged.
+//! the same is taken as unchanged. The cache is stamped with the code that
+//! extracted it, so a change to the extraction or a grammar drops it whole.
 
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { HashMap } from "core:collections";
 use json from "core:json";
+use { sha256 } from "core:digest";
 use { Decl } from "./decl.wado";
 
 struct Entry {
@@ -15,20 +17,44 @@ struct Entry {
     decls: List<Decl>,
 }
 
+struct Stored {
+    extractor: String,
+    entries: HashMap<String, Entry>,
+}
+
 pub struct Cache {
+    extractor: String,
     entries: HashMap<String, Entry>,
     changed: bool = false,
 }
 
-/// The cache stored at `path`, or an empty one where none is or it does not
-/// read.
+/// The digest of what decides a file's declarations.
+fn extractor() -> String {
+    let mut text = "";
+    text.push_str(#include_str("./decl.wado"));
+    text.push_str(#include_str("./rust.wado"));
+    text.push_str(#include_str("./wado.wado"));
+    text.push_str(#include_str("../../package-gale-rust/src/test_attribute.wado"));
+    text.push_str(#include_str("../../package-gale-rust/assets/grammar/RustLexer.g4"));
+    text.push_str(#include_str("../../package-gale-rust/assets/grammar/RustParser.g4"));
+    text.push_str(#include_str("../../package-wado/assets/grammar/Wado.g4"));
+    let mut hex = "";
+    for let b of sha256(&text) {
+        hex.push_str(`${b:02x}`);
+    }
+    return hex;
+}
+
+/// The cache stored at `path`, or an empty one where none is, it does not
+/// read, or other code extracted it.
 pub fn load(path: &String) -> Cache with Preopens {
+    let stamp = extractor();
     let Ok(text) = fs::read_to_string(path) else {
-        return Cache { entries: HashMap::<String, Entry>::new() };
+        return Cache { extractor: stamp, entries: HashMap::<String, Entry>::new() };
     };
-    return match json::from_string::<HashMap<String, Entry>>(text) {
-        Ok(entries) => Cache { entries },
-        Err(_) => Cache { entries: HashMap::<String, Entry>::new(), changed: true },
+    return match json::from_string::<Stored>(text) {
+        Ok(stored) && stored.extractor == stamp => Cache { extractor: stamp, entries: stored.entries },
+        _ => Cache { extractor: stamp, entries: HashMap::<String, Entry>::new(), changed: true },
     };
 }
 
@@ -86,7 +112,8 @@ impl Cache {
         if let Some(dir) = fs::parent(path) && !dir.is_empty() {
             fs::create_dir_all(dir).map_err(|e| `${e}`)?;
         }
-        let text = json::to_string(&self.entries).map_err(|e| `${e}`)?;
+        let stored = Stored { extractor: self.extractor, entries: self.entries };
+        let text = json::to_string(&stored).map_err(|e| `${e}`)?;
         return fs::write(path, &text).map_err(|e| `${e}`);
     }
 }

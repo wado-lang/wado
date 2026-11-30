@@ -2,7 +2,9 @@ use { Decl, source_decls } from "../src/lib.wado";
 
 fn shown(path: String, source: String) -> List<String> {
     let decls = source_decls(&path, &source).unwrap();
-    return decls.into_iter().map(|d: Decl| `${d.line} ${d.kind} [${d.owner}] ${d.name}: ${d.head} | ${d.doc}`).collect();
+    return decls.into_iter().map(|d: Decl| {
+        return `${d.line} ${d.kind} [${d.owner}|${d.owner_names.join(",")}] ${d.name}: ${d.head} | ${d.doc}`;
+    }).collect();
 }
 
 test "rust functions, methods and types" {
@@ -28,19 +30,31 @@ pub trait Walk {
 enum Color { Red, Green }
 type Ids = Vec<u32>;
 
+impl fmt::Display for Tree<u8> {
+    fn fmt(&self, f: u8 /* ( */) -> bool {
+        fn helper() {}
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     fn helper() {}
 }
+
+#[cfg(all(test, feature = \"x\"))]
+mod more {
+    fn helper() {}
+}
 ";
-    let got = shown("a.rs", src);
-    assert got == [
-        "6 Fn [] add: pub fn add(a: i32, b: i32) -> i32 | Adds two numbers.\nWraps on overflow.",
-        "9 Struct [] Tree: pub(crate) struct Tree<T> where T: Clone | ",
-        "13 Fn [impl<T: Clone> Tree<T>] get: pub fn get(&self, i: usize) -> Option<&T> | The node at `i`.",
-        "16 Trait [] Walk: pub trait Walk | ",
-        "17 Fn [trait Walk] walk: fn walk(&mut self, f: &mut dyn FnMut(&str)) -> bool | ",
-        "20 Enum [] Color: enum Color | ", "21 Type [] Ids: type Ids = Vec<u32> | ",
+    assert shown("a.rs", src) == [
+        "6 Fn [|] add: pub fn add(a: i32, b: i32) -> i32 | Adds two numbers.\nWraps on overflow.",
+        "9 Struct [|] Tree: pub(crate) struct Tree<T> where T: Clone | ",
+        "13 Fn [impl<T: Clone> Tree<T>|Tree] get: pub fn get(&self, i: usize) -> Option<&T> | The node at `i`.",
+        "16 Trait [|] Walk: pub trait Walk | ",
+        "17 Fn [trait Walk|Walk] walk: fn walk(&mut self, f: &mut dyn FnMut(&str)) -> bool | ",
+        "20 Enum [|] Color: enum Color | ", "21 Type [|] Ids: type Ids = Vec<u32> | ",
+        "24 Fn [impl fmt::Display for Tree<u8>|Display,Tree] fmt: fn fmt(&self, f: u8) -> bool | ",
     ];
 }
 
@@ -57,16 +71,21 @@ struct Point { x: i32, y: i32 }
 impl Point {
     #[allow(unused_variables)]
     pub fn moved(&self, dx: i32) -> Point with Stdout {
+        struct Local { a: i32 }
         return Point { x: self.x + dx, y: self.y };
     }
 }
 
-trait Shape {
+pub affine trait Shape with _ {
     fn area(&self) -> f64;
 }
 
 interface Log {
     fn emit(message: String);
+}
+
+resource Child extends Parent {
+    fn close(c: char = ')');
 }
 
 variant Tok { Num(i32), End }
@@ -75,12 +94,14 @@ test \"double\" {
     assert double(2) == 4;
 }
 ";
-    let got = shown("a.wado", src);
-    assert got == [
-        "4 Fn [] double: pub fn double(n: i32) -> i32 | Doubles `n`.", "8 Struct [] Point: struct Point | ",
-        "12 Fn [impl Point] moved: pub fn moved(&self, dx: i32) -> Point with Stdout | ",
-        "17 Trait [] Shape: trait Shape | ", "18 Fn [trait Shape] area: fn area(&self) -> f64 | ",
-        "21 Interface [] Log: interface Log | ", "22 Fn [interface Log] emit: fn emit(message: String) | ",
-        "25 Variant [] Tok: variant Tok | ",
+    assert shown("a.wado", src) == [
+        "4 Fn [|] double: pub fn double(n: i32) -> i32 | Doubles `n`.", "8 Struct [|] Point: struct Point | ",
+        "12 Fn [impl Point|Point] moved: pub fn moved(&self, dx: i32) -> Point with Stdout | ",
+        "18 Trait [|] Shape: pub affine trait Shape with _ | ",
+        "19 Fn [affine trait Shape with _|Shape] area: fn area(&self) -> f64 | ",
+        "22 Interface [|] Log: interface Log | ", "23 Fn [interface Log|Log] emit: fn emit(message: String) | ",
+        "26 Resource [|] Child: resource Child extends Parent | ",
+        "27 Fn [resource Child extends Parent|Child] close: fn close(c: char = ')') | ",
+        "30 Variant [|] Tok: variant Tok | ",
     ];
 }

@@ -4,17 +4,19 @@
 //! (`core:cbor#CborDeserializer.peek_byte`, `./hello.wado#run`).
 
 use { Decl } from "./decl.wado";
-use { code_tokens, KEYWORDS } from "./search.wado";
 
-/// The parts of a symbol: the module's path segments, the owner's name where
-/// it names one, and the declaration's name.
+/// The parts of a symbol: the module's path segments, the segment before the
+/// name, and the name. After a `#`, the segment before the name is the owner;
+/// in a path it may also be the last module segment, as `f64::sin` and
+/// `type_table::find` read alike.
 pub struct Symbol {
     pub module: List<String>,
     pub owner: Option<String>,
+    pub owner_may_be_module: bool,
     pub name: String,
 }
 
-fn is_ident(s: StrSlice) -> bool {
+fn is_ident(s: &String) -> bool {
     return !s.is_empty()
         && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
         && !(unchecked s.byte_at(0)).is_ascii_digit();
@@ -37,7 +39,7 @@ pub fn parse_symbol(query: &String) -> Option<Symbol> {
             segments.push(part);
         }
     }
-    if !segments.iter_ref().all(|s| is_ident(s.as_str_slice())) {
+    if !segments.iter_ref().all(|s| is_ident(s)) {
         return null;
     }
     let mut module: List<String> = [];
@@ -50,28 +52,30 @@ pub fn parse_symbol(query: &String) -> Option<Symbol> {
         return null;
     }
     let name = segments.pop().unwrap();
-    let mut owner: Option<String> = null;
-    if let Some(last) = segments.pop() {
-        if (unchecked last.byte_at(0)).is_ascii_uppercase() {
-            owner = Some(last);
-        } else {
-            segments.push(last);
-        }
-    }
+    let owner = segments.pop();
     module.extend(&segments);
-    return Some(Symbol { module, owner, name });
+    return Some(Symbol { module, owner, owner_may_be_module: module_part matches { null }, name });
 }
 
 /// The segments of a Wado module specifier: `core:cbor` → core, cbor;
-/// `wado-lang:gale` → package_gale; `./dir/x.wado` → dir, x.
+/// `wado-lang:loam/src/graph.wado` → package_loam, src, graph;
+/// `./dir/x.wado` → dir, x.
 fn module_segments(spec: StrSlice) -> Option<List<String>> {
+    let [package, rest] = match spec.strip_prefix("wado-lang:") {
+        Some(r) => match r.split_once("/") {
+            Some([p, sub]) => [Option::Some(p), sub],
+            null => [
+                Option::Some(r),
+                "".as_str_slice(),
+            ],
+        },
+        null => [null, spec],
+    };
     let mut out: List<String> = [];
-    if let Some(pkg) = spec.strip_prefix("wado-lang:") {
-        out.push(`package_${normalized(pkg)}`);
-        return Some(out);
+    if let Some(p) = package {
+        out.push(`package_${normalized(p)}`);
     }
-    let path = spec.trim_suffix(".wado").replace(":", "/");
-    for let seg of path.split("/") {
+    for let seg of rest.trim_suffix(".wado").replace(":", "/").split("/") {
         if seg.is_empty() || seg == "." || seg == ".." {
             continue;
         }
@@ -98,59 +102,13 @@ fn path_components(path: &String) -> List<String> {
     return out;
 }
 
-/// The names an owner's head gives its type: the base name of each type an
-/// `impl` names (`impl Display for Foo<T>` → Display, Foo), or the name a
-/// trait, interface or resource declares.
-pub fn owner_names(head: &String) -> List<String> {
-    let mut out: List<String> = [];
-    let mut depth = 0;
-    let mut current = "";
-    for let t of code_tokens(head) {
-        if t == "<" {
-            depth += 1;
-        } else if t == ">" {
-            depth -= 1;
-        } else if depth > 0 {
-            continue;
-        } else if t == "for" || t == "where" || t == ":" {
-            if !current.is_empty() {
-                out.push(current);
-                current = "";
-            }
-            if t != "for" {
-                return out;
-            }
-        } else if is_ident(t.as_str_slice()) && !KEYWORDS.contains(&t) {
-            current = t;
-        }
-    }
-    if !current.is_empty() {
-        out.push(current);
-    }
-    return out;
-}
-
-/// Whether `d` is the declaration `sym` names. Path segments that only say
-/// where a Rust path starts (`crate`, `self`, `super`) match anywhere.
-pub fn names_decl(sym: &Symbol, d: &Decl) -> bool {
-    if d.name != sym.name {
-        return false;
-    }
-    match &sym.owner {
-        Some(o) => {
-            if !owner_names(&d.owner).contains(o) {
-                return false;
-            }
-        },
-        null => {
-            if !d.owner.is_empty() {
-                return false;
-            }
-        },
-    }
-    let components = path_components(&d.path);
+/// Whether `module`'s segments name directories or the file of `path`, in
+/// order. `crate`, `self` and `super` only say where a Rust path starts, so
+/// they match anywhere.
+fn in_module(module: &List<String>, path: &String) -> bool {
+    let components = path_components(path);
     let mut k = 0;
-    for let seg of &sym.module {
+    for let seg of module {
         if *seg == "crate" || *seg == "self" || *seg == "super" {
             continue;
         }
@@ -163,4 +121,23 @@ pub fn names_decl(sym: &Symbol, d: &Decl) -> bool {
         k += 1;
     }
     return true;
+}
+
+/// Whether `d` is the declaration `sym` names.
+pub fn names_decl(sym: &Symbol, d: &Decl) -> bool {
+    if d.name != sym.name {
+        return false;
+    }
+    let Some(o) = &sym.owner else {
+        return d.owner.is_empty() && in_module(&sym.module, &d.path);
+    };
+    if d.owner_names.contains(o) {
+        return in_module(&sym.module, &d.path);
+    }
+    if !sym.owner_may_be_module || !d.owner.is_empty() {
+        return false;
+    }
+    let mut module = sym.module;
+    module.push(*o);
+    return in_module(&module, &d.path);
 }

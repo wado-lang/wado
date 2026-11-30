@@ -1,18 +1,31 @@
-//! The source files a search reads: those Git tracks or would track, less the
-//! ones its attributes mark generated, whose declarations no one wrote.
+//! The source files a search reads: those Git tracks or would track. A
+//! generated file is kept, since `wasi:*` and the DOM bindings are code to
+//! call. Test code is left out unless asked for.
 
 use { availability, cmd, Availability, Process } from "core:process";
-use { HashSet } from "core:collections";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
-use { is_source } from "./lib.wado";
 
-/// Directories whose sources are test programs rather than code to call: the
-/// compiler's e2e fixtures and Gale's generated tests.
-global TEST_CORPORA: List<String> = ["wado-compiler/tests/", "package-gale/tests/generated/"];
+/// Whether a path names a file in a language Firebrand reads.
+pub fn is_source(path: &String) -> bool {
+    return path.ends_with(".rs") || path.ends_with(".wado");
+}
 
-/// The Rust and Wado files under `roots`, as paths relative to the
-/// repository, or why Git could not list them. `all` keeps the test corpora.
+/// Whether `path` holds test code by where it is: under a `tests` directory,
+/// in a `tests.rs` that a `#[cfg(test)] mod tests;` reads, or in a
+/// `*_test.wado` beside the module it tests.
+pub fn is_test_path(path: &String) -> bool {
+    let parts: List<String> = path.split("/").collect();
+    let file = parts[parts.len() - 1];
+    let stem = match file.rsplit_once(".") {
+        Some([s, _]) => s.to_string(),
+        null => file,
+    };
+    return parts.contains_str("tests") || stem == "tests" || stem.ends_with("_test");
+}
+
+/// The Rust and Wado files under `roots`, or why Git could not list them.
+/// `all` keeps the test code.
 pub fn source_files(roots: &List<String>, all: bool) -> Result<List<String>, String> with (Process, Preopens) {
     let spawning = availability();
     if spawning != Availability::Available {
@@ -22,29 +35,10 @@ pub fn source_files(roots: &List<String>, all: bool) -> Result<List<String>, Str
     let mut paths: List<String> = [];
     for let p of String::try_from_utf8(listed).map_err(|e| `${e}`)?.split("\u{0}") {
         let path = p.to_string();
-        let wanted = is_source(&path) && (all || !TEST_CORPORA.iter_ref().any(|c| path.starts_with(*c)));
         // The index still lists a file deleted from the work tree.
-        if wanted && fs::exists(&path) {
+        if is_source(&path) && (all || !is_test_path(&path)) && fs::exists(&path) {
             paths.push(path);
         }
     }
-    if paths.is_empty() {
-        return Result::Ok(paths);
-    }
-    let attrs = cmd`git check-attr -z linguist-generated -- ${paths}`.read().map_err(|e| `${e}`)?;
-    let generated = marked_generated(String::try_from_utf8(attrs).map_err(|e| `${e}`)?);
-    return Result::Ok(paths.into_iter().filter(|p| !generated.contains(p)).collect());
-}
-
-/// The paths `git check-attr -z linguist-generated` printed as set: each
-/// record is `path NUL attribute NUL value NUL`.
-fn marked_generated(records: String) -> HashSet<String> {
-    let fields: List<String> = records.split("\u{0}").map(|s| s.to_string()).collect();
-    let mut out = HashSet::<String>::new();
-    for let mut i = 0; i + 2 < fields.len(); i += 3 {
-        if fields[i + 2] == "true" || fields[i + 2] == "set" {
-            out.insert(fields[i]);
-        }
-    }
-    return out;
+    return Result::Ok(paths);
 }

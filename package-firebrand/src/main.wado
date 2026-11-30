@@ -5,7 +5,7 @@
 use { source_decls, Decl } from "./lib.wado";
 use { source_files } from "./files.wado";
 use { load } from "./cache.wado";
-use { index, search } from "./search.wado";
+use { index, search, signature_pattern } from "./search.wado";
 use { parse_symbol, names_decl } from "./symbol.wado";
 use { args, println, eprintln, exit, Stdout, Stderr, Environment, Exit } from "core:cli";
 use fs from "core:fs";
@@ -64,6 +64,10 @@ export fn run() with (Stdout, Stderr, Environment, Exit, Preopens, Process) {
         exit(2);
     }
     let query = rest[0];
+    if exact && signature_pattern(&query) matches { null } {
+        eprintln("--exact needs a query that spells a signature: `(`, `->`, `&`, `<` or `:`");
+        exit(2);
+    }
     let mut roots: List<String> = [];
     for let i of 1..<rest.len() {
         roots.push(rest[i]);
@@ -95,14 +99,14 @@ export fn run() with (Stdout, Stderr, Environment, Exit, Preopens, Process) {
         eprintln(`cache not written: ${e}`);
     }
     if let Some(sym) = parse_symbol(&query) {
-        let mut found = false;
-        for let d of &decls {
-            if names_decl(&sym, d) {
-                println(render(d));
-                found = true;
+        let named: List<i32> = (0..<decls.len()).filter(|i| names_decl(&sym, &decls[i])).collect();
+        if !named.is_empty() {
+            for let i of 0..<i32::min(limit, named.len()) {
+                println(render(&decls[named[i]]));
             }
-        }
-        if found {
+            if named.len() > limit {
+                eprintln(`${named.len() - limit} more; --limit raises the count`);
+            }
             return;
         }
         eprintln(`no declaration is ${query}; the nearest matches:`);

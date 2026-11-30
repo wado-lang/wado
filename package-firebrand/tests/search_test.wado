@@ -1,8 +1,18 @@
 use { Decl, DeclKind } from "../src/decl.wado";
+use { is_test_path } from "../src/files.wado";
+
+test "test code by its path" {
+    assert is_test_path(&"wado-compiler/tests/fixtures/a.wado");
+    assert is_test_path(&"wado-host/src/sandbox/tests.rs");
+    assert is_test_path(&"wado-compiler/lib/core/prelude/iter_test.wado");
+    assert !is_test_path(&"wado-compiler/lib/core/prelude/iter.wado");
+    assert !is_test_path(&"wado-compiler/src/attests.rs");
+}
+
 use { index, search, split_identifier, stem, terms, code_tokens, holds_in_order, similarity } from "../src/search.wado";
 
 fn decl(name: String, owner: String, head: String, doc: String) -> Decl {
-    return Decl { path: "a.wado", line: 1, kind: DeclKind::Fn, name, owner, head, doc };
+    return Decl { path: "a.wado", line: 1, kind: DeclKind::Fn, name, owner, owner_names: [], head, doc };
 }
 
 fn corpus() -> List<Decl> {
