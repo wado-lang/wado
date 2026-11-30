@@ -1348,7 +1348,7 @@ impl TypeSystem {
         Some(
             match scope
                 .struct_fields_of(decl)
-                .and_then(StructFieldInfo::closure)
+                .and_then(|info| info.closure(self.resolutions.defs().reaches()))
             {
                 Some(closure) => format!(
                     "{}\n  hint: {}, or write the impl",

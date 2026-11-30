@@ -9,6 +9,7 @@ use crate::ast::{
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
+use crate::reach::{Reach, Reaches};
 use crate::resolve::Resolutions;
 use crate::token::Span;
 
@@ -16,9 +17,9 @@ use crate::token::Span;
 #[derive(Debug)]
 pub struct SignatureReachViolation {
     item: String,
-    item_reach: Visibility,
+    item_reach: Reach,
     named: String,
-    named_reach: Visibility,
+    named_reach: Reach,
     span: Span,
 }
 
@@ -37,8 +38,8 @@ impl From<SignatureReachViolation> for Diagnostic {
             message: format!(
                 "`{item}` is {} but its signature names `{named}`, which is {}; \
                  widen `{named}`, or narrow `{item}`",
-                item_reach.reach_phrase(),
-                named_reach.reach_phrase(),
+                item_reach.phrase(),
+                named_reach.phrase(),
             ),
             span: Some(DiagnosticSpan::from_span(&span, None)),
         }
@@ -55,6 +56,7 @@ pub fn violations(
     for (source, module) in modules {
         let mut walk = Walk {
             resolutions,
+            reaches: resolutions.defs().reaches(),
             source,
             out: &mut out,
         };
@@ -65,88 +67,107 @@ pub fn violations(
     out
 }
 
-/// `export` already implies `pub`, and the CM boundary asks its own question.
-fn reach(visibility: Visibility, is_export: bool) -> Visibility {
-    if is_export {
-        Visibility::Public
-    } else {
-        visibility
-    }
-}
-
 struct Walk<'a> {
     resolutions: &'a Resolutions,
+    reaches: &'a Reaches,
     source: &'a ModuleSource,
     out: &'a mut Vec<(ModuleSource, SignatureReachViolation)>,
 }
 
 impl Walk<'_> {
+    /// `export` already implies `pub`, and the CM boundary asks its own question.
+    fn declared(&self, visibility: Visibility, is_export: bool) -> Reach {
+        let visibility = if is_export {
+            Visibility::Public
+        } else {
+            visibility
+        };
+        self.reaches.reach(visibility, self.source)
+    }
+
     fn item(&mut self, item: &Item) {
         match item {
-            Item::Function(f) => self.function(f, reach(f.visibility, f.is_export)),
+            Item::Function(f) => {
+                let reach = self.declared(f.visibility, f.is_export);
+                self.function(f, &reach);
+            }
             Item::Impl(block) => {
                 let head = self.head_reach(block);
                 // A trait impl's member carries no modifier of its own, so the
                 // head is all that decides; an inherent one's own claim caps.
-                let claimed = |declared| match block.trait_type {
-                    Some(_) => head,
-                    None => Visibility::narrower(declared, head),
+                let claimed = |walk: &Self, declared: Reach| match block.trait_type {
+                    Some(_) => head.clone(),
+                    None => walk.reaches.meet(&declared, &head),
                 };
                 for binding in &block.associated_types {
-                    self.type_params(&binding.type_params, &binding.name, head);
-                    self.ty(&binding.ty, &binding.name, head);
+                    self.type_params(&binding.type_params, &binding.name, &head);
+                    self.ty(&binding.ty, &binding.name, &head);
                 }
                 for method in &block.methods {
-                    let declared = reach(method.visibility, method.is_export);
-                    self.function(method, claimed(declared));
+                    let declared = self.declared(method.visibility, method.is_export);
+                    let reach = claimed(self, declared);
+                    self.function(method, &reach);
                 }
                 for c in &block.constants {
-                    self.ty(&c.ty, &c.name, claimed(c.visibility));
+                    let declared = self.declared(c.visibility, false);
+                    let reach = claimed(self, declared);
+                    self.ty(&c.ty, &c.name, &reach);
                 }
             }
             Item::Trait(decl) => {
-                self.bounds(&decl.supertraits, &decl.name, decl.visibility);
-                self.type_params(&decl.type_params, &decl.name, decl.visibility);
+                let reach = self.declared(decl.visibility, false);
+                self.bounds(&decl.supertraits, &decl.name, &reach);
+                self.type_params(&decl.type_params, &decl.name, &reach);
                 for assoc in &decl.associated_types {
-                    self.type_params(&assoc.type_params, &assoc.name, decl.visibility);
-                    self.bounds(&assoc.bounds, &assoc.name, decl.visibility);
+                    self.type_params(&assoc.type_params, &assoc.name, &reach);
+                    self.bounds(&assoc.bounds, &assoc.name, &reach);
                 }
                 for method in &decl.methods {
-                    self.function(method, decl.visibility);
+                    self.function(method, &reach);
                 }
             }
             Item::Interface(decl) => {
+                let reach = self.declared(decl.visibility, false);
                 for method in &decl.methods {
-                    self.function(method, decl.visibility);
+                    self.function(method, &reach);
                 }
             }
             Item::Resource(decl) => {
-                self.type_params(&decl.type_params, &decl.name, decl.visibility);
+                let reach = self.declared(decl.visibility, false);
+                self.type_params(&decl.type_params, &decl.name, &reach);
                 if let Some(parent) = &decl.parent {
-                    self.ty(parent, &decl.name, decl.visibility);
+                    self.ty(parent, &decl.name, &reach);
                 }
                 for method in &decl.methods {
-                    self.function(method, decl.visibility);
+                    self.function(method, &reach);
                 }
             }
             Item::Struct(decl) => {
-                self.type_params(&decl.type_params, &decl.name, decl.visibility);
+                let reach = self.declared(decl.visibility, false);
+                self.type_params(&decl.type_params, &decl.name, &reach);
                 for field in &decl.fields {
-                    let field_reach = field.visibility.narrower(decl.visibility);
-                    self.ty(&field.ty, &decl.name, field_reach);
+                    let field_reach = self
+                        .reaches
+                        .meet(&self.declared(field.visibility, false), &reach);
+                    self.ty(&field.ty, &decl.name, &field_reach);
                 }
             }
             Item::Variant(decl) => {
-                self.type_params(&decl.type_params, &decl.name, decl.visibility);
+                let reach = self.declared(decl.visibility, false);
+                self.type_params(&decl.type_params, &decl.name, &reach);
                 for payload in decl.cases.iter().filter_map(|case| case.payload.as_ref()) {
-                    self.ty(payload, &decl.name, decl.visibility);
+                    self.ty(payload, &decl.name, &reach);
                 }
             }
             Item::Newtype(decl) => {
-                self.type_params(&decl.type_params, &decl.name, decl.visibility);
-                self.ty(&decl.ty, &decl.name, decl.visibility);
+                let reach = self.declared(decl.visibility, false);
+                self.type_params(&decl.type_params, &decl.name, &reach);
+                self.ty(&decl.ty, &decl.name, &reach);
             }
-            Item::Global(decl) => self.ty(&decl.ty, &decl.name, decl.visibility),
+            Item::Global(decl) => {
+                let reach = self.declared(decl.visibility, false);
+                self.ty(&decl.ty, &decl.name, &reach);
+            }
             Item::Use(_)
             | Item::Enum(_)
             | Item::Flags(_)
@@ -158,7 +179,7 @@ impl Walk<'_> {
         }
     }
 
-    fn function(&mut self, f: &Function, item_reach: Visibility) {
+    fn function(&mut self, f: &Function, item_reach: &Reach) {
         self.type_params(&f.type_params, &f.name, item_reach);
         for param in &f.params {
             // A receiver names the impl target, not a type the caller writes.
@@ -171,19 +192,19 @@ impl Walk<'_> {
         }
     }
 
-    fn type_params(&mut self, params: &[GenericParam], item: &str, item_reach: Visibility) {
+    fn type_params(&mut self, params: &[GenericParam], item: &str, item_reach: &Reach) {
         self.check(item, item_reach, |sites| sites.visit_generic_params(params));
     }
 
-    fn bounds(&mut self, bounds: &[TraitBound], item: &str, item_reach: Visibility) {
+    fn bounds(&mut self, bounds: &[TraitBound], item: &str, item_reach: &Reach) {
         self.check(item, item_reach, |sites| sites.visit_trait_bounds(bounds));
     }
 
-    fn ty(&mut self, ty: &Type, item: &str, item_reach: Visibility) {
+    fn ty(&mut self, ty: &Type, item: &str, item_reach: &Reach) {
         self.check(item, item_reach, |sites| sites.visit_type(ty));
     }
 
-    fn check(&mut self, item: &str, item_reach: Visibility, collect: impl FnOnce(&mut Sites)) {
+    fn check(&mut self, item: &str, item_reach: &Reach, collect: impl FnOnce(&mut Sites)) {
         let mut sites = Sites(Vec::new());
         collect(&mut sites);
         for (id, span) in sites.0 {
@@ -191,18 +212,18 @@ impl Walk<'_> {
         }
     }
 
-    fn site(&mut self, id: AstId, span: Span, item: &str, item_reach: Visibility) {
+    fn site(&mut self, id: AstId, span: Span, item: &str, item_reach: &Reach) {
         let Some(def) = self.resolutions.declared(id) else {
             return;
         };
         let defs = self.resolutions.defs();
-        let named_reach = defs.visibility(def);
-        if named_reach < item_reach {
+        let named_reach = defs.reach(def);
+        if !self.reaches.lies_within(item_reach, &named_reach) {
             self.out.push((
                 self.source.clone(),
                 SignatureReachViolation {
                     item: item.to_string(),
-                    item_reach,
+                    item_reach: item_reach.clone(),
                     named: defs.name(def).to_string(),
                     named_reach,
                     span,
@@ -212,16 +233,16 @@ impl Walk<'_> {
     }
 
     /// The reach of the declaration `id` names. A binder carries none.
-    fn site_reach(&self, id: AstId) -> Option<Visibility> {
+    fn site_reach(&self, id: AstId) -> Option<Reach> {
         let def = self.resolutions.declared(id)?;
-        Some(self.resolutions.defs().visibility(def))
+        Some(self.resolutions.defs().reach(def))
     }
 
     /// How far an impl's members reach. An impl declares no visibility of its
     /// own, so it takes one from what a caller must write to select it: the
     /// head, and the bounds gating it — a type that cannot name `T`'s bound
     /// cannot satisfy it, and so never reaches the members.
-    fn head_reach(&self, block: &ImplBlock) -> Visibility {
+    fn head_reach(&self, block: &ImplBlock) -> Reach {
         let mut sites = Sites(Vec::new());
         for ty in block.trait_type.iter().chain([&block.ty]) {
             sites.visit_type(ty);
@@ -231,7 +252,7 @@ impl Walk<'_> {
             .0
             .into_iter()
             .filter_map(|(id, _)| self.site_reach(id))
-            .fold(Visibility::Public, Visibility::narrower)
+            .fold(Reach::Everywhere, |a, b| self.reaches.meet(&a, &b))
     }
 }
 

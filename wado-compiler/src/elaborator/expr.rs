@@ -50,6 +50,7 @@ use crate::elaborator::types::{
 use crate::escape::{unescape_byte, unescape_char};
 use crate::lexer::defaults_to_float;
 use crate::primitive::PrimitiveType;
+use crate::reach::Reach;
 use crate::tir::StructDef;
 use crate::type_table::AnonStructId;
 use std::cell::OnceCell;
@@ -2198,13 +2199,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return;
         };
         let vantage = self.visibility_vantage(node);
-        if *impl_module == vantage {
+        let Some(reach) = self
+            .symbols
+            .reaches()
+            .barrier(visibility, impl_module, &vantage)
+        else {
             return;
-        }
-        let same_package = impl_module.same_package(&vantage);
-        if visibility.reachable_from(same_package) {
-            return;
-        }
+        };
         let type_name = match owner {
             MemberOwner::Type(id) => self.tysys.type_id_to_string(id),
             MemberOwner::Named(name) => name.to_string(),
@@ -2215,7 +2216,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             type_name,
             member_name: member_name.to_string(),
             member_kind,
-            visibility,
+            reach,
             span,
         });
     }
@@ -2246,25 +2247,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             _ => return,
         };
 
-        // Same module — always allowed
         let vantage = self.visibility_vantage(node);
-        if module_source == vantage {
+        let Some(struct_info) = self.struct_fields_of_type(struct_type) else {
             return;
-        }
-
-        let same_package = module_source.same_package(&vantage);
-        if let Some(struct_info) = self.struct_fields_of_type(struct_type) {
-            for (fname, _, vis) in &struct_info.fields {
-                if fname == field_name && !vis.reachable_from(same_package) {
-                    let _ = self.emit(TypeError::PrivateFieldAccess {
-                        struct_name,
-                        field_name: field_name.to_string(),
-                        visibility: *vis,
-                        span,
-                    });
-                    return;
-                }
-            }
+        };
+        let Some((.., vis)) = struct_info.fields.iter().find(|(n, ..)| n == field_name) else {
+            return;
+        };
+        if let Some(reach) = self
+            .symbols
+            .reaches()
+            .barrier(*vis, &module_source, &vantage)
+        {
+            let _ = self.emit(TypeError::PrivateFieldAccess {
+                struct_name,
+                field_name: field_name.to_string(),
+                reach,
+                span,
+            });
         }
     }
 
@@ -4549,19 +4549,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let vantage = self.visibility_vantage(Some(struct_lit.id));
         let (struct_field_defaults, hidden_fields): (
             Vec<Option<ast::Expr>>,
-            IndexMap<String, Visibility>,
+            IndexMap<String, Reach>,
         ) = match self.struct_fields_of_written_decl(struct_decl) {
             Some(info) => {
-                let hidden = if struct_module_source == vantage {
-                    IndexMap::default()
-                } else {
-                    let same_package = struct_module_source.same_package(&vantage);
-                    info.fields
-                        .iter()
-                        .filter(|(_, _, vis)| !vis.reachable_from(same_package))
-                        .map(|(name, _, vis)| (name.clone(), *vis))
-                        .collect()
-                };
+                let reaches = self.symbols.reaches();
+                let hidden = info
+                    .fields
+                    .iter()
+                    .filter_map(|(name, _, vis)| {
+                        let reach = reaches.barrier(*vis, &struct_module_source, &vantage)?;
+                        Some((name.clone(), reach))
+                    })
+                    .collect();
                 (info.field_defaults.clone(), hidden)
             }
             None => (Vec::new(), IndexMap::default()),
@@ -4595,12 +4594,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
         }
 
-        for (field_name, &visibility) in &hidden_fields {
+        for (field_name, reach) in &hidden_fields {
             if provided_names.contains(field_name) || !struct_lit.spreads.is_empty() {
                 let _ = self.emit(TypeError::PrivateFieldAccess {
                     struct_name: display_name.clone(),
                     field_name: field_name.clone(),
-                    visibility,
+                    reach: reach.clone(),
                     span: struct_lit.span,
                 });
             }
@@ -4865,18 +4864,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 continue;
             };
             let vantage = self.visibility_vantage(Some(struct_lit.id));
-            if *module == vantage {
-                continue;
-            }
-            let same_package = module.same_package(&vantage);
             let Some((.., vis)) = fields.iter().find(|(n, ..)| n == name) else {
                 continue;
             };
-            if !vis.reachable_from(same_package) {
+            if let Some(reach) = self.symbols.reaches().barrier(*vis, module, &vantage) {
                 let _ = self.emit(TypeError::PrivateFieldAccess {
                     struct_name: self.tysys.type_id_to_string(base_types[base_idx]),
                     field_name: name.clone(),
-                    visibility: *vis,
+                    reach,
                     span: struct_lit.span,
                 });
             }

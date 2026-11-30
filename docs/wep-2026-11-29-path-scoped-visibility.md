@@ -59,7 +59,10 @@ them, whatever a given compile loads. It names nothing outside that package,
 since an `internal` item never leaves it.
 
 A reach is therefore a set of the package's modules, and every comparison below
-compares sets. [Visibility](./spec-modules.md#visibility) says a module has no
+compares sets. A module may be any file a `use` reads, whatever its extension,
+so the sets are compared over every path. A path holds at most four names after
+its first `**`: comparing sets of patterns costs time exponential in them, and
+a layout needs one or two. [Visibility](./spec-modules.md#visibility) says a module has no
 privacy of its own beyond its file, so there is no `pub(crate)` /
 `pub(super)` family, and that sentence changes. No enclosing module narrows an
 item still. A path-scoped reach lists the modules it admits instead.
@@ -79,9 +82,20 @@ A test module is a module of the package like any other, so a bound admits it
 only when a path names it, as it would any module (`"../tests/**"`). Naming the
 tests costs the build nothing: a test never enters what the package builds.
 
-A path that matches no module draws a warning, not an error. It may be a typo,
-or a layer not written yet, and an error would stop the build in the middle of
-that work, as the unused diagnostics are warnings for the same reason.
+A path holding no `*` that names no file draws a warning, not an error: it is a
+typo, and an error would stop the build in the middle of the work, as the unused
+diagnostics are warnings for the same reason. The compiler asks the host whether
+that one file exists, which it can already do. A pattern that matches nothing
+is not diagnosed by the compiler, since telling would take a listing of the
+package's files, which the host does not offer. A layer not written yet is
+also the likelier reading of one. `wado query reach` reports such patterns
+instead.
+
+A reach whose bound and modifier together admit nothing beyond the declaring
+file also draws a warning: the item is private in all but name.
+
+`core:` and `wasi:` follow the same rule with no exception, by their paths
+inside the standard library, so one rule decides every reach.
 
 ### `#![internal("<path>", …)]` bounds a whole module
 
@@ -134,10 +148,10 @@ checks it.
    takes one refers to it rather than restating it. They have no `?`, no
    bracket expression and no escape, so the toolchain matches them itself
    rather than through a general glob library.
-2. The compiler parses and resolves `internal(…)` and `#![internal(…)]`,
-   enforces them at every name, and extends the signature rule to them, tested
-   from e2e fixtures. The rules go into
-   [Visibility](./spec-modules.md#visibility).
+2. Done: the compiler parses and resolves `internal(…)` and
+   `#![internal(…)]`, enforces them at every name, and extends the signature
+   rule to them, tested from e2e fixtures. The rules are in
+   [Path-Scoped Reach](./spec-modules.md#path-scoped-reach).
 3. `wado query reach [dir]` lists a package's path-scoped items and module
    bounds, the modules each path matches and the paths that match none.
    `--symbol <notation>` lists the modules one item reaches. `--json` gives the
@@ -158,3 +172,6 @@ checks it.
   not decided. Nothing needs it yet.
 - A dependency of another package cannot be bounded this way, such as keeping
   `core:process` out of a layer.
+- Comparing two reaches can take time exponential in their patterns. The bound
+  on names after `**` covers deep `**` chains only. Many patterns of the form
+  `"./*a*zzz…"`, `"./*b*zzz…"`, … still slow a compile: ten of them take seconds.

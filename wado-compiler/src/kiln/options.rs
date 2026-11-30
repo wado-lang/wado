@@ -8,12 +8,12 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ast::Visibility;
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::hashmap::IndexSet;
 use crate::module_source::ModuleSource;
 use crate::name::to_cm_name;
 use crate::primitive::PrimitiveType;
+use crate::reach::Reach;
 use crate::semantics::Semantics;
 use crate::symbol::SymbolKind;
 use crate::tir::{FunctionRef, ResolvedType, TirExpr, TirExprKind, TirField, TirModule, TypeId};
@@ -201,8 +201,8 @@ pub fn extract_options_descriptor(
 
     if !sem
         .symbols
-        .effective_visibility_in_module(module, "Options")
-        .is_some_and(Visibility::is_public)
+        .effective_reach_in_module(module, "Options")
+        .is_some_and(|reach| matches!(reach, Reach::Everywhere))
     {
         diagnostics.push(Diagnostic {
             severity: Severity::Error,
