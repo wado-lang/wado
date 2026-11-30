@@ -547,7 +547,10 @@ mod tests {
         assert!(p.reaches.admits(&src, &p.b));
         let only_b = p.within(&["./src/b.wado"]);
         assert!(!p.reaches.admits(&only_b, &p.c));
-        assert!(!p.reaches.admits(&src, &ModuleSource::rt()), "another package");
+        assert!(
+            !p.reaches.admits(&src, &ModuleSource::rt()),
+            "another package"
+        );
     }
 
     #[test]

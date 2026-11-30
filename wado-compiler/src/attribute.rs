@@ -722,7 +722,12 @@ pub fn check(written: &WrittenAttribute<'_>, in_program: bool) -> Option<Attribu
     if name == WIRE {
         return wire_fault(written, schema);
     }
-    if name == INTERNAL && written.earlier_in_module.iter().any(|attr| attr.name == INTERNAL) {
+    if name == INTERNAL
+        && written
+            .earlier_in_module
+            .iter()
+            .any(|attr| attr.name == INTERNAL)
+    {
         return Some(AttributeFault::RepeatedInModule);
     }
     if name == COVERAGE && !matches!(args, [AttrArg::Ident(word)] if word == "off") {
