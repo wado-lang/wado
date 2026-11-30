@@ -21,8 +21,15 @@ work tree, a directory holds the files Git lists, tracked or not but never
 ignored, and none in a submodule: the code that is the repository's own to
 fold. Elsewhere it is walked, skipping a directory named `target` or `build`,
 or one whose name starts with `.`. A file Git's attributes mark
-`linguist-generated` is left out too: a generator repeats its own shapes by
-construction.
+`linguist-generated` is left out too, since a generator repeats its own shapes
+by construction. So is one they mark `-windrow`, for code that repeats a shape
+on purpose:
+
+```gitattributes
+# Each fixture states one case whole, so fixtures repeat their setup.
+wado-compiler/tests/fixtures/** -windrow
+```
+
 `--min-tokens` is the smallest node compared, in tokens, at least 6; the
 default is 40.
 `--similarity` is the least similarity reported, in (0, 1]; the default is 0.8.

@@ -5,7 +5,7 @@
 
 use { is_source, read_source, Scanner, Measure, AddedLines } from "./lib.wado";
 use { Stdin } from "wasi:cli";
-use { generated_among } from "./generated.wado";
+use { left_out_among } from "./left_out.wado";
 use { args, println, eprintln, Stdout, Stderr, Environment } from "core:cli";
 use fs from "core:fs";
 use { Preopens, WalkEntry } from "core:fs";
@@ -128,10 +128,10 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
             }
         }
     }
-    let generated = match generated_among(paths) {
+    let left_out = match left_out_among(paths) {
         Ok(set) => set,
         Err(e) => {
-            eprintln(`no file is left out as generated: ${e}`);
+            eprintln(`no file is left out by its attributes: ${e}`);
             HashSet::<String>::new();
         },
     };
@@ -140,7 +140,7 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
     let mut files = 0;
     let mut bytes = 0;
     for let path of paths {
-        if generated.contains_str(&path) {
+        if left_out.contains_str(&path) {
             continue;
         }
         let source = match fs::read_to_string(&path) {
@@ -177,7 +177,7 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
     }
     let total = compared - started;
     eprintln(
-        `${files} files (${generated.len()} generated left out), ${bytes as f64 / 1e6:.1} MB, ${groups.len()} groups`,
+        `${files} files (${left_out.len()} left out), ${bytes as f64 / 1e6:.1} MB, ${groups.len()} groups`,
     );
     eprintln(
         `read ${seconds(parsed - started):.1}s, compared ${seconds(compared - parsed):.1}s, total ${seconds(total):.1}s: ${bytes as f64 / 1e6 / seconds(
