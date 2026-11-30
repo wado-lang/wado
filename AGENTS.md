@@ -182,6 +182,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `tools/` — the scripts `mise` tasks and CI run, the baselines they check against, and `tools/bin`, the wrappers on `PATH`.
 - `cloudflare-worker/` — serves a `wasi:http/service` component from a Cloudflare Worker, via jco.
 - `package-eddy/` — a code review bot in Wado, on the Anthropic API for now; later, models of several providers review a change by exchanging opinions. Its docs and research live in this repository.
+- `package-firebrand/` — searches Rust and Wado declarations by name, owner, signature and doc comment, exactly or fuzzily, for a coding agent to call instead of grep.
 - `package-gale/` — a parser generator compatible with ANTLR4 (`.g4`) in Wado.
 - `package-gale-highlight-html/` — a syntax highlighter for HTML that highlights embedded CSS and JavaScript as those languages, built with `package-gale` on the grammars-v4 grammars.
 - `package-gale-highlight-wado/` — a syntax highlighter for Wado source code, built with `package-gale` from `package-wado`'s grammar.

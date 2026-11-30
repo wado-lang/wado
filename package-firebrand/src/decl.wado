@@ -1,0 +1,319 @@
+//! Declarations read off a syntax tree in no grammar's types: each one's kind,
+//! name, owner, signature and doc comment, which is all a search reads.
+
+use { HashMap } from "core:collections";
+
+pub enum DeclKind {
+    Fn,
+    Struct,
+    Enum,
+    Union,
+    Variant,
+    Flags,
+    Trait,
+    Interface,
+    Resource,
+    Type,
+}
+
+/// One declaration. `head` is its signature on one line: the source from its
+/// visibility to the body's `{` or the closing `;`, attributes left out and
+/// whitespace collapsed. `owner` is the head of the `impl`, trait, interface or
+/// resource it is a member of, empty at the top level. `doc` is the doc comment
+/// above it, its markers stripped.
+pub struct Decl {
+    pub path: String,
+    pub line: i32,
+    pub kind: DeclKind,
+    pub name: String,
+    pub owner: String,
+    pub head: String,
+    pub doc: String,
+}
+
+/// What a node kind means to the extraction. An `item` node starts a
+/// declaration's text, attributes and doc comment included. A `decl` node is a
+/// declaration, named by the first `name` node inside it. An `owner` node's
+/// head owns the declarations nested in it. A `test` node and what it holds is
+/// left out.
+pub struct Role {
+    pub item: bool = false,
+    pub decl: Option<DeclKind> = null,
+    pub owner: bool = false,
+    pub name: bool = false,
+    pub test: bool = false,
+}
+
+/// A grammar's node kinds by what they mean here; a kind not listed is none of
+/// them.
+pub struct Grammar {
+    pub roles: HashMap<i32, Role>,
+}
+
+/// The nodes of one file's tree, in order of their open rows: `close[i]` is
+/// the index after the last node inside node `i`, so its subtree is
+/// `i + 1 ..< close[i]`.
+pub struct Nodes {
+    pub kind: List<i32> = [],
+    pub start: List<i32> = [],
+    pub end: List<i32> = [],
+    pub close: List<i32> = [],
+    open: List<i32> = [],
+}
+
+impl Nodes {
+    pub fn open(&mut self, kind: i32, start: i32, end: i32) {
+        self.open.push(self.kind.len());
+        self.kind.push(kind);
+        self.start.push(start);
+        self.end.push(end);
+        self.close.push(-1);
+    }
+
+    pub fn close(&mut self) {
+        let i = self.open.pop().expect("a close row follows its open row");
+        self.close[i] = self.kind.len();
+    }
+
+    pub fn len(&self) -> i32 {
+        return self.kind.len();
+    }
+}
+
+/// Each declaration in a file, in source order.
+pub fn extract(path: &String, source: &String, nodes: &Nodes, grammar: &Grammar) -> List<Decl> {
+    assert nodes.open.is_empty(), "every node is closed";
+    let lines = line_starts(source);
+    let mut out: List<Decl> = [];
+    // The innermost item and owner around node `i`, as indices, or -1.
+    let mut items: List<i32> = [];
+    let mut owners: List<i32> = [];
+    let mut i = 0;
+    while i < nodes.len() {
+        while !items.is_empty() && nodes.close[items[items.len() - 1]] <= i {
+            items.pop();
+        }
+        while !owners.is_empty() && nodes.close[owners[owners.len() - 1]] <= i {
+            owners.pop();
+        }
+        let Some(role) = grammar.roles.get(nodes.kind[i]) else {
+            i += 1;
+            continue;
+        };
+        if role.test {
+            i = nodes.close[i];
+            continue;
+        }
+        if role.item {
+            let text = source.slice(nodes.start[i], nodes.end[i]);
+            if is_test_item(text) {
+                i = nodes.close[i];
+                continue;
+            }
+            items.push(i);
+        }
+        if let Some(kind) = role.decl && let Some(name) = first_name(nodes, grammar, i, source) && !items.is_empty() {
+            let item = items[items.len() - 1];
+            let owner = if owners.is_empty() {
+                "";
+            } else {
+                let o = owners[owners.len() - 1];
+                head_of(source, nodes.start[o], nodes.end[o]);
+            };
+            let head_start = nodes.start[item] + attributes_end(source.slice(nodes.start[item], nodes.end[item]));
+            out.push(Decl {
+                path: *path,
+                line: line_of(&lines, head_start),
+                kind,
+                name,
+                owner,
+                head: head_of(source, nodes.start[item], nodes.end[item]),
+                doc: doc_above(source, nodes.start[item]),
+            });
+        }
+        if role.owner {
+            owners.push(i);
+        }
+        i += 1;
+    }
+    return out;
+}
+
+fn first_name(nodes: &Nodes, grammar: &Grammar, decl: i32, source: &String) -> Option<String> {
+    for let j of decl + 1..<nodes.close[decl] {
+        if let Some(role) = grammar.roles.get(nodes.kind[j]) && role.name {
+            return Some(source.slice(nodes.start[j], nodes.end[j]).to_string());
+        }
+    }
+    return null;
+}
+
+/// Whether an item's attributes mark it test code: `#[test]`, or a `cfg`
+/// naming `test`.
+fn is_test_item(text: StrSlice) -> bool {
+    let attrs = text.slice(0, attributes_end(text));
+    return attrs.contains("#[test]") || attrs.contains("cfg(test)");
+}
+
+/// The byte offset where an item's leading attributes end.
+fn attributes_end(text: StrSlice) -> i32 {
+    let mut i = skip_space(text, 0);
+    while i + 1 < text.len() && unchecked text.byte_at(i) == b'#' {
+        let mut j = i + 1;
+        if unchecked text.byte_at(j) == b'!' {
+            j += 1;
+        }
+        if j >= text.len() || unchecked text.byte_at(j) != b'[' {
+            break;
+        }
+        let mut depth = 0;
+        while j < text.len() {
+            let b = unchecked text.byte_at(j);
+            if b == b'[' {
+                depth += 1;
+            } else if b == b']' {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            } else if b == b'"' {
+                j = skip_string(text, j);
+            }
+            j += 1;
+        }
+        i = skip_space(text, j + 1);
+    }
+    return i;
+}
+
+fn skip_space(text: StrSlice, from: i32) -> i32 {
+    let mut i = from;
+    while i < text.len() && (unchecked text.byte_at(i)).is_ascii_whitespace() {
+        i += 1;
+    }
+    return i;
+}
+
+/// The index of the `"` closing the string opened at `open`.
+fn skip_string(text: StrSlice, open: i32) -> i32 {
+    let mut j = open + 1;
+    while j < text.len() {
+        let b = unchecked text.byte_at(j);
+        if b == b'\\' {
+            j += 2;
+            continue;
+        }
+        if b == b'"' {
+            return j;
+        }
+        j += 1;
+    }
+    return j;
+}
+
+/// The signature of the item spanning `start..<end`: its text after the
+/// attributes, up to the first `{` or `;` outside brackets, on one line.
+pub fn head_of(source: &String, start: i32, end: i32) -> String {
+    let text = source.slice(start, end);
+    let from = attributes_end(text);
+    let mut depth = 0;
+    let mut stop = text.len();
+    let mut i = from;
+    while i < text.len() {
+        let b = unchecked text.byte_at(i);
+        if b == b'(' || b == b'[' {
+            depth += 1;
+        } else if b == b')' || b == b']' {
+            depth -= 1;
+        } else if b == b'"' {
+            i = skip_string(text, i);
+        } else if depth == 0 && (b == b'{' || b == b';') {
+            stop = i;
+            break;
+        }
+        i += 1;
+    }
+    return one_line(text.slice(from, stop));
+}
+
+/// `text` with each run of whitespace made one space, none after an opening
+/// bracket or before a closing one or a comma, and no comma before a closing
+/// bracket.
+pub fn one_line(text: StrSlice) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut pending_space = false;
+    for let c of text.chars() {
+        if c.is_whitespace() {
+            pending_space = !out.is_empty();
+            continue;
+        }
+        if c == ')' || c == ']' {
+            if out.ends_with(",") {
+                out.truncate(out.len() - 1);
+            }
+            pending_space = false;
+        }
+        if c == ',' {
+            pending_space = false;
+        }
+        if pending_space && !out.ends_with("(") && !out.ends_with("[") {
+            out.push(' ');
+        }
+        pending_space = false;
+        out.push(c);
+    }
+    return out;
+}
+
+/// The `///` lines right above `start`, markers and indentation stripped, one
+/// per line.
+fn doc_above(source: &String, start: i32) -> String {
+    let mut lines: List<String> = [];
+    let mut end = start;
+    while end > 0 && unchecked source.byte_at(end - 1) != b'\n' {
+        end -= 1;
+    }
+    while end > 0 {
+        let line_end = end - 1;
+        let mut line_start = line_end;
+        while line_start > 0 && unchecked source.byte_at(line_start - 1) != b'\n' {
+            line_start -= 1;
+        }
+        let line = source.slice(line_start, line_end).trim();
+        let Some(rest) = line.strip_prefix("///") else {
+            break;
+        };
+        if rest.starts_with("/") {
+            break;
+        }
+        lines.push(rest.trim().to_string());
+        end = line_start;
+    }
+    lines.reverse();
+    return lines.join("\n");
+}
+
+fn line_starts(source: &String) -> List<i32> {
+    let mut out: List<i32> = [0];
+    for let i of 0..<source.len() {
+        if unchecked source.byte_at(i) == b'\n' {
+            out.push(i + 1);
+        }
+    }
+    return out;
+}
+
+/// The 1-based line holding byte `offset`.
+fn line_of(starts: &List<i32>, offset: i32) -> i32 {
+    let mut lo = 0;
+    let mut hi = starts.len();
+    while hi - lo > 1 {
+        let mid = (lo + hi) / 2;
+        if starts[mid] <= offset {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    return lo + 1;
+}

@@ -1,0 +1,50 @@
+//! The source files a search reads: those Git tracks or would track, less the
+//! ones its attributes mark generated, whose declarations no one wrote.
+
+use { availability, cmd, Availability, Process } from "core:process";
+use { HashSet } from "core:collections";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+use { is_source } from "./lib.wado";
+
+/// Directories whose sources are test programs rather than code to call: the
+/// compiler's e2e fixtures and Gale's generated tests.
+global TEST_CORPORA: List<String> = ["wado-compiler/tests/", "package-gale/tests/generated/"];
+
+/// The Rust and Wado files under `roots`, as paths relative to the
+/// repository, or why Git could not list them. `all` keeps the test corpora.
+pub fn source_files(roots: &List<String>, all: bool) -> Result<List<String>, String> with (Process, Preopens) {
+    let spawning = availability();
+    if spawning != Availability::Available {
+        return Result::Err(`this host does not run git (${spawning})`);
+    }
+    let listed = cmd`git ls-files -z --cached --others --exclude-standard -- ${roots}`.read().map_err(|e| `${e}`)?;
+    let mut paths: List<String> = [];
+    for let p of String::try_from_utf8(listed).map_err(|e| `${e}`)?.split("\u{0}") {
+        let path = p.to_string();
+        let wanted = is_source(&path) && (all || !TEST_CORPORA.iter_ref().any(|c| path.starts_with(*c)));
+        // The index still lists a file deleted from the work tree.
+        if wanted && fs::exists(&path) {
+            paths.push(path);
+        }
+    }
+    if paths.is_empty() {
+        return Result::Ok(paths);
+    }
+    let attrs = cmd`git check-attr -z linguist-generated -- ${paths}`.read().map_err(|e| `${e}`)?;
+    let generated = marked_generated(String::try_from_utf8(attrs).map_err(|e| `${e}`)?);
+    return Result::Ok(paths.into_iter().filter(|p| !generated.contains(p)).collect());
+}
+
+/// The paths `git check-attr -z linguist-generated` printed as set: each
+/// record is `path NUL attribute NUL value NUL`.
+fn marked_generated(records: String) -> HashSet<String> {
+    let fields: List<String> = records.split("\u{0}").map(|s| s.to_string()).collect();
+    let mut out = HashSet::<String>::new();
+    for let mut i = 0; i + 2 < fields.len(); i += 3 {
+        if fields[i + 2] == "true" || fields[i + 2] == "set" {
+            out.insert(fields[i]);
+        }
+    }
+    return out;
+}

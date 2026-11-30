@@ -1,5 +1,28 @@
-# firebrand
+# Firebrand Development Guide
 
-- [ ] Say in one paragraph what the package is.
+Firebrand searches Rust and Wado declarations by name, owner, signature and doc
+comment, exactly or fuzzily, for a coding agent to call instead of grep. The
+`wado-package-standard` skill says where each kind of file goes.
+[README.md](./README.md) is the user manual.
 
-Its files follow [the standard package layout](https://github.com/wado-lang/wado/blob/v0.0.41/docs/spec-package-standard.md).
+## Architecture
+
+A language adapter parses a file with its Gale parser and copies the tree's
+nodes into `Nodes`, which names no grammar's types, with a `Grammar` saying
+which node kinds start an item, declare something, own members, name a
+declaration or hold test code. `extract` then reads the declarations off the
+nodes and the source text alone, so the two languages share it. The search
+indexes each declaration's words by field and ranks them against the query,
+and a query that spells signature punctuation is also matched as a token
+pattern. The CLI lists the files through Git and keeps each file's
+declarations in a cache keyed by its size and modification time.
+
+## Running tests
+
+```sh
+wado test package-firebrand
+```
+
+`tests/extract_test.wado` compiles both parsers, so it is slow to build. A test
+of the search alone goes in `tests/search_test.wado`, which builds
+declarations by hand and compiles in seconds.

@@ -1,5 +1,95 @@
-use { println, Stdout } from "core:cli";
+//! `firebrand [--exact] [--limit N] [--all] [--cache FILE] <query> [path…]`:
+//! the declarations under the paths that best match the query, one a line.
 
-export fn run() with Stdout {
-    println("Hello, world!");
+use { source_decls, Decl } from "./lib.wado";
+use { source_files } from "./files.wado";
+use { load } from "./cache.wado";
+use { index, search } from "./search.wado";
+use { args, println, eprintln, exit, Stdout, Stderr, Environment, Exit } from "core:cli";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+use { Process } from "core:process";
+
+global USAGE: String = "usage: firebrand [--exact] [--limit N] [--all] [--cache FILE] <query> [path…]";
+
+fn read_decls(path: &String) -> Result<List<Decl>, String> with Preopens {
+    let source = fs::read_to_string(path).map_err(|e| `${e}`)?;
+    return source_decls(path, &source);
+}
+
+/// One hit: where it is, the owner it belongs to, its signature, and the first
+/// line of its doc comment.
+fn render(d: &Decl) -> String {
+    let mut line = `${d.path}:${d.line}: `;
+    if !d.owner.is_empty() {
+        line.push_str(`[${d.owner}] `);
+    }
+    line.push_str(&d.head);
+    if let Some([first, _]) = d.doc.split_once("\n") {
+        line.push_str(`  // ${first}`);
+    } else if !d.doc.is_empty() {
+        line.push_str(`  // ${d.doc}`);
+    }
+    return line;
+}
+
+export fn run() with (Stdout, Stderr, Environment, Exit, Preopens, Process) {
+    let argv = args();
+    let mut exact = false;
+    let mut all = false;
+    let mut limit = 20;
+    let mut cache_path = "scratchpad/firebrand-cache.json";
+    let mut rest: List<String> = [];
+    for let mut i = 0; i < argv.len(); i += 1 {
+        if argv[i] == "--exact" {
+            exact = true;
+        } else if argv[i] == "--all" {
+            all = true;
+        } else if argv[i] == "--limit" && i + 1 < argv.len() {
+            i += 1;
+            limit = i32::from_str(&argv[i]).expect("--limit takes a number");
+        } else if argv[i] == "--cache" && i + 1 < argv.len() {
+            i += 1;
+            cache_path = argv[i];
+        } else {
+            rest.push(argv[i]);
+        }
+    }
+    if rest.is_empty() {
+        eprintln(USAGE);
+        exit(2);
+    }
+    let query = rest[0];
+    let mut roots: List<String> = [];
+    for let i of 1..<rest.len() {
+        roots.push(rest[i]);
+    }
+    if roots.is_empty() {
+        roots.push(".");
+    }
+    let files = match source_files(&roots, all) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln(`error: ${e}`);
+            exit(1);
+        },
+    };
+    let mut cache = load(&cache_path);
+    let mut decls: List<Decl> = [];
+    for let f of &files {
+        match cache.decls(f, read_decls) {
+            Ok(ds) => decls.extend(&ds),
+            Err(e) => eprintln(`skipped ${f}: ${e}`),
+        }
+    }
+    if roots == ["."] {
+        cache.keep_only(&files);
+    }
+    if let Err(e) = cache.store(&cache_path) {
+        eprintln(`cache not written: ${e}`);
+    }
+    let hits = search(&index(&decls), &query, limit, exact);
+    for let h of hits {
+        println(render(&decls[h.decl]));
+    }
 }

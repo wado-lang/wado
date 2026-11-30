@@ -1,0 +1,82 @@
+use { Decl, DeclKind } from "../src/decl.wado";
+use { index, search, split_identifier, stem, terms, code_tokens, holds_in_order, similarity } from "../src/search.wado";
+
+fn decl(name: String, owner: String, head: String, doc: String) -> Decl {
+    return Decl { path: "a.wado", line: 1, kind: DeclKind::Fn, name, owner, head, doc };
+}
+
+fn corpus() -> List<Decl> {
+    return [
+        decl(
+            "get_ref_str",
+            "impl<K, V> HashMap<K, V>",
+            "pub fn get_ref_str<S: AsStrSlice>(&self, key: S) -> Option<&V>",
+            "Looks up by a view.",
+        ),
+        decl("insert", "impl<K, V> HashMap<K, V>", "pub fn insert(&mut self, key: K, value: V)", ""),
+        decl("parse_url", "", "pub fn parse_url(text: String) -> Result<Url, ParseError>", "Parses a URL."),
+        decl("first_child", "impl Tree", "fn first_child(&mut self, node: &mut Tree) -> Option<Node>", ""),
+        decl("retry_with_backoff", "", "fn retry_with_backoff(attempts: i32)", "Retries a request."),
+    ];
+}
+
+fn names(query: String, exact: bool) -> List<String> {
+    let decls = corpus();
+    let ix = index(&decls);
+    return search(&ix, &query, 3, exact).into_iter().map(|h| decls[h.decl].name).collect();
+}
+
+test "identifiers split into lower-case parts" {
+    assert split_identifier(&"get_ref_str") == ["get", "ref", "str"];
+    assert split_identifier(&"HTTPServer2") == ["http", "server"];
+    assert split_identifier(&"AsStrSlice") == ["as", "str", "slice"];
+}
+
+test "stems meet" {
+    assert stem("parser") == "pars";
+    assert stem("parsing") == "pars";
+    assert stem("parses") == "pars";
+    assert stem("class") == "class";
+}
+
+test "terms leave keywords and stopwords out" {
+    assert terms(&"pub fn insert(&mut self, key: K)") == ["insert", "key"];
+    assert terms(&"Looks up by the view") == ["look", "up", "view"];
+}
+
+test "an identifier of several parts is a term whole too" {
+    assert terms(&"HashMap") == ["hashmap", "hash", "map"];
+}
+
+test "a whole identifier outranks its parts" {
+    assert names("hashmap", false)[0] == "get_ref_str";
+}
+
+test "similarity grades" {
+    assert similarity(&"pars", &"pars") == 1.0;
+    assert similarity(&"hash", &"hashmap") == 0.6;
+    assert similarity(&"retri", &"retry") == 0.5;
+    assert similarity(&"xy", &"xz") == 0.0;
+}
+
+test "a token is never part of a character" {
+    assert code_tokens(&"fn f(x: T) → U ≤ é") == ["fn", "f", "(", "x", ":", "T", ")", "→", "U", "≤", "é"];
+}
+
+test "signature patterns hold in order" {
+    let toks = code_tokens(&"fn first_child(&mut self, node: &mut Tree) -> Option<Node>");
+    assert holds_in_order(&toks, &code_tokens(&"(&mut Tree) -> Option<_>"));
+    assert !holds_in_order(&toks, &code_tokens(&"(&Tree) -> Result<_>"));
+}
+
+test "words find by name, owner and doc" {
+    assert names("hashmap lookup view", false)[0] == "get_ref_str";
+    assert names("parsing url", false)[0] == "parse_url";
+    assert names("retries", false)[0] == "retry_with_backoff";
+}
+
+test "a signature pattern narrows exactly" {
+    assert names("(&mut Tree) -> Option<_>", true) == ["first_child"];
+    assert names("-> Option<&_>", true) == ["get_ref_str"];
+    assert names("(&mut self, _: K", true) == ["insert"];
+}
