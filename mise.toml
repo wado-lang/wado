@@ -994,9 +994,12 @@ if [ ! -x "$bin" ]; then
     git worktree prune  # a wiped temp dir leaves the registration behind
     git worktree add -q --detach "$tmp/tree" "$want"
     # The binary must embed the stdlib, which the worktree removed below would
-    # hold: `dist` does where the tree declares it; before that, any release did.
+    # hold: `dist` does where `stdlib.rs` gates the embedding on it; before
+    # that, any release did.
     build='--features dist' profile=debug
-    if ! grep -q '^dist = ' "$tmp/tree/wado-cli/Cargo.toml"; then build=--release profile=release; fi
+    if ! grep -q 'feature = "dist"' "$tmp/tree/wado-compiler/src/stdlib.rs"; then
+        build=--release profile=release
+    fi
     (cd "$tmp/tree" && cargo build -q -p wado-cli $build)
     mkdir -p "$(dirname "$bin")"
     # Published by rename from a path this invocation alone writes, so no

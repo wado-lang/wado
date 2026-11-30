@@ -346,11 +346,17 @@ While the user is iterating, the reading is 4–5 back-to-back pairs on the targ
 row's `(no-pgo)` build plus the wasm hash; the whole-suite A/B below, PGO rows
 included, is for the wrap-up.
 
-**The dev build times as release does.** `Cargo.toml` builds wasmtime optimized
-in the dev profile, so its GC and allocator run at release speed. One commit
-built both ways emitted identical wasm, and four alternating rounds read every
-row as noise: JSON and CBOR in both directions, syntax_highlight, sqlite_parse,
-gale_gen, microgpt and sieve.
+**The dev build times guest code as release does.** `Cargo.toml` builds
+wasmtime optimized in the dev profile, so its GC and allocator run at release
+speed. One commit built both ways emitted identical wasm, and four alternating
+rounds read every row as noise: JSON and CBOR in both directions,
+syntax_highlight, sqlite_parse, gale_gen, microgpt and sieve. So did Loam's
+GPT-2 on `Cpu` and on WebGPU, with `wado-run-webgpu` built both ways too.
+
+`http_routing` is the exception, since its time is in the host: dev served
+15% fewer requests than release. `opt-level = 3` and `codegen-units = 1` on
+every crate halved the gap, and release's LTO, which the profile sets for every
+crate at once, holds the rest. Its A/B arms are release `dist` binaries.
 
 Scratch files below go in `scratchpad/`. A path handed to the harness, which
 runs from `benchmark/`, must be absolute.

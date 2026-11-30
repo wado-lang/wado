@@ -86,7 +86,7 @@ Wado 2026-11-17 (`-O2`), wasmtime 50.0.1, wgpu-core 29, onnxruntime 1.31.1 on
 CUDA 13.2.2 (cuBLAS 13.4.1.3), onnxruntime-node 1.31.1 on Node 26.13.0,
 llama.cpp b12464, gcc 15.2.0 (`-O2`), AMD Ryzen 7 5700X (8 cores, 16 threads),
 NVIDIA GeForce RTX 4060 Ti (driver 595.99.02, Vulkan), Linux x86_64. `wado`
-and `wado-run-webgpu` are release builds, as the tasks build them. Each figure
+and `wado-run-webgpu` were release builds. Each figure
 is the best of three runs.
 
 ## GPT-2 (124M)
