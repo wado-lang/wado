@@ -34,17 +34,17 @@ pub fn le_bytes(data: &Data) -> ByteList {
     match data {
         F32(values) => {
             for let v of values {
-                push_le(&mut bytes, v.to_bits() as u64, 4);
+                bytes.push_le(*v);
             }
         },
         F16(values) => {
             for let v of values {
-                push_le(&mut bytes, v.to_bits() as u64, 2);
+                bytes.push_le(*v);
             }
         },
         BF16(values) => {
             for let v of values {
-                push_le(&mut bytes, v.to_bits() as u64, 2);
+                bytes.push_le(*v);
             }
         },
         U8(values) => {
@@ -54,12 +54,12 @@ pub fn le_bytes(data: &Data) -> ByteList {
         },
         I64(values) => {
             for let v of values {
-                push_le(&mut bytes, *v as u64, 8);
+                bytes.push_le(*v);
             }
         },
         I32(values) => {
             for let v of values {
-                push_le(&mut bytes, *v as u64, 4);
+                bytes.push_le(*v);
             }
         },
         Bool(values) => {
@@ -115,12 +115,6 @@ fn relabeled_from(recorded: &Recorded, looped: &HashSet<i32>, id: i32) -> i32 {
     let relabels = looped.contains(id)
         || node.op matches { _::Reshape } && recorded.nodes[node.operands[0]].extents == node.extents;
     return if relabels { relabeled_from(recorded, looped, node.operands[0]) } else { id };
-}
-
-fn push_le(bytes: &mut ByteList, bits: u64, width: i32) {
-    for let at of 0..<width {
-        bytes.push((bits >> (at * 8) as u64) as u8);
-    }
 }
 
 /// Node `id`'s value. The letter lets a value derived from it add a suffix,
