@@ -631,7 +631,11 @@ impl Walk<'_, '_> {
         // write it in between.
         if let Operand::Expr(e) = value {
             let writes = Writes::of(self.engine, NodeRef::Expr(e));
-            if p.terms.iter().chain(&q.terms).any(|&(v, _)| writes.contains(v)) {
+            if p.terms
+                .iter()
+                .chain(&q.terms)
+                .any(|&(v, _)| writes.contains(v))
+            {
                 return;
             }
         }
