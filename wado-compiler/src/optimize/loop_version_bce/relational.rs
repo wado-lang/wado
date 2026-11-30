@@ -867,21 +867,21 @@ impl Walk<'_, '_> {
             });
             self.block(body, &mut inner);
             self.loops.pop();
+            let wrapped: Vec<u32> = std::mem::replace(&mut self.inductions, saved)
+                .into_iter()
+                .filter_map(|(x, wraps)| wraps.then_some(x))
+                .collect();
             let failed: Vec<u32> = candidates
                 .iter()
                 .copied()
-                .filter(|x| self.inductions.get(x) == Some(&true))
+                .filter(|x| wrapped.contains(x))
                 .collect();
             // An enclosing loop's induction keeps what a raise in this body
             // found.
-            let wrapped: Vec<u32> = saved
-                .keys()
-                .copied()
-                .filter(|x| self.inductions.get(x) == Some(&true))
-                .collect();
-            self.inductions = saved;
             for x in wrapped {
-                self.inductions.insert(x, true);
+                if let Some(wraps) = self.inductions.get_mut(&x) {
+                    *wraps = true;
+                }
             }
             if failed.is_empty() {
                 break;

@@ -47,7 +47,10 @@ pub(super) fn field_facts(
     let functions = &project.functions;
     let returned = exec.map_indices(functions.len(), |i| {
         let f = functions[i].borrow();
-        Some((f.id?, returned_args(&f, bindings[i].as_ref()?, type_table, &facts)?))
+        Some((
+            f.id?,
+            returned_args(&f, bindings[i].as_ref()?, type_table, &facts)?,
+        ))
     });
     for (id, fields) in returned.into_iter().flatten() {
         compiler_trace!(
