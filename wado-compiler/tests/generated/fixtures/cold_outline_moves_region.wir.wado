@@ -236,7 +236,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<cold_outline_moves_region.wado/$tmpl$76a7efe25cbf239f,[core:prelude/string.wado/String,i32,i32,bool,core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String]>" = fn(ref "cold_outline_moves_region.wado//$tmpl$76a7efe25cbf239f") -> ref "core:prelude/string.wado//String";  // TypeId(77)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::reserve" = fn(ref "core:prelude/list.wado//List<i32>", i32);  // TypeId(78)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::reserve$dae[additional]" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(78)
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::capacity" = fn(ref "core:prelude/list.wado//List<i32>") -> i32;  // TypeId(79)
 
@@ -530,9 +530,9 @@ fn "cold_outline_moves_region.wado/cold_outline_moves_region.wado/Cols::push_row
     let $v_4_seen: bool;
     let $v_5: bool;
     let $v_5_seen: bool;
-    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::reserve"(local.tee $load_0(self.a), 8);
-    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::reserve"(local.tee $load_1(self.b), 8);
-    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::reserve"(local.tee $load_2(self.c), 8);
+    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::reserve$dae[additional]"(local.tee $load_0(self.a));
+    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::reserve$dae[additional]"(local.tee $load_1(self.b));
+    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::reserve$dae[additional]"(local.tee $load_2(self.c));
     $v_0 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>::capacity"($load_1);
     $v_1 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>::capacity"($load_0);
     $v_2 = $v_0 == $v_1;
@@ -1300,10 +1300,11 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cold_outlin
     return $mv_arg_1;
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::reserve"(self, additional) {
-    if @unlikely(local.tee additional(self.used + additional) > builtin::array_len(self.repr)) {
+fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::reserve$dae[additional]"(self) {
+    let required: i32;
+    if @unlikely(local.tee required(self.used + 8) > builtin::array_len(self.repr)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow_to"(self, additional);
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow_to"(self, required);
     }
 }
 
