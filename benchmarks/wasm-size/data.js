@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796003639051,
+  "lastUpdate": 1796004931216,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84361,6 +84361,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/8956f4a008b9b88f20f596a94b77ede2239d5175"
         },
         "date": 1796003638364,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7366,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24553,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334356,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bb83f6ae202daf30a5b52fe30f8cf4fe232ef381",
+          "message": "Merge pull request #2820 from wado-lang/ccr-20bd15ab-9i3f8w\n\nfeat(cli)!: one path pattern syntax for every manifest field and filter, and git decides what it ignores",
+          "timestamp": "2026-11-30T10:48:10+09:00",
+          "tree_id": "97f098099fd112d53c648cd4b36d562aa26dc54d",
+          "url": "https://github.com/wado-lang/wado/commit/bb83f6ae202daf30a5b52fe30f8cf4fe232ef381"
+        },
+        "date": 1796004929912,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
