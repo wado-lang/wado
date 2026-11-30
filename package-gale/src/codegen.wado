@@ -682,7 +682,9 @@ fn gen_atn_decide_fns(w: &mut CodeWriter, ctx: &EmitContext, atn: &Atn, used: &H
         }
     }
     if ctx.settings.prediction.verifies() {
-        gen_atn_verified_fn(w);
+        let rules: List<i32> = atn.decision_state.iter_ref().map(|s| atn.states[*s].rule).collect();
+        assert rules.iter_ref().all(|r| *r >= 0), "every decision lies in a parser rule";
+        gen_atn_verified_fn(w, &rules);
     }
 }
 

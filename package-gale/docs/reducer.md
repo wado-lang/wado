@@ -37,19 +37,18 @@ node.
 ## The Oracle
 
 Under `verify`, a generated parser records the first decision where the static
-pick differs from the simulator's:
-`decision D at token P: <picker> picks A, the simulator S`. It panics when a
-parse that recorded one ends with no syntax error (`gen_atn_verified_fn` in
-`atn_sll.wado`). A candidate is interesting when it parses with no syntax error
-and records a difference with the same signature as the original.
+pick differs from the simulator's. A parse that recorded one and ends with no
+syntax error returns it as `Err(VerifyMismatch)`, which names the rule, the
+decision, the token and both picks (`gen_verify_mismatch_type` in
+`atn_sll.wado`). A candidate is interesting when its parse returns a mismatch
+with the same signature as the original.
 
 The signature is what keeps the reduction on one bug.
 
 - In the input phase the grammar is fixed, so the decision number and the
   picker stay comparable. A difference at another decision is another bug.
 - In the grammar phase, deleting an alternative or a rule renumbers both
-  decisions and alternatives. Only the rule that holds the decision and the
-  picker survive an edit, and the message does not name the rule.
+  decisions and alternatives. Only the rule and the picker survive an edit.
 
 ## Cost
 
@@ -90,8 +89,8 @@ which leaves the result 1-tree-minimal.
 ### The Input Phase
 
 A small tool per grammar imports it with `prediction: "verify"` and runs the
-engine in one process. A test cannot survive a trap, so it needs the recorded
-difference without the panic.
+engine in one process, which `wado-lang:gale` exports. Since the mismatch is a
+returned value, a test is one parse.
 
 ### The Grammar Phase
 
@@ -109,20 +108,15 @@ references any more, and hoist a block into its parent.
 ### The Result
 
 The reduced grammar and input go into `tests/grammars/` and a driver test, as
-`AGENTS.md` asks of any new e2e grammar. The jar parses both to confirm that
-the tree the simulator gives is the jar's.
+`AGENTS.md` asks of any new e2e grammar.
 
-## Open Decisions
+The test is `verify` alone. A difference from the jar's tree is not one: the
+simulator stands for the jar here, and a JVM start per candidate would cost
+what the in-process test saves.
 
-- [ ] How the difference reaches a caller without a trap. One way: under
-  `verify` only, the generated parser also emits a function that takes the
-  recorded difference, and a global that turns the panic off. A grammar
-  without `verify` stays byte-identical, and the drivers keep the panic.
-- [ ] Whether the message names the rule that holds the decision, so the
-  grammar phase's signature needs no `gale dump` to map a decision number
-  to its rule.
-- [ ] Where the engine lives: a module under `src/` that the per-grammar tools
-  import, or `tools/` alone.
-- [ ] Whether a difference from the jar's tree, as `mise run oracle-gale`
-  reports it, becomes a second test. It would reach the recovery and lexer
-  divergences, at a JVM start per candidate.
+## Plan
+
+- [x] `verify` returns the mismatch as a `Result` error naming its rule.
+- [ ] The engine, a module of `src/`, with the input phase's transformations.
+- [ ] The input phase on the Rust divergence, then the TypeScript one.
+- [ ] The grammar phase.

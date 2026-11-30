@@ -27,7 +27,7 @@ use {
     atn_tr_consumes,
 } from "./runtime/atn.wado";
 use { HashMap } from "core:collections";
-use { CodeWriter, FnSpec, GlobalSpec } from "wado-lang:wadopoet";
+use { CodeWriter, FnSpec, GlobalSpec, ImplSpec, StructSpec, Vis } from "wado-lang:wadopoet";
 use { constant_patterns } from "./gen_util.wado";
 use { GrammarAnalysis } from "./grammar_analysis.wado";
 
@@ -1169,10 +1169,50 @@ pub global ATN_SHADOW: String = "atn_shadow";
 pub global ATN_VERIFY_BEGIN: String = "atn_verify_begin";
 pub global ATN_VERIFY_END: String = "atn_verify_end";
 
+/// What a `verify` parse fails with: the first decision where the static path
+/// picked otherwise than the simulator.
+pub global VERIFY_MISMATCH: String = "VerifyMismatch";
+
+/// Emit `VERIFY_MISMATCH`. `rule` holds the decision, which outlives an edit of
+/// the grammar that renumbers decisions and alternatives.
+pub fn gen_verify_mismatch_type(w: &mut CodeWriter) {
+    let mut s = StructSpec::new(VERIFY_MISMATCH, Vis::Pub);
+    for let [name, type] of [
+        ["rule", "String"],
+        ["decision", "i32"],
+        ["token", "i32"],
+        ["picker", "String"],
+        ["picked", "i32"],
+        ["simulated", "i32"],
+    ] {
+        s.add_field({ name, type, vis: Vis::Pub });
+    }
+    s.emit(w);
+    w.blank();
+    ImplSpec::new_trait("Display", VERIFY_MISMATCH).emit(
+        w,
+        |w| {
+            FnSpec::new("fmt")
+                .set_receiver("&self")
+                .add_param({ name: "f", type: "&mut Formatter" })
+                .emit(
+                    w,
+                    |w| {
+                        w.line(
+                            "f.write_str(`decision ${self.decision} in ${self.rule} at token ${self.token}: ${self.picker} picks ${self.picked}, the simulator ${self.simulated}`);",
+                        );
+                    },
+                );
+        },
+    );
+    w.blank();
+}
+
 /// Emit what `prediction: "verify"` checks through. `ATN_VERIFIED` asks the
 /// simulator under no predicate, and `ATN_VERIFIED_AGAINST` takes its verdict;
 /// both answer the pick they check, which `exact` makes too, so the parse goes
-/// on as `exact`'s would.
+/// on as `exact`'s would. `decision_rules` gives the rule index of each
+/// decision.
 /// Where no alternative survives under the parse's stack, as before a syntax
 /// error, the decision is moot: the pick stands and nothing is recorded. A
 /// verdict of -1, no alternative whose predicates hold, differs from every
@@ -1181,23 +1221,26 @@ pub global ATN_VERIFY_END: String = "atn_verify_end";
 /// The first difference is kept, and fails the parse only where it ends with
 /// no syntax error: on input the jar rejects, the simulator's pick is a guess
 /// at how to fail, and the static path's differs from it without being wrong.
-pub fn gen_atn_verified_fn(w: &mut CodeWriter) {
-    GlobalSpec::new("ATN_MISMATCH", "String", "\"\"").set_mut().emit(w);
+pub fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) {
+    let rules = decision_rules.iter_ref().map(|r| `${*r}`).collect().join(", ");
+    GlobalSpec::new("ATN_DECISION_RULES", "List<i32>", `[${rules}]`).emit(w);
+    let mismatch = `Option<${VERIFY_MISMATCH}>`;
+    GlobalSpec::new("ATN_MISMATCH", mismatch, "null").set_mut().emit(w);
     w.blank();
-    FnSpec::new(ATN_VERIFY_BEGIN).set_return_type("String").emit(w, |w| {
+    FnSpec::new(ATN_VERIFY_BEGIN).set_return_type(mismatch).emit(w, |w| {
         w.line("let outer = ATN_MISMATCH;");
-        w.line("ATN_MISMATCH = \"\";");
+        w.line("ATN_MISMATCH = null;");
         w.line("return outer;");
     });
     w.blank();
     FnSpec::new(ATN_VERIFY_END)
         .add_param({ name: "diagnostics", type: "&List<Diagnostic>" })
-        .add_param({ name: "outer", type: "String" })
+        .add_param({ name: "outer", type: mismatch })
+        .set_return_type(mismatch)
         .emit(w, |w| {
-            w.begin("if diagnostics.is_empty() && !ATN_MISMATCH.is_empty()");
-            w.line("panic(`prediction verify: ${ATN_MISMATCH}`);");
-            w.end();
+            w.line("let found = if diagnostics.is_empty() { ATN_MISMATCH } else { null };");
             w.line("ATN_MISMATCH = outer;");
+            w.line("return found;");
         });
     w.blank();
     FnSpec::new(ATN_VERIFIED)
@@ -1259,7 +1302,7 @@ pub fn gen_atn_verified_fn(w: &mut CodeWriter) {
         .emit(
             w,
             |w| {
-                w.begin("if alt == simulated || !ATN_MISMATCH.is_empty()");
+                w.begin("if alt == simulated || ATN_MISMATCH matches { Some(_) }");
                 w.line("return;");
                 w.end();
                 w.begin("let by = match picker");
@@ -1269,7 +1312,7 @@ pub fn gen_atn_verified_fn(w: &mut CodeWriter) {
                 w.line("_ => unreachable(),");
                 w.end_with(";");
                 w.line(
-                    "ATN_MISMATCH = `decision ${decision} at token ${pos}: ${by} picks ${alt}, the simulator ${simulated}`;",
+                    `ATN_MISMATCH = Some(${VERIFY_MISMATCH} { rule: RULE_NAMES[ATN_DECISION_RULES[decision]], decision, token: pos, picker: by, picked: alt, simulated });`,
                 );
             },
         );

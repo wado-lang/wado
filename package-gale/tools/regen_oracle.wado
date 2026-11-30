@@ -62,6 +62,9 @@ struct Target {
     module: String,
     cases: String,
     generator: String,
+    /// Whether it generates with `prediction: "verify"`, whose parse returns a
+    /// `Result`.
+    verifies: bool,
 }
 
 fn targets() -> List<Target> {
@@ -73,6 +76,7 @@ fn targets() -> List<Target> {
             module: "sqlite",
             cases: "tests/oracle/sqlite/cases.sql",
             generator: "{ module: \"../src/generator.wado\", output_dir: \"./generated/cst_sqlite\", options: { prediction: \"verify\" } }",
+            verifies: true,
         },
         Target {
             key: "json",
@@ -81,6 +85,7 @@ fn targets() -> List<Target> {
             module: "json",
             cases: "tests/oracle/json/cases.json",
             generator: "{ module: \"../src/generator.wado\", output_dir: \"./generated/cst_json\" }",
+            verifies: false,
         },
     ];
 }
@@ -88,7 +93,7 @@ fn targets() -> List<Target> {
 /// Gale's tree for `input`, by the parser the target's test file imports.
 fn gale_tree(key: &String, input: &String) -> String {
     if *key == "sqlite" {
-        return sqlite::to_string_tree(&sqlite::parse(input));
+        return sqlite::to_string_tree(&sqlite::parse(input).unwrap());
     }
     assert *key == "json";
     return json::to_string_tree(&json::parse(input));
@@ -187,6 +192,7 @@ fn regen(jar: &Jar, target: &Target) -> Result<(), String> with (Process, Preope
     let [tests, count, todo] = tests?;
 
     let module = target.module;
+    let unwrap = if target.verifies { ".unwrap()" } else { "" };
     let out = fs::join(TESTS, `driver_cst_${target.key}_oracle_test.wado`);
     let text = wado`#![generated(by = "package-gale/tools/regen_oracle.wado")]
 // Do not edit by hand — re-run tools/regen_oracle.wado ${target.key} to regenerate.
@@ -203,7 +209,7 @@ use ${module} from "./grammars/${target.grammar}"
 use { normalize_tree } from "./support/tree_compare.wado";
 
 fn assert_tree<S: AsStrSlice, S1: AsStrSlice>(input: S, expected: S1) {
-    let result = ${module}::parse(input);
+    let result = ${module}::parse(input)${unwrap};
     let actual = ${module}::to_string_tree(&result);
     let norm = normalize_tree(expected);
 ${ASSERT_LINE}
