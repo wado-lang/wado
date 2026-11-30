@@ -85,9 +85,11 @@ pub fn extract(path: &String, source: &String, nodes: &Nodes, grammar: &Grammar)
     assert nodes.open.is_empty(), "every node is closed";
     let lines = line_starts(source);
     let mut out: List<Decl> = [];
-    // The innermost item and owner around node `i`, as indices, or -1.
+    // The items and owners enclosing node `i`, innermost last, and each
+    // owner's head.
     let mut items: List<i32> = [];
     let mut owners: List<i32> = [];
+    let mut owner_heads: List<String> = [];
     let mut i = 0;
     while i < nodes.len() {
         while !items.is_empty() && nodes.close[items[items.len() - 1]] <= i {
@@ -95,6 +97,7 @@ pub fn extract(path: &String, source: &String, nodes: &Nodes, grammar: &Grammar)
         }
         while !owners.is_empty() && nodes.close[owners[owners.len() - 1]] <= i {
             owners.pop();
+            owner_heads.pop();
         }
         let Some(role) = grammar.roles.get(nodes.kind[i]) else {
             i += 1;
@@ -112,14 +115,10 @@ pub fn extract(path: &String, source: &String, nodes: &Nodes, grammar: &Grammar)
             }
             items.push(i);
         }
-        if let Some(kind) = role.decl && let Some(name) = first_name(nodes, grammar, i, source) && !items.is_empty() {
+        if let Some(kind) = role.decl && let Some(name) = first_name(nodes, grammar, i, source) {
+            assert !items.is_empty(), "a grammar's declarations sit inside its items";
             let item = items[items.len() - 1];
-            let owner = if owners.is_empty() {
-                "";
-            } else {
-                let o = owners[owners.len() - 1];
-                head_of(source, nodes.start[o], nodes.end[o]);
-            };
+            let owner = if owner_heads.is_empty() { "" } else { owner_heads[owner_heads.len() - 1] };
             let head_start = nodes.start[item] + attributes_end(source.slice(nodes.start[item], nodes.end[item]));
             out.push(Decl {
                 path: *path,
@@ -133,6 +132,7 @@ pub fn extract(path: &String, source: &String, nodes: &Nodes, grammar: &Grammar)
         }
         if role.owner {
             owners.push(i);
+            owner_heads.push(head_of(source, nodes.start[i], nodes.end[i]));
         }
         i += 1;
     }

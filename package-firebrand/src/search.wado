@@ -1,15 +1,19 @@
 //! Ranking declarations against a query. A query's words match a declaration's
 //! name, owner, signature and doc comment, by stem, prefix or one edit, each
 //! weighted by how rare the word is. Where a query also spells a signature's
-//! punctuation (`(`, `->`, `&`, `<`), its tokens are a pattern the signature
-//! must hold in order, `_` standing for any one token.
+//! punctuation (`(`, `->`, `&`, `<`, `:`), its tokens are a pattern a
+//! signature holds when it has them in order, `_` standing for any one token,
+//! and the declarations that hold it rank first.
 
 use { HashMap } from "core:collections";
 use { Decl } from "./decl.wado";
 
+/// A ranked declaration: its index, its words' score, and whether its
+/// signature holds the query's pattern.
 pub struct Hit {
     pub decl: i32,
     pub score: f64,
+    pub holds: bool,
 }
 
 /// Where a word was found in a declaration, by how much it weighs.
@@ -95,14 +99,14 @@ pub fn search(ix: &Index, query: &String, limit: i32, exact: bool) -> List<Hit> 
             let coverage = matched as f64 / qterms.len() as f64;
             score *= coverage * coverage;
         }
-        if matches_pattern {
-            score += 10.0 + score;
-        }
-        if score > 0.0 {
-            hits.push(Hit { decl: i, score });
+        if matches_pattern || score > 0.0 {
+            hits.push(Hit { decl: i, score, holds: matches_pattern });
         }
     }
     hits.sort_by(|a, b| {
+        if a.holds != b.holds {
+            return b.holds.cmp(&a.holds);
+        }
         if a.score != b.score {
             return b.score.cmp(&a.score);
         }
@@ -323,11 +327,8 @@ pub fn code_tokens(text: &String) -> List<String> {
 /// punctuation.
 fn signature_pattern(query: &String) -> Option<List<String>> {
     let tokens = code_tokens(query);
-    let shaped = tokens.into_iter().any(|t| t == "(" || t == "->" || t == "&" || t == "<" || t == ":");
-    if !shaped {
-        return null;
-    }
-    return Some(code_tokens(query));
+    let shaped = tokens.iter_ref().any(|t| *t == "(" || *t == "->" || *t == "&" || *t == "<" || *t == ":");
+    return if shaped { Some(tokens) } else { null };
 }
 
 /// Whether `tokens` holds `pattern` in order, gaps allowed, `_` matching any

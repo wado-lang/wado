@@ -24,15 +24,15 @@ tokens in order, gaps allowed, and `_` matches any one token. A signature that
 holds it ranks first. With `--exact`, only those are printed.
 
 ```sh
-firebrand "hashmap lookup by view"
-firebrand --exact "(&mut Tree) -> Option<_>" package-windrow
+wado run package-firebrand/src/main.wado -- "hashmap get by view"
+wado run package-firebrand/src/main.wado -- --exact "-> Option<&V>" wado-compiler/lib
 ```
 
 Each hit is one line: the path and line, the owner in brackets, the signature,
 and the first line of the doc comment.
 
 ```text
-wado-compiler/lib/core/collections/hashmap.wado:199: [impl<K, V> HashMap<K, V>] pub fn get_ref_str<S: AsStrSlice>(&self, key: S) -> Option<&V>  // …
+wado-compiler/lib/core/collections/hashmap.wado:457: [impl<V: Ref> HashMap<String, V>] pub fn get_ref_str<S: AsStrSlice>(&self, key: S) -> Option<&V>  // Returns a reference to the value stored under text equal to `key`.
 ```
 
 The paths default to the current directory. Firebrand reads the files Git

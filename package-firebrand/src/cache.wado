@@ -42,20 +42,25 @@ impl Cache {
         read: fn(&String) -> Result<List<Decl>, String> with Preopens,
     ) -> Result<List<Decl>, String> with Preopens {
         let meta = fs::metadata(file).map_err(|e| `${e}`)?;
-        let [seconds, nanoseconds] = match meta.modified {
-            Some(m) => [m.seconds, m.nanoseconds],
-            null => [0 as i64, 0 as u32],
+        // Without a modification time, nothing tells a change apart.
+        let Some(modified) = meta.modified else {
+            return read(file);
         };
         if let Some(e) = self.entries.get_ref_str(file)
             && e.size == meta.size
-            && e.seconds == seconds
-            && e.nanoseconds == nanoseconds {
+            && e.seconds == modified.seconds
+            && e.nanoseconds == modified.nanoseconds {
             return Result::Ok(e.decls);
         }
         self.changed = true;
         self.entries.remove(*file);
         let decls = read(file)?;
-        self.entries[*file] = Entry { size: meta.size, seconds, nanoseconds, decls };
+        self.entries[*file] = Entry {
+            size: meta.size,
+            seconds: modified.seconds,
+            nanoseconds: modified.nanoseconds,
+            decls,
+        };
         return Result::Ok(decls);
     }
 

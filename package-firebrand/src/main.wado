@@ -45,11 +45,13 @@ export fn run() with (Stdout, Stderr, Environment, Exit, Preopens, Process) {
             exact = true;
         } else if argv[i] == "--all" {
             all = true;
-        } else if argv[i] == "--limit" && i + 1 < argv.len() {
+        } else if argv[i] == "--limit" {
             i += 1;
+            assert i < argv.len(), "--limit takes a number";
             limit = i32::from_str(&argv[i]).expect("--limit takes a number");
-        } else if argv[i] == "--cache" && i + 1 < argv.len() {
+        } else if argv[i] == "--cache" {
             i += 1;
+            assert i < argv.len(), "--cache takes a path";
             cache_path = argv[i];
         } else {
             rest.push(argv[i]);
@@ -82,6 +84,8 @@ export fn run() with (Stdout, Stderr, Environment, Exit, Preopens, Process) {
             Err(e) => eprintln(`skipped ${f}: ${e}`),
         }
     }
+    // Only a listing of the whole tree tells a deleted file from one outside
+    // the paths.
     if roots == ["."] {
         cache.keep_only(&files);
     }
