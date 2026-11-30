@@ -1858,6 +1858,9 @@ let icon = #include_bytes("./icon.png");   // include file as ByteList
 
 ```wado
 let w = List::<f32>::from_le_bytes(#include_bytes("./w.bin"));  // little-endian f32s
+let mut out: ByteList = [];
+out.push_le(n);                  // n's bytes, least significant first
+out.push_be(1.5 as f32);         // most significant first: 3f c0 00 00
 ```
 
 Paths in `#include_str` and `#include_bytes` are resolved relative to the source file, or name a file a dependency exports (`"lib:pkg/assets/a.txt"`). See [the spec](./spec-literals.md#include_str-and-include_bytes).

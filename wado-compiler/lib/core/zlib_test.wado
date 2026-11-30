@@ -471,9 +471,7 @@ test "gzip member cannot refer into the member before it" {
     // A fixed block whose first symbol is <length 3, distance 1>.
     multi.extend(&b"\x03\x02\x00");
     let crc = crc32(crc32_init(), &b"AAA", 0, 3);
-    for let shift of [0, 8, 16, 24] as List<u32> {
-        multi.push((crc >> shift) as u8);
-    }
+    multi.push_le(crc);
     multi.extend(&b"\x03\x00\x00\x00");
     assert inflate_gzip(&multi) matches { Err(_::InvalidDeflateData) };
 }

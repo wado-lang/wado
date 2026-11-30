@@ -636,15 +636,11 @@ impl Writer {
     }
 
     fn fixed32(&mut self, value: u32) {
-        self.buf.push(value as u8);
-        self.buf.push((value >> 8) as u8);
-        self.buf.push((value >> 16) as u8);
-        self.buf.push((value >> 24) as u8);
+        self.buf.push_le(value);
     }
 
     fn fixed64(&mut self, value: u64) {
-        self.fixed32(value as u32);
-        self.fixed32((value >> 32) as u32);
+        self.buf.push_le(value);
     }
 
     fn length_delimited(&mut self, bytes: ByteSlice) {

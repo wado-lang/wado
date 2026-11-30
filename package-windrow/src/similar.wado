@@ -501,24 +501,24 @@ impl FileUnits {
         let u = &self.units;
         let n = u.tokens.len();
         let mut out = ByteList::with_capacity(5 + n * 25 + (u.signature.len() + u.names.len()) * 2);
-        put_i32(&mut out, n);
+        out.push_le(n);
         out.push(if self.names { 1 } else { 0 });
         for let site of &u.site {
-            put_i32(&mut out, site.start);
-            put_i32(&mut out, site.end);
-            put_i32(&mut out, site.first_line);
-            put_i32(&mut out, site.last_line);
+            out.push_le(site.start);
+            out.push_le(site.end);
+            out.push_le(site.first_line);
+            out.push_le(site.last_line);
         }
         for let i of 0..<n {
-            put_i32(&mut out, u.tokens[i]);
-            put_i32(&mut out, u.parent[i]);
+            out.push_le(u.tokens[i]);
+            out.push_le(u.parent[i]);
             out.push(if u.named[i] { 1 } else { 0 } | if u.varied[i] { 2 } else { 0 });
         }
         for let v of &u.signature {
-            put_u16(&mut out, *v);
+            out.push_le(*v);
         }
         for let v of &u.names {
-            put_u16(&mut out, *v);
+            out.push_le(*v);
         }
         return out;
     }
@@ -550,18 +550,6 @@ impl FileUnits {
         assert at == b.len(), "the bytes hold one file's units and nothing after";
         return FileUnits { units, names };
     }
-}
-
-fn put_i32(out: &mut ByteList, v: i32) {
-    out.push(v as u8);
-    out.push((v >> 8) as u8);
-    out.push((v >> 16) as u8);
-    out.push((v >> 24) as u8);
-}
-
-fn put_u16(out: &mut ByteList, v: u16) {
-    out.push(v as u8);
-    out.push((v >> 8) as u8);
 }
 
 pub fn find_similar(
