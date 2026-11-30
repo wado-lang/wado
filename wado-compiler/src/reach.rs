@@ -19,8 +19,9 @@ use crate::hashmap::IndexMap;
 use crate::module_source::{ModuleSource, ModuleSourceInterner, PackageId};
 use crate::token::Span;
 
-/// Every module is a `.wado` file, so a set is compared over those paths only.
-const MODULE_SUFFIX: &str = ".wado";
+/// The most names a path may hold after its first `**`. Comparing two sets
+/// costs time exponential in them, and a layout needs one or two.
+const NAMES_AFTER_ANY_DEPTH: usize = 4;
 
 /// What one `internal(…)` list, or one module bound, admits: the declaring
 /// file and the paths its patterns match.
@@ -246,14 +247,14 @@ impl Reaches {
             (Reach::Everywhere, _) => false,
             (Reach::File(module), _) => self.admits(outer, module),
             (Reach::Within { sets, .. }, Reach::Nowhere) => {
-                !sets.is_empty() && path_outside(&patterns(sets), &[], MODULE_SUFFIX).is_none()
+                !sets.is_empty() && path_outside(&patterns(sets), &[]).is_none()
             }
             (Reach::Within { package, sets }, Reach::File(module)) => {
                 module.package_id() == *package
                     && !sets.is_empty()
                     && self.paths.get(module).is_some_and(|path| {
                         let only = [literal(path)];
-                        path_outside(&patterns(sets), &only, MODULE_SUFFIX).is_none()
+                        path_outside(&patterns(sets), &only).is_none()
                     })
             }
             (
@@ -267,10 +268,9 @@ impl Reaches {
                 },
             ) => {
                 inner_package == outer_package
-                    && outer_sets.iter().all(|outer| {
-                        path_outside(&patterns(inner_sets), &outer.patterns, MODULE_SUFFIX)
-                            .is_none()
-                    })
+                    && outer_sets
+                        .iter()
+                        .all(|outer| path_outside(&patterns(inner_sets), &outer.patterns).is_none())
             }
         }
     }
@@ -451,6 +451,12 @@ fn resolve_path(declaring: &str, written: &str) -> Result<PathPattern, String> {
              to its file, as a `use` path is"
         ));
     }
+    let after_any_depth = rest.split('/').skip_while(|name| *name != "**").skip(1);
+    if after_any_depth.count() > NAMES_AFTER_ANY_DEPTH {
+        return Err(format!(
+            "`{written}` holds more than {NAMES_AFTER_ANY_DEPTH} names after its first `**`"
+        ));
+    }
     PathPattern::parse(rest)
         .map(|pattern| pattern.under(&dir))
         .map_err(|e| format!("`{written}`: {e}"))
@@ -466,6 +472,7 @@ fn claims_beyond_bound(module: &Module) -> Vec<(Span, &'static str)> {
             let (visibility, is_export) = match item {
                 Item::Use(decl) => (decl.visibility, decl.is_export),
                 Item::Function(d) => (d.visibility, d.is_export),
+                Item::World(d) => (d.visibility, false),
                 other => (
                     other.visibility()?,
                     other.type_decl().is_some_and(|head| head.is_export),

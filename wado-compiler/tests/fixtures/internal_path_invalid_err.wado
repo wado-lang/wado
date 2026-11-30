@@ -7,12 +7,14 @@ internal("../../../../../../../../../../outside.wado") fn climbs() -> i32 { retu
 
 internal("./a/../b.wado") fn dotdot() -> i32 { return 3; }
 
+internal("./**/a/*/*/*/*.wado") fn deep() -> i32 { return 4; }
+
 test {
-    assert unanchored() + climbs() + dotdot() == 6;
+    assert unanchored() + climbs() + dotdot() + deep() == 10;
 }
 
 __DATA__
 {
-  "compile_error": ":4:10: analysis error: `internal_path_scope.wado` must start with `./` or `../`: a path in `internal(…)` is relative to its file, as a `use` path is; 6:10: `../../../../../../../../../../outside.wado` climbs out of the package, and names nothing in it; 8:10: `./a/../b.wado`: a path pattern must not hold a `..` component",
+  "compile_error": ":4:10: analysis error: `internal_path_scope.wado` must start with `./` or `../`: a path in `internal(…)` is relative to its file, as a `use` path is; 6:10: `../../../../../../../../../../outside.wado` climbs out of the package, and names nothing in it; 8:10: `./a/../b.wado`: a path pattern must not hold a `..` component; 10:10: `./**/a/*/*/*/*.wado` holds more than 4 names after its first `**`",
   "compile_error_codes": ["INVALID_REACH_PATH"]
 }

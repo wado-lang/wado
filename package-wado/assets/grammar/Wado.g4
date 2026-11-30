@@ -831,10 +831,10 @@ pathSegment
 // The name is an identifier read by its spelling, so a predicate checks it,
 // after the name: prediction reads the tokens alone and takes the first arm
 // that can match. `#file("a")` matches the include, so it is refused here and
-// parsed by the compiler. An include's path is a text string, never bytes.
+// parsed by the compiler.
 compileTimeExpr
     : '#' ( IDENTIFIER { p.token_text(p.lt(-1)) matches { "include_str" | "include_bytes" } }?
-            '(' { !p.token_text(p.lt(1)).starts_with("b") }? STRING_LITERAL ')'
+            '(' STRING_LITERAL ')'
           | IDENTIFIER { p.token_text(p.lt(-1)) matches { "file" | "line" | "function" | "data" } }?
           )
     ;
@@ -1047,6 +1047,7 @@ patternField
 literal
     : number
     | STRING_LITERAL
+    | BYTE_STRING_LITERAL
     | templateString
     | CHAR_LITERAL
     | 'true'
@@ -1101,11 +1102,16 @@ fragment DIGITS
     : [0-9] ('_'? [0-9])*
     ;
 
-// In literal text a CR is the line break of a CRLF and nothing else. A byte
-// string is ASCII, escaped by `\xNN` where a string takes `\u`.
+// In literal text a CR is the line break of a CRLF and nothing else.
 STRING_LITERAL
     : '"' (~["\\\r] | '\r\n' | SIMPLE_ESCAPE | UNICODE_ESCAPE)* '"'
-    | 'b"' (~["\\\r\u0080-\u{10FFFF}] | '\r\n' | SIMPLE_ESCAPE | HEX_ESCAPE)* '"'
+    ;
+
+// A token of its own, since only an expression or a pattern takes one: a path,
+// a name or an attribute argument is text. It is ASCII, escaped by `\xNN`
+// where a string takes `\u`.
+BYTE_STRING_LITERAL
+    : 'b"' (~["\\\r\u0080-\u{10FFFF}] | '\r\n' | SIMPLE_ESCAPE | HEX_ESCAPE)* '"'
     ;
 
 // A raw string is one STRING_LITERAL, as a cooked one is: `more` carries the
@@ -1297,7 +1303,7 @@ mode RAW_BYTES;
 RAW_BYTES_CLOSE
     : '"' ({ pos - start <= lx.raw_hashes.last().unwrap() }? '#')+
       { pos - start == lx.raw_hashes.last().unwrap() + 1 }?
-      { lx.raw_hashes.pop() } -> type(STRING_LITERAL), popMode
+      { lx.raw_hashes.pop() } -> type(BYTE_STRING_LITERAL), popMode
     ;
 
 RAW_BYTES_TEXT

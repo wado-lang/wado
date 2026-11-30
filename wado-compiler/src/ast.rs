@@ -377,8 +377,11 @@ impl Module {
         &self.path_scopes
     }
 
-    pub(crate) fn set_path_scopes(&mut self, scopes: PathScopes) {
-        self.path_scopes = scopes;
+    pub(crate) fn add_path_scopes(&mut self, scopes: PathScopes) {
+        for (id, scope) in scopes {
+            let previous = self.path_scopes.insert(id, scope);
+            assert!(previous.is_none(), "a scope's id is allocated once");
+        }
     }
 
     pub(crate) fn set_invalid_literals(&mut self, errors: Vec<LexError>) {

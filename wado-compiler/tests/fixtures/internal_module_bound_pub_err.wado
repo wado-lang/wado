@@ -4,11 +4,16 @@
 
 pub fn published() -> i32 { return 1; }
 
+#[cm("example:pkg/bounded@0.1.0")]
+pub world Bounded {
+    export fn run();
+}
+
 test {
     assert published() == 1;
 }
 
 __DATA__
 {
-  "compile_error": ":5:5: analysis error: a `pub` item claims a reach this module's `#![internal(…)]` never gives it; mark it `internal`"
+  "compile_error": ":5:5: analysis error: a `pub` item claims a reach this module's `#![internal(…)]` never gives it; mark it `internal`; 8:5: a `pub` item claims a reach this module's `#![internal(…)]` never gives it; mark it `internal`"
 }

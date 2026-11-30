@@ -59,7 +59,10 @@ them, whatever a given compile loads. It names nothing outside that package,
 since an `internal` item never leaves it.
 
 A reach is therefore a set of the package's modules, and every comparison below
-compares sets. [Visibility](./spec-modules.md#visibility) says a module has no
+compares sets. A module may be any file a `use` reads, whatever its extension,
+so the sets are compared over every path. A path holds at most four names after
+its first `**`: comparing sets of patterns costs time exponential in them, and
+a layout needs one or two. [Visibility](./spec-modules.md#visibility) says a module has no
 privacy of its own beyond its file, so there is no `pub(crate)` /
 `pub(super)` family, and that sentence changes. No enclosing module narrows an
 item still. A path-scoped reach lists the modules it admits instead.

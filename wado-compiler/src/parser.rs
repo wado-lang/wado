@@ -425,6 +425,7 @@ impl Parser {
             }
         }
         self.body_packs = None;
+        module.add_path_scopes(std::mem::take(&mut self.path_scopes));
         let functions = module.items.iter_mut().flat_map(|item| match item {
             Item::Function(func) => std::slice::from_mut(func),
             Item::Impl(decl) => &mut decl.methods[..],
@@ -707,7 +708,7 @@ impl Parser {
             has_syntax_errors,
             std::mem::take(&mut self.contextual_keywords),
         );
-        module.set_path_scopes(std::mem::take(&mut self.path_scopes));
+        module.add_path_scopes(std::mem::take(&mut self.path_scopes));
         module
     }
 
@@ -7594,6 +7595,7 @@ impl Parser {
         let expr = parser.parse_expr()?;
         self.next_ast_id = parser.next_ast_id;
         self.errors.append(&mut parser.errors);
+        self.path_scopes.append(&mut parser.path_scopes);
         // An interpolation holds ordinary code, and its spans index the file,
         // so what it read as a keyword belongs to the enclosing module.
         self.contextual_keywords

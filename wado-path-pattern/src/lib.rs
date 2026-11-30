@@ -344,7 +344,7 @@ mod tests {
     fn outside(within: &[&[&str]], outside: &[&str]) -> Option<String> {
         let within: Vec<Vec<PathPattern>> = within.iter().map(|set| patterns(set)).collect();
         let within: Vec<&[PathPattern]> = within.iter().map(Vec::as_slice).collect();
-        path_outside(&within, &patterns(outside), ".wado")
+        path_outside(&within, &patterns(outside))
     }
 
     #[test]
@@ -360,17 +360,14 @@ mod tests {
     #[test]
     fn a_wider_set_yields_a_path_the_narrower_one_misses() {
         let path = outside(&[&["g4/**"]], &["g4/a.wado"]).expect("g4/** reaches more");
-        assert!(
-            matches("g4/**/*.wado", &path) && path != "g4/a.wado",
-            "{path}"
-        );
+        assert!(matches("g4/**", &path) && path != "g4/a.wado", "{path}");
     }
 
-    // Only module paths count: `g4/**` admits `g4` itself, which is no module.
+    // A module's path may end in any extension, or none.
     #[test]
-    fn only_paths_ending_in_the_suffix_count() {
-        assert_eq!(outside(&[&["g4/**"]], &["g4/**/*.wado"]), None);
-        assert_eq!(outside(&[&["src/*"]], &["src/*.wado"]), None);
+    fn every_path_counts_whatever_it_ends_in() {
+        assert!(outside(&[&["src/*"]], &["src/*.wado"]).is_some(), "src/* holds src/README");
+        assert_eq!(outside(&[&["g4/**"]], &["g4/*", "g4/*/**"]).as_deref(), Some("g4"));
     }
 
     #[test]
@@ -386,9 +383,9 @@ mod tests {
 
     #[test]
     fn a_union_covers_what_no_one_pattern_does() {
-        assert_eq!(outside(&[&["a/**"]], &["a/*.wado", "a/*/**"]), None);
+        assert_eq!(outside(&[&["a/**"]], &["a", "a/*", "a/*/**"]), None);
         assert_eq!(
-            outside(&[&["a/**"]], &["a/*.wado", "a/*/*/*/**"]).map(|p| p.matches('/').count()),
+            outside(&[&["a/**"]], &["a", "a/*", "a/*/*/*/**"]).map(|p| p.matches('/').count()),
             Some(2)
         );
     }
@@ -418,7 +415,7 @@ mod tests {
             let names: Vec<&str> = path.split('/').collect();
             let one = [PathPattern::literal(&names)];
             for pat in pats {
-                let inside = path_outside(&[&one], &patterns(&[pat]), ".wado").is_none();
+                let inside = path_outside(&[&one], &patterns(&[pat])).is_none();
                 assert_eq!(inside, matches(pat, path), "{path} in {pat}");
             }
         }

@@ -1,0 +1,13 @@
+// A path scope written inside a template's hole belongs to the module, as
+// everything else the hole holds does.
+
+fn label() -> String {
+    return `${(|| {
+        struct Local { internal("./internal_path_scope_in_interpolation.wado") v: i32 }
+        return Local { v: 1 }.v;
+    })()}`;
+}
+
+test {
+    assert label() == "1";
+}

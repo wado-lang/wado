@@ -80,6 +80,20 @@ impl Nfa {
         nfa
     }
 
+    /// Every path: one name or more, none of them empty.
+    fn any_path() -> Self {
+        let mut nfa = Self {
+            moves: vec![Vec::new()],
+            empties: vec![Vec::new()],
+            accept: 0,
+        };
+        let name = nfa.step(0, Label::InName);
+        nfa.moves[name].push((Label::InName, name));
+        nfa.accept = nfa.step(name, Label::Slash);
+        nfa.moves[nfa.accept].push((Label::InName, name));
+        nfa
+    }
+
     fn fresh(&mut self) -> usize {
         self.moves.push(Vec::new());
         self.empties.push(Vec::new());
@@ -139,31 +153,17 @@ fn spelled(pattern: &PathPattern) -> impl Iterator<Item = char> + '_ {
         })
 }
 
-/// A path ending in `suffix` that every set of `within` holds and `outside`
-/// does not, where a set holds what any one of its patterns matches. `None`
-/// means the sets `within` meet lie inside `outside`, however many paths
-/// exist: a pattern stands for every path it would match.
+/// A path that every set of `within` holds and `outside` does not, where a set
+/// holds what any one of its patterns matches. `None` means the sets `within`
+/// meet lie inside `outside`, however many paths exist: a pattern stands for
+/// every path it would match.
+///
+/// The search can visit a number of states exponential in the components
+/// following a `**`, which is why a caller bounds them where its patterns are
+/// written.
 #[must_use]
-pub fn path_outside(
-    within: &[&[PathPattern]],
-    outside: &[PathPattern],
-    suffix: &str,
-) -> Option<String> {
-    let modules = PathPattern {
-        components: vec![
-            PatternComponent::AnyDepth,
-            PatternComponent::Segment(
-                iter::once(SegmentPiece::Star)
-                    .chain(suffix.chars().map(SegmentPiece::Char))
-                    .collect(),
-            ),
-        ],
-    };
-    let groups: Vec<&[PathPattern]> = iter::once(std::slice::from_ref(&modules))
-        .chain(within.iter().copied())
-        .collect();
-
-    let mut alphabet: Vec<Symbol> = groups
+pub fn path_outside(within: &[&[PathPattern]], outside: &[PathPattern]) -> Option<String> {
+    let mut alphabet: Vec<Symbol> = within
         .iter()
         .flat_map(|group| group.iter())
         .chain(outside)
@@ -181,9 +181,12 @@ pub fn path_outside(
         .collect();
     alphabet.extend([Symbol::Other, Symbol::Slash]);
 
-    let group_nfas: Vec<Vec<Nfa>> = groups
-        .iter()
-        .map(|group| group.iter().map(Nfa::new).collect())
+    let group_nfas: Vec<Vec<Nfa>> = iter::once(vec![Nfa::any_path()])
+        .chain(
+            within
+                .iter()
+                .map(|group| group.iter().map(Nfa::new).collect()),
+        )
         .collect();
     let outside_nfas: Vec<Nfa> = outside.iter().map(Nfa::new).collect();
 
