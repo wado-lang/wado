@@ -4018,7 +4018,8 @@ fn highlight_run<S: AsStrSlice, S1: AsStrSlice>(input: S, query_src: S1) -> [Str
     let query = parse_highlight_query(&query_src).unwrap();
     let mut diagnostics = Diagnostics {};
     let mut w = CodeWriter::new();
-    gen_highlight(&mut w, &lowered, &query, &GenSettings {}, &mut diagnostics);
+    let tokens = lexer_token_table(&lowered.lexer_rules, &lowered.lit_tokens);
+    gen_highlight(&mut w, &lowered, &tokens, &query, &GenSettings {}, &mut diagnostics);
     return [
         w.to_string(),
         diagnostics.to_list(),
