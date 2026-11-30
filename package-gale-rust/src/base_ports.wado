@@ -1,0 +1,28 @@
+//! The Rust grammar's base classes, ported from Java as `tools/java/` holds
+//! them, over plain values. Every Kiln clause on the grammar installs a base
+//! over these, so a clause under other options agrees with the library's.
+
+/// The lexer base's predicates, on the character before the match (`prev`) or
+/// after it (`next`), -1 past either end. Stateless: they read only the match
+/// window.
+internal fn sof(prev: i32) -> bool {
+    return prev == -1;
+}
+
+internal fn float_literal_possible(prev: i32) -> bool {
+    return prev != '.' as i32;
+}
+
+internal fn float_dot_possible(next: i32) -> bool {
+    if next == '.' as i32 || next == '_' as i32 {
+        return false;
+    }
+    return !(next >= 'a' as i32 && next <= 'z' as i32 || next >= 'A' as i32 && next <= 'Z' as i32);
+}
+
+/// The parser base's `NextLT` and `NextGT`. The lexer emits `<` and `>` one
+/// character at a time so nested generics close cleanly, so a shift is a pair
+/// of them one start offset apart.
+internal fn adjacent(prev_start: i32, next_start: i32) -> bool {
+    return next_start - prev_start == 1;
+}

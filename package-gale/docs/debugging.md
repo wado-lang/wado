@@ -45,3 +45,25 @@ Repository-wide, the Rust corpus check is the one number that says whether a
 prediction change helped, and `--tree-hash` checks that a change moved no tree.
 [`package-gale-rust/docs/corpus-check.md`](../../package-gale-rust/docs/corpus-check.md)
 says how to run it.
+
+## Reducing a `verify` Mismatch
+
+When a parse under `prediction: "verify"` reports a mismatch on a large input,
+shrink the input before reading it. For Rust, run from the repository root:
+
+```sh
+wado run package-gale-rust/tools/reduce.wado wado-cli/src/registry.rs
+```
+
+It prints the reduced source to stdout. On stderr it prints the mismatch it
+started from, then the reduced one and how many candidates it tested. A
+candidate counts as interesting when it reports a mismatch at the same decision,
+picked by the same static picker. The token number changes as the input
+shrinks.
+
+Pin the reduced input as a `#[TODO]` test, as
+`package-gale-rust/tests/verify_test.wado` does, then fix the divergence and
+drop the attribute. Another grammar needs its own tool: copy
+`package-gale-rust/src/verified.wado` and `tools/reduce.wado`, and change the
+Kiln clause, the base handlers and the test. [`reducer.md`](./reducer.md) holds
+the design.

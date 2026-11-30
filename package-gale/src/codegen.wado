@@ -425,6 +425,7 @@ pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOu
             lexer_view: ctx.settings.has_superclass() || lexer_names_view(&grammar.lexer_rules, &lexer_members),
             scan_memo: ctx.plan.scan_memo,
             lr_frames: ctx.plan.lr_frames,
+            span_walk: ctx.settings.prediction.verifies(),
         },
     );
     let mut head = CodeWriter::new();
@@ -682,7 +683,9 @@ fn gen_atn_decide_fns(w: &mut CodeWriter, ctx: &EmitContext, atn: &Atn, used: &H
         }
     }
     if ctx.settings.prediction.verifies() {
-        gen_atn_verified_fn(w);
+        let rules: List<i32> = atn.decision_state.iter_ref().map(|s| atn.states[*s].rule).collect();
+        assert rules.iter_ref().all(|r| *r >= 0), "every decision lies in a parser rule";
+        gen_atn_verified_fn(w, &rules);
     }
 }
 
@@ -764,6 +767,7 @@ struct RuntimeFeatures {
     lexer_view: bool,
     scan_memo: bool,
     lr_frames: bool,
+    span_walk: bool,
 }
 
 /// The inlined runtime: its standard-library imports, hoisted to the top of
@@ -816,6 +820,9 @@ fn gen_runtime(f: &RuntimeFeatures) -> InlinedRuntime {
     if f.highlight {
         gen_runtime_fragment(&mut rt, &#include_str("./runtime/highlight.wado"));
         gen_runtime_fragment(&mut rt, &#include_str("./runtime/highlight_walk.wado"));
+    }
+    if f.span_walk {
+        gen_runtime_fragment(&mut rt, &#include_str("./runtime/span_walk.wado"));
     }
     return rt;
 }

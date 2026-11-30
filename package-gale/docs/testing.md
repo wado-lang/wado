@@ -16,7 +16,7 @@ compiles the generated parser, cached across runs.
 
 ## The `verify` Drivers
 
-The css3 and SQLite drivers, and the tools sharing their parsers, generate with `prediction: "verify"`. Their trees are then `exact`'s, and wherever `exact` asks the simulator, the pick `longest` would make there is computed beside it. A parse that ends without a syntax error panics with the first pick that differed. A run thus pins that `longest` builds `exact`'s tree on these grammars. A grammar that fails it goes back to `exact` with the failing case recorded in `TODO.md`, as Rust and TypeScript have.
+The css3 and SQLite drivers, and the tools sharing their parsers, generate with `prediction: "verify"`. Their trees are then `exact`'s, and wherever `exact` asks the simulator, the pick `longest` would make there is computed beside it. A parse that ends without a syntax error returns the first pick that differed as its error, and each test unwraps it. A run thus pins that `longest` builds `exact`'s tree on these grammars. A grammar that fails it goes back to `exact` with the failing case recorded in `TODO.md`, as Rust and TypeScript have.
 
 ## Oracle-Pinned Grammars
 
