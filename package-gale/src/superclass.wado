@@ -594,13 +594,21 @@ internal fn parser_bodies_are_base_calls<S: AsStrSlice>(grammar: &Grammar, base_
 /// `all_rules`, and `visited` breaks cycles. Matched on the rewritten `Foo::`
 /// form, since op collection rewrote the `this.` sites first. Only predicates
 /// count: a match fn never emits an action, which runs from the replay.
-internal fn lexer_rule_match_calls_super<S: AsStrSlice>(rule: &LexerRule, all_rules: &List<LexerRule>, base_name: S) -> bool {
+internal fn lexer_rule_match_calls_super<S: AsStrSlice>(
+    rule: &LexerRule,
+    all_rules: &List<LexerRule>,
+    base_name: S,
+) -> bool {
     return rule_calls_super_with(rule, all_rules, base_name, false);
 }
 
 /// The same for a rule's `apply_<rule>_actions` replay, which also runs the
 /// alternatives' actions.
-internal fn lexer_rule_replay_calls_super<S: AsStrSlice>(rule: &LexerRule, all_rules: &List<LexerRule>, base_name: S) -> bool {
+internal fn lexer_rule_replay_calls_super<S: AsStrSlice>(
+    rule: &LexerRule,
+    all_rules: &List<LexerRule>,
+    base_name: S,
+) -> bool {
     return rule_calls_super_with(rule, all_rules, base_name, true);
 }
 

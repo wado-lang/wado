@@ -244,7 +244,12 @@ fn emit_diag_prologue(w: &mut CodeWriter) {
 /// `parser` expression. A fragment start joins every set at the root only: the
 /// start rule's `EOF` descends into the fragment it begins, and a nested rule
 /// cannot.
-internal fn syncs_on<P: AsStrSlice, S: AsStrSlice, K: AsStrSlice>(fragment_recovery: bool, parser: P, set: S, k: K) -> String {
+internal fn syncs_on<P: AsStrSlice, S: AsStrSlice, K: AsStrSlice>(
+    fragment_recovery: bool,
+    parser: P,
+    set: S,
+    k: K,
+) -> String {
     let member = `${set}.has(${k})`;
     return if fragment_recovery { `(${member} || ${parser}.root_fragment_start(${k}))` } else { member };
 }

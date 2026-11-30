@@ -158,15 +158,18 @@ checks it.
    `--symbol <notation>` lists one declaration, `--from <module>` the ones that
    admit that module, and `--json` gives the same as data. Still open: the
    language service reuses it.
-4. Gale adopts them. `ir.wado` splits into the vocabulary emit shares with
-   lowering (character sets, repeat kinds, actions, options, `Visibility`) and
-   the surface IR (`Grammar`, the rules, the elements), which takes a module
-   bound. The lowering modules (`lower.wado`, `lexer_lower.wado`, `codegen.wado`)
-   take bounds too, so emit cannot call into lowering either. The places the
-   bounds reject are fixed, `LoweredGrammar`'s lexer rules and
-   `highlight_gen`'s `LexerRule` among them. The emit tests in
-   `tests/module_graph_test.wado` are then deleted, since the bounds state
-   everything they checked.
+4. Gale adopts them. Done: the vocabulary emit shares with lowering
+   (character sets, repeat kinds, actions, options, `Visibility`) is split out
+   of `ir.wado` into `ir_vocab.wado`. Every module but the library API and the
+   runtime is `internal`. `lower.wado`, `lexer_lower.wado`, `codegen.wado` and
+   `gen_source.wado` are bounded to their callers, so emit cannot call into
+   lowering. `LoweredGrammar`'s lexer rules are scoped to lowering, and
+   `highlight_gen` reads the token table instead. Still open: the module bound
+   on the surface IR (`Grammar`, the rules, the elements), and with it deleting
+   the emit tests in `tests/module_graph_test.wado`, which the bound would
+   state. Under the signature rule, that bound reaches every item that names a
+   surface type: about 200 items in 27 modules, several of which emit imports
+   from.
 
 ## Known gaps
 

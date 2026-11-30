@@ -187,7 +187,11 @@ internal fn settle_rule_follow(parser_rules: &List<ParserRule>, analysis: &mut G
 /// resulting `rule_follow` reflects only call-graph contributions —
 /// useful for sub-grammar analysis or tests that exercise propagation
 /// without an EOF anchor.
-internal fn build<S: AsStrSlice>(parser_rules: &List<ParserRule>, analysis: &mut GrammarAnalysis, start_rule: S) -> FollowEnv {
+internal fn build<S: AsStrSlice>(
+    parser_rules: &List<ParserRule>,
+    analysis: &mut GrammarAnalysis,
+    start_rule: S,
+) -> FollowEnv {
     let mut tail_greedy = HashMap::<String, List<i32>>::new();
     for let rule of parser_rules {
         let mut visiting: List<String> = [];

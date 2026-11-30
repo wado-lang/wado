@@ -31,10 +31,11 @@
 //!   field-name dedup counters) is laid out by `lower` in
 //!   deterministic order.
 //!
-//! Reused from the surface IR: `Visibility`, `OptionValue`,
-//! `GrammarOption`, `NamedAction`, `LexerRule`, `RepeatKind`. These
-//! are pure markers or unmodified passthrough data; duplicating them
-//! would invite drift without semantic benefit.
+//! Shared with the surface IR through `ir_vocab.wado`: `Visibility`,
+//! `GrammarOption`, `NamedAction`, `RepeatKind` and the action fragments.
+//! These are pure markers or unmodified passthrough data; duplicating them
+//! would invite drift without semantic benefit. `LexerRule` is the one surface
+//! type held, in a field only lowering reads.
 
 use { Level } from "core:log";
 use { LexerRule } from "./ir.wado";

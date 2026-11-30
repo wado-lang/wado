@@ -822,7 +822,11 @@ fn alt_empty_paths(
 
 /// Whether a scan of some alternative of `rules`, or of a group inside one,
 /// answers a predicate.
-internal fn scan_answers_predicates(rules: &List<ParserRule>, settings: &GenSettings, analysis: &mut GrammarAnalysis) -> bool {
+internal fn scan_answers_predicates(
+    rules: &List<ParserRule>,
+    settings: &GenSettings,
+    analysis: &mut GrammarAnalysis,
+) -> bool {
     for let mut r = 0; r < rules.len(); r += 1 {
         let site = PredicateSite { rule_index: r, vals_in_scope: rule_returns_vals(&analysis.rule_attrs()[r]) };
         if any_alt_scan_answers(&rules[r].alternatives, settings, analysis, &site, &rules[r].name) {

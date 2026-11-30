@@ -9,10 +9,7 @@ use { generate, GenerateOptions } from "./codegen.wado";
 
 /// The parser source `gale gen` writes for `inputs`, each a `.g4` file's name
 /// and text.
-pub fn generate_from_g4(
-    inputs: &List<[String, String]>,
-    prediction: PredictionMode,
-) -> Result<String, AssembleError> {
+pub fn generate_from_g4(inputs: &List<[String, String]>, prediction: PredictionMode) -> Result<String, AssembleError> {
     let mut grammar = assemble_grammar(inputs)?;
     return Result::Ok(generate(&mut grammar, &GenerateOptions { prediction }).source);
 }

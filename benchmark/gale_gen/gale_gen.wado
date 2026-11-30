@@ -15,7 +15,9 @@ global RUST_PARSER: String = #include_str("../../package-gale-rust/assets/gramma
 
 fn gen(inputs: &List<[String, String]>) -> i32 {
     match generate_from_g4(inputs, PredictionMode::Longest) {
-        Ok(source) => return source.len(),
+        Ok(source) => {
+            return source.len();
+        },
         Err(_) => panic("gale-gen: assemble_grammar failed"),
     }
 }

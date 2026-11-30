@@ -157,7 +157,11 @@ internal fn build_prediction(
 /// specificity (FIRST-set size). Both the prediction tree
 /// (`build_group_prediction_tree`) and any rendering of the group must
 /// use this order so they agree on which alt sits where.
-internal fn group_prediction_order(group: &List<i32>, first_sets: &List<List<i32>>, non_lr_indices: &List<i32>) -> List<i32> {
+internal fn group_prediction_order(
+    group: &List<i32>,
+    first_sets: &List<List<i32>>,
+    non_lr_indices: &List<i32>,
+) -> List<i32> {
     let mut sorted_group = group.sorted();
     sort_group_by_specificity(&mut sorted_group, first_sets);
     return sorted_group.iter_ref().map(|gi: &i32| non_lr_indices[*gi]).collect();
