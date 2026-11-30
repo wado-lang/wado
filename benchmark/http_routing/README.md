@@ -125,8 +125,9 @@ Tunables (env vars):
 # SERVERS: the servers to measure (default "wado node bun axum")
 SLICE=10 ROUNDS=3 SHAPES="1 4" mise run -C benchmark http-routing
 
-# A/B of two compilers: the Wado row alone, from each prebuilt binary
-WADO_BIN=/path/to/wado-base SERVERS=wado SHAPES=1 mise run -C benchmark http-routing
+# A/B of two compilers: the Wado row alone, from each prebuilt binary. Both arms
+# are release builds: its time is in the host, which dev serves 15% slower.
+WADO_BIN="$(WADO_BASELINE_PROFILE=release mise run benchmark-baseline)" SERVERS=wado SHAPES=1 mise run -C benchmark http-routing
 ```
 
 ## Results

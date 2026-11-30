@@ -356,7 +356,10 @@ GPT-2 on `Cpu` and on WebGPU, with `wado-run-webgpu` built both ways too.
 `http_routing` is the exception, since its time is in the host: dev served
 15% fewer requests than release. `opt-level = 3` and `codegen-units = 1` on
 every crate halved the gap, and release's LTO, which the profile sets for every
-crate at once, holds the rest. Its A/B arms are release `dist` binaries.
+crate at once, holds the rest. Its A/B arms are release `dist` binaries:
+`WADO_BASELINE_PROFILE=release` builds the baseline, and `benchmark-stdlib-arms`
+both arms, in release. A baseline older than the `dist` gate builds only there,
+so the head arm against it is release too.
 
 Scratch files below go in `scratchpad/`. A path handed to the harness, which
 runs from `benchmark/`, must be absolute.

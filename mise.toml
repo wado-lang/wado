@@ -975,18 +975,26 @@ run = "./tools/exclusive.sh test-fuel node benchmark/fuel.ts check"
 # rebuilds rather than quietly comparing against a stale compiler. Prints the
 # binary's path, which is what `WADO_BIN` takes.
 [tasks.benchmark-baseline]
-description = "Build (once) the origin/main compiler that `benchmark/ab.ts` compares against, or WADO_BASELINE_REV's"
+description = "Build (once) the origin/main compiler that `benchmark/ab.ts` compares against, or WADO_BASELINE_REV's, in WADO_BASELINE_PROFILE (dev or release)"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
 
 git fetch -q origin main
 want="$(git rev-parse "${WADO_BASELINE_REV:-origin/main}^{commit}")"
+# The head arm is built in the same profile: `http_routing` serves 15% fewer
+# requests on dev, though guest code times alike on both.
+profile="${WADO_BASELINE_PROFILE:-dev}"
+case "$profile" in
+    dev) build='--features dist' out=debug ;;
+    release) build='--release --features dist' out=release ;;
+    *) echo "WADO_BASELINE_PROFILE must be dev or release" >&2; exit 1 ;;
+esac
 cache="${WADO_BASELINE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/wado/baseline}"
-bin="$cache/$want/wado"
+bin="$cache/$want/$profile/wado"
 
 if [ ! -x "$bin" ]; then
-    echo "building the ${want:0:12} baseline (once)" >&2
+    echo "building the ${want:0:12} baseline in $profile (once)" >&2
     tmp="$(mktemp -d)"
     # The worktree and the target dir under it are gigabytes, and a build that
     # fails must not leave them behind either.
@@ -996,16 +1004,19 @@ if [ ! -x "$bin" ]; then
     # The binary must embed the stdlib, which the worktree removed below would
     # hold: `dist` does where `stdlib.rs` gates the embedding on it; before
     # that, any release did.
-    build='--features dist' profile=debug
     if ! grep -q 'feature = "dist"' "$tmp/tree/wado-compiler/src/stdlib.rs"; then
-        build=--release profile=release
+        if [ "$profile" = dev ]; then
+            echo "${want:0:12} embeds the stdlib only in release: set WADO_BASELINE_PROFILE=release" >&2
+            exit 1
+        fi
+        build=--release
     fi
     (cd "$tmp/tree" && cargo build -q -p wado-cli $build)
     mkdir -p "$(dirname "$bin")"
     # Published by rename from a path this invocation alone writes, so no
     # interrupted or racing copy leaves a truncated compiler for the `-x` above.
     # The temp is in the cache dir: a rename is atomic within one filesystem.
-    cp "$tmp/tree/target/$profile/wado" "$bin.$$"
+    cp "$tmp/tree/target/$out/wado" "$bin.$$"
     mv "$bin.$$" "$bin"
     # One baseline of main is enough; the rest are compilers no A/B asks for
     # again. A WADO_BASELINE_REV build evicts nothing: its caller copies it out,
@@ -1036,9 +1047,14 @@ mkdir -p scratchpad
 # it embeds, and this checkout stays HEAD for any `wado` run meanwhile.
 cp "$(WADO_BASELINE_REV="$fork" mise run benchmark-baseline)" scratchpad/wado-base
 # Only `dist` embeds the stdlib; any other build reads `lib/` as the tree stands
-# when it runs.
-cargo build -q -p wado-cli --features dist --bin wado
-cp target/debug/wado scratchpad/wado-head
+# when it runs. HEAD builds in the baseline's profile.
+if [ "${WADO_BASELINE_PROFILE:-dev}" = release ]; then
+    cargo build -q --release -p wado-cli --features dist --bin wado
+    cp target/release/wado scratchpad/wado-head
+else
+    cargo build -q -p wado-cli --features dist --bin wado
+    cp target/debug/wado scratchpad/wado-head
+fi
 echo "$fork"
 """
 
