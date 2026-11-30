@@ -174,13 +174,17 @@ take_presence() {
 # reacts to: dep-info's `env-dep`s and build scripts' `rerun-if-env-changed`.
 # Cargo writes a name between a zero byte and a tag, so a name is a whole word,
 # and a variable unset at the build is among them too. Nothing where cargo
-# keeps those records means a layout this does not know, which fails.
+# keeps those records means a layout this does not know, which fails, and is
+# said, since it costs every later run its fast path.
 record_words() {
     local debug="${target_dir}/debug" unit
     for unit in "${debug}"/build/*/*/fingerprint/dep-bin-"${bin}" "${debug}"/.fingerprint/*/dep-bin-"${bin}"; do
         [ -f "${unit}" ] && break
     done
-    [ -f "${unit}" ] || return 1
+    if ! [ -f "${unit}" ]; then
+        echo "warning: tools/dev-bin.sh: no record of what cargo tracks (fingerprint/dep-bin-${bin}) under ${debug}, so every run goes through cargo; teach record_words this cargo's layout" >&2
+        return 1
+    fi
     shopt -s nullglob
     local records=(
         "${debug}"/build/*/*/fingerprint/dep-* "${debug}"/build/*/*/run/stdout

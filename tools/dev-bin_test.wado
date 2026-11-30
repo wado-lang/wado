@@ -173,10 +173,11 @@ test "a variable dep-info or a build script names builds again" {
     assert repo.builds() == 3;
 }
 
-test "a build that keeps its dep-info nowhere known leaves every run to cargo" {
+test "a build that keeps its dep-info nowhere known leaves every run to cargo, and says so" {
     let repo = Repo::new("unknown-layout");
     repo.sh("touch unknown-layout");
-    repo.run([]);
+    let out = cmd`bash -euc ${RUN} bash ${repo.dir}`.output().unwrap();
+    assert String::from_utf8_lossy(out.stderr).contains("dev-bin.sh: no record of what cargo tracks");
     repo.run([]);
     assert repo.builds() == 2;
 }
