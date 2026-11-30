@@ -15,9 +15,21 @@
 # it by `build-wado`, or a caller that built it once and fans out. A missing one
 # fails rather than compiles, since compiling it again is the cost the handoff
 # exists to remove.
+#
+# Otherwise the binary runs without cargo only where cargo would find nothing to
+# do: cargo takes ten times as long as hello world to find that out. Each build
+# records a snapshot: when it started, the binary it left, the environment, and
+# which of the files that steer cargo existed. A later run takes the binary
+# while that snapshot holds: the same environment, tools and files, nothing the
+# binary's dep-info lists, no manifest and no directory between a source and the
+# root changed since the build started, and the binary the one the build left.
+# What this cannot watch, such as a `rustc` cargo is pointed at, and every
+# doubt, goes to cargo. The registry's sources go unwatched: cargo itself reads
+# them for changes only where a build script says `rerun-if-changed`.
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+top="$(cd "$(dirname "$0")/.." && pwd)"
+root=${top}
 print_path=
 while true; do
     case "$1" in
@@ -33,14 +45,54 @@ done
 bin=$1
 shift
 
+cargo_home=${CARGO_HOME:-${HOME}/.cargo}
+rustup_home=${RUSTUP_HOME:-${HOME}/.rustup}
+
+# A fast path that forks is no longer fast, so what follows runs in this shell:
+# arrays, `printf -v`, `[[ =~ ]]`.
+
+# The root and each directory above it, `/` as "".
+ancestors=()
+dir=${root}
+while true; do
+    ancestors+=("${dir}")
+    [ -n "${dir}" ] || break
+    dir=${dir%/*}
+done
+
+# The configuration files cargo reads when run at the root: those at the root
+# and above it, then CARGO_HOME's.
+configs=()
+for dir in "${ancestors[@]}"; do
+    configs+=("${dir}/.cargo/config" "${dir}/.cargo/config.toml")
+done
+configs+=("${cargo_home}/config" "${cargo_home}/config.toml")
+
+# Whether an existing configuration file sets one of the keys matching `$1`.
+# A comment or a string that reads like one counts too, which only costs a run
+# through cargo.
+configured() {
+    local file line pattern="(^|[[:space:]{,.])[\"']?($1)[\"']?[[:space:]]*="
+    for file in "${configs[@]}"; do
+        [ -f "${file}" ] || continue
+        while IFS= read -r line || [ -n "${line}" ]; do
+            if [[ ${line} =~ ${pattern} ]]; then return 0; fi
+        done <"${file}"
+    done
+    return 1
+}
+
 # A relative CARGO_TARGET_DIR names a directory under the caller's, so it is
-# made absolute before cargo runs at the root. Without one, cargo's own answer
-# covers a `build.target-dir` in its configuration.
+# made absolute before cargo runs at the root. Without one, the target directory
+# is the root's `target/` unless the configuration may say otherwise, where
+# cargo's own answer is taken.
 if [ -n "${CARGO_TARGET_DIR:-}" ]; then
     case "${CARGO_TARGET_DIR}" in
         /*) target_dir="${CARGO_TARGET_DIR}" ;;
         *) target_dir="${PWD}/${CARGO_TARGET_DIR}" ;;
     esac
+elif [ -z "${CARGO_BUILD_TARGET_DIR:-}" ] && ! configured 'target-dir|include'; then
+    target_dir="${root}/target"
 else
     target_dir="$(cd "${root}" && cargo metadata --format-version 1 --no-deps --offline |
         grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)"
@@ -48,9 +100,182 @@ else
     target_dir="${target_dir//\\\\/\\}"
 fi
 exe="${target_dir}/debug/${bin}"
+state="${target_dir}/debug/.dev-bin/${bin}"
+
+# The environment's names, the one fork the fast path takes besides hashing.
+read -r -d '' -a env_names < <(compgen -e) || true
+
+# The first executable `$1` on PATH, as bash and cargo find it, or "".
+on_path() {
+    local entries entry
+    IFS=: read -r -a entries <<<"${PATH}"
+    for entry in "${entries[@]}"; do
+        if [ -f "${entry:-.}/$1" ] && [ -x "${entry:-.}/$1" ]; then
+            printf -v "$2" '%s' "${entry:-.}/$1"
+            return
+        fi
+    done
+    printf -v "$2" ''
+}
+on_path cargo cargo_bin
+on_path rustc rustc_bin
+
+if command -v sha256sum >/dev/null; then
+    sha256=(sha256sum)
+elif command -v shasum >/dev/null; then
+    sha256=(shasum -a 256)
+else
+    sha256=()
+fi
+
+# Whether a snapshot can stand for cargo at all: a `rustc` cargo is pointed at,
+# or a build or dep-info directory moved, is a file it cannot watch, and
+# Windows' dep-info names paths as `C:\…`, which `fresh` refuses.
+snapshot_applies() {
+    case "${OSTYPE:-}" in msys* | cygwin*) return 1 ;; esac
+    [ "${#sha256[@]}" -gt 0 ] || return 1
+    local name
+    for name in "${env_names[@]}"; do
+        case "${name}" in
+            RUSTC | RUSTC_WRAPPER | RUSTC_WORKSPACE_WRAPPER | CARGO_BUILD_*) return 1 ;;
+        esac
+    done
+    ! configured 'rustc|rustc-wrapper|rustc-workspace-wrapper|build-dir|dep-info-basedir|include'
+}
+
+# The files and directories outside the dep-info that steer cargo: its
+# configuration, the manifests and toolchain files at the root and above, and
+# the toolchain itself, with the directories a replaced file shows in.
+watched=("${configs[@]}")
+for dir in "${ancestors[@]}"; do
+    watched+=("${dir}/Cargo.toml" "${dir}/Cargo.lock" "${dir}/rust-toolchain" "${dir}/rust-toolchain.toml")
+done
+watched+=("${rustup_home}/settings.toml" "${rustup_home}/toolchains")
+for dir in "${rustup_home}"/toolchains/*/bin "${rustup_home}"/toolchains/*/lib; do
+    watched+=("${dir}" "${dir}"/cargo "${dir}"/rustc "${dir}"/librustc_driver-*)
+done
+for tool in "${cargo_bin}" "${rustc_bin}"; do
+    [ -n "${tool}" ] || continue
+    dir=${tool%/*}
+    watched+=("${tool}" "${dir}" "${dir}/../lib" "${dir}"/../lib/librustc_driver-*)
+done
+
+# What must read the same for a snapshot to hold: the environment but `_`,
+# which bash sets per command, the tools PATH finds, and which watched paths
+# exist. Stored as its SHA-256: the environment holds secrets.
+fingerprint() {
+    local text= line name path
+    for name in "${env_names[@]}"; do
+        [ "${name}" != _ ] || continue
+        printf -v line 'env %s=%q\n' "${name}" "${!name-}"
+        text+=${line}
+    done
+    text+="tool ${cargo_bin}"$'\n'"tool ${rustc_bin}"$'\n'
+    for path in "${watched[@]}"; do
+        if [ -e "${path}" ]; then text+="has ${path}"$'\n'; fi
+    done
+    printf '%s' "${text}" | "${sha256[@]}"
+}
+
+# Whether the snapshot `current` names still holds, so that cargo would find the
+# binary fresh. A path must be strictly older than the build's start: one a
+# clock tick cannot tell apart from it counts as changed.
+fresh() {
+    [ -f "${exe}" ] && [ -f "${exe}.d" ] && [ -f "${state}/current" ] || return 1
+    local name
+    read -r name <"${state}/current" || return 1
+    local snap="${state}/${name}"
+    local since="${snap}/since"
+    [ -f "${since}" ] && [ -f "${snap}/exe" ] && [ -f "${snap}/fingerprint" ] || return 1
+    # The same file, as its link says, and unwritten since, as its time says.
+    [ "${exe}" -ef "${snap}/bin" ] || return 1
+    if [ "${exe}" -nt "${snap}/exe" ] || [ "${exe}" -ot "${snap}/exe" ]; then return 1; fi
+
+    local path
+    for path in "${watched[@]}"; do
+        if [ -e "${path}" ] && ! [ "${path}" -ot "${since}" ]; then return 1; fi
+    done
+
+    # Dep-info is `target: dep dep ...`, a space in a path escaped by a
+    # backslash, which a Windows path holds too.
+    local deps
+    read -r -d '' -a deps <"${exe}.d" || true
+    [ "${#deps[@]}" -gt 1 ] || return 1
+    local seen=$'\n' dep dir last=
+    for dep in "${deps[@]:1}"; do
+        case "${dep}" in
+            /*) ;;
+            *) return 1 ;;
+        esac
+        case "${dep}" in *\\*) return 1 ;; esac
+        [ -f "${dep}" ] && [ "${dep}" -ot "${since}" ] || return 1
+        # Each directory up to the root, so that a manifest or source added or
+        # removed in one shows in its time. Dep-info lists a directory's files
+        # together, so most share the last one's.
+        dir=${dep%/*}
+        [ "${dir}" != "${last}" ] || continue
+        last=${dir}
+        while true; do
+            case "${seen}" in *$'\n'"${dir}"$'\n'*) break ;; esac
+            seen+="${dir}"$'\n'
+            [ -n "${dir}" ] && [ "${dir}" -ot "${since}" ] || return 1
+            if [ -e "${dir}/Cargo.toml" ] && ! [ "${dir}/Cargo.toml" -ot "${since}" ]; then return 1; fi
+            [ "${dir}" -ef "${top}" ] && break
+            dir=${dir%/*}
+        done
+    done
+
+    local recorded
+    read -r recorded <"${snap}/fingerprint" || return 1
+    [ "${recorded}" = "$(fingerprint)" ]
+}
+
+# Build, then record the snapshot `fresh` checks: a directory of its own, named
+# by `current` once complete, so a reader never mixes two builds' files.
+build() {
+    local snap= before=
+    if snapshot_applies && mkdir -p "${state}" && snap=$(mktemp -d "${state}/s.XXXXXX"); then
+        trap 'rm -rf "${snap}" 2>/dev/null' EXIT
+        if ! { touch "${snap}/since" && before=$(fingerprint); }; then
+            rm -rf "${snap}" 2>/dev/null || true
+            trap - EXIT
+            snap=
+        fi
+    else
+        snap=
+    fi
+    (cd "${root}" && CARGO_TARGET_DIR="${target_dir}" cargo build --bin "${bin}") >&2
+    [ -n "${snap}" ] || return 0
+    trap - EXIT
+    if ! record "${snap}" "${before}"; then
+        rm -rf "${snap}" 2>/dev/null || true
+        return 0
+    fi
+    local old
+    for old in "${state}"/s.*; do
+        if [ "${old}" != "${snap}" ] && [ -f "${old}/fingerprint" ]; then rm -rf "${old}" 2>/dev/null || true; fi
+    done
+}
+
+# A binary written after cargo returned is another build's, and a fingerprint
+# that moved during the build describes neither state. The link keeps the
+# binary's file from being reused for another while the snapshot names it.
+record() {
+    local snap=$1 before=$2
+    touch "${snap}/end" && ln "${exe}" "${snap}/bin" && touch -r "${exe}" "${snap}/exe" || return 1
+    ! [ "${snap}/exe" -nt "${snap}/end" ] && [ "${exe}" -ef "${snap}/bin" ] || return 1
+    local after
+    after=$(fingerprint)
+    [ "${after}" = "${before}" ] || return 1
+    printf '%s\n' "${after}" >"${snap}/fingerprint" &&
+        printf '%s\n' "${snap##*/}" >"${state}/current.$$" &&
+        mv -f "${state}/current.$$" "${state}/current"
+}
 
 if [ -z "${WADO_PREBUILT:-}" ]; then
-    (cd "${root}" && CARGO_TARGET_DIR="${target_dir}" cargo build --bin "${bin}") >&2
+    if ! { snapshot_applies && fresh; }; then
+        build
+    fi
 elif [ ! -x "${exe}" ]; then
     echo "error: WADO_PREBUILT is set, but ${exe} was not built" >&2
     exit 1
