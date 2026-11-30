@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796022780295,
+  "lastUpdate": 1796038515295,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84557,6 +84557,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 334356,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "644cebffda8662019d01539821d1f9a8183eb489",
+          "message": "Merge pull request #2826 from wado-lang/perf/zlib-fuel-2\n\nperf(optimize): prove bounds checks from relations between locals",
+          "timestamp": "2026-11-30T20:16:29+09:00",
+          "tree_id": "ecb67938d8ffc568b155cff5eb88ec2efd9356ba",
+          "url": "https://github.com/wado-lang/wado/commit/644cebffda8662019d01539821d1f9a8183eb489"
+        },
+        "date": 1796038513969,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7348,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25499,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333122,
             "unit": "bytes"
           }
         ]
