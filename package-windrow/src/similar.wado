@@ -143,11 +143,16 @@ struct Units {
     /// The nearest enclosing unit, or -1.
     parent: List<i32>,
     /// `H` values per unit, of its runs and, where the measure reads them, of
-    /// its spelled names.
-    signature: List<u64>,
-    names: List<u64>,
+    /// its spelled names, each the low 16 bits of the least hash in its slot:
+    /// a least value's high bits lean to zero, its low bits do not. Two slots
+    /// whose sets differ agree by chance once in 65,536, far below the 1/`H` a
+    /// similarity is read in.
+    signature: List<u16>,
+    names: List<u16>,
     /// Whether a unit spells enough names to compare by them.
     named: List<bool>,
+    /// Whether a unit holds runs varied enough to compare.
+    varied: List<bool>,
 }
 
 impl Units {
@@ -155,13 +160,21 @@ impl Units {
         self.site.push(site);
         self.tokens.push(tokens);
         self.parent.push(parent);
-        self.signature.extend(signature);
+        let runs = distinct_runs(signature);
+        self.varied.push(runs >= RICH_RUNS || runs >= MIN_DISTINCT * (tokens - K + 1) as f64);
+        push_low_bits(&mut self.signature, signature);
         if hasher.names {
-            self.names.extend(names);
+            push_low_bits(&mut self.names, names);
             self.named.push(has_names(names, hasher));
         } else {
             self.named.push(false);
         }
+    }
+}
+
+fn push_low_bits(into: &mut List<u16>, signature: &List<u64>) {
+    for let v of signature {
+        into.push(*v as u16);
     }
 }
 
@@ -330,10 +343,10 @@ fn gather_runs(
 
 /// How many distinct runs a signature's set holds, estimated: the least of
 /// `n` uniform hashes falls near `2^64 / (n + 1)`.
-fn distinct_runs(units: &Units, u: i32) -> f64 {
+fn distinct_runs(signature: &List<u64>) -> f64 {
     let mut sum = 0.0;
     for let mut j = 0; j < H; j += 1 {
-        sum += units.signature[u * H + j] as f64 / 18446744073709551616.0;
+        sum += signature[j] as f64 / 18446744073709551616.0;
     }
     return H as f64 / sum - 1.0;
 }
@@ -365,7 +378,7 @@ fn pair_similarity(units: &Units, a: i32, b: i32, similarity: f64) -> Option<f64
     return if estimated >= similarity { Some(estimated) } else { null };
 }
 
-fn agreement(signatures: &List<u64>, a: i32, b: i32) -> f64 {
+fn agreement(signatures: &List<u16>, a: i32, b: i32) -> f64 {
     let mut equal = 0;
     for let mut j = 0; j < H; j += 1 {
         if signatures[a * H + j] == signatures[b * H + j] {
@@ -426,7 +439,7 @@ impl Scanner {
         assert min_tokens >= K, "a node shorter than one run has no runs to compare";
         return Scanner {
             hasher: Hasher::new(measure),
-            units: Units { site: [], tokens: [], parent: [], signature: [], names: [], named: [] },
+            units: Units { site: [], tokens: [], parent: [], signature: [], names: [], named: [], varied: [] },
             min_tokens,
             files: 0,
         };
@@ -464,8 +477,7 @@ pub fn find_similar(
 fn groups_of(units: &Units, similarity: f64) -> List<Group> {
     let mut buckets = HashMap::<u64, List<i32>>::new();
     for let mut u = 0; u < units.tokens.len(); u += 1 {
-        let runs = distinct_runs(units, u);
-        if runs < RICH_RUNS && runs < MIN_DISTINCT * (units.tokens[u] - K + 1) as f64 {
+        if !units.varied[u] {
             continue;
         }
         band(&mut buckets, &units.signature, u, 0);
@@ -506,11 +518,11 @@ fn groups_of(units: &Units, similarity: f64) -> List<Group> {
 
 /// Files unit `u` under each band of its signature. Bands of different
 /// signatures take different numbers, from `first_band` on.
-fn band(buckets: &mut HashMap<u64, List<i32>>, signatures: &List<u64>, u: i32, first_band: i32) {
+fn band(buckets: &mut HashMap<u64, List<i32>>, signatures: &List<u16>, u: i32, first_band: i32) {
     for let mut b = 0; b < H / ROWS; b += 1 {
         let mut key = splitmix((first_band + b) as u64);
         for let mut r = 0; r < ROWS; r += 1 {
-            key = splitmix(key ^ signatures[u * H + b * ROWS + r]);
+            key = splitmix(key ^ signatures[u * H + b * ROWS + r] as u64);
         }
         if !buckets.contains_key(key) {
             buckets[key] = [];
