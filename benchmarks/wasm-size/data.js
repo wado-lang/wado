@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796004931216,
+  "lastUpdate": 1796014745505,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84405,6 +84405,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/bb83f6ae202daf30a5b52fe30f8cf4fe232ef381"
         },
         "date": 1796004929912,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7366,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24553,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334356,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9f79f9b7362ebac4dbaddae17ff16b3d6e6ccdab",
+          "message": "Merge pull request #2825 from wado-lang/ccr-56cf0049-f6lril\n\nperf(tools): run the dev `wado` without cargo when cargo would find it fresh",
+          "timestamp": "2026-11-30T13:41:51+09:00",
+          "tree_id": "c0b8d11609dd6a527db68950096710afc836a66f",
+          "url": "https://github.com/wado-lang/wado/commit/9f79f9b7362ebac4dbaddae17ff16b3d6e6ccdab"
+        },
+        "date": 1796014744555,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
