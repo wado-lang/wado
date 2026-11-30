@@ -9,6 +9,7 @@ use std::ops::ControlFlow;
 use cranelift_entity::EntityRef;
 
 use super::arena_query::local_written_by;
+use super::field_facts::{Bindings, MaskMemo};
 use crate::compiler_item::{CompilerItem, SeqField};
 use crate::const_eval::Value;
 use crate::defs::DefKind;
@@ -46,7 +47,7 @@ pub(super) fn eliminate_at_root(engine: &mut Engine) -> bool {
     // top-level statement of every enclosing block.
     let mut frames = Frames::new();
     let own_range = OwnRange {
-        masks: masked_locals(engine, &binds),
+        masks: masked_locals(engine),
     };
     let mut changed = refute_panic_checks(engine, NodeRef::Block(root), &binds, None, own_range);
     changed |= ShortCircuitEliminator { binds: &binds }.visit_block(engine, root, &mut frames);
@@ -2087,63 +2088,17 @@ impl Refute for OwnRange {
     }
 }
 
-/// The locals every write of which stores a value in `[0, MASK]`, each with the
-/// largest such `MASK`: one `let` and every assignment, through no reference,
-/// each an `x & MASK`, a constant, or another such local, read through the
-/// blocks yielding it.
-fn masked_locals(engine: &mut Engine, binds: &Binds) -> hashmap::IndexMap<u32, i64> {
-    let mut writes: hashmap::IndexMap<u32, Vec<Operand>> = hashmap::IndexMap::default();
-    for local in 0..u32::try_from(engine.locals().len()).expect("a local count fits u32") {
-        if engine.local_bindings(local) != 1 {
-            continue;
-        }
-        let Some(def) = engine.local_def(local) else {
-            continue;
-        };
-        let StmtKind::Let {
-            value: Some(first), ..
-        } = engine.body.stmts[def].kind
-        else {
-            continue;
-        };
-        if let Some(assigned) = engine.local_assigned_values(local) {
-            writes.insert(local, std::iter::once(first).chain(assigned).collect());
-        }
-    }
-    let mut masks: hashmap::IndexMap<u32, i64> = engine.param_masks().iter().copied().collect();
-    // Each round admits the locals whose copies the last one admitted; a cycle
-    // of copies alone stays out, as it never stores a mask.
-    loop {
-        let admitted: Vec<(u32, i64)> = writes
-            .iter()
-            .filter(|(local, _)| !masks.contains_key(*local))
-            .filter_map(|(&local, values)| {
-                let most = values.iter().try_fold(0, |most, &value| {
-                    let value = yielded(engine, value);
-                    let mask = bitand_mask(engine, binds, value)
-                        .or_else(|| parse_const_i64(engine, binds, value))
-                        .or_else(|| masks.get(&operand_local(engine.body, value)?).copied())?;
-                    (mask >= 0).then(|| most.max(mask))
-                })?;
-                Some((local, most))
-            })
-            .collect();
-        if admitted.is_empty() {
-            return masks;
-        }
-        masks.extend(admitted);
-    }
-}
-
-/// The operand `op` yields, read through the blocks whose one value it is.
-fn yielded(engine: &Engine, mut op: Operand) -> Operand {
-    while let Some(e) = op.as_expr()
-        && matches!(engine.body.exprs[e].kind, ExprKind::LabeledBlock { .. })
-        && let Some(value) = engine.body.block_yield(e)
-    {
-        op = value;
-    }
-    op
+/// The locals every value of which lies in `[0, MASK]`, each with the largest
+/// such `MASK` ([`Bindings::local_mask`]).
+fn masked_locals(engine: &Engine) -> hashmap::IndexMap<u32, i64> {
+    let body = &*engine.body;
+    let count = u32::try_from(engine.locals().len()).expect("a local count fits u32");
+    let params = (0..count).filter(|&l| engine.is_param(l));
+    let census = Bindings::of(body, params, engine.param_masks());
+    let mut seen = MaskMemo::default();
+    (0..count)
+        .filter_map(|l| Some((l, census.local_mask(body, l, &mut seen)?)))
+        .collect()
 }
 
 /// The floor `var`'s own value gives it: `let var = x & MASK` with `MASK >= 0`

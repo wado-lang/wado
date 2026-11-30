@@ -541,9 +541,25 @@ impl Walk<'_, '_> {
         facts.push(Rc::new(Fact { row, needs }));
     }
 
+    /// Add what `derive` tells of `source`, which has run. A fact tells of some
+    /// point inside `source`, so it stands only where `source` writes none of
+    /// what it names.
+    fn after(&self, source: Operand, facts: &mut Facts, derive: impl FnOnce(&mut Facts)) {
+        let mut derived = Facts::new();
+        derive(&mut derived);
+        if let Operand::Expr(e) = source {
+            invalidate(&mut derived, &Writes::of(self.engine, NodeRef::Expr(e)));
+        }
+        facts.extend(derived);
+    }
+
     /// Learn that `cond` evaluated to `polarity`.
     fn learn(&self, cond: Operand, polarity: bool, facts: &mut Facts) {
         let cond = resolve(self.engine, self.binds, cond);
+        self.after(cond, facts, |facts| self.derive(cond, polarity, facts));
+    }
+
+    fn derive(&self, cond: Operand, polarity: bool, facts: &mut Facts) {
         if let Some(inner) = negated_operand(self.engine, self.binds, cond) {
             return self.learn(inner, !polarity, facts);
         }
@@ -552,13 +568,21 @@ impl Walk<'_, '_> {
         };
         let boolean = self.ty(left) == Some(TypeTable::BOOL);
         match op {
-            NirBinaryOp::And if polarity => self.learn_both(left, right, true, facts),
-            NirBinaryOp::BitAnd if polarity && boolean => {
-                self.learn_both(left, right, true, facts);
+            NirBinaryOp::And if polarity => {
+                self.learn(left, true, facts);
+                self.learn(right, true, facts);
             }
-            NirBinaryOp::Or if !polarity => self.learn_both(left, right, false, facts),
+            NirBinaryOp::BitAnd if polarity && boolean => {
+                self.learn(left, true, facts);
+                self.learn(right, true, facts);
+            }
+            NirBinaryOp::Or if !polarity => {
+                self.learn(left, false, facts);
+                self.learn(right, false, facts);
+            }
             NirBinaryOp::BitOr if !polarity && boolean => {
-                self.learn_both(left, right, false, facts);
+                self.learn(left, false, facts);
+                self.learn(right, false, facts);
             }
             NirBinaryOp::Lt
             | NirBinaryOp::LtEq
@@ -593,22 +617,15 @@ impl Walk<'_, '_> {
         }
     }
 
-    /// Learn that `left` and then `right` evaluated to `polarity`: what `left`
-    /// told stands only where `right` writes none of it.
-    fn learn_both(&self, left: Operand, right: Operand, polarity: bool, facts: &mut Facts) {
-        self.learn(left, polarity, facts);
-        if let Operand::Expr(r) = right {
-            invalidate(facts, &Writes::of(self.engine, NodeRef::Expr(r)));
-        }
-        self.learn(right, polarity, facts);
-    }
-
     /// The facts `x = value` gives, `x` freshly written.
     fn define(&self, x: u32, value: Operand, facts: &mut Facts) {
         invalidate_one(facts, x);
-        if !self.atom(x) {
-            return;
+        if self.atom(x) {
+            self.after(value, facts, |facts| self.derive_value(x, value, facts));
         }
+    }
+
+    fn derive_value(&self, x: u32, value: Operand, facts: &mut Facts) {
         if let Some((lin, needs)) = self.lin(value, 0) {
             if !lin.mentions(x) {
                 let x_lin = Lin::var(x);
@@ -626,18 +643,6 @@ impl Walk<'_, '_> {
         };
         if p.mentions(x) || q.mentions(x) {
             return;
-        }
-        // The condition compares what the arms then yield, so neither arm may
-        // write it in between.
-        if let Operand::Expr(e) = value {
-            let writes = Writes::of(self.engine, NodeRef::Expr(e));
-            if p.terms
-                .iter()
-                .chain(&q.terms)
-                .any(|&(v, _)| writes.contains(v))
-            {
-                return;
-            }
         }
         needs.extend(q_needs);
         let cond = resolve(self.engine, self.binds, cond);

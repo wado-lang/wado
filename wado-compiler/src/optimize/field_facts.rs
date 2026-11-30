@@ -42,7 +42,10 @@ pub(super) fn field_facts(
     // One per function, `None` for a dead one or one with no body.
     let bindings: Vec<Option<Bindings>> = exec.map(&project.functions, |f| {
         let f = f.borrow();
-        (!f.is_dead).then(|| Some(Bindings::of(f.body.as_ref()?, &f.params)))?
+        (!f.is_dead).then(|| {
+            let params = f.params.iter().map(|p| p.local_index);
+            Some(Bindings::of(f.body.as_ref()?, params, &[]))
+        })?
     });
     let functions = &project.functions;
     let returned = exec.map_indices(functions.len(), |i| {
@@ -144,7 +147,7 @@ fn passed_args(
         .iter()
         .map(|g| {
             let body = g.init.slot_expr().body();
-            scan(body, &Bindings::of(body, &[]))
+            scan(body, &Bindings::of(body, [], &[]))
         })
         .collect();
     for (id, site) in per_function.into_iter().chain(per_global).flatten() {
@@ -326,8 +329,12 @@ fn returned_args(
     common.filter(|fields| !fields.is_empty())
 }
 
+/// Each local's answer [`Bindings::local_mask`] reached, `None` while it is under
+/// way.
+pub(super) type MaskMemo = IndexMap<u32, Option<Option<i64>>>;
+
 /// How often each local of a body is bound and assigned.
-struct Bindings {
+pub(super) struct Bindings {
     /// The value of each local bound by exactly one `let`, which no pattern
     /// binds and no assignment changes.
     single: IndexMap<u32, Option<Operand>>,
@@ -335,16 +342,22 @@ struct Bindings {
     assigned: IndexSet<u32>,
     /// Every value each local is bound or assigned.
     writes: IndexMap<u32, Vec<Operand>>,
-    /// Parameters, which also hold the value they entered with, which no write
-    /// names.
-    params: IndexSet<u32>,
+    /// Each parameter's mask over the value it entered with, which no write
+    /// names, `None` where nothing bounds it.
+    entry: IndexMap<u32, Option<i64>>,
     /// Locals a write gives no value to read: one a pattern binds or a `&mut`
     /// reaches.
     unknown: IndexSet<u32>,
 }
 
 impl Bindings {
-    fn of(body: &Body, params: &[NirParam]) -> Self {
+    /// The census of `body`, whose parameters are `params`, each entering in
+    /// `0..=mask` where `entry_masks` names one.
+    pub(super) fn of(
+        body: &Body,
+        params: impl IntoIterator<Item = u32>,
+        entry_masks: &[(u32, i64)],
+    ) -> Self {
         let mut lets: IndexMap<u32, (u32, Option<Operand>)> = IndexMap::default();
         let mut pattern_bound = IndexSet::default();
         let mut assigned = IndexSet::default();
@@ -394,7 +407,13 @@ impl Bindings {
             single: IndexMap::default(),
             assigned,
             writes,
-            params: params.iter().map(|p| p.local_index).collect(),
+            entry: params
+                .into_iter()
+                .map(|p| {
+                    let mask = entry_masks.iter().find(|(l, _)| *l == p).map(|&(_, m)| m);
+                    (p, mask)
+                })
+                .collect(),
             unknown,
         };
         bindings.single = lets
@@ -412,15 +431,8 @@ impl Bindings {
 
     /// The largest non-negative value `op` may hold, where every value it may
     /// be is a constant or masked by one: through locals, every value each is
-    /// bound or assigned. `seen` holds each local's answer, `None` while it is
-    /// under way, so a cycle answers nothing and a shared definition is walked
-    /// once.
-    fn mask(
-        &self,
-        body: &Body,
-        op: Operand,
-        seen: &mut IndexMap<u32, Option<Option<i64>>>,
-    ) -> Option<i64> {
+    /// bound or assigned. A cycle among them answers nothing.
+    pub(super) fn mask(&self, body: &Body, op: Operand, seen: &mut MaskMemo) -> Option<i64> {
         let op = self.source(body, op);
         if let Some(c) = self.non_negative(body, op) {
             return Some(c);
@@ -430,28 +442,46 @@ impl Bindings {
                 .non_negative(body, right)
                 .or_else(|| self.non_negative(body, left));
         }
-        let local = operand_local(body, op)?;
-        if self.unknown.contains(&local) || self.params.contains(&local) {
+        self.local_mask(body, operand_local(body, op)?, seen)
+    }
+
+    /// [`Self::mask`] of every value `local` holds: what a parameter entered
+    /// with, and each value bound or assigned.
+    pub(super) fn local_mask(&self, body: &Body, local: u32, seen: &mut MaskMemo) -> Option<i64> {
+        if self.unknown.contains(&local) {
             return None;
         }
         if let Some(&answer) = seen.get(&local) {
             return answer.flatten();
         }
         seen.insert(local, None);
-        let most = self.writes.get(&local)?.iter().try_fold(0, |most, &value| {
-            Some(most.max(self.mask(body, value, seen)?))
+        let writes = self.writes.get(&local).map_or(&[][..], Vec::as_slice);
+        let start = match self.entry.get(&local) {
+            Some(&entry) => entry,
+            None if writes.is_empty() => None,
+            None => Some(0),
+        };
+        let most = start.and_then(|start| {
+            writes.iter().try_fold(start, |most, &value| {
+                Some(most.max(self.mask(body, value, seen)?))
+            })
         });
         seen.insert(local, Some(most));
         most
     }
 
-    /// The constant `op` evaluates to, where it is a non-negative `i32` or
-    /// `i64`.
+    /// The constant `op` evaluates to, where it is a non-negative integer of at
+    /// most 64 bits.
     fn non_negative(&self, body: &Body, op: Operand) -> Option<i64> {
         let (value, ty) = self.int(body, op)?;
         let value = match ty {
+            TypeTable::I8 => i64::from(value as u8 as i8),
+            TypeTable::I16 => i64::from(value as u16 as i16),
             TypeTable::I32 => i64::from(value as u32 as i32),
             TypeTable::I64 => value as i64,
+            TypeTable::U8 | TypeTable::U16 | TypeTable::U32 | TypeTable::U64 => {
+                i64::try_from(value).ok()?
+            }
             _ => return None,
         };
         (value >= 0).then_some(value)
