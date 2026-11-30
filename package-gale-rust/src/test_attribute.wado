@@ -1,7 +1,8 @@
 //! Whether a Rust attribute marks what it is attached to as test code.
 
 /// Whether the attribute `text` (`#[…]` or `#![…]`) marks its item, or its
-/// file, as test code: `#[test]`, or a `cfg` that holds only under test.
+/// file, as test code: `#[test]` or a harness's own (`#[tokio::test]`), or a
+/// `cfg` that holds only under test.
 pub fn is_test_attribute(text: StrSlice) -> bool {
     let mut compact = "";
     for let c of without_string_values(text).chars() {
@@ -10,7 +11,7 @@ pub fn is_test_attribute(text: StrSlice) -> bool {
         }
     }
     let predicate = compact.trim_prefix("#!").trim_prefix("#");
-    if predicate == "[test]" {
+    if predicate == "[test]" || predicate.ends_with("::test]") {
         return true;
     }
     if let Some(inner) = predicate.strip_prefix("[cfg(") && let Some(cfg) = inner.strip_suffix(")]") {

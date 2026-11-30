@@ -95,6 +95,11 @@ impl Nodes {
         return self.tok_start[self.first_tok[i]];
     }
 
+    /// The source text of node `i`, from its first token to its last.
+    fn node_text(&self, source: &String, i: i32) -> StrSlice {
+        return source.slice(self.start(i), self.tok_end[self.end_tok[i] - 1]);
+    }
+
     fn text(&self, source: &String, t: i32) -> StrSlice {
         return source.slice(self.tok_start[t], self.tok_end[t]);
     }
@@ -178,7 +183,7 @@ pub fn extract(path: &String, source: &String, nodes: &Nodes, grammar: &Grammar)
 fn first_name(nodes: &Nodes, grammar: &Grammar, source: &String, decl: i32) -> Option<String> {
     for let j of decl + 1..<nodes.close[decl] {
         if let Some(role) = grammar.roles.get(nodes.kind[j]) && role.name {
-            return Some(source.slice(nodes.start(j), nodes.tok_end[nodes.end_tok[j] - 1]).to_string());
+            return Some(nodes.node_text(source, j).to_string());
         }
     }
     return null;
@@ -209,8 +214,7 @@ fn after_attributes(nodes: &Nodes, grammar: &Grammar, item: i32) -> i32 {
 
 fn is_test_item(nodes: &Nodes, grammar: &Grammar, source: &String, item: i32) -> bool {
     for let a of attributes(nodes, grammar, item) {
-        let text = source.slice(nodes.start(a), nodes.tok_end[nodes.end_tok[a] - 1]);
-        if (grammar.is_test_attribute)(text) {
+        if (grammar.is_test_attribute)(nodes.node_text(source, a)) {
             return true;
         }
     }
