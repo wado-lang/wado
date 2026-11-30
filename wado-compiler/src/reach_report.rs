@@ -103,6 +103,23 @@ pub fn reach_report(sem: &Semantics) -> Vec<ReachEntry> {
     entries
 }
 
+/// The entry that bounds `def`: its own where its modifier is path-scoped,
+/// else its module's bound. `None` when neither limits it.
+#[must_use]
+pub fn reach_of(sem: &Semantics, def: AstId) -> Option<ReachEntry> {
+    let mut entries = reach_report(sem);
+    let own = entries
+        .iter()
+        .position(|e| matches!(&e.subject, Subject::Declaration { def: d, .. } if *d == def));
+    if let Some(own) = own {
+        return Some(entries.swap_remove(own));
+    }
+    let home = sem.symbols.reaches().path(sem.module_of_id(def)?)?;
+    entries
+        .into_iter()
+        .find(|e| e.subject == Subject::Bound && e.module == home)
+}
+
 /// The loaded modules of `source`'s package but the query's entry, by path.
 fn package_paths<'s>(
     sem: &'s Semantics,
@@ -229,6 +246,10 @@ fn scoped_declarations(module: &Module) -> Vec<(String, AstId, Visibility, Span)
                 for method in &block.methods {
                     let name = format!("{owner}::{}", method.name);
                     take(name, method.id, method.visibility, method.name_span);
+                }
+                for constant in &block.constants {
+                    let name = format!("{owner}::{}", constant.name);
+                    take(name, constant.id, constant.visibility, constant.name_span);
                 }
             }
             Item::Resource(r) => {

@@ -26,7 +26,7 @@ use crate::compiler_host::FilesystemCompilerHost;
 use crate::dep_component::Acquisition;
 use crate::discover;
 use crate::knobs::cores;
-use crate::manifest::ProjectManifest;
+use crate::manifest::{ProjectManifest, package_root};
 
 /// The synthetic entry a query opens at its base directory. It is never read
 /// from disk, and discovery must not import it back into itself.
@@ -430,7 +430,7 @@ async fn prepare_references_query(notation: &str, base: &str) -> Result<SymbolQu
     let parsed = parse_notation(notation)?;
     let env = query_env(base).await?;
     let invocations = symbol_invocations(&parsed, &env).await?;
-    let (engine, _) = open_workspace(&env, Some(&parsed.module), invocations).await?;
+    let engine = open_workspace(&env, &env.base_dir, Some(&parsed.module), invocations).await?;
     Ok(SymbolQuery {
         parsed,
         engine,
@@ -440,18 +440,20 @@ async fn prepare_references_query(notation: &str, base: &str) -> Result<SymbolQu
 }
 
 /// An engine on `env`'s entry importing `target`, when given, and every `.wado`
-/// under its base directory that the analysis completes with, and the files it
-/// left out. An analysis an error stopped answers for part of the workspace, so
-/// the files the errors name are left out and the rest analyzed again. Where
-/// the errors name none of them, the files are probed one by one, since two
-/// can disagree only together: two Kiln clauses reading one schema with
-/// different options, say, which separate programs may hold.
+/// under `root` that the analysis completes with. An analysis an error stopped
+/// answers for part of the workspace, so the files the errors name are left
+/// out and the rest analyzed again. Where the errors name none of them, the
+/// files are probed one by one, since two can disagree only together: two
+/// Kiln clauses reading one schema with different options, say, which separate
+/// programs may hold. What is left out, and an error no file answers for, are
+/// warned of, since either leaves the answer short.
 async fn open_workspace(
     env: &QueryEnv,
+    root: &Path,
     target: Option<&str>,
     invocations: Option<InvocationIndex>,
-) -> Result<(wado_lsp::Engine, Vec<String>), CliExit> {
-    let mut loadable: Vec<String> = workspace_module_specs(&env.base_dir)?
+) -> Result<wado_lsp::Engine, CliExit> {
+    let mut loadable: Vec<String> = workspace_module_specs(root)?
         .into_iter()
         .filter(|spec| Some(spec.as_str()) != target)
         .collect();
@@ -464,7 +466,8 @@ async fn open_workspace(
         );
         let errors = engine.analysis_errors(&env.uri, &env.host).await;
         if errors.is_empty() {
-            return Ok((engine, dropped));
+            warn_left_out(&dropped);
+            return Ok(engine);
         }
         let mut failing: Vec<String> = loadable
             .iter()
@@ -484,12 +487,30 @@ async fn open_workspace(
             }
         }
         if failing.is_empty() {
-            return Err(CliExit::error(
-                "the queried module does not analyze; `wado check` reports why",
-            ));
+            warn_left_out(&dropped);
+            eprintln!(
+                "warning: the analysis stops on an error no single file causes, so the \
+                 result may be incomplete; `wado check` reports why"
+            );
+            return Ok(engine);
         }
         loadable.retain(|spec| !failing.contains(spec));
         dropped.extend(failing);
+    }
+}
+
+/// A module left out is neither searched nor counted as a user, so a result
+/// may list fewer uses than there are.
+fn warn_left_out(dropped: &[String]) {
+    if dropped.is_empty() {
+        return;
+    }
+    eprintln!(
+        "warning: {} files report errors in the workspace analysis and are left out of the result:",
+        dropped.len()
+    );
+    for spec in dropped {
+        eprintln!("  {spec}");
     }
 }
 
@@ -775,8 +796,12 @@ pub async fn run_hover_by_symbol(
 }
 
 /// Report each path-scoped declaration and module bound of the modules under
-/// `dir`, or only the declaration `notation` names, or only those admitting
-/// the module at `from` (a path in its package).
+/// `dir`, or only what bounds the declaration `notation` names, or only those
+/// admitting the module at `from`. Both name a module by its path in the
+/// package.
+///
+/// A reach admits modules anywhere in its package, so the whole package is
+/// loaded, and the report is narrowed to `dir` after.
 pub async fn run_reach(
     dir: &str,
     notation: Option<&str>,
@@ -784,19 +809,10 @@ pub async fn run_reach(
     json_output: bool,
 ) -> Result<(), CliExit> {
     let parsed = notation.map(parse_notation).transpose()?;
-    let env = query_env(dir).await?;
-    let (engine, dropped) = open_workspace(&env, None, None).await?;
-    if !dropped.is_empty() {
-        // A module left out is neither admitted nor counted as a user, so an
-        // entry may list fewer users than it has.
-        eprintln!(
-            "warning: {} files do not analyze on their own and are left out of the report:",
-            dropped.len()
-        );
-        for spec in &dropped {
-            eprintln!("  {spec}");
-        }
-    }
+    let dir = fs::canonicalize(dir).map_err(|e| CliExit::error(format!("{dir}: {e}")))?;
+    let root = package_root(&dir, &Disk).unwrap_or_else(|| dir.clone());
+    let env = query_env(&root.to_string_lossy()).await?;
+    let engine = open_workspace(&env, &env.base_dir, None, None).await?;
     let mut entries = match engine
         .reach_report(&env.uri, parsed.as_ref(), &env.host)
         .await
@@ -809,8 +825,20 @@ pub async fn run_reach(
             Vec::new()
         }
     };
+    if parsed.is_none() {
+        let under = dir
+            .strip_prefix(&env.base_dir)
+            .expect("a package root encloses its directories");
+        entries.retain(|entry| Path::new(&entry.module).starts_with(under));
+    }
     if let Some(from) = from {
         let from = from.trim_start_matches("./");
+        if !env.base_dir.join(from).is_file() {
+            return Err(CliExit::error(format!(
+                "--from {from}: no such module in the package at {}",
+                env.base_dir.display()
+            )));
+        }
         entries.retain(|entry| entry.reaches.iter().any(|path| path == from));
     }
     if json_output {

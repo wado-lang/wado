@@ -26,7 +26,7 @@ use std::rc::Rc;
 
 use indexmap::IndexMap;
 use wado_compiler::kiln::InvocationIndex;
-use wado_compiler::reach_report::{ReachEntry, Subject, reach_report};
+use wado_compiler::reach_report::{ReachEntry, reach_of, reach_report};
 use wado_compiler::semantics::Semantics;
 use wado_compiler::{
     CompilerHost, Diagnostic as CompilerDiagnostic, LogLevel, Severity as CompilerSeverity,
@@ -407,12 +407,7 @@ impl Engine {
             return Ok(reach_report(&snapshot.sem));
         };
         let (snapshot, def) = self.resolve_symbol_def(uri, notation, false, host).await?;
-        Ok(reach_report(&snapshot.sem)
-            .into_iter()
-            .filter(|entry| {
-                matches!(&entry.subject, Subject::Declaration { def: d, .. } if *d == def.ast_id)
-            })
-            .collect())
+        Ok(reach_of(&snapshot.sem, def.ast_id).into_iter().collect())
     }
 
     /// Snapshot `uri` and resolve a [symbol

@@ -1,5 +1,6 @@
 //! `wado query reach`: what each path-scoped declaration and module bound
-//! admits, and which of those modules use it.
+//! admits, and which of those modules use it. Also how a workspace query,
+//! `references` included, treats a module whose analysis errors.
 
 use std::path::Path;
 
@@ -109,25 +110,106 @@ fn a_path_the_modifier_and_the_bound_both_name_is_reported_once() {
     );
 }
 
-#[test]
-fn a_module_whose_analysis_errors_is_left_out_and_named() {
-    let dir = layered_package();
+fn with_broken_module(dir: &Path) {
     std::fs::write(
-        dir.path().join("broken.wado"),
+        dir.join("broken.wado"),
         "use { lower_only } from \"./ir.wado\";\n\
          internal fn broken() -> i32 { return \"text\"; }\n",
     )
     .unwrap();
+}
+
+const BROKEN_LEFT_OUT: &str = "left out of the result:\n  ./broken.wado\n";
+
+#[test]
+fn a_module_whose_analysis_errors_is_left_out_and_named() {
+    let dir = layered_package();
+    with_broken_module(dir.path());
     let out = wado_in(dir.path())
         .args(["query", "reach", "--json"])
         .assert()
         .success()
-        .stderr(predicate::str::contains(
-            "left out of the report:\n  ./broken.wado\n",
-        ));
+        .stderr(predicate::str::contains(BROKEN_LEFT_OUT));
     let entries: Vec<Value> = serde_json::from_slice(&out.get_output().stdout).unwrap();
     assert_eq!(
         strings(&entry(&entries, "lower_only")["used_by"]),
+        ["lower.wado"]
+    );
+}
+
+#[test]
+fn references_names_the_module_it_leaves_out() {
+    let dir = layered_package();
+    with_broken_module(dir.path());
+    wado_in(dir.path())
+        .args(["query", "references", "--symbol", "./ir.wado#lower_only"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("lower.wado:2:"))
+        .stderr(predicate::str::contains(BROKEN_LEFT_OUT));
+}
+
+#[test]
+fn an_error_in_the_queried_module_warns_rather_than_aborts() {
+    let dir = layered_package();
+    std::fs::write(
+        dir.path().join("emit.wado"),
+        "internal fn emitted() -> i32 { return \"text\"; }\n",
+    )
+    .unwrap();
+    wado_in(dir.path())
+        .args(["query", "references", "--symbol", "./emit.wado#emitted"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("result may be incomplete"));
+}
+
+#[test]
+fn a_subdirectory_reports_its_own_entries_against_the_whole_package() {
+    let dir = layered_package();
+    std::fs::create_dir(dir.path().join("sub")).unwrap();
+    std::fs::write(
+        dir.path().join("sub/inner.wado"),
+        "internal(\"../lower.wado\") fn inner_only() -> i32 { return 2; }\n",
+    )
+    .unwrap();
+    let entries = reach_json(dir.path(), &["sub"]);
+    assert_eq!(entries.len(), 1, "{entries:#?}");
+    let inner = entry(&entries, "inner_only");
+    assert_eq!(strings(&inner["reaches"]), ["lower.wado"]);
+    assert!(strings(&inner["unmatched"]).is_empty());
+}
+
+#[test]
+fn from_a_path_naming_no_module_is_an_error() {
+    let dir = layered_package();
+    wado_in(dir.path())
+        .args(["query", "reach", "--from", "missing.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("--from missing.wado: no such module"));
+}
+
+#[test]
+fn symbol_on_a_declaration_only_its_module_bounds_reports_the_bound() {
+    let dir = layered_package();
+    let entries = reach_json(dir.path(), &["--symbol", "./ir.wado#Grammar"]);
+    assert_eq!(entries.len(), 1, "{entries:#?}");
+    assert_eq!(entries[0]["kind"], "bound");
+}
+
+#[test]
+fn an_associated_constant_is_reported() {
+    let dir = layered_package();
+    std::fs::write(
+        dir.path().join("emit.wado"),
+        "struct Emitter {}\n\
+         impl Emitter { internal(\"./lower.wado\") const LIMIT: i32 = 1; }\n",
+    )
+    .unwrap();
+    let entries = reach_json(dir.path(), &[]);
+    assert_eq!(
+        strings(&entry(&entries, "Emitter::LIMIT")["reaches"]),
         ["lower.wado"]
     );
 }
