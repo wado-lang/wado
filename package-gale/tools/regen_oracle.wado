@@ -53,18 +53,23 @@ global TESTS: String = "package-gale/tests";
 /// A plain literal, so the template it emits stays unexpanded here.
 global ASSERT_LINE: String = "    assert actual == norm, `\\ninput:    ${input}\\nexpected: ${norm}\\nactual:   ${actual}`;";
 
-/// One pinned grammar. `generator` is the `generator: { … }` the test file
-/// imports it with, as written there.
+/// One pinned grammar. Under `prediction: "verify"` its parse returns a
+/// `Result`.
 struct Target {
     key: String,
     grammar: String,
     start: String,
     module: String,
     cases: String,
-    generator: String,
-    /// Whether it generates with `prediction: "verify"`, whose parse returns a
-    /// `Result`.
     verifies: bool,
+}
+
+impl Target {
+    /// The `generator: { … }` the test file imports it with, as written there.
+    fn generator(&self) -> String {
+        let options = if self.verifies { ", options: { prediction: \"verify\" }" } else { "" };
+        return `{ module: "../src/generator.wado", output_dir: "./generated/cst_${self.key}"${options} }`;
+    }
 }
 
 fn targets() -> List<Target> {
@@ -75,7 +80,6 @@ fn targets() -> List<Target> {
             start: "parse",
             module: "sqlite",
             cases: "tests/oracle/sqlite/cases.sql",
-            generator: "{ module: \"../src/generator.wado\", output_dir: \"./generated/cst_sqlite\", options: { prediction: \"verify\" } }",
             verifies: true,
         },
         Target {
@@ -84,7 +88,6 @@ fn targets() -> List<Target> {
             start: "json",
             module: "json",
             cases: "tests/oracle/json/cases.json",
-            generator: "{ module: \"../src/generator.wado\", output_dir: \"./generated/cst_json\" }",
             verifies: false,
         },
     ];
@@ -204,7 +207,7 @@ fn regen(jar: &Jar, target: &Target) -> Result<(), String> with (Process, Preope
 
 use ${module} from "./grammars/${target.grammar}"
     with {
-        generator: ${target.generator},
+        generator: ${target.generator()},
     };
 use { normalize_tree } from "./support/tree_compare.wado";
 
