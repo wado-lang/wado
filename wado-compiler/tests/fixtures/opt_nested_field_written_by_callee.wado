@@ -1,0 +1,35 @@
+// A struct literal's field built by a nested aggregate is read through the
+// outer object, so a callee handed the outer object by `&mut` writes it too:
+// what the nested literal was built with does not stand in for a later read.
+
+use { println, Stdout } from "core:cli";
+
+struct Inner {
+    n: i32,
+}
+
+struct Units {
+    tokens: List<i32>,
+    inner: Inner,
+}
+
+#[inline(never)]
+fn fill(u: &mut Units) {
+    u.tokens.push(builtin::black_box(1));
+    u.inner.n += 1;
+}
+
+export fn run() with Stdout {
+    let mut units = Units { tokens: [], inner: Inner { n: 0 } };
+    for let t of 0..<3 {
+        let first = units.tokens.len();
+        let n = units.inner.n;
+        fill(&mut units);
+        println(`${t}: ${first} ${n}`);
+    }
+}
+
+__DATA__
+{
+    "stdout": "0: 0 0\n1: 1 1\n2: 2 2\n"
+}

@@ -530,6 +530,10 @@ struct Builder<'a> {
     /// an object the frame just built, which nothing outside it reaches unless
     /// it escapes, and escaping marks it `mut_escaped` as for any other local.
     owned_pointees: IndexSet<ValueId>,
+    /// The local whose versions guard each seeded object's fields. A read
+    /// through another local that holds the same object, as a hoisted
+    /// `let t = units.inner` does, is guarded by it too.
+    seeded_roots: IndexMap<ValueId, u32>,
     /// `local → pointee local` for `let r = &v` references, so `r.f` forwards
     /// from `v`'s field slot (reference look-through). Cleared when `r` or the
     /// pointee is reassigned ([`Builder::update_ref_target`]). This is
@@ -615,6 +619,7 @@ impl<'a> Builder<'a> {
                 v
             },
             owned_pointees: IndexSet::default(),
+            seeded_roots: IndexMap::default(),
             ref_targets: IndexMap::default(),
             field_ref_targets: IndexMap::default(),
             assigned_fields: assigned_field_indices(body),
@@ -954,6 +959,37 @@ impl<'a> Builder<'a> {
             writes: &self.call_writes,
             fields: self.field_facts.as_ref(),
             param_fields: &self.param_fields,
+        }
+    }
+
+    /// The local that seeded `recv`'s fields, where a place rooted elsewhere
+    /// reaches it: its writes version them wherever they are read.
+    fn seed_root_apart(&self, recv: Option<ValueId>, root: Option<u32>) -> Option<u32> {
+        let seed = *self.seeded_roots.get(&recv?)?;
+        (Some(seed) != root).then_some(seed)
+    }
+
+    /// The version a read of `field` of `recv`, through a place rooted at
+    /// `root`, sees: what versions that root and the one that seeded `recv`.
+    fn guarded_version_of(
+        &self,
+        recv: ValueId,
+        root: Option<u32>,
+        field: u32,
+        holder: Holder,
+    ) -> HeapVersion {
+        let ver = self.heap_version_of(root, field, holder);
+        match self.seed_root_apart(Some(recv), root) {
+            Some(seed) => ver.max(self.heap_version_of(Some(seed), field, Holder::Frame)),
+            None => ver,
+        }
+    }
+
+    /// Bump what guards the object `local` holds, where another local seeded it.
+    fn bump_seed_of(&mut self, local: u32) {
+        let held = self.current_value.get(&local).copied();
+        if let Some(seed) = self.seed_root_apart(held, Some(local)) {
+            self.heap_state.bump_local(seed);
         }
     }
 
@@ -1298,18 +1334,27 @@ impl<'a> Builder<'a> {
                         // place (`a.b.f`, whose pointee may be shared), bumps
                         // the field globally so every alias of `f` is
                         // invalidated.
+                        let seed = self.seed_root_apart(recv_v, root);
                         match root {
-                            Some(r) if bare_local && !self.aliased.contains(&r) => {
+                            Some(r)
+                                if bare_local
+                                    && !self.aliased.contains(&r)
+                                    && seed.is_none_or(|s| !self.aliased.contains(&s)) =>
+                            {
                                 self.heap_state.bump_slot(r, field_index);
+                                if let Some(s) = seed {
+                                    self.heap_state.bump_slot(s, field_index);
+                                }
                             }
                             _ => self.heap_state.bump_field_global(field_index),
                         }
                         // Seed forwarding for a bare-`Local` receiver: a later
                         // `recv.f` read at the same version forwards `v`.
-                        if let (Some(rv), Some(r)) = (recv_v, root)
+                        if let Some(rv) = recv_v
+                            && root.is_some()
                             && bare_local
                         {
-                            let ver = self.heap_version_of(Some(r), field_index, holder);
+                            let ver = self.guarded_version_of(rv, root, field_index, holder);
                             self.field_store.insert((rv, field_index, ver), v);
                         }
                     }
@@ -1450,7 +1495,7 @@ impl<'a> Builder<'a> {
                 {
                     return Some(built);
                 }
-                let heap_ver = self.heap_version_of(root, field_index, holder);
+                let heap_ver = self.guarded_version_of(recv, root, field_index, holder);
                 // Store→load forwarding: a value stored to this exact
                 // `(receiver, field, version)` is the value this read sees.
                 if let Some(&stored) = self.field_store.get(&(recv, field_index, heap_ver)) {
@@ -1596,6 +1641,7 @@ impl<'a> Builder<'a> {
         };
         let owner = self.body.exprs[producer].type_id;
         self.owned_pointees.insert(recv);
+        self.seeded_roots.insert(recv, root);
         // Clone out the (field_index, value-expr) pairs to release the body
         // borrow before mutating `field_store`.
         let pairs: Vec<(u32, Operand)> = fields.iter().map(|f| (f.field_index, f.value)).collect();
@@ -1744,12 +1790,13 @@ impl<'a> Builder<'a> {
             .field_store
             .iter()
             .filter_map(|(&(recv, field, ver), &stored)| {
-                (recv == src_recv && ver == self.heap_version_of(Some(src), field, holder))
-                    .then_some((field, stored))
+                (recv == src_recv
+                    && ver == self.guarded_version_of(src_recv, Some(src), field, holder))
+                .then_some((field, stored))
             })
             .collect();
         for (field, stored) in live {
-            let dst_ver = self.heap_version_of(Some(dst_root), field, holder);
+            let dst_ver = self.guarded_version_of(dst_recv, Some(dst_root), field, holder);
             self.field_store.insert((dst_recv, field, dst_ver), stored);
         }
     }
@@ -2262,9 +2309,11 @@ impl<'a> Builder<'a> {
             } else {
                 self.heap_state.bump_slot(local, field);
             }
+            self.bump_seed_of(local);
         }
         for &local in &eff.mut_referenced {
             self.heap_state.bump_local(local);
+            self.bump_seed_of(local);
         }
         if eff.has_external_writes {
             self.heap_state.bump_escaped();
