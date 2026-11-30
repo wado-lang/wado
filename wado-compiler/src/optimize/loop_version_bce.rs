@@ -891,7 +891,7 @@ fn analyze_loop(
     }
     let (guard_idx, var, h, guard_le, offset) = parse_loop_guard(engine, binds, loop_body)?;
     let (_, checks) =
-        collect_window_checks(engine, binds, type_table, loop_body, guard_idx, var, h);    // A floor is answered from the fast arm's own facts, so it must hold for
+        collect_window_checks(engine, binds, type_table, loop_body, guard_idx, var, h); // A floor is answered from the fast arm's own facts, so it must hold for
     // every collected check before any of them is deleted.
     let demanded = checks.iter().map(|c| c.floor).max()?;
     let mut limits: Vec<Limit> = Vec::new();

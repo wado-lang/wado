@@ -1498,21 +1498,17 @@ fn part_holds(
         Conjunct::Lt(left, right) => refute.lt(engine, binds, left, right),
         // `var >= lo` bounds `var + off` only while the add cannot wrap: a
         // positive `off` needs a cap on `var` that keeps the sum in its type.
-        Conjunct::AtLeast(v, off, f) => {
-            floor
-                .into_iter()
-                .chain(refute.own_floor(engine, binds, v))
-                .any(|floor| {
-                    let no_wrap = off <= 0
-                        || floor
-                            .hi
-                            .zip(local_int_max(engine, v))
-                            .is_some_and(|(hi, max)| {
-                                hi.checked_add(off).is_some_and(|top| top <= max)
-                            });
-                    floor.var == v && no_wrap && floor.lo.checked_add(off).is_some_and(|l| l >= f)
-                })
-        }
+        Conjunct::AtLeast(v, off, f) => floor
+            .into_iter()
+            .chain(refute.own_floor(engine, binds, v))
+            .any(|floor| {
+                let no_wrap = off <= 0
+                    || floor
+                        .hi
+                        .zip(local_int_max(engine, v))
+                        .is_some_and(|(hi, max)| hi.checked_add(off).is_some_and(|top| top <= max));
+                floor.var == v && no_wrap && floor.lo.checked_add(off).is_some_and(|l| l >= f)
+            }),
     }
 }
 
@@ -2102,7 +2098,10 @@ fn masked_locals(engine: &mut Engine, binds: &Binds) -> hashmap::IndexMap<u32, i
         let Some(def) = engine.local_def(local) else {
             continue;
         };
-        let StmtKind::Let { value: Some(first), .. } = engine.body.stmts[def].kind else {
+        let StmtKind::Let {
+            value: Some(first), ..
+        } = engine.body.stmts[def].kind
+        else {
             continue;
         };
         if let Some(assigned) = engine.local_assigned_values(local) {

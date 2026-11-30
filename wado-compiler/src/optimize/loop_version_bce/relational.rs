@@ -44,7 +44,7 @@ const MAX: i128 = i32::MAX as i128;
 /// row may reach: past either, the proof is not worth its compile time.
 const ROW_CAP: usize = 256;
 const COEFF_CAP: i128 = 1 << 40;
-/// The facts one proof reads, nearest the check first.
+/// The facts one proof reads, the latest learned.
 const FACT_CAP: usize = 32;
 /// How deep an arithmetic operand nests before it reads as no form.
 const LIN_DEPTH: u32 = 8;
@@ -64,7 +64,10 @@ struct Lin {
 
 impl Lin {
     fn konst(k: i128) -> Lin {
-        Lin { terms: Vec::new(), k }
+        Lin {
+            terms: Vec::new(),
+            k,
+        }
     }
 
     fn var(v: u32) -> Lin {
@@ -220,7 +223,11 @@ impl Writes {
                 None
             })
             .is_some();
-        if all { Writes::All } else { Writes::Locals(set) }
+        if all {
+            Writes::All
+        } else {
+            Writes::Locals(set)
+        }
     }
 }
 
@@ -242,6 +249,24 @@ struct Row {
     lin: Lin,
     from_goal: bool,
     ranges: u32,
+}
+
+impl Row {
+    fn fact(lin: Lin) -> Row {
+        Row {
+            lin,
+            from_goal: false,
+            ranges: 0,
+        }
+    }
+
+    fn range(lin: Lin) -> Row {
+        Row {
+            lin,
+            from_goal: false,
+            ranges: 1,
+        }
+    }
 }
 
 enum Projection {
@@ -324,15 +349,19 @@ struct Proof<'a> {
     allow: Allow<'a>,
 }
 
-impl Proof<'_> {
+impl<'a> Proof<'a> {
+    fn new(allow: Allow<'a>) -> Self {
+        Proof {
+            base: Vec::new(),
+            residual: Vec::new(),
+            allow,
+        }
+    }
+
     /// Whether `goal >= 0` follows, assuming a relation where `allow` lets it.
     fn holds(&mut self, goal: &Lin) -> bool {
         let mut rows: Vec<Row> = self.base.clone();
-        rows.extend(self.residual.iter().map(|r| Row {
-            lin: r.clone(),
-            from_goal: false,
-            ranges: 0,
-        }));
+        rows.extend(self.residual.iter().cloned().map(Row::fact));
         rows.push(Row {
             lin: goal.negated(),
             from_goal: true,
@@ -347,22 +376,15 @@ impl Proof<'_> {
             }
         }
         for &v in &vars {
-            rows.push(Row {
-                lin: Lin::var(v).plus(&Lin::konst(-MIN), 1),
-                from_goal: false,
-                ranges: 1,
-            });
-            rows.push(Row {
-                lin: Lin::konst(MAX).plus(&Lin::var(v), -1),
-                from_goal: false,
-                ranges: 1,
-            });
+            rows.push(Row::range(Lin::var(v).plus(&Lin::konst(-MIN), 1)));
+            rows.push(Row::range(Lin::konst(MAX).plus(&Lin::var(v), -1)));
         }
         let writes = match self.allow {
             Allow::Nothing => return matches!(project(rows, &vars), Projection::Contradiction),
             Allow::Invariant(writes) => writes,
         };
-        let (varying, fixed): (Vec<u32>, Vec<u32>) = vars.iter().partition(|&&v| writes.contains(v));
+        let (varying, fixed): (Vec<u32>, Vec<u32>) =
+            vars.iter().partition(|&&v| writes.contains(v));
         let rows = match project(rows, &varying) {
             Projection::Contradiction => return true,
             Projection::TooLarge => return false,
@@ -409,13 +431,9 @@ fn minimize(residual: &mut Vec<Lin>) {
     let mut i = residual.len();
     while i > 0 {
         i -= 1;
-        let mut others = residual.clone();
-        let r = others.remove(i);
-        let mut proof = Proof {
-            base: Vec::new(),
-            residual: others,
-            allow: Allow::Nothing,
-        };
+        let mut proof = Proof::new(Allow::Nothing);
+        proof.residual.clone_from(residual);
+        let r = proof.residual.remove(i);
         if proof.holds(&r) {
             residual.remove(i);
         }
@@ -773,11 +791,7 @@ impl Walk<'_, '_> {
             return;
         }
         let keeps = self.raise_step(x, value).is_some_and(|c| {
-            let mut proof = Proof {
-                base: rows_of(facts, &[x]),
-                residual: Vec::new(),
-                allow: Allow::Nothing,
-            };
+            let mut proof = proof_of(facts, &[x]);
             proof.holds(&Lin::var(x)) && proof.holds(&Lin::konst(MAX - c).plus(&Lin::var(x), -1))
         });
         if !keeps {
@@ -917,14 +931,7 @@ impl Walk<'_, '_> {
         raised
             .into_iter()
             .filter(|x| !other.contains(x) && self.atom(*x))
-            .filter(|&x| {
-                Proof {
-                    base: rows_of(facts, &[x]),
-                    residual: Vec::new(),
-                    allow: Allow::Nothing,
-                }
-                .holds(&Lin::var(x))
-            })
+            .filter(|&x| proof_of(facts, &[x]).holds(&Lin::var(x)))
             .collect()
     }
 
@@ -937,7 +944,12 @@ impl Walk<'_, '_> {
         };
         let vars: Vec<u32> = goals
             .iter()
-            .flat_map(|g| g.row.terms.iter().chain(g.needs.iter().flat_map(|n| &n.terms)))
+            .flat_map(|g| {
+                g.row
+                    .terms
+                    .iter()
+                    .chain(g.needs.iter().flat_map(|n| &n.terms))
+            })
             .map(|&(v, _)| v)
             .collect();
         let facts = relevant(facts, &vars);
@@ -981,7 +993,11 @@ impl Walk<'_, '_> {
                             return None;
                         }
                         let sum = Lin::var(var).plus(&Lin::konst(i128::from(off)), 1);
-                        let needs = if off == 0 { Vec::new() } else { vec![sum.clone()] };
+                        let needs = if off == 0 {
+                            Vec::new()
+                        } else {
+                            vec![sum.clone()]
+                        };
                         return Some(Goal {
                             row: sum.plus(&Lin::konst(i128::from(floor)), -1),
                             needs,
@@ -1033,17 +1049,11 @@ fn relevant(facts: &Facts, vars: &[u32]) -> Vec<Rc<Fact>> {
     out
 }
 
-/// The rows of the facts about `vars` that hold without wrapping, for a proof
-/// that assumes nothing.
-fn rows_of(facts: &Facts, vars: &[u32]) -> Vec<Row> {
-    let facts = relevant(facts, vars);
-    let mut proof = Proof {
-        base: Vec::new(),
-        residual: Vec::new(),
-        allow: Allow::Nothing,
-    };
-    admit(&mut proof, &facts);
-    proof.base
+/// A proof that assumes nothing, over the facts about `vars`.
+fn proof_of(facts: &Facts, vars: &[u32]) -> Proof<'static> {
+    let mut proof = Proof::new(Allow::Nothing);
+    admit(&mut proof, &relevant(facts, vars));
+    proof
 }
 
 /// Take every fact that needs nothing, then each other one whose sums the facts
@@ -1054,22 +1064,14 @@ fn admit(proof: &mut Proof, facts: &[Rc<Fact>]) {
         facts.iter().partition(|f| f.needs.is_empty());
     for f in outright.into_iter().chain(conditional) {
         if f.needs.iter().all(|n| proof.in_range(n)) {
-            proof.base.push(Row {
-                lin: f.row.clone(),
-                from_goal: false,
-                ranges: 0,
-            });
+            proof.base.push(Row::fact(f.row.clone()));
         }
     }
 }
 
 /// The relations under which every goal holds, empty where none is needed.
 fn prove(facts: &[Rc<Fact>], goals: &[Goal], allow: Allow) -> Option<Vec<Lin>> {
-    let mut proof = Proof {
-        base: Vec::new(),
-        residual: Vec::new(),
-        allow,
-    };
+    let mut proof = Proof::new(allow);
     admit(&mut proof, facts);
     for g in goals {
         if !g.needs.iter().all(|n| proof.in_range(n)) || !proof.holds(&g.row) {
@@ -1085,14 +1087,14 @@ fn prove(facts: &[Rc<Fact>], goals: &[Goal], allow: Allow) -> Option<Vec<Lin>> {
 pub(super) fn eliminate(engine: &mut Engine, descriptors: &[FunctionRef]) -> bool {
     let address_taken = engine.body_address_taken().clone();
     let none = IndexMap::default();
-    let found = walk(engine, descriptors, &address_taken, &none, true);
-    if found.is_empty() {
-        return false;
-    }
+    let mut changed = false;
     let mut versions: IndexMap<StmtId, (BlockId, Vec<Lin>)> = IndexMap::default();
-    for f in found {
+    for f in walk(engine, descriptors, &address_taken, &none, true) {
         match f.under {
-            None => eliminate_condition(engine, f.holder, f.cond),
+            None => {
+                eliminate_condition(engine, f.holder, f.cond);
+                changed = true;
+            }
             Some((stmt, parent, rows)) => {
                 let entry = versions.entry(stmt).or_insert_with(|| (parent, Vec::new()));
                 for row in rows {
@@ -1125,17 +1127,17 @@ pub(super) fn eliminate(engine: &mut Engine, descriptors: &[FunctionRef]) -> boo
     let mut assumed: IndexMap<BlockId, Vec<Lin>> = IndexMap::default();
     for (stmt, (parent, mut rows)) in versions {
         minimize(&mut rows);
-        if nested.contains(&stmt) || rows.len() > RESIDUAL_ROWS || engine.body.loops_forever(stmt)
-        {
+        if nested.contains(&stmt) || rows.len() > RESIDUAL_ROWS || engine.body.loops_forever(stmt) {
             continue;
         }
         let fast = version(engine, stmt, parent, &rows);
         assumed.insert(fast, rows);
     }
-    if !assumed.is_empty() {
-        for f in walk(engine, descriptors, &address_taken, &assumed, false) {
-            eliminate_condition(engine, f.holder, f.cond);
-        }
+    if assumed.is_empty() {
+        return changed;
+    }
+    for f in walk(engine, descriptors, &address_taken, &assumed, false) {
+        eliminate_condition(engine, f.holder, f.cond);
     }
     true
 }
@@ -1204,17 +1206,18 @@ fn version(engine: &mut Engine, stmt: StmtId, parent: BlockId, rows: &[Lin]) -> 
 /// `row >= 0` as a condition: in `i32` for `±x + k`, else in `i64`, where
 /// [`fits_residual`] keeps the sums from wrapping.
 fn row_holds(engine: &mut Engine, row: &Lin, span: Span) -> Operand {
-    let i32_int = |e: &mut Engine, c: i128| {
+    let int = |e: &mut Engine, c: i128, ty: TypeId| {
         e.const_operand(
-            ValueKind::Int(i32::try_from(c).expect("in range") as i64 as u64, TypeTable::I32),
-            TypeTable::I32,
+            ValueKind::Int(i64::try_from(c).expect("in range") as u64, ty),
+            ty,
         )
     };
+    // `x >= -k` or `x <= k`, the bound in `i32` too.
     if let [(x, c @ (1 | -1))] = row.terms[..]
-        && (MIN..=MAX).contains(&row.k)
+        && (MIN..=MAX).contains(&(-row.k * c))
     {
         let read = local_read(engine, x, span);
-        let k = i32_int(engine, -row.k * c);
+        let k = int(engine, -row.k * c, TypeTable::I32);
         let op = if c == 1 {
             NirBinaryOp::GtEq
         } else {
@@ -1222,12 +1225,6 @@ fn row_holds(engine: &mut Engine, row: &Lin, span: Span) -> Operand {
         };
         return alloc_pred(engine, read, op, k, span);
     }
-    let i64_int = |e: &mut Engine, c: i128| {
-        e.const_operand(
-            ValueKind::Int(i64::try_from(c).expect("in range") as u64, TypeTable::I64),
-            TypeTable::I64,
-        )
-    };
     let mut sides: [Option<Operand>; 2] = [None, None];
     for &(x, c) in &row.terms {
         let read = local_read(engine, x, span);
@@ -1242,7 +1239,7 @@ fn row_holds(engine: &mut Engine, row: &Lin, span: Span) -> Operand {
         let term = if c.abs() == 1 {
             wide
         } else {
-            let scale = i64_int(engine, c.abs());
+            let scale = int(engine, c.abs(), TypeTable::I64);
             alloc_binary(engine, wide, NirBinaryOp::Mul, scale, TypeTable::I64, span)
         };
         let side = &mut sides[usize::from(c < 0)];
@@ -1252,8 +1249,8 @@ fn row_holds(engine: &mut Engine, row: &Lin, span: Span) -> Operand {
         });
     }
     let [plus, minus] = sides;
-    let left = plus.unwrap_or_else(|| i64_int(engine, 0));
-    let k = i64_int(engine, -row.k);
+    let left = plus.unwrap_or_else(|| int(engine, 0, TypeTable::I64));
+    let k = int(engine, -row.k, TypeTable::I64);
     let right = match minus {
         Some(m) => alloc_binary(engine, m, NirBinaryOp::Add, k, TypeTable::I64, span),
         None => k,

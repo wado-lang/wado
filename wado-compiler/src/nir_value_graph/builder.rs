@@ -920,7 +920,9 @@ impl<'a> Builder<'a> {
         }
         let (local, mut path) = match recv {
             Operand::Expr(e) => match self.body.exprs[e].kind {
-                ExprKind::Local { index, .. } if self.param_fields.iter().any(|p| p.local == index) => {
+                ExprKind::Local { index, .. }
+                    if self.param_fields.iter().any(|p| p.local == index) =>
+                {
                     (index, Vec::new())
                 }
                 _ => self.param_paths.get(self.value_of.get(&e)?)?.clone(),
@@ -1662,7 +1664,11 @@ impl<'a> Builder<'a> {
         let ExprKind::Call { func_id, args, .. } = &self.body.exprs[call].kind else {
             unreachable!("`field_source` names a call");
         };
-        let facts = Arc::clone(self.field_facts.as_ref().expect("`field_source` read the facts"));
+        let facts = Arc::clone(
+            self.field_facts
+                .as_ref()
+                .expect("`field_source` read the facts"),
+        );
         // The callee built the object, so the frame owns it as it owns a literal.
         self.owned_pointees.insert(recv);
         for &(field, position) in facts.returned_args(*func_id) {
@@ -2408,7 +2414,9 @@ impl FieldFacts {
     /// value for life.
     pub fn is_immutable(&self, type_table: &TypeTable, owner: TypeId, field: u32) -> bool {
         self.holds_built_or_null(type_table, owner, field)
-            && !self.nulled.contains(&(field_owner(type_table, owner), field))
+            && !self
+                .nulled
+                .contains(&(field_owner(type_table, owner), field))
     }
 
     /// Whether `field` of an object of type `owner` holds its construction
@@ -2429,7 +2437,9 @@ impl FieldFacts {
 /// newtypes peeled, so every spelling of one object's type keys it once.
 pub fn field_owner(type_table: &TypeTable, ty: TypeId) -> TypeId {
     match type_table.get_pruned(ty) {
-        Some(ResolvedType::Ref(inner) | ResolvedType::MutRef(inner)) => field_owner(type_table, *inner),
+        Some(ResolvedType::Ref(inner) | ResolvedType::MutRef(inner)) => {
+            field_owner(type_table, *inner)
+        }
         Some(ResolvedType::Newtype { base_type, .. }) => field_owner(type_table, *base_type),
         Some(_) | None => ty,
     }

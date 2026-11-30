@@ -39,7 +39,11 @@ pub(super) fn field_facts(project: &NirPackage, type_table: &TypeTable) -> Field
         if let Some(id) = f.id
             && let Some(fields) = returned_args(&f, type_table, &facts)
         {
-            compiler_trace!("field_facts", "{} returns its arguments in {fields:?}", f.name);
+            compiler_trace!(
+                "field_facts",
+                "{} returns its arguments in {fields:?}",
+                f.name
+            );
             facts.set_returned_args(id, fields);
         }
     }
@@ -55,7 +59,11 @@ const PARAM_FIELD_DEPTH: u32 = 2;
 /// Per function every call of which is a direct one, what every call passes
 /// it: the fields of its parameters each passes the same integer constant in,
 /// and the bound each passes an integer parameter under.
-fn passed_args(project: &NirPackage, type_table: &TypeTable, facts: &FieldFacts) -> IndexMap<FuncId, Passed> {
+fn passed_args(
+    project: &NirPackage,
+    type_table: &TypeTable,
+    facts: &FieldFacts,
+) -> IndexMap<FuncId, Passed> {
     let mut candidates: IndexMap<FuncId, Option<Passed>> = IndexMap::default();
     for f in &project.functions {
         let f = f.borrow();
@@ -125,7 +133,10 @@ fn passed_args(project: &NirPackage, type_table: &TypeTable, facts: &FieldFacts)
     for (id, agreed) in candidates {
         let Some(agreed) = agreed else { continue };
         let callee = project.functions[id.index()].borrow();
-        let body = callee.body.as_ref().expect("an eligible function has a body");
+        let body = callee
+            .body
+            .as_ref()
+            .expect("an eligible function has a body");
         let assigned = Bindings::of(body).assigned;
         let kept = Passed {
             fields: agreed
@@ -157,7 +168,11 @@ impl Passed {
     /// What both `self` and `other` pass.
     fn meet(self, other: &Passed) -> Passed {
         Passed {
-            fields: self.fields.into_iter().filter(|p| other.fields.contains(p)).collect(),
+            fields: self
+                .fields
+                .into_iter()
+                .filter(|p| other.fields.contains(p))
+                .collect(),
             masks: self
                 .masks
                 .into_iter()
@@ -187,7 +202,10 @@ fn record_writes(body: &Body, type_table: &TypeTable, writes: &mut Writes) {
             ExprKind::FieldAccess {
                 expr, field_index, ..
             } => {
-                let key = (field_owner(type_table, operand_type(body, *expr)), *field_index);
+                let key = (
+                    field_owner(type_table, operand_type(body, *expr)),
+                    *field_index,
+                );
                 if is_move_out(body, value) {
                     writes.nulled.insert(key);
                 } else {
@@ -228,13 +246,20 @@ fn operand_type(body: &Body, op: Operand) -> TypeId {
 /// position: those every `return` builds a struct literal with, from a
 /// parameter no assignment changes, and no assignment anywhere writes. `None`
 /// where there are none.
-fn returned_args(f: &NirFunction, type_table: &TypeTable, facts: &FieldFacts) -> Option<Vec<(u32, usize)>> {
+fn returned_args(
+    f: &NirFunction,
+    type_table: &TypeTable,
+    facts: &FieldFacts,
+) -> Option<Vec<(u32, usize)>> {
     let body = f.body.as_ref()?;
     if f.is_dead || f.is_async || body.falls_through(body.root()) {
         return None;
     }
     let owner = f.return_type;
-    if !matches!(type_table.get_pruned(owner), Some(ResolvedType::Struct { .. })) {
+    if !matches!(
+        type_table.get_pruned(owner),
+        Some(ResolvedType::Struct { .. })
+    ) {
         return None;
     }
     let bindings = Bindings::of(body);
@@ -262,7 +287,10 @@ fn returned_args(f: &NirFunction, type_table: &TypeTable, facts: &FieldFacts) ->
             .collect();
         common = Some(match common {
             None => held,
-            Some(prev) => prev.into_iter().filter(|pair| held.contains(pair)).collect(),
+            Some(prev) => prev
+                .into_iter()
+                .filter(|pair| held.contains(pair))
+                .collect(),
         });
     }
     common.filter(|fields| !fields.is_empty())
@@ -362,11 +390,9 @@ impl Bindings {
         if self.unknown.contains(&local) || !visiting.insert(local) {
             return None;
         }
-        let most = self
-            .writes
-            .get(&local)?
-            .iter()
-            .try_fold(0, |most, &value| Some(most.max(self.mask(body, value, visiting)?)));
+        let most = self.writes.get(&local)?.iter().try_fold(0, |most, &value| {
+            Some(most.max(self.mask(body, value, visiting)?))
+        });
         visiting.swap_remove(&local);
         most
     }
@@ -431,10 +457,15 @@ impl Bindings {
             ExprKind::StructLiteral { fields, .. } => {
                 let ty = body.exprs[object].type_id;
                 let f = fields.iter().find(|f| f.field_index == field)?;
-                facts.holds_built_or_null(type_table, ty, field).then_some(f.value)
+                facts
+                    .holds_built_or_null(type_table, ty, field)
+                    .then_some(f.value)
             }
             ExprKind::Call { func_id, args, .. } => {
-                let &(_, position) = facts.returned_args(*func_id).iter().find(|(f, _)| *f == field)?;
+                let &(_, position) = facts
+                    .returned_args(*func_id)
+                    .iter()
+                    .find(|(f, _)| *f == field)?;
                 Some(args[position].expr)
             }
             _ => unreachable!("`object` returns a struct literal or a summarized call"),
@@ -443,11 +474,19 @@ impl Bindings {
 
     /// The struct literal or summarized call that built the object `op`
     /// evaluates to, through immutable fields of other such objects.
-    fn object(&self, body: &Body, type_table: &TypeTable, facts: &FieldFacts, op: Operand) -> Option<ExprId> {
+    fn object(
+        &self,
+        body: &Body,
+        type_table: &TypeTable,
+        facts: &FieldFacts,
+        op: Operand,
+    ) -> Option<ExprId> {
         let source = self.source(body, op).as_expr()?;
         match &body.exprs[source].kind {
             ExprKind::StructLiteral { .. } => Some(source),
-            ExprKind::Call { func_id, .. } => (!facts.returned_args(*func_id).is_empty()).then_some(source),
+            ExprKind::Call { func_id, .. } => {
+                (!facts.returned_args(*func_id).is_empty()).then_some(source)
+            }
             ExprKind::FieldAccess {
                 expr, field_index, ..
             } => {
@@ -473,8 +512,14 @@ impl Bindings {
             return Vec::new();
         };
         let fields: Vec<u32> = match &body.exprs[object].kind {
-            ExprKind::StructLiteral { fields, .. } => fields.iter().map(|f| f.field_index).collect(),
-            ExprKind::Call { func_id, .. } => facts.returned_args(*func_id).iter().map(|&(f, _)| f).collect(),
+            ExprKind::StructLiteral { fields, .. } => {
+                fields.iter().map(|f| f.field_index).collect()
+            }
+            ExprKind::Call { func_id, .. } => facts
+                .returned_args(*func_id)
+                .iter()
+                .map(|&(f, _)| f)
+                .collect(),
             _ => unreachable!("`object` returns a struct literal or a summarized call"),
         };
         let owner = body.exprs[object].type_id;
@@ -488,7 +533,9 @@ impl Bindings {
                     out.push((vec![field], value, ty));
                 }
             } else if depth > 0 {
-                for (mut path, value, ty) in self.const_fields(body, type_table, facts, held, depth - 1) {
+                for (mut path, value, ty) in
+                    self.const_fields(body, type_table, facts, held, depth - 1)
+                {
                     path.insert(0, field);
                     out.push((path, value, ty));
                 }
