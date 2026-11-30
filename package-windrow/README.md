@@ -16,10 +16,13 @@ works for any language Gale has a grammar for. It reads Rust and Wado.
 wado run package-windrow/src/main.wado -- [--min-tokens N] [--similarity S] [--names] [--diff] <path>…
 ```
 
-A path is a `.rs` or `.wado` file, or a directory walked for them. The walk
-skips a directory named `target` or `build`, or one whose name starts with `.`.
-A file Git's attributes mark `linguist-generated` is left out too: a generator
-repeats its own shapes by construction.
+A path is a `.rs` or `.wado` file, or a directory searched for them. In a Git
+work tree, a directory holds the files Git lists, tracked or not but never
+ignored, and none in a submodule: the code that is the repository's own to
+fold. Elsewhere it is walked, skipping a directory named `target` or `build`,
+or one whose name starts with `.`. A file Git's attributes mark
+`linguist-generated` is left out too: a generator repeats its own shapes by
+construction.
 `--min-tokens` is the smallest node compared, in tokens, at least 6; the
 default is 40.
 `--similarity` is the least similarity reported, in (0, 1]; the default is 0.8.
@@ -48,7 +51,7 @@ tokens first:
 Standard error ends with how many files it read, how many megabytes they hold
 and how many groups it found, then the seconds it spent reading and parsing,
 comparing, and in all, and the megabytes it read per second. Over this
-repository, `vendor/` included, reading takes 11 times as long as comparing.
+repository, reading takes 6 times as long as comparing.
 
 Every two members of a group are alike, and of sizes within the similarity of
 each other. A group is reported at the largest nodes that are, so a member's

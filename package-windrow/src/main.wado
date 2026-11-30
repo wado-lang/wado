@@ -10,18 +10,18 @@ use { args, println, eprintln, Stdout, Stderr, Environment } from "core:cli";
 use fs from "core:fs";
 use { Preopens, WalkEntry } from "core:fs";
 use { HashSet } from "core:collections";
-use { Process } from "core:process";
+use { availability, cmd, Availability, Process } from "core:process";
 use { MonotonicClock, Mark } from "wasi:clocks";
 
-/// Whether a walk descends into a directory: not a hidden one (`.git`), nor
-/// one a build writes (Cargo's `target/`, Kiln's `build/`), whose generated
-/// sources repeat themselves by construction.
+/// Whether a walk outside a Git work tree descends into a directory: not a
+/// hidden one (`.git`), nor one a build writes (Cargo's `target/`, Kiln's
+/// `build/`), whose generated sources repeat themselves by construction.
 fn walks_into(entry: &WalkEntry) -> bool {
     let name = fs::file_name(&entry.path).unwrap();
     return !name.starts_with(".") && name != "target" && name != "build";
 }
 
-fn source_files(root: &String) -> List<String> with (Stderr, Preopens) {
+fn source_files(root: &String) -> List<String> with (Stderr, Preopens, Process) {
     let mut out: List<String> = [];
     let root_type = match fs::metadata(root) {
         Ok(meta) => meta.type,
@@ -33,6 +33,14 @@ fn source_files(root: &String) -> List<String> with (Stderr, Preopens) {
     if !root_type matches { _::Directory } {
         if is_source(root) {
             out.push(*root);
+        }
+        return out;
+    }
+    if let Ok(listed) = git_files(root) {
+        for let path of listed {
+            if is_source(&path) {
+                out.push(path);
+            }
         }
         return out;
     }
@@ -54,6 +62,17 @@ fn source_files(root: &String) -> List<String> with (Stderr, Preopens) {
         }
     }
     return out;
+}
+
+/// The files Git lists under `root`, tracked or not but never ignored, and none
+/// inside a submodule: the code that is this repository's to fold.
+fn git_files(root: &String) -> Result<List<String>, String> with Process {
+    if availability() != Availability::Available {
+        return Result::Err("this host does not run git");
+    }
+    let bytes = cmd`git ls-files -z --cached --others --exclude-standard -- ${root}`.read().map_err(|e| `${e}`)?;
+    let listed = String::try_from_utf8(bytes).expect("git lists paths in UTF-8");
+    return Result::Ok(listed.split("\u{0}").filter(|p| !p.is_empty()).map(|p| p.to_string()).collect());
 }
 
 fn read_stdin() -> String with Stdin {
