@@ -1,7 +1,7 @@
 // A `for` loop over a cell holding an iterator advances the iterator the cell
 // holds, whether or not the iterator is written in place: every copy of the
 // cell sees where the loop stopped. A method of the held iterator stays its
-// own through the cell.
+// own through the cell, and a `next` an impl gives the cell is not the loop's.
 
 use { println, Stdout } from "core:cli";
 
@@ -18,6 +18,16 @@ impl Iterator for Countdown {
             return Option::Some(n);
         }
         return null;
+    }
+}
+
+trait Stepper with () {
+    fn next(&mut self) -> Option<i32>;
+}
+
+impl<I: Iterator<Item = i32>> Stepper for Shared<I> {
+    fn next(&mut self) -> Option<i32> {
+        return Option::Some(99);
     }
 }
 
@@ -48,10 +58,10 @@ export fn run() with Stdout {
             break;
         }
     }
-    println(`${r.next():?}`);
+    println(`${(*r).next():?} ${r.next():?}`);
 }
 
 __DATA__
 {
-    "stdout": "4\n3\nCountdown::From(2)\n2\n1\nat Countdown::Done\nOption::Some(2)\n"
+    "stdout": "4\n3\nCountdown::From(2)\n2\n1\nat Countdown::Done\nOption::Some(2) Option::Some(99)\n"
 }

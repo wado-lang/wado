@@ -3123,10 +3123,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // would otherwise reject it).
         let ctx = &mut ctx.enter_label(label);
 
-        // `$iter_N.next()` — dispatch on the `$iter_N` local, no AST.
+        // `$iter_N.next()` — dispatch on the `$iter_N` local, no AST. A kept
+        // cell's turn is `Iterator::next` of what it holds, which no method
+        // an impl gives the cell answers for.
+        let (next_receiver, next_trait) = if walks_cell {
+            let held = self.tysys.type_table.borrow_mut().cell_mut_ref(iter_type);
+            (
+                held.expect("a kept cell"),
+                self.tysys.required_compiler_trait(CompilerItem::Iterator),
+            )
+        } else {
+            (iter_type, None)
+        };
         let next_outcome = self.resolve_method_call_with(
             MethodCallInput {
-                receiver: iter_type,
+                receiver: next_receiver,
                 receiver_ast: None,
                 method_name: "next",
                 method_id: None,
@@ -3136,7 +3147,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 args: &[],
                 expected_type: None,
                 span,
-                required_trait: None,
+                required_trait: next_trait,
             },
             ctx,
         );

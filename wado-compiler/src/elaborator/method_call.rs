@@ -488,10 +488,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Whether an `impl` written for `receiver` gives it `method_name`, its
-    /// bounds holding for the receiver's arguments.
+    /// bounds holding for the arguments `receiver` itself declares: a
+    /// newtype's own, not its base's.
     fn gives_method(&self, receiver: TypeId, method_name: &str) -> bool {
-        let key = self.tysys.type_table.borrow().impl_receiver_key(receiver);
-        let args = self.tysys.impl_position_args(receiver);
+        let (key, args) = {
+            let tt = self.tysys.type_table.borrow();
+            let args = tt
+                .declared_type_args(receiver)
+                .filter(|args| !args.is_empty());
+            (tt.impl_receiver_key(receiver), args)
+        };
         let trait_env = Arc::clone(&self.tysys.trait_env);
         trait_env
             .blocks_with_method_by_receiver(&key, method_name)
