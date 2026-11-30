@@ -37,12 +37,12 @@ fn split(engine: &Engine, condition: Operand) -> Option<(Operand, Operand)> {
     };
     let branchless =
         is_pure_nontrapping_operand_typed(engine.body, right, Some(engine.type_table()))
-            && nodes_within(engine, right, SPECULATED_ARM_NODES);
+            && speculated(engine, right);
     (!branchless).then_some((left, right))
 }
 
-/// Whether `op` holds at most `budget` expressions and values.
-fn nodes_within(engine: &Engine, op: Operand, budget: u32) -> bool {
+/// Whether `op` is small enough for WIR to speculate.
+fn speculated(engine: &Engine, op: Operand) -> bool {
     let Some(root) = op.as_expr() else {
         return true;
     };
@@ -57,7 +57,7 @@ fn nodes_within(engine: &Engine, op: Operand, budget: u32) -> bool {
                 }
             });
         });
-    count <= budget
+    count <= SPECULATED_ARM_NODES
 }
 
 /// `{ if right { then } }`, the block the outer `if` on `left` takes.
