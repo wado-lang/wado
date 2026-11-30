@@ -197,7 +197,7 @@ fresh() {
     done
 
     # Dep-info is `target: dep dep ...`, a space in a path escaped by a
-    # backslash, which a Windows path holds too.
+    # backslash.
     local deps
     read -r -d '' -a deps <"${exe}.d" || true
     [ "${#deps[@]}" -gt 1 ] || return 1

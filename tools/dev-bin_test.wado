@@ -12,7 +12,7 @@ use { cmd, Process } from "core:process";
 /// past, so a run right after the setup is not one a clock tick decides.
 global SETUP: String = #"
 d=$1
-mkdir -p "$d/repo/tools" "$d/repo/src" "$d/repo/target" "$d/bin" "$d/home"
+mkdir -p "$d/repo/tools" "$d/repo/src" "$d/repo/target" "$d/bin" "$d/home" "$d/tmp"
 cp tools/dev-bin.sh "$d/repo/tools/"
 cat > "$d/bin/cargo" <<'EOF'
 #!/usr/bin/env bash
@@ -39,11 +39,12 @@ touch -t 202001010000 "$d/repo/src/main.rs" "$d/repo/src/lib.rs" "$d/repo/Cargo.
     "$d/repo/src" "$d/repo/tools" "$d/repo/target" "$d/repo"
 "#;
 
+/// `wado test` gives each process a HOME and TMPDIR of its own, which would
+/// make every run's environment new.
 global RUN: String = #"
 d=$(pwd)/$1
 shift
 cd "$d/repo"
-mkdir -p "$d/tmp"
 PATH="$d/bin:$PATH" HOME="$d/home" CARGO_HOME="$d/home/.cargo" RUSTUP_HOME="$d/home/.rustup" TMPDIR="$d/tmp" \
     "$@" tools/dev-bin.sh app
 "#;
