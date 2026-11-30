@@ -97,7 +97,9 @@ A small tool per grammar imports it with `prediction: "verify"` and runs the
 engine in one process, which `wado-lang:gale` exports. Since the mismatch is a
 returned value, a test is one parse. What the tool holds of its grammar is the
 Kiln clause, the base handlers where the grammar has a base, and the test:
-`package-gale-rust/tools/reduce.wado` is the model to copy.
+`package-gale-rust/src/verified.wado` and `tools/reduce.wado` are the model to
+copy. A reduced input goes into a `#[TODO]` test until the divergence is fixed,
+as `package-gale-rust/tests/verify_test.wado` holds the Rust one.
 
 ### The Grammar Phase
 

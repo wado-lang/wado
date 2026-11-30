@@ -1,0 +1,54 @@
+//! The Rust parser under `prediction: "verify"`, which checks each static pick
+//! against the ATN simulator. A clause of its own, so a compilation importing
+//! this module must not import `lib.wado`.
+
+use rust from "../assets/grammar/RustLexer.g4"
+    with {
+        generator: {
+            module: "wado-lang:gale",
+            inputs: ["../assets/grammar/RustParser.g4"],
+            options: { prediction: "verify" },
+        },
+    };
+internal use { walk_spans, ParseResult, VerifyMismatch } from "../assets/grammar/RustLexer.g4";
+use { adjacent, float_dot_possible, float_literal_possible, sof } from "./base_ports.wado";
+
+struct LexBase {
+}
+
+impl rust::RustLexerBase for LexBase {
+    fn sof(&self, view: rust::LexerView) -> bool {
+        resume sof(view.la(-1));
+    }
+
+    fn float_literal_possible(&self, view: rust::LexerView) -> bool {
+        resume float_literal_possible(view.la(-1));
+    }
+
+    fn float_dot_possible(&self, view: rust::LexerView) -> bool {
+        resume float_dot_possible(view.la(1));
+    }
+}
+
+struct ParseBase {
+}
+
+impl rust::RustParserBase for ParseBase {
+    fn next_lt(&self, p: &rust::Parser) -> bool {
+        resume adjacent(p.token_start(p.lt(-1)), p.token_start(p.lt(1)));
+    }
+
+    fn next_gt(&self, p: &rust::Parser) -> bool {
+        resume adjacent(p.token_start(p.lt(-1)), p.token_start(p.lt(1)));
+    }
+}
+
+/// Parses a whole Rust source file under `verify`, with the base ports
+/// installed.
+internal fn verified(source: &String) -> Result<ParseResult, VerifyMismatch> {
+    let mut base = LexBase {};
+    let mut pbase = ParseBase {};
+    with rust::RustLexerBase => &mut base, rust::RustParserBase => &mut pbase do {
+        return rust::parse(source);
+    };
+}
