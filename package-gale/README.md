@@ -257,6 +257,33 @@ the parser's state changes it again, so under `"verify"` it can change the
 parse. It is for finding where the tournament departs from ANTLR4 over real
 inputs, not for use.
 
+A mismatch found on a large input can be shrunk to a small one that still
+shows it. `wado-lang:gale` exports `reduce`, which cuts the text down guided by
+its syntax tree, and `ReduceTree`, the tree it reads. A parser generated under
+`"verify"` also carries `walk_spans`, which builds that tree from a parse:
+
+```wado
+use { reduce, ReduceTree } from "wado-lang:gale";
+use { parse, walk_spans } from "./Arith.g4"
+    with { generator: { module: "wado-lang:gale", options: { prediction: "verify" } } };
+
+fn tree_of(text: &String) -> ReduceTree {
+    let p = parse(text).unwrap_err().parse;
+    let mut tree = ReduceTree::new();
+    walk_spans(&p.cst, &p.tokens, |k, s, e| tree.open(k, s, e), |s, e| tree.leaf(s, e), || tree.close());
+    return tree;
+}
+
+fn shrink(input: String) -> String {
+    let target = parse(&input).unwrap_err();
+    return reduce(input, tree_of, |text| parse(text) matches { Err(m) && m.decision == target.decision });
+}
+```
+
+The test passed to `reduce` must accept the input it starts from, and it is
+asked once per distinct candidate. [`docs/reducer.md`](./docs/reducer.md) says
+how the reducer works.
+
 The generated SQLite parser is 1.0 MB under `"longest"`, 2.9 MB under `"exact"`
 and 3.5 MB under `"verify"` (`gale gen --prediction <mode>`).
 
