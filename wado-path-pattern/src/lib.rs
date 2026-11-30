@@ -2,16 +2,18 @@
 //! `internal(…)` take. The syntax is specified in `docs/spec-packages.md`
 //! § Path Patterns; this is its one implementation.
 
+mod language;
+
 use std::fmt;
 use std::path::{Component, Path};
 
 /// A parsed path pattern, matched against a path one component at a time.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PathPattern {
     components: Vec<PatternComponent>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum PatternComponent {
     /// `**`: zero or more whole components.
     AnyDepth,
@@ -19,7 +21,7 @@ enum PatternComponent {
     Segment(Vec<SegmentPiece>),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum SegmentPiece {
     Char(char),
     /// `*`: any run of characters, possibly empty, within one component.
@@ -88,6 +90,39 @@ impl PathPattern {
     pub fn may_match_below(&self, dir: &Path) -> bool {
         path_names(dir).is_some_and(|names| match_leading(&self.components, &names))
     }
+
+    /// The pattern matching exactly the path `names` spells, a `*` in a name
+    /// included.
+    #[must_use]
+    pub fn literal(names: &[&str]) -> Self {
+        assert!(!names.is_empty(), "a path holds at least one name");
+        Self { components: Vec::new() }.under(names)
+    }
+
+    /// This pattern, matched below the directory `names` spells rather than
+    /// at the top.
+    #[must_use]
+    pub fn under(&self, names: &[&str]) -> Self {
+        let mut components: Vec<PatternComponent> = names
+            .iter()
+            .map(|name| PatternComponent::Segment(name.chars().map(SegmentPiece::Char).collect()))
+            .collect();
+        components.extend(self.components.iter().cloned());
+        Self { components }
+    }
+}
+
+/// A path ending in `suffix` that every set of `within` holds and `outside`
+/// does not, where a set holds what any one of its patterns matches. `None`
+/// means the sets `within` meet lie inside `outside`, however many paths
+/// exist: a pattern stands for every path it would match.
+#[must_use]
+pub fn path_outside(
+    within: &[&[PathPattern]],
+    outside: &[PathPattern],
+    suffix: &str,
+) -> Option<String> {
+    language::path_outside(within, outside, suffix)
 }
 
 /// `path` as the components a pattern is matched against, or `None` where one
@@ -306,6 +341,86 @@ mod tests {
         assert!(!may_match_below("packages/*", "target"));
         assert!(may_match_below("a/**/b", "a/x/y"));
         assert!(!may_match_below("a/**/b", "c"));
+    }
+
+    fn patterns(raw: &[&str]) -> Vec<PathPattern> {
+        raw.iter()
+            .map(|p| PathPattern::parse(p).expect("the pattern must parse"))
+            .collect()
+    }
+
+    fn outside(within: &[&[&str]], outside: &[&str]) -> Option<String> {
+        let within: Vec<Vec<PathPattern>> = within.iter().map(|set| patterns(set)).collect();
+        let within: Vec<&[PathPattern]> = within.iter().map(Vec::as_slice).collect();
+        path_outside(&within, &patterns(outside), ".wado")
+    }
+
+    #[test]
+    fn a_narrower_set_has_no_path_outside_a_wider_one() {
+        assert_eq!(outside(&[&["g4/a.wado"]], &["g4/**"]), None);
+        assert_eq!(outside(&[&["g4/*.wado"]], &["g4/**/*.wado"]), None);
+        assert_eq!(outside(&[&["a/**/b/*.wado"]], &["a/**"]), None);
+        assert_eq!(outside(&[&["x.wado", "y.wado"]], &["*.wado"]), None);
+    }
+
+    // A pattern stands for every path it would match, whether or not such a
+    // file exists, so a wider pattern is never inside a narrower one.
+    #[test]
+    fn a_wider_set_yields_a_path_the_narrower_one_misses() {
+        let path = outside(&[&["g4/**"]], &["g4/a.wado"]).expect("g4/** reaches more");
+        assert!(matches("g4/**/*.wado", &path) && path != "g4/a.wado", "{path}");
+    }
+
+    // Only module paths count: `g4/**` admits `g4` itself, which is no module.
+    #[test]
+    fn only_paths_ending_in_the_suffix_count() {
+        assert_eq!(outside(&[&["g4/**"]], &["g4/**/*.wado"]), None);
+        assert_eq!(outside(&[&["src/*"]], &["src/*.wado"]), None);
+    }
+
+    #[test]
+    fn a_path_must_lie_in_every_set_of_within() {
+        assert_eq!(outside(&[&["a/**"], &["b/**"]], &[]), None);
+        assert_eq!(outside(&[&["a/**"], &["**/x.wado"]], &["a/**/x.wado"]), None);
+        let path = outside(&[&["a/**"], &["**/x.wado"]], &[]).expect("a/x.wado is in both");
+        assert!(matches("a/**/x.wado", &path), "{path}");
+    }
+
+    #[test]
+    fn a_union_covers_what_no_one_pattern_does() {
+        assert_eq!(outside(&[&["a/**"]], &["a/*.wado", "a/*/**"]), None);
+        assert_eq!(
+            outside(&[&["a/**"]], &["a/*.wado", "a/*/*/*/**"]).map(|p| p.matches('/').count()),
+            Some(2)
+        );
+    }
+
+    // The automaton and the matcher are two readings of one syntax.
+    #[test]
+    fn a_literal_path_is_inside_exactly_the_patterns_that_match_it() {
+        let pats = [
+            "**", "*.wado", "a/**", "a/*/b.wado", "**/b.wado", "a/**/b.wado", "*a*.wado", "a*/**",
+        ];
+        let paths = ["a/b.wado", "a/x/b.wado", "b.wado", "ab.wado", "a/c.wado", "aa/x.wado"];
+        for path in paths {
+            let names: Vec<&str> = path.split('/').collect();
+            let one = [PathPattern::literal(&names)];
+            for pat in pats {
+                let inside = path_outside(&[&one], &patterns(&[pat]), ".wado").is_none();
+                assert_eq!(inside, matches(pat, path), "{path} in {pat}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_literal_pattern_names_one_path_whatever_it_holds() {
+        let starred = PathPattern::literal(&["a*", "b.wado"]);
+        assert!(starred.matches(Path::new("a*/b.wado")));
+        assert!(!starred.matches(Path::new("ax/b.wado")));
+        let base = PathPattern::parse("**/x.wado").unwrap().under(&["src", "g4"]);
+        assert!(base.matches(Path::new("src/g4/x.wado")));
+        assert!(base.matches(Path::new("src/g4/deep/x.wado")));
+        assert!(!base.matches(Path::new("src/x.wado")));
     }
 
     #[test]
