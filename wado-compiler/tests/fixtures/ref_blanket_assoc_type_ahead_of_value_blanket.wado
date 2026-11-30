@@ -30,13 +30,37 @@ fn out_of<T: Tr>(t: T) -> T::Out {
     return t.out();
 }
 
+trait Rt with () {
+    type Out;
+    fn out(&self) -> Self::Out;
+}
+
+impl<T: Eq> Rt for T {
+    type Out = T;
+    fn out(&self) -> T {
+        return *self;
+    }
+}
+
+impl<T: Eq> Rt for &T {
+    type Out = i32;
+    fn out(&self) -> i32 {
+        return 8;
+    }
+}
+
+fn rt_out_of<T: Rt>(t: T) -> T::Out {
+    return t.out();
+}
+
 export fn run() with Stdout {
     let f = Foo { x: 1 };
     let o: i32 = out_of(&f);
-    println(`${o}`);
+    let p: i32 = rt_out_of(&f);
+    println(`${o} ${p}`);
 }
 
 __DATA__
 {
-    "stdout": "7\n"
+    "stdout": "7 8\n"
 }
