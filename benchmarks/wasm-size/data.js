@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796014745505,
+  "lastUpdate": 1796021534121,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84449,6 +84449,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/9f79f9b7362ebac4dbaddae17ff16b3d6e6ccdab"
         },
         "date": 1796014744555,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7366,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24553,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334356,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ae7c135c6eb9e73247af88855245676fd040393a",
+          "message": "Merge pull request #2821 from wado-lang/ccr-f0010f7e-dmdgyw\n\nperf(gale): Windrow reads Rust 5.4 times as fast",
+          "timestamp": "2026-11-30T15:36:30+09:00",
+          "tree_id": "4d770178f7cdceff8550d1eebcedc5cefbaf66dc",
+          "url": "https://github.com/wado-lang/wado/commit/ae7c135c6eb9e73247af88855245676fd040393a"
+        },
+        "date": 1796021532982,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
