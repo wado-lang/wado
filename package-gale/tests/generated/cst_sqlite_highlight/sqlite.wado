@@ -4178,6 +4178,28 @@ pub fn highlight_walk(visitor: &mut HighlightVisitor, toks: &TokenStream, s: &Cs
         }
     }
 }
+
+pub fn walk_spans(
+    s: &CstStore,
+    toks: &TokenStream,
+    mut open: fn mut(i32, i32, i32) with _,
+    mut leaf: fn mut(i32, i32) with _,
+    mut close: fn mut() with _,
+) with _ {
+    for let mut r = 0; r < s.row_count(); r += 1 {
+        match s.tag[r] {
+            _::Open => {
+                let span = s.span(r);
+                open(s.kind(r) as i32, span.start, span.end);
+            },
+            _::Close => close(),
+            _ => {
+                let span = toks.span_at(s.token_index(r));
+                leaf(span.start, span.end);
+            },
+        }
+    }
+}
 pub global TK_SCOL: i32 = 0;
 pub global TK_DOT: i32 = 1;
 pub global TK_OPEN_PAR: i32 = 2;
