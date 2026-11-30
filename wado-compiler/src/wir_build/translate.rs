@@ -2562,27 +2562,6 @@ impl FunctionTranslator<'_, '_> {
     /// `Seq([instr, Unreachable])` so it diverges. That tells the validator any
     /// later type expectation in the block is vacuously satisfied, which is what
     /// lets a `never`-typed sub-expression sit in any value position.
-    /// The operand `kind` reads its layout from, where that operand is typed
-    /// `!`: a splice in the optimizer may leave a diverging call there, and
-    /// the expression then never runs past it.
-    fn diverging_layout_operand(&self, kind: &ExprKind) -> Option<Operand> {
-        let operand = match kind {
-            ExprKind::Match { expr, .. }
-            | ExprKind::FieldAccess { expr, .. }
-            | ExprKind::Index { expr, .. }
-            | ExprKind::VariantTag { expr }
-            | ExprKind::VariantTest { expr, .. }
-            | ExprKind::VariantPayload { expr, .. }
-            | ExprKind::Switch {
-                scrutinee: expr, ..
-            } => *expr,
-            _ => return None,
-        };
-        self.type_table
-            .is_never(self.operand_type_id(operand))
-            .then_some(operand)
-    }
-
     pub(super) fn translate_expr(&mut self, expr_id: ExprId) -> WirInstr {
         let instr = self.translate_expr_inner(expr_id);
         if self.type_table.is_never(self.body.exprs[expr_id].type_id) && !ends_diverged(&instr) {
@@ -3030,9 +3009,6 @@ impl FunctionTranslator<'_, '_> {
     fn translate_expr_inner(&mut self, expr_id: ExprId) -> WirInstr {
         let arena = self.body;
         let expr = &arena.exprs[expr_id];
-        if let Some(diverging) = self.diverging_layout_operand(&expr.kind) {
-            return self.translate_operand(diverging);
-        }
         match &expr.kind {
             ExprKind::PackedArray(data) => self.translate_packed_array(data, expr.type_id),
             // Orphaned tombstone: never materialised (DCE drops it first).

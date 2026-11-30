@@ -1420,8 +1420,22 @@ impl<'a> Engine<'a> {
     /// discarded without deep-unregistering its `Local` mentions: a stale one
     /// only reaches the write-only-local elimination's liveness check, where an
     /// extra dead mention is conservative.
+    ///
+    /// A `!`-typed `src` in a slot of another type is cast to it instead: the
+    /// slot's readers take their layout from its type, which `!` lacks.
     pub fn become_expr(&mut self, dst: ExprId, src: ExprId) {
         if dst == src {
+            return;
+        }
+        let dst_type = self.body.exprs[dst].type_id;
+        if self.type_table.is_never(self.body.exprs[src].type_id) && !self.type_table.is_never(dst_type) {
+            self.replace_expr_kind(
+                dst,
+                ExprKind::Cast {
+                    expr: Operand::Expr(src),
+                    target_type: dst_type,
+                },
+            );
             return;
         }
         let moved = self.body.take_expr(src);
