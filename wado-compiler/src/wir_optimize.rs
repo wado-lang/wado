@@ -23,6 +23,7 @@ mod nullability;
 mod nullable_ref;
 mod overwritten_stores;
 mod peephole;
+pub(crate) use peephole::SPECULATED_ARM_NODES;
 mod prune_dead_data;
 mod reuse_loads;
 mod share_unit_cases;
