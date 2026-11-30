@@ -175,8 +175,8 @@ pub fn make() -> Hidden { return Hidden { n: 0 }; }   // ERROR: widen `Hidden`, 
 ```
 
 The rule holds at every rung: an item may not name a type whose reach leaves
-out a module the item reaches, so an `internal` item may not name a
-file-private type either. `export` counts as `pub` here. Whether the type crosses the CM
+out a module the item reaches, so an `internal` item that reaches another
+module may not name a file-private type either. `export` counts as `pub` here. Whether the type crosses the CM
 boundary is a separate question, answered at the definition site.
 
 Where an item carries no modifier of its own, its reach comes from what encloses
