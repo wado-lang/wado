@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use futures::stream::{self, StreamExt};
-use glob::Pattern;
 use lexopt::Arg::Value;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::task::JoinHandle;
@@ -17,6 +16,7 @@ use wado_compiler::ast::TodoMark;
 use wado_compiler::coverage::{CoverageScope, read_from_component};
 use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_lsp::host::discovery::Disk;
+use wado_manifest::PathPattern;
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Engine, GuestProfiler, Trap, UpdateDeadline};
 
@@ -235,7 +235,7 @@ impl Opt {
                 long: Some("filter"),
                 short: None,
                 value: Some("<pattern>"),
-                desc: "Keep only files whose path matches the wildcard pattern (`*`, `?`, `[...]`)",
+                desc: "Keep only files whose path matches the path pattern (`*` within a component, `**` across them)",
             },
             Self::TestName => args::OptSpec {
                 long: Some("test-name"),
@@ -247,7 +247,7 @@ impl Opt {
                 long: Some("exclude"),
                 short: None,
                 value: Some("<pattern>"),
-                desc: "Drop files whose path matches the glob (repeatable; extends [test].exclude)",
+                desc: "Drop files whose path matches the path pattern (repeatable; extends [test].exclude)",
             },
             Self::Parallel => args::OptSpec {
                 long: Some("parallel"),
@@ -318,7 +318,7 @@ fn format_usage() -> String {
     writeln!(buf).unwrap();
     writeln!(
         buf,
-        "Discovers **/*.wado under the project root (honours .gitignore, .gitmodules,"
+        "Discovers **/*.wado under the project root (skipping what git ignores, submodules,"
     )
     .unwrap();
     writeln!(
@@ -533,24 +533,19 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         }]
     };
 
-    // `--filter` is a shell-style wildcard (`*foo*` to match anywhere) and
-    // is repeatable: a path is kept if any pattern matches. It shares the
-    // walker's match semantics (`discover::WALK_MATCH_OPTIONS`) with
-    // `--exclude` and `[test].exclude`.
+    // `--filter` is a path pattern, as `--exclude` and `[test].exclude` are,
+    // and is repeatable: a path is kept if any pattern matches.
     if !filters.is_empty() {
-        let patterns: Vec<Pattern> = filters
+        let patterns: Vec<PathPattern> = filters
             .iter()
             .map(|s| {
-                Pattern::new(s)
+                PathPattern::parse(s)
                     .map_err(|e| CliExit::error(format!("invalid --filter pattern {s:?}: {e}")))
             })
             .collect::<Result<_, _>>()?;
         for run in &mut package_runs {
-            run.paths.retain(|p| {
-                patterns
-                    .iter()
-                    .any(|pat| pat.matches_with(p, discover::WALK_MATCH_OPTIONS))
-            });
+            run.paths
+                .retain(|p| patterns.iter().any(|pat| pat.matches(Path::new(p))));
         }
     }
     package_runs.retain(|run| !run.paths.is_empty());

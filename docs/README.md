@@ -224,6 +224,7 @@
 - [Writable References — A Borrow That Is Not Copied, and a Shared Cell](./wep-2026-11-27-writable-references.md)
 - [Union Types](./wep-2026-11-28-union-types.md)
 - [Native Executables](./wep-2026-11-29-native-executables.md)
+- [Path-Scoped Visibility — `internal("./path")`](./wep-2026-11-29-path-scoped-visibility.md)
 
 ## Standard Library
 
