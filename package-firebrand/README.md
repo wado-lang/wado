@@ -46,7 +46,7 @@ the type an `impl` names (either side of `impl Trait for Type`, and `f64` in
 instead be the last module segment, so `type_table::find` names a top-level
 function. A symbol without an owner names only top-level declarations. Each
 remaining segment must name a directory or the file of the declaration's path,
-in order. `-` reads as `_`, a `wado-lang:<name>` module is the `package-<name>`
+or an inline `mod` around it, in order. `-` reads as `_`, a `wado-lang:<name>` module is the `package-<name>`
 directory, and `crate`, `self` and `super` match anywhere.
 
 A symbol prints at most `--limit` declarations, saying on standard error how
@@ -64,8 +64,9 @@ The paths default to the current directory. Firebrand reads the files Git
 tracks or would track under them, generated ones included: `wasi:*` and the
 DOM bindings are code to call. It leaves test code out, which `--all` keeps: a
 file under a `tests` directory, a `tests.rs` or a `*_test.wado`; a Rust item
-under `#[test]` or a `cfg` that holds only under test; and a Wado `test` block.
-A declaration inside a function's body is local to it and never listed.
+under `#[test]`, a harness's test attribute, or a `cfg` that holds only under
+test. A declaration inside a function's body or a Wado `test` block is local to
+it and never listed.
 
 ## Cache
 

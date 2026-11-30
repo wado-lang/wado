@@ -61,6 +61,15 @@ test "a symbol names its declaration and no other" {
     assert !named("lexer::generate", &top);
 }
 
+test "an inline module is a module segment" {
+    let run = Decl {
+        ..decl("src/lib.rs", "", [], "run"),
+        modules: ["nested"],
+    };
+    assert names_decl(&parse_symbol(&"crate::nested::run").unwrap(), &run);
+    assert !names_decl(&parse_symbol(&"crate::other::run").unwrap(), &run);
+}
+
 test "an owner in lower case, as a primitive's impl has" {
     let sin = decl("wado-compiler/lib/core/prelude/numeric.wado", "impl f64", ["f64"], "sin");
     assert named("f64::sin", &sin);

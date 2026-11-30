@@ -22,6 +22,8 @@ pub enum DeclKind {
 /// member of, empty at the top level, and `owner_names` the names that owner
 /// gives a type: both sides of `impl Trait for Type`, or the name a trait
 /// declares. `doc` is the doc comment above it, its markers stripped.
+/// `modules` names the inline modules it sits in, outermost first, and `test`
+/// says whether it is test code by an attribute on it or around it.
 pub struct Decl {
     pub path: String,
     pub line: i32,
@@ -31,14 +33,17 @@ pub struct Decl {
     pub owner_names: List<String>,
     pub head: String,
     pub doc: String,
+    pub modules: List<String> = [],
+    pub test: bool = false,
 }
 
 /// What a node kind means to the extraction. An `item` node starts a
 /// declaration's text, its leading `attr` nodes and doc comment included. A
 /// `decl` node is a declaration, named by the first `name` node inside it. An
 /// `owner` node owns the declarations nested in it, and an `impl`'s `target`
-/// children name the types it is for. A `test` node and what it holds is left
-/// out.
+/// children name the types it is for. A `module` node is an inline module,
+/// named by its first `name` node. A `test` node is a body, as a function's
+/// is, and what it holds is left out.
 pub struct Role {
     pub item: bool = false,
     pub attr: bool = false,
@@ -46,6 +51,7 @@ pub struct Role {
     pub owner: bool = false,
     pub target: bool = false,
     pub name: bool = false,
+    pub module: bool = false,
     pub test: bool = false,
 }
 
@@ -120,6 +126,8 @@ pub fn extract(path: &String, source: &String, nodes: &Nodes, grammar: &Grammar)
     let mut out: List<Decl> = [];
     let mut items: List<i32> = [];
     let mut owners: List<Owner> = [];
+    let mut modules: List<[i32, String]> = [];
+    let mut tested: List<i32> = [];
     let mut i = 0;
     while i < nodes.kind.len() {
         while !items.is_empty() && nodes.close[items[items.len() - 1]] <= i {
@@ -128,21 +136,34 @@ pub fn extract(path: &String, source: &String, nodes: &Nodes, grammar: &Grammar)
         while !owners.is_empty() && nodes.close[owners[owners.len() - 1].node] <= i {
             owners.pop();
         }
+        while !modules.is_empty() && nodes.close[modules[modules.len() - 1].0] <= i {
+            modules.pop();
+        }
+        while !tested.is_empty() && nodes.close[tested[tested.len() - 1]] <= i {
+            tested.pop();
+        }
         let Some(role) = grammar.roles.get(nodes.kind[i]) else {
             i += 1;
             continue;
         };
-        if role.test || role.item && is_test_item(nodes, grammar, source, i) {
+        if role.test {
             i = nodes.close[i];
             continue;
         }
         if role.item {
             items.push(i);
+            if is_test_item(nodes, grammar, source, i) {
+                tested.push(i);
+            }
         }
-        let name = match role.decl {
-            Some(_) => first_name(nodes, grammar, source, i),
-            null => null,
+        let name = if role.decl matches { Some(_) } || role.module {
+            first_name(nodes, grammar, source, i);
+        } else {
+            null;
         };
+        if role.module && let Some(m) = name {
+            modules.push([i, m]);
+        }
         if let Some(kind) = role.decl && let Some(name) = name {
             assert !items.is_empty(), "a grammar's declarations sit inside its items";
             let item = items[items.len() - 1];
@@ -162,6 +183,8 @@ pub fn extract(path: &String, source: &String, nodes: &Nodes, grammar: &Grammar)
                 owner_names,
                 head: head_of(nodes, source, head_start, nodes.end_tok[item]),
                 doc: doc_above(source, nodes.start(item)),
+                modules: modules.iter_ref().map(|m| m.1).collect(),
+                test: !tested.is_empty(),
             });
             if kind == DeclKind::Fn {
                 i = nodes.close[item];
@@ -261,17 +284,27 @@ fn is_identifier(text: StrSlice) -> bool {
 /// Tokens `from ..< to` up to the first `{` or `;` outside brackets, on one
 /// line: one space where the source had space or a comment between two
 /// tokens, none inside a bracket's edge or before a comma, and no comma before
-/// a closing bracket.
+/// a closing bracket. A `{` right after a type argument list's `<` or `,` opens
+/// a const argument (`Buf<{ 2 }>`), not the body.
 fn head_of(nodes: &Nodes, source: &String, from: i32, to: i32) -> String {
     let mut out = "";
     let mut depth = 0;
+    let mut angles = 0;
     for let t of from..<to {
         let text = nodes.text(source, t);
-        if depth == 0 && (text == "{" || text == ";") {
+        let const_argument = text == "{" && angles > 0 && (out.ends_with("<") || out.ends_with(","));
+        if depth == 0 && !const_argument && (text == "{" || text == ";") {
             break;
         }
-        if text == "(" || text == "[" {
+        if depth == 0 && text == "<" {
+            angles += 1;
+        } else if depth == 0 && text == ">" && angles > 0 {
+            angles -= 1;
+        }
+        if text == "(" || text == "[" || text == "{" && (depth > 0 || const_argument) {
             depth += 1;
+        } else if text == "}" {
+            depth -= 1;
         } else if text == ")" || text == "]" {
             depth -= 1;
             if out.ends_with(",") {

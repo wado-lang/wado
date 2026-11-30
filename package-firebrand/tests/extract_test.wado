@@ -3,7 +3,13 @@ use { Decl, source_decls } from "../src/lib.wado";
 fn shown(path: String, source: String) -> List<String> {
     let decls = source_decls(&path, &source).unwrap();
     return decls.into_iter().map(|d: Decl| {
-        return `${d.line} ${d.kind} [${d.owner}|${d.owner_names.join(",")}] ${d.name}: ${d.head} | ${d.doc}`;
+        let test = if d.test { " test" } else { "" };
+        let mut name = d.modules.join("::");
+        if !name.is_empty() {
+            name.push_str("::");
+        }
+        name.push_str(&d.name);
+        return `${d.line}${test} ${d.kind} [${d.owner}|${d.owner_names.join(",")}] ${name}: ${d.head} | ${d.doc}`;
     }).collect();
 }
 
@@ -46,6 +52,12 @@ mod tests {
 mod more {
     fn helper() {}
 }
+
+pub fn make() -> Buf<{ 2 }> { todo!() }
+
+mod nested {
+    pub fn run() {}
+}
 ";
     assert shown("a.rs", src) == [
         "6 Fn [|] add: pub fn add(a: i32, b: i32) -> i32 | Adds two numbers.\nWraps on overflow.",
@@ -55,6 +67,8 @@ mod more {
         "17 Fn [trait Walk|Walk] walk: fn walk(&mut self, f: &mut dyn FnMut(&str)) -> bool | ",
         "20 Enum [|] Color: enum Color | ", "21 Type [|] Ids: type Ids = Vec<u32> | ",
         "24 Fn [impl fmt::Display for Tree<u8>|Display,Tree] fmt: fn fmt(&self, f: u8) -> bool | ",
+        "32 test Fn [|] tests::helper: fn helper() | ", "37 test Fn [|] more::helper: fn helper() | ",
+        "40 Fn [|] make: pub fn make() -> Buf<{ 2 }> | ", "43 Fn [|] nested::run: pub fn run() | ",
     ];
 }
 
@@ -93,6 +107,12 @@ variant Tok { Num(i32), End }
 test \"double\" {
     assert double(2) == 4;
 }
+
+fn small(n: i32) -> bool
+    contract n < 4
+{
+    return true;
+}
 ";
     assert shown("a.wado", src) == [
         "4 Fn [|] double: pub fn double(n: i32) -> i32 | Doubles `n`.", "8 Struct [|] Point: struct Point | ",
@@ -102,6 +122,6 @@ test \"double\" {
         "22 Interface [|] Log: interface Log | ", "23 Fn [interface Log|Log] emit: fn emit(message: String) | ",
         "26 Resource [|] Child: resource Child extends Parent | ",
         "27 Fn [resource Child extends Parent|Child] close: fn close(c: char = ')') | ",
-        "30 Variant [|] Tok: variant Tok | ",
+        "30 Variant [|] Tok: variant Tok | ", "36 Fn [|] small: fn small(n: i32) -> bool contract n < 4 | ",
     ];
 }

@@ -17,6 +17,7 @@ fn corpus() -> List<Decl> {
         decl("parse_url", "", "pub fn parse_url(text: String) -> Result<Url, ParseError>", "Parses a URL."),
         decl("first_child", "impl Tree", "fn first_child(&mut self, node: &mut Tree) -> Option<Node>", ""),
         decl("retry_with_backoff", "", "fn retry_with_backoff(attempts: i32)", "Retries a request."),
+        decl("f", "", "fn f()", ""),
     ];
 }
 
@@ -40,12 +41,16 @@ test "stems meet" {
 }
 
 test "terms leave keywords and stopwords out" {
-    assert terms(&"pub fn insert(&mut self, key: K)") == ["insert", "key"];
+    assert terms(&"pub fn insert(&mut self, key: K)") == ["insert", "key", "k"];
     assert terms(&"Looks up by the view") == ["look", "up", "view"];
 }
 
 test "an identifier of several parts is a term whole too" {
     assert terms(&"HashMap") == ["hashmap", "hash", "map"];
+}
+
+test "a name of one letter is a term" {
+    assert names("f", false)[0] == "f";
 }
 
 test "a whole identifier outranks its parts" {

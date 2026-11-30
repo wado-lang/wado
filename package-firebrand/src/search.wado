@@ -214,7 +214,7 @@ pub fn terms(text: &String) -> List<String> {
             out.push(stem(parts.join("")));
         }
         for let part of parts {
-            if part.len() >= 2 && !KEYWORDS.contains(&part) && !STOPWORDS.contains(&part) {
+            if (part.len() >= 2 || parts.len() == 1) && !KEYWORDS.contains(&part) && !STOPWORDS.contains(&part) {
                 out.push(stem(part));
             }
         }

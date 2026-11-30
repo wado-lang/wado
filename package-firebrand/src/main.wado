@@ -86,7 +86,7 @@ export fn run() with (Stdout, Stderr, Environment, Exit, Preopens, Process) {
     let mut decls: List<Decl> = [];
     for let f of &files {
         match cache.decls(f, read_decls) {
-            Ok(ds) => decls.extend(&ds),
+            Ok(ds) => decls.extend(&ds.into_iter().filter(|d| all || !d.test).collect()),
             Err(e) => eprintln(`skipped ${f}: ${e}`),
         }
     }
