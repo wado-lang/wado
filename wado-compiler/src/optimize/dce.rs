@@ -310,7 +310,7 @@ fn extend_reachable_for_optimizer_passes(
         .iter()
         .enumerate()
         .filter_map(|(pos, func_rc)| {
-            let from = func_rc.borrow().optimizer_callee.clone()?;
+            let from = func_rc.borrow().rewritten_from().to_vec();
             (!from.is_empty()).then_some((from, Target::Stored(pos)))
         })
         .collect();

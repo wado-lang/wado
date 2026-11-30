@@ -400,8 +400,7 @@ fn build_method_catalog(
         if func.body.is_none() {
             continue;
         }
-        // The rewrite adds calls, so only to a method that declares it may gain
-        // them.
+        // The rewrite adds calls to the methods it catalogs.
         if func.optimizer_callee.is_none() {
             continue;
         }

@@ -867,7 +867,7 @@ impl NirPackage {
         for cell in &self.functions {
             let func = cell.borrow();
             if let Some(item) = func.compiler_item
-                && func.optimizer_callee.as_ref().is_some_and(|from| !from.is_empty())
+                && !func.rewritten_from().is_empty()
                 && !func.is_dead
             {
                 let id = func.id.expect("func_id assigned at lower");

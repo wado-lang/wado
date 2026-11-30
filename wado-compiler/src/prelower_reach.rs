@@ -83,7 +83,10 @@ impl Roots {
             || func
                 .compiler_item
                 .is_some_and(CompilerItem::minted_after_tir)
-            || func.optimizer_callee.as_ref().is_some_and(|from| !from.is_empty())
+            || func
+                .optimizer_callee
+                .as_ref()
+                .is_some_and(|from| !from.is_empty())
     }
 
     /// Whether `lower` or a later phase may call `func` with no TIR body naming

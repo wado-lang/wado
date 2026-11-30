@@ -895,6 +895,11 @@ impl NirFunction {
         self.method_info.is_some()
     }
 
+    /// The items a rewrite turns calls of into calls of this function.
+    pub fn rewritten_from(&self) -> &[CompilerItem] {
+        self.optimizer_callee.as_deref().unwrap_or_default()
+    }
+
     /// Returns true if this is the synthesized `$call` method on a
     /// `$Closure_N` functor struct. See
     /// [`LocalMethodName::is_closure_call`] for the rationale.
