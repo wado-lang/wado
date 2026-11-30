@@ -39,7 +39,7 @@ tokens first:
 Standard error ends with how many files it read, how many megabytes they hold
 and how many groups it found, then the seconds it spent reading and parsing,
 comparing, and in all, and the megabytes it read per second. Over this
-repository's Rust, reading takes 15 times as long as comparing.
+repository, `vendor/` included, reading takes 11 times as long as comparing.
 
 Every two members of a group are alike, and of sizes within the similarity of
 each other. A group is reported at the largest nodes that are, so a member's
