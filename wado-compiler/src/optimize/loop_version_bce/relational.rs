@@ -80,8 +80,8 @@ impl Lin {
     /// `self + scale · other`.
     fn plus(&self, other: &Lin, scale: i128) -> Lin {
         assert!(
-            other.within_caps() && scale.abs() <= COEFF_CAP,
-            "the product must fit an `i128`"
+            scale.abs() <= COEFF_CAP,
+            "a scale past the coefficient cap overflows the product"
         );
         let mut terms = Vec::with_capacity(self.terms.len() + other.terms.len());
         let (mut i, mut j) = (0, 0);
