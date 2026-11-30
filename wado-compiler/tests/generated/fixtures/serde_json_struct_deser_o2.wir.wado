@@ -1643,18 +1643,16 @@ fn "core:json/core:json/read_number_text<i32>$sroa[return]$spec0"($mv$text$repr,
     let de: ref "core:json//JsonDeserializer";
     let e: ref "core:serde//DeserializeError";
     de = struct.new "core:json//JsonDeserializer" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: $mv$text$repr, start: 0, end: $mv$text$end }, pos: 0, depth: 0, max_depth: 100, first_entry: 0, scratch: struct.new "core:json//ScannedNumber" { neg: 0, digits: 0_i64, int_digits: 0, exp: 0_i64, has_frac_or_exp: 0, mantissa_start: 0, mantissa_end: 0 } };
-    if (if local.tee $mv$text$end($inline_core_json_JsonDeserializer__peek_3: block -> i32 {
+    if local.tee $mv$text$end($inline_core_json_JsonDeserializer__peek_3: block -> i32 {
         if 0 >= local.tee $load_0(de.input).end {
             break $inline_core_json_JsonDeserializer__peek_3: -1;
         }
         builtin::array_get_value<u8>($load_0.repr, 0);
         break $inline_core_json_JsonDeserializer__peek_3;
-    }) != 45 -> i32 {
-        ((48 <= $mv$text$end) & ($mv$text$end <= 57)) == 0;
-    } else {
-        0;
-    }) {
-        return 0, global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0, ref.null none;
+    }) != 45 {
+        if ((48 <= $mv$text$end) & ($mv$text$end <= 57)) == 0 {
+            return 0, global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0, ref.null none;
+        }
     }
     let $mv$$vr_9$1: i32;
     let $mv$$vr_9$2: ref null "core:serde//DeserializeError";
@@ -1752,57 +1750,49 @@ fn "core:json/core:json/JsonDeserializer::peek_after_whitespace_run"(self, from)
             b1 = builtin::array_get_value<u8>($licm_repr_71, $licm_start_72 + (from + 1));
             b2 = builtin::array_get_value<u8>($licm_repr_71, $licm_start_72 + (from + 2));
             b3 = builtin::array_get_value<u8>($licm_repr_71, $licm_start_72 + (from + 3));
-            if (if b0 != 32 -> i32 {
-                if b0 > 32 -> i32 {
+            if b0 != 32 {
+                if (if b0 > 32 -> i32 {
                     1;
                 } else {
                     ((4294977024_i64 >>u builtin::i64_extend_i32_s(b0)) & 1_i64) == 0_i64;
+                }) {
+                    $hfs_pos_76 = from;
+                    self.pos = $hfs_pos_76;
+                    return b0;
                 }
-            } else {
-                0;
-            }) {
-                $hfs_pos_76 = from;
-                self.pos = $hfs_pos_76;
-                return b0;
             }
-            if (if b1 != 32 -> i32 {
-                if b1 > 32 -> i32 {
+            if b1 != 32 {
+                if (if b1 > 32 -> i32 {
                     1;
                 } else {
                     ((4294977024_i64 >>u builtin::i64_extend_i32_s(b1)) & 1_i64) == 0_i64;
+                }) {
+                    $hfs_pos_76 = from + 1;
+                    self.pos = $hfs_pos_76;
+                    return b1;
                 }
-            } else {
-                0;
-            }) {
-                $hfs_pos_76 = from + 1;
-                self.pos = $hfs_pos_76;
-                return b1;
             }
-            if (if b2 != 32 -> i32 {
-                if b2 > 32 -> i32 {
+            if b2 != 32 {
+                if (if b2 > 32 -> i32 {
                     1;
                 } else {
                     ((4294977024_i64 >>u builtin::i64_extend_i32_s(b2)) & 1_i64) == 0_i64;
+                }) {
+                    $hfs_pos_76 = from + 2;
+                    self.pos = $hfs_pos_76;
+                    return b2;
                 }
-            } else {
-                0;
-            }) {
-                $hfs_pos_76 = from + 2;
-                self.pos = $hfs_pos_76;
-                return b2;
             }
-            if (if b3 != 32 -> i32 {
-                if b3 > 32 -> i32 {
+            if b3 != 32 {
+                if (if b3 > 32 -> i32 {
                     1;
                 } else {
                     ((4294977024_i64 >>u builtin::i64_extend_i32_s(b3)) & 1_i64) == 0_i64;
+                }) {
+                    $hfs_pos_76 = from + 3;
+                    self.pos = $hfs_pos_76;
+                    return b3;
                 }
-            } else {
-                0;
-            }) {
-                $hfs_pos_76 = from + 3;
-                self.pos = $hfs_pos_76;
-                return b3;
             }
             from = from + 4;
             continue l220;
@@ -1813,56 +1803,48 @@ fn "core:json/core:json/JsonDeserializer::peek_after_whitespace_run"(self, from)
     b234: block {
         l235: loop {
             break_if b234 (builtin::i64_extend_i32_s(from) + 3_i64) >= builtin::i64_extend_i32_s(len);
-            if (if local.tee $hfs_pos_76(builtin::array_get_value<u8>($licm_repr_71, $licm_start_72 + from)) != 32 -> i32 {
-                if $hfs_pos_76 > 32 -> i32 {
+            if local.tee $hfs_pos_76(builtin::array_get_value<u8>($licm_repr_71, $licm_start_72 + from)) != 32 {
+                if (if $hfs_pos_76 > 32 -> i32 {
                     1;
                 } else {
                     ((4294977024_i64 >>u builtin::i64_extend_i32_s($hfs_pos_76)) & 1_i64) == 0_i64;
+                }) {
+                    self.pos = from;
+                    return $hfs_pos_76;
                 }
-            } else {
-                0;
-            }) {
-                self.pos = from;
-                return $hfs_pos_76;
             }
             from = from + 1;
-            if (if local.tee $hfs_pos_76(builtin::array_get_value<u8>($licm_repr_71, $licm_start_72 + from)) != 32 -> i32 {
-                if $hfs_pos_76 > 32 -> i32 {
+            if local.tee $hfs_pos_76(builtin::array_get_value<u8>($licm_repr_71, $licm_start_72 + from)) != 32 {
+                if (if $hfs_pos_76 > 32 -> i32 {
                     1;
                 } else {
                     ((4294977024_i64 >>u builtin::i64_extend_i32_s($hfs_pos_76)) & 1_i64) == 0_i64;
+                }) {
+                    self.pos = from;
+                    return $hfs_pos_76;
                 }
-            } else {
-                0;
-            }) {
-                self.pos = from;
-                return $hfs_pos_76;
             }
             from = from + 1;
-            if (if local.tee $hfs_pos_76(builtin::array_get_value<u8>($licm_repr_71, $licm_start_72 + from)) != 32 -> i32 {
-                if $hfs_pos_76 > 32 -> i32 {
+            if local.tee $hfs_pos_76(builtin::array_get_value<u8>($licm_repr_71, $licm_start_72 + from)) != 32 {
+                if (if $hfs_pos_76 > 32 -> i32 {
                     1;
                 } else {
                     ((4294977024_i64 >>u builtin::i64_extend_i32_s($hfs_pos_76)) & 1_i64) == 0_i64;
+                }) {
+                    self.pos = from;
+                    return $hfs_pos_76;
                 }
-            } else {
-                0;
-            }) {
-                self.pos = from;
-                return $hfs_pos_76;
             }
             from = from + 1;
-            if (if local.tee $hfs_pos_76(builtin::array_get_value<u8>($licm_repr_71, $licm_start_72 + from)) != 32 -> i32 {
-                if $hfs_pos_76 > 32 -> i32 {
+            if local.tee $hfs_pos_76(builtin::array_get_value<u8>($licm_repr_71, $licm_start_72 + from)) != 32 {
+                if (if $hfs_pos_76 > 32 -> i32 {
                     1;
                 } else {
                     ((4294977024_i64 >>u builtin::i64_extend_i32_s($hfs_pos_76)) & 1_i64) == 0_i64;
+                }) {
+                    self.pos = from;
+                    return $hfs_pos_76;
                 }
-            } else {
-                0;
-            }) {
-                self.pos = from;
-                return $hfs_pos_76;
             }
             from = from + 1;
             continue l235;
@@ -1871,17 +1853,15 @@ fn "core:json/core:json/JsonDeserializer::peek_after_whitespace_run"(self, from)
     b248: block {
         l249: loop {
             break_if b248 from >= len;
-            if (if local.tee $hfs_pos_76(builtin::array_get_value<u8>($licm_repr_71, $licm_start_72 + from)) != 32 -> i32 {
-                if $hfs_pos_76 > 32 -> i32 {
+            if local.tee $hfs_pos_76(builtin::array_get_value<u8>($licm_repr_71, $licm_start_72 + from)) != 32 {
+                if (if $hfs_pos_76 > 32 -> i32 {
                     1;
                 } else {
                     ((4294977024_i64 >>u builtin::i64_extend_i32_s($hfs_pos_76)) & 1_i64) == 0_i64;
+                }) {
+                    self.pos = from;
+                    return $hfs_pos_76;
                 }
-            } else {
-                0;
-            }) {
-                self.pos = from;
-                return $hfs_pos_76;
             }
             from = from + 1;
             continue l249;

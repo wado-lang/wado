@@ -4588,64 +4588,62 @@ fn "core:cbor/core:cbor/CborDeserializer^core:serde/Deserializer::deserialize_i3
         unreachable;
     }
     $v_1_37 = (local.tee $load_0(builtin::array_get_value<u8>(local.tee $load_4($load_1.repr), $load_3 + $av_77)) >>u 5) & 255;
-    if (if local.tee $load_0($load_0 & 31) <=u 27 -> i32 {
-        ($v_1_37 == 0) | ($v_1_37 == 1);
-    } else {
-        0;
-    }) {
-        self.pos = local.tee $av_77($av_77 + 1);
-        $inline_core_cbor_CborDeserializer__read_arg_unchecked_sroa_return__1: block {
-            if @unlikely($load_0 >u 27) {
-                cold_path;
-                "core:cbor/core:cbor/CborDeserializer::read_arg$contract_report0"($load_0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:cbor:1662"), used: 14 });
-                unreachable;
-            }
-            if $load_0 == 24 {
-                $sroa_slot_69 = 0;
-                $sroa_slot_70 = builtin::i64_extend_i32_u(if @unlikely($av_77 >= ($load_2 - $load_3)) {
+    if local.tee $load_0($load_0 & 31) <=u 27 {
+        if ($v_1_37 == 0) | ($v_1_37 == 1) {
+            self.pos = local.tee $av_77($av_77 + 1);
+            $inline_core_cbor_CborDeserializer__read_arg_unchecked_sroa_return__1: block {
+                if @unlikely($load_0 >u 27) {
                     cold_path;
-                    $qm_e_3 = "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s($av_77));
-                    cold_path;
-                    $sroa_slot_69 = 1;
-                    $sroa_slot_70 = 0_i64;
-                    $sroa_slot_71 = $qm_e_3;
-                    break $inline_core_cbor_CborDeserializer__read_arg_unchecked_sroa_return__1;
-                }; $load_0 = $load_2 - $load_3; if @unlikely(((0 <= $av_77) & ($av_77 < $load_0)) == 0) {
-                    cold_path;
-                    "core:cbor/core:cbor/CborDeserializer::next_byte$cold0$sroa[self.pos]"($av_77, $load_0);
+                    "core:cbor/core:cbor/CborDeserializer::read_arg$contract_report0"($load_0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:cbor:1662"), used: 14 });
                     unreachable;
-                }; $load_0 = builtin::array_get_value<u8>($load_4, $load_3 + $av_77); self.pos = $av_77 + 1; $load_0);
-                $sroa_slot_71 = ref.null none;
-            } else if $load_0 == 25 {
-                multivalue_bind [$sroa_slot_69, $sroa_slot_70, $sroa_slot_71] = "core:cbor/core:cbor/CborDeserializer::read_be$sroa[return]"(self, 2);
-            } else if $load_0 == 26 {
-                multivalue_bind [$sroa_slot_69, $sroa_slot_70, $sroa_slot_71] = "core:cbor/core:cbor/CborDeserializer::read_be$sroa[return]"(self, 4);
-            } else if $load_0 == 27 {
-                multivalue_bind [$sroa_slot_69, $sroa_slot_70, $sroa_slot_71] = "core:cbor/core:cbor/CborDeserializer::read_be$sroa[return]"(self, 8);
+                }
+                if $load_0 == 24 {
+                    $sroa_slot_69 = 0;
+                    $sroa_slot_70 = builtin::i64_extend_i32_u(if @unlikely($av_77 >= ($load_2 - $load_3)) {
+                        cold_path;
+                        $qm_e_3 = "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s($av_77));
+                        cold_path;
+                        $sroa_slot_69 = 1;
+                        $sroa_slot_70 = 0_i64;
+                        $sroa_slot_71 = $qm_e_3;
+                        break $inline_core_cbor_CborDeserializer__read_arg_unchecked_sroa_return__1;
+                    }; $load_0 = $load_2 - $load_3; if @unlikely(((0 <= $av_77) & ($av_77 < $load_0)) == 0) {
+                        cold_path;
+                        "core:cbor/core:cbor/CborDeserializer::next_byte$cold0$sroa[self.pos]"($av_77, $load_0);
+                        unreachable;
+                    }; $load_0 = builtin::array_get_value<u8>($load_4, $load_3 + $av_77); self.pos = $av_77 + 1; $load_0);
+                    $sroa_slot_71 = ref.null none;
+                } else if $load_0 == 25 {
+                    multivalue_bind [$sroa_slot_69, $sroa_slot_70, $sroa_slot_71] = "core:cbor/core:cbor/CborDeserializer::read_be$sroa[return]"(self, 2);
+                } else if $load_0 == 26 {
+                    multivalue_bind [$sroa_slot_69, $sroa_slot_70, $sroa_slot_71] = "core:cbor/core:cbor/CborDeserializer::read_be$sroa[return]"(self, 4);
+                } else if $load_0 == 27 {
+                    multivalue_bind [$sroa_slot_69, $sroa_slot_70, $sroa_slot_71] = "core:cbor/core:cbor/CborDeserializer::read_be$sroa[return]"(self, 8);
+                } else {
+                    $sroa_slot_69 = 0;
+                    $sroa_slot_70 = builtin::i64_extend_i32_u($load_0);
+                    $sroa_slot_71 = ref.null none;
+                }
+                break $inline_core_cbor_CborDeserializer__read_arg_unchecked_sroa_return__1;
+            };
+            if @likely(local.tee $sroa_slot_70((if @likely($sroa_slot_69 == 0) -> u64 {
+                $sroa_slot_70;
+            } else if @likely($sroa_slot_69 == 1) -> u64 {
+                cold_path;
+                $qm_e_3 = ref.as_non_null($sroa_slot_71);
+                cold_path;
+                return 1, 0, $qm_e_3;
             } else {
-                $sroa_slot_69 = 0;
-                $sroa_slot_70 = builtin::i64_extend_i32_u($load_0);
-                $sroa_slot_71 = ref.null none;
+                unreachable;
+            })) <=u 2147483647_i64) {
+                if $v_1_37 == 0 {
+                    return 0, builtin::i32_wrap_i64($sroa_slot_70), ref.null none;
+                }
+                return 0, builtin::i32_wrap_i64(-1_i64 - $sroa_slot_70), ref.null none;
             }
-            break $inline_core_cbor_CborDeserializer__read_arg_unchecked_sroa_return__1;
-        };
-        if @likely(local.tee $sroa_slot_70((if @likely($sroa_slot_69 == 0) -> u64 {
-            $sroa_slot_70;
-        } else if @likely($sroa_slot_69 == 1) -> u64 {
             cold_path;
-            $qm_e_3 = ref.as_non_null($sroa_slot_71);
-            cold_path;
-            return 1, 0, $qm_e_3;
-        } else {
-            unreachable;
-        })) <=u 2147483647_i64) {
-            if $v_1_37 == 0 {
-                return 0, builtin::i32_wrap_i64($sroa_slot_70), ref.null none;
-            }
-            return 0, builtin::i32_wrap_i64(-1_i64 - $sroa_slot_70), ref.null none;
+            return 1, 0, "core:serde/core:serde/DeserializeError::overflow<core:prelude/string.wado/String>"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("value out of range for i32"), used: 26 }, start);
         }
-        cold_path;
-        return 1, 0, "core:serde/core:serde/DeserializeError::overflow<core:prelude/string.wado/String>"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("value out of range for i32"), used: 26 }, start);
     }
     let $mv$$vr_20$1: ref null "core:prelude/int128.wado//i128";
     multivalue_bind [$load_0, $mv$$vr_20$1, $sroa_slot_71] = "core:cbor/core:cbor/CborDeserializer::read_signed_i128$sroa[return]"(self);

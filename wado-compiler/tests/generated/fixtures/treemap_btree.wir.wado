@@ -656,31 +656,29 @@ fn "treemap_btree.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_92);
     }
-    if (if local.tee $sroa_$pattern_temp_0_0_13_92(map.deleted_count) > 0 -> i32 {
-        ($sroa_$pattern_temp_0_0_13_92 * 4) > (map.size + $sroa_$pattern_temp_0_0_13_92);
-    } else {
-        0;
-    }) {
-        $sroa_$pattern_temp_0_0_13_92 = builtin::i32_wrap_i64(local.tee $cm_pair_7_86("wasi/stream-new"()));
-        $sroa_$pattern_temp_0_1_14_93 = builtin::i32_wrap_i64($cm_pair_7_86 >> 32_i64);
-        $sroa_$pattern_temp_0_0_13_92 = "treemap_btree.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_92);
-        builtin::array_copy<u8>(local.tee new_repr_98(builtin::array_new<u8>(30)), 0, global:treemap_btree.wado::$const_obj_2, 0, 29);
-        builtin::array_set_u8(new_repr_98, 29, 10);
-        "core:rt/cm_stream_write_raw_all_u8$spec5$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }; $sroa_$pattern_temp_0_1_14_93, new_repr_98);
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
-            "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_93);
-        }
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
-            "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_92);
-        }
-        if ref.is_null(local.tee $match_scrut_0(map.root)) == 0 {
-            "treemap_btree.wado/treemap_btree.wado/BTreeNode<core:prelude/string.wado/String,i32>::compact"(ref.as_non_null($match_scrut_0));
-            map.deleted_count = 0;
-        } else {
+    if local.tee $sroa_$pattern_temp_0_0_13_92(map.deleted_count) > 0 {
+        if ($sroa_$pattern_temp_0_0_13_92 * 4) > (map.size + $sroa_$pattern_temp_0_0_13_92) {
+            $sroa_$pattern_temp_0_0_13_92 = builtin::i32_wrap_i64(local.tee $cm_pair_7_86("wasi/stream-new"()));
+            $sroa_$pattern_temp_0_1_14_93 = builtin::i32_wrap_i64($cm_pair_7_86 >> 32_i64);
+            $sroa_$pattern_temp_0_0_13_92 = "treemap_btree.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_92);
+            builtin::array_copy<u8>(local.tee new_repr_98(builtin::array_new<u8>(30)), 0, global:treemap_btree.wado::$const_obj_2, 0, 29);
+            builtin::array_set_u8(new_repr_98, 29, 10);
+            "core:rt/cm_stream_write_raw_all_u8$spec5$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
+                unreachable;
+            }; $sroa_$pattern_temp_0_1_14_93, new_repr_98);
+            if ref.is_null(ref.null eq) == 0 {
+            } else {
+                "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_93);
+            }
+            if ref.is_null(ref.null eq) == 0 {
+            } else {
+                "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_92);
+            }
+            if ref.is_null(local.tee $match_scrut_0(map.root)) == 0 {
+                "treemap_btree.wado/treemap_btree.wado/BTreeNode<core:prelude/string.wado/String,i32>::compact"(ref.as_non_null($match_scrut_0));
+                map.deleted_count = 0;
+            } else {
+            }
         }
     }
     multivalue_bind [new_repr_98, $sroa_$pattern_temp_0_0_13_92] = "core:prelude/string.wado/core:prelude/string.wado/String::format<treemap_btree.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec0$sroa[t.h0]"(map.size);

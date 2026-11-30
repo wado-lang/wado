@@ -2195,13 +2195,11 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
             continue l254;
         };
     };
-    if @unlikely((if value_183 > 0 -> i32 {
-        (codetype == 0) | (sym_14 != 1);
-    } else {
-        0;
-    })) {
-        cold_path;
-        return -1, 0, 0;
+    if value_183 > 0 {
+        if @unlikely((codetype == 0) | (sym_14 != 1)) {
+            cold_path;
+            return -1, 0, 0;
+        }
     }
     builtin::array_set<u16>(repr_173, 1, 0);
     value_183 = 1;
