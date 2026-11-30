@@ -240,10 +240,11 @@ struct Query<'a> {
     member_next: bool,
     /// A type this query answers about at the type itself, without inheriting
     /// its newtype base's impls or, for a reference, its pointee's. Selection
-    /// asks this way so that a blanket whose bound only the base carries is a candidate at the base's level and
-    /// not at the newtype's — rank 1's question
-    /// (`docs/wep-2026-09-01-trait-resolution.md`). The subject stays the same
-    /// through a chained blanket's bounds, so the restriction travels with it.
+    /// asks this way so that a blanket whose bound only the base carries is a
+    /// candidate at the base's level and not at the newtype's — rank 1's
+    /// question (`docs/wep-2026-09-01-trait-resolution.md`). The subject stays
+    /// the same through a chained blanket's bounds, so the restriction travels
+    /// with it.
     at_itself: Option<SolverType>,
     /// The projections whose stated equality [`Self::normalized`] is reading.
     /// An equality that leads back to one of them states nothing for it:
