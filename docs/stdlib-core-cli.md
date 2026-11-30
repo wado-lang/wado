@@ -41,6 +41,10 @@ Prints to stdout without a trailing newline.
 
 Prints to stderr without a trailing newline.
 
+### `pub fn read_stdin() -> Result<ByteList, ErrorCode> with Stdin`
+
+Everything stdin holds, read to its end, or why reading it failed.
+
 ### `pub fn print_bytes(data: List<u8>) with Stdout`
 
 Writes raw bytes to stdout.

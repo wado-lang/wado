@@ -47,7 +47,20 @@
 //! classes go to a directory under `package-gale/build/oracle/`, removed on
 //! exit unless `ORACLE_KEEP=1`.
 
-use { args, env, eprint, eprintln, exit, print_bytes, Stdout, Stderr, Environment, Exit } from "core:cli";
+use {
+    args,
+    env,
+    eprint,
+    eprintln,
+    exit,
+    print_bytes,
+    read_stdin,
+    Stdin,
+    Stdout,
+    Stderr,
+    Environment,
+    Exit,
+} from "core:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { availability, Availability, Command, Output, Process } from "core:process";
@@ -55,7 +68,6 @@ use { from_string } from "core:json";
 use { token_hex } from "core:secure_random";
 use { Random } from "wasi:random";
 use { SystemClock } from "wasi:clocks";
-use { Stdin } from "wasi:cli";
 
 global CACHE_DIR: String = "package-gale/build/antlr4";
 global WORK_ROOT: String = "package-gale/build/oracle";
@@ -989,14 +1001,6 @@ public abstract class ${super_class} extends ${super_type} {
     return Ok(out);
 }
 
-fn read_stdin() -> ByteList with Stdin {
-    let [rx, done] = Stdin::read_via_stream();
-    let bytes = rx.read_to_end_bytes();
-    rx.drop();
-    done.drop();
-    return bytes;
-}
-
 export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Exit, Process, SystemClock, Random) {
     let request = match parse_request(args()) {
         Ok(request) => request,
@@ -1006,7 +1010,14 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Exit, Proces
         },
     };
     let jar = jar_or_exit(env("ANTLR4_VERSION"));
-    let ran = run_request(&jar, &request, &read_stdin(), env("ORACLE_KEEP") == Some("1"));
+    let input = match read_stdin() {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            eprintln(`error: reading stdin: ${e}`);
+            exit(1);
+        },
+    };
+    let ran = run_request(&jar, &request, &input, env("ORACLE_KEEP") == Some("1"));
     eprint(ran.stderr);
     print_bytes(ran.stdout as List<u8>);
     exit(ran.code);

@@ -1,25 +1,27 @@
-//! `windrow [--min-tokens N] [--similarity S] [--names] <path>…`: every `.rs`
-//! and `.wado` file under the paths, and the groups of nodes alike among them,
-//! largest first.
+//! `windrow [--min-tokens N] [--similarity S] [--names] [--diff] <path>…`: every
+//! `.rs` and `.wado` file under the paths, and the groups of nodes alike among
+//! them, largest first. `--diff` reads a unified diff on standard input and
+//! keeps the groups with a member on a line it adds.
 
-use { is_source, read_source, Scanner, Measure } from "./lib.wado";
-use { generated_among } from "./generated.wado";
-use { args, println, eprintln, Stdout, Stderr, Environment } from "core:cli";
+use { is_source, read_source, Scanner, Measure, AddedLines } from "./lib.wado";
+use { left_out_among } from "./left_out.wado";
+use { args, println, eprintln, read_stdin, Stdin, Stdout, Stderr, Environment } from "core:cli";
 use fs from "core:fs";
 use { Preopens, WalkEntry } from "core:fs";
 use { HashSet } from "core:collections";
 use { Process } from "core:process";
+use { git } from "./git.wado";
 use { MonotonicClock, Mark } from "wasi:clocks";
 
-/// Whether a walk descends into a directory: not a hidden one (`.git`), nor
-/// one a build writes (Cargo's `target/`, Kiln's `build/`), whose generated
-/// sources repeat themselves by construction.
+/// Whether a walk outside a Git work tree descends into a directory: not a
+/// hidden one (`.git`), nor one a build writes (Cargo's `target/`, Kiln's
+/// `build/`), whose generated sources repeat themselves by construction.
 fn walks_into(entry: &WalkEntry) -> bool {
     let name = fs::file_name(&entry.path).unwrap();
     return !name.starts_with(".") && name != "target" && name != "build";
 }
 
-fn source_files(root: &String) -> List<String> with (Stderr, Preopens) {
+fn source_files(root: &String) -> List<String> with (Stderr, Preopens, Process) {
     let mut out: List<String> = [];
     let root_type = match fs::metadata(root) {
         Ok(meta) => meta.type,
@@ -33,6 +35,21 @@ fn source_files(root: &String) -> List<String> with (Stderr, Preopens) {
             out.push(*root);
         }
         return out;
+    }
+    match git_files(root) {
+        // Only a submodule lists as a directory, and an ignored one lists nothing.
+        Ok(listed) && listed.iter_ref().all(|p| fs::metadata(p) matches { Ok(m) && m.type matches { _::Directory } }) => {
+            eprintln(`walking ${root}, under which git lists no file: a submodule, or ignored`);
+        },
+        Ok(listed) => {
+            for let path of listed {
+                if is_source(&path) {
+                    out.push(path);
+                }
+            }
+            return out;
+        },
+        Err(e) => eprintln(`walking ${root}, which git does not list: ${e}`),
     }
     let walk = match fs::walk_dir(root, walks_into) {
         Ok(w) => w,
@@ -54,16 +71,26 @@ fn source_files(root: &String) -> List<String> with (Stderr, Preopens) {
     return out;
 }
 
+/// The files Git lists under `root`, tracked or not but never ignored, and none
+/// inside a submodule: the code that is this repository's to fold.
+fn git_files(root: &String) -> Result<List<String>, String> with Process {
+    let listed = git([
+        "--literal-pathspecs", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *root,
+    ])?;
+    return Result::Ok(listed.split("\u{0}").filter(|p| !p.is_empty()).map(|p| p.to_string()).collect());
+}
+
 fn seconds(span: Mark) -> f64 {
     return span as u64 as f64 / 1e9;
 }
 
-export fn run() with (Stdout, Stderr, Environment, Preopens, Process, MonotonicClock) {
+export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, MonotonicClock) {
     let started = MonotonicClock::now();
     let argv = args();
     let mut min_tokens = 40;
     let mut similarity = 0.8;
     let mut measure = Measure::Shape;
+    let mut added: Option<AddedLines> = null;
     let mut roots: List<String> = [];
     for let mut i = 0; i < argv.len(); i += 1 {
         if argv[i] == "--min-tokens" {
@@ -72,6 +99,10 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process, MonotonicC
             min_tokens = i32::from_str(&argv[i]).expect("--min-tokens takes a number");
         } else if argv[i] == "--names" {
             measure = Measure::ShapeOrNames;
+        } else if argv[i] == "--diff" {
+            assert added matches { null }, "--diff reads stdin once";
+            let diff = String::try_from_utf8(read_stdin().expect("--diff reads a diff on stdin"));
+            added = Some(AddedLines::of(&diff.expect("--diff reads a diff in UTF-8")));
         } else if argv[i] == "--similarity" {
             i += 1;
             assert i < argv.len(), "--similarity takes a number";
@@ -87,15 +118,16 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process, MonotonicC
     let mut paths: List<String> = [];
     for let root of &roots {
         for let path of source_files(root) {
-            if seen.insert(fs::normalize(&path).expect("a walked path stays in the preopen")) {
+            let path = fs::normalize(&path).expect("a walked path stays in the preopen");
+            if seen.insert(path) {
                 paths.push(path);
             }
         }
     }
-    let generated = match generated_among(paths) {
+    let left_out = match left_out_among(paths) {
         Ok(set) => set,
         Err(e) => {
-            eprintln(`no file is left out as generated: ${e}`);
+            eprintln(`no file is left out by its attributes: ${e}`);
             HashSet::<String>::new();
         },
     };
@@ -104,7 +136,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process, MonotonicC
     let mut files = 0;
     let mut bytes = 0;
     for let path of paths {
-        if generated.contains_str(&path) {
+        if left_out.contains_str(&path) {
             continue;
         }
         let source = match fs::read_to_string(&path) {
@@ -125,7 +157,21 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process, MonotonicC
         }
     }
     let parsed = MonotonicClock::now();
-    let groups = scanner.groups(similarity);
+    let mut groups = scanner.groups(similarity);
+    if let Some(added) = added {
+        if added.unplaced > 0 {
+            eprintln(`the diff adds ${added.unplaced} lines under no b/ path, which no group is checked against`);
+        }
+        for let file of added.files() {
+            if is_source(&file) && !seen.contains_str(&file) {
+                eprintln(`the diff adds lines to ${file}, which was not read: its path is read from where Windrow runs`);
+            }
+        }
+        groups = groups
+            .into_iter()
+            .filter(|g| g.sites.iter_ref().any(|s| added.touches(&paths_read[s.file], s.first_line, s.last_line)))
+            .collect();
+    }
     let compared = MonotonicClock::now();
     for let group of &groups {
         println(`${group.tokens} tokens x ${group.sites.len()}, similarity ${group.similarity:.2}`);
@@ -135,7 +181,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process, MonotonicC
     }
     let total = compared - started;
     eprintln(
-        `${files} files (${generated.len()} generated left out), ${bytes as f64 / 1e6:.1} MB, ${groups.len()} groups`,
+        `${files} files (${left_out.len()} left out), ${bytes as f64 / 1e6:.1} MB, ${groups.len()} groups`,
     );
     eprintln(
         `read ${seconds(parsed - started):.1}s, compared ${seconds(compared - parsed):.1}s, total ${seconds(total):.1}s: ${bytes as f64 / 1e6 / seconds(

@@ -9,7 +9,8 @@
 // 4. Drop tx via StreamWritable::drop()
 // 5. Drop the Future to signal completion
 
-pub use { Stdout, Stderr, Environment, Exit } from "wasi:cli";
+pub use { Stdin, Stdout, Stderr, Environment, Exit } from "wasi:cli";
+use { ErrorCode } from "wasi:cli";
 pub use { log_stdout, log_stderr } from "core:rt";
 use { write_string_to_stream } from "core:rt";
 
@@ -59,6 +60,17 @@ pub fn eprint(message: String) with Stderr {
     let handle = Stderr::write_via_stream(rx);
     write_to_stream(tx, message, false);
     handle.drop();
+}
+
+/// Everything stdin holds, read to its end, or why reading it failed.
+pub fn read_stdin() -> Result<ByteList, ErrorCode> with Stdin {
+    let [rx, done] = Stdin::read_via_stream();
+    let bytes = rx.read_to_end_bytes();
+    rx.drop();
+    if let Some(Err(e)) = done.read() {
+        return Result::Err(e);
+    }
+    return Result::Ok(bytes);
 }
 
 /// Writes raw bytes to stdout.

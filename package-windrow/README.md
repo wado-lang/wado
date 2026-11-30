@@ -13,19 +13,43 @@ works for any language Gale has a grammar for. It reads Rust and Wado.
 ## Usage
 
 ```sh
-wado run package-windrow/src/main.wado -- [--min-tokens N] [--similarity S] [--names] <path>…
+wado run package-windrow/src/main.wado -- [--min-tokens N] [--similarity S] [--names] [--diff] <path>…
 ```
 
-A path is a `.rs` or `.wado` file, or a directory walked for them. The walk
-skips a directory named `target` or `build`, or one whose name starts with `.`.
-A file Git's attributes mark `linguist-generated` is left out too: a generator
-repeats its own shapes by construction.
+A path is a `.rs` or `.wado` file, or a directory searched for them. In a Git
+work tree, a directory holds the files Git lists, tracked or not but never
+ignored, and none in a submodule: the code that is the repository's own to
+fold. Elsewhere it is walked, skipping a directory named `target` or `build`,
+or one whose name starts with `.`. A file Git's attributes mark
+`linguist-generated` is left out too, since a generator repeats its own shapes
+by construction. So is one they mark `-windrow`, for code that repeats a shape
+on purpose:
+
+```gitattributes
+# Each fixture states one case whole, so fixtures repeat their setup.
+wado-compiler/tests/fixtures/** -windrow
+```
+
 `--min-tokens` is the smallest node compared, in tokens, at least 6; the
 default is 40.
 `--similarity` is the least similarity reported, in (0, 1]; the default is 0.8.
 `--names` also counts two nodes alike by the names they call, types, methods
 and paths, when both call at least eight and are somewhat alike in shape: one
 logic written as a loop and as an iterator chain shares those, not its runs.
+`--diff` reads a unified diff on standard input and reports only the groups
+with a member on a line the diff adds, so a change is checked against the
+whole tree for copies it wrote. The diff's paths are read from where Windrow
+runs, so run it from the repository root. Its line numbers must be the working
+tree's, which Windrow reads, so diff against the working tree:
+
+```sh
+git diff $(git merge-base origin/main HEAD) | wado run package-windrow/src/main.wado -- --diff .
+```
+
+Standard error names a source file the diff adds lines to that Windrow did not
+read, and counts the lines added under a header with no `b/` path, as
+`diff.noprefix` writes.
+
 Each group prints its largest member's size, the least similarity between two
 of its members, and every member's lines, the groups that repeat the most
 tokens first:
@@ -39,7 +63,7 @@ tokens first:
 Standard error ends with how many files it read, how many megabytes they hold
 and how many groups it found, then the seconds it spent reading and parsing,
 comparing, and in all, and the megabytes it read per second. Over this
-repository, `vendor/` included, reading takes 11 times as long as comparing.
+repository, reading takes 6 times as long as comparing.
 
 Every two members of a group are alike, and of sizes within the similarity of
 each other. A group is reported at the largest nodes that are, so a member's
