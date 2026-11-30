@@ -49,8 +49,7 @@ The signature is what keeps the reduction on one bug.
   picker stay comparable. A difference at another decision is another bug.
 - In the grammar phase, deleting an alternative or a rule renumbers both
   decisions and alternatives. Only the rule that holds the decision and the
-  picker survive an edit. The message names neither the rule nor, for a
-  tournament, which candidates it weighed.
+  picker survive an edit, and the message does not name the rule.
 
 ## Cost
 
@@ -63,8 +62,8 @@ The signature is what keeps the reduction on one bug.
 Measured with `date +%s%N` around `target/debug/wado run …` on four cores.
 Loading the Rust parser's component accounts for nearly all of the time; the
 parse itself is lost in the noise. HDD over a 10 KB file takes on the order of a
-thousand tests. One process per test makes that about seventeen minutes, while
-testing inside one process costs only the parses.
+thousand tests. One process per test pays the load each time, while testing
+inside one process pays only the parses.
 
 So the input phase tests inside one process. The grammar phase cannot, since
 each candidate grammar is a new parser to generate and compile.
