@@ -366,8 +366,14 @@ mod tests {
     // A module's path may end in any extension, or none.
     #[test]
     fn every_path_counts_whatever_it_ends_in() {
-        assert!(outside(&[&["src/*"]], &["src/*.wado"]).is_some(), "src/* holds src/README");
-        assert_eq!(outside(&[&["g4/**"]], &["g4/*", "g4/*/**"]).as_deref(), Some("g4"));
+        assert!(
+            outside(&[&["src/*"]], &["src/*.wado"]).is_some(),
+            "src/* holds src/README"
+        );
+        assert_eq!(
+            outside(&[&["g4/**"]], &["g4/*", "g4/*/**"]).as_deref(),
+            Some("g4")
+        );
     }
 
     #[test]
