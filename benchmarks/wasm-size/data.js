@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796038515295,
+  "lastUpdate": 1796042592483,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84581,6 +84581,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/644cebffda8662019d01539821d1f9a8183eb489"
         },
         "date": 1796038513969,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7348,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25499,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333122,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ad1f1b4dd48e9d86ba46e4772953e54c58356900",
+          "message": "Merge pull request #2828 from wado-lang/ccr-20bd15ab-9i3f8w\n\nfeat(compiler): path-scoped visibility — `internal(\"./p\")` reaches only the modules it names",
+          "timestamp": "2026-11-30T21:25:04+09:00",
+          "tree_id": "5959a95e8f726d7cbb90dd6f7b07d71b8a38c85f",
+          "url": "https://github.com/wado-lang/wado/commit/ad1f1b4dd48e9d86ba46e4772953e54c58356900"
+        },
+        "date": 1796042591106,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
