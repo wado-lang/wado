@@ -1,0 +1,74 @@
+//! Rust, read through Gale's Rust grammar.
+
+use {
+    parse_rust,
+    is_test_attribute,
+    NodeKind,
+    RK_ASSOCIATED_ITEM,
+    RK_ENUMERATION,
+    RK_EXTERNAL_ITEM,
+    RK_FUNCTION_,
+    RK_IDENTIFIER,
+    RK_INHERENT_IMPL,
+    RK_ITEM,
+    RK_MODULE,
+    RK_OUTER_ATTRIBUTE,
+    RK_STRUCT_,
+    RK_TRAIT_,
+    RK_TRAIT_IMPL,
+    RK_TYPE_,
+    RK_TYPE_ALIAS,
+    RK_TYPE_PATH,
+    RK_UNION_,
+} from "wado-lang:gale-rust";
+use { HashMap } from "core:collections";
+use { Decl, DeclKind, Grammar, Nodes, Role, extract } from "./decl.wado";
+
+fn grammar() -> Grammar {
+    let mut roles = HashMap::<i32, Role>::new();
+    let mut set = |k: NodeKind, role: Role| {
+        roles[k as i32] = role;
+    };
+    set(RK_ITEM, Role { item: true });
+    set(RK_ASSOCIATED_ITEM, Role { item: true });
+    set(RK_EXTERNAL_ITEM, Role { item: true });
+    set(RK_OUTER_ATTRIBUTE, Role { attr: true });
+    set(RK_IDENTIFIER, Role { name: true });
+    set(RK_FUNCTION_, Role { decl: Some(DeclKind::Fn) });
+    set(RK_STRUCT_, Role { decl: Some(DeclKind::Struct) });
+    set(RK_ENUMERATION, Role { decl: Some(DeclKind::Enum) });
+    set(RK_UNION_, Role { decl: Some(DeclKind::Union) });
+    set(RK_TYPE_ALIAS, Role { decl: Some(DeclKind::Type) });
+    set(RK_TRAIT_, Role { decl: Some(DeclKind::Trait), owner: true });
+    set(RK_INHERENT_IMPL, Role { owner: true });
+    set(RK_TRAIT_IMPL, Role { owner: true });
+    set(RK_TYPE_, Role { target: true });
+    set(RK_TYPE_PATH, Role { target: true });
+    set(RK_MODULE, Role { module: true });
+    return Grammar { roles, is_test_attribute };
+}
+
+/// The declarations of a Rust file, or its first syntax error: recovery drops
+/// tokens, so a signature read from a broken tree could be wrong.
+pub fn rust_decls(path: &String, source: &String) -> Result<List<Decl>, String> {
+    let result = parse_rust(source);
+    if result.diagnostics.len() > 0 {
+        return Result::Err(`${result.diagnostics[0].message}`);
+    }
+    let cst = &result.cst;
+    let toks = &result.tokens;
+    let mut nodes = Nodes {};
+    for let i of 0..<cst.row_count() {
+        match cst.tag[i] {
+            _::Open => nodes.open(cst.kind(i) as i32),
+            _::Close => nodes.close(),
+            _::Tok => {
+                let span = toks.span_at(cst.token_index(i));
+                nodes.token(span.start, span.end);
+            },
+            _::Miss | _::Skip => {
+            },
+        }
+    }
+    return Result::Ok(extract(path, source, &nodes, &grammar()));
+}

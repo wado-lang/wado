@@ -1,0 +1,144 @@
+//! A query naming one declaration by its symbol: `Owner::name`, a Rust path
+//! (`wado_compiler::type_table::TypeTable::find_builtin_array`), or a Wado
+//! module and member as `wado query --symbol` takes them
+//! (`core:cbor#CborDeserializer.peek_byte`, `./hello.wado#run`).
+
+use { Decl } from "./decl.wado";
+
+/// The parts of a symbol: the module's path segments, the segment before the
+/// name, and the name. After a `#`, the segment before the name is the owner;
+/// in a path it may also be the last module segment, as `f64::sin` and
+/// `type_table::find` read alike.
+pub struct Symbol {
+    pub module: List<String>,
+    pub owner: Option<String>,
+    pub owner_may_be_module: bool,
+    pub name: String,
+}
+
+fn is_ident(s: &String) -> bool {
+    return !s.is_empty()
+        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        && !(unchecked s.byte_at(0)).is_ascii_digit();
+}
+
+/// The symbol a query spells, or `None` for a query of any other shape. A
+/// symbol has no space and joins identifiers with `::`, `.` or a module's `#`.
+pub fn parse_symbol(query: &String) -> Option<Symbol> {
+    let q = query.trim();
+    if q.is_empty() || q.chars().any(|c| c.is_whitespace()) {
+        return null;
+    }
+    let [module_part, member] = match q.split_once("#") {
+        Some([m, rest]) => [Option::Some(m), rest],
+        null => [null, q],
+    };
+    let mut segments: List<String> = [];
+    for let seg of member.split("::") {
+        for let part of seg.split(".") {
+            segments.push(part);
+        }
+    }
+    if !segments.iter_ref().all(|s| is_ident(s)) {
+        return null;
+    }
+    let mut module: List<String> = [];
+    if let Some(m) = module_part {
+        let Some(spec) = module_segments(m) else {
+            return null;
+        };
+        module = spec;
+    } else if segments.len() < 2 {
+        return null;
+    }
+    let name = segments.pop().unwrap();
+    let owner = segments.pop();
+    module.extend(&segments);
+    return Some(Symbol { module, owner, owner_may_be_module: module_part matches { null }, name });
+}
+
+/// The segments of a Wado module specifier: `core:cbor` → core, cbor;
+/// `wado-lang:loam/src/graph.wado` → package_loam, src, graph;
+/// `./dir/x.wado` → dir, x.
+fn module_segments(spec: StrSlice) -> Option<List<String>> {
+    let [package, rest] = match spec.strip_prefix("wado-lang:") {
+        Some(r) => match r.split_once("/") {
+            Some([p, sub]) => [Option::Some(p), sub],
+            null => [
+                Option::Some(r),
+                "".as_str_slice(),
+            ],
+        },
+        null => [null, spec],
+    };
+    let mut out: List<String> = [];
+    if let Some(p) = package {
+        out.push(`package_${normalized(p)}`);
+    }
+    for let seg of rest.trim_suffix(".wado").replace(":", "/").split("/") {
+        if seg.is_empty() || seg == "." || seg == ".." {
+            continue;
+        }
+        out.push(normalized(seg));
+    }
+    return if out.is_empty() { null } else { Some(out) };
+}
+
+fn normalized<S: AsStrSlice>(s: S) -> String {
+    return s.as_str_slice().replace("-", "_");
+}
+
+/// The components of a file path a module segment is matched against: each
+/// directory and the file's stem, `-` read as `_`.
+fn path_components(path: &String) -> List<String> {
+    let mut out: List<String> = [];
+    for let seg of path.split("/") {
+        let stem = match seg.rsplit_once(".") {
+            Some([s, _]) => s,
+            null => seg.as_str_slice(),
+        };
+        out.push(normalized(stem));
+    }
+    return out;
+}
+
+/// Whether `module`'s segments name directories, the file, or the inline
+/// modules of `d`, in order. `crate`, `self` and `super` only say where a Rust
+/// path starts, so they match anywhere.
+fn in_module(module: &List<String>, d: &Decl) -> bool {
+    let mut components = path_components(&d.path);
+    components.extend(&d.modules);
+    let mut k = 0;
+    for let seg of module {
+        if *seg == "crate" || *seg == "self" || *seg == "super" {
+            continue;
+        }
+        while k < components.len() && components[k] != *seg {
+            k += 1;
+        }
+        if k == components.len() {
+            return false;
+        }
+        k += 1;
+    }
+    return true;
+}
+
+/// Whether `d` is the declaration `sym` names.
+pub fn names_decl(sym: &Symbol, d: &Decl) -> bool {
+    if d.name != sym.name {
+        return false;
+    }
+    let Some(o) = &sym.owner else {
+        return d.owner.is_empty() && in_module(&sym.module, d);
+    };
+    if d.owner_names.contains(o) {
+        return in_module(&sym.module, d);
+    }
+    if !sym.owner_may_be_module || !d.owner.is_empty() {
+        return false;
+    }
+    let mut module = sym.module;
+    module.push(*o);
+    return in_module(&module, d);
+}

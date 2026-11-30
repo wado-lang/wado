@@ -1,0 +1,16 @@
+//! Firebrand searches Rust and Wado declarations by name, owner, signature,
+//! doc comment or symbol, exactly or fuzzily, for a coding agent to call
+//! instead of grep.
+
+pub use { Decl, DeclKind } from "./decl.wado";
+pub use { rust_decls } from "./rust.wado";
+pub use { wado_decls } from "./wado.wado";
+
+/// The declarations of a file in the language its extension names: `.wado`,
+/// else Rust.
+pub fn source_decls(path: &String, source: &String) -> Result<List<Decl>, String> {
+    if path.ends_with(".wado") {
+        return wado_decls(path, source);
+    }
+    return rust_decls(path, source);
+}
