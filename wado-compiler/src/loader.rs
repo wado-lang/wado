@@ -1820,9 +1820,8 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
     }
 
     /// Warn at each path an `internal(…)` or `#![internal(…)]` writes without
-    /// a `*` that names no file: it cannot mean a module that is yet to be
-    /// written, so it misspells one. A pattern matching nothing is left to
-    /// `wado query reach`, which lists the files.
+    /// a `*` that names no file, which most likely misspells one. A pattern
+    /// matching nothing is left to `wado query reach`, which lists the files.
     async fn warn_reach_paths_naming_no_file(&self) {
         for (source, module) in &self.loaded {
             let file = decl_file_of(source);

@@ -32,7 +32,6 @@ use super::types::{CallableKind, FunctionContext, TypeError, VarRef, scoped_subs
 use super::tysys::TypeSystem;
 use super::util;
 use crate::ast::{RangeExpr, Visibility};
-use crate::reach::Reach;
 use crate::compiler_item::CompilerItem;
 use crate::const_eval::{Value, eval_cast, is_signed_int, prim_of};
 use crate::defs::{DefId, DefKind};
@@ -51,6 +50,7 @@ use crate::elaborator::types::{
 use crate::escape::{unescape_byte, unescape_char};
 use crate::lexer::defaults_to_float;
 use crate::primitive::PrimitiveType;
+use crate::reach::Reach;
 use crate::tir::StructDef;
 use crate::type_table::AnonStructId;
 use std::cell::OnceCell;
@@ -2199,10 +2199,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return;
         };
         let vantage = self.visibility_vantage(node);
-        let reach = self.symbols.reaches().reach(visibility, impl_module);
-        if self.symbols.reaches().admits(&reach, &vantage) {
+        let Some(reach) = self
+            .symbols
+            .reaches()
+            .barrier(visibility, impl_module, &vantage)
+        else {
             return;
-        }
+        };
         let type_name = match owner {
             MemberOwner::Type(id) => self.tysys.type_id_to_string(id),
             MemberOwner::Named(name) => name.to_string(),
@@ -2248,21 +2251,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(struct_info) = self.struct_fields_of_type(struct_type) else {
             return;
         };
-        let reaches = self.symbols.reaches();
-        for (fname, _, vis) in &struct_info.fields {
-            if fname != field_name {
-                continue;
-            }
-            let reach = reaches.reach(*vis, &module_source);
-            if !reaches.admits(&reach, &vantage) {
-                let _ = self.emit(TypeError::PrivateFieldAccess {
-                    struct_name,
-                    field_name: field_name.to_string(),
-                    reach,
-                    span,
-                });
-            }
+        let Some((.., vis)) = struct_info.fields.iter().find(|(n, ..)| n == field_name) else {
             return;
+        };
+        if let Some(reach) = self
+            .symbols
+            .reaches()
+            .barrier(*vis, &module_source, &vantage)
+        {
+            let _ = self.emit(TypeError::PrivateFieldAccess {
+                struct_name,
+                field_name: field_name.to_string(),
+                reach,
+                span,
+            });
         }
     }
 
@@ -4554,9 +4556,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let hidden = info
                     .fields
                     .iter()
-                    .map(|(name, _, vis)| (name, reaches.reach(*vis, &struct_module_source)))
-                    .filter(|(_, reach)| !reaches.admits(reach, &vantage))
-                    .map(|(name, reach)| (name.clone(), reach))
+                    .filter_map(|(name, _, vis)| {
+                        let reach = reaches.barrier(*vis, &struct_module_source, &vantage)?;
+                        Some((name.clone(), reach))
+                    })
                     .collect();
                 (info.field_defaults.clone(), hidden)
             }
@@ -4864,8 +4867,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let Some((.., vis)) = fields.iter().find(|(n, ..)| n == name) else {
                 continue;
             };
-            let reach = self.symbols.reaches().reach(*vis, module);
-            if !self.symbols.reaches().admits(&reach, &vantage) {
+            if let Some(reach) = self.symbols.reaches().barrier(*vis, module, &vantage) {
                 let _ = self.emit(TypeError::PrivateFieldAccess {
                     struct_name: self.tysys.type_id_to_string(base_types[base_idx]),
                     field_name: name.clone(),

@@ -12,12 +12,12 @@ use crate::ast::{
     IfExpr, ImplBlock, ImportAttributes, IndexExpr, InnerAttribute, InterfaceDecl, Item,
     LabeledBlockExpr, LabeledBlockStmt, LetStmt, Literal, LiteralMember, LoopStmt, MatchArm,
     MatchExpr, MatchesExpr, MethodCallExpr, Module, Newtype, Param, PathScopes, Pattern,
-    ResourceDecl,
-    RestClause, ReturnStmt, SelfKind, StaticMethodCallExpr, Stmt, StrLit, StructDecl, StructField,
-    StructLiteralExpr, StructLiteralField, TaskReturnStmt, TemplatePart, TemplateStringExpr,
-    TestDecl, TraitBound, TraitDecl, TraitHead, TupleComprehensionExpr, TupleTypeDecl, Type,
-    UnaryExpr, UnaryOp, UseDecl, UseItem, UseItemSimple, UseNameSpelling, VariantCase, VariantDecl,
-    Visibility, WhileStmt, WithHandlerExpr, WorldDecl, WorldExport, written_params,
+    ResourceDecl, RestClause, ReturnStmt, SelfKind, StaticMethodCallExpr, Stmt, StrLit, StructDecl,
+    StructField, StructLiteralExpr, StructLiteralField, TaskReturnStmt, TemplatePart,
+    TemplateStringExpr, TestDecl, TraitBound, TraitDecl, TraitHead, TupleComprehensionExpr,
+    TupleTypeDecl, Type, UnaryExpr, UnaryOp, UseDecl, UseItem, UseItemSimple, UseNameSpelling,
+    VariantCase, VariantDecl, Visibility, WhileStmt, WithHandlerExpr, WorldDecl, WorldExport,
+    written_params,
 };
 use crate::builtin_facts::BuiltinFacts;
 use crate::comment::{Comment, CommentKind, TriviaMap};
@@ -217,7 +217,11 @@ fn emit_kw_if_into(cond: bool, kw: &str, output: &mut String) {
 
 /// The leading keyword of a type or `use` declaration; `export` implies `pub`
 /// and is written alone. `scopes` as [`Visibility::keyword`] takes them.
-fn type_decl_keyword(visibility: Visibility, is_export: bool, scopes: Option<&PathScopes>) -> String {
+fn type_decl_keyword(
+    visibility: Visibility,
+    is_export: bool,
+    scopes: Option<&PathScopes>,
+) -> String {
     if is_export {
         "export ".to_string()
     } else {
@@ -772,8 +776,11 @@ impl<'a> Unparser<'a> {
 
     fn unparse_use(&mut self, u: &UseDecl) {
         self.emit_outer_attrs(u.id, &u.attrs);
-        self.output
-            .push_str(&type_decl_keyword(u.visibility, u.is_export, Some(&self.path_scopes)));
+        self.output.push_str(&type_decl_keyword(
+            u.visibility,
+            u.is_export,
+            Some(&self.path_scopes),
+        ));
 
         // The line is rendered as a `(imports_wrapped, with_multiline)` choice.
         // We try candidates in preference order and keep the first whose every
@@ -1186,8 +1193,11 @@ impl<'a> Unparser<'a> {
 
     fn unparse_struct(&mut self, s: &StructDecl) {
         self.emit_outer_attrs(s.id, &s.attrs);
-        self.output
-            .push_str(&type_decl_keyword(s.visibility, s.is_export, Some(&self.path_scopes)));
+        self.output.push_str(&type_decl_keyword(
+            s.visibility,
+            s.is_export,
+            Some(&self.path_scopes),
+        ));
 
         self.emit_kw_if(s.is_affine, "affine ");
         self.output.push_str("struct ");
@@ -1256,8 +1266,11 @@ impl<'a> Unparser<'a> {
 
     fn unparse_enum(&mut self, e: &EnumDecl) {
         self.emit_outer_attrs(e.id, &e.attrs);
-        self.output
-            .push_str(&type_decl_keyword(e.visibility, e.is_export, Some(&self.path_scopes)));
+        self.output.push_str(&type_decl_keyword(
+            e.visibility,
+            e.is_export,
+            Some(&self.path_scopes),
+        ));
 
         self.output.push_str("enum ");
         self.output.push_str(&e.name);
@@ -1279,8 +1292,11 @@ impl<'a> Unparser<'a> {
 
     fn unparse_variant(&mut self, v: &VariantDecl) {
         self.emit_outer_attrs(v.id, &v.attrs);
-        self.output
-            .push_str(&type_decl_keyword(v.visibility, v.is_export, Some(&self.path_scopes)));
+        self.output.push_str(&type_decl_keyword(
+            v.visibility,
+            v.is_export,
+            Some(&self.path_scopes),
+        ));
 
         self.emit_kw_if(v.is_affine, "affine ");
         self.output.push_str("variant ");
@@ -1308,8 +1324,11 @@ impl<'a> Unparser<'a> {
 
     fn unparse_flags(&mut self, f: &FlagsDecl) {
         self.emit_outer_attrs(f.id, f.attributes.as_deref().unwrap_or(&[]));
-        self.output
-            .push_str(&type_decl_keyword(f.visibility, f.is_export, Some(&self.path_scopes)));
+        self.output.push_str(&type_decl_keyword(
+            f.visibility,
+            f.is_export,
+            Some(&self.path_scopes),
+        ));
 
         self.output.push_str("flags ");
         self.output.push_str(&f.name);
@@ -1343,8 +1362,11 @@ impl<'a> Unparser<'a> {
 
     fn unparse_newtype(&mut self, t: &Newtype) {
         self.emit_outer_attrs(t.id, &t.attrs);
-        self.output
-            .push_str(&type_decl_keyword(t.visibility, t.is_export, Some(&self.path_scopes)));
+        self.output.push_str(&type_decl_keyword(
+            t.visibility,
+            t.is_export,
+            Some(&self.path_scopes),
+        ));
         self.output.push_str("type ");
         self.output.push_str(&t.name);
         self.unparse_generic_params(&t.type_params);

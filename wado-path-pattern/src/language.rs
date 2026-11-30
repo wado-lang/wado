@@ -124,19 +124,27 @@ impl Nfa {
 }
 
 fn spelled(pattern: &PathPattern) -> impl Iterator<Item = char> + '_ {
-    pattern.components.iter().flat_map(|component| match component {
-        PatternComponent::Segment(pieces) => pieces
-            .iter()
-            .filter_map(|piece| match piece {
-                SegmentPiece::Char(c) => Some(*c),
-                SegmentPiece::Star => None,
-            })
-            .collect(),
-        PatternComponent::AnyDepth => Vec::new(),
-    })
+    pattern
+        .components
+        .iter()
+        .flat_map(|component| match component {
+            PatternComponent::Segment(pieces) => pieces
+                .iter()
+                .filter_map(|piece| match piece {
+                    SegmentPiece::Char(c) => Some(*c),
+                    SegmentPiece::Star => None,
+                })
+                .collect(),
+            PatternComponent::AnyDepth => Vec::new(),
+        })
 }
 
-pub(crate) fn path_outside(
+/// A path ending in `suffix` that every set of `within` holds and `outside`
+/// does not, where a set holds what any one of its patterns matches. `None`
+/// means the sets `within` meet lie inside `outside`, however many paths
+/// exist: a pattern stands for every path it would match.
+#[must_use]
+pub fn path_outside(
     within: &[&[PathPattern]],
     outside: &[PathPattern],
     suffix: &str,
@@ -230,7 +238,10 @@ pub(crate) fn path_outside(
 fn split<'a, 'p>(
     groups: &'a [Vec<Nfa>],
     product: &'p [BTreeSet<usize>],
-) -> (Vec<(&'a [Nfa], &'p [BTreeSet<usize>])>, &'p [BTreeSet<usize>]) {
+) -> (
+    Vec<(&'a [Nfa], &'p [BTreeSet<usize>])>,
+    &'p [BTreeSet<usize>],
+) {
     let mut rest = product;
     let split = groups
         .iter()

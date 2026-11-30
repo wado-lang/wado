@@ -403,7 +403,9 @@ impl ModuleSourceInterner {
         match source {
             ModuleSource::Core { name } => Some(in_tree(name)),
             ModuleSource::Binding { interface, .. } => Some(in_tree(interface)),
-            ModuleSource::Local { .. } | ModuleSource::Dependency { .. } | ModuleSource::EntryPoint { .. } => {
+            ModuleSource::Local { .. }
+            | ModuleSource::Dependency { .. }
+            | ModuleSource::EntryPoint { .. } => {
                 let file = source.file()?;
                 let dir = self.dirs.get(module_parent_dir(&file))?;
                 let Some(package) = &dir.package else {

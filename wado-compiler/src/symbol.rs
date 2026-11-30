@@ -414,7 +414,11 @@ impl SymbolTable {
     ///
     /// A re-export cannot grant more reach than the item it names, so the
     /// answer is what every hop on the chain admits.
-    pub fn effective_reach_in_module(&self, module_source: &ModuleSource, name: &str) -> Option<Reach> {
+    pub fn effective_reach_in_module(
+        &self,
+        module_source: &ModuleSource,
+        name: &str,
+    ) -> Option<Reach> {
         self.effective_reach_with_visited(module_source, name, &mut Vec::new())
     }
 

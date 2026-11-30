@@ -5,7 +5,7 @@
 //! reaches need not nest. Every comparison here is one of sets, and a pattern
 //! stands for each path it would match, whether or not a file lies there.
 //!
-//! See `docs/spec-modules.md` § Visibility.
+//! See `docs/spec-modules.md` § Path-Scoped Reach.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -67,7 +67,8 @@ impl Reach {
                 "`internal` to its package".to_string()
             }
             Reach::Within { sets, .. } => {
-                let written: Vec<String> = sets.iter().map(|s| format!("`{}`", s.written)).collect();
+                let written: Vec<String> =
+                    sets.iter().map(|s| format!("`{}`", s.written)).collect();
                 format!(
                     "reached only from its own file and the modules {} names",
                     written.join(" and ")
@@ -108,16 +109,24 @@ impl Reaches {
             let path = reaches.paths.get(source).cloned();
             let mut report = |diagnostic| diagnostics.push((source.clone(), diagnostic));
             for (id, scope) in module.path_scopes() {
-                let (set, complete) =
-                    resolve(path.as_deref(), scope.written(), scope_paths(scope), &mut report);
+                let (set, complete) = resolve(
+                    path.as_deref(),
+                    scope.written(),
+                    scope_paths(scope),
+                    &mut report,
+                );
                 reaches.scopes.insert(*id, Arc::new(set));
                 if complete {
                     sound.push((source.clone(), Visibility::Within(*id), scope.span));
                 }
             }
             if let Some(attr) = bound_attribute(module) {
-                let (set, complete) =
-                    resolve(path.as_deref(), bound_written(attr), bound_paths(attr), &mut report);
+                let (set, complete) = resolve(
+                    path.as_deref(),
+                    bound_written(attr),
+                    bound_paths(attr),
+                    &mut report,
+                );
                 reaches.bounds.insert(source.clone(), Arc::new(set));
                 if complete {
                     sound.push((source.clone(), Visibility::Internal, attr.span));
@@ -182,16 +191,17 @@ impl Reaches {
         }
     }
 
-    /// Whether code in `from` may name what `declaring` declares with
-    /// `visibility`.
+    /// How far what `declaring` declares with `visibility` reaches, where that
+    /// leaves `from` out; `None` where `from` may name it.
     #[must_use]
-    pub fn visible_from(
+    pub fn barrier(
         &self,
         visibility: Visibility,
         declaring: &ModuleSource,
         from: &ModuleSource,
-    ) -> bool {
-        self.admits(&self.reach(visibility, declaring), from)
+    ) -> Option<Reach> {
+        let reach = self.reach(visibility, declaring);
+        (!self.admits(&reach, from)).then_some(reach)
     }
 
     /// The first of `fields` reaching less far than a struct `declaring`
@@ -258,7 +268,8 @@ impl Reaches {
             ) => {
                 inner_package == outer_package
                     && outer_sets.iter().all(|outer| {
-                        path_outside(&patterns(inner_sets), &outer.patterns, MODULE_SUFFIX).is_none()
+                        path_outside(&patterns(inner_sets), &outer.patterns, MODULE_SUFFIX)
+                            .is_none()
                     })
             }
         }
@@ -327,7 +338,11 @@ fn bound_attribute(module: &Module) -> Option<&InnerAttribute> {
 /// each where it is written.
 #[must_use]
 pub fn written_paths(module: &Module) -> Vec<(&str, Span)> {
-    let mut paths: Vec<(&str, Span)> = module.path_scopes().values().flat_map(scope_paths).collect();
+    let mut paths: Vec<(&str, Span)> = module
+        .path_scopes()
+        .values()
+        .flat_map(scope_paths)
+        .collect();
     if let Some(attr) = bound_attribute(module) {
         paths.extend(bound_paths(attr));
     }
@@ -351,7 +366,9 @@ fn bound_strings(attr: &InnerAttribute) -> impl Iterator<Item = &StrLit> {
 /// The attribute schema checks that every argument is a string, and it does
 /// not record where each one lies, so each is reported at the attribute.
 fn bound_paths(attr: &InnerAttribute) -> Vec<(&str, Span)> {
-    bound_strings(attr).map(|lit| (lit.as_str(), attr.span)).collect()
+    bound_strings(attr)
+        .map(|lit| (lit.as_str(), attr.span))
+        .collect()
 }
 
 /// The set the declaring file at `declaring` and `paths` admit, each path
@@ -461,27 +478,24 @@ fn claims_beyond_bound(module: &Module) -> Vec<(Span, &'static str)> {
 mod tests {
     use super::*;
 
-    fn resolved(declaring: &str, written: &str) -> Result<PathPattern, String> {
-        resolve_path(declaring, written)
-    }
-
     #[test]
     fn a_path_starts_from_its_file_s_directory() {
-        let p = resolved("src/lower.wado", "./g4/**").unwrap();
+        let p = resolve_path("src/lower.wado", "./g4/**").unwrap();
         assert!(p.matches(Path::new("src/g4/a.wado")));
         assert!(!p.matches(Path::new("g4/a.wado")));
-        let up = resolved("src/emit/x.wado", "../ir.wado").unwrap();
+        let up = resolve_path("src/emit/x.wado", "../ir.wado").unwrap();
         assert!(up.matches(Path::new("src/ir.wado")));
-        let tests = resolved("src/ir.wado", "../tests/**").unwrap();
+        let tests = resolve_path("src/ir.wado", "../tests/**").unwrap();
         assert!(tests.matches(Path::new("tests/a/b_test.wado")));
     }
 
     #[test]
     fn a_path_must_be_relative_and_stay_in_the_package() {
-        assert!(resolved("ir.wado", "g4/**").unwrap_err().contains("must start with"));
-        assert!(resolved("ir.wado", "/abs.wado").unwrap_err().contains("must start with"));
-        assert!(resolved("src/ir.wado", "../../x.wado").unwrap_err().contains("climbs out"));
-        assert!(resolved("ir.wado", "./a/../b.wado").unwrap_err().contains("`..`"));
-        assert!(resolved("ir.wado", "./").is_err());
+        let refused = |declaring, written| resolve_path(declaring, written).unwrap_err();
+        assert!(refused("ir.wado", "g4/**").contains("must start with"));
+        assert!(refused("ir.wado", "/abs.wado").contains("must start with"));
+        assert!(refused("src/ir.wado", "../../x.wado").contains("climbs out"));
+        assert!(refused("ir.wado", "./a/../b.wado").contains("`..`"));
+        assert!(resolve_path("ir.wado", "./").is_err());
     }
 }

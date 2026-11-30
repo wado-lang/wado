@@ -10,7 +10,6 @@ use crate::analyze::{member_not_visible_message, symbol_not_visible_message};
 use crate::ast::{self, AstId, Expr, Visibility, repeat_outside_signature};
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::defs::DefId;
-use crate::reach::{Reach, Reaches};
 use crate::elaborator::assert::AssertCaptureContext;
 use crate::elaborator::call::DefaultTypeBinding;
 use crate::elaborator::reify::ReifyAssertCaptureContext;
@@ -24,6 +23,7 @@ use crate::module_source::ModuleSource;
 use crate::name::{
     FqTraitName, FqTypeName, minted_name, unalias_namespace_member, written_param_name,
 };
+use crate::reach::{Reach, Reaches};
 use crate::resolve::{Resolution, Resolutions};
 use crate::tir::{ResolvedType, StructDef, TirLocal, TypeArgMap, TypeId};
 use crate::token::Span;

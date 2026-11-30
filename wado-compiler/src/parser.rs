@@ -14,15 +14,15 @@ use crate::ast::{
     ImplBlock, ImportAttributes, IndexExpr, InnerAttribute, InterfaceDecl, Item, LabeledBlockExpr,
     LabeledBlockStmt, LetStmt, Literal, LiteralExpr, LoopStmt, MAX_GENERIC_PARAMS, MatchArm,
     MatchExpr, MatchesExpr, MethodCallExpr, Module, NamedType, NamespacedGenericType, Newtype,
-    Param, PathSegment, Pattern, RangeExpr, RangeKind, ResourceDecl, RestClause, RestClauseDecl,
-    ReturnKeyword, ReturnStmt, SelfKind, StaticMethodCallExpr, Stmt, StrLit, StructDecl,
-    StructField, StructLiteralExpr, StructLiteralField, StructLiteralSpread, StructPatternField,
-    TaggedTemplateExpr, TaskReturnStmt, TemplatePart, TemplateStringExpr, TestDecl, TraitBound,
-    TraitDecl, TraitHead, TryOpExpr, TupleComprehensionExpr, TupleLiteralExpr, TupleTypeDecl, Type,
-    UnaryExpr, UnaryOp, UseDecl, UseItem, UseItemSimple, UseNameSpelling, VariantCase, VariantDecl,
-    PathScope, PathScopes, ScopePath, Visibility, WhileStmt, WithHandlerExpr, WorldDecl, WorldExport,
-    WorldExportFn,
-    WorldExportInterface, WorldImport, repeat_outside_signature,
+    Param, PathScope, PathScopes, PathSegment, Pattern, RangeExpr, RangeKind, ResourceDecl,
+    RestClause, RestClauseDecl, ReturnKeyword, ReturnStmt, ScopePath, SelfKind,
+    StaticMethodCallExpr, Stmt, StrLit, StructDecl, StructField, StructLiteralExpr,
+    StructLiteralField, StructLiteralSpread, StructPatternField, TaggedTemplateExpr,
+    TaskReturnStmt, TemplatePart, TemplateStringExpr, TestDecl, TraitBound, TraitDecl, TraitHead,
+    TryOpExpr, TupleComprehensionExpr, TupleLiteralExpr, TupleTypeDecl, Type, UnaryExpr, UnaryOp,
+    UseDecl, UseItem, UseItemSimple, UseNameSpelling, VariantCase, VariantDecl, Visibility,
+    WhileStmt, WithHandlerExpr, WorldDecl, WorldExport, WorldExportFn, WorldExportInterface,
+    WorldImport, repeat_outside_signature,
 };
 use crate::attribute::{CANONICAL, CM, GENERATED, INTERNAL, TODO};
 use crate::comment::{Comment, TriviaMap, doc_block};
@@ -2138,7 +2138,10 @@ impl Parser {
         let modifier = if is_export {
             "export".to_string()
         } else {
-            visibility.keyword(Some(&self.path_scopes)).trim_end().to_string()
+            visibility
+                .keyword(Some(&self.path_scopes))
+                .trim_end()
+                .to_string()
         };
         let items = if self.check(&TokenKind::Underscore) {
             let span = self.advance().span;

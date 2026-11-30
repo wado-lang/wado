@@ -206,12 +206,12 @@ equivalent. If sealing is wanted, it gets a keyword that says so.
 A `use` declaration carrying a visibility modifier re-exports the imported names
 as members of the importing module, at the modifier's reach:
 
-| Form                          | Re-exported reach                           |
-| ----------------------------- | ------------------------------------------- |
-| `pub use { x } from "M"`      | `x` joins this module's public API          |
-| `internal use { x } from "M"` | `x` is re-exported package-internal         |
-| `internal("./p") use { x } from "M"` | `x` is re-exported to the modules named |
-| `use { x } from "M"`          | file-private import; `x` is not re-exported |
+| Form                                 | Re-exported reach                           |
+| ------------------------------------ | ------------------------------------------- |
+| `pub use { x } from "M"`             | `x` joins this module's public API          |
+| `internal use { x } from "M"`        | `x` is re-exported package-internal         |
+| `internal("./p") use { x } from "M"` | `x` is re-exported to the modules named     |
+| `use { x } from "M"`                 | file-private import; `x` is not re-exported |
 
 A re-export cannot reach further than `x` itself, so `pub use { x }` requires
 `x` to be `pub`; claiming more is a compile error at the re-export. Narrowing is

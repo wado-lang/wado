@@ -19,9 +19,9 @@ use crate::loader::{resolve_use_decl_source, wasm_asset_kind_from_attrs};
 use crate::logger::{Bail, Logger};
 use crate::module_path::validate_module_path;
 use crate::module_source::{ModuleSource, ModuleSourceInterner, PackageId};
-use crate::reach::{Reach, Reaches};
 use crate::name::{interface_basename, mangle_local_method, namespace_member_alias};
 use crate::path::is_cwd_relative;
+use crate::reach::{Reach, Reaches};
 use crate::remote::is_remote;
 use crate::symbol::{
     EffectSymbol, EnumSymbol, FlagsSymbol, FunctionSymbol, GlobalSymbol, NewtypeSymbol,
@@ -413,12 +413,7 @@ impl AnalyzeError {
                 span,
             } => (
                 Code::PrivateSymbol,
-                reexport_widens_message(
-                    name,
-                    module_source,
-                    source_reach,
-                    *reexport_visibility,
-                ),
+                reexport_widens_message(name, module_source, source_reach, *reexport_visibility),
                 *span,
             ),
             AnalyzeError::PrivateFieldPublished {
@@ -1029,7 +1024,9 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
         for (source, fault) in faults {
             match fault.severity {
                 Severity::Warning => {
-                    let mut span = fault.span.expect("a reach is diagnosed where it is written");
+                    let mut span = fault
+                        .span
+                        .expect("a reach is diagnosed where it is written");
                     span.file = source.source_path();
                     self.logger.warn_at(fault.code, fault.message, span);
                 }
@@ -1372,9 +1369,9 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
         name: &str,
         span: Span,
     ) -> Result<(), Bail> {
-        if let Some(reach) = self
-            .symbols
-            .visibility_barrier(from_module_source, target_module, name)
+        if let Some(reach) =
+            self.symbols
+                .visibility_barrier(from_module_source, target_module, name)
         {
             self.logger.error_in(
                 from_module_source,

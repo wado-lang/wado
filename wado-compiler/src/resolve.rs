@@ -15,11 +15,11 @@ use crate::hashmap;
 use crate::hashmap::IndexMap;
 use crate::lexer::WILDCARD;
 use crate::module_source::ModuleSource;
-use crate::reach::Reach;
 use crate::name::{
     DeclaredHead, NAMESPACE_MEMBER_SEP, namespace_member_alias, repeat_pack_name,
     split_namespace_member,
 };
+use crate::reach::Reach;
 use crate::symbol::{GlobalSymbol, Symbol, SymbolKind, SymbolTable};
 use crate::tir::{EffectParam, EffectRef};
 use crate::token::Span;
@@ -258,11 +258,12 @@ impl Scopes {
         let prelude = ModuleSource::prelude();
         let mut surface: IndexMap<String, DefId> = IndexMap::default();
         for name in symbols.reexport_names(&prelude) {
-            let reexport_reaches = symbols
-                .get_reexport(&prelude, &name)
-                .is_some_and(|r| {
-                    matches!(symbols.reaches().reach(r.visibility, &prelude), Reach::Everywhere)
-                });
+            let reexport_reaches = symbols.get_reexport(&prelude, &name).is_some_and(|r| {
+                matches!(
+                    symbols.reaches().reach(r.visibility, &prelude),
+                    Reach::Everywhere
+                )
+            });
             if reexport_reaches && let Some(sym) = symbols.lookup_in_module(&prelude, &name) {
                 surface.insert(name, defs.def_at(sym.defined_at));
             }

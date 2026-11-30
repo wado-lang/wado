@@ -14,8 +14,8 @@ use std::sync::Arc;
 
 use crate::module_source::ModuleSource;
 use crate::name::TUPLE_TYPE_NAME;
-use crate::reach::{Reach, Reaches};
 use crate::primitive::PrimitiveType;
+use crate::reach::{Reach, Reaches};
 use crate::symbol::{SymbolKind, SymbolTable};
 use crate::token::Span;
 
