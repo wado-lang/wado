@@ -66,6 +66,11 @@ impl LineIndex {
     pub fn line_of(&self, at: i32) -> i32 {
         return line_at(&self.starts, at);
     }
+
+    /// The byte offset the 1-based line `line` starts at.
+    pub fn start_of(&self, line: i32) -> i32 {
+        return self.starts[line - 1];
+    }
 }
 
 fn read_baseline(path: &String) -> Option<HashMap<String, i32>> with (Stderr, Preopens) {
