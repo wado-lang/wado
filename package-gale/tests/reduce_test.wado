@@ -97,7 +97,9 @@ test "the text between tokens shrinks to one space, and goes at either end" {
 }
 
 test "a node the shrunk gaps free is cut too" {
-    let needs_a_while_wide = |t: &String| sexpr(t) matches { Some(_) } && t.contains("c") && (!t.contains("  ") || t.contains("a"));
+    let needs_a_while_wide = |t: &String| sexpr(t) matches { Some(_) }
+        && t.contains("c")
+        && (!t.contains("  ") || t.contains("a"));
     assert reduce("(a  c)", tree_of, needs_a_while_wide) == "( c)";
 }
 
