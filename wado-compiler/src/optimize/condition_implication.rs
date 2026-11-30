@@ -2056,8 +2056,9 @@ impl OwnRange {
     /// The mask `op` lies under: its own `x & MASK`, or its local's.
     fn mask(&self, engine: &Engine, binds: &Binds, op: Operand) -> Option<i64> {
         bitand_mask(engine, binds, op).or_else(|| {
-            let local = operand_local(engine.body, resolve(engine, binds, op))?;
-            self.masks.get(&local).copied()
+            [op, resolve(engine, binds, op)]
+                .into_iter()
+                .find_map(|op| self.masks.get(&operand_local(engine.body, op)?).copied())
         })
     }
 }

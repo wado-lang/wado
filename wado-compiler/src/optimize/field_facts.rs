@@ -124,7 +124,7 @@ fn passed_args(
                 .zip(&callee.params)
                 .filter(|(_, param)| is_mask_type(param.type_id))
                 .filter_map(|(arg, param)| {
-                    let mask = bindings.mask(body, arg.expr, &mut IndexSet::default())?;
+                    let mask = bindings.mask(body, arg.expr, &mut IndexMap::default())?;
                     Some((param.local_index, mask))
                 })
                 .collect();
@@ -412,9 +412,15 @@ impl Bindings {
 
     /// The largest non-negative value `op` may hold, where every value it may
     /// be is a constant or masked by one: through locals, every value each is
-    /// bound or assigned. `visiting` holds the locals under way, so a cycle
-    /// among them answers nothing.
-    fn mask(&self, body: &Body, op: Operand, visiting: &mut IndexSet<u32>) -> Option<i64> {
+    /// bound or assigned. `seen` holds each local's answer, `None` while it is
+    /// under way, so a cycle answers nothing and a shared definition is walked
+    /// once.
+    fn mask(
+        &self,
+        body: &Body,
+        op: Operand,
+        seen: &mut IndexMap<u32, Option<Option<i64>>>,
+    ) -> Option<i64> {
         let op = self.source(body, op);
         if let Some(c) = self.non_negative(body, op) {
             return Some(c);
@@ -425,14 +431,17 @@ impl Bindings {
                 .or_else(|| self.non_negative(body, left));
         }
         let local = operand_local(body, op)?;
-        if self.unknown.contains(&local) || self.params.contains(&local) || !visiting.insert(local)
-        {
+        if self.unknown.contains(&local) || self.params.contains(&local) {
             return None;
         }
+        if let Some(&answer) = seen.get(&local) {
+            return answer.flatten();
+        }
+        seen.insert(local, None);
         let most = self.writes.get(&local)?.iter().try_fold(0, |most, &value| {
-            Some(most.max(self.mask(body, value, visiting)?))
+            Some(most.max(self.mask(body, value, seen)?))
         });
-        visiting.swap_remove(&local);
+        seen.insert(local, Some(most));
         most
     }
 

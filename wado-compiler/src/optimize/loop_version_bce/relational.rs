@@ -552,21 +552,13 @@ impl Walk<'_, '_> {
         };
         let boolean = self.ty(left) == Some(TypeTable::BOOL);
         match op {
-            NirBinaryOp::And if polarity => {
-                self.learn(left, true, facts);
-                self.learn(right, true, facts);
-            }
+            NirBinaryOp::And if polarity => self.learn_both(left, right, true, facts),
             NirBinaryOp::BitAnd if polarity && boolean => {
-                self.learn(left, true, facts);
-                self.learn(right, true, facts);
+                self.learn_both(left, right, true, facts);
             }
-            NirBinaryOp::Or if !polarity => {
-                self.learn(left, false, facts);
-                self.learn(right, false, facts);
-            }
+            NirBinaryOp::Or if !polarity => self.learn_both(left, right, false, facts),
             NirBinaryOp::BitOr if !polarity && boolean => {
-                self.learn(left, false, facts);
-                self.learn(right, false, facts);
+                self.learn_both(left, right, false, facts);
             }
             NirBinaryOp::Lt
             | NirBinaryOp::LtEq
@@ -601,6 +593,16 @@ impl Walk<'_, '_> {
         }
     }
 
+    /// Learn that `left` and then `right` evaluated to `polarity`: what `left`
+    /// told stands only where `right` writes none of it.
+    fn learn_both(&self, left: Operand, right: Operand, polarity: bool, facts: &mut Facts) {
+        self.learn(left, polarity, facts);
+        if let Operand::Expr(r) = right {
+            invalidate(facts, &Writes::of(self.engine, NodeRef::Expr(r)));
+        }
+        self.learn(right, polarity, facts);
+    }
+
     /// The facts `x = value` gives, `x` freshly written.
     fn define(&self, x: u32, value: Operand, facts: &mut Facts) {
         invalidate_one(facts, x);
@@ -624,6 +626,14 @@ impl Walk<'_, '_> {
         };
         if p.mentions(x) || q.mentions(x) {
             return;
+        }
+        // The condition compares what the arms then yield, so neither arm may
+        // write it in between.
+        if let Operand::Expr(e) = value {
+            let writes = Writes::of(self.engine, NodeRef::Expr(e));
+            if p.terms.iter().chain(&q.terms).any(|&(v, _)| writes.contains(v)) {
+                return;
+            }
         }
         needs.extend(q_needs);
         let cond = resolve(self.engine, self.binds, cond);
