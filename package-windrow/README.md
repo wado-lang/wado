@@ -13,7 +13,7 @@ works for any language Gale has a grammar for. It reads Rust and Wado.
 ## Usage
 
 ```sh
-wado run package-windrow/src/main.wado -- [--min-tokens N] [--similarity S] [--names] [--diff] <path>…
+wado run package-windrow/src/main.wado -- [--min-tokens N] [--similarity S] [--names] [--diff] [--cache DIR] <path>…
 ```
 
 A path is a `.rs` or `.wado` file, or a directory searched for them. In a Git
@@ -50,6 +50,13 @@ Standard error names a source file the diff adds lines to that Windrow did not
 read, and counts the lines added under a header with no `b/` path, as
 `diff.noprefix` writes.
 
+`--cache` keeps what each file adds to a scan under `DIR`, one file per source
+content, so a later scan parses only the files whose content it has not seen.
+An entry is keyed by the source's extension and content, under a directory
+keyed by the options that change what is gathered, so neither an edit nor an
+option reads a stale one. Scans sharing a directory may run at once. Nothing
+removes an entry no file has any more: delete the directory to reclaim it.
+
 Each group prints its largest member's size, the least similarity between two
 of its members, and every member's lines, the groups that repeat the most
 tokens first:
@@ -62,8 +69,16 @@ tokens first:
 
 Standard error ends with how many files it read, how many megabytes they hold
 and how many groups it found, then the seconds it spent reading and parsing,
-comparing, and in all, and the megabytes it read per second. Over this
-repository, reading takes 6 times as long as comparing.
+comparing, and in all, and the megabytes it read per second.
+
+Over this repository (`wado run -O2 package-windrow/src/main.wado -- [--cache build/windrow] .`,
+32 MB in 1,634 files), relative to comparing:
+
+| Scan                   | Reading | Comparing | Cache size |
+| ---------------------- | ------- | --------- | ---------- |
+| No cache               | 9×      | 1×        |            |
+| Cache, first scan      | 11×     | 1×        | 37 MB      |
+| Cache, nothing changed | 1×      | 1×        | 37 MB      |
 
 Every two members of a group are alike, and of sizes within the similarity of
 each other. A group is reported at the largest nodes that are, so a member's

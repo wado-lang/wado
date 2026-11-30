@@ -156,6 +156,10 @@ struct Units {
 }
 
 impl Units {
+    fn empty() -> Units {
+        return Units { site: [], tokens: [], parent: [], signature: [], names: [], named: [], varied: [] };
+    }
+
     fn push(&mut self, hasher: &Hasher, site: Site, tokens: i32, parent: i32, signature: &List<u64>, names: &List<u64>) {
         self.site.push(site);
         self.tokens.push(tokens);
@@ -439,7 +443,7 @@ impl Scanner {
         assert min_tokens >= K, "a node shorter than one run has no runs to compare";
         return Scanner {
             hasher: Hasher::new(measure),
-            units: Units { site: [], tokens: [], parent: [], signature: [], names: [], named: [], varied: [] },
+            units: Units::empty(),
             min_tokens,
             files: 0,
         };
@@ -447,18 +451,126 @@ impl Scanner {
 
     /// Adds a tree, whose sites name it by the number of trees added before it.
     pub fn add(&mut self, tree: &Tree) {
-        let file = self.files;
-        self.files += 1;
+        self.push(&self.units_of(tree));
+    }
+
+    /// What `tree` adds to a scan, apart from any other tree.
+    pub fn units_of(&self, tree: &Tree) -> FileUnits {
+        let mut units = Units::empty();
         let s = shapes(tree);
         let lines = LineIndex::of(&tree.source);
-        let first_unit = self.units.tokens.len();
-        let rows = gather(&mut self.units, &self.hasher, file, tree, &lines, &s, self.min_tokens);
-        gather_runs(&mut self.units, &self.hasher, file, tree, &lines, &s, self.min_tokens, first_unit, &rows);
+        let rows = gather(&mut units, &self.hasher, 0, tree, &lines, &s, self.min_tokens);
+        gather_runs(&mut units, &self.hasher, 0, tree, &lines, &s, self.min_tokens, 0, &rows);
+        return FileUnits { units, names: self.hasher.names };
+    }
+
+    /// Adds what `units_of` read from a tree, as `add` adds the tree.
+    pub fn push(&mut self, file: &FileUnits) {
+        assert file.names == self.hasher.names, "units gathered by another measure";
+        let base = self.units.tokens.len();
+        let from = &file.units;
+        for let mut u = 0; u < from.tokens.len(); u += 1 {
+            let site = from.site[u];
+            self.units.site.push(Site { ..site, file: self.files });
+            let parent = from.parent[u];
+            self.units.parent.push(if parent < 0 { -1 } else { base + parent });
+        }
+        self.units.tokens.extend(&from.tokens);
+        self.units.signature.extend(&from.signature);
+        self.units.names.extend(&from.names);
+        self.units.named.extend(&from.named);
+        self.units.varied.extend(&from.varied);
+        self.files += 1;
+    }
+
+    /// What `units_of` depends on beyond the tree, as text: a cache of its
+    /// results is valid under one fingerprint only.
+    pub fn fingerprint(&self) -> String {
+        return `units ${UNITS_VERSION}, min tokens ${self.min_tokens}, names ${self.hasher.names}`;
     }
 
     pub fn groups(&self, similarity: f64) -> List<Group> {
         return groups_of(&self.units, similarity);
     }
+}
+
+/// What a change to `units_of` advances, so a cache keeps no units it gathered
+/// before: the cache test pins the units of a sample to it.
+pub global UNITS_VERSION: i32 = 1;
+
+/// The units one tree adds to a scan, its sites naming file 0 and its parents
+/// numbered from its first unit.
+pub struct FileUnits {
+    units: Units,
+    names: bool,
+}
+
+impl FileUnits {
+    /// The units as little-endian columns, which `from_bytes` reads back.
+    pub fn to_bytes(&self) -> ByteList {
+        let u = &self.units;
+        let n = u.tokens.len();
+        let mut out: ByteList = [];
+        put_i32(&mut out, n);
+        out.push(if self.names { 1 } else { 0 });
+        for let site of &u.site {
+            put_i32(&mut out, site.start);
+            put_i32(&mut out, site.end);
+            put_i32(&mut out, site.first_line);
+            put_i32(&mut out, site.last_line);
+        }
+        for let i of 0..<n {
+            put_i32(&mut out, u.tokens[i]);
+            put_i32(&mut out, u.parent[i]);
+            out.push(if u.named[i] { 1 } else { 0 } | if u.varied[i] { 2 } else { 0 });
+        }
+        for let v of &u.signature {
+            put_u16(&mut out, *v);
+        }
+        for let v of &u.names {
+            put_u16(&mut out, *v);
+        }
+        return out;
+    }
+
+    pub fn from_bytes(bytes: &ByteList) -> FileUnits {
+        let b = bytes.as_byte_slice();
+        let n = i32::from_le_at(b, 0);
+        let names = b[4] == 1;
+        let mut units = Units::empty();
+        let mut at = 5;
+        for let _ of 0..<n {
+            let site = List::<i32>::from_le_bytes(b.slice(at, at + 16));
+            units.site.push(Site { file: 0, start: site[0], end: site[1], first_line: site[2], last_line: site[3] });
+            at += 16;
+        }
+        for let _ of 0..<n {
+            units.tokens.push(i32::from_le_at(b, at));
+            units.parent.push(i32::from_le_at(b, at + 4));
+            units.named.push(b[at + 8] & 1 != 0);
+            units.varied.push(b[at + 8] & 2 != 0);
+            at += 9;
+        }
+        units.signature = List::<u16>::from_le_bytes(b.slice(at, at + n * H * 2));
+        at += n * H * 2;
+        if names {
+            units.names = List::<u16>::from_le_bytes(b.slice(at, at + n * H * 2));
+            at += n * H * 2;
+        }
+        assert at == b.len(), "the bytes hold one file's units and nothing after";
+        return FileUnits { units, names };
+    }
+}
+
+fn put_i32(out: &mut ByteList, v: i32) {
+    for let shift of [0, 8, 16, 24] as List<i32> {
+        out.push((v >> shift) as u8);
+    }
+}
+
+fn put_u16(out: &mut ByteList, v: u16) {
+    out.push(v as u8);
+    out.push((v >> 8) as u8);
 }
 
 pub fn find_similar(

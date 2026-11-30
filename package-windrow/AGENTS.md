@@ -19,7 +19,9 @@ gathers from it, so a scan holds no tree. It gathers MinHash signatures of every
 set of token runs and of its spelled names bottom-up, and of each shortest run
 of statements reaching the minimum size, pairs the nodes banding puts together
 (locality-sensitive hashing), and joins the pairs alike enough into groups
-whose every two members are.
+whose every two members are. What one tree adds is a `FileUnits`, which
+`cache.wado` keeps as bytes between scans; a change to what `units_of` gathers
+advances `UNITS_VERSION`, which `tests/cache_test.wado` pins.
 
 A grammar comes from the package that exports it, with the one Kiln clause that
 generates it: a second clause on the same file is an error. Rust's is
