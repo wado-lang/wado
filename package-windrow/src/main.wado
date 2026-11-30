@@ -36,13 +36,16 @@ fn source_files(root: &String) -> List<String> with (Stderr, Preopens, Process) 
         }
         return out;
     }
-    if let Ok(listed) = git_files(root) {
-        for let path of listed {
-            if is_source(&path) {
-                out.push(path);
+    match git_files(root) {
+        Ok(listed) => {
+            for let path of listed {
+                if is_source(&path) {
+                    out.push(path);
+                }
             }
-        }
-        return out;
+            return out;
+        },
+        Err(e) => eprintln(`walking ${root}, which git does not list: ${e}`),
     }
     let walk = match fs::walk_dir(root, walks_into) {
         Ok(w) => w,
