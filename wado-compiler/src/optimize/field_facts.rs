@@ -333,9 +333,10 @@ struct Bindings {
     single: IndexMap<u32, Option<Operand>>,
     /// Locals an assignment changes.
     assigned: IndexSet<u32>,
-    /// Every value each local is bound or assigned. A parameter also holds the
-    /// value it entered with, which no write names.
+    /// Every value each local is bound or assigned.
     writes: IndexMap<u32, Vec<Operand>>,
+    /// Parameters, which also hold the value they entered with, which no write
+    /// names.
     params: IndexSet<u32>,
     /// Locals a write gives no value to read: one a pattern binds or a `&mut`
     /// reaches.
