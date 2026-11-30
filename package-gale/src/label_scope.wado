@@ -13,7 +13,7 @@ use { PredicateSite, predicates_met_entering } from "./gate_conditions.wado";
 /// The bindings of an alternative whose `ops[i]` lowers `elements[first_element + i]`,
 /// `named` being the binding bases the rule's bodies name. Each binding a body
 /// may read before the label is bound is `Shared`, renamed apart from the rest.
-pub fn alt_label_scope(
+internal fn alt_label_scope(
     elements: &List<Element>,
     ops: &List<Op>,
     actions: &List<AltAction>,
@@ -64,7 +64,7 @@ pub fn alt_label_scope(
 /// The labels `rule`'s `@after` reads where the rule has several alternatives:
 /// `@after` runs once the alternative that bound them has ended, so each
 /// alternative leaves its label's value in the rule's value struct.
-pub fn after_labels(rule: &ParserRule) -> List<LabelCapture> {
+internal fn after_labels(rule: &ParserRule) -> List<LabelCapture> {
     let mut out: List<LabelCapture> = [];
     if let Some(after) = &rule.after_action && rule.alternatives.len() > 1 {
         for let alt of &rule.alternatives {

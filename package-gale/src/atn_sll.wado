@@ -81,7 +81,7 @@ fn is_guarded(field: i64) -> bool {
 }
 
 /// One state of a decision's DFA.
-pub variant SllNode {
+internal variant SllNode {
     /// The tokens read so far leave this alternative alone.
     Alt(i32),
     /// The simulator decides.
@@ -91,13 +91,13 @@ pub variant SllNode {
 }
 
 /// The tokens that lead to node `to`.
-pub struct SllEdge {
+internal struct SllEdge {
     pub tokens: List<i32>,
     pub to: i32,
 }
 
 /// A decision's DFA over token kinds `0..kinds`. Node 0 is the start.
-pub struct SllDfa {
+internal struct SllDfa {
     pub nodes: List<SllNode>,
     pub kinds: i32,
 }
@@ -267,7 +267,7 @@ fn merge_runs(keys: List<i64>, runs: List<i32>) -> List<i64> {
 }
 
 /// Explores the DFAs of one ATN's decisions, sharing the closures they reach.
-pub struct SllExplorer {
+internal struct SllExplorer {
     atn: Atn,
     eof: i32,
     /// Per rule, the states a call to it returns to.
@@ -930,7 +930,7 @@ fn prune_asking(nodes: List<SllNode>) -> List<SllNode> {
 /// nodes, and the branches whose tokens lead to the same nodes, within one DFA
 /// or across two, whatever their depth. A branch reads the token where its
 /// reader stands, so one node serves every depth.
-pub struct SllForest {
+internal struct SllForest {
     pub nodes: List<SllNode>,
     /// The token kinds every DFA reads, `0..kinds`.
     kinds: i32,
@@ -1009,14 +1009,14 @@ fn successors_first(nodes: &List<SllNode>) -> List<i32> {
 
 /// The function a parser predicts `decision` through: it matches the DFA's
 /// tokens, and asks the simulator where the DFA leaves the decision open.
-pub fn sll_decide_fn_name(decision: i32) -> String {
+internal fn sll_decide_fn_name(decision: i32) -> String {
     return `atn_decide_${decision}`;
 }
 
 /// The function a parser reads `decision`'s DFA through where it predicts
 /// under predicates: the alternative the DFA settles, or -1, where the
 /// simulator decides with the predicates.
-pub fn sll_gated_fn_name(decision: i32) -> String {
+internal fn sll_gated_fn_name(decision: i32) -> String {
     return `atn_gated_${decision}`;
 }
 
@@ -1026,7 +1026,7 @@ global ATN_VERIFIED_KNOWN: String = "atn_verified_known";
 
 /// The call `atn_verified_known(decision, pos, || walk, pick)`: the walk runs
 /// only where the DFA picked.
-pub fn atn_verified_known_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
+internal fn atn_verified_known_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     decision: i32,
     pos: S,
     walk: S1,
@@ -1037,14 +1037,14 @@ pub fn atn_verified_known_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
 
 /// Under `prediction: "verify"`, what a shortcut's answer goes through: the answer,
 /// checked against the simulator's.
-pub global ATN_VERIFIED: String = "atn_verified";
+internal global ATN_VERIFIED: String = "atn_verified";
 
 /// What a check whose verdict the caller took goes through.
 global ATN_VERIFIED_AGAINST: String = "atn_verified_against";
 
 /// What picked an answer `ATN_VERIFIED` checks. The call passes its
 /// discriminant, and only the panic spells it out.
-pub enum AtnPicker {
+internal enum AtnPicker {
     Tournament,
     Repeat,
     LookaheadDfa,
@@ -1072,7 +1072,7 @@ fn atn_picker_code(picker: &AtnPicker) -> i32 {
 
 /// The call `atn_verified(decision, …, answer)` that checks `answer`, the pick
 /// `picker` made over the same `atn`, `tokens`, `pos` and `prec`.
-pub fn atn_verified_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3: AsStrSlice, S4: AsStrSlice>(
+internal fn atn_verified_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3: AsStrSlice, S4: AsStrSlice>(
     decision: i32,
     picker: AtnPicker,
     atn: S,
@@ -1086,7 +1086,7 @@ pub fn atn_verified_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3: AsSt
 
 /// Emit `sll_decide_fn_name(decision)`, which reads the DFA `forest` holds
 /// from node `start`.
-pub fn gen_sll_decide_fn(w: &mut CodeWriter, decision: i32, start: i32, forest: &SllForest, analysis: &GrammarAnalysis) {
+internal fn gen_sll_decide_fn(w: &mut CodeWriter, decision: i32, start: i32, forest: &SllForest, analysis: &GrammarAnalysis) {
     let mut f = FnSpec::new(sll_decide_fn_name(decision));
     f.add_param({ name: "atn", type: "&mut AtnPredictor" });
     f.add_param({ name: "tokens", type: "&Array<i32>" });
@@ -1102,7 +1102,7 @@ pub fn gen_sll_decide_fn(w: &mut CodeWriter, decision: i32, start: i32, forest: 
 
 /// Emit `sll_gated_fn_name(decision)`, which reads the DFA `forest` holds from
 /// node `start`.
-pub fn gen_sll_gated_fn(w: &mut CodeWriter, decision: i32, start: i32, forest: &SllForest, analysis: &GrammarAnalysis) {
+internal fn gen_sll_gated_fn(w: &mut CodeWriter, decision: i32, start: i32, forest: &SllForest, analysis: &GrammarAnalysis) {
     FnSpec::new(sll_gated_fn_name(decision))
         .add_param({ name: "tokens", type: "&Array<i32>" })
         .add_param({ name: "pos", type: "i32" })
@@ -1116,7 +1116,7 @@ pub fn gen_sll_gated_fn(w: &mut CodeWriter, decision: i32, start: i32, forest: &
 
 /// Emit each branch `forest` reaches from more than one place as a function
 /// returning the alternative it decides, or -1 where it asks.
-pub fn gen_sll_shared_fns(w: &mut CodeWriter, forest: &SllForest, analysis: &GrammarAnalysis) {
+internal fn gen_sll_shared_fns(w: &mut CodeWriter, forest: &SllForest, analysis: &GrammarAnalysis) {
     for let n of 0..<forest.nodes.len() {
         if forest.shared(n) {
             FnSpec::new(sll_node_fn_name(n))
@@ -1139,7 +1139,7 @@ fn sll_node_fn_name(node: i32) -> String {
 /// The call `atn_verified_against(decision, …, answer)` that checks `answer`,
 /// the pick `picker` made at `pos`, against `verdict`, the simulator's
 /// `[alt, viable]` there.
-pub fn atn_verified_against_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
+internal fn atn_verified_against_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     decision: i32,
     picker: AtnPicker,
     pos: S,
@@ -1151,7 +1151,7 @@ pub fn atn_verified_against_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
 
 /// The call recording that `picker` would pick `alt` where the simulator picked
 /// `simulated`, on `decision` at `pos`.
-pub fn atn_shadow_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
+internal fn atn_shadow_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     decision: i32,
     picker: AtnPicker,
     pos: S,
@@ -1162,12 +1162,12 @@ pub fn atn_shadow_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
 }
 
 /// What records a static pick that differs from the simulator's.
-pub global ATN_SHADOW: String = "atn_shadow";
+internal global ATN_SHADOW: String = "atn_shadow";
 
 /// What a parse calls before it starts and once it has ended. The first hands
 /// back the state of a parse this one runs inside, which the second restores.
-pub global ATN_VERIFY_BEGIN: String = "atn_verify_begin";
-pub global ATN_VERIFY_END: String = "atn_verify_end";
+internal global ATN_VERIFY_BEGIN: String = "atn_verify_begin";
+internal global ATN_VERIFY_END: String = "atn_verify_end";
 
 /// Emit what `prediction: "verify"` checks through. `ATN_VERIFIED` asks the
 /// simulator under no predicate, and `ATN_VERIFIED_AGAINST` takes its verdict;
@@ -1181,7 +1181,7 @@ pub global ATN_VERIFY_END: String = "atn_verify_end";
 /// The first difference is kept, and fails the parse only where it ends with
 /// no syntax error: on input the jar rejects, the simulator's pick is a guess
 /// at how to fail, and the static path's differs from it without being wrong.
-pub fn gen_atn_verified_fn(w: &mut CodeWriter) {
+internal fn gen_atn_verified_fn(w: &mut CodeWriter) {
     GlobalSpec::new("ATN_MISMATCH", "String", "\"\"").set_mut().emit(w);
     w.blank();
     FnSpec::new(ATN_VERIFY_BEGIN).set_return_type("String").emit(w, |w| {

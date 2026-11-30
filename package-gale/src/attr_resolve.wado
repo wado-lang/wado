@@ -14,7 +14,7 @@ use { to_snake_case, escape_ident } from "./ident.wado";
 
 /// What a `$name` reference resolves to. Determines how the substitution
 /// engine rewrites it (value-channel field, context-API call, ...).
-pub variant AttrTarget {
+internal variant AttrTarget {
     /// A parser special: `$text`, `$ctx`, `$start`, `$stop`, `$_p`.
     ParserSpecial,
     /// A lexer special: `$text`, `$type`, `$channel`, `$mode`.
@@ -35,7 +35,7 @@ pub variant AttrTarget {
 
 /// A resolved attribute reference: its target classification, the base
 /// name, the `.member` suffix (validated), and the fragment span to rewrite.
-pub struct ResolvedAttr {
+internal struct ResolvedAttr {
     pub target: AttrTarget,
     pub name: String,
     pub member: Option<String> = null,
@@ -50,7 +50,7 @@ pub struct ResolvedAttr {
 /// One binding an alternative made: the post-dedup local a `$ref` resolves to,
 /// plus what it was bound from. Built after dedup, so `e_2` and a same-named
 /// label over two rules both reach the real local.
-pub struct AltBinding {
+internal struct AltBinding {
     pub is_token: bool,
     /// Pre-dedup base name — the label, or the element's own name.
     pub base: String,
@@ -75,7 +75,7 @@ impl AltBinding {
 /// What a body finds where it reads a label. ANTLR4 keeps one in a field of
 /// the rule's context, which holds the last binding and is `null` before the
 /// first.
-pub enum LabelReach {
+internal enum LabelReach {
     /// A local bound once, ahead of every body that reads it.
     Bound,
     /// A local declared where the alternative starts, which every binding of
@@ -90,7 +90,7 @@ pub enum LabelReach {
 
 /// Every label and element reference of `rule`, as a decision ahead of its
 /// alternatives finds them.
-pub fn unmatched_bindings(rule: &RuleAttrs) -> List<AltBinding> {
+internal fn unmatched_bindings(rule: &RuleAttrs) -> List<AltBinding> {
     let env = &rule.env;
     let mut out: List<AltBinding> = [];
     let mut push = |is_token: bool, name: &String, ref_name: &String| {
@@ -115,7 +115,7 @@ pub fn unmatched_bindings(rule: &RuleAttrs) -> List<AltBinding> {
 /// `rules` is the parser-rule table, used to validate a rule member against
 /// the referenced rule's `returns` fields. Returns the resolved list, or an
 /// error message naming the first unresolvable reference / member.
-pub fn resolve_attrs<S: AsStrSlice>(
+internal fn resolve_attrs<S: AsStrSlice>(
     body: S,
     rule: &RuleAttrs,
     rules: &List<RuleAttrs>,
@@ -311,7 +311,7 @@ fn is_rule_member<S: AsStrSlice, S1: AsStrSlice>(m: S, rule_name: S1, rules: &Li
 
 /// The CST pseudo-members every rule reference exposes (`.text` / `.ctx` /
 /// `.start` / `.stop`), independent of its declared `returns`.
-pub fn is_rule_pseudo_member<S: AsStrSlice>(name: S) -> bool {
+internal fn is_rule_pseudo_member<S: AsStrSlice>(name: S) -> bool {
     return name matches { "text" | "ctx" | "start" | "stop" };
 }
 

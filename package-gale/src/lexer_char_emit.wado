@@ -9,7 +9,7 @@ use { GeneralCategoryGroup } from "core:icu";
 /// One char step: fail unless the char at the cursor is in `cc`, then move past
 /// it. A positive class of ASCII ranges is tested on the byte alone and moves
 /// one byte, since no byte of a multi-byte UTF-8 char is ASCII.
-pub fn gen_char_class<S: AsStrSlice>(w: &mut CodeWriter, cc: &CharClass, fail_action: S) {
+internal fn gen_char_class<S: AsStrSlice>(w: &mut CodeWriter, cc: &CharClass, fail_action: S) {
     w.line(`if pos >= src.len() { ${fail_action}; }`);
     let cond = char_class_disjunction(w, cc);
     if cc.negated {
@@ -29,7 +29,7 @@ fn ranges_are_ascii(ranges: &List<CharRange>) -> bool {
 }
 
 /// The expression reading the byte at `base + offset`.
-pub fn src_byte<S: AsStrSlice>(base: S, offset: i32) -> String {
+internal fn src_byte<S: AsStrSlice>(base: S, offset: i32) -> String {
     return if offset == 0 { `unchecked src.byte_at(${base})` } else { `unchecked src.byte_at(${base} + ${offset})` };
 }
 
@@ -41,7 +41,7 @@ fn byte_pat(start: u32, end: u32) -> String {
     return `${byte_lit(start)}..=${byte_lit(end)}`;
 }
 
-pub fn byte_lit(b: u32) -> String {
+internal fn byte_lit(b: u32) -> String {
     if b == 0x27 || b == 0x5C {
         return `b'\\${b as u8 as char}'`;
     }
@@ -53,7 +53,7 @@ pub fn byte_lit(b: u32) -> String {
 
 /// The tests that fail unless the UTF-8 bytes of `c` sit at `base + offset`,
 /// ASCII letters folded under `ci`. The caller has checked the bytes are there.
-pub fn literal_char_mismatches<S: AsStrSlice>(base: S, offset: i32, c: char, ci: bool) -> List<String> {
+internal fn literal_char_mismatches<S: AsStrSlice>(base: S, offset: i32, c: char, ci: bool) -> List<String> {
     let code = c as u32;
     if code < 0x80 {
         let lower = c.to_ascii_lowercase();
@@ -105,7 +105,7 @@ fn char_class_disjunction(w: &mut CodeWriter, cc: &CharClass) -> String {
 
 /// A char or range pattern for generated source, escaping any char past ASCII
 /// that prints as nothing on its own.
-pub fn char_pat(start: char, end: char) -> String {
+internal fn char_pat(start: char, end: char) -> String {
     if start == end {
         return quoted_char(start);
     }

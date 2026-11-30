@@ -26,7 +26,7 @@ use { AltBinding } from "./attr_resolve.wado";
 ///
 /// A body the translator refuses is simply absent, and the gate analysis refuses
 /// it in turn.
-pub fn translate_gate_bodies(grammar: &Grammar, settings: &GenSettings) -> HashMap<i32, String> {
+internal fn translate_gate_bodies(grammar: &Grammar, settings: &GenSettings) -> HashMap<i32, String> {
     let mut out = HashMap::<i32, String>::new();
     if !settings.emit_actions {
         return out;
@@ -97,7 +97,7 @@ global NO_GATE_BINDINGS: List<AltBinding> = [];
 /// ANTLR concatenates a recognizer's blocks and so does this, as one body: a
 /// method in the second calls one declared in the first, and which methods
 /// mutate is a fixed point over all of them.
-pub fn collect_members(
+internal fn collect_members(
     grammar: &Grammar,
     settings: &GenSettings,
     diagnostics: &mut Diagnostics,

@@ -81,12 +81,12 @@ use { HashMap, HashSet } from "core:collections";
 
 /// A grammar literal rendered the way ANTLR4's vocabulary shows it: the source
 /// form, single-quoted.
-pub type LitName = String;
+internal type LitName = String;
 
 /// Tag `text` as a grammar literal's display name: `lit_name("+")` formats to
 /// `'+'`. `LitToken.text` holds the literal with its escapes already resolved,
 /// so this puts them back — a readable rendering, not a round-trip.
-pub fn lit_name<S: AsStrSlice>(text: S) -> LitName {
+internal fn lit_name<S: AsStrSlice>(text: S) -> LitName {
     return text.as_str_slice().to_string() as LitName;
 }
 
@@ -100,7 +100,7 @@ fn class_holds(cc: &CharClass, c: char) -> bool {
     return cc.negated != cc.ranges.iter_ref().any(|r: &CharRange| r.start <= c <= r.end);
 }
 
-pub fn collect_literal_tokens(parser_rules: &List<ParserRule>) -> List<LitToken> {
+internal fn collect_literal_tokens(parser_rules: &List<ParserRule>) -> List<LitToken> {
     let mut seen: List<String> = [];
     let mut result: List<LitToken> = [];
     for let rule of parser_rules {
@@ -163,7 +163,7 @@ fn collect_lits_from_element(elem: &Element, seen: &mut List<String>, result: &m
 
 /// One position in the canonical token numbering: slot `i` of
 /// `token_slot_order` is the token whose kind id is `i`.
-pub variant TokenSlot {
+internal variant TokenSlot {
     /// Index into the lexer-rule list (non-fragment).
     Rule(i32),
     /// The `TK_EOF` sentinel.
@@ -190,7 +190,7 @@ pub variant TokenSlot {
 /// identifier (`ERROR : .;` is itself a catch-all aligned with the
 /// sentinel's role; `EOF` stays uncollapsed as an ANTLR4-reserved
 /// built-in). Literal tokens close the numbering.
-pub fn token_slot_order(lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToken>) -> List<TokenSlot> {
+internal fn token_slot_order(lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToken>) -> List<TokenSlot> {
     let mut slots: List<TokenSlot> = [];
     for let want_deferred of [false, true] {
         for let mut i = 0; i < lexer_rules.len(); i += 1 {
@@ -217,7 +217,7 @@ pub fn token_slot_order(lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToke
 
 /// The token kinds by kind id, with the names `token_kind_name` and
 /// `TOKEN_NAMES` give them.
-pub fn lexer_token_table(lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToken>) -> LexerTokenTable {
+internal fn lexer_token_table(lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToken>) -> LexerTokenTable {
     let mut kinds: List<LexerTokenKind> = [];
     for let slot of &token_slot_order(lexer_rules, lit_tokens) {
         kinds.push(match *slot {
@@ -260,7 +260,7 @@ fn rule_name_exists<S: AsStrSlice>(lexer_rules: &List<LexerRule>, name: S) -> bo
     return lexer_rules.iter_ref().any(|rule| !rule.is_fragment && rule.name == name.as_str_slice());
 }
 
-pub fn settle_lexer<S: AsStrSlice>(
+internal fn settle_lexer<S: AsStrSlice>(
     grammar: &LoweredGrammar,
     atn_class: HashMap<String, i32>,
     members: &MemberDecls,
@@ -611,7 +611,7 @@ fn fragment_is_callable(rule: &LexerRule, all_rules: &List<LexerRule>) -> bool {
 
 /// Rewrite each group or fragment reference hiding a contested alternation from
 /// what follows it, so the alternation scores its arms against that suffix.
-pub fn splice_suffixed_alternations(grammar: &mut Grammar) {
+internal fn splice_suffixed_alternations(grammar: &mut Grammar) {
     let mut scope = SpliceScope { rules: grammar.lexer_rules, ci: false };
     for let rule of &mut grammar.lexer_rules {
         scope.ci = rule.case_insensitive;
@@ -852,7 +852,7 @@ fn seq_ends_contested(seq: &LexerAlternative, scope: &SpliceScope) -> bool {
 /// Whether an alternation takes the longest arm and two arms can match the same
 /// text. An arm carrying a predicate rules it out: `latn_match` refuses one, so
 /// such an alternation is never the undecidable-arms case routed to the lexer ATN.
-pub fn lexer_alts_contested(arms: &List<LexerAlternative>, rules: &List<LexerRule>, casing: Casing) -> bool {
+internal fn lexer_alts_contested(arms: &List<LexerAlternative>, rules: &List<LexerRule>, casing: Casing) -> bool {
     return arms.len() >= 2
         && !arms.iter_ref().any(|a| lexer_alt_has_predicate_below(a, rules))
         && !lexer_arms_share_fixed_len(arms, rules)
@@ -876,7 +876,7 @@ fn lexer_rule_reaches_self(rule: &LexerRule, all_rules: &List<LexerRule>) -> boo
 /// Whether `alts` reference the rule `target`, directly or through the
 /// fragments they call (and the token rules, under `through_tokens`).
 /// `visited` guards rule cycles.
-pub fn lexer_alts_reach<S: AsStrSlice>(
+internal fn lexer_alts_reach<S: AsStrSlice>(
     target: S,
     alts: &List<LexerAlternative>,
     all_rules: &List<LexerRule>,
@@ -894,7 +894,7 @@ pub fn lexer_alts_reach<S: AsStrSlice>(
 }
 
 /// `lexer_alts_reach` for one element.
-pub fn lexer_elem_reaches<S: AsStrSlice>(
+internal fn lexer_elem_reaches<S: AsStrSlice>(
     target: S,
     elem: &LexerElement,
     all_rules: &List<LexerRule>,
@@ -974,7 +974,7 @@ fn lexer_elem_refs_rule<S: AsStrSlice>(elem: &LexerElement, name: S) -> bool {
 
 /// Which of `$mode`'s two fields the grammar's lexer bodies name. Read from the
 /// `.g4` bodies, so it has to run before staging translates them into Wado.
-pub fn lexer_mode_attr_use(grammar: &Grammar) -> ModeAttrUse {
+internal fn lexer_mode_attr_use(grammar: &Grammar) -> ModeAttrUse {
     let mut out = ModeAttrUse {};
     for let rule of &grammar.lexer_rules {
         for let alt of &rule.body {
@@ -1017,7 +1017,7 @@ fn element_mode_attr_use(elem: &LexerElement, out: &mut ModeAttrUse) {
 /// `superClass` grammar. Such a grammar still qualifies when every action body
 /// is nothing but `this.<method>()` base calls: the rewrite turns those into
 /// Wado on its own, with no host translator involved.
-pub fn lexer_grammar_executes_actions(grammar: &Grammar) -> bool {
+internal fn lexer_grammar_executes_actions(grammar: &Grammar) -> bool {
     // An unwired base leaves every `this.` call in place, and no translator has
     // a receiver for it.
     if lexer_bodies_name_unwired_base(grammar) {
@@ -1042,7 +1042,7 @@ pub fn lexer_grammar_executes_actions(grammar: &Grammar) -> bool {
 /// replay cannot reach still warns. A rule carrying a body folds
 /// into neither dispatch shortcut (`lexer_rule_carries_body`), so it keeps the
 /// `try_` fn that sets `best_act`.
-pub fn lexer_rule_executes_actions(grammar_executes: bool, rule: &LexerRule) -> bool {
+internal fn lexer_rule_executes_actions(grammar_executes: bool, rule: &LexerRule) -> bool {
     return grammar_executes && !rule.is_fragment && !rule.is_virtual;
 }
 
@@ -1067,7 +1067,7 @@ fn lexer_rule_executed_action_ids(
 
 /// Remove every `{ ... }` action written in a fragment, predicates kept: the
 /// jar runs only the actions of the rule that matched the token.
-pub fn drop_fragment_actions(rules: &mut List<LexerRule>) {
+internal fn drop_fragment_actions(rules: &mut List<LexerRule>) {
     for let rule of &mut *rules {
         if rule.is_fragment {
             rule.body = without_actions(&rule.body);
@@ -1122,7 +1122,7 @@ fn inlined_alts_of(elem: &LexerElement, all_rules: &List<LexerRule>) -> List<Lex
 /// Every action id codegen runs anywhere in the grammar's lexer. A fragment's
 /// actions run through the rules that inline it, not through the fragment's own
 /// entry, so the warn pass has to ask the whole grammar rather than one rule.
-pub fn lexer_grammar_run_action_ids(all_rules: &List<LexerRule>, grammar_executes: bool) -> List<i32> {
+internal fn lexer_grammar_run_action_ids(all_rules: &List<LexerRule>, grammar_executes: bool) -> List<i32> {
     let mut out: List<i32> = [];
     for let rule of all_rules {
         lexer_rule_executed_action_ids(all_rules, grammar_executes, rule, &mut out);
@@ -1152,7 +1152,7 @@ fn executed_action_rule_names(all_rules: &List<LexerRule>, grammar_executes: boo
 /// an executing rule. An action the replay cannot reach — one under a `~`, or in
 /// a recursive fragment the emit calls rather than inlines — is unhandled.
 /// Drives the loud safety net (`warn_unhandled_lexer_actions` in `codegen`).
-pub fn collect_unhandled_lexer_alt_action_ids(
+internal fn collect_unhandled_lexer_alt_action_ids(
     alt: &LexerAlternative,
     executes: bool,
     all_rules: &List<LexerRule>,
@@ -1176,7 +1176,7 @@ pub fn collect_unhandled_lexer_alt_action_ids(
 
 /// Every semantic-predicate id `rule` carries, its referenced rules included:
 /// the lexer ATN inlines those, so their predicates share the rule's fate.
-pub fn collect_lexer_predicate_ids(rule: &LexerRule, all_rules: &List<LexerRule>, out: &mut List<i32>) {
+internal fn collect_lexer_predicate_ids(rule: &LexerRule, all_rules: &List<LexerRule>, out: &mut List<i32>) {
     let mut visiting: List<String> = [];
     push_lexer_rule_predicate_ids(rule, all_rules, &mut visiting, out);
 }
@@ -1305,7 +1305,7 @@ fn lexer_rule_has_non_greedy(rule: &LexerRule, all_rules: &List<LexerRule>) -> b
     return lexer_alts_have_non_greedy(&rule.body, all_rules, &mut visiting);
 }
 
-pub fn lexer_alts_have_non_greedy(
+internal fn lexer_alts_have_non_greedy(
     alts: &List<LexerAlternative>,
     all_rules: &List<LexerRule>,
     visiting: &mut List<String>,
@@ -2025,14 +2025,14 @@ fn lexer_alts_leading_chars(
 
 /// How a leading-chars read folds case. `Unknown` reads positive sets folded
 /// and complements not, a superset of either folding.
-pub enum Casing {
+internal enum Casing {
     Sensitive,
     Insensitive,
     Unknown,
 }
 
 /// The casing a `ci` flag names.
-pub fn casing_of(ci: bool) -> Casing {
+internal fn casing_of(ci: bool) -> Casing {
     return if ci { Casing::Insensitive } else { Casing::Sensitive };
 }
 
@@ -2044,7 +2044,7 @@ fn folds_positive(casing: Casing) -> bool {
 /// The casing `rule` is read in when referenced from `casing`. A non-recursive
 /// fragment is planned in its caller's folding; a rule with its own matcher
 /// folds as it resolves, which the read does not see.
-pub fn callee_casing(rule: &LexerRule, all_rules: &List<LexerRule>, casing: Casing) -> Casing {
+internal fn callee_casing(rule: &LexerRule, all_rules: &List<LexerRule>, casing: Casing) -> Casing {
     return if rule.is_fragment && !fragment_is_recursive(rule, all_rules) { casing } else { Casing::Unknown };
 }
 
@@ -3049,7 +3049,7 @@ fn rule_first_chars(rule: &LexerRule, all_rules: &List<LexerRule>) -> [List<[cha
 ///     must also include the following element's first set.
 /// A nullable leading element (`x?` / `x*`) contributes its first chars and the
 /// walk continues to the next element (rather than collapsing to wildcard).
-pub fn compute_elem_first_chars(
+internal fn compute_elem_first_chars(
     body: &List<LexerAlternative>,
     all_rules: &List<LexerRule>,
     out: &mut List<[char, char]>,

@@ -13,7 +13,7 @@ use { rule_is_left_recursive } from "./lr_util.wado";
 
 /// How a rule's non-LR alternatives group: the one answer the at-end conflict
 /// detection and the rule's decision both read, so neither can drift.
-pub struct RuleOverlap {
+internal struct RuleOverlap {
     pub non_lr_indices: List<i32>,
     pub first_sets: List<List<i32>>,
     pub groups: List<List<i32>>,
@@ -28,7 +28,7 @@ pub struct RuleOverlap {
 /// tournament or the simulator that weighs it. Only a rule that is
 /// `multi_alt`, ending with the alternative, reads its FOLLOW: an LR atom runs
 /// on into the suffix loop.
-pub fn overlap_groups_of(
+internal fn overlap_groups_of(
     rule: &ParserRule,
     non_lr_indices: List<i32>,
     multi_alt: bool,
@@ -82,7 +82,7 @@ fn reaches_ambiguity(node: &PredictionNode) -> bool {
 
 /// Whether a rule's prediction among its overlap groups `g` reaches an
 /// ambiguity, which only the simulator decides as ANTLR4 does.
-pub fn overlap_ambiguous(rule: &ParserRule, g: &RuleOverlap, analysis: &mut GrammarAnalysis) -> bool {
+internal fn overlap_ambiguous(rule: &ParserRule, g: &RuleOverlap, analysis: &mut GrammarAnalysis) -> bool {
     for let group of &g.groups {
         if group.len() > 1 {
             let tree = build_group_prediction_tree(

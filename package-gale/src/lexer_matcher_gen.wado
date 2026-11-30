@@ -25,7 +25,7 @@ use { CodeWriter, FnSpec, IdGen } from "wado-lang:wadopoet";
 /// Every `try_` and `frag_` matcher. `ea` says the match fns carry action
 /// bodies; `hm`, that the grammar has members, so a matcher reads its input
 /// through `lx: &Lexer`.
-pub fn gen_lexer_match_fns<S: AsStrSlice>(w: &mut CodeWriter, plans: &LexerMatcherPlans, ea: bool, hm: bool, sc_name: S) {
+internal fn gen_lexer_match_fns<S: AsStrSlice>(w: &mut CodeWriter, plans: &LexerMatcherPlans, ea: bool, hm: bool, sc_name: S) {
     for let m of &plans.rules {
         if let Some(m) = m {
             gen_lexer_match_fn(w, m, ea, hm, sc_name);
@@ -142,7 +142,7 @@ fn gen_lexer_rule_predicates<S: AsStrSlice>(
 ///
 /// The rule re-runs its own match with the actions at their cursors —
 /// every emit the match can take replays, restructured repeats included.
-pub fn gen_lexer_apply_fns<S: AsStrSlice>(w: &mut CodeWriter, replays: &List<LexerReplayFn>, hm: bool, sc_name: S) {
+internal fn gen_lexer_apply_fns<S: AsStrSlice>(w: &mut CodeWriter, replays: &List<LexerReplayFn>, hm: bool, sc_name: S) {
     for let r of replays {
         let mut f = FnSpec::new(&apply_fn_name(&r.rule));
         f.add_param({ name: "lx", type: "&mut Lexer" });
@@ -198,7 +198,7 @@ fn emit_lexer_action_stmt<S: AsStrSlice>(w: &mut CodeWriter, body: S) {
     }
 }
 
-pub fn apply_fn_name<S: AsStrSlice>(rule_name: S) -> String {
+internal fn apply_fn_name<S: AsStrSlice>(rule_name: S) -> String {
     return `apply_${rule_name}_actions`;
 }
 
@@ -681,7 +681,7 @@ fn gen_lexer_call<S: AsStrSlice, S1: AsStrSlice>(w: &mut CodeWriter, fn_name: S,
     w.line(`if pos < 0 { ${fail_action}; }`);
 }
 
-pub fn gen_lexer_leaf<S: AsStrSlice>(w: &mut CodeWriter, leaf: &LexerLeaf, fail_action: S, ci: bool, hm: bool) {
+internal fn gen_lexer_leaf<S: AsStrSlice>(w: &mut CodeWriter, leaf: &LexerLeaf, fail_action: S, ci: bool, hm: bool) {
     match leaf {
         Literal(text) => {
             for let c of text.chars() {

@@ -34,7 +34,7 @@ use { AltBinding } from "./attr_resolve.wado";
 /// `Java` to java2wado, any other language is a loud error. `grammar_name` and
 /// `members` let the Java front end resolve method calls, field reads and token
 /// constants.
-pub fn translate_action<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice = String>(
+internal fn translate_action<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice = String>(
     lang: &ActionLanguage,
     rule: &RuleAttrs,
     rules: &List<RuleAttrs>,
@@ -78,7 +78,7 @@ fn arg_names(rule: &RuleAttrs) -> List<String> {
 
 /// Translate a semantic-predicate body (`{ cond }?`) to a Wado boolean
 /// expression, dispatching on the action language as `translate_action` does.
-pub fn translate_predicate<S: AsStrSlice, S1: AsStrSlice>(
+internal fn translate_predicate<S: AsStrSlice, S1: AsStrSlice>(
     lang: &ActionLanguage,
     rule: &RuleAttrs,
     rules: &List<RuleAttrs>,
@@ -111,7 +111,7 @@ pub fn translate_predicate<S: AsStrSlice, S1: AsStrSlice>(
 /// Stage every lexer action / predicate body in place into its Wado form, so
 /// the lexer emitters splice ready text. A body that will not translate
 /// is dropped here and reported, never left to panic from inside an emitter.
-pub fn stage_lexer_bodies(grammar: &mut Grammar, lang: &ActionLanguage, members: &MemberNames) -> List<String> {
+internal fn stage_lexer_bodies(grammar: &mut Grammar, lang: &ActionLanguage, members: &MemberNames) -> List<String> {
     let mut errors: List<String> = [];
     // The default mode is always index 0, so a second entry is the first `mode`.
     let uses_modes = grammar.mode_names.len() > 1;
@@ -205,7 +205,7 @@ fn lexer_env<S: AsStrSlice>(grammar_name: S, members: &MemberNames, uses_modes: 
 /// Translate a recognizer's `@members` block. `lexer` says which recognizer it
 /// declares members on, so a lexer body resolves the lexer's own API and refuses
 /// the names Gale does not model rather than passing them through.
-pub fn translate_members<S: AsStrSlice, S1: AsStrSlice>(
+internal fn translate_members<S: AsStrSlice, S1: AsStrSlice>(
     lang: &ActionLanguage,
     body: S,
     grammar_name: S1,
@@ -220,7 +220,7 @@ pub fn translate_members<S: AsStrSlice, S1: AsStrSlice>(
 
 /// Whether java2wado can emit the grammar's non-superClass action bodies:
 /// `Wado` always, `Java` unless the grammar declares `superClass`.
-pub fn action_language_is_emittable(grammar: &Grammar) -> bool {
+internal fn action_language_is_emittable(grammar: &Grammar) -> bool {
     return grammar.action_language matches { _::Wado }
         || grammar.action_language matches { _::Java } && !grammar_has_superclass(grammar);
 }
@@ -233,7 +233,7 @@ pub fn action_language_is_emittable(grammar: &Grammar) -> bool {
 ///
 /// ANTLR4 compiles `@parser::members` and a `superClass` together, so refusing
 /// them together rejected a grammar it accepts.
-pub fn parser_action_language_is_emittable(grammar: &Grammar) -> bool {
+internal fn parser_action_language_is_emittable(grammar: &Grammar) -> bool {
     return grammar.action_language matches { _::Wado } || grammar.action_language matches { _::Java };
 }
 
@@ -340,7 +340,7 @@ fn lexer_element_has_actions(elem: &LexerElement) -> bool {
 /// struct emits valid Wado field types and `wado_type_default` recognises them.
 /// A no-op for non-Java grammars and for types already Wado (or unmapped, e.g.
 /// `List<String>`), which pass through unchanged.
-pub fn translate_attr_types(grammar: &mut Grammar) {
+internal fn translate_attr_types(grammar: &mut Grammar) {
     if !grammar.action_language matches { _::Java } {
         return;
     }
@@ -362,6 +362,6 @@ fn translate_decl_types(decls: &mut List<AttrDecl>) {
 /// Whether codegen emits the action machinery: the language is emittable AND the
 /// grammar has action content. Gates `emit_actions` and the ctx-tree token table
 /// so an actionless grammar stays byte-identical to before Stage C.
-pub fn should_emit_actions(grammar: &Grammar) -> bool {
+internal fn should_emit_actions(grammar: &Grammar) -> bool {
     return action_language_is_emittable(grammar) && grammar_has_actions(grammar);
 }

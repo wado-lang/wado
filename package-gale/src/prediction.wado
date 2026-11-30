@@ -20,7 +20,7 @@ use { all_alts_are_single_token } from "./ir_shape.wado";
 use { dedup_append_arr, push_unique } from "./list_util.wado";
 use { HashSet } from "core:collections";
 
-pub variant PredictionNode {
+internal variant PredictionNode {
     Leaf(i32),
     Dispatch(PredictionDispatch),
     Consume(ConsumeNode),
@@ -29,7 +29,7 @@ pub variant PredictionNode {
 
 /// Why static prediction could not isolate a single alternative at an
 /// `Ambiguous` leaf, which edge of the static path was hit, for `gale dump`.
-pub enum AmbiguityReason {
+internal enum AmbiguityReason {
     /// Lookahead reached the static depth ceiling (k = max_depth) without
     /// isolating one alt: genuinely ATN-class, needs unbounded lookahead.
     MaxDepth,
@@ -55,7 +55,7 @@ pub enum AmbiguityReason {
     OpenEnded,
 }
 
-pub struct AmbiguousNode {
+internal struct AmbiguousNode {
     pub alts: List<i32>,
     pub reason: AmbiguityReason,
 }
@@ -66,17 +66,17 @@ fn ambiguous(alts: List<i32>, reason: AmbiguityReason) -> PredictionNode {
     return PredictionNode::Ambiguous(AmbiguousNode { alts, reason });
 }
 
-pub struct ConsumeNode {
+internal struct ConsumeNode {
     pub element: Element,
     pub child: PredictionNode,
 }
 
-pub struct PredictionDispatch {
+internal struct PredictionDispatch {
     pub depth: i32,
     pub branches: List<PredictionBranch>,
 }
 
-pub struct PredictionBranch {
+internal struct PredictionBranch {
     pub tokens: List<i32>,
     pub child: PredictionNode,
 }
@@ -123,7 +123,7 @@ fn collect_config_first_tokens(
 /// levels), not raw tokens; exceeding it yields
 /// `AmbiguityReason::MaxDepth`. The scan builders and `find_needed_depth`
 /// use the same `k` as their lookahead depth.
-pub global MAX_LOOKAHEAD_DEPTH: i32 = 5;
+internal global MAX_LOOKAHEAD_DEPTH: i32 = 5;
 
 /// Config-set explosion guard: above this many live SLL configs the
 /// predictor bails to `AmbiguityReason::ConfigExplosion` (codegen then
@@ -132,7 +132,7 @@ global MAX_CONFIG_SET: i32 = 200;
 
 /// `end_follow` is what can follow the decision's rule, exactly, or empty where
 /// that is not known; an at-end alternative faces it.
-pub fn build_prediction(
+internal fn build_prediction(
     alt_indices: &List<i32>,
     alt_elements: &List<List<Element>>,
     max_depth: i32,
@@ -157,7 +157,7 @@ pub fn build_prediction(
 /// specificity (FIRST-set size). Both the prediction tree
 /// (`build_group_prediction_tree`) and any rendering of the group must
 /// use this order so they agree on which alt sits where.
-pub fn group_prediction_order(group: &List<i32>, first_sets: &List<List<i32>>, non_lr_indices: &List<i32>) -> List<i32> {
+internal fn group_prediction_order(group: &List<i32>, first_sets: &List<List<i32>>, non_lr_indices: &List<i32>) -> List<i32> {
     let mut sorted_group = group.sorted();
     sort_group_by_specificity(&mut sorted_group, first_sets);
     return sorted_group.iter_ref().map(|gi: &i32| non_lr_indices[*gi]).collect();
@@ -167,7 +167,7 @@ pub fn group_prediction_order(group: &List<i32>, first_sets: &List<List<i32>>, n
 /// surface alt indices in canonical order (`group_prediction_order`).
 /// Lets a caller that needs the order anyway (e.g. `gale dump`, for its
 /// header) reuse it instead of re-sorting.
-pub fn build_group_prediction_tree_from_order(
+internal fn build_group_prediction_tree_from_order(
     alts: &List<Alternative>,
     real_indices: &List<i32>,
     analysis: &mut GrammarAnalysis,
@@ -181,7 +181,7 @@ pub fn build_group_prediction_tree_from_order(
 /// the caller. Codegen's entry point (`gen_multi_alt_body_alt`, the
 /// scan-helper gate); `gale dump` orders once itself and calls the
 /// `_from_order` form, so both build the same tree.
-pub fn build_group_prediction_tree(
+internal fn build_group_prediction_tree(
     alts: &List<Alternative>,
     group: &List<i32>,
     first_sets: &List<List<i32>>,
@@ -237,7 +237,7 @@ fn prediction_contains_ambiguous(node: &PredictionNode) -> bool {
     };
 }
 
-pub fn prediction_collect_all_indices(node: &PredictionNode, out: &mut List<i32>) {
+internal fn prediction_collect_all_indices(node: &PredictionNode, out: &mut List<i32>) {
     match *node {
         Ambiguous(a) => {
             for let i of &a.alts {
@@ -1051,7 +1051,7 @@ fn sll_find_common_terminal(configs: &List<SllConfig>) -> Option<Element> {
     return Option::<Element>::Some(*first_elem);
 }
 
-pub fn prediction_node_eq(a: &PredictionNode, b: &PredictionNode) -> bool {
+internal fn prediction_node_eq(a: &PredictionNode, b: &PredictionNode) -> bool {
     return match [*a, *b] {
         [Leaf(ai), Leaf(bi)] => ai == bi,
         [Ambiguous(aa), Ambiguous(ba)] => ambiguous_eq(&aa, &ba),

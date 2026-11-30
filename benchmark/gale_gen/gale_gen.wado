@@ -8,20 +8,16 @@ use { Stdout } from "core:cli";
 use { MonotonicClock } from "wasi:clocks";
 use { Benchmark } from "core:benchmark";
 use { measure } from "core:fuel";
-use { assemble_grammar } from "../../package-gale/src/g4/parser.wado";
-use { generate, GenerateOptions } from "../../package-gale/src/codegen.wado";
-use { PredictionMode } from "../../package-gale/src/gen_settings.wado";
+use { generate_from_g4, PredictionMode } from "wado-lang:gale/src/generate.wado";
 
 global RUST_LEXER: String = #include_str("../../package-gale-rust/assets/grammar/RustLexer.g4");
 global RUST_PARSER: String = #include_str("../../package-gale-rust/assets/grammar/RustParser.g4");
 
 fn gen(inputs: &List<[String, String]>) -> i32 {
-    let mut grammar = match assemble_grammar(inputs) {
-        Ok(g) => g,
+    match generate_from_g4(inputs, PredictionMode::Longest) {
+        Ok(source) => return source.len(),
         Err(_) => panic("gale-gen: assemble_grammar failed"),
-    };
-    let out = generate(&mut grammar, &GenerateOptions { prediction: PredictionMode::Longest });
-    return out.source.len();
+    }
 }
 
 fn gen_rust() -> i32 {

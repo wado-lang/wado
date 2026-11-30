@@ -8,7 +8,7 @@ use { to_snake_case, LEXER_VIEW_TYPE } from "./ident.wado";
 /// `is_predicate` distinguishes a `{...}?` predicate call from a `{...}` action.
 /// `params` are the Wado types the call sites agree on, inferred from their
 /// literal arguments; `bad_args` marks sites that settle no signature at all.
-pub struct SuperOp {
+internal struct SuperOp {
     pub name: String,
     pub is_predicate: bool,
     pub params: List<String> = [],
@@ -29,7 +29,7 @@ fn super_op_params(op: &SuperOp) -> String {
 }
 
 /// What an operation's signature or call site appends after the receiver.
-pub fn after_receiver(items: &List<String>) -> String {
+internal fn after_receiver(items: &List<String>) -> String {
     if items.is_empty() {
         return String::new();
     }
@@ -38,7 +38,7 @@ pub fn after_receiver(items: &List<String>) -> String {
 
 /// Emit `interface Foo { ... }` for a parser base: one predicate operation per
 /// op, each reading the recognizer the way an ANTLR base method reads `this`.
-pub fn gen_parser_super_interface<S: AsStrSlice>(w: &mut CodeWriter, name: S, ops: &List<SuperOp>) {
+internal fn gen_parser_super_interface<S: AsStrSlice>(w: &mut CodeWriter, name: S, ops: &List<SuperOp>) {
     w.line(`pub interface ${name} {`);
     for let op of ops {
         w.line(`    fn ${to_snake_case(&op.name)}(p: &Parser${super_op_params(op)}) -> bool;`);
@@ -50,7 +50,7 @@ pub fn gen_parser_super_interface<S: AsStrSlice>(w: &mut CodeWriter, name: S, op
 /// Emit `interface Foo { ... }`, one operation per op, then the lifecycle hooks.
 /// A predicate takes the read-only `LexerView` and returns `bool`; an action
 /// also takes the `Lexer`, for the command surface.
-pub fn gen_super_interface<S: AsStrSlice>(w: &mut CodeWriter, name: S, ops: &List<SuperOp>) {
+internal fn gen_super_interface<S: AsStrSlice>(w: &mut CodeWriter, name: S, ops: &List<SuperOp>) {
     w.line(`pub interface ${name} {`);
     for let op of ops {
         if op.is_predicate {
@@ -76,6 +76,6 @@ fn gen_super_hooks(w: &mut CodeWriter) {
 }
 
 /// The tokenize-loop call to the `emit` hook, reading the loop's own locals.
-pub fn super_emit_hook_expr<S: AsStrSlice, S1: AsStrSlice>(base_name: S, channel: S1) -> String {
+internal fn super_emit_hook_expr<S: AsStrSlice, S1: AsStrSlice>(base_name: S, channel: S1) -> String {
     return `${base_name}::emit(${LEXER_VIEW_TYPE} { src: &lexer.src, start: tok_start, pos: best_end }, best_kind, ${channel})`;
 }

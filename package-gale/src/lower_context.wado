@@ -29,7 +29,7 @@ use { rule_named_bindings, rule_returns_vals } from "./action_translate.wado";
 
 /// What lowering found out about the parser it lowered, per rule index where
 /// a list. The parser plan is decided from these.
-pub struct LowerMarks {
+internal struct LowerMarks {
     /// Lowering built a tail-greedy `Repeat` that gates on the caller's FOLLOW
     /// continuation. While it stays false the grammar has no caller-FOLLOW
     /// repair at all, so emit skips the entire FOLLOW machinery (the `follow`
@@ -87,7 +87,7 @@ impl LowerMarks {
 }
 
 /// The context lowering threads through its walk.
-pub struct LowerContext {
+internal struct LowerContext {
     pub analysis: GrammarAnalysis,
     pub settings: GenSettings,
     pub follow: RuleFollow,

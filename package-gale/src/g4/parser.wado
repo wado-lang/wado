@@ -67,7 +67,7 @@ use {
     unsupported_property_message,
 } from "./unicode.wado";
 
-pub struct G4Parser {
+internal struct G4Parser {
     tokens: List<Token>,
     src: StrSlice,
     pos: i32,
@@ -1775,7 +1775,7 @@ fn split_attr_decl<S: AsStrSlice>(seg: S, span: Span) -> Option<AttrDecl> {
     return Option::<AttrDecl>::Some(AttrDecl { type_text, name, span, init });
 }
 
-pub fn parse<S: AsStrSlice>(input: S) -> Result<Grammar, ParseError> {
+internal fn parse<S: AsStrSlice>(input: S) -> Result<Grammar, ParseError> {
     let src = input.as_str_slice();
     let tokens = tokenize(&src);
     let mut parser = G4Parser::new(tokens, src);
@@ -1793,7 +1793,7 @@ fn finish_grammar(grammar: &mut Grammar) -> Result<(), ParseError> {
 }
 
 #[allow(dead_code)]
-pub fn parse_checked<S: AsStrSlice>(input: S) -> Result<Grammar, ParseError> {
+internal fn parse_checked<S: AsStrSlice>(input: S) -> Result<Grammar, ParseError> {
     let grammars: List<Grammar> = [parse(input)?];
     if let Err([_, e]) = check_admission(&grammars) {
         return Result::Err(e);
@@ -1856,7 +1856,7 @@ pub variant AssembleError {
     Check(String),
 }
 
-pub fn assemble_grammar(inputs: &List<[String, String]>) -> Result<Grammar, AssembleError> {
+internal fn assemble_grammar(inputs: &List<[String, String]>) -> Result<Grammar, AssembleError> {
     let mut grammars: List<Grammar> = [];
     for let inp of inputs {
         match parse(inp.1) {

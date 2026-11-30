@@ -23,7 +23,7 @@ use { HashMap } from "core:collections";
 /// `closed` tracks whether the set is "closed under EOF": i.e. whether
 /// the start rule (or any rule reachable from it through a strictly
 /// nullable suffix chain) is known to be terminated by EOF.
-pub struct FollowSet {
+internal struct FollowSet {
     /// Ascending kind ids.
     pub kinds: List<i32>,
     pub closed: bool,
@@ -58,7 +58,7 @@ impl FollowSet {
 /// registers sites. Populating it in `FollowEnv::build` would re-derive what
 /// lower is about to compute, and would have to track lower's per-shape
 /// handling.
-pub struct FollowEnv {
+internal struct FollowEnv {
     /// Token kinds the rule may *greedily* consume at tail position
     /// (Optional/Star/Plus elements with no required successor in the
     /// alt). Restricted to single-token-inner repeats: see
@@ -106,7 +106,7 @@ impl FollowEnv {
 }
 
 /// What may follow each parser rule, as lowering and emit ask it.
-pub struct RuleFollow {
+internal struct RuleFollow {
     /// FOLLOW of each rule whose set is exact: no wildcard or `~set` may
     /// follow it.
     kinds: HashMap<String, List<i32>>,
@@ -156,7 +156,7 @@ impl RuleFollow {
 
 /// Settle what may follow each of `parser_rules`, the first being the start
 /// rule. Lowering reads it, so it is settled before any rule is lowered.
-pub fn settle_rule_follow(parser_rules: &List<ParserRule>, analysis: &mut GrammarAnalysis) -> RuleFollow {
+internal fn settle_rule_follow(parser_rules: &List<ParserRule>, analysis: &mut GrammarAnalysis) -> RuleFollow {
     if parser_rules.is_empty() {
         return RuleFollow::unknown();
     }
@@ -187,7 +187,7 @@ pub fn settle_rule_follow(parser_rules: &List<ParserRule>, analysis: &mut Gramma
 /// resulting `rule_follow` reflects only call-graph contributions —
 /// useful for sub-grammar analysis or tests that exercise propagation
 /// without an EOF anchor.
-pub fn build<S: AsStrSlice>(parser_rules: &List<ParserRule>, analysis: &mut GrammarAnalysis, start_rule: S) -> FollowEnv {
+internal fn build<S: AsStrSlice>(parser_rules: &List<ParserRule>, analysis: &mut GrammarAnalysis, start_rule: S) -> FollowEnv {
     let mut tail_greedy = HashMap::<String, List<i32>>::new();
     for let rule of parser_rules {
         let mut visiting: List<String> = [];

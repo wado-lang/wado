@@ -63,7 +63,7 @@ use { HashMap } from "core:collections";
 //  - RuleRef: `label` = invoked rule index, `follow` = return state id,
 //    `prec` = precedence baked for an LR self-ref (0 otherwise).
 
-pub struct AtnTransition {
+internal struct AtnTransition {
     pub kind: i32,
     pub target: i32,
     pub label: i32 = -1,
@@ -71,7 +71,7 @@ pub struct AtnTransition {
     pub prec: i32 = 0,
 }
 
-pub struct AtnState {
+internal struct AtnState {
     pub kind: i32,
     pub rule: i32 = -1,
     pub decision: i32 = -1,
@@ -81,7 +81,7 @@ pub struct AtnState {
 /// A complete grammar ATN. `rule_start[r]` / `rule_stop[r]` index `states`
 /// for parser rule `r` (same order as `Grammar.parser_rules`).
 /// `decision_state[d]` is the state id of decision number `d`.
-pub struct Atn {
+internal struct Atn {
     pub states: List<AtnState>,
     pub rule_start: List<i32>,
     pub rule_stop: List<i32>,
@@ -114,7 +114,7 @@ pub struct Atn {
 /// the same rule, earlier in state order, but carries no precedence
 /// transitions. Returning that one would feed `atn_lr_loop_decision` the wrong
 /// decision (its epsilon edge read as an LR-suffix index).
-pub fn lr_loop_entry_decision(atn: &Atn, rule: i32) -> i32 {
+internal fn lr_loop_entry_decision(atn: &Atn, rule: i32) -> i32 {
     for let mut i = 0; i < atn.states.len(); i += 1 {
         let st = &atn.states[i];
         if st.kind == ATN_STAR_LOOP_ENTRY && st.rule == rule && st.decision >= 0 {
@@ -139,7 +139,7 @@ pub fn lr_loop_entry_decision(atn: &Atn, rule: i32) -> i32 {
 /// The decision number of rule `rule`'s top-level alternation, which an
 /// `AtEndConflict` site predicts at; -1 for a single-alt rule. For an LR rule
 /// it is the atom block's, not the loop entry (`lr_loop_entry_decision`).
-pub fn rule_body_decision(atn: &Atn, rule: i32) -> i32 {
+internal fn rule_body_decision(atn: &Atn, rule: i32) -> i32 {
     let start = atn.rule_start[rule];
     if atn.states[start].transitions.is_empty() {
         return -1;
@@ -151,7 +151,7 @@ pub fn rule_body_decision(atn: &Atn, rule: i32) -> i32 {
 /// An empty ATN placeholder. Used by codegen as the `needs_atn == false`
 /// default so the `Atn` variable is always initialized without paying for a
 /// build the grammar does not need.
-pub fn empty_atn() -> Atn {
+internal fn empty_atn() -> Atn {
     return Atn {
         states: [],
         rule_start: [],
@@ -246,7 +246,7 @@ impl AtnBuilder {
 /// passed in via `lowered`; `lowered.parser_rules` runs parallel to
 /// `grammar.parser_rules` (same source order and count). Atoms are labelled
 /// with the `kind_id` `resolve_kind_ids` stamped, out of `num_tokens` kinds.
-pub fn build_atn_with(grammar: &Grammar, lowered: &LoweredGrammar, num_tokens: i32) -> Atn {
+internal fn build_atn_with(grammar: &Grammar, lowered: &LoweredGrammar, num_tokens: i32) -> Atn {
     let mut b = AtnBuilder {
         states: [],
         rule_start: [],
@@ -773,7 +773,7 @@ fn push_u24_biased(bytes: &mut ByteList, v: i32)
 /// per-column byte accumulators; a final handful of bulk `extend_from_slice`
 /// calls assembles them into the wire order above, so no field is walked
 /// more than once and no accumulator grows by repeated doubling.
-pub fn atn_blob_bytes(atn: &Atn) -> ByteList {
+internal fn atn_blob_bytes(atn: &Atn) -> ByteList {
     let nrules = atn.rule_start.len();
     let ndec = atn.decision_state.len();
     let nstates = atn.states.len();
@@ -889,7 +889,7 @@ fn trans_kind_name(kind: i32) -> String {
 }
 
 /// Human-readable dump of the ATN, surfaced by `gale dump --atn`.
-pub fn dump_atn(atn: &Atn, grammar: &Grammar) -> String {
+internal fn dump_atn(atn: &Atn, grammar: &Grammar) -> String {
     let mut out = String::with_capacity(1024);
     out.push_str(`ATN: ${atn.states.len()} states, ${atn.decision_state.len()} decisions, ${atn.num_tokens} tokens\n`);
     for let mut r = 0; r < grammar.parser_rules.len(); r += 1 {

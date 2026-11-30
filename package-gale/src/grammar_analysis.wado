@@ -35,7 +35,7 @@ use { RuleAttrs, rule_attrs_table } from "./rule_attrs.wado";
 
 /// The structural queries over a grammar's parser rules, with their memo
 /// caches and the token-kind table their answers are spelled in.
-pub struct GrammarAnalysis {
+internal struct GrammarAnalysis {
     parser_rules: List<ParserRule>,
     /// Parallel to `parser_rules`.
     rule_attrs: List<RuleAttrs>,
@@ -88,7 +88,7 @@ pub struct GrammarAnalysis {
 
 /// What prediction meets entering each rule before it consumes a token, by
 /// rule index, as `gate_conditions` derives it once per grammar.
-pub struct RuleLeftEdges {
+internal struct RuleLeftEdges {
     /// Whether the rule can match nothing without running an action.
     pub empties_freely: List<bool>,
     /// The predicates at its left edge, each beside the rule it sits in.
@@ -1880,7 +1880,7 @@ fn readings_key(rule: i32, k: i32) -> i32
     return rule * READINGS_MAX_BUDGET + k;
 }
 
-pub fn elements_from(elements: &List<Element>, start: i32) -> List<Element> {
+internal fn elements_from(elements: &List<Element>, start: i32) -> List<Element> {
     let mut out: List<Element> = [];
     for let mut i = start; i < elements.len(); i += 1 {
         out.push(elements[i]);
@@ -1888,7 +1888,7 @@ pub fn elements_from(elements: &List<Element>, start: i32) -> List<Element> {
     return out;
 }
 
-pub fn is_nullable(elem: &Element) -> bool {
+internal fn is_nullable(elem: &Element) -> bool {
     if let Repeat(rep) = elem {
         if let _::Star | _::Optional = rep.kind {
             return true;
@@ -1915,7 +1915,7 @@ fn visiting_index<S: AsStrSlice>(visiting: &List<String>, name: S) -> i32 {
 
 /// `marked` closed over callers: a rule is marked once a rule `callees` lists
 /// for it is. A callee of `-1` names no rule and marks nothing.
-pub fn close_over_callers(callees: &List<List<i32>>, marked: List<bool>) -> List<bool> {
+internal fn close_over_callers(callees: &List<List<i32>>, marked: List<bool>) -> List<bool> {
     let mut out = marked;
     let mut changed = true;
     while changed {

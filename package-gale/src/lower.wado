@@ -334,7 +334,7 @@ fn compute_gate_caller_follow(ctx: &mut LowerContext, elements: &List<Element>, 
 /// builds its own); callers that don't need them (e.g. `lower_test.wado`
 /// smoke tests) omit it and lowering builds a fresh one from the grammar. The
 /// body comment explains what passing them on buys.
-pub fn lower(grammar: &Grammar, lit_tokens: &List<LitToken>, ctx: &mut LowerContext = &mut LowerContext::new(
+internal fn lower(grammar: &Grammar, lit_tokens: &List<LitToken>, ctx: &mut LowerContext = &mut LowerContext::new(
     GrammarAnalysis::new(&grammar.parser_rules),
     GenSettings {},
 )) -> LoweredGrammar {
@@ -897,7 +897,7 @@ fn rebind_scan_self_ref_min_prec<S: AsStrSlice>(se: ScanElement, rule_snake: S, 
 
 /// The precedence `stamp_lr_self_ref_min_prec` gave the self-reference at
 /// `lr.suffix.ops[k]`, the alternative's element `k + 1`.
-pub fn lr_operand_prec<S: AsStrSlice>(lr: &LrAlt, k: i32, rule_name: S) -> i32 {
+internal fn lr_operand_prec<S: AsStrSlice>(lr: &LrAlt, k: i32, rule_name: S) -> i32 {
     let Some(rc) = find_self_ref_rule_call(&lr.suffix.ops[k], rule_name) else {
         panic(`suffix op ${k} of LR alt ${lr.alt_index} is not a self-reference`);
     };
@@ -2760,7 +2760,7 @@ fn surface_unwrap_optional(elem: &Element) -> &Element {
 /// alt. Mirrors `parser_gen::compute_shapes`: bit-mask from
 /// `(2^n - 1)` down to 0; higher bits = more optionals included =
 /// longer shape = tried first.
-pub fn compute_shapes_for_alt(elements: &List<Element>) -> List<List<i32>> {
+internal fn compute_shapes_for_alt(elements: &List<Element>) -> List<List<i32>> {
     let mut opt_indices: List<i32> = [];
     for let mut i = 0; i < elements.len(); i += 1 {
         if is_nullable(&elements[i]) {
@@ -2797,7 +2797,7 @@ pub fn compute_shapes_for_alt(elements: &List<Element>) -> List<List<i32>> {
 /// Per-shape lookahead signature: for each element in the shape (in
 /// the shape's selection order), compute the per-position first set.
 /// Mirrors `parser_gen::shape_lookahead_signature`.
-pub fn shape_lookahead_signature_for_alt(
+internal fn shape_lookahead_signature_for_alt(
     shape: &List<i32>,
     elements: &List<Element>,
     ctx: &mut LowerContext,
@@ -3693,7 +3693,7 @@ fn alt_earns_group_follow(alt: &Alternative, class: &AltClass, ctx: &mut LowerCo
 
 /// The admit set of a group's nullable alternative — `outer_follow`, what
 /// selects it — or `null` where there is none to write.
-pub fn group_empty_alt_admits(
+internal fn group_empty_alt_admits(
     alts: &List<Alternative>,
     outer_follow: &List<i32>,
     follow_is_exact: bool,
@@ -3715,7 +3715,7 @@ pub fn group_empty_alt_admits(
 
 /// What a group's alternatives match: the classification, with the group's
 /// follow set resolving the one that matches empty.
-pub fn group_alt_classes(
+internal fn group_alt_classes(
     alts: &List<Alternative>,
     empty_alt_admits: &Option<EmptyAltAdmits>,
     analysis: &mut GrammarAnalysis,
@@ -4364,13 +4364,13 @@ fn compute_non_greedy_strategy(inner: &Element, outer_follow: &List<i32>, ctx: &
 /// A first set larger than this is treated as "matches almost anything"
 /// (e.g. `name+?` where `name` covers every keyword): single-token lookahead
 /// cannot tell the inner from the continuation.
-pub global BROAD_FIRST_SET_THRESHOLD: i32 = 20;
+internal global BROAD_FIRST_SET_THRESHOLD: i32 = 20;
 
 /// True when no lookahead separates a non-greedy loop's body from its
 /// continuation, so the static exit condition collapses to the minimum
 /// match. Stamped on the op and its scan mirror, and consumed by emit's
 /// `non_greedy_static_cond`, so all three decide on one answer.
-pub fn non_greedy_static_undecided(
+internal fn non_greedy_static_undecided(
     body_first: &List<i32>,
     follow_first: &List<i32>,
     body_second: &List<i32>,
@@ -5101,7 +5101,7 @@ fn transparent_group_inner_decl(_g: &GroupOp) -> Option<FieldDecl> {
 /// * `ListLabel` carries `dedup_base` itself; rebinding the outer
 ///   field here updates `dedup_base` to `new_dedup_base` for the same
 ///   reason as the leaf arms.
-pub fn rebind_op_field<S: AsStrSlice, S1: AsStrSlice>(op: Op, new_field: S, new_dedup_base: S1) -> Op {
+internal fn rebind_op_field<S: AsStrSlice, S1: AsStrSlice>(op: Op, new_field: S, new_dedup_base: S1) -> Op {
     return match op {
         Token(mut t) => {
             t.field = new_field.to_string();

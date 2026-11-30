@@ -54,7 +54,7 @@ use { sets_overlap } from "./kind_sets.wado";
 /// treat all fields as read-only. The struct is plain data so a
 /// `LoweredGrammar` value can be passed by `&` across emit functions
 /// without a `&mut` ceremony.
-pub struct LoweredGrammar {
+internal struct LoweredGrammar {
     /// Grammar name (`grammar Foo;`). Drives generated identifiers
     /// and the entry module filename.
     pub name: String,
@@ -106,7 +106,7 @@ pub struct LoweredGrammar {
 }
 
 /// A parser literal (`'foo'`) and the `TK_LIT_*` constant it mints.
-pub struct LitToken {
+internal struct LitToken {
     pub text: String,
     pub const_name: String,
 }
@@ -117,14 +117,14 @@ pub struct LitToken {
 /// equality and never by parsing the display label. `kind` classifies the
 /// decision for tooling; `message` is the one-liner shown to grammar
 /// authors.
-pub struct Diagnostic {
+internal struct Diagnostic {
     pub owner: DiagnosticOwner,
     pub kind: DiagnosticKind,
     pub message: String,
 }
 
 /// The diagnostics one generation raises, in the order it raised them.
-pub struct Diagnostics {
+internal struct Diagnostics {
     items: List<Diagnostic> = [],
 }
 
@@ -155,12 +155,12 @@ impl Diagnostics {
 /// a bare rule name — never a decorated label. `site` separates the
 /// decision points inside one rule so two of them are not deduped
 /// together. `label()` is the only thing rendered; nothing parses it back.
-pub struct DiagnosticOwner {
+internal struct DiagnosticOwner {
     pub rule: String = "",
     pub site: DiagnosticSite,
 }
 
-pub variant DiagnosticSite {
+internal variant DiagnosticSite {
     /// The rule's own alternative dispatch.
     RuleDispatch,
     /// The non-LR atom dispatch of a left-recursive rule.
@@ -228,7 +228,7 @@ impl DiagnosticOwner {
 /// Only the strategy fallbacks Gale actually raises today are listed.
 /// New kinds land here together with the lowering site that raises them
 /// and a fixture.
-pub variant DiagnosticKind {
+internal variant DiagnosticKind {
     /// Two or more alts share a leading token, and no lookahead the static
     /// path reads separates them, so a scan-side longest-match tournament
     /// ranks them rather than a token-led `if/else` chain. Sound, but the
@@ -271,7 +271,7 @@ pub variant DiagnosticKind {
 /// whose body leads with a rule reference resolves that way, and most cannot be
 /// rewritten token-led. It stays in `gale dump`'s prediction report, where
 /// prediction is the question being asked, and off a build entirely.
-pub fn diagnostic_level(kind: &DiagnosticKind) -> Option<Level> {
+internal fn diagnostic_level(kind: &DiagnosticKind) -> Option<Level> {
     return match *kind {
         _::OptionalScanGuardFallback => null,
         _::OverlapTournament => Option::Some(Level::Info),
@@ -298,7 +298,7 @@ pub fn diagnostic_level(kind: &DiagnosticKind) -> Option<Level> {
 ///   left-recursive (its first non-trivial element is a self-ref).
 ///   Non-LR alternatives become the `atom` body; LR alternatives
 ///   become `lr_alts`.
-pub variant Rule {
+internal variant Rule {
     Simple(SimpleRule),
     MultiAlt(MultiAltRule),
     LeftRecursive(LeftRecursiveRule),
@@ -308,7 +308,7 @@ pub variant Rule {
 /// header struct so the variant-payload structs don't repeat the
 /// fields. Keeps `Rule` traversals uniform: `rule_header(&rule)`
 /// returns this regardless of the variant.
-pub struct RuleHeader {
+internal struct RuleHeader {
     /// Rule name as it appears in the .g4 source (`expr`, `select_stmt`).
     pub name: String,
     /// `to_snake_case(name)` cached at lowering time. Drives
@@ -347,7 +347,7 @@ pub struct RuleHeader {
 }
 
 /// A label `@after` reads: a token's (`is_token`) or a call of `ref_name`'s.
-pub struct LabelCapture {
+internal struct LabelCapture {
     pub base: String,
     pub is_token: bool,
     pub ref_name: String,
@@ -362,7 +362,7 @@ impl RuleHeader {
 
 /// Single-alternative rule. The body is emitted directly inside
 /// `parse_<snake>` / `scan_<snake>` with no dispatch.
-pub struct SimpleRule {
+internal struct SimpleRule {
     pub header: RuleHeader,
     pub body: AltBody,
     pub scan_body: ScanBody,
@@ -372,7 +372,7 @@ pub struct SimpleRule {
 /// either inline (when the alt is the only one in its overlap
 /// group) or as a `parse_<snake>_alt_<idx>` helper plus a
 /// dispatch entry.
-pub struct MultiAltRule {
+internal struct MultiAltRule {
     pub header: RuleHeader,
     /// One per alternative in original source order. The vector
     /// runs parallel to the alt index; multi-alt dispatch refers to
@@ -389,7 +389,7 @@ pub struct MultiAltRule {
 /// A rule's choice among its non-LR alternatives, every input lower settles.
 /// A slot indexes `non_lr_indices`; the alternatives themselves are named by
 /// their surface index.
-pub struct RuleDecision {
+internal struct RuleDecision {
     pub non_lr_indices: List<i32>,
     /// Each slot's first set, the rule's FOLLOW joined into a nullable one's.
     pub first_sets: List<List<i32>>,
@@ -435,7 +435,7 @@ impl RuleDecision {
 }
 
 /// One node of a contested group's prediction tree.
-pub variant RulePrediction {
+internal variant RulePrediction {
     /// The lookahead leaves one alternative.
     Leaf(i32),
     /// A terminal every alternative below shares.
@@ -446,14 +446,14 @@ pub variant RulePrediction {
     Ambiguous(RuleAmbiguousNode),
 }
 
-pub struct RuleConsumeNode {
+internal struct RuleConsumeNode {
     /// Whether the terminal really is every reachable alternative's element at
     /// this position, so the dispatch below reads one token further.
     pub reads_past: bool,
     pub child: RulePrediction,
 }
 
-pub struct RuleDispatchNode {
+internal struct RuleDispatchNode {
     /// How many tokens past what the tree consumed the cascade tests.
     pub depth: i32,
     pub branches: List<RuleBranchNode>,
@@ -462,12 +462,12 @@ pub struct RuleDispatchNode {
     pub fallback: List<i32>,
 }
 
-pub struct RuleBranchNode {
+internal struct RuleBranchNode {
     pub tokens: List<i32>,
     pub child: RulePrediction,
 }
 
-pub struct RuleAmbiguousNode {
+internal struct RuleAmbiguousNode {
     pub alts: List<i32>,
     /// `alts` in tournament order.
     pub tournament: List<i32>,
@@ -480,7 +480,7 @@ pub struct RuleAmbiguousNode {
 /// (potentially multi-alt itself); the LR alternatives are decomposed
 /// into prefix-stripped suffixes plus the metadata required to
 /// emit precedence-climbing dispatch.
-pub struct LeftRecursiveRule {
+internal struct LeftRecursiveRule {
     pub header: RuleHeader,
     /// Non-LR alternatives, lowered as a single multi-alt body, even
     /// where only one exists: emit treats both cases uniformly.
@@ -526,7 +526,7 @@ impl LeftRecursiveRule {
 }
 
 /// The continuation a self-reference hands its callee's LR loop as `lr_cont`.
-pub variant LrCont {
+internal variant LrCont {
     /// The callee's default: nothing to leave behind.
     Unset,
     /// A trailing operand ends the invocation it sits in, so it leaves behind
@@ -540,13 +540,13 @@ pub variant LrCont {
 
 /// The elements of `body` from `from` on, which a mid operand at `from - 1`
 /// must leave behind.
-pub struct LrContRest {
+internal struct LrContRest {
     pub body: LrRestBody,
     pub from: i32,
 }
 
 /// The walk a mid operand sits in.
-pub variant LrRestBody {
+internal variant LrRestBody {
     /// `atom.scan_alts[a]`.
     Atom(i32),
     /// `lr_alts[i].scan_suffix`.
@@ -567,7 +567,7 @@ impl LrAlt {
 
 /// One left-recursive alternative, with the prefix self-reference
 /// stripped and replaced by precedence-climbing semantics.
-pub struct LrAlt {
+internal struct LrAlt {
     /// Index of the alternative in the original rule body. Drives
     /// the `_lr_<idx>` suffix-helper function name.
     pub alt_index: i32,
@@ -617,12 +617,12 @@ pub struct LrAlt {
 
 /// The precedence ANTLR4's left-recursion rewrite passes an LR alt's trailing
 /// operand: its own for `<assoc=right>`, one tighter otherwise.
-pub fn lr_trailing_prec(own_prec: i32, right_associative: bool) -> i32 {
+internal fn lr_trailing_prec(own_prec: i32, right_associative: bool) -> i32 {
     return if right_associative { own_prec } else { own_prec + 1 };
 }
 
 /// LR suffix dispatch metadata, computed once per rule at lowering.
-pub struct LrDispatchData {
+internal struct LrDispatchData {
     /// Indices into `LeftRecursiveRule.lr_alts` of the alternatives
     /// that have a non-empty suffix. The degenerate `expr : expr`
     /// case is filtered out.
@@ -638,7 +638,7 @@ pub struct LrDispatchData {
 
 /// What a lookahead test admits. `Everything` and `Untestable` both render
 /// `true` and differ in whether the arm may keep its place.
-pub variant Admits {
+internal variant Admits {
     /// Admits every token. The payload is the subset a static first-set walk
     /// enumerated, read through `admits_enumerated`, never a guard's own test.
     Everything(List<i32>),
@@ -650,17 +650,17 @@ pub variant Admits {
 }
 
 /// Admits every token, with no statically enumerated kinds to point at.
-pub fn admits_everything() -> Admits {
+internal fn admits_everything() -> Admits {
     return Admits::Everything([]);
 }
 
-pub fn admits_is_everything(admits: &Admits) -> bool {
+internal fn admits_is_everything(admits: &Admits) -> bool {
     return *admits matches { Everything(_) };
 }
 
 /// The kinds a static walk enumerated, whole or not — for a caller that needs
 /// a set to gate on and can accept a subset.
-pub fn admits_enumerated(admits: &Admits) -> List<i32> {
+internal fn admits_enumerated(admits: &Admits) -> List<i32> {
     return match admits {
         Everything(kinds) => *kinds,
         Kinds(kinds) => *kinds,
@@ -670,12 +670,12 @@ pub fn admits_enumerated(admits: &Admits) -> List<i32> {
 
 /// Whether this arm decides nothing the arms after it could, so placing it
 /// among them makes them dead.
-pub fn admits_is_untestable(admits: &Admits) -> bool {
+internal fn admits_is_untestable(admits: &Admits) -> bool {
     return *admits matches { _::Untestable };
 }
 
 /// Whether the arm renders no test at all, either way.
-pub fn admits_tests_nothing(admits: &Admits) -> bool {
+internal fn admits_tests_nothing(admits: &Admits) -> bool {
     return !*admits matches { Kinds(_) };
 }
 
@@ -684,7 +684,7 @@ pub fn admits_tests_nothing(admits: &Admits) -> bool {
 /// **Never render from this** — the emptiness is exactly the overload this
 /// type replaces. Renderers take the `Admits` (`admits_check_str`,
 /// `repeat_guard_cond`); this is for readers that do not render.
-pub fn admits_kinds(admits: &Admits) -> List<i32> {
+internal fn admits_kinds(admits: &Admits) -> List<i32> {
     return match admits {
         Kinds(kinds) => *kinds,
         _ => [] as List<i32>,
@@ -693,7 +693,7 @@ pub fn admits_kinds(admits: &Admits) -> List<i32> {
 
 /// Whether a token the test admits can also start `kinds`. An untestable arm is
 /// decided by no token, so it shares none.
-pub fn admits_overlap(admits: &Admits, kinds: &List<i32>) -> bool {
+internal fn admits_overlap(admits: &Admits, kinds: &List<i32>) -> bool {
     return match admits {
         Everything(_) => !kinds.is_empty(),
         Kinds(own) => sets_overlap(own, kinds),
@@ -705,7 +705,7 @@ pub fn admits_overlap(admits: &Admits, kinds: &List<i32>) -> bool {
 /// readings of an empty set are `admits_or_everything` and
 /// `admits_or_untestable`; construct through one of the three, never the
 /// variant, so the invariant is checked where it can still be attributed.
-pub fn admits_kinds_of(kinds: &List<i32>) -> Admits
+internal fn admits_kinds_of(kinds: &List<i32>) -> Admits
     contract !kinds.is_empty(), "an empty set is `Everything` or `Untestable`, and which one is not a property of the set"
 {
     return Admits::Kinds(*kinds);
@@ -713,7 +713,7 @@ pub fn admits_kinds_of(kinds: &List<i32>) -> Admits
 
 /// A set that narrows the lookahead, where having none means nothing is
 /// excluded — a wildcard-led alternative, a guard with no first set to test.
-pub fn admits_or_everything(kinds: &List<i32>) -> Admits {
+internal fn admits_or_everything(kinds: &List<i32>) -> Admits {
     if kinds.is_empty() {
         return admits_everything();
     }
@@ -722,7 +722,7 @@ pub fn admits_or_everything(kinds: &List<i32>) -> Admits {
 
 /// A set that selects, where having none to select by means the lookahead
 /// cannot decide this arm at all.
-pub fn admits_or_untestable(kinds: &List<i32>) -> Admits {
+internal fn admits_or_untestable(kinds: &List<i32>) -> Admits {
     if kinds.is_empty() {
         return Admits::Untestable;
     }
@@ -731,7 +731,7 @@ pub fn admits_or_untestable(kinds: &List<i32>) -> Admits {
 
 /// What an alternative matches. `alt_class` in `alt_grouping` is the only
 /// producer; every decision site reads it rather than deriving its own.
-pub variant AltClass {
+internal variant AltClass {
     /// Matches at least one token, of any kind. The payload is the subset the
     /// first-set walk enumerated — `A? .` is open-ended *and* starts with `a`.
     OpenEnded(List<i32>),
@@ -746,17 +746,17 @@ pub variant AltClass {
     Subsumed,
 }
 
-pub fn alt_class_is_open_ended(c: &AltClass) -> bool {
+internal fn alt_class_is_open_ended(c: &AltClass) -> bool {
     return *c matches { OpenEnded(_) };
 }
 
-pub fn alt_class_is_nullable(c: &AltClass) -> bool {
+internal fn alt_class_is_nullable(c: &AltClass) -> bool {
     return *c matches { Nullable(_) };
 }
 
 /// True where no token at all selects the alternative — it is nullable and has
 /// no first set of its own, so only what follows the decision can pick it.
-pub fn alt_class_tests_nothing(c: &AltClass) -> bool {
+internal fn alt_class_tests_nothing(c: &AltClass) -> bool {
     return match c {
         Nullable(tokens) => tokens.is_empty(),
         _ => false,
@@ -766,7 +766,7 @@ pub fn alt_class_tests_nothing(c: &AltClass) -> bool {
 /// The tokens the alternative's own first-set walk enumerated. For `OpenEnded`
 /// that is a subset of what it matches, so what an arm tests comes from
 /// `group_branch_admits`, never from the emptiness of this.
-pub fn alt_class_first_set(c: &AltClass) -> List<i32> {
+internal fn alt_class_first_set(c: &AltClass) -> List<i32> {
     return match c {
         Selects(tokens) => *tokens,
         Nullable(tokens) => *tokens,
@@ -786,7 +786,7 @@ pub fn alt_class_first_set(c: &AltClass) -> List<i32> {
 /// alt; emitting them in parallel keeps struct-field order in lockstep
 /// with the order locals are bound, which is what
 /// `gen_field_assignments` relies on.
-pub struct AltBody {
+internal struct AltBody {
     /// Index into the enclosing rule's `alts` vector. Stable across
     /// lowering / scan / parse / variant emission.
     pub alt_index: i32,
@@ -835,7 +835,7 @@ pub struct AltBody {
 /// follow arg, min-prec arg, etc.) that emit needs. Case
 /// names within `Op` are scoped under the variant so they do not
 /// collide with `ir::Element` cases of the same spelling.
-pub variant Op {
+internal variant Op {
     /// Named token reference (`ID`, `INT`, ...). `kind` is the
     /// global `TK_<name>` constant; emit produces
     /// `let <field> = p.expect(<kind>)?;`.
@@ -872,7 +872,7 @@ pub variant Op {
     ListLabel(ListLabelOp),
 }
 
-pub struct TokenOp {
+internal struct TokenOp {
     /// Kind id of the global `TK_<name>` token kind constant.
     pub kind: i32,
     /// Dedupped field name in the enclosing alt's CST struct.
@@ -895,7 +895,7 @@ pub struct TokenOp {
     pub atn_leaf_site: i32 = -1,
 }
 
-pub struct LiteralOp {
+internal struct LiteralOp {
     /// Kind id of the `TK_LIT_*` constant assigned during literal collection.
     pub kind: i32,
     /// Dedupped field name. `lower` derives the base name from
@@ -910,7 +910,7 @@ pub struct LiteralOp {
 
 /// How a `RuleCall` supplies the runtime FOLLOW continuation to the
 /// callee.
-pub variant FollowArg {
+internal variant FollowArg {
     /// Non-repair call: emit passes nothing, and the callee's defaulted
     /// unknown continuation disables its tail-greedy gate.
     NoFollow,
@@ -925,12 +925,12 @@ pub variant FollowArg {
 }
 
 /// An interned continuation site and whether any of its readings ends.
-pub struct FollowSite {
+internal struct FollowSite {
     pub id: i32,
     pub ends: bool,
 }
 
-pub struct RuleCallOp {
+internal struct RuleCallOp {
     /// Target rule name as it appears in `.g4`. Drives parser-rule
     /// lookup at lower time; emit uses `target_snake` for the
     /// generated function name.
@@ -970,14 +970,14 @@ pub struct RuleCallOp {
     pub arg_action: Option<ActionSource> = null,
 }
 
-pub struct WildcardOp {
+internal struct WildcardOp {
     pub field: String,
     /// Pre-dedup base name (`"wildcard"`). See `TokenOp.dedup_base`
     /// for the role.
     pub dedup_base: String,
 }
 
-pub struct ExcludedOp {
+internal struct ExcludedOp {
     /// Exclusion set, the kind set emit passes to `p.expect_not(...)`.
     pub kinds: List<i32>,
     pub field: String,
@@ -989,7 +989,7 @@ pub struct ExcludedOp {
 /// `name+=elem` outside of a Repeat. The outer CST struct lays out
 /// the field as `List<inner_type>`; emit pushes the matched value
 /// into a list even though a single `+=` only contributes once.
-pub struct ListLabelOp {
+internal struct ListLabelOp {
     /// Inner op the label wraps. Carries the runtime match shape
     /// (Token / RuleCall / Group / …); the wrapper exists only to
     /// surface the `List<>` typing.
@@ -1011,7 +1011,7 @@ pub struct ListLabelOp {
 /// is a length the tournament commits to and the parse refuses. Ask `is_empty`,
 /// never the fields: that is what a shortcut has to get right, and it is right
 /// here for any duty added later.
-pub struct IterationDuties {
+internal struct IterationDuties {
     /// The mandatory suffix the loop must leave to its own alternative. A
     /// greedy iteration whose body starts where the suffix does takes what the
     /// suffix needs: `(matchArm FATARROW matchArmExpression)* matchArm FATARROW
@@ -1031,14 +1031,14 @@ impl IterationDuties {
 
 /// The continuation scan stamps of one Repeat, shared by its parse and scan
 /// twins.
-pub struct ContinuationScan {
+internal struct ContinuationScan {
     pub elements: List<ScanElement> = [],
     pub scannable: bool = false,
     pub reaches_caller: bool = false,
     pub caller_follow_kinds: List<i32> = [],
 }
 
-pub struct RepeatOp {
+internal struct RepeatOp {
     pub kind: RepeatKind,
     /// Surface `RepeatElement.non_greedy`. A `??` lowers to
     /// `strategy: Plain`, so this is what tells it apart from a greedy `?`.
@@ -1168,13 +1168,13 @@ pub struct RepeatOp {
 }
 
 /// The empty alternative of a group and the lookahead that selects it.
-pub struct EmptyAltAdmits {
+internal struct EmptyAltAdmits {
     pub alt_index: i32,
     /// Never empty — nothing to write is `null`, not an empty set.
     pub admits: List<i32>,
 }
 
-pub struct GroupOp {
+internal struct GroupOp {
     pub shape: GroupShape,
     /// Alts inside the group, lowered in their own AltBody form.
     /// For `Transparent` shape there is exactly one alt and its body
@@ -1203,7 +1203,7 @@ pub struct GroupOp {
 /// `gen_op_repeat_*` dispatch matches on exhaustively. Lower asserts at
 /// construction time that the body op falls into one of the four variants;
 /// ListLabel / Repeat shapes never reach `lower_repeat_op`.
-pub variant RepeatBodyShape {
+internal variant RepeatBodyShape {
     /// `Op::RuleCall` body. Optional dispatch routes here for the
     /// caller-follow subtraction (`gen_op_repeat_optional_leaf`),
     /// avoiding the next-sibling token greedy-eat issue.
@@ -1229,7 +1229,7 @@ pub variant RepeatBodyShape {
 /// strategy is decided once by `lower`, so the emitter doesn't reproduce the
 /// "is the inner storable? does it have a follow? is it non-greedy?"
 /// fan-out inline.
-pub variant RepeatStrategy {
+internal variant RepeatStrategy {
     /// Plain greedy loop. `while peek in first { ... }` for `*` /
     /// `+`; bare `if peek in first { ... }` for `?`. The tail-position
     /// caller-FOLLOW repair is threaded at runtime (`follow_yields`),
@@ -1253,7 +1253,7 @@ pub variant RepeatStrategy {
     OptionalScanGuard,
 }
 
-pub struct NonGreedyStrategy {
+internal struct NonGreedyStrategy {
     /// Tokens that may follow the loop. Drives the exit condition
     /// `peek_kind() ∉ exit_first ∨ further-lookahead`.
     pub exit_first: List<i32>,
@@ -1262,14 +1262,14 @@ pub struct NonGreedyStrategy {
     pub exit_second: List<i32>,
 }
 
-pub struct OptionalLookaheadStrategy {
+internal struct OptionalLookaheadStrategy {
     /// Per-position kind sets that the inner's fixed-token prefix
     /// guarantees. `sig.len()` is the lookahead depth; `sig[i]` is
     /// the allowed kind set at `peek_at(i)`.
     pub sig: List<List<i32>>,
 }
 
-pub struct OptionalShapeLookaheadStrategy {
+internal struct OptionalShapeLookaheadStrategy {
     /// One entry per shape, longest-first (so the first matching
     /// shape is the longest match).
     pub shapes: List<OptionalLookaheadShape>,
@@ -1280,7 +1280,7 @@ pub struct OptionalShapeLookaheadStrategy {
     pub scan_guarded: bool = false,
 }
 
-pub struct OptionalLookaheadShape {
+internal struct OptionalLookaheadShape {
     /// Indices (within the inner alt's element list) of the elements
     /// present in this shape. Emit walks the inner element list; for
     /// each index in `positions` it dispatches the corresponding op,
@@ -1297,7 +1297,7 @@ pub struct OptionalLookaheadShape {
 }
 
 /// How a `(...)` group is realised in the CST and at parse time.
-pub variant GroupShape {
+internal variant GroupShape {
     /// Multi-alt group whose every alt is a single `RuleRef` to a
     /// distinct rule (`(stmt | expr | decl)`). Emitted as a CST
     /// variant (`StmtOrExprOrDecl`).
@@ -1320,7 +1320,7 @@ pub variant GroupShape {
     Transparent,
 }
 
-pub struct SimpleCstShape {
+internal struct SimpleCstShape {
     /// `<Variant>` type name shared across rules with identical
     /// alt-shape.
     pub type_name: String,
@@ -1329,7 +1329,7 @@ pub struct SimpleCstShape {
     pub dedup_base: String,
 }
 
-pub struct TokenOnlyShape {
+internal struct TokenOnlyShape {
     pub field: String,
     /// The name `field` was deduplicated from, which a label reference reads.
     pub dedup_base: String,
@@ -1337,7 +1337,7 @@ pub struct TokenOnlyShape {
     pub kinds: List<i32>,
 }
 
-pub struct SingleAltShape {
+internal struct SingleAltShape {
     pub struct_name: String,
     pub field: String,
     /// The name `field` was deduplicated from.
@@ -1348,7 +1348,7 @@ pub struct SingleAltShape {
     pub owner_rule: String,
 }
 
-pub struct GeneralShape {
+internal struct GeneralShape {
     /// `<RuleName>Group<idx>` variant type name.
     pub variant_type: String,
     /// Per-alt struct names (`<RuleName>Group<idx>Alt<j>`).
@@ -1367,7 +1367,7 @@ pub struct GeneralShape {
 /// no struct construction, just a token-stream walk that returns a
 /// new `pos` (or `-1` for failure). The IR is symmetric to the
 /// parse side but drops the storage decisions.
-pub struct ScanBody {
+internal struct ScanBody {
     pub elements: List<ScanElement>,
     /// What the scan runs between elements: the alternative's predicates past
     /// its left edge and its gate actions. Empty unless the grammar has a
@@ -1382,7 +1382,7 @@ pub struct ScanBody {
     pub gate_cond: String,
 }
 
-pub variant ScanElement {
+internal variant ScanElement {
     Token(ScanTokenElement),
     /// `RuleCall` mirror — resolved variant id and min-prec arg are
     /// already baked in.
@@ -1401,13 +1401,13 @@ pub variant ScanElement {
 /// the way `AltAction` is into the surface elements, and held in a sidecar for
 /// the same reason: it consumes nothing, and every index-based analysis over
 /// the element sequence stays unchanged. See `scan_gate.wado`.
-pub struct ScanGate {
+internal struct ScanGate {
     pub step: ScanGateStep,
     /// Runs after `elements[before_index - 1]` and before `elements[before_index]`.
     pub before_index: i32,
 }
 
-pub variant ScanGateStep {
+internal variant ScanGateStep {
     /// A gate action: the member takes the value, so a tournament measuring a
     /// stretch that crosses one measures it under the gate the parse will apply.
     Assign([String, i32]),
@@ -1421,11 +1421,11 @@ pub variant ScanGateStep {
     Escape(String),
 }
 
-pub struct ScanTokenElement {
+internal struct ScanTokenElement {
     pub kind: i32,
 }
 
-pub struct ScanRuleCallElement {
+internal struct ScanRuleCallElement {
     pub target_snake: String,
     /// Scan-side mirror of `RuleCallOp.follow_arg`. See `FollowArg`.
     pub follow_arg: FollowArg,
@@ -1441,11 +1441,11 @@ pub struct ScanRuleCallElement {
     pub atn_call_site: i32 = -1,
 }
 
-pub struct ScanExcludedElement {
+internal struct ScanExcludedElement {
     pub kinds: List<i32>,
 }
 
-pub struct ScanRepeatElement {
+internal struct ScanRepeatElement {
     pub kind: RepeatKind,
     pub body: ScanElement,
     /// What an iteration of `body` admits, classified at lower time; the scan
@@ -1498,7 +1498,7 @@ pub struct ScanRepeatElement {
     pub duties: IterationDuties = IterationDuties {},
 }
 
-pub struct ScanGroupElement {
+internal struct ScanGroupElement {
     pub alts: List<ScanBody>,
     /// True for "lenient" groups whose dispatch may bail out
     /// without advancing on no match (used for `?`-over-group).
@@ -1510,7 +1510,7 @@ pub struct ScanGroupElement {
     pub atn_site: i32 = -1,
 }
 
-pub struct ScanOptionalLookaheadElement {
+internal struct ScanOptionalLookaheadElement {
     /// Per-shape lookahead signature: `sigs[s][position]` is the
     /// kind set for position `position` of shape `s`. emit emits
     /// `if peek_match(sigs[0]) { /* shape 0 body */ } else if ...`.
@@ -1538,7 +1538,7 @@ pub struct ScanOptionalLookaheadElement {
 /// CST struct field decl for a lowered alt. emit lays these out as
 /// `pub <name>: <type_str>` lines and the matching constructor
 /// assignments.
-pub struct FieldDecl {
+internal struct FieldDecl {
     /// Final field name including dedup suffix (`x`, `x_2`, ...).
     pub name: String,
     /// Type string as it should appear in the emitted struct
@@ -1551,7 +1551,7 @@ pub struct FieldDecl {
     pub kind: FieldKind,
 }
 
-pub variant FieldKind {
+internal variant FieldKind {
     Plain,
     Optional,
     List,
@@ -1563,7 +1563,7 @@ pub variant FieldKind {
 // ==========================================================================
 
 /// The choice among a rule's alternatives; a `Simple` rule has none to make.
-pub fn rule_decision(rule: &Rule) -> &RuleDecision {
+internal fn rule_decision(rule: &Rule) -> &RuleDecision {
     return match rule {
         Simple(_) => panic("a single-alternative rule chooses no alternative"),
         MultiAlt(m) => &m.decision,
@@ -1573,7 +1573,7 @@ pub fn rule_decision(rule: &Rule) -> &RuleDecision {
 
 /// The rule header of either variant, by reference, so traversals don't repeat
 /// the match.
-pub fn rule_header(rule: &Rule) -> &RuleHeader {
+internal fn rule_header(rule: &Rule) -> &RuleHeader {
     return match rule {
         Simple(s) => &s.header,
         MultiAlt(m) => &m.header,
@@ -1587,7 +1587,7 @@ pub fn rule_header(rule: &Rule) -> &RuleHeader {
 /// `alt_index == alt_index`; for `LeftRecursive` it searches the atom's
 /// alts, the only ones a pick names by index — an LR alt's `suffix` is
 /// reached through `lr_alts`. Returns `null` when no alt has that index.
-pub fn rule_alt_body(rule: &Rule, alt_index: i32) -> Option<&AltBody> {
+internal fn rule_alt_body(rule: &Rule, alt_index: i32) -> Option<&AltBody> {
     return match rule {
         Simple(s) => if alt_index == 0 { Option::<&AltBody>::Some(&s.body) } else { null },
         MultiAlt(m) => m.alts.iter_ref().find(|a| a.alt_index == alt_index),
@@ -1596,7 +1596,7 @@ pub fn rule_alt_body(rule: &Rule, alt_index: i32) -> Option<&AltBody> {
 }
 
 /// The actions of the alternative `rule_alt_body` finds.
-pub fn rule_alt_actions(rule: &Rule, alt_index: i32) -> &List<AltAction> {
+internal fn rule_alt_actions(rule: &Rule, alt_index: i32) -> &List<AltAction> {
     return &rule_alt_body(rule, alt_index).unwrap().actions;
 }
 
@@ -1604,7 +1604,7 @@ pub fn rule_alt_actions(rule: &Rule, alt_index: i32) -> &List<AltAction> {
 /// `ScanBody` for the alt at the given index — `s.scan_body` for
 /// `Simple` (alt_index 0), or the parallel `scan_alts` entry for
 /// `MultiAlt` / LR atom shapes.
-pub fn rule_alt_scan_body(rule: &Rule, alt_index: i32) -> Option<&ScanBody> {
+internal fn rule_alt_scan_body(rule: &Rule, alt_index: i32) -> Option<&ScanBody> {
     return match rule {
         Simple(s) => if alt_index == 0 { Option::<&ScanBody>::Some(&s.scan_body) } else { null },
         MultiAlt(m) => find_scan_body_in_array(&m.alts, &m.scan_alts, alt_index),

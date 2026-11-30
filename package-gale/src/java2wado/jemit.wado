@@ -34,7 +34,7 @@ use { parse_java_expr, parse_java_stmts } from "./jparser.wado";
 /// `lx` in a lexer action, `self` in a `@members` method body), the grammar name
 /// (for the `<Name>Parser` / `<Name>Lexer` token-constant qualifier), and the
 /// `@members` names a body may resolve against.
-pub struct JEnv {
+internal struct JEnv {
     pub this_bind: String,
     pub grammar: String,
     pub members: MemberNames,
@@ -83,7 +83,7 @@ pub struct JEnv {
 /// `@members` methods and fields the grammar declares. All snake_cased, as the
 /// declarations are. Filled through `add_field` / `add_method`, so a name never
 /// lands without its type.
-pub struct MemberNames {
+internal struct MemberNames {
     pub methods: List<String> = [],
     /// A field is reachable bare in Java, so a body that reads one has to emit
     /// the same access `this.<x>` does — unqualified, it names nothing.
@@ -214,7 +214,7 @@ fn api_expr<S: AsStrSlice>(env: &JEnv, call: ApiCall, expr: S) -> Result<String,
 /// rule, so the parser-only context (rule, sibling rules, value channel, label
 /// bindings) is empty — any body that reaches for it fails loudly through the
 /// same paths a parser body would.
-pub fn translate_java_lexer_stmts<S: AsStrSlice>(body: S, env: &JEnv) -> Result<String, String> {
+internal fn translate_java_lexer_stmts<S: AsStrSlice>(body: S, env: &JEnv) -> Result<String, String> {
     let rule = RuleAttrs { name: "" };
     let rules: List<RuleAttrs> = [];
     let bindings: List<AltBinding> = [];
@@ -224,7 +224,7 @@ pub fn translate_java_lexer_stmts<S: AsStrSlice>(body: S, env: &JEnv) -> Result<
 }
 
 /// Translate a lexer `{ ... }?` predicate body to a Wado boolean expression.
-pub fn translate_java_lexer_expr<S: AsStrSlice>(body: S, env: &JEnv) -> Result<String, String> {
+internal fn translate_java_lexer_expr<S: AsStrSlice>(body: S, env: &JEnv) -> Result<String, String> {
     let mut env = *env;
     env.sink = false;
     env.read_only = true;
@@ -236,7 +236,7 @@ pub fn translate_java_lexer_expr<S: AsStrSlice>(body: S, env: &JEnv) -> Result<S
     return emit_expr(&rule, &rules, &expr, false, &bindings, &env);
 }
 
-pub fn translate_java_expr<S: AsStrSlice>(
+internal fn translate_java_expr<S: AsStrSlice>(
     rule: &RuleAttrs,
     rules: &List<RuleAttrs>,
     body: S,
@@ -249,7 +249,7 @@ pub fn translate_java_expr<S: AsStrSlice>(
     return emit_expr(rule, rules, &expr, vals_in_scope, bindings, env);
 }
 
-pub fn translate_java_stmts<S: AsStrSlice>(
+internal fn translate_java_stmts<S: AsStrSlice>(
     rule: &RuleAttrs,
     rules: &List<RuleAttrs>,
     body: S,
@@ -267,7 +267,7 @@ pub fn translate_java_stmts<S: AsStrSlice>(
 /// the enclosing recognizer's own field, which the local shadows. Appended, not
 /// assigned: the caller may already have seeded a scope the body's own
 /// declarations join (a rule's arguments, a member method's parameters).
-pub fn with_locals(env: &JEnv, stmts: &List<JStmt>) -> JEnv {
+internal fn with_locals(env: &JEnv, stmts: &List<JStmt>) -> JEnv {
     let mut scoped = *env;
     for let st of stmts {
         if let Local(l) = st {
@@ -278,7 +278,7 @@ pub fn with_locals(env: &JEnv, stmts: &List<JStmt>) -> JEnv {
 }
 
 /// Space-joined statements (each already carries its `;`).
-pub fn emit_java_stmts(
+internal fn emit_java_stmts(
     rule: &RuleAttrs,
     rules: &List<RuleAttrs>,
     stmts: &List<JStmt>,
@@ -543,7 +543,7 @@ fn emit_print(
 
 /// Java primitive / `String` type text to its Wado type, or `None` if outside
 /// the subset (a loud error — the subset grows on demand).
-pub fn map_java_type<S: AsStrSlice>(ty: S) -> Option<String> {
+internal fn map_java_type<S: AsStrSlice>(ty: S) -> Option<String> {
     return match ty.trim() {
         "int" => Option::Some("i32"),
         "short" => Option::Some("i16"),
@@ -555,7 +555,7 @@ pub fn map_java_type<S: AsStrSlice>(ty: S) -> Option<String> {
     };
 }
 
-pub fn emit_expr(
+internal fn emit_expr(
     rule: &RuleAttrs,
     rules: &List<RuleAttrs>,
     e: &JExpr,
@@ -1124,7 +1124,7 @@ fn call_names<S: AsStrSlice>(e: &JExpr, name: S) -> bool {
 }
 
 /// Whether `e` is the bare name `s`.
-pub fn name_is<S: AsStrSlice>(e: &JExpr, s: S) -> bool {
+internal fn name_is<S: AsStrSlice>(e: &JExpr, s: S) -> bool {
     return match e {
         Name(n) => *n == s.as_str_slice(),
         _ => false,

@@ -24,7 +24,7 @@ use { skip_ws } from "./g4/scan.wado";
 use { is_ident_char } from "./text.wado";
 
 /// Name of a rule's value-channel struct (`e` -> `EVals`).
-pub fn vals_struct_name(rule: &RuleAttrs) -> String {
+internal fn vals_struct_name(rule: &RuleAttrs) -> String {
     return `${to_pascal_case(&rule.name)}Vals`;
 }
 
@@ -32,7 +32,7 @@ pub fn vals_struct_name(rule: &RuleAttrs) -> String {
 /// value channel and leaving surrounding Wado verbatim. `vals_in_scope` is true
 /// when the enclosing rule emits a `vals` local. Errors on the first unsupported
 /// reference.
-pub fn translate_wado_action<S: AsStrSlice>(
+internal fn translate_wado_action<S: AsStrSlice>(
     rule: &RuleAttrs,
     rules: &List<RuleAttrs>,
     body: S,
@@ -59,7 +59,7 @@ pub fn translate_wado_action<S: AsStrSlice>(
 /// Resolve a single `$name(.member)?` reference to its Wado expression, shared
 /// by the identity translator and java2wado (attribute resolution is
 /// language-independent). `ref_text` is exactly the reference (`$x`, `$x.v`).
-pub fn resolve_attr_ref<S: AsStrSlice>(
+internal fn resolve_attr_ref<S: AsStrSlice>(
     rule: &RuleAttrs,
     rules: &List<RuleAttrs>,
     ref_text: S,
@@ -85,14 +85,14 @@ fn is_ctx_to_string_tree(r: &ResolvedAttr) -> bool {
 /// `(...)` / `(this)` — the parser argument ANTLR's `toStringTree(this)` needs
 /// but Gale does not — is redundant and swallowed. Shared with java2wado, whose
 /// `$`-attr lexer captures `$ctx.toStringTree` as the call target.
-pub fn ref_is_ctx_to_string_tree<S: AsStrSlice>(ref_text: S) -> bool {
+internal fn ref_is_ctx_to_string_tree<S: AsStrSlice>(ref_text: S) -> bool {
     let refs = find_attr_refs(ref_text);
     return refs.len() == 1 && is_ctx_to_string_tree_ref(&refs[0].name, &refs[0].member);
 }
 
 /// Whether `ref_text` is exactly one `$<label>.ctx` — the node reference a
 /// trailing `toStringTree` call resolves to. Any other reference keeps its call.
-pub fn ref_is_call_ctx<S: AsStrSlice>(ref_text: S) -> bool {
+internal fn ref_is_call_ctx<S: AsStrSlice>(ref_text: S) -> bool {
     let refs = find_attr_refs(ref_text);
     return refs.len() == 1 && refs[0].member matches { Some("ctx") };
 }
@@ -158,34 +158,34 @@ fn rule_capture(b: &AltBinding) -> String {
 
 /// The rule's first token index, captured at rule entry; read by a `$text` /
 /// `$start` / `$stop` substitution.
-pub global RULE_START_TOK_LOCAL: String = "_rule_start_tok";
+internal global RULE_START_TOK_LOCAL: String = "_rule_start_tok";
 
 /// The value-struct fields a labeled rule call is captured into: the token
 /// range `$<label>.text` reads, and the builder row `$<label>.ctx` renders.
-pub fn rule_span_lo_field<S: AsStrSlice>(field: S) -> String {
+internal fn rule_span_lo_field<S: AsStrSlice>(field: S) -> String {
     return `_span_lo_${field}`;
 }
 
-pub fn rule_span_hi_field<S: AsStrSlice>(field: S) -> String {
+internal fn rule_span_hi_field<S: AsStrSlice>(field: S) -> String {
     return `_span_hi_${field}`;
 }
 
-pub fn rule_node_field<S: AsStrSlice>(field: S) -> String {
+internal fn rule_node_field<S: AsStrSlice>(field: S) -> String {
     return `_node_${field}`;
 }
 
 /// Those fields as an expression. They live on the value struct because a
 /// capture outlives the block it is written in — see `action.md`, "The value
 /// channel is the context object".
-pub fn rule_span_lo_ref<S: AsStrSlice>(field: S) -> String {
+internal fn rule_span_lo_ref<S: AsStrSlice>(field: S) -> String {
     return vals_field_ref(&rule_span_lo_field(field));
 }
 
-pub fn rule_span_hi_ref<S: AsStrSlice>(field: S) -> String {
+internal fn rule_span_hi_ref<S: AsStrSlice>(field: S) -> String {
     return vals_field_ref(&rule_span_hi_field(field));
 }
 
-pub fn rule_node_ref<S: AsStrSlice>(field: S) -> String {
+internal fn rule_node_ref<S: AsStrSlice>(field: S) -> String {
     return vals_field_ref(&rule_node_field(field));
 }
 
@@ -195,7 +195,7 @@ fn vals_field_ref<S: AsStrSlice>(field: S) -> String {
 
 /// Whether `body` reads `$<label>.text` for the rule-call binding `dedup_base`,
 /// the one reference that needs the call's token range captured.
-pub fn action_reads_rule_span<S: AsStrSlice, S1: AsStrSlice>(body: S, dedup_base: S1) -> bool {
+internal fn action_reads_rule_span<S: AsStrSlice, S1: AsStrSlice>(body: S, dedup_base: S1) -> bool {
     for let r of &find_attr_refs(body) {
         if r.member matches { Some("text") } && binding_name(&r.name) == dedup_base.as_str_slice() {
             return true;
@@ -206,7 +206,7 @@ pub fn action_reads_rule_span<S: AsStrSlice, S1: AsStrSlice>(body: S, dedup_base
 
 /// Whether `body` reads `$<label>.ctx` for the rule-call binding `dedup_base`,
 /// the one reference that needs the call's builder row captured.
-pub fn action_reads_rule_ctx<S: AsStrSlice, S1: AsStrSlice>(body: S, dedup_base: S1) -> bool {
+internal fn action_reads_rule_ctx<S: AsStrSlice, S1: AsStrSlice>(body: S, dedup_base: S1) -> bool {
     for let r of &find_attr_refs(body) {
         if r.member matches { Some("ctx") } && binding_name(&r.name) == dedup_base.as_str_slice() {
             return true;
@@ -217,26 +217,26 @@ pub fn action_reads_rule_ctx<S: AsStrSlice, S1: AsStrSlice>(body: S, dedup_base:
 
 /// The LR precedence-climbing accumulator local (`gen_lr_fn`), holding the left
 /// operand's vals. java2wado maps `((Ctx)$ctx).<rule>(0)` onto it.
-pub global LR_ACC_LOCAL: String = "_lr_acc";
+internal global LR_ACC_LOCAL: String = "_lr_acc";
 
 /// The Wado local a rule-child reference binds to (post-dedup), for a rule child
 /// named `name` — the same lookup the identity translator uses for `$rule`.
 /// Shared with java2wado's ctx-child accessor (`((Ctx)$ctx).<rule>(k)`).
-pub fn rule_binding_for<S: AsStrSlice>(bindings: &List<AltBinding>, name: S) -> String {
+internal fn rule_binding_for<S: AsStrSlice>(bindings: &List<AltBinding>, name: S) -> String {
     return rule_value(&binding_for(bindings, false, &binding_name(name)));
 }
 
 /// Whether any of `rule`'s actions references a rule-span special (`$text`,
 /// `$start`, `$stop`), so codegen must capture the rule's start token before the
 /// body.
-pub fn rule_uses_rule_span(rule: &RuleAttrs, rules: &List<RuleAttrs>) -> bool {
+internal fn rule_uses_rule_span(rule: &RuleAttrs, rules: &List<RuleAttrs>) -> bool {
     return rule.action_bodies.iter_ref().any(|b: &String| body_uses_rule_span(b, rule, rules));
 }
 
 /// The binding bases `rule`'s actions read, or `null` where that cannot be
 /// told apart from reading them all: a body that does not resolve, or one
 /// reaching children through `$ctx`.
-pub fn rule_binding_reads(rule: &RuleAttrs, rules: &List<RuleAttrs>) -> Option<List<String>> {
+internal fn rule_binding_reads(rule: &RuleAttrs, rules: &List<RuleAttrs>) -> Option<List<String>> {
     let mut reads: List<String> = [];
     for let body of &rule.action_bodies {
         let Ok(resolved) = resolve_attrs(body, rule, rules) else {
@@ -254,7 +254,7 @@ pub fn rule_binding_reads(rule: &RuleAttrs, rules: &List<RuleAttrs>) -> Option<L
 
 /// The bindings the rule's bodies name (`named_bindings`), which unlike
 /// `rule_binding_reads` leaves out a child `$ctx` reaches.
-pub fn rule_named_bindings(rule: &RuleAttrs) -> List<String> {
+internal fn rule_named_bindings(rule: &RuleAttrs) -> List<String> {
     let mut named: List<String> = [];
     for let body of &rule.action_bodies {
         for let base of named_bindings(body) {
@@ -265,7 +265,7 @@ pub fn rule_named_bindings(rule: &RuleAttrs) -> List<String> {
 }
 
 /// Whether `body` names the binding `base` (`named_bindings`).
-pub fn body_names_binding<S: AsStrSlice, S1: AsStrSlice>(body: S, base: S1) -> bool {
+internal fn body_names_binding<S: AsStrSlice, S1: AsStrSlice>(body: S, base: S1) -> bool {
     return named_bindings(body).contains_str(base);
 }
 
@@ -314,7 +314,7 @@ fn ctx_token_accessor(src: &StrSlice, r: &AttrRef) -> Option<String> {
 }
 
 /// Whether a body running inside `elem` names the binding `base`.
-pub fn element_names_binding<S: AsStrSlice>(elem: &Element, base: S) -> bool {
+internal fn element_names_binding<S: AsStrSlice>(elem: &Element, base: S) -> bool {
     let mut bodies: List<String> = [];
     push_element_action_bodies(elem, &mut bodies);
     return bodies.iter_ref().any(|b| body_names_binding(b, &base));
@@ -398,7 +398,7 @@ fn parser_special_expr<S: AsStrSlice>(r: &ResolvedAttr, is_lr: bool, handle: S) 
 
 /// What a lexer body may reach: the commit latches belong to an action, and
 /// `$mode` needs a grammar that declares one.
-pub struct LexerAttrEnv {
+internal struct LexerAttrEnv {
     pub in_action: bool = true,
     pub uses_modes: bool = false,
 }
@@ -408,7 +408,7 @@ pub struct LexerAttrEnv {
 /// `pos` and the `lx` commit latches, leaving the surrounding host text (already
 /// Wado) verbatim. An unresolved `$`-reference is a loud error, so codegen never
 /// emits one. A `$`-free body (`pos - start == 4`) passes through unchanged.
-pub fn translate_lexer_body<S: AsStrSlice>(body: S, env: &LexerAttrEnv) -> Result<String, String> {
+internal fn translate_lexer_body<S: AsStrSlice>(body: S, env: &LexerAttrEnv) -> Result<String, String> {
     let src = body.as_str_slice();
     let raw = find_attr_refs(src);
     let mut refs: List<ResolvedAttr> = [];
@@ -429,25 +429,25 @@ pub fn translate_lexer_body<S: AsStrSlice>(body: S, env: &LexerAttrEnv) -> Resul
 
 /// The match-fn expression for the text matched so far (`src[start..pos]`),
 /// which is what both `$text` and Java's `getText()` mean in a lexer body.
-pub fn lexer_matched_text_expr() -> String {
+internal fn lexer_matched_text_expr() -> String {
     return "span_text(src, start, pos)";
 }
 
 /// The match-fn expression for the live match cursor's column within its line
 /// (ANTLR4's `getCharPositionInLine()`), counted in chars as ANTLR4 counts it.
-pub fn lexer_cursor_column_expr() -> String {
+internal fn lexer_cursor_column_expr() -> String {
     return "char_pos_in_line(src, pos)";
 }
 
 /// The match-fn expression for the column the token started at (ANTLR4's
 /// `_tokenStartCharPositionInLine`).
-pub fn lexer_token_start_column_expr() -> String {
+internal fn lexer_token_start_column_expr() -> String {
     return "char_pos_in_line(src, start)";
 }
 
 /// How a `$`-reference is used at its site. `$mode`'s read and its write land on
 /// different `Lexer` fields, so the site decides before the expression is built.
-pub enum AttrUse {
+internal enum AttrUse {
     Read,
     Write,
     /// `$type += 1`: both, in one site.
@@ -524,19 +524,19 @@ fn lexer_latch_expr(r: &AttrRef, env: &LexerAttrEnv, use_: AttrUse) -> Result<St
 
 /// The `Lexer` field holding the mode the token is being matched in, seeded per
 /// token from the tokenize loop. Not the pending-switch latch below.
-pub global LEXER_MODE_FIELD: String = "act_mode";
+internal global LEXER_MODE_FIELD: String = "act_mode";
 
 /// The method a `$mode` read goes through, rather than the field: it asserts the
 /// mode is one the `Lexer` can name (see `gen_current_mode_reader`).
-pub global LEXER_MODE_READER: String = "mode";
+internal global LEXER_MODE_READER: String = "mode";
 
 /// The `Lexer` latch a `$mode` assignment (or `lx.set_mode(m)`) writes.
-pub global LEXER_SET_MODE_FIELD: String = "act_set_mode";
+internal global LEXER_SET_MODE_FIELD: String = "act_set_mode";
 
 /// Resolve one whole `$ref` occurrence (delimiters included) in a lexer body,
 /// for a front end that has already isolated the reference (java2wado) and so
 /// knows from its own syntax tree how the site uses it.
-pub fn resolve_lexer_attr_ref<S: AsStrSlice>(
+internal fn resolve_lexer_attr_ref<S: AsStrSlice>(
     text: S,
     env: &LexerAttrEnv,
     use_: AttrUse = AttrUse::Read,
@@ -551,14 +551,14 @@ pub fn resolve_lexer_attr_ref<S: AsStrSlice>(
 
 /// Which of `$mode`'s two fields a grammar's lexer bodies name — each gates an
 /// emit site. Read off the bodies before staging translates them away.
-pub struct ModeAttrUse {
+internal struct ModeAttrUse {
     pub reads: bool = false,
     pub writes: bool = false,
 }
 
 /// Accumulate one body's `$mode` uses. Language-independent: a `$`-reference is
 /// ANTLR syntax, spelled the same in every host language java2wado admits.
-pub fn body_mode_attr_use<S: AsStrSlice>(body: S, out: &mut ModeAttrUse) {
+internal fn body_mode_attr_use<S: AsStrSlice>(body: S, out: &mut ModeAttrUse) {
     let refs = find_attr_refs(body);
     if refs.is_empty() {
         return;
@@ -612,7 +612,7 @@ fn byte_or_nul(src: &StrSlice, i: i32) -> u8 {
 
 /// The local a call site binds a rule / label / token result to, matching
 /// `RuleRefElement` / `LabelElement` field-name derivation.
-pub fn binding_name<S: AsStrSlice>(name: S) -> String {
+internal fn binding_name<S: AsStrSlice>(name: S) -> String {
     return escape_ident(&to_snake_case(name));
 }
 
@@ -641,7 +641,7 @@ fn token_member_expr<S: AsStrSlice>(r: &ResolvedAttr, bindings: &List<AltBinding
 
 /// `$x == null` (or `!=`, with `negated`) on a token reference, or `null` where
 /// `ref_text` names anything else. A token that never matched is index `-1`.
-pub fn token_null_test<S: AsStrSlice>(
+internal fn token_null_test<S: AsStrSlice>(
     rule: &RuleAttrs,
     rules: &List<RuleAttrs>,
     ref_text: S,
@@ -667,7 +667,7 @@ pub fn token_null_test<S: AsStrSlice>(
 /// `null` where `ref_text` reads no label's text. A label that never matched
 /// reads `"null"` as text, which prints as the jar's `null` but compares as a
 /// string, so a comparison asks this first.
-pub fn text_presence<S: AsStrSlice>(
+internal fn text_presence<S: AsStrSlice>(
     rule: &RuleAttrs,
     rules: &List<RuleAttrs>,
     ref_text: S,
@@ -801,7 +801,7 @@ fn is_arg<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> bool {
 /// and a caller's `$a.v` reads it. Independent of whether the rule's own actions
 /// read the channel — a caller might. A field whose type has no Wado default is
 /// left out on its own, so one does not disable the whole channel.
-pub fn rule_returns_vals(rule: &RuleAttrs) -> bool {
+internal fn rule_returns_vals(rule: &RuleAttrs) -> bool {
     return rule.returns_decls.iter_ref().any(|d| field_in_vals(d))
         || rule.locals_decls.iter_ref().any(|d| field_in_vals(d))
         || rule_threads_args(rule);
@@ -810,7 +810,7 @@ pub fn rule_returns_vals(rule: &RuleAttrs) -> bool {
 /// Whether a rule's arguments are threaded as `_parse_<rule>` parameters and
 /// stored into its `<Rule>Vals`: a non-left-recursive rule every arg type of
 /// which has a Wado default. Otherwise `$arg` is a loud error.
-pub fn rule_threads_args(rule: &RuleAttrs) -> bool {
+internal fn rule_threads_args(rule: &RuleAttrs) -> bool {
     if rule.left_recursive || rule.args.is_empty() {
         return false;
     }
@@ -824,13 +824,13 @@ pub fn rule_threads_args(rule: &RuleAttrs) -> bool {
 
 /// Whether a returns / locals field goes into the `<Rule>Vals` struct: its type
 /// has a Wado default.
-pub fn field_in_vals(d: &AttrDecl) -> bool {
+internal fn field_in_vals(d: &AttrDecl) -> bool {
     return wado_type_default(&d.type_text) matches { Some(_) };
 }
 
 /// A Wado default-value expression for a value-channel field type, or `None` if
 /// the type has no known Wado default (a non-Wado name like `int` is skipped).
-pub fn wado_type_default<S: AsStrSlice>(type_text: S) -> Option<String> {
+internal fn wado_type_default<S: AsStrSlice>(type_text: S) -> Option<String> {
     let t = type_text.trim();
     if t == "bool" {
         return Option::Some("false");
