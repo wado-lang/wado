@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795994920251,
+  "lastUpdate": 1796003639051,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84317,6 +84317,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/30917b00a8e55a7e1b07984af2851f73c742a2a9"
         },
         "date": 1795994919112,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7366,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 24553,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 334356,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8956f4a008b9b88f20f596a94b77ede2239d5175",
+          "message": "Merge pull request #2822 from wado-lang/ccr-61e734ae-7i3fgv\n\ndocs(gale): aim gale sample at the decisions no proof reaches",
+          "timestamp": "2026-11-30T10:36:08+09:00",
+          "tree_id": "51b9aa2900e21fe71fa4ff7f6f9c13039b42e7af",
+          "url": "https://github.com/wado-lang/wado/commit/8956f4a008b9b88f20f596a94b77ede2239d5175"
+        },
+        "date": 1796003638364,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
