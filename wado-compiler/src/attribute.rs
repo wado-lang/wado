@@ -26,6 +26,7 @@ pub const GENERATED: &str = "generated";
 pub const IMMEDIATE: &str = "immediate";
 pub const INLINE: &str = "inline";
 pub const NO_PRELUDE: &str = "no_prelude";
+pub const OPTIMIZER_CALLEE: &str = "optimizer_callee";
 pub const PARAM: &str = "param";
 pub const SECRET: &str = "secret";
 /// See [WEP: Builtin Storage and Side-Effect Attributes](../../docs/wep-2026-10-04-builtin-storage-side-effect.md).
@@ -436,6 +437,17 @@ pub const ATTRIBUTES: &[AttributeSchema] = &[
         args: AttrArgs::None,
         summary: "the file imports no prelude",
         stdlib_only: false,
+        bodyless: None,
+    },
+    AttributeSchema {
+        name: OPTIMIZER_CALLEE,
+        targets: FUNCTION_TARGET,
+        args: AttrArgs::Read(
+            "nothing, or `from = [\"…\"]`, the compiler items whose calls a rewrite turns into \
+             calls of this one",
+        ),
+        summary: "the optimizer may add calls to this function",
+        stdlib_only: true,
         bodyless: None,
     },
     AttributeSchema {

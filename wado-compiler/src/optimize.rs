@@ -31,6 +31,7 @@ mod drve;
 mod elide_box_local;
 mod elide_local;
 mod extract;
+mod field_facts;
 mod field_scalarize;
 mod gate;
 mod heap_effect;

@@ -4729,7 +4729,7 @@ Create an empty string with space for `capacity` bytes.
 
 #### `pub fn len(&self) -> i32`
 
-`#[compiler_item("string_len")]`
+`#[compiler_item("string_len")]` `#[optimizer_callee(from = ["string_push_str", "string_push_ascii"])]`
 
 Get the length of the string in bytes
 
@@ -5673,7 +5673,7 @@ _Fields are private._
 
 #### `pub fn with_capacity(capacity: i32) -> List<T>`
 
-`#[compiler_item("list_with_capacity")]`
+`#[compiler_item("list_with_capacity")]` `#[optimizer_callee]`
 
 #### `pub fn grow(&mut self)`
 
@@ -5683,19 +5683,23 @@ Collect a homogeneous tuple `[T, T, ...]` into a `List<T>`.
 
 #### `pub fn len(&self) -> i32`
 
-`#[compiler_item("list_len")]`
+`#[compiler_item("list_len")]` `#[optimizer_callee]`
 
 #### `pub fn capacity(&self) -> i32`
+
+`#[optimizer_callee]`
 
 Returns the total number of elements the list can hold without reallocating.
 
 #### `pub fn push(&mut self, value: T)`
 
-`#[compiler_item("list_push")]`
+`#[compiler_item("list_push")]` `#[optimizer_callee]`
 
 Appends a single element to the end.
 
 #### `pub fn push_within_capacity(&mut self, value: T)`
+
+`#[optimizer_callee]`
 
 - `contract self.len() < self.capacity(), "capacity must be reserved before the push"`
 
@@ -5754,6 +5758,8 @@ Shrinks the capacity to match the current length.
 Reverses the elements in place.
 
 #### `pub fn is_empty(&self) -> bool`
+
+`#[optimizer_callee]`
 
 #### `pub fn iter_ref(&self) -> SliceRefIter<T>`
 
@@ -5834,13 +5840,13 @@ Joins elements into a string with the given separator.
 
 ##### `fn index_value(&self, index: i32) -> Self::Output`
 
-`#[compiler_item("list_index_value")]`
+`#[compiler_item("list_index_value")]` `#[optimizer_callee]`
 
 #### `impl IndexAssign<i32> for List<T>`
 
 ##### `fn index_assign(&mut self, index: i32, value: Self::Output)`
 
-`#[compiler_item("list_index_assign")]`
+`#[compiler_item("list_index_assign")]` `#[optimizer_callee]`
 
 #### `impl IndexSwap<i32> for List<T>`
 
@@ -5857,6 +5863,8 @@ Joins elements into a string with the given separator.
 #### `impl Sequence for List<T>`
 
 ##### `fn len(&self) -> i32`
+
+`#[optimizer_callee]`
 
 ##### `fn at(&self, index: i32) -> T`
 
@@ -5901,6 +5909,8 @@ Joins elements into a string with the given separator.
 #### `impl From<Array<T>> for List<T>`
 
 ##### `fn from(elements: Array<T>) -> List<T>`
+
+`#[optimizer_callee]`
 
 #### `impl Default for List<T>`
 

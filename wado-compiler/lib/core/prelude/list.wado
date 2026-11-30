@@ -58,6 +58,7 @@ pub struct List<affine T> {
 
 impl<affine T> List<T> {
     #[compiler_item("list_with_capacity")]
+    #[optimizer_callee]
     pub fn with_capacity(capacity: i32) -> List<T> {
         return List { repr: builtin::array_new(capacity), used: 0 };
     }
@@ -91,11 +92,13 @@ impl<affine T> List<T> {
     }
 
     #[compiler_item("list_len")]
+    #[optimizer_callee]
     pub fn len(&self) -> i32 {
         return self.used;
     }
 
     /// Returns the total number of elements the list can hold without reallocating.
+    #[optimizer_callee]
     pub fn capacity(&self) -> i32 {
         return self.repr.len();
     }
@@ -112,6 +115,7 @@ impl<affine T> List<T> {
 
     /// Appends a single element to the end.
     #[compiler_item("list_push")]
+    #[optimizer_callee]
     pub fn push(&mut self, value: T) {
         let used = self.used;
         if used >= self.repr.len() {
@@ -128,6 +132,7 @@ impl<affine T> List<T> {
     /// instead of one per element, when the call is marked `unchecked`. The
     /// Wasm array bounds check still guards the store, so an under-reserved call
     /// traps rather than corrupting memory.
+    #[optimizer_callee]
     pub fn push_within_capacity(&mut self, value: T)
         contract self.len() < self.capacity(), "capacity must be reserved before the push"
     {
@@ -227,6 +232,7 @@ impl<affine T> List<T> {
         }
     }
 
+    #[optimizer_callee]
     pub fn is_empty(&self) -> bool {
         return self.used == 0;
     }
@@ -386,6 +392,7 @@ impl<T> IndexValue<i32> for List<T> {
     type Output = T;
 
     #[compiler_item("list_index_value")]
+    #[optimizer_callee]
     fn index_value(&self, index: i32) -> Self::Output
         contract 0 <= index < self.len()
     {
@@ -397,6 +404,7 @@ impl<affine T> IndexAssign<i32> for List<T> {
     type Output = T;
 
     #[compiler_item("list_index_assign")]
+    #[optimizer_callee]
     fn index_assign(&mut self, index: i32, value: Self::Output) {
         assert 0 <= index < self.used;
         self.repr[index] = value;
@@ -434,6 +442,7 @@ impl<affine T: RefMut> IndexRefMut<i32> for List<T> {
 impl<T> Sequence for List<T> {
     type Elem = T;
 
+    #[optimizer_callee]
     fn len(&self) -> i32 {
         return self.used;
     }
@@ -688,6 +697,7 @@ impl<T> FromIterator for List<T> {
 // the list is its spine over it (WEP 2026-08-24).
 
 impl<affine T> From<Array<T>> for List<T> {
+    #[optimizer_callee]
     fn from(elements: Array<T>) -> List<T> {
         let used = builtin::array_len(&elements);
         return List { repr: elements, used };

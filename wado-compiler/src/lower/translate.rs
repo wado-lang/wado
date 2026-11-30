@@ -257,6 +257,8 @@ pub fn translate(
             })
         }),
         sroa_param_clones: IndexSet::default(),
+        param_spec_clones: IndexSet::default(),
+        shallow_copy_clones: IndexSet::default(),
         lending_clones: IndexMap::default(),
         reshapes: IndexMap::default(),
         renamed: Vec::new(),
@@ -818,6 +820,7 @@ impl Translator<'_> {
             is_cm_export: func.is_cm_export,
             inline_hint: convert_inline_hint(func.inline_hint),
             compiler_item: func.compiler_item,
+            optimizer_callee: func.optimizer_callee.clone(),
             export_name: func.export_name.clone(),
             allocator_tag: func.allocator_tag.clone(),
             kind: convert_function_kind(&func.kind),

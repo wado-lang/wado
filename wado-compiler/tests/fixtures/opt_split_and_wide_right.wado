@@ -1,0 +1,30 @@
+// A pure `&&` whose right side is wider than WIR speculates is not computed as
+// `a & b`, so it is split into nested branches like an impure one.
+
+use { println, Stdout } from "core:cli";
+
+#[inline(never)]
+fn first_word_end(bytes: List<u8>) -> i32 {
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i] as i32;
+        if b != 32 && (b > 32 || ((4294977024 as i64 >> (b as i64)) & 1) == 0) {
+            return i;
+        }
+        i += 1;
+    }
+    return -1;
+}
+
+export fn run() with Stdout {
+    let bytes: List<u8> = builtin::black_box(b"  \tx y" as List<u8>);
+    println(`${first_word_end(bytes)}`);
+}
+
+__DATA__
+{
+    "stdout": "3\n",
+    "wir_pass": {"O2": ["nir/split_and_condition"]},
+    "wir_scope": "first_word_end",
+    "wir_expect:O2": [") != 32 {"]
+}

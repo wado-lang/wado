@@ -207,6 +207,7 @@ fn generate_copy_function(
         is_cm_export: false,
         inline_hint: InlineHint::Auto,
         compiler_item: None,
+        optimizer_callee: None,
         export_name: None,
         allocator_tag: None,
         kind: FunctionKind::ValueCopy { type_id },

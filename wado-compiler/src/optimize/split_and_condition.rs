@@ -3,15 +3,17 @@
 //! `&&` stays one `Binary` node through NIR, and WIR lowers it to a value,
 //! `if (if a { b } else { 0 }) { … }`. Cranelift does not thread a branch on a
 //! value built from constants, so the `false` of `a` is materialized and tested
-//! again. With no `else` the nested form duplicates nothing. A `b` that is pure
-//! and cannot trap is left alone: WIR turns that `&&` into a branchless `a & b`.
+//! again. With no `else` the nested form duplicates nothing. A `b` that is pure,
+//! cannot trap and is no larger than WIR speculates is left alone: WIR turns
+//! that `&&` into a branchless `a & b`.
 
 use crate::nir::NirBinaryOp;
-use crate::nir_arena::{BlockId, ExprId, ExprKind, Operand, StmtKind};
+use crate::nir_arena::{BlockId, ExprId, ExprKind, NodeRef, Operand, StmtKind};
 use crate::nir_engine::{Engine, Rule, visit_every_body};
 use crate::nir_package::NirPackage;
 use crate::parallel::Executor;
 use crate::token::Span;
+use crate::wir_optimize::SPECULATED_ARM_NODES;
 
 use super::arena_query::is_pure_nontrapping_operand_typed;
 
@@ -33,8 +35,29 @@ fn split(engine: &Engine, condition: Operand) -> Option<(Operand, Operand)> {
     else {
         return None;
     };
-    (!is_pure_nontrapping_operand_typed(engine.body, right, Some(engine.type_table())))
-        .then_some((left, right))
+    let branchless =
+        is_pure_nontrapping_operand_typed(engine.body, right, Some(engine.type_table()))
+            && speculated(engine, right);
+    (!branchless).then_some((left, right))
+}
+
+/// Whether `op` is small enough for WIR to speculate.
+fn speculated(engine: &Engine, op: Operand) -> bool {
+    let Some(root) = op.as_expr() else {
+        return true;
+    };
+    let mut count = 0;
+    engine
+        .body
+        .for_each_node_under(NodeRef::Expr(root), |node| {
+            count += 1;
+            engine.body.for_each_operand(node, |o| {
+                if o.as_value().is_some() {
+                    count += 1;
+                }
+            });
+        });
+    count <= SPECULATED_ARM_NODES
 }
 
 /// `{ if right { then } }`, the block the outer `if` on `left` takes.

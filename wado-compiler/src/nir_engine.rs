@@ -6,6 +6,7 @@
 
 use std::cell::OnceCell;
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use cranelift_entity::EntityRef;
 
@@ -19,7 +20,7 @@ use crate::nir_arena::{
     PatNode, StmtId, StmtKind, StmtNode, SubtreeCopy, Tracked,
 };
 use crate::nir_package::NirPackage;
-use crate::nir_value_graph::builder::AliasSets;
+use crate::nir_value_graph::builder::{AliasSets, FieldFacts, ParamField};
 use crate::nir_value_graph::{HeapVersion, ValueId, ValueKind, builder, constant_kind};
 use crate::niri::CtfeBuiltinMap;
 use crate::optimize::arena_query::operand_local;
@@ -375,6 +376,13 @@ pub struct Engine<'a> {
     /// `None` (the default) is conservative: every call is a heap write. Set via
     /// [`Engine::set_pure_builtin_callees`] before the first value query.
     pure_builtin_callees: Option<&'a IndexSet<FuncId>>,
+    /// What the whole package says of struct fields. `None` (the default)
+    /// knows nothing. Set via [`Engine::set_field_facts`].
+    field_facts: Option<&'a Arc<FieldFacts>>,
+    /// See [`builder::CallFacts::param_fields`].
+    param_fields: &'a [ParamField],
+    /// See [`Engine::param_masks`].
+    param_masks: &'a [(u32, i64)],
     /// Memoized promoted-read census ([`Body::promoted_read_counts`]) for the
     /// session. See [`Engine::promoted_read_count`].
     ///
@@ -474,6 +482,9 @@ impl<'a> Engine<'a> {
             panic_callee_ids: None,
             quiet_callee_ids: None,
             pure_builtin_callees: None,
+            field_facts: None,
+            param_fields: &[],
+            param_masks: &[],
             promoted_reads: OnceCell::new(),
         };
         engine.build_indices();
@@ -578,6 +589,8 @@ impl<'a> Engine<'a> {
                 receiver_immutable: &self.receiver_immutable_calls,
                 ctfe_builtins: self.ctfe_builtins.unwrap_or(&NO_CTFE_BUILTINS),
                 writes: &self.call_writes,
+                fields: self.field_facts,
+                param_fields: self.param_fields,
             },
             &mut scratch,
             None,
@@ -639,6 +652,8 @@ impl<'a> Engine<'a> {
                 receiver_immutable: &self.receiver_immutable_calls,
                 ctfe_builtins: self.ctfe_builtins.unwrap_or(&NO_CTFE_BUILTINS),
                 writes: &self.call_writes,
+                fields: self.field_facts,
+                param_fields: self.param_fields,
             },
             &mut scratch,
             None,
@@ -807,6 +822,20 @@ impl<'a> Engine<'a> {
     /// heap effect by `func_id`. See `Engine::pure_builtin_callees`.
     pub fn set_pure_builtin_callees(&mut self, ids: &'a IndexSet<FuncId>) {
         self.pure_builtin_callees = Some(ids);
+    }
+
+    /// Install what the whole package says of struct fields, before the first
+    /// value query; `func` is the function this body is, if any.
+    pub fn set_field_facts(&mut self, facts: &'a Arc<FieldFacts>, func: Option<FuncId>) {
+        self.field_facts = Some(facts);
+        self.param_fields = func.map_or(&[], |f| facts.param_fields(f));
+        self.param_masks = func.map_or(&[], |f| facts.param_masks(f));
+    }
+
+    /// `(parameter, mask)`: every call passes the parameter a value in
+    /// `0..=mask`, and the body never reassigns it.
+    pub fn param_masks(&self) -> &'a [(u32, i64)] {
+        self.param_masks
     }
 
     /// Install the sequence-builtin lookup, so `array_len` over an array the

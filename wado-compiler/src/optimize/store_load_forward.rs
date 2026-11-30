@@ -57,6 +57,7 @@ fn forward_one(
     // record and goes stale after `inline` / `ref_elim` copy `Ref` nodes (see
     // `elide_local::ElideRule`).
     let mut unsafe_locals = func.address_taken_locals.clone();
+    let id = func.id;
     let FuncParts {
         body,
         locals,
@@ -65,7 +66,7 @@ fn forward_one(
         ..
     } = func.parts();
     let body = body.expect("checked above");
-    let mut engine = facts.engine(body, buffers, locals, params, address_taken_locals);
+    let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);
     engine.set_ctfe_builtins(ctfe_builtins);
     if is_cm_export {
         engine.seed_params();

@@ -217,6 +217,9 @@ pub fn demote_value_copies(
         }
     }
     project.functions.extend(new_funcs);
+    project
+        .shallow_copy_clones
+        .extend(shallow_id.values().copied());
     // Report the retargeted callers; the appended shallow specializations get a
     // fresh dirty gate slot via the gate's auto-grow on first access. Retarget
     // shifts a caller's call edges (a `$value_copy$` call → its shallow twin),

@@ -292,7 +292,7 @@ fn stored_positions(reachable: &Reached) -> impl Iterator<Item = usize> + '_ {
 }
 
 /// Add functions the NIR optimizer's rewrites reach without a call edge: the
-/// items [`CompilerItem::rewritten_from`] declares, and `array_clone::<T>`'s
+/// functions `#[optimizer_callee(from = ...)]` names, and `array_clone::<T>`'s
 /// helper.
 fn extend_reachable_for_optimizer_passes(
     project: &NirPackage,
@@ -305,6 +305,15 @@ fn extend_reachable_for_optimizer_passes(
         .enumerate()
         .filter_map(|(pos, func_rc)| Some((func_rc.borrow().compiler_item?, Target::Stored(pos))))
         .collect();
+    let rewrites: Vec<(Vec<CompilerItem>, Target)> = project
+        .functions
+        .iter()
+        .enumerate()
+        .filter_map(|(pos, func_rc)| {
+            let from = func_rc.borrow().rewritten_from().to_vec();
+            (!from.is_empty()).then_some((from, Target::Stored(pos)))
+        })
+        .collect();
     // Rooted wherever what a rewrite replaces is reachable, though the rewrite
     // may never fire: a later DCE drops what no rewrite called. A
     // rooted target may itself be what another rewrite replaces, so to a
@@ -315,14 +324,10 @@ fn extend_reachable_for_optimizer_passes(
             .filter(|(_, target)| reachable.contains(target))
             .map(|(item, _)| *item)
             .collect();
-        let rooted: Vec<Target> = items
+        let rooted: Vec<Target> = rewrites
             .iter()
-            .filter(|(item, target)| {
-                !reachable.contains(target)
-                    && item
-                        .rewritten_from()
-                        .iter()
-                        .any(|from| reached_items.contains(from))
+            .filter(|(from, target)| {
+                !reachable.contains(target) && from.iter().any(|f| reached_items.contains(f))
             })
             .map(|(_, target)| target.clone())
             .collect();

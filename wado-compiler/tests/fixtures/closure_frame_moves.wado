@@ -3,7 +3,8 @@
 // The move analysis used to abandon any function that built one, so a single
 // `map(|x| …)` left every other local in that body copying. The element the
 // iterator yields moves into `next`, and the iterator copies none: nothing
-// else holds the list `advance` returns.
+// else holds the list `advance` returns. The loop is versioned on
+// `bumped.len() >= closed.len()`, so each arm pushes once.
 struct Cfg { alt: i32, elems: List<i32>, pos: i32 }
 
 #[inline(never)]
@@ -44,7 +45,7 @@ __DATA__
     "wir_scope": "build",
     "wir_lines": {
         "O2": [
-            {"contains": ["array_set<ref"], "not_contains": ["struct.new", "array_copy"], "count": 1},
+            {"contains": ["array_set<ref"], "not_contains": ["struct.new", "array_copy"], "count": 2},
             {"contains": ["array_copy"], "count": 0}
         ]
     }
