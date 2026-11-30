@@ -4552,14 +4552,10 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
     $licm_repr_96 = encoded.repr;
     index_17 = self.used;
     $licm_repr_105 = self.repr;
-    if (if fill_len <= 1 -> i32 {
-        builtin::i64_extend_i32_s($licm_used_95) >= (builtin::i64_extend_i32_s(fill_len) + 0_i64);
-    } else {
-        0;
-    }) {
-        b573: block {
-            l574: loop {
-                break_if b573 c >= n;
+    if (fill_len <= 1) & ($licm_used_95 >= fill_len) {
+        b572: block {
+            l573: loop {
+                break_if b572 c >= n;
                 k = 0;
                 $licm_arith_101 = at + (c * fill_len);
                 if (if fill_len <= $licm_used_95 -> i32 {
@@ -4571,9 +4567,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
                 } else {
                     0;
                 }) {
-                    b578: block {
-                        l579: loop {
-                            break_if b578 (builtin::i64_extend_i32_s(k) + 3_i64) >= builtin::i64_extend_i32_s(fill_len);
+                    b577: block {
+                        l578: loop {
+                            break_if b577 (builtin::i64_extend_i32_s(k) + 3_i64) >= builtin::i64_extend_i32_s(fill_len);
                             index_68 = $licm_arith_101 + k;
                             value_69 = builtin::array_get_value<u8>($licm_repr_96, k);
                             builtin::array_set_u8($licm_repr_105, index_68, value_69);
@@ -4590,23 +4586,23 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
                             value_69 = builtin::array_get_value<u8>($licm_repr_96, k);
                             builtin::array_set_u8($licm_repr_105, index_68, value_69);
                             k = k + 1;
-                            continue l579;
+                            continue l578;
                         };
                     };
-                    b580: block {
-                        l581: loop {
-                            break_if b580 k >= fill_len;
+                    b579: block {
+                        l580: loop {
+                            break_if b579 k >= fill_len;
                             index_68 = $licm_arith_101 + k;
                             value_69 = builtin::array_get_value<u8>($licm_repr_96, k);
                             builtin::array_set_u8($licm_repr_105, index_68, value_69);
                             k = k + 1;
-                            continue l581;
+                            continue l580;
                         };
                     };
                 } else {
-                    b582: block {
-                        l583: loop {
-                            break_if b582 k >= fill_len;
+                    b581: block {
+                        l582: loop {
+                            break_if b581 k >= fill_len;
                             index_68 = $licm_arith_101 + k;
                             value_69 = builtin::array_get_value<u8>($licm_repr_96, k);
                             if @unlikely(index_68 >=u index_17) {
@@ -4616,18 +4612,18 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
                             }
                             builtin::array_set_u8($licm_repr_105, index_68, value_69);
                             k = k + 1;
-                            continue l583;
+                            continue l582;
                         };
                     };
                 }
                 c = c + 1;
-                continue l574;
+                continue l573;
             };
         };
     } else {
-        b585: block {
-            l586: loop {
-                break_if b585 c >= n;
+        b584: block {
+            l585: loop {
+                break_if b584 c >= n;
                 k = 0;
                 $licm_arith_101 = at + (c * fill_len);
                 if (if fill_len <= $licm_used_95 -> i32 {
@@ -4639,9 +4635,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
                 } else {
                     0;
                 }) {
-                    b590: block {
-                        l591: loop {
-                            break_if b590 (builtin::i64_extend_i32_s(k) + 3_i64) >= builtin::i64_extend_i32_s(fill_len);
+                    b589: block {
+                        l590: loop {
+                            break_if b589 (builtin::i64_extend_i32_s(k) + 3_i64) >= builtin::i64_extend_i32_s(fill_len);
                             index_68 = $licm_arith_101 + k;
                             value_69 = builtin::array_get_value<u8>($licm_repr_96, k);
                             builtin::array_set_u8($licm_repr_105, index_68, value_69);
@@ -4658,23 +4654,23 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
                             value_69 = builtin::array_get_value<u8>($licm_repr_96, k);
                             builtin::array_set_u8($licm_repr_105, index_68, value_69);
                             k = k + 1;
-                            continue l591;
+                            continue l590;
                         };
                     };
-                    b592: block {
-                        l593: loop {
-                            break_if b592 k >= fill_len;
+                    b591: block {
+                        l592: loop {
+                            break_if b591 k >= fill_len;
                             index_68 = $licm_arith_101 + k;
                             value_69 = builtin::array_get_value<u8>($licm_repr_96, k);
                             builtin::array_set_u8($licm_repr_105, index_68, value_69);
                             k = k + 1;
-                            continue l593;
+                            continue l592;
                         };
                     };
                 } else {
-                    b594: block {
-                        l595: loop {
-                            break_if b594 k >= fill_len;
+                    b593: block {
+                        l594: loop {
+                            break_if b593 k >= fill_len;
                             index_68 = $licm_arith_101 + k;
                             if @unlikely(k >= $licm_used_95) {
                                 cold_path;
@@ -4689,12 +4685,12 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
                             }
                             builtin::array_set_u8($licm_repr_105, index_68, value_69);
                             k = k + 1;
-                            continue l595;
+                            continue l594;
                         };
                     };
                 }
                 c = c + 1;
-                continue l586;
+                continue l585;
             };
         };
     }
@@ -5347,14 +5343,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
     if val_i64_66 == 0_i64 {
         builtin::array_set_u8($sroa_out_repr_332, 0, 48);
     } else {
-        b683: block {
-            l684: loop {
-                break_if b683 val_i64_66 == 0_i64;
+        b682: block {
+            l683: loop {
+                break_if b682 val_i64_66 == 0_i64;
                 q = q - 1;
                 digit = builtin::i32_wrap_i64(val_i64_66 & 15_i64);
                 builtin::array_set_u8($sroa_out_repr_332, q, select i32(digit < 10, 48 + digit, (97 + digit) - 10));
                 val_i64_66 = val_i64_66 >>u 4_i64;
-                continue l684;
+                continue l683;
             };
         };
     }
