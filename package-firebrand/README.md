@@ -28,6 +28,27 @@ wado run package-firebrand/src/main.wado -- "hashmap get by view"
 wado run package-firebrand/src/main.wado -- --exact "-> Option<&V>" wado-compiler/lib
 ```
 
+### Symbols
+
+A query that is one symbol prints exactly the declarations it names. Firebrand
+reads three spellings of one:
+
+| Spelling                                                      | Example                                                            |
+| ------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `Owner::name` or `Owner.name`                                 | `HashMap::get_ref_str`                                             |
+| A Rust path                                                   | `wado_compiler::type_table::TypeTable::find_builtin_array`         |
+| A Wado module and member, as `wado query --symbol` takes them | `core:cbor#CborDeserializer.peek_byte`, `./example/hello.wado#run` |
+
+The last segment is the declaration's name. The one before it names the owner
+when it starts with a capital: the type an `impl` names (either side of
+`impl Trait for Type`), or a trait, interface or resource. A symbol without an
+owner names only top-level declarations. Each remaining segment must name a
+directory or the file of the declaration's path, in order. `-` reads as `_`, a
+`wado-lang:<name>` module is the `package-<name>` directory, and `crate`,
+`self` and `super` match anywhere. A symbol that names nothing prints the
+nearest matches of the free-text search instead, after a line on standard
+error saying so.
+
 Each hit is one line: the path and line, the owner in brackets, the signature,
 and the first line of the doc comment.
 

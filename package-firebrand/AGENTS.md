@@ -14,7 +14,8 @@ declaration or hold test code. `extract` then reads the declarations off the
 nodes and the source text alone, so the two languages share it. The search
 indexes each declaration's words by field and ranks them against the query,
 and a query that spells signature punctuation is also matched as a token
-pattern. The CLI lists the files through Git and keeps each file's
+pattern. A query shaped as a symbol is matched by name, owner and module path
+instead, and falls back to the search only when it names nothing. The CLI lists the files through Git and keeps each file's
 declarations in a cache keyed by its size and modification time.
 
 ## Running tests

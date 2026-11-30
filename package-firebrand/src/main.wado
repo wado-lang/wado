@@ -1,10 +1,12 @@
 //! `firebrand [--exact] [--limit N] [--all] [--cache FILE] <query> [path…]`:
-//! the declarations under the paths that best match the query, one a line.
+//! the declarations under the paths that best match the query, one a line,
+//! or every one a symbol query names.
 
 use { source_decls, Decl } from "./lib.wado";
 use { source_files } from "./files.wado";
 use { load } from "./cache.wado";
 use { index, search } from "./search.wado";
+use { parse_symbol, names_decl } from "./symbol.wado";
 use { args, println, eprintln, exit, Stdout, Stderr, Environment, Exit } from "core:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
@@ -91,6 +93,19 @@ export fn run() with (Stdout, Stderr, Environment, Exit, Preopens, Process) {
     }
     if let Err(e) = cache.store(&cache_path) {
         eprintln(`cache not written: ${e}`);
+    }
+    if let Some(sym) = parse_symbol(&query) {
+        let mut found = false;
+        for let d of &decls {
+            if names_decl(&sym, d) {
+                println(render(d));
+                found = true;
+            }
+        }
+        if found {
+            return;
+        }
+        eprintln(`no declaration is ${query}; the nearest matches:`);
     }
     let hits = search(&index(&decls), &query, limit, exact);
     for let h of hits {
