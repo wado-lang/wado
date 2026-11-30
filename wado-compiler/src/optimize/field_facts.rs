@@ -11,7 +11,7 @@
 use cranelift_entity::EntityRef;
 
 use super::arena_query::{binary_parts, operand_local};
-use super::dae::is_dae_sroa_eligible;
+use super::dae::callers_are_contract;
 use crate::compiler_trace;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::nir::{FuncId, NirBinaryOp, NirFunction, NirParam, NirUnaryOp};
@@ -19,11 +19,16 @@ use crate::nir_arena::{Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtKi
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::ValueKind;
 use crate::nir_value_graph::builder::{FieldFacts, ParamField, Passed, field_owner};
+use crate::parallel::Executor;
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 
 /// The facts over every function body and global initializer of `project`.
-pub(super) fn field_facts(project: &NirPackage, type_table: &TypeTable) -> FieldFacts {
+pub(super) fn field_facts(
+    project: &NirPackage,
+    type_table: &TypeTable,
+    exec: &Executor,
+) -> FieldFacts {
     let mut writes = Writes::default();
     for f in &project.functions {
         if let Some(body) = &f.borrow().body {
@@ -34,20 +39,25 @@ pub(super) fn field_facts(project: &NirPackage, type_table: &TypeTable) -> Field
         record_writes(g.init.slot_expr().body(), type_table, &mut writes);
     }
     let mut facts = FieldFacts::new(writes.written, writes.nulled);
-    for f in &project.functions {
+    // One per function, `None` for a dead one or one with no body.
+    let bindings: Vec<Option<Bindings>> = exec.map(&project.functions, |f| {
         let f = f.borrow();
-        if let Some(id) = f.id
-            && let Some(fields) = returned_args(&f, type_table, &facts)
-        {
-            compiler_trace!(
-                "field_facts",
-                "{} returns its arguments in {fields:?}",
-                f.name
-            );
-            facts.set_returned_args(id, fields);
-        }
+        (!f.is_dead).then(|| f.body.as_ref().map(Bindings::of))?
+    });
+    let functions = &project.functions;
+    let returned = exec.map_indices(functions.len(), |i| {
+        let f = functions[i].borrow();
+        Some((f.id?, returned_args(&f, bindings[i].as_ref()?, type_table, &facts)?))
+    });
+    for (id, fields) in returned.into_iter().flatten() {
+        compiler_trace!(
+            "field_facts",
+            "{} returns its arguments in {fields:?}",
+            project.functions[id.index()].borrow().name
+        );
+        facts.set_returned_args(id, fields);
     }
-    for (id, passed) in passed_args(project, type_table, &facts) {
+    for (id, passed) in passed_args(project, type_table, &facts, &bindings, exec) {
         facts.set_passed(id, passed);
     }
     facts
@@ -63,19 +73,23 @@ fn passed_args(
     project: &NirPackage,
     type_table: &TypeTable,
     facts: &FieldFacts,
+    bindings: &[Option<Bindings>],
+    exec: &Executor,
 ) -> IndexMap<FuncId, Passed> {
     let mut candidates: IndexMap<FuncId, Option<Passed>> = IndexMap::default();
     for f in &project.functions {
         let f = f.borrow();
         if let Some(id) = f.id
             && !f.is_dead
-            && is_dae_sroa_eligible(&f, false)
+            && callers_are_contract(project, &f)
         {
             candidates.insert(id, None);
         }
     }
-    let mut scan = |body: &Body| {
-        let bindings = Bindings::of(body);
+    let functions = &project.functions;
+    // What each call to a candidate passes, per body, in the order of the calls.
+    let scan = |body: &Body, bindings: &Bindings| {
+        let mut sites: Vec<(FuncId, Passed)> = Vec::new();
         body.for_each_reachable_node(|node| {
             let NodeRef::Expr(e) = node else {
                 return;
@@ -83,10 +97,10 @@ fn passed_args(
             let ExprKind::Call { func_id, args, .. } = &body.exprs[e].kind else {
                 return;
             };
-            let Some(agreed) = candidates.get_mut(func_id) else {
+            if !candidates.contains_key(func_id) {
                 return;
-            };
-            let callee = project.functions[func_id.index()].borrow();
+            }
+            let callee = functions[func_id.index()].borrow();
             let fields = args
                 .iter()
                 .zip(&callee.params)
@@ -111,47 +125,56 @@ fn passed_args(
                     Some((param.local_index, mask))
                 })
                 .collect();
-            let site = Passed { fields, masks };
-            *agreed = Some(match agreed.take() {
-                None => site,
-                Some(prev) => prev.meet(&site),
-            });
+            sites.push((*func_id, Passed { fields, masks }));
         });
+        sites
     };
-    for f in &project.functions {
-        let f = f.borrow();
-        if !f.is_dead
-            && let Some(body) = &f.body
-        {
-            scan(body);
+    let per_function = exec.map_indices(functions.len(), |i| {
+        let f = functions[i].borrow();
+        match (&f.body, &bindings[i]) {
+            (Some(body), Some(bindings)) => scan(body, bindings),
+            _ => Vec::new(),
         }
-    }
-    for g in &project.globals {
-        scan(g.init.slot_expr().body());
+    });
+    let per_global: Vec<_> = project
+        .globals
+        .iter()
+        .map(|g| {
+            let body = g.init.slot_expr().body();
+            scan(body, &Bindings::of(body))
+        })
+        .collect();
+    for (id, site) in per_function.into_iter().chain(per_global).flatten() {
+        let agreed = &mut candidates[&id];
+        *agreed = Some(match agreed.take() {
+            None => site,
+            Some(prev) => prev.meet(&site),
+        });
     }
     let mut out = IndexMap::default();
     for (id, agreed) in candidates {
         let Some(agreed) = agreed else { continue };
-        let callee = project.functions[id.index()].borrow();
-        let body = callee
-            .body
+        let bindings = bindings[id.index()]
             .as_ref()
-            .expect("an eligible function has a body");
-        let assigned = Bindings::of(body).assigned;
+            .expect("a live function with a body has its bindings");
         let kept = Passed {
             fields: agreed
                 .fields
                 .into_iter()
-                .filter(|p| !assigned.contains(&p.local))
+                .filter(|p| bindings.fixed(p.local))
                 .collect(),
             masks: agreed
                 .masks
                 .into_iter()
-                .filter(|(local, _)| !assigned.contains(local))
+                .filter(|&(local, _)| bindings.fixed(local))
                 .collect(),
         };
         if !kept.fields.is_empty() || !kept.masks.is_empty() {
-            compiler_trace!("field_facts", "{} is passed {kept:?}", callee.name);
+            compiler_trace!(
+                "field_facts",
+                "{} is passed {kept:?}",
+                project.functions[id.index()].borrow().name
+            );
             out.insert(id, kept);
         }
     }
@@ -225,7 +248,11 @@ fn record_writes(body: &Body, type_table: &TypeTable, writes: &mut Writes) {
 
 /// Whether assigning `value` marks the local moved out of (`a = null` after
 /// `let m = a`): the affine checker lets nothing read the local again, so no
-/// read the facts answer sees the `null`.
+/// read the facts answer sees the `null`. A `null` the source writes is its
+/// `Option`'s `None` case ([`null_kind`]), so a bare [`ValueKind::Null`] is
+/// only ever such a mark.
+///
+/// [`null_kind`]: crate::nir_value_graph::null_kind
 fn is_move_out(body: &Body, value: Operand) -> bool {
     value
         .as_value()
@@ -248,11 +275,12 @@ fn operand_type(body: &Body, op: Operand) -> TypeId {
 /// where there are none.
 fn returned_args(
     f: &NirFunction,
+    bindings: &Bindings,
     type_table: &TypeTable,
     facts: &FieldFacts,
 ) -> Option<Vec<(u32, usize)>> {
     let body = f.body.as_ref()?;
-    if f.is_dead || f.is_async || body.falls_through(body.root()) {
+    if f.is_async || body.falls_through(body.root()) {
         return None;
     }
     let owner = f.return_type;
@@ -262,7 +290,6 @@ fn returned_args(
     ) {
         return None;
     }
-    let bindings = Bindings::of(body);
     let mut returns = Vec::new();
     body.for_each_reachable_node(|node| {
         if let NodeRef::Stmt(s) = node
@@ -356,20 +383,24 @@ impl Bindings {
             },
             NodeRef::Block(_) => {}
         });
-        unknown.extend(pattern_bound.iter().copied());
-        let single = lets
-            .into_iter()
-            .filter(|(local, (count, _))| {
-                *count == 1 && !assigned.contains(local) && !pattern_bound.contains(local)
-            })
-            .map(|(local, (_, value))| (local, value))
-            .collect();
-        Self {
-            single,
+        unknown.extend(pattern_bound);
+        let mut bindings = Self {
+            single: IndexMap::default(),
             assigned,
             writes,
             unknown,
-        }
+        };
+        bindings.single = lets
+            .into_iter()
+            .filter(|(local, (count, _))| *count == 1 && bindings.fixed(*local))
+            .map(|(local, (_, value))| (local, value))
+            .collect();
+        bindings
+    }
+
+    /// Whether nothing but its binding writes `local`.
+    fn fixed(&self, local: u32) -> bool {
+        !self.assigned.contains(&local) && !self.unknown.contains(&local)
     }
 
     /// The largest non-negative value `op` may hold, where every value it may
@@ -551,7 +582,7 @@ impl Bindings {
             return None;
         };
         if let Some(position) = params.iter().position(|p| p.local_index == index) {
-            return (!self.assigned.contains(&index)).then_some(position);
+            return self.fixed(index).then_some(position);
         }
         self.param_position(body, params, (*self.single.get(&index)?)?)
     }

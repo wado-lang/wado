@@ -257,6 +257,7 @@ pub fn translate(
             })
         }),
         sroa_param_clones: IndexSet::default(),
+        param_spec_clones: IndexSet::default(),
         lending_clones: IndexMap::default(),
         reshapes: IndexMap::default(),
         renamed: Vec::new(),

@@ -2075,13 +2075,14 @@ impl Refute for OwnRange {
     }
 
     fn own_floor(&self, engine: &Engine, binds: &Binds, var: u32) -> Option<Floor> {
-        let mask = self.masks.get(&var)?;
-        own_floor(engine, binds, var).or(Some(Floor {
-            var,
-            lo: 0,
-            alone: true,
-            hi: Some(*mask),
-        }))
+        own_floor(engine, binds, var).or_else(|| {
+            Some(Floor {
+                var,
+                lo: 0,
+                alone: true,
+                hi: Some(*self.masks.get(&var)?),
+            })
+        })
     }
 }
 

@@ -872,7 +872,17 @@ impl Walk<'_, '_> {
                 .copied()
                 .filter(|x| self.inductions.get(x) == Some(&true))
                 .collect();
+            // An enclosing loop's induction keeps what a raise in this body
+            // found.
+            let wrapped: Vec<u32> = saved
+                .keys()
+                .copied()
+                .filter(|x| self.inductions.get(x) == Some(&true))
+                .collect();
             self.inductions = saved;
+            for x in wrapped {
+                self.inductions.insert(x, true);
+            }
             if failed.is_empty() {
                 break;
             }

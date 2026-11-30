@@ -142,6 +142,9 @@ pub struct NirPackage {
     /// again ([`Self::may_gain_callers`]). Identity, not a name test — see the
     /// declaration-identity WEP.
     pub sroa_param_clones: IndexSet<FuncId>,
+    /// Functions `optimize/param_spec` minted, which a later call with the
+    /// same bindings is pointed at again ([`Self::may_gain_callers`]).
+    pub param_spec_clones: IndexSet<FuncId>,
     /// Functions `optimize/copy_elision` minted to lend the parts they return
     /// rather than copy them, with what each lends. A clone lends nothing
     /// further, and a call that becomes lendable in a later round moves to the
@@ -485,7 +488,9 @@ impl NirPackage {
     /// Whether `id` is a clone a later round may point more calls at, so that
     /// its current call sites are not its whole contract.
     pub fn may_gain_callers(&self, id: FuncId) -> bool {
-        self.sroa_param_clones.contains(&id) || self.lending_clones.contains_key(&id)
+        self.sroa_param_clones.contains(&id)
+            || self.param_spec_clones.contains(&id)
+            || self.lending_clones.contains_key(&id)
     }
 
     /// The pages, from address 0, of the linear memory the embedded wasm assets

@@ -44,7 +44,7 @@ impl<'a> EngineFacts<'a> {
             first_param_types,
             panic_ids,
             quiet_callee_ids,
-            field_facts: Arc::new(field_facts(project, type_table)),
+            field_facts: Arc::new(field_facts(project, type_table, exec)),
         }
     }
 
