@@ -1,0 +1,77 @@
+// A loop over an iterator walks that iterator itself: a place is advanced as
+// far as the loop went, so a `break` leaves the rest to read after it. A
+// temporary has no other holder, and is walked as it is.
+use { println, Stdout } from "core:cli";
+
+struct Steps {
+    n: i32,
+}
+
+impl Iterator for Steps {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        if self.n == 0 {
+            return null;
+        }
+        self.n -= 1;
+        return Option::Some(self.n);
+    }
+}
+
+fn steps(n: i32) -> Steps {
+    return Steps { n };
+}
+
+fn first_two<I: Iterator<Item = i32>>(mut it: I) -> I with _ {
+    let mut seen = 0;
+    for let _x of it {
+        seen += 1;
+        if seen == 2 {
+            break;
+        }
+    }
+    return it;
+}
+
+struct Holder {
+    steps: Steps,
+}
+
+export fn run() with Stdout {
+    let mut it = Steps { n: 5 };
+    for let x of it {
+        if x == 3 {
+            break;
+        }
+    }
+    println(`local ${it.n} ${it.next():?}`);
+
+    let mut h = Holder { steps: Steps { n: 5 } };
+    for let x of h.steps {
+        if x == 4 {
+            break;
+        }
+    }
+    println(`field ${h.steps.n}`);
+
+    let mut sum = 0;
+    for let x of steps(4) {
+        sum += x;
+    }
+    println(`temporary ${sum}`);
+
+    let mut chars = "abc".chars();
+    for let c of chars {
+        if c == 'a' {
+            break;
+        }
+    }
+    println(`rest ${chars.next():?}`);
+
+    println(`generic ${first_two(steps(5)).n} ${first_two(0..<5).next():?}`);
+}
+
+__DATA__
+{
+    "stdout": "local 3 Option::Some(2)\nfield 4\ntemporary 6\nrest Option::Some('b')\ngeneric 3 Option::Some(2)\n"
+}

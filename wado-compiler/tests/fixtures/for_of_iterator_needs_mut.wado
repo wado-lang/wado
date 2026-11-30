@@ -1,0 +1,26 @@
+// A loop advances the iterator it walks, so a binding it walks is `let mut`.
+struct Steps {
+    n: i32,
+}
+
+impl Iterator for Steps {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        if self.n == 0 {
+            return null;
+        }
+        self.n -= 1;
+        return Option::Some(self.n);
+    }
+}
+
+export fn run() {
+    let it = Steps { n: 5 };
+    for let _x of it {
+    }
+}
+
+__DATA__
+{
+    "compile_error": ":19:19: error: cannot walk immutable variable 'it': a loop advances the iterator it walks, so declare it `let mut`"
+}

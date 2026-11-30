@@ -3667,47 +3667,58 @@ impl<'a> Reify<'a> {
             );
         }
         let iter_type = info.iter_type;
-        let walked = match &info.start {
-            Some(start) => {
-                let receiver = self.adjust_receiver_for(operand, start.self_kind, &start.func, ctx);
-                build_tir_method_call(
-                    receiver,
-                    start.func.clone(),
-                    vec![],
-                    vec![],
-                    iter_type,
-                    span,
-                )
+        let mut prefix = Vec::new();
+        let walked = if info.in_place {
+            // Its subscripts and the reference it is reached through are read
+            // once, so every turn advances the place the loop started on.
+            let mut place = self.bind_subscripts_ahead(ctx, operand, "walked_index", &mut prefix);
+            let root = place_base_mut(&mut place);
+            if self.tysys.type_table.borrow().is_reference(root.type_id) {
+                *root = bind_fresh(ctx, "walked_root", root.clone(), &mut prefix);
             }
-            None => operand,
+            place
+        } else {
+            let walked = match &info.start {
+                Some(start) => {
+                    let receiver =
+                        self.adjust_receiver_for(operand, start.self_kind, &start.func, ctx);
+                    build_tir_method_call(
+                        receiver,
+                        start.func.clone(),
+                        vec![],
+                        vec![],
+                        iter_type,
+                        span,
+                    )
+                }
+                None => operand,
+            };
+            let iter_local_index =
+                ctx.add_local(iter_var.clone(), iter_type, /* is_mut */ true, None);
+            prefix.push(TirStmt::new(
+                TirStmtKind::Let {
+                    name: iter_var.clone(),
+                    local_index: iter_local_index,
+                    is_mut: true,
+                    type_id: iter_type,
+                    value: Some(walked),
+                    storage: LetStorage::Planned,
+                },
+                span,
+            ));
+            TirExpr::new(
+                TirExprKind::Local {
+                    index: iter_local_index,
+                    name: iter_var,
+                },
+                iter_type,
+                span,
+            )
         };
-
-        let iter_local_index =
-            ctx.add_local(iter_var.clone(), iter_type, /* is_mut */ true, None);
-        let iter_let = TirStmt::new(
-            TirStmtKind::Let {
-                name: iter_var.clone(),
-                local_index: iter_local_index,
-                is_mut: true,
-                type_id: iter_type,
-                value: Some(walked),
-                storage: LetStorage::Planned,
-            },
-            span,
-        );
 
         let ctx = &mut ctx.enter_label(label.clone());
 
-        let iter_local_ref = TirExpr::new(
-            TirExprKind::Local {
-                index: iter_local_index,
-                name: iter_var,
-            },
-            iter_type,
-            span,
-        );
-        let next_receiver =
-            self.adjust_receiver_for(iter_local_ref, info.next_self_kind, &info.next, ctx);
+        let next_receiver = self.adjust_receiver_for(walked, info.next_self_kind, &info.next, ctx);
         let option_type = self
             .tysys
             .type_table
@@ -3780,12 +3791,12 @@ impl<'a> Reify<'a> {
             vec![TirStmt::new(TirStmtKind::Expr(match_expr), span)],
             span,
         );
-        let loop_tir = TirStmt::new(TirStmtKind::Loop { body: loop_body }, span);
+        prefix.push(TirStmt::new(TirStmtKind::Loop { body: loop_body }, span));
 
         TirStmt::new(
             TirStmtKind::LabeledBlock {
                 label,
-                block: TirBlock::new(vec![iter_let, loop_tir], span),
+                block: TirBlock::new(prefix, span),
             },
             span,
         )
