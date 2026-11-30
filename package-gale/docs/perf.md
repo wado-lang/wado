@@ -254,9 +254,7 @@ re-entered at the state it already holds, as a left-recursive rule does). A
 recognition stops before a state whose closure did either.
 
 A walk takes a recognition only from a state that leaves the decision open, so
-it never passes a state the ordinary walk would stop at. Recognitions nest at
-most `ATN_SUMMARY_NESTING` deep; past that the recognition steps token by token,
-so a deeply nested input does not exhaust the call stack.
+it never passes a state the ordinary walk would stop at.
 
 The trees are unchanged on every `.rs` file in the repository. Dev host, `-O2`,
 `package-gale-rust/benchmark/nesting.wado` by `wado run -O2`, and Windrow's

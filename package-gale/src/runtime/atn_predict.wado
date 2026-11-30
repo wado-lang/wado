@@ -19,7 +19,6 @@ use {
 global ATN_ACCEPT_EOF: i32 = -2;
 
 global ATN_CLOSURE_GUARD: i32 = 2000000;
-global ATN_SUMMARY_NESTING: i32 = 64;
 global ATN_ARENA_CAP: i32 = 400000;
 
 global ATN_NODE_BITS: i64 = 30;
@@ -1728,7 +1727,6 @@ struct AtnSummaries {
     index: AtnKeyMap,
     reached: List<i32>,
     state: List<i32>,
-    nesting: i32,
 }
 
 impl AtnSummaries {
@@ -1744,7 +1742,6 @@ impl AtnSummaries {
             index: AtnKeyMap::new(),
             reached: [],
             state: [],
-            nesting: 0,
         };
     }
 
@@ -1966,12 +1963,10 @@ impl AtnDfa {
 
     fn summarized(&mut self, sim: &AtnSim, taken: i32, tokens: &Array<i32>, after: i32, eof: i32) -> [i32, i32] {
         let sub = self.summaries.edge_sub[taken];
-        if sub < 0 || self.summaries.nesting == ATN_SUMMARY_NESTING {
+        if sub < 0 {
             return [after, taken];
         }
-        self.summaries.nesting += 1;
         let [reached, state] = self.summarize(sim, sub, tokens, after, eof);
-        self.summaries.nesting -= 1;
         if reached == after {
             return [after, taken];
         }
