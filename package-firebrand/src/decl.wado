@@ -130,18 +130,10 @@ pub fn extract(path: &String, source: &String, nodes: &Nodes, grammar: &Grammar)
     let mut tested: List<i32> = [];
     let mut i = 0;
     while i < nodes.kind.len() {
-        while !items.is_empty() && nodes.close[items[items.len() - 1]] <= i {
-            items.pop();
-        }
-        while !owners.is_empty() && nodes.close[owners[owners.len() - 1].node] <= i {
-            owners.pop();
-        }
-        while !modules.is_empty() && nodes.close[modules[modules.len() - 1].0] <= i {
-            modules.pop();
-        }
-        while !tested.is_empty() && nodes.close[tested[tested.len() - 1]] <= i {
-            tested.pop();
-        }
+        leave_closed(nodes, &mut items, i, |n| *n);
+        leave_closed(nodes, &mut owners, i, |o| o.node);
+        leave_closed(nodes, &mut modules, i, |m| m.0);
+        leave_closed(nodes, &mut tested, i, |n| *n);
         let Some(role) = grammar.roles.get(nodes.kind[i]) else {
             i += 1;
             continue;
@@ -201,6 +193,13 @@ pub fn extract(path: &String, source: &String, nodes: &Nodes, grammar: &Grammar)
         i += 1;
     }
     return out;
+}
+
+/// Pops the scopes of `stack` whose node closes at or before row `i`.
+fn leave_closed<T>(nodes: &Nodes, stack: &mut List<T>, i: i32, node: fn(&T) -> i32) {
+    while !stack.is_empty() && nodes.close[node(&stack[stack.len() - 1])] <= i {
+        stack.pop();
+    }
 }
 
 fn first_name(nodes: &Nodes, grammar: &Grammar, source: &String, decl: i32) -> Option<String> {
