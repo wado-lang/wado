@@ -12,6 +12,8 @@ test "attributes that mark test code" {
     assert is_test_attribute("#[cfg(any(test, test))]".as_str_slice());
     assert is_test_attribute("#[cfg(test /* = \" */)]".as_str_slice());
     assert is_test_attribute("#[cfg(test // x\n)]".as_str_slice());
+    assert is_test_attribute("#[/* reason */ test]".as_str_slice());
+    assert is_test_attribute("#[test // note\n]".as_str_slice());
 }
 
 test "attributes that do not" {
