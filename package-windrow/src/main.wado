@@ -4,9 +4,8 @@
 //! keeps the groups with a member on a line it adds.
 
 use { is_source, read_source, Scanner, Measure, AddedLines } from "./lib.wado";
-use { Stdin } from "wasi:cli";
 use { left_out_among } from "./left_out.wado";
-use { args, println, eprintln, Stdout, Stderr, Environment } from "core:cli";
+use { args, println, eprintln, read_stdin, Stdin, Stdout, Stderr, Environment } from "core:cli";
 use fs from "core:fs";
 use { Preopens, WalkEntry } from "core:fs";
 use { HashSet } from "core:collections";
@@ -75,14 +74,6 @@ fn git_files(root: &String) -> Result<List<String>, String> with Process {
     return Result::Ok(listed.split("\u{0}").filter(|p| !p.is_empty()).map(|p| p.to_string()).collect());
 }
 
-fn read_stdin() -> String with Stdin {
-    let [rx, done] = Stdin::read_via_stream();
-    let bytes = rx.read_to_end_bytes();
-    rx.drop();
-    done.drop();
-    return String::try_from_utf8(bytes).expect("--diff reads a diff in UTF-8");
-}
-
 fn seconds(span: Mark) -> f64 {
     return span as u64 as f64 / 1e9;
 }
@@ -103,7 +94,8 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
         } else if argv[i] == "--names" {
             measure = Measure::ShapeOrNames;
         } else if argv[i] == "--diff" {
-            added = Some(AddedLines::of(&read_stdin()));
+            let diff = String::try_from_utf8(read_stdin().expect("--diff reads a diff on stdin"));
+            added = Some(AddedLines::of(&diff.expect("--diff reads a diff in UTF-8")));
         } else if argv[i] == "--similarity" {
             i += 1;
             assert i < argv.len(), "--similarity takes a number";
