@@ -982,8 +982,8 @@ set -euo pipefail
 
 git fetch -q origin main
 want="$(git rev-parse "${WADO_BASELINE_REV:-origin/main}^{commit}")"
-# The head arm is built in the same profile: `http_routing` serves 15% fewer
-# requests on dev, though guest code times alike on both.
+# The head arm is built in the same profile: guest code times alike on both,
+# but `http_routing`, whose time is in the host, does not.
 profile="${WADO_BASELINE_PROFILE:-dev}"
 case "$profile" in
     dev) build='--features dist' out=debug ;;

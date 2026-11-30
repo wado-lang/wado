@@ -126,7 +126,7 @@ Tunables (env vars):
 SLICE=10 ROUNDS=3 SHAPES="1 4" mise run -C benchmark http-routing
 
 # A/B of two compilers: the Wado row alone, from each prebuilt binary. Both arms
-# are release builds: its time is in the host, which dev serves 15% slower.
+# are release builds: its time is in the host, which a dev build slows.
 WADO_BIN="$(WADO_BASELINE_PROFILE=release mise run benchmark-baseline)" SERVERS=wado SHAPES=1 mise run -C benchmark http-routing
 ```
 
