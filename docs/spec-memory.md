@@ -401,8 +401,8 @@ no cell is taken from a variable or a field, so no cell aliases one.
 again. A field access, a method call, an index and a `for` loop dereference a
 cell as they do a `&mut`, so `for let x of c` is `for let x of &mut *c`. The
 exception is a cell holding an iterator that is not `RefMut`, which no `&mut`
-holds across turns: the cell is an iterator of its own, and the loop advances
-what it holds, so every copy of the cell sees where the loop stopped. A cell
+holds across turns: the loop keeps the cell and calls `next` on what it holds
+each turn, so every copy of the cell sees where the loop stopped. A cell
 passes where a `&T` is expected, as a `&mut T` does, and only a cell
 where a cell is.
 

@@ -2,7 +2,6 @@
 #![stdlib("core:prelude/shared.wado")]
 
 use { Default, Eq, Inspect } from "core:prelude/traits.wado";
-use { Iterator } from "core:prelude/iter.wado";
 use { Formatter } from "core:prelude/format.wado";
 
 /// A value that is one object under every copy. `*c` is the place it holds,
@@ -16,16 +15,6 @@ impl<T> Shared<T> {
     pub fn new(value: T) -> Shared<T> {
         let mut held = value;
         return &mut held as Shared<T>;
-    }
-}
-
-/// A cell holding an iterator advances what it holds, so every copy of the
-/// cell sees how far it went.
-impl<I: Iterator> Iterator for Shared<I> {
-    type Item = I::Item;
-
-    fn next(&mut self) -> Option<Self::Item> with _ {
-        return (**self).next();
     }
 }
 

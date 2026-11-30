@@ -1,0 +1,44 @@
+// A method an impl for `Shared<T>` gives the cell is the cell's own only where
+// the impl's bounds hold. Elsewhere the call reaches what the cell holds.
+
+use { println, Stdout } from "core:cli";
+
+trait Named with () {
+    fn name(&self) -> String;
+}
+
+trait Tagged with () {
+    fn tag(&self) -> i32;
+}
+
+impl<T: Tagged> Named for Shared<T> {
+    fn name(&self) -> String {
+        return `cell ${(**self).tag()}`;
+    }
+}
+
+struct Plain {}
+
+impl Plain {
+    fn name(&self) -> String {
+        return "plain";
+    }
+}
+
+struct Labeled {}
+
+impl Tagged for Labeled {
+    fn tag(&self) -> i32 {
+        return 7;
+    }
+}
+
+export fn run() with Stdout {
+    println(Shared::new(Plain {}).name());
+    println(Shared::new(Labeled {}).name());
+}
+
+__DATA__
+{
+    "stdout": "plain\ncell 7\n"
+}

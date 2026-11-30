@@ -2136,6 +2136,7 @@ fn sub_operator_dispatch(
 }
 
 fn sub_for_of(tt: &mut TypeTable, f: &mut ForOfIteratorInfo, subst: &IndexMap<InferVarId, TypeId>) {
+    f.operand_type = sub(tt, f.operand_type, subst);
     f.item_type = sub(tt, f.item_type, subst);
     f.iter_type = sub(tt, f.iter_type, subst);
     if let Some(start) = &mut f.start {

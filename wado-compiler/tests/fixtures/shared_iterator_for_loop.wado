@@ -1,6 +1,7 @@
 // A `for` loop over a cell holding an iterator advances the iterator the cell
 // holds, whether or not the iterator is written in place: every copy of the
-// cell sees where the loop stopped.
+// cell sees where the loop stopped. A method of the held iterator stays its
+// own through the cell.
 
 use { println, Stdout } from "core:cli";
 
@@ -20,6 +21,12 @@ impl Iterator for Countdown {
     }
 }
 
+impl Countdown {
+    fn find(&self, label: String) -> String {
+        return `${label} ${*self:?}`;
+    }
+}
+
 export fn run() with Stdout {
     let c = Shared::new(Countdown::From(4));
     let same = c;
@@ -33,7 +40,7 @@ export fn run() with Stdout {
     for let n of same {
         println(`${n}`);
     }
-    println(`${*c:?}`);
+    println(c.find("at"));
 
     let r = Shared::new(0..<4);
     for let i of r {
@@ -46,5 +53,5 @@ export fn run() with Stdout {
 
 __DATA__
 {
-    "stdout": "4\n3\nCountdown::From(2)\n2\n1\nCountdown::Done\nOption::Some(2)\n"
+    "stdout": "4\n3\nCountdown::From(2)\n2\n1\nat Countdown::Done\nOption::Some(2)\n"
 }
