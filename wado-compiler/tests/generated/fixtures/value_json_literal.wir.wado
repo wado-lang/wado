@@ -4486,17 +4486,15 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
 }
 
 fn "core:collections/entries.wado/core:collections/entries.wado/EntryLog<core:prelude/string.wado/String,core:value/Value>::grow"(self, cap) {
+    let $load_1: i32;
     let keys: ref "Array<core:prelude/string.wado/String>";
     let values: ref "Array<core:value/Value>";
     let alive: ref Array<bool>;
-    let $av_13: i32;
-    keys = builtin::array_new<ref "core:prelude/string.wado//String">(cap);
-    $av_13 = self.count;
-    builtin::array_copy<ref "core:prelude/string.wado//String">(keys, 0, self.keys, 0, $av_13);
+    builtin::array_copy<ref "core:prelude/string.wado//String">(local.tee keys(builtin::array_new<ref "core:prelude/string.wado//String">(cap)), 0, self.keys, 0, local.tee $load_1(self.count));
     self.keys = keys;
-    builtin::array_copy<ref "core:value//Value">(local.tee values(builtin::array_new<ref "core:value//Value">(cap)), 0, self.values, 0, $av_13);
+    builtin::array_copy<ref "core:value//Value">(local.tee values(builtin::array_new<ref "core:value//Value">(cap)), 0, self.values, 0, $load_1);
     self.values = values;
-    builtin::array_copy<bool>(local.tee alive(builtin::array_new<bool>(cap)), 0, self.alive, 0, $av_13);
+    builtin::array_copy<bool>(local.tee alive(builtin::array_new<bool>(cap)), 0, self.alive, 0, $load_1);
     self.alive = alive;
 }
 
