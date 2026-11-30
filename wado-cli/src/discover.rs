@@ -553,13 +553,13 @@ impl GitListings {
             .strip_prefix(checkout)
             .expect("a directory lies under its checkout");
         let listed = self.0.entry(checkout.to_path_buf()).or_default();
-        let kept = match listed.iter().find(|(under, _)| rel.starts_with(under)) {
-            Some((_, kept)) => kept.clone(),
-            None => {
-                let kept = list_kept(checkout, rel)?.map(Rc::new);
-                listed.push((rel.to_path_buf(), kept.clone()));
-                kept
-            }
+        let kept = if let Some((_, kept)) = listed.iter().find(|(under, _)| rel.starts_with(under))
+        {
+            kept.clone()
+        } else {
+            let kept = list_kept(checkout, rel)?.map(Rc::new);
+            listed.push((rel.to_path_buf(), kept.clone()));
+            kept
         };
         Ok(kept.map(|kept| GitScope {
             checkout: checkout.to_path_buf(),
