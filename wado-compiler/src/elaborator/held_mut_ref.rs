@@ -44,9 +44,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return;
         };
         let pointee_name = self.tysys.type_table.borrow().name(pointee);
-        // A loop over a cell reaches the iterator through a `&mut` again, so
-        // only a call keeps its scope. Elsewhere the fix is at the owner:
-        // holding the cell replaces holding the `&mut`.
+        // A loop's fix stays at the loop, a call per turn. Elsewhere the fix
+        // is at the owner: holding the cell replaces holding the `&mut`.
         let fix = match holder {
             Holder::Loop => {
                 "advance it with `while let Some(x) = it.next()`, whose receiver lasts for one call"

@@ -1287,7 +1287,7 @@ pub(crate) struct ForOfIteratorInfo {
     pub(crate) operand_type: TypeId,
     /// The call that turns the operand into what the loop walks. `None` where
     /// the loop walks the operand as it stands: an iterator that is a
-    /// reference, or of a type its instance settles.
+    /// reference or a cell, or of a type its instance settles.
     pub(crate) start: Option<ForOfStart>,
     /// The `next` declaration dispatch chose. The loop spells no method name,
     /// so nothing else names it.

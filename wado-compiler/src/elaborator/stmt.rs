@@ -3253,14 +3253,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `cell_ref`, the `&mut` it is stored as: what it holds is an iterator
     /// that `&mut` does not walk.
     fn cell_walks_itself(&self, cell: TypeId, cell_ref: TypeId) -> bool {
-        let Some(iterator) = self.tysys.compiler_trait(CompilerItem::Iterator) else {
-            return false;
-        };
-        let implements = |ty: TypeId| {
-            self.tysys
-                .type_implements_trait(&self.annotate_ctx, ty, &iterator)
-        };
-        implements(cell) && !implements(cell_ref)
+        self.tysys
+            .compiler_trait(CompilerItem::Iterator)
+            .is_some_and(|iterator| {
+                let implements = |ty: TypeId| {
+                    self.tysys
+                        .type_implements_trait(&self.annotate_ctx, ty, &iterator)
+                };
+                implements(cell) && !implements(cell_ref)
+            })
     }
 
     /// The walk `for let v of &mut c` takes by index where `&mut c` states no
