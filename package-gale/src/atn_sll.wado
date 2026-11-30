@@ -1170,8 +1170,13 @@ pub global ATN_VERIFY_BEGIN: String = "atn_verify_begin";
 pub global ATN_VERIFY_END: String = "atn_verify_end";
 
 /// What a `verify` parse fails with: the first decision where the static path
-/// picked otherwise than the simulator.
+/// picked otherwise than the simulator, beside the parse, whose tree is
+/// `exact`'s.
 pub global VERIFY_MISMATCH: String = "VerifyMismatch";
+
+/// What builds a `VERIFY_MISMATCH` from the difference `ATN_SHADOW` recorded and
+/// the parse it ended.
+pub global VERIFY_MISMATCH_OF: String = "verify_mismatch_of";
 
 /// Emit `VERIFY_MISMATCH`. `rule` holds the decision, which outlives an edit of
 /// the grammar that renumbers decisions and alternatives.
@@ -1184,6 +1189,7 @@ pub fn gen_verify_mismatch_type(w: &mut CodeWriter) {
         ["picker", "String"],
         ["picked", "i32"],
         ["simulated", "i32"],
+        ["parse", "ParseResult"],
     ] {
         s.add_field({ name, type, vis: Vis::Pub });
     }
@@ -1224,8 +1230,30 @@ pub fn gen_verify_mismatch_type(w: &mut CodeWriter) {
 pub fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) {
     let rules = decision_rules.iter_ref().map(|r| `${*r}`).collect().join(", ");
     GlobalSpec::new("ATN_DECISION_RULES", "List<i32>", `[${rules}]`).emit(w);
-    let mismatch = `Option<${VERIFY_MISMATCH}>`;
+    // The decision, the token, the picker's code, its pick and the simulator's.
+    let record = "[i32, i32, i32, i32, i32]";
+    let mismatch = `Option<${record}>`;
     GlobalSpec::new("ATN_MISMATCH", mismatch, "null").set_mut().emit(w);
+    w.blank();
+    FnSpec::new(VERIFY_MISMATCH_OF)
+        .add_param({ name: "record", type: record })
+        .add_param({ name: "parse", type: "ParseResult" })
+        .set_return_type(VERIFY_MISMATCH)
+        .emit(
+            w,
+            |w| {
+                w.line("let [decision, token, picker, picked, simulated] = record;");
+                w.begin("let by = match picker");
+                for let picker of ATN_PICKERS {
+                    w.line(`${atn_picker_code(&picker)} => "${atn_picker_name(picker)}",`);
+                }
+                w.line("_ => unreachable(),");
+                w.end_with(";");
+                w.line(
+                    `return ${VERIFY_MISMATCH} { rule: RULE_NAMES[ATN_DECISION_RULES[decision]], decision, token, picker: by, picked, simulated, parse };`,
+                );
+            },
+        );
     w.blank();
     FnSpec::new(ATN_VERIFY_BEGIN).set_return_type(mismatch).emit(w, |w| {
         w.line("let outer = ATN_MISMATCH;");
@@ -1302,18 +1330,9 @@ pub fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) {
         .emit(
             w,
             |w| {
-                w.begin("if alt == simulated || ATN_MISMATCH matches { Some(_) }");
-                w.line("return;");
+                w.begin("if alt != simulated && ATN_MISMATCH matches { null }");
+                w.line("ATN_MISMATCH = Some([decision, pos, picker, alt, simulated]);");
                 w.end();
-                w.begin("let by = match picker");
-                for let picker of ATN_PICKERS {
-                    w.line(`${atn_picker_code(&picker)} => "${atn_picker_name(picker)}",`);
-                }
-                w.line("_ => unreachable(),");
-                w.end_with(";");
-                w.line(
-                    `ATN_MISMATCH = Some(${VERIFY_MISMATCH} { rule: RULE_NAMES[ATN_DECISION_RULES[decision]], decision, token: pos, picker: by, picked: alt, simulated });`,
-                );
             },
         );
     w.blank();

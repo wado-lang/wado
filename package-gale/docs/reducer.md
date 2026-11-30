@@ -71,20 +71,24 @@ each candidate grammar is a new parser to generate and compile.
 
 ### One Engine
 
-The engine takes a text, a function that parses a text into a `CstStore`, and
-the test. Each round applies these, largest node first as Perses orders them:
+The engine takes a text, a function that gives the `ReduceTree` of a text, and
+the test. A generated parser inlines its own `CstStore`, so the caller walks it
+into the neutral `ReduceTree`. Each round visits the rule nodes largest first,
+as Perses orders them:
 
-1. Delete: ddmin over the children of a node, as HDD does per level.
-2. Hoist: replace a node with a descendant of the same rule.
-3. Tokens: ddmin over the tokens that remain, for what no subtree boundary
-   covers, such as a separator between two kept items.
+1. Hoist: replace a node with a descendant of the same rule.
+2. Delete: ddmin over the node's children, as HDD does per level.
 
-A candidate is spliced out of the text by byte spans. The text between two kept
-tokens stays as it was. Rendering tokens back from their kinds would change
-what the lexer reads, as `>>` and `> >` differ in Rust. After a candidate
-succeeds, the engine parses it again for the next round. Outcomes are cached by
-the candidate's text. The engine stops after a round that removes nothing,
-which leaves the result 1-tree-minimal.
+A candidate is spliced out of the text by byte spans. Rendering tokens back
+from their kinds would change what the lexer reads, as `>>` and `> >` differ in
+Rust. The engine parses the text again after each round, and stops after a
+round that removes nothing, which leaves the result 1-tree-minimal. A last
+ddmin then squeezes the text between tokens: each run down to one whitespace
+byte, and the runs at either end of the text away. Outcomes are cached by the
+candidate's text.
+
+On `wado-cli/src/registry.rs`, the Rust divergence reduces in 172 tests to
+`fn on_blocking() where T: , F: FnOnce() -> ProviderError + { }`.
 
 ### The Input Phase
 
@@ -117,6 +121,7 @@ what the in-process test saves.
 ## Plan
 
 - [x] `verify` returns the mismatch as a `Result` error naming its rule.
-- [ ] The engine, a module of `src/`, with the input phase's transformations.
-- [ ] The input phase on the Rust divergence, then the TypeScript one.
+- [x] The engine, `src/reduce.wado`, with the input phase's transformations.
+- [x] The input phase on the Rust divergence: `package-gale-rust/tools/reduce.wado`.
+- [ ] The input phase on the TypeScript divergence.
 - [ ] The grammar phase.

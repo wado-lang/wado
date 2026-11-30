@@ -242,7 +242,7 @@ simulator to settle an ambiguity, the parser also runs the pick `"longest"`
 would make there, and keeps the first decision where the two differ. Every
 parse entry then returns `Result<ParseResult, VerifyMismatch>`. A parse that
 ends with no syntax error returns that decision as the error: its rule, number
-and token, and both picks. One that ends with a syntax error does not: on input
+and token, both picks, and the parse. One that ends with a syntax error does not: on input
 the jar rejects, the simulator's pick is a guess at how to fail, and a different
 pick is not a wrong one. The
 left-recursion loop's choice of suffix, the lookahead DFA and the LR table are

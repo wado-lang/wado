@@ -1,0 +1,282 @@
+//! Shrinks a text to a smaller one a test still accepts, guided by its syntax
+//! tree. Each pass visits the tree's nodes largest first. It hoists a node into
+//! a descendant of the same kind, then runs ddmin over the node's children.
+//! The passes repeat until one removes nothing. See `docs/reducer.md`.
+
+use { HashMap } from "core:collections";
+
+/// The kind of a leaf: a token, which no hoist moves.
+pub global TOKEN_KIND: i32 = -1;
+
+struct ReduceNode {
+    kind: i32,
+    start: i32,
+    end: i32,
+    children: List<i32> = [],
+}
+
+/// A text's syntax tree, as byte spans: a rule node's kind is its rule, and a
+/// leaf is a token. Build it in document order with `open`, `leaf` and `close`.
+pub struct ReduceTree {
+    nodes: List<ReduceNode> = [],
+    open: List<i32> = [],
+}
+
+impl ReduceTree {
+    pub fn new() -> ReduceTree {
+        return ReduceTree {};
+    }
+
+    pub fn open(&mut self, kind: i32, start: i32, end: i32) {
+        assert kind >= 0, "a rule node's kind is not a token's";
+        let id = self.add(kind, start, end);
+        self.open.push(id);
+    }
+
+    pub fn leaf(&mut self, start: i32, end: i32) {
+        assert !self.open.is_empty(), "a token lies in a rule node";
+        let _ = self.add(TOKEN_KIND, start, end);
+    }
+
+    pub fn close(&mut self) {
+        assert self.open.pop() matches { Some(_) }, "close ends an open node";
+    }
+
+    fn add(&mut self, kind: i32, start: i32, end: i32) -> i32 {
+        assert start <= end;
+        let id = self.nodes.len();
+        if self.open.is_empty() {
+            assert id == 0, "a tree has one root";
+        } else {
+            let parent = self.open[self.open.len() - 1];
+            self.nodes[parent].children.push(id);
+        }
+        self.nodes.push(ReduceNode { kind, start, end });
+        return id;
+    }
+
+    fn span(&self, node: i32) -> Cut {
+        return [self.nodes[node].start, self.nodes[node].end];
+    }
+
+    fn size(&self, node: i32) -> i32 {
+        return self.nodes[node].end - self.nodes[node].start;
+    }
+
+    /// The descendants of `node` of its own kind and smaller span, largest
+    /// first.
+    fn hoist_targets(&self, node: i32) -> List<i32> {
+        let kind = self.nodes[node].kind;
+        let mut found: List<i32> = [];
+        let mut stack = self.nodes[node].children;
+        while let Some(d) = stack.pop() {
+            if self.nodes[d].kind == kind && self.size(d) < self.size(node) {
+                found.push(d);
+            }
+            stack.extend(&self.nodes[d].children);
+        }
+        found.sort_by(|a, b| self.size(*b).cmp(&self.size(*a)));
+        return found;
+    }
+}
+
+/// A byte range of the text a pass starts from, `[start, end)`, cut out.
+type Cut = [i32, i32];
+
+/// `text` cut down as far as `interesting` still accepts it. `tree_of` gives
+/// the tree of any text `interesting` accepts. Each distinct candidate is
+/// tested once.
+pub fn reduce(
+    text: String,
+    tree_of: fn(&String) -> ReduceTree with _,
+    mut interesting: fn mut(&String) -> bool with _,
+) -> String with _ {
+    assert interesting(&text), "the text to reduce must be interesting";
+    let mut seen: HashMap<String, bool> = HashMap::new();
+    let mut current = text;
+    loop {
+        let tree = tree_of(&current);
+        let cuts = pass(&current, &tree, interesting, &mut seen);
+        if cuts.is_empty() {
+            let gaps = ddmin_cuts(&current, &[], gap_cuts(&current, &tree), interesting, &mut seen);
+            return render(&current, &gaps);
+        }
+        current = render(&current, &cuts);
+    }
+}
+
+/// The text no token covers, each run cut down to one whitespace byte, or cut
+/// whole at either end of the text. A run with no whitespace in it is left be:
+/// cutting it would join two tokens.
+fn gap_cuts(base: &String, tree: &ReduceTree) -> List<Cut> {
+    let mut leaves: List<Cut> = (0..<tree.nodes.len())
+        .filter(|n| tree.nodes[n].kind == TOKEN_KIND)
+        .map(|n| tree.span(n))
+        .collect();
+    leaves.sort_by(|a, b| a.0.cmp(&b.0));
+    let bytes = base.as_bytes();
+    let mut cuts: List<Cut> = [];
+    let mut at = 0;
+    for let i of 0..=leaves.len() {
+        let next = if i < leaves.len() { leaves[i].0 } else { base.len() };
+        if at == 0 || next == base.len() {
+            cuts.push([at, next]);
+        } else {
+            let mut keep = next - 1;
+            while keep >= at && !(bytes[keep] as char).is_ascii_whitespace() {
+                keep -= 1;
+            }
+            if keep >= at {
+                cuts.push([at, keep]);
+                cuts.push([keep + 1, next]);
+            }
+        }
+        if i < leaves.len() {
+            at = i32::max(at, leaves[i].1);
+        }
+    }
+    return cuts.into_iter().filter(|c| c.0 < c.1).collect();
+}
+
+/// The cuts one pass over `tree` makes in `base`.
+fn pass(
+    base: &String,
+    tree: &ReduceTree,
+    mut interesting: fn mut(&String) -> bool with _,
+    seen: &mut HashMap<String, bool>,
+) -> List<Cut> with _ {
+    let mut order: List<i32> = (0..<tree.nodes.len()).filter(|n| tree.nodes[n].kind != TOKEN_KIND).collect();
+    order.sort_by(|a, b| tree.size(*b).cmp(&tree.size(*a)));
+    let mut cuts: List<Cut> = [];
+    for let n of order {
+        if is_cut(&cuts, tree.span(n)) {
+            continue;
+        }
+        for let d of tree.hoist_targets(n) {
+            if is_cut(&cuts, tree.span(d)) {
+                continue;
+            }
+            let mut trial = cuts;
+            trial.push([tree.nodes[n].start, tree.nodes[d].start]);
+            trial.push([tree.nodes[d].end, tree.nodes[n].end]);
+            if accepts(base, &trial, interesting, seen) {
+                cuts = trial;
+                break;
+            }
+        }
+        let children: List<Cut> = tree.nodes[n].children
+            .iter_ref()
+            .map(|c| tree.span(*c))
+            .filter(|span| span.0 < span.1 && !is_cut(&cuts, span))
+            .collect();
+        cuts.extend(&ddmin_cuts(base, &cuts, children, interesting, seen));
+    }
+    return cuts;
+}
+
+/// Whether one of `cuts` covers `span`. A hoist and a ddmin only cut whole
+/// nodes or the text around one, so a node inside a cut lies inside one.
+fn is_cut(cuts: &List<Cut>, span: Cut) -> bool {
+    return cuts.iter_ref().any(|c| c.0 <= span.0 && span.1 <= c.1);
+}
+
+/// The most of `items` that can be cut beside `cuts`, by ddmin (Zeller and
+/// Hildebrandt): the items it keeps are 1-minimal.
+fn ddmin_cuts(
+    base: &String,
+    cuts: &List<Cut>,
+    items: List<Cut>,
+    mut interesting: fn mut(&String) -> bool with _,
+    seen: &mut HashMap<String, bool>,
+) -> List<Cut> with _ {
+    let keeps = |keep: &List<Cut>| accepts(base, &joined(cuts, &without(&items, keep)), interesting, seen);
+    if items.is_empty() || keeps(&[]) {
+        return items;
+    }
+    let mut kept = items;
+    let mut n = 2;
+    while kept.len() >= 2 {
+        let chunks = split(&kept, n);
+        let mut reduced = false;
+        for let chunk of &chunks {
+            if keeps(chunk) {
+                kept = *chunk;
+                n = 2;
+                reduced = true;
+                break;
+            }
+        }
+        if !reduced {
+            for let chunk of &chunks {
+                let rest = without(&kept, chunk);
+                if keeps(&rest) {
+                    kept = rest;
+                    n = i32::max(n - 1, 2);
+                    reduced = true;
+                    break;
+                }
+            }
+        }
+        if !reduced {
+            if n >= kept.len() {
+                break;
+            }
+            n = i32::min(n * 2, kept.len());
+        }
+    }
+    return without(&items, &kept);
+}
+
+/// `items` in `n` runs of nearly equal length.
+fn split(items: &List<Cut>, n: i32) -> List<List<Cut>> {
+    let mut chunks: List<List<Cut>> = [];
+    let mut start = 0;
+    for let i of 0..<n {
+        let end = (i + 1) * items.len() / n;
+        chunks.push((start..<end).map(|k| items[k]).collect());
+        start = end;
+    }
+    return chunks;
+}
+
+fn without(items: &List<Cut>, gone: &List<Cut>) -> List<Cut> {
+    return items.iter_ref().filter(|c| !gone.contains(c)).map(|c| *c).collect();
+}
+
+fn joined(a: &List<Cut>, b: &List<Cut>) -> List<Cut> {
+    let mut all = *a;
+    all.extend(b);
+    return all;
+}
+
+/// Whether `interesting` accepts `base` with `cuts` cut out, asking it once per
+/// distinct text.
+fn accepts(
+    base: &String,
+    cuts: &List<Cut>,
+    mut interesting: fn mut(&String) -> bool with _,
+    seen: &mut HashMap<String, bool>,
+) -> bool with _ {
+    let text = render(base, cuts);
+    if let Some(known) = seen.get(text) {
+        return known;
+    }
+    let verdict = interesting(&text);
+    seen[text] = verdict;
+    return verdict;
+}
+
+/// `base` with the union of `cuts` removed.
+fn render(base: &String, cuts: &List<Cut>) -> String {
+    let sorted = cuts.sorted_by(|a, b| a.0.cmp(&b.0));
+    let mut out = String::with_capacity(base.len());
+    let mut at = 0;
+    for let [start, end] of sorted {
+        if start > at {
+            out.push_str(&base.substr_bytes(at, start));
+        }
+        at = i32::max(at, end);
+    }
+    out.push_str(&base.substr_bytes(at, base.len()));
+    return out;
+}

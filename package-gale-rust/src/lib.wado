@@ -25,46 +25,37 @@ pub use {
     TK_NOT,
     TK_KW_FN,
 } from "../assets/grammar/RustLexer.g4";
+use { adjacent, float_dot_possible, float_literal_possible, sof } from "./base_ports.wado";
 
 /// The lexer base, ported from Java, as `tools/java/RustLexerBase.java` is.
-/// Stateless: the predicates read only the match window.
 struct RustBase {
 }
 
 impl RustLexerBase for RustBase {
     fn sof(&self, view: LexerView) -> bool {
-        resume view.la(-1) == -1;
+        resume sof(view.la(-1));
     }
 
     fn float_literal_possible(&self, view: LexerView) -> bool {
-        resume view.la(-1) != '.' as i32;
+        resume float_literal_possible(view.la(-1));
     }
 
     fn float_dot_possible(&self, view: LexerView) -> bool {
-        let c = view.la(1);
-        if c == '.' as i32 || c == '_' as i32 {
-            resume false;
-        }
-        if c >= 'a' as i32 && c <= 'z' as i32 || c >= 'A' as i32 && c <= 'Z' as i32 {
-            resume false;
-        }
-        resume true;
+        resume float_dot_possible(view.la(1));
     }
 }
 
-/// The parser base, likewise a port. The lexer emits `<` and `>` one character
-/// at a time so nested generics close cleanly, so `shl` / `shr` reassemble a
-/// shift only for a pair one start offset apart — what `NextLT` / `NextGT` ask.
+/// The parser base, likewise a port.
 struct RustPBase {
 }
 
 impl RustParserBase for RustPBase {
     fn next_lt(&self, p: &Parser) -> bool {
-        resume p.token_start(p.lt(1)) - p.token_start(p.lt(-1)) == 1;
+        resume adjacent(p.token_start(p.lt(-1)), p.token_start(p.lt(1)));
     }
 
     fn next_gt(&self, p: &Parser) -> bool {
-        resume p.token_start(p.lt(1)) - p.token_start(p.lt(-1)) == 1;
+        resume adjacent(p.token_start(p.lt(-1)), p.token_start(p.lt(1)));
     }
 }
 

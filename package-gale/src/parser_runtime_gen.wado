@@ -12,7 +12,13 @@ use { CodeWriter, FnSpec, GlobalSpec, ImplSpec, ParamSpec, StructSpec, Vis } fro
 use { add_parser_super_effect, entry_emits_vals } from "./action_gen.wado";
 use { MemberDecls } from "./java2wado/jmembers.wado";
 use { SCAN_GATE_FIELD, SCAN_GATE_TYPE } from "./scan_gate.wado";
-use { ATN_VERIFY_BEGIN, ATN_VERIFY_END, VERIFY_MISMATCH, gen_verify_mismatch_type } from "./atn_sll.wado";
+use {
+    ATN_VERIFY_BEGIN,
+    ATN_VERIFY_END,
+    VERIFY_MISMATCH,
+    VERIFY_MISMATCH_OF,
+    gen_verify_mismatch_type,
+} from "./atn_sll.wado";
 
 internal struct RecoverFragmentEntry {
     call: String,
@@ -203,15 +209,17 @@ fn gen_run_parse_entry(w: &mut CodeWriter, ctx: &EmitContext) {
                 w.end();
                 w.line("merge_lex_errors(&p.tokens, &mut p.diagnostics, max_errors);");
                 w.line("resolve_positions(&mut p.diagnostics, &p.tokens.src);");
-                if verify {
-                    w.begin(`if let Some(mismatch) = ${ATN_VERIFY_END}(&p.diagnostics, verify_outer)`);
-                    w.line("return Err(mismatch);");
-                    w.end();
-                }
                 // Lexer prints precede parser prints in the one sink, as on ANTLR4's stdout.
                 let output = if ctx.settings.emit_actions { ", output: p.tokens.output" } else { "" };
                 let result = `ParseResult { cst: p.b.finish(), tokens: p.tokens, diagnostics: p.diagnostics${output} }`;
-                if ctx.settings.prediction.verifies() {
+                if verify {
+                    w.line(`let found = ${ATN_VERIFY_END}(&p.diagnostics, verify_outer);`);
+                    w.line(`let result = ${result};`);
+                    w.begin("if let Some(record) = found");
+                    w.line(`return Err(${VERIFY_MISMATCH_OF}(record, result));`);
+                    w.end();
+                    w.line("return Ok(result);");
+                } else if ctx.settings.prediction.verifies() {
                     w.line(`return Ok(${result});`);
                 } else {
                     w.line(`return ${result};`);

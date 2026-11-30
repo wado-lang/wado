@@ -1,0 +1,115 @@
+use { reduce, ReduceTree } from "../src/reduce.wado";
+
+global LIST: i32 = 0;
+global ATOM: i32 = 1;
+
+/// The tree of `text` under `list : '(' item* ')' ; item : ATOM | list ;`,
+/// with an atom a node over its one token, or `null` where it does not parse.
+fn sexpr(text: &String) -> Option<ReduceTree> {
+    let bytes = text.bytes().collect() as List<u8>;
+    let mut tree = ReduceTree::new();
+    let mut pos = skip_spaces(&bytes, 0);
+    if !list(&bytes, &mut pos, &mut tree) || skip_spaces(&bytes, pos) != bytes.len() {
+        return null;
+    }
+    return Some(tree);
+}
+
+fn skip_spaces(bytes: &List<u8>, from: i32) -> i32 {
+    let mut pos = from;
+    while pos < bytes.len() && bytes[pos] == b' ' {
+        pos += 1;
+    }
+    return pos;
+}
+
+fn list(bytes: &List<u8>, pos: &mut i32, tree: &mut ReduceTree) -> bool {
+    if *pos >= bytes.len() || bytes[*pos] != b'(' {
+        return false;
+    }
+    let start = *pos;
+    tree.open(LIST, start, close_of(bytes, start));
+    tree.leaf(start, start + 1);
+    *pos = skip_spaces(bytes, start + 1);
+    while *pos < bytes.len() && bytes[*pos] != b')' {
+        if bytes[*pos] == b'(' {
+            if !list(bytes, pos, tree) {
+                return false;
+            }
+        } else {
+            let from = *pos;
+            while *pos < bytes.len() && bytes[*pos] >= b'a' && bytes[*pos] <= b'z' {
+                *pos += 1;
+            }
+            if *pos == from {
+                return false;
+            }
+            tree.open(ATOM, from, *pos);
+            tree.leaf(from, *pos);
+            tree.close();
+        }
+        *pos = skip_spaces(bytes, *pos);
+    }
+    if *pos >= bytes.len() {
+        return false;
+    }
+    tree.leaf(*pos, *pos + 1);
+    tree.close();
+    *pos += 1;
+    return true;
+}
+
+/// Where the list opened at `start` ends, past its `)`, or the text's end.
+fn close_of(bytes: &List<u8>, start: i32) -> i32 {
+    let mut depth = 0;
+    for let i of start..<bytes.len() {
+        if bytes[i] == b'(' {
+            depth += 1;
+        } else if bytes[i] == b')' {
+            depth -= 1;
+            if depth == 0 {
+                return i + 1;
+            }
+        }
+    }
+    return bytes.len();
+}
+
+fn tree_of(text: &String) -> ReduceTree {
+    return sexpr(text).unwrap();
+}
+
+/// Whether `text` parses and holds the atom `c` inside two lists.
+fn holds_nested_c(text: &String) -> bool {
+    return sexpr(text) matches { Some(_) } && text.contains("c") && text.split("(").count() >= 3;
+}
+
+test "a node hoists into a descendant of its kind, and its children shrink" {
+    assert reduce("(a (b (x y) c) d)", tree_of, |t| sexpr(t) matches { Some(_) } && t.contains("c")) == "( c)";
+}
+
+test "what the test needs is kept" {
+    assert reduce("(a (b (x y) c) d)", tree_of, holds_nested_c) == "( ( ) c)";
+}
+
+test "the text between tokens shrinks to one space, and goes at either end" {
+    assert reduce("  (a   (c)    b)  ", tree_of, |t| sexpr(t) matches { Some(_) } && t.contains("a")) == "(a )";
+}
+
+test "a text nothing shrinks comes back as it was" {
+    assert reduce("(c)", tree_of, |t| *t == "(c)") == "(c)";
+}
+
+#[expect_trap]
+test "the text must be interesting to begin with" {
+    let _ = reduce("(a)", tree_of, |t| t.contains("c"));
+}
+
+test "each candidate is tested once" {
+    let mut seen: List<String> = [];
+    let _ = reduce("(a (b c) d)", tree_of, |t| {
+        assert !seen.contains_str(t), *t;
+        seen.push(*t);
+        return sexpr(t) matches { Some(_) } && t.contains("c");
+    });
+}
