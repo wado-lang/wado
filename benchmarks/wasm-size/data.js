@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796072885987,
+  "lastUpdate": 1796076831312,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84757,6 +84757,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/3eb3213e64b75ad63f3f2080fba648da1f655f3b"
         },
         "date": 1796072884870,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7348,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25499,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333114,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5561a70c6c95675a36b90724d88afcaccb321c2b",
+          "message": "Merge pull request #2831 from wado-lang/ccr-b11adcdd-nx6pbl\n\nfeat(firebrand): search Rust and Wado declarations by signature, words or symbol",
+          "timestamp": "2026-12-01T06:59:40+09:00",
+          "tree_id": "abb8caf9236dad9f3c01b3d2d3043b5185f95c53",
+          "url": "https://github.com/wado-lang/wado/commit/5561a70c6c95675a36b90724d88afcaccb321c2b"
+        },
+        "date": 1796076830523,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
