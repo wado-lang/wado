@@ -19,6 +19,7 @@ use {
 global ATN_ACCEPT_EOF: i32 = -2;
 
 global ATN_CLOSURE_GUARD: i32 = 2000000;
+global ATN_SUMMARY_NESTING: i32 = 64;
 global ATN_ARENA_CAP: i32 = 400000;
 
 global ATN_NODE_BITS: i64 = 30;
@@ -1095,9 +1096,12 @@ impl ClosureScratch {
         self.popped = 0;
     }
 
-    fn next_work(&mut self) -> Option<AtnConfig> {
+    fn next_work(&mut self, arena: &mut CtxArena) -> Option<AtnConfig> {
         self.popped += 1;
         if self.popped > ATN_CLOSURE_GUARD {
+            if !self.work.is_empty() {
+                arena.closure_cut_short = true;
+            }
             return null;
         }
         return self.work.pop();
@@ -1113,7 +1117,7 @@ fn atn_closure(
     preds: &AtnPreds = &ATN_NO_PREDS,
 ) -> List<AtnConfig> {
     scratch.begin(seeds);
-    while let Some(c) = scratch.next_work() {
+    while let Some(c) = scratch.next_work(arena) {
         if c.state == lr_loop_unconsumed
             && sim.tr_kind[sim.state_tr_start[c.state] + c.alt % ATN_FAILED_ALT] == ATN_TR_PRECEDENCE {
             continue;
@@ -1134,7 +1138,7 @@ fn atn_closure_cached(
     cache: &mut AtnClosureCache,
 ) -> List<AtnConfig> {
     scratch.begin(seeds);
-    while let Some(c) = scratch.next_work() {
+    while let Some(c) = scratch.next_work(arena) {
         let pctx = atn_unexpanded(arena, scratch, &c);
         if pctx < 0 {
             continue;
@@ -1678,9 +1682,16 @@ fn atn_walk(
             return [atn_resolve(&survivors), true];
         }
         let taken = dfa.edge_of(sim, s, token, eof);
-        let [reached, jump] = dfa.summarized(sim, taken, tokens, pos + 1, eof);
-        [s, env] = dfa.step(sim, jump, env);
-        pos = reached;
+        [s, env] = dfa.step(sim, taken, env);
+        pos += 1;
+        if dfa.state_verdict[s] == ATN_DFA_UNDECIDED {
+            let [reached, jump] = dfa.summarized(sim, taken, tokens, pos, eof);
+            if jump != taken {
+                [s, env] = dfa.step(sim, jump, live_env);
+                pos = reached;
+                assert dfa.state_verdict[s] != ATN_DFA_DEAD, "a summary lands past a consumed token, where some configuration lives";
+            }
+        }
     }
 }
 
@@ -1717,6 +1728,7 @@ struct AtnSummaries {
     index: AtnKeyMap,
     reached: List<i32>,
     state: List<i32>,
+    nesting: i32,
 }
 
 impl AtnSummaries {
@@ -1732,6 +1744,7 @@ impl AtnSummaries {
             index: AtnKeyMap::new(),
             reached: [],
             state: [],
+            nesting: 0,
         };
     }
 
@@ -1953,10 +1966,12 @@ impl AtnDfa {
 
     fn summarized(&mut self, sim: &AtnSim, taken: i32, tokens: &Array<i32>, after: i32, eof: i32) -> [i32, i32] {
         let sub = self.summaries.edge_sub[taken];
-        if sub < 0 {
+        if sub < 0 || self.summaries.nesting == ATN_SUMMARY_NESTING {
             return [after, taken];
         }
+        self.summaries.nesting += 1;
         let [reached, state] = self.summarize(sim, sub, tokens, after, eof);
+        self.summaries.nesting -= 1;
         if reached == after {
             return [after, taken];
         }

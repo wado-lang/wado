@@ -4455,6 +4455,33 @@ test "predict resolves a two-token shared-prefix decision" {
     assert adaptive_predict(&sim, d, &to_kinds(&brack), 0, eof) == 1, "ID '[' ']' should pick alt 1";
 }
 
+fn nested_kinds(depth: i32, last: i32) -> Array<i32> {
+    let mut kinds: List<i32> = [];
+    for let _ of 0..<depth {
+        kinds.push(0);
+    }
+    kinds.push(2);
+    for let _ of 0..<depth {
+        kinds.push(1);
+    }
+    kinds.push(last);
+    return kinds.to_array();
+}
+
+// Each `A` opens an invocation that the one before it summarizes, so the
+// summaries nest as deep as the input.
+
+test "predict reads an invocation nested deeper than the summaries go" {
+    let atn = build_atn(&parse(
+        "grammar T;\ns : r X | r Y ;\nr : A r B | Z ;\nA : 'a' ;\nB : 'b' ;\nZ : 'z' ;\nX : 'x' ;\nY : 'y' ;\n",
+    ).unwrap());
+    let sim = decode(&atn);
+    let d = rule_block_decision(&atn, 0);
+    let eof = 5;
+    assert adaptive_predict(&sim, d, &nested_kinds(100000, 3), 0, eof) == 0;
+    assert adaptive_predict(&sim, d, &nested_kinds(100000, 4), 0, eof) == 1;
+}
+
 // A numeric `type(N)` lexes a kind past the grammar's, which `.` and `~X` match
 // (see "Bugs in ANTLR4 itself").
 

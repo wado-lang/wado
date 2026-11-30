@@ -253,7 +253,14 @@ caller's loop, and one that merges the bottom with another stack (a rule
 re-entered at the state it already holds, as a left-recursive rule does). A
 recognition stops before a state whose closure did either.
 
-The trees are unchanged on every `.rs` file in the repository. Dev host, `-O2`:
+A walk takes a recognition only from a state that leaves the decision open, so
+it never passes a state the ordinary walk would stop at. Recognitions nest at
+most `ATN_SUMMARY_NESTING` deep; past that the recognition steps token by token,
+so a deeply nested input does not exhaust the call stack.
+
+The trees are unchanged on every `.rs` file in the repository. Dev host, `-O2`,
+`package-gale-rust/benchmark/nesting.wado` by `wado run -O2`, and Windrow's
+read of 60 Rust files (2.1 MB) by `wado run -O2 package-windrow/src/main.wado -- <files>`:
 
 | Input                                 | Before / after |
 | ------------------------------------- | -------------: |
@@ -263,25 +270,24 @@ The trees are unchanged on every `.rs` file in the repository. Dev host, `-O2`:
 
 ### A step reuses closures and keeps its stacks (landed, 2026-11)
 
-Two costs remained on a DFA miss: the closure of every configuration, and
-re-binding the walk's stacks to slots at each step.
-
 - `AtnClosureCache` keeps, per (ATN state, precedence), the closure of one
   configuration on a closed bottom (`CTX_SUMMARY`). `state_of` rebases each
   cached result onto the configuration's real stack, and turns a result that
   pops the bottom into an exit the closure continues from. A closure that read
   below the bottom, or was cut short, is not cached.
 - A seed keeps an open stack as the node it is, so a step enters the next state
-  with the environment it already holds. Before, each step listed the source
-  stacks of its configurations and slotted them again.
+  with the environment it already holds.
+- A verdict collects the guards its state's configurations hold, and most
+  states hold none, so each state records whether it does (`state_guarded`).
 
-The trees are unchanged on every `.rs` file in the repository. Windrow, 60 Rust
-files (2.1 MB), `-O2`: the read is 1.12 times as fast.
+The trees are unchanged on every `.rs` file in the repository. Windrow's read of
+the same 60 files, by the same command, each row measured against the one above
+it on one host and run:
 
-A verdict also collects the guards its state's configurations hold, and most
-states hold none, so each state records whether it does (`state_guarded`).
-With Windrow sizing its tree once, the read is 1.1 times as fast again,
-measured on the same host and run.
+| Change                                          | Before / after |
+| ----------------------------------------------- | -------------: |
+| The closure cache, and seeds keeping stacks     |           1.12 |
+| `state_guarded`, and Windrow sizing a tree once |            1.1 |
 
 A state's slots are numbered by where the walk bound them, so one shape of seed
 under two numberings is two states. Renumbering a seed's slots in order on a
@@ -610,21 +616,12 @@ re-measure before committing. Candidates read off the profile above:
   continuation out of a tournament candidate's scan where the decision is
   proven not to depend on it.
 
-- **A simulator step that misses the step memo is the read's cost (2026-11).**
-  Windrow over 60 of this repository's Rust files (2.1 MB, `-O2`) spends 69%
-  of its read in `atn_walk`. The walks take about one step per token,
-  550k in all: 54% hit the memo of a step by its bound environment, and 97% of
-  the rest hit the DFA cache, which still re-binds every source stack
-  (`enter_env`, 19% of the run) and re-reads the branch tree
-  (`known_state`, 22%). A miss comes from a stack the walk has not met.
-  Recognizing a shared invocation once per position (above) made the read 1.8
-  times as fast, and the changes after it 1.35 times as fast again: 2.4 times
-  in all. Of what is left, the left-recursive
-  expression loop's decision takes 13% of the read. It asks the simulator
-  17.7k times, nearly always at `.` (method call, field, tuple index or
-  `await`), each at its own position, and each walks about 4 tokens: `x.f(`
-  is settled only past the `)`, where the method call covers a field and then
-  a call.
+- **The left-recursive expression loop's decision takes 13% of Windrow's read
+  (2026-11).** Windrow over 60 of this repository's Rust files (2.1 MB, `-O2`)
+  asks the simulator there 17.7k times, nearly always at `.` (method call,
+  field, tuple index or `await`), each at its own position, and each walks
+  about 4 tokens: `x.f(` is settled only past the `)`, where the method call
+  covers a field and then a call.
 
 Found by reading generated code (2026-09), not yet measured on a benchmark:
 
@@ -1126,6 +1123,11 @@ own shapes:
   with every caller of the rule assumed, and keeping the answer only where one
   unguarded alternative was left, made the same read 11 times as long: a
   closure returning into every call site is the largest there is.
+- **Renumbering a seed's slots** (2026-11). A state's slots are numbered by
+  where the walk bound them, so one shape of seed under two numberings is two
+  states. Renumbering a seed's slots in order on a miss made 2.4% fewer states
+  (10,804 to 10,541) on the same read and slowed the walk overall, so the
+  numbering is not what multiplies the states.
 
 ## Correctness items with a performance flavor
 
