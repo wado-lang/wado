@@ -593,6 +593,7 @@ impl Parser {
             .truncate(cp.contextual_keywords_len);
         let rolled_back = AstId::new(self.ast_id_space, cp.next_ast_id);
         self.skipped.retain(|(block, ..)| *block < rolled_back);
+        self.path_scopes.retain(|id, _| *id < rolled_back);
     }
 
     /// Returns true if the parsed inner attributes include `#![TODO]`.
@@ -8134,6 +8135,17 @@ mod tests {
 
     fn effect_names(effects: &[EffectName]) -> Vec<&str> {
         effects.iter().map(|e| e.name.as_str()).collect()
+    }
+
+    /// A let chain parses its `&&` operands twice; the scope the first try
+    /// read is rolled back with it.
+    #[test]
+    fn a_rolled_back_parse_leaves_no_path_scope_behind() {
+        let source = "fn f() -> bool {\n\
+            if true && true && (|| { struct S { internal(\"./a.wado\") x: i32 } return true; })() \
+            && let x = true { return x; }\n\
+            return false;\n}\n";
+        assert_eq!(parse(source).unwrap().path_scopes().len(), 1);
     }
 
     #[test]
