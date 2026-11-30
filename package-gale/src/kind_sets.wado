@@ -83,3 +83,31 @@ internal fn union_kind_arrays(a: &List<i32>, b: &List<i32>) -> List<i32> {
     dedup_append_arr(&mut result, b);
     return result;
 }
+
+/// A first set larger than this is treated as "matches almost anything"
+/// (e.g. `name+?` where `name` covers every keyword): single-token lookahead
+/// cannot tell the inner from the continuation.
+global BROAD_FIRST_SET_THRESHOLD: i32 = 20;
+
+/// True when no lookahead separates a non-greedy loop's body from its
+/// continuation, so the static exit condition collapses to the minimum
+/// match. Lowering stamps it on the op and its scan mirror, and emit's
+/// `non_greedy_static_cond` reads it, so all three decide on one answer.
+internal fn non_greedy_static_undecided(
+    body_first: &List<i32>,
+    follow_first: &List<i32>,
+    body_second: &List<i32>,
+    follow_second: &List<i32>,
+) -> bool {
+    if body_first.is_empty() {
+        return false;
+    }
+    let continue_first = subtract_sets(body_first, follow_first);
+    if !continue_first.is_empty() {
+        return continue_first.len() > BROAD_FIRST_SET_THRESHOLD && body_first.len() > BROAD_FIRST_SET_THRESHOLD;
+    }
+    if !body_second.is_empty() && !follow_second.is_empty() {
+        return subtract_sets(body_second, follow_second).is_empty();
+    }
+    return true;
+}

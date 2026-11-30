@@ -35,6 +35,8 @@
 //! `codegen::generate` calls `lower` and feeds the result through the emit
 //! layer (`parser_gen.wado` / `codegen.wado`).
 
+#![internal("./codegen.wado", "./atn.wado", "../tests/**")]
+
 use {
     Grammar,
     ParserRule,
@@ -80,7 +82,7 @@ use {
     elements_match,
 } from "./ir_shape.wado";
 use { dedup_append_arr, push_unique } from "./list_util.wado";
-use { sets_overlap, subtract_sets, union_kind_arrays } from "./kind_sets.wado";
+use { non_greedy_static_undecided, sets_overlap, union_kind_arrays } from "./kind_sets.wado";
 use { lexer_grammar_executes_actions } from "./lexer_lower.wado";
 use { LowerContext, LowerMarks } from "./lower_context.wado";
 use { GrammarAnalysis, close_over_callers, elements_from, is_nullable } from "./grammar_analysis.wado";
@@ -4359,34 +4361,6 @@ fn compute_non_greedy_strategy(inner: &Element, outer_follow: &List<i32>, ctx: &
         exit_first: *outer_follow,
         exit_second: exit_second,
     });
-}
-
-/// A first set larger than this is treated as "matches almost anything"
-/// (e.g. `name+?` where `name` covers every keyword): single-token lookahead
-/// cannot tell the inner from the continuation.
-internal global BROAD_FIRST_SET_THRESHOLD: i32 = 20;
-
-/// True when no lookahead separates a non-greedy loop's body from its
-/// continuation, so the static exit condition collapses to the minimum
-/// match. Stamped on the op and its scan mirror, and consumed by emit's
-/// `non_greedy_static_cond`, so all three decide on one answer.
-internal fn non_greedy_static_undecided(
-    body_first: &List<i32>,
-    follow_first: &List<i32>,
-    body_second: &List<i32>,
-    follow_second: &List<i32>,
-) -> bool {
-    if body_first.is_empty() {
-        return false;
-    }
-    let continue_first = subtract_sets(body_first, follow_first);
-    if !continue_first.is_empty() {
-        return continue_first.len() > BROAD_FIRST_SET_THRESHOLD && body_first.len() > BROAD_FIRST_SET_THRESHOLD;
-    }
-    if !body_second.is_empty() && !follow_second.is_empty() {
-        return subtract_sets(body_second, follow_second).is_empty();
-    }
-    return true;
 }
 
 /// A non-greedy `*?` / `+?` over a body taking every token (`.*?`, `~X*?`).
