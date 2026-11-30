@@ -236,9 +236,6 @@ pub fn scalarize_containers(project: &mut NirPackage, gate: &mut FunctionGate) -
     if catalog.is_empty() {
         return false;
     }
-    project
-        .minted_call_targets
-        .extend(catalog.values().map(|&(_, id)| id));
 
     let struct_index = StructDecls::new(&project.structs);
     let value_copy_ids = project.value_copy_func_ids();
@@ -401,6 +398,11 @@ fn build_method_catalog(
         // may already be DCE'd, so reading them (element type, sig classify)
         // would dangle. `dce` clears dead bodies in place (Phase 4).
         if func.body.is_none() {
+            continue;
+        }
+        // The rewrite adds calls, so only to a method that declares it may gain
+        // them.
+        if func.optimizer_callee.is_none() {
             continue;
         }
         // Must be an instance/static method with `method_info`.

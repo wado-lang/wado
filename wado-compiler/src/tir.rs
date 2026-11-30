@@ -2864,6 +2864,10 @@ pub struct TirFunction {
     /// [`crate::compiler_item::CompilerItem`].
     pub compiler_item: Option<CompilerItem>,
 
+    /// The items a rewrite turns calls of into calls of this function, where
+    /// `#[optimizer_callee]` says the optimizer may add calls to it.
+    pub optimizer_callee: Option<Vec<CompilerItem>>,
+
     /// Custom wasm export name from `#[export_name("...")]` attribute.
     pub export_name: Option<String>,
 
@@ -3598,6 +3602,7 @@ impl TirFunction {
             is_cm_export: false,
             inline_hint: InlineHint::Auto,
             compiler_item: None,
+            optimizer_callee: None,
             export_name: None,
             allocator_tag: None,
             kind: FunctionKind::Regular,

@@ -263,6 +263,7 @@ fn make_trait_method(
         is_cm_export: false,
         inline_hint: InlineHint::Auto,
         compiler_item: None,
+        optimizer_callee: None,
         export_name: None,
         allocator_tag: None,
         kind: FunctionKind::Regular,

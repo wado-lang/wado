@@ -107,13 +107,10 @@ fn collect_closure_call_keys(project: &NirPackage) -> IndexSet<FnKey> {
 }
 
 /// Whether the calls to `func` today are every call it will have, so what they
-/// all pass holds of its parameters. A compiler item an optimizer rewrite
-/// calls gains callers too.
+/// all pass holds of its parameters.
 pub(super) fn callers_are_contract(project: &NirPackage, func: &NirFunction) -> bool {
-    func.id.is_some_and(|id| !project.may_gain_callers(id))
-        && func
-            .compiler_item
-            .is_none_or(|item| item.rewritten_from().is_empty())
+    func.optimizer_callee.is_none()
+        && func.id.is_some_and(|id| !project.may_gain_callers(id))
         && is_dae_sroa_eligible(func, false)
 }
 

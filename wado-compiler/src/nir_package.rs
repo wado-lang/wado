@@ -145,11 +145,9 @@ pub struct NirPackage {
     /// Functions `optimize/param_spec` minted, which a later call with the
     /// same bindings is pointed at again ([`Self::may_gain_callers`]).
     pub param_spec_clones: IndexSet<FuncId>,
-    /// Functions a pass points calls at that it writes itself: the `List<T>`
-    /// methods `optimize/container_sroa` calls per field, and the shallow copies
-    /// `optimize/value_copy_demote` retargets deep ones to
-    /// ([`Self::may_gain_callers`]).
-    pub minted_call_targets: IndexSet<FuncId>,
+    /// The shallow copies `optimize/value_copy_demote` minted, which it
+    /// retargets later deep copies to ([`Self::may_gain_callers`]).
+    pub shallow_copy_clones: IndexSet<FuncId>,
     /// Functions `optimize/copy_elision` minted to lend the parts they return
     /// rather than copy them, with what each lends. A clone lends nothing
     /// further, and a call that becomes lendable in a later round moves to the
@@ -490,12 +488,13 @@ impl NirPackage {
     /// overrides it per opt level.
     pub const DEFAULT_STRING_INLINE_MAX_BYTES: usize = 4;
 
-    /// Whether a later pass may point more calls at `id`, so that its current
-    /// call sites are not its whole contract.
+    /// Whether a later pass may point more calls at the clone `id` the
+    /// optimizer minted, so that its current call sites are not its whole
+    /// contract. A declared function says so with `#[optimizer_callee]`.
     pub fn may_gain_callers(&self, id: FuncId) -> bool {
         self.sroa_param_clones.contains(&id)
             || self.param_spec_clones.contains(&id)
-            || self.minted_call_targets.contains(&id)
+            || self.shallow_copy_clones.contains(&id)
             || self.lending_clones.contains_key(&id)
     }
 
@@ -858,17 +857,17 @@ impl NirPackage {
             && func.params.iter().zip(params).all(|(p, &t)| p.type_id == t)
     }
 
-    /// The function bound to each item an optimizer rewrite calls. Only an
-    /// item [`CompilerItem::rewritten_from`] declares is here: DCE keeps no
-    /// other for a call the rewrite has yet to write. A dead one is absent: DCE
-    /// dropped it because nothing it is rewritten from is reachable, so no call
-    /// remains for the rewrite to replace.
+    /// The function bound to each item an optimizer rewrite calls. Only one
+    /// `#[optimizer_callee(from = ...)]` names the items it is rewritten from
+    /// is here: DCE keeps no other for a call the rewrite has yet to write. A
+    /// dead one is absent: DCE dropped it because nothing it is rewritten from
+    /// is reachable, so no call remains for the rewrite to replace.
     pub fn rewrite_targets(&self) -> IndexMap<CompilerItem, FuncId> {
         let mut targets = IndexMap::default();
         for cell in &self.functions {
             let func = cell.borrow();
             if let Some(item) = func.compiler_item
-                && !item.rewritten_from().is_empty()
+                && func.optimizer_callee.as_ref().is_some_and(|from| !from.is_empty())
                 && !func.is_dead
             {
                 let id = func.id.expect("func_id assigned at lower");
