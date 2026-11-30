@@ -173,6 +173,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `wado-vscode/` — the VS Code extension.
 - `wado-from-idl/` — generates the `wasi:*` and `core:kiln` stdlib modules from WIT, and `package-web`'s DOM bindings from WebIDL.
 - `wado-manifest/` — `wado.toml` / `wado.lock` parsing, validation, and dependency resolution.
+- `wado-path-pattern/` — Wado's path patterns, which the manifest, the CLI's filters and a path-scoped `internal(…)` take.
 - `wado-wasm-embed/` — prepares a core wasm asset for embedding in a component: memory definition to import, then a prune to the used exports.
 - `wado-bundled-libm/` — deterministic math, bundled into the compiler as a Wasm module.
 - `wado-bundled-icu/` — the ICU4X component behind `core:icu`, bundled into the compiler as a Wasm component; also where `core:icu` is designed and its open work tracked.

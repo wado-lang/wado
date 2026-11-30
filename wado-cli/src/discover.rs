@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_lsp::host::discovery::Disk;
-use wado_manifest::{Manifest, PathPattern, PathPatternError};
+use wado_manifest::Manifest;
+use wado_path_pattern::{PathPattern, PathPatternError};
 
 use crate::args::CliExit;
 use crate::git;

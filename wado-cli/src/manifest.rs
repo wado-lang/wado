@@ -8,9 +8,10 @@ use wado_lsp::host::discovery::{
     Disk, PackageFiles, absolutize, governing_workspace, normalize_path, resolve_member_manifest,
 };
 use wado_manifest::{
-    LOCK_FILENAME, MANIFEST_FILENAME, Manifest, ManifestError, PathPattern, WORKSPACE_FILENAME,
+    LOCK_FILENAME, MANIFEST_FILENAME, Manifest, ManifestError, WORKSPACE_FILENAME,
     WorkspaceManifest,
 };
+use wado_path_pattern::PathPattern;
 
 use crate::args::CliExit;
 use crate::cache;

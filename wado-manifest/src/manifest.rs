@@ -6,7 +6,7 @@ use indexmap::IndexMap;
 use serde::Deserialize;
 use unicode_normalization::UnicodeNormalization;
 
-use crate::path_pattern::{PathPattern, PathPatternError};
+use wado_path_pattern::{PathPattern, PathPatternError};
 use crate::validate;
 use crate::version::VersionSpecifier;
 
