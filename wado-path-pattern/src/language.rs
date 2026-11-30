@@ -24,6 +24,8 @@ enum Label {
     Exact(char),
     /// Any character within a name.
     InName,
+    /// Any character within a name but this one.
+    InNameBut(char),
     Slash,
 }
 
@@ -32,6 +34,7 @@ impl Label {
         match self {
             Label::Exact(c) => symbol == Symbol::Char(c),
             Label::InName => symbol != Symbol::Slash,
+            Label::InNameBut(c) => symbol != Symbol::Slash && symbol != Symbol::Char(c),
             Label::Slash => symbol == Symbol::Slash,
         }
     }
@@ -80,17 +83,28 @@ impl Nfa {
         nfa
     }
 
-    /// Every path: one name or more, none of them empty.
+    /// Every path a module can have: one name or more, none of them empty,
+    /// `.` or `..`, which a path names no file by.
     fn any_path() -> Self {
         let mut nfa = Self {
             moves: vec![Vec::new()],
             empties: vec![Vec::new()],
             accept: 0,
         };
-        let name = nfa.step(0, Label::InName);
+        let name = nfa.fresh();
+        let dot = nfa.fresh();
+        let dots = nfa.fresh();
+        let end = nfa.fresh();
+        for start in [0, end] {
+            nfa.moves[start].push((Label::InNameBut('.'), name));
+            nfa.moves[start].push((Label::Exact('.'), dot));
+        }
+        nfa.moves[dot].push((Label::InNameBut('.'), name));
+        nfa.moves[dot].push((Label::Exact('.'), dots));
+        nfa.moves[dots].push((Label::InName, name));
         nfa.moves[name].push((Label::InName, name));
-        nfa.accept = nfa.step(name, Label::Slash);
-        nfa.moves[nfa.accept].push((Label::InName, name));
+        nfa.moves[name].push((Label::Slash, end));
+        nfa.accept = end;
         nfa
     }
 

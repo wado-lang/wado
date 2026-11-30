@@ -376,6 +376,14 @@ mod tests {
         );
     }
 
+    // A path names no file by `.` or `..`, so neither is a witness, while a
+    // name that only starts or ends with a dot is one.
+    #[test]
+    fn a_dot_name_is_no_path() {
+        assert_eq!(outside(&[&["*."], &[".*"]], &[".*."]), None);
+        assert_eq!(outside(&[&[".*"]], &[".*."]).as_deref(), Some(".a"));
+    }
+
     #[test]
     fn a_path_must_lie_in_every_set_of_within() {
         assert_eq!(outside(&[&["a/**"], &["b/**"]], &[]), None);
