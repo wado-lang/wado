@@ -124,26 +124,6 @@ pub fn holds_with_args(
     .holds(ty, trait_, args)
 }
 
-/// [`holds_with_args`] at `ty` itself: an answer a newtype inherits from its
-/// base, or a reference from its pointee, does not count.
-pub fn holds_itself(
-    program: &Program,
-    env: &Env,
-    ty: &SolverType,
-    trait_: TraitDeclId,
-    args: &[SolverType],
-) -> Verdict {
-    Query {
-        program,
-        env,
-        asking: Vec::new(),
-        member_next: false,
-        at_itself: Some(ty.clone()),
-        following: Vec::new(),
-    }
-    .holds(ty, trait_, args)
-}
-
 /// `requests` with every body they owe in turn: a structural body calls its
 /// trait on each member, so it owes each member's body at the instance, and an
 /// impl owes one of each supertrait beside it, as `Ord` owes `Eq`. A recursive
@@ -239,12 +219,11 @@ struct Query<'a> {
     /// bound it from, rather than about a bound's subject.
     member_next: bool,
     /// A type this query answers about at the type itself, without inheriting
-    /// its newtype base's impls or, for a reference, its pointee's. Selection
-    /// asks this way so that a blanket whose bound only the base carries is a
-    /// candidate at the base's level and not at the newtype's — rank 1's
-    /// question (`docs/wep-2026-09-01-trait-resolution.md`). The subject stays
-    /// the same through a chained blanket's bounds, so the restriction travels
-    /// with it.
+    /// its newtype base's impls. Selection asks this way so that a blanket
+    /// whose bound only the base carries is a candidate at the base's level and
+    /// not at the newtype's — rank 1's question
+    /// (`docs/wep-2026-09-01-trait-resolution.md`). The subject stays the same
+    /// through a chained blanket's bounds, so the restriction travels with it.
     at_itself: Option<SolverType>,
     /// The projections whose stated equality [`Self::normalized`] is reading.
     /// An equality that leads back to one of them states nothing for it:
@@ -456,14 +435,7 @@ impl Query<'_> {
         }
         answer
             .or_else(|| {
-                // A reference asked at itself is asked at its pointee's own
-                // level too: `&mut W` over a newtype `W` does not reach what
-                // `W` inherits, which answers at `&mut Base`'s level.
-                let pointee_at_itself = matches!(
-                    &self.at_itself,
-                    Some(SolverType::Ref { inner, .. }) if **inner == *ty
-                );
-                if self.at_itself.as_ref() == Some(ty) || pointee_at_itself {
+                if self.at_itself.as_ref() == Some(ty) {
                     return Verdict::Fails;
                 }
                 let Some(base) = newtype_base(program, ty) else {
@@ -482,9 +454,6 @@ impl Query<'_> {
                 let SolverType::Ref { inner, .. } = ty else {
                     return Verdict::Fails;
                 };
-                if self.at_itself.as_ref() == Some(ty) {
-                    return Verdict::Fails;
-                }
                 match on_ref {
                     RefRule::Inherits => self.holds(inner, trait_, args),
                     RefRule::Always | RefRule::Never => Verdict::Fails,
@@ -509,18 +478,11 @@ impl Query<'_> {
         let Some(implemented) = def.trait_ else {
             return Verdict::Fails;
         };
-        // A value blanket answers a reference only where its bounds hold of the
-        // reference itself, `&mut I: Iterator` by its own impl. One they hold
-        // of only through the pointee answers there, at the pointee.
+        // A value blanket answers no reference; `&T` reaches it through the
+        // pointee.
         let value_blanket = matches!(def.target, SolverType::Param(_));
-        if value_blanket
-            && matches!(ty, SolverType::Ref { .. })
-            && self.at_itself.as_ref() != Some(ty)
-        {
-            let outer = self.at_itself.replace(ty.clone());
-            let answer = self.impl_answers(id, def, ty, asked, open_arguments);
-            self.at_itself = outer;
-            return answer;
+        if value_blanket && matches!(ty, SolverType::Ref { .. }) {
+            return Verdict::Fails;
         }
         let depth = u32::try_from(self.asking.len()).expect("fewer than 2^32 open questions");
         let mut unifier = Unifier::new(depth);

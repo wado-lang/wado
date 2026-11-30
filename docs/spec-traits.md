@@ -197,11 +197,7 @@ A call's candidates come from two places:
   (`impl Tag for Box<i32>`), for some of its instantiations
   (`impl<T> Tag for Pair<T, i32>`), or for its head (`impl<T> Tag for Box<T>`).
 - Every value blanket (`impl<T: Bound> Tr for T`) whose bounds the receiver
-  satisfies. A reference receiver is its `T` only where impls for the reference
-  itself satisfy the bounds, as `impl<I: Iterator> IntoIterator for I` answers
-  `&mut I`. Bounds the reference meets
-  [through its referent](#a-reference-as-a-type-argument), or by an impl the
-  referent inherits as a newtype, make the referent `T`, one level down.
+  satisfies.
 - Every reference blanket (`impl<T: Bound> Tr for &T`) whose bounds the pointee
   of a reference receiver satisfies.
 
@@ -871,8 +867,7 @@ test {
 ### A Reference as a Type Argument
 
 A reference satisfies a bound in one of two ways. A trait implemented for the
-reference is satisfied by that impl, a value blanket among them where the
-reference's own impls meet its bounds. Otherwise the reference stands in for what
+reference is satisfied by that impl. Otherwise the reference stands in for what
 it points to: `&T` satisfies a bound `T` satisfies, and a method called through
 the bound is the referent's, called through the reference. An associated type
 read through the bound is the answering impl's, as the method is.

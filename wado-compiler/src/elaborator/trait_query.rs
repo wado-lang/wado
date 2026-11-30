@@ -3959,8 +3959,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // which applies to a reference whose referent keeps the bounds.
         struct BlanketImplInfo {
             blanket_param: ParamRef,
-            /// The type the parameter stands for.
-            subject: TypeId,
             blanket_param_bounds: Vec<ast::TraitBound>,
             assoc_types: Vec<ast::AssociatedTypeBinding>,
             /// The trait this blanket implements, as its own header names it.
@@ -3981,41 +3979,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let mut result = vec![];
             for blanket in trait_env.blanket_impls.get(&trait_).into_iter().flatten() {
                 let header = &trait_env.impl_headers[&blanket.def];
-                // A value blanket answers a reference whose own impls meet its
-                // bounds (`impl<I: Iterator> IntoIterator for I` at `&mut I`).
-                let value_at_reference =
-                    reference.is_some() && blanket.receiver == BlanketReceiver::Value;
-                if header.associated_types.is_empty()
-                    || (blanket.receiver != blanket_receiver && !value_at_reference)
-                {
+                if header.associated_types.is_empty() || blanket.receiver != blanket_receiver {
                     continue;
                 }
-                let subject = if value_at_reference {
-                    concrete_type_id
-                } else {
-                    blanket_subject
-                };
                 // A value blanket with no bound reaches every type, and is
                 // answered where its parameter is bound.
                 let Some(blanket_param) = header.type_params.iter().find(|tp| {
-                    tp.name == blanket.param
-                        && ((reference.is_some() && !value_at_reference) || !tp.bounds.is_empty())
+                    tp.name == blanket.param && (reference.is_some() || !tp.bounds.is_empty())
                 }) else {
                     continue;
                 };
                 let bounds_ok = blanket_param.bounds.iter().all(|bound| {
                     self.tysys.bound_written(bound).is_some_and(|trait_| {
-                        if value_at_reference {
-                            self.tysys.solver().holds_itself(
-                                &self.tysys,
-                                &self.annotate_ctx,
-                                subject,
-                                &trait_,
-                            )
-                        } else {
-                            self.tysys
-                                .type_implements_trait(&self.annotate_ctx, subject, &trait_)
-                        }
+                        self.tysys.type_implements_trait(
+                            &self.annotate_ctx,
+                            blanket_subject,
+                            &trait_,
+                        )
                     })
                 });
                 if !bounds_ok {
@@ -4027,18 +4007,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 };
                 result.push(BlanketImplInfo {
                     blanket_param: ParamRef::of(blanket.def, &blanket_param.name),
-                    subject,
                     blanket_param_bounds: blanket_param.bounds.clone(),
                     assoc_types: header.associated_types.clone(),
                     trait_key,
                     trait_type: trait_type.clone(),
                     target: header.ty.clone(),
                 });
-            }
-            // At the reference's level a `&T` blanket ranks ahead of a value
-            // blanket, as it does in dispatch, so only one registers.
-            if reference.is_some() && result.iter().any(|info| info.subject != concrete_type_id) {
-                result.retain(|info| info.subject != concrete_type_id);
             }
             result
         };
@@ -4062,7 +4036,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             scope.set_self_binding(implementing);
             scope.bind_param(
                 &info.blanket_param.name,
-                BinderInScope::standing_for(0, info.subject, &info.blanket_param),
+                BinderInScope::standing_for(0, blanket_subject, &info.blanket_param),
                 ScopedBound::pin_all(&info.blanket_param_bounds, Some(implementing)),
             );
 

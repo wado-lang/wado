@@ -76,15 +76,6 @@ pub fn answering_link(
     Some((link, at))
 }
 
-/// Whether `c` answers `receiver` at one of its chain's reference levels.
-#[must_use]
-pub fn answers_at_reference(program: &Program, receiver: &SolverType, c: &Candidate) -> bool {
-    matches!(
-        chain(program, receiver)[c.depth as usize],
-        SolverType::Ref { .. }
-    )
-}
-
 /// The impls of `trait_` that could answer a bound on `ty` writing `args`, for
 /// [`rank`](super::rank) to order as it orders a call's. A bound needs no import.
 #[must_use]
@@ -222,15 +213,6 @@ fn collect(
                 continue;
             };
             if depth >= own_levels && program.not_inherited.contains(&impl_) {
-                continue;
-            }
-            // A value blanket answers a reference only as the receiver itself:
-            // one reached through another reference or a newtype is the
-            // pointee's to answer, so every consumer asks `holds_itself` alone.
-            if depth > 0
-                && matches!(def.target, SolverType::Param(_))
-                && matches!(ty, SolverType::Ref { .. })
-            {
                 continue;
             }
             let own = program

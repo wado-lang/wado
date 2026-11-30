@@ -3640,29 +3640,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The `&U` a `&mut U` argument lends to `slot`, one [`lending_slot`]
     /// names: such a slot may be copied, which a `&mut` may not, and a `&U`
     /// gives the body all it may do with one. Only where `&U` meets every
-    /// bound the slot declares as the `&mut` does: a slot only the `&mut`
-    /// satisfies (`I: Iterator`), or one it satisfies by an impl of its own
-    /// (`I: IntoIterator`, whose `into_iter` then advances what it points
-    /// to), still names `affine`.
+    /// bound the slot declares, so a slot only the `&mut` satisfies
+    /// (`I: Iterator`) still names `affine`.
     fn lent_as_shared(&self, slot: &ast::GenericParam, arg: TypeId) -> Option<TypeId> {
         let arg = self.apply_infer_holes(arg);
         let ResolvedType::MutRef(pointee) = *self.tysys.type_table.borrow().get(arg) else {
             return None;
         };
         let shared = self.tysys.type_table.borrow_mut().make_ref(pointee);
-        let ctx = &self.annotate_ctx;
         let meets = slot.real_bounds().iter().all(|bound| {
             bound.type_args.is_empty()
                 && self.tysys.bound_written(bound).is_some_and(|trait_| {
-                    self.tysys.type_implements_trait(ctx, shared, &trait_)
-                        && (!self
-                            .tysys
-                            .solver()
-                            .holds_itself(&self.tysys, ctx, arg, &trait_)
-                            || self
-                                .tysys
-                                .solver()
-                                .holds_itself(&self.tysys, ctx, shared, &trait_))
+                    self.tysys
+                        .type_implements_trait(&self.annotate_ctx, shared, &trait_)
                 })
         });
         meets.then_some(shared)

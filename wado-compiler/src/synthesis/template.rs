@@ -877,26 +877,6 @@ pub(crate) fn ranked_value_blanket<'a>(
     value_blanket_link(trait_env, trait_name, receiver, tt).map(|(blanket, _)| blanket)
 }
 
-/// The type a value blanket the order selects for `receiver` is instantiated
-/// at: the reference itself where its bounds hold of the reference
-/// (`impl<I: Iterator> IntoIterator for I` at `&mut I`), else what it points
-/// to.
-pub(crate) fn value_blanket_subject(
-    trait_env: &TraitEnv,
-    trait_name: &FqTraitName,
-    receiver: TypeId,
-    tt: &TypeTable,
-) -> TypeId {
-    let answers_reference = tt.is_reference(receiver)
-        && value_blanket_link(trait_env, trait_name, receiver, tt)
-            .is_some_and(|(_, link)| link == receiver);
-    if answers_reference {
-        receiver
-    } else {
-        tt.peel_refs(receiver)
-    }
-}
-
 /// [`ranked_value_blanket`] with the link of `receiver`'s chain it answers.
 fn value_blanket_link<'a>(
     trait_env: &'a TraitEnv,

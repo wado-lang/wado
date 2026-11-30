@@ -2469,7 +2469,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let asked = required_trait.and_then(|wanted| wanted.args.as_deref());
         let mut found_traits: Vec<TraitMethodMatch> = self.materialize_matches(
             named,
-            type_key.ref_kind(),
             method_name,
             receiver_type_args,
             receiver_type_id,
@@ -2649,7 +2648,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn materialize_matches(
         &mut self,
         named: &[Option<DefId>],
-        through_ref: Option<RefKind>,
         method_name: &str,
         receiver_type_args: Option<&[TypeId]>,
         receiver_type_id: Option<TypeId>,
@@ -2666,7 +2664,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             match written {
                 Some(def) => found.extend(self.collect_trait_method_matches_from_impl(
                     &ImplBlockRef(def),
-                    through_ref,
                     method_name,
                     receiver_type_args,
                     receiver_type_id,
@@ -2702,7 +2699,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn collect_trait_method_matches_from_impl(
         &mut self,
         impl_ref: &ImplBlockRef,
-        through_ref: Option<RefKind>,
         method_name: &str,
         receiver_type_args: Option<&[TypeId]>,
         receiver_type_id: Option<TypeId>,
@@ -2730,18 +2726,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Type::Named(named)
                 if self.tysys.is_impl_target_param(&header.type_params, &named.name)
         );
-        // A reference lookup hands over the referent. A value blanket the
-        // order chose there answers the reference itself, so that is its
-        // receiver.
-        let receiver_type_id = match through_ref {
-            Some(kind) if is_blanket_type_param => receiver_type_id.map(|referent| {
-                self.tysys
-                    .type_table
-                    .borrow_mut()
-                    .make_ref_of(kind, referent)
-            }),
-            _ => receiver_type_id,
-        };
         // Qualified in the impl's own frame by the decl pass: the call site's
         // imports may name the same declaration differently, or not at all.
         let impl_struct_fq = self.tysys.signatures.impl_sig(impl_ref.0).target_fq.clone();
