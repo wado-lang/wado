@@ -1428,7 +1428,9 @@ impl<'a> Engine<'a> {
             return;
         }
         let dst_type = self.body.exprs[dst].type_id;
-        if self.type_table.is_never(self.body.exprs[src].type_id) && !self.type_table.is_never(dst_type) {
+        if self.type_table.is_never(self.body.exprs[src].type_id)
+            && !self.type_table.is_never(dst_type)
+        {
             self.replace_expr_kind(
                 dst,
                 ExprKind::Cast {
