@@ -1250,21 +1250,13 @@ pub fn gen_verify_mismatch_type(w: &mut CodeWriter) {
 /// The first difference is kept, and fails the parse only where it ends with
 /// no syntax error: on input the jar rejects, the simulator's pick is a guess
 /// at how to fail, and the static path's differs from it without being wrong.
-<<<<<<< HEAD
-internal fn gen_atn_verified_fn(w: &mut CodeWriter) {
-    GlobalSpec::new("ATN_MISMATCH", "String", "\"\"").set_mut().emit(w);
-||||||| ad1f1b4dd
-pub fn gen_atn_verified_fn(w: &mut CodeWriter) {
-    GlobalSpec::new("ATN_MISMATCH", "String", "\"\"").set_mut().emit(w);
-=======
-pub fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) {
+internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) {
     let rules = decision_rules.iter_ref().map(|r| `${*r}`).collect().join(", ");
     GlobalSpec::new("ATN_DECISION_RULES", "List<i32>", `[${rules}]`).emit(w);
     // The decision, the token, the picker's code, its pick and the simulator's.
     let record = "[i32, i32, i32, i32, i32]";
     let mismatch = `Option<${record}>`;
     GlobalSpec::new("ATN_MISMATCH", mismatch, "null").set_mut().emit(w);
->>>>>>> origin/main
     w.blank();
     FnSpec::new(VERIFY_MISMATCH_OF)
         .add_param({ name: "record", type: record })
