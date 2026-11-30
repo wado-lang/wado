@@ -970,11 +970,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let trait_env = Arc::clone(&self.tysys.trait_env);
                 let header = impl_header(&trait_env, &impl_ref);
                 if self.get_type_name(&header.ty) != struct_name
-                    || !self.impl_block_applies(
-                        *entry,
-                        base_type_id,
-                        receiver_type_args.as_deref(),
-                    )
+                    || !self.impl_block_applies(*entry, base_type_id, receiver_type_args.as_deref())
                 {
                     continue;
                 }
