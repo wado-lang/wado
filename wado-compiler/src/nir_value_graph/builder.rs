@@ -5,6 +5,7 @@
 //! `Opaque`. What it derives dies with the query.
 
 use std::cmp::Ordering;
+use std::sync::Arc;
 
 use crate::const_eval;
 use crate::hashmap::{IndexMap, IndexSet};
@@ -12,7 +13,7 @@ use crate::nir::{FuncId, NirBinaryOp, NirUnaryOp};
 use crate::nir_arena::{
     ArmData, BlockId, Body, ExprId, ExprKind, NodeRef, Operand, PatId, PatKind, StmtId, StmtKind,
 };
-use crate::tir::{ObjectTypes, TypeId};
+use crate::tir::{ObjectTypes, ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 
 use super::{HeapVersion, ValueId, ValueKind, ValuePool};
@@ -54,6 +55,17 @@ struct HeapState {
 enum Holder {
     Frame,
     Foreign(Option<TypeId>),
+}
+
+/// What gives a bound value its fields ([`Builder::field_source`]).
+enum FieldSource {
+    /// A struct literal, by its expression.
+    Literal(ExprId),
+    /// A call whose result holds some of its arguments
+    /// ([`FieldFacts::returned_args`]), by its expression.
+    Call(ExprId),
+    /// Another local's value, by the expression reading it and its index.
+    Local(ExprId, u32),
 }
 
 impl HeapState {
@@ -360,6 +372,8 @@ pub(crate) fn walk_scoped(
         .clone_from(calls.receiver_immutable);
     b.ctfe_builtins.clone_from(calls.ctfe_builtins);
     b.call_writes.clone_from(calls.writes);
+    b.field_facts = calls.fields.cloned();
+    b.param_fields = calls.param_fields.to_vec();
     b.current_value.extend(seed.iter().map(|(&l, &v)| (l, v)));
     // Seed the heap with the caller's version state at the call site so a
     // spliced field read carries the version a fresh whole-function build
@@ -516,6 +530,10 @@ struct Builder<'a> {
     /// an object the frame just built, which nothing outside it reaches unless
     /// it escapes, and escaping marks it `mut_escaped` as for any other local.
     owned_pointees: IndexSet<ValueId>,
+    /// The local whose versions guard each seeded object's fields. A read
+    /// through another local that holds the same object, as a hoisted
+    /// `let t = units.inner` does, is guarded by it too.
+    seeded_roots: IndexMap<ValueId, u32>,
     /// `local → pointee local` for `let r = &v` references, so `r.f` forwards
     /// from `v`'s field slot (reference look-through). Cleared when `r` or the
     /// pointee is reassigned ([`Builder::update_ref_target`]). This is
@@ -562,6 +580,17 @@ struct Builder<'a> {
     receiver_immutable_calls: IndexSet<ExprId>,
     /// See [`CallFacts::writes`]. Empty is conservative.
     call_writes: IndexMap<ExprId, ObjectTypes>,
+    /// See [`CallFacts::fields`]. `None` is conservative.
+    field_facts: Option<Arc<FieldFacts>>,
+    /// `(object, field) → value` for a field no assignment writes
+    /// ([`FieldFacts::is_immutable`]): what the object was built with holds at
+    /// every later read, so unlike `field_store` no version keys it.
+    immutable_fields: IndexMap<(ValueId, u32), ValueId>,
+    /// See [`CallFacts::param_fields`].
+    param_fields: Vec<ParamField>,
+    /// The parameter and field path each value read along a
+    /// [`ParamField`]'s path was read through.
+    param_paths: IndexMap<ValueId, (u32, Vec<u32>)>,
 }
 
 impl<'a> Builder<'a> {
@@ -590,6 +619,7 @@ impl<'a> Builder<'a> {
                 v
             },
             owned_pointees: IndexSet::default(),
+            seeded_roots: IndexMap::default(),
             ref_targets: IndexMap::default(),
             field_ref_targets: IndexMap::default(),
             assigned_fields: assigned_field_indices(body),
@@ -601,7 +631,19 @@ impl<'a> Builder<'a> {
             pure_builtin_callees: IndexSet::default(),
             receiver_immutable_calls: IndexSet::default(),
             call_writes: IndexMap::default(),
+            field_facts: None,
+            immutable_fields: IndexMap::default(),
+            param_fields: Vec::new(),
+            param_paths: IndexMap::default(),
         }
+    }
+
+    /// Whether `field` of an object of type `owner` keeps its construction
+    /// value for life.
+    fn is_immutable_field(&self, owner: TypeId, field: u32) -> bool {
+        self.field_facts
+            .as_ref()
+            .is_some_and(|f| f.is_immutable(self.type_table, owner, field))
     }
 
     /// Type of an operand during the build: from the skeleton expr, or from the
@@ -875,6 +917,38 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// The parameter and field path a read of `field` of the walked `recv`
+    /// reaches, where some [`ParamField`] lies along it.
+    fn param_path(&self, recv: Operand, field: u32) -> Option<(u32, Vec<u32>)> {
+        if self.param_fields.is_empty() {
+            return None;
+        }
+        let (local, mut path) = match recv {
+            Operand::Expr(e) => match self.body.exprs[e].kind {
+                ExprKind::Local { index, .. }
+                    if self.param_fields.iter().any(|p| p.local == index) =>
+                {
+                    (index, Vec::new())
+                }
+                _ => self.param_paths.get(self.value_of.get(&e)?)?.clone(),
+            },
+            Operand::Value(v) => self.param_paths.get(&v)?.clone(),
+        };
+        path.push(field);
+        self.param_fields
+            .iter()
+            .any(|p| p.local == local && p.path.starts_with(&path))
+            .then_some((local, path))
+    }
+
+    /// The [`ParamField`] a read of `field` of the walked `recv` reads.
+    fn param_field(&self, recv: Operand, field: u32) -> Option<&ParamField> {
+        let (local, path) = self.param_path(recv, field)?;
+        self.param_fields
+            .iter()
+            .find(|p| p.local == local && p.path == path)
+    }
+
     /// The per-call verdicts, as the loop summary reads them.
     fn call_facts(&self) -> CallFacts<'_> {
         CallFacts {
@@ -883,6 +957,39 @@ impl<'a> Builder<'a> {
             receiver_immutable: &self.receiver_immutable_calls,
             ctfe_builtins: &self.ctfe_builtins,
             writes: &self.call_writes,
+            fields: self.field_facts.as_ref(),
+            param_fields: &self.param_fields,
+        }
+    }
+
+    /// The local that seeded `recv`'s fields, where a place rooted elsewhere
+    /// reaches it: its writes version them wherever they are read.
+    fn seed_root_apart(&self, recv: Option<ValueId>, root: Option<u32>) -> Option<u32> {
+        let seed = *self.seeded_roots.get(&recv?)?;
+        (Some(seed) != root).then_some(seed)
+    }
+
+    /// The version a read of `field` of `recv`, through a place rooted at
+    /// `root`, sees: what versions that root and the one that seeded `recv`.
+    fn guarded_version_of(
+        &self,
+        recv: ValueId,
+        root: Option<u32>,
+        field: u32,
+        holder: Holder,
+    ) -> HeapVersion {
+        let ver = self.heap_version_of(root, field, holder);
+        match self.seed_root_apart(Some(recv), root) {
+            Some(seed) => ver.max(self.heap_version_of(Some(seed), field, Holder::Frame)),
+            None => ver,
+        }
+    }
+
+    /// Bump what guards the object `local` holds, where another local seeded it.
+    fn bump_seed_of(&mut self, local: u32) {
+        let held = self.current_value.get(&local).copied();
+        if let Some(seed) = self.seed_root_apart(held, Some(local)) {
+            self.heap_state.bump_local(seed);
         }
     }
 
@@ -1054,6 +1161,15 @@ impl<'a> Builder<'a> {
     fn walk_expr(&mut self, expr: ExprId) -> Option<ValueId> {
         let id = self.compute_value(expr);
         if let Some(id) = id {
+            if let ExprKind::FieldAccess {
+                expr: inner,
+                field_index,
+                ..
+            } = self.body.exprs[expr].kind
+                && let Some(path) = self.param_path(inner, field_index)
+            {
+                self.param_paths.insert(id, path);
+            }
             self.value_of.insert(expr, id);
             // Record the source type so extraction can materialise this value
             // once the typed `ExprNode` is promoted away.
@@ -1218,18 +1334,27 @@ impl<'a> Builder<'a> {
                         // place (`a.b.f`, whose pointee may be shared), bumps
                         // the field globally so every alias of `f` is
                         // invalidated.
+                        let seed = self.seed_root_apart(recv_v, root);
                         match root {
-                            Some(r) if bare_local && !self.aliased.contains(&r) => {
+                            Some(r)
+                                if bare_local
+                                    && !self.aliased.contains(&r)
+                                    && seed.is_none_or(|s| !self.aliased.contains(&s)) =>
+                            {
                                 self.heap_state.bump_slot(r, field_index);
+                                if let Some(s) = seed {
+                                    self.heap_state.bump_slot(s, field_index);
+                                }
                             }
                             _ => self.heap_state.bump_field_global(field_index),
                         }
                         // Seed forwarding for a bare-`Local` receiver: a later
                         // `recv.f` read at the same version forwards `v`.
-                        if let (Some(rv), Some(r)) = (recv_v, root)
+                        if let Some(rv) = recv_v
+                            && root.is_some()
                             && bare_local
                         {
-                            let ver = self.heap_version_of(Some(r), field_index, holder);
+                            let ver = self.guarded_version_of(rv, root, field_index, holder);
                             self.field_store.insert((rv, field_index, ver), v);
                         }
                     }
@@ -1345,6 +1470,9 @@ impl<'a> Builder<'a> {
                 // get a ValueId — an impure receiver (a Call result, for
                 // instance) propagates None.
                 let walked = self.walk_operand(inner)?;
+                if let Some(&ParamField { value, ty, .. }) = self.param_field(inner, field_index) {
+                    return Some(self.pool.int_typed(value, ty));
+                }
                 // Reference look-through: a read `r.f` where `r = &v` forwards
                 // from `v`'s field slot (the pointee's current VN / root),
                 // using `v`'s live slot state so a stale forward is impossible.
@@ -1362,7 +1490,12 @@ impl<'a> Builder<'a> {
                             .map_or(Holder::Foreign(None), |ie| self.holder_of(ie, Some(walked))),
                     ),
                 };
-                let heap_ver = self.heap_version_of(root, field_index, holder);
+                if self.is_immutable_field(self.operand_type(inner), field_index)
+                    && let Some(&built) = self.immutable_fields.get(&(recv, field_index))
+                {
+                    return Some(built);
+                }
+                let heap_ver = self.guarded_version_of(recv, root, field_index, holder);
                 // Store→load forwarding: a value stored to this exact
                 // `(receiver, field, version)` is the value this read sees.
                 if let Some(&stored) = self.field_store.get(&(recv, field_index, heap_ver)) {
@@ -1485,51 +1618,30 @@ impl<'a> Builder<'a> {
     /// value-carrying statement (any other break to the label means
     /// multiple producers — stop, soundness over coverage).
     fn seed_struct_literal_fields(&mut self, root: u32, recv: ValueId, value_expr: ExprId) {
-        let mut producer = value_expr;
-        loop {
-            match &self.body.exprs[producer].kind {
-                ExprKind::StructLiteral { .. } => break,
-                // `let r = &S` / `&mut S` where `S` is an inline aggregate (e.g.
-                // the inlined `len(&self)` binds `self = &String { … }`). Peel
-                // the reference and seed `r`'s fields from `S` directly, so a later
-                // `r.field` read forwards — the pointee has no own local to track
-                // via `ref_targets`, so seeding onto `r` is the only handle.
-                ExprKind::Unary {
-                    op: NirUnaryOp::Ref | NirUnaryOp::MutRef,
-                    expr: inner,
-                } => match inner.as_expr() {
-                    Some(e) => producer = e,
-                    None => return,
-                },
-                // The producing tail is a bare `Local` (e.g. inlining
-                // `fn f(mut p: S) -> S { p = S { … }; return p }` makes the
-                // break value the reassigned local `p`, not the literal). Copy
-                // that local's live field slots to the new binding — value
-                // semantics deep-copy the struct, so the binding observes the
-                // same field constants.
-                ExprKind::Local { index, .. } => {
-                    let src = *index;
-                    self.copy_local_field_slots(producer, src, root, recv);
-                    return;
-                }
-                ExprKind::LabeledBlock { .. } => {
-                    // Several producers leave no one literal to peel towards.
-                    let Some(value) = self.body.block_yield(producer) else {
-                        compiler_trace!("vg_field", "peel {root}: no single block value");
-                        return;
-                    };
-                    let Some(pe) = value.as_expr() else {
-                        return;
-                    };
-                    producer = pe;
-                }
-                _ => return,
+        let producer = match self.field_source(value_expr) {
+            Some(FieldSource::Literal(literal)) => literal,
+            // The producing tail is a bare `Local` (e.g. inlining
+            // `fn f(mut p: S) -> S { p = S { … }; return p }` makes the
+            // break value the reassigned local `p`, not the literal). Copy
+            // that local's live field slots to the new binding — value
+            // semantics deep-copy the struct, so the binding observes the
+            // same field constants.
+            Some(FieldSource::Local(producer, src)) => {
+                self.copy_local_field_slots(producer, src, root, recv);
+                return;
             }
-        }
-        let ExprKind::StructLiteral { fields, .. } = &self.body.exprs[producer].kind else {
-            return;
+            Some(FieldSource::Call(call)) => {
+                self.seed_returned_args(recv, call);
+                return;
+            }
+            None => return,
         };
+        let ExprKind::StructLiteral { fields, .. } = &self.body.exprs[producer].kind else {
+            unreachable!("`field_source` peels to a struct literal");
+        };
+        let owner = self.body.exprs[producer].type_id;
         self.owned_pointees.insert(recv);
+        self.seeded_roots.insert(recv, root);
         // Clone out the (field_index, value-expr) pairs to release the body
         // borrow before mutating `field_store`.
         let pairs: Vec<(u32, Operand)> = fields.iter().map(|f| (f.field_index, f.value)).collect();
@@ -1558,7 +1670,12 @@ impl<'a> Builder<'a> {
             // A field holding a fresh aggregate names it by an opaque value of
             // its own, whose fields are seeded in turn: they are read through
             // the same root, whose writes version both levels.
-            let nested = field_value.as_expr().filter(|&e| self.fresh_aggregate(e));
+            let nested = field_value.as_expr().filter(|&e| {
+                matches!(
+                    self.field_source(e),
+                    Some(FieldSource::Literal(_) | FieldSource::Call(_))
+                )
+            });
             let fv = match nested {
                 Some(_) => Some(self.pool.fresh_opaque()),
                 None => self.walked_value(field_value),
@@ -1566,6 +1683,9 @@ impl<'a> Builder<'a> {
             if let Some(fv) = fv {
                 let ver = self.heap_version_of(Some(root), field_index, Holder::Frame);
                 self.field_store.insert((recv, field_index, ver), fv);
+                if self.is_immutable_field(owner, field_index) {
+                    self.immutable_fields.insert((recv, field_index), fv);
+                }
                 seeded += 1;
                 if let Some(nested) = nested {
                     self.seed_struct_literal_fields(root, fv, nested);
@@ -1583,15 +1703,57 @@ impl<'a> Builder<'a> {
         );
     }
 
-    /// Whether `expr` is a struct literal, or a reference to one.
-    fn fresh_aggregate(&self, expr: ExprId) -> bool {
-        match &self.body.exprs[expr].kind {
-            ExprKind::StructLiteral { .. } => true,
-            ExprKind::Unary {
-                op: NirUnaryOp::Ref | NirUnaryOp::MutRef,
-                expr: inner,
-            } => inner.as_expr().is_some_and(|e| self.fresh_aggregate(e)),
-            _ => false,
+    /// Seed the fields of `call`'s result, `recv`, that hold one of its
+    /// arguments. Each is one no assignment writes, so the argument is what
+    /// every later read of it sees.
+    fn seed_returned_args(&mut self, recv: ValueId, call: ExprId) {
+        let ExprKind::Call { func_id, args, .. } = &self.body.exprs[call].kind else {
+            unreachable!("`field_source` names a call");
+        };
+        let facts = Arc::clone(
+            self.field_facts
+                .as_ref()
+                .expect("`field_source` read the facts"),
+        );
+        // The callee built the object, so the frame owns it as it owns a literal.
+        self.owned_pointees.insert(recv);
+        for &(field, position) in facts.returned_args(*func_id) {
+            if let Some(value) = self.walked_value(args[position].expr) {
+                self.immutable_fields.insert((recv, field), value);
+            }
+        }
+    }
+
+    /// What gives `expr`'s value its fields, peeled through the wrappers that
+    /// leave one producer: a reference (`let r = &S { … }`, as the inlined
+    /// `len(&self)` binds `self`, seeds `r` from `S`, the pointee having no
+    /// local of its own), and a block with one yielded value. Several
+    /// producers leave no one to peel towards.
+    fn field_source(&self, expr: ExprId) -> Option<FieldSource> {
+        let mut producer = expr;
+        loop {
+            match &self.body.exprs[producer].kind {
+                ExprKind::StructLiteral { .. } => return Some(FieldSource::Literal(producer)),
+                ExprKind::Call { func_id, .. }
+                    if self
+                        .field_facts
+                        .as_ref()
+                        .is_some_and(|f| !f.returned_args(*func_id).is_empty()) =>
+                {
+                    return Some(FieldSource::Call(producer));
+                }
+                ExprKind::Local { index, .. } => {
+                    return Some(FieldSource::Local(producer, *index));
+                }
+                ExprKind::Unary {
+                    op: NirUnaryOp::Ref | NirUnaryOp::MutRef,
+                    expr: inner,
+                } => producer = inner.as_expr()?,
+                ExprKind::LabeledBlock { .. } => {
+                    producer = self.body.block_yield(producer)?.as_expr()?;
+                }
+                _ => return None,
+            }
         }
     }
 
@@ -1628,12 +1790,13 @@ impl<'a> Builder<'a> {
             .field_store
             .iter()
             .filter_map(|(&(recv, field, ver), &stored)| {
-                (recv == src_recv && ver == self.heap_version_of(Some(src), field, holder))
-                    .then_some((field, stored))
+                (recv == src_recv
+                    && ver == self.guarded_version_of(src_recv, Some(src), field, holder))
+                .then_some((field, stored))
             })
             .collect();
         for (field, stored) in live {
-            let dst_ver = self.heap_version_of(Some(dst_root), field, holder);
+            let dst_ver = self.guarded_version_of(dst_recv, Some(dst_root), field, holder);
             self.field_store.insert((dst_recv, field, dst_ver), stored);
         }
     }
@@ -2146,9 +2309,11 @@ impl<'a> Builder<'a> {
             } else {
                 self.heap_state.bump_slot(local, field);
             }
+            self.bump_seed_of(local);
         }
         for &local in &eff.mut_referenced {
             self.heap_state.bump_local(local);
+            self.bump_seed_of(local);
         }
         if eff.has_external_writes {
             self.heap_state.bump_escaped();
@@ -2218,6 +2383,115 @@ pub struct CallFacts<'a> {
     /// The object types each call may write that the caller can reach. A call
     /// with no entry may write any.
     pub writes: &'a IndexMap<ExprId, ObjectTypes>,
+    /// What the whole package says of struct fields; `None` knows nothing.
+    pub fields: Option<&'a Arc<FieldFacts>>,
+    /// The fields of the walked function's parameters every call passes one
+    /// constant in.
+    pub param_fields: &'a [ParamField],
+}
+
+/// A field of a parameter, reached through `path` from it, that every call of
+/// its function passes the same integer in: the parameter never reassigned,
+/// the last field never written, and each field before it holding what it was
+/// built with until nulled.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParamField {
+    pub local: u32,
+    pub path: Vec<u32>,
+    pub value: u64,
+    pub ty: TypeId,
+}
+
+/// What the whole package says of struct fields, which no one body can: the
+/// fields no assignment writes, and the fields of a callee's result that hold
+/// one of its arguments.
+#[derive(Debug, Default)]
+pub struct FieldFacts {
+    /// Every `(owner, field)` some assignment writes, the owner by
+    /// [`field_owner`], `None` for every field of it. A field absent here keeps
+    /// its construction value for life, whatever runs between.
+    written: IndexSet<(TypeId, Option<u32>)>,
+    /// Every `(owner, field)` written only to `null`, after the value it held
+    /// moved out: a read of it that does not trap reads the construction value.
+    nulled: IndexSet<(TypeId, u32)>,
+    /// Per callee, `(field, parameter position)` for each field of its result
+    /// that holds the argument at that position, every field among them one no
+    /// assignment writes.
+    returned_args: IndexMap<FuncId, Vec<(u32, usize)>>,
+    /// Per function, what every call of it passes.
+    passed: IndexMap<FuncId, Passed>,
+}
+
+/// What every call of a function passes it.
+#[derive(Debug, Default)]
+pub struct Passed {
+    pub fields: Vec<ParamField>,
+    /// `(parameter, mask)`: every call passes the parameter a value in
+    /// `0..=mask`, and the function never reassigns it.
+    pub masks: Vec<(u32, i64)>,
+}
+
+impl FieldFacts {
+    pub fn new(written: IndexSet<(TypeId, Option<u32>)>, nulled: IndexSet<(TypeId, u32)>) -> Self {
+        Self {
+            written,
+            nulled,
+            returned_args: IndexMap::default(),
+            passed: IndexMap::default(),
+        }
+    }
+
+    pub fn set_passed(&mut self, func: FuncId, passed: Passed) {
+        self.passed.insert(func, passed);
+    }
+
+    pub fn param_fields(&self, func: FuncId) -> &[ParamField] {
+        self.passed.get(&func).map_or(&[], |p| p.fields.as_slice())
+    }
+
+    pub fn param_masks(&self, func: FuncId) -> &[(u32, i64)] {
+        self.passed.get(&func).map_or(&[], |p| p.masks.as_slice())
+    }
+
+    /// Record that `callee`'s result holds the argument at `position` in each
+    /// `(field, position)`.
+    pub fn set_returned_args(&mut self, callee: FuncId, fields: Vec<(u32, usize)>) {
+        self.returned_args.insert(callee, fields);
+    }
+
+    /// Whether `field` of an object of type `owner` keeps its construction
+    /// value for life.
+    pub fn is_immutable(&self, type_table: &TypeTable, owner: TypeId, field: u32) -> bool {
+        self.holds_built_or_null(type_table, owner, field)
+            && !self
+                .nulled
+                .contains(&(field_owner(type_table, owner), field))
+    }
+
+    /// Whether `field` of an object of type `owner` holds its construction
+    /// value until it is moved out of and nulled, after which reading through
+    /// it traps.
+    pub fn holds_built_or_null(&self, type_table: &TypeTable, owner: TypeId, field: u32) -> bool {
+        let owner = field_owner(type_table, owner);
+        !self.written.contains(&(owner, Some(field))) && !self.written.contains(&(owner, None))
+    }
+
+    /// The fields of `callee`'s result that hold an argument, by its position.
+    pub fn returned_args(&self, callee: FuncId) -> &[(u32, usize)] {
+        self.returned_args.get(&callee).map_or(&[], Vec::as_slice)
+    }
+}
+
+/// The type whose fields a field access on a `ty` reaches: references and
+/// newtypes peeled, so every spelling of one object's type keys it once.
+pub fn field_owner(type_table: &TypeTable, ty: TypeId) -> TypeId {
+    match type_table.get_pruned(ty) {
+        Some(ResolvedType::Ref(inner) | ResolvedType::MutRef(inner)) => {
+            field_owner(type_table, *inner)
+        }
+        Some(ResolvedType::Newtype { base_type, .. }) => field_owner(type_table, *base_type),
+        Some(_) | None => ty,
+    }
 }
 
 /// A loop body's heap-write effects, used to invalidate exactly the fields a
@@ -2658,6 +2932,8 @@ mod tests {
                 receiver_immutable: &self.immutable,
                 ctfe_builtins: &self.ctfe_builtins,
                 writes: &self.writes,
+                fields: None,
+                param_fields: &[],
             }
         }
     }
@@ -2814,6 +3090,8 @@ mod tests {
                     receiver_immutable: &no_calls,
                     ctfe_builtins: &no_builtin_map,
                     writes: &IndexMap::default(),
+                    fields: None,
+                    param_fields: &[],
                 },
             )
             .values

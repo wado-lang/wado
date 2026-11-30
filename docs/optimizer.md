@@ -362,7 +362,9 @@ checks `i < len - 2` once.
 #### `loop_version_bce`
 
 Split a loop into a check-free fast path and the original, and turn a fill loop
-into `array.fill`.
+into `array.fill`. A check on `i32` locals bounded by linear relations between
+them rather than by an induction variable may be proved outright, or under a
+relation the loop tests once at entry.
 
 #### `unsigned_range_check`
 

@@ -1,0 +1,36 @@
+// A field some assignment writes is not what its object was built with, so
+// the constant every call constructs it from does not stand in for it in the
+// callee. Nor does a mask one call applies and another leaves off.
+
+use { println, Stdout } from "core:cli";
+
+struct Cfg {
+    limit: i32,
+}
+
+#[inline(never)]
+fn grow(c: &mut Cfg) {
+    c.limit = c.limit + builtin::black_box(3);
+}
+
+#[inline(never)]
+fn read(c: &Cfg) -> i32 {
+    return c.limit;
+}
+
+#[inline(never)]
+fn masked(h: i32) -> i32 {
+    return if h < 16 { 1 } else { 0 };
+}
+
+export fn run() with Stdout {
+    let mut c = Cfg { limit: 4 };
+    grow(&mut c);
+    let x = builtin::black_box(37);
+    println(`${read(&c)} ${masked(x & 15)} ${masked(x)}`);
+}
+
+__DATA__
+{
+    "stdout": "7 1 0\n"
+}

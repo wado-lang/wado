@@ -16,7 +16,7 @@ type "functype//coverage_contract_clause.wado/$cm_binding__core:coverage/coverag
 
 type "functype//coverage_contract_clause.wado/$cm_export__$test_0_the_called_one" = fn();  // TypeId(6)
 
-type "functype//core:rt/coverage_probe" = fn(i32);  // TypeId(7)
+type "functype//core:rt/coverage_probe$dae[id]" = fn();  // TypeId(7)
 
 type "functype//core:rt/$initialize_module" = fn();  // TypeId(8)
 
@@ -49,7 +49,7 @@ fn "coverage_contract_clause.wado/$cm_export__$test_0_the_called_one"() {
         "core:rt/$initialize_module"();
         global:coverage_contract_clause.wado::$modules_initialized = 1;
     };
-    "core:rt/coverage_probe"(0);
+    "core:rt/coverage_probe$dae[id]"();
     len = builtin::array_len(global:core:rt::COVERAGE_COUNTS);
     id = 0;
     b0: block {
@@ -65,24 +65,24 @@ fn "coverage_contract_clause.wado/$cm_export__$test_0_the_called_one"() {
     "wasi/task-return"(0);
 }
 
-fn "core:rt/coverage_probe"(id) {
+fn "core:rt/coverage_probe$dae[id]"() {
     let len: i32;
     let count: i64;
     let grown: ref Array<i64>;
     len = builtin::array_len(global:core:rt::COVERAGE_COUNTS);
-    if id < len {
-        if local.tee count(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, id)) != 0_i64 {
-            builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, id, count + 1_i64);
+    if 0 < len {
+        if local.tee count(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, 0)) != 0_i64 {
+            builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, 0, count + 1_i64);
             return;
         }
     }
     cold_path;
-    if id >= len {
-        builtin::array_copy<i64>(local.tee grown(builtin::array_new<i64>(select i32(id < (len * 2), len * 2, id + 1))), 0, global:core:rt::COVERAGE_COUNTS, 0, len);
+    if 0 >= len {
+        builtin::array_copy<i64>(local.tee grown(builtin::array_new<i64>(select i32(0 < (len * 2), len * 2, 1))), 0, global:core:rt::COVERAGE_COUNTS, 0, len);
         global:core:rt::COVERAGE_COUNTS = grown;
     }
-    builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, id, 1_i64);
-    "coverage_contract_clause.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id);
+    builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, 0, 1_i64);
+    "coverage_contract_clause.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(0);
 }
 
 fn "core:rt/$initialize_module"() {

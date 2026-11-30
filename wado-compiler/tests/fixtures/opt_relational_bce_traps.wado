@@ -1,0 +1,92 @@
+// Checks the relations do not prove stay, and trap where the index is out of
+// range: one past the bound the relations give, and one reached by a raise
+// that wraps the index below zero, directly or in an inner loop. Each check
+// guards a sum rather than an `array.get`, which would trap on its own.
+
+#[inline(never)]
+fn one_past(bytes: &List<u8>, pos: i32, start: i32) -> i32 {
+    let span = bytes.len() - pos;
+    let reach = if span < 8 { span } else { 8 };
+    let mut j = start;
+    let mut sum = 0;
+    while j >= 0 {
+        if pos - j <= 0 {
+            break;
+        }
+        // `pos + reach` may equal `bytes.len()`.
+        if !(pos + reach < bytes.len()) {
+            panic("past the end");
+        }
+        sum += pos + reach;
+        j -= 1;
+    }
+    return sum;
+}
+
+#[inline(never)]
+fn wrapping(xs: &List<i32>, step: i32) -> i32 {
+    let mut i = 0;
+    let mut sum = 0;
+    let mut steps = 0;
+    while steps < 3 {
+        // `i` reaches `i32::MIN` on the second raise, still under the length.
+        if i < xs.len() {
+            if !(0 <= i) {
+                panic("negative");
+            }
+            sum += i;
+        }
+        i = i + step;
+        steps += 1;
+    }
+    return sum;
+}
+
+#[inline(never)]
+fn inner_raise(xs: &List<i32>, times: i32) -> i32 {
+    let mut i = 0;
+    let mut sum = 0;
+    let mut steps = 0;
+    while steps < 3 {
+        if i < xs.len() {
+            if !(0 <= i) {
+                panic("negative");
+            }
+            sum += i;
+        }
+        // The raise that wraps `i` sits in a loop of its own.
+        let mut once = 0;
+        while once < times {
+            i = i + 0x40000000;
+            once += 1;
+        }
+        steps += 1;
+    }
+    return sum;
+}
+
+test "in range" {
+    let bytes: List<u8> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    assert one_past(&bytes, builtin::black_box(2), builtin::black_box(1)) == 20;
+    let xs: List<i32> = [5, 6];
+    assert wrapping(&xs, builtin::black_box(1)) == 1;
+    assert inner_raise(&xs, builtin::black_box(0)) == 0;
+}
+
+#[expect_trap]
+test "one past the end" {
+    let bytes: List<u8> = [1, 2, 3, 4, 5, 6];
+    one_past(&bytes, builtin::black_box(2), builtin::black_box(1));
+}
+
+#[expect_trap]
+test "a raise in an inner loop that wraps" {
+    let xs: List<i32> = [5, 6];
+    inner_raise(&xs, builtin::black_box(1));
+}
+
+#[expect_trap]
+test "a raise that wraps" {
+    let xs: List<i32> = [5, 6];
+    wrapping(&xs, builtin::black_box(0x40000000));
+}
