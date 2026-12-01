@@ -69,10 +69,6 @@ internal struct LoweredGrammar {
     /// empty.
     pub lexer_superclass: String,
     pub parser_superclass: String,
-    /// Literal tokens (`'foo'` occurrences in parser rules) collected
-    /// and assigned `LIT_<id>` constants. Computed once during
-    /// lowering and reused by both lexer and parser emission.
-    pub lit_tokens: List<LitToken>,
     /// Lowered parser rules in source order. `parser_rules[0]` is the
     /// start rule (per ANTLR4 convention) and seeds `gen_parse_entry`.
     pub parser_rules: List<Rule>,
@@ -87,12 +83,6 @@ internal struct LoweredGrammar {
     /// `diagnostic_level` gives its kind. In the order lowering raised
     /// them, deduped on `(owner, message)`.
     pub diagnostics: List<Diagnostic>,
-}
-
-/// A parser literal (`'foo'`) and the `TK_LIT_*` constant it mints.
-internal struct LitToken {
-    pub text: String,
-    pub const_name: String,
 }
 
 /// A prediction-strategy diagnostic attached to a single decision site.

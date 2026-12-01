@@ -124,9 +124,8 @@ internal fn build_atn(grammar: &Grammar) -> Atn {
 internal fn stamp_and_lower(grammar: &mut Grammar) -> LoweredGrammar {
     let kinds = TokenKinds::build(grammar);
     resolve_kind_ids(grammar, &kinds);
-    let lit_tokens = kinds.lit_tokens;
     let mut ctx = LowerContext::new(GrammarAnalysis::new(&grammar.parser_rules, kinds), GenSettings {});
-    return lower(grammar, &lit_tokens, &mut ctx);
+    return lower(grammar, &mut ctx);
 }
 
 /// `gale dump --lexer` of the one-file grammar `input`.

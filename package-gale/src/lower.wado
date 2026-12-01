@@ -100,7 +100,6 @@ use {
     SimpleRule,
     MultiAltRule,
     LeftRecursiveRule,
-    LitToken,
     LrAlt,
     LrCont,
     LrContRest,
@@ -324,14 +323,11 @@ fn compute_gate_caller_follow(ctx: &mut LowerContext, elements: &List<Element>, 
 
 /// Lower a `Grammar` to `LoweredGrammar`, the only grammar input emit reads.
 ///
-/// `lit_tokens` are `TokenKinds.lit_tokens`, so the literals lowering names
-/// are the ones the token table numbered.
-///
 /// `ctx`'s analysis, tables and diagnostics pass on to emit (real codegen
 /// builds its own); callers that don't need them (e.g. `lower_test.wado`
 /// smoke tests) omit it and lowering builds a fresh one from the grammar. The
 /// body comment explains what passing them on buys.
-internal fn lower(grammar: &Grammar, lit_tokens: &List<LitToken>, ctx: &mut LowerContext = &mut LowerContext::new(
+internal fn lower(grammar: &Grammar, ctx: &mut LowerContext = &mut LowerContext::new(
     GrammarAnalysis::new(&grammar.parser_rules),
     GenSettings {},
 )) -> LoweredGrammar {
@@ -353,7 +349,6 @@ internal fn lower(grammar: &Grammar, lit_tokens: &List<LitToken>, ctx: &mut Lowe
         named_actions: grammar.named_actions,
         lexer_superclass: grammar.lexer_superclass,
         parser_superclass: grammar.parser_superclass,
-        lit_tokens: *lit_tokens,
         parser_rules,
         diagnostics: ctx.diagnostics.to_list(),
     };

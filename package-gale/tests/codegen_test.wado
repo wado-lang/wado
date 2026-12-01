@@ -7310,7 +7310,6 @@ test "a Kiln highlight query that does not parse names the query and position" {
 // ===========================================================================
 
 use { RuleRefElement, synthesize_implicit_tokens } from "../src/ir.wado";
-use { LitToken } from "../src/gir/gir.wado";
 use { lower } from "../src/lower.wado";
 use { LoweredGrammar } from "../src/gir/gir.wado";
 use { LowerContext } from "../src/lower_context.wado";
@@ -7390,14 +7389,9 @@ test "the ATN dump builds off the lowering the dump already has" {
 /// what it pins is the report's structure, not the emitter's agreement with it.
 /// `dump_pipeline` is the one that mirrors the command.
 fn dump_grammar(g: &Grammar) -> String {
-    let lit_tokens = no_lit_tokens();
     let mut ctx = LowerContext::new(GrammarAnalysis::new(&g.parser_rules), GenSettings {});
-    let lowered = lower(g, &lit_tokens, &mut ctx);
+    let lowered = lower(g, &mut ctx);
     return render_dump(g, &lowered, &mut ctx);
-}
-
-fn no_lit_tokens() -> List<LitToken> {
-    return [];
 }
 
 test "render_dump shows simple rule name and shape" {

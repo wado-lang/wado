@@ -355,7 +355,7 @@ internal fn lower_for_emit(grammar: &mut Grammar, options: GenSettings) -> EmitI
     let mut lctx = lower_context(grammar, token_kinds, settings, diagnostics);
     // Lowered up front, so CST emission reads `AltBody.fields` and `GroupShape`,
     // and the analysis caches and interned tables pass on to the parser emit.
-    let lowered = lower(grammar, &lit_tokens, &mut lctx);
+    let lowered = lower(grammar, &mut lctx);
     let lexer = settle_lexer(
         grammar,
         &lit_tokens,
