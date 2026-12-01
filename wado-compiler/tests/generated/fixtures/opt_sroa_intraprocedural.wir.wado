@@ -158,52 +158,52 @@ fn "opt_sroa_intraprocedural.wado/mutable_field_write"(seed) {
 }
 
 fn "opt_sroa_intraprocedural.wado/whole_write_reads_self"(n) {
-    let $sroa_p_x_12: i32;
-    let $sroa_p_y_13: i32;
-    let $sroa_next_15: i32;
-    let $sroa_$iter_0_start_20: i32;
-    $sroa_p_x_12 = n;
-    $sroa_p_y_13 = 1;
-    $sroa_$iter_0_start_20 = 0;
+    let $sroa_p_x_11: i32;
+    let $sroa_p_y_12: i32;
+    let $sroa_$iter_0_next_13: i32;
+    let $sroa_next_16: i32;
+    $sroa_p_x_11 = n;
+    $sroa_p_y_12 = 1;
+    $sroa_$iter_0_next_13 = 0;
     b0: block {
         l1: loop {
-            break_if b0 $sroa_$iter_0_start_20 >= n;
-            $sroa_$iter_0_start_20 = $sroa_$iter_0_start_20 + 1;
-            $sroa_next_15 = $sroa_p_x_12 + $sroa_p_y_13;
-            $sroa_p_x_12 = $sroa_p_y_13;
-            $sroa_p_y_13 = $sroa_next_15;
+            break_if b0 $sroa_$iter_0_next_13 >= n;
+            $sroa_$iter_0_next_13 = $sroa_$iter_0_next_13 + 1;
+            $sroa_next_16 = $sroa_p_x_11 + $sroa_p_y_12;
+            $sroa_p_x_11 = $sroa_p_y_12;
+            $sroa_p_y_12 = $sroa_next_16;
             continue l1;
         };
     };
-    return $sroa_p_x_12;
+    return $sroa_p_x_11;
 }
 
 fn "opt_sroa_intraprocedural.wado/whole_write_continues"(n) {
     let current: i32;
-    let $sroa_p_x_14: i32;
-    let $sroa_p_y_15: i32;
-    let $sroa_next_16: i32;
+    let $sroa_p_x_13: i32;
+    let $sroa_p_y_14: i32;
+    let $sroa_$iter_0_next_15: i32;
+    let $sroa_next_17: i32;
     let $licm_arith_19: i32;
-    let $sroa_$iter_0_start_23: i32;
-    $sroa_p_x_14 = 0;
-    $sroa_p_y_15 = 0;
-    $sroa_$iter_0_start_23 = 0;
+    $sroa_p_x_13 = 0;
+    $sroa_p_y_14 = 0;
+    $sroa_$iter_0_next_15 = 0;
     $licm_arith_19 = n - 1;
     b2: block {
         l3: loop {
-            break_if b2 $sroa_$iter_0_start_23 >= n;
-            $sroa_$iter_0_start_23 = local.tee current($sroa_$iter_0_start_23) + 1;
-            $sroa_next_16 = current + 10;
-            $sroa_p_y_15 = (if current == $licm_arith_19 -> i32 {
+            break_if b2 $sroa_$iter_0_next_15 >= n;
+            $sroa_$iter_0_next_15 = local.tee current($sroa_$iter_0_next_15) + 1;
+            $sroa_next_17 = current + 10;
+            $sroa_p_y_14 = (if current == $licm_arith_19 -> i32 {
                 continue l3;
             } else {
                 current;
             });
-            $sroa_p_x_14 = $sroa_next_16;
+            $sroa_p_x_13 = $sroa_next_17;
             continue l3;
         };
     };
-    return ($sroa_p_x_14 * 100) + $sroa_p_y_15;
+    return ($sroa_p_x_13 * 100) + $sroa_p_y_14;
 }
 
 fn "opt_sroa_intraprocedural.wado/$hole_fmt$opt_sroa_intraprocedural.wado/$tmpl$4432d2d1cbeba55c"($mv$t$h0, $mv$t$h1, index, f) {

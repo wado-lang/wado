@@ -965,8 +965,8 @@ impl String {
         return self.as_str_slice().replacen(from, to, count);
     }
 
-    /// Build a `String` from an iterable of chars.
-    pub fn from_iter<I: IntoIterator<Item = char>>(iter: I) -> String with _ {
+    /// Build a `String` from the chars an iterator yields.
+    pub fn from_iter<I: Iterator<Item = char>>(mut iter: I) -> String with _ {
         let mut s = String::with_capacity(8);
         for let c of iter {
             s.push(c);

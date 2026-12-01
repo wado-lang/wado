@@ -279,9 +279,9 @@ fn "licm_equal_constants_share_hoist.wado/run"() with Stdout {
     let b: i32;
     let $licm_ptr_40: i32;
     let new_repr: ref Array<u8>;
-    let start_454: i32;
-    let $sroa_out_repr_1074: ref Array<u8>;
-    let $sroa_write_back_1077: ref "core:prelude/string.wado//String";
+    let start_452: i32;
+    let $sroa_out_repr_1072: ref Array<u8>;
+    let $sroa_write_back_1075: ref "core:prelude/string.wado//String";
     $drop_spill_10 = struct.new "core:linear//LinearArray<u8>" { block: local.tee block(struct.new "core:linear//Block" { ptr: "mem/realloc"(0, 0, 16, 32), bytes: 32 }), len: 32 };
     builtin::store_u8(block.ptr, 0);
     written_243 = 1;
@@ -316,7 +316,7 @@ fn "licm_equal_constants_share_hoist.wado/run"() with Stdout {
     }
     $licm_ptr_40 = builtin::load_u8(local.tee written_243($drop_spill_10.block.ptr) + 8);
     written_243 = builtin::load_u8(written_243 + 23);
-    $sroa_out_repr_1074 = builtin::array_new<u8>(33);
+    $sroa_out_repr_1072 = builtin::array_new<u8>(33);
     b = 0;
     $inline_core_prelude_string_wado_String__internal_push_view_25: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_25;
@@ -325,53 +325,53 @@ fn "licm_equal_constants_share_hoist.wado/run"() with Stdout {
     $licm_ptr_40 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_124(x_124 = builtin::i64_extend_i32_s($licm_ptr_40); select i64(x_124 < 0_i64, 0_i64 - x_124, x_124)));
     if is_negative_120 {
         b = 1;
-        builtin::array_set_u8($sroa_out_repr_1074, 0, 45);
+        builtin::array_set_u8($sroa_out_repr_1072, 0, 45);
     } else {
     }
     if @unlikely(local.tee is_negative_120(b + $licm_ptr_40) > 33) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1077(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1074, used: b }), is_negative_120);
-        $sroa_out_repr_1074 = $sroa_write_back_1077.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1075(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1072, used: b }), is_negative_120);
+        $sroa_out_repr_1072 = $sroa_write_back_1075.repr;
     }
-    start_454 = b;
+    start_452 = b;
     b = is_negative_120;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1074, start_454, x_124, $licm_ptr_40);
-    if @unlikely(local.tee $licm_ptr_40(b + 1) > builtin::array_len($sroa_out_repr_1074)) {
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1072, start_452, x_124, $licm_ptr_40);
+    if @unlikely(local.tee $licm_ptr_40(b + 1) > builtin::array_len($sroa_out_repr_1072)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1077(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1074, used: b }), $licm_ptr_40);
-        $sroa_out_repr_1074 = $sroa_write_back_1077.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1075(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1072, used: b }), $licm_ptr_40);
+        $sroa_out_repr_1072 = $sroa_write_back_1075.repr;
     }
     is_negative_120 = b;
     b = $licm_ptr_40;
-    builtin::array_copy<u8>($sroa_out_repr_1074, is_negative_120, global:licm_equal_constants_share_hoist.wado::$const_obj_0, 0, 1);
+    builtin::array_copy<u8>($sroa_out_repr_1072, is_negative_120, global:licm_equal_constants_share_hoist.wado::$const_obj_0, 0, 1);
     $licm_ptr_40 = written_243 < 0;
     written_243 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_124(x_124 = builtin::i64_extend_i32_s(written_243); select i64(x_124 < 0_i64, 0_i64 - x_124, x_124)));
     if $licm_ptr_40 {
-        if @unlikely(local.tee $licm_ptr_40(b + 1) > builtin::array_len($sroa_out_repr_1074)) {
+        if @unlikely(local.tee $licm_ptr_40(b + 1) > builtin::array_len($sroa_out_repr_1072)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1077(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1074, used: b }), $licm_ptr_40);
-            $sroa_out_repr_1074 = $sroa_write_back_1077.repr;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1075(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1072, used: b }), $licm_ptr_40);
+            $sroa_out_repr_1072 = $sroa_write_back_1075.repr;
         }
         is_negative_120 = b;
         b = $licm_ptr_40;
-        builtin::array_set_u8($sroa_out_repr_1074, is_negative_120, 45);
+        builtin::array_set_u8($sroa_out_repr_1072, is_negative_120, 45);
     } else {
     }
-    if @unlikely(local.tee $licm_ptr_40(b + written_243) > builtin::array_len($sroa_out_repr_1074)) {
+    if @unlikely(local.tee $licm_ptr_40(b + written_243) > builtin::array_len($sroa_out_repr_1072)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1077(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1074, used: b }), $licm_ptr_40);
-        $sroa_out_repr_1074 = $sroa_write_back_1077.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1075(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1072, used: b }), $licm_ptr_40);
+        $sroa_out_repr_1072 = $sroa_write_back_1075.repr;
     }
     is_negative_120 = b;
     b = $licm_ptr_40;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1074, is_negative_120, x_124, written_243);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1072, is_negative_120, x_124, written_243);
     $inline_core_prelude_string_wado_String__internal_push_view_70: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_70;
     };
     written_243 = builtin::i32_wrap_i64(local.tee x_124("wasi/stream-new"()));
     $licm_ptr_40 = builtin::i32_wrap_i64(x_124 >> 32_i64);
     written_243 = "licm_equal_constants_share_hoist.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(written_243);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(b + 1)), 0, $sroa_out_repr_1074, 0, b);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(b + 1)), 0, $sroa_out_repr_1072, 0, b);
     builtin::array_set_u8(new_repr, b, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {

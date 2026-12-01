@@ -1,12 +1,11 @@
-// ListIter<T> should implement IntoIterator, allowing it to be passed
-// to functions expecting IntoIterator<Item = u8>.
+// A slice's iterator passed to a generic consumer bounded by `Iterator`.
 //
 // Previously the compiler panicked at wir_build/translate.rs with:
 //   [WIR] unresolved Call: name="ListIter<u8>^IntoIterator::into_iter"
 use { println, Stdout } from "core:cli";
 
-fn collect_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> ByteList with _ {
-    return bytes.into_iter().collect();
+fn collect_bytes<I: Iterator<Item = u8>>(mut bytes: I) -> ByteList with _ {
+    return bytes.collect();
 }
 
 export fn run() with Stdout {

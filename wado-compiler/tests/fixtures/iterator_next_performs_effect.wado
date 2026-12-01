@@ -21,7 +21,7 @@ impl Iterator for Ticks {
     }
 }
 
-fn total<I: Iterator<Item = i32>>(it: I) -> i32 with _ {
+fn total<I: Iterator<Item = i32>>(mut it: I) -> i32 with _ {
     let mut t = 0;
     for let x of it {
         t += x;
@@ -35,7 +35,7 @@ fn pure_total() -> i32 {
 }
 
 export fn run() with Stdout {
-    let ticks = Ticks { n: 0 };
+    let mut ticks = Ticks { n: 0 };
     for let x of ticks {
         println(`got ${x}`);
     }

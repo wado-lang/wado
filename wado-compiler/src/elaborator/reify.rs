@@ -63,10 +63,10 @@ use crate::elaborator::float_literal::{FloatFormat, float_literal_bits};
 use crate::elaborator::method_lookup::adjusted_receiver_type;
 use crate::elaborator::sem::types::{
     BodyFacts, CoercionKind, DeclaredAttrs, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo,
-    FromCallFacts, ImplFacts, IndirectCallee, KeyValueCoercionFacts, ListViewConversion,
-    LiteralCallee, LiteralFromCall, MethodDispatch, MethodNames, OperatorDispatch,
-    SequenceCoercionFacts, StaticMethodDispatch, dispatched_on_cell, impl_self_layers,
-    with_body_facts,
+    FromCallFacts, ImplFacts, InPlaceWalk, IndirectCallee, KeyValueCoercionFacts,
+    ListViewConversion, LiteralCallee, LiteralFromCall, MethodDispatch, MethodNames,
+    OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch, dispatched_on_cell,
+    impl_self_layers, with_body_facts,
 };
 use crate::elaborator::stmt::{
     RefBinding, collect_pattern_bindings_with_index, remap_pattern_local,
@@ -676,6 +676,12 @@ impl ownership::BodyFacts for ReifyFacts<'_, '_> {
                 .or_else(|| self.reify.symbols.get(def))
                 .is_some_and(ownership::is_variable)
         })
+    }
+
+    fn walks_in_place(&self, for_of: AstId) -> bool {
+        self.reify
+            .ann_for_of_iterator(for_of)
+            .is_some_and(|info| info.in_place.is_some())
     }
 }
 
@@ -3670,47 +3676,58 @@ impl<'a> Reify<'a> {
             );
         }
         let iter_type = info.iter_type;
-        let walked = match &info.start {
-            Some(start) => {
-                let receiver = self.adjust_receiver_for(operand, start.self_kind, &start.func, ctx);
-                build_tir_method_call(
-                    receiver,
-                    start.func.clone(),
-                    vec![],
-                    vec![],
-                    iter_type,
-                    span,
-                )
-            }
-            None => operand,
+        let mut prefix = Vec::new();
+        let walked = if let Some(walk) = info.in_place {
+            let walked = match walk {
+                InPlaceWalk::Held => {
+                    let reference = self.mut_ref_of_place(operand);
+                    bind_fresh(ctx, "walked", reference, &mut prefix)
+                }
+                InPlaceWalk::EachTurn => self.bind_place_base(ctx, operand, "walked", &mut prefix),
+            };
+            tir::to_layers_of(walked, iter_type, &self.tysys.type_table.borrow())
+        } else {
+            let walked = match &info.start {
+                Some(start) => {
+                    let receiver =
+                        self.adjust_receiver_for(operand, start.self_kind, &start.func, ctx);
+                    build_tir_method_call(
+                        receiver,
+                        start.func.clone(),
+                        vec![],
+                        vec![],
+                        iter_type,
+                        span,
+                    )
+                }
+                None => operand,
+            };
+            let iter_local_index =
+                ctx.add_local(iter_var.clone(), iter_type, /* is_mut */ true, None);
+            prefix.push(TirStmt::new(
+                TirStmtKind::Let {
+                    name: iter_var.clone(),
+                    local_index: iter_local_index,
+                    is_mut: true,
+                    type_id: iter_type,
+                    value: Some(walked),
+                    storage: LetStorage::Planned,
+                },
+                span,
+            ));
+            TirExpr::new(
+                TirExprKind::Local {
+                    index: iter_local_index,
+                    name: iter_var,
+                },
+                iter_type,
+                span,
+            )
         };
-
-        let iter_local_index =
-            ctx.add_local(iter_var.clone(), iter_type, /* is_mut */ true, None);
-        let iter_let = TirStmt::new(
-            TirStmtKind::Let {
-                name: iter_var.clone(),
-                local_index: iter_local_index,
-                is_mut: true,
-                type_id: iter_type,
-                value: Some(walked),
-                storage: LetStorage::Planned,
-            },
-            span,
-        );
 
         let ctx = &mut ctx.enter_label(label.clone());
 
-        let iter_local_ref = TirExpr::new(
-            TirExprKind::Local {
-                index: iter_local_index,
-                name: iter_var,
-            },
-            iter_type,
-            span,
-        );
-        let next_receiver =
-            self.adjust_receiver_for(iter_local_ref, info.next_self_kind, &info.next, ctx);
+        let next_receiver = self.adjust_receiver_for(walked, info.next_self_kind, &info.next, ctx);
         let option_type = self
             .tysys
             .type_table
@@ -3783,12 +3800,12 @@ impl<'a> Reify<'a> {
             vec![TirStmt::new(TirStmtKind::Expr(match_expr), span)],
             span,
         );
-        let loop_tir = TirStmt::new(TirStmtKind::Loop { body: loop_body }, span);
+        prefix.push(TirStmt::new(TirStmtKind::Loop { body: loop_body }, span));
 
         TirStmt::new(
             TirStmtKind::LabeledBlock {
                 label,
-                block: TirBlock::new(vec![iter_let, loop_tir], span),
+                block: TirBlock::new(prefix, span),
             },
             span,
         )
@@ -5222,7 +5239,7 @@ impl<'a> Reify<'a> {
 
         let (_, struct_type) = self.tysys.range_type(range.kind, element_type);
 
-        let mut fields = vec![
+        let fields = vec![
             TirStructField {
                 name: "start".to_string(),
                 value: start,
@@ -5234,13 +5251,6 @@ impl<'a> Reify<'a> {
                 field_index: 1,
             },
         ];
-        if matches!(range.kind, RangeKind::Inclusive) {
-            fields.push(TirStructField {
-                name: "exhausted".to_string(),
-                value: bool_lit(false, range.span),
-                field_index: 2,
-            });
-        }
 
         // `resolve_range` recorded the mangled name (`RangeExclusive<i32>`) on
         // every path that logs no error, and reify walks only clean modules.
@@ -7486,6 +7496,47 @@ impl<'a> Reify<'a> {
             *subscript = Self::hoist_once(ctx, value, what, stmts);
         }
         place
+    }
+
+    /// `place` with its base read once ahead, unless it is a variable holding
+    /// the storage itself, which the place reaches anew whatever the body does.
+    fn bind_place_base(
+        &self,
+        ctx: &mut FunctionContext,
+        mut place: TirExpr,
+        what: &str,
+        stmts: &mut Vec<TirStmt>,
+    ) -> TirExpr {
+        let base = place_base_mut(&mut place);
+        let names_storage = matches!(
+            base.kind,
+            TirExprKind::Local { .. } | TirExprKind::GlobalVarGet { .. }
+        ) && !self.tysys.type_table.borrow().is_reference(base.type_id);
+        if !names_storage {
+            *base = bind_fresh(ctx, what, base.clone(), stmts);
+        }
+        place
+    }
+
+    /// `&mut place`, as `&mut` written in the source takes it: a reference is
+    /// its own, and `*r` is `r`.
+    fn mut_ref_of_place(&self, place: TirExpr) -> TirExpr {
+        if self.tysys.type_table.borrow().is_reference(place.type_id) {
+            return place;
+        }
+        if let TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr,
+        } = place.kind
+        {
+            return *expr;
+        }
+        let (span, type_id) = (place.span, place.type_id);
+        mut_ref_expr(
+            place,
+            self.tysys.type_table.borrow_mut().make_mut_ref(type_id),
+            span,
+        )
     }
 
     /// `value` inside the block holding the [`Self::hoist_once`] temporaries it
@@ -10245,12 +10296,8 @@ impl<'a> Reify<'a> {
         } = &scrutinee.kind
             && is_place(expr)
         {
-            let mut place =
-                self.bind_subscripts_ahead(ctx, (**expr).clone(), "matched_index", prefix);
-            let root = place_base_mut(&mut place);
-            if self.tysys.type_table.borrow().is_reference(root.type_id) {
-                *root = bind_fresh(ctx, "matched_root", root.clone(), prefix);
-            }
+            let place = self.bind_subscripts_ahead(ctx, (**expr).clone(), "matched_index", prefix);
+            let place = self.bind_place_base(ctx, place, "matched_root", prefix);
             let scrutinee = mut_ref_expr(place.clone(), scrutinee.type_id, scrutinee.span);
             return (scrutinee, place);
         }

@@ -922,7 +922,7 @@ fn by_picks<E: Float>(
     let k = experts.k;
     let slot_of = |pick: i32| slots[picks[pick] as i32] as i32;
     let tokens = g.extents_of(rows)[0];
-    let on_host = (0..<tokens * k).any(|pick| slot_of(pick) < 0);
+    let on_host = (0..<tokens * k).into_iter().any(|pick| slot_of(pick) < 0);
     // What the host reads is read back before the device's products are
     // queued, so that the host computes its picks while the device runs them.
     let mut host_rows: List<f32> = [];
@@ -2334,8 +2334,8 @@ fn taken_axes(extents: &List<i32>, index_extents: &List<i32>, dims: &GatherDims)
         whole[first + k] = 1;
     }
     let batch = if implicit { rank } else { rank - 1 };
-    let mut offsets: List<i32> = (0..<first).collect();
-    offsets.extend(&(first + batch..<extents.len() - count + batch).collect());
+    let mut offsets: List<i32> = (0..<first).into_iter().collect();
+    offsets.extend(&(first + batch..<extents.len() - count + batch).into_iter().collect());
     if dims.slice_sizes != whole || dims.offset_dims != offsets {
         return null;
     }
@@ -2360,7 +2360,7 @@ fn scatter_windows<I>(
     dims: &ScatterDims,
 ) -> List<[DeviceTensor, DeviceTensor]> {
     let rank = out.extents.len();
-    let window_axes: List<i32> = (0..<rank).filter(|a| !dims.inserted_window_dims.contains(&a)).collect();
+    let window_axes: List<i32> = (0..<rank).into_iter().filter(|a| !dims.inserted_window_dims.contains(&a)).collect();
     let scatter_axes = kept_axes(update.extents.len(), &dims.update_window_dims);
     let vector = dims.index_vector_dim;
     let implicit = vector == index.extents.len();

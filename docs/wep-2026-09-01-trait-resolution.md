@@ -267,11 +267,10 @@ blanket names only a condition the receiver happens to meet.
 Both steps carry weight. Exact over head is `spec-traits.md`'s "Specific Impls Win":
 `impl Tag for Box<i32>` beside `impl<T> Tag for Box<T>` answers for `Box<i32>`
 and the head impl answers for the rest (`impl_trait_exact_over_partial_head.wado`).
-Head over any is what the prelude turns
-on: `RangeExclusive<T>` implements `Iterator`, so
-`impl<I: Iterator> IntoIterator for I` applies to every range beside the
-`impl<T: Step + Ord> IntoIterator for RangeExclusive<T>` written for it, and
-without this step every `for x of 0..n` is the blanket ambiguity below.
+Head over any lets a blanket sit beside the impls written for the types it also
+covers: without this step, a type with its own impl of a trait that a blanket
+gives every implementor of another trait is the blanket ambiguity below
+(`assoc_type_of_reference_own_impl_outranks_blanket.wado`).
 
 Generality reads the target and nothing else. Which bounds an impl carries is
 not part of it — see specificity, below. How many positions a head impl pins is

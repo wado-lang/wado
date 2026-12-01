@@ -1274,6 +1274,17 @@ pub(crate) fn dispatched_on_cell(
     }
 }
 
+/// How a loop reaches the iterator a place holds, each turn.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InPlaceWalk {
+    /// Through the `&mut` taken of the place once, before the first turn.
+    Held,
+    /// By a `next` on the place itself, the reference it is reached through
+    /// read once: a variable, or a type that is not `RefMut`, whose `&mut`
+    /// lasts one turn.
+    EachTurn,
+}
+
 /// `for x of expr` iterator dispatch result.
 /// Recorded only on the iterator path (`DesugarKind::ForOfIterator`);
 /// tuple and variadic paths don't dispatch, so they don't record here.
@@ -1288,9 +1299,11 @@ pub(crate) struct ForOfIteratorInfo {
     /// is stored as, unless it is an iterator of its own.
     pub(crate) operand_type: TypeId,
     /// The call that turns the operand into what the loop walks. `None` where
-    /// the loop walks the operand as it stands: an iterator that is a
-    /// reference or a cell, or of a type its instance settles.
+    /// the loop walks the operand as it stands: an iterator.
     pub(crate) start: Option<ForOfStart>,
+    /// How the loop advances an iterator in a place, so a `break` leaves it
+    /// where the loop stopped. `None` where the operand is no such place.
+    pub(crate) in_place: Option<InPlaceWalk>,
     /// The `next` declaration dispatch chose. The loop spells no method name,
     /// so nothing else names it.
     pub(crate) next_def: Option<DefId>,

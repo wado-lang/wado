@@ -175,21 +175,21 @@ fn "inline_sole_site_linear_load.wado/$hole_fmt$inline_sole_site_linear_load.wad
 fn "inline_sole_site_linear_load.wado/$cm_export__run"() {
     let p: i32;
     let current: i32;
+    let $sroa_$iter_0_next_15: i32;
     let $cse_17: i32;
-    let $sroa_$iter_0_start_18: i32;
     p = "mem/realloc"(0, 0, 4, 16);
-    $sroa_$iter_0_start_18 = 0;
+    $sroa_$iter_0_next_15 = 0;
     b5: block {
         l6: loop {
-            break_if b5 $sroa_$iter_0_start_18 >= 4;
-            $sroa_$iter_0_start_18 = local.tee $cse_17(local.tee current($sroa_$iter_0_start_18) + 1);
+            break_if b5 $sroa_$iter_0_next_15 >= 4;
+            $sroa_$iter_0_next_15 = local.tee $cse_17(local.tee current($sroa_$iter_0_next_15) + 1);
             builtin::store_i32(p + (current * 4), $cse_17);
             continue l6;
         };
     };
-    if @unlikely(local.tee current("inline_sole_site_linear_load.wado/sum_twice"(p, local.tee $sroa_$iter_0_start_18(black_box(4)))) != 22) {
+    if @unlikely(local.tee current("inline_sole_site_linear_load.wado/sum_twice"(p, local.tee $sroa_$iter_0_next_15(black_box(4)))) != 22) {
         cold_path;
-        "inline_sole_site_linear_load.wado/run$cold0"(p, $sroa_$iter_0_start_18, current);
+        "inline_sole_site_linear_load.wado/run$cold0"(p, $sroa_$iter_0_next_15, current);
         unreachable;
     }
     "wasi/task-return"(0);

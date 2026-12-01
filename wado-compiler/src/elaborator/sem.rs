@@ -59,6 +59,7 @@ pub(crate) enum FactKind {
     Coercion,
     Desugar,
     ForOfIndexWalk,
+    ForOfIterator,
 }
 
 /// Where a routed fact lives: a binding is recorded once per module, a body
@@ -170,6 +171,10 @@ impl ModuleSemantics {
         FactKind::ForOfIndexWalk,
         FactMap::Body(|t| &t.for_of_index_walks),
     );
+    pub(crate) const FOR_OF_ITERATORS: Fact<types::ForOfIteratorInfo> = Fact::new(
+        FactKind::ForOfIterator,
+        FactMap::Body(|t| &t.for_of_iterator),
+    );
 
     /// Every fact this module's walk recorded that `Semantics` answers from —
     /// the list its routing is built over.
@@ -186,6 +191,7 @@ impl ModuleSemantics {
             .chain(Self::COERCIONS.keys(self))
             .chain(Self::DESUGARS.keys(self))
             .chain(Self::FOR_OF_INDEX_WALKS.keys(self))
+            .chain(Self::FOR_OF_ITERATORS.keys(self))
     }
 }
 

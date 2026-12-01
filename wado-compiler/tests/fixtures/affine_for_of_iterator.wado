@@ -1,5 +1,6 @@
-// An affine type implements `Iterator`. `for-of` moves it into the loop
-// through `ForOf`, an adapter moves it into itself, and every one drops once.
+// An affine type implements `Iterator`. `for-of` walks a temporary and
+// advances a place where it is, an adapter moves it into itself, and every
+// one drops once.
 use { println, Stdout } from "core:cli";
 
 global mut DROPS: i32 = 0;
@@ -35,7 +36,7 @@ fn counter() -> Counter {
     return Counter { n: 0, token: Token { id: 1 } };
 }
 
-fn sum<affine I: Iterator<Item = i32>>(it: I) -> i32 with _ {
+fn sum<affine I: Iterator<Item = i32>>(mut it: I) -> i32 with _ {
     let mut total = 0;
     for let x of it {
         total += x;
@@ -54,14 +55,14 @@ export fn run() with Stdout {
         println(`${a}, ${b}`);
     }
     println(`${sum(counter())} ${counter().count()}`);
-    let c = counter();
+    let mut c = counter();
     for let x of c {
         if x == 1 {
             break;
         }
     }
-    println(`drops ${DROPS}`);
+    println(`${c.next():?} drops ${DROPS}`);
 }
 
 __DATA__
-{"stdout": "1\n2\n3\n0: 20\n1: 30\n1, 1\n2, 3\n3, 2\n6 3\ndrops 8\n"}
+{"stdout": "1\n2\n3\n0: 20\n1: 30\n1, 1\n2, 3\n3, 2\n6 3\nOption::Some(2) drops 7\n"}

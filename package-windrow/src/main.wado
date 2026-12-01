@@ -55,7 +55,7 @@ fn source_files(root: &String) -> List<String> with (Stderr, Preopens, Process) 
         },
         Err(e) => eprintln(`walking ${root}, which git does not list: ${e}`),
     }
-    let walk = match fs::walk_dir(root, walks_into) {
+    let mut walk = match fs::walk_dir(root, walks_into) {
         Ok(w) => w,
         Err(e) => {
             eprintln(`error: ${e}`);

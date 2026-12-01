@@ -2515,6 +2515,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
+    /// The element `&mut index` reaches, through `IndexRefMut`.
+    pub(super) fn resolve_mut_ref_element(
+        &mut self,
+        index: &ast::IndexExpr,
+        ctx: &mut FunctionContext,
+    ) -> TypeId {
+        let type_id = self.resolve_index_access(index, ctx, IndexAccess::Mutable);
+        if !ctx.scoped_subscripts.contains(&index.id) {
+            self.refuse_unscoped_element(index);
+        }
+        type_id
+    }
+
     /// Refuse `&mut index` where it outlives a call: its element is a copy the
     /// container stores back only once the call that takes it returns.
     pub(super) fn refuse_unscoped_element(&self, index: &ast::IndexExpr) {
@@ -6388,6 +6401,12 @@ impl AstVisitor<'_> for CaptureWritesCollector {
                 if let Some(eb) = &s.else_block {
                     self.visit_block(eb);
                 }
+            }
+            // A loop calls `next` on its operand, as a method call does on its
+            // receiver.
+            ast::Stmt::ForOf(s) => {
+                self.record_mut_ref(&s.iterable);
+                self.scoped(|c| ast::walk_stmt(c, stmt));
             }
             // Every other statement's bindings — a `for` init, a `for-of`
             // pattern, a `while let` — reach no further than the statement.
