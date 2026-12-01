@@ -437,6 +437,11 @@ test "capacity and reserve" {
     assert arr.capacity() >= 12;
     assert arr.len() == 2;
     assert arr[0] == 1;
+    let reserved = arr.capacity();
+    arr.reserve(1);
+    assert arr.capacity() == reserved, "room enough reserves nothing more";
+    arr.push_within_capacity(3);
+    assert arr.len() == 3 && arr[2] == 3 && arr.capacity() == reserved;
 }
 
 test "shrink_to_fit" {

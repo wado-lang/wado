@@ -93,15 +93,11 @@ impl Sha256 {
             self.absorb_pad((bit_len >> shift) as u8);
         }
 
-        let mut out: List<u8> = [];
+        let mut out: ByteList = [];
         for let mut i = 0; i < 8; i += 1 {
-            let v = self.h[i];
-            out.push((v >> 24) as u8);
-            out.push((v >> 16) as u8);
-            out.push((v >> 8) as u8);
-            out.push(v as u8);
+            out.push_be(self.h[i]);
         }
-        return out;
+        return out as List<u8>;
     }
 
     // Compress the 64-byte block currently held in `self.buffer`.

@@ -2,7 +2,7 @@
 //! to renaming and changed constants, to a similarity the caller sets.
 
 pub use { Tree, TokenClass, Row } from "./tree.wado";
-pub use { Site, Group, Measure, Scanner, find_similar } from "./similar.wado";
+pub use { Site, Group, Measure, Scanner, FileUnits, UNITS_VERSION, find_similar } from "./similar.wado";
 pub use { read_rust } from "./rust.wado";
 pub use { read_wado } from "./wado.wado";
 pub use { DiffLine, diff_lines, diff_files, AddedLines } from "./diff.wado";
@@ -11,6 +11,13 @@ pub use { DiffLine, diff_lines, diff_files, AddedLines } from "./diff.wado";
 pub fn is_source(path: &String) -> bool {
     return path.ends_with(".rs") || path.ends_with(".wado");
 }
+
+/// The grammars `read_source` parses with: a change to one changes the trees.
+pub global GRAMMARS: List<String> = [
+    #include_str("wado-lang:wado/assets/grammar/Wado.g4"),
+    #include_str("wado-lang:gale-rust/assets/grammar/RustLexer.g4"),
+    #include_str("wado-lang:gale-rust/assets/grammar/RustParser.g4"),
+];
 
 /// The tree of a file in the language its extension names: `.wado`, else Rust.
 pub fn read_source(path: String, source: String) -> Result<Tree, String> {

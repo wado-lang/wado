@@ -1,10 +1,12 @@
-//! `windrow [--min-tokens N] [--similarity S] [--names] [--diff] <path>…`: every
-//! `.rs` and `.wado` file under the paths, and the groups of nodes alike among
-//! them, largest first. `--diff` reads a unified diff on standard input and
-//! keeps the groups with a member on a line it adds.
+//! `windrow [--min-tokens N] [--similarity S] [--names] [--diff] [--cache DIR] <path>…`:
+//! every `.rs` and `.wado` file under the paths, and the groups of nodes alike
+//! among them, largest first. `--diff` reads a unified diff on standard input
+//! and keeps the groups with a member on a line it adds. `--cache` keeps what
+//! each file adds under `DIR`, so a later scan parses only the files changed.
 
-use { is_source, read_source, Scanner, Measure, AddedLines } from "./lib.wado";
+use { is_source, read_source, GRAMMARS, Scanner, Measure, AddedLines } from "./lib.wado";
 use { left_out_among } from "./left_out.wado";
+use { Cache, Entry, LIMIT } from "./cache.wado";
 use { args, println, eprintln, read_stdin, Stdin, Stdout, Stderr, Environment } from "core:cli";
 use fs from "core:fs";
 use { Preopens, WalkEntry } from "core:fs";
@@ -91,6 +93,7 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
     let mut similarity = 0.8;
     let mut measure = Measure::Shape;
     let mut added: Option<AddedLines> = null;
+    let mut cache_dir: Option<String> = null;
     let mut roots: List<String> = [];
     for let mut i = 0; i < argv.len(); i += 1 {
         if argv[i] == "--min-tokens" {
@@ -103,6 +106,10 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
             assert added matches { null }, "--diff reads stdin once";
             let diff = String::try_from_utf8(read_stdin().expect("--diff reads a diff on stdin"));
             added = Some(AddedLines::of(&diff.expect("--diff reads a diff in UTF-8")));
+        } else if argv[i] == "--cache" {
+            i += 1;
+            assert i < argv.len(), "--cache takes a directory";
+            cache_dir = Some(argv[i]);
         } else if argv[i] == "--similarity" {
             i += 1;
             assert i < argv.len(), "--similarity takes a number";
@@ -132,8 +139,12 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
         },
     };
     let mut scanner = Scanner::new(min_tokens, measure);
+    let mut cache = cache_dir.map(|dir| Cache::of(&dir, &scanner, &GRAMMARS).expect(
+        "--cache takes a directory it can create",
+    ));
     let mut paths_read: List<String> = [];
     let mut files = 0;
+    let mut hits = 0;
     let mut bytes = 0;
     for let path of paths {
         if left_out.contains_str(&path) {
@@ -148,13 +159,31 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
         };
         files += 1;
         bytes += source.len();
+        let entry: Option<Entry> = if let Some(c) = &mut cache {
+            Some(c.entry(&path, &source));
+        } else {
+            null;
+        };
+        if let Some(entry) = &entry && let Some(units) = entry.get() {
+            scanner.push(&units);
+            paths_read.push(path);
+            hits += 1;
+            continue;
+        }
         match read_source(path, source) {
             Ok(tree) => {
-                scanner.add(&tree);
+                let units = scanner.units_of(&tree);
+                if let Some(entry) = &entry && let Err(e) = entry.put(&units) {
+                    eprintln(`not cached: ${e}`);
+                }
+                scanner.push(&units);
                 paths_read.push(path);
             },
             Err(message) => eprintln(`skipped ${path}: ${message}`),
         }
+    }
+    if let Some(c) = &cache && let Err(e) = c.trim(LIMIT) {
+        eprintln(`cache not trimmed: ${e}`);
     }
     let parsed = MonotonicClock::now();
     let mut groups = scanner.groups(similarity);
@@ -181,7 +210,7 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
     }
     let total = compared - started;
     eprintln(
-        `${files} files (${left_out.len()} left out), ${bytes as f64 / 1e6:.1} MB, ${groups.len()} groups`,
+        `${files} files (${left_out.len()} left out, ${hits} cached), ${bytes as f64 / 1e6:.1} MB, ${groups.len()} groups`,
     );
     eprintln(
         `read ${seconds(parsed - started):.1}s, compared ${seconds(compared - parsed):.1}s, total ${seconds(total):.1}s: ${bytes as f64 / 1e6 / seconds(
