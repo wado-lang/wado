@@ -392,11 +392,13 @@ impl Engine {
 
     /// The path-scoped declarations and module bounds of what `uri` loads
     /// ([`wado_compiler::reach_report`]), or only the declaration `notation`
-    /// names.
+    /// names. `uri` is a synthetic entry that only imports the package's
+    /// modules, and `left_out` are those it does not load.
     pub async fn reach_report<H: CompilerHost>(
         &self,
         uri: &str,
         notation: Option<&wado_compiler::symbol_notation::SymbolNotation>,
+        left_out: &[String],
         host: &H,
     ) -> Result<Vec<ReachEntry>, SymbolQueryError> {
         let Some(notation) = notation else {
@@ -404,10 +406,12 @@ impl Engine {
                 .snapshot(uri, host)
                 .await
                 .ok_or(SymbolQueryError::Unavailable)?;
-            return Ok(reach_report(&snapshot.sem));
+            return Ok(reach_report(&snapshot.sem, left_out));
         };
         let (snapshot, def) = self.resolve_symbol_def(uri, notation, false, host).await?;
-        Ok(reach_of(&snapshot.sem, def.ast_id).into_iter().collect())
+        Ok(reach_of(&snapshot.sem, def.ast_id, left_out)
+            .into_iter()
+            .collect())
     }
 
     /// Snapshot `uri` and resolve a [symbol

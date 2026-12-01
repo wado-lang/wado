@@ -165,6 +165,58 @@ fn an_error_in_the_queried_module_warns_rather_than_aborts() {
 }
 
 #[test]
+fn a_member_reaches_no_further_than_what_encloses_it() {
+    let dir = layered_package();
+    std::fs::write(
+        dir.path().join("narrow.wado"),
+        "internal(\"./lower.wado\") struct Narrow {\n\
+         internal(\"./lower.wado\", \"./emit.wado\") wide: i32,\n\
+         }\n\
+         impl Narrow {\n\
+         internal(\"./lower.wado\", \"./emit.wado\") fn make() -> i32 { return 0; }\n\
+         }\n",
+    )
+    .unwrap();
+    let entries = reach_json(dir.path(), &[]);
+    for name in ["Narrow.wide", "Narrow::make"] {
+        assert_eq!(strings(&entry(&entries, name)["reaches"]), ["lower.wado"]);
+    }
+}
+
+#[test]
+fn a_module_left_out_still_matches_the_paths_naming_it() {
+    let dir = layered_package();
+    std::fs::write(
+        dir.path().join("emit.wado"),
+        "internal fn emitted() -> i32 { return \"text\"; }\n",
+    )
+    .unwrap();
+    let entries = reach_json(dir.path(), &[]);
+    let bound = entries.iter().find(|e| e["kind"] == "bound").unwrap();
+    assert_eq!(strings(&bound["unmatched"]), [] as [&str; 0]);
+}
+
+#[test]
+fn symbol_loads_the_module_it_names_though_discovery_skips_it() {
+    let dir = layered_package();
+    let status = std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(dir.path())
+        .status()
+        .unwrap();
+    assert!(status.success());
+    std::fs::write(dir.path().join(".gitignore"), "hidden.wado\n").unwrap();
+    std::fs::write(
+        dir.path().join("hidden.wado"),
+        "internal(\"./lower.wado\") fn hidden_only() -> i32 { return 5; }\n",
+    )
+    .unwrap();
+    let entries = reach_json(dir.path(), &["--symbol", "./hidden.wado#hidden_only"]);
+    assert_eq!(entries.len(), 1, "{entries:#?}");
+    assert_eq!(entries[0]["name"], "hidden_only");
+}
+
+#[test]
 fn a_subdirectory_reports_its_own_entries_against_the_whole_package() {
     let dir = layered_package();
     std::fs::create_dir(dir.path().join("sub")).unwrap();
@@ -264,7 +316,7 @@ fn an_associated_constant_is_reported() {
     let dir = layered_package();
     std::fs::write(
         dir.path().join("emit.wado"),
-        "struct Emitter {}\n\
+        "internal struct Emitter {}\n\
          impl Emitter { internal(\"./lower.wado\") const LIMIT: i32 = 1; }\n",
     )
     .unwrap();

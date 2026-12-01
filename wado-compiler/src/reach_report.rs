@@ -8,11 +8,12 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use crate::ast::{AstId, Item, Module, Visibility};
+use crate::ast::{AstId, ImplBlock, Item, Module, Visibility};
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
-use crate::reach::{PathSet, Reaches, bound_attribute};
+use crate::reach::{PathSet, Reach, Reaches, bound_attribute};
 use crate::semantics::Semantics;
+use crate::signature_reach::head_reach;
 use crate::token::Span;
 use crate::unparse::unparse_type_into;
 
@@ -53,9 +54,18 @@ impl ReachEntry {
 
 /// Every path-scoped declaration and module bound in the modules of the
 /// entry's package, by module path and line. Another package's modules, nested
-/// or imported, spell their paths from their own root.
+/// or imported, spell their paths from their own root. `left_out` are the
+/// paths of the package's modules the caller did not load: a path naming one
+/// is not unmatched, though no reach can list it.
 #[must_use]
-pub fn reach_report(sem: &Semantics) -> Vec<ReachEntry> {
+pub fn reach_report(sem: &Semantics, left_out: &[String]) -> Vec<ReachEntry> {
+    assert!(
+        sem.modules[&sem.entry_module_source]
+            .items
+            .iter()
+            .all(|item| matches!(item, Item::Use(_))),
+        "the entry must only import the package's modules"
+    );
     let reaches = sem.symbols.reaches();
     let users = Users::collect(sem, reaches);
     let mut entries = Vec::new();
@@ -74,6 +84,7 @@ pub fn reach_report(sem: &Semantics) -> Vec<ReachEntry> {
             path,
             bound: reaches.bound(source),
             package: &package_paths,
+            left_out,
         };
         if let Some(bound) = report.bound {
             let span = bound_attribute(module)
@@ -82,23 +93,37 @@ pub fn reach_report(sem: &Semantics) -> Vec<ReachEntry> {
             entries.push(report.entry(
                 Subject::Bound,
                 span,
-                Visibility::Internal,
+                reaches.reach(Visibility::Internal, source),
                 vec![bound],
                 owned(users.by_module.get(source)),
             ));
         }
-        for (name, id, visibility, span) in scoped_declarations(module) {
-            let Visibility::Within(scope) = visibility else {
+        for decl in scoped_declarations(module) {
+            let Visibility::Within(scope) = decl.visibility else {
                 unreachable!("only path-scoped declarations are listed");
+            };
+            let cap = match decl.enclosing {
+                Enclosing::Module => Reach::Everywhere,
+                Enclosing::Owner(visibility) => reaches.reach(visibility, source),
+                // An analysis that stopped before resolving leaves the head's
+                // names unweighed, and the CLI warns its result incomplete.
+                Enclosing::Impl(block) => {
+                    sem.resolutions().map_or(Reach::Everywhere, |resolutions| {
+                        head_reach(resolutions, block)
+                    })
+                }
             };
             let mut sets = vec![reaches.scope(scope)];
             sets.extend(report.bound);
             entries.push(report.entry(
-                Subject::Declaration { name, def: id },
-                span,
-                visibility,
+                Subject::Declaration {
+                    name: decl.name,
+                    def: decl.id,
+                },
+                decl.span,
+                reaches.meet(&reaches.reach(decl.visibility, source), &cap),
                 sets,
-                owned(users.by_def.get(&id)),
+                owned(users.by_def.get(&decl.id)),
             ));
         }
     }
@@ -110,8 +135,8 @@ pub fn reach_report(sem: &Semantics) -> Vec<ReachEntry> {
 /// else its module's bound. `None` when neither limits it, or when it lies
 /// outside the entry's package.
 #[must_use]
-pub fn reach_of(sem: &Semantics, def: AstId) -> Option<ReachEntry> {
-    let mut entries = reach_report(sem);
+pub fn reach_of(sem: &Semantics, def: AstId, left_out: &[String]) -> Option<ReachEntry> {
+    let mut entries = reach_report(sem, left_out);
     let own = entries
         .iter()
         .position(|e| matches!(&e.subject, Subject::Declaration { def: d, .. } if *d == def));
@@ -185,6 +210,7 @@ struct Reporter<'s> {
     path: &'s str,
     bound: Option<&'s PathSet>,
     package: &'s [(&'s ModuleSource, &'s str)],
+    left_out: &'s [String],
 }
 
 impl Reporter<'_> {
@@ -192,11 +218,10 @@ impl Reporter<'_> {
         &self,
         subject: Subject,
         span: Span,
-        visibility: Visibility,
+        reach: Reach,
         sets: Vec<&PathSet>,
         used_by: Vec<String>,
     ) -> ReachEntry {
-        let reach = self.reaches.reach(visibility, self.source);
         let reaches = self
             .package
             .iter()
@@ -208,7 +233,9 @@ impl Reporter<'_> {
             let matches_one = self
                 .package
                 .iter()
-                .any(|(_, path)| pattern.matches(Path::new(path)));
+                .map(|(_, path)| *path)
+                .chain(self.left_out.iter().map(String::as_str))
+                .any(|path| pattern.matches(Path::new(path)));
             if !matches_one && !unmatched.iter().any(|seen| seen == written) {
                 unmatched.push(written.to_string());
             }
@@ -225,23 +252,57 @@ impl Reporter<'_> {
     }
 }
 
-/// Each declaration of `module` whose modifier is `internal("…")`: its name,
-/// id, visibility and name span.
-fn scoped_declarations(module: &Module) -> Vec<(String, AstId, Visibility, Span)> {
+/// What a declaration's reach is capped by.
+enum Enclosing<'m> {
+    Module,
+    /// A struct's or a resource's own modifier.
+    Owner(Visibility),
+    Impl(&'m ImplBlock),
+}
+
+struct ScopedDecl<'m> {
+    name: String,
+    id: AstId,
+    visibility: Visibility,
+    span: Span,
+    enclosing: Enclosing<'m>,
+}
+
+/// Each declaration of `module` whose modifier is `internal("…")`.
+fn scoped_declarations(module: &Module) -> Vec<ScopedDecl<'_>> {
     let mut found = Vec::new();
-    let mut take = |name: String, id, visibility, span| {
+    let mut take = |name: String, id, visibility, span, enclosing| {
         if matches!(visibility, Visibility::Within(_)) {
-            found.push((name, id, visibility, span));
+            found.push(ScopedDecl {
+                name,
+                id,
+                visibility,
+                span,
+                enclosing,
+            });
         }
     };
     for item in &module.items {
         match item {
-            Item::Function(f) => take(f.name.clone(), f.id, f.visibility, f.name_span),
+            Item::Function(f) => take(
+                f.name.clone(),
+                f.id,
+                f.visibility,
+                f.name_span,
+                Enclosing::Module,
+            ),
             Item::Struct(s) => {
-                take(s.name.clone(), s.id, s.visibility, s.name_span);
+                take(
+                    s.name.clone(),
+                    s.id,
+                    s.visibility,
+                    s.name_span,
+                    Enclosing::Module,
+                );
                 for field in &s.fields {
                     let name = format!("{}.{}", s.name, field.name);
-                    take(name, field.id, field.visibility, field.name_span);
+                    let owner = Enclosing::Owner(s.visibility);
+                    take(name, field.id, field.visibility, field.name_span, owner);
                 }
             }
             Item::Impl(block) => {
@@ -249,31 +310,52 @@ fn scoped_declarations(module: &Module) -> Vec<(String, AstId, Visibility, Span)
                 unparse_type_into(&block.ty, &mut owner);
                 for method in &block.methods {
                     let name = format!("{owner}::{}", method.name);
-                    take(name, method.id, method.visibility, method.name_span);
+                    let head = Enclosing::Impl(block);
+                    take(name, method.id, method.visibility, method.name_span, head);
                 }
                 for constant in &block.constants {
                     let name = format!("{owner}::{}", constant.name);
-                    take(name, constant.id, constant.visibility, constant.name_span);
+                    let head = Enclosing::Impl(block);
+                    take(
+                        name,
+                        constant.id,
+                        constant.visibility,
+                        constant.name_span,
+                        head,
+                    );
                 }
             }
             Item::Resource(r) => {
-                take(r.name.clone(), r.id, r.visibility, r.name_span);
+                take(
+                    r.name.clone(),
+                    r.id,
+                    r.visibility,
+                    r.name_span,
+                    Enclosing::Module,
+                );
                 for method in &r.methods {
                     let name = format!("{}::{}", r.name, method.name);
-                    take(name, method.id, method.visibility, method.name_span);
+                    let owner = Enclosing::Owner(r.visibility);
+                    take(name, method.id, method.visibility, method.name_span, owner);
                 }
             }
             Item::TupleTypeDecl(d) => {
                 let mut head = String::new();
                 unparse_type_into(&d.head, &mut head);
-                take(head, d.id, d.visibility, d.span);
+                take(head, d.id, d.visibility, d.span, Enclosing::Module);
             }
             other => {
                 let Some(visibility) = other.visibility() else {
                     continue;
                 };
                 let name = declared_name(other).expect("an item with a modifier has a name");
-                take(name.to_string(), other.id(), visibility, other.span());
+                take(
+                    name.to_string(),
+                    other.id(),
+                    visibility,
+                    other.span(),
+                    Enclosing::Module,
+                );
             }
         }
     }

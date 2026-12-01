@@ -92,7 +92,7 @@ impl Walk<'_> {
                 self.function(f, &reach);
             }
             Item::Impl(block) => {
-                let head = self.head_reach(block);
+                let head = head_reach(self.resolutions, block);
                 // A trait impl's member carries no modifier of its own, so the
                 // head is all that decides; an inherent one's own claim caps.
                 let claimed = |walk: &Self, declared: Reach| match block.trait_type {
@@ -231,29 +231,24 @@ impl Walk<'_> {
             ));
         }
     }
+}
 
-    /// The reach of the declaration `id` names. A binder carries none.
-    fn site_reach(&self, id: AstId) -> Option<Reach> {
-        let def = self.resolutions.declared(id)?;
-        Some(self.resolutions.defs().reach(def))
+/// How far an impl's members reach. An impl declares no visibility of its
+/// own, so it takes one from what a caller must write to select it: the
+/// head, and the bounds gating it — a type that cannot name `T`'s bound
+/// cannot satisfy it, and so never reaches the members.
+pub(crate) fn head_reach(resolutions: &Resolutions, block: &ImplBlock) -> Reach {
+    let defs = resolutions.defs();
+    let mut sites = Sites(Vec::new());
+    for ty in block.trait_type.iter().chain([&block.ty]) {
+        sites.visit_type(ty);
     }
-
-    /// How far an impl's members reach. An impl declares no visibility of its
-    /// own, so it takes one from what a caller must write to select it: the
-    /// head, and the bounds gating it — a type that cannot name `T`'s bound
-    /// cannot satisfy it, and so never reaches the members.
-    fn head_reach(&self, block: &ImplBlock) -> Reach {
-        let mut sites = Sites(Vec::new());
-        for ty in block.trait_type.iter().chain([&block.ty]) {
-            sites.visit_type(ty);
-        }
-        sites.visit_generic_params(&block.type_params);
-        sites
-            .0
-            .into_iter()
-            .filter_map(|(id, _)| self.site_reach(id))
-            .fold(Reach::Everywhere, |a, b| self.reaches.meet(&a, &b))
-    }
+    sites.visit_generic_params(&block.type_params);
+    sites
+        .0
+        .into_iter()
+        .filter_map(|(id, _)| Some(defs.reach(resolutions.declared(id)?)))
+        .fold(Reach::Everywhere, |a, b| defs.reaches().meet(&a, &b))
 }
 
 /// Collects the reference sites under whatever it is pointed at, through the

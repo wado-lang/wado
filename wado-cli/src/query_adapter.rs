@@ -430,7 +430,7 @@ async fn prepare_references_query(notation: &str, base: &str) -> Result<SymbolQu
     let parsed = parse_notation(notation)?;
     let env = query_env(base).await?;
     let invocations = symbol_invocations(&parsed, &env).await?;
-    let engine = open_workspace(&env, Some(&parsed.module), invocations).await?;
+    let (engine, _) = open_workspace(&env, Some(&parsed.module), invocations).await?;
     Ok(SymbolQuery {
         parsed,
         engine,
@@ -446,12 +446,13 @@ async fn prepare_references_query(notation: &str, base: &str) -> Result<SymbolQu
 /// files are probed one by one, since two can disagree only together: two
 /// Kiln clauses reading one schema with different options, say, which separate
 /// programs may hold. What is left out, and an error no file answers for, are
-/// warned of, since either leaves the answer short.
+/// warned of, since either leaves the answer short. The engine comes back with
+/// the specs of the files left out.
 async fn open_workspace(
     env: &QueryEnv,
     target: Option<&str>,
     invocations: Option<InvocationIndex>,
-) -> Result<wado_lsp::Engine, CliExit> {
+) -> Result<(wado_lsp::Engine, Vec<String>), CliExit> {
     let mut loadable: Vec<String> = workspace_module_specs(&env.base_dir)?
         .into_iter()
         .filter(|spec| Some(spec.as_str()) != target)
@@ -466,7 +467,7 @@ async fn open_workspace(
         let errors = engine.analysis_errors(&env.uri, &env.host).await;
         if errors.is_empty() {
             warn_left_out(&dropped);
-            return Ok(engine);
+            return Ok((engine, dropped));
         }
         let mut failing: Vec<String> = loadable
             .iter()
@@ -491,7 +492,7 @@ async fn open_workspace(
                 "warning: the analysis stops on an error no single file causes, so the \
                  result may be incomplete; `wado check` reports why"
             );
-            return Ok(engine);
+            return Ok((engine, dropped));
         }
         loadable.retain(|spec| !failing.contains(spec));
         dropped.extend(failing);
@@ -814,9 +815,14 @@ pub async fn run_reach(
     let from = from
         .map(|from| package_module(&env.base_dir, from))
         .transpose()?;
-    let engine = open_workspace(&env, None, None).await?;
+    let target = parsed.as_ref().map(|parsed| parsed.module.as_str());
+    let (engine, dropped) = open_workspace(&env, target, None).await?;
+    let left_out: Vec<String> = dropped
+        .iter()
+        .map(|spec| spec.trim_start_matches("./").to_string())
+        .collect();
     let mut entries = match engine
-        .reach_report(&env.uri, parsed.as_ref(), &env.host)
+        .reach_report(&env.uri, parsed.as_ref(), &left_out, &env.host)
         .await
     {
         Ok(entries) => entries,
