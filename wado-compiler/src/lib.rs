@@ -2772,7 +2772,7 @@ fn build_after_load<H: CompilerHost>(
         wir_package
             .import_plan
             .iter()
-            .any(|entry| entry.fq.split_once('/').is_some_and(|(p, _)| p == package))
+            .any(|entry| entry.package() == package)
     }) {
         logger.warn_at(compiler_host::Code::UnportableImport, message, span);
     }
@@ -2780,13 +2780,12 @@ fn build_after_load<H: CompilerHost>(
     // A component of any other world reaching a test-world-only package would
     // build and then fail to instantiate wherever it runs.
     if !nir.is_test_world()
-        && let Some((entry, package)) = wir_package.import_plan.iter().find_map(|entry| {
-            let (package, _) = entry.fq.split_once('/')?;
-            TEST_WORLD_ONLY_PACKAGES
-                .contains(&package)
-                .then_some((entry, package))
-        })
+        && let Some(entry) = wir_package
+            .import_plan
+            .iter()
+            .find(|entry| TEST_WORLD_ONLY_PACKAGES.contains(&entry.package()))
     {
+        let package = entry.package();
         report_without_span(
             logger,
             compiler_host::Code::TestWorldOnlyImport,
