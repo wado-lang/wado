@@ -929,9 +929,9 @@ fn decode_entry(codes: &LinearArray<i32>, table: i32, root_bits: i32, hold: u64)
 }
 
 // The room one decoded symbol may take: the longest match (RFC 1951 section
-// 3.2.5), and the 7 bytes an 8-byte copy writes past its end.
+// 3.2.5), and the 15 bytes a 16-byte copy writes past its end.
 
-global SYMBOL_ROOM: i32 = 258 + 7;
+global SYMBOL_ROOM: i32 = 258 + 15;
 
 // A decode's output, in linear memory: `len` bytes written, of at most `max`,
 // the stream being decoded from `start` on. The bytes past `len` are room the
@@ -996,9 +996,15 @@ impl Output {
         let mut from = self.len - dist;
         let mut to = self.len;
         let end = to + length;
-        if dist >= 8 {
-            // Eight bytes at a time: each word read ends where its write
-            // begins or earlier, so it reads only bytes already written.
+        // A vector or a word at a time: each read ends where its write begins
+        // or earlier, so it reads only bytes already written.
+        if dist >= 16 {
+            while to < end {
+                unchecked self.bytes.store_at(to, unchecked self.bytes.load_at::<v128>(from));
+                from += 16;
+                to += 16;
+            }
+        } else if dist >= 8 {
             while to < end {
                 unchecked self.bytes.store_at(to, unchecked self.bytes.load_at::<u64>(from));
                 from += 8;
