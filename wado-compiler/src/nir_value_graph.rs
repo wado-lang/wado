@@ -431,6 +431,23 @@ pub enum ValueKind {
     },
 }
 
+/// An operand constant by what it is and the type recorded for it: promotion
+/// gives each occurrence a `ValueId` of its own, so a key comparing values
+/// compares these.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct ConstIdentity(OperandLiteral, Option<TypeId>);
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+enum OperandLiteral {
+    Int(u64),
+    Float(u64),
+    Bool(bool),
+    Char(char),
+    Null,
+    Unit,
+    UnitCase(TypeId, u32),
+}
+
 impl ValueKind {
     /// Whether this value denotes a compile-time constant. Ask, never re-list
     /// the cases at a call site.
@@ -710,13 +727,39 @@ impl ValuePool {
         self.alloc(kind, Some(type_id))
     }
 
-    /// Whether `a` and `b` are one value: one id, or two operand constants
-    /// [`Self::alloc_unshared`] gave an id apiece, equal in kind and type.
+    /// What the operand constant `v` is, whatever id [`Self::alloc_unshared`]
+    /// gave it, or `None` for any other value.
+    pub fn constant_identity(&self, v: ValueId) -> Option<ConstIdentity> {
+        let literal = match *self.kind(v) {
+            ValueKind::Int(n, _) => OperandLiteral::Int(n),
+            ValueKind::Float(bits, _) => OperandLiteral::Float(bits),
+            ValueKind::Bool(b) => OperandLiteral::Bool(b),
+            ValueKind::Char(c) => OperandLiteral::Char(c),
+            ValueKind::Null => OperandLiteral::Null,
+            ValueKind::Unit => OperandLiteral::Unit,
+            ValueKind::UnitCase {
+                variant_type,
+                case_index,
+            } => OperandLiteral::UnitCase(variant_type, case_index),
+            ValueKind::Const(..)
+            | ValueKind::Opaque(_)
+            | ValueKind::Binary { .. }
+            | ValueKind::Unary { .. }
+            | ValueKind::Cast { .. }
+            | ValueKind::Select { .. }
+            | ValueKind::LoopPhi { .. }
+            | ValueKind::FieldAccess { .. } => return None,
+        };
+        Some(ConstIdentity(literal, self.type_of(v)))
+    }
+
+    /// Whether `a` and `b` are one value: one id, or two operand constants of
+    /// one [`ConstIdentity`].
     pub fn same(&self, a: ValueId, b: ValueId) -> bool {
         a == b
-            || (self.kind(a).is_operand_constant()
-                && self.kind(a) == self.kind(b)
-                && self.type_of(a) == self.type_of(b))
+            || self
+                .constant_identity(a)
+                .is_some_and(|c| Some(c) == self.constant_identity(b))
     }
 
     /// Name an evaluated constant, whatever its shape — the single place that

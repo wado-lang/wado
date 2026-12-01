@@ -21,7 +21,7 @@ use crate::nir_arena::{
 };
 use crate::nir_engine::Engine;
 use crate::nir_package::NirPackage;
-use crate::nir_value_graph::{ValueId, ValueKind};
+use crate::nir_value_graph::{ConstIdentity, ValueId, ValueKind};
 use crate::niri::EditSink;
 use crate::optimize::const_folding::EngineSink;
 use crate::optimize::mod_ref;
@@ -1125,9 +1125,7 @@ pub(super) fn is_hoistable_unop(op: NirUnaryOp) -> bool {
 pub(super) enum PureShape {
     Local(u32),
     Value(u32),
-    /// A constant by what it is: promotion gives each occurrence a `ValueId`
-    /// of its own.
-    Constant(ValueKind, Option<TypeId>),
+    Constant(ConstIdentity),
     Field(Box<Self>, u32),
     Unary(u8, Box<Self>),
     Binary(u8, Box<Self>, Box<Self>),
@@ -1145,12 +1143,11 @@ impl PureShape {
         let e = match op {
             Operand::Expr(e) => e,
             Operand::Value(v) => {
-                let kind = body.values.kind(v);
-                return Some(if kind.is_operand_constant() {
-                    Self::Constant(kind.clone(), body.values.type_of(v))
-                } else {
-                    Self::Value(v.index())
-                });
+                return Some(
+                    body.values
+                        .constant_identity(v)
+                        .map_or(Self::Value(v.index()), Self::Constant),
+                );
             }
         };
         let mut sub = |op: Operand| Self::of(body, op, local).map(Box::new);
