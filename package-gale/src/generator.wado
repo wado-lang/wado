@@ -43,9 +43,6 @@ export struct Options {
     /// What the parser promises about its tree. "Choosing a prediction mode"
     /// in the README lists the modes.
     pub prediction: PredictionMode = PredictionMode::Exact,
-    /// Emit `walk_spans`, which hands the caller each node of a parse's tree
-    /// as byte spans, for `reduce`. `"verify"` emits it regardless.
-    pub walk_spans: bool = false,
 }
 
 impl Deserialize for Options;
@@ -153,7 +150,6 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> with Stream
         trace: req.options.trace,
         fragment_entries: req.options.fragment_entries,
         prediction: req.options.prediction,
-        walk_spans: req.options.walk_spans,
         module: Option::Some(module),
     };
     let generated = codegen_generate(&mut grammar, &gen_opts);

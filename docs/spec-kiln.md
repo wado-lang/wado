@@ -171,7 +171,7 @@ point of the same package, such as a command line, can read the same struct.
 is published like any type an export reaches
 ([Published Types](./spec-components.md#published-types)): it is declared
 `export`, and so is every type its fields name. Every field is `pub`, since a
-WIT record shows them all. Gale declares four, one of them an `enum` it
+WIT record shows them all. Gale declares three, one of them an `enum` it
 re-exports with `export use`:
 
 <!-- {"source": "package-gale/src/generator.wado"} -->
@@ -189,9 +189,6 @@ export struct Options {
     /// What the parser promises about its tree. "Choosing a prediction mode"
     /// in the README lists the modes.
     pub prediction: PredictionMode = PredictionMode::Exact,
-    /// Emit `walk_spans`, which hands the caller each node of a parse's tree
-    /// as byte spans, for `reduce`. `"verify"` emits it regardless.
-    pub walk_spans: bool = false,
 }
 ```
 

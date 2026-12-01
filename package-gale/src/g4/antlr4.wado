@@ -7,7 +7,6 @@ use antlr4 from "../../assets/grammar/ANTLRv4Lexer.g4"
         generator: {
             module: "../generator.wado",
             inputs: ["../../assets/grammar/ANTLRv4Parser.g4"],
-            options: { walk_spans: true },
         },
     };
 use {
@@ -139,6 +138,6 @@ pub fn parse_grammar<S: AsStrSlice>(text: S) -> ParseResult {
 pub fn grammar_tree(text: &String) -> ReduceTree {
     let p = parse_grammar(text);
     let mut tree = ReduceTree::new();
-    antlr4::walk_spans(&p.cst, &p.tokens, |k, s, e| tree.open(k, s, e), |s, e| tree.leaf(s, e), || tree.close());
+    p.walk(|k, s, e| tree.open(k, s, e), || tree.close(), |_, _, s, e| tree.leaf(s, e));
     return tree;
 }

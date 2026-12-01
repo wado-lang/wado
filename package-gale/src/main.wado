@@ -17,7 +17,6 @@ use { render_lexer_dump } from "./lexer_dump.wado";
 struct GenArgs {
     trace: bool = false,
     prediction: PredictionMode = PredictionMode::Exact,
-    walk_spans: bool = false,
     log_level: Option<String> = null,
     output: Option<String> = null,
     /// Highlight query files, each named by its own `--highlights`.
@@ -60,11 +59,7 @@ internal fn gale() -> Result<(), String> with (Stdout, Environment, Preopens) {
     return match parse::<Command>(argv) {
         Ok(Command::Gen(g)) => {
             apply_log_level(&g.log_level)?;
-            cmd_gen(g.grammars, g.highlights, &g.output, GenerateOptions {
-                trace: g.trace,
-                prediction: g.prediction,
-                walk_spans: g.walk_spans,
-            });
+            cmd_gen(g.grammars, g.highlights, &g.output, GenerateOptions { trace: g.trace, prediction: g.prediction });
         },
         Ok(Command::Dump(d)) => {
             apply_log_level(&d.log_level)?;
@@ -83,7 +78,7 @@ fn command_name(argv: &List<String>) -> String {
     return "gale";
 }
 
-global USAGE: String = "Usage: gale gen [--trace] [--prediction <mode>] [--walk-spans] [--log-level <level>] [--output <file>] [--highlights <query.scm> ...] <grammar.g4> [grammar2.g4 ...]
+global USAGE: String = "Usage: gale gen [--trace] [--prediction <mode>] [--log-level <level>] [--output <file>] [--highlights <query.scm> ...] <grammar.g4> [grammar2.g4 ...]
        gale dump [--atn | --lexer] [--log-level <level>] <grammar.g4> [grammar2.g4 ...]
        <mode> is exact, longest or verify (default exact)
        <level> is trace, debug, info, warn or error (default warn)";

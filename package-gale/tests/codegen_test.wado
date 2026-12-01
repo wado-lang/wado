@@ -801,19 +801,6 @@ test "a group of one empty alternative parses as the jar's tree" {
     }
 }
 
-test "walk_spans walks any prediction's tree as byte spans" {
-    let walking = GenerateOptions { walk_spans: true };
-    let walked = run_beside(
-        gen_with(OPAQUE_CONTINUED_G4, &walking).source,
-        "let p = parse(\"Z Z\");
-let mut out = String::new();
-walk_spans(&p.cst, &p.tokens, |kind, start, end| out.push_str(`(${kind} ${start}-${end} `), |start, end| out.push_str(`${start}-${end} `), || out.push_str(\") \"));
-println(out);
-",
-    ).stdout;
-    assert walked == "(0 0-3 (1 0-3 (2 0-3 0-1 2-3 ) ) 3-3 ) \n", walked;
-}
-
 // `(a | a B)` shares `a`, which hides the deciding token. The tournament takes
 // the longest scan, `a B`, and strands the `B` the rule still owes.
 
@@ -7072,7 +7059,7 @@ test "a reference to a rule no grammar defines is reported" {
 // What a failed run reports
 // ---------------------------------------------------------------------------
 
-global USAGE: String = "Usage: gale gen [--trace] [--prediction <mode>] [--walk-spans] [--log-level <level>] [--output <file>] [--highlights <query.scm> ...] <grammar.g4> [grammar2.g4 ...]
+global USAGE: String = "Usage: gale gen [--trace] [--prediction <mode>] [--log-level <level>] [--output <file>] [--highlights <query.scm> ...] <grammar.g4> [grammar2.g4 ...]
        gale dump [--atn | --lexer] [--log-level <level>] <grammar.g4> [grammar2.g4 ...]
        <mode> is exact, longest or verify (default exact)
        <level> is trace, debug, info, warn or error (default warn)";

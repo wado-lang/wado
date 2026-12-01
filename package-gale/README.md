@@ -271,19 +271,9 @@ inputs, not for use.
 
 A mismatch found on a large input can be shrunk to a small one that still
 shows it. `wado-lang:gale` exports `reduce`, which cuts the text down guided by
-<<<<<<< HEAD
-its syntax tree, and `ReduceTree`, the tree it reads. A parser generated under
-`"verify"` also carries `walk_spans`, which builds that tree from a parse. The
-`walk_spans: true` option emits it under any prediction mode
-(`gale gen --walk-spans`).
-||||||| bd071827f4c
-its syntax tree, and `ReduceTree`, the tree it reads. A parser generated under
-`"verify"` also carries `walk_spans`, which builds that tree from a parse:
-=======
 its syntax tree, and `ReduceTree`, the tree it reads. A parse's `walk` builds
 that tree, handing over each node's rule and span and each token's index, kind
 and span:
->>>>>>> origin/main
 
 ```wado
 use { reduce, ReduceTree } from "wado-lang:gale";
