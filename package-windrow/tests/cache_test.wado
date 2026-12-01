@@ -107,8 +107,8 @@ test "the units of a sample are what this version gathers" {
     let scanner = Scanner::new(20, Measure::ShapeOrNames);
     let digests = trees().into_iter().map(|t| sha256(&scanner.units_of(&t).to_bytes()).to_hex()).collect();
     let pinned: List<String> = [
-        "a709f140b411245e0982e2be63d35975b7918eea79e46b6109bc802db95ba729",
-        "dc421916252f3d84c2c2a23755fb7464f6408d46c3e76d37d0ae4cd798335ac7",
+        "0504b64c30e6defdeddb35ae7fe565b187ca7b10dcf8e0cd24fd4839064fe9be",
+        "b7f51a612339ebc123d038fd5cf040710aaf59af3be96b0e82b3f1ad303cd4b6",
     ];
-    assert UNITS_VERSION == 1 && digests == pinned, "a cache keeps units under their version: advance UNITS_VERSION, then pin";
+    assert UNITS_VERSION == 2 && digests == pinned, "a cache keeps units under their version: advance UNITS_VERSION, then pin";
 }

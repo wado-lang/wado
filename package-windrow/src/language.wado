@@ -1,6 +1,7 @@
 //! What a language adapter tells the rest about its language, and the reading
 //! of its parser's result into a `Tree` that follows from it.
 
+use { HashSet } from "core:collections";
 use { Tree, TokenClass } from "./tree.wado";
 
 /// A language Windrow reads: the extensions its files end in, the text of the
@@ -22,35 +23,30 @@ pub enum TestMark {
 /// kind's class, `Spelled` aside. `marks_test` says, for a node's kind and
 /// text, which node it marks as test code: a fixture repeats its shape on
 /// purpose. `sequence` is the node kind whose children are statements.
-/// `declares` is the keyword before a function's name, `member` and `path` the
-/// tokens beside a name that resolves elsewhere, and `calls` those after a
-/// name called.
+///
+/// The rest tell a local name from one that resolves elsewhere, by syntax
+/// alone. A name's holders are the node holding its token and that node's
+/// parent. `binds` are the node kinds whose name a holder binds: a variable,
+/// a parameter, a generic parameter, a label, a function's own name. A binding
+/// is in scope throughout the nearest enclosing node of a `scopes` kind.
+/// `fields` are the node kinds whose name is a field's, and `qualifiers` the
+/// tokens after which a name is a member of what precedes it.
 pub struct Grammar {
     pub class_of: fn(i32) -> TokenClass,
     pub marks_test: fn(i32, StrSlice) -> TestMark,
     pub sequence: i32,
-    pub declares: i32,
-    pub member: i32,
-    pub path: i32,
-    pub calls: List<i32>,
+    pub binds: List<i32>,
+    pub scopes: List<i32>,
+    pub fields: List<i32>,
+    pub qualifiers: List<i32>,
 }
 
-impl Grammar {
-    /// Whether a name is one a reader resolves outside the code around it,
-    /// read off its neighbours since nothing here resolves names: a type or a
-    /// variant (capitalized), a field or a method (after `member`), a path
-    /// segment (beside `path`), or a function called (before one of `calls`).
-    /// What is left is mostly a local, which a copy is free to rename, and so
-    /// is the name a function declares: a copy takes a new one.
-    fn spells(&self, source: &String, start: i32, previous: i32, next: i32) -> bool {
-        let first = unchecked source.byte_at(start);
-        return previous != self.declares
-            && (first >= b'A' && first <= b'Z'
-                || previous == self.member
-                || previous == self.path
-                || next == self.path
-                || self.calls.contains(&next));
-    }
+/// What a name token is, by where it stands.
+enum Role {
+    NotName,
+    Member,
+    Binding,
+    Reference,
 }
 
 /// The tree of `source` from its first syntax error, if any, and its parse's
@@ -68,13 +64,26 @@ pub fn read(
     if let Some(error) = error {
         return Err(error);
     }
+    let mut classes: List<TokenClass> = [];
+    let mut class_of = |kind: i32| {
+        while classes.len() <= kind {
+            classes.push((grammar.class_of)(classes.len()));
+        }
+        return classes[kind];
+    };
     let mut test_code: List<bool> = [];
-    let mut token_kinds: List<i32> = [];
+    let mut node_kinds: List<i32> = [];
+    let mut scope_of: List<i32> = [];
+    let mut bound: List<HashSet<String>> = [];
+    let mut roles: List<Role> = [];
     let mut open: List<i32> = [];
+    let mut previous = -1;
     walk(
         |kind, start, end| {
             let node = test_code.len();
             test_code.push(false);
+            node_kinds.push(kind);
+            scope_of.push(-1);
             match (grammar.marks_test)(kind, source.slice(start, end)) {
                 _::None => {
                 },
@@ -86,14 +95,47 @@ pub fn read(
         || {
             open.pop();
         },
-        |_, kind, _, _| token_kinds.push(kind),
+        |_, kind, start, end| {
+            let after = previous;
+            previous = kind;
+            if !(class_of(kind) matches { _::Name }) {
+                roles.push(Role::NotName);
+                return;
+            }
+            let holder = node_kinds[open[open.len() - 1]];
+            let parent = if open.len() > 1 { node_kinds[open[open.len() - 2]] } else { -1 };
+            let held_by = |kinds: &List<i32>| kinds.contains(&holder) || kinds.contains(&parent);
+            if grammar.qualifiers.contains(&after) || held_by(&grammar.fields) {
+                roles.push(Role::Member);
+                return;
+            }
+            if !held_by(&grammar.binds) {
+                roles.push(Role::Reference);
+                return;
+            }
+            let mut at = open.len() - 1;
+            while at >= 0 && !grammar.scopes.contains(&node_kinds[open[at]]) {
+                at -= 1;
+            }
+            if at < 0 {
+                roles.push(Role::Reference);
+                return;
+            }
+            let scope = open[at];
+            if scope_of[scope] < 0 {
+                scope_of[scope] = bound.len();
+                bound.push(HashSet::new());
+            }
+            bound[scope_of[scope]].insert(source.substr_bytes(start, end));
+            roles.push(Role::Binding);
+        },
     );
-    let mut tree = Tree::with_capacity(path, source, test_code.len() * 2 + token_kinds.len());
+    let mut tree = Tree::with_capacity(path, source, test_code.len() * 2 + roles.len());
     let mut node = -1;
     let mut depth = 0;
     let mut skip_until = -1;
     let mut token = -1;
-    let mut classes: List<TokenClass> = [];
+    let mut in_scope: List<[i32, i32]> = [];
     walk(
         |kind, start, end| {
             node += 1;
@@ -106,11 +148,17 @@ pub fn read(
                 if kind == grammar.sequence {
                     tree.mark_sequence();
                 }
+                if scope_of[node] >= 0 {
+                    in_scope.push([depth, scope_of[node]]);
+                }
             }
         },
         || {
             if skip_until < 0 {
                 tree.close();
+                if in_scope.last() matches { Some([d, _]) && d == depth } {
+                    in_scope.pop();
+                }
             } else if skip_until == depth {
                 skip_until = -1;
             }
@@ -121,17 +169,19 @@ pub fn read(
             if skip_until >= 0 {
                 return;
             }
-            while classes.len() <= kind {
-                classes.push((grammar.class_of)(classes.len()));
-            }
-            let mut class = classes[kind];
-            if class matches { _::Name } {
-                let previous = if token > 0 { token_kinds[token - 1] } else { -1 };
-                let next = if token + 1 < token_kinds.len() { token_kinds[token + 1] } else { -1 };
-                if grammar.spells(&tree.source, start, previous, next) {
-                    class = TokenClass::Spelled;
-                }
-            }
+            let class = match roles[token] {
+                _::NotName => class_of(kind),
+                _::Member => TokenClass::Spelled,
+                _::Binding => TokenClass::Name,
+                _::Reference => {
+                    let name = tree.source.as_str_slice().slice(start, end);
+                    if in_scope.iter_ref().any(|s| bound[s.1].contains_str(name)) {
+                        TokenClass::Name
+                    } else {
+                        TokenClass::Spelled
+                    }
+                },
+            };
             tree.token(kind, class, start, end);
         },
     );

@@ -10,6 +10,12 @@ values the two sets agree on, so two sets that differ can still score 1.
 It reads only the tree, never types or name resolution, so it runs fast and
 works for any language Gale has a grammar for. It reads Rust and Wado.
 
+A name a function or a closure binds, such as a variable, a parameter, a
+generic parameter or a label, stands for any other, since a copy is free to
+rename it. Every other name is kept as written: a type, a field, a method, a
+function called. Which names are bound is read off where the grammar binds
+them, so a Rust unit variant in a pattern, such as `None`, reads as a variable.
+
 ## Usage
 
 ```sh

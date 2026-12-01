@@ -13,8 +13,8 @@ Gale parser and hands `read` the first error and the parse's `walk`, whose
 callbacks name no grammar's types where the parse does, since each generated
 parser inlines its own runtime. `read`
 builds a `Tree`, which names no grammar's types, sorting each token into a
-`TokenClass` by the grammar's `Grammar`: it keeps the spelling of a name that
-resolves outside the function (a type, a path, a callee), marks the nodes whose
+`TokenClass` by the grammar's `Grammar`: it keeps the spelling of a name no
+enclosing function or closure binds (a type, a field, a callee), marks the nodes whose
 children are statements, and leaves test code out.
 
 `shapes` reads each node's token range and each token as its shape keeps it. A
