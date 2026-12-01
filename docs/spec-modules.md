@@ -177,10 +177,12 @@ out a module the item reaches, so an `internal` item that reaches another
 module may not name a file-private type either. `export` counts as `pub` here. Whether the type crosses the CM
 boundary is a separate question, answered at the definition site.
 
-Where an item carries no modifier of its own, its reach comes from what encloses
-it. A struct field reaches no further than its struct. An impl's member reaches
+A member reaches no further than what encloses it, whatever its own modifier
+says. A struct field reaches no further than its struct. An impl's member reaches
 no further than the impl's head, and a trait impl's no further than the trait
-either: a caller has to be able to write the head to name the member. So
+either: a caller has to be able to write the head to name the member. This cap
+is the member's reach for access as well as for its signature, so a `pub`
+field of a file-private struct is file-private. So
 `impl Add for Local` on a file-private `Local` gives its `add` that same reach,
 and `add` may then name `Local` freely. An impl's own bounds count as part of
 its head: a type that cannot name `T`'s bound cannot satisfy it, so
