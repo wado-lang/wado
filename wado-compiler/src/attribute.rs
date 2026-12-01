@@ -40,6 +40,7 @@ pub const TIMEOUT: &str = "timeout";
 pub const TODO: &str = "TODO";
 /// See [WEP: Declared Absence](../../docs/wep-2026-09-13-declared-absence.md).
 pub const UNAVAILABLE: &str = "unavailable";
+pub const WADO_HOST_BOUND: &str = "wado_host_bound";
 pub const WASM_MODULE: &str = "wasm_module";
 pub const WIRE: &str = "wire";
 pub const WORKLOAD: &str = "workload";
@@ -550,6 +551,14 @@ pub const ATTRIBUTES: &[AttributeSchema] = &[
         bodyless: None,
     },
     AttributeSchema {
+        name: WADO_HOST_BOUND,
+        targets: MODULE_TARGET,
+        args: AttrArgs::Read("`runtime` or `toolchain`"),
+        summary: "the `wado` host a program importing this module runs on",
+        stdlib_only: true,
+        bodyless: None,
+    },
+    AttributeSchema {
         name: WASM_MODULE,
         targets: MODULE_TARGET,
         args: AttrArgs::OneString,
@@ -745,6 +754,9 @@ pub fn check(written: &WrittenAttribute<'_>, in_program: bool) -> Option<Attribu
     if name == COVERAGE && !matches!(args, [AttrArg::Ident(word)] if word == "off") {
         return Some(AttributeFault::Arguments { schema });
     }
+    if name == WADO_HOST_BOUND && WadoHost::from_args(args).is_none() {
+        return Some(AttributeFault::Arguments { schema });
+    }
     if name == TIMEOUT {
         if written.earlier.iter().any(|attr| attr.name == TIMEOUT) {
             return Some(AttributeFault::Repeated {
@@ -778,6 +790,31 @@ fn traps_by_design_beside_workload(name: &str, earlier: &[Attribute]) -> Option<
         .iter()
         .any(|attr| attr.name == WORKLOAD)
         .then_some(other)
+}
+
+/// A `wado` host, which links more than a component's standard imports. Each
+/// links what the one before it does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum WadoHost {
+    /// `wado-runtime`, which `wado build --exe` links: `core:process` among
+    /// its imports.
+    Runtime,
+    /// The `wado` command running a component itself (`run`, `test`,
+    /// `serve`), which adds what needs the compiler: `core:eval`.
+    Toolchain,
+}
+
+impl WadoHost {
+    /// The host `#![wado_host_bound(…)]` names, which [`check`] admits in no
+    /// other form.
+    #[must_use]
+    pub fn from_args(args: &[AttrArg]) -> Option<Self> {
+        match args {
+            [AttrArg::Ident(word)] if word == "runtime" => Some(Self::Runtime),
+            [AttrArg::Ident(word)] if word == "toolchain" => Some(Self::Toolchain),
+            _ => None,
+        }
+    }
 }
 
 /// Whether `attrs` holds `#[coverage(off)]`, which [`check`] admits in no other

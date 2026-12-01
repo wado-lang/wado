@@ -120,6 +120,7 @@ pub mod trait_solver;
 pub mod type_table;
 pub mod unparse;
 pub mod unresolved_types;
+pub mod unportable_import;
 pub mod unused_import;
 pub mod unused_variable;
 pub mod wasm_module_calls;
@@ -165,6 +166,7 @@ pub use effect_check::{
 pub use elaborator::{Elaborator, TypeError};
 pub use flat_package::FlatPackage;
 use float_literal_pattern::float_literal_pattern_diagnostics;
+pub use attribute::WadoHost;
 use hex_suffix_lookalike::hex_suffix_lookalike_diagnostics;
 pub use lexer::{LexError, LexErrorKind, LexResult, lex, lex_in};
 pub use loader::{LoadError, LoadResult, ModuleLoader};
@@ -556,6 +558,10 @@ pub struct CompilerOptions {
     /// The caller discards the component it asks for (`wado check`), so a rule
     /// that only protects an emitted artifact does not apply.
     pub analysis_only: bool,
+    /// The `wado` host that runs the component, or `None` where any host may.
+    /// An import beyond it warns (`unportable_import`). The test world always
+    /// runs on the toolchain host.
+    pub wado_host: Option<WadoHost>,
     /// The library implements a foreign interface, `lib_world` (a provider
     /// component), whose consumers connect by interface FQ. A provider is a
     /// leaf: it resolves no providers of its own.
@@ -601,6 +607,7 @@ impl Default for CompilerOptions {
             unused_diagnostics: true,
             lib_world: None,
             analysis_only: false,
+            wado_host: None,
             is_provider: false,
             providers: Vec::new(),
             params: param_resolution::ParamInputs::default(),
@@ -1098,7 +1105,7 @@ fn undeclared_effect_diagnostics(sem: &semantics::Semantics, lints: Lints) -> Ve
 const KILN_GENERATOR_IMPL_FQ: &str = "kiln:generator/generator@0.1.0";
 
 /// The packages only `wado test` supplies.
-const TEST_WORLD_ONLY_PACKAGES: &[&str] = &["core:eval", "core:fuel"];
+const TEST_WORLD_ONLY_PACKAGES: &[&str] = &["core:fuel"];
 
 #[derive(Default)]
 struct LibSurface {
@@ -2054,12 +2061,23 @@ fn build_after_load<H: CompilerHost>(
         )
     });
 
+    let wado_host = if is_test_world {
+        Some(WadoHost::Toolchain)
+    } else {
+        options.wado_host
+    };
+    let unportable = (!options.analysis_only)
+        .then(|| unportable_import::unportable_import_diagnostics(&sem, options.lints, wado_host))
+        .unwrap_or_default();
     for diag in lint_diagnostics(
         &sem,
         options.lints,
         options.unused_diagnostics,
         is_test_world,
-    ) {
+    )
+    .into_iter()
+    .chain(unportable)
+    {
         // A lint carries the severity it words itself at, so one that only
         // remarks is not raised to a warning on the way out.
         match (diag.severity, diag.span) {
