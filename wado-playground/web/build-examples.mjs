@@ -24,7 +24,6 @@ const { transpileBytes } = await import(
   pathToFileURL(join(ROOT, "tools/jco/node_modules/@bytecodealliance/jco-transpile/dist/index.js")).href
 );
 const MAP = shimMap(pathToFileURL(`${WEB}/`));
-// Each shim's URL, with the names it exports.
 const SHIM_EXPORTS = new Map(
   await Promise.all(
     Object.values(MAP).map(async (target) => {
