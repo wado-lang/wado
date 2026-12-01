@@ -1556,11 +1556,13 @@ global WINDOW: i32 = 32768;
 
 global MAX_MATCH: i32 = 258;
 
-// The input in linear memory, with a 16-byte zero pad so a `v128` compare
-// reads past a match's end.
+// The input in linear memory, with a zero pad so a `v128` compare reads past a
+// match's end.
+
+global LOWERED_PAD: i32 = 16;
 
 fn lower_padded(input: &ByteList) -> LinearArray<u8> {
-    return LinearArray::<u8>::of_bytes(input, 0, input.len(), 16);
+    return LinearArray::<u8>::of_bytes(input, 0, input.len(), LOWERED_PAD);
 }
 
 // LZ77's search over an input: the input as `lower_padded` makes it, and the
@@ -1684,7 +1686,7 @@ pub fn deflate_huffman(input: &ByteList) -> ByteList {
 }
 
 fn huffman_lowered(input: &ByteList, lowered: LinearArray<u8>) -> ByteList
-    contract lowered.len() == input.len() + 16
+    contract lowered.len() == input.len() + LOWERED_PAD
 {
     let ltree = build_fixed_ltree();
     let dtree = build_fixed_dtree();
@@ -2462,7 +2464,7 @@ pub fn deflate_raw(input: &ByteList, level: i32 = Z_DEFAULT_COMPRESSION, strateg
 // it, which the caller may read too.
 
 fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strategy: i32) -> ByteList
-    contract level != 0 && lowered.len() == input.len() + 16
+    contract level != 0 && lowered.len() == input.len() + LOWERED_PAD
 {
     let input_len = input.len();
 
