@@ -17,14 +17,14 @@ use crate::coverage::{
 };
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
-use crate::name::unversioned_module_name;
+use crate::name::{profile_function_name, unversioned_module_name};
 use crate::rarity::Mark;
 use crate::stdlib::core_module_file;
 use crate::token::Span;
 
 /// The first line of every profile, naming its format and the format's
 /// version.
-pub const HEADER: &str = "wado-pgo 2";
+pub const HEADER: &str = "wado-pgo 3";
 
 /// The runs of each region of a function that ran, by its number within the
 /// function.
@@ -58,8 +58,9 @@ pub fn to_text(coverage: &Coverage) -> String {
         for function in &file.plan.functions {
             let _ = writeln!(
                 out,
-                "fn {:016x} {} {}",
-                function.hash, function.line, function.name
+                "fn {:016x} {}",
+                function.hash,
+                profile_function_name(&function.name)
             );
             for (index, &runs) in summed[&function.hash].iter().enumerate() {
                 if runs > 0 {
@@ -367,7 +368,7 @@ pub fn parse(text: &str) -> Result<Profile, ParseError> {
         } else if let Some(rest) = line.strip_prefix("fn ") {
             close(&mut profile, function.take())?;
             let (hash, name) = parse_function(rest)
-                .ok_or_else(|| error(number, "a function is `fn <hash> <line> <name>`"))?;
+                .ok_or_else(|| error(number, "a function is `fn <hash> <name>`"))?;
             let module = module
                 .clone()
                 .ok_or_else(|| error(number, "a function follows a `module` line"))?;
@@ -394,10 +395,10 @@ pub fn parse(text: &str) -> Result<Profile, ParseError> {
 
 /// A `fn` line's hash and name.
 fn parse_function(rest: &str) -> Option<(u64, &str)> {
-    let mut parts = rest.splitn(3, ' ');
-    let hash = parts.next().filter(|hash| hash.len() == 16)?;
-    parts.next()?.parse::<u32>().ok()?;
-    let name = parts.next().filter(|name| !name.is_empty())?;
+    let (hash, name) = rest.split_once(' ')?;
+    if hash.len() != 16 || name.is_empty() {
+        return None;
+    }
     Some((u64::from_str_radix(hash, 16).ok()?, name))
 }
 
@@ -555,7 +556,7 @@ impl MarkMap {
             let Some(recorded) = profile.counts.get(&function.hash) else {
                 // A name may stand for more than one function, so a listed
                 // one says only that the profile is behind this module.
-                if listed.contains(function.name.as_str()) {
+                if listed.contains(profile_function_name(&function.name).as_str()) {
                     self.remarks.push((
                         name,
                         format!(
@@ -751,7 +752,7 @@ mod tests {
                     hash: 0xab,
                 },
                 PlannedFunction {
-                    name: "g".to_string(),
+                    name: "g::{closure:5}".to_string(),
                     line: 5,
                     region: 2,
                     hash: 0xcd,
@@ -777,12 +778,12 @@ mod tests {
     fn a_profile_lists_every_function_and_the_regions_that_ran() {
         assert_eq!(
             to_text(&recorded()),
-            "wado-pgo 2\n\
+            "wado-pgo 3\n\
              module src/a.wado\n\
-             fn 00000000000000ab 1 f\n\
+             fn 00000000000000ab f\n\
              0 5\n\
              1 2\n\
-             fn 00000000000000cd 5 g\n"
+             fn 00000000000000cd g::{closure}\n"
         );
     }
 
@@ -832,13 +833,13 @@ mod tests {
         coverage.record(&registered, &BTreeMap::from([(0, 3), (2, 2), (3, 2)]), None);
         assert_eq!(
             to_text(&coverage),
-            "wado-pgo 2\n\
+            "wado-pgo 3\n\
              module src/a.wado\n\
-             fn 00000000000000ab 1 f\n\
+             fn 00000000000000ab f\n\
              0 5\n\
              1 2\n\
              module src/b.wado\n\
-             fn 00000000000000ab 1 f\n\
+             fn 00000000000000ab f\n\
              0 5\n\
              1 2\n"
         );
@@ -850,9 +851,9 @@ mod tests {
     #[test]
     fn a_profile_lists_a_function_under_any_version_of_its_package() {
         let profile = parse(
-            "wado-pgo 2\n\
+            "wado-pgo 3\n\
              module acme:app@0.1.0/src/lib.wado\n\
-             fn 00000000000000ab 1 f\n\
+             fn 00000000000000ab f\n\
              0 1\n",
         )
         .expect("it parses");
@@ -879,9 +880,9 @@ mod tests {
     #[test]
     fn a_count_line_is_the_smallest_count_inside_the_cutoff() {
         let profile = parse(
-            "wado-pgo 2\n\
+            "wado-pgo 3\n\
              module src/a.wado\n\
-             fn 0000000000000001 1 f\n\
+             fn 0000000000000001 f\n\
              0 900\n\
              1 90\n\
              2 10\n",
@@ -902,9 +903,9 @@ mod tests {
     #[test]
     fn an_empty_hot_share_heats_nothing() {
         let profile = parse(
-            "wado-pgo 2\n\
+            "wado-pgo 3\n\
              module src/a.wado\n\
-             fn 0000000000000001 1 f\n\
+             fn 0000000000000001 f\n\
              0 900\n\
              1 10\n",
         )
@@ -967,27 +968,28 @@ mod tests {
     #[test]
     fn a_malformed_profile_names_its_line() {
         let cases = [
-            ("wado-pgo 1\n", 1),
-            ("wado-cov 2\n", 1),
-            ("wado-pgo 2\nfn 00000000000000ab 1 f\n", 2),
-            ("wado-pgo 2\nmodule a\n0 5\n", 3),
-            ("wado-pgo 2\nmodule a\nfn ab 1 f\n", 3),
-            ("wado-pgo 2\nmodule a\nfn 00000000000000ab 1 f\n0 0\n", 4),
+            ("wado-pgo 2\n", 1),
+            ("wado-cov 3\n", 1),
+            ("wado-pgo 3\nfn 00000000000000ab f\n", 2),
+            ("wado-pgo 3\nmodule a\n0 5\n", 3),
+            ("wado-pgo 3\nmodule a\nfn ab f\n", 3),
+            ("wado-pgo 3\nmodule a\nfn 00000000000000ab\n", 3),
+            ("wado-pgo 3\nmodule a\nfn 00000000000000ab f\n0 0\n", 4),
             (
-                "wado-pgo 2\nmodule a\nfn 00000000000000ab 1 f\n0 1\n0 2\n",
+                "wado-pgo 3\nmodule a\nfn 00000000000000ab f\n0 1\n0 2\n",
                 5,
             ),
-            ("wado-pgo 2\nmodule a\nmodule a\n", 3),
+            ("wado-pgo 3\nmodule a\nmodule a\n", 3),
             (
-                "wado-pgo 2\nmodule a\nfn 00000000000000ab 1 f\n0 1\n\
-                 module b\nfn 00000000000000ab 1 f\n0 2\n",
+                "wado-pgo 3\nmodule a\nfn 00000000000000ab f\n0 1\n\
+                 module b\nfn 00000000000000ab f\n0 2\n",
                 6,
             ),
         ];
         for (text, line) in cases {
             assert_eq!(parse(text).map_err(|e| e.line), Err(line), "{text}");
         }
-        let older = parse("wado-pgo 1\n").expect_err("an older format");
+        let older = parse("wado-pgo 2\n").expect_err("an older format");
         assert!(older.reason.contains("wado test --pgo"), "{}", older.reason);
     }
 }
