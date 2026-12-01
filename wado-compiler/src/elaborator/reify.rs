@@ -7523,7 +7523,9 @@ impl<'a> Reify<'a> {
         what: &str,
         stmts: &mut Vec<TirStmt>,
     ) -> TirExpr {
-        self.bind_subscripts_with(place, |subscript| Self::hoist_once(ctx, subscript, what, stmts))
+        self.bind_subscripts_with(place, |subscript| {
+            Self::hoist_once(ctx, subscript, what, stmts)
+        })
     }
 
     /// `place` with each subscript replaced, in order, by what `bind` makes of

@@ -3236,7 +3236,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// stopped. Reports a place it cannot write. A temporary has no other
     /// holder, and is walked as it is.
     fn walks_place_in_place(
-        &mut self,
+        &self,
         iterable: &ast::Expr,
         iterable_type: TypeId,
         ctx: &mut FunctionContext,
