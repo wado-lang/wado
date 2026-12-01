@@ -22,7 +22,7 @@ use { assemble_grammar } from "./g4/parser.wado";
 use { generate as codegen_generate, GenerateOptions } from "./codegen.wado";
 use { parse_highlight_query, HighlightRule } from "./highlight_query.wado";
 export use { PredictionMode } from "./gen_settings.wado";
-use { to_snake_case } from "./gen_util.wado";
+use { to_snake_case } from "./ident.wado";
 use { Deserialize } from "core:serde";
 use { ModuleSpec } from "wado-lang:wadopoet";
 
@@ -163,7 +163,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> with Stream
     let wado_source = generated.source;
 
     // Kiln entry module name mirrors Gale's CLI convention: snake-case
-    // the grammar name. Reuses `gen_util::to_snake_case` so the filename
+    // the grammar name. Reuses `to_snake_case` so the filename
     // stays in lockstep with the identifiers the generated parser emits.
     // Consumers import the generated module via the
     // `use { X } from "./path/to/grammar.g4"` redirect that the Kiln
