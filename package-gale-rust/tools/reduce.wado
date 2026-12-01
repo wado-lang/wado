@@ -5,7 +5,7 @@
 //! `wado run package-gale-rust/tools/reduce.wado <file.rs>`.
 
 use { reduce, ReduceTree } from "wado-lang:gale";
-use { verified, walk_spans } from "../src/verified.wado";
+use { verified } from "../src/verified.wado";
 use { args, eprintln, exit, println, Environment, Exit, Stderr, Stdout } from "core:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
@@ -14,7 +14,7 @@ use { Preopens } from "core:fs";
 fn tree_of(source: &String) -> ReduceTree {
     let p = verified(source).unwrap_err().parse;
     let mut tree = ReduceTree::new();
-    walk_spans(&p.cst, &p.tokens, |k, s, e| tree.open(k, s, e), |s, e| tree.leaf(s, e), || tree.close());
+    p.walk(|k, s, e| tree.open(k, s, e), || tree.close(), |_, _, s, e| tree.leaf(s, e));
     return tree;
 }
 

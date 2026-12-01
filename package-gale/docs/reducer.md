@@ -72,9 +72,19 @@ candidates fail to generate and cost far less.
 ### One Engine
 
 The engine takes a text, a function that gives the `ReduceTree` of a text, and
+<<<<<<< HEAD
 the test. A generated parser inlines its own `CstStore`, so under `verify` or
 the `walk_spans` option it also carries `walk_spans`, which hands the caller each node's rule and span to
 build the neutral `ReduceTree` from. Each round visits the rule nodes largest first,
+||||||| bd071827f4c
+the test. A generated parser inlines its own `CstStore`, so under `verify` it
+also carries `walk_spans`, which hands the caller each node's rule and span to
+build the neutral `ReduceTree` from. Each round visits the rule nodes largest first,
+=======
+the test. A generated parser inlines its own `CstStore`, so the caller builds
+the neutral `ReduceTree` from the parse's `walk`, which hands over each node's
+rule and span and each token's. Each round visits the rule nodes largest first,
+>>>>>>> origin/main
 as Perses orders them:
 
 1. Hoist: replace a node with a descendant of the same rule.

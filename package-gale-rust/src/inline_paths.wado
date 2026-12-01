@@ -20,7 +20,6 @@ internal struct InlinePath {
 /// The character offset of every `crate` / `super` that opens a path outside a
 /// module-level `use`, paired with the text a report quotes for it.
 fn path_roots(result: &rust::ParseResult) -> List<[i32, String]> {
-    let cst = &result.cst;
     let toks = &result.tokens;
     let mut out: List<[i32, String]> = [];
     let mut depth = 0;
@@ -31,49 +30,37 @@ fn path_roots(result: &rust::ParseResult) -> List<[i32, String]> {
     // them) is not at the top of its module, unless a module nearer it is.
     let mut exempt_depth = -1;
     let mut scopes: List<[i32, bool]> = [];
-    for let mut row = 0; row < cst.row_count(); row += 1 {
-        match cst.tag[row] {
-            _::Open => {
-                depth += 1;
-                let kind = cst.kind(row);
-                if kind == rust::RK_BLOCK_EXPRESSION || kind == rust::RK_MODULE {
-                    scopes.push([depth, kind == rust::RK_MODULE]);
-                }
-                let at_module_top = match scopes.last() {
-                    Some([_, is_module]) => is_module,
-                    null => true,
-                };
-                if exempt_depth < 0
-                    && (kind == rust::RK_USE_DECLARATION && at_module_top || kind == rust::RK_VISIBILITY) {
-                    exempt_depth = depth;
-                }
-            },
-            _::Close => {
-                if exempt_depth == depth {
-                    exempt_depth = -1;
-                }
-                if let Some([opened, _]) = scopes.last() && opened == depth {
-                    scopes.pop();
-                }
-                depth -= 1;
-            },
-            _::Tok => {
-                if exempt_depth < 0 {
-                    let tok = cst.token_index(row);
-                    let kind = toks.kind_at(tok);
-                    let root = kind == rust::TK_KW_CRATE || kind == rust::TK_KW_SUPER;
-                    if root && tok + 1 < toks.len() && toks.kind_at(tok + 1) == rust::TK_PATHSEP {
-                        let text = if kind == rust::TK_KW_CRATE { "crate::" } else { "super::" };
-                        out.push([toks.span_at(tok).start, text]);
-                    }
-                }
-            },
-            _::Miss => {
-            },
-            _::Skip => {
-            },
-        }
-    }
+    result.walk(
+        |kind, _, _| {
+            depth += 1;
+            let kind = kind as rust::NodeKind;
+            if kind == rust::RK_BLOCK_EXPRESSION || kind == rust::RK_MODULE {
+                scopes.push([depth, kind == rust::RK_MODULE]);
+            }
+            let at_module_top = match scopes.last() {
+                Some([_, is_module]) => is_module,
+                null => true,
+            };
+            if exempt_depth < 0 && (kind == rust::RK_USE_DECLARATION && at_module_top || kind == rust::RK_VISIBILITY) {
+                exempt_depth = depth;
+            }
+        },
+        || {
+            if exempt_depth == depth {
+                exempt_depth = -1;
+            }
+            if let Some([opened, _]) = scopes.last() && opened == depth {
+                scopes.pop();
+            }
+            depth -= 1;
+        },
+        |tok, kind, start, _| {
+            let root = kind == rust::TK_KW_CRATE || kind == rust::TK_KW_SUPER;
+            if exempt_depth < 0 && root && tok + 1 < toks.len() && toks.kind_at(tok + 1) == rust::TK_PATHSEP {
+                out.push([start, if kind == rust::TK_KW_CRATE { "crate::" } else { "super::" }]);
+            }
+        },
+    );
     return out;
 }
 

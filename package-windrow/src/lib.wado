@@ -2,27 +2,39 @@
 //! to renaming and changed constants, to a similarity the caller sets.
 
 pub use { Tree, TokenClass, Row } from "./tree.wado";
-pub use { Site, Group, Measure, Scanner, FileUnits, UNITS_VERSION, find_similar } from "./similar.wado";
-pub use { read_rust } from "./rust.wado";
-pub use { read_wado } from "./wado.wado";
-pub use { DiffLine, diff_lines, diff_files, AddedLines } from "./diff.wado";
+pub use { Group, Scanner, find_similar } from "./similar.wado";
+pub use { Site, Measure, FileUnits, UNITS_VERSION } from "./units.wado";
+pub use { Language } from "./language.wado";
+pub use { RUST, read_rust } from "./rust.wado";
+pub use { WADO, read_wado } from "./wado.wado";
+pub use { DiffLine, HunkRanges, diff_lines, diff_files, old_ranges, AddedLines } from "./diff.wado";
+
+/// Every language Windrow reads.
+pub global LANGUAGES: List<Language> = [RUST, WADO];
+
+/// The language of the file `path` names, by its extension.
+fn language_of(path: &String) -> Option<Language> {
+    return LANGUAGES.into_iter().find(|l| l.extensions.iter_ref().any(|e| path.ends_with(e)));
+}
 
 /// Whether a path names a file in a language Windrow reads.
 pub fn is_source(path: &String) -> bool {
-    return path.ends_with(".rs") || path.ends_with(".wado");
+    return language_of(path) matches { Some(_) };
 }
 
-/// The grammars `read_source` parses with: a change to one changes the trees.
-pub global GRAMMARS: List<String> = [
-    #include_str("wado-lang:wado/assets/grammar/Wado.g4"),
-    #include_str("wado-lang:gale-rust/assets/grammar/RustLexer.g4"),
-    #include_str("wado-lang:gale-rust/assets/grammar/RustParser.g4"),
-];
-
-/// The tree of a file in the language its extension names: `.wado`, else Rust.
-pub fn read_source(path: String, source: String) -> Result<Tree, String> {
-    if path.ends_with(".wado") {
-        return read_wado(path, source);
+/// The text of every grammar a tree may be parsed with.
+pub fn grammars() -> List<String> {
+    let mut out: List<String> = [];
+    for let language of &LANGUAGES {
+        out.extend(&language.grammars);
     }
-    return read_rust(path, source);
+    return out;
+}
+
+/// The tree of a file in the language its extension names.
+pub fn read_source(path: String, source: String) -> Result<Tree, String> {
+    let Some(language) = language_of(&path) else {
+        return Err(`${path} is in no language Windrow reads`);
+    };
+    return (language.read)(path, source);
 }

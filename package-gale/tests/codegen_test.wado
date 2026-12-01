@@ -783,7 +783,7 @@ test "verify walks the mismatched parse's tree as byte spans, for the reducer" {
         source,
         "let p = parse(\"Z Z X\").unwrap_err().parse;
 let mut out = String::new();
-walk_spans(&p.cst, &p.tokens, |kind, start, end| out.push_str(`(${kind} ${start}-${end} `), |start, end| out.push_str(`${start}-${end} `), || out.push_str(\") \"));
+p.walk(|kind, start, end| out.push_str(`(${kind} ${start}-${end} `), || out.push_str(\") \"), |_, _, start, end| out.push_str(`${start}-${end} `));
 println(out);
 ",
     ).stdout;
@@ -792,7 +792,6 @@ println(out);
 println(`${`${m:?}` == `${m}`}`);
 ").stdout;
     assert inspected == "true\n", inspected;
-    assert !gen_source(OPAQUE_CONTINUED_G4).contains("fn walk_spans");
 }
 
 test "a group of one empty alternative parses as the jar's tree" {
