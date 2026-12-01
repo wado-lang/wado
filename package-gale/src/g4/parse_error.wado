@@ -3,6 +3,13 @@
 
 use { Span, with_expected } from "../runtime/lex.wado";
 
+/// Why `.g4` sources failed to assemble into one grammar: a file that did not
+/// parse, as `[file, message]`, or a grammar that parsed and failed its checks.
+pub variant AssembleError {
+    Parse([String, String]),
+    Check(String),
+}
+
 internal struct ParseError {
     pub message: String,
     pub span: Span,

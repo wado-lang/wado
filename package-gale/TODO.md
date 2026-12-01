@@ -10,44 +10,6 @@ Open work towards full ANTLR4 compatibility and the performance budget it implie
 
 This file lists what is **not yet done** at a behavioral level; find the code via search, not line pointers. Closed work belongs in commit history.
 
-## Phase layering
-
-The generator's phases depend in one direction, and the compiler checks it.
-`codegen` runs them in this order, and each layer imports only the layers
-above it:
-
-| Layer     | Modules                                                                                                                     |
-| --------- | --------------------------------------------------------------------------------------------------------------------------- |
-| util      | `ident`, `list_util`, `text`, `cond_text`, `kind_sets`, `g4/scan`, …                                                        |
-| vocab     | `ir_vocab`, the `runtime/` types                                                                                            |
-| IR        | `ir` (the surface IR, `Grammar`); `gir/` (the GIR)                                                                          |
-| front     | `g4/`                                                                                                                       |
-| translate | `action_translate`, `java2wado`, `predicate_render`, `scan_gate`, `super_calls`: action bodies over GIR types               |
-| analysis  | `grammar_analysis`, `prediction`, `gate_conditions`, `action_stage`, `scan_gate_fields`, `rule_attrs`, …: reads the surface |
-| lower     | `lower`, `lower_context`, `lexer_lower`, `label_scope`: writes the GIR                                                      |
-| settle    | `atn`, `latn`, `parser_plan`: what emit reads that the GIR leaves out                                                       |
-| emit      | `emit/`                                                                                                                     |
-| driver    | `codegen`, `generate`, `generator`, `gen_source`, `main`, `dump`                                                            |
-
-The GIR imports util and vocab alone, and emit imports neither the surface IR
-nor analysis: it reads the GIR, what settle produced, and the translators.
-
-Emit and the GIR each have a directory, and the flat modules they must not
-import carry a module bound (`#![internal(…)]`) admitting `./*.wado` and not
-them. An import the table forbids is then a compile error, and signature reach
-keeps a settled product from carrying a surface type through to emit. A module
-still crossed has no bound yet: its items' signatures carry surface types to
-emit, so a bound admitting the crossing by name would demand the same of every
-type they name. Each step below removes the crossings into its modules and
-bounds them.
-
-- [x] The GIR holds types of its own: `GateScope`, `AltBinding` and `LabelReach` live in `gir`, and the lexer's lowered form is `LexerDecisions` alone, settled from the surface lexer rules.
-- [x] Emit reads no grammar analysis: the token kinds are `gir/token_vocabulary`, FOLLOW is `gir/rule_follow`, the decision partition is `gir/decision_partition`, and a `RuleHeader` carries the rule's nullability, scan consumption and one-token kinds.
-- [x] Emit reads no actions analysis: what it reads is `gir/rule_attrs`'s `ActionFacts`, rendered by `predicate_render` and translated by `java2wado` and `action_translate`, none of which reads the surface. The surface walks are `rule_attrs`, `gate_conditions` and `action_stage`.
-- [x] Emit reads no scan analysis: `scan_gate` and `super_calls` read a body's text, and the walks over the surface rules are `scan_gate_fields` and `superclass`.
-- [x] `grammar_analysis` and `token_kinds` take their bounds.
-- [ ] `ir` takes its bound, and `tests/module_graph_test.wado` keeps only the cycle check. What blocks it: `atn` and `latn` are settle modules emit imports, and their builders name `Grammar` (the ATN type and its blob belong in the GIR); `g4/parser` and `lexer_dump` are package-wide and name `Grammar`.
-
 ## Code-health bugs
 
 Add a failing test before fixing.

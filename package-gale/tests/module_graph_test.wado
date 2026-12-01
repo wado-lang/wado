@@ -1,5 +1,8 @@
-//! The generator's modules import one another without a cycle, and the parser
-//! emit imports nothing of the surface IR. Either is how one phase comes to
+//! The generator's modules import one another without a cycle, and the emit
+//! reaches nothing that imports the surface IR but through `parser_plan`, the
+//! settle module it reads. `ir.wado`'s bound keeps the emit from importing it
+//! directly; this holds it to the whole path, which no bound states. Either
+//! breach is how one phase comes to
 //! hold another's state: `gen_context` once reached `lower` through
 //! `recovery_sets` and `atn`, and the context it carried was filled half by
 //! lowering and half by emit.
@@ -80,79 +83,6 @@ fn find_cycle(
     return [];
 }
 
-/// The names `source` imports from the module it names `target`, as written.
-fn names_imported_from<S: AsStrSlice>(source: &String, target: S) -> List<String> {
-    let mut out: List<String> = [];
-    let marker = `} from "${target}"`;
-    let mut rest = source.as_str_slice();
-    while let Some(end) = rest.find(&marker) {
-        let head = rest.slice(0, end);
-        let start = head.rfind("use {").unwrap() + "use {".len();
-        for let name of head.slice(start, head.len()).split(",") {
-            if !name.trim().is_empty() {
-                out.push(name.trim().to_string());
-            }
-        }
-        rest = rest.slice(end + marker.len(), rest.len());
-    }
-    return out;
-}
-
-/// Whether `source` imports the module it names `target` as a namespace, which
-/// reaches every name it exports.
-fn imports_namespace<S: AsStrSlice>(source: &String, target: S) -> bool {
-    let marker = ` from "${target}"`;
-    return source
-        .lines()
-        .any(|line| !line.trim_start().starts_with("//") && line.contains(&marker) && !line.contains("}"));
-}
-
-test "imports_namespace tells a namespace import from a named one" {
-    let source = "use { A } from \"./a.wado\";\nuse {\n    B,\n} from \"./b.wado\";\nuse c from \"./c.wado\";\n";
-    assert !imports_namespace(&source, "./a.wado");
-    assert !imports_namespace(&source, "./b.wado");
-    assert imports_namespace(&source, "./c.wado");
-}
-
-test "names_imported_from reads a one-line and a multi-line import" {
-    let source = "use { A, B } from \"./ir.wado\";\nuse {\n    C,\n    D,\n} from \"./ir.wado\";\nuse { E } from \"./gir.wado\";\n";
-    assert names_imported_from(&source, "./ir.wado") == ["A", "B", "C", "D"] as List<String>;
-}
-
-test "the emit reads the GIR, not the surface IR" {
-    let surface: List<String> = ["Grammar", "ParserRule", "Alternative", "Element"];
-    let mut emit: List<String> = ["src/parser_plan.wado"];
-    for let [module, _] of import_graph("src/emit").entries() {
-        emit.push(*module);
-    }
-    assert emit.len() > 10;
-    let mut reached: List<String> = [];
-    for let module of &emit {
-        surface_imports(module, &surface, &mut reached);
-    }
-    assert reached.is_empty(), reached.join("\n");
-}
-
-/// Each of `surface` that `module` imports from the surface IR, and the whole
-/// IR where it imports it as a namespace, pushed to `out`.
-fn surface_imports(module: &String, surface: &List<String>, out: &mut List<String>) with Preopens {
-    let source = fs::read_to_string(module).unwrap();
-    let dir = fs::parent(module).unwrap();
-    for let written of &imported_paths(&source) {
-        if fs::normalize(fs::join(&dir, written)).unwrap() != "src/ir.wado" {
-            continue;
-        }
-        if imports_namespace(&source, written) {
-            out.push(`the surface IR as a namespace via ${module}`);
-        }
-        for let name of &names_imported_from(&source, written) {
-            if surface.contains(name) {
-                out.push(`${name} via ${module}`);
-            }
-        }
-    }
-}
-
 /// The modules `root` reaches through its imports, `root` included.
 fn reachable(graph: &HashMap<String, List<String>>, root: &String) -> List<String> {
     let mut seen: List<String> = [*root];
@@ -166,35 +96,23 @@ fn reachable(graph: &HashMap<String, List<String>>, root: &String) -> List<Strin
     return seen;
 }
 
-test "the lexer emit reads its plans, not the lexer rules" {
-    let surface: List<String> = ["Grammar", "LexerRule", "LexerAlternative", "LexerElement"];
-    let lowering: List<String> = ["src/lexer_lower.wado", "src/lower.wado", "src/codegen.wado"];
-    let graph = import_graph("src");
-    let mut reached: List<String> = [];
-    for let module of &reachable(&graph, &"src/emit/lexer_emit.wado") {
-        assert !lowering.contains(module), `the lexer emit reaches ${module}`;
-        surface_imports(module, &surface, &mut reached);
-    }
-    assert reached.is_empty(), reached.join("\n");
-}
-
 test "the emit reaches the surface IR only through what settle produced" {
-    let settle: List<String> = ["src/atn.wado", "src/latn.wado", "src/parser_plan.wado"];
     let mut graph = import_graph("src");
-    for let module of &settle {
-        graph[*module] = [];
-    }
+    graph["src/parser_plan.wado"] = [];
+    let mut emit_modules = 0;
     let mut reached: List<String> = [];
     for let [module, _] of graph.entries() {
         if !module.starts_with("src/emit/") {
             continue;
         }
+        emit_modules += 1;
         for let target of &reachable(&graph, module) {
             if graph[*target].contains_str("src/ir.wado") && !reached.contains(target) {
                 reached.push(*target);
             }
         }
     }
+    assert emit_modules > 10;
     reached.sort();
     assert reached.is_empty(), reached.join("\n");
 }
