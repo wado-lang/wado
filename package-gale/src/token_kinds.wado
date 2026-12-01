@@ -16,10 +16,201 @@ use {
     LabelElement,
     NotElement,
     Alternative,
+    LexerRule,
+    ParserRule,
+    lexer_alias_text,
 } from "./ir.wado";
-use { lexer_token_table, collect_literal_tokens } from "./lexer_lower.wado";
-use { LexerTokenTable } from "./lexer_gir.wado";
+use { LitToken } from "./gir.wado";
+use { LexerTokenTable, LexerTokenKind } from "./lexer_gir.wado";
+use { literal_const_name } from "./ident.wado";
+use { push_unique } from "./list_util.wado";
+use { wado } from "wado-lang:wadopoet";
 use { HashMap } from "core:collections";
+
+/// A grammar literal rendered the way ANTLR4's vocabulary shows it: the source
+/// form, single-quoted.
+internal type LitName = String;
+
+/// Tag `text` as a grammar literal's display name: `lit_name("+")` formats to
+/// `'+'`. `LitToken.text` holds the literal with its escapes already resolved,
+/// so this puts them back — a readable rendering, not a round-trip.
+internal fn lit_name<S: AsStrSlice>(text: S) -> LitName {
+    return text.as_str_slice().to_string() as LitName;
+}
+
+impl Display for LitName {
+    pub fn fmt(&self, f: &mut Formatter) {
+        f.write_str(wado`'${*self as String}'`);
+    }
+}
+
+internal fn collect_literal_tokens(parser_rules: &List<ParserRule>) -> List<LitToken> {
+    let mut seen: List<String> = [];
+    let mut result: List<LitToken> = [];
+    for let rule of parser_rules {
+        for let alt of &rule.alternatives {
+            collect_lits_from_elements(&alt.elements, &mut seen, &mut result);
+        }
+    }
+    return result;
+}
+
+/// `literal_const_name` spells symbols as words, so distinct literals (`'<'` /
+/// `'LT'`) can share a base name. Later ones get a suffix (`TK_LIT_LT_2`), which
+/// `resolve_kind_ids` stamps on the IR.
+fn disambiguate_const_name<S: AsStrSlice>(base: S, result: &List<LitToken>) -> String {
+    let mut candidate = base.to_string();
+    let mut n = 2;
+    while const_name_taken(result, &candidate) {
+        candidate = `${base}_${n}`;
+        n += 1;
+    }
+    return candidate;
+}
+
+fn const_name_taken<S: AsStrSlice>(result: &List<LitToken>, name: S) -> bool {
+    return result.iter_ref().any(|lit| lit.const_name == name.as_str_slice());
+}
+
+fn collect_lits_from_elements(elements: &List<Element>, seen: &mut List<String>, result: &mut List<LitToken>) {
+    for let elem of elements {
+        collect_lits_from_element(elem, seen, result);
+    }
+}
+
+fn collect_lits_from_element(elem: &Element, seen: &mut List<String>, result: &mut List<LitToken>) {
+    match *elem {
+        Literal(l) => {
+            if !seen.contains_str(&l.text) {
+                seen.push(l.text);
+                let base = literal_const_name(&l.text);
+                let const_name = disambiguate_const_name(&base, result);
+                result.push(LitToken { text: l.text, const_name });
+            }
+        },
+        Repeat(rep) => collect_lits_from_element(&rep.element, seen, result),
+        Group(g) => {
+            for let alt of &g.alternatives {
+                collect_lits_from_elements(&alt.elements, seen, result);
+            }
+        },
+        Label(lab) => collect_lits_from_element(&lab.element, seen, result),
+        // `~ X` is a set-complement transformer. The literal `'x'` inside
+        // still needs to be hoisted to an anonymous lexer token so the
+        // runtime `expect_not` call resolves. Without this arm
+        // any parser-rule `~'x'` / `~('x'|'y')` emits a reference to an
+        // undefined TK_LIT_x (Sets/ParserNotToken, Sets/ParserNotSet, …).
+        Not(n) => collect_lits_from_element(&n.element, seen, result),
+        _ => (),
+    }
+}
+
+/// One position in the canonical token numbering: slot `i` of
+/// `token_slot_order` is the token whose kind id is `i`.
+internal variant TokenSlot {
+    /// Index into the lexer-rule list (non-fragment).
+    Rule(i32),
+    /// The `TK_EOF` sentinel.
+    Eof,
+    /// The `TK_ERROR` no-match sentinel (absent when a user rule named
+    /// `ERROR` claims the identifier).
+    Error,
+    /// Index into the literal-token list.
+    Lit(i32),
+}
+
+/// The canonical token numbering, shared by every emitter that indexes by
+/// token kind: `gen_token_constants` (the `TK_*` globals), the highlight
+/// `defaults` capture table (indexed `defaults[kind]` at runtime), and the
+/// `TokenKinds` table the analysis and ATN builder read. Keeping them on one
+/// source prevents the tables from drifting out of alignment.
+///
+/// Order mirrors ANTLR4's SemanticPipeline.assignLexerTokenTypes:
+/// non-fragment rules WITHOUT a `more` / `type(...)` command get the low
+/// token types in declaration order, then the `more` / `type` rules are
+/// numbered (a rule that always `more`s never produces a parser-visible
+/// token, so ANTLR4 pushes its type to the back). Then `TK_EOF`, then the
+/// `TK_ERROR` sentinel — unless a user rule named `ERROR` claims the same
+/// identifier (`ERROR : .;` is itself a catch-all aligned with the
+/// sentinel's role; `EOF` stays uncollapsed as an ANTLR4-reserved
+/// built-in). Literal tokens close the numbering.
+internal fn token_slot_order(lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToken>) -> List<TokenSlot> {
+    let mut slots: List<TokenSlot> = [];
+    for let want_deferred of [false, true] {
+        for let mut i = 0; i < lexer_rules.len(); i += 1 {
+            let rule = &lexer_rules[i];
+            if rule.is_fragment {
+                continue;
+            }
+            let deferred = rule.more || rule.type_override matches { Some(_) };
+            if deferred != want_deferred {
+                continue;
+            }
+            slots.push(TokenSlot::Rule(i));
+        }
+    }
+    slots.push(TokenSlot::Eof);
+    if !rule_name_exists(lexer_rules, "ERROR") {
+        slots.push(TokenSlot::Error);
+    }
+    for let mut i = 0; i < lit_tokens.len(); i += 1 {
+        slots.push(TokenSlot::Lit(i));
+    }
+    return slots;
+}
+
+/// The token kinds by kind id, with the names `token_kind_name` and
+/// `TOKEN_NAMES` give them.
+internal fn lexer_token_table(lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToken>) -> LexerTokenTable {
+    let mut kinds: List<LexerTokenKind> = [];
+    for let slot of &token_slot_order(lexer_rules, lit_tokens) {
+        kinds.push(match *slot {
+            Rule(ri) => {
+                let rule = &lexer_rules[ri];
+                let alias = lexer_alias_text(rule);
+                LexerTokenKind {
+                    const_name: `TK_${rule.name}`,
+                    name: rule.name,
+                    display: match alias {
+                        Some(text) => `${lit_name(text)}`,
+                        null => rule.name,
+                    },
+                    is_virtual: rule.is_virtual,
+                    rule_name: Option::Some(rule.name),
+                    literal: alias,
+                };
+            },
+            _::Eof => LexerTokenKind { const_name: "TK_EOF", name: "Eof", display: "Eof" },
+            _::Error => LexerTokenKind { const_name: "TK_ERROR", name: "Error", display: "Error" },
+            Lit(li) => {
+                let lit = &lit_tokens[li];
+                let shown = `${lit_name(lit.text)}`;
+                LexerTokenKind {
+                    const_name: lit.const_name,
+                    name: shown,
+                    display: shown,
+                    literal: Option::Some(lit.text),
+                };
+            },
+        });
+    }
+    // `-> type(N)` (numeric) assigns the emitted token an explicit ANTLR4
+    // type id of exactly N (vendor/antlr4/doc/lexer-rules.md). `N == 0` would
+    // yield a negative kind clashing with `best_end = -1` and is reserved as
+    // INVALID_TYPE upstream; it is left out. A name, or a number past `i32`,
+    // is the regular `TK_<name>` path.
+    let mut numeric_types: List<i32> = [];
+    for let rule of lexer_rules {
+        if !rule.is_fragment && let Some(target) = &rule.type_override && let Ok(n) = i32::from_str(target) && n >= 1 {
+            push_unique(&mut numeric_types, n);
+        }
+    }
+    return LexerTokenTable { kinds, numeric_types };
+}
+
+fn rule_name_exists<S: AsStrSlice>(lexer_rules: &List<LexerRule>, name: S) -> bool {
+    return lexer_rules.iter_ref().any(|rule| !rule.is_fragment && rule.name == name.as_str_slice());
+}
 
 /// Bidirectional token-kind table: `id <-> "TK_*" name`. Built once from
 /// `lexer_token_table`; the single long-term home for the `TK_*` strings.
