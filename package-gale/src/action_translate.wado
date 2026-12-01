@@ -196,9 +196,14 @@ fn vals_field_ref<S: AsStrSlice>(field: S) -> String {
 /// Whether `body` reads `$<label>.<member>` for the rule-call binding
 /// `dedup_base`. `text` needs the call's token range captured, and `ctx` its
 /// builder row.
-internal fn action_reads_rule_member<S: AsStrSlice, S1: AsStrSlice>(body: S, dedup_base: S1, member: &str) -> bool {
+internal fn action_reads_rule_member<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
+    body: S,
+    dedup_base: S1,
+    member: S2,
+) -> bool {
     for let r of &find_attr_refs(body) {
-        if r.member matches { Some(m) && m == member } && binding_name(&r.name) == dedup_base.as_str_slice() {
+        if r.member matches { Some(m) && m == member.as_str_slice() }
+            && binding_name(&r.name) == dedup_base.as_str_slice() {
             return true;
         }
     }
