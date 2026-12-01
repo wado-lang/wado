@@ -33,7 +33,7 @@ mkdir -p "$WEB/vendor"
 node "$WEB/build-jco.mjs"
 
 echo "==> collecting playground examples"
-node "$WEB/build-examples.mjs"
+WADO="$(tools/dev-bin.sh --path wado)" node "$WEB/build-examples.mjs"
 
 echo "==> staging jco runtime assets"
 cp "$JCO_VENDOR"/js-component-bindgen-component.core*.wasm "$WEB/vendor/"

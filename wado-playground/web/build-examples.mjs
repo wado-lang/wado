@@ -1,30 +1,77 @@
-// Collect example programs the playground can load: single-file programs
-// from example/*.wado whose imports the browser pipeline can satisfy (no
-// relative imports — the playground compiles one file) and that export a
-// `run` entry point. Emits web/examples.json, consumed by the playground
-// page's example picker and run as a test-browser.mjs case.
+// Collect example programs the playground can load: single-file programs from
+// example/*.wado (the playground compiles one file) that export a `run` entry
+// point and import nothing the browser lacks. Emits web/examples.json, consumed
+// by the playground page's example picker and run as a test-browser.mjs case.
+//
+// What a program imports is read off its transpiled output, not its source: a
+// `core:*` module reaches WASI itself (`core:fs` imports wasi:filesystem).
 
-import { readdir, readFile, writeFile } from "node:fs/promises";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { execFile } from "node:child_process";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { availableParallelism, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+import { shimMap } from "./shims/map.js";
 
 const WEB = dirname(fileURLToPath(import.meta.url));
-const EXAMPLES_DIR = join(WEB, "..", "..", "example");
+const ROOT = join(WEB, "..", "..");
+const EXAMPLES_DIR = join(ROOT, "example");
+const WADO = process.env.WADO;
+if (!WADO) throw new Error("WADO must name the native wado binary");
 
-// core:* is embedded in the compiler; wasi:clocks and wasi:random have
-// browser shims (shims/clocks.js, shims/random.js). Everything else —
-// wasi:filesystem, wasi:http, wasi:cli's Stdin — has no browser backing.
-const runnable = (spec) =>
-  spec.startsWith("core:") || spec === "wasi:clocks" || spec === "wasi:random";
+const { transpileBytes } = await import(
+  pathToFileURL(join(ROOT, "tools/jco/node_modules/@bytecodealliance/jco-transpile/dist/index.js")).href
+);
+const MAP = shimMap(pathToFileURL(`${WEB}/`));
+// Each shim's URL, with the names it exports.
+const SHIM_EXPORTS = new Map(
+  await Promise.all(
+    Object.values(MAP).map(async (target) => {
+      const url = target.slice(0, -"#*".length);
+      return [url, new Set(Object.keys(await import(url)))];
+    }),
+  ),
+);
 
-const examples = [];
-for (const file of (await readdir(EXAMPLES_DIR)).filter((f) => f.endsWith(".wado")).sort()) {
-  const source = await readFile(join(EXAMPLES_DIR, file), "utf8");
-  const specs = [...source.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]);
-  if (!specs.every(runnable)) continue;
-  if (!/export\s+fn\s+run\b/.test(source)) continue;
-  examples.push({ name: file, source });
+async function browserBacks(path, work) {
+  const wasm = join(work, "program.wasm");
+  await promisify(execFile)(WADO, ["compile", "-o", wasm, path]);
+  const { files } = await transpileBytes(await readFile(wasm), { name: "program", wasiShim: false, map: MAP });
+  const [, js] = Object.entries(files).find(([f]) => f.endsWith(".js"));
+  for (const [, clause, from] of new TextDecoder().decode(js).matchAll(/^import (.*) from "([^"]+)";$/gm)) {
+    const offered = SHIM_EXPORTS.get(from);
+    if (!offered) return false;
+    const names = clause.match(/^\{(.*)\}$/)[1].split(",").map((n) => n.trim().split(/\s+as\s+/)[0]);
+    if (!names.every((n) => offered.has(n))) return false;
+  }
+  return true;
 }
+
+const candidates = [];
+for (const name of (await readdir(EXAMPLES_DIR)).filter((f) => f.endsWith(".wado")).sort()) {
+  const source = await readFile(join(EXAMPLES_DIR, name), "utf8");
+  const specs = [...source.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]);
+  if (specs.some((s) => s.startsWith("."))) continue;
+  if (!/export\s+fn\s+run\b/.test(source)) continue;
+  candidates.push({ name, source });
+}
+
+const backed = new Set();
+const queue = [...candidates];
+await Promise.all(
+  Array.from({ length: availableParallelism() }, async () => {
+    const work = await mkdtemp(join(tmpdir(), "wado-playground-example-"));
+    try {
+      for (let c; (c = queue.shift()); ) {
+        if (await browserBacks(join(EXAMPLES_DIR, c.name), work)) backed.add(c.name);
+      }
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
+  }),
+);
+const examples = candidates.filter((c) => backed.has(c.name));
 
 examples.sort((a, b) =>
   a.name === "hello.wado" ? -1 : b.name === "hello.wado" ? 1 : a.name.localeCompare(b.name),

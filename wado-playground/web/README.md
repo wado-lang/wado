@@ -29,8 +29,9 @@ is the UI.
 - **②** `@bytecodealliance/jco-transpile`'s `transpileBytes` is bundled with
   `build-jco.mjs` (esbuild + `node:*` stubs). jco's bindgen already loads its
   `.core.wasm` via `fetch` in the browser.
-- **③** `shims/{cli,clocks,random}.js` implement the WASI P3 imports against
-  browser APIs (`console`/DOM, `performance.now`, `crypto.getRandomValues`). The
+- **③** `shims/{cli,clocks,random}.js` implement the WASI P3 imports that
+  `shims/map.js` routes to them, against browser APIs (`console`/DOM,
+  `performance.now`, `crypto.getRandomValues`). The
   released-jco P3 gaps (future-end classes, stdout write hook) are re-injected by
   the same post-process as the Node pipeline.
 
@@ -69,8 +70,9 @@ This produces the git-ignored artifacts (`wado-playground.wasm`,
 
 `examples.json` (built by `build-examples.mjs`) collects the `example/*.wado`
 programs the playground can load: single-file, with an exported `run`, and
-importing only what the browser can satisfy — `core:*` (embedded in the
-compiler) plus the shimmed `wasi:clocks` / `wasi:random`. `test-browser.mjs`
+importing only what `shims/` exports. It reads the imports off each program's
+transpiled output rather than its source, since a `core:*` module may import
+WASI itself (`core:fs` imports `wasi:filesystem`). `test-browser.mjs`
 compiles and runs every entry, so a listed example is guaranteed to work in
 the browser.
 
