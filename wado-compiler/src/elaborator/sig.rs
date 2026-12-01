@@ -13,7 +13,7 @@ use crate::type_table::TypeTable;
 use super::sem::decls::FunctionSig;
 use crate::Span;
 use crate::ast;
-use crate::ast::{SelfKind, Visibility};
+use crate::ast::SelfKind;
 use crate::name::FqTypeName;
 use crate::tir::SlotProjections;
 
@@ -26,15 +26,15 @@ pub(crate) struct AssocConstSig {
     pub(crate) module: ModuleSource,
     pub(crate) ty: TypeId,
     pub(crate) value: Expr,
-    /// The declared rung; `None` on a trait impl's constant.
-    pub(crate) inherent_visibility: Option<Visibility>,
+    /// Whether an inherent impl declares it, rather than a trait impl.
+    pub(crate) inherent: bool,
 }
 
 impl AssocConstSig {
     /// The constant, where an inherent impl declares it and so its own claim
     /// decides how far it reaches.
     pub(crate) fn inherent_member(&self, defs: &DefTable) -> Option<DefId> {
-        self.inherent_visibility.map(|_| defs.def_at(self.decl))
+        self.inherent.then(|| defs.def_at(self.decl))
     }
 }
 
@@ -139,7 +139,7 @@ impl Signatures {
     ) -> Option<(DefId, &AssocConstSig)> {
         ancestors
             .filter_map(|ancestor| Some((ancestor, self.associated_constant(ancestor, name)?)))
-            .find(|(_, constant)| constant.inherent_visibility.is_some())
+            .find(|(_, constant)| constant.inherent)
     }
 
     /// The `__DATA__` section of `module`, if it declares one.

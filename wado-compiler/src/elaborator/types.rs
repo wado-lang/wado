@@ -3514,9 +3514,9 @@ pub(super) struct MethodInfo {
     /// Mirrors `affine_drop`'s `owned_self` at the semantic layer; the
     /// move check reads it to flag use-after-move through a consuming method.
     pub(super) consumes_self: bool,
-    /// An inherent member's declared rung. `None` where the member does not
-    /// decide its own reach: trait impls, resource methods, builtins.
-    pub(super) inherent_visibility: Option<Visibility>,
+    /// Whether the member decides its own reach: an inherent impl's, not a
+    /// trait impl's, a resource's or a builtin's.
+    pub(super) inherent: bool,
     /// Where [`Self::param_defaults`] were written (WEP 2026-04-11): a default
     /// resolves in the scope that wrote it. `None` only where no declaration
     /// backs the method.
@@ -3562,7 +3562,7 @@ impl MethodInfo {
             impl_module: None,
             from_concrete_impl: false,
             consumes_self: false,
-            inherent_visibility: None,
+            inherent: false,
             defaults_module: None,
             impl_type_bindings: Vec::new(),
             inferred_impl_slots: TypeArgMap::default(),

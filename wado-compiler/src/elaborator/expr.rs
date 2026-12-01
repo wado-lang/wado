@@ -2193,17 +2193,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         node: Option<ast::AstId>,
         span: Span,
     ) {
-        let Some(member) = member else {
+        let Some(reach) = member.and_then(|member| self.barrier(member, node)) else {
             return;
         };
-        let reach = self.tysys.resolutions.reach(member);
-        if self
-            .symbols
-            .reaches()
-            .admits(&reach, &self.visibility_vantage(node))
-        {
-            return;
-        }
         let type_name = match owner {
             MemberOwner::Type(id) => self.tysys.type_id_to_string(id),
             MemberOwner::Named(name) => name.to_string(),
@@ -2219,8 +2211,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         });
     }
 
-    /// How far the field `field_name` of the struct `struct_def` reaches,
-    /// where that leaves out the module `node` is read in.
+    /// How far `def` reaches, where that leaves out the module `node` is read
+    /// in.
+    fn barrier(&self, def: DefId, node: Option<ast::AstId>) -> Option<Reach> {
+        let reach = self.tysys.resolutions.reach(def);
+        let admitted = self
+            .symbols
+            .reaches()
+            .admits(&reach, &self.visibility_vantage(node));
+        (!admitted).then_some(reach)
+    }
+
+    /// [`Self::barrier`] of the field `field_name` of the struct `struct_def`.
     fn field_barrier(
         &self,
         struct_def: DefId,
@@ -2232,12 +2234,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .members(struct_def)
             .iter()
             .find(|&&member| defs.name(member) == field_name)?;
-        let reach = self.tysys.resolutions.reach(field);
-        let admitted = self
-            .symbols
-            .reaches()
-            .admits(&reach, &self.visibility_vantage(node));
-        (!admitted).then_some(reach)
+        self.barrier(field, node)
     }
 
     pub(super) fn check_field_visibility(

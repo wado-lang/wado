@@ -419,7 +419,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(entry) = self.reached_static_entry(receiver, receiver_args, method_name) else {
             return;
         };
-        let member = entry.is_inherent().then_some(entry.method_id);
+        let member = entry.inherent.then_some(entry.method_id);
         let owner = receiver.spelled(self.tysys.resolutions.defs()).to_string();
         self.check_inherent_member_visibility(
             member,
@@ -1734,7 +1734,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .map(|def| self.tysys.resolutions.defs().module(def).clone())
                 .or_else(|| {
                     self.static_method_entries(link_receiver.key(), method_name)
-                        .find(|e| e.is_inherent())
+                        .find(|e| e.inherent)
                         .map(|e| e.module.clone())
                 })
                 .unwrap_or_else(|| self.declaring_module_of(link_type));
