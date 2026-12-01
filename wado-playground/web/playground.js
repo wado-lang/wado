@@ -138,9 +138,12 @@ async function execute(moduleUrl, { stdin, args, files }, onOutput) {
     if (e?.exitError) return e.code;
     throw e;
   } finally {
-    // The guest returns while its output streams may still be in transfer.
-    await cli._shutdown();
-    _running = false;
+    try {
+      // The guest returns while its output streams may still be in transfer.
+      await cli._shutdown();
+    } finally {
+      _running = false;
+    }
   }
 }
 
