@@ -381,7 +381,7 @@ fn positions(keys: &List<i32>) -> TreeMap<i32, i32> {
 }
 
 test "a map many levels deep finds every key it holds and none it lacks" {
-    let ascending: List<i32> = (0..<5000).collect();
+    let ascending: List<i32> = (0..<5000).into_iter().collect();
     let descending: List<i32> = ascending.iter_ref().map(|k| 4999 - *k).collect();
     for let keys of [scattered(5000), ascending, descending] {
         let map = positions(&keys);

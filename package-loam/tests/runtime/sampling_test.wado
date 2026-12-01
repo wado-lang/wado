@@ -75,8 +75,8 @@ test "a low temperature all but picks the greatest" {
 
 test "a position's draw depends on the seed and the row" {
     let row: List<f32> = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0];
-    let a = (0..<16).map(|at| picked([row, row], &Sampling { temperature: 1.0, seed: 1 }, at as i64)).collect();
-    let b = (0..<16).map(|at| picked([row, row], &Sampling { temperature: 1.0, seed: 2 }, at as i64)).collect();
+    let a = (0..<16).into_iter().map(|at| picked([row, row], &Sampling { temperature: 1.0, seed: 1 }, at as i64)).collect();
+    let b = (0..<16).into_iter().map(|at| picked([row, row], &Sampling { temperature: 1.0, seed: 2 }, at as i64)).collect();
     assert a != b;
     assert a.into_iter().any(|tokens| tokens[0] != tokens[1]);
 }

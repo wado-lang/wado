@@ -172,10 +172,10 @@ test "step_by yields the first element, then every step-th" {
 }
 
 test "step_by over a range stops before the end" {
-    assert (0..<10).step_by(4).collect() == [0, 4, 8];
-    assert (0..=8).step_by(4).collect() == [0, 4, 8];
-    assert (0..<0).step_by(2).collect() == [];
-    assert ('a'..='e').step_by(2).collect() == ['a', 'c', 'e'];
+    assert (0..<10).into_iter().step_by(4).collect() == [0, 4, 8];
+    assert (0..=8).into_iter().step_by(4).collect() == [0, 4, 8];
+    assert (0..<0).into_iter().step_by(2).collect() == [];
+    assert ('a'..='e').into_iter().step_by(2).collect() == ['a', 'c', 'e'];
 }
 
 test "step_by over the characters of a string" {
@@ -183,7 +183,7 @@ test "step_by over the characters of a string" {
 }
 
 test "step_by stays exhausted" {
-    let mut it = (0..<3).step_by(2);
+    let mut it = (0..<3).into_iter().step_by(2);
     assert it.next() matches { Some(0) };
     assert it.next() matches { Some(2) };
     assert it.next() matches { null };
@@ -192,7 +192,7 @@ test "step_by stays exhausted" {
 
 #[expect_trap]
 test "step_by rejects a step of zero" {
-    let _ = (0..<3).step_by(0);
+    let _ = (0..<3).into_iter().step_by(0);
 }
 
 test "chain two iterators" {
@@ -320,7 +320,7 @@ test "sum, product, min and max over an adapter" {
 }
 
 test "sum over a range" {
-    assert (1..=100).sum() matches { Some(v) && v == 5050 };
+    assert (1..=100).into_iter().sum() matches { Some(v) && v == 5050 };
 }
 
 test "max of strings" {
@@ -539,7 +539,7 @@ fn take_two<affine I: Iterator<Item = i32>>(mut it: I) -> List<i32> with _ {
 }
 
 test "a &mut to an iterator advances the one it points to" {
-    let mut r = 0..<6;
+    let mut r = (0..<6).into_iter();
     assert take_two(&mut r) == [0, 1];
     assert r.next() == Option::Some(2);
 
@@ -553,14 +553,14 @@ test "a &mut to an iterator advances the one it points to" {
 }
 
 test "`&mut` lends the iterator to an adapter" {
-    let mut r = 0..<6;
+    let mut r = (0..<6).into_iter();
     let head = (&mut r).take(2).collect();
     assert head == [0, 1];
     assert r.next() == Option::Some(2);
 }
 
 test "an adapter on the iterator itself takes a copy" {
-    let mut r = 0..<6;
+    let mut r = (0..<6).into_iter();
     let head = r.take(2).collect();
     assert head == [0, 1];
     assert r.next() == Option::Some(0);

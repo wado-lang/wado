@@ -192,10 +192,10 @@ fn copy_and_write<M: BenchMap<K>, K>(map: &M, keys: &List<K>) -> i32 {
 
 fn remove_half_reinsert<M: BenchMap<K>, K>(map: &M, keys: &List<K>) -> i32 {
     let mut copy = *map;
-    for let i of (0..<keys.len()).step_by(2) {
+    for let i of (0..<keys.len()).into_iter().step_by(2) {
         copy.take(keys[i]);
     }
-    for let i of (0..<keys.len()).step_by(2) {
+    for let i of (0..<keys.len()).into_iter().step_by(2) {
         copy.put(keys[i], i);
     }
     return copy.size();

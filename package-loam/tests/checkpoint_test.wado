@@ -104,7 +104,7 @@ fn held(bytes: ByteList) -> HashMap<String, ByteList> {
 /// The values `loaded` holds, or its error.
 fn loaded_values(loaded: Result<HostWeight, LoadError>) -> Result<List<f32>, LoadError> {
     let host = loaded?;
-    return Result::Ok((0..<host.count()).map(|i| host.value(i)).collect());
+    return Result::Ok((0..<host.count()).into_iter().map(|i| host.value(i)).collect());
 }
 
 /// `e`'s elements in the file `m` of `given`.

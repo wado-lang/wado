@@ -565,7 +565,7 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
     let mut f16_plain = gated_f16::Model::new(gated_f16::Params::embedded(&mut plain));
     for let positions of [3, 9] as List<i32> {
         let tokens = Tensor::<i64, [gated_f16::N, gated_f16::S]> {
-            data: (0..<positions).map(|i| (i * 3 % 4) as i64).collect(),
+            data: (0..<positions).into_iter().map(|i| (i * 3 % 4) as i64).collect(),
             extents: [1, positions],
         };
         let on_device = gated_f16::compute(&mut gpu, &tokens, &mut f16_gpu).converted::<f32>().data;

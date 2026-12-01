@@ -650,7 +650,7 @@ fn explore_used(
     used: &HashSet<String>,
     forest: &mut SllForest,
 ) -> List<[i32, i32]> {
-    let decisions: List<i32> = (0..<atn.decision_state.len()).filter(|d| used.contains(fn_name(d))).collect();
+    let decisions: List<i32> = (0..<atn.decision_state.len()).into_iter().filter(|d| used.contains(fn_name(d))).collect();
     if decisions.is_empty() {
         return [];
     }

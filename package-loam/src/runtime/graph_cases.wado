@@ -734,8 +734,8 @@ fn stacked_store<affine G: Backend>(g: &mut G, slots: i32, layers: List<List<Sto
         [
             ExpertLayout {
                 weights: [
-                    (0..<6).collect(),
-                    (6..<12).collect(),
+                    (0..<6).into_iter().collect(),
+                    (6..<12).into_iter().collect(),
                 ],
                 layers,
                 steps: [0, 1],
@@ -910,7 +910,7 @@ pub fn quantized_weight(at: i32) -> Result<HostWeight, ()> {
 
 /// Bytes spread over their range, apart for each `seed`.
 fn bytes<Axes>(extents: List<i32>, seed: i32) -> Tensor<u8, Axes> {
-    let data: List<u8> = (0..<element_count(&extents)).map(|i| ((i * 37 + seed * 101) % 256) as u8).collect();
+    let data: List<u8> = (0..<element_count(&extents)).into_iter().map(|i| ((i * 37 + seed * 101) % 256) as u8).collect();
     return Tensor { data, extents };
 }
 

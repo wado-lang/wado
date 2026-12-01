@@ -276,7 +276,7 @@ pub fn all_alts_are_single_token(alts: &List<Alternative>) -> bool {
 /// numbered from 0 in order.
 pub fn case_names_for_rule(alts: &List<Alternative>) -> List<String> {
     if !rule_alts_labeled(alts) {
-        return (0..<alts.len()).map(|i| `Alt${i}`).collect();
+        return (0..<alts.len()).into_iter().map(|i| `Alt${i}`).collect();
     }
     let labels: List<String> = alts.iter_ref().map(|a: &Alternative| a.label.unwrap()).collect();
     let mut names: List<String> = [];

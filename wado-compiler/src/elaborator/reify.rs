@@ -5237,7 +5237,7 @@ impl<'a> Reify<'a> {
 
         let (_, struct_type) = self.tysys.range_type(range.kind, element_type);
 
-        let mut fields = vec![
+        let fields = vec![
             TirStructField {
                 name: "start".to_string(),
                 value: start,
@@ -5249,13 +5249,6 @@ impl<'a> Reify<'a> {
                 field_index: 1,
             },
         ];
-        if matches!(range.kind, RangeKind::Inclusive) {
-            fields.push(TirStructField {
-                name: "exhausted".to_string(),
-                value: bool_lit(false, range.span),
-                field_index: 2,
-            });
-        }
 
         // `resolve_range` recorded the mangled name (`RangeExclusive<i32>`) on
         // every path that logs no error, and reify walks only clean modules.

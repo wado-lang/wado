@@ -106,7 +106,7 @@ pub fn graph_operands(node: &Node) -> List<i32> {
     return match node.op.as_str_slice() {
         "ConstantOfShape" | "Range" => [],
         "Reshape" | "Squeeze" | "Unsqueeze" | "Slice" | "Expand" | "Split" | "ReduceSum" | "ReduceMean" | "If" => [0],
-        _ => (0..<node.inputs.len()).collect(),
+        _ => (0..<node.inputs.len()).into_iter().collect(),
     };
 }
 
@@ -438,7 +438,7 @@ impl Judge {
         }
         if op == "Softmax" {
             let lane = settled(softmax_lane(node, out.rank(), opset));
-            let normalized: List<i32> = if lane.flattened { (lane.axis..<out.rank()).collect() } else { [lane.axis] };
+            let normalized: List<i32> = if lane.flattened { (lane.axis..<out.rank()).into_iter().collect() } else { [lane.axis] };
             return self.first_masked(&out, &normalized);
         }
         if is_reduction(&op) {

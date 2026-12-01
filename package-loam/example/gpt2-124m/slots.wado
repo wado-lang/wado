@@ -139,7 +139,7 @@ pub fn measured<affine Bk: Backend>(backend: Bk) with (Stdout, Stderr, Preopens,
     for let slots of SLOTS {
         side_by_side(&mut g, &mut model, slots);
         let [tokens, nanoseconds] = side_by_side(&mut g, &mut model, slots);
-        let apart = (0..<slots).filter(|slot| tokens[slot] != alone_tokens[slot]).count();
+        let apart = (0..<slots).into_iter().filter(|slot| tokens[slot] != alone_tokens[slot]).count();
         let per_second = (slots * STEPS) as f64 / (nanoseconds as f64 / 1_000_000_000.0);
         let ms = nanoseconds as f64 / 1_000_000.0 / STEPS as f64;
         println(

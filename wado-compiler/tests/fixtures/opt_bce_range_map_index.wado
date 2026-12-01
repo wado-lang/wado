@@ -1,11 +1,11 @@
-// `(0..<xs.len()).map(|i| xs[i])` reads `xs[i]` under the range's own guard,
+// `(0..<xs.len()).into_iter().map(|i| xs[i])` reads `xs[i]` under the range's own guard,
 // which the inlined `Iterator::next` leaves inside two labeled blocks at the
 // loop head, against the length LICM hoisted for the check beside the one the
 // range read. Both must be seen through for the check to go.
 
 #[inline(never)]
 fn doubled(xs: &List<i32>) -> List<i32> {
-    return (0..<xs.len()).map(|i| xs[i] * 2).collect();
+    return (0..<xs.len()).into_iter().map(|i| xs[i] * 2).collect();
 }
 
 export fn run() {
