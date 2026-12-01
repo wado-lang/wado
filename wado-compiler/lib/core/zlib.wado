@@ -1556,10 +1556,16 @@ global WINDOW: i32 = 32768;
 
 global MAX_MATCH: i32 = 258;
 
-// LZ77's search over an input: the input in linear memory, with a 16-byte zero
-// pad so a `v128` compare reads past a match's end, and the hash chains. `head`
-// holds the latest position under each hash, and `prev` the position before
-// each one under the same hash; -1 ends a chain.
+// The input in linear memory, with a 16-byte zero pad so a `v128` compare
+// reads past a match's end.
+
+fn lower_padded(input: &ByteList) -> LinearArray<u8> {
+    return LinearArray::<u8>::of_bytes(input, 0, input.len(), 16);
+}
+
+// LZ77's search over an input: the input as `lower_padded` makes it, and the
+// hash chains. `head` holds the latest position under each hash, and `prev`
+// the position before each one under the same hash; -1 ends a chain.
 
 affine struct Matcher {
     bytes: LinearArray<u8>,
@@ -1569,10 +1575,9 @@ affine struct Matcher {
 }
 
 impl Matcher {
-    fn new(input: &ByteList) -> Matcher {
-        let len = input.len();
+    fn of(bytes: LinearArray<u8>, len: i32) -> Matcher {
         return Matcher {
-            bytes: LinearArray::<u8>::of_bytes(input, 0, len, 16),
+            bytes,
             len,
             head: LinearArray::<i32>::filled(WINDOW, -1),
             prev: LinearArray::<i32>::filled(WINDOW, -1),
@@ -1675,6 +1680,10 @@ impl Matcher {
 
 /// Compresses data using DEFLATE with fixed Huffman codes and LZ77 matching.
 pub fn deflate_huffman(input: &ByteList) -> ByteList {
+    return huffman_lowered(input, lower_padded(input));
+}
+
+fn huffman_lowered(input: &ByteList, lowered: LinearArray<u8>) -> ByteList {
     let ltree = build_fixed_ltree();
     let dtree = build_fixed_dtree();
 
@@ -1695,7 +1704,7 @@ pub fn deflate_huffman(input: &ByteList) -> ByteList {
         return bw.output;
     }
 
-    let mut matcher = Matcher::new(input);
+    let mut matcher = Matcher::of(lowered, input_len);
 
     let mut pos = 0;
     while pos < input_len {
@@ -2440,6 +2449,17 @@ fn get_deflate_config(level: i32) -> DeflateConfig {
 /// `strategy` is one of `Z_DEFAULT_STRATEGY`, `Z_FILTERED`, `Z_HUFFMAN_ONLY`,
 /// `Z_RLE`, or `Z_FIXED`.
 pub fn deflate_raw(input: &ByteList, level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY) -> ByteList {
+    // Stored blocks read the input as it is.
+    if level == 0 {
+        return deflate_stored(input);
+    }
+    return deflate_lowered(input, lower_padded(input), level, strategy);
+}
+
+// `deflate_raw` over `lowered`, the input as `lower_padded` makes it, which the
+// caller may read too.
+
+fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strategy: i32) -> ByteList {
     let input_len = input.len();
 
     // Level 0: stored blocks
@@ -2450,7 +2470,7 @@ pub fn deflate_raw(input: &ByteList, level: i32 = Z_DEFAULT_COMPRESSION, strateg
     // Strategy: Z_FIXED always uses fixed Huffman
     if strategy == 4 {
         // Z_FIXED
-        return deflate_huffman(input);
+        return huffman_lowered(input, lowered);
     }
 
     let config = get_deflate_config(level);
@@ -2503,7 +2523,7 @@ pub fn deflate_raw(input: &ByteList, level: i32 = Z_DEFAULT_COMPRESSION, strateg
         }
     } else {
         // Z_DEFAULT_STRATEGY or Z_FILTERED: full LZ77 matching.
-        let mut matcher = Matcher::new(input);
+        let mut matcher = Matcher::of(lowered, input_len);
 
         if config.use_lazy {
             // Lazy matching (levels 4-9)
@@ -2634,7 +2654,7 @@ pub fn deflate_raw(input: &ByteList, level: i32 = Z_DEFAULT_COMPRESSION, strateg
 
 // Wrap raw deflate data in zlib format
 
-fn zlib_wrap(input: &ByteList, deflated: &ByteList, level: i32) -> ByteList {
+fn zlib_wrap(deflated: &ByteList, level: i32, checksum: u32) -> ByteList {
     let mut output = ByteList::with_capacity(deflated.len() + 6);
 
     // zlib header: CMF=0x78 (deflate, 32K window)
@@ -2656,7 +2676,6 @@ fn zlib_wrap(input: &ByteList, deflated: &ByteList, level: i32) -> ByteList {
     output.extend(deflated);
 
     // adler32 trailer (big-endian)
-    let checksum = adler32(adler32_init(), input, 0, input.len());
     output.push_be(checksum);
 
     return output;
@@ -2671,8 +2690,11 @@ pub fn zlib_compress(
     level: i32 = Z_DEFAULT_COMPRESSION,
     strategy: i32 = Z_DEFAULT_STRATEGY,
 ) -> ByteList {
-    let deflated = deflate_raw(input, level, strategy);
-    return zlib_wrap(input, &deflated, level);
+    // The checksum runs a vector at a time over the copy the matcher reads.
+    let lowered = lower_padded(input);
+    let checksum = adler32_linear(adler32_init(), &lowered, 0, input.len());
+    let deflated = deflate_lowered(input, lowered, level, strategy);
+    return zlib_wrap(&deflated, level, checksum);
 }
 
 // Gzip header constants
