@@ -2225,12 +2225,10 @@ fn rewrite_call_sites(
                 .map(|(&local, f)| (local, candidates[f].layout.tuple_type))
                 .collect();
             for (&local, &tuple_type) in &tuple_types {
-                if func.locals[local as usize].type_id != tuple_type {
-                    func.locals[local as usize].type_id = tuple_type;
-                    changed = true;
-                }
+                func.locals[local as usize].type_id = tuple_type;
             }
-            changed |= retype_lets(&mut body, &tuple_types);
+            retype_lets(&mut body, &tuple_types);
+            changed = true;
             let names: Vec<String> = func.locals.iter().map(|l| l.name.clone()).collect();
             let root = body.root();
             let bound: IndexMap<u32, Candidate> = bound
@@ -2655,8 +2653,7 @@ fn hoist_call_scrutinees(
             .as_expr()
             .expect("variant-return SROA: hoist target has a promoted scrutinee");
         let callee = call_callee(body, scrut).expect("collected with a candidate callee");
-        // At the variant, as any `let` the rewrite takes is: `bound_temps`
-        // leaves one bound at the tuple alone.
+        // `bound_temps` takes only a temp bound at the variant.
         let variant_type = candidates[&callee].variant_type;
 
         let local_index = NirLocal::push_minted(&mut func.locals, "vr", variant_type, false);
