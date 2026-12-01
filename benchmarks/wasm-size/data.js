@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796086462834,
+  "lastUpdate": 1796094351923,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84845,6 +84845,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/bd4bd98dca1f07cf278474553c9ce52b46877371"
         },
         "date": 1796086462279,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7348,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25499,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333114,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "041db1c03e4b24a079aa37bda87b967b063ce493",
+          "message": "Merge pull request #2836 from wado-lang/ccr-f0010f7e-dmdgyw\n\nfeat(windrow): rescan only the files changed since the last scan",
+          "timestamp": "2026-12-01T11:47:51+09:00",
+          "tree_id": "1ee58677e5238fb14c65994b6a2ef1b50cf3d95e",
+          "url": "https://github.com/wado-lang/wado/commit/041db1c03e4b24a079aa37bda87b967b063ce493"
+        },
+        "date": 1796094350848,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
