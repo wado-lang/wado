@@ -11,6 +11,7 @@
 use cranelift_entity::EntityRef;
 
 use super::arena_query::{binary_parts, operand_local};
+use super::body_memo::BodyMemo;
 use super::dae::callers_are_contract;
 use crate::compiler_trace;
 use crate::hashmap::{IndexMap, IndexSet};
@@ -23,11 +24,17 @@ use crate::parallel::Executor;
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 
+/// Each function's [`Bindings`], `None` for a dead one or one with no body,
+/// kept across the runs of [`field_facts`] while its body stands.
+#[derive(Default)]
+pub(super) struct BindingsMemo(BodyMemo<Option<Bindings>>);
+
 /// The facts over every function body and global initializer of `project`.
 pub(super) fn field_facts(
     project: &NirPackage,
     type_table: &TypeTable,
     exec: &Executor,
+    memo: &mut BindingsMemo,
 ) -> FieldFacts {
     let mut writes = Writes::default();
     for f in &project.functions {
@@ -39,9 +46,7 @@ pub(super) fn field_facts(
         record_writes(g.init.slot_expr().body(), type_table, &mut writes);
     }
     let mut facts = FieldFacts::new(writes.written, writes.nulled);
-    // One per function, `None` for a dead one or one with no body.
-    let bindings: Vec<Option<Bindings>> = exec.map(&project.functions, |f| {
-        let f = f.borrow();
+    let bindings = memo.0.refresh(project, exec, |f| {
         (!f.is_dead).then(|| {
             let params = f.params.iter().map(|p| p.local_index);
             Some(Bindings::of(f.body.as_ref()?, params, &[]))
@@ -63,7 +68,7 @@ pub(super) fn field_facts(
         );
         facts.set_returned_args(id, fields);
     }
-    for (id, passed) in passed_args(project, type_table, &facts, &bindings, exec) {
+    for (id, passed) in passed_args(project, type_table, &facts, bindings, exec) {
         facts.set_passed(id, passed);
     }
     facts
@@ -334,6 +339,7 @@ fn returned_args(
 pub(super) type MaskMemo = IndexMap<u32, Option<Option<i64>>>;
 
 /// How often each local of a body is bound and assigned.
+#[derive(PartialEq, Debug)]
 pub(super) struct Bindings {
     /// The value of each local bound by exactly one `let`, which no pattern
     /// binds and no assignment changes.
