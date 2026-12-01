@@ -1576,16 +1576,7 @@ fn limit_terms(engine: &mut Engine, plan: &Plan, limit: Limit, span: Span) -> Op
 /// rests on (see [`induction_entry`]); at it, [`and_no_wrap`] tests `H` itself.
 fn wide_limit_terms(engine: &mut Engine, plan: &Plan, limit: Limit, span: Span) -> Operand {
     let ty = engine.locals()[plan.var as usize].type_id;
-    let wide = |e: &mut Engine, expr: Operand| {
-        Operand::Expr(e.alloc_expr(
-            ExprKind::Cast {
-                expr,
-                target_type: TypeTable::I64,
-            },
-            TypeTable::I64,
-            span,
-        ))
-    };
+    let wide = |e: &mut Engine, expr| widen(e, expr, span);
     let long = |e: &mut Engine, c: i64| {
         e.const_operand(ValueKind::Int(c as u64, TypeTable::I64), TypeTable::I64)
     };
@@ -1631,15 +1622,20 @@ fn wide_limit_terms(engine: &mut Engine, plan: &Plan, limit: Limit, span: Span) 
         let konst = long(engine, limit.shift.konst);
         reach = add(engine, reach, konst);
     }
-    let b_read = bound_read(engine, plan.var, limit.bound, span);
-    let b_wide = wide(engine, b_read);
-    let op = if limit.inclusive {
-        NirBinaryOp::LtEq
-    } else {
-        NirBinaryOp::Lt
-    };
-    let fits = alloc_pred(engine, reach, op, b_wide, span);
+    let fits = reaches_under(engine, plan, limit, reach, span);
     conjoin(engine, clear, fits, span)
+}
+
+/// `expr` cast to `i64`, where the residual's sums cannot wrap.
+fn widen(engine: &mut Engine, expr: Operand, span: Span) -> Operand {
+    Operand::Expr(engine.alloc_expr(
+        ExprKind::Cast {
+            expr,
+            target_type: TypeTable::I64,
+        },
+        TypeTable::I64,
+        span,
+    ))
 }
 
 /// The residual term for a [`Partner`] `j`'s check `j + konst < B` (`<=` for an
@@ -1653,16 +1649,7 @@ fn partner_limit_terms(
     limit: Limit,
     span: Span,
 ) -> Operand {
-    let wide = |e: &mut Engine, expr: Operand| {
-        Operand::Expr(e.alloc_expr(
-            ExprKind::Cast {
-                expr,
-                target_type: TypeTable::I64,
-            },
-            TypeTable::I64,
-            span,
-        ))
-    };
+    let wide = |e: &mut Engine, expr| widen(e, expr, span);
     let binary = |e: &mut Engine, l, op, r| alloc_binary(e, l, op, r, TypeTable::I64, span);
     let h_read = bound_read(engine, plan.var, plan.bound, span);
     let h = wide(engine, h_read);
@@ -1675,8 +1662,19 @@ fn partner_limit_terms(
     let konst = engine.const_operand(ValueKind::Int(konst as u64, TypeTable::I64), TypeTable::I64);
     let reach = binary(engine, h, NirBinaryOp::Add, apart);
     let reach = binary(engine, reach, NirBinaryOp::Add, konst);
+    reaches_under(engine, plan, limit, reach, span)
+}
+
+/// `reach < B` in `i64`, `<=` for an inclusive limit.
+fn reaches_under(
+    engine: &mut Engine,
+    plan: &Plan,
+    limit: Limit,
+    reach: Operand,
+    span: Span,
+) -> Operand {
     let b_read = bound_read(engine, plan.var, limit.bound, span);
-    let b = wide(engine, b_read);
+    let b = widen(engine, b_read, span);
     let op = if limit.inclusive {
         NirBinaryOp::LtEq
     } else {
