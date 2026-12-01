@@ -223,7 +223,8 @@ impl GrammarAnalysis {
 
     /// The kinds `rule` matches when its scan is one token test, or `null`.
     pub fn one_token_kinds(&mut self, rule: &ParserRule) -> Option<List<i32>> {
-        if !all_alts_are_single_token(&rule.alternatives) || rule.alternatives.iter_ref().any(|a| !a.actions.is_empty()) {
+        if !all_alts_are_single_token(&rule.alternatives)
+            || rule.alternatives.iter_ref().any(|a| !a.actions.is_empty()) {
             return null;
         }
         return Option::Some(self.single_token_kinds(&rule.alternatives));
@@ -367,7 +368,6 @@ impl GrammarAnalysis {
     pub fn token_name(&self, id: i32) -> String {
         return self.token_kinds.name_of(id);
     }
-
 
     pub fn first_of_rule<S: AsStrSlice>(&mut self, name: S, visiting: &mut List<String>) -> List<i32> {
         let mut min_cycle = i32::MAX;
