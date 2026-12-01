@@ -223,6 +223,15 @@ jobs:
       - if: matrix.level == 'O0' && needs.build-wado.outputs.exe == 'true'
         run: mise run test-exe
 
+      # The playground on Node, carried by O0 for the same reason. It builds the
+      # wasm32 compiler without the Rust cache on purpose: the shared cache
+      # holds no wasm32 build, and most of a dev build is wado-compiler itself,
+      # which the cache cannot spare since it drops incremental state.
+      - if: matrix.level == 'O0'
+        run: |
+          mise run playground-web-build --dev
+          mise run playground-web-test-node
+
   # Every Wado program the repository runs as a tool or a test, outside the
   # stdlib, Gale and benchmark/, which have jobs of their own.
   test-wado:

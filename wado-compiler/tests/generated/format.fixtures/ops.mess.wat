@@ -2,9 +2,8 @@
   (type $result-unit (;0;) (result))
   (core module $mem-mod (;0;)
     (type (;0;) (func (result i64)))
-    (type (;1;) (func (param i64) (result i32)))
-    (type (;2;) (func (param i64)))
-    (type (;3;) (func (param i32 i32 i32 i32) (result i32)))
+    (type (;1;) (func (param i64)))
+    (type (;2;) (func (param i32 i32 i32 i32) (result i32)))
     (memory (;0;) 1)
     (global (;0;) (mut i32) (i32.const 8))
     (export "realloc" (func $realloc))
@@ -17,19 +16,7 @@
           (i64.const 65536)))
       (unreachable)
     )
-    (func $pages (;1;) (type 1) (param i64) (result i32)
-      (return
-        (i32.wrap_i64
-          (i64.div_u
-            (i64.sub
-              (i64.add
-                (local.get 0)
-                (i64.const 65536))
-              (i64.const 1))
-            (i64.const 65536))))
-      (unreachable)
-    )
-    (func $grow_memory (;2;) (type 2) (param i64)
+    (func $grow_memory (;1;) (type 1) (param i64)
       (local i64)
       (local.set 1
         (call $memory_bytes))
@@ -47,35 +34,47 @@
       (if ;; label = @1
         (i32.lt_s
           (memory.grow
-            (call $pages
-              (if (result i64) ;; label = @1
-                (i64.gt_u
-                  (local.get 0)
-                  (local.get 1))
-                (then
-                  (i64.shl
-                    (i64.const 1)
-                    (i64.sub
-                      (i64.const 64)
-                      (i64.clz
-                        (i64.sub
-                          (local.get 0)
-                          (i64.const 1))))))
-                (else
-                  (local.get 1)))))
+            (i32.wrap_i64
+              (i64.div_u
+                (i64.sub
+                  (i64.add
+                    (if (result i64) ;; label = @1
+                      (i64.gt_u
+                        (local.get 0)
+                        (local.get 1))
+                      (then
+                        (i64.shl
+                          (i64.const 1)
+                          (i64.sub
+                            (i64.const 64)
+                            (i64.clz
+                              (i64.sub
+                                (local.get 0)
+                                (i64.const 1))))))
+                      (else
+                        (local.get 1)))
+                    (i64.const 65536))
+                  (i64.const 1))
+                (i64.const 65536))))
           (i32.const 0))
         (then
           (@metadata.code.branch_hint "\00")
           (if ;; label = @2
             (i32.lt_s
               (memory.grow
-                (call $pages
-                  (local.get 0)))
+                (i32.wrap_i64
+                  (i64.div_u
+                    (i64.sub
+                      (i64.add
+                        (local.get 0)
+                        (i64.const 65536))
+                      (i64.const 1))
+                    (i64.const 65536))))
               (i32.const 0))
             (then
               (unreachable)))))
     )
-    (func $realloc (;3;) (type 3) (param i32 i32 i32 i32) (result i32)
+    (func $realloc (;2;) (type 2) (param i32 i32 i32 i32) (result i32)
       (local i64 i64)
       (if ;; label = @1
         (i32.eqz

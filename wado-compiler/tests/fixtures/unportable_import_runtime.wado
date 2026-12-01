@@ -1,0 +1,13 @@
+// `core:process` needs the `wado` runtime in its host, so a component built
+// for any other host warns where it imports it.
+use { availability, Process } from "core:process";
+
+export fn run() with Process {
+    let _ = availability();
+}
+
+__DATA__
+{
+    "compile_only": true,
+    "warnings_contains": ["`core:process` runs only on a `wado` runtime host (`wado run`, `wado test`, `wado serve`, `wado build --exe`)"]
+}

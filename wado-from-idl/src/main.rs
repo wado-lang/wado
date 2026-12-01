@@ -10,6 +10,7 @@ use anyhow::{Context, Result, bail};
 use lexopt::Arg::Long;
 use wit_parser::{PackageId, PackageSourceMap, Resolve};
 
+use wado_compiler::WadoHost;
 use wado_from_idl::{Transformer, WadoCodeGenerator, naming::to_snake_case};
 
 // Helper functions for lexopt argument parsing
@@ -56,6 +57,8 @@ struct Cli {
     /// Skip writing the package-level flat re-export file
     /// (`<pkg>.wado`). Use when the caller provides a hand-written facade.
     skip_flat_reexport: bool,
+    /// Mark every generated module `#![wado_host_bound(…)]`.
+    wado_host_bound: Option<WadoHost>,
 }
 
 fn print_usage() {
@@ -89,6 +92,9 @@ fn print_usage() {
     eprintln!("  --package-version <VER>   Package version for filter mode (default: \"0.0.0\")");
     eprintln!("  --skip-unstable           Skip @unstable items");
     eprintln!("  --skip-flat-reexport      Do not write the per-package flat re-export file");
+    eprintln!(
+        "  --wado-host-bound <HOST>  Mark each module as linked only by a `wado` host (runtime, toolchain)"
+    );
     eprintln!("  --help                    Show this help message");
 }
 
@@ -103,6 +109,7 @@ fn parse_args() -> Cli {
         package_version: "0.0.0".to_string(),
         skip_unstable: false,
         skip_flat_reexport: false,
+        wado_host_bound: None,
     };
 
     let mut parser = lexopt::Parser::from_env();
@@ -122,6 +129,14 @@ fn parse_args() -> Cli {
             Long("package-version") => cli.package_version = require_string(&mut parser),
             Long("skip-unstable") => cli.skip_unstable = true,
             Long("skip-flat-reexport") => cli.skip_flat_reexport = true,
+            Long("wado-host-bound") => {
+                let word = require_string(&mut parser);
+                cli.wado_host_bound = Some(WadoHost::from_word(&word).unwrap_or_else(|| {
+                    exit_error(&format!(
+                        "--wado-host-bound takes `runtime` or `toolchain`, not `{word}`"
+                    ))
+                }));
+            }
             _ => {
                 eprintln!("Error: unexpected argument");
                 print_usage();
@@ -160,14 +175,25 @@ fn main() -> Result<()> {
             cli.package.as_deref(),
             cli.skip_unstable,
             cli.skip_flat_reexport,
+            cli.wado_host_bound,
         )
     } else {
         // Filter mode: stdin -> stdout
-        run_filter_mode(&cli.package_name, &cli.package_version, cli.skip_unstable)
+        run_filter_mode(
+            &cli.package_name,
+            &cli.package_version,
+            cli.skip_unstable,
+            cli.wado_host_bound,
+        )
     }
 }
 
-fn run_filter_mode(package_name: &str, package_version: &str, skip_unstable: bool) -> Result<()> {
+fn run_filter_mode(
+    package_name: &str,
+    package_version: &str,
+    skip_unstable: bool,
+    wado_host_bound: Option<WadoHost>,
+) -> Result<()> {
     // Read WIT from stdin
     let mut input = String::new();
     io::stdin()
@@ -200,6 +226,7 @@ fn run_filter_mode(package_name: &str, package_version: &str, skip_unstable: boo
             .transform_interface(iface_id)
             .context("Failed to transform interface")?;
         module.source_files = vec!["<stdin>".to_string()];
+        module.wado_host_bound = wado_host_bound;
         let code = generator.generate(&module);
         io::stdout()
             .write_all(code.as_bytes())
@@ -215,6 +242,7 @@ fn run_directory_mode(
     package_filter: Option<&str>,
     skip_unstable: bool,
     skip_flat_reexport: bool,
+    wado_host_bound: Option<WadoHost>,
 ) -> Result<()> {
     // Parse WIT files from directory
     // Include @unstable items by default (unless --skip-unstable is specified)
@@ -277,6 +305,7 @@ fn run_directory_mode(
 
             module.source_files.clone_from(&sources);
             module.package_name.clone_from(&version);
+            module.wado_host_bound = wado_host_bound;
 
             let names = module.public_names();
             if !names.is_empty() {
@@ -313,6 +342,7 @@ fn run_directory_mode(
 
         if !worlds_module.worlds.is_empty() {
             worlds_module.source_files = sources;
+            worlds_module.wado_host_bound = wado_host_bound;
             worlds_module.stdlib_identity =
                 stdlib_identity_for(&pkg.name.namespace, pkg_name, Some("worlds.wado"));
 

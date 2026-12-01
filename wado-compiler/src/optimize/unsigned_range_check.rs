@@ -32,7 +32,7 @@ use super::arena_query::{
     ancestors, binary_parts, is_loop, is_pure_nontrapping_operand_typed, local_read, operand_local,
 };
 use super::condition_implication::{
-    Binds, build_copy_bindings, is_non_negative, operand_same, parse_const_i64,
+    Binds, build_copy_bindings, is_non_negative, operand_same, parse_const_i64, resolve,
 };
 
 pub fn fuse_unsigned_range_checks(project: &mut NirPackage, exec: &Executor) -> bool {
@@ -91,9 +91,11 @@ impl UnsignedRangeCheckRule {
         }
     }
 
-    /// The `x` of `0 <= x` (`Inside`) or `x < 0` (`Outside`).
+    /// The `x` of `0 <= x` (`Inside`) or `x < 0` (`Outside`). The fused check
+    /// takes over the bound side's operands alone, so this half may be one a
+    /// `let` holds, as a loop's CSE leaves a test its checks share.
     fn zero_side(&self, engine: &Engine, op: Operand, shape: Shape) -> Option<Operand> {
-        let (left, kind, right) = self.ordered(engine, op)?;
+        let (left, kind, right) = self.ordered(engine, resolve(engine, &self.binds, op))?;
         let konst = |o| parse_const_i64(engine, &self.binds, o);
         let holds = match (shape, kind) {
             (Shape::Inside, NirBinaryOp::LtEq) => konst(left) == Some(0),
@@ -137,7 +139,7 @@ impl UnsignedRangeCheckRule {
         };
         let bound = operand_local(engine.body, bound)?;
         hoisted_out_of_a_loop(engine, bound, check).then_some(Fused::Clamped {
-            x,
+            x: index,
             bound,
             inclusive,
             shape,

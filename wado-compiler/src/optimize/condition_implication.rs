@@ -2233,7 +2233,7 @@ pub(super) fn operand_same(engine: &Engine, binds: &Binds, a: Operand, b: Operan
                     ) if ia == ib
                 )
         }
-        (Operand::Value(va), Operand::Value(vb)) => va == vb,
+        (Operand::Value(va), Operand::Value(vb)) => engine.body.values.same(va, vb),
         _ => false,
     }
 }

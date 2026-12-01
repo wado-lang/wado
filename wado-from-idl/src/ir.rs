@@ -1,5 +1,6 @@
 //! Intermediate representation for Wado code generation
 
+use wado_compiler::WadoHost;
 use wado_compiler::ast::HandleClasses;
 use wado_compiler::name::CALLBACK_HANDLE_WORD;
 
@@ -23,6 +24,8 @@ pub struct WadoModule {
     /// to pin the entry's `ModuleSource` when an editor opens a stdlib
     /// file directly). `None` means the attribute is not emitted.
     pub stdlib_identity: Option<String>,
+    /// The `#![wado_host_bound(…)]` host: only a `wado` host links the package.
+    pub wado_host_bound: Option<WadoHost>,
     /// Cross-interface `use` imports (e.g., `use { Instant } from "wasi:clocks/system-clock"`)
     pub imports: Vec<WadoImport>,
     pub types: Vec<WadoTypeDef>,
@@ -40,6 +43,7 @@ impl WadoModule {
             package_version,
             source_files: Vec::new(),
             stdlib_identity: None,
+            wado_host_bound: None,
             imports: Vec::new(),
             types: Vec::new(),
             resources: Vec::new(),

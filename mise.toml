@@ -906,13 +906,21 @@ run = """
 set -xe -o pipefail
 # Submodules only — each facade `lib/core/<package>.wado` is hand-written.
 # `--package` leaves out the `deps/` a world includes, which `wasi:*` covers.
+# A package only a `wado` host links names that host, so every path to its
+# imports meets the `unportable_import` lint.
 for package in kiln eval coverage fuel process; do
+    case "$package" in
+        eval) bound=(--wado-host-bound toolchain) ;;
+        process) bound=(--wado-host-bound runtime) ;;
+        *) bound=() ;;
+    esac
     rm -f "wado-compiler/lib/core/$package/"*.wado
     cargo run -p wado-from-idl -- \
         --wit-dir "wado-compiler/lib/core/$package" \
         --output-dir wado-compiler/lib/core \
         --package "$package" \
-        --skip-flat-reexport
+        --skip-flat-reexport \
+        "${bound[@]}"
 done
 """
 
@@ -1289,12 +1297,16 @@ tar tzf "$OUT"
 description = "Serve the browser playground on http://127.0.0.1:8088 (run playground-web-build first)"
 run = "tools/dev-bin.sh wado serve --addr 127.0.0.1:8088 --dir wado-playground/web example/static_server.wado"
 
+[tasks.playground-web-test-node]
+description = "Run the playground's compile, transpile and run pipeline on Node, without a browser (run playground-web-build first)"
+run = "node wado-playground/web/test-node.mjs"
+
 [tasks.playground-web-test]
 description = "Browser smoke test for the playground (installs playwright-core; needs Chromium 137+)"
 run = """
 #!/usr/bin/env bash
 set -e -o pipefail
-(cd tools/jco && node -e "require.resolve('playwright-core')" 2>/dev/null || npm install playwright-core)
+(cd tools/jco && node -e "require.resolve('playwright-core')" 2>/dev/null || npm install --no-save playwright-core)
 node wado-playground/web/test-browser.mjs
 node wado-playground/web/test-lsp-browser.mjs
 """

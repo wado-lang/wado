@@ -1264,10 +1264,12 @@ fn try_drop_mask(instr: &mut WirInstr) -> bool {
 }
 
 /// Remove an `x & mask` stored into packed storage whose width the mask keeps
-/// whole: an 8- or 16-bit array element or struct field stores only the low
-/// bits, so the mask cannot change what is stored.
+/// whole: an 8- or 16-bit array element, struct field or memory store stores
+/// only the low bits, so the mask cannot change what is stored.
 fn try_drop_store_mask(instr: &mut WirInstr, types: &[WirTypeDef]) -> bool {
     let (storage, value) = match instr {
+        WirInstr::I32Store8 { value, .. } => return drop_low_bits_masks(value, 8),
+        WirInstr::I32Store16 { value, .. } => return drop_low_bits_masks(value, 16),
         WirInstr::ArraySet { type_id, value, .. } => {
             let WirTypeDef::Array(arr) = &types[type_id.index() as usize] else {
                 panic!("array.set names a non-array type");

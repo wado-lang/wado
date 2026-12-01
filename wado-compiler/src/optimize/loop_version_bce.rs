@@ -21,6 +21,13 @@
 //! A check under an in-body `if i + g < B` that `i + k < B` with `k <= g`, or
 //! a floor under `i + k`, follows from the guard once `i + g` cannot wrap: its
 //! residual term under `i < H` is `H + g - 1 <= MAX`, whatever `B` is.
+//!
+//! A check may also index a [`Partner`], a local stepping with `i` by the same
+//! constant, as a back-reference copy's `from` steps with its `to`: the
+//! residual reads `j - i` once, at the version point.
+//!
+//! The residual's terms run eagerly, `&` rather than `&&`, wherever none can
+//! trap.
 
 mod relational;
 mod reload;
@@ -43,7 +50,10 @@ use crate::tir::TypeId;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-use super::arena_query::{MarkerBuiltins, block_contains_loop, has_break_to, local_read};
+use super::arena_query::{
+    MarkerBuiltins, block_contains_loop, has_break_to, is_pure_nontrapping_operand_typed,
+    local_read,
+};
 use super::bounds;
 use super::condition_implication::{
     Binds, BoundKey, Conjunct, FieldPath, InductionStep, LeConjunct, VAR_OFFSET_MAX_DEPTH,
@@ -98,6 +108,26 @@ struct Plan {
     floor: Option<RuntimeFloor>,
     /// Where a [`BoundKey::Field`] limit's bound is reloaded.
     reload: Option<Reload>,
+    /// The locals rising in lockstep with `var` whose checks version too.
+    partners: Vec<Partner>,
+}
+
+/// A local that rises in lockstep with the guard variable: its one write is
+/// `j = j + c`, `c` the guard variable's own constant step, both after the
+/// guard and with no `continue` between them, so `j - var` holds still across
+/// the loop. A check `j + k < B` (or `<=`) then holds wherever the guard admits
+/// `var`, once the version point finds the largest `var` the guard admits plus
+/// `(j - var) + k` under `B` (at it), and a floor
+/// `j >= f` once it finds `j` there, as `j` only rises. Nothing reads
+/// `var + (j - var)` at run time, so only the residual's `i64` sums must not
+/// wrap.
+struct Partner {
+    local: u32,
+    /// The step `local` and `var` share.
+    step: i64,
+    limits: Vec<Limit>,
+    /// The strongest floor the checks demand of `local`, `i64::MIN` for none.
+    floor: i64,
 }
 
 /// A bound the loop reloads: see [`reload`]. The bound's own local is the
@@ -890,11 +920,17 @@ fn analyze_loop(
         return None;
     }
     let (guard_idx, var, h, guard_le, offset) = parse_loop_guard(engine, binds, loop_body)?;
-    let (_, checks) =
+    let (window, checks) =
         collect_window_checks(engine, binds, type_table, loop_body, guard_idx, var, h);
+    let is_i32 = engine.locals().get(var as usize)?.type_id == TypeTable::I32;
+    let partners = if is_i32 && offset == 0 {
+        lockstep_partners(engine, binds, loop_body, guard_idx, &window, var)
+    } else {
+        Vec::new()
+    };
     // A floor is answered from the fast arm's own facts, so it must hold for
     // every collected check before any of them is deleted.
-    let demanded = checks.iter().map(|c| c.floor).max()?;
+    let demanded = checks.iter().map(|c| c.floor).max().unwrap_or(i64::MIN);
     let mut limits: Vec<Limit> = Vec::new();
     for limit in checks.iter().filter_map(|c| c.limit) {
         // A constant shift on the guard's own bound decides the check: always
@@ -909,7 +945,10 @@ fn analyze_loop(
         }
     }
     let floors_alone = checks.iter().any(|c| c.limit.is_none());
-    if (limits.is_empty() && !floors_alone) || limits.len() > MAX_LIMITS {
+    let partner_limits: usize = partners.iter().map(|p| p.limits.len()).sum();
+    if (limits.is_empty() && !floors_alone && partners.is_empty())
+        || limits.len() + partner_limits > MAX_LIMITS
+    {
         return None;
     }
     // One consistent signedness for guard, check, and residual comparisons.
@@ -923,7 +962,6 @@ fn analyze_loop(
     // A residual evaluated in `i64`, where no `i32` product or sum wraps, is
     // what reads a strided check or an offset guard. An offset guard also
     // leans on `var >= 0`, so `var + g` stays above `var`.
-    let is_i32 = ty == TypeTable::I32;
     if offset != 0 && (!is_i32 || demanded < 0 || !spells_same(type_table, ty, offset)?) {
         return None;
     }
@@ -975,6 +1013,14 @@ fn analyze_loop(
             invariant.extend(bound_local(stride)?);
         }
     }
+    for partner in &partners {
+        if !of_ty(partner.local) {
+            return None;
+        }
+        for limit in &partner.limits {
+            invariant.extend(bound_local(limit.bound)?);
+        }
+    }
     let floor = match demanded {
         i64::MIN => None,
         _ => match induction_entry(engine, binds, parent, loop_stmt, loop_body, var) {
@@ -988,7 +1034,7 @@ fn analyze_loop(
         },
     };
     // Floors a constant entry already meets are `condition_implication`'s.
-    if limits.is_empty() && floor.is_none() {
+    if limits.is_empty() && floor.is_none() && partners.is_empty() {
         return None;
     }
     let step_local = floor.as_ref().and_then(|f| match f.step {
@@ -1042,7 +1088,130 @@ fn analyze_loop(
         limits,
         floor,
         reload,
+        partners,
     })
+}
+
+/// The [`Partner`]s of `var`, with the checks over each that `window` holds
+/// before the partner's own step: a check `j + k < B`, `k` a constant and `B`
+/// a local or a constant, and floors under `j`. Any other check over `j` stays
+/// in the fast loop.
+fn lockstep_partners(
+    engine: &Engine,
+    binds: &Binds,
+    loop_body: BlockId,
+    guard_idx: usize,
+    window: &[StmtId],
+    var: u32,
+) -> Vec<Partner> {
+    let Some(InductionStep::Const(step)) = induction_step(engine, binds, loop_body, var) else {
+        return Vec::new();
+    };
+    if step < 1 {
+        return Vec::new();
+    }
+    let stmts = &engine.body.blocks[loop_body].stmts;
+    let step_at = |l: u32| {
+        stmts
+            .iter()
+            .position(|&s| stmt_modifies(engine, s, l, BoundKey::Const(0)))
+    };
+    let Some(var_at) = step_at(var) else {
+        return Vec::new();
+    };
+    let mut written: Vec<u32> = Vec::new();
+    for &s in stmts {
+        engine.body.for_each_node_under(NodeRef::Stmt(s), |n| {
+            if let Some(l) = local_written_by(engine.body, n)
+                && l != var
+                && !written.contains(&l)
+            {
+                written.push(l);
+            }
+        });
+    }
+    let mut partners = Vec::new();
+    for j in written {
+        if !matches!(induction_step(engine, binds, loop_body, j), Some(InductionStep::Const(c)) if c == step)
+        {
+            continue;
+        }
+        let Some(j_at) = step_at(j) else {
+            continue;
+        };
+        let (first, last) = (j_at.min(var_at), j_at.max(var_at));
+        if j_at <= guard_idx
+            || stmts[first..=last]
+                .iter()
+                // A `continue` would skip one step of the pair and not the other.
+                .any(|&s| bounds::continues_this_loop(engine.body, NodeRef::Stmt(s)))
+        {
+            continue;
+        }
+        let (_, checks) = partner_window_checks(engine, binds, loop_body, window, j);
+        let mut partner = Partner {
+            local: j,
+            step,
+            limits: Vec::new(),
+            floor: i64::MIN,
+        };
+        for check in checks.iter().filter(|c| partner_versions(c)) {
+            partner.floor = partner.floor.max(check.floor);
+            if let Some(limit) = check.limit
+                && !partner.limits.contains(&limit)
+            {
+                partner.limits.push(limit);
+            }
+        }
+        // `j` only rises, so its floors hold once a limit keeps its last value
+        // at or under a `B`, which no `i32` exceeds: `j + k < B` does for
+        // `k >= -1`, `j + k <= B` for `k >= 0`. Without one, `j` may wrap past
+        // the type maximum mid-loop, as the residual's `i64` sums do not.
+        let caps = |l: &Limit| l.shift.konst >= i64::from(!l.inclusive).wrapping_neg();
+        if partner.limits.iter().any(caps) {
+            partners.push(partner);
+        }
+    }
+    partners
+}
+
+/// The statements of `window` before `j`'s own step, where `j - var` is the
+/// one the version point reads, and the checks over `j` in them.
+fn partner_window_checks(
+    engine: &Engine,
+    binds: &Binds,
+    loop_body: BlockId,
+    window: &[StmtId],
+    j: u32,
+) -> (Vec<StmtId>, Vec<Check>) {
+    let window: Vec<StmtId> = window
+        .iter()
+        .copied()
+        .take_while(|&s| !stmt_modifies(engine, s, j, BoundKey::Const(0)))
+        .collect();
+    let mut checks = Vec::new();
+    for &s in &window {
+        collect_checks_in_node(
+            engine,
+            binds,
+            loop_body,
+            NodeRef::Stmt(s),
+            j,
+            None,
+            None,
+            &mut checks,
+        );
+    }
+    (window, checks)
+}
+
+/// Whether a check over a [`Partner`] versions: a constant shift under a local
+/// or constant bound, resting on no inner guard.
+fn partner_versions(check: &Check) -> bool {
+    check.rests_on.is_none()
+        && check.limit.is_none_or(|l| {
+            l.shift.is_konst() && matches!(l.bound, BoundKey::Local(_) | BoundKey::Const(_))
+        })
 }
 
 /// Whether the residual's raw constant bits of `ty` spell `c`: only a value in
@@ -1108,6 +1277,22 @@ fn alloc_pred(
     span: Span,
 ) -> Operand {
     alloc_binary(engine, left, op, right, TypeTable::BOOL, span)
+}
+
+/// `left && right` over two residual terms, as `left & right` where neither can
+/// trap: running both costs the version point less than the branch a `&&`
+/// takes, and the terms are a few compares apiece.
+fn alloc_all(engine: &mut Engine, left: Operand, right: Operand, span: Span) -> Operand {
+    let types = Some(engine.type_table());
+    let eager = [left, right]
+        .iter()
+        .all(|&op| is_pure_nontrapping_operand_typed(engine.body, op, types));
+    let op = if eager {
+        NirBinaryOp::BitAnd
+    } else {
+        NirBinaryOp::And
+    };
+    alloc_pred(engine, left, op, right, span)
 }
 
 fn alloc_binary(
@@ -1243,19 +1428,37 @@ fn apply_version(
 /// The condition under which the fast loop's checks all hold.
 fn residual(engine: &mut Engine, plan: &Plan, span: Span) -> Operand {
     let mut residual = None;
-    for &limit in &plan.limits {
-        let terms = limit_terms(engine, plan, limit, span);
+    let mut and = |engine: &mut Engine, terms| {
         residual = Some(match residual {
-            Some(rest) => alloc_pred(engine, rest, NirBinaryOp::And, terms, span),
+            Some(rest) => alloc_all(engine, rest, terms, span),
             None => terms,
         });
+    };
+    for &limit in &plan.limits {
+        let terms = limit_terms(engine, plan, limit, span);
+        and(engine, terms);
+    }
+    for partner in &plan.partners {
+        for &limit in &partner.limits {
+            let terms = partner_limit_terms(engine, plan, partner.local, limit, span);
+            and(engine, terms);
+        }
+        if partner.floor != i64::MIN {
+            let ty = engine.locals()[plan.var as usize].type_id;
+            let j = local_read(engine, partner.local, span);
+            let floor = engine.const_operand(ValueKind::Int(partner.floor as u64, ty), ty);
+            let at_least = alloc_pred(engine, j, NirBinaryOp::GtEq, floor, span);
+            and(engine, at_least);
+        }
     }
     if let Some(floor) = &plan.floor {
         and_floor_terms(engine, plan, floor, residual, span)
     } else {
         let residual = residual.expect("`analyze_loop` plans a limit or a floor");
-        // A constant entry is `induction_entry`'s, which steps by one.
-        and_no_wrap(engine, plan, &InductionStep::Const(1), residual, span)
+        // A constant entry is `induction_entry`'s, which steps by one. A
+        // partner's checks read `var` as never wrapping on its own step.
+        let step = plan.partners.first().map_or(1, |p| p.step);
+        and_no_wrap(engine, plan, &InductionStep::Const(step), residual, span)
     }
 }
 
@@ -1268,7 +1471,7 @@ fn alloc_retest(engine: &mut Engine, plan: &Plan, lim: u32, floor: u64, span: Sp
         if matches!(limit.bound, BoundKey::Field(..)) {
             let terms = limit_terms(engine, plan, limit, span);
             holds = Some(match holds {
-                Some(rest) => alloc_pred(engine, rest, NirBinaryOp::And, terms, span),
+                Some(rest) => alloc_all(engine, rest, terms, span),
                 None => terms,
             });
         }
@@ -1369,16 +1572,7 @@ fn limit_terms(engine: &mut Engine, plan: &Plan, limit: Limit, span: Span) -> Op
 /// rests on (see [`induction_entry`]); at it, [`and_no_wrap`] tests `H` itself.
 fn wide_limit_terms(engine: &mut Engine, plan: &Plan, limit: Limit, span: Span) -> Operand {
     let ty = engine.locals()[plan.var as usize].type_id;
-    let wide = |e: &mut Engine, expr: Operand| {
-        Operand::Expr(e.alloc_expr(
-            ExprKind::Cast {
-                expr,
-                target_type: TypeTable::I64,
-            },
-            TypeTable::I64,
-            span,
-        ))
-    };
+    let wide = |e: &mut Engine, expr| widen(e, expr, span);
     let long = |e: &mut Engine, c: i64| {
         e.const_operand(ValueKind::Int(c as u64, TypeTable::I64), TypeTable::I64)
     };
@@ -1424,22 +1618,73 @@ fn wide_limit_terms(engine: &mut Engine, plan: &Plan, limit: Limit, span: Span) 
         let konst = long(engine, limit.shift.konst);
         reach = add(engine, reach, konst);
     }
+    let fits = reaches_under(engine, plan, limit, reach, span);
+    conjoin(engine, clear, fits, span)
+}
+
+/// `expr` cast to `i64`, where the residual's sums cannot wrap.
+fn widen(engine: &mut Engine, expr: Operand, span: Span) -> Operand {
+    Operand::Expr(engine.alloc_expr(
+        ExprKind::Cast {
+            expr,
+            target_type: TypeTable::I64,
+        },
+        TypeTable::I64,
+        span,
+    ))
+}
+
+/// The residual term for a [`Partner`] `j`'s check `j + konst < B` (`<=` for an
+/// inclusive limit), compared in `i64`: the largest `var` the guard admits,
+/// plus `j - var` as it stands at the version point, plus `konst`, lands under
+/// `B` (at it).
+fn partner_limit_terms(
+    engine: &mut Engine,
+    plan: &Plan,
+    j: u32,
+    limit: Limit,
+    span: Span,
+) -> Operand {
+    let wide = |e: &mut Engine, expr| widen(e, expr, span);
+    let binary = |e: &mut Engine, l, op, r| alloc_binary(e, l, op, r, TypeTable::I64, span);
+    let h_read = bound_read(engine, plan.var, plan.bound, span);
+    let h = wide(engine, h_read);
+    let j_read = local_read(engine, j, span);
+    let j = wide(engine, j_read);
+    let var_read = local_read(engine, plan.var, span);
+    let var = wide(engine, var_read);
+    let apart = binary(engine, j, NirBinaryOp::Sub, var);
+    let konst = limit.shift.konst - i64::from(!plan.guard_le);
+    let konst = engine.const_operand(ValueKind::Int(konst as u64, TypeTable::I64), TypeTable::I64);
+    let reach = binary(engine, h, NirBinaryOp::Add, apart);
+    let reach = binary(engine, reach, NirBinaryOp::Add, konst);
+    reaches_under(engine, plan, limit, reach, span)
+}
+
+/// `reach < B` in `i64`, `<=` for an inclusive limit.
+fn reaches_under(
+    engine: &mut Engine,
+    plan: &Plan,
+    limit: Limit,
+    reach: Operand,
+    span: Span,
+) -> Operand {
     let b_read = bound_read(engine, plan.var, limit.bound, span);
-    let b_wide = wide(engine, b_read);
+    let b = widen(engine, b_read, span);
     let op = if limit.inclusive {
         NirBinaryOp::LtEq
     } else {
         NirBinaryOp::Lt
     };
-    let fits = alloc_pred(engine, reach, op, b_wide, span);
-    conjoin(engine, clear, fits, span)
+    alloc_pred(engine, reach, op, b, span)
 }
 
-/// `terms[0] && … && last`, each guarding the ones after it.
+/// `terms[0] && … && last`.
 fn conjoin(engine: &mut Engine, terms: Vec<Operand>, last: Operand, span: Span) -> Operand {
-    terms.into_iter().rev().fold(last, |rest, term| {
-        alloc_pred(engine, term, NirBinaryOp::And, rest, span)
-    })
+    terms
+        .into_iter()
+        .rev()
+        .fold(last, |rest, term| alloc_all(engine, term, rest, span))
 }
 
 /// Conjoin the floor terms onto the limits' `residual`, if any: `var >=
@@ -1459,7 +1704,7 @@ fn and_floor_terms(
     let demanded = engine.const_operand(ValueKind::Int(floor.demanded as u64, ty), ty);
     let at_least = pred(engine, var_read, NirBinaryOp::GtEq, demanded);
     let mut out = match residual {
-        Some(residual) => pred(engine, residual, NirBinaryOp::And, at_least),
+        Some(residual) => alloc_all(engine, residual, at_least, span),
         None => at_least,
     };
     // The first guard's `var + g` must not wrap; each later `var` is one the
@@ -1470,7 +1715,7 @@ fn and_floor_terms(
         let bits = plan.type_max - offset;
         let most = engine.const_operand(ValueKind::Int(bits, ty), ty);
         let room = pred(engine, var_read, NirBinaryOp::LtEq, most);
-        out = pred(engine, out, NirBinaryOp::And, room);
+        out = alloc_all(engine, out, room, span);
     }
     and_no_wrap(engine, plan, &floor.step, out, span)
 }
@@ -1500,7 +1745,7 @@ fn and_no_wrap(
             let step_read = local_read(engine, s, span);
             let zero = engine.const_operand(ValueKind::Int(0, ty), ty);
             let rising = pred(engine, step_read, NirBinaryOp::GtEq, zero);
-            out = pred(engine, out, NirBinaryOp::And, rising);
+            out = alloc_all(engine, out, rising, span);
             let max = engine.const_operand(ValueKind::Int(plan.type_max, ty), ty);
             let step_read = local_read(engine, s, span);
             alloc_binary(engine, max, NirBinaryOp::Sub, step_read, ty, span)
@@ -1508,7 +1753,7 @@ fn and_no_wrap(
     };
     let h_read = bound_read(engine, plan.var, plan.bound, span);
     let no_wrap = pred(engine, h_read, NirBinaryOp::LtEq, headroom);
-    pred(engine, out, NirBinaryOp::And, no_wrap)
+    alloc_all(engine, out, no_wrap, span)
 }
 
 /// In the fast clone, drive every implied check to `false` (the paired
@@ -1548,6 +1793,22 @@ fn eliminate_checks_in_fast(
         };
         constify_check_temp(engine, binds, &check, plan.var, fast_body, region);
         eliminate_condition(engine, check.holder, check.cond);
+    }
+    for partner in &plan.partners {
+        let (partner_window, checks) =
+            partner_window_checks(engine, binds, fast_body, &window, partner.local);
+        for check in checks {
+            if !partner_versions(&check)
+                || check.floor > partner.floor
+                || !check.limit.is_none_or(|l| partner.limits.contains(&l))
+                || !is_pure_operand(engine.body, check.cond)
+            {
+                continue;
+            }
+            let region = partner_window.iter().map(|&s| NodeRef::Stmt(s)).collect();
+            constify_check_temp(engine, binds, &check, partner.local, fast_body, region);
+            eliminate_condition(engine, check.holder, check.cond);
+        }
     }
 }
 

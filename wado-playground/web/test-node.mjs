@@ -1,0 +1,62 @@
+// The playground's pipeline under Node, no browser: playground.js compiles with
+// the wasm32 compiler, transpiles with the bundled jco, and runs on the shims
+// under Node's JSPI. It leaves out what only a browser has: the page, the
+// workers, and Chromium's own behaviour (test-browser.mjs covers those).
+//
+// Usage: node wado-playground/web/test-node.mjs (after playground-web-build)
+
+import { readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { CASES, printsExpected } from "./test-cases.mjs";
+
+const WEB = dirname(fileURLToPath(import.meta.url));
+const proc = globalThis.process;
+
+const fetchRemote = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+  const url = new URL(String(input));
+  if (url.protocol !== "file:") return fetchRemote(input, init);
+  return new Response(await readFile(fileURLToPath(url)), { headers: { "content-type": "application/wasm" } });
+};
+// Node's loader refuses a blob: URL, so the module goes as a data: URL.
+const sources = new WeakMap();
+globalThis.Blob = class extends Blob {
+  constructor(parts, options) {
+    super(parts, options);
+    sources.set(this, parts.join(""));
+  }
+};
+URL.createObjectURL = (blob) => `data:text/javascript;base64,${Buffer.from(sources.get(blob)).toString("base64")}`;
+// The bundled jco reads its core modules with node:fs once it sees Node, and
+// the bundle stubs node:fs out; without `process` it fetches them instead.
+delete globalThis.process;
+
+const { run, compile, transpileToModule } = await import(pathToFileURL(join(WEB, "playground.js")).href);
+const examples = JSON.parse(await readFile(join(WEB, "examples.json"), "utf8"));
+
+let failed = 0;
+async function check(name, body) {
+  try {
+    console.log(`✅ ${name}: ${await body()}`);
+  } catch (e) {
+    failed++;
+    console.log(`❌ ${name}: ${e?.stack ?? e}`);
+  }
+}
+
+for (const c of CASES) {
+  await check(c.name, async () => {
+    const out = await run(c.src);
+    if (!printsExpected(c, out)) throw new Error(JSON.stringify(out));
+    return JSON.stringify(out);
+  });
+}
+for (const ex of examples) {
+  await check(`example ${ex.name}`, async () => {
+    if (!ex.benchmark) return `${(await run(ex.source)).stdout.length}B stdout`;
+    await import(await transpileToModule(await compile(ex.source)));
+    return "built and loaded, not run";
+  });
+}
+proc.exit(failed ? 1 : 0);

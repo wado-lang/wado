@@ -1,13 +1,15 @@
 use std::fmt::Write as _;
+use std::sync::Arc;
 
 use wado_host::options::CliExit;
 use wado_host::runner::{self, CompileOpt, OwnOption, Parsed, RunEngine, run_options_help};
 
 use crate::args;
 use crate::build::build_for_driver;
+use crate::eval_host::{EvalHost, EvalSession};
 use crate::knobs::{CompileKnobs, HostKnobs, RuntimeKnobs};
 use crate::manifest;
-use crate::runtime::ProfileMode;
+use crate::runtime::{self, ProfileMode, WasiState};
 
 pub struct RunOptions {
     pub input: String,
@@ -102,6 +104,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<RunOptions, CliExit> {
 
 pub async fn run(opts: RunOptions) -> Result<(), CliExit> {
     let opt_level = opts.knobs.opt_level.to_wasmtime();
+    let eval_host = Arc::new(EvalHost::for_programs(&opts.knobs));
     // `run` is a driver on the build tier (like `cargo run`): a project's
     // declared entry builds the cli/command world through the shared build core
     // (metadata embedded, written to build/), then executes it; any other file
@@ -110,6 +113,7 @@ pub async fn run(opts: RunOptions) -> Result<(), CliExit> {
         &opts.input,
         manifest::EntryPointKind::Command,
         opts.knobs,
+        wado_compiler::WadoHost::Toolchain,
     ))
     .await?;
 
@@ -125,5 +129,9 @@ pub async fn run(opts: RunOptions) -> Result<(), CliExit> {
         gc_log: opts.gc_log,
         knobs: &opts.runtime,
     };
-    runner::run("wado", &wasm, &engine, guest, |_, _, _| Ok(())).await
+    let state = WasiState::with_eval(guest, EvalSession::for_program(eval_host, &opts.input));
+    runner::run("wado", &wasm, &engine, state, |_, _, linker| {
+        runtime::link_eval(linker)
+    })
+    .await
 }

@@ -1,0 +1,14 @@
+// `#![allow(unportable_import)]` on the module waives the warning at every
+// `use` in it.
+#![allow(unportable_import)]
+use { eval, EvalHost } from "core:eval";
+
+export fn run() with EvalHost {
+    let _ = eval("export fn run() {}");
+}
+
+__DATA__
+{
+    "compile_only": true,
+    "warnings_not_contains": ["runs only on"]
+}

@@ -16,6 +16,7 @@ mod dependency_resolution;
 mod dump_checks;
 mod dump_kiln;
 mod eval_dependency;
+mod eval_run;
 // Installs `wado-<name>` shell scripts on a temporary `PATH`.
 #[cfg(unix)]
 mod external_subcommand;
