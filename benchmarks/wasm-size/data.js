@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796146177955,
+  "lastUpdate": 1796154998612,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85285,6 +85285,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/253aef3499c0103851b6663850bc6156243d06de"
         },
         "date": 1796146176952,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "af3d87d32b94c8189d73f4511f485aa9d77400c8",
+          "message": "Merge pull request #2848 from wado-lang/ccr-20bd15ab-gale-phases\n\nrefactor(gale): analysis stops importing lowering, shared helpers sit below their callers",
+          "timestamp": "2026-12-02T04:38:10+09:00",
+          "tree_id": "bc4577fb9f10962c87ac85338cea68d78e7c6845",
+          "url": "https://github.com/wado-lang/wado/commit/af3d87d32b94c8189d73f4511f485aa9d77400c8"
+        },
+        "date": 1796154997590,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
