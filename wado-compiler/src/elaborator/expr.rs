@@ -6402,6 +6402,12 @@ impl AstVisitor<'_> for CaptureWritesCollector {
                     self.visit_block(eb);
                 }
             }
+            // A loop calls `next` on its operand, as a method call does on its
+            // receiver.
+            ast::Stmt::ForOf(s) => {
+                self.record_mut_ref(&s.iterable);
+                self.scoped(|c| ast::walk_stmt(c, stmt));
+            }
             // Every other statement's bindings — a `for` init, a `for-of`
             // pattern, a `while let` — reach no further than the statement.
             _ => self.scoped(|s| ast::walk_stmt(s, stmt)),

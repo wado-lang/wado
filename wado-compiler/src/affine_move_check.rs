@@ -2414,6 +2414,10 @@ impl MoveWalker<'_, '_> {
             // The loop owns what it walks (WEP: Affine Types).
             Stmt::ForOf(s) => {
                 self.visit_at(&s.iterable);
+                // Each turn's `next` writes through the `&mut` of the place.
+                if self.sem().walks_in_place(s.id) {
+                    self.disturb(&s.iterable);
+                }
                 let owners = self.owners_of(&s.iterable);
                 self.visit_loop(&LoopHead::Binding(&s.binding, owners), &s.body, None)
             }
