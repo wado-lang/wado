@@ -1275,22 +1275,20 @@ impl NirRefVisitor for CallTouchedScan<'_> {
                 ExprKind::Call { .. } | ExprKind::IndirectCall { .. } | ExprKind::CmRawCall { .. }
             ) && !self.type_table.is_never(body.exprs[e].type_id)
             {
-                let mut sync = SyncFields::default();
-                accumulate_call_sync(
+                let sync = call_sync(
                     body,
                     e,
                     self.candidates,
                     self.type_table,
                     self.cache,
                     self.analysis,
-                    &mut sync,
                 );
-                self.touched.extend(sync.re_read.iter().copied());
-                self.touched.extend(sync.scalar_write.iter().copied());
+                self.touched.extend(sync.re_read);
+                self.touched.extend(sync.scalar_write);
             }
             // Taking a reference to the candidate's exact field — `&self.f` /
             // `&mut self.f` — lets a callee read or write the field through the
-            // reference, bypassing the scalar. `accumulate_call_sync` only
+            // reference, bypassing the scalar. `call_sync` only
             // tracks whole-local `&`/`&mut` args, so guard the field-ref shape
             // here: such a candidate must NOT be deferred (its field is not
             // call-clean). Conservative — at worst it forgoes the deferral.
@@ -2475,15 +2473,13 @@ struct CallFieldEffects {
 }
 
 fn compute_call_field_effects(body: &Body, call: ExprId, ctx: &WalkCtx) -> CallFieldEffects {
-    let mut sync = SyncFields::default();
-    accumulate_call_sync(
+    let sync = call_sync(
         body,
         call,
         ctx.candidates,
         ctx.type_table,
         ctx.cache,
         ctx.analysis,
-        &mut sync,
     );
     let mut read_required = Vec::new();
     let mut mutated = Vec::new();
@@ -2506,15 +2502,13 @@ fn compute_call_field_effects(body: &Body, call: ExprId, ctx: &WalkCtx) -> CallF
     }
 }
 
-/// Sync field accumulator (used both by the dataflow walker for one call
-/// and historically for the legacy whole-stmt sync).
+/// The sync one call needs.
 #[derive(Default)]
 struct SyncFields {
     /// Fields the callee reads — pre-call write-back is needed if the
     /// scalar is currently canonical.
     write_back: IndexSet<(u32, u32)>,
-    /// Fields the callee may write (`&mut T`) — post-call the field
-    /// becomes canonical.
+    /// Fields the callee may write — post-call the field becomes canonical.
     re_read: IndexSet<(u32, u32)>,
     /// Fields whose scalar the callee may write through a direct
     /// `&mut local.field` arg. The field-read rewrite turns the arg into
@@ -2528,42 +2522,15 @@ struct SyncFields {
     scalar_write: IndexSet<(u32, u32)>,
 }
 
-fn accumulate_call_sync(
+fn call_sync(
     body: &Body,
     call: ExprId,
     candidates: &[ScalarizeCandidate],
     type_table: &TypeTable,
     cache: &FieldUsageCache,
     analysis: &HfsAnalysis,
-    result: &mut SyncFields,
-) {
-    let mut own = SyncFields::default();
-    accumulate_one_call_sync(body, call, candidates, type_table, cache, analysis, &mut own);
-    // A callee reading a field through `&mut` leaves it as it was: only one
-    // that may write it calls for a re-read.
-    own.re_read.retain(|&(local, field)| {
-        let c = candidates
-            .iter()
-            .find(|c| c.local_index == local && c.field_index == field)
-            .expect("a re-read names a candidate");
-        type_table
-            .heap_object_key(c.local_type_id)
-            .is_none_or(|key| analysis.effects.call_may_write_field(body, call, key, field))
-    });
-    result.write_back.extend(own.write_back);
-    result.re_read.extend(own.re_read);
-    result.scalar_write.extend(own.scalar_write);
-}
-
-fn accumulate_one_call_sync(
-    body: &Body,
-    call: ExprId,
-    candidates: &[ScalarizeCandidate],
-    type_table: &TypeTable,
-    cache: &FieldUsageCache,
-    analysis: &HfsAnalysis,
-    result: &mut SyncFields,
-) {
+) -> SyncFields {
+    let mut result = SyncFields::default();
     if matches!(
         body.exprs[call].kind,
         ExprKind::Call { .. } | ExprKind::IndirectCall { .. }
@@ -2594,9 +2561,9 @@ fn accumulate_one_call_sync(
                     type_table,
                     cache,
                     immut_ref,
-                    result,
+                    &mut result,
                 );
-                add_scalar_write_for_field_ref_arg(body, aid, candidates, type_table, result);
+                add_scalar_write_for_field_ref_arg(body, aid, candidates, type_table, &mut result);
             }
         }
         ExprKind::IndirectCall { args, .. } => {
@@ -2608,7 +2575,13 @@ fn accumulate_one_call_sync(
                     }
                 }
                 if let Some(aid) = aop.as_expr() {
-                    add_scalar_write_for_field_ref_arg(body, aid, candidates, type_table, result);
+                    add_scalar_write_for_field_ref_arg(
+                        body,
+                        aid,
+                        candidates,
+                        type_table,
+                        &mut result,
+                    );
                 }
             }
         }
@@ -2622,8 +2595,24 @@ fn accumulate_one_call_sync(
         // `Call` / `IndirectCall` / `CmRawCall` shape before
         // dispatching here. Fail loud if a future refactor pushes a different
         // shape into here, rather than silently producing no sync.
-        _ => unreachable!("accumulate_call_sync called on non-call expression"),
+        _ => unreachable!("call_sync called on non-call expression"),
     }
+    // A callee reading a field through `&mut` leaves it as it was: only one
+    // that may write it calls for a re-read.
+    result.re_read.retain(|&(local, field)| {
+        let c = candidates
+            .iter()
+            .find(|c| c.local_index == local && c.field_index == field)
+            .expect("a re-read names a candidate");
+        type_table
+            .heap_object_key(c.local_type_id)
+            .is_none_or(|key| {
+                analysis
+                    .effects
+                    .call_may_write_field(body, call, key, field)
+            })
+    });
+    result
 }
 
 /// Recurse into non-call, non-field-access expression kinds. Field
