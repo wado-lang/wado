@@ -54,6 +54,10 @@ fn operator_cost() -> OperatorCost {
     let mut c = OperatorCost::new();
     scale_wasmtime_default(&mut c);
 
+    // Cranelift reads the low half of the register in place: no code. Priced
+    // at one add, eight bytes split off an `i64` by shifts read as costlier
+    // than two `i32` loads, which ran 1.2% slower on zlib's decompress.
+    price!(c, 0; I32WrapI64);
     price!(c, HALF_UNIT; LocalGet, LocalSet, LocalTee, I32Const, I64Const, F32Const, F64Const, RefNull);
     price!(c, units(2);
         F32Add, F32Sub, F32Mul, F64Add, F64Sub, F64Mul, F32Copysign,
