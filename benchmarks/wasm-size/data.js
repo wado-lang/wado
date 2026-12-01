@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796103345878,
+  "lastUpdate": 1796106053524,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84933,6 +84933,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/dff0aa6b8a6407222c97f6f372d23c01b10a7513"
         },
         "date": 1796103345291,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7348,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25499,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333114,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f4b9292442170bce7fe44e87fcf2d9d24f5c6fde",
+          "message": "Merge pull request #2837 from wado-lang/ccr-61e734ae-7i3fgv\n\nfeat: run core:eval outside tests, and warn where a component needs a wado host",
+          "timestamp": "2026-12-01T15:05:32+09:00",
+          "tree_id": "eecd1ad548acf007dfcfd368a54b16026cb6eed4",
+          "url": "https://github.com/wado-lang/wado/commit/f4b9292442170bce7fe44e87fcf2d9d24f5c6fde"
+        },
+        "date": 1796106053138,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
