@@ -481,9 +481,9 @@ The Component Model requires a component to provide a linear memory and a `reall
 
 ### `#![wado_host_bound(runtime)]` / `#![wado_host_bound(toolchain)]`
 
-Module-level inner attribute, which every module of a package declaring an
-import only a `wado` host links carries alike. A program importing the module
-runs only on a
+Module-level inner attribute on each binding module of a package declaring an
+import only a `wado` host links. A facade needs none: its `use` of a binding
+reaches the bound. A program importing the module runs only on a
 `wado` host. With `runtime`, that is `wado run`, `wado test`, `wado serve`, or
 an executable from `wado build --exe`. With `toolchain`, it is `wado run`,
 `wado test` or `wado serve` alone. The

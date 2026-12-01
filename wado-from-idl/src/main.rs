@@ -179,11 +179,21 @@ fn main() -> Result<()> {
         )
     } else {
         // Filter mode: stdin -> stdout
-        run_filter_mode(&cli.package_name, &cli.package_version, cli.skip_unstable)
+        run_filter_mode(
+            &cli.package_name,
+            &cli.package_version,
+            cli.skip_unstable,
+            cli.wado_host_bound,
+        )
     }
 }
 
-fn run_filter_mode(package_name: &str, package_version: &str, skip_unstable: bool) -> Result<()> {
+fn run_filter_mode(
+    package_name: &str,
+    package_version: &str,
+    skip_unstable: bool,
+    wado_host_bound: Option<WadoHost>,
+) -> Result<()> {
     // Read WIT from stdin
     let mut input = String::new();
     io::stdin()
@@ -216,6 +226,7 @@ fn run_filter_mode(package_name: &str, package_version: &str, skip_unstable: boo
             .transform_interface(iface_id)
             .context("Failed to transform interface")?;
         module.source_files = vec!["<stdin>".to_string()];
+        module.wado_host_bound = wado_host_bound;
         let code = generator.generate(&module);
         io::stdout()
             .write_all(code.as_bytes())
