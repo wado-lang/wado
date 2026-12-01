@@ -8,6 +8,7 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { inspect } from "node:util";
 import { CASES, producesExpected, runOptions } from "./test-cases.mjs";
 
 const WEB = dirname(fileURLToPath(import.meta.url));
@@ -55,6 +56,8 @@ for (const c of CASES) {
 for (const [key, bad] of [
   ["files", { "./in.txt": "x" }],
   ["files", null],
+  ["files", ["x"]],
+  ["files", new Map([["a", "x"]])],
   ["files", { a: "x", "a/b": "y" }],
   ["files", { "a/b": "y", a: "x" }],
   ["args", "one"],
@@ -62,7 +65,7 @@ for (const [key, bad] of [
   ["onEvent", null],
   ["onEvent", undefined],
 ]) {
-  await check(`run refuses ${key}: ${JSON.stringify(bad) ?? "undefined"}`, async () => {
+  await check(`run refuses ${key}: ${inspect(bad)}`, async () => {
     const error = await run({ ...runOptions(CASES[0].src), [key]: bad }).then(() => null, (e) => e);
     if (!(error instanceof TypeError) || !error.message.includes(key)) throw new Error(`not refused: ${error}`);
     if (!producesExpected(CASES[0], await run(runOptions(CASES[0].src)))) throw new Error("the next run failed");
