@@ -15,8 +15,11 @@ generic parameter or a label, stands for any other, since a copy is free to
 rename it. So does a type, since a copy for another type is what a generic
 folds. Every other name is kept as written: a field, a method, a function
 called. Which names are bound is read off where the grammar binds them, and
-which are types off where it puts a type. A Rust unit variant in a pattern,
-such as `None`, is written as a binding is, so it reads as a variable.
+which are types off where it puts a type. Some names stand where a binding
+does, so they read as a variable too: a Rust unit variant in a pattern, such as
+`None`, the field `v` a Rust pattern renames in `P { v: w }`, and the `x` a
+Wado struct literal reads in `P { x }`. A Rust macro's metavariable, `$x`,
+keeps its spelling.
 
 ## Usage
 

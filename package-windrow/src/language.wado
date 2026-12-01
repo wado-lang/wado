@@ -151,7 +151,7 @@ pub fn read(
     let mut token = -1;
     let mut in_scope: List<[i32, i32]> = [];
     let is_bound = |start: i32, end: i32| {
-        let name = source.as_str_slice().slice(start, end);
+        let name = tree.source.as_str_slice().slice(start, end);
         return in_scope.iter_ref().any(|s| bound[s.1].contains_str(name));
     };
     walk(
