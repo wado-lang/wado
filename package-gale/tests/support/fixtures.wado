@@ -15,7 +15,7 @@ use { GrammarKind, RepeatKind, Visibility } from "../../src/ir_vocab.wado";
 use { parse, assemble_grammar } from "../../src/g4/parser.wado";
 use { Atn, build_atn_with } from "../../src/atn.wado";
 use { lower } from "../../src/lower.wado";
-use { collect_literal_tokens } from "../../src/lexer_lower.wado";
+use { LoweredGrammar } from "../../src/gir.wado";
 use { TokenKinds, resolve_kind_ids } from "../../src/token_kinds.wado";
 use { LowerContext } from "../../src/lower_context.wado";
 use { GrammarAnalysis } from "../../src/grammar_analysis.wado";
@@ -114,12 +114,18 @@ internal fn mk_rule<S: AsStrSlice>(name: S, alts: List<Alternative>) -> ParserRu
 /// has already computed.
 internal fn build_atn(grammar: &Grammar) -> Atn {
     let mut stamped = *grammar;
-    let kinds = TokenKinds::build(&stamped);
-    resolve_kind_ids(&mut stamped, &kinds);
-    let num_tokens = kinds.len();
-    let mut ctx = LowerContext::new(GrammarAnalysis::new(&stamped.parser_rules, kinds), GenSettings {});
-    let lowered = lower(&stamped, &collect_literal_tokens(&stamped.parser_rules), &mut ctx);
-    return build_atn_with(&stamped, &lowered, num_tokens);
+    let lowered = stamp_and_lower(&mut stamped);
+    return build_atn_with(&stamped, &lowered, TokenKinds::build(&stamped).len());
+}
+
+/// `grammar` stamped with its token kinds, as `generate()` stamps it, and
+/// lowered.
+internal fn stamp_and_lower(grammar: &mut Grammar) -> LoweredGrammar {
+    let kinds = TokenKinds::build(grammar);
+    resolve_kind_ids(grammar, &kinds);
+    let lit_tokens = kinds.lit_tokens;
+    let mut ctx = LowerContext::new(GrammarAnalysis::new(&grammar.parser_rules, kinds), GenSettings {});
+    return lower(grammar, &lit_tokens, &mut ctx);
 }
 
 /// `gale dump --lexer` of the one-file grammar `input`.
