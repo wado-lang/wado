@@ -30,6 +30,7 @@ use super::typecheck::{
 };
 use super::types::{CallableKind, FunctionContext, TypeError, VarRef, scoped_subscripts};
 use super::tysys::TypeSystem;
+use super::types::TypeLookup;
 use super::util;
 use crate::ast::{RangeExpr, Visibility};
 use crate::compiler_item::CompilerItem;
@@ -171,10 +172,7 @@ impl IndexAccess {
 /// Per spread base in an anonymous literal: whether it is a key-value map, and
 /// (for a plain struct base) its defining module plus field list
 /// `(name, concrete type, declared index, visibility)`.
-type BaseSpreadInfo = (
-    bool,
-    Option<(ModuleSource, Vec<(String, TypeId, u32, Visibility)>)>,
-);
+type BaseSpreadInfo = (bool, Option<(StructDef, Vec<(String, TypeId, u32)>)>);
 
 /// One field of an anonymous composition's union, and where its value comes from.
 pub(super) struct UnionField {
@@ -217,6 +215,35 @@ pub(super) fn peel_to_struct(tt: &TypeTable, type_id: TypeId) -> Option<(StructD
         ResolvedType::Struct { def, type_args } => Some((*def, type_args.clone())),
         _ => None,
     }
+}
+
+/// What a `..base` spread of a `type_id` value reads: the struct, through any
+/// references, and its `(name, concrete type, declared index)` fields. Resolve
+/// and reify both plan the union from it, so the two agree on the shape.
+pub(super) fn spread_fields(
+    tysys: &TypeSystem,
+    lookup: &TypeLookup<'_>,
+    type_id: TypeId,
+) -> Option<(StructDef, Vec<(String, TypeId, u32)>)> {
+    let (head, type_args) = peel_to_struct(&tysys.type_table.borrow(), type_id)?;
+    let info = lookup.struct_fields_of_head(head)?;
+    let subst = tysys
+        .type_table
+        .borrow()
+        .bind_params(&info.type_param_type_ids, &type_args);
+    let fields = info
+        .fields
+        .iter()
+        .enumerate()
+        .map(|(i, (name, ty, _))| {
+            let concrete = tysys
+                .type_table
+                .borrow_mut()
+                .substitute_type_params(*ty, &subst);
+            (name.clone(), concrete, i as u32)
+        })
+        .collect();
+    Some((head, fields))
 }
 
 /// The union field plan for anonymous composition `{ ..a, field: v, ..b }`:
@@ -4777,36 +4804,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         struct_type
     }
 
-    /// Field list of a struct-typed value for spread projection:
-    /// `(field name, concrete type, declared index, visibility)`, plus the
-    /// struct's defining module. `None` when `type_id` is not a struct.
-    pub(super) fn spread_struct_fields(
-        &self,
-        type_id: TypeId,
-    ) -> Option<(ModuleSource, Vec<(String, TypeId, u32, Visibility)>)> {
-        let (head, type_args) = peel_to_struct(&self.tysys.type_table.borrow(), type_id)?;
-        let info = self.lookup_struct_fields_of(head)?.clone();
-        let subst = self
-            .tysys
-            .type_table
-            .borrow()
-            .bind_params(&info.type_param_type_ids, &type_args);
-        let fields = info
-            .fields
-            .iter()
-            .enumerate()
-            .map(|(i, (fname, fty, vis))| {
-                let concrete = self
-                    .tysys
-                    .type_table
-                    .borrow_mut()
-                    .substitute_type_params(*fty, &subst);
-                (fname.clone(), concrete, i as u32, *vis)
-            })
-            .collect();
-        Some((info.module_source, fields))
-    }
-
     /// Diagnose an anonymous composition: a member whose every field is
     /// overwritten by a later member is dead, and a spread may not read a field
     /// unreachable across a module boundary. Called only from the resolve pass.
@@ -4868,20 +4865,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         }
         for (name, &base_idx) in &final_base_src {
-            if base_info[base_idx].1.is_none() {
-                continue;
-            }
-            let Some(base_def) = self
-                .tysys
-                .type_table
-                .borrow()
-                .nominal_def(base_types[base_idx])
+            let Some(base_def) = base_info[base_idx].1.as_ref().and_then(|(head, _)| head.decl())
             else {
                 continue;
             };
             if let Some(reach) = self.field_barrier(base_def, name, Some(struct_lit.id)) {
                 let _ = self.emit(TypeError::PrivateFieldAccess {
-                    struct_name: self.tysys.type_id_to_string(base_types[base_idx]),
+                    struct_name: self.tysys.type_id_to_string(
+                        self.tysys.type_table.borrow().peel_refs(base_types[base_idx]),
+                    ),
                     field_name: name.clone(),
                     reach,
                     span: struct_lit.span,
@@ -4913,7 +4905,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let fields = if is_map {
                     None
                 } else {
-                    self.spread_struct_fields(t)
+                    spread_fields(&self.tysys, &self.type_lookup(), t)
                 };
                 (is_map, fields)
             })
@@ -4976,11 +4968,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .iter()
                 .map(|(_, f)| {
                     f.as_ref()
-                        .map(|(_, fs)| {
-                            fs.iter()
-                                .map(|(n, ty, i, _)| (n.clone(), *ty, *i))
-                                .collect()
-                        })
+                        .map(|(_, fs)| fs.clone())
                         .unwrap_or_default()
                 })
                 .collect();
