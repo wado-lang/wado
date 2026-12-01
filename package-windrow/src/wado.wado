@@ -11,7 +11,7 @@ use {
     TK_LIT_fn,
 } from "wado-lang:wado";
 use { Tree, TokenClass } from "./tree.wado";
-use { Language, Grammar, Parse, TestMark, read } from "./language.wado";
+use { Language, Grammar, TestMark, read } from "./language.wado";
 
 pub global WADO: Language = Language {
     extensions: [".wado"],
@@ -52,5 +52,5 @@ fn marks_test(kind: i32, _text: StrSlice) -> TestMark {
 pub fn read_wado(path: String, source: String) -> Result<Tree, String> {
     let result = parse(&source);
     let error = result.diagnostics.first().map(|d| `${d.message}`);
-    return read(path, source, Parse { error, walk: |o, c, t| result.walk(o, c, t) }, &GRAMMAR);
+    return read(path, source, error, |o, c, t| result.walk(o, c, t), &GRAMMAR);
 }

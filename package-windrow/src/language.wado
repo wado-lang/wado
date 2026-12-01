@@ -53,27 +53,25 @@ impl Grammar {
     }
 }
 
-/// A Gale parse, as `read` takes it: its first syntax error, if any, and its
-/// tree walked by `ParseResult::walk`, which names no grammar's types where
-/// the parse itself does, since each generated parser carries its own copy of
-/// Gale's runtime.
-pub struct Parse {
-    pub error: Option<String>,
-    pub walk: fn(fn mut(i32, i32, i32), fn mut(), fn mut(i32, i32, i32, i32)),
-}
-
-/// The tree of `source` from its parse, each token sorted into its class, each
-/// sequence node marked, and test code left out; or the first syntax error:
-/// recovery drops tokens, so a shape taken from a broken tree would hide what
-/// it dropped.
-pub fn read(path: String, source: String, parse: Parse, grammar: &Grammar) -> Result<Tree, String> {
-    if let Some(error) = parse.error {
+/// The tree of `source` from its first syntax error, if any, and its parse's
+/// `walk`, which names no grammar's types where the parse does: each token
+/// sorted into its class, each sequence node marked, and test code left out.
+/// A broken tree yields its error: recovery drops tokens, so a shape taken
+/// from it would hide what it dropped.
+pub fn read(
+    path: String,
+    source: String,
+    error: Option<String>,
+    walk: fn(fn mut(i32, i32, i32), fn mut(), fn mut(i32, i32, i32, i32)),
+    grammar: &Grammar,
+) -> Result<Tree, String> {
+    if let Some(error) = error {
         return Err(error);
     }
     let mut test_code: List<bool> = [];
     let mut token_kinds: List<i32> = [];
     let mut open: List<i32> = [];
-    (parse.walk)(
+    walk(
         |kind, start, end| {
             let node = test_code.len();
             test_code.push(false);
@@ -96,7 +94,7 @@ pub fn read(path: String, source: String, parse: Parse, grammar: &Grammar) -> Re
     let mut skip_until = -1;
     let mut token = -1;
     let mut classes: List<TokenClass> = [];
-    (parse.walk)(
+    walk(
         |kind, start, end| {
             node += 1;
             depth += 1;

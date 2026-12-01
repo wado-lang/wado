@@ -8,7 +8,7 @@
 //! run over a copy of the files in `target/windrow-recall/`. Run it from the
 //! repository root.
 
-use { read_source, find_similar, diff_lines, LANGUAGES, Tree, Group, Measure } from "../src/lib.wado";
+use { read_source, find_similar, old_ranges, LANGUAGES, Tree, Group, Measure } from "../src/lib.wado";
 use { parse } from "core:args";
 use { Deserialize } from "core:serde";
 use { detect, Detector, Span } from "./external.wado";
@@ -31,14 +31,8 @@ fn git_text(command: Command) -> String with Process {
 /// parent's numbering: the old side of each `-U0` hunk. `paths` are the file's
 /// parent and commit paths, so a rename deletes only what it did.
 fn deleted_ranges(parent: &String, sha: &String, paths: &List<String>) -> List<[i32, i32]> with Process {
-    let mut out: List<[i32, i32]> = [];
     let diff = git_text(cmd`git diff -U0 --inter-hunk-context=0 -M ${parent} ${sha} -- ${paths}`);
-    for let [_, kind] of diff_lines(&diff) {
-        if let _::Hunk({ old: [start, count], .. }) = kind && count >= MIN_DELETED_LINES {
-            out.push([start, start + count - 1]);
-        }
-    }
-    return out;
+    return old_ranges(&diff, MIN_DELETED_LINES);
 }
 
 fn overlaps(a: &Span, b: &Span) -> bool {

@@ -25,7 +25,7 @@ use {
     RK_VARIANT_DECL,
 } from "wado-lang:wado";
 use { HashMap } from "core:collections";
-use { Decl, DeclKind, Grammar, Nodes, Role, extract } from "./decl.wado";
+use { Decl, DeclKind, Grammar, Role, decls } from "./decl.wado";
 
 /// Wado marks test code with a `test` block, never an attribute.
 fn is_test_attribute(_text: StrSlice) -> bool {
@@ -63,10 +63,6 @@ fn grammar() -> Grammar {
 /// The declarations of a Wado file, or its first syntax error.
 pub fn wado_decls(path: &String, source: &String) -> Result<List<Decl>, String> {
     let result = parse(source);
-    if result.diagnostics.len() > 0 {
-        return Result::Err(`${result.diagnostics[0].message}`);
-    }
-    let mut nodes = Nodes {};
-    result.walk(|kind, _, _| nodes.open(kind), || nodes.close(), |_, _, start, end| nodes.token(start, end));
-    return Result::Ok(extract(path, source, &nodes, &grammar()));
+    let error = result.diagnostics.first().map(|d| `${d.message}`);
+    return decls(path, source, error, |o, c, t| result.walk(o, c, t), &grammar());
 }

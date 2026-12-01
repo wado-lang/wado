@@ -64,6 +64,20 @@ pub fn diff_lines(diff: &String) -> List<[String, DiffLine]> {
     return out;
 }
 
+/// The lines each hunk of `diff` replaces, as 1-based inclusive ranges of the
+/// old side, for the hunks that replace at least `min_lines`.
+pub fn old_ranges(diff: &String, min_lines: i32) -> List<[i32, i32]>
+    contract min_lines > 0
+{
+    let mut out: List<[i32, i32]> = [];
+    for let [_, kind] of diff_lines(diff) {
+        if let _::Hunk({ old: [start, count], .. }) = kind && count >= min_lines {
+            out.push([start, start + count - 1]);
+        }
+    }
+    return out;
+}
+
 /// The path a `marker` header names on `side` (`a/` or `b/`). Git quotes a path
 /// C-style when it holds a byte it would otherwise have to escape, which
 /// `core.quotePath` widens to every byte past ASCII.

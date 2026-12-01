@@ -9,9 +9,9 @@ Windrow finds code that repeats one shape, read off a Gale grammar's tree. The
 
 Each language is one entry of `LANGUAGES` (`src/lib.wado`): the extensions of
 its files, its grammars' text, and its reader. A reader parses a file with its
-Gale parser and hands `read` a `Parse`: the first error and the parse's
-`walk`, whose callbacks name no grammar's types where the parse does, since
-each generated parser inlines its own runtime. `read`
+Gale parser and hands `read` the first error and the parse's `walk`, whose
+callbacks name no grammar's types where the parse does, since each generated
+parser inlines its own runtime. `read`
 builds a `Tree`, which names no grammar's types, sorting each token into a
 `TokenClass` by the grammar's `Grammar`: it keeps the spelling of a name that
 resolves outside the function (a type, a path, a callee), marks the nodes whose
