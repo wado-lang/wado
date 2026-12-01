@@ -500,10 +500,9 @@ resolution, no dispatch decisions. Monomorphic instances created during reify
 intern through `TypeSystem`.
 
 Reify is the one phase that reads sugar, so what it emits is the whole of what
-a body does. It emits every body whose walk logged no error, live or not,
-since a check reads TIR and must see a dead function's error. Liveness gates
-what passes on after the checks, not what reify emits. Each body qualifies on
-its own: an error in one function leaves the rest of its module reified. A
+a body does. It emits every body whose walk logged no error, live or not, and
+"Liveness" below says why the gate moved after the checks. Each body qualifies
+on its own: an error in one function leaves the rest of its module reified. A
 module served from the snapshot is rehydrated, not reified, and rehydration
 still gates on liveness, since no check reads it.
 
@@ -515,8 +514,8 @@ site materializes have the same source and are not checked again.
 A node reify synthesizes for a sugar carries the span of the source node whose
 meaning it stands for. The `&mut` and the `next` call of a `for` carry the
 operand's span, and a `?`'s early return carries the `?`'s. A diagnostic then
-points where the AST checks point today, and the `compile_error` fixtures that
-pin positions hold it there.
+points where an AST check points, and the `compile_error` fixtures that pin
+positions hold it there.
 
 Reify reads no ownership mode. `assert` is the one sugar whose expansion
 depends on one: it binds an affine operand unless the condition takes it. Reify
@@ -568,9 +567,9 @@ What each check sees follows from what reify emits:
 - A trait's default body is replayed per impl and checked in each replay. A
   diagnostic is reported once per position and message.
 - The ownership pass computes the modes over TIR and marks the moves and the
-  extended temporaries on the nodes, the marks reify writes today. The move
-  check reads the same marks, so the static rule and drop elaboration still
-  agree.
+  extended temporaries on the nodes, the marks reify wrote from the AST modes.
+  The move check reads the same marks, so the static rule and drop elaboration
+  still agree.
 
 A body whose walk logged an error gets no TIR, and so none of these checks. Its
 errors are what the user fixes first, and a check over a body with holes
@@ -697,9 +696,11 @@ diagnostic can fire on dead code (effect, stores, purity, world-export
 conformance), so the gate sits after the checks: reify emits every resolved
 body, the checks read them all, and the prune drops what liveness did not
 reach. When the checks ran on `TirModule`s behind a gate on reify, dropping a
-dead function silently suppressed its error. `optimize/dce.rs` stays in place for the post-monomorphization population —
-monomorph clones, synthesised CM bindings, effect-dispatch helpers — that
-never passes through `Semantics`; it retires only from diagnostic emission.
+dead function silently suppressed its error.
+
+`optimize/dce.rs` stays in place for the post-monomorphization population:
+monomorph clones, synthesised CM bindings and effect-dispatch helpers, which
+never pass through `Semantics`. It retires only from diagnostic emission.
 
 ### The prune before `lower`
 
