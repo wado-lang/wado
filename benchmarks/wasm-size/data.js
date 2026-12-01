@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796130993488,
+  "lastUpdate": 1796146177955,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85241,6 +85241,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/f09eaec6806fb1d92a1171930aee963cb44cb668"
         },
         "date": 1796130993185,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "253aef3499c0103851b6663850bc6156243d06de",
+          "message": "Merge pull request #2845 from wado-lang/ccr-f0010f7e-dmdgyw\n\nrefactor(windrow): one table per language, one Gale tree walk for every reader",
+          "timestamp": "2026-12-02T02:11:12+09:00",
+          "tree_id": "30cbdd8700a8d40b7d45267b1e4feaa273a833a7",
+          "url": "https://github.com/wado-lang/wado/commit/253aef3499c0103851b6663850bc6156243d06de"
+        },
+        "date": 1796146176952,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
