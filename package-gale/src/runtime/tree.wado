@@ -140,6 +140,31 @@ impl ParseResult {
     pub fn ok(&self) -> bool {
         return !self.has_errors();
     }
+
+    pub fn walk(
+        &self,
+        mut open: fn mut(i32, i32, i32) with _,
+        mut close: fn mut() with _,
+        mut token: fn mut(i32, i32, i32, i32) with _,
+    ) with _ {
+        let cst = &self.cst;
+        for let mut i = 0; i < cst.row_count(); i += 1 {
+            match cst.tag[i] {
+                _::Open => {
+                    let span = cst.span(i);
+                    open(cst.kind(i) as i32, span.start, span.end);
+                },
+                _::Close => close(),
+                _::Tok => {
+                    let t = cst.token_index(i);
+                    let span = self.tokens.span_at(t);
+                    token(t, self.tokens.kind_at(t), span.start, span.end);
+                },
+                _::Miss | _::Skip => {
+                },
+            }
+        }
+    }
 }
 
 fn bubble_to_parent(stack: &List<i32>, end: &mut List<i32>, flags: &mut List<NodeFlags>, child: i32) {

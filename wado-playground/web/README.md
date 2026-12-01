@@ -29,11 +29,46 @@ is the UI.
 - **②** `@bytecodealliance/jco-transpile`'s `transpileBytes` is bundled with
   `build-jco.mjs` (esbuild + `node:*` stubs). jco's bindgen already loads its
   `.core.wasm` via `fetch` in the browser.
-- **③** `shims/{cli,clocks,random}.js` implement the WASI P3 imports that
-  `shims/map.js` routes to them, against browser APIs (`console`/DOM,
-  `performance.now`, `crypto.getRandomValues`). The
-  released-jco P3 gaps (future-end classes, stdout write hook) are re-injected by
-  the same post-process as the Node pipeline.
+- **③** `shims/map.js` routes each WASI P3 import to the module serving it:
+  `wasi:cli` and `wasi:filesystem` to the browser build of
+  `@bytecodealliance/preview3-shim`, which `build-jco.mjs` bundles into
+  `vendor/preview3-shim/`, and `wasi:clocks` and `wasi:random` to
+  `shims/{clocks,random}.js` (`performance.now`, `crypto.getRandomValues`).
+
+## API
+
+`playground.js` exports `run`, which compiles, transpiles and runs one program.
+Every option is required, and a malformed one rejects with a `TypeError`:
+
+```js
+const { stdout, stderr, exitCode } = await run({
+  source,                              // the program's Wado source
+  stdin: "",                           // a string or a Uint8Array
+  args: ["one"],                       // what follows the program name
+  files: { "data/in.txt": "text" },    // the program's `.`, fresh per run; no `./`
+  onEvent: (event) => {},              // each event below, as it happens
+});
+```
+
+| Event                              | When                                           |
+| ---------------------------------- | ---------------------------------------------- |
+| `{ type: "stage", stage }`         | `compiling`, `transpiling` or `running` starts |
+| `{ type: "phase", name }`          | a compiler phase starts, within `compiling`    |
+| `{ type: "output", stream, text }` | the program wrote to `stdout` or `stderr`      |
+
+`onEvent` must not throw: `run` calls it in the middle of its work, and a throw
+there leaves that work undone.
+
+`exitCode` is 0 unless the program called `exit` with another code. A compile
+error rejects the promise with the diagnostics.
+
+A page runs a program with `runner.js`'s `runInWorker` instead, which takes the
+same options and runs `run` in a worker of its own, so the page stays
+responsive and a runaway program can be stopped. It throws the `TypeError`
+`run` would for a malformed option, before any worker starts, and otherwise
+returns `{ result, cancel }`: `result` settles as `run` would, and `cancel()`
+terminates the worker and rejects `result`. `runner.js` loads neither the
+compiler nor jco; the worker does.
 
 ## Language server
 
@@ -71,7 +106,7 @@ This produces the git-ignored artifacts (`wado-playground.wasm`,
 
 `examples.json` (built by `build-examples.mjs`) collects the `example/*.wado`
 programs the playground can load: single-file, with an exported `run`, and
-importing only what `shims/` exports. It reads the imports off each program's
+importing only what the shims export. It reads the imports off each program's
 transpiled output rather than its source, since a `core:*` module may import
 WASI itself (`core:fs` imports `wasi:filesystem`). An entry that imports
 `core:benchmark` is marked `benchmark`.
@@ -99,8 +134,8 @@ Open the URL in a JSPI-capable browser and click **Run**.
 
 ## Limitations
 
-- **Compute + stdout/stderr only.** No shim serves `wasi:filesystem` or stdin,
-  so a program importing either fails to load.
+- No shim serves `wasi:http` or `wasi:sockets`, so a program importing either
+  fails to load.
 - `wasi:http/service` programs transpile, but the page runs `run` exports only —
   serving one needs a `fetch` harness the playground does not have.
 - Multi-file programs (relative `use "./x.wado"`) would need the host to feed

@@ -325,7 +325,7 @@ fn touched_files(diff: &String) -> HashMap<String, Touched> {
             _ && file.is_empty() => {
             },
             // A hunk that leaves no lines names the line before what it removed.
-            _::Hunk([start, count]) => {
+            _::Hunk({ new: [start, count], .. }) => {
                 removed_before(&mut out, &file, n, &mut pending);
                 n = if count == 0 { start + 1 } else { start };
             },

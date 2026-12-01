@@ -19,8 +19,8 @@ pub fn numbered(diff: &String, files: &List<String>) -> String {
             },
             _ && !wanted => {
             },
-            _::Hunk([start, _]) => {
-                n = start;
+            _::Hunk(ranges) => {
+                n = ranges.new.0;
                 out.push_str(`${l}\n`);
             },
             _::Added | _::Context => {
@@ -41,7 +41,7 @@ pub fn shows(diff: &String, file: &String, line: i32) -> bool {
         match kind {
             _::Start | _::Deleted(_) => in_file = false,
             _::File(path) => in_file = path == *file,
-            _::Hunk([start, count]) && in_file && start <= line && line < start + count => {
+            _::Hunk({ new: [start, count], .. }) && in_file && start <= line && line < start + count => {
                 return true;
             },
             _ => {
