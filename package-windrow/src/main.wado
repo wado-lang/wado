@@ -4,9 +4,9 @@
 //! and keeps the groups with a member on a line it adds. `--cache` keeps what
 //! each file adds under `DIR`, so a later scan parses only the files changed.
 
-use { is_source, read_source, Scanner, Measure, AddedLines } from "./lib.wado";
+use { is_source, read_source, GRAMMARS, Scanner, Measure, AddedLines } from "./lib.wado";
 use { left_out_among } from "./left_out.wado";
-use { Cache, trim, LIMIT } from "./cache.wado";
+use { Cache, Entry, LIMIT } from "./cache.wado";
 use { args, println, eprintln, read_stdin, Stdin, Stdout, Stderr, Environment } from "core:cli";
 use fs from "core:fs";
 use { Preopens, WalkEntry } from "core:fs";
@@ -139,7 +139,9 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
         },
     };
     let mut scanner = Scanner::new(min_tokens, measure);
-    let cache = cache_dir.map(|dir| Cache::of(&dir, &scanner).expect("--cache takes a directory it can create"));
+    let mut cache = cache_dir.map(|dir| Cache::of(&dir, &scanner, &GRAMMARS).expect(
+        "--cache takes a directory it can create",
+    ));
     let mut paths_read: List<String> = [];
     let mut files = 0;
     let mut hits = 0;
@@ -157,7 +159,11 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
         };
         files += 1;
         bytes += source.len();
-        let entry = cache.map(|c| c.entry(&path, &source));
+        let entry: Option<Entry> = if let Some(c) = &mut cache {
+            Some(c.entry(&path, &source));
+        } else {
+            null;
+        };
         if let Some(entry) = &entry && let Some(units) = entry.get() {
             scanner.push(&units);
             paths_read.push(path);
@@ -176,7 +182,7 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
             Err(message) => eprintln(`skipped ${path}: ${message}`),
         }
     }
-    if let Some(dir) = &cache_dir && let Err(e) = trim(dir, LIMIT) {
+    if let Some(c) = &cache && let Err(e) = c.trim(LIMIT) {
         eprintln(`cache not trimmed: ${e}`);
     }
     let parsed = MonotonicClock::now();

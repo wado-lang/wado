@@ -456,7 +456,7 @@ impl Scanner {
 
     /// Adds what `units_of` read from a tree, as `add` adds the tree.
     pub fn push(&mut self, file: &FileUnits) {
-        assert file.names == self.hasher.names, "units gathered by another measure";
+        assert file.names == self.hasher.names, "units must be gathered under this scanner's measure";
         let base = self.units.tokens.len();
         let from = &file.units;
         for let mut u = 0; u < from.tokens.len(); u += 1 {

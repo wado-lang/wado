@@ -1,42 +1,26 @@
 //! The units each file adds to a scan, kept between scans under a directory.
 //! An entry is named by the digest of the file's language and content, under a
-//! directory named by the digest of the scanner's fingerprint, so neither a
-//! changed file nor a changed option reads a stale entry. An entry is written
-//! once and replaced whole, so scans running at once share the directory: one
-//! that trims it removes entries the other reads again on its next scan.
+//! directory named by the digest of the scanner's fingerprint and the grammars
+//! the trees were parsed with, so neither a changed file, a changed option nor
+//! a changed grammar reads a stale entry. An entry is written once and
+//! replaced whole, so scans running at once share the directory: one that
+//! trims it removes entries the other reads again on its next scan.
 
 use fs from "core:fs";
 use { Preopens, FsError, Instant } from "core:fs";
-use { sha256, Sha256, Digest } from "core:digest";
+use { HashSet } from "core:collections";
+use { Sha256, Digest } from "core:digest";
 use { FileUnits, Scanner } from "./similar.wado";
 
 pub struct Cache {
+    root: String,
     dir: String,
+    used: HashSet<String>,
 }
 
 /// Where the units of one source are kept.
 pub struct Entry {
     path: String,
-}
-
-impl Cache {
-    /// The entries a scan by `scanner` reads and writes under `root`.
-    pub fn of(root: &String, scanner: &Scanner) -> Result<Cache, FsError> with Preopens {
-        let dir = fs::join(root, &sha256(&scanner.fingerprint()).to_hex());
-        fs::create_dir_all(&dir)?;
-        return Ok(Cache { dir });
-    }
-
-    /// The entry of `source`, read as the language of `path`'s extension.
-    pub fn entry(&self, path: &String, source: &String) -> Entry {
-        let mut key = Sha256::new();
-        if let Some(ext) = fs::extension(path) {
-            key.update(&ext.as_bytes());
-        }
-        key.update(&b"\x00");
-        key.update(source);
-        return Entry { path: fs::join(&self.dir, &key.finalize().to_hex()) };
-    }
 }
 
 /// What a cache holds at most, in bytes, once `trim` has run: a scan of this
@@ -49,28 +33,64 @@ struct Stored {
     modified: Option<Instant>,
 }
 
-/// Removes the entries under `root` written longest ago, until those left
-/// hold at most `limit` bytes, and returns how many it removed.
-pub fn trim(root: &String, limit: u64) -> Result<i32, FsError> with Preopens {
-    let mut stored: List<Stored> = [];
-    for let found of fs::walk_dir(root)? {
-        let entry = found?;
-        if entry.type matches { _::File } {
-            let meta = fs::metadata(&entry.path)?;
-            stored.push(Stored { path: entry.path, size: meta.size, modified: meta.modified });
+impl Cache {
+    /// The entries a scan by `scanner` of trees parsed with `grammars` reads
+    /// and writes under `root`.
+    pub fn of(root: &String, scanner: &Scanner, grammars: &List<String>) -> Result<Cache, FsError> with Preopens {
+        let mut key = Sha256::new();
+        key.update(&scanner.fingerprint());
+        for let grammar of grammars {
+            key.update(&b"\x00");
+            key.update(grammar);
         }
+        let dir = fs::join(root, &key.finalize().to_hex());
+        fs::create_dir_all(&dir)?;
+        return Ok(Cache { root: *root, dir, used: HashSet::new() });
     }
-    stored.sort_by(|a, b| b.modified.cmp(&a.modified));
-    let mut kept: u64 = 0;
-    let mut removed = 0;
-    for let s of &stored {
-        kept += s.size;
-        if kept > limit {
-            fs::remove_file(&s.path)?;
-            removed += 1;
+
+    /// The entry of `source`, read as the language of `path`'s extension,
+    /// which `trim` keeps as one this scan used.
+    pub fn entry(&mut self, path: &String, source: &String) -> Entry {
+        let mut key = Sha256::new();
+        if let Some(ext) = fs::extension(path) {
+            key.update(&ext.as_bytes());
         }
+        key.update(&b"\x00");
+        key.update(source);
+        let entry = fs::join(&self.dir, &key.finalize().to_hex());
+        self.used.insert(entry);
+        return Entry { path: entry };
     }
-    return Ok(removed);
+
+    /// Removes the entries this scan did not use, written longest ago first,
+    /// until those left hold at most `limit` bytes, and returns how many it
+    /// removed. An entry this scan used stays, so a scan that holds more than
+    /// `limit` keeps what it reads next time.
+    pub fn trim(&self, limit: u64) -> Result<i32, FsError> with Preopens {
+        let mut kept: u64 = 0;
+        let mut unused: List<Stored> = [];
+        for let found of fs::walk_dir(&self.root)? {
+            let entry = found?;
+            if entry.type matches { _::File } {
+                let meta = fs::metadata(&entry.path)?;
+                if self.used.contains_str(&entry.path) {
+                    kept += meta.size;
+                } else {
+                    unused.push(Stored { path: entry.path, size: meta.size, modified: meta.modified });
+                }
+            }
+        }
+        unused.sort_by(|a, b| b.modified.cmp(&a.modified));
+        let mut removed = 0;
+        for let s of &unused {
+            kept += s.size;
+            if kept > limit {
+                fs::remove_file(&s.path)?;
+                removed += 1;
+            }
+        }
+        return Ok(removed);
+    }
 }
 
 impl Entry {

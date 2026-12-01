@@ -1392,3 +1392,34 @@ test "inflate_sync_find locates the block before a sync marker" {
     assert inflate_sync_find(&at_start, 0) == 0;
     assert inflate_sync_find(&unmarked, 0) == -1;
 }
+
+#[expect_trap]
+test "a gzip extra field longer than XLEN can say is refused" {
+    let mut header = GzipHeader::new();
+    header.set_extra(&ByteList::filled(65536, 0));
+}
+
+test "a gzip extra field of 65535 bytes round-trips" {
+    let mut header = GzipHeader::new();
+    header.set_extra(&ByteList::filled(65535, 7));
+    let parsed = inflate_get_gzip_header(&gzip_compress(&b"x", Z_DEFAULT_COMPRESSION, Z_DEFAULT_STRATEGY, &header)).unwrap();
+    assert parsed.extra().len() == 65535;
+}
+
+#[expect_trap]
+test "a gzip OS byte past 255 is refused" {
+    let mut header = GzipHeader::new();
+    header.set_os(256);
+}
+
+#[expect_trap]
+test "a gzip name holding NUL is refused" {
+    let mut header = GzipHeader::new();
+    header.set_name("a\u{0}b");
+}
+
+#[expect_trap]
+test "a gzip comment holding NUL is refused" {
+    let mut header = GzipHeader::new();
+    header.set_comment("a\u{0}b");
+}

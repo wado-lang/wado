@@ -1,26 +1,45 @@
 use { read_rust, read_wado, Scanner, Measure, FileUnits, Tree, UNITS_VERSION } from "../src/lib.wado";
 use { sha256 } from "core:digest";
-use { Cache, trim } from "../src/cache.wado";
+use { Cache } from "../src/cache.wado";
 use fs from "core:fs";
+use { Preopens } from "core:fs";
 
-test "an entry written is read back, and trimming keeps the newest within the limit" {
-    let root = "target/windrow-cache-test";
+/// A cache under a fresh `root` holding the units of each sample tree.
+fn filled(root: &String, scanner: &Scanner) -> Cache with Preopens {
     fs::remove_dir_all(root).unwrap();
-    let scanner = Scanner::new(20, Measure::Shape);
-    let cache = Cache::of(&root, &scanner).unwrap();
-    let mut sizes: List<u64> = [];
+    let mut cache = Cache::of(root, scanner, &["grammar"]).unwrap();
     for let tree of &trees() {
         let entry = cache.entry(&tree.path, &tree.source);
         assert entry.get() matches { null };
         let units = scanner.units_of(tree);
         entry.put(&units).unwrap();
         assert entry.get().unwrap().to_bytes() == units.to_bytes();
-        sizes.push(units.to_bytes().len() as u64);
     }
-    assert cache.entry(&"a.wado", &RUST).get() matches { null }, "the language is part of the key";
-    assert trim(&root, sizes[0] + sizes[1]).unwrap() == 0;
-    assert trim(&root, u64::max(sizes[0], sizes[1])).unwrap() == 1;
-    assert trim(&root, 0).unwrap() == 1;
+    return cache;
+}
+
+test "an entry written is read back under its language and grammars only" {
+    let scanner = Scanner::new(20, Measure::Shape);
+    let root = "target/windrow-cache-test-key";
+    let mut cache = filled(&root, &scanner);
+    let tree = trees()[0];
+    assert cache.entry(&tree.path, &tree.source).get() matches { Some(_) };
+    assert cache.entry(&"a.wado", &RUST).get() matches { null }, "the language must be part of the key";
+    let mut regrammared = Cache::of(&root, &scanner, &["grammar, edited"]).unwrap();
+    assert regrammared.entry(&tree.path, &tree.source).get() matches { null }, "the grammars must be part of the key";
+}
+
+test "trimming removes only entries the scan did not use" {
+    let scanner = Scanner::new(20, Measure::Shape);
+    let root = "target/windrow-cache-test-trim";
+    let filling = filled(&root, &scanner);
+    assert filling.trim(0).unwrap() == 0, "every entry was used by the scan that wrote it";
+    let mut next = Cache::of(&root, &scanner, &["grammar"]).unwrap();
+    let tree = trees()[0];
+    assert next.entry(&tree.path, &tree.source).get() matches { Some(_) };
+    assert next.trim(u64::MAX).unwrap() == 0;
+    assert next.trim(0).unwrap() == 1;
+    assert next.entry(&tree.path, &tree.source).get() matches { Some(_) };
 }
 
 global RUST: String = "fn total(items: &[Item]) -> i64 {
