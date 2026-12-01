@@ -281,15 +281,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::char
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(89)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars" = fn(ref Array<u8>, i32) -> [ref Array<u8>, i32, i32];  // TypeId(90)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//StrCharIter";  // TypeId(90)
 
-<<<<<<< HEAD
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//StrCharIter";  // TypeId(91)
-||||||| f4b929244217
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars" = fn(ref Array<u8>, i32) -> [ref Array<u8>, i32, i32];  // TypeId(91)
-=======
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(91)
->>>>>>> origin/main
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::len" = fn(ref "core:prelude/string.wado//StrSlice") -> i32;  // TypeId(92)
 
@@ -1105,20 +1099,10 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
     truncated = 0;
     $iter_0 = "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars"(text.repr, text.used);
     text = f.buf;
-<<<<<<< HEAD
     $licm_arith_51 = self_9 >= 0;
-    b143: block {
-        l144: loop {
-            let $mv$$match_8$0: i32;
-||||||| f4b929244217
-    $mv_used_2 = self_9 >= 0;
-    b143: block {
-        l144: loop {
-=======
-    $mv_used_2 = self_9 >= 0;
     b142: block {
         l143: loop {
->>>>>>> origin/main
+            let $mv$$match_8$0: i32;
             let $mv$$match_8$1: char;
             multivalue_bind [$mv$$match_8$0, $mv$$match_8$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"($iter_0);
             if $mv$$match_8$0 == 1 {
@@ -1999,37 +1983,15 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_arith_77 = c <u 65536;
     $licm_arith_78 = (224 | (c >>u 12)) & 255;
     $licm_arith_79 = 128 | ((c >>u 6) & 63);
-<<<<<<< HEAD
-    $licm_arith_80 = 128 | (c & 63);
-    $licm_arith_81 = (240 | (c >>u 18)) & 255;
-    $licm_arith_82 = 128 | ((c >>u 12) & 63);
-    $licm_arith_83 = 128 | ((c >>u 6) & 63);
-    c = 128 | (c & 63);
-    $hfs_used_85 = self.used;
-    b241: block {
-        l242: loop {
-            break_if b241 i >= n;
-||||||| f4b929244217
-    $licm_arith_80 = 128 | (c & 63);
-    $licm_arith_81 = (240 | (c >>u 18)) & 255;
-    $licm_arith_82 = 128 | ((c >>u 12) & 63);
-    $licm_arith_83 = 128 | ((c >>u 6) & 63);
-    c = 128 | (c & 63);
-    $hfs_used_85 = self.used;
-    b240: block {
-        l241: loop {
-            break_if b240 i >= n;
-=======
     $licm_arith_80 = (240 | (c >>u 18)) & 255;
     c = 128 | ((c >>u 12) & 63);
     $hfs_used_82 = self.used;
-    b239: block {
-        l240: loop {
+    b240: block {
+        l241: loop {
             if i >= n {
                 self.used = $hfs_used_82;
-                break b239;
+                break b240;
             }
->>>>>>> origin/main
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_37 {
                     if @unlikely(local.tee new_used($hfs_used_82 + 1) > builtin::array_len($licm_repr_36)) {
@@ -2079,15 +2041,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 };
             };
             i = i + 1;
-<<<<<<< HEAD
-            self.used = $hfs_used_85;
-            continue l242;
-||||||| f4b929244217
-            self.used = $hfs_used_85;
             continue l241;
-=======
-            continue l240;
->>>>>>> origin/main
         };
     };
 }

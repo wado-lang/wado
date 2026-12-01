@@ -628,14 +628,8 @@ fn "core:rt/unreachable"() {
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
     let taken: i32;
     let ptr_13: i32;
-<<<<<<< HEAD
+    let ptr_19: i32;
     let count_20: i32;
-||||||| f4b929244217
-    let count_19: i32;
-=======
-    let ptr_18: i32;
-    let count_19: i32;
->>>>>>> origin/main
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -643,85 +637,37 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, $mv$data$end); "core:rt/gc_array_to_memory"($mv$data$repr, 0, ptr_13, $mv$data$end); builtin::i64_extend_i32_u(ptr_13) | (builtin::i64_extend_i32_s($mv$data$end) << 32_i64));
     taken = 0;
     block {
-<<<<<<< HEAD
-        l80: loop {
-            count_20 = local.tee $licm_arith_7($inline_cm_stream_write_once_5: block -> i32 {
-                $licm_arith_7 = ptr_13 + i;
-                count_20 = $mv$data$end - i;
-                if local.tee $licm_arith_7("wasi/stream-write"(handle, $licm_arith_7, select i32(count_20 < 268435455, count_20, 268435455))) != -1 {
-                    break $inline_cm_stream_write_once_5: $licm_arith_7;
-||||||| f4b929244217
-        l80: loop {
-            count_19 = local.tee $licm_arith_7($inline_cm_stream_write_once_4: block -> i32 {
-                $licm_arith_7 = ptr_13 + i;
-                count_19 = $mv$data$end - i;
-                if local.tee $licm_arith_7("wasi/stream-write"(handle, $licm_arith_7, select i32(count_19 < 268435455, count_19, 268435455))) != -1 {
-                    break $inline_cm_stream_write_once_4: $licm_arith_7;
-=======
         l79: loop {
-            count_19 = local.tee ptr_18($inline_cm_stream_write_once_4: block -> i32 {
-                ptr_18 = ptr_13 + taken;
-                count_19 = $mv$data$end - taken;
-                if local.tee ptr_18("wasi/stream-write"(handle, ptr_18, select i32(count_19 < 268435455, count_19, 268435455))) != -1 {
-                    break $inline_cm_stream_write_once_4: ptr_18;
->>>>>>> origin/main
+            count_20 = local.tee ptr_19($inline_cm_stream_write_once_5: block -> i32 {
+                ptr_19 = ptr_13 + taken;
+                count_20 = $mv$data$end - taken;
+                if local.tee ptr_19("wasi/stream-write"(handle, ptr_19, select i32(count_20 < 268435455, count_20, 268435455))) != -1 {
+                    break $inline_cm_stream_write_once_5: ptr_19;
                 }
-<<<<<<< HEAD
-                $licm_arith_7 = "wasi/waitable-set-new"();
-                "wasi/waitable-join"(handle, $licm_arith_7);
+                ptr_19 = "wasi/waitable-set-new"();
+                "wasi/waitable-join"(handle, ptr_19);
                 count_20 = "mem/realloc"(0, 0, 4, 8);
-                drop("wasi/waitable-set-wait"($licm_arith_7, count_20));
+                drop("wasi/waitable-set-wait"(ptr_19, count_20));
                 status = builtin::load_i32(count_20 + 4);
                 drop("mem/realloc"(count_20, 8, 4, 0));
-||||||| f4b929244217
-                $licm_arith_7 = "wasi/waitable-set-new"();
-                "wasi/waitable-join"(handle, $licm_arith_7);
-                count_19 = "mem/realloc"(0, 0, 4, 8);
-                drop("wasi/waitable-set-wait"($licm_arith_7, count_19));
-                status = builtin::load_i32(count_19 + 4);
-                drop("mem/realloc"(count_19, 8, 4, 0));
-=======
-                ptr_18 = "wasi/waitable-set-new"();
-                "wasi/waitable-join"(handle, ptr_18);
-                count_19 = "mem/realloc"(0, 0, 4, 8);
-                drop("wasi/waitable-set-wait"(ptr_18, count_19));
-                status = builtin::load_i32(count_19 + 4);
-                drop("mem/realloc"(count_19, 8, 4, 0));
->>>>>>> origin/main
                 "wasi/waitable-join"(handle, 0);
-<<<<<<< HEAD
-                "wasi/waitable-set-drop"($licm_arith_7);
+                "wasi/waitable-set-drop"(ptr_19);
                 break $inline_cm_stream_write_once_5: status;
-||||||| f4b929244217
-                "wasi/waitable-set-drop"($licm_arith_7);
-                break $inline_cm_stream_write_once_4: status;
-=======
-                "wasi/waitable-set-drop"(ptr_18);
-                break $inline_cm_stream_write_once_4: status;
->>>>>>> origin/main
             }) >>u 4;
-            ptr_18 = (if local.tee ptr_18(ptr_18 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
+            ptr_19 = (if local.tee ptr_19(ptr_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
-            } else if ptr_18 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
+            } else if ptr_19 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
                 1;
-            } else if @likely(ptr_18 == 2) -> "core:prelude/async.wado//enum:CopyResult" {
+            } else if @likely(ptr_19 == 2) -> "core:prelude/async.wado//enum:CopyResult" {
                 2;
             } else {
                 "core:rt/unreachable"();
                 unreachable;
             });
-<<<<<<< HEAD
-            i = i + count_20;
-            if (($licm_arith_7 != 0) | (count_20 <= 0)) | (i >= $mv$data$end) {
-||||||| f4b929244217
-            i = i + count_19;
-            if (($licm_arith_7 != 0) | (count_19 <= 0)) | (i >= $mv$data$end) {
-=======
-            taken = taken + count_19;
-            if ((ptr_18 != 0) | (count_19 <= 0)) | (taken >= $mv$data$end) {
->>>>>>> origin/main
+            taken = taken + count_20;
+            if ((ptr_19 != 0) | (count_20 <= 0)) | (taken >= $mv$data$end) {
                 drop("mem/realloc"(ptr_13, $mv$data$end, 1, 0));
-                return ptr_18;
+                return ptr_19;
             }
             continue l79;
         };

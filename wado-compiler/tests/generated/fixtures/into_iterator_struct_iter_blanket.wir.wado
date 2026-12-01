@@ -140,28 +140,12 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec0$sroa[data.repr]$dae[return]"(handle
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 6); "core:rt/gc_array_to_memory$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 25769803776_i64);
     taken = 0;
     block {
-<<<<<<< HEAD
-        l11: loop {
+        l12: loop {
             count_20 = local.tee ptr_19($inline_cm_stream_write_once_5: block -> i32 {
-                ptr_19 = ptr_13 + i;
-                count_20 = 6 - i;
+                ptr_19 = ptr_13 + taken;
+                count_20 = 6 - taken;
                 if local.tee ptr_19("wasi/stream-write"(handle, ptr_19, select i32(count_20 < 268435455, count_20, 268435455))) != -1 {
                     break $inline_cm_stream_write_once_5: ptr_19;
-||||||| f4b929244217
-        l11: loop {
-            count_19 = local.tee ptr_18($inline_cm_stream_write_once_4: block -> i32 {
-                ptr_18 = ptr_13 + i;
-                count_19 = 6 - i;
-                if local.tee ptr_18("wasi/stream-write"(handle, ptr_18, select i32(count_19 < 268435455, count_19, 268435455))) != -1 {
-                    break $inline_cm_stream_write_once_4: ptr_18;
-=======
-        l12: loop {
-            count_19 = local.tee ptr_18($inline_cm_stream_write_once_4: block -> i32 {
-                ptr_18 = ptr_13 + taken;
-                count_19 = 6 - taken;
-                if local.tee ptr_18("wasi/stream-write"(handle, ptr_18, select i32(count_19 < 268435455, count_19, 268435455))) != -1 {
-                    break $inline_cm_stream_write_once_4: ptr_18;
->>>>>>> origin/main
                 }
                 ptr_19 = "wasi/waitable-set-new"();
                 "wasi/waitable-join"(handle, ptr_19);
@@ -183,16 +167,8 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec0$sroa[data.repr]$dae[return]"(handle
                 "core:rt/unreachable"();
                 unreachable;
             });
-<<<<<<< HEAD
-            i = i + count_20;
-            if ((ptr_19 != 0) | (count_20 <= 0)) | (i >= 6) {
-||||||| f4b929244217
-            i = i + count_19;
-            if ((ptr_18 != 0) | (count_19 <= 0)) | (i >= 6) {
-=======
-            taken = taken + count_19;
-            if ((ptr_18 != 0) | (count_19 <= 0)) | (taken >= 6) {
->>>>>>> origin/main
+            taken = taken + count_20;
+            if ((ptr_19 != 0) | (count_20 <= 0)) | (taken >= 6) {
                 drop("mem/realloc"(ptr_13, 6, 1, 0));
                 return;
             }

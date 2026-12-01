@@ -286,17 +286,11 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slic
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::chars" = fn(ref Array<u8>, i32, i32) -> [ref Array<u8>, i32, i32];  // TypeId(110)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars" = fn(ref Array<u8>, i32) -> [ref Array<u8>, i32, i32];  // TypeId(111)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//StrCharIter";  // TypeId(111)
 
 type "functype//opt_fusion_nested_inline_result.wado/opt_fusion_nested_inline_result.wado/$tmpl$30c3a06d190b1674^core:prelude/reflect.wado/ReflectTemplate::tail" = fn(ref "opt_fusion_nested_inline_result.wado//$tmpl$30c3a06d190b1674") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(112)
 
-<<<<<<< HEAD
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//StrCharIter";  // TypeId(113)
-||||||| f4b929244217
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars" = fn(ref Array<u8>, i32) -> [ref Array<u8>, i32, i32];  // TypeId(113)
-=======
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>" = fn(ref "core:prelude/list.wado//$tmpl$59e16269228f9c88") -> ref "core:prelude/string.wado//String";  // TypeId(113)
->>>>>>> origin/main
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<opt_fusion_nested_inline_result.wado/$tmpl$30c3a06d190b1674,[f64]>" = fn(ref "opt_fusion_nested_inline_result.wado//$tmpl$30c3a06d190b1674") -> ref "core:prelude/string.wado//String";  // TypeId(114)
 
@@ -1501,31 +1495,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
     "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(local.tee $load_1(f.buf), 34);
     count = 0;
     truncated = 0;
-<<<<<<< HEAD
     $iter_0 = "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars"(text.repr, text.used);
     $licm_arith_57 = self_9 >= 0;
-    b161: block {
-        l162: loop {
-            let $mv$$match_8$0: i32;
-||||||| f4b929244217
-    let $mv_repr_1: ref Array<u8>;
-    let $mv_used_2: i32;
-    let $mv_byte_index_3: i32;
-    multivalue_bind [$mv_repr_1, $mv_used_2, $mv_byte_index_3] = "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars"(text.repr, text.used);
-    self_12 = struct.new "core:prelude/string.wado//StrCharIter" { repr: $mv_repr_1, used: $mv_used_2, byte_index: $mv_byte_index_3 };
-    $mv_used_2 = self_9 >= 0;
-    b161: block {
-        l162: loop {
-=======
-    let $mv_repr_1: ref Array<u8>;
-    let $mv_used_2: i32;
-    let $mv_byte_index_3: i32;
-    multivalue_bind [$mv_repr_1, $mv_used_2, $mv_byte_index_3] = "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars"(text.repr, text.used);
-    self_12 = struct.new "core:prelude/string.wado//StrCharIter" { repr: $mv_repr_1, used: $mv_used_2, byte_index: $mv_byte_index_3 };
-    $mv_used_2 = self_9 >= 0;
     b162: block {
         l163: loop {
->>>>>>> origin/main
+            let $mv$$match_8$0: i32;
             let $mv$$match_8$1: char;
             multivalue_bind [$mv$$match_8$0, $mv$$match_8$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"($iter_0);
             if $mv$$match_8$0 == 1 {
@@ -2207,12 +2181,12 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self, c, n) {
     let i: i32;
     i = 0;
-    b242: block {
-        l243: loop {
-            break_if b242 i >= n;
+    b243: block {
+        l244: loop {
+            break_if b243 i >= n;
             "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
             i = i + 1;
-            continue l243;
+            continue l244;
         };
     };
 }
@@ -2225,9 +2199,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::count_chars_fro
     self_5 = self.used;
     count = 0;
     $licm_repr_15 = self.repr;
-    b244: block {
-        l245: loop {
-            break_if b244 (builtin::i64_extend_i32_s(start_pos) + 3_i64) >= builtin::i64_extend_i32_s(self_5);
+    b245: block {
+        l246: loop {
+            break_if b245 (builtin::i64_extend_i32_s(start_pos) + 3_i64) >= builtin::i64_extend_i32_s(self_5);
             b = builtin::array_get_value<u8>($licm_repr_15, start_pos);
             count = count + ((b & 192) != 128);
             start_pos = start_pos + 1;
@@ -2240,16 +2214,16 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::count_chars_fro
             b = builtin::array_get_value<u8>($licm_repr_15, start_pos);
             count = count + ((b & 192) != 128);
             start_pos = start_pos + 1;
-            continue l245;
+            continue l246;
         };
     };
-    b246: block {
-        l247: loop {
-            break_if b246 start_pos >= self_5;
+    b247: block {
+        l248: loop {
+            break_if b247 start_pos >= self_5;
             b = builtin::array_get_value<u8>($licm_repr_15, start_pos);
             count = count + ((b & 192) != 128);
             start_pos = start_pos + 1;
-            continue l247;
+            continue l248;
         };
     };
     return count;
@@ -2263,9 +2237,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::shift_right$sro
     content_bytes = content_bytes - 1;
     $licm_repr_26 = self.repr;
     gap = start_pos + gap;
-    b248: block {
-        l249: loop {
-            break_if b248 (((content_bytes < 0) | ((content_bytes - 1) < 0)) | (((content_bytes - 1) - 1) < 0)) | ((((content_bytes - 1) - 1) - 1) < 0);
+    b249: block {
+        l250: loop {
+            break_if b249 (((content_bytes < 0) | ((content_bytes - 1) < 0)) | (((content_bytes - 1) - 1) < 0)) | ((((content_bytes - 1) - 1) - 1) < 0);
             index_6 = gap + content_bytes;
             value_7 = builtin::array_get_value<u8>($licm_repr_26, start_pos + content_bytes);
             builtin::array_set_u8($licm_repr_26, index_6, value_7);
@@ -2282,17 +2256,17 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::shift_right$sro
             value_7 = builtin::array_get_value<u8>($licm_repr_26, start_pos + content_bytes);
             builtin::array_set_u8($licm_repr_26, index_6, value_7);
             content_bytes = content_bytes - 1;
-            continue l249;
+            continue l250;
         };
     };
-    b250: block {
-        l251: loop {
-            break_if b250 content_bytes < 0;
+    b251: block {
+        l252: loop {
+            break_if b251 content_bytes < 0;
             index_6 = gap + content_bytes;
             value_7 = builtin::array_get_value<u8>($licm_repr_26, start_pos + content_bytes);
             builtin::array_set_u8($licm_repr_26, index_6, value_7);
             content_bytes = content_bytes - 1;
-            continue l251;
+            continue l252;
         };
     };
 }
@@ -2436,12 +2410,12 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
     if local.tee fill_len("core:prelude/primitive.wado/char::len_utf8$sroa[self.value]"(c)) == 1 {
         c = c & 255;
         fill_len = 0;
-        b267: block {
-            l268: loop {
-                break_if b267 fill_len >= n;
+        b268: block {
+            l269: loop {
+                break_if b268 fill_len >= n;
                 builtin::array_set_u8(self, at + fill_len, c);
                 fill_len = fill_len + 1;
-                continue l268;
+                continue l269;
             };
         };
         return;
@@ -2449,14 +2423,14 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
     "core:prelude/string.wado/core:prelude/string.wado/String::push"(local.tee encoded(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(4), used: 0 }), c);
     c = 0;
     $licm_repr_47 = encoded.repr;
-    b269: block {
-        l270: loop {
-            break_if b269 c >= n;
+    b270: block {
+        l271: loop {
+            break_if b270 c >= n;
             k = 0;
             $licm_arith_46 = at + (c * fill_len);
-            b271: block {
-                l272: loop {
-                    break_if b271 (builtin::i64_extend_i32_s(k) + 3_i64) >= builtin::i64_extend_i32_s(fill_len);
+            b272: block {
+                l273: loop {
+                    break_if b272 (builtin::i64_extend_i32_s(k) + 3_i64) >= builtin::i64_extend_i32_s(fill_len);
                     index_25 = $licm_arith_46 + k;
                     value_26 = builtin::array_get_value<u8>($licm_repr_47, k);
                     builtin::array_set_u8(self, index_25, value_26);
@@ -2473,21 +2447,21 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
                     value_26 = builtin::array_get_value<u8>($licm_repr_47, k);
                     builtin::array_set_u8(self, index_25, value_26);
                     k = k + 1;
-                    continue l272;
+                    continue l273;
                 };
             };
-            b273: block {
-                l274: loop {
-                    break_if b273 k >= fill_len;
+            b274: block {
+                l275: loop {
+                    break_if b274 k >= fill_len;
                     index_25 = $licm_arith_46 + k;
                     value_26 = builtin::array_get_value<u8>($licm_repr_47, k);
                     builtin::array_set_u8(self, index_25, value_26);
                     k = k + 1;
-                    continue l274;
+                    continue l275;
                 };
             };
             c = c + 1;
-            continue l270;
+            continue l271;
         };
     };
 }

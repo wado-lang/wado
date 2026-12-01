@@ -368,15 +368,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::char
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::is_char_boundary" = fn(ref Array<u8>, i32, i32) -> bool;  // TypeId(115)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars" = fn(ref Array<u8>, i32) -> [ref Array<u8>, i32, i32];  // TypeId(116)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//StrCharIter";  // TypeId(116)
 
-<<<<<<< HEAD
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//StrCharIter";  // TypeId(117)
-||||||| f4b929244217
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars" = fn(ref Array<u8>, i32) -> [ref Array<u8>, i32, i32];  // TypeId(117)
-=======
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(117)
->>>>>>> origin/main
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::len" = fn(ref "core:prelude/string.wado//StrSlice") -> i32;  // TypeId(118)
 
@@ -1434,20 +1428,10 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
     truncated = 0;
     $iter_0 = "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars"(text.repr, text.used);
     text = f.buf;
-<<<<<<< HEAD
     $licm_arith_57 = self_9 >= 0;
-    b171: block {
-        l172: loop {
-            let $mv$$match_8$0: i32;
-||||||| f4b929244217
-    $mv_used_2 = self_9 >= 0;
-    b171: block {
-        l172: loop {
-=======
-    $mv_used_2 = self_9 >= 0;
     b170: block {
         l171: loop {
->>>>>>> origin/main
+            let $mv$$match_8$0: i32;
             let $mv$$match_8$1: char;
             multivalue_bind [$mv$$match_8$0, $mv$$match_8$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"($iter_0);
             if $mv$$match_8$0 == 1 {
@@ -2796,22 +2780,12 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_arith_37 = c <u 128;
     $licm_arith_38 = c & 255;
     $hfs_used_39 = self.used;
-<<<<<<< HEAD
-    b336: block {
-        l337: loop {
-            break_if b336 i >= n;
-||||||| f4b929244217
     b335: block {
         l336: loop {
-            break_if b335 i >= n;
-=======
-    b334: block {
-        l335: loop {
             if i >= n {
                 self.used = $hfs_used_39;
-                break b334;
+                break b335;
             }
->>>>>>> origin/main
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_37 {
                     if @unlikely(local.tee new_used($hfs_used_39 + 1) > builtin::array_len($licm_repr_36)) {
@@ -2840,15 +2814,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 $hfs_used_39 = $hfs_used_39 + "core:prelude/string.wado/encode_char"($licm_repr_36, $hfs_used_39, c);
             };
             i = i + 1;
-<<<<<<< HEAD
-            self.used = $hfs_used_39;
-            continue l337;
-||||||| f4b929244217
-            self.used = $hfs_used_39;
             continue l336;
-=======
-            continue l335;
->>>>>>> origin/main
         };
     };
 }
@@ -3021,19 +2987,9 @@ fn "core:json/core:json/JsonStructSerializer^core:serde/SerializeStruct::field<i
         self_403 = name.used;
         i = 0;
         $licm_repr_37 = name.repr;
-<<<<<<< HEAD
         b364: block {
             l365: loop {
-                break_if b364 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(self_399);
-||||||| f4b929244217
-        b363: block {
-            l364: loop {
-                break_if b363 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(self_399);
-=======
-        b363: block {
-            l364: loop {
-                break_if b363 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(self_403);
->>>>>>> origin/main
+                break_if b364 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(self_403);
                 $inline_core_json_json_escape_free__core_prelude_string_wado_String__0__$for_0_body: block {
                     break_if $inline_core_json_json_escape_free__core_prelude_string_wado_String__0__$for_0_body ((local.tee b(builtin::array_get_value<u8>($licm_repr_37, i)) >=u 32) & (b != 34)) & (b != 92);
                     break $inline_core_json_json_escape_free__core_prelude_string_wado_String__0: 0;
@@ -3057,19 +3013,9 @@ fn "core:json/core:json/JsonStructSerializer^core:serde/SerializeStruct::field<i
                 continue l365;
             };
         };
-<<<<<<< HEAD
         b366: block {
             l367: loop {
-                break_if b366 i >= self_399;
-||||||| f4b929244217
-        b365: block {
-            l366: loop {
-                break_if b365 i >= self_399;
-=======
-        b365: block {
-            l366: loop {
-                break_if b365 i >= self_403;
->>>>>>> origin/main
+                break_if b366 i >= self_403;
                 $inline_core_json_json_escape_free__core_prelude_string_wado_String__0__$for_0_body: block {
                     break_if $inline_core_json_json_escape_free__core_prelude_string_wado_String__0__$for_0_body ((local.tee b(builtin::array_get_value<u8>($licm_repr_37, i)) >=u 32) & (b != 34)) & (b != 92);
                     break $inline_core_json_json_escape_free__core_prelude_string_wado_String__0: 0;

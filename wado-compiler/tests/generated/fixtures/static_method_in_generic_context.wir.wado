@@ -499,15 +499,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::char
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::is_char_boundary" = fn(ref Array<u8>, i32, i32) -> bool;  // TypeId(157)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars" = fn(ref Array<u8>, i32) -> [ref Array<u8>, i32, i32];  // TypeId(158)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//StrCharIter";  // TypeId(158)
 
-<<<<<<< HEAD
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//StrCharIter";  // TypeId(159)
-||||||| f4b929244217
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars" = fn(ref Array<u8>, i32) -> [ref Array<u8>, i32, i32];  // TypeId(159)
-=======
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(159)
->>>>>>> origin/main
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::len" = fn(ref "core:prelude/string.wado//StrSlice") -> i32;  // TypeId(160)
 
@@ -1607,20 +1601,10 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
     truncated = 0;
     $iter_0 = "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars"(text.repr, text.used);
     text = f.buf;
-<<<<<<< HEAD
     $licm_arith_57 = self_9 >= 0;
-    b197: block {
-        l198: loop {
-            let $mv$$match_8$0: i32;
-||||||| f4b929244217
-    $mv_used_2 = self_9 >= 0;
-    b197: block {
-        l198: loop {
-=======
-    $mv_used_2 = self_9 >= 0;
     b196: block {
         l197: loop {
->>>>>>> origin/main
+            let $mv$$match_8$0: i32;
             let $mv$$match_8$1: char;
             multivalue_bind [$mv$$match_8$0, $mv$$match_8$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"($iter_0);
             if $mv$$match_8$0 == 1 {
@@ -4125,22 +4109,12 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_arith_37 = c <u 128;
     $licm_arith_38 = c & 255;
     $hfs_used_39 = self.used;
-<<<<<<< HEAD
-    b568: block {
-        l569: loop {
-            break_if b568 i >= n;
-||||||| f4b929244217
-    b567: block {
-        l568: loop {
-            break_if b567 i >= n;
-=======
-    b565: block {
-        l566: loop {
+    b566: block {
+        l567: loop {
             if i >= n {
                 self.used = $hfs_used_39;
-                break b565;
+                break b566;
             }
->>>>>>> origin/main
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_37 {
                     if @unlikely(local.tee new_used($hfs_used_39 + 1) > builtin::array_len($licm_repr_36)) {
@@ -4169,15 +4143,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 $hfs_used_39 = $hfs_used_39 + "core:prelude/string.wado/encode_char"($licm_repr_36, $hfs_used_39, c);
             };
             i = i + 1;
-<<<<<<< HEAD
-            self.used = $hfs_used_39;
-            continue l569;
-||||||| f4b929244217
-            self.used = $hfs_used_39;
-            continue l568;
-=======
-            continue l566;
->>>>>>> origin/main
+            continue l567;
         };
     };
 }
@@ -4742,19 +4708,9 @@ fn "core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]"(self
     valid = 1;
     stop = -1;
     $licm_repr_23 = self.repr;
-<<<<<<< HEAD
-    b648: block {
-        l649: loop {
-            break_if b648 from >= len;
-||||||| f4b929244217
     b647: block {
         l648: loop {
             break_if b647 from >= len;
-=======
-    b646: block {
-        l647: loop {
-            break_if b646 from >= len;
->>>>>>> origin/main
             if @unlikely(0 > from) {
                 cold_path;
                 "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(from, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1417"), used: 14 });
@@ -4763,53 +4719,23 @@ fn "core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]"(self
             if (local.tee b(builtin::array_get_value<u8>($licm_repr_23, $load_1 + from)) - 32) <u 96 {
                 if (b == 34) | (b == 92) {
                     stop = b;
-<<<<<<< HEAD
-                    break b648;
-||||||| f4b929244217
                     break b647;
-=======
-                    break b646;
->>>>>>> origin/main
                 }
                 from = from + 1;
-<<<<<<< HEAD
-                continue l649;
-||||||| f4b929244217
                 continue l648;
-=======
-                continue l647;
->>>>>>> origin/main
             }
             if b < 32 {
                 stop = b;
-<<<<<<< HEAD
-                break b648;
-||||||| f4b929244217
                 break b647;
-=======
-                break b646;
->>>>>>> origin/main
             }
             if @unlikely(local.tee b("core:prelude/string.wado/core:prelude/string.wado/String::utf8_sequence_len"(self.repr, self.start, self.end, from, len)) <= 0) {
                 cold_path;
                 valid = 0;
                 from = from + 1;
-<<<<<<< HEAD
-                continue l649;
-||||||| f4b929244217
                 continue l648;
-=======
-                continue l647;
->>>>>>> origin/main
             }
             from = from + b;
-<<<<<<< HEAD
-            continue l649;
-||||||| f4b929244217
             continue l648;
-=======
-            continue l647;
->>>>>>> origin/main
         };
     };
     return from, stop, valid;

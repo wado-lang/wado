@@ -612,11 +612,11 @@ type "functype//core:zlib/gen_huffman_codes$spec1$dae[max_sym,max_bits]" = fn(re
 
 type "functype//core:zlib/gen_huffman_codes$spec4$dae[max_sym,max_bits]" = fn(ref Array<u8>, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(158)
 
-type "functype//core:zlib/adler32$sroa[buf.repr]$dae[adler,offset]" = fn(ref Array<u8>, i32) -> u32;  // TypeId(159)
+type "functype//core:zlib/gen_huffman_codes$spec2$sroa[lengths.repr]$dae[max_sym,max_bits]" = fn(ref Array<u8>) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(159)
 
-type "functype//core:zlib/gen_huffman_codes$spec3$sroa[lengths.repr]$dae[max_sym,max_bits]" = fn(ref Array<u8>) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(160)
+type "functype//core:zlib/adler32$sroa[buf.repr]$dae[adler,offset]" = fn(ref Array<u8>, i32) -> u32;  // TypeId(160)
 
-type "functype//core:zlib/gen_huffman_codes$spec2$sroa[lengths.repr]$dae[max_sym,max_bits]" = fn(ref Array<u8>) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(161)
+type "functype//core:zlib/gen_huffman_codes$spec3$sroa[lengths.repr]$dae[max_sym,max_bits]" = fn(ref Array<u8>) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(161)
 
 type "functype//core:rt/gc_array_to_memory$spec0$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(162)
 
@@ -1935,25 +1935,11 @@ fn "core:zlib/adler32_linear$unchecked$dae[adler,offset]"(buf, len) {
             sums = zero;
             prefix_sums = zero;
             weighted = zero;
-<<<<<<< HEAD
             $sroa_$iter_16_next_103 = 0;
-            b210: block {
-                l211: loop {
-                    break_if b210 $sroa_$iter_16_next_103 >= $cse_109;
-                    $sroa_$iter_16_next_103 = $sroa_$iter_16_next_103 + 1;
-||||||| f4b929244217
-            $sroa_$iter_16_start_113 = 0;
-            b210: block {
-                l211: loop {
-                    break_if b210 $sroa_$iter_16_start_113 >= $cse_109;
-                    $sroa_$iter_16_start_113 = $sroa_$iter_16_start_113 + 1;
-=======
-            $sroa_$iter_16_start_113 = 0;
             b209: block {
                 l210: loop {
-                    break_if b209 $sroa_$iter_16_start_113 >= $cse_109;
-                    $sroa_$iter_16_start_113 = $sroa_$iter_16_start_113 + 1;
->>>>>>> origin/main
+                    break_if b209 $sroa_$iter_16_next_103 >= $cse_109;
+                    $sroa_$iter_16_next_103 = $sroa_$iter_16_next_103 + 1;
                     bytes = builtin::load_v128($licm_ptr_108 + pos);
                     prefix_sums = prefix_sums i32x4.add sums;
                     pairs = i16x8.extadd_pairwise_i8x16_u(bytes);
@@ -8294,6 +8280,76 @@ fn "core:zlib/gen_huffman_codes$spec4$dae[max_sym,max_bits]"($mv$lengths$repr, $
     return struct.new "core:prelude/list.wado//List<i32>" { repr: repr_37, used: 19 };
 }
 
+fn "core:zlib/gen_huffman_codes$spec2$sroa[lengths.repr]$dae[max_sym,max_bits]"(lengths) {
+    let i_2: i32;
+    let $ca_1: i32;
+    let repr_37: ref Array<i32>;
+    let value_47: i32;
+    let repr_64: ref Array<u32>;
+    let res: u32;
+    let l: i32;
+    repr_37 = builtin::array_new<i32>(16);
+    i_2 = 0;
+    b1320: block {
+        l1321: loop {
+            break_if b1320 i_2 >= 286;
+            value_47 = if @unlikely(local.tee $ca_1(builtin::array_get_value<u8>(lengths, i_2)) >=u 16) {
+                cold_path;
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($ca_1, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:2034"), used: 14 });
+                unreachable;
+            }; builtin::array_get_value<i32>(repr_37, $ca_1) + 1;
+            builtin::array_set<i32>(repr_37, $ca_1, value_47);
+            i_2 = i_2 + 1;
+            continue l1321;
+        };
+    };
+    repr_64 = builtin::array_new<u32>(16);
+    i_2 = 0;
+    builtin::array_set<i32>(repr_37, 0, 0);
+    $ca_1 = 1;
+    b1323: block {
+        l1324: loop {
+            break_if b1323 $ca_1 > 15;
+            i_2 = (i_2 + if @unlikely(local.tee i_2($ca_1 - 1) >=u 16) {
+                cold_path;
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i_2, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:2041"), used: 14 });
+                unreachable;
+            }; builtin::array_get_value<i32>(repr_37, i_2)) << 1;
+            builtin::array_set<u32>(repr_64, $ca_1, i_2);
+            $ca_1 = $ca_1 + 1;
+            continue l1324;
+        };
+    };
+    repr_37 = builtin::array_new<i32>(286);
+    i_2 = 0;
+    b1326: block {
+        l1327: loop {
+            break_if b1326 i_2 >= 286;
+            if local.tee $ca_1(builtin::array_get_value<u8>(lengths, i_2)) != 0 {
+                value_47 = (if @unlikely($ca_1 >=u 16) {
+                    cold_path;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($ca_1, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:2049"), used: 14 });
+                    unreachable;
+                }; value_47 = builtin::array_get_value<u32>(repr_64, $ca_1); res = 0; l = $ca_1; b1330: block {
+                    l1331: loop {
+                        res = res | (value_47 & 1);
+                        value_47 = value_47 >>u 1;
+                        break_if b1330 local.tee l(l - 1) <= 0;
+                        res = res << 1;
+                        continue l1331;
+                    };
+                }; res & 65535) | (($ca_1 & 255) << 16);
+                builtin::array_set<i32>(repr_37, i_2, value_47);
+                value_47 = builtin::array_get_value<u32>(repr_64, $ca_1) + 1;
+                builtin::array_set<u32>(repr_64, $ca_1, value_47);
+            }
+            i_2 = i_2 + 1;
+            continue l1327;
+        };
+    };
+    return struct.new "core:prelude/list.wado//List<i32>" { repr: repr_37, used: 286 };
+}
+
 fn "core:zlib/adler32$sroa[buf.repr]$dae[adler,offset]"(buf, len) {
     let s1: u32;
     let s2: u32;
@@ -8305,14 +8361,14 @@ fn "core:zlib/adler32$sroa[buf.repr]$dae[adler,offset]"(buf, len) {
     if len == 0 {
         return 1;
     }
-    b1321: block {
-        l1322: loop {
-            break_if b1321 len <= 0;
+    b1333: block {
+        l1334: loop {
+            break_if b1333 len <= 0;
             k = select i32(len < 5552, len, 5552);
             len = len - k;
-            b1323: block {
-                l1324: loop {
-                    break_if b1323 k < 16;
+            b1335: block {
+                l1336: loop {
+                    break_if b1335 k < 16;
                     s1 = s1 + builtin::array_get_value<u8>(buf, pos);
                     s2 = s2 + s1;
                     s1 = s1 + builtin::array_get_value<u8>(buf, pos + 1);
@@ -8347,12 +8403,12 @@ fn "core:zlib/adler32$sroa[buf.repr]$dae[adler,offset]"(buf, len) {
                     s2 = s2 + s1;
                     pos = pos + 16;
                     k = k - 16;
-                    continue l1324;
+                    continue l1336;
                 };
             };
-            b1325: block {
-                l1326: loop {
-                    break_if b1325 (((k <= 0) | ((k - 1) <= 0)) | (((k - 1) - 1) <= 0)) | ((((k - 1) - 1) - 1) <= 0);
+            b1337: block {
+                l1338: loop {
+                    break_if b1337 (((k <= 0) | ((k - 1) <= 0)) | (((k - 1) - 1) <= 0)) | ((((k - 1) - 1) - 1) <= 0);
                     s1 = s1 + builtin::array_get_value<u8>(buf, pos);
                     s2 = s2 + s1;
                     pos = pos + 1;
@@ -8369,22 +8425,22 @@ fn "core:zlib/adler32$sroa[buf.repr]$dae[adler,offset]"(buf, len) {
                     s2 = s2 + s1;
                     pos = pos + 1;
                     k = k - 1;
-                    continue l1326;
+                    continue l1338;
                 };
             };
-            b1327: block {
-                l1328: loop {
-                    break_if b1327 k <= 0;
+            b1339: block {
+                l1340: loop {
+                    break_if b1339 k <= 0;
                     s1 = s1 + builtin::array_get_value<u8>(buf, pos);
                     s2 = s2 + s1;
                     pos = pos + 1;
                     k = k - 1;
-                    continue l1328;
+                    continue l1340;
                 };
             };
             s1 = s1 %u 65521;
             s2 = s2 %u 65521;
-            continue l1322;
+            continue l1334;
         };
     };
     return s1 | (s2 << 16);
@@ -8400,79 +8456,9 @@ fn "core:zlib/gen_huffman_codes$spec3$sroa[lengths.repr]$dae[max_sym,max_bits]"(
     let l: i32;
     repr_37 = builtin::array_new<i32>(16);
     i_2 = 0;
-    b1329: block {
-        l1330: loop {
-            break_if b1329 i_2 >= 30;
-            value_47 = if @unlikely(local.tee $ca_1(builtin::array_get_value<u8>(lengths, i_2)) >=u 16) {
-                cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($ca_1, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:2034"), used: 14 });
-                unreachable;
-            }; builtin::array_get_value<i32>(repr_37, $ca_1) + 1;
-            builtin::array_set<i32>(repr_37, $ca_1, value_47);
-            i_2 = i_2 + 1;
-            continue l1330;
-        };
-    };
-    repr_64 = builtin::array_new<u32>(16);
-    i_2 = 0;
-    builtin::array_set<i32>(repr_37, 0, 0);
-    $ca_1 = 1;
-    b1332: block {
-        l1333: loop {
-            break_if b1332 $ca_1 > 15;
-            i_2 = (i_2 + if @unlikely(local.tee i_2($ca_1 - 1) >=u 16) {
-                cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i_2, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:2041"), used: 14 });
-                unreachable;
-            }; builtin::array_get_value<i32>(repr_37, i_2)) << 1;
-            builtin::array_set<u32>(repr_64, $ca_1, i_2);
-            $ca_1 = $ca_1 + 1;
-            continue l1333;
-        };
-    };
-    repr_37 = builtin::array_new<i32>(30);
-    i_2 = 0;
-    b1335: block {
-        l1336: loop {
-            break_if b1335 i_2 >= 30;
-            if local.tee $ca_1(builtin::array_get_value<u8>(lengths, i_2)) != 0 {
-                value_47 = (if @unlikely($ca_1 >=u 16) {
-                    cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($ca_1, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:2049"), used: 14 });
-                    unreachable;
-                }; value_47 = builtin::array_get_value<u32>(repr_64, $ca_1); res = 0; l = $ca_1; b1339: block {
-                    l1340: loop {
-                        res = res | (value_47 & 1);
-                        value_47 = value_47 >>u 1;
-                        break_if b1339 local.tee l(l - 1) <= 0;
-                        res = res << 1;
-                        continue l1340;
-                    };
-                }; res & 65535) | (($ca_1 & 255) << 16);
-                builtin::array_set<i32>(repr_37, i_2, value_47);
-                value_47 = builtin::array_get_value<u32>(repr_64, $ca_1) + 1;
-                builtin::array_set<u32>(repr_64, $ca_1, value_47);
-            }
-            i_2 = i_2 + 1;
-            continue l1336;
-        };
-    };
-    return struct.new "core:prelude/list.wado//List<i32>" { repr: repr_37, used: 30 };
-}
-
-fn "core:zlib/gen_huffman_codes$spec2$sroa[lengths.repr]$dae[max_sym,max_bits]"(lengths) {
-    let i_2: i32;
-    let $ca_1: i32;
-    let repr_37: ref Array<i32>;
-    let value_47: i32;
-    let repr_64: ref Array<u32>;
-    let res: u32;
-    let l: i32;
-    repr_37 = builtin::array_new<i32>(16);
-    i_2 = 0;
     b1341: block {
         l1342: loop {
-            break_if b1341 i_2 >= 286;
+            break_if b1341 i_2 >= 30;
             value_47 = if @unlikely(local.tee $ca_1(builtin::array_get_value<u8>(lengths, i_2)) >=u 16) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($ca_1, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:2034"), used: 14 });
@@ -8500,11 +8486,11 @@ fn "core:zlib/gen_huffman_codes$spec2$sroa[lengths.repr]$dae[max_sym,max_bits]"(
             continue l1345;
         };
     };
-    repr_37 = builtin::array_new<i32>(286);
+    repr_37 = builtin::array_new<i32>(30);
     i_2 = 0;
     b1347: block {
         l1348: loop {
-            break_if b1347 i_2 >= 286;
+            break_if b1347 i_2 >= 30;
             if local.tee $ca_1(builtin::array_get_value<u8>(lengths, i_2)) != 0 {
                 value_47 = (if @unlikely($ca_1 >=u 16) {
                     cold_path;
@@ -8527,7 +8513,7 @@ fn "core:zlib/gen_huffman_codes$spec2$sroa[lengths.repr]$dae[max_sym,max_bits]"(
             continue l1348;
         };
     };
-    return struct.new "core:prelude/list.wado//List<i32>" { repr: repr_37, used: 286 };
+    return struct.new "core:prelude/list.wado//List<i32>" { repr: repr_37, used: 30 };
 }
 
 fn "core:rt/gc_array_to_memory$spec0$dae[src_start]"(arr, ptr, len) {

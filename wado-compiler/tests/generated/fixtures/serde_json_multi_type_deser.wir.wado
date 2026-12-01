@@ -453,42 +453,20 @@ fn "core:json/integral_digits$sroa[return]$dae[start]"($mv$n$neg, $mv$n$int_digi
     let significant: i64;
     let k: i64;
     let start_31: i32;
-<<<<<<< HEAD
     let $licm_arith_106: i64;
-    let $licm_repr_141: ref Array<u8>;
-||||||| f4b929244217
-    let $licm_arith_105: i64;
-    let $licm_repr_141: ref Array<u8>;
-=======
-    let $licm_arith_105: i64;
     let $licm_repr_143: ref Array<u8>;
->>>>>>> origin/main
     mantissa_len = builtin::i64_extend_i32_s(($mv$n$mantissa_end - $mv$n$mantissa_start) - (($mv$n$mantissa_end - $mv$n$mantissa_start) > $mv$n$int_digits));
     $mv$n$exp = $mv$n$exp - (mantissa_len - builtin::i64_extend_i32_s($mv$n$int_digits));
     kept = select i64($mv$n$exp < 0_i64, mantissa_len + $mv$n$exp, mantissa_len);
     digits = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     significant = 0_i64;
     k = 0_i64;
-<<<<<<< HEAD
     $licm_arith_106 = builtin::i64_extend_i32_s($mv$n$int_digits);
-    $licm_repr_141 = digits.repr;
-||||||| f4b929244217
-    $licm_arith_105 = builtin::i64_extend_i32_s($mv$n$int_digits);
-    $licm_repr_141 = digits.repr;
-=======
-    $licm_arith_105 = builtin::i64_extend_i32_s($mv$n$int_digits);
     $licm_repr_143 = digits.repr;
->>>>>>> origin/main
     b19: block {
         l20: loop {
             break_if b19 k >= mantissa_len;
-<<<<<<< HEAD
-            $mv$n$int_digits = builtin::array_get_value<u8>($mv$input$repr, $mv$input$start + (($mv$n$mantissa_start + builtin::i32_wrap_i64(k)) + (k >= $licm_arith_106)));
-||||||| f4b929244217
-            $mv$n$int_digits = builtin::array_get_value<u8>($mv$input$repr, $mv$input$start + (($mv$n$mantissa_start + builtin::i32_wrap_i64(k)) + (k >= $licm_arith_105)));
-=======
-            $mv$n$mantissa_end = local.tee $mv$n$int_digits(builtin::array_get_value<u8>($mv$input$repr, $mv$input$start + (($mv$n$mantissa_start + builtin::i32_wrap_i64(k)) + (k >= $licm_arith_105)))) != 48;
->>>>>>> origin/main
+            $mv$n$mantissa_end = local.tee $mv$n$int_digits(builtin::array_get_value<u8>($mv$input$repr, $mv$input$start + (($mv$n$mantissa_start + builtin::i32_wrap_i64(k)) + (k >= $licm_arith_106)))) != 48;
             if k >= kept {
                 if @unlikely($mv$n$mantissa_end) {
                     cold_path;
