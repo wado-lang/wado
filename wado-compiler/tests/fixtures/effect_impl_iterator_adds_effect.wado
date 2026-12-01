@@ -20,16 +20,7 @@ impl Iterator for Counter {
     }
 }
 
-impl IntoIterator for Counter {
-    type Item = i32;
-    type Iter = Counter;
-
-    fn into_iter(&self) -> Counter {
-        return *self;
-    }
-}
-
-fn consume(c: Counter) {
+fn consume(mut c: Counter) {
     for let v of c {
         let _ = v;
     }
@@ -40,4 +31,4 @@ export fn run() with Stdout {
 }
 
 __DATA__
-{"compile_error": ":33:5: analysis error: missing effect 'Stdout' required by 'next'", "compile_error_codes": ["MISSING_EFFECT"]}
+{"compile_error": ":24:5: analysis error: missing effect 'Stdout' required by 'next'", "compile_error_codes": ["MISSING_EFFECT"]}

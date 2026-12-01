@@ -325,7 +325,7 @@ pub fn format_query(params: HashMap<String, String>) -> String {
 }
 
 fn remove_dot_segments<S: AsStrSlice>(path: S) -> String {
-    let segments = path.split("/");
+    let mut segments = path.split("/");
     let mut stack: List<String> = [];
     for let seg of segments {
         if seg == ".." {

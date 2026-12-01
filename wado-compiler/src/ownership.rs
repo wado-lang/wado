@@ -30,6 +30,9 @@ pub(crate) trait BodyFacts {
     /// Whether `ident` names a variable, a local or a global, rather than a
     /// function or a case.
     fn names_variable(&self, ident: &IdentExpr) -> bool;
+    /// Whether the `for` at `for_of` advances the iterator in its operand's
+    /// place, which it then reaches through rather than takes.
+    fn walks_in_place(&self, for_of: AstId) -> bool;
 }
 
 /// A place a body reads: a binding and the field path into it (`h.f.g`).
@@ -299,7 +302,12 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
                 self.block(&s.body);
             }
             Stmt::ForOf(s) => {
-                self.expr(&s.iterable, self.expected(&s.iterable));
+                let mode = if self.facts.walks_in_place(s.id) {
+                    Borrow
+                } else {
+                    self.expected(&s.iterable)
+                };
+                self.expr(&s.iterable, mode);
                 self.block(&s.body);
             }
             Stmt::Match(m) => self.match_arms(&m.expr, &m.arms, Consume),

@@ -437,15 +437,15 @@ fn "closure_return_from_never_turbofish.wado/$test_1_a_free_function_s_turbofish
     let out: ref "core:prelude/list.wado//List<i32>";
     let current: i32;
     let used_37: i32;
+    let $sroa_$iter_0_next_26: i32;
     let $licm_repr_27: ref Array<i32>;
-    let $sroa_$iter_0_start_28: i32;
     out = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 };
-    $sroa_$iter_0_start_28 = 0;
+    $sroa_$iter_0_next_26 = 0;
     $licm_repr_27 = out.repr;
     b0: block {
         l1: loop {
-            break_if b0 $sroa_$iter_0_start_28 >= 3;
-            $sroa_$iter_0_start_28 = local.tee current($sroa_$iter_0_start_28) + 1;
+            break_if b0 $sroa_$iter_0_next_26 >= 3;
+            $sroa_$iter_0_next_26 = local.tee current($sroa_$iter_0_next_26) + 1;
             current = current * 2;
             if @unlikely(local.tee used_37(out.used) >= builtin::array_len($licm_repr_27)) {
                 cold_path;
@@ -464,7 +464,7 @@ fn "closure_return_from_never_turbofish.wado/$test_1_a_free_function_s_turbofish
         unreachable;
     });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_2: block -> bool {
-        if local.tee $sroa_$iter_0_start_28(out.used) != 3 {
+        if local.tee $sroa_$iter_0_next_26(out.used) != 3 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_2: 0;
         }
         current = 0;
@@ -472,7 +472,7 @@ fn "closure_return_from_never_turbofish.wado/$test_1_a_free_function_s_turbofish
         $licm_repr_20 = global:closure_return_from_never_turbofish.wado::$const_obj_0.repr;
         b6: block {
             l7: loop {
-                break_if b6 (builtin::i64_extend_i32_s(current) + 3_i64) >= builtin::i64_extend_i32_s($sroa_$iter_0_start_28);
+                break_if b6 (builtin::i64_extend_i32_s(current) + 3_i64) >= builtin::i64_extend_i32_s($sroa_$iter_0_next_26);
                 if builtin::array_get_value<i32>($licm_repr_27, current) != builtin::array_get_value<i32>($licm_repr_20, current) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_2: 0;
                 }
@@ -494,7 +494,7 @@ fn "closure_return_from_never_turbofish.wado/$test_1_a_free_function_s_turbofish
         };
         b12: block {
             l13: loop {
-                break_if b12 current >= $sroa_$iter_0_start_28;
+                break_if b12 current >= $sroa_$iter_0_next_26;
                 if builtin::array_get_value<i32>($licm_repr_27, current) != builtin::array_get_value<i32>($licm_repr_20, current) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_2: 0;
                 }

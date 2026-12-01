@@ -28,7 +28,7 @@ pub fn forward_stores_to_loads(project: &mut NirPackage, gate: &mut FunctionGate
         return false;
     }
     let type_table = project.type_table.borrow();
-    let facts = EngineFacts::new(project, &type_table, gate.exec());
+    let facts = gate.engine_facts(project, &type_table);
     let ctfe_builtins = build_ctfe_builtin_map(project);
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::StoreLoadForward, len, |buffers, fid| {

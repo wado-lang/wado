@@ -65,6 +65,7 @@ use super::condition_implication::{
 use super::const_branch_prune::BranchPruneRule;
 use super::dce::{DescriptorCache, callee_descriptor};
 use super::elide_local::ElideRule;
+use super::field_facts::BindingsMemo;
 use super::heap_effect::{HeapEffectsCache, LazyHeapFrame};
 use super::writes::{EngineFacts, modifies_any_root};
 use crate::module_source::ModuleSource;
@@ -221,6 +222,7 @@ pub(super) fn version_loops(
     cache: &mut DescriptorCache,
     exec: &Arc<Executor>,
     heap: &mut HeapEffectsCache,
+    bindings: &mut BindingsMemo,
 ) -> bool {
     let fill_id = project.intern_extern(&FunctionRef {
         module_source: ModuleSource::builtin(),
@@ -240,7 +242,7 @@ pub(super) fn version_loops(
     }
     let (summaries, builtins) = summarize(project, exec);
     let type_table = project.type_table.borrow();
-    let facts = EngineFacts::new(project, &type_table, exec);
+    let facts = EngineFacts::new(project, &type_table, exec, bindings);
     let effects = heap.effects(project, &type_table, exec);
     let type_table = &*type_table;
     let versioned = exec.map_init(

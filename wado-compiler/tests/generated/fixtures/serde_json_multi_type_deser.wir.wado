@@ -453,7 +453,7 @@ fn "core:json/integral_digits$sroa[return]$dae[start]"($mv$n$neg, $mv$n$int_digi
     let significant: i64;
     let k: i64;
     let start_31: i32;
-    let $licm_arith_105: i64;
+    let $licm_arith_106: i64;
     let $licm_repr_143: ref Array<u8>;
     mantissa_len = builtin::i64_extend_i32_s(($mv$n$mantissa_end - $mv$n$mantissa_start) - (($mv$n$mantissa_end - $mv$n$mantissa_start) > $mv$n$int_digits));
     $mv$n$exp = $mv$n$exp - (mantissa_len - builtin::i64_extend_i32_s($mv$n$int_digits));
@@ -461,12 +461,12 @@ fn "core:json/integral_digits$sroa[return]$dae[start]"($mv$n$neg, $mv$n$int_digi
     digits = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     significant = 0_i64;
     k = 0_i64;
-    $licm_arith_105 = builtin::i64_extend_i32_s($mv$n$int_digits);
+    $licm_arith_106 = builtin::i64_extend_i32_s($mv$n$int_digits);
     $licm_repr_143 = digits.repr;
     b19: block {
         l20: loop {
             break_if b19 k >= mantissa_len;
-            $mv$n$mantissa_end = local.tee $mv$n$int_digits(builtin::array_get_value<u8>($mv$input$repr, $mv$input$start + (($mv$n$mantissa_start + builtin::i32_wrap_i64(k)) + (k >= $licm_arith_105)))) != 48;
+            $mv$n$mantissa_end = local.tee $mv$n$int_digits(builtin::array_get_value<u8>($mv$input$repr, $mv$input$start + (($mv$n$mantissa_start + builtin::i32_wrap_i64(k)) + (k >= $licm_arith_106)))) != 48;
             if k >= kept {
                 if @unlikely($mv$n$mantissa_end) {
                     cold_path;
@@ -538,13 +538,13 @@ fn "core:json/integral_digits$sroa[return]$dae[start]"($mv$n$neg, $mv$n$int_digi
             cold_path;
             return 1, ref.null none, "core:json/integer_range_error$dae[start]"(type_name);
         }
-        $mv$n$neg = builtin::i32_wrap_i64($mv$n$exp);
-        $mv$n$int_digits = 0;
+        $mv$n$neg = 0;
+        $mv$n$int_digits = builtin::i32_wrap_i64($mv$n$exp);
         $mv$input$repr = digits.repr;
         b35: block {
             l36: loop {
-                break_if b35 $mv$n$int_digits >= $mv$n$neg;
-                $mv$n$int_digits = $mv$n$int_digits + 1;
+                break_if b35 $mv$n$neg >= $mv$n$int_digits;
+                $mv$n$neg = $mv$n$neg + 1;
                 if @unlikely(local.tee $mv$n$mantissa_start(digits.used + 1) > builtin::array_len($mv$input$repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(digits, $mv$n$mantissa_start);

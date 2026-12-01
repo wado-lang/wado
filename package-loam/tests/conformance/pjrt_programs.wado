@@ -256,7 +256,7 @@ pub fn programs(device: &mut PjrtBackend, mut note: fn mut(String, f32) with _) 
     let mut f16_cpu = gated_f16::Model::new(gated_f16::Params::embedded(cpu));
     for let positions of [3, 9] as List<i32> {
         let rows = Tensor::<i64, [gated_f16::N, gated_f16::S]> {
-            data: (0..<positions).map(|i| (i * 3 % 4) as i64).collect(),
+            data: (0..<positions).into_iter().map(|i| (i * 3 % 4) as i64).collect(),
             extents: [1, positions],
         };
         let on_device = gated_f16::compute(device, &rows, &mut f16_device).converted::<f32>();

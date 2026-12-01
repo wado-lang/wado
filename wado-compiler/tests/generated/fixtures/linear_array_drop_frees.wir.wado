@@ -251,43 +251,43 @@ fn "linear_array_drop_frees.wado/run"() with Stdout {
     let total: u64;
     let pages: i32;
     let current: i32;
+    let $sroa_$iter_0_next_119: i32;
     let new_repr: ref Array<u8>;
-    let $sroa_$iter_0_start_142: i32;
-    let $sroa_out_repr_352: ref Array<u8>;
-    let $sroa_write_back_354: ref "core:prelude/string.wado//String";
+    let $sroa_out_repr_350: ref Array<u8>;
+    let $sroa_write_back_352: ref "core:prelude/string.wado//String";
     total = "linear_array_drop_frees.wado/round_trip$spec0$dae[round]"();
     pages = builtin::memory_size();
-    $sroa_$iter_0_start_142 = 1;
+    $sroa_$iter_0_next_119 = 1;
     b4: block {
         l5: loop {
-            break_if b4 $sroa_$iter_0_start_142 >= 50;
-            $sroa_$iter_0_start_142 = local.tee current($sroa_$iter_0_start_142) + 1;
+            break_if b4 $sroa_$iter_0_next_119 >= 50;
+            $sroa_$iter_0_next_119 = local.tee current($sroa_$iter_0_next_119) + 1;
             total = total + "linear_array_drop_frees.wado/round_trip"(current);
             continue l5;
         };
     };
-    if @unlikely(local.tee $sroa_$iter_0_start_142(builtin::memory_size()) != pages) {
+    if @unlikely(local.tee $sroa_$iter_0_next_119(builtin::memory_size()) != pages) {
         cold_path;
-        "linear_array_drop_frees.wado/run$cold0"(pages, $sroa_$iter_0_start_142);
+        "linear_array_drop_frees.wado/run$cold0"(pages, $sroa_$iter_0_next_119);
         unreachable;
     }
-    $sroa_out_repr_352 = builtin::array_new<u8>(16);
+    $sroa_out_repr_350 = builtin::array_new<u8>(16);
     $inline_core_prelude_string_wado_String__internal_push_view_26: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_26;
     };
     if @unlikely(local.tee pages("core:prelude/numeric.wado/count_digits_u64"(total)) > 16) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_354(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_352, used: 0 }), pages);
-        $sroa_out_repr_352 = $sroa_write_back_354.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_352(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_350, used: 0 }), pages);
+        $sroa_out_repr_350 = $sroa_write_back_352.repr;
     }
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_352, 0, total, pages);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_350, 0, total, pages);
     $inline_core_prelude_string_wado_String__internal_push_view_44: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_44;
     };
-    $sroa_$iter_0_start_142 = builtin::i32_wrap_i64(local.tee total("wasi/stream-new"()));
+    $sroa_$iter_0_next_119 = builtin::i32_wrap_i64(local.tee total("wasi/stream-new"()));
     current = builtin::i32_wrap_i64(total >> 32_i64);
-    $sroa_$iter_0_start_142 = "linear_array_drop_frees.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_start_142);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(pages + 1)), 0, $sroa_out_repr_352, 0, pages);
+    $sroa_$iter_0_next_119 = "linear_array_drop_frees.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_next_119);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(pages + 1)), 0, $sroa_out_repr_350, 0, pages);
     builtin::array_set_u8(new_repr, pages, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -302,7 +302,7 @@ fn "linear_array_drop_frees.wado/run"() with Stdout {
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$iter_0_start_142);
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$iter_0_next_119);
     }
 }
 

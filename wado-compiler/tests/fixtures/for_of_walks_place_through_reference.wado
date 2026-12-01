@@ -1,0 +1,138 @@
+// A place reached through a reference, a call or a subscript is walked in
+// place too. What reaches it is read once, so a body that reassigns a
+// subscript or a reference still advances the iterator the loop started on.
+use { println, Stdout } from "core:cli";
+
+struct Steps {
+    n: i32,
+}
+
+impl Iterator for Steps {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        if self.n == 0 {
+            return null;
+        }
+        self.n -= 1;
+        return Option::Some(self.n);
+    }
+}
+
+variant Once {
+    Ready(i32),
+    Done,
+}
+
+impl Iterator for Once {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        match *self {
+            Ready(v) => {
+                *self = Once::Done;
+                return Option::Some(v);
+            },
+            _::Done => return null,
+        }
+    }
+}
+
+// A reference's own walk answers before the iterator it points to.
+impl IntoIterator for &mut Once {
+    type Item = i32;
+    type Iter = Steps;
+    fn into_iter(&self) -> Steps {
+        return Steps { n: 2 };
+    }
+}
+
+struct Holder {
+    steps: Steps,
+    once: Once,
+}
+
+impl Holder {
+    fn walk_one(&mut self) {
+        for let _x of self.steps {
+            break;
+        }
+    }
+}
+
+affine struct Cursor {
+    steps: &mut Steps,
+}
+
+fn identity(it: &mut Steps) -> &mut Steps {
+    return it;
+}
+
+fn hold(h: &mut Holder) -> &mut Holder {
+    return h;
+}
+
+export fn run() with Stdout {
+    let mut h = Holder { steps: Steps { n: 5 }, once: Once::Ready(7) };
+    h.walk_one();
+    println(`through self ${h.steps.n}`);
+
+    let mut turns = 0;
+    for let _x of h.once {
+        turns += 1;
+        if turns > 3 {
+            break;
+        }
+    }
+    println(`replaced on assignment ${turns}`);
+
+    let mut it = Steps { n: 5 };
+    let r = &mut it;
+    for let _x of *r {
+        break;
+    }
+    println(`through deref ${it.n}`);
+
+    for let _x of *identity(&mut it) {
+        break;
+    }
+    println(`through call ${it.n}`);
+
+    for let _x of hold(&mut h).steps {
+        break;
+    }
+    println(`through a call's field ${h.steps.n}`);
+
+    let mut a = Steps { n: 5 };
+    let mut b = Steps { n: 5 };
+    let mut c = Cursor { steps: &mut a };
+    let mut seen = 0;
+    for let _x of *c.steps {
+        seen += 1;
+        c.steps = &mut b;
+        if seen == 2 {
+            break;
+        }
+    }
+    println(`reference field ${a.n} ${b.n}`);
+
+    let mut all: List<Steps> = [Steps { n: 5 }, Steps { n: 5 }];
+    let mut i = 0;
+    for let x of all[i] {
+        i = 1;
+        if x == 3 {
+            break;
+        }
+    }
+    println(`element ${all[0].n} ${all[1].n}`);
+
+    let mut o = Once::Ready(7);
+    let mut got: List<i32> = [];
+    for let x of &mut o {
+        got.push(x);
+    }
+    println(`reference's own walk ${got:?}`);
+}
+
+__DATA__
+{
+    "stdout": "through self 4\nreplaced on assignment 1\nthrough deref 4\nthrough call 3\nthrough a call's field 3\nreference field 3 5\nelement 3 5\nreference's own walk [1, 0]\n"
+}

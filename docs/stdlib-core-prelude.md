@@ -878,8 +878,9 @@ The remaining element with the largest `key`, the last on ties.
 
 ### `pub affine trait IntoIterator with _`
 
-Conversion into an Iterator.
-Types implementing this trait can be used in `for-of` loops directly.
+A value a walk starts from by reading it, so it can be walked again: a
+collection, whose iterator views its elements. An iterator is a walk
+already under way, and is not one: a loop walks it in place.
 
 #### `type Item`
 
@@ -887,15 +888,16 @@ Types implementing this trait can be used in `for-of` loops directly.
 
 #### `fn into_iter(&self) -> Self::Iter`
 
-Creates an iterator from a value.
+Starts a walk over the value, leaving it as it is.
 
 ### `pub affine trait ForOf with _`
 
-What `for let x of e` walks when `e` is a value of a type implementing it:
-the loop passes `e` to `start` and calls the state's
+What `for let x of e` walks when `e` is an affine collection of a type
+implementing it: the loop passes `e` to `start` and calls the state's
 `next(&mut self) -> Option<Item>` until it answers `None`. The loop owns
-what it walks, so an affine element moves into the binding once. Any other
-iterable is walked through its `IntoIterator`.
+what it walks, so an affine element moves into the binding once. An
+iterator is walked in place, and any other iterable through its
+`IntoIterator`.
 
 #### `affine type Item`
 
@@ -4058,10 +4060,6 @@ function's, so advancing it performs what the function does.
 
 ##### `fn next(&mut self) -> Option<Self::Item> with E`
 
-#### `impl IntoIterator for IterMap<I, F>`
-
-##### `fn into_iter(&self) -> IterMap<I, F>`
-
 ### `pub struct IterFilter<affine I: Iterator, F>`
 
 Generic filter iterator adapter that wraps any Iterator. Its type carries
@@ -4074,10 +4072,6 @@ the predicate's, so advancing it performs what the predicate does.
 #### `impl Iterator for IterFilter<I, F>`
 
 ##### `fn next(&mut self) -> Option<Self::Item> with E`
-
-#### `impl IntoIterator for IterFilter<I, F>`
-
-##### `fn into_iter(&self) -> IterFilter<I, F>`
 
 ### `pub struct IterEnumerate<affine I: Iterator>`
 
@@ -5004,9 +4998,9 @@ Replaces all occurrences of `from` with `to`.
 Replaces the first `count` occurrences of `from` with `to`.
 If `count` is negative, replaces all occurrences.
 
-#### `pub fn from_iter<I: IntoIterator<Item = char>>(iter: I) -> String with _`
+#### `pub fn from_iter<I: Iterator<Item = char>>(mut iter: I) -> String with _`
 
-Build a `String` from an iterable of chars.
+Build a `String` from the chars an iterator yields.
 
 #### `pub fn try_from_utf8<S: AsByteSlice>(bytes: S) -> Result<String, Utf8Error>`
 
@@ -6003,6 +5997,8 @@ _Fields are private._
 
 Half-open range [start, end).
 Constructed via the `..<` operator: `0..<10` produces `RangeExclusive<i32>`.
+A range is a value: walking it starts a `RangeExclusiveIter` and leaves the
+range as it is.
 
 #### `start: T`
 
@@ -6016,9 +6012,9 @@ Returns true if the value is within [start, end).
 
 Returns true if the range contains no elements.
 
-#### `impl Iterator for RangeExclusive<T>`
+#### `impl IntoIterator for RangeExclusive<T>`
 
-##### `fn next(&mut self) -> Option<T>`
+##### `fn into_iter(&self) -> RangeExclusiveIter<T>`
 
 #### `impl Eq for RangeExclusive<T>`
 
@@ -6045,9 +6041,9 @@ Returns true if the value is within [start, end].
 
 Returns true if the range contains no elements.
 
-#### `impl Iterator for RangeInclusive<T>`
+#### `impl IntoIterator for RangeInclusive<T>`
 
-##### `fn next(&mut self) -> Option<T>`
+##### `fn into_iter(&self) -> RangeInclusiveIter<T>`
 
 #### `impl Eq for RangeInclusive<T>`
 
@@ -6056,6 +6052,28 @@ Returns true if the range contains no elements.
 #### `impl Display for RangeInclusive<T>`
 
 ##### `pub fn fmt(&self, f: &mut Formatter)`
+
+### `pub struct RangeExclusiveIter<T: Ord>`
+
+A walk over a `RangeExclusive`.
+
+_Fields are private._
+
+#### `impl Iterator for RangeExclusiveIter<T>`
+
+##### `fn next(&mut self) -> Option<T>`
+
+### `pub struct RangeInclusiveIter<T: Ord>`
+
+A walk over a `RangeInclusive`. `end` itself is the last value, so the walk
+records that it yielded it rather than stepping past it, which `T::MAX`
+cannot.
+
+_Fields are private._
+
+#### `impl Iterator for RangeInclusiveIter<T>`
+
+##### `fn next(&mut self) -> Option<T>`
 
 ### `pub struct ResourceId`
 
