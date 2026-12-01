@@ -1,0 +1,138 @@
+//! What a scan keeps of the trees it reads: the units it compares, each with
+//! its place and signatures, and their encoding as bytes for a cache.
+
+/// What two nodes are alike by: their runs alone, or their spelled names too.
+pub enum Measure {
+    Shape,
+    ShapeOrNames,
+}
+
+/// What is compared: a node, or a run of the children of a sequence node. It
+/// is in the `file`th tree scanned, from byte `start` to byte `end`, on the
+/// 1-based lines `first_line` to `last_line`.
+pub struct Site {
+    pub file: i32,
+    pub start: i32,
+    pub end: i32,
+    pub first_line: i32,
+    pub last_line: i32,
+}
+
+/// How many values a signature holds.
+internal global H: i32 = 64;
+
+/// The units compared, as parallel columns. A unit is a node at least the
+/// minimum size and spanning more than the node of its kind just inside it, so
+/// a chain of nodes over one span is compared once, at its top; or a run of a
+/// sequence's children.
+internal struct Units {
+    internal site: List<Site>,
+    internal tokens: List<i32>,
+    /// The nearest enclosing unit, or -1.
+    internal parent: List<i32>,
+    /// `H` values per unit, of its runs and, where the measure reads them, of
+    /// its spelled names, each the low 16 bits of the least hash in its slot:
+    /// a least value's high bits lean to zero, its low bits do not. Two slots
+    /// whose sets differ agree by chance once in 65,536, far below the 1/`H` a
+    /// similarity is read in.
+    internal signature: List<u16>,
+    internal names: List<u16>,
+    /// Whether a unit spells enough names to compare by them.
+    internal named: List<bool>,
+    /// Whether a unit holds runs varied enough to compare.
+    internal varied: List<bool>,
+}
+
+impl Units {
+    internal fn empty() -> Units {
+        return Units { site: [], tokens: [], parent: [], signature: [], names: [], named: [], varied: [] };
+    }
+
+    internal fn len(&self) -> i32 {
+        return self.tokens.len();
+    }
+
+    /// Appends `from`'s units, each in file `file` and its parent numbered
+    /// past the units already held.
+    internal fn extend(&mut self, from: &Units, file: i32) {
+        let base = self.len();
+        for let mut u = 0; u < from.len(); u += 1 {
+            self.site.push(Site { ..from.site[u], file });
+            let parent = from.parent[u];
+            self.parent.push(if parent < 0 { -1 } else { base + parent });
+        }
+        self.tokens.extend(&from.tokens);
+        self.signature.extend(&from.signature);
+        self.names.extend(&from.names);
+        self.named.extend(&from.named);
+        self.varied.extend(&from.varied);
+    }
+}
+
+/// What a change to what a scan gathers advances, so a cache keeps no units
+/// gathered before: the cache test pins the units of a sample to it.
+pub global UNITS_VERSION: i32 = 1;
+
+/// The units one tree adds to a scan, its sites naming file 0 and its parents
+/// numbered from its first unit, gathered under `measure`.
+pub struct FileUnits {
+    internal units: Units,
+    internal measure: Measure,
+}
+
+impl FileUnits {
+    /// The units as little-endian columns, which `from_bytes` reads back.
+    pub fn to_bytes(&self) -> ByteList {
+        let u = &self.units;
+        let n = u.len();
+        let mut out = ByteList::with_capacity(5 + n * 25 + (u.signature.len() + u.names.len()) * 2);
+        out.push_le(n);
+        out.push(if self.measure matches { _::ShapeOrNames } { 1 } else { 0 });
+        for let site of &u.site {
+            out.push_le(site.start);
+            out.push_le(site.end);
+            out.push_le(site.first_line);
+            out.push_le(site.last_line);
+        }
+        for let i of 0..<n {
+            out.push_le(u.tokens[i]);
+            out.push_le(u.parent[i]);
+            out.push(if u.named[i] { 1 } else { 0 } | if u.varied[i] { 2 } else { 0 });
+        }
+        for let v of &u.signature {
+            out.push_le(*v);
+        }
+        for let v of &u.names {
+            out.push_le(*v);
+        }
+        return out;
+    }
+
+    pub fn from_bytes(bytes: &ByteList) -> FileUnits {
+        let b = bytes.as_byte_slice();
+        let n = i32::from_le_at(b, 0);
+        let measure = if b[4] == 1 { Measure::ShapeOrNames } else { Measure::Shape };
+        let mut units = Units::empty();
+        let mut at = 5;
+        for let _ of 0..<n {
+            let site = List::<i32>::from_le_bytes(b.slice(at, at + 16));
+            units.site.push(Site { file: 0, start: site[0], end: site[1], first_line: site[2], last_line: site[3] });
+            at += 16;
+        }
+        for let _ of 0..<n {
+            units.tokens.push(i32::from_le_at(b, at));
+            units.parent.push(i32::from_le_at(b, at + 4));
+            units.named.push(b[at + 8] & 1 != 0);
+            units.varied.push(b[at + 8] & 2 != 0);
+            at += 9;
+        }
+        units.signature = List::<u16>::from_le_bytes(b.slice(at, at + n * H * 2));
+        at += n * H * 2;
+        if measure matches { _::ShapeOrNames } {
+            units.names = List::<u16>::from_le_bytes(b.slice(at, at + n * H * 2));
+            at += n * H * 2;
+        }
+        assert at == b.len(), "the bytes hold one file's units and nothing after";
+        return FileUnits { units, measure };
+    }
+}

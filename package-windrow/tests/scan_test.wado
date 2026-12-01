@@ -1,4 +1,9 @@
-use { read_rust, read_wado, find_similar, Group, Site, Tree, Measure } from "../src/lib.wado";
+use { read_rust, read_wado, read_source, find_similar, Group, Site, Tree, Measure } from "../src/lib.wado";
+
+test "a file in no language Windrow reads is an error, not a tree" {
+    assert read_source("Cargo.toml", "[package]") == Err("Cargo.toml is in no language Windrow reads");
+    assert read_source("a.wado", "fn f() {}") matches { Ok(_) };
+}
 
 fn tree(path: String, source: String) -> Tree {
     return read_rust(path, source).unwrap();
