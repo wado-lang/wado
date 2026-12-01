@@ -5,7 +5,7 @@
 //! no pass compares every node with every other.
 
 use { Tree } from "./tree.wado";
-use { Shapes, shapes, is_spelled } from "./shape.wado";
+use { Shapes, shapes, NO_NAME } from "./shape.wado";
 use { Units, FileUnits, Site, Measure, H, UNITS_VERSION } from "./units.wado";
 use { HashMap } from "core:collections";
 use { LineIndex } from "wado-lang:gale";
@@ -103,10 +103,10 @@ impl Hasher {
         self.take(signature, run_hash(word, at));
     }
 
-    /// Takes the token at `at` into a signature of names, if it is a spelled one.
-    fn take_name(&self, signature: &mut List<u64>, word: &List<u64>, at: i32) {
-        if self.reads_names() && is_spelled(word[at]) {
-            self.take(signature, splitmix(word[at]));
+    /// Takes the token at `at` into a signature of names, if it keeps one.
+    fn take_name(&self, signature: &mut List<u64>, name: &List<u64>, at: i32) {
+        if self.reads_names() && name[at] != NO_NAME {
+            self.take(signature, splitmix(name[at]));
         }
     }
 
@@ -211,7 +211,7 @@ fn gather(units: &mut Units, hasher: &Hasher, tree: &Tree, lines: &LineIndex, s:
                 next_inner += 1;
                 continue;
             }
-            hasher.take_name(&mut frame.names, &s.word, at);
+            hasher.take_name(&mut frame.names, &s.name, at);
             at += 1;
         }
         let spans_more = frames.is_empty() || s.tokens[frames[frames.len() - 1].row] > s.tokens[frame.row];
@@ -303,7 +303,7 @@ fn gather_runs(
                 if at + K <= end {
                     hasher.take_run(&mut signature, &s.word, at);
                 }
-                hasher.take_name(&mut names, &s.word, at);
+                hasher.take_name(&mut names, &s.name, at);
             }
             record(units, hasher, site_of(tree, lines, kids[i], kids[j]), end - start, parent, &signature, &names);
         }
