@@ -1143,7 +1143,8 @@ fn lockstep_partners(
         if j_at <= guard_idx
             || stmts[first..=last]
                 .iter()
-                .any(|&s| subtree_continues(engine.body, NodeRef::Stmt(s)))
+                // A `continue` would skip one step of the pair and not the other.
+                .any(|&s| bounds::continues_this_loop(engine.body, NodeRef::Stmt(s)))
         {
             continue;
         }
@@ -1162,7 +1163,12 @@ fn lockstep_partners(
                 partner.limits.push(limit);
             }
         }
-        if !partner.limits.is_empty() || partner.floor != i64::MIN {
+        // `j` only rises, so its floors hold once a limit keeps its last value
+        // at or under a `B`, which no `i32` exceeds: `j + k < B` does for
+        // `k >= -1`, `j + k <= B` for `k >= 0`. Without one, `j` may wrap past
+        // the type maximum mid-loop, as the residual's `i64` sums do not.
+        let caps = |l: &Limit| l.shift.konst >= i64::from(!l.inclusive).wrapping_neg();
+        if partner.limits.iter().any(caps) {
             partners.push(partner);
         }
     }
@@ -1206,16 +1212,6 @@ fn partner_versions(check: &Check) -> bool {
         && check.limit.is_none_or(|l| {
             l.shift.is_konst() && matches!(l.bound, BoundKey::Local(_) | BoundKey::Const(_))
         })
-}
-
-/// Whether a `continue` lies under `node`, which would skip one step of a
-/// [`Partner`] pair and not the other.
-fn subtree_continues(body: &Body, node: NodeRef) -> bool {
-    let mut found = false;
-    body.for_each_node_under(node, |n| {
-        found |= matches!(n, NodeRef::Stmt(s) if matches!(body.stmts[s].kind, StmtKind::Continue));
-    });
-    found
 }
 
 /// Whether the residual's raw constant bits of `ty` spell `c`: only a value in

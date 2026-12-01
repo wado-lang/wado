@@ -1016,6 +1016,9 @@ struct BodyScan {
     /// Every call, with its by-value arguments keyed by position: an
     /// [`ArgSite`] before the callee's own writes rule any out.
     calls: Vec<ArgSite>,
+    /// Whether it makes a call [`BodyScan::calls`] does not list: through a
+    /// reference, or across the component boundary.
+    calls_out: bool,
     /// The callees called from at least one site a cold marker covers.
     cold_callees: IndexSet<FuncId>,
     /// The callees called from at least one site outside every loop.
@@ -1203,6 +1206,7 @@ fn scan_body(
                     scan.unlooped_callees.insert(*func_id);
                 }
             }
+            ExprKind::IndirectCall { .. } | ExprKind::CmRawCall { .. } => scan.calls_out = true,
             _ => {}
         },
         NodeRef::Block(_) | NodeRef::Pat(_) => {}
@@ -3034,7 +3038,7 @@ fn inline_round(
                 };
                 (
                     net_cost(written, func.params.len()),
-                    scans[i].calls.is_empty(),
+                    scans[i].calls.is_empty() && !scans[i].calls_out,
                 )
             });
             // What a site of each heat copies, which a re-scan charges.
@@ -3091,7 +3095,7 @@ fn inline_round(
         }
         // Splicing a callee no bigger than its call only makes room in its
         // caller.
-        if verdict.awaits && !cold_net.is_some_and(|(net, _)| net == 0) {
+        if verdict.awaits && cold_net.is_none_or(|(net, _)| net != 0) {
             awaiting.insert(
                 id,
                 numeric_params(&func, &hopeful_params[id.index()], type_table),
