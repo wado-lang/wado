@@ -16,32 +16,36 @@ The generator's phases depend in one direction, and the compiler checks it.
 `codegen` runs them in this order, and each layer imports only the layers
 above it:
 
-| Layer    | Modules                                                                          |
-| -------- | -------------------------------------------------------------------------------- |
-| util     | `ident`, `list_util`, `text`, `gen_util`, `cond_text`, `g4/scan`                 |
-| vocab    | `ir_vocab`, the `runtime/` types                                                 |
-| IR       | `ir` (the surface IR, `Grammar`); `gir` and `lexer_gir` (the GIR)                |
-| front    | `g4/`                                                                            |
-| analysis | `grammar_analysis`, `prediction`, `kind_sets`, `scan_gate`, …: reads the surface |
-| lower    | `lower`, `lower_context`, `lexer_lower`, `label_scope`: writes the GIR           |
-| settle   | `atn`, `latn`, `parser_plan`: what emit reads that the GIR leaves out            |
-| emit     | `emit_context`, `parser_gen`, `lexer_emit`, `*_gen`, …                           |
-| driver   | `codegen`, `generate`, `generator`, `gen_source`, `main`, `dump`                 |
+| Layer    | Modules                                                                           |
+| -------- | --------------------------------------------------------------------------------- |
+| util     | `ident`, `list_util`, `text`, `cond_text`, `kind_sets`, `g4/scan`, …              |
+| vocab    | `ir_vocab`, the `runtime/` types                                                  |
+| IR       | `ir` (the surface IR, `Grammar`); `gir/` (the GIR)                                |
+| front    | `g4/`                                                                             |
+| analysis | `grammar_analysis`, `prediction`, `scan_gate`, `rule_attrs`, …: reads the surface |
+| lower    | `lower`, `lower_context`, `lexer_lower`, `label_scope`: writes the GIR            |
+| settle   | `atn`, `latn`, `parser_plan`: what emit reads that the GIR leaves out             |
+| emit     | `emit/`                                                                           |
+| driver   | `codegen`, `generate`, `generator`, `gen_source`, `main`, `dump`                  |
 
 The GIR imports util and vocab alone, and emit imports neither the surface IR
 nor analysis: it reads the GIR and what settle produced.
 
-`src/` holds one directory per layer, and each module carries a module bound
-(`#![internal(…)]`) naming the layers that may import it. An import the table
-forbids is then a compile error, and signature reach keeps a settled product
-from carrying a surface type through to emit.
+Emit and the GIR each have a directory, and the flat modules they must not
+import carry a module bound (`#![internal(…)]`) admitting `./*.wado` and not
+them. An import the table forbids is then a compile error, and signature reach
+keeps a settled product from carrying a surface type through to emit. A module
+still crossed has no bound yet: its items' signatures carry surface types to
+emit, so a bound admitting the crossing by name would demand the same of every
+type they name. Each step below removes the crossings into its modules and
+bounds them.
 
-- [ ] One directory per layer, each module bounded. A crossing not yet removed is admitted by name in the bound it crosses, so the bounds list what is left.
-- [ ] The GIR holds types of its own: `gir` carries the surface `LexerRule`, `scan_gate`'s `GateScope` and `attr_resolve`'s `AltBinding`.
-- [ ] `emit_context` holds no `GrammarAnalysis` or `RuleFollow`: settle hands emit the per-rule facts it reads.
-- [ ] `parser_gen` calls no analysis or lowering: `alt_grouping`, `gate_conditions` and `scan_gate` settle before emit.
-- [ ] `action_gen` and `kind_set_gen` read no analysis: `rule_attrs`, `gate_conditions`, `readings` and `prediction` settle before emit.
-- [ ] No bound admits a crossing, and `tests/module_graph_test.wado` keeps only the cycle check: the bounds state the two emit bans it holds.
+- [ ] The GIR holds types of its own: `gir` imports `ir`'s `LexerRule`, `scan_gate`'s `GateScope` and `attr_resolve`'s `AltBinding`.
+- [ ] Emit reads no actions analysis: `emit_context`, `action_gen`, `lexer_emit` and `parser_gen` import `action_translate`; `action_gen` imports `java2wado`; `emit_context` and `action_gen` import `rule_attrs`; and these three, `gate_conditions` and `attr_resolve` take their bounds.
+- [ ] Emit reads no grammar analysis: `emit_context`, `atn_sll` and `atn_lr_table` import `grammar_analysis`, `emit_context` imports `follow_env`, `kind_set_gen` imports `prediction`, `parser_gen` imports `alt_grouping`, and `lexer_matcher_gen` and `parser_gen` import `ir_shape`.
+- [ ] Emit reads no scan analysis: `emit_context`, `parser_gen` and `parser_runtime_gen` import `scan_gate`, and so does `gen_settings`, which emit reads.
+- [ ] `grammar_analysis` takes a bound, so `token_kinds` takes one too: `GrammarAnalysis::new` names `TokenKinds`.
+- [ ] `ir` takes its bound, and `tests/module_graph_test.wado` keeps only the cycle check: the bounds state the two emit bans it holds.
 
 ## Code-health bugs
 
