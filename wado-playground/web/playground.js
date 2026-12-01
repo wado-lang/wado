@@ -144,7 +144,6 @@ async function execute(moduleUrl, { stdin, args, files }, onOutput) {
 
 const isText = (v) => typeof v === "string" || v instanceof Uint8Array;
 const isCallback = (v) => v === null || typeof v === "function";
-// A path names a place under `.` one segment at a time, so `./a` and `a//b` are refused.
 const isRelativePath = (p) => p.split("/").every((s) => s !== "" && s !== "." && s !== "..");
 
 const RUN_OPTIONS = {
@@ -162,10 +161,10 @@ const RUN_OPTIONS = {
  * Compile, transpile and run `source`, resolving to `{ stdout, stderr,
  * exitCode }`. Every option is required, and a malformed one is refused.
  * `stdin` is a string or bytes, `args` follow the program name, and `files`
- * maps a path relative to the program's `.` to its string or bytes. Each callback may be null: `onStatus(stage)` receives
- * `compiling`, `transpiling` and `running` as each starts, `onPhase(name)` each
- * compiler phase, and `onOutput(kind, text)` each piece of stdout or stderr as
- * it is written.
+ * maps a path relative to the program's `.` to its string or bytes. Each
+ * callback may be null: `onStatus(stage)` receives `compiling`, `transpiling`
+ * and `running` as each starts, `onPhase(name)` each compiler phase, and
+ * `onOutput(kind, text)` each piece of stdout or stderr as it is written.
  */
 export async function run(options) {
   const invalid = Object.entries(RUN_OPTIONS).filter(([key, valid]) => !valid(options[key]));
