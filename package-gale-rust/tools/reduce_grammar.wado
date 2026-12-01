@@ -81,22 +81,20 @@ fn reported(
     beside: &String,
     out_dir: &String,
 ) -> Option<String> with (EvalHost, Preopens) {
-    for let [path, text] of [
+    let grammars: List<[String, String]> = [
         [LEXER, *lexer],
         [PARSER, *parser],
-    ] {
-        let _ = fs::write(fs::join(fs::join(out_dir, "candidate"), fs::file_name(&path).unwrap()), &text);
+    ];
+    for let [path, text] of &grammars {
+        fs::write(fs::join(fs::join(out_dir, "candidate"), fs::file_name(path).unwrap()), text).unwrap();
     }
-    let Ok(source) = verified_parser(&[
-        [LEXER, *lexer],
-        [PARSER, *parser],
-    ]) else {
+    let Ok(source) = verified_parser(&grammars) else {
         return null;
     };
     let Ok(out) = eval(`${source}\n${beside}`, 1_000_000_000_000) else {
         return null;
     };
-    return if out.status matches { Exited(0) } && !out.stdout.is_empty() { Some(out.stdout) } else { null };
+    return if out.status matches { Exited(0) } { Some(out.stdout) } else { null };
 }
 
 export fn run() with (Stderr, Environment, Exit, Preopens, EvalHost) {
@@ -129,37 +127,31 @@ export fn run() with (Stderr, Environment, Exit, Preopens, EvalHost) {
     // A run that stopped resumes from the grammars it last kept.
     let reduced_path = |path: &String| fs::join(&argv[1], fs::file_name(path).unwrap());
     let latest = |path: &String| if fs::exists(reduced_path(path)) { read(&reduced_path(path)) } else { read(path) };
-    let keep = |path: &String, text: &String| {
-        if let Err(e) = fs::write(reduced_path(path), text) {
-            eprintln(`error: ${e}`);
-            exit(2);
-        }
-    };
     let mut lexer = latest(&LEXER);
     let mut parser = latest(&PARSER);
     let mut tests = 0;
+    // Whether the candidate `shrunk`, one of the two grammars, keeps the
+    // mismatch; a kept one is written where a stopped run resumes from.
+    let mut judge = |lexer: &String, parser: &String, shrunk: &String| {
+        tests += 1;
+        let [path, text] = if *shrunk == LEXER { [LEXER, *lexer] } else { [PARSER, *parser] };
+        let kept = reported(lexer, parser, &beside, &argv[1]) == Some(expected);
+        eprintln(`test ${tests}: ${fs::file_name(&path).unwrap()} ${text.len()} bytes: ${if kept {
+            "kept";
+        } else {
+            "rejected";
+        }}`);
+        if kept {
+            fs::write(reduced_path(&path), &text).unwrap();
+        }
+        return kept;
+    };
     // A cut in one grammar can free one in the other, so the two take turns
     // until neither shrinks.
     loop {
         let before = lexer.len() + parser.len();
-        parser = reduce(parser, grammar_tree, |p| {
-            tests += 1;
-            let kept = reported(&lexer, p, &beside, &argv[1]) == Some(expected);
-            eprintln(`test ${tests}: parser ${p.len()} bytes: ${if kept { "kept" } else { "rejected" }}`);
-            if kept {
-                keep(&PARSER, p);
-            }
-            return kept;
-        });
-        lexer = reduce(lexer, grammar_tree, |l| {
-            tests += 1;
-            let kept = reported(l, &parser, &beside, &argv[1]) == Some(expected);
-            eprintln(`test ${tests}: lexer ${l.len()} bytes: ${if kept { "kept" } else { "rejected" }}`);
-            if kept {
-                keep(&LEXER, l);
-            }
-            return kept;
-        });
+        parser = reduce(parser, grammar_tree, |p| judge(&lexer, p, &PARSER));
+        lexer = reduce(lexer, grammar_tree, |l| judge(l, &parser, &LEXER));
         eprintln(`after ${tests} tests: lexer ${lexer.len()} bytes, parser ${parser.len()} bytes`);
         if lexer.len() + parser.len() == before {
             break;
