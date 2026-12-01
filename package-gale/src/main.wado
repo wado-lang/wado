@@ -151,12 +151,12 @@ fn cmd_dump(paths: List<String>, atn: bool, lexer: bool) -> Result<(), String> w
     // `generate`'s own prologue — otherwise it reports a shape no parser is
     // built from. `render_dump` renders with the context that lowered it, whose
     // actions are wired: lowering asks whether actions execute.
-    let EmitInputs { lowered, lctx, tokens, .. } = lower_for_emit(&mut merged, GenSettings {});
+    let EmitInputs { lowered, lexer: decisions, lctx, .. } = lower_for_emit(&mut merged, GenSettings {});
     let mut ctx = lctx;
 
     // `--atn` reports the ATN off that same lowering rather than the GIR.
     if atn {
-        print(render_atn_dump(&merged, &lowered, tokens.kinds.len()));
+        print(render_atn_dump(&merged, &lowered, decisions.tokens.kinds.len()));
         return Result::Ok(());
     }
     print(render_dump(&merged, &lowered, &mut ctx));

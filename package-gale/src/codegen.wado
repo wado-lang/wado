@@ -30,7 +30,7 @@ use {
     splice_suffixed_alternations,
 } from "./lexer_lower.wado";
 use { gen_lexer, gen_token_constants } from "./emit/lexer_emit.wado";
-use { LexerDecisions, LexerTokenTable } from "./gir/lexer_gir.wado";
+use { LexerDecisions } from "./gir/lexer_gir.wado";
 use { is_case_mixed } from "./char_fold.wado";
 use { gen_parser } from "./emit/parser_gen.wado";
 use { collect_members, translate_gate_bodies } from "./action_setup.wado";
@@ -44,7 +44,6 @@ use {
     translate_attr_types,
 } from "./java2wado.wado";
 use { MemberDecls, member_names, members_present } from "./java2wado/jmembers.wado";
-use { ModeAttrUse } from "./action_translate.wado";
 use {
     lexer_superclass_name,
     parser_superclass_name,
@@ -287,41 +286,27 @@ fn emit_context(lowered: &LoweredGrammar, lctx: LowerContext, atn: &Atn) -> Emit
 }
 
 /// What `generate` settles before it writes anything, and `gale dump` reports
-/// on: the lowered grammar and the context it was lowered in.
+/// on: the lowered parser and lexer, and the context they were lowered in.
 internal struct EmitInputs {
     pub lowered: LoweredGrammar,
+    pub lexer: LexerDecisions,
     pub lctx: LowerContext,
     pub lexer_members: MemberDecls,
     pub parser_members: MemberDecls,
     /// Built only where `needs_latn`, and empty otherwise.
     pub latn: LatnResult,
     pub needs_latn: bool,
-    pub tokens: LexerTokenTable,
-    /// Which of `$mode`'s fields the lexer bodies name, read before staging
-    /// translated them.
-    pub mode_use: ModeAttrUse,
 }
 
-impl EmitInputs {
-    /// The lexer's decisions, for the two consumers that read them: `generate`
-    /// and `gale dump --lexer`.
-    pub fn settle_lexer(&self) -> LexerDecisions {
-        let mut atn_class = HashMap::<String, i32>::new();
-        for let name of &self.latn.atn_class_rules {
-            if let Some(idx) = self.latn.rule_index.get(*name) {
-                atn_class[*name] = idx;
-            }
+/// The lexer rules the lexer ATN decides, by their index in it.
+fn atn_class_indices(latn: &LatnResult) -> HashMap<String, i32> {
+    let mut atn_class = HashMap::<String, i32>::new();
+    for let name of &latn.atn_class_rules {
+        if let Some(idx) = latn.rule_index.get(*name) {
+            atn_class[*name] = idx;
         }
-        return settle_lexer(
-            &self.lowered,
-            atn_class,
-            &self.lexer_members,
-            &self.lctx.settings.superclass_name,
-            &self.lctx.settings.superclass_ops,
-            &self.mode_use,
-            self.tokens,
-        );
     }
+    return atn_class;
 }
 
 /// `generate`'s prologue: canonicalize, wire the actions, stage the lexer
@@ -371,7 +356,17 @@ internal fn lower_for_emit(grammar: &mut Grammar, options: GenSettings) -> EmitI
     // Lowered up front, so CST emission reads `AltBody.fields` and `GroupShape`,
     // and the analysis caches and interned tables pass on to the parser emit.
     let lowered = lower(grammar, &lit_tokens, &mut lctx);
-    return EmitInputs { lowered, lctx, lexer_members, parser_members, latn, needs_latn, tokens, mode_use };
+    let lexer = settle_lexer(
+        grammar,
+        &lit_tokens,
+        atn_class_indices(&latn),
+        &lexer_members,
+        &lctx.settings.superclass_name,
+        &lctx.settings.superclass_ops,
+        &mode_use,
+        tokens,
+    );
+    return EmitInputs { lowered, lexer, lctx, lexer_members, parser_members, latn, needs_latn };
 }
 
 internal fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOutput {
@@ -383,8 +378,7 @@ internal fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> Genera
             fragment_entries: options.fragment_entries,
         },
     );
-    let lexer = inputs.settle_lexer();
-    let EmitInputs { lowered, lctx, lexer_members, parser_members, latn, needs_latn, .. } = inputs;
+    let EmitInputs { lowered, lexer, lctx, lexer_members, parser_members, latn, needs_latn } = inputs;
     // Pre-size the output buffer from the grammar's rule count so the
     // bulk of `String::push_str` calls in `CodeWriter::line` don't
     // trigger `String::grow` doubling events. Empirical Rust*.g4 output

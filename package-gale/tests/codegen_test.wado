@@ -7343,8 +7343,8 @@ fn merged_source<S: AsStrSlice>(input: S) -> Grammar {
 
 fn atn_dump_source<S: AsStrSlice>(input: S) -> String {
     let mut merged = merged_source(input);
-    let EmitInputs { lowered, tokens, .. } = lower_for_emit(&mut merged, GenSettings {});
-    return render_atn_dump(&merged, &lowered, tokens.kinds.len());
+    let EmitInputs { lowered, lexer, .. } = lower_for_emit(&mut merged, GenSettings {});
+    return render_atn_dump(&merged, &lowered, lexer.tokens.kinds.len());
 }
 
 /// `cmd_dump`'s prologue, whole.

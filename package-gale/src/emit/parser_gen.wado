@@ -19,7 +19,7 @@ use {
 use { negate_cond, and_operand } from "../cond_text.wado";
 use { bits_set, bits_test, sets_overlap, subtract_sets, union_kind_arrays } from "../kind_sets.wado";
 use { PARSER_HANDLE, DISPATCH_KIND_LOCAL, FOLLOW_PARAM, VALS_LOCAL, dedup_name, rule_kind_const } from "../ident.wado";
-use { GateScope, SCAN_GATE_HANDLE, SCAN_GATE_TYPE } from "../scan_gate.wado";
+use { SCAN_GATE_HANDLE, SCAN_GATE_TYPE } from "../scan_gate.wado";
 use { ATN_HANDLE, ATN_PREDICTOR_TYPE, EmitContext, SCAN_MEMO_HANDLE, scan_fn_name } from "./emit_context.wado";
 use { MetPredicate } from "../gate_conditions.wado";
 use { CallForm, CallStmt, CodeWriter, FnSpec, GlobalSpec, wado } from "wado-lang:wadopoet";
@@ -78,6 +78,9 @@ use {
     RuleHeader,
     RulePrediction,
     rule_alt_scan_body,
+    AltBinding,
+    LabelReach,
+    GateScope,
 } from "../gir/gir.wado";
 
 use {
@@ -137,7 +140,7 @@ use {
 } from "./parser_runtime_gen.wado";
 use { gen_parser_super_interface } from "../superclass_emit.wado";
 use { MemberDecls } from "../java2wado/jmembers.wado";
-use { AltBinding, LabelReach, unmatched_bindings } from "../attr_resolve.wado";
+use { unmatched_bindings } from "../attr_resolve.wado";
 use {
     NO_KINDS,
     build_lookahead_condition,

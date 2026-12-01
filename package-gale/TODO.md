@@ -40,7 +40,7 @@ emit, so a bound admitting the crossing by name would demand the same of every
 type they name. Each step below removes the crossings into its modules and
 bounds them.
 
-- [ ] The GIR holds types of its own: `gir` imports `ir`'s `LexerRule`, `scan_gate`'s `GateScope` and `attr_resolve`'s `AltBinding`.
+- [x] The GIR holds types of its own: `GateScope`, `AltBinding` and `LabelReach` live in `gir`, and the lexer's lowered form is `LexerDecisions` alone, settled from the surface lexer rules.
 - [ ] Emit reads no actions analysis: `emit_context`, `action_gen`, `lexer_emit` and `parser_gen` import `action_translate`; `action_gen` imports `java2wado`; `emit_context` and `action_gen` import `rule_attrs`; and these three, `gate_conditions` and `attr_resolve` take their bounds.
 - [ ] Emit reads no grammar analysis: `emit_context`, `atn_sll` and `atn_lr_table` import `grammar_analysis`, `emit_context` imports `follow_env`, `kind_set_gen` imports `prediction`, `parser_gen` imports `alt_grouping`, and `lexer_matcher_gen` and `parser_gen` import `ir_shape`.
 - [ ] Emit reads no scan analysis: `emit_context`, `parser_gen` and `parser_runtime_gen` import `scan_gate`, and so does `gen_settings`, which emit reads.

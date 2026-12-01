@@ -59,7 +59,7 @@ use {
     identity_slots,
     sort_group_by_element_count,
 } from "./alt_grouping.wado";
-use { GateScope, gate_assignment, runnable_gate_scope } from "./scan_gate.wado";
+use { gate_assignment, runnable_gate_scope } from "./scan_gate.wado";
 use { after_labels } from "./label_scope.wado";
 use { rule_type_name, literal_field_name, dedup_name } from "./ident.wado";
 use {
@@ -82,7 +82,6 @@ use {
 } from "./ir_shape.wado";
 use { dedup_append_arr, push_unique } from "./list_util.wado";
 use { non_greedy_static_undecided, sets_overlap, union_kind_arrays } from "./kind_sets.wado";
-use { lexer_grammar_executes_actions } from "./lexer_lower.wado";
 use { LowerContext, LowerMarks } from "./lower_context.wado";
 use { GrammarAnalysis, close_over_callers, elements_from, is_nullable } from "./grammar_analysis.wado";
 use { GenSettings } from "./gen_settings.wado";
@@ -167,6 +166,7 @@ use {
     RuleDispatchNode,
     RuleBranchNode,
     RuleAmbiguousNode,
+    GateScope,
 } from "./gir/gir.wado";
 use {
     PredictionNode,
@@ -353,10 +353,6 @@ internal fn lower(grammar: &Grammar, lit_tokens: &List<LitToken>, ctx: &mut Lowe
         named_actions: grammar.named_actions,
         lexer_superclass: grammar.lexer_superclass,
         parser_superclass: grammar.parser_superclass,
-        lexer_rules: grammar.lexer_rules,
-        lexer_executes_actions: lexer_grammar_executes_actions(grammar),
-        mode_names: grammar.mode_names,
-        channels: grammar.channels,
         lit_tokens: *lit_tokens,
         parser_rules,
         diagnostics: ctx.diagnostics.to_list(),

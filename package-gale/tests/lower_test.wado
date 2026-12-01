@@ -61,7 +61,6 @@ test "lower passes through grammar metadata" {
     assert lowered.source_files.len() == 1;
     assert lowered.source_files[0] == "JSON.g4";
     assert lowered.parser_rules.is_empty();
-    assert lowered.mode_names.len() == 1;
 }
 
 test "lower simple rule with single TokenRef" {
@@ -3139,9 +3138,9 @@ fn lexer_source<S: AsStrSlice>(src: S) -> String {
     let methods: List<MemberMethod> = [];
     let members = MemberDecls { fields, methods };
     let no_ops: List<SuperOp> = [];
-    let lowered = lower(&g, &[]);
-    let tokens = lexer_token_table(&lowered.lexer_rules, &lowered.lit_tokens);
-    let lexer = settle_lexer(&lowered, HashMap::new(), &members, "", &no_ops, &lexer_mode_attr_use(&g), tokens);
+    let no_lits: List<LitToken> = [];
+    let tokens = lexer_token_table(&g.lexer_rules, &no_lits);
+    let lexer = settle_lexer(&g, &no_lits, HashMap::new(), &members, "", &no_ops, &lexer_mode_attr_use(&g), tokens);
     gen_lexer(&mut w, &lexer, &members, false, "", &no_ops);
     return w.to_string();
 }
@@ -4007,7 +4006,7 @@ fn highlight_run<S: AsStrSlice, S1: AsStrSlice>(input: S, query_src: S1) -> [Str
     let query = parse_highlight_query(&query_src).unwrap();
     let mut diagnostics = Diagnostics {};
     let mut w = CodeWriter::new();
-    let tokens = lexer_token_table(&lowered.lexer_rules, &lowered.lit_tokens);
+    let tokens = lexer_token_table(&g.lexer_rules, &lowered.lit_tokens);
     gen_highlight(&mut w, &lowered, &tokens, &query, &GenSettings {}, &mut diagnostics);
     return [
         w.to_string(),
@@ -5083,7 +5082,7 @@ use {
 } from "../src/java2wado.wado";
 use { grammar_has_superclass } from "../src/superclass.wado";
 use { ActionLanguage } from "../src/ir_vocab.wado";
-use { AltBinding } from "../src/attr_resolve.wado";
+use { AltBinding } from "../src/gir/gir.wado";
 use { rule_attrs_table } from "../src/rule_attrs.wado";
 use { MemberNames, member_names } from "../src/java2wado/jmembers.wado";
 
