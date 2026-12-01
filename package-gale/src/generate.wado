@@ -20,7 +20,7 @@ impl From<AssembleError> for GenerateError;
 pub fn generate_from_g4(inputs: &List<[String, String]>, prediction: PredictionMode) -> Result<String, GenerateError> {
     let mut grammar = assemble_grammar(inputs)?;
     let generated = generate(&mut grammar, &GenerateOptions { prediction });
-    let refusals = generated.refusals();
+    let refusals = generated.report();
     if !refusals.is_empty() {
         return Result::Err(GenerateError::Refused(refusals));
     }

@@ -73,6 +73,7 @@ use { lower } from "./lower.wado";
 use { build_atn_with, atn_blob_bytes, Atn, empty_atn } from "./atn.wado";
 use { build_latn, grammar_needs_latn, LatnResult } from "./latn.wado";
 use { HashMap, HashSet } from "core:collections";
+use { NoFields, event } from "core:log";
 use {
     SllExplorer,
     SllForest,
@@ -132,13 +133,20 @@ internal struct GeneratedOutput {
 }
 
 impl GeneratedOutput {
-    /// Each diagnostic `diagnostic_level` puts at `Error`, as `owner: message`:
-    /// one means no parser is written.
-    internal fn refusals(&self) -> List<String> {
+    /// Log each diagnostic below `Error` at the level `diagnostic_level` gives
+    /// it, and return each one at `Error`, as `owner: message`: one means no
+    /// parser is written.
+    internal fn report(&self) -> List<String> {
         let mut refusals: List<String> = [];
         for let d of &self.diagnostics {
-            if diagnostic_level(&d.kind) matches { Some(_::Error) } {
-                refusals.push(`${d.owner.label()}: ${d.message}`);
+            let Some(level) = diagnostic_level(&d.kind) else {
+                continue;
+            };
+            let message = `${d.owner.label()}: ${d.message}`;
+            if level matches { _::Error } {
+                refusals.push(message);
+            } else {
+                event(level, message, NoFields {}, "gale");
             }
         }
         return refusals;
