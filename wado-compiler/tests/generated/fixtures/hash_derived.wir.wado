@@ -3827,54 +3827,40 @@ fn "core:prelude/string.wado/$hole_fmt$core:prelude/string.wado/$tmpl$b145b32c9a
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at: i32;
-    let w: i64;
+    let v: v128;
     let $licm_arith_7: i32;
     i = 0;
-    $licm_arith_7 = len - 8;
+    $licm_arith_7 = len - 16;
     b493: block {
         l494: loop {
-            break_if b493 (builtin::i64_extend_i32_s(i) + 8_i64) > builtin::i64_extend_i32_s($licm_arith_7);
+            break_if b493 i > $licm_arith_7;
             at = src_start + i;
-            w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 7)) << 56_i64);
-            builtin::store_i64(ptr + i, w);
-            i = i + 8;
-            at = src_start + i;
-            w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 7)) << 56_i64);
-            builtin::store_i64(ptr + i, w);
-            i = i + 8;
+            v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value_u8(arr, at)), builtin::array_get_value_u8(arr, at + 1)), builtin::array_get_value_u8(arr, at + 2)), builtin::array_get_value_u8(arr, at + 3)), builtin::array_get_value_u8(arr, at + 4)), builtin::array_get_value_u8(arr, at + 5)), builtin::array_get_value_u8(arr, at + 6)), builtin::array_get_value_u8(arr, at + 7)), builtin::array_get_value_u8(arr, at + 8)), builtin::array_get_value_u8(arr, at + 9)), builtin::array_get_value_u8(arr, at + 10)), builtin::array_get_value_u8(arr, at + 11)), builtin::array_get_value_u8(arr, at + 12)), builtin::array_get_value_u8(arr, at + 13)), builtin::array_get_value_u8(arr, at + 14)), builtin::array_get_value_u8(arr, at + 15));
+            builtin::store_v128(ptr + i, v);
+            i = i + 16;
             continue l494;
         };
     };
     b495: block {
         l496: loop {
-            break_if b495 i > $licm_arith_7;
-            at = src_start + i;
-            w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, at + 7)) << 56_i64);
-            builtin::store_i64(ptr + i, w);
-            i = i + 8;
+            break_if b495 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
+            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            i = i + 1;
+            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            i = i + 1;
+            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            i = i + 1;
+            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            i = i + 1;
             continue l496;
         };
     };
     b497: block {
         l498: loop {
-            break_if b497 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
-            i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
-            i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
-            i = i + 1;
+            break_if b497 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
             i = i + 1;
             continue l498;
-        };
-    };
-    b499: block {
-        l500: loop {
-            break_if b499 i >= len;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
-            i = i + 1;
-            continue l500;
         };
     };
 }
@@ -3952,7 +3938,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
     ptr = builtin::i32_wrap_i64("core:rt/cm_lower_list_u8"($mv$data$repr, 0, $mv$data$end));
     taken = 0;
     block {
-        l509: loop {
+        l507: loop {
             delivered_6 = local.tee written("core:rt/cm_stream_write_once"(handle, ptr + taken, $mv$data$end - taken)) >>u 4;
             written = "core:prelude/async.wado/copy_result"(written);
             taken = taken + delivered_6;
@@ -3960,7 +3946,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
                 drop("mem/realloc"(ptr, $mv$data$end, 1, 0));
                 return written;
             }
-            continue l509;
+            continue l507;
         };
     };
 }
@@ -3982,12 +3968,12 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<u64>$dae[s
     i = 0;
     self_7 = f.buf;
     $licm_arith_36 = limit >= 0;
-    b512: block {
-        l513: loop {
-            break_if b512 i >= end;
+    b510: block {
+        l511: loop {
+            break_if b510 i >= end;
             if select i32($licm_arith_36, start_37 >= limit, 0) {
                 truncated = 1;
-                break b512;
+                break b510;
             }
             if start_37 > 0 {
                 "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec0"(self_7, global:core:prelude/traits.wado::$const_obj_31);
@@ -3995,7 +3981,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<u64>$dae[s
             "core:prelude/numeric.wado/u64::fmt_decimal$sroa[self.value]"(builtin::array_get_value<u64>(repr, i), f);
             start_37 = start_37 + 1;
             i = i + 1;
-            continue l513;
+            continue l511;
         };
     };
     if truncated {
@@ -4060,14 +4046,14 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
     self_12 = struct.new "core:prelude/string.wado//StrCharIter" { repr: $mv_repr_1, used: $mv_used_2, byte_index: $mv_byte_index_3 };
     text = f.buf;
     $mv_used_2 = self_9 >= 0;
-    b521: block {
-        l522: loop {
+    b519: block {
+        l520: loop {
             let $mv$$match_8$1: char;
             multivalue_bind [$mv_byte_index_3, $mv$$match_8$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"(self_12);
             if $mv_byte_index_3 == 1 {
                 if select i32($mv_used_2, start_61 >= self_9, 0) {
                     truncated = 1;
-                    break b521;
+                    break b519;
                 }
                 if $mv$$match_8$1 == 34 {
                     $mv_byte_index_3 = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(text, 1);
@@ -4105,9 +4091,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
                 }
                 start_61 = start_61 + 1;
             } else {
-                break b521;
+                break b519;
             }
-            continue l522;
+            continue l520;
         };
     };
     self_9 = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(local.tee text(f.buf), 1);
@@ -4217,12 +4203,12 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<u64>$d
     i = 0;
     $licm_buf_27 = f.buf;
     $licm_arith_28 = limit >= 0;
-    b537: block {
-        l538: loop {
-            break_if b537 i >= end;
+    b535: block {
+        l536: loop {
+            break_if b535 i >= end;
             if select i32($licm_arith_28, shown >= limit, 0) {
                 truncated = 1;
-                break b537;
+                break b535;
             }
             "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
             "core:prelude/numeric.wado/u64::fmt_decimal$sroa[self.value]"(builtin::array_get_value<u64>(repr, i), f);
@@ -4230,7 +4216,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<u64>$d
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"($licm_buf_27, start, 44);
             shown = shown + 1;
             i = i + 1;
-            continue l538;
+            continue l536;
         };
     };
     if truncated {
@@ -4586,9 +4572,9 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/SeededHasher^cor
     a_52 = a_52 ^ hi_55;
     i = 0;
     $clamped_bound_137 = $mv$bytes$end & (($mv$bytes$end >> 31) ^ -1);
-    b564: block {
-        l565: loop {
-            break_if b564 (i + 8) > $mv$bytes$end;
+    b562: block {
+        l563: loop {
+            break_if b562 (i + 8) > $mv$bytes$end;
             hi_55 = ((((((builtin::i64_extend_i32_u(if @unlikely(i >=u $clamped_bound_137) {
                 cold_path;
                 "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, $mv$bytes$end, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:105"), used: 33 });
@@ -4625,23 +4611,23 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/SeededHasher^cor
             multivalue_bind [a_52, hi_55] = i64.mul_wide_u(a_52 ^ hi_55, $load_1);
             a_52 = a_52 ^ hi_55;
             i = i + 8;
-            continue l565;
+            continue l563;
         };
     };
     if i < $mv$bytes$end {
         $load_1 = 0_i64;
         $clamped_bound_137 = $mv$bytes$end - 1;
         $contract_arg_0 = $mv$bytes$end & (($mv$bytes$end >> 31) ^ -1);
-        b575: block {
-            l576: loop {
-                break_if b575 $clamped_bound_137 < i;
+        b573: block {
+            l574: loop {
+                break_if b573 $clamped_bound_137 < i;
                 $load_1 = ($load_1 << 8_i64) | builtin::i64_extend_i32_u(if @unlikely($clamped_bound_137 >=u $contract_arg_0) {
                     cold_path;
                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($clamped_bound_137, $mv$bytes$end, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:112"), used: 33 });
                     unreachable;
                 }; builtin::array_get_value<u8>($mv$bytes$repr, $clamped_bound_137));
                 $clamped_bound_137 = $clamped_bound_137 - 1;
-                continue l576;
+                continue l574;
             };
         };
         a_52 = a_52 ^ $load_1;
@@ -4682,12 +4668,12 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent"(s
     i = 0;
     $licm_indent_8 = self.indent;
     $licm_buf_9 = self.buf;
-    b581: block {
-        l582: loop {
-            break_if b581 i >= $licm_indent_8;
+    b579: block {
+        l580: loop {
+            break_if b579 i >= $licm_indent_8;
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec0"($licm_buf_9, global:core:prelude/format.wado::$const_obj_0);
             i = i + 1;
-            continue l582;
+            continue l580;
         };
     };
 }
@@ -4752,17 +4738,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
 fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::count"(self) {
     let n: i32;
     n = 0;
-    b589: block {
-        l590: loop {
+    b587: block {
+        l588: loop {
             let $mv$$match_2$0: i32;
             let $mv$$match_2$1: char;
             multivalue_bind [$mv$$match_2$0, $mv$$match_2$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"(self);
             if $mv$$match_2$0 == 1 {
                 n = n + 1;
             } else {
-                break b589;
+                break b587;
             }
-            continue l590;
+            continue l588;
         };
     };
     return n;
@@ -5596,7 +5582,7 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<hash_der
             $licm_fps_16 = self.fps;
             $licm_keys_18 = $load_0.keys;
             block {
-                l657: loop {
+                l655: loop {
                     if local.tee e_87(builtin::array_get_value<i32>($load_2, $v_2)) == -1 {
                         break $inline_core_collections_hashmap_wado_HashMap_hash_derived_wado_Perm_i32___find_slot_sroa_key_value__spec0_0: -1 - $v_2;
                     }
@@ -5606,7 +5592,7 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<hash_der
                         }
                     }
                     $v_2 = ($v_2 + 1) & $v_1;
-                    continue l657;
+                    continue l655;
                 };
             };
             unreachable;
@@ -5679,7 +5665,7 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<hash_der
             $licm_fps_22 = self.fps;
             $licm_keys_24 = $load_0.keys;
             block {
-                l669: loop {
+                l667: loop {
                     if local.tee e_72(builtin::array_get_value<i32>($load_2, s_71)) == -1 {
                         break $inline_core_collections_hashmap_wado_HashMap_hash_derived_wado_Point_core_prelude_string_wado_String___find_slot_0: -1 - s_71;
                     }
@@ -5689,7 +5675,7 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<hash_der
                         }
                     }
                     s_71 = (s_71 + 1) & mask_70;
-                    continue l669;
+                    continue l667;
                 };
             };
             unreachable;
@@ -6177,22 +6163,22 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<hash_der
     fps = self.fps;
     $sroa_v_end_40 = $load_2.count;
     $sroa_$iter_5_start_41 = 0;
-    b713: block {
-        l714: loop {
-            break_if b713 $sroa_$iter_5_start_41 >= $sroa_v_end_40;
+    b711: block {
+        l712: loop {
+            break_if b711 $sroa_$iter_5_start_41 >= $sroa_v_end_40;
             $sroa_$iter_5_start_41 = local.tee current($sroa_$iter_5_start_41) + 1;
             if builtin::array_get_value<bool>(alive, current) {
                 s = builtin::array_get_value<i32>(fps, current) >>u $load_1;
-                b716: block {
-                    l717: loop {
-                        break_if b716 builtin::array_get_value<i32>(a, s) == -1;
+                b714: block {
+                    l715: loop {
+                        break_if b714 builtin::array_get_value<i32>(a, s) == -1;
                         s = (s + 1) & slots;
-                        continue l717;
+                        continue l715;
                     };
                 };
                 builtin::array_set<i32>(a, s, current);
             }
-            continue l714;
+            continue l712;
         };
     };
 }
@@ -6214,22 +6200,22 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<hash_der
     fps = self.fps;
     $sroa_v_end_40 = $load_2.count;
     $sroa_$iter_5_start_41 = 0;
-    b718: block {
-        l719: loop {
-            break_if b718 $sroa_$iter_5_start_41 >= $sroa_v_end_40;
+    b716: block {
+        l717: loop {
+            break_if b716 $sroa_$iter_5_start_41 >= $sroa_v_end_40;
             $sroa_$iter_5_start_41 = local.tee current($sroa_$iter_5_start_41) + 1;
             if builtin::array_get_value<bool>(alive, current) {
                 s = builtin::array_get_value<i32>(fps, current) >>u $load_1;
-                b721: block {
-                    l722: loop {
-                        break_if b721 builtin::array_get_value<i32>(a, s) == -1;
+                b719: block {
+                    l720: loop {
+                        break_if b719 builtin::array_get_value<i32>(a, s) == -1;
                         s = (s + 1) & slots;
-                        continue l722;
+                        continue l720;
                     };
                 };
                 builtin::array_set<i32>(a, s, current);
             }
-            continue l719;
+            continue l717;
         };
     };
 }
@@ -6251,22 +6237,22 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<hash_der
     fps = self.fps;
     $sroa_v_end_40 = $load_2.count;
     $sroa_$iter_5_start_41 = 0;
-    b723: block {
-        l724: loop {
-            break_if b723 $sroa_$iter_5_start_41 >= $sroa_v_end_40;
+    b721: block {
+        l722: loop {
+            break_if b721 $sroa_$iter_5_start_41 >= $sroa_v_end_40;
             $sroa_$iter_5_start_41 = local.tee current($sroa_$iter_5_start_41) + 1;
             if builtin::array_get_value<bool>(alive, current) {
                 s = builtin::array_get_value<i32>(fps, current) >>u $load_1;
-                b726: block {
-                    l727: loop {
-                        break_if b726 builtin::array_get_value<i32>(a, s) == -1;
+                b724: block {
+                    l725: loop {
+                        break_if b724 builtin::array_get_value<i32>(a, s) == -1;
                         s = (s + 1) & slots;
-                        continue l727;
+                        continue l725;
                     };
                 };
                 builtin::array_set<i32>(a, s, current);
             }
-            continue l724;
+            continue l722;
         };
     };
 }
@@ -6288,22 +6274,22 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<hash_der
     fps = self.fps;
     $sroa_v_end_40 = $load_2.count;
     $sroa_$iter_5_start_41 = 0;
-    b728: block {
-        l729: loop {
-            break_if b728 $sroa_$iter_5_start_41 >= $sroa_v_end_40;
+    b726: block {
+        l727: loop {
+            break_if b726 $sroa_$iter_5_start_41 >= $sroa_v_end_40;
             $sroa_$iter_5_start_41 = local.tee current($sroa_$iter_5_start_41) + 1;
             if builtin::array_get_value<bool>(alive, current) {
                 s = builtin::array_get_value<i32>(fps, current) >>u $load_1;
-                b731: block {
-                    l732: loop {
-                        break_if b731 builtin::array_get_value<i32>(a, s) == -1;
+                b729: block {
+                    l730: loop {
+                        break_if b729 builtin::array_get_value<i32>(a, s) == -1;
                         s = (s + 1) & slots;
-                        continue l732;
+                        continue l730;
                     };
                 };
                 builtin::array_set<i32>(a, s, current);
             }
-            continue l729;
+            continue l727;
         };
     };
 }
@@ -6325,22 +6311,22 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<hash_der
     fps = self.fps;
     $sroa_v_end_40 = $load_2.count;
     $sroa_$iter_5_start_41 = 0;
-    b733: block {
-        l734: loop {
-            break_if b733 $sroa_$iter_5_start_41 >= $sroa_v_end_40;
+    b731: block {
+        l732: loop {
+            break_if b731 $sroa_$iter_5_start_41 >= $sroa_v_end_40;
             $sroa_$iter_5_start_41 = local.tee current($sroa_$iter_5_start_41) + 1;
             if builtin::array_get_value<bool>(alive, current) {
                 s = builtin::array_get_value<i32>(fps, current) >>u $load_1;
-                b736: block {
-                    l737: loop {
-                        break_if b736 builtin::array_get_value<i32>(a, s) == -1;
+                b734: block {
+                    l735: loop {
+                        break_if b734 builtin::array_get_value<i32>(a, s) == -1;
                         s = (s + 1) & slots;
-                        continue l737;
+                        continue l735;
                     };
                 };
                 builtin::array_set<i32>(a, s, current);
             }
-            continue l734;
+            continue l732;
         };
     };
 }
@@ -6362,22 +6348,22 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<hash_der
     fps = self.fps;
     $sroa_v_end_40 = $load_2.count;
     $sroa_$iter_5_start_41 = 0;
-    b738: block {
-        l739: loop {
-            break_if b738 $sroa_$iter_5_start_41 >= $sroa_v_end_40;
+    b736: block {
+        l737: loop {
+            break_if b736 $sroa_$iter_5_start_41 >= $sroa_v_end_40;
             $sroa_$iter_5_start_41 = local.tee current($sroa_$iter_5_start_41) + 1;
             if builtin::array_get_value<bool>(alive, current) {
                 s = builtin::array_get_value<i32>(fps, current) >>u $load_1;
-                b741: block {
-                    l742: loop {
-                        break_if b741 builtin::array_get_value<i32>(a, s) == -1;
+                b739: block {
+                    l740: loop {
+                        break_if b739 builtin::array_get_value<i32>(a, s) == -1;
                         s = (s + 1) & slots;
-                        continue l742;
+                        continue l740;
                     };
                 };
                 builtin::array_set<i32>(a, s, current);
             }
-            continue l739;
+            continue l737;
         };
     };
 }
@@ -6679,12 +6665,12 @@ fn "core:prelude/format.wado/&hash_derived.wado/Pair<i32,hash_derived.wado/Point
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self, c, n) {
     let i: i32;
     i = 0;
-    b779: block {
-        l780: loop {
-            break_if b779 i >= n;
+    b777: block {
+        l778: loop {
+            break_if b777 i >= n;
             "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
             i = i + 1;
-            continue l780;
+            continue l778;
         };
     };
 }
@@ -6892,7 +6878,7 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<hash_der
         $licm_fps_16 = self.fps;
         $licm_keys_18 = $load_0.keys;
         block {
-            l802: loop {
+            l800: loop {
                 if local.tee e_57(builtin::array_get_value<i32>($load_2, $v_2)) == -1 {
                     break $inline_core_collections_hashmap_wado_HashMap_hash_derived_wado_Shape______find_slot_sroa_key_value__0: -1 - $v_2;
                 }
@@ -6937,7 +6923,7 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<hash_der
                     }
                 }
                 $v_2 = ($v_2 + 1) & $v_1;
-                continue l802;
+                continue l800;
             };
         };
         unreachable;
@@ -7378,7 +7364,7 @@ fn "hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Pa
     $licm_keys_23 = $mv$self$log.keys;
     $licm_alive_24 = $mv$self$log.alive;
     block {
-        l867: loop {
+        l865: loop {
             if local.tee e(builtin::array_get_value<i32>($mv$self$table, $mv$self$shift)) == -1 {
                 return -1;
             }
@@ -7391,9 +7377,9 @@ fn "hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Pa
                     i = 0;
                     $licm_repr_14 = $load_6.repr;
                     $licm_repr_15 = $load_8.repr;
-                    b873: block {
-                        l874: loop {
-                            break_if b873 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(a_end);
+                    b871: block {
+                        l872: loop {
+                            break_if b871 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(a_end);
                             if builtin::array_get_value<u8>($licm_repr_14, i) != builtin::array_get_value<u8>($licm_repr_15, i) {
                                 break $inline_hash_derived_wado_Pair_core_prelude_string_wado_String_hash_derived_wado_Shape__core_prelude_traits_wado_Eq__eq_0__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_0: 0;
                             }
@@ -7410,17 +7396,17 @@ fn "hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Pa
                                 break $inline_hash_derived_wado_Pair_core_prelude_string_wado_String_hash_derived_wado_Shape__core_prelude_traits_wado_Eq__eq_0__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_0: 0;
                             }
                             i = i + 1;
-                            continue l874;
+                            continue l872;
                         };
                     };
-                    b879: block {
-                        l880: loop {
-                            break_if b879 i >= a_end;
+                    b877: block {
+                        l878: loop {
+                            break_if b877 i >= a_end;
                             if builtin::array_get_value<u8>($licm_repr_14, i) != builtin::array_get_value<u8>($licm_repr_15, i) {
                                 break $inline_hash_derived_wado_Pair_core_prelude_string_wado_String_hash_derived_wado_Shape__core_prelude_traits_wado_Eq__eq_0__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_0: 0;
                             }
                             i = i + 1;
-                            continue l880;
+                            continue l878;
                         };
                     };
                     break $inline_hash_derived_wado_Pair_core_prelude_string_wado_String_hash_derived_wado_Shape__core_prelude_traits_wado_Eq__eq_0__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_0: 1;
@@ -7470,7 +7456,7 @@ fn "hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Pa
                 }
             }
             $mv$self$shift = ($mv$self$shift + 1) & mask;
-            continue l867;
+            continue l865;
         };
     };
 }
@@ -7510,7 +7496,7 @@ fn "hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Po
     $licm_keys_29 = $mv$self$log.keys;
     $licm_alive_30 = $mv$self$log.alive;
     block {
-        l893: loop {
+        l891: loop {
             if local.tee e(builtin::array_get_value<i32>($mv$self$table, $mv$self$shift)) == -1 {
                 return -1;
             }
@@ -7520,7 +7506,7 @@ fn "hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Po
                 }
             }
             $mv$self$shift = ($mv$self$shift + 1) & mask;
-            continue l893;
+            continue l891;
         };
     };
 }
@@ -7549,7 +7535,7 @@ fn "hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Sh
     $licm_keys_23 = $mv$self$log.keys;
     $licm_alive_25 = $mv$self$log.alive;
     block {
-        l899: loop {
+        l897: loop {
             if local.tee e(builtin::array_get_value<i32>($mv$self$table, $mv$self$shift)) == -1 {
                 return -1;
             }
@@ -7594,7 +7580,7 @@ fn "hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Sh
                 }
             }
             $mv$self$shift = ($mv$self$shift + 1) & mask;
-            continue l899;
+            continue l897;
         };
     };
 }

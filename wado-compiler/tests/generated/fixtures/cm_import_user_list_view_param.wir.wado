@@ -50,7 +50,7 @@ fn "cm_import_user_list_view_param.wado/run"() with Sink {
     let $drop_spill_10: ref null "core:linear//LinearArray<u8>";
     let b: i32;
     let $licm_ptr_40: i32;
-    let w: i64;
+    let v: v128;
     let $sroa_list_repr_95: ref Array<u8>;
     $drop_spill_10 = struct.new "core:linear//LinearArray<u8>" { block: local.tee block(struct.new "core:linear//Block" { ptr: "mem/realloc"(0, 0, 16, 4), bytes: 4 }), len: 4 };
     builtin::store_u8(local.tee $load_0(block.ptr), 1);
@@ -76,10 +76,10 @@ fn "cm_import_user_list_view_param.wado/run"() with Sink {
     $sroa_list_repr_95 = array.new_fixed<u8>(1, 2);
     drop("cm_import_user_list_view_param.wado/$cm_binding__wasi:demo/sink@0.1.0#put"(local.tee $temp_2(struct.new "core:linear//ListView<u8>" { ptr: builtin::i32_wrap_i64($load_0 = "mem/realloc"(0, 0, 1, 2); written_57 = 0; b4: block {
         l5: loop {
-            break_if b4 written_57 > -6;
-            w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value_u8($sroa_list_repr_95, written_57)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 7)) << 56_i64);
-            builtin::store_i64($load_0 + written_57, w);
-            written_57 = written_57 + 8;
+            break_if b4 written_57 > -14;
+            v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value_u8($sroa_list_repr_95, written_57)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 1)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 2)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 3)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 4)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 5)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 6)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 7)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 8)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 9)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 10)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 11)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 12)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 13)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 14)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 15));
+            builtin::store_v128($load_0 + written_57, v);
+            written_57 = written_57 + 16;
             continue l5;
         };
     }; b6: block {
