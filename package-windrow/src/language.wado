@@ -96,7 +96,7 @@ pub fn read(
             open.pop();
         },
         |_, kind, start, end| {
-            let after = previous;
+            let preceding = previous;
             previous = kind;
             if !(class_of(kind) matches { _::Name }) {
                 roles.push(Role::NotName);
@@ -105,7 +105,7 @@ pub fn read(
             let holder = node_kinds[open[open.len() - 1]];
             let parent = if open.len() > 1 { node_kinds[open[open.len() - 2]] } else { -1 };
             let held_by = |kinds: &List<i32>| kinds.contains(&holder) || kinds.contains(&parent);
-            if grammar.qualifiers.contains(&after) || held_by(&grammar.fields) {
+            if grammar.qualifiers.contains(&preceding) || held_by(&grammar.fields) {
                 roles.push(Role::Member);
                 return;
             }
