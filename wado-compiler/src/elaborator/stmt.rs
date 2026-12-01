@@ -3901,12 +3901,12 @@ impl AstVisitor<'_> for LoopControlFlowFinder {
     fn visit_item(&mut self, _item: &Item) {}
 }
 
-/// Whether the place `expr` is reached through a subscript.
+/// Whether the place `expr` is stored in an element, rather than reached
+/// through a reference.
 fn reaches_element(expr: &ast::Expr) -> bool {
     match expr {
         ast::Expr::Index(_) => true,
         ast::Expr::FieldAccess(fa) => reaches_element(&fa.expr),
-        ast::Expr::Unary(u) => reaches_element(&u.expr),
         _ => false,
     }
 }

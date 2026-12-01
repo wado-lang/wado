@@ -3683,19 +3683,7 @@ impl<'a> Reify<'a> {
                     let reference = self.mut_ref_of_place(operand);
                     bind_fresh(ctx, "walked", reference, &mut prefix)
                 }
-                InPlaceWalk::EachTurn => {
-                    let mut place = operand;
-                    let root = place_base_mut(&mut place);
-                    let names_variable =
-                        matches!(
-                            root.kind,
-                            TirExprKind::Local { .. } | TirExprKind::GlobalVarGet { .. }
-                        ) && !self.tysys.type_table.borrow().is_reference(root.type_id);
-                    if !names_variable {
-                        *root = bind_fresh(ctx, "walked", root.clone(), &mut prefix);
-                    }
-                    place
-                }
+                InPlaceWalk::EachTurn => self.bind_place_base(ctx, operand, "walked", &mut prefix),
             };
             tir::to_layers_of(walked, iter_type, &self.tysys.type_table.borrow())
         } else {
@@ -7510,6 +7498,26 @@ impl<'a> Reify<'a> {
         place
     }
 
+    /// `place` with its base read once ahead, unless it is a variable holding
+    /// the storage itself, which the place reaches anew whatever the body does.
+    fn bind_place_base(
+        &self,
+        ctx: &mut FunctionContext,
+        mut place: TirExpr,
+        what: &str,
+        stmts: &mut Vec<TirStmt>,
+    ) -> TirExpr {
+        let base = place_base_mut(&mut place);
+        let names_storage = matches!(
+            base.kind,
+            TirExprKind::Local { .. } | TirExprKind::GlobalVarGet { .. }
+        ) && !self.tysys.type_table.borrow().is_reference(base.type_id);
+        if !names_storage {
+            *base = bind_fresh(ctx, what, base.clone(), stmts);
+        }
+        place
+    }
+
     /// `&mut place`, as `&mut` written in the source takes it: a reference is
     /// its own, and `*r` is `r`.
     fn mut_ref_of_place(&self, place: TirExpr) -> TirExpr {
@@ -10288,12 +10296,8 @@ impl<'a> Reify<'a> {
         } = &scrutinee.kind
             && is_place(expr)
         {
-            let mut place =
-                self.bind_subscripts_ahead(ctx, (**expr).clone(), "matched_index", prefix);
-            let root = place_base_mut(&mut place);
-            if self.tysys.type_table.borrow().is_reference(root.type_id) {
-                *root = bind_fresh(ctx, "matched_root", root.clone(), prefix);
-            }
+            let place = self.bind_subscripts_ahead(ctx, (**expr).clone(), "matched_index", prefix);
+            let place = self.bind_place_base(ctx, place, "matched_root", prefix);
             let scrutinee = mut_ref_expr(place.clone(), scrutinee.type_id, scrutinee.span);
             return (scrutinee, place);
         }

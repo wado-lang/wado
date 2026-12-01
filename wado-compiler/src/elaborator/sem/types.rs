@@ -1274,6 +1274,17 @@ pub(crate) fn dispatched_on_cell(
     }
 }
 
+/// How a loop reaches the iterator a place holds, each turn.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InPlaceWalk {
+    /// Through the `&mut` taken of the place once, before the first turn.
+    Held,
+    /// By a `next` on the place itself, the reference it is reached through
+    /// read once: a variable, or a type that is not `RefMut`, whose `&mut`
+    /// lasts one turn.
+    EachTurn,
+}
+
 /// `for x of expr` iterator dispatch result.
 /// Recorded only on the iterator path (`DesugarKind::ForOfIterator`);
 /// tuple and variadic paths don't dispatch, so they don't record here.
@@ -1282,16 +1293,6 @@ pub(crate) fn dispatched_on_cell(
 /// resolved through `resolve_method_call_with(method_id: None,
 /// call_id: None)`, captured here so reify emits the synthetic calls
 /// without re-dispatching.
-/// How a loop reaches the iterator a place holds, each turn.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum InPlaceWalk {
-    /// Through the `&mut` taken of the place once, before the first turn.
-    Held,
-    /// By a `next` on the place itself, its root reference read once: a
-    /// variable, or a type that is not `RefMut`, whose `&mut` lasts one turn.
-    EachTurn,
-}
-
 #[derive(Clone)]
 pub(crate) struct ForOfIteratorInfo {
     /// What the loop walks the operand as: a cell is walked as the `&mut` it
