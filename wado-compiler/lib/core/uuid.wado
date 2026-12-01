@@ -105,12 +105,8 @@ impl Uuid {
         // Bytes 0..=7 are all clock, so only the trailing 8 need entropy.
         let r = random_bytes(8);
         let mut b = ByteList::with_capacity(16);
-        b.push((ms >> 40 & 0xFF) as u8);
-        b.push((ms >> 32 & 0xFF) as u8);
-        b.push((ms >> 24 & 0xFF) as u8);
-        b.push((ms >> 16 & 0xFF) as u8);
-        b.push((ms >> 8 & 0xFF) as u8);
-        b.push((ms & 0xFF) as u8);
+        b.push_be((ms >> 16) as u32);
+        b.push_be(ms as u16);
         b.push((0x70 | sub_ms >> 8 & 0x0F) as u8);
         b.push((sub_ms & 0xFF) as u8);
         b.push(with_variant(r[0]));
