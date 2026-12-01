@@ -517,7 +517,7 @@ pub fn resolve_use_decl_source(
     invocations: &InvocationIndex,
 ) -> Option<ModuleSource> {
     if let Some(kind) = wasm_asset_kind_from_attrs(use_decl.attributes.as_ref()) {
-        return resolve_wasm_asset_path(from, &use_decl.source, &entry_dir_of(entry))
+        return resolve_relative_file(from, &use_decl.source, &entry_dir_of(entry))
             .ok()
             .map(|path| interner.wasm(&path, kind));
     }
@@ -655,12 +655,13 @@ pub fn wasm_asset_kind_from_attrs(attrs: Option<&ImportAttributes>) -> Option<Wa
     }
 }
 
-/// Resolve a wasm asset import against the importing module's directory:
+/// Resolve a file a module names by a relative path (a wasm asset, a reach
+/// path) against the module's directory, as the host addresses it:
 /// `./libm.wat` from `core:prelude/x.wado` gives `core:prelude/libm.wat`, from
 /// `./sub/entry.wado` gives `./sub/libm.wat`. Only relative paths are accepted —
 /// an absolute namespace-qualified target is unsupported from user code, and the
 /// stdlib does not need one, its prelude importing siblings via `./`.
-pub fn resolve_wasm_asset_path(
+pub fn resolve_relative_file(
     from: &ModuleSource,
     import_source: &str,
     entry_dir: &str,
@@ -1823,6 +1824,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
     /// a `*` that names no file, which most likely misspells one. A pattern
     /// matching nothing is left to `wado query reach`, which lists the files.
     async fn warn_reach_paths_naming_no_file(&self) {
+        let entry_dir = entry_dir_of(self.entry_module_source.as_ref());
         for (source, module) in &self.loaded {
             let file = decl_file_of(source);
             if file.is_empty() || is_remote(file) {
@@ -1833,11 +1835,9 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
                 if !anchored || written.contains('*') {
                     continue;
                 }
-                if !self
-                    .host
-                    .source_exists(&resolve_module_path(file, written))
-                    .await
-                {
+                let path = resolve_relative_file(source, written, &entry_dir)
+                    .expect("an anchored local path resolves");
+                if !self.host.source_exists(&path).await {
                     self.host.emit_diagnostic(Diagnostic {
                         severity: Severity::Warning,
                         code: Code::ReachPathNamesNoFile,
@@ -1878,7 +1878,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
                 if let Some(kind) = wasm_asset_kind_from_attrs(use_decl.attributes.as_ref()) {
                     let entry_dir = entry_dir_of(self.entry_module_source.as_ref());
                     let path =
-                        resolve_wasm_asset_path(from_module_source, &use_decl.source, &entry_dir)
+                        resolve_relative_file(from_module_source, &use_decl.source, &entry_dir)
                             .map_err(|error| error.at_path(site.at.clone()))?;
                     if is_remote(&path) {
                         self.note_remote(&path, use_decl, from_module_source, &site)?;

@@ -1658,7 +1658,7 @@ async fn resolve_inline_providers(
         };
         let bail_load = |error: LoadError| report(Diagnostic::from(error.at_path(at.clone())));
         let resolved =
-            loader::resolve_wasm_asset_path(&src, &prov_path, &entry_dir).map_err(bail_load)?;
+            loader::resolve_relative_file(&src, &prov_path, &entry_dir).map_err(bail_load)?;
         let bytes = host
             .load_source(&resolved)
             .await

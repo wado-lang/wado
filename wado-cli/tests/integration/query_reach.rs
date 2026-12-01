@@ -340,3 +340,20 @@ fn the_text_report_puts_each_entry_under_its_place() {
         .stdout(predicate::str::contains("  matches nothing: ./g4/**\n"))
         .stdout(predicate::str::contains("  unused: emit.wado\n"));
 }
+
+#[test]
+fn an_entry_named_through_a_directory_finds_its_siblings() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("src")).unwrap();
+    let write = |name: &str, text: &str| std::fs::write(dir.path().join(name), text).unwrap();
+    write("src/lower.wado", "internal fn lowered() -> i32 { return 1; }\n");
+    write(
+        "src/ir.wado",
+        "#![internal(\"./lower.wado\")]\ninternal fn ir() -> i32 { return 0; }\n",
+    );
+    wado_in(dir.path())
+        .args(["check", "src/ir.wado"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("names no file").not());
+}
