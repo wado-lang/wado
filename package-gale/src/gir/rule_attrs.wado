@@ -1,8 +1,57 @@
 //! What an action body can name in one parser rule, settled from the surface
 //! rule once, so the translator and the action emit never walk it.
 
-use { AttrDecl } from "../ir_vocab.wado";
+use { AltAction, AttrDecl } from "../ir_vocab.wado";
 use { HashMap } from "core:collections";
+
+/// What action translation and predicate rendering read of the whole grammar:
+/// each parser rule's attributes, and which predicates share a `pred_<id>` fn.
+internal struct ActionFacts {
+    /// By rule index.
+    rules: List<RuleAttrs>,
+    index_by_name: HashMap<String, i32>,
+    /// By action id, the id of the grammar's first predicate with the same
+    /// text: the `pred_<id>` fn every copy of that body calls, where it has one.
+    predicate_fn_owners: HashMap<i32, i32>,
+    /// The first predicate of each distinct text, in grammar order: the
+    /// candidates for a `pred_<id>` fn.
+    predicate_owners: List<AltAction>,
+}
+
+impl ActionFacts {
+    pub fn new(
+        rules: List<RuleAttrs>,
+        predicate_fn_owners: HashMap<i32, i32>,
+        predicate_owners: List<AltAction>,
+    ) -> ActionFacts {
+        let mut index_by_name = HashMap::<String, i32>::new();
+        for let i of 0..<rules.len() {
+            index_by_name[rules[i].name] = i;
+        }
+        return ActionFacts { rules, index_by_name, predicate_fn_owners, predicate_owners };
+    }
+
+    /// Each parser rule as its action bodies see it, by rule index. Attribute
+    /// resolution validates a cross-rule member against the referenced rule's.
+    pub fn rule_attrs(&self) -> &List<RuleAttrs> {
+        return &self.rules;
+    }
+
+    pub fn find_rule_attrs<S: AsStrSlice>(&self, name: S) -> Option<&RuleAttrs> {
+        return self.index_by_name.get_str(name).map(|i| &self.rules[i]);
+    }
+
+    /// The id naming the `pred_<id>` fn that predicate `id` calls: the first
+    /// predicate in the grammar with the same text.
+    pub fn predicate_fn_id(&self, id: i32) -> i32 {
+        return self.predicate_fn_owners.get(id).expect("a gated predicate is one of the grammar's");
+    }
+
+    /// The first predicate of each distinct text, in grammar order.
+    pub fn predicate_owners(&self) -> &List<AltAction> {
+        return &self.predicate_owners;
+    }
+}
 
 /// One parser rule as its action bodies see it.
 internal struct RuleAttrs {

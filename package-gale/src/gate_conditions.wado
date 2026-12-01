@@ -1,163 +1,25 @@
-//! The dispatch gate an alt-initial predicate contributes, rendered for the
-//! parser or for a scan. Lowering asks whether an alternative is gated to shape
-//! its decision; emit renders the same conditions into the dispatch. Both read
-//! one answer here, each from the site it stands at.
+#![internal("./*.wado", "../tests/**", "../tools/**")]
+//! Where prediction meets predicates, walked over the surface rules: each
+//! decision's `DecisionPredicates`, and the conditions a scan answers. What a
+//! predicate renders to is `predicate_render`'s.
 
 use { Alternative, Element, ParserRule } from "./ir.wado";
 use { AltAction, edge_gates } from "./ir_vocab.wado";
 use { rule_returns_vals } from "./action_translate.wado";
 use { GrammarAnalysis, RuleLeftEdges } from "./grammar_analysis.wado";
 use { GenSettings } from "./gen_settings.wado";
-use { unmatched_bindings } from "./attr_resolve.wado";
-use { AltBinding } from "./gir/gir.wado";
-use { find_attr_refs } from "./attr_scan.wado";
-use { body_is_base_calls_only, body_names_this } from "./superclass.wado";
-use { PARSER_HANDLE } from "./ident.wado";
 use { and_operand } from "./cond_text.wado";
-use { SCAN_GATE_HANDLE, reads_only_scan_gate_fields, scan_gate_condition } from "./scan_gate.wado";
-use { translate_predicate } from "./java2wado.wado";
+use { SCAN_GATE_HANDLE } from "./scan_gate.wado";
 use { alt_is_left_recursive, rule_is_left_recursive } from "./lr_util.wado";
-
-/// A rendered predicate condition and the generated fn it calls, if any.
-/// Rendering stays pure; emit takes the text through `EmitCursor::take_cond`,
-/// which records the call, so `prune` keeps the fn of every condition written
-/// and drops the rest.
-internal struct GateCond {
-    text: String,
-    calls: Option<String>,
-}
-
-impl GateCond {
-    /// A condition calling no generated fn.
-    pub fn new(text: String) -> GateCond {
-        return GateCond { text, calls: null };
-    }
-
-    /// A condition calling the generated fn `name`.
-    pub fn calling(name: String, text: String) -> GateCond {
-        return GateCond { text, calls: Option::Some(name) };
-    }
-
-    /// The text, handing `note` the fn it calls.
-    pub fn text_noting(&self, mut note: fn mut(&String)) -> String {
-        if let Some(name) = &self.calls {
-            note(name);
-        }
-        return self.text;
-    }
-
-    /// The text of a scan's condition, which renders against the scan's own
-    /// handle and so calls no parser fn.
-    pub fn scan_text(&self) -> String
-        contract self.calls matches { null }, "a scan condition calls no generated fn"
-    {
-        return self.text;
-    }
-}
-
-/// Where a predicate's condition is rendered: the rule whose environment it
-/// translates in, whether that rule's value channel is in scope, and the
-/// alternative's bindings.
-///
-/// Lowering asks before any value struct or binding exists, so it states a
-/// value channel only where the rule declares one and no bindings; emit states
-/// what it has emitted. The answer is the same wherever a body reads neither.
-internal struct PredicateSite {
-    pub rule_index: i32,
-    pub vals_in_scope: bool,
-    pub bindings: List<AltBinding> = [],
-    /// Ahead of the rule's alternatives, where every label is unmatched
-    /// (`unmatched_bindings`), built only for a body that translates.
-    pub before_alternatives: bool = false,
-    /// Reached in another invocation of the rule than the decision's own, whose
-    /// values and labels the decision cannot read.
-    pub foreign: bool = false,
-}
-
-/// The dispatch-gate condition one of an alternative's `edge_gates` contributes,
-/// or `null` if it is not gateable. Gateable = a body that translates in the
-/// site's rule: context-independent
-/// (no `$` refs) bodies pass through verbatim; context-dependent ones ($local /
-/// $ret / token members) translate over the value channel (`$v` → `vals.v`),
-/// evaluated at the dispatch where `vals` is in scope. A body the translator
-/// cannot emit is not gateable — it falls to the inline guard path. The
-/// condition collector and the id-marking pass share this, so the gated set and
-/// the emitted conditions cannot diverge.
-internal fn gate_condition_for(
-    a: &AltAction,
-    settings: &GenSettings,
-    analysis: &GrammarAnalysis,
-    site: &PredicateSite,
-    handle: &String = &PARSER_HANDLE,
-) -> Option<GateCond>
-    contract a.before_index == 0
-{
-    return predicate_condition_for(a, settings, analysis, site, handle);
-}
-
-/// `gate_condition_for` at any position in the alternative.
-internal fn predicate_condition_for(
-    a: &AltAction,
-    settings: &GenSettings,
-    analysis: &GrammarAnalysis,
-    site: &PredicateSite,
-    handle: &String = &PARSER_HANDLE,
-) -> Option<GateCond> {
-    if a.kind matches { _::Action } || body_names_unwired_base(&a.source.text, settings) {
-        return null;
-    }
-    // Only the parser calls the fn: it takes one, and a scan has none. A scan
-    // asks for its own handle and falls through to the translator, which
-    // renders against it.
-    if *handle == PARSER_HANDLE && predicate_is_fn(a, settings) {
-        let name = pred_fn_name(analysis.predicate_fn_id(a.source.action_id));
-        return Option::Some(GateCond::calling(name, `${name}(p)`));
-    }
-    let rules = analysis.rule_attrs();
-    let rule = &rules[site.rule_index];
-    return match translate_predicate(
-        &settings.action_language,
-        rule,
-        rules,
-        &a.source.text,
-        site.vals_in_scope,
-        &if site.before_alternatives { unmatched_bindings(rule) } else { site.bindings },
-        &settings.grammar_name,
-        &settings.action_members,
-        handle,
-    ) {
-        Ok(code) => Option::Some(GateCond::new(code)),
-        Err(_) => null,
-    };
-}
-
-/// Whether the parser evaluates predicate `a` by calling its `pred_<id>` fn
-/// (`gen_predicate_fns`): a body already Wado, which every copy shares
-/// verbatim, rather than one translated per site.
-internal fn predicate_is_fn(a: &AltAction, settings: &GenSettings) -> bool {
-    return a.kind matches { _::Predicate }
-        && !body_names_unwired_base(&a.source.text, settings)
-        && body_needs_no_translator(&a.source.text, settings);
-}
-
-/// Whether an alternative's `actions` carry an alt-initial predicate that will
-/// reach its emitted arm — for a caller deciding how to shape a dispatch, not
-/// emitting one.
-///
-/// "Will reach" is half the question and lives here rather than at each caller.
-/// With actions retained but not emitted the condition renders nothing, so the
-/// arm is unconditional and everything behind it dead; a caller that asked only
-/// whether the IR carries a predicate would gate on a condition that is never
-/// written.
-internal fn actions_have_gate(
-    actions: &List<AltAction>,
-    settings: &GenSettings,
-    analysis: &GrammarAnalysis,
-    site: &PredicateSite,
-) -> bool {
-    return settings.emit_actions
-        && edge_gates(actions).iter_ref().any(|a| gate_condition_for(a, settings, analysis, site) matches { Some(_) });
-}
+use {
+    DecisionPredicates,
+    MetPredicate,
+    PredicateSite,
+    join_gate_conds,
+    met_renders,
+    scan_answered_at_edge,
+    scan_gate_condition_for,
+} from "./predicate_render.wado";
 
 /// Whether prediction entering `alt` meets a predicate that renders:
 /// `alt_has_gate`'s, or one inside a group or a callee it opens with.
@@ -175,57 +37,8 @@ internal fn alt_meets_gate(
     };
     let mut met: List<MetPredicate> = [];
     let _ = met_at(&alt.elements, &alt.actions, 0, site, analysis, edges, &mut met);
-    return met.iter_ref().any(|m| met_renders(m, settings, analysis));
+    return met.iter_ref().any(|m| met_renders(m, settings, analysis.actions()));
 }
-
-/// Whether a predicate met at a decision reaches the simulator as a verdict:
-/// it renders, and it reads no values of an invocation the decision is not in.
-internal fn met_renders(m: &MetPredicate, settings: &GenSettings, analysis: &GrammarAnalysis) -> bool {
-    return !(m.1.foreign && !find_attr_refs(&m.0.source.text).is_empty())
-        && predicate_condition_for(&m.0, settings, analysis, &m.1) matches { Some(_) };
-}
-
-/// A predicate prediction meets at a decision, beside the site it renders in.
-internal type MetPredicate = [AltAction, PredicateSite];
-
-/// The predicates prediction meets at each decision, as `predicates_met_at`
-/// collects them: at a rule's body decision and at a left-recursive rule's
-/// loop entry by rule index, and at a group's or a repeat's by its
-/// `atn_decision` site. The simulator closes the edge of each one whose verdict
-/// is false.
-internal struct DecisionPredicates {
-    by_rule: List<List<MetPredicate>>,
-    by_lr_loop: List<List<MetPredicate>>,
-    by_site: List<List<MetPredicate>>,
-}
-
-impl DecisionPredicates {
-    pub fn at_rule(&self, rule: i32) -> &List<MetPredicate> {
-        return &self.by_rule[rule];
-    }
-
-    pub fn at_lr_loop(&self, rule: i32) -> &List<MetPredicate> {
-        return &self.by_lr_loop[rule];
-    }
-
-    pub fn at_site(&self, site: i32) -> &List<MetPredicate>
-        contract site >= 0, "every group and repeat is assigned a decision site before lowering"
-    {
-        if site >= self.by_site.len() {
-            return &NO_MET;
-        }
-        return &self.by_site[site];
-    }
-
-    fn record(&mut self, site: i32, met: List<MetPredicate>) {
-        while self.by_site.len() <= site {
-            self.by_site.push([]);
-        }
-        self.by_site[site] = met;
-    }
-}
-
-global NO_MET: List<MetPredicate> = [];
 
 /// Every decision's `DecisionPredicates` entry, empty where predicates do not
 /// run.
@@ -236,11 +49,7 @@ global NO_MET: List<MetPredicate> = [];
 /// grow as the walk finds call sites, so it repeats until none grows.
 internal fn decision_predicates(settings: &GenSettings, analysis: &mut GrammarAnalysis) -> DecisionPredicates {
     let rules = analysis.parser_rules();
-    let mut out = DecisionPredicates {
-        by_rule: List::filled(rules.len(), []),
-        by_lr_loop: List::filled(rules.len(), []),
-        by_site: [],
-    };
+    let out = DecisionPredicates::none(rules.len());
     if !settings.emit_actions {
         return out;
     }
@@ -252,7 +61,7 @@ internal fn decision_predicates(settings: &GenSettings, analysis: &mut GrammarAn
             let rule = &rules[r];
             let site = PredicateSite {
                 rule_index: r,
-                vals_in_scope: rule_returns_vals(&analysis.rule_attrs()[r]),
+                vals_in_scope: rule_returns_vals(&analysis.actions().rule_attrs()[r]),
                 before_alternatives: true,
             };
             let exit = walk.exits[r];
@@ -589,12 +398,6 @@ internal fn alt_scan_gate_conditions(
     return scan_answered_at_edge(settings, &conds);
 }
 
-/// A scan's condition `cond`, answered only where `pos` is the position the
-/// scan's decision started from, and holding anywhere else.
-internal fn scan_answered_at_edge<S: AsStrSlice>(settings: &GenSettings, cond: S) -> String {
-    return `(${SCAN_GATE_HANDLE}.${settings.scan_edge_field} != pos || ${and_operand(cond)})`;
-}
-
 /// The predicates past the left edge of `alt` that a scan starting at element
 /// `from` answers, each beside the element it sits before: those prediction
 /// meets there behind a prefix that matched nothing (`predicates_met_at`). Each is
@@ -615,7 +418,7 @@ internal fn alt_scan_checks(
         if a.before_index == 0 || !alt.actions.iter_ref().any(|own| own.source.action_id == a.source.action_id) {
             continue;
         }
-        if let Some(code) = scan_gate_condition_for(a, settings, analysis, site) {
+        if let Some(code) = scan_gate_condition_for(a, settings, analysis.actions(), site) {
             out.push([a.before_index, scan_answered_at_edge(settings, &code)]);
         }
     }
@@ -805,7 +608,7 @@ fn alt_empty_paths(
                 let past_action = if analysis.tail_is_nullable_deep(&alt.elements, i) { reach } else { ScanCond::Never };
                 return EmptyPaths { escapes: cond_or(escapes, past_action), free: ScanCond::Never };
             }
-            let holds = match scan_gate_condition_for(a, settings, analysis, site) {
+            let holds = match scan_gate_condition_for(a, settings, analysis.actions(), site) {
                 Some(code) => ScanCond::When(code),
                 null => ScanCond::Always,
             };
@@ -829,7 +632,7 @@ internal fn scan_answers_predicates(
     analysis: &mut GrammarAnalysis,
 ) -> bool {
     for let mut r = 0; r < rules.len(); r += 1 {
-        let site = PredicateSite { rule_index: r, vals_in_scope: rule_returns_vals(&analysis.rule_attrs()[r]) };
+        let site = PredicateSite { rule_index: r, vals_in_scope: rule_returns_vals(&analysis.actions().rule_attrs()[r]) };
         if any_alt_scan_answers(&rules[r].alternatives, settings, analysis, &site, &rules[r].name) {
             return true;
         }
@@ -889,7 +692,7 @@ fn alt_scan_gate_conjunction(
     }
     let mut conds: List<String> = [];
     for let a of &edge_gates(&alt.actions) {
-        if let Some(code) = scan_gate_condition_for(a, settings, analysis, site) {
+        if let Some(code) = scan_gate_condition_for(a, settings, analysis.actions(), site) {
             conds.push(code);
         }
     }
@@ -899,50 +702,3 @@ fn alt_scan_gate_conjunction(
     return join_gate_conds(&conds);
 }
 
-/// `gate_condition_for` rendered against the scan's copy of the members, or
-/// `null` where it reads anything else. A scan holds no label, so a label read
-/// leaves it unanswered whatever `site` binds: the lowering and the emit ask
-/// from sites binding different labels, and must agree.
-internal fn scan_gate_condition_for(
-    a: &AltAction,
-    settings: &GenSettings,
-    analysis: &GrammarAnalysis,
-    site: &PredicateSite,
-) -> Option<String> {
-    let unlabelled = PredicateSite { rule_index: site.rule_index, vals_in_scope: site.vals_in_scope };
-    let Some(rendered) = predicate_condition_for(a, settings, analysis, &unlabelled, &SCAN_GATE_HANDLE) else {
-        return null;
-    };
-    let code = scan_gate_condition(&rendered.scan_text(), &settings.scan_gate_fields);
-    if !reads_only_scan_gate_fields(&code, &settings.scan_gate_fields) {
-        return null;
-    }
-    return Some(code);
-}
-
-/// The name of a predicate's standalone fn (`pred_<action_id>`).
-internal fn pred_fn_name(id: i32) -> String {
-    return `pred_${id}`;
-}
-
-/// Whether a Wado body names `this` with no parser base wired to receive it.
-/// A Java body's `this` is java2wado's, resolved over `@parser::members`.
-internal fn body_names_unwired_base<S: AsStrSlice>(text: S, settings: &GenSettings) -> bool {
-    return settings.action_language matches { _::Wado } && !settings.has_parser_superclass() && body_names_this(text);
-}
-
-/// Whether a body is already Wado — written in it, or turned into base calls by
-/// the superClass rewrite — and so reads only `p` and constants.
-internal fn body_needs_no_translator<S: AsStrSlice>(text: S, settings: &GenSettings) -> bool {
-    if find_attr_refs(text).len() != 0 {
-        return false;
-    }
-    return settings.action_language matches { _::Wado }
-        || settings.has_parser_superclass() && body_is_base_calls_only(text, &settings.parser_superclass_name);
-}
-
-/// Join predicate conditions into one short-circuit `c0 && c1` guard, each
-/// parenthesized only where `&&` would bind to part of it.
-internal fn join_gate_conds(conds: &List<String>) -> String {
-    return conds.iter_ref().map(|c| and_operand(c)).collect().join(" && ");
-}

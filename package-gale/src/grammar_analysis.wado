@@ -1,8 +1,8 @@
 //! What a grammar's parser rules derive, independent of any phase that reads
 //! it: FIRST, nullability, scannability and the other structural queries, the
 //! token-kind table they are spelled in, and the memo caches that make them
-//! cheap. Lowering, prediction and emit all ask the same `GrammarAnalysis`, so
-//! the caches are paid once per grammar.
+//! cheap. Lowering, prediction and the parser plan all ask the same
+//! `GrammarAnalysis`, so the caches are paid once per grammar.
 
 use {
     ParserRule,
@@ -10,7 +10,6 @@ use {
     Element,
     GroupElement,
     RepeatElement,
-    push_alt_actions,
     compute_scan_cyclic,
     edges_reach_self,
     peel_labels,
@@ -32,15 +31,14 @@ use {
     reading_then,
 } from "./readings.wado";
 use { alt_is_left_recursive } from "./lr_util.wado";
-use { rule_attrs_table } from "./rule_attrs.wado";
-use { RuleAttrs } from "./gir/rule_attrs.wado";
+use { action_facts } from "./rule_attrs.wado";
+use { ActionFacts } from "./gir/rule_attrs.wado";
 
 /// The structural queries over a grammar's parser rules, with their memo
 /// caches and the token-kind table their answers are spelled in.
 internal struct GrammarAnalysis {
     parser_rules: List<ParserRule>,
-    /// Parallel to `parser_rules`.
-    rule_attrs: List<RuleAttrs>,
+    actions: ActionFacts,
     /// Per-rule flag (parallel to `parser_rules`): true when the rule's scan can
     /// re-enter itself at the same input position (`compute_scan_cyclic`). Its
     /// mandatory groups are emitted strict to break that zero-consumption cycle.
@@ -73,10 +71,6 @@ internal struct GrammarAnalysis {
     /// Maps single-alt group type name → the rule name that first defines it.
     /// Used to resolve general group type names inside shared single-alt groups.
     single_alt_owner: HashMap<String, String>,
-    predicate_fn_owners: HashMap<i32, i32>,
-    /// The first predicate of each distinct text, in grammar order: the
-    /// candidates for a `pred_<id>` fn, which `predicate_is_fn` picks from.
-    predicate_owners: List<AltAction>,
     left_edges: Option<RuleLeftEdges> = null,
 }
 
@@ -87,32 +81,6 @@ internal struct RuleLeftEdges {
     pub empties_freely: List<bool>,
     /// The predicates at its left edge, each beside the rule it sits in.
     pub predicates: List<List<[AltAction, i32]>>,
-}
-
-/// By action id, the id of the grammar's first predicate with the same text:
-/// the `pred_<id>` fn every copy of that body calls, where it has one. Beside
-/// it, those first predicates themselves, in grammar order.
-fn predicate_fn_owners(parser_rules: &List<ParserRule>) -> [HashMap<i32, i32>, List<AltAction>] {
-    let mut actions: List<&AltAction> = [];
-    for let rule of parser_rules {
-        for let alt of &rule.alternatives {
-            push_alt_actions(alt, &mut actions);
-        }
-    }
-    let mut by_text = HashMap::<String, i32>::new();
-    let mut owner_of = HashMap::<i32, i32>::new();
-    let mut owners: List<AltAction> = [];
-    for let a of &actions {
-        if a.kind matches { _::Predicate } {
-            let id = a.source.action_id;
-            let owner = by_text.get_or_insert(a.source.text.trim().to_string(), id);
-            if owner == id {
-                owners.push(**a);
-            }
-            owner_of[id] = owner;
-        }
-    }
-    return [owner_of, owners];
 }
 
 impl GrammarAnalysis {
@@ -132,10 +100,9 @@ impl GrammarAnalysis {
         // test-path table built without one.
         let mut token_kinds = token_kinds;
         let eof_kind = token_kinds.intern("TK_EOF");
-        let [owner_of, owners] = predicate_fn_owners(parser_rules);
         return GrammarAnalysis {
             parser_rules: *parser_rules,
-            rule_attrs: rule_attrs_table(parser_rules),
+            actions: action_facts(parser_rules),
             scan_cyclic: compute_scan_cyclic(parser_rules),
             rule_index,
             snake_index,
@@ -150,8 +117,6 @@ impl GrammarAnalysis {
             tail_greedy_cache: none_cache(rule_count),
             readings_cache: HashMap::new(),
             single_alt_owner: build_single_alt_owner_map(parser_rules),
-            predicate_fn_owners: owner_of,
-            predicate_owners: owners,
         };
     }
 
@@ -168,14 +133,8 @@ impl GrammarAnalysis {
         return &self.parser_rules;
     }
 
-    /// Each parser rule as its action bodies see it, by rule index. Attribute
-    /// resolution validates a cross-rule member against the referenced rule's.
-    pub fn rule_attrs(&self) -> &List<RuleAttrs> {
-        return &self.rule_attrs;
-    }
-
-    pub fn find_rule_attrs<S: AsStrSlice>(&self, name: S) -> Option<&RuleAttrs> {
-        return self.rule_index.get_str(name).map(|i| &self.rule_attrs[i]);
+    pub fn actions(&self) -> &ActionFacts {
+        return &self.actions;
     }
 
     pub fn left_edges(&self) -> &Option<RuleLeftEdges> {
@@ -209,17 +168,6 @@ impl GrammarAnalysis {
             return Option::Some(&self.parser_rules[i]);
         }
         return null;
-    }
-
-    /// The id naming the `pred_<id>` fn that predicate `id` calls: the first
-    /// predicate in the grammar with the same text.
-    pub fn predicate_fn_id(&self, id: i32) -> i32 {
-        return self.predicate_fn_owners.get(id).expect("a gated predicate is one of the grammar's");
-    }
-
-    /// The first predicate of each distinct text, in grammar order.
-    pub fn predicate_owners(&self) -> &List<AltAction> {
-        return &self.predicate_owners;
     }
 
     /// The kinds `rule` matches when its scan is one token test, or `null`.

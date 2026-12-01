@@ -283,7 +283,17 @@ fn emit_context(lowered: &LoweredGrammar, lctx: LowerContext, atn: &Atn) -> Emit
     let mut analysis = analysis;
     let plan = plan_parser(lowered, &mut analysis, &settings, &marks, atn);
     let rules = lowered.parser_rules.iter_ref().map(|r| *rule_header(r)).collect();
-    return EmitContext::new(rules, analysis, settings, follow, tables, diagnostics, plan, decisions);
+    return EmitContext::new(
+        rules,
+        analysis.vocabulary(),
+        *analysis.actions(),
+        settings,
+        follow,
+        tables,
+        diagnostics,
+        plan,
+        decisions,
+    );
 }
 
 /// What `generate` settles before it writes anything, and `gale dump` reports

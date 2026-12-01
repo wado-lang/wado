@@ -6,7 +6,8 @@ use { GenSettings } from "../src/gen_settings.wado";
 use { RuleFollow } from "../src/gir/rule_follow.wado";
 use { TableRegistry } from "../src/table_registry.wado";
 use { ParserPlan } from "../src/parser_plan.wado";
-use { GateCond, decision_predicates } from "../src/gate_conditions.wado";
+use { decision_predicates } from "../src/gate_conditions.wado";
+use { GateCond } from "../src/predicate_render.wado";
 use { Diagnostics, admits_is_untestable, admits_or_everything, admits_or_untestable } from "../src/gir/gir.wado";
 use { readings_of_position } from "../src/readings.wado";
 
@@ -25,7 +26,8 @@ fn mk_ctx() -> EmitContext {
     let decisions = decision_predicates(&GenSettings {}, &mut analysis);
     return EmitContext::new(
         [],
-        analysis,
+        analysis.vocabulary(),
+        *analysis.actions(),
         GenSettings {},
         RuleFollow::unknown(),
         TableRegistry::new(),

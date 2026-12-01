@@ -1,15 +1,46 @@
 #![internal("./*.wado", "../tests/**")]
-//! Settles each parser rule's `RuleAttrs` from the surface rule.
+//! Settles a grammar's `ActionFacts` from its surface parser rules.
 
 use { Alternative, Element, ParserRule, push_alt_actions } from "./ir.wado";
 use { AltAction } from "./ir_vocab.wado";
 use { rule_is_left_recursive } from "./lr_util.wado";
 use { HashMap } from "core:collections";
-use { AltTokens, AttrEnv, LabelInfo, RuleAttrs } from "./gir/rule_attrs.wado";
+use { ActionFacts, AltTokens, AttrEnv, LabelInfo, RuleAttrs } from "./gir/rule_attrs.wado";
+
+/// The `ActionFacts` of the grammar whose parser rules are `rules`.
+internal fn action_facts(rules: &List<ParserRule>) -> ActionFacts {
+    let [owner_of, owners] = predicate_fn_owners(rules);
+    return ActionFacts::new(rule_attrs_table(rules), owner_of, owners);
+}
 
 /// `rule_attrs_of` for each of `rules`, in their order.
 internal fn rule_attrs_table(rules: &List<ParserRule>) -> List<RuleAttrs> {
     return rules.iter_ref().map(|r| rule_attrs_of(r)).collect();
+}
+
+/// By action id, the id of the grammar's first predicate with the same text.
+/// Beside it, those first predicates themselves, in grammar order.
+fn predicate_fn_owners(parser_rules: &List<ParserRule>) -> [HashMap<i32, i32>, List<AltAction>] {
+    let mut actions: List<&AltAction> = [];
+    for let rule of parser_rules {
+        for let alt of &rule.alternatives {
+            push_alt_actions(alt, &mut actions);
+        }
+    }
+    let mut by_text = HashMap::<String, i32>::new();
+    let mut owner_of = HashMap::<i32, i32>::new();
+    let mut owners: List<AltAction> = [];
+    for let a of &actions {
+        if a.kind matches { _::Predicate } {
+            let id = a.source.action_id;
+            let owner = by_text.get_or_insert(a.source.text.trim().to_string(), id);
+            if owner == id {
+                owners.push(**a);
+            }
+            owner_of[id] = owner;
+        }
+    }
+    return [owner_of, owners];
 }
 
 fn rule_attrs_of(rule: &ParserRule) -> RuleAttrs {

@@ -29,7 +29,7 @@ use {
     predicate_is_fn,
     scan_answered_at_edge,
     scan_gate_condition_for,
-} from "../gate_conditions.wado";
+} from "../predicate_render.wado";
 use { follow_forward_args } from "./gen_util.wado";
 use { negate_cond } from "../cond_text.wado";
 use { CallForm, CallStmt, CodeWriter, FnSpec, ImplSpec, StructSpec } from "wado-lang:wadopoet";
@@ -143,7 +143,7 @@ internal fn call_args(rc: &RuleCallOp, ctx: &mut EmitContext) -> List<String> {
     if !ctx.settings.emit_actions {
         return [];
     }
-    let callee = match ctx.analysis().find_rule_attrs(&rc.target_name) {
+    let callee = match ctx.actions.find_rule_attrs(&rc.target_name) {
         Some(r) => r,
         null => {
             return [];
@@ -180,7 +180,7 @@ fn translate_caller_arg<S: AsStrSlice>(expr: S, ctx: &EmitContext) -> Option<Str
     return match translate_predicate(
         &ctx.settings.action_language,
         ctx.current_rule_attrs(),
-        ctx.analysis().rule_attrs(),
+        ctx.actions.rule_attrs(),
         expr,
         ctx.current_rule_emits_vals(),
         ctx.cursor.alt_bindings(),
@@ -206,7 +206,7 @@ internal fn add_parser_super_effect(f: &mut FnSpec, ctx: &EmitContext) {
 /// survive `prune`. A `&Parser` receiver keeps it read-only, so the dispatch and
 /// the ATN's disabled alternatives call the same fn.
 internal fn gen_predicate_fns(w: &mut CodeWriter, ctx: &EmitContext) {
-    for let a of ctx.analysis().predicate_owners() {
+    for let a of ctx.actions.predicate_owners() {
         if !predicate_is_fn(a, &ctx.settings) {
             continue;
         }
@@ -224,7 +224,7 @@ internal fn warn_unhandled_actions(ctx: &mut EmitContext) {
     if !ctx.settings.emit_actions {
         return;
     }
-    for let rule of ctx.analysis().rule_attrs() {
+    for let rule of ctx.actions.rule_attrs() {
         for let id of &rule.action_ids {
             if !ctx.cursor.action_was_seen(*id) {
                 ctx.diagnostics.warn(
@@ -245,7 +245,7 @@ internal fn rule_has_emittable_actions(ctx: &EmitContext) -> bool {
 }
 
 internal fn entry_emits_vals<S: AsStrSlice>(ctx: &EmitContext, rule_name: S) -> bool {
-    return match ctx.analysis().find_rule_attrs(rule_name) {
+    return match ctx.actions.find_rule_attrs(rule_name) {
         Some(r) => ctx.rule_emits_vals(r),
         null => false,
     };
@@ -255,7 +255,7 @@ internal fn entry_emits_vals<S: AsStrSlice>(ctx: &EmitContext, rule_name: S) -> 
 /// are the rule's returns then locals, each with a defaulted Wado type, so
 /// the rule function can default-construct `<Rule>Vals {}`.
 internal fn gen_vals_structs(w: &mut CodeWriter, ctx: &EmitContext) {
-    for let rule of ctx.analysis().rule_attrs() {
+    for let rule of ctx.actions.rule_attrs() {
         if !ctx.rule_emits_vals(rule) {
             continue;
         }
@@ -353,7 +353,7 @@ internal fn label_value_type<S: AsStrSlice>(is_token: bool, ref_name: S, ctx: &E
     if is_token {
         return "i32";
     }
-    let callee = ctx.analysis().find_rule_attrs(ref_name).expect("a rule label calls a parser rule");
+    let callee = ctx.actions.find_rule_attrs(ref_name).expect("a rule label calls a parser rule");
     return `Option<${rule_result_type_for(callee, ctx)}>`;
 }
 
@@ -497,11 +497,11 @@ internal fn atn_decision_gates(met: &List<MetPredicate>, ctx: &mut EmitContext, 
         let own = !met_site.foreign && met_site.rule_index == rule;
         let site = if own { ctx.predicate_site() } else { *met_site };
         let cond = if in_scan {
-            scan_gate_condition_for(a, &ctx.settings, ctx.analysis(), &site).map(|c| ctx.scan_gate_cond(
+            scan_gate_condition_for(a, &ctx.settings, &ctx.actions, &site).map(|c| ctx.scan_gate_cond(
                 scan_answered_at_edge(&ctx.settings, &c),
             ));
         } else {
-            predicate_condition_for(a, &ctx.settings, ctx.analysis(), &site).map(|c| ctx.cursor.take_cond(c));
+            predicate_condition_for(a, &ctx.settings, &ctx.actions, &site).map(|c| ctx.cursor.take_cond(c));
         };
         let Some(cond) = cond else {
             continue;
@@ -760,7 +760,7 @@ fn translate_body_or_warn(
         return Option::Some(*text);
     }
     let rule = ctx.current_rule_attrs();
-    let rules = ctx.analysis().rule_attrs();
+    let rules = ctx.actions.rule_attrs();
     let vals_in_scope = ctx.current_rule_emits_vals();
     let lang = ctx.settings.action_language;
     let translated = if is_predicate {
@@ -804,7 +804,7 @@ fn translate_body_or_warn(
 /// the local they read is always in scope.
 internal fn emit_span_capture(w: &mut CodeWriter, ctx: &EmitContext, needed: bool = false) {
     if ctx.settings.emit_actions
-        && (needed || rule_uses_rule_span(ctx.current_rule_attrs(), ctx.analysis().rule_attrs())) {
+        && (needed || rule_uses_rule_span(ctx.current_rule_attrs(), ctx.actions.rule_attrs())) {
         w.line(`let ${RULE_START_TOK_LOCAL} = p.pos;`);
     }
 }
