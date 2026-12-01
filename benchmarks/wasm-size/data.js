@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796124200980,
+  "lastUpdate": 1796125930043,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85109,6 +85109,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2277e44d05c4775b6224fde4f08d387501c6163c"
         },
         "date": 1796124199849,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "88cc0cef1c5426e565031f3e581ebe64f23f3a80",
+          "message": "Merge pull request #2835 from wado-lang/ccr-20bd15ab-9i3f8w\n\nfeat(query): `wado query reach` reports what each path-scoped reach admits, and Gale adopts it",
+          "timestamp": "2026-12-01T20:35:01+09:00",
+          "tree_id": "95ea79837350ead056e22ce668ba42e6925f9775",
+          "url": "https://github.com/wado-lang/wado/commit/88cc0cef1c5426e565031f3e581ebe64f23f3a80"
+        },
+        "date": 1796125929065,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
