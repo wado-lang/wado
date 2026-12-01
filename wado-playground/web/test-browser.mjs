@@ -11,6 +11,7 @@ import { join, extname, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { existsSync } from "node:fs";
+import { CASES, printsExpected } from "./test-cases.mjs";
 
 const WEB = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(WEB, "..", "..", "tools", "jco") + "/");
@@ -35,28 +36,6 @@ const MIME = {
   ".wasm": "application/wasm",
   ".json": "application/json",
 };
-
-const CASES = [
-  {
-    name: "hello",
-    src: `use { println, Stdout } from "core:cli";\n\nexport fn run() with Stdout {\n    println("hello from browser");\n}\n`,
-    expect: "hello from browser",
-  },
-  {
-    name: "compute+float",
-    src: `use { println, Stdout } from "core:cli";\n\nexport fn run() with Stdout {\n    let mut s = 0;\n    let mut i = 1;\n    while i <= 100 { s = s + i; i = i + 1; }\n    println(\`sum=\${s} pi=\${355.0 / 113.0}\`);\n}\n`,
-    expect: "sum=5050 pi=3.14",
-  },
-  {
-    // Exercises cli.js stream routing + per-stream decoders: writing to both
-    // stdout and stderr must not cross channels, and a multi-byte glyph must
-    // decode intact.
-    name: "stdout+stderr+utf8",
-    src: `use { println, eprintln, Stdout, Stderr } from "core:cli";\n\nexport fn run() with (Stdout, Stderr) {\n    println("out: café ☕");\n    eprintln("err: naïve");\n}\n`,
-    expect: "out: café ☕",
-    expectStderr: "err: naïve",
-  },
-];
 
 const server = createServer(async (req, res) => {
   try {
@@ -86,12 +65,7 @@ try {
         return { ok: false, error: String(e?.stack ?? e) };
       }
     }, c.src);
-    const pass =
-      r.ok &&
-      r.stdout.includes(c.expect) &&
-      (c.expectStderr === undefined
-        ? true
-        : r.stderr.includes(c.expectStderr) && !r.stdout.includes(c.expectStderr));
+    const pass = r.ok && printsExpected(c, r);
     console.log(`${pass ? "✅" : "❌"} ${c.name}: ${JSON.stringify(r.ok ? { stdout: r.stdout, stderr: r.stderr } : r.error)}`);
     if (!pass) failed++;
   }
@@ -117,9 +91,7 @@ try {
   const compilerPhases = w.events.filter((e) => e.type === "phase").map((e) => e.name);
   const workerPass =
     w.result.type === "done" &&
-    stdout.includes(CASES[2].expect) &&
-    stderr.includes(CASES[2].expectStderr) &&
-    !stdout.includes(CASES[2].expectStderr) &&
+    printsExpected(CASES[2], { stdout, stderr }) &&
     ["compiling", "transpiling", "running"].every((p) => phases.includes(p)) &&
     compilerPhases.some((p) => p.startsWith("parse")) &&
     compilerPhases.includes("codegen");
