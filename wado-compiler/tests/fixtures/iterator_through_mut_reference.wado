@@ -2,10 +2,10 @@
 // a loop, an adapter and a generic consumer handed `&mut it` all leave `it`
 // where they stopped. Regression: each walked a copy.
 
-test "a loop over the iterator itself walks a copy" {
+test "a loop over the iterator itself advances it" {
     let mut r = 0..<5;
     for let x of r { if x == 1 { break; } }
-    assert r.next() matches { Some(0) };
+    assert r.next() matches { Some(2) };
 }
 
 test "a loop over `&mut it` advances it" {
@@ -50,7 +50,7 @@ test "a generic consumer takes `&mut it` as its iterator" {
     assert r.next() matches { Some(1) };
 }
 
-fn sum_to_one<affine I: Iterator<Item = i32>>(it: I) -> i32 with _ {
+fn sum_to_one<affine I: Iterator<Item = i32>>(mut it: I) -> i32 with _ {
     let mut sum = 0;
     for let x of it {
         sum += x;

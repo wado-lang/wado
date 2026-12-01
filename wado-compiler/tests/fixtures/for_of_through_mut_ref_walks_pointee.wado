@@ -1,0 +1,42 @@
+// A loop over a `&mut` to an iterator that is not `RefMut` holds no reference
+// across its turns: each turn advances what it points to with a `next` there,
+// so a `break` or a `return` leaves the caller's iterator where it stopped.
+
+variant Once {
+    Ready(i32),
+    Done,
+}
+
+impl Iterator for Once {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        if let Ready(n) = *self {
+            *self = Once::Done;
+            return Option::Some(n);
+        }
+        return null;
+    }
+}
+
+fn first<I: Iterator<Item = i32>>(it: &mut I) -> i32 with _ {
+    for let x of it {
+        return x;
+    }
+    return -1;
+}
+
+test "a generic iterator through a `&mut`" {
+    let mut r = 0..<5;
+    assert first(&mut r) == 0;
+    assert r.next() == Option::Some(1);
+}
+
+test "an iterator replaced on assignment" {
+    let mut o = Once::Ready(3);
+    let mut seen: List<i32> = [];
+    for let x of &mut o {
+        seen.push(x);
+    }
+    assert seen == [3];
+    assert o matches { _::Done };
+}

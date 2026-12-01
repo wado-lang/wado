@@ -677,6 +677,12 @@ impl ownership::BodyFacts for ReifyFacts<'_, '_> {
                 .is_some_and(ownership::is_variable)
         })
     }
+
+    fn walks_in_place(&self, for_of: AstId) -> bool {
+        self.reify
+            .ann_for_of_iterator(for_of)
+            .is_some_and(|info| info.in_place)
+    }
 }
 
 /// Call site captured for location literals in defaults.
@@ -3676,7 +3682,8 @@ impl<'a> Reify<'a> {
             if self.tysys.type_table.borrow().is_reference(root.type_id) {
                 *root = bind_fresh(ctx, "walked_root", root.clone(), &mut prefix);
             }
-            place
+            // A `&mut` operand is walked at what it points to.
+            tir::to_layers_of(place, iter_type, &self.tysys.type_table.borrow())
         } else {
             let walked = match &info.start {
                 Some(start) => {

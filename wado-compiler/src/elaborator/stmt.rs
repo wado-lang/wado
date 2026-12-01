@@ -2765,19 +2765,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         .type_implements_trait(&this.annotate_ctx, ty, &trait_)
                 })
             };
-            // A loop over `&mut I` keeps the reference across its turns, and
-            // `&mut I` is an iterator only where `I: RefMut`. `IntoIterator`
-            // dispatches through the `&mut` to `I`, so the loop would advance
-            // a copy.
-            if matches!(
-                self.tysys.type_table.borrow().get(iterable_type_id),
-                ResolvedType::MutRef(_)
-            ) && implements(self, inner_type_id, CompilerItem::Iterator)
-                && !implements(self, iterable_type_id, CompilerItem::Iterator)
-                && !implements(self, iterable_type_id, CompilerItem::ForOf)
-            {
-                self.refuse_held_mut_ref(iterable_type_id, Holder::Loop, for_of.span);
-            }
+            // `&mut I` is an iterator only where `I: RefMut`, which a loop
+            // could hold across its turns. Any other is walked through the
+            // reference with a `next` on `*it` each turn, as a place is.
+            let mut_pointee = match self.tysys.type_table.borrow().get(iterable_type_id) {
+                ResolvedType::MutRef(pointee) => Some(*pointee),
+                _ => None,
+            };
+            let through_mut = mut_pointee.filter(|&pointee| {
+                implements(self, pointee, CompilerItem::Iterator)
+                    && !implements(self, iterable_type_id, CompilerItem::Iterator)
+                    && !implements(self, iterable_type_id, CompilerItem::ForOf)
+            });
+            let in_place = in_place || through_mut.is_some();
             // An iterator walks itself; an affine collection `ForOf`, which
             // `IntoIterator`'s unmarked impls do not reach (WEP: Affine Types).
             let walks = |ty: TypeId| {
@@ -2819,6 +2819,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
                 TypeTable::ERROR
             };
+            let in_place = in_place.then(|| through_mut.unwrap_or(into_iter_receiver));
             self.resolve_iterator_for_of(for_of, into_iter_receiver, in_place, ctx);
         }
     }
@@ -2999,13 +3000,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// dispatches carry no defining `AstId`, so clicking `for` does not drag the
     /// user into `Iterator::next`. `into_iter_receiver_type` is the type the
     /// loop walks `for_of.iterable` as, or `ERROR` where it cannot be iterated.
-    /// `in_place` walks an iterator in a place with a `next` on the place
-    /// itself, binding no `$iter_N`.
+    /// `in_place` is the iterator a place holds, or a `&mut` points to, that
+    /// the loop advances with a `next` on that place each turn, binding no
+    /// `$iter_N`.
     fn resolve_iterator_for_of(
         &mut self,
         for_of: &ForOfStmt,
         into_iter_receiver_type: TypeId,
-        in_place: bool,
+        in_place: Option<TypeId>,
         ctx: &mut FunctionContext,
     ) {
         let span = for_of.span;
@@ -3023,6 +3025,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // advances what it holds.
         let walks_cell = self.loop_keeps_cell(into_iter_receiver_type);
         let walks_operand = walks_cell
+            || in_place.is_some()
             || !reference_states_its_walk
                 && iterator.as_ref().is_some_and(|trait_| {
                     self.tysys.type_implements_trait(
@@ -3066,7 +3069,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // needs to reproduce the same call shape
         // (WEP 2026-05-26).
         let (start, iter_type) = if walks_operand {
-            (None, into_iter_receiver_type)
+            (None, in_place.unwrap_or(into_iter_receiver_type))
         } else {
             let outcome = self.resolve_method_call_with(
                 MethodCallInput {
@@ -3113,7 +3116,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // `let mut $iter_N = …;` — `defining_ast_id: None` keeps this
         // synthetic local out of `local_symbols`. Reify rebuilds the `let`;
         // we reserve the local slot here for walk-order parity.
-        if !in_place {
+        if in_place.is_none() {
             ctx.add_local(iter_var, iter_type, /* is_mut */ true, None);
         }
 
@@ -3196,7 +3199,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 for_of.id,
                 ForOfIteratorInfo {
                     operand_type: into_iter_receiver_type,
-                    in_place,
+                    in_place: in_place.is_some(),
                     start: start.map(|start| ForOfStart {
                         def: start.method_def,
                         func: start.func,
@@ -3238,7 +3241,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         iterable_type: TypeId,
         ctx: &mut FunctionContext,
     ) -> bool {
-        let is_value_iterator = !self.tysys.type_table.borrow().is_reference(iterable_type)
+        let is_value_iterator = iterable_type != TypeTable::ERROR
+            && !self.tysys.type_table.borrow().is_reference(iterable_type)
             && self
                 .tysys
                 .compiler_trait(CompilerItem::Iterator)

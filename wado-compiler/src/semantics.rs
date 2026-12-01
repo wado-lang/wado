@@ -926,6 +926,13 @@ impl Semantics {
             .is_some()
     }
 
+    /// Whether the `for` at `id` advances the iterator its operand holds where
+    /// it is, rather than taking the operand.
+    pub(crate) fn walks_in_place(&self, id: AstId) -> bool {
+        self.facts_at(ModuleSemantics::FOR_OF_ITERATORS, id)
+            .any(|info| info.in_place)
+    }
+
     /// WEP 2026-05-26: stable public view onto the recorded
     /// desugar tag at `key`.
     ///

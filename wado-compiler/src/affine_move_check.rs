@@ -850,6 +850,10 @@ impl BodyFacts for SemFacts<'_> {
             .and_then(|def| self.sem.symbol_at(def))
             .is_some_and(ownership::is_variable)
     }
+
+    fn walks_in_place(&self, for_of: AstId) -> bool {
+        self.sem.walks_in_place(for_of)
+    }
 }
 
 struct MoveWalker<'a, 'c> {

@@ -22,8 +22,6 @@ pub(super) enum Holder {
     /// Anything that keeps the value: a variable, a field, a payload, an
     /// element, a returned value.
     Held(&'static str),
-    /// A `for` loop over an iterator, which keeps it across its turns.
-    Loop,
 }
 
 impl Holder {
@@ -31,7 +29,6 @@ impl Holder {
         match self {
             Holder::Param => "a parameter",
             Holder::Held(what) => what,
-            Holder::Loop => "a loop over an iterator",
         }
     }
 }
@@ -44,16 +41,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return;
         };
         let pointee_name = self.tysys.type_table.borrow().name(pointee);
-        // A loop's fix stays at the loop, a call per turn. Elsewhere the fix
-        // is at the owner: holding the cell replaces holding the `&mut`.
-        let fix = match holder {
-            Holder::Loop => {
-                "advance it with `while let Some(x) = it.next()`, whose receiver lasts for one call"
-            }
-            Holder::Param | Holder::Held(_) => {
-                "make the value a cell where it is owned, `Shared::new(value)`, and hold the cell"
-            }
-        };
+        // The fix is at the owner: holding the cell replaces holding the `&mut`.
+        let fix = "make the value a cell where it is owned, `Shared::new(value)`, and hold the cell";
         let rewrite = if self.tysys.type_table.borrow().contains_rigid_param(pointee) {
             format!("{fix}, or bound `{pointee_name}: RefMut` to take only types written in place")
         } else {
@@ -76,7 +65,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let resolved = self.tysys.type_table.borrow().get(type_id).clone();
         match resolved {
             ResolvedType::MutRef(pointee) => match holder {
-                Holder::Held(_) | Holder::Loop if !self.borrows_in_place(pointee) => {
+                Holder::Held(_) if !self.borrows_in_place(pointee) => {
                     Some((pointee, holder))
                 }
                 _ => self.held_mut_ref(pointee, holder),
@@ -98,7 +87,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             _ => {
                 let holder = match holder {
                     Holder::Param => Holder::Held(Holder::Param.what()),
-                    Holder::Held(_) | Holder::Loop => holder,
+                    Holder::Held(_) => holder,
                 };
                 // Collected first: the bound query below writes the table.
                 let mut members = Vec::new();
