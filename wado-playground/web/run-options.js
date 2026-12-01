@@ -2,7 +2,6 @@
 // malformed one as `run` does, without loading the compiler.
 
 const isText = (v) => typeof v === "string" || v instanceof Uint8Array;
-// A record literal, not an array, Map or other object whose entries mean something else.
 const isPlainObject = (v) =>
   typeof v === "object" && v !== null && [Object.prototype, null].includes(Object.getPrototypeOf(v));
 
