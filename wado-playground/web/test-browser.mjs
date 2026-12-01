@@ -96,6 +96,20 @@ try {
   console.log(`${workerPass ? "✅" : "❌"} runInWorker: ${JSON.stringify({ stages, compilerPhaseCount: compilerPhases.length, result: w.result })}`);
   if (!workerPass) failed++;
 
+  // A malformed option is refused on the page, as `run` refuses it.
+  const refused = await page.evaluate(async () => {
+    const { runInWorker } = await import("./runner.js");
+    try {
+      runInWorker({ source: "", stdin: "", args: [], files: { "./a": "x" }, onEvent: () => {} });
+      return "accepted";
+    } catch (e) {
+      return `${e.constructor.name}: ${e.message}`;
+    }
+  });
+  const refusedPass = refused === "TypeError: run: invalid files";
+  console.log(`${refusedPass ? "✅" : "❌"} runInWorker refuses: ${refused}`);
+  if (!refusedPass) failed++;
+
   // cancel() stops a program that never ends, and rejects its result.
   const cancelled = await page.evaluate(async (options) => {
     const { runInWorker } = await import("./runner.js");

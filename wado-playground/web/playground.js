@@ -3,6 +3,7 @@
 
 import { transpileBytes } from "./vendor/jco-transpile.browser.js";
 import { shimMap } from "./shims/map.js";
+import { checkRunOptions } from "./run-options.js";
 // The same modules shimMap hands the program, so what is set here is what it reads.
 import * as cli from "./vendor/preview3-shim/cli.js";
 import * as filesystem from "./vendor/preview3-shim/filesystem.js";
@@ -147,25 +148,6 @@ async function execute(moduleUrl, { stdin, args, files }, onOutput) {
   }
 }
 
-const isText = (v) => typeof v === "string" || v instanceof Uint8Array;
-const isRelativePath = (p) => p.split("/").every((s) => s !== "" && s !== "." && s !== "..");
-/** `a/b/c` → `["a", "a/b"]`. */
-function parentDirs(p) {
-  const segments = p.split("/");
-  return segments.slice(1).map((_, i) => segments.slice(0, i + 1).join("/"));
-}
-
-const RUN_OPTIONS = {
-  source: (v) => typeof v === "string",
-  stdin: isText,
-  args: (v) => Array.isArray(v) && v.every((a) => typeof a === "string"),
-  files: (v) =>
-    typeof v === "object" &&
-    v !== null &&
-    Object.entries(v).every(([p, data]) => isRelativePath(p) && isText(data) && !parentDirs(p).some((d) => Object.hasOwn(v, d))),
-  onEvent: (v) => typeof v === "function",
-};
-
 /**
  * Compile, transpile and run `source`, resolving to `{ stdout, stderr,
  * exitCode }`. Every option is required, and a malformed one is refused.
@@ -179,8 +161,7 @@ const RUN_OPTIONS = {
  * - `{ type: "output", stream, text }`: the program wrote to `stdout` or `stderr`
  */
 export async function run(options) {
-  const invalid = Object.entries(RUN_OPTIONS).filter(([key, valid]) => !valid(options[key]));
-  if (invalid.length) throw new TypeError(`run: invalid ${invalid.map(([key]) => key).join(", ")}`);
+  checkRunOptions(options);
   const { source, onEvent } = options;
   const out = { stdout: "", stderr: "" };
   onEvent({ type: "stage", stage: "compiling" });

@@ -61,8 +61,9 @@ error rejects the promise with the diagnostics.
 
 A page runs a program with `runner.js`'s `runInWorker` instead, which takes the
 same options and runs `run` in a worker of its own, so the page stays
-responsive and a runaway program can be stopped. It returns
-`{ result, cancel }`: `result` settles as `run` would, and `cancel()`
+responsive and a runaway program can be stopped. It throws the `TypeError`
+`run` would for a malformed option, before any worker starts, and otherwise
+returns `{ result, cancel }`: `result` settles as `run` would, and `cancel()`
 terminates the worker and rejects `result`. `runner.js` loads neither the
 compiler nor jco; the worker does.
 
