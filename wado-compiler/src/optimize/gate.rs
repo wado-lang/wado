@@ -115,8 +115,7 @@ pub struct FunctionGate {
     graph: CallGraph,
     /// The threads a sweep's visits run on.
     exec: Arc<Executor>,
-    /// What the passes it gates read of each body to build field facts, kept
-    /// for the run, as long as the gate is.
+    /// Each body's field bindings, kept across the passes this gate runs.
     bindings: BindingsMemo,
 }
 
@@ -145,8 +144,7 @@ impl FunctionGate {
         &self.exec
     }
 
-    /// The facts a gated pass builds its [`EngineFacts`] from, over this gate's
-    /// run.
+    /// The facts a gated pass builds its engines from.
     pub(super) fn engine_facts<'a>(
         &mut self,
         project: &NirPackage,
