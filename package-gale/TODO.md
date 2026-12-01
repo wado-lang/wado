@@ -10,6 +10,36 @@ Open work towards full ANTLR4 compatibility and the performance budget it implie
 
 This file lists what is **not yet done** at a behavioral level; find the code via search, not line pointers. Closed work belongs in commit history.
 
+## Phase layering
+
+The generator's phases depend in one direction, and the compiler checks it.
+Each layer imports only the layers above it in this table:
+
+| Layer    | Modules                                                                |
+| -------- | ---------------------------------------------------------------------- |
+| util     | `ident`, `list_util`, `text`                                           |
+| vocab    | `ir_vocab`, the `runtime/` types                                       |
+| front    | `g4/`, `ir` (the surface IR, `Grammar`)                                |
+| analysis | `grammar_analysis`, `prediction`, `atn*`, `latn`, `kind_sets`, …       |
+| lower    | `lower`, `lower_context`, `lexer_lower`, `label_scope`                 |
+| GIR      | `gir`, `lexer_gir`: imports util and vocab only                        |
+| emit     | `parser_plan`, `emit_context`, `*_gen`, `lexer_emit`, …: GIR and below |
+| driver   | `codegen`, `generate`, `generator`, `gen_source`, `main`, `dump`       |
+
+`src/` holds one directory per layer, and each layer's modules carry a module
+bound (`#![internal(…)]`) naming the layers that may import them. An import
+the table forbids is then a compile error, not a convention.
+
+- [ ] Analysis stops importing lowering: `atn` reads `lr_operand_prec` from `lower`, `latn` reads seven predicates from `lexer_lower`, and `token_kinds` reads `lexer_token_table` and `collect_literal_tokens` from it.
+- [ ] A shared helper sits below every layer that calls it: analysis (`ir_shape`, `atn_sll`, `gate_conditions`) and `lower` call `gen_util`, an emit helper that reads `g4/scan`, and `lr_util` reads the surface IR.
+- [ ] One directory per layer, each module bounded. A crossing not yet removed below is admitted by name in the bound it crosses, so the bounds list what is left.
+- [ ] The GIR holds types of its own: `gir` carries the surface `LexerRule`, `scan_gate`'s `GateScope` and `attr_resolve`'s `AltBinding`.
+- [ ] `parser_gen` reads its decision partition from the GIR instead of calling `alt_grouping`, `atn_sll`, `atn_lr_table`, `gate_conditions` and `scan_gate`.
+- [ ] `emit_context` holds no `GrammarAnalysis`, `RuleFollow` or gate conditions.
+- [ ] `parser_plan` reads no `GrammarAnalysis`, `Atn` or `LowerMarks`: `lower` settles what the parser carries.
+- [ ] `action_gen` and `kind_set_gen` read the GIR alone.
+- [ ] No bound admits a crossing, and `tests/module_graph_test.wado` keeps only the cycle check: the bounds state the two emit bans it holds.
+
 ## Code-health bugs
 
 Add a failing test before fixing.
