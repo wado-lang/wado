@@ -13,7 +13,7 @@ pub use { DiffLine, HunkRanges, diff_lines, diff_files, old_ranges, AddedLines }
 pub global LANGUAGES: List<Language> = [RUST, WADO];
 
 /// The language of the file `path` names, by its extension.
-pub fn language_of(path: &String) -> Option<Language> {
+fn language_of(path: &String) -> Option<Language> {
     return LANGUAGES.into_iter().find(|l| l.extensions.iter_ref().any(|e| path.ends_with(e)));
 }
 
