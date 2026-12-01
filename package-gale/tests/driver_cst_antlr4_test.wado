@@ -2,74 +2,33 @@
 ///
 /// `TOKEN_REF` and `RULE_REF` are virtual tokens: the base's `emit` hook
 /// retypes each `ID` by the case of its first character.
-use antlr4 from "./grammars/ANTLRv4Lexer.g4"
-    with {
-        generator: {
-            module: "../src/generator.wado",
-            inputs: ["./grammars/ANTLRv4Parser.g4"],
-            output_dir: "./generated/cst_antlr4",
-        },
-    };
-use { TK_LINE_COMMENT, TK_BLOCK_COMMENT, TK_INT } from "./grammars/ANTLRv4Lexer.g4";
-use { TK_ARGUMENT_CONTENT, TK_END_ARGUMENT, TK_ID, TK_SEMI } from "./grammars/ANTLRv4Lexer.g4";
-use { TK_TOKEN_REF, TK_RULE_REF, MODE_Argument, MODE_LexerCharSet } from "./grammars/ANTLRv4Lexer.g4";
-use { LexerAdaptor, LexerView, Lexer } from "./grammars/ANTLRv4Lexer.g4";
-use { is_rule_name_upper } from "../src/g4/scan.wado";
+use antlr4 from "../src/g4/antlr4.wado";
+use { TK_LINE_COMMENT, TK_BLOCK_COMMENT, TK_INT, TK_ARGUMENT_CONTENT, TK_END_ARGUMENT } from "../src/g4/antlr4.wado";
+use { Antlr4Base, LexerAdaptor, LexerView, Lexer, MODE_Argument } from "../src/g4/antlr4.wado";
+use { parse_grammar as a4_parse, tokenize_grammar as a4_tokenize, grammar_tree } from "../src/g4/antlr4.wado";
+use { reduce } from "../src/reduce.wado";
 
-struct Antlr4Base {
-    begins: i32,
-    ends: i32,
-    /// The kind the enclosing rule's name was retyped to, or `-1` between
-    /// rules — ANTLR's `currentRuleType`, reset by each `;`.
-    current_rule_type: i32 = -1,
+/// The base, counting the argument-bracket calls it serves.
+struct CountingBase {
+    base: Antlr4Base = Antlr4Base::new(),
+    begins: i32 = 0,
+    ends: i32 = 0,
 }
 
-/// Upstream asks `Character.isUpperCase`, which is Unicode-wide;
-/// `NameStartChar` admits `\u00C0` upwards, so a rule named `ÀBC` diverges.
-/// `core:icu` answers it, through the classifier the `.g4` parser reads.
-fn is_token_ref_name(view: &LexerView) -> bool {
-    return match char::try_from(view.char_at(view.start()) as u32) {
-        Ok(c) => is_rule_name_upper(c),
-        Err(_) => false,
-    };
-}
-
-impl LexerAdaptor for Antlr4Base {
+impl LexerAdaptor for CountingBase {
     fn emit(&mut self, view: LexerView, ty: i32, channel: i32) -> i32 {
-        if ty == TK_SEMI {
-            self.current_rule_type = -1;
-            resume ty;
-        }
-        if ty != TK_ID {
-            resume ty;
-        }
-        let retyped = if is_token_ref_name(&view) { TK_TOKEN_REF } else { TK_RULE_REF };
-        if self.current_rule_type < 0 {
-            self.current_rule_type = retyped;
-        }
-        resume retyped;
+        resume self.base.emitted(&view, ty);
     }
 
     fn handle_begin_argument(&mut self, view: LexerView, lx: &mut Lexer) {
         self.begins += 1;
-        // Inside a lexer rule a `[` opens a char set, not an argument list.
-        if self.current_rule_type == TK_TOKEN_REF {
-            lx.push_mode(MODE_LexerCharSet);
-            lx.more();
-        } else {
-            lx.push_mode(MODE_Argument);
-        }
+        self.base.begin_argument(lx);
         resume ();
     }
 
     fn handle_end_argument(&mut self, view: LexerView, lx: &mut Lexer) {
         self.ends += 1;
-        lx.pop_mode();
-        // A nested `[` pushed another Argument mode, so the closing bracket of
-        // an inner pair is content, not the end of the argument list.
-        if lx.mode_depth() > 0 {
-            lx.set_type(TK_ARGUMENT_CONTENT);
-        }
+        self.base.end_argument(lx);
         resume ();
     }
 }
@@ -96,24 +55,6 @@ test "a second mode command in one action is a hard error" {
     let mut base = DoublePushBase { hits: 0 };
     with LexerAdaptor => &mut base do {
         antlr4::tokenize("r[int x] : 'a' ;");
-    };
-}
-
-fn new_antlr4_base() -> Antlr4Base {
-    return Antlr4Base { begins: 0, ends: 0 };
-}
-
-fn a4_tokenize<S: AsStrSlice>(input: S) -> antlr4::TokenStream {
-    let mut base = new_antlr4_base();
-    with LexerAdaptor => &mut base do {
-        return antlr4::tokenize(input);
-    };
-}
-
-fn a4_parse<S: AsStrSlice>(input: S) -> antlr4::ParseResult {
-    let mut base = new_antlr4_base();
-    with LexerAdaptor => &mut base do {
-        return antlr4::parse(input);
     };
 }
 
@@ -196,7 +137,7 @@ test "a non-ASCII uppercase rule name is a TOKEN_REF" {
 }
 
 test "a lexer rule's bracket opens a char set, not an argument list" {
-    let mut base = new_antlr4_base();
+    let mut base = CountingBase {};
     with LexerAdaptor => &mut base do {
         let tokens = antlr4::tokenize("INT : [0-9]+ ;");
         for let mut i = 0; i < tokens.len(); i += 1 {
@@ -260,7 +201,7 @@ test "the base's argument-bracket ops run on the winning tokens" {
     // BEGIN_ARGUMENT / END_ARGUMENT carry the grammar's only actions, and each
     // is a bare `{this.m();}` base call — the winner replay runs them once per
     // matched bracket, and never for a candidate that lost the tournament.
-    let mut base = new_antlr4_base();
+    let mut base = CountingBase {};
     with LexerAdaptor => &mut base do {
         let tokens = antlr4::tokenize("r[int x] : 'a' ;");
         assert tokens.len() >= 6, "expected at least 6 tokens";
@@ -283,6 +224,12 @@ test "the base drives the Argument mode from handleBeginArgument" {
     }
     assert content > 0, "the argument body must lex as ARGUMENT_CONTENT";
     assert ends == 1, "expected 1 END_ARGUMENT";
+}
+
+test "a grammar reduces by its rules, alternatives and elements" {
+    let grammar = "grammar G;\nr : 'a' s | 'b' 'c' ;\ns : 'd' ;\n";
+    let reduced = reduce(grammar, grammar_tree, |t| a4_parse(t).ok() && t.contains("'c'"));
+    assert reduced == "grammar G;\nr : 'c' ;", reduced;
 }
 
 test "a nested bracket retypes its closing bracket as content" {

@@ -1,0 +1,135 @@
+//! Shrinks the Rust grammar to a small one on which `prediction: "verify"`
+//! still reports, for one input, the mismatch the whole grammar reports there:
+//! the same rule, picked by the same static picker. Reduce the input first
+//! with `tools/reduce.wado`. Each candidate grammar is generated in-process and
+//! run by `core:eval`. Writes the reduced grammars into `<out-dir>`. Run it
+//! from the repository root:
+//! `wado run package-gale-rust/tools/reduce_grammar.wado <input.rs> <out-dir>`.
+
+use { reduce } from "wado-lang:gale";
+use { grammar_tree, verified_parser } from "wado-lang:gale/src/reduce_grammar.wado";
+use { verified } from "../src/verified.wado";
+use { wado } from "wado-lang:wadopoet";
+use { eval, EvalHost } from "core:eval";
+use { args, eprintln, exit, Environment, Exit, Stderr } from "core:cli";
+use { Level, set_log_level } from "core:log";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+
+global LEXER: String = "package-gale-rust/assets/grammar/RustLexer.g4";
+global PARSER: String = "package-gale-rust/assets/grammar/RustParser.g4";
+
+/// What runs beside each candidate's parser: the grammar's base ports, the
+/// bases over them, and a `run` that prints the mismatch `input` meets.
+fn driver(input: &String) -> String {
+    let ports = #include_str("../src/base_ports.wado");
+    let entry = wado`
+use { println, Stdout } from "core:cli";
+
+struct LexBase {}
+
+impl RustLexerBase for LexBase {
+    fn sof(&self, view: LexerView) -> bool {
+        resume sof(view.la(-1));
+    }
+
+    fn float_literal_possible(&self, view: LexerView) -> bool {
+        resume float_literal_possible(view.la(-1));
+    }
+
+    fn float_dot_possible(&self, view: LexerView) -> bool {
+        resume float_dot_possible(view.la(1));
+    }
+}
+
+struct ParseBase {}
+
+impl RustParserBase for ParseBase {
+    fn next_lt(&self, p: &Parser) -> bool {
+        resume adjacent(p.token_start(p.lt(-1)), p.token_start(p.lt(1)));
+    }
+
+    fn next_gt(&self, p: &Parser) -> bool {
+        resume adjacent(p.token_start(p.lt(-1)), p.token_start(p.lt(1)));
+    }
+}
+
+export fn run() with Stdout {
+    let mut base = LexBase {};
+    let mut pbase = ParseBase {};
+    with RustLexerBase => &mut base, RustParserBase => &mut pbase do {
+        if let Err(m) = parse("${input}") {
+            println(m.rule);
+            println(m.picker);
+        }
+    };
+}
+`;
+    // A module's doc comment opens it, and the ports land mid-module.
+    let body: List<String> = ports.lines().filter(|l| !l.starts_with("//!")).map(|l| l.to_string()).collect();
+    return `${body.join("\n")}\n${entry}`;
+}
+
+/// The lines the driver prints for the mismatch the grammars give, or `null`
+/// where they generate no parser or report none.
+fn reported(lexer: &String, parser: &String, beside: &String) -> Option<String> with EvalHost {
+    let Ok(source) = verified_parser(&[[LEXER, *lexer], [PARSER, *parser]]) else {
+        return null;
+    };
+    let Ok(out) = eval(`${source}\n${beside}`, 1_000_000_000_000) else {
+        return null;
+    };
+    return if out.status matches { Exited(0) } && !out.stdout.is_empty() { Some(out.stdout) } else { null };
+}
+
+export fn run() with (Stderr, Environment, Exit, Preopens, EvalHost) {
+    let argv = args();
+    if argv.len() != 2 {
+        eprintln("usage: reduce_grammar.wado <input.rs> <out-dir>");
+        exit(2);
+    }
+    let read = |path: &String| match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) => {
+            eprintln(`error: ${e}`);
+            exit(2);
+        },
+    };
+    let input = read(&argv[0]);
+    let Err(target) = verified(&input) else {
+        eprintln(`${argv[0]}: verify reports no mismatch`);
+        exit(1);
+    };
+    let expected = `${target.rule}\n${target.picker}\n`;
+    eprintln(`reducing the grammars for: ${target}`);
+    // Each candidate warns as the whole grammar does.
+    set_log_level(Level::Error);
+    let beside = driver(&input);
+    let mut lexer = read(&LEXER);
+    let mut parser = read(&PARSER);
+    let mut tests = 0;
+    // A cut in one grammar can free one in the other, so the two take turns
+    // until neither shrinks.
+    loop {
+        let before = lexer.len() + parser.len();
+        parser = reduce(parser, grammar_tree, |p| {
+            tests += 1;
+            return reported(&lexer, p, &beside) == Some(expected);
+        });
+        lexer = reduce(lexer, grammar_tree, |l| {
+            tests += 1;
+            return reported(l, &parser, &beside) == Some(expected);
+        });
+        eprintln(`after ${tests} tests: lexer ${lexer.len()} bytes, parser ${parser.len()} bytes`);
+        if lexer.len() + parser.len() == before {
+            break;
+        }
+    }
+    for let [path, text] of [[LEXER, lexer], [PARSER, parser]] {
+        let out = fs::join(&argv[1], fs::file_name(&path).unwrap());
+        if let Err(e) = fs::write(&out, &text) {
+            eprintln(`error: ${e}`);
+            exit(2);
+        }
+    }
+}

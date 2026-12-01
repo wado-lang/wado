@@ -23,7 +23,7 @@ implementation.
 
 No work found reduces the grammar itself. The grammar phase below treats a
 `.g4` as one more input, parsed by the ANTLR4 grammar Gale already generates a
-parser for (`tests/grammars/ANTLRv4Parser.g4`).
+parser for (`assets/grammar/ANTLRv4Parser.g4`).
 
 Gale needs no normal form of its own. An ANTLR4 grammar is already written with
 quantifiers. The generated parser's `CstStore` records each rule node's kind,
@@ -62,15 +62,17 @@ thousand tests. One process per test pays the load each time, while testing
 inside one process pays only the parses.
 
 So the input phase tests inside one process. The grammar phase cannot, since
-each candidate grammar is a new parser to generate and compile.
+each candidate grammar is a new parser to generate and compile. Generating the
+Rust parser in-process takes about 4× the one-line program, and compiling it
+with a driver about 12×.
 
 ## Design
 
 ### One Engine
 
 The engine takes a text, a function that gives the `ReduceTree` of a text, and
-the test. A generated parser inlines its own `CstStore`, so under `verify` it
-also carries `walk_spans`, which hands the caller each node's rule and span to
+the test. A generated parser inlines its own `CstStore`, so under `verify` or
+the `walk_spans` option it also carries `walk_spans`, which hands the caller each node's rule and span to
 build the neutral `ReduceTree` from. Each round visits the rule nodes largest first,
 as Perses orders them:
 
@@ -100,13 +102,18 @@ as `package-gale-rust/tests/verify_test.wado` holds the Rust one.
 
 ### The Grammar Phase
 
-The engine parses the grammar with Gale's ANTLRv4 parser and its `Antlr4Base`
-port, which `driver_cst_antlr4_test.wado` holds today. Each candidate is written
-out, generated and compiled into the input phase's tool, and run on the reduced
-input as a subprocess. A candidate costs a generate and a compile, far more
-than a parse, so the phases alternate:
-input, then grammar, then input again. A candidate that no longer generates
-fails the test like any other.
+The engine reads a grammar's tree from the ANTLRv4 parser Gale generates with
+its `Antlr4Base` port (`src/g4/antlr4.wado`). `wado-lang:gale` exports both
+halves of the test in `src/reduce_grammar.wado`: `grammar_tree`, and
+`verified_parser`, which generates a candidate's parser in-process. The tool
+joins that parser with a driver of its own into one source and runs it with
+`core:eval` under `wado run`. The driver holds the grammar's base ports and a
+`run` that prints the rule and picker of the mismatch the reduced input meets.
+A candidate that no longer generates fails the test before any compile.
+
+A split grammar is two texts, so the tool reduces the parser grammar, then the
+lexer grammar, and repeats until neither shrinks.
+`package-gale-rust/tools/reduce_grammar.wado` is the model to copy.
 
 The grammar's tree gives the transformations by node kind: delete an
 alternative, delete an element of an alternative, delete a rule nothing
@@ -127,4 +134,5 @@ what the in-process test saves.
 - [x] The engine, `src/reduce.wado`, with the input phase's transformations.
 - [x] The input phase on the Rust divergence: `package-gale-rust/tools/reduce.wado`.
 - [ ] The input phase on the TypeScript divergence.
-- [ ] The grammar phase.
+- [x] The grammar phase on the Rust divergence: `package-gale-rust/tools/reduce_grammar.wado`.
+- [ ] Alternate the input and grammar phases until neither shrinks.

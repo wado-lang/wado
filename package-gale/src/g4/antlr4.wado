@@ -1,0 +1,115 @@
+//! The parser Gale generates from the ANTLRv4 grammar, with the lexer base the
+//! grammar names installed, and the reducer's tree of a grammar it parses.
+//! The grammar's one clause: a plain `use` of it binds in this file alone.
+
+use antlr4 from "../../assets/grammar/ANTLRv4Lexer.g4"
+    with {
+        generator: {
+            module: "../generator.wado",
+            inputs: ["../../assets/grammar/ANTLRv4Parser.g4"],
+            options: { walk_spans: true },
+        },
+    };
+use { TK_ID, TK_SEMI, TK_TOKEN_REF, TK_RULE_REF, MODE_LexerCharSet } from "../../assets/grammar/ANTLRv4Lexer.g4";
+pub use { tokenize, parse, token_kind_name, TokenStream, ParseResult } from "../../assets/grammar/ANTLRv4Lexer.g4";
+pub use { LexerAdaptor, LexerView, Lexer, MODE_Argument } from "../../assets/grammar/ANTLRv4Lexer.g4";
+pub use { TK_ARGUMENT_CONTENT, TK_END_ARGUMENT, TK_LINE_COMMENT, TK_BLOCK_COMMENT, TK_INT } from "../../assets/grammar/ANTLRv4Lexer.g4";
+use { ReduceTree } from "../reduce.wado";
+use { is_rule_name_upper } from "./scan.wado";
+
+/// The grammar's lexer base, `LexerAdaptor` upstream.
+pub struct Antlr4Base {
+    /// The kind the enclosing rule's name was retyped to, or `-1` between
+    /// rules — ANTLR's `currentRuleType`, reset by each `;`.
+    current_rule_type: i32 = -1,
+}
+
+/// Upstream asks `Character.isUpperCase`, which is Unicode-wide;
+/// `NameStartChar` admits U+00C0 upwards, so a rule named `ÀBC` diverges.
+/// `core:icu` answers it, through the classifier the `.g4` parser reads.
+fn is_token_ref_name(view: &LexerView) -> bool {
+    return match char::try_from(view.char_at(view.start()) as u32) {
+        Ok(c) => is_rule_name_upper(c),
+        Err(_) => false,
+    };
+}
+
+impl Antlr4Base {
+    pub fn new() -> Antlr4Base {
+        return Antlr4Base {};
+    }
+
+    /// The kind a token of kind `ty` is emitted as: an `ID` becomes a
+    /// `TOKEN_REF` or a `RULE_REF` by the case of its first character.
+    pub fn emitted(&mut self, view: &LexerView, ty: i32) -> i32 {
+        if ty == TK_SEMI {
+            self.current_rule_type = -1;
+            return ty;
+        }
+        if ty != TK_ID {
+            return ty;
+        }
+        let retyped = if is_token_ref_name(view) { TK_TOKEN_REF } else { TK_RULE_REF };
+        if self.current_rule_type < 0 {
+            self.current_rule_type = retyped;
+        }
+        return retyped;
+    }
+
+    pub fn begin_argument(&self, lx: &mut Lexer) {
+        // Inside a lexer rule a `[` opens a char set, not an argument list.
+        if self.current_rule_type == TK_TOKEN_REF {
+            lx.push_mode(MODE_LexerCharSet);
+            lx.more();
+        } else {
+            lx.push_mode(MODE_Argument);
+        }
+    }
+
+    pub fn end_argument(&self, lx: &mut Lexer) {
+        lx.pop_mode();
+        // A nested `[` pushed another Argument mode, so the closing bracket of
+        // an inner pair is content, not the end of the argument list.
+        if lx.mode_depth() > 0 {
+            lx.set_type(TK_ARGUMENT_CONTENT);
+        }
+    }
+}
+
+impl LexerAdaptor for Antlr4Base {
+    fn emit(&mut self, view: LexerView, ty: i32, channel: i32) -> i32 {
+        resume self.emitted(&view, ty);
+    }
+
+    fn handle_begin_argument(&mut self, view: LexerView, lx: &mut Lexer) {
+        self.begin_argument(lx);
+        resume ();
+    }
+
+    fn handle_end_argument(&mut self, view: LexerView, lx: &mut Lexer) {
+        self.end_argument(lx);
+        resume ();
+    }
+}
+
+pub fn tokenize_grammar<S: AsStrSlice>(text: S) -> TokenStream {
+    let mut base = Antlr4Base::new();
+    with LexerAdaptor => &mut base do {
+        return tokenize(text);
+    };
+}
+
+pub fn parse_grammar<S: AsStrSlice>(text: S) -> ParseResult {
+    let mut base = Antlr4Base::new();
+    with LexerAdaptor => &mut base do {
+        return parse(text);
+    };
+}
+
+/// The tree of a grammar's text, each node a rule of the ANTLRv4 grammar.
+pub fn grammar_tree(text: &String) -> ReduceTree {
+    let p = parse_grammar(text);
+    let mut tree = ReduceTree::new();
+    antlr4::walk_spans(&p.cst, &p.tokens, |k, s, e| tree.open(k, s, e), |s, e| tree.leaf(s, e), || tree.close());
+    return tree;
+}
