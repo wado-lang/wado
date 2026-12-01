@@ -48,8 +48,8 @@ internal fn memory_to_gc_array(ptr: i32, len: i32) -> Array<u8> {
 ///
 /// Wasm has no copy from linear memory into a GC array, so each byte is its
 /// own `array.set`. One load feeds eight of them, which every lift of bytes or
-/// a string pays. A lane extraction per byte would cost less fuel, but runs on
-/// one shuffle port and measures 9% slower on zlib's decompress.
+/// a string pays. A lane extraction per byte runs on the one shuffle port, and
+/// measured 9% slower on zlib's decompress.
 internal fn memory_into_gc_array(arr: &mut Array<u8>, at: i32, ptr: i32, len: i32) {
     let mut i = 0;
     while i <= len - 8 {
