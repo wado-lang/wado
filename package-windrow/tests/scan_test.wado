@@ -257,13 +257,14 @@ fn name_classes(tree: &Tree) -> List<String> {
 }
 
 test "a rust name is local where a function binds it" {
-    let source = "fn f<T: Ord, 'a>(xs: &'a [T], k: K) -> T { let mut best = xs[0]; for x in xs { if None == p(x) { best = T::pick(best, x.v); } } let g = |y| y + k; g(best); Point { v: best }; 'outer: loop { break 'outer; } best }";
+    let source = "fn f<T: Ord, 'a>(xs: &'a [T], k: K) -> T { let mut best = xs[0]; for x in xs { if None == p(x) { best = T::pick(best, x.v); } } let g = |y| y + k; g(best); Point { v: best }; let Point { v } = best; f(v, k); 'outer: loop { break 'outer; } best }";
     let classes = name_classes(&tree("a.rs", source));
     let expected: List<String> = [
         "f=Name", "T=Name", "Ord=Spelled", "'a=Name", "xs=Name", "'a=Name", "T=Name", "k=Name", "K=Spelled",
         "T=Name", "best=Name", "xs=Name", "x=Name", "xs=Name", "None=Spelled", "p=Spelled", "x=Name",
         "best=Name", "T=Name", "pick=Spelled", "best=Name", "x=Name", "v=Spelled", "g=Name", "y=Name",
-        "y=Name", "k=Name", "g=Name", "best=Name", "Point=Spelled", "v=Spelled", "best=Name", "'outer=Name",
+        "y=Name", "k=Name", "g=Name", "best=Name", "Point=Spelled", "v=Spelled", "best=Name", "Point=Spelled",
+        "v=Name", "best=Name", "f=Spelled", "v=Name", "k=Name", "'outer=Name",
         "'outer=Name", "best=Name",
     ];
     assert classes == expected;
@@ -276,13 +277,13 @@ test "a name outside any function keeps its spelling" {
 }
 
 test "a wado name is local where a function binds it" {
-    let source = "fn f<T: Ord>(xs: &List<T>, k: K) -> T { let mut best = xs[0]; for let x of xs { if p(x) { best = T::pick(best, x.v); } } let g = |y: i32| y + k; let { v } = best; out: { break out; } return Point { v: g(v) }.v; }";
+    let source = "fn f<T: Ord>(xs: &List<T>, k: K) -> T { let mut best = xs[0]; for let x of xs { if p(x) { best = T::pick(best, x.v); } } let g = |y: i32| y + k; let { v } = best; out: { break out; } f(xs, k); return Point { v: g(v) }.v; }";
     let classes = name_classes(&read_wado("a.wado", source).unwrap());
     let expected: List<String> = [
         "f=Name", "T=Name", "Ord=Spelled", "xs=Name", "List=Spelled", "T=Name", "k=Name", "K=Spelled", "T=Name",
         "best=Name", "xs=Name", "x=Name", "xs=Name", "p=Spelled", "x=Name", "best=Name", "T=Name",
         "pick=Spelled", "best=Name", "x=Name", "v=Spelled", "g=Name", "y=Name", "i32=Spelled", "y=Name", "k=Name", "v=Name",
-        "best=Name", "out=Name", "out=Name", "Point=Spelled", "v=Spelled", "g=Name", "v=Name", "v=Spelled",
+        "best=Name", "out=Name", "out=Name", "f=Spelled", "xs=Name", "k=Name", "Point=Spelled", "v=Spelled", "g=Name", "v=Name", "v=Spelled",
     ];
     assert classes == expected;
 }
