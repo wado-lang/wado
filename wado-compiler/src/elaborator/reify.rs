@@ -7321,7 +7321,6 @@ impl<'a> Reify<'a> {
         self.match_storing_back(scrutinee, elements, arms, TypeTable::BOOL, m.span, ctx)
     }
 
-
     /// Reify an anonymous struct literal `{ x: 1, y: 2 }` as the struct annotate
     /// registered under the name its field types derive.
     fn reify_anonymous_struct_literal(

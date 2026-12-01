@@ -28,9 +28,9 @@ use super::synth::{ArgClass, KeyedAccess};
 use super::typecheck::{
     MeetRules, Meetings, SlotFrame, TypeCheckResult, admits_condition, check_assignable, meetings,
 };
+use super::types::TypeLookup;
 use super::types::{CallableKind, FunctionContext, TypeError, VarRef, scoped_subscripts};
 use super::tysys::TypeSystem;
-use super::types::TypeLookup;
 use super::util;
 use crate::ast::{RangeExpr, Visibility};
 use crate::compiler_item::CompilerItem;
@@ -4865,14 +4865,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         }
         for (name, &base_idx) in &final_base_src {
-            let Some(base_def) = base_info[base_idx].1.as_ref().and_then(|(head, _)| head.decl())
+            let Some(base_def) = base_info[base_idx]
+                .1
+                .as_ref()
+                .and_then(|(head, _)| head.decl())
             else {
                 continue;
             };
             if let Some(reach) = self.field_barrier(base_def, name, Some(struct_lit.id)) {
                 let _ = self.emit(TypeError::PrivateFieldAccess {
                     struct_name: self.tysys.type_id_to_string(
-                        self.tysys.type_table.borrow().peel_refs(base_types[base_idx]),
+                        self.tysys
+                            .type_table
+                            .borrow()
+                            .peel_refs(base_types[base_idx]),
                     ),
                     field_name: name.clone(),
                     reach,
@@ -4966,11 +4972,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.check_union_composition(struct_lit, &spread_base_types, &base_info);
             let base_field_lists: Vec<Vec<(String, TypeId, u32)>> = base_info
                 .iter()
-                .map(|(_, f)| {
-                    f.as_ref()
-                        .map(|(_, fs)| fs.clone())
-                        .unwrap_or_default()
-                })
+                .map(|(_, f)| f.as_ref().map(|(_, fs)| fs.clone()).unwrap_or_default())
                 .collect();
             let explicit_types: Vec<TypeId> = resolved_fields.iter().map(|f| f.type_id).collect();
             compose_union_plan(struct_lit, &base_field_lists, &explicit_types)
