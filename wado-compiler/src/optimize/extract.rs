@@ -28,6 +28,7 @@ use crate::nir_value_graph::{ValuePool, value_kind_to_const};
 use crate::nir_visitor::reachable_exprs;
 use crate::optimize::arena_query::local_available_at;
 use crate::optimize::heap_effect::HeapEffectsCache;
+use crate::optimize::field_facts::BindingsMemo;
 use crate::optimize::writes::EngineFacts;
 use crate::parallel::Executor;
 use crate::primitive::PrimitiveType;
@@ -235,7 +236,7 @@ pub(super) fn freeze_pure_arith(
 ) -> bool {
     let types = project.type_table.borrow();
     let type_table: &TypeTable = &types;
-    let facts = EngineFacts::new(project, type_table, exec);
+    let facts = EngineFacts::new(project, type_table, exec, &mut BindingsMemo::default());
     let effects = fields.map(|heap| heap.effects(project, type_table, exec));
     let include_fields = effects.is_some();
     let outcomes = exec.map_init(

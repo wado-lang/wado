@@ -688,6 +688,9 @@ pub struct Tracked<T> {
     epoch: u64,
     /// The mutable borrows taken since.
     edits: u64,
+    /// Drawn afresh by construction and by every mutable borrow, and kept by a
+    /// clone, so two values sharing it hold the same contents.
+    contents: u64,
 }
 
 /// The first epoch no thread has reserved.
@@ -718,14 +721,15 @@ impl<T> Tracked<T> {
     /// `value`, under an epoch of its own.
     #[must_use]
     pub fn new(value: T) -> Self {
-        Self::sharing(Arc::new(value))
+        Self::sharing(Arc::new(value), next_epoch())
     }
 
-    fn sharing(value: Arc<T>) -> Self {
+    fn sharing(value: Arc<T>, contents: u64) -> Self {
         Self {
             value,
             epoch: next_epoch(),
             edits: 0,
+            contents,
         }
     }
 
@@ -733,11 +737,19 @@ impl<T> Tracked<T> {
     pub fn version(&self) -> (u64, u64) {
         (self.epoch, self.edits)
     }
+
+    /// Equal on two values only while they hold the same contents: a clone
+    /// answers what its source does until either is borrowed mutably. A memo
+    /// of what the contents alone decide keys on it, so a scratch copy hits
+    /// what its source computed.
+    pub fn contents(&self) -> u64 {
+        self.contents
+    }
 }
 
 impl<T> Clone for Tracked<T> {
     fn clone(&self) -> Self {
-        Self::sharing(Arc::clone(&self.value))
+        Self::sharing(Arc::clone(&self.value), self.contents)
     }
 }
 
@@ -752,6 +764,7 @@ impl<T> std::ops::Deref for Tracked<T> {
 impl<T: Clone> std::ops::DerefMut for Tracked<T> {
     fn deref_mut(&mut self) -> &mut T {
         self.edits += 1;
+        self.contents = next_epoch();
         Arc::make_mut(&mut self.value)
     }
 }

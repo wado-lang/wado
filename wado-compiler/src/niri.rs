@@ -695,10 +695,10 @@ pub struct Interpreter<'a> {
     /// refusal.
     call_misses: Vec<CallMiss>,
     /// [`ArenaReads::of`] the bodies trackability last read, by
-    /// [`ArenaReads::key`]. A frame copies its body afresh each time, so the
-    /// copy's own version never repeats; the source's does while it is
-    /// unchanged. Installing either fact `ArenaReads::of` reads clears it.
-    arena_reads: Vec<([(u64, u64); 2], Rc<ArenaReads>)>,
+    /// [`ArenaReads::key`], which a frame's copy of a body shares with its
+    /// source until the run writes it. Installing either fact `ArenaReads::of`
+    /// reads clears it.
+    arena_reads: Vec<([u64; 2], Rc<ArenaReads>)>,
 }
 
 /// Ceiling on remembered [`Interpreter::arena_reads`]; the list is scanned

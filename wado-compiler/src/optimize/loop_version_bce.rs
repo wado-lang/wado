@@ -66,6 +66,7 @@ use super::const_branch_prune::BranchPruneRule;
 use super::dce::{DescriptorCache, callee_descriptor};
 use super::elide_local::ElideRule;
 use super::heap_effect::{HeapEffectsCache, LazyHeapFrame};
+use super::field_facts::BindingsMemo;
 use super::writes::{EngineFacts, modifies_any_root};
 use crate::module_source::ModuleSource;
 use crate::nir::FuncId;
@@ -240,7 +241,7 @@ pub(super) fn version_loops(
     }
     let (summaries, builtins) = summarize(project, exec);
     let type_table = project.type_table.borrow();
-    let facts = EngineFacts::new(project, &type_table, exec);
+    let facts = EngineFacts::new(project, &type_table, exec, &mut BindingsMemo::default());
     let effects = heap.effects(project, &type_table, exec);
     let type_table = &*type_table;
     let versioned = exec.map_init(

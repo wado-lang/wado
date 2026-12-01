@@ -26,7 +26,7 @@ use crate::optimize::arena_query::{
 };
 use crate::optimize::gate::{FunctionGate, GatedPass};
 use crate::optimize::writes::{
-    EngineFacts, Stored, Summaries, Summary, Write, for_each_write, is_panic_call,
+    Stored, Summaries, Summary, Write, for_each_write, is_panic_call,
     modifies_any_root, reachable_elsewhere, read_kinds, subtree_quiet,
 };
 use crate::tir::TypeId;
@@ -77,7 +77,7 @@ pub(super) fn eliminate_post_promote(project: &mut NirPackage, gate: &mut Functi
         return false;
     }
     let type_table = project.type_table.borrow();
-    let facts = EngineFacts::new(project, &type_table, gate.exec());
+    let facts = gate.engine_facts(project, &type_table);
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::CondImplPostPromote, len, |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();
