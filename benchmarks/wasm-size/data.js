@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796156595925,
+  "lastUpdate": 1796162730819,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85373,6 +85373,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/9891a742e5e1e961ffd396902066cf8a70f1083e"
         },
         "date": 1796156594817,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e61eaa35f8e1f4d0aa0168c6494f1f2e94e4b429",
+          "message": "Merge pull request #2849 from wado-lang/perf/compiler-gale-test\n\nperf(compiler): optimize 2% faster by reusing per-body facts across rewrites",
+          "timestamp": "2026-12-02T06:29:36+09:00",
+          "tree_id": "b2f05be75c05c1e68071ba89d42d00099e2b36c9",
+          "url": "https://github.com/wado-lang/wado/commit/e61eaa35f8e1f4d0aa0168c6494f1f2e94e4b429"
+        },
+        "date": 1796162729671,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
