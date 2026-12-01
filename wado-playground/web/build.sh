@@ -3,8 +3,8 @@
 #
 # Usage: build.sh [--dev]
 #
-# `--dev` builds the compiler for a test: the dev profile and no wasm-opt, a
-# third of the release build's time. The module is larger, which only a
+# `--dev` builds the compiler for a test: the dev profile and no wasm-opt, under
+# half the release build's time. The module is larger, which only a
 # download pays for.
 set -euo pipefail
 
