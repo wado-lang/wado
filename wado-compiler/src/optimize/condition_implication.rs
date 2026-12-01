@@ -26,8 +26,8 @@ use crate::optimize::arena_query::{
 };
 use crate::optimize::gate::{FunctionGate, GatedPass};
 use crate::optimize::writes::{
-    Stored, Summaries, Summary, Write, for_each_write, is_panic_call,
-    modifies_any_root, reachable_elsewhere, read_kinds, subtree_quiet,
+    Stored, Summaries, Summary, Write, for_each_write, is_panic_call, modifies_any_root,
+    reachable_elsewhere, read_kinds, subtree_quiet,
 };
 use crate::tir::TypeId;
 use crate::type_table::TypeTable;

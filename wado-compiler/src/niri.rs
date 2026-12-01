@@ -698,7 +698,7 @@ pub struct Interpreter<'a> {
     /// [`ArenaReads::key`], which a frame's copy of a body shares with its
     /// source until the run writes it. Installing either fact `ArenaReads::of`
     /// reads clears it.
-    arena_reads: Vec<([u64; 2], Rc<ArenaReads>)>,
+    arena_reads: Vec<([(u64, u64); 2], Rc<ArenaReads>)>,
 }
 
 /// Ceiling on remembered [`Interpreter::arena_reads`]; the list is scanned
@@ -768,8 +768,9 @@ impl<'a> Interpreter<'a> {
         }
     }
 
-    /// Least recently used last out: a frame's scratch copy is never asked
-    /// for again, and must not push out a callee asked for on every call.
+    /// Least recently used first out: a scratch copy a run has written is
+    /// never asked for again, and must not push out a callee asked for on
+    /// every call.
     fn arena_reads(&mut self, body: &Body) -> Rc<ArenaReads> {
         let key = ArenaReads::key(body);
         let entry = if let Some(at) = self.arena_reads.iter().position(|(k, _)| *k == key) {

@@ -92,7 +92,7 @@ pub(super) struct ArenaReads {
 impl ArenaReads {
     /// What [`Self::of`] reads of `body`, by contents: its expressions and its
     /// statements, and nothing a block or a promoted value holds.
-    pub(super) fn key(body: &Body) -> [u64; 2] {
+    pub(super) fn key(body: &Body) -> [(u64, u64); 2] {
         [body.exprs.contents(), body.stmts.contents()]
     }
 

@@ -27,8 +27,8 @@ use crate::nir_package::NirPackage;
 use crate::nir_value_graph::{ValuePool, value_kind_to_const};
 use crate::nir_visitor::reachable_exprs;
 use crate::optimize::arena_query::local_available_at;
-use crate::optimize::heap_effect::HeapEffectsCache;
 use crate::optimize::field_facts::BindingsMemo;
+use crate::optimize::heap_effect::HeapEffectsCache;
 use crate::optimize::writes::EngineFacts;
 use crate::parallel::Executor;
 use crate::primitive::PrimitiveType;
@@ -230,13 +230,14 @@ fn record_value_tree_types(e: &mut Engine, v: ValueId, type_id: tir::TypeId) -> 
 pub(super) fn freeze_pure_arith(
     project: &mut NirPackage,
     exec: &Arc<Executor>,
+    bindings: &mut BindingsMemo,
     // Freeze field reads too. A field read is versioned by what a call
     // writes, which these heap effects answer.
     fields: Option<&mut HeapEffectsCache>,
 ) -> bool {
     let types = project.type_table.borrow();
     let type_table: &TypeTable = &types;
-    let facts = EngineFacts::new(project, type_table, exec, &mut BindingsMemo::default());
+    let facts = EngineFacts::new(project, type_table, exec, bindings);
     let effects = fields.map(|heap| heap.effects(project, type_table, exec));
     let include_fields = effects.is_some();
     let outcomes = exec.map_init(
