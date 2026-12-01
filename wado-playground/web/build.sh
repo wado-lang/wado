@@ -8,6 +8,15 @@
 # download pays for.
 set -euo pipefail
 
+case "${1:-}" in
+  "") DEV= ;;
+  --dev) DEV=1 ;;
+  *)
+    echo "usage: build.sh [--dev]" >&2
+    exit 2
+    ;;
+esac
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 WEB="$ROOT/wado-playground/web"
 JCO="$ROOT/tools/jco"
@@ -25,7 +34,7 @@ echo "==> installing jco + esbuild + binaryen (if needed)"
 #
 # Build for size (-Os + LTO, mirroring wado-bundled-libm): the module is large
 # and download-bound, and the browser tolerates a slightly slower compiler.
-if [ "${1:-}" = --dev ]; then
+if [ -n "$DEV" ]; then
   echo "==> compiling wado-playground (wasm32-unknown-unknown, dev)"
   cargo build -p wado-playground --target wasm32-unknown-unknown
   cp target/wasm32-unknown-unknown/debug/wado_playground.wasm "$WEB/wado-playground.wasm"

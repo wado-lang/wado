@@ -38,15 +38,25 @@ const SHIM_EXPORTS = new Map(
 async function browserBacks(path, work) {
   const wasm = join(work, "program.wasm");
   await promisify(execFile)(WADO, ["compile", "-o", wasm, path]);
-  const { files } = await transpileBytes(await readFile(wasm), { name: "program", wasiShim: false, map: MAP });
+  const { files, imports } = await transpileBytes(await readFile(wasm), {
+    name: "program",
+    wasiShim: false,
+    map: MAP,
+  });
   const [, js] = Object.entries(files).find(([f]) => f.endsWith(".js"));
-  for (const [, clause, from] of new TextDecoder().decode(js).matchAll(/^import (.*) from "([^"]+)";$/gm)) {
+  const text = new TextDecoder().decode(js);
+  return imports.every((from) => {
     const offered = SHIM_EXPORTS.get(from);
-    if (!offered) return false;
-    const names = clause.match(/^\{(.*)\}$/)[1].split(",").map((n) => n.trim().split(/\s+as\s+/)[0]);
-    if (!names.every((n) => offered.has(n))) return false;
-  }
-  return true;
+    const clauses = [...text.matchAll(/^import\s+([^;]*?)\s+from\s+"([^"]+)";/gm)].filter(([, , f]) => f === from);
+    return (
+      offered !== undefined &&
+      clauses.length > 0 &&
+      clauses.every(([, clause]) => {
+        const braced = clause.match(/^\{([^}]*)\}$/);
+        return braced !== null && braced[1].split(",").every((n) => offered.has(n.trim().split(/\s+as\s+/)[0]));
+      })
+    );
+  });
 }
 
 const candidates = [];

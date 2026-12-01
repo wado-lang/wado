@@ -83,8 +83,9 @@ mise run playground-web-test-node  # no browser: Node's JSPI runs the pipeline
 mise run playground-web-test       # Chromium 137+: the page, the workers, the LSP
 ```
 
-Both compile and run every example and the cases in `test-cases.mjs`.
-`test-node.mjs` builds a `benchmark` example and loads it without running it.
+Both run the cases in `test-cases.mjs` and the examples. `test-browser.mjs`
+runs every example; `test-node.mjs` builds a `benchmark` one and loads it
+without running it.
 It runs `playground.js` itself, so it tests the wasm32 compiler, the bundled
 jco and the shims, but not the page or the workers.
 
