@@ -105,8 +105,9 @@ as `package-gale-rust/tests/verify_test.wado` holds the Rust one.
 
 The engine reads a grammar's tree from the ANTLRv4 parser Gale generates with
 its `Antlr4Base` port (`src/g4/antlr4.wado`). `wado-lang:gale` exports both
-halves of the test in `src/reduce_grammar.wado`: `grammar_tree`, and
-`verified_parser`, which generates a candidate's parser in-process. The tool
+halves of the test: `grammar_tree` in `src/reduce_grammar.wado`, and
+`generate_from_g4` in `src/generate.wado`, which generates a candidate's parser
+in-process under `PredictionMode::Verify`. The tool
 joins that parser with a driver of its own into one source and runs it with
 `core:eval` under `wado run`. The driver holds the grammar's base ports and a
 `run` that prints the rule and picker of the mismatch the reduced input meets.

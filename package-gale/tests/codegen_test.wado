@@ -1,7 +1,6 @@
 use { Grammar, ParserRule, Alternative, Element, TokenRefElement, LexerRule, merge_grammars } from "../src/ir.wado";
 use { GrammarKind, GrammarOption, OptionValue, ActionSource, NamedAction, Visibility } from "../src/ir_vocab.wado";
 use { generate, GenerateOptions, GeneratedOutput } from "../src/codegen.wado";
-use { generate_parser } from "../src/gen_source.wado";
 use { Diagnostic } from "../src/gir.wado";
 use { PredictionMode } from "../src/gen_settings.wado";
 use { parse_highlight_query } from "../src/highlight_query.wado";
@@ -794,19 +793,6 @@ println(`${`${m:?}` == `${m}`}`);
 ").stdout;
     assert inspected == "true\n", inspected;
     assert !gen_source(OPAQUE_CONTINUED_G4).contains("fn walk_spans");
-}
-
-test "a parser generates in-process from the grammars' text" {
-    let verify = GenerateOptions { prediction: PredictionMode::Verify };
-    let source = generate_parser(&[
-        ["g.g4", OPAQUE_CONTINUED_G4],
-    ], verify).unwrap();
-    let reported = run_beside(source, "println(`${parse(\"Z Z X\").unwrap_err().picker}`);\n").stdout;
-    assert reported == "the tournament\n", reported;
-    let refused = generate_parser(&[
-        ["g.g4", "grammar g;\nr : s ;\n"],
-    ], verify).unwrap_err();
-    assert refused.contains("undefined rule \"s\""), refused;
 }
 
 test "a group of one empty alternative parses as the jar's tree" {

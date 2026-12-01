@@ -26,7 +26,7 @@ internal fn gen_source(
     if g4_paths.is_empty() {
         return Result::Err("gale gen: no grammar files given");
     }
-    let grammars = read_grammars(&g4_paths)?;
+    let mut merged = load_and_merge(&g4_paths)?;
 
     // Parse each `.scm` separately so an error names the file it came from.
     let mut highlight_query: Option<List<HighlightRule>> = null;
@@ -42,13 +42,8 @@ internal fn gen_source(
         }
         highlight_query = Option::Some(all_rules);
     }
-    return generate_parser(&grammars, GenerateOptions { ..options, highlight_query });
-}
+    let options = GenerateOptions { ..options, highlight_query };
 
-/// The parser Gale generates from grammars given as `[path, text]`, with each
-/// diagnostic logged as it goes.
-pub fn generate_parser(grammars: &List<[String, String]>, options: GenerateOptions) -> Result<String, String> {
-    let mut merged = assemble(grammars)?;
     // `diagnostic_level` decides what a default run shows, and an `Error` one
     // means no parser is written.
     let generated = generate(&mut merged, &options);
@@ -70,20 +65,11 @@ pub fn generate_parser(grammars: &List<[String, String]>, options: GenerateOptio
 /// rule-reference check (deferred until post-merge so cross-grammar refs
 /// resolve).
 internal fn load_and_merge(paths: &List<String>) -> Result<Grammar, String> with Preopens {
-    return assemble(&read_grammars(paths)?);
-}
-
-/// Each grammar file as `[path, text]`.
-fn read_grammars(paths: &List<String>) -> Result<List<[String, String]>, String> with Preopens {
     let mut inputs: List<[String, String]> = [];
     for let path of paths {
         inputs.push([*path, read_source_file(path)?]);
     }
-    return Result::Ok(inputs);
-}
-
-fn assemble(inputs: &List<[String, String]>) -> Result<Grammar, String> {
-    return match assemble_grammar(inputs) {
+    return match assemble_grammar(&inputs) {
         Ok(g) => Result::Ok(g),
         Err(Parse(pe)) => Result::Err(`gale: ${pe.0}: parse error: ${pe.1}`),
         Err(Check(msg)) => Result::Err(`gale: ${msg}`),

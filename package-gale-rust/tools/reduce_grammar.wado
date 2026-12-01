@@ -8,7 +8,8 @@
 //! `wado run package-gale-rust/tools/reduce_grammar.wado <input.rs> <out-dir>`.
 
 use { reduce } from "wado-lang:gale";
-use { grammar_tree, verified_parser } from "wado-lang:gale/src/reduce_grammar.wado";
+use { grammar_tree } from "wado-lang:gale/src/reduce_grammar.wado";
+use { generate_from_g4, PredictionMode } from "wado-lang:gale/src/generate.wado";
 use { verified } from "../src/verified.wado";
 use { wado } from "wado-lang:wadopoet";
 use { eval, EvalHost } from "core:eval";
@@ -88,7 +89,7 @@ fn reported(
     for let [path, text] of &grammars {
         fs::write(fs::join(fs::join(out_dir, "candidate"), fs::file_name(path).unwrap()), text).unwrap();
     }
-    let Ok(source) = verified_parser(&grammars) else {
+    let Ok(source) = generate_from_g4(&grammars, PredictionMode::Verify) else {
         return null;
     };
     let Ok(out) = eval(`${source}\n${beside}`, 1_000_000_000_000) else {

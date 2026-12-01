@@ -1,14 +1,5 @@
-//! What a tool reducing a grammar needs beside `reduce`: the tree of a
-//! grammar's text, and the parser Gale generates from each candidate. See
+//! The tree of a grammar's text, for a tool that reduces a grammar with
+//! `reduce`; `generate.wado` generates each candidate's parser. See
 //! `docs/reducer.md`.
 
 pub use { grammar_tree } from "./g4/antlr4.wado";
-use { generate_parser } from "./gen_source.wado";
-use { GenerateOptions } from "./codegen.wado";
-use { PredictionMode } from "./gen_settings.wado";
-
-/// The parser Gale generates under `prediction: "verify"` from grammars given
-/// as `[path, text]`, or why there is none.
-pub fn verified_parser(grammars: &List<[String, String]>) -> Result<String, String> {
-    return generate_parser(grammars, GenerateOptions { prediction: PredictionMode::Verify });
-}
