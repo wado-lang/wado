@@ -1788,6 +1788,10 @@ pub fn f64_abs(x: f64) -> f64;
 
 pub fn f64_is_nan(x: f64) -> bool;
 
+pub fn i8x16_splat(a: i32) -> v128;
+
+pub fn i8x16_replace_lane(lane: i32, a: v128, value: i32) -> v128;
+
 pub fn i8x16_eq(a: v128, b: v128) -> v128;
 
 pub fn i8x16_all_true(a: v128) -> bool;
@@ -2563,9 +2567,30 @@ pub fn "core:prelude/string.wado/String^core:prelude/traits.wado/Eq<core:prelude
 fn gc_array_to_memory(arr: &Array<u8>, src_start: i32, ptr: i32, len: i32) {
     let mut i: i32 = 0;
     loop {
-        if !(i <= (len - 8)) {
+        if !(i <= (len - 16)) {
             break;
         }
+        let at: i32 = (src_start + i);
+        let mut v: v128 = "core:builtin::i8x16_splat"("core:builtin::array_get_value_u8"(arr, at) as i32);
+        v = "core:builtin::i8x16_replace_lane"(1, v, "core:builtin::array_get_value_u8"(arr, (at + 1)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(2, v, "core:builtin::array_get_value_u8"(arr, (at + 2)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(3, v, "core:builtin::array_get_value_u8"(arr, (at + 3)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(4, v, "core:builtin::array_get_value_u8"(arr, (at + 4)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(5, v, "core:builtin::array_get_value_u8"(arr, (at + 5)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(6, v, "core:builtin::array_get_value_u8"(arr, (at + 6)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(7, v, "core:builtin::array_get_value_u8"(arr, (at + 7)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(8, v, "core:builtin::array_get_value_u8"(arr, (at + 8)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(9, v, "core:builtin::array_get_value_u8"(arr, (at + 9)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(10, v, "core:builtin::array_get_value_u8"(arr, (at + 10)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(11, v, "core:builtin::array_get_value_u8"(arr, (at + 11)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(12, v, "core:builtin::array_get_value_u8"(arr, (at + 12)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(13, v, "core:builtin::array_get_value_u8"(arr, (at + 13)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(14, v, "core:builtin::array_get_value_u8"(arr, (at + 14)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(15, v, "core:builtin::array_get_value_u8"(arr, (at + 15)) as i32);
+        "core:builtin::core:builtin/store<v128>"((ptr + i), v);
+        i = (i + 16);
+    }
+    if (i <= (len - 8)) {
         let at: i32 = (src_start + i);
         let w: i64 = ((((((("core:builtin::array_get_value_u8"(arr, at) as i64 | ("core:builtin::array_get_value_u8"(arr, (at + 1)) as i64 << 8)) | ("core:builtin::array_get_value_u8"(arr, (at + 2)) as i64 << 16)) | ("core:builtin::array_get_value_u8"(arr, (at + 3)) as i64 << 24)) | ("core:builtin::array_get_value_u8"(arr, (at + 4)) as i64 << 32)) | ("core:builtin::array_get_value_u8"(arr, (at + 5)) as i64 << 40)) | ("core:builtin::array_get_value_u8"(arr, (at + 6)) as i64 << 48)) | ("core:builtin::array_get_value_u8"(arr, (at + 7)) as i64 << 56));
         "core:builtin::i64_store"((ptr + i), w);
@@ -2867,6 +2892,8 @@ pub fn "core:prelude/string.wado/String::push_str<&core:prelude/string.wado/Stri
 }
 
 pub fn "core:builtin/select<i32>"(cond: bool, if_true: i32, if_false: i32) -> i32;
+
+pub fn "core:builtin/store<v128>"(addr: i32, value: v128);
 
 pub fn "core:builtin/array_new<u8>"(len: i32) -> Array<u8>;
 

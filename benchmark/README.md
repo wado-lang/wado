@@ -325,8 +325,8 @@ ANTLR4-compatible generator, so the head-to-head comparison is against
 algorithm family, both emitting a parser. Throughput is grammar bytes processed
 per second (higher is better).
 
-| Implementation          |  Throughput |   ms/iter | vs best |
-| ----------------------- | ----------: | --------: | ------- |
+| Implementation          |   Throughput |   ms/iter | vs best |
+| ----------------------- | -----------: | --------: | ------- |
 | Java (ANTLR4)           | 1006.48 KB/s | 42.725 ms | 1.00x   |
 | **Wado** (Gale, no-pgo) |  496.30 KB/s | 86.645 ms | 2.03x   |
 | **Wado** (Gale)         |  496.19 KB/s | 86.664 ms | 2.03x   |
