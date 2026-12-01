@@ -119,8 +119,8 @@ pub mod trace;
 pub mod trait_solver;
 pub mod type_table;
 pub mod unparse;
-pub mod unresolved_types;
 pub mod unportable_import;
+pub mod unresolved_types;
 pub mod unused_import;
 pub mod unused_variable;
 pub mod wasm_module_calls;
@@ -156,6 +156,7 @@ pub use semantics::{
 };
 
 pub use affine_move_check::{AffineMoveError, check_affine_moves_semantic};
+pub use attribute::WadoHost;
 use binding_free_let_else::binding_free_let_else_diagnostics;
 pub use compiler_host::InMemoryCompilerHost;
 use constant_arithmetic::constant_arithmetic_diagnostics;
@@ -166,7 +167,6 @@ pub use effect_check::{
 pub use elaborator::{Elaborator, TypeError};
 pub use flat_package::FlatPackage;
 use float_literal_pattern::float_literal_pattern_diagnostics;
-pub use attribute::WadoHost;
 use hex_suffix_lookalike::hex_suffix_lookalike_diagnostics;
 pub use lexer::{LexError, LexErrorKind, LexResult, lex, lex_in};
 pub use loader::{LoadError, LoadResult, ModuleLoader};
@@ -2066,9 +2066,11 @@ fn build_after_load<H: CompilerHost>(
     } else {
         options.wado_host
     };
-    let unportable = (!options.analysis_only)
-        .then(|| unportable_import::unportable_import_diagnostics(&sem, options.lints, wado_host))
-        .unwrap_or_default();
+    let unportable = if options.analysis_only {
+        Vec::new()
+    } else {
+        unportable_import::unportable_import_diagnostics(&sem, options.lints, wado_host)
+    };
     for diag in lint_diagnostics(
         &sem,
         options.lints,

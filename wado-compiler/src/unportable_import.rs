@@ -26,7 +26,11 @@ pub fn unportable_import_diagnostics(
                 continue;
             };
             let target = sem.resolve_module_from(src, &decl.source);
-            let Some(bound) = sem.modules.get(&target).and_then(|m| m.wado_host_bound()) else {
+            let Some(bound) = sem
+                .modules
+                .get(&target)
+                .and_then(crate::ast::Module::wado_host_bound)
+            else {
                 continue;
             };
             if host.is_some_and(|host| host >= bound)
@@ -57,8 +61,6 @@ fn host_phrase(host: WadoHost) -> &'static str {
         WadoHost::Runtime => {
             "a `wado` runtime host (`wado run`, `wado test`, `wado serve`, `wado build --exe`)"
         }
-        WadoHost::Toolchain => {
-            "the `wado` toolchain host (`wado run`, `wado test`, `wado serve`)"
-        }
+        WadoHost::Toolchain => "the `wado` toolchain host (`wado run`, `wado test`, `wado serve`)",
     }
 }

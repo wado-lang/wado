@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use wado_manifest::{DependencySource, MANIFEST_FILENAME, MetadataSection, registry_url};
 
 use lexopt::Arg::Value;
+use wado_compiler::WadoHost;
 use wado_compiler::codegen_flags::Pgo;
 use wado_compiler::pgo::{self, Profile};
 use wado_compiler::world_registry::TEST_WORLD;
@@ -83,6 +84,9 @@ pub struct CompileOptions {
     /// argument), so the build is the package's declared artifact and carries
     /// its metadata. False for an explicit `.wado` file argument.
     pub manifest_driven: bool,
+    /// The `wado` host that runs the component. Forwarded to
+    /// `CompilerOptions::wado_host`.
+    pub wado_host: Option<WadoHost>,
 }
 
 impl CompileOptions {
@@ -109,6 +113,7 @@ impl CompileOptions {
             target_world,
             lib_world,
             manifest_driven: true,
+            wado_host: None,
         }
     }
 
@@ -128,6 +133,7 @@ impl CompileOptions {
             knobs: self.knobs.clone(),
             target_world: self.target_world.clone(),
             lib_world: self.lib_world.clone(),
+            wado_host: self.wado_host,
             ..CompileFlags::default()
         }
     }
@@ -165,6 +171,9 @@ pub struct CompileFlags {
     /// `wado test --coverage` or `--pgo`. Forwarded to
     /// `CompilerOptions::coverage`.
     pub coverage: Option<wado_compiler::coverage::CoverageScope>,
+    /// The `wado` host that runs the component. Forwarded to
+    /// `CompilerOptions::wado_host`.
+    pub wado_host: Option<WadoHost>,
 }
 
 #[derive(Clone, Copy)]
@@ -324,6 +333,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<CompileOptions, CliExit>
         target_world,
         lib_world: None,
         manifest_driven: false,
+        wado_host: None,
     })
 }
 
@@ -419,6 +429,7 @@ pub async fn try_compile_with_run_cache(
         embed_wit_contract: flags.embed_wit_contract.clone(),
         coverage: flags.coverage,
         profile,
+        wado_host: flags.wado_host,
         ..knobs.compiler_options()
     };
 

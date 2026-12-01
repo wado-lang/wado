@@ -591,6 +591,26 @@ It is best effort, as `stale_reference` is.
 
 Rationale: [WEP: Writable References](./wep-2026-11-27-writable-references.md).
 
+## The `unportable_import` Lint
+
+Some standard library modules work only on a `wado` host, which links imports
+no other host supplies. Each says which host it needs with
+`#![wado_host_bound(…)]`:
+
+| Host        | Runs the component                                        | Modules        |
+| ----------- | --------------------------------------------------------- | -------------- |
+| `runtime`   | `wado run`, `wado test`, `wado serve`, `wado build --exe` | `core:process` |
+| `toolchain` | `wado run`, `wado test`, `wado serve`                     | `core:eval`    |
+
+The `unportable_import` lint warns at a `use` of such a module in a component
+built for a host that lacks it. `wado compile` and `wado build` build for any
+host, so they warn on both. `wado build --exe` warns on `core:eval` alone.
+`wado run`, `wado test`, `wado serve` and a test-world compile never warn.
+`wado check` and the editor build nothing, so they do not run it.
+
+`#[allow(unportable_import)]` on the `use`, or `#![allow(unportable_import)]`
+on the module, waives it, as for a component that only ever runs under `wado`.
+
 ## Known Gaps
 
 - The lints are built into the compiler, and run on every compilation. Whether
