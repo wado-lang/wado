@@ -64,6 +64,22 @@ impl ByteList {
         }
         return s;
     }
+
+    /// Appends `value`'s bytes, least significant first.
+    pub fn push_le<T: ToBytes>(&mut self, value: T) {
+        let bits = value.to_bits_u64();
+        for let mut shift = 0; shift < T::bits(); shift += 8 {
+            self.push((bits >> shift as u64) as u8);
+        }
+    }
+
+    /// Appends `value`'s bytes, most significant first.
+    pub fn push_be<T: ToBytes>(&mut self, value: T) {
+        let bits = value.to_bits_u64();
+        for let mut shift = T::bits() - 8; shift >= 0; shift -= 8 {
+            self.push((bits >> shift as u64) as u8);
+        }
+    }
 }
 
 /// Whether two byte strings are equal, in time that does not depend on where
@@ -110,6 +126,85 @@ pub trait FromLeBytes with () {
 
     /// The value whose `bits() / 8` bytes start at `at`.
     fn from_le_at(bytes: ByteSlice, at: i32) -> Self;
+}
+
+/// A fixed-width number that writes as bytes, as `ByteList::push_le` and
+/// `push_be` do.
+pub trait ToBytes: FromLeBytes with () {
+    /// The value's bits, in the low `bits()` of the result.
+    fn to_bits_u64(&self) -> u64;
+}
+
+impl ToBytes for i8 {
+    fn to_bits_u64(&self) -> u64 {
+        return *self as u64;
+    }
+}
+
+impl ToBytes for u8 {
+    fn to_bits_u64(&self) -> u64 {
+        return *self as u64;
+    }
+}
+
+impl ToBytes for i16 {
+    fn to_bits_u64(&self) -> u64 {
+        return *self as u64;
+    }
+}
+
+impl ToBytes for u16 {
+    fn to_bits_u64(&self) -> u64 {
+        return *self as u64;
+    }
+}
+
+impl ToBytes for i32 {
+    fn to_bits_u64(&self) -> u64 {
+        return *self as u64;
+    }
+}
+
+impl ToBytes for u32 {
+    fn to_bits_u64(&self) -> u64 {
+        return *self as u64;
+    }
+}
+
+impl ToBytes for i64 {
+    fn to_bits_u64(&self) -> u64 {
+        return *self as u64;
+    }
+}
+
+impl ToBytes for u64 {
+    fn to_bits_u64(&self) -> u64 {
+        return *self;
+    }
+}
+
+impl ToBytes for f16 {
+    fn to_bits_u64(&self) -> u64 {
+        return self.to_bits() as u64;
+    }
+}
+
+impl ToBytes for bf16 {
+    fn to_bits_u64(&self) -> u64 {
+        return self.to_bits() as u64;
+    }
+}
+
+impl ToBytes for f32 {
+    fn to_bits_u64(&self) -> u64 {
+        return self.to_bits() as u64;
+    }
+}
+
+impl ToBytes for f64 {
+    fn to_bits_u64(&self) -> u64 {
+        return self.to_bits();
+    }
 }
 
 fn le_bits(bytes: ByteSlice, at: i32, width: i32) -> u64

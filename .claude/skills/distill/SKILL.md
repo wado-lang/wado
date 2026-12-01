@@ -93,7 +93,7 @@ a member on a line the branch adds:
 
 ```sh
 B=$(git merge-base origin/main HEAD)
-git diff "$B" -- $(tools/changed-sources.sh) | wado run -O2 package-windrow/src/main.wado -- --diff .
+git diff "$B" -- $(tools/changed-sources.sh) | wado run -O2 package-windrow/src/main.wado -- --cache build/windrow --diff .
 ```
 
 Read every group it reports. A member elsewhere in the tree is a helper to call

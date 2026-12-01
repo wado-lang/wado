@@ -3,7 +3,6 @@
 
 use { HashMap } from "core:collections";
 use fs from "core:fs";
-use { push_element } from "../src/graph.wado";
 use {
     Expected,
     FileSource,
@@ -27,7 +26,7 @@ test "a checkpoint's failure is an Error" {
 fn floats(values: List<f32>) -> ByteList {
     let mut bytes = ByteList::with_capacity(values.len() * 4);
     for let v of values {
-        push_element(&mut bytes, v.to_bits() as u64, 4);
+        bytes.push_le(v);
     }
     return bytes;
 }
@@ -35,7 +34,7 @@ fn floats(values: List<f32>) -> ByteList {
 /// A checkpoint of `header` alone, its length prefixed as the format lays out.
 fn with_header(header: String) -> ByteList {
     let mut bytes: ByteList = [];
-    push_element(&mut bytes, header.len() as u64, 8);
+    bytes.push_le(header.len() as u64);
     bytes.extend_from_slice(header.as_bytes() as Slice<u8>);
     return bytes;
 }

@@ -13,10 +13,7 @@ module {
 fn floats(values: List<f32>) -> ByteList {
     let mut bytes: ByteList = [];
     for let v of values {
-        let bits = v.to_bits();
-        for let shift of [0, 8, 16, 24] as List<u32> {
-            bytes.push((bits >> shift) as u8);
-        }
+        bytes.push_le(v);
     }
     return bytes;
 }

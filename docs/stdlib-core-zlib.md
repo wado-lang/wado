@@ -284,17 +284,25 @@ Sets MTIME (modification time as a Unix timestamp; 0 = unset).
 
 #### `pub fn set_os(&mut self, os: i32)`
 
+- `contract 0 <= os <= 255, "the OS must fit its one byte"`
+
 Sets the OS byte (`0xFF` = unknown).
 
 #### `pub fn set_extra(&mut self, extra: &ByteList)`
+
+- `contract extra.len() <= 65535, "the payload's length must fit XLEN's 16 bits"`
 
 Sets the FEXTRA payload. An empty array clears the field.
 
 #### `pub fn set_name(&mut self, name: String)`
 
+- `contract !name.contains_char('\u{0}'), "the name must hold no NUL, which ends it"`
+
 Sets the FNAME (original file name). An empty string clears the field.
 
 #### `pub fn set_comment(&mut self, comment: String)`
+
+- `contract !comment.contains_char('\u{0}'), "the comment must hold no NUL, which ends it"`
 
 Sets the FCOMMENT. An empty string clears the field.
 

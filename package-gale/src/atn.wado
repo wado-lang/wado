@@ -709,8 +709,7 @@ fn push_u8(bytes: &mut ByteList, v: i32)
 fn push_u16(bytes: &mut ByteList, v: i32)
     contract 0 <= v <= 65535
 {
-    bytes.push((v & 0xff) as u8);
-    bytes.push((v >> 8 & 0xff) as u8);
+    bytes.push_le(v as u16);
 }
 
 /// Little-endian; same as `push_u16` widened to `u24` (0..=16777215).

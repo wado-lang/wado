@@ -47,19 +47,12 @@ fn to_channel(v: f64) -> u8 {
 
 global PNG_SIGNATURE: ByteList = b"\x89PNG\r\n\x1a\n";
 
-fn push_u32_be(out: &mut ByteList, v: u32) {
-    out.push((v >> 24) as u8);
-    out.push((v >> 16) as u8);
-    out.push((v >> 8) as u8);
-    out.push(v as u8);
-}
-
 fn push_chunk(out: &mut ByteList, kind: ByteList, data: &ByteList) {
-    push_u32_be(out, data.len() as u32);
+    out.push_be(data.len() as u32);
     let start = out.len();
     out.extend(&kind);
     out.extend(data);
-    push_u32_be(out, crc32(crc32_init(), out, start, out.len() - start));
+    out.push_be(crc32(crc32_init(), out, start, out.len() - start));
 }
 
 fn paeth(a: i32, b: i32, c: i32) -> i32 {
@@ -120,8 +113,8 @@ fn best_filtered_row(img: &Image, y: i32) -> ByteList {
 /// Encodes `img` as a PNG file.
 pub fn encode(img: &Image) -> ByteList {
     let mut ihdr: ByteList = [];
-    push_u32_be(&mut ihdr, img.width as u32);
-    push_u32_be(&mut ihdr, img.height as u32);
+    ihdr.push_be(img.width as u32);
+    ihdr.push_be(img.height as u32);
     ihdr.extend(&[8, 2, 0, 0, 0]);  // bit depth 8, truecolor, deflate, adaptive, no interlace
 
     let mut scanlines = ByteList::with_capacity((img.width * 3 + 1) * img.height);

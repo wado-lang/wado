@@ -107,7 +107,7 @@ global TAG_SELF_DESCRIBED: u64 = 55799;  // §3.4.6 — self-described CBOR mark
 
 // The quiet binary32 NaN — the single canonical NaN, the ladder's shortest.
 
-global CANONICAL_NAN_F32_BITS: u64 = 0x7fc00000;
+global CANONICAL_NAN_F32_BITS: u32 = 0x7fc00000;
 
 // Boundary magnitudes for the bignum / range checks, as u128.
 
@@ -133,23 +133,13 @@ fn write_head(buf: &mut ByteList, major: u8, arg: u64) {
         buf.push(arg as u8);
     } else if arg <= 0xffff {
         buf.push((mt | 25) as u8);
-        push_be(buf, arg, 2);
+        buf.push_be(arg as u16);
     } else if arg <= 0xffffffff {
         buf.push((mt | 26) as u8);
-        push_be(buf, arg, 4);
+        buf.push_be(arg as u32);
     } else {
         buf.push((mt | 27) as u8);
-        push_be(buf, arg, 8);
-    }
-}
-
-/// Append the low `nbytes` of `value` in big-endian (network) order.
-fn push_be(buf: &mut ByteList, value: u64, nbytes: i32) {
-    buf.reserve(nbytes);
-    let mut i = nbytes - 1;
-    while i >= 0 {
-        unchecked buf.push_within_capacity((value >> (i * 8) as u64) as u8);
-        i -= 1;
+        buf.push_be(arg);
     }
 }
 
@@ -170,19 +160,9 @@ fn push_byte_slice(buf: &mut ByteList, v: ByteSlice) {
 /// is a single `0x00`).
 fn write_bignum(buf: &mut ByteList, tag: u64, mag: u128) {
     // Collect the 16 big-endian bytes, then strip leading zeros.
-    let hi = mag.high();
-    let lo = mag.low();
     let mut bytes = ByteList::with_capacity(16);
-    let mut i = 7;
-    while i >= 0 {
-        bytes.push((hi >> (i * 8) as u64) as u8);
-        i -= 1;
-    }
-    i = 7;
-    while i >= 0 {
-        bytes.push((lo >> (i * 8) as u64) as u8);
-        i -= 1;
-    }
+    bytes.push_be(mag.high());
+    bytes.push_be(mag.low());
     let mut start = 0;
     while start < 15 && bytes[start] == 0 {
         start += 1;
@@ -371,13 +351,13 @@ impl Serializer for CborSerializer {
         // binary32 head: the preferred encoder never uses the 16-bit form.
         // NaN/Inf encode natively.
         self.buf.push(INIT_F32);
-        push_be(self.buf, v.to_bits() as u64, 4);
+        self.buf.push_be(v);
         return Result::Ok(());
     }
 
     fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError> {
         self.buf.push(INIT_F64);
-        push_be(self.buf, v.to_bits(), 8);
+        self.buf.push_be(v);
         return Result::Ok(());
     }
 
@@ -480,10 +460,9 @@ pub fn to_bytes<T: Serialize>(value: &T) -> Result<ByteList, SerializeError> {
 //      integers, map order, and lengths, but may differ on float-bearing
 //      values (a documented COSE/CWT interoperability caveat; see the WEP).
 
-/// Append a binary32 head + the low 32 bits of `bits`.
-fn push_f32_head(buf: &mut ByteList, bits: u64) {
+fn push_f32_head(buf: &mut ByteList, bits: u32) {
     buf.push(INIT_F32);
-    push_be(buf, bits, 4);
+    buf.push_be(bits);
 }
 
 fn write_canonical_f64(buf: &mut ByteList, v: f64) {
@@ -494,10 +473,10 @@ fn write_canonical_f64(buf: &mut ByteList, v: f64) {
     }
     let n32 = v as f32;
     if n32 as f64 == v {
-        push_f32_head(buf, n32.to_bits() as u64);
+        push_f32_head(buf, n32.to_bits());
     } else {
         buf.push(INIT_F64);
-        push_be(buf, v.to_bits(), 8);
+        buf.push_be(v);
     }
 }
 
@@ -507,7 +486,7 @@ fn write_canonical_f32(buf: &mut ByteList, v: f32) {
         push_f32_head(buf, CANONICAL_NAN_F32_BITS);
         return;
     }
-    push_f32_head(buf, v.to_bits() as u64);
+    push_f32_head(buf, v.to_bits());
 }
 
 fn append_all(buf: &mut ByteList, src: &ByteList) {

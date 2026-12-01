@@ -471,9 +471,7 @@ test "gzip member cannot refer into the member before it" {
     // A fixed block whose first symbol is <length 3, distance 1>.
     multi.extend(&b"\x03\x02\x00");
     let crc = crc32(crc32_init(), &b"AAA", 0, 3);
-    for let shift of [0, 8, 16, 24] as List<u32> {
-        multi.push((crc >> shift) as u8);
-    }
+    multi.push_le(crc);
     multi.extend(&b"\x03\x00\x00\x00");
     assert inflate_gzip(&multi) matches { Err(_::InvalidDeflateData) };
 }
@@ -1393,4 +1391,35 @@ test "inflate_sync_find locates the block before a sync marker" {
     assert inflate_sync_find(&marked, 3) == -1;
     assert inflate_sync_find(&at_start, 0) == 0;
     assert inflate_sync_find(&unmarked, 0) == -1;
+}
+
+#[expect_trap]
+test "a gzip extra field longer than XLEN can say is refused" {
+    let mut header = GzipHeader::new();
+    header.set_extra(&ByteList::filled(65536, 0));
+}
+
+test "a gzip extra field of 65535 bytes round-trips" {
+    let mut header = GzipHeader::new();
+    header.set_extra(&ByteList::filled(65535, 7));
+    let parsed = inflate_get_gzip_header(&gzip_compress(&b"x", Z_DEFAULT_COMPRESSION, Z_DEFAULT_STRATEGY, &header)).unwrap();
+    assert parsed.extra().len() == 65535;
+}
+
+#[expect_trap]
+test "a gzip OS byte past 255 is refused" {
+    let mut header = GzipHeader::new();
+    header.set_os(256);
+}
+
+#[expect_trap]
+test "a gzip name holding NUL is refused" {
+    let mut header = GzipHeader::new();
+    header.set_name("a\u{0}b");
+}
+
+#[expect_trap]
+test "a gzip comment holding NUL is refused" {
+    let mut header = GzipHeader::new();
+    header.set_comment("a\u{0}b");
 }
