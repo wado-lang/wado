@@ -64,49 +64,48 @@ import fn wasi/task-return from "wasi/task-return";
 
 fn "wir_coalesce_locals.wado/sum_then_product"(n) {
     let total: i32;
-    let current_10: i32;
-    let $sroa_$iter_0_start_16: i32;
-    let current_19: i32;
-    let $sroa_$iter_1_exhausted_31: bool;
+    let current_11: i32;
+    let $sroa_$iter_0_next_18: i32;
+    let current_21: i32;
+    let $sroa_$iter_1_exhausted_33: bool;
     total = 0;
-    $sroa_$iter_0_start_16 = 0;
+    $sroa_$iter_0_next_18 = 0;
     b0: block {
         l1: loop {
-            break_if b0 $sroa_$iter_0_start_16 >= n;
-            $sroa_$iter_0_start_16 = local.tee current_10($sroa_$iter_0_start_16) + 1;
-            total = total + current_10;
+            break_if b0 $sroa_$iter_0_next_18 >= n;
+            $sroa_$iter_0_next_18 = local.tee current_11($sroa_$iter_0_next_18) + 1;
+            total = total + current_11;
             continue l1;
         };
     };
-    $sroa_$iter_0_start_16 = 1;
-    current_10 = 1;
-    $sroa_$iter_1_exhausted_31 = 0;
+    $sroa_$iter_0_next_18 = 1;
+    current_11 = 1;
+    $sroa_$iter_1_exhausted_33 = 0;
     b2: block {
         l3: loop {
-            $fused_$inline_core_prelude_range_wado_RangeInclusive_i32__core_prelude_iter_wado_Iterator__next_sroa_return__0: block {
-                break_if b2 $sroa_$iter_1_exhausted_31;
-                break_if b2 current_10 > n;
-                current_19 = current_10;
-                if current_10 == n {
-                    $sroa_$iter_1_exhausted_31 = 1;
-                    $sroa_$iter_0_start_16 = $sroa_$iter_0_start_16 * current_19;
-                    break $fused_$inline_core_prelude_range_wado_RangeInclusive_i32__core_prelude_iter_wado_Iterator__next_sroa_return__0;
+            $fused_$inline_core_prelude_range_wado_RangeInclusiveIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__0: block {
+                break_if b2 select i32($sroa_$iter_1_exhausted_33, 1, current_11 > n);
+                current_21 = current_11;
+                if current_11 == n {
+                    $sroa_$iter_1_exhausted_33 = 1;
+                    $sroa_$iter_0_next_18 = $sroa_$iter_0_next_18 * current_21;
+                    break $fused_$inline_core_prelude_range_wado_RangeInclusiveIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__0;
                 }
-                $inline_core_prelude_range_wado_RangeInclusive_i32__core_prelude_iter_wado_Iterator__next_sroa_return__0__$fused_$inline_i32_core_prelude_range_wado_Step__next_step_sroa_self_value_return__0: block {
-                    if current_19 == 2147483647 {
-                        $sroa_$iter_1_exhausted_31 = 1;
-                        break $inline_core_prelude_range_wado_RangeInclusive_i32__core_prelude_iter_wado_Iterator__next_sroa_return__0__$fused_$inline_i32_core_prelude_range_wado_Step__next_step_sroa_self_value_return__0;
+                $inline_core_prelude_range_wado_RangeInclusiveIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__0__$fused_$inline_i32_core_prelude_range_wado_Step__next_step_sroa_self_value_return__0: block {
+                    if current_21 == 2147483647 {
+                        $sroa_$iter_1_exhausted_33 = 1;
+                        break $inline_core_prelude_range_wado_RangeInclusiveIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__0__$fused_$inline_i32_core_prelude_range_wado_Step__next_step_sroa_self_value_return__0;
                     }
-                    current_10 = current_19 + 1;
-                    break $inline_core_prelude_range_wado_RangeInclusive_i32__core_prelude_iter_wado_Iterator__next_sroa_return__0__$fused_$inline_i32_core_prelude_range_wado_Step__next_step_sroa_self_value_return__0;
+                    current_11 = current_21 + 1;
+                    break $inline_core_prelude_range_wado_RangeInclusiveIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__0__$fused_$inline_i32_core_prelude_range_wado_Step__next_step_sroa_self_value_return__0;
                 };
-                $sroa_$iter_0_start_16 = $sroa_$iter_0_start_16 * current_19;
-                break $fused_$inline_core_prelude_range_wado_RangeInclusive_i32__core_prelude_iter_wado_Iterator__next_sroa_return__0;
+                $sroa_$iter_0_next_18 = $sroa_$iter_0_next_18 * current_21;
+                break $fused_$inline_core_prelude_range_wado_RangeInclusiveIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__0;
             };
             continue l3;
         };
     };
-    return total + $sroa_$iter_0_start_16;
+    return total + $sroa_$iter_0_next_18;
 }
 
 fn "wir_coalesce_locals.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {

@@ -56,13 +56,13 @@ iterator, one that advances what it points to:
 
 ```wado
 test "a loop over the iterator itself advances it" {
-    let mut r = 0..<5;
+    let mut r = (0..<5).into_iter();
     for let x of r { if x == 1 { break; } }
     assert r.next() matches { Some(2) };
 }
 
 test "a loop over `&mut it` advances it" {
-    let mut r = 0..<5;
+    let mut r = (0..<5).into_iter();
     for let x of &mut r { if x == 1 { break; } }
     assert r.next() matches { Some(2) };
 }
@@ -82,7 +82,7 @@ fn first_two<I: Iterator<Item = i32> + RefMut>(it: &mut I) -> List<i32> with _ {
 }
 
 test "an adapter called on a `&mut I` advances the caller's iterator" {
-    let mut r = 0..<5;
+    let mut r = (0..<5).into_iter();
     assert first_two(&mut r) == [0, 1];
     assert r.next() matches { Some(2) };
 }

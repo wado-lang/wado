@@ -126,9 +126,10 @@ pub struct RangeExclusive<T: Ord> {
 pub struct RangeInclusive<T: Ord> {
     pub start: T,
     pub end: T,
-    exhausted: bool,  // private: tracks whether the iterator has yielded `end`
 }
 ```
+
+A range is a value: its bounds, and nothing that changes as it is walked.
 
 **Why `RangeExclusive` / `RangeInclusive`**: The operators `..<` (exclusive) and `..=` (inclusive) are symmetric and self-documenting. The type names mirror this: both explicitly state the boundary rule. Unlike Rust's `Range` / `RangeInclusive` or Swift's `Range` / `ClosedRange`, Wado avoids an asymmetric "default" name.
 
@@ -196,7 +197,13 @@ The check applies only to literal expressions (integer, float, and character lit
 
 ### Iteration
 
-Ranges implement `Iterator` and `IntoIterator` for integer and char types via bounded impl blocks.
+Ranges implement `IntoIterator` for integer and char types via bounded impl
+blocks. A range is not an iterator: `into_iter` starts a walk,
+`RangeExclusiveIter` or `RangeInclusiveIter`, which carries the position. A loop
+over a range therefore leaves it as it is, so a range variable is walked
+without `let mut` and can be walked again. Rust made `Range` its own iterator,
+and its users' complaints (a range is not `Copy`, and a loop consumes it) led to
+the `IntoIterator`-only range types of Rust RFC 3550.
 
 #### Step Trait
 
@@ -230,79 +237,31 @@ impl Step for char {
 }
 ```
 
-#### Iterator Implementations
+#### The Walks
 
 ```wado
-impl Iterator for RangeExclusive<T: Step + Ord> {
+pub struct RangeExclusiveIter<T: Ord> { next: T, end: T }
+pub struct RangeInclusiveIter<T: Ord> { next: T, end: T, exhausted: bool }
+
+impl<T: Step + Ord> IntoIterator for RangeExclusive<T> {
     type Item = T;
+    type Iter = RangeExclusiveIter<T>;
 
-    fn next(&mut self) -> Option<T> {
-        if self.start >= self.end {
-            return null;
-        }
-        let current = self.start;
-        if let Some(next) = current.next_step() {
-            self.start = next;
-        } else {
-            // Overflow — make the range empty so iteration stops
-            self.start = self.end;
-        }
-        return Option::<T>::Some(current);
-    }
-}
-
-impl Iterator for RangeInclusive<T: Step + Ord> {
-    type Item = T;
-
-    fn next(&mut self) -> Option<T> {
-        if self.exhausted {
-            return null;
-        }
-        if self.start > self.end {
-            return null;
-        }
-        let current = self.start;
-        if self.start == self.end {
-            self.exhausted = true;
-            return Option::<T>::Some(current);
-        }
-        if let Some(next) = current.next_step() {
-            self.start = next;
-        } else {
-            self.exhausted = true;
-        }
-        return Option::<T>::Some(current);
+    fn into_iter(&self) -> RangeExclusiveIter<T> {
+        return RangeExclusiveIter { next: self.start, end: self.end };
     }
 }
 ```
 
-**`RangeInclusive` and T::MAX**: `RangeInclusive` must correctly handle the case where `end == T::MAX` (e.g., `0u8..=255`). The private `exhausted` field solves this: when `start == end`, the last element is yielded and `exhausted` is set to `true`. On the next call, `next()` returns `null` immediately — no overflow. This is the same approach used by Rust and Swift. The `exhausted` field is private so it does not appear in the constructor syntax — the `..=` operator always initializes it to `false`.
+`RangeExclusiveIter::next` yields `next` and steps it, until it reaches `end`; a
+step that would overflow ends the walk.
 
-#### IntoIterator
-
-Both range types are their own iterators (the range struct itself implements Iterator), so IntoIterator returns self:
-
-```wado
-impl IntoIterator for RangeExclusive<T: Step + Ord> {
-    type Item = T;
-    type Iter = RangeExclusive<T>;
-
-    fn into_iter(&self) -> RangeExclusive<T> {
-        return *self;  // Copy (value semantics)
-    }
-}
-
-impl IntoIterator for RangeInclusive<T: Step + Ord> {
-    type Item = T;
-    type Iter = RangeInclusive<T>;
-
-    fn into_iter(&self) -> RangeInclusive<T> {
-        return *self;
-    }
-}
-```
-
-Since ranges have value semantics, copying a range into the iterator is safe and cheap.
+**`RangeInclusive` and T::MAX**: the walk must handle `end == T::MAX` (e.g.,
+`0 as u8..=255`). `RangeInclusiveIter`'s private `exhausted` field solves this:
+when `next == end`, the last element is yielded and `exhausted` is set. The next
+call returns `null` immediately, with no overflow. This is the same approach
+used by Rust and Swift. The flag lives in the walk, so the range itself carries
+only its bounds.
 
 ### Usage: For-Of Loops
 
@@ -323,10 +282,10 @@ for let c of 'a'..='z' {
 }
 // Output: abcdefghijklmnopqrstuvwxyz
 
-// With iterator combinators
-let sum = (1..=100).fold(0, |acc, x| acc + x);  // 5050
+// With iterator combinators, from the range's walk
+let sum = (1..=100).into_iter().fold(0, |acc, x| acc + x);  // 5050
 
-let evens = (0..<20).filter(|x| x % 2 == 0).collect();
+let evens = (0..<20).into_iter().filter(|x| x % 2 == 0).collect();
 // [0, 2, 4, 6, 8, 10, 12, 14, 16, 18]
 ```
 
@@ -567,7 +526,7 @@ A range has no step of its own. `step_by` is an `Iterator` method, so it works o
 every iterator and not on ranges alone:
 
 ```wado
-for let i of (0..<100).step_by(2) {
+for let i of (0..<100).into_iter().step_by(2) {
     // every other number
 }
 ```
@@ -593,18 +552,19 @@ A general `.rev()` iterator combinator can be added later to the `Iterator` trai
 ;; RangeExclusive<i32>
 (type $RangeExclusive_i32 (struct (field $start i32) (field $end i32)))
 
-;; RangeInclusive<i32> (with exhausted flag for Iterator)
-(type $RangeInclusive_i32 (struct (field $start i32) (field $end i32) (field $exhausted i32)))
+;; RangeInclusive<i32>
+(type $RangeInclusive_i32 (struct (field $start i32) (field $end i32)))
 ```
 
-For iteration, the `exhausted` flag is only present in `RangeInclusive` and only when it is used as an iterator (monomorphization can elide it when only `contains` is used).
+The `exhausted` flag lives in `RangeInclusiveIter`, the walk, so a range used
+only for `contains` or a slice never carries it.
 
 ## Consequences
 
 ### Positive
 
 1. **Idiomatic counted loops**: `for let i of 0..<10` is clearer and more concise than C-style `for`
-2. **Works with existing iterator system**: Ranges plug directly into `for-of`, `map`, `filter`, `fold`, etc.
+2. **Works with existing iterator system**: Ranges plug directly into `for-of`, and their `into_iter()` into `map`, `filter`, `fold`, etc.
 3. **Type-safe membership testing**: `(0.0..<1.0).contains(&x)` works for any `Ord` type
 4. **List slicing sugar**: `arr[1..<5]` is more natural than `arr.slice(1, 5)`
 5. **Range patterns in match**: `0..<10 => ...` and `'a'..='z' => ...` replace verbose guard chains

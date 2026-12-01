@@ -1,5 +1,5 @@
 // `Ord` is derived for `P` where the range literal needs it, and `Eq` comes
-// with it as its supertrait. `RangeInclusive::next`, a prelude body bound by
+// with it as its supertrait. `RangeInclusiveIter::next`, a prelude body bound by
 // `T: Ord`, compares with `==`, so the derived `Eq` must be there for it even
 // when nothing in this module compares two `P`s.
 
@@ -14,7 +14,7 @@ impl Step for P {
 }
 
 export fn run() {
-    let mut r = P { n: 0 }..=P { n: 1 };
+    let mut r = (P { n: 0 }..=P { n: 1 }).into_iter();
     assert r.next().unwrap().n == 0;
     assert r.next() matches { null };
 }

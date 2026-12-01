@@ -169,166 +169,165 @@ fn "loop_unroll_step_mid_body.wado/weighted"(x, n) {
 fn "loop_unroll_step_mid_body.wado/run"() with Stdout {
     let len_0: i32;
     let a: ref Array<i32>;
-    let current_15: i32;
-    let $sroa_$iter_0_start_55: i32;
-    let current_60: i32;
-    let $cm_pair_7_72: i64;
-    let $value_128: i32;
-    let $sroa_text_repr_146: ref Array<u8>;
-    let $sroa_text_used_147: i32;
-    let $sroa_$iter_1_start_148: i32;
-    let $sroa_$iter_1_exhausted_150: bool;
-    let $sroa_write_back_155: ref "core:prelude/string.wado//String";
-    let $sroa_sums_repr_157: ref Array<i32>;
-    let $sroa_weights_repr_159: ref Array<i32>;
-    let $sroa_write_back_161: ref "core:prelude/list.wado//List<i32>";
-    let $temp_inline_core_prelude_reflect_wado_TemplateHole_loop_unroll_step_mid_body_wado__tmpl_7ab51489603b688b_core_prelude_list_wado_List_i32____fmt_24_0_219: ref null "core:prelude/format.wado//Formatter";
+    let current_16: i32;
+    let $sroa_$iter_0_next_57: i32;
+    let current_62: i32;
+    let $cm_pair_7_74: i64;
+    let $value_130: i32;
+    let $sroa_text_repr_148: ref Array<u8>;
+    let $sroa_text_used_149: i32;
+    let $sroa_$iter_1_next_150: i32;
+    let $sroa_$iter_1_exhausted_152: bool;
+    let $sroa_write_back_157: ref "core:prelude/string.wado//String";
+    let $sroa_sums_repr_159: ref Array<i32>;
+    let $sroa_weights_repr_161: ref Array<i32>;
+    let $sroa_write_back_163: ref "core:prelude/list.wado//List<i32>";
+    let $temp_inline_core_prelude_reflect_wado_TemplateHole_loop_unroll_step_mid_body_wado__tmpl_7ab51489603b688b_core_prelude_list_wado_List_i32____fmt_24_0_221: ref null "core:prelude/format.wado//Formatter";
     a = builtin::array_new<i32>(local.tee len_0(black_box(10)));
-    $sroa_text_repr_146 = builtin::array_new<u8>(0);
-    $sroa_text_used_147 = 0;
-    $sroa_$iter_0_start_55 = 0;
+    $sroa_text_repr_148 = builtin::array_new<u8>(0);
+    $sroa_text_used_149 = 0;
+    $sroa_$iter_0_next_57 = 0;
     b8: block {
         l9: loop {
-            break_if b8 $sroa_$iter_0_start_55 >= len_0;
-            $sroa_$iter_0_start_55 = local.tee current_15($sroa_$iter_0_start_55) + 1;
-            builtin::array_set<i32>(a, current_15, (current_15 * 3) + 1);
+            break_if b8 $sroa_$iter_0_next_57 >= len_0;
+            $sroa_$iter_0_next_57 = local.tee current_16($sroa_$iter_0_next_57) + 1;
+            builtin::array_set<i32>(a, current_16, (current_16 * 3) + 1);
             continue l9;
         };
     };
-    $sroa_sums_repr_157 = array.new_fixed<i32>();
-    $sroa_$iter_0_start_55 = 0;
-    $sroa_weights_repr_159 = array.new_fixed<i32>();
-    current_15 = 0;
-    $sroa_$iter_1_start_148 = 0;
-    $sroa_$iter_1_exhausted_150 = 0;
+    $sroa_sums_repr_159 = array.new_fixed<i32>();
+    $sroa_$iter_0_next_57 = 0;
+    $sroa_weights_repr_161 = array.new_fixed<i32>();
+    current_16 = 0;
+    $sroa_$iter_1_next_150 = 0;
+    $sroa_$iter_1_exhausted_152 = 0;
     b10: block {
         l11: loop {
-            $fused_$inline_core_prelude_range_wado_RangeInclusive_i32__core_prelude_iter_wado_Iterator__next_sroa_return__1: block {
-                break_if b10 $sroa_$iter_1_exhausted_150;
-                break_if b10 $sroa_$iter_1_start_148 > len_0;
-                current_60 = $sroa_$iter_1_start_148;
-                if $sroa_$iter_1_start_148 == len_0 {
-                    $sroa_$iter_1_exhausted_150 = 1;
-                    $value_128 = block -> i32 {
-                        "loop_unroll_step_mid_body.wado/byte_sum"($sroa_text_repr_146, $sroa_text_used_147);
+            $fused_$inline_core_prelude_range_wado_RangeInclusiveIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__1: block {
+                break_if b10 select i32($sroa_$iter_1_exhausted_152, 1, $sroa_$iter_1_next_150 > len_0);
+                current_62 = $sroa_$iter_1_next_150;
+                if $sroa_$iter_1_next_150 == len_0 {
+                    $sroa_$iter_1_exhausted_152 = 1;
+                    $value_130 = block -> i32 {
+                        "loop_unroll_step_mid_body.wado/byte_sum"($sroa_text_repr_148, $sroa_text_used_149);
                     };
-                    if @unlikely($sroa_$iter_0_start_55 >= builtin::array_len($sroa_sums_repr_157)) {
+                    if @unlikely($sroa_$iter_0_next_57 >= builtin::array_len($sroa_sums_repr_159)) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_161(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_sums_repr_157, used: $sroa_$iter_0_start_55 }));
-                        $sroa_sums_repr_157 = $sroa_write_back_161.repr;
+                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_163(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_sums_repr_159, used: $sroa_$iter_0_next_57 }));
+                        $sroa_sums_repr_159 = $sroa_write_back_163.repr;
                     }
-                    builtin::array_set<i32>($sroa_sums_repr_157, $sroa_$iter_0_start_55, $value_128);
-                    $sroa_$iter_0_start_55 = $sroa_$iter_0_start_55 + 1;
-                    current_60 = "loop_unroll_step_mid_body.wado/weighted"(a, current_60);
-                    if @unlikely(current_15 >= builtin::array_len($sroa_weights_repr_159)) {
+                    builtin::array_set<i32>($sroa_sums_repr_159, $sroa_$iter_0_next_57, $value_130);
+                    $sroa_$iter_0_next_57 = $sroa_$iter_0_next_57 + 1;
+                    current_62 = "loop_unroll_step_mid_body.wado/weighted"(a, current_62);
+                    if @unlikely(current_16 >= builtin::array_len($sroa_weights_repr_161)) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_161(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_weights_repr_159, used: current_15 }));
-                        $sroa_weights_repr_159 = $sroa_write_back_161.repr;
+                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_163(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_weights_repr_161, used: current_16 }));
+                        $sroa_weights_repr_161 = $sroa_write_back_163.repr;
                     }
-                    builtin::array_set<i32>($sroa_weights_repr_159, current_15, current_60);
-                    current_15 = current_15 + 1;
-                    if @unlikely(local.tee current_60($sroa_text_used_147 + 2) > builtin::array_len($sroa_text_repr_146)) {
+                    builtin::array_set<i32>($sroa_weights_repr_161, current_16, current_62);
+                    current_16 = current_16 + 1;
+                    if @unlikely(local.tee current_62($sroa_text_used_149 + 2) > builtin::array_len($sroa_text_repr_148)) {
                         cold_path;
-                        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_155(struct.new "core:prelude/string.wado//String" { repr: $sroa_text_repr_146, used: $sroa_text_used_147 }), current_60);
-                        $sroa_text_repr_146 = $sroa_write_back_155.repr;
+                        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_157(struct.new "core:prelude/string.wado//String" { repr: $sroa_text_repr_148, used: $sroa_text_used_149 }), current_62);
+                        $sroa_text_repr_148 = $sroa_write_back_157.repr;
                     }
-                    $value_128 = $sroa_text_used_147;
-                    $sroa_text_used_147 = current_60;
-                    builtin::array_copy<u8>($sroa_text_repr_146, $value_128, global:loop_unroll_step_mid_body.wado::$const_obj_0, 0, 2);
-                    break $fused_$inline_core_prelude_range_wado_RangeInclusive_i32__core_prelude_iter_wado_Iterator__next_sroa_return__1;
+                    $value_130 = $sroa_text_used_149;
+                    $sroa_text_used_149 = current_62;
+                    builtin::array_copy<u8>($sroa_text_repr_148, $value_130, global:loop_unroll_step_mid_body.wado::$const_obj_0, 0, 2);
+                    break $fused_$inline_core_prelude_range_wado_RangeInclusiveIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__1;
                 }
-                $inline_core_prelude_range_wado_RangeInclusive_i32__core_prelude_iter_wado_Iterator__next_sroa_return__1__$fused_$inline_i32_core_prelude_range_wado_Step__next_step_sroa_self_value_return__0: block {
-                    if current_60 == 2147483647 {
-                        $sroa_$iter_1_exhausted_150 = 1;
-                        break $inline_core_prelude_range_wado_RangeInclusive_i32__core_prelude_iter_wado_Iterator__next_sroa_return__1__$fused_$inline_i32_core_prelude_range_wado_Step__next_step_sroa_self_value_return__0;
+                $inline_core_prelude_range_wado_RangeInclusiveIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__1__$fused_$inline_i32_core_prelude_range_wado_Step__next_step_sroa_self_value_return__0: block {
+                    if current_62 == 2147483647 {
+                        $sroa_$iter_1_exhausted_152 = 1;
+                        break $inline_core_prelude_range_wado_RangeInclusiveIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__1__$fused_$inline_i32_core_prelude_range_wado_Step__next_step_sroa_self_value_return__0;
                     }
-                    $sroa_$iter_1_start_148 = current_60 + 1;
-                    break $inline_core_prelude_range_wado_RangeInclusive_i32__core_prelude_iter_wado_Iterator__next_sroa_return__1__$fused_$inline_i32_core_prelude_range_wado_Step__next_step_sroa_self_value_return__0;
+                    $sroa_$iter_1_next_150 = current_62 + 1;
+                    break $inline_core_prelude_range_wado_RangeInclusiveIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__1__$fused_$inline_i32_core_prelude_range_wado_Step__next_step_sroa_self_value_return__0;
                 };
-                $value_128 = block -> i32 {
-                    "loop_unroll_step_mid_body.wado/byte_sum"($sroa_text_repr_146, $sroa_text_used_147);
+                $value_130 = block -> i32 {
+                    "loop_unroll_step_mid_body.wado/byte_sum"($sroa_text_repr_148, $sroa_text_used_149);
                 };
-                if @unlikely($sroa_$iter_0_start_55 >= builtin::array_len($sroa_sums_repr_157)) {
+                if @unlikely($sroa_$iter_0_next_57 >= builtin::array_len($sroa_sums_repr_159)) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_161(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_sums_repr_157, used: $sroa_$iter_0_start_55 }));
-                    $sroa_sums_repr_157 = $sroa_write_back_161.repr;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_163(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_sums_repr_159, used: $sroa_$iter_0_next_57 }));
+                    $sroa_sums_repr_159 = $sroa_write_back_163.repr;
                 }
-                builtin::array_set<i32>($sroa_sums_repr_157, $sroa_$iter_0_start_55, $value_128);
-                $sroa_$iter_0_start_55 = $sroa_$iter_0_start_55 + 1;
-                current_60 = "loop_unroll_step_mid_body.wado/weighted"(a, current_60);
-                if @unlikely(current_15 >= builtin::array_len($sroa_weights_repr_159)) {
+                builtin::array_set<i32>($sroa_sums_repr_159, $sroa_$iter_0_next_57, $value_130);
+                $sroa_$iter_0_next_57 = $sroa_$iter_0_next_57 + 1;
+                current_62 = "loop_unroll_step_mid_body.wado/weighted"(a, current_62);
+                if @unlikely(current_16 >= builtin::array_len($sroa_weights_repr_161)) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_161(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_weights_repr_159, used: current_15 }));
-                    $sroa_weights_repr_159 = $sroa_write_back_161.repr;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_163(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_weights_repr_161, used: current_16 }));
+                    $sroa_weights_repr_161 = $sroa_write_back_163.repr;
                 }
-                builtin::array_set<i32>($sroa_weights_repr_159, current_15, current_60);
-                current_15 = current_15 + 1;
-                if @unlikely(local.tee current_60($sroa_text_used_147 + 2) > builtin::array_len($sroa_text_repr_146)) {
+                builtin::array_set<i32>($sroa_weights_repr_161, current_16, current_62);
+                current_16 = current_16 + 1;
+                if @unlikely(local.tee current_62($sroa_text_used_149 + 2) > builtin::array_len($sroa_text_repr_148)) {
                     cold_path;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_155(struct.new "core:prelude/string.wado//String" { repr: $sroa_text_repr_146, used: $sroa_text_used_147 }), current_60);
-                    $sroa_text_repr_146 = $sroa_write_back_155.repr;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_157(struct.new "core:prelude/string.wado//String" { repr: $sroa_text_repr_148, used: $sroa_text_used_149 }), current_62);
+                    $sroa_text_repr_148 = $sroa_write_back_157.repr;
                 }
-                $value_128 = $sroa_text_used_147;
-                $sroa_text_used_147 = current_60;
-                builtin::array_copy<u8>($sroa_text_repr_146, $value_128, global:loop_unroll_step_mid_body.wado::$const_obj_0, 0, 2);
-                break $fused_$inline_core_prelude_range_wado_RangeInclusive_i32__core_prelude_iter_wado_Iterator__next_sroa_return__1;
+                $value_130 = $sroa_text_used_149;
+                $sroa_text_used_149 = current_62;
+                builtin::array_copy<u8>($sroa_text_repr_148, $value_130, global:loop_unroll_step_mid_body.wado::$const_obj_0, 0, 2);
+                break $fused_$inline_core_prelude_range_wado_RangeInclusiveIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__1;
             };
             continue l11;
         };
     };
-    $sroa_write_back_155 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
+    $sroa_write_back_157 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__format_loop_unroll_step_mid_body_wado__tmpl_7ab51489603b688b__core_prelude_list_wado_List_i32____spec0_spec0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
         break $inline_core_prelude_string_wado_String__format_loop_unroll_step_mid_body_wado__tmpl_7ab51489603b688b__core_prelude_list_wado_List_i32____spec0_spec0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_20;
     };
-    $temp_inline_core_prelude_reflect_wado_TemplateHole_loop_unroll_step_mid_body_wado__tmpl_7ab51489603b688b_core_prelude_list_wado_List_i32____fmt_24_0_219 = struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: $sroa_write_back_155 };
-    "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$spec0$dae[start,marker]"($sroa_sums_repr_157, $sroa_$iter_0_start_55, $temp_inline_core_prelude_reflect_wado_TemplateHole_loop_unroll_step_mid_body_wado__tmpl_7ab51489603b688b_core_prelude_list_wado_List_i32____fmt_24_0_219, 256);
+    $temp_inline_core_prelude_reflect_wado_TemplateHole_loop_unroll_step_mid_body_wado__tmpl_7ab51489603b688b_core_prelude_list_wado_List_i32____fmt_24_0_221 = struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: $sroa_write_back_157 };
+    "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$spec0$dae[start,marker]"($sroa_sums_repr_159, $sroa_$iter_0_next_57, $temp_inline_core_prelude_reflect_wado_TemplateHole_loop_unroll_step_mid_body_wado__tmpl_7ab51489603b688b_core_prelude_list_wado_List_i32____fmt_24_0_221, 256);
     $inline_core_prelude_string_wado_String__format_loop_unroll_step_mid_body_wado__tmpl_7ab51489603b688b__core_prelude_list_wado_List_i32____spec0_spec0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_36: block {
         break $inline_core_prelude_string_wado_String__format_loop_unroll_step_mid_body_wado__tmpl_7ab51489603b688b__core_prelude_list_wado_List_i32____spec0_spec0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_36;
     };
-    len_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_72("wasi/stream-new"()));
-    $sroa_text_used_147 = builtin::i32_wrap_i64($cm_pair_7_72 >> 32_i64);
+    len_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_74("wasi/stream-new"()));
+    $sroa_text_used_149 = builtin::i32_wrap_i64($cm_pair_7_74 >> 32_i64);
     len_0 = "loop_unroll_step_mid_body.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(len_0);
-    builtin::array_copy<u8>(local.tee $sroa_text_repr_146(builtin::array_new<u8>(local.tee $sroa_$iter_0_start_55($sroa_write_back_155.used) + 1)), 0, $sroa_write_back_155.repr, 0, $sroa_$iter_0_start_55);
-    builtin::array_set_u8($sroa_text_repr_146, $sroa_$iter_0_start_55, 10);
+    builtin::array_copy<u8>(local.tee $sroa_text_repr_148(builtin::array_new<u8>(local.tee $sroa_$iter_0_next_57($sroa_write_back_157.used) + 1)), 0, $sroa_write_back_157.repr, 0, $sroa_$iter_0_next_57);
+    builtin::array_set_u8($sroa_text_repr_148, $sroa_$iter_0_next_57, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        $sroa_$iter_0_start_55 = $sroa_$iter_0_start_55 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($sroa_text_used_147, $sroa_text_repr_146, 0, $sroa_$iter_0_start_55);
+        $sroa_$iter_0_next_57 = $sroa_$iter_0_next_57 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"($sroa_text_used_149, $sroa_text_repr_148, 0, $sroa_$iter_0_next_57);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/stream-drop-writable"($sroa_text_used_147);
+        "wasi/stream-drop-writable"($sroa_text_used_149);
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(len_0);
     }
-    $sroa_write_back_155 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
+    $sroa_write_back_157 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__format_loop_unroll_step_mid_body_wado__tmpl_7ab51489603b688b__core_prelude_list_wado_List_i32____spec0_spec0_sroa_t_h0__1__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
         break $inline_core_prelude_string_wado_String__format_loop_unroll_step_mid_body_wado__tmpl_7ab51489603b688b__core_prelude_list_wado_List_i32____spec0_spec0_sroa_t_h0__1__$inline_core_prelude_string_wado_String__internal_push_view_20;
     };
-    $temp_inline_core_prelude_reflect_wado_TemplateHole_loop_unroll_step_mid_body_wado__tmpl_7ab51489603b688b_core_prelude_list_wado_List_i32____fmt_24_0_219 = struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: $sroa_write_back_155 };
-    "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$spec0$dae[start,marker]"($sroa_weights_repr_159, current_15, $temp_inline_core_prelude_reflect_wado_TemplateHole_loop_unroll_step_mid_body_wado__tmpl_7ab51489603b688b_core_prelude_list_wado_List_i32____fmt_24_0_219, 256);
+    $temp_inline_core_prelude_reflect_wado_TemplateHole_loop_unroll_step_mid_body_wado__tmpl_7ab51489603b688b_core_prelude_list_wado_List_i32____fmt_24_0_221 = struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: $sroa_write_back_157 };
+    "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$spec0$dae[start,marker]"($sroa_weights_repr_161, current_16, $temp_inline_core_prelude_reflect_wado_TemplateHole_loop_unroll_step_mid_body_wado__tmpl_7ab51489603b688b_core_prelude_list_wado_List_i32____fmt_24_0_221, 256);
     $inline_core_prelude_string_wado_String__format_loop_unroll_step_mid_body_wado__tmpl_7ab51489603b688b__core_prelude_list_wado_List_i32____spec0_spec0_sroa_t_h0__1__$inline_core_prelude_string_wado_String__internal_push_view_36: block {
         break $inline_core_prelude_string_wado_String__format_loop_unroll_step_mid_body_wado__tmpl_7ab51489603b688b__core_prelude_list_wado_List_i32____spec0_spec0_sroa_t_h0__1__$inline_core_prelude_string_wado_String__internal_push_view_36;
     };
-    len_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_72("wasi/stream-new"()));
-    $sroa_text_used_147 = builtin::i32_wrap_i64($cm_pair_7_72 >> 32_i64);
+    len_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_74("wasi/stream-new"()));
+    $sroa_text_used_149 = builtin::i32_wrap_i64($cm_pair_7_74 >> 32_i64);
     len_0 = "loop_unroll_step_mid_body.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(len_0);
-    builtin::array_copy<u8>(local.tee $sroa_text_repr_146(builtin::array_new<u8>(local.tee $sroa_$iter_0_start_55($sroa_write_back_155.used) + 1)), 0, $sroa_write_back_155.repr, 0, $sroa_$iter_0_start_55);
-    builtin::array_set_u8($sroa_text_repr_146, $sroa_$iter_0_start_55, 10);
+    builtin::array_copy<u8>(local.tee $sroa_text_repr_148(builtin::array_new<u8>(local.tee $sroa_$iter_0_next_57($sroa_write_back_157.used) + 1)), 0, $sroa_write_back_157.repr, 0, $sroa_$iter_0_next_57);
+    builtin::array_set_u8($sroa_text_repr_148, $sroa_$iter_0_next_57, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        $sroa_$iter_0_start_55 = $sroa_$iter_0_start_55 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($sroa_text_used_147, $sroa_text_repr_146, 0, $sroa_$iter_0_start_55);
+        $sroa_$iter_0_next_57 = $sroa_$iter_0_next_57 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"($sroa_text_used_149, $sroa_text_repr_148, 0, $sroa_$iter_0_next_57);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/stream-drop-writable"($sroa_text_used_147);
+        "wasi/stream-drop-writable"($sroa_text_used_149);
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {

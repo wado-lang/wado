@@ -207,39 +207,39 @@ import fn wasi/task-return from "wasi/task-return";
 
 fn "ref_elim_handle_call_arg.wado/fill"(n) {
     let current: i32;
-    let $sroa_out_repr_28: ref Array<i32>;
-    let $sroa_out_used_29: i32;
-    let $sroa_$iter_0_start_30: i32;
-    let $sroa_write_back_32: ref "core:prelude/list.wado//List<i32>";
-    $sroa_out_repr_28 = array.new_fixed<i32>();
-    $sroa_out_used_29 = 0;
-    $sroa_$iter_0_start_30 = 0;
+    let $sroa_out_repr_29: ref Array<i32>;
+    let $sroa_out_used_30: i32;
+    let $sroa_$iter_0_next_31: i32;
+    let $sroa_write_back_33: ref "core:prelude/list.wado//List<i32>";
+    $sroa_out_repr_29 = array.new_fixed<i32>();
+    $sroa_out_used_30 = 0;
+    $sroa_$iter_0_next_31 = 0;
     b0: block {
         l1: loop {
-            break_if b0 $sroa_$iter_0_start_30 >= n;
-            $sroa_$iter_0_start_30 = local.tee current($sroa_$iter_0_start_30) + 1;
+            break_if b0 $sroa_$iter_0_next_31 >= n;
+            $sroa_$iter_0_next_31 = local.tee current($sroa_$iter_0_next_31) + 1;
             if (current % 3) == 0 {
-                if @unlikely($sroa_out_used_29 >= builtin::array_len($sroa_out_repr_28)) {
+                if @unlikely($sroa_out_used_30 >= builtin::array_len($sroa_out_repr_29)) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_32(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_out_repr_28, used: $sroa_out_used_29 }));
-                    $sroa_out_repr_28 = $sroa_write_back_32.repr;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_33(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_out_repr_29, used: $sroa_out_used_30 }));
+                    $sroa_out_repr_29 = $sroa_write_back_33.repr;
                 }
-                builtin::array_set<i32>($sroa_out_repr_28, $sroa_out_used_29, current);
-                $sroa_out_used_29 = $sroa_out_used_29 + 1;
+                builtin::array_set<i32>($sroa_out_repr_29, $sroa_out_used_30, current);
+                $sroa_out_used_30 = $sroa_out_used_30 + 1;
             } else {
                 current = current * 2;
-                if @unlikely($sroa_out_used_29 >= builtin::array_len($sroa_out_repr_28)) {
+                if @unlikely($sroa_out_used_30 >= builtin::array_len($sroa_out_repr_29)) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_32(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_out_repr_28, used: $sroa_out_used_29 }));
-                    $sroa_out_repr_28 = $sroa_write_back_32.repr;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_33(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_out_repr_29, used: $sroa_out_used_30 }));
+                    $sroa_out_repr_29 = $sroa_write_back_33.repr;
                 }
-                builtin::array_set<i32>($sroa_out_repr_28, $sroa_out_used_29, current);
-                $sroa_out_used_29 = $sroa_out_used_29 + 1;
+                builtin::array_set<i32>($sroa_out_repr_29, $sroa_out_used_30, current);
+                $sroa_out_used_30 = $sroa_out_used_30 + 1;
             }
             continue l1;
         };
     };
-    return $sroa_out_repr_28, $sroa_out_used_29;
+    return $sroa_out_repr_29, $sroa_out_used_30;
 }
 
 fn "ref_elim_handle_call_arg.wado/run"() with Stdout {
