@@ -119,17 +119,36 @@ test "names_imported_from reads a one-line and a multi-line import" {
     assert names_imported_from(&source, "./ir.wado") == ["A", "B", "C", "D"] as List<String>;
 }
 
-test "the parser emit reads the GIR, not the surface IR" {
+test "the emit reads the GIR, not the surface IR" {
     let surface: List<String> = ["Grammar", "ParserRule", "Alternative", "Element"];
-    let emit = [
-        "emit/action_gen", "emit/cst_gen", "emit/emit_context", "emit/highlight_gen", "emit/kind_set_gen",
-        "emit/parser_gen", "parser_plan", "emit/parser_runtime_gen",
-    ];
-    for let module of emit {
-        let source = fs::read_to_string(`src/${module}.wado`).unwrap();
-        let ir = if module.starts_with("emit/") { "../ir.wado" } else { "./ir.wado" };
-        for let name of &names_imported_from(&source, ir) {
-            assert !surface.contains(name), `${module} imports ${name}`;
+    let mut emit: List<String> = ["src/parser_plan.wado"];
+    for let [module, _] of import_graph("src/emit").entries() {
+        emit.push(*module);
+    }
+    assert emit.len() > 10;
+    let mut reached: List<String> = [];
+    for let module of &emit {
+        surface_imports(module, &surface, &mut reached);
+    }
+    assert reached.is_empty(), reached.join("\n");
+}
+
+/// Each of `surface` that `module` imports from the surface IR, and the whole
+/// IR where it imports it as a namespace, pushed to `out`.
+fn surface_imports(module: &String, surface: &List<String>, out: &mut List<String>) with Preopens {
+    let source = fs::read_to_string(module).unwrap();
+    let dir = fs::parent(module).unwrap();
+    for let written of &imported_paths(&source) {
+        if fs::normalize(fs::join(&dir, written)).unwrap() != "src/ir.wado" {
+            continue;
+        }
+        if imports_namespace(&source, written) {
+            out.push(`the surface IR as a namespace via ${module}`);
+        }
+        for let name of &names_imported_from(&source, written) {
+            if surface.contains(name) {
+                out.push(`${name} via ${module}`);
+            }
         }
     }
 }
@@ -154,21 +173,7 @@ test "the lexer emit reads its plans, not the lexer rules" {
     let mut reached: List<String> = [];
     for let module of &reachable(&graph, &"src/emit/lexer_emit.wado") {
         assert !lowering.contains(module), `the lexer emit reaches ${module}`;
-        let source = fs::read_to_string(module).unwrap();
-        let dir = fs::parent(module).unwrap();
-        for let written of &imported_paths(&source) {
-            if fs::normalize(fs::join(&dir, written)).unwrap() != "src/ir.wado" {
-                continue;
-            }
-            if imports_namespace(&source, written) {
-                reached.push(`the surface IR as a namespace via ${module}`);
-            }
-            for let name of &names_imported_from(&source, written) {
-                if surface.contains(name) {
-                    reached.push(`${name} via ${module}`);
-                }
-            }
-        }
+        surface_imports(module, &surface, &mut reached);
     }
     assert reached.is_empty(), reached.join("\n");
 }

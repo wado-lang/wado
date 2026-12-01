@@ -14,6 +14,7 @@ use { decision_predicates } from "../src/gate_conditions.wado";
 use { Alternative, ParserRule } from "../src/ir.wado";
 use { Visibility } from "../src/ir_vocab.wado";
 use { CodeWriter } from "wado-lang:wadopoet";
+use { kind_id } from "./support/fixtures.wado";
 use {
     Diagnostics,
     RuleHeader,
@@ -81,8 +82,7 @@ fn self_ref_call(min_prec_arg: Option<i32>) -> ScanElement {
 test "alt-scan passes a self-ref's stamped min_prec verbatim" {
     let mut ctx = lr_ctx();
     let mut w = CodeWriter::new();
-    let names: List<String> = ["TK_X"];
-    let x = ctx.analysis.token_ids_of(&names)[0];
+    let x = kind_id(&ctx.vocabulary, &"TK_X");
     let elements: List<ScanElement> = [
         ScanElement::Token(ScanTokenElement { kind: x }),
         self_ref_call(null),

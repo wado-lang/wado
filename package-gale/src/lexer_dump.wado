@@ -55,7 +55,7 @@ struct DumpOut {
 /// `generate` settles for `gen_lexer`, read out.
 internal fn render_lexer_dump(assembled: &Grammar) -> String {
     let mut grammar = *assembled;
-    let LexerDecisions { routes, plans, tokenize, .. } = lower_for_emit(&mut grammar, GenSettings {}).lexer;
+    let LexerDecisions { routes, plans, tokenize, .. } = lower_for_emit(&mut grammar, GenSettings {}).settle_lexer(&grammar);
 
     let mut o = DumpOut {
         text: String::with_capacity(256 + 192 * routes.len()),

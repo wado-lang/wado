@@ -17,6 +17,7 @@ use { parse, assemble_grammar } from "../../src/g4/parser.wado";
 use { Atn, build_atn_with } from "../../src/atn.wado";
 use { lower } from "../../src/lower.wado";
 use { LoweredGrammar } from "../../src/gir/gir.wado";
+use { TokenVocabulary } from "../../src/gir/token_vocabulary.wado";
 use { TokenKinds, resolve_kind_ids } from "../../src/token_kinds.wado";
 use { LowerContext } from "../../src/lower_context.wado";
 use { GrammarAnalysis } from "../../src/grammar_analysis.wado";
@@ -80,6 +81,16 @@ internal fn empty_grammar<S: AsStrSlice>(name: S) -> Grammar {
         pending_refs: [],
         source_files: [],
     };
+}
+
+/// The id `vocabulary` gives the token `name`, which it must hold.
+internal fn kind_id(vocabulary: &TokenVocabulary, name: &String) -> i32 {
+    for let id of 0..<vocabulary.token_kind_count() {
+        if vocabulary.token_name(id) == *name {
+            return id;
+        }
+    }
+    panic(`no token kind named ${name}`);
 }
 
 internal fn tk<S: AsStrSlice>(name: S) -> Element {

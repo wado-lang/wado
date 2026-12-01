@@ -17,7 +17,8 @@ use {
 } from "./ir.wado";
 use { OptionValue, ActionLanguage } from "./ir_vocab.wado";
 use { settle_rule_follow } from "./follow_env.wado";
-use { TokenKinds, resolve_kind_ids } from "./token_kinds.wado";
+use { LitToken, TokenKinds, resolve_kind_ids } from "./token_kinds.wado";
+use { ModeAttrUse } from "./action_translate.wado";
 use {
     settle_lexer,
     lexer_rule_executes_actions,
@@ -30,7 +31,7 @@ use {
     splice_suffixed_alternations,
 } from "./lexer_lower.wado";
 use { gen_lexer, gen_token_constants } from "./emit/lexer_emit.wado";
-use { LexerDecisions } from "./gir/lexer_gir.wado";
+use { LexerDecisions, LexerTokenTable } from "./gir/lexer_gir.wado";
 use { is_case_mixed } from "./char_fold.wado";
 use { gen_parser } from "./emit/parser_gen.wado";
 use { collect_members, translate_gate_bodies } from "./action_setup.wado";
@@ -286,16 +287,39 @@ fn emit_context(lowered: &LoweredGrammar, lctx: LowerContext, atn: &Atn) -> Emit
 }
 
 /// What `generate` settles before it writes anything, and `gale dump` reports
-/// on: the lowered parser and lexer, and the context they were lowered in.
+/// on: the lowered parser, the context it was lowered in, and what the lexer
+/// is settled from.
 internal struct EmitInputs {
     pub lowered: LoweredGrammar,
-    pub lexer: LexerDecisions,
     pub lctx: LowerContext,
     pub lexer_members: MemberDecls,
     pub parser_members: MemberDecls,
     /// Built only where `needs_latn`, and empty otherwise.
     pub latn: LatnResult,
     pub needs_latn: bool,
+    pub tokens: LexerTokenTable,
+    lit_tokens: List<LitToken>,
+    /// Which of `$mode`'s fields the lexer bodies name, read before staging
+    /// translated them.
+    mode_use: ModeAttrUse,
+}
+
+impl EmitInputs {
+    /// The lexer's decisions over `grammar`, the one these inputs were lowered
+    /// from, for the two consumers that read them: `generate` and
+    /// `gale dump --lexer`.
+    pub fn settle_lexer(&self, grammar: &Grammar) -> LexerDecisions {
+        return settle_lexer(
+            grammar,
+            &self.lit_tokens,
+            atn_class_indices(&self.latn),
+            &self.lexer_members,
+            &self.lctx.settings.superclass_name,
+            &self.lctx.settings.superclass_ops,
+            &self.mode_use,
+            self.tokens,
+        );
+    }
 }
 
 /// The lexer rules the lexer ATN decides, by their index in it.
@@ -356,17 +380,7 @@ internal fn lower_for_emit(grammar: &mut Grammar, options: GenSettings) -> EmitI
     // Lowered up front, so CST emission reads `AltBody.fields` and `GroupShape`,
     // and the analysis caches and interned tables pass on to the parser emit.
     let lowered = lower(grammar, &mut lctx);
-    let lexer = settle_lexer(
-        grammar,
-        &lit_tokens,
-        atn_class_indices(&latn),
-        &lexer_members,
-        &lctx.settings.superclass_name,
-        &lctx.settings.superclass_ops,
-        &mode_use,
-        tokens,
-    );
-    return EmitInputs { lowered, lexer, lctx, lexer_members, parser_members, latn, needs_latn };
+    return EmitInputs { lowered, lctx, lexer_members, parser_members, latn, needs_latn, tokens, lit_tokens, mode_use };
 }
 
 internal fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOutput {
@@ -378,7 +392,8 @@ internal fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> Genera
             fragment_entries: options.fragment_entries,
         },
     );
-    let EmitInputs { lowered, lexer, lctx, lexer_members, parser_members, latn, needs_latn } = inputs;
+    let lexer = inputs.settle_lexer(grammar);
+    let EmitInputs { lowered, lctx, lexer_members, parser_members, latn, needs_latn, .. } = inputs;
     // Pre-size the output buffer from the grammar's rule count so the
     // bulk of `String::push_str` calls in `CodeWriter::line` don't
     // trigger `String::grow` doubling events. Empirical Rust*.g4 output

@@ -9,6 +9,7 @@ use { ParserPlan } from "../src/parser_plan.wado";
 use { GateCond, decision_predicates } from "../src/gate_conditions.wado";
 use { Diagnostics, admits_is_untestable, admits_or_everything, admits_or_untestable } from "../src/gir/gir.wado";
 use { readings_of_position } from "../src/readings.wado";
+use { kind_id } from "./support/fixtures.wado";
 
 /// A context whose token table holds the kinds these tests name, as a real
 /// grammar's is complete before emit.
@@ -33,7 +34,7 @@ fn mk_ctx() -> EmitContext {
 }
 
 fn ids(ctx: &mut EmitContext, names: List<String>) -> List<i32> {
-    return ctx.analysis.token_ids_of(&names);
+    return names.iter_ref().map(|n| kind_id(&ctx.vocabulary, n)).collect();
 }
 
 /// The id a site reading one `kind` interns as.

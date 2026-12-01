@@ -312,7 +312,9 @@ internal struct EmitContext {
     /// Rule indices by name and by snake name.
     index_by_name: HashMap<String, i32>,
     index_by_snake: HashMap<String, i32>,
-    pub analysis: GrammarAnalysis,
+    /// Read-only: `vocabulary` is its token table as of construction, so an
+    /// intern after that would leave the two disagreeing.
+    analysis: GrammarAnalysis,
     pub vocabulary: TokenVocabulary,
     pub settings: GenSettings,
     pub follow: RuleFollow,
@@ -364,6 +366,10 @@ impl EmitContext {
         };
     }
 
+    pub fn analysis(&self) -> &GrammarAnalysis {
+        return &self.analysis;
+    }
+
     /// The rule being emitted.
     pub fn current_rule(&self) -> &RuleHeader {
         return &self.rules[self.cursor.current_rule_index()];
@@ -371,7 +377,7 @@ impl EmitContext {
 
     /// The index of the parser rule `name`.
     pub fn rule_index_named<S: AsStrSlice>(&self, name: S) -> i32 {
-        return self.index_by_name[name.to_string()];
+        return self.index_by_name.get_str(name).expect("a parser rule by that name");
     }
 
     /// The header of the parser rule `name`.
@@ -380,7 +386,7 @@ impl EmitContext {
     }
 
     fn snake_index<S: AsStrSlice>(&self, snake: S) -> i32 {
-        return self.index_by_snake[snake.to_string()];
+        return self.index_by_snake.get_str(snake).expect("a parser rule by that snake name");
     }
 
     /// The header of the parser rule whose snake name is `snake`.
