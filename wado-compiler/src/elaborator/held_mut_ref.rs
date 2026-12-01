@@ -42,7 +42,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let pointee_name = self.tysys.type_table.borrow().name(pointee);
         // The fix is at the owner: holding the cell replaces holding the `&mut`.
-        let fix = "make the value a cell where it is owned, `Shared::new(value)`, and hold the cell";
+        let fix =
+            "make the value a cell where it is owned, `Shared::new(value)`, and hold the cell";
         let rewrite = if self.tysys.type_table.borrow().contains_rigid_param(pointee) {
             format!("{fix}, or bound `{pointee_name}: RefMut` to take only types written in place")
         } else {
@@ -65,9 +66,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let resolved = self.tysys.type_table.borrow().get(type_id).clone();
         match resolved {
             ResolvedType::MutRef(pointee) => match holder {
-                Holder::Held(_) if !self.borrows_in_place(pointee) => {
-                    Some((pointee, holder))
-                }
+                Holder::Held(_) if !self.borrows_in_place(pointee) => Some((pointee, holder)),
                 _ => self.held_mut_ref(pointee, holder),
             },
             // A `&mut` behind a `&` reads as a `&`, so nothing writes through

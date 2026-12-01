@@ -1961,7 +1961,9 @@ fn mixture(
             return Result::Err(refusal(node, `operand ${index} is absent, which only a weight without scales leaves`));
         }
     }
-    for let index of (QMOE_GATED..<node.inputs.len()).into_iter().filter(|i| i != QMOE_UP_ZERO_POINTS && i != QMOE_DOWN_ZERO_POINTS) {
+    for let index of (QMOE_GATED..<node.inputs.len())
+        .into_iter()
+        .filter(|i| i != QMOE_UP_ZERO_POINTS && i != QMOE_DOWN_ZERO_POINTS) {
         if node.has_operand(index) {
             return Result::Err(
                 refusal(

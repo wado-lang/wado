@@ -1763,7 +1763,10 @@ impl Graph for Cpu {
         let table_extents = self.extents_of(table);
         let rank = table_extents.len();
         let implicit = dims.index_vector_dim == indices.extents.len();
-        let offset_axes: List<i32> = (0..<rank).into_iter().filter(|a| !dims.collapsed_slice_dims.contains(&a)).collect();
+        let offset_axes: List<i32> = (0..<rank)
+            .into_iter()
+            .filter(|a| !dims.collapsed_slice_dims.contains(&a))
+            .collect();
         let extents = gathered_extents(&indices.extents, dims);
         let out_rank = extents.len();
         let batch_at: List<i32> = (0..<out_rank).into_iter().filter(|d| !dims.offset_dims.contains(&d)).collect();
@@ -1831,9 +1834,16 @@ impl Graph for Cpu {
             self.held(updates),
         ];
         let rank = operand.extents.len();
-        let window_axes: List<i32> = (0..<rank).into_iter().filter(|a| !dims.inserted_window_dims.contains(&a)).collect();
-        let index_axes: List<i32> = (0..<indices.extents.len()).into_iter().filter(|i| i != dims.index_vector_dim).collect();
+        let window_axes: List<i32> = (0..<rank)
+            .into_iter()
+            .filter(|a| !dims.inserted_window_dims.contains(&a))
+            .collect();
+        let index_axes: List<i32> = (0..<indices.extents.len())
+            .into_iter()
+            .filter(|i| i != dims.index_vector_dim)
+            .collect();
         let scatter_axes: List<i32> = (0..<updates.extents.len())
+            .into_iter()
             .filter(|d| !dims.update_window_dims.contains(&d))
             .collect();
         let own = row_major_strides(&operand.extents);
@@ -2385,8 +2395,13 @@ pub fn dot_extents(lhs: &List<i32>, rhs: &List<i32>, dims: &DotDims) -> List<i32
 /// The extents of a `gather` by indices of `indices`: each offset axis a
 /// slice size where `offset_dims` places it, the indices' batch axes between.
 pub fn gathered_extents(indices: &List<i32>, dims: &GatherDims) -> List<i32> {
-    let batch: List<i32> = (0..<indices.len()).into_iter().filter(|i| i != dims.index_vector_dim).map(|i| indices[i]).collect();
+    let batch: List<i32> = (0..<indices.len())
+        .into_iter()
+        .filter(|i| i != dims.index_vector_dim)
+        .map(|i| indices[i])
+        .collect();
     let offsets: List<i32> = (0..<dims.slice_sizes.len())
+        .into_iter()
         .filter(|a| !dims.collapsed_slice_dims.contains(&a))
         .map(|a| dims.slice_sizes[a])
         .collect();

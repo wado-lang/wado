@@ -438,7 +438,11 @@ impl Judge {
         }
         if op == "Softmax" {
             let lane = settled(softmax_lane(node, out.rank(), opset));
-            let normalized: List<i32> = if lane.flattened { (lane.axis..<out.rank()).into_iter().collect() } else { [lane.axis] };
+            let normalized: List<i32> = if lane.flattened {
+                (lane.axis..<out.rank()).into_iter().collect();
+            } else {
+                [lane.axis];
+            };
             return self.first_masked(&out, &normalized);
         }
         if is_reduction(&op) {

@@ -508,7 +508,10 @@ impl Iterator for Countdown {
 
 test "for-of drops an affine temporary it walks, and advances a place" {
     let mut seen: List<i32> = [];
-    for let x of (Countdown { left: 3, token: IteratorTestToken { id: 1 } }) {
+    for let x of (Countdown {
+        left: 3,
+        token: IteratorTestToken { id: 1 },
+    }) {
         seen.push(x);
     }
     assert seen == [2, 1, 0];

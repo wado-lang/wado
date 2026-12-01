@@ -501,9 +501,11 @@ fn lexer_alt_offers_whole(alt: &LexerAlternative, name: &String) -> bool {
             .any(|a| a.elements.len() == 1 && a.elements[0] matches { RuleRef(n) && n == *name }),
         _ => false,
     };
-    let rest_optional = (1..<alt.elements.len()).into_iter().all(
-        |i| alt.elements[i] matches { Repeat(r) && r.kind matches { _::Optional | _::Star } },
-    );
+    let rest_optional = (1..<alt.elements.len())
+        .into_iter()
+        .all(
+            |i| alt.elements[i] matches { Repeat(r) && r.kind matches { _::Optional | _::Star } },
+        );
     return offers && rest_optional;
 }
 
@@ -2637,9 +2639,11 @@ fn keyword_elem_ends(
                 .iter_ref()
                 .filter(
                     |p| *p + classes.len() <= len
-                        && (0..<classes.len()).into_iter().all(
-                            |i| keyword_chars_admitted(kw, *p + i, reading, |c| class_holds(&classes[i], c)),
-                        ),
+                        && (0..<classes.len())
+                            .into_iter()
+                            .all(
+                                |i| keyword_chars_admitted(kw, *p + i, reading, |c| class_holds(&classes[i], c)),
+                            ),
                 )
                 .map(|p| *p + classes.len())
                 .collect();
@@ -2942,6 +2946,7 @@ fn lexer_rule_total_on_first_char(rule: &LexerRule, all_rules: &List<LexerRule>)
 fn branch_catch_all_calls(calls: &List<TryCall>, members: &List<i32>) -> List<i32> {
     let last_resort = last_resort_calls(calls);
     return (0..<calls.len())
+        .into_iter()
         .filter(
             |c| calls[c].is_catch_all
                 && !last_resort.contains(&c)

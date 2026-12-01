@@ -646,7 +646,9 @@ pub fn alt_scan_escapes(
     let Some(action) = alt.actions.iter_ref().find(|a| a.kind matches { _::Action }) else {
         return out;
     };
-    let answers_after = (action.before_index..<alt.elements.len()).into_iter().any(|i| !element_is_terminal(&alt.elements[i]));
+    let answers_after = (action.before_index..<alt.elements.len())
+        .into_iter()
+        .any(|i| !element_is_terminal(&alt.elements[i]));
     if action.before_index >= from && answers_after {
         out.at_action = Option::Some([action.before_index, scan_escape_condition(settings, &ScanCond::Always).unwrap()]);
     }

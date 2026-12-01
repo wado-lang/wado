@@ -108,7 +108,11 @@ internal fn built_call(
     if op == "Softmax" {
         let lane = settled(softmax_lane(node, out.rank(), opset));
         let helper = if lane.flattened { "softmax_flattened" } else { "softmax" };
-        let normalized: List<i32> = if lane.flattened { (lane.axis..<out.rank()).into_iter().collect() } else { [lane.axis] };
+        let normalized: List<i32> = if lane.flattened {
+            (lane.axis..<out.rank()).into_iter().collect();
+        } else {
+            [lane.axis];
+        };
         let mut x = operand(0);
         for let axis of normalized {
             x = masked_along(x, &element, &out, axis, f32::NEG_INFINITY, symbols)?;
