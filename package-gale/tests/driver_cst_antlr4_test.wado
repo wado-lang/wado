@@ -148,6 +148,12 @@ test "a lexer rule's bracket opens a char set, not an argument list" {
     assert base.ends == 0, "a char set is closed by the mode, not by handleEndArgument";
 }
 
+test "a rule's options block and the prequel's tokens leave whose bracket it is" {
+    // The jar accepts both grammars.
+    assert a4_parse("lexer grammar L;\nA options { caseInsensitive = true; } : [a-z] ;\n").ok();
+    assert a4_parse("parser grammar P;\ntokens { A }\nr[int x] : A ;\n").ok();
+}
+
 //
 // ANTLRv4Lexer declares `channels { OFF_CHANNEL, COMMENT }`, so DEFAULT=0,
 // HIDDEN=1, OFF_CHANNEL=2, COMMENT=3. DOC/BLOCK/LINE comments route to

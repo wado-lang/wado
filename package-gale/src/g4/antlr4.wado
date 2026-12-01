@@ -10,7 +10,17 @@ use antlr4 from "../../assets/grammar/ANTLRv4Lexer.g4"
             options: { walk_spans: true },
         },
     };
-use { TK_ID, TK_SEMI, TK_TOKEN_REF, TK_RULE_REF, MODE_LexerCharSet } from "../../assets/grammar/ANTLRv4Lexer.g4";
+use {
+    TK_ID,
+    TK_SEMI,
+    TK_TOKEN_REF,
+    TK_RULE_REF,
+    TK_OPTIONS,
+    TK_TOKENS,
+    TK_CHANNELS,
+    TK_RBRACE,
+    MODE_LexerCharSet,
+} from "../../assets/grammar/ANTLRv4Lexer.g4";
 pub use { tokenize, parse, token_kind_name, TokenStream, ParseResult } from "../../assets/grammar/ANTLRv4Lexer.g4";
 pub use { LexerAdaptor, LexerView, Lexer, MODE_Argument } from "../../assets/grammar/ANTLRv4Lexer.g4";
 pub use {
@@ -28,6 +38,9 @@ pub struct Antlr4Base {
     /// The kind the enclosing rule's name was retyped to, or `-1` between
     /// rules — ANTLR's `currentRuleType`, reset by each `;`.
     current_rule_type: i32 = -1,
+    /// Inside an `options`, `tokens` or `channels` block, whose names and
+    /// semicolons neither name nor end a rule.
+    in_block: bool = false,
 }
 
 /// Upstream asks `Character.isUpperCase`, which is Unicode-wide;
@@ -48,15 +61,25 @@ impl Antlr4Base {
     /// The kind a token of kind `ty` is emitted as: an `ID` becomes a
     /// `TOKEN_REF` or a `RULE_REF` by the case of its first character.
     pub fn emitted(&mut self, view: &LexerView, ty: i32) -> i32 {
+        if ty == TK_OPTIONS || ty == TK_TOKENS || ty == TK_CHANNELS {
+            self.in_block = true;
+            return ty;
+        }
+        if ty == TK_RBRACE {
+            self.in_block = false;
+            return ty;
+        }
         if ty == TK_SEMI {
-            self.current_rule_type = -1;
+            if !self.in_block {
+                self.current_rule_type = -1;
+            }
             return ty;
         }
         if ty != TK_ID {
             return ty;
         }
         let retyped = if is_token_ref_name(view) { TK_TOKEN_REF } else { TK_RULE_REF };
-        if self.current_rule_type < 0 {
+        if self.current_rule_type < 0 && !self.in_block {
             self.current_rule_type = retyped;
         }
         return retyped;

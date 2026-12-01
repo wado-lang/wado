@@ -68,13 +68,9 @@ value : STRING | NUMBER | 'true' | 'false' ;";
     }
 }
 
-test "a group of one empty alternative, bare or optional, matches nothing and leaves no element" {
-    for let body of ["'a' ( ) 'b'", "'a' ( )? 'b'", "'a' ( ( ) ) 'b'"] {
-        let g = parse(`grammar Test;\nr : ${body} ;`).unwrap();
-        assert g.parser_rules[0].alternatives[0].elements.len() == 2, body;
-    }
-    let g = parse("grammar Test;\nr : 'a' ( | ) 'b' ;").unwrap();
-    assert g.parser_rules[0].alternatives[0].elements.len() == 3, "a group of two alternatives stays";
+test "an empty group keeps a labelled block from being a set" {
+    // The jar: error(130) label x assigned to a block which is not a set.
+    assert parse("grammar Test;\nr : x=(A () | B) ;") matches { Err(_) };
 }
 
 test "parser rule with labels" {
