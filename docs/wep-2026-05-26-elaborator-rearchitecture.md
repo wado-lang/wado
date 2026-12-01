@@ -1,4 +1,4 @@
-# WEP: Elaborator Architecture — TypeSystem, Signatures, Annotate, Reify
+# WEP: Elaborator Architecture — TypeSystem, Signatures, Annotate, Reify, Checks
 
 ## Context
 
@@ -9,7 +9,7 @@ trait resolution, method dispatch, name resolution, use→def recording, and
 AST → TIR construction. Adding a fact, cache, or registry had no principled
 place to land; the default was "another field on `Elaborator`."
 
-Four problems compounded as the language grew.
+Five problems compounded as the language grew.
 
 ### The elaborator was a God Object, in data and in operations
 
@@ -64,20 +64,57 @@ foreign module's import context.
 `elaborate` must produce reachability information: the LSP renders unused
 locals, imports and items (see
 [`wep-2026-05-16-unused-diagnostics.md`](./wep-2026-05-16-unused-diagnostics.md)),
-and reify emits only the items reachable from world exports, so what reaches
+and only the items reachable from world exports pass on, so what reaches
 `monomorphize` / `lower` / `optimize` is what the program can run. Neither was
 possible while the elaborator exposed no "annotation complete" checkpoint.
 
+### Every check reads the sugar itself
+
+Reify turns sugar into plain constructs. `DesugarKind` lists the forms: `assert`,
+`matches`, a comparison chain, the four `for` forms, `while`, the `while let`
+and `if let` chains, compound and destructuring assignment, a method call on an
+indexed element, and a `From` call that collapses. A `for` over an iterator
+becomes a `&mut` of its operand or a call of `into_iter`, then a `next` call each
+turn.
+
+The checks that judge what a body does run after reify but do not read what it
+emits. They read the AST and the facts the walk recorded:
+
+| Check                                             | Where                    |
+| ------------------------------------------------- | ------------------------ |
+| Ownership modes, from which reify marks the moves | `ownership::body_modes`  |
+| Affine moves and dangling references              | `affine_move_check`      |
+| Writes a scoped `&mut` stores back over           | `scoped_places`          |
+| Effects and purity                                | `effect_check`           |
+| Which outer locals a closure writes               | `CaptureWritesCollector` |
+
+So each check interprets every sugar on its own, and nothing reports a check
+that was not taught one. When the in-place `for` changed what a loop does to
+its operand, three review rounds each found another reader still holding the
+old meaning. The place classification was found twice, then the capture
+prepass, as a compiler crash. Last was the move check, which admitted a
+dangling reference.
+
+The checks read the AST for three reasons. The language service builds
+`Semantics` with `build_tir` off, so it has no TIR. Reify emits only live
+functions, so a check over TIR would miss a dead function's error. And reify
+marks moves from the modes, so the modes must exist before reify runs.
+
+Two neighbours are not of this kind. `stale_reference` already reads TIR, after
+monomorphization, since it judges each instance. `unused_variables` reads
+binders and the resolution record, which are the source's own.
+
 ## Decision
 
-`elaborate` is four components and an explicit phase order. The boundary
+`elaborate` is five components and an explicit phase order. The boundary
 between the components is enforced by types, not review:
 
 ```
 TypeSystem (+ Signatures)  — pipeline-wide queries; no AST, no sem writes, no logging
 ModuleSemantics            — per-module facts
 Elaborator                 — the per-module walker: AST in, facts out
-Reify                      — facts in, TIR out
+Reify                      — facts in, TIR out; the only reader of sugar
+Checks                     — TIR in, diagnostics out
 ```
 
 ### Phase order
@@ -91,13 +128,19 @@ annotate_bodies  — ×N, the walker; sole output is a populated ModuleSemantics
    ↓
 liveness         — reachability over every module's recorded edges
    ↓
-reify            — ×N, AST + ModuleSemantics → TirModule
+reify            — ×N, AST + ModuleSemantics → TirModule, every resolved body
+   ↓
+ownership        — the modes over TIR; marks the moves and extended temporaries
+   ↓
+checks           — moves, scoped writes, effects and purity, over TIR
+   ↓
+prune to live    — drops what liveness did not reach
    ↓
 monomorphize → lower → optimize → codegen
 ```
 
-The LSP path stops after `liveness` and consumes `Semantics`; it builds no
-TIR. The batch path runs through `reify` into the downstream pipeline.
+The language service runs through `checks` and stops there. The batch path
+runs on into the downstream pipeline. Both build TIR, so `build_tir` goes.
 
 ### TypeSystem — the pipeline-wide type knowledge
 
@@ -351,6 +394,8 @@ Every convergence below was forced by a defect where two of them disagreed:
   on `MethodInfo` rather than recounted from receiver arguments.
 - How a frame is entered — `enter_impl_frame` for a block,
   `enter_impl_method_frame` for a method within it.
+- What a sugar does — reify, the one phase that reads it. See "Checks — read
+  the desugared body" below.
 - How a frame is left — `DeclSig::instantiate` positionally,
   `instantiate_slots` by slot index (a generic, `&`-target, blanket or
   variadic-tuple impl numbers its slots differently and a partially-concrete
@@ -439,14 +484,45 @@ pub struct Elaborator<'a, H: CompilerHost> {
 - The suppression flag survives for one caller, and not the one it was built
   for: argument classification walks an argument _speculatively_ to choose
   among overloads, and a probe that records is a probe with a side effect.
+- A closure's captures come from what the walk records, not from a prepass.
+  The walk resolves every `mut` outer local a closure names through a
+  reference, whatever the closure does with it. It records each write and each
+  `&mut` use as it resolves one (`record_mut_ref`), sugar included. Which
+  locals are boxed is decided from that record once the body is walked, and
+  reify boxes what the record names.
 
-### Reify — mechanical
+### Reify — mechanical, and the only reader of sugar
 
 `reify_module(&Module, &TypeSystem, &ModuleSemantics) → TirModule`. The walker
 mirrors the AST shape; each visit method looks up the corresponding annotation
 on `ModuleSemantics.types` and emits a TIR node. No inference, no name
 resolution, no dispatch decisions. Monomorphic instances created during reify
 intern through `TypeSystem`.
+
+Reify is the one phase that reads sugar, so what it emits is the whole of what
+a body does. It emits every body whose walk logged no error, live or not,
+since a check reads TIR and must see a dead function's error. Liveness gates
+what passes on after the checks, not what reify emits. Each body qualifies on
+its own: an error in one function leaves the rest of its module reified. A
+module served from the snapshot is rehydrated, not reified, and rehydration
+still gates on liveness, since no check reads it.
+
+Reify emits each expression attached to a declaration once, in its declaring
+frame, as the walk resolved it there: a parameter default, a field default, a
+`contract` clause. That copy is the one the checks read. The copies a call
+site materializes have the same source and are not checked again.
+
+A node reify synthesizes for a sugar carries the span of the source node whose
+meaning it stands for. The `&mut` and the `next` call of a `for` carry the
+operand's span, and a `?`'s early return carries the `?`'s. A diagnostic then
+points where the AST checks point today, and the `compile_error` fixtures that
+pin positions hold it there.
+
+Reify reads no ownership mode. `assert` is the one sugar whose expansion
+depends on one: it binds an affine operand unless the condition takes it. Reify
+asks the ownership walk over the operand's TIR, which it has already emitted.
+The positions above an operand decide its mode, and a condition is read whole,
+so the sub-tree answers on its own.
 
 Completeness rule — the contract that makes reify mechanical: every fact reify
 needs to emit a node is recorded by `annotate`, keyed by `AstId`. Reify
@@ -470,6 +546,52 @@ Three boundary invariants keep it that way:
   lives once, as `ast::GenericParam::is_real_type_param`, and the sites that
   filter call it rather than re-spell it.
 
+### Checks — read the desugared body
+
+Every check that judges what a body does reads the TIR reify emits: the
+ownership modes, the move check, the scoped-place check, and the effect and
+purity checks. A TIR call names its callee's `DefId`, so a check reads the
+callee's effects and signature from `Signatures` and resolves nothing.
+
+A check reads the AST only for what the source alone says: a name, a span, a
+lint attribute. It never matches a sugar node (`Stmt::ForOf`, a `?`, a
+`let … else`) to decide what a body does. A sugar added later is reified once,
+and every check sees it.
+
+What each check sees follows from what reify emits:
+
+- A generic function is checked once, as its template, the level the AST
+  checks read. `stale_reference` stays on the monomorphized instances, since
+  what it judges depends on the type argument.
+- A tuple `for-of` is unrolled per element, so a check sees each element's
+  types and dispatch rather than the first walk's.
+- A trait's default body is replayed per impl and checked in each replay. A
+  diagnostic is reported once per position and message.
+- The ownership pass computes the modes over TIR and marks the moves and the
+  extended temporaries on the nodes, the marks reify writes today. The move
+  check reads the same marks, so the static rule and drop elaboration still
+  agree.
+
+A body whose walk logged an error gets no TIR, and so none of these checks. Its
+errors are what the user fixes first, and a check over a body with holes
+reports what the holes caused. rustc skips borrow checking such a body for the
+same reason. The batch compiler already stops before the checks on any error.
+The language service does not: it runs them over whatever facts a broken body
+left, and after this it reports them once the body resolves.
+
+The language service builds TIR on every edit. Against the body walk it already
+runs, reify costs less than the checks do:
+
+| Program                           | Reify / body walk | Checks / body walk |
+| --------------------------------- | ----------------- | ------------------ |
+| `package-gale/src/main.wado`      | 0.11              | 0.45               |
+| `package-firebrand/src/main.wado` | 0.37              | 1.17               |
+
+Measured with `wado compile --log-level debug -O0 <entry>`, summing the
+`elaborate/annotate_bodies`, `elaborate/reify` and `effect-check` spans with
+`.claude/skills/profiling-wado-compiler/scripts/analyze_spans.ts`. Reify emits
+live functions only there, so emitting every resolved body costs more.
+
 ### Liveness
 
 `liveness` computes source-level reachability between `annotate_bodies` and
@@ -477,15 +599,15 @@ Three boundary invariants keep it that way:
 is owned by
 [`wep-2026-05-16-unused-diagnostics.md`](./wep-2026-05-16-unused-diagnostics.md).
 This WEP owns the mechanism: the data it produces, the graph it walks, and the
-contract reify holds against it.
+contract the prune after the checks holds against it.
 
 `Liveness` is a non-optional field on `Semantics`, computed immediately after
 every `ModuleSemantics` is populated and before reify. It carries the items
-reachable from production roots ∪ tests (reify's gate), the candidates
-reachable from neither, and the candidates reachable from tests but not
-production. The diagnostic emitter and reify read the same reachability
-result; `CompilerOptions::unused_diagnostics` gates only whether the dead set
-is emitted as warnings, never the reify gate.
+reachable from production roots ∪ tests (the gate), the candidates reachable
+from neither, and the candidates reachable from tests but not production. The
+diagnostic emitter and the prune read the same reachability result;
+`CompilerOptions::unused_diagnostics` gates only whether the dead set is
+emitted as warnings, never the gate.
 
 Nodes are the top-level code items of every loaded module — free functions,
 impl methods, trait methods including default bodies, and globals — each keyed
@@ -570,11 +692,12 @@ implementing one are roots. Membership is
 `CompilerItem::dispatched_by_synthesis`, so the registry states the rule once
 and a trait added later cannot be forgotten.
 
-Gating reify is sound only because every semantic diagnostic that can fire on
-dead code (effect, stores, purity, world-export conformance) is produced from
-`Semantics` rather than the emitted TIR. Those checks ran on `TirModule`s
-historically, so dropping a dead function silently suppressed its error.
-`optimize/dce.rs` stays in place for the post-monomorphization population —
+Gating is sound only where no check reads what the gate drops. A semantic
+diagnostic can fire on dead code (effect, stores, purity, world-export
+conformance), so the gate sits after the checks: reify emits every resolved
+body, the checks read them all, and the prune drops what liveness did not
+reach. When the checks ran on `TirModule`s behind a gate on reify, dropping a
+dead function silently suppressed its error. `optimize/dce.rs` stays in place for the post-monomorphization population —
 monomorph clones, synthesised CM bindings, effect-dispatch helpers — that
 never passes through `Semantics`; it retires only from diagnostic emission.
 
@@ -584,8 +707,8 @@ never passes through `Semantics`; it retires only from diagnostic emission.
 question again over the monomorphized TIR, which holds a different population.
 It walks from the roots and drops every function no root reaches, so `lower`
 never translates it and `optimize` never walks it. Compiling the Gale generator
-at `-O1`, that is 11825 of 23267 functions: `lower` falls from 3.76s to 2.89s
-and `optimize` from 19.75s to 18.27s.
+at `-O1`, that is 11825 of 23267 functions: `lower` takes 0.77 of its time and
+`optimize` 0.93.
 
 A root is a CM export, a `.wasm` asset's export, a compiler item, a per-type
 bridge, a global initializer, or an impl of `Eq`, `Ord` or `ReflectVariant`.
@@ -627,7 +750,7 @@ names exposed in pipeline diagrams and entry points are `annotate` and
 `reify`. This matches the established use of "elaboration" in PL theory (Coq,
 Lean, Idris) for the same kind of work.
 
-### Rejected alternative
+### Rejected alternatives
 
 Passing a narrow "resolution context" — type table, reference sink, logger,
 scope — into the query layer, keeping on-demand foreign-signature resolution.
@@ -636,7 +759,11 @@ gate, the perspective swaps, and the per-use-site re-resolution all stay — it
 treats the symptom, and the query layer still cannot be tested without a
 walker. The digest removes the cause.
 
-## Implementation
+Recording what a sugar does to its operands as one more fact, such as "this
+operand is lent a `&mut`", and teaching every check to read it. Rejected: it
+answers the operand question for `for` alone. The next sugar a check must
+understand, such as a `?`'s conversion or a handler's dispatch, needs another
+fact and another round of teaching. TIR is that fact for every sugar at once.
 
 ### Module layout
 
@@ -730,6 +857,7 @@ Each is a grep:
 | `with_module_perspective_for` call sites         | 1      | 1   |
 | `with_reference_recording_suppressed` call sites | 1      | 1   |
 | Walker signatures taking or returning a TIR node | 0      | 0   |
+| Checks that match a sugar node                   | 0      | 5   |
 
 The perspective and suppression rows are floors, not zeroes, and each is a
 walker frame rather than a query: the perspective swap is the retry a travelled
@@ -737,6 +865,49 @@ expression gets when it spells a generic type only its own module imports
 ([`wep-2026-04-11-default-arguments.md`](./wep-2026-04-11-default-arguments.md)),
 and the surviving suppression is the argument-classification probe. Every row
 whose count exceeds its target is on the [roadmap](#roadmap).
+
+### Trade-offs
+
+- Batch compilation walks each body twice: `annotate_bodies` for the facts,
+  `reify` for the emission. Merging the two back into one walk is not on the
+  table — the phase boundary is the load-bearing decision.
+- The language service reifies every resolved body on every edit, which the
+  measurement under "Checks — read the desugared body" sizes.
+- A body with a walk error reports none of the checks until it resolves.
+- Every declaration's signature is resolved whether or not a use site names it,
+  so a declaration nothing reaches must still be resolvable in its own frame.
+- Digests hold AST fragments (default exprs, associated-const values, trait
+  default bodies), so for those nodes the AST outlives the walk that read it.
+- Diagnostic timing shifts: a broken signature errors once at its declaration,
+  not at each use.
+- A body fact is read per walk, so a consumer wanting one answer for a node
+  must say which walk it means. `Semantics::fact_at` answering the first is a
+  default, not a derivation, and a check that must hold for every element says
+  so.
+- `TypeAnnotations` derefs to its own `BodyFacts`, so a recorder writes
+  `types.<map>` whichever group holds the map. The two groups are then
+  distinguishable only at the struct definition.
+- Bigger up-front design surface. The membership rules must be respected when
+  adding fields — which is the point, since they replace the absence of any
+  rule.
+
+### Risks and mitigations
+
+- A signature whose meaning secretly depends on use-site context (e.g.
+  caller-side associated-type bindings). Surfaces as an `.expect` panic or a
+  golden diff; the fix is to widen the canonical frame or add an explicit
+  substitution input — never use-site re-resolution.
+- `ModuleSemantics` or `Signatures` becomes the new dumping ground. Both
+  membership rules are one sentence; reviews reject anything that is not a
+  declaration's signature, or that has no sub-struct.
+- A body fact filed outside `with_body_facts!` because the placement question
+  was skipped. It compiles, and it is wrong only for a node inside an unrolled
+  tuple `for-of` — the corner the corpus covers thinnest.
+  `tuple_for_of_element_facts.wado` and `tuple_for_of_effect_error.wado` are
+  the two fixtures a new fact is exercised against.
+- Stdlib-snapshot compatibility: `Signatures` is built in the same pass and
+  seeded the same way as the other decl tables; the snapshot round-trip tests
+  cover it.
 
 ## Roadmap
 
@@ -751,6 +922,31 @@ measured against.
   the partial ones are deleted rather than wrapped.
 - One home. A fact is recorded where it is decided and read where it is
   recorded; a phase recomputing a fact it could have read is re-deciding.
+
+### The checks read sugar rather than TIR
+
+The five readers in "Every check reads the sugar itself" each interpret the
+sugar on their own. Each step below lands on its own, and the `compile_error`
+fixtures pass unchanged after each, positions included.
+
+- [ ] Reify on the language service's path too, and delete `build_tir`.
+- [ ] Reify every body whose walk is clean, live or not, and move the liveness
+  gate to a prune after the checks.
+- [ ] Emit each parameter default, field default and `contract` clause once in
+  its declaring frame.
+- [ ] Give each node reify synthesizes for a sugar the span of the source node
+  it stands for.
+- [ ] Compute the ownership modes over TIR, after reify, and mark the moves
+  and extended temporaries there. `assert` asks the operand's TIR.
+- [ ] Port the affine move check to TIR.
+- [ ] Port the scoped-place check to TIR.
+- [ ] Port the effect and purity checks to TIR.
+- [ ] Decide closure captures from the walk's record, and delete
+  `CaptureWritesCollector`.
+- [ ] Delete what read a loop as sugar: `BodyFacts::walks_in_place`, and the
+  `Stmt::ForOf` arms of the checks.
+
+Finishing it: the "Checks that match a sugar node" row reads 0.
 
 ### A data declaration admits an effect parameter it then ignores
 
@@ -779,7 +975,7 @@ rather than refused, which is what
 this program reaches it. Only the production closure needs it: `pub` is the
 package's external surface, which decides whether an item is reported dead, and
 `optimize/dce.rs` already drops a `pub` item the entry does not reach. Seeding
-the reify gate as well is what hides every entity the compiler reaches for by
+the gate as well is what hides every entity the compiler reaches for by
 name after this pass, because the blanket keeps them all emitted.
 
 Demoting `pub` to `seed_export` shows what the blanket covers. Compiling
@@ -940,85 +1136,6 @@ in the type system says so.
 Finishing it: a substitution implementation per fact value type and a loop
 generated from the same list, so an omission is a missing impl rather than a
 silent leak of an unsolved variable into reify.
-
-### Per-element checks read one walk
-
-`BodyFacts` makes every walk's answer reachable, and reify, liveness and the
-effect / stores / purity checks read them all. The type-driven half of those
-checks does not: `Semantics::expression_type` and `local_type` answer the first
-walk, so a check reasoning about a value's type inside a tuple `for-of` body
-sees the first element's. A body binding a resource in one element and a plain
-value in another is checked against one of them.
-
-Finishing it: either a cursor that scopes a `Semantics` query to one
-instantiation's walk — which is what reify's overlay stack already is — or
-moving the per-element part of those checks into the annotate walk, where the
-element is the frame being walked. Which of the two is a design question, not a
-mechanical one.
-
-## Consequences
-
-### Benefits
-
-- Boundaries by type. Queries are callable — and testable — without a walker;
-  a walker arm cannot open-code a foreign-AST lookup because the map is gone.
-  Every new field has a sub-struct it belongs to, and the membership criterion
-  is mechanical.
-- A body fact is one line in one list, and every reader sees every walk. The
-  bug class this removes is omission from a hand-kept copy, whose symptom is
-  every element of an unrolled loop getting the last element's answer — a
-  miscompile or a check that never fires, per fact kind, silently.
-- `annotate` actually annotates. `Semantics` is complete when it returns, so
-  the LSP path has a phase output with a contract rather than a by-product of
-  TIR emission.
-- Each signature is resolved once, in its declaring frame, rather than once per
-  use site under whatever context the use site could reconstruct.
-- One recorded truth for use→def edges, which removes the "query clobbers the
-  owning module's edge" bug class at the root rather than suppressing it.
-- Liveness has a place to live: it slots between `annotate` and `reify`, gives
-  the LSP its unused diagnostics, and decides what reify emits.
-- `Rc<RefCell<…>>` retreats to where it is genuinely needed. Borrow-check
-  pressure reflects the conceptual model rather than working around it.
-
-### Trade-offs
-
-- Batch compilation walks each body twice: `annotate_bodies` for the facts,
-  `reify` for the emission. Merging the two back into one walk is not on the
-  table — the phase boundary is the load-bearing decision.
-- Every declaration's signature is resolved whether or not a use site names it,
-  so a declaration nothing reaches must still be resolvable in its own frame.
-- Digests hold AST fragments (default exprs, associated-const values, trait
-  default bodies), so for those nodes the AST outlives the walk that read it.
-- Diagnostic timing shifts: a broken signature errors once at its declaration,
-  not at each use.
-- A body fact is read per walk, so a consumer wanting one answer for a node
-  must say which walk it means. `Semantics::fact_at` answering the first is a
-  default, not a derivation, and a check that must hold for every element says
-  so.
-- `TypeAnnotations` derefs to its own `BodyFacts`, so a recorder writes
-  `types.<map>` whichever group holds the map. The two groups are then
-  distinguishable only at the struct definition.
-- Bigger up-front design surface. The membership rules must be respected when
-  adding fields — which is the point, since they replace the absence of any
-  rule.
-
-### Risks and mitigations
-
-- A signature whose meaning secretly depends on use-site context (e.g.
-  caller-side associated-type bindings). Surfaces as an `.expect` panic or a
-  golden diff; the fix is to widen the canonical frame or add an explicit
-  substitution input — never use-site re-resolution.
-- `ModuleSemantics` or `Signatures` becomes the new dumping ground. Both
-  membership rules are one sentence; reviews reject anything that is not a
-  declaration's signature, or that has no sub-struct.
-- A body fact filed outside `with_body_facts!` because the placement question
-  was skipped. It compiles, and it is wrong only for a node inside an unrolled
-  tuple `for-of` — the corner the corpus covers thinnest.
-  `tuple_for_of_element_facts.wado` and `tuple_for_of_effect_error.wado` are
-  the two fixtures a new fact is exercised against.
-- Stdlib-snapshot compatibility: `Signatures` is built in the same pass and
-  seeded the same way as the other decl tables; the snapshot round-trip tests
-  cover it.
 
 ## See Also
 
