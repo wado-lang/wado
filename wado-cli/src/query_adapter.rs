@@ -857,7 +857,8 @@ fn package_module(root: &Path, path: &str) -> Result<String, CliExit> {
     let resolved = fs::canonicalize(root.join(path)).map_err(|_| missing())?;
     let relative = resolved.strip_prefix(root).map_err(|_| missing())?;
     let spec = format!("./{}", relative.to_string_lossy().replace('\\', "/"));
-    if !workspace_module_specs(root)?.contains(&spec) {
+    let owner = resolved.parent().and_then(|dir| package_root(dir, &Disk));
+    if owner.as_deref() != Some(root) || !workspace_module_specs(root)?.contains(&spec) {
         return Err(missing());
     }
     Ok(spec.trim_start_matches("./").to_string())

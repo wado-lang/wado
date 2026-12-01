@@ -195,6 +195,43 @@ fn from_a_path_naming_no_module_is_an_error() {
 }
 
 #[test]
+fn a_nested_package_is_left_to_its_own_report() {
+    let dir = layered_package();
+    let child = dir.path().join("child");
+    std::fs::create_dir(&child).unwrap();
+    std::fs::write(
+        child.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"child\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        child.join("lower.wado"),
+        "internal fn helper() -> i32 { return 3; }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        child.join("ir.wado"),
+        "internal(\"./lower.wado\") fn child_only() -> i32 { return 4; }\n",
+    )
+    .unwrap();
+    let entries = reach_json(dir.path(), &[]);
+    assert!(
+        entries.iter().all(|e| e["name"] != "child_only"),
+        "{entries:#?}"
+    );
+    let from_lower = reach_json(dir.path(), &["--from", "lower.wado"]);
+    assert!(
+        from_lower.iter().all(|e| e["name"] != "child_only"),
+        "{from_lower:#?}"
+    );
+    wado_in(dir.path())
+        .args(["query", "reach", "--from", "child/lower.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("no such module in the package"));
+}
+
+#[test]
 fn from_takes_any_spelling_of_a_module_path() {
     let dir = layered_package();
     std::fs::create_dir(dir.path().join("sub")).unwrap();

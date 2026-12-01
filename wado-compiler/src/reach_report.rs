@@ -51,15 +51,17 @@ impl ReachEntry {
     }
 }
 
-/// Every path-scoped declaration and module bound in `sem`'s local modules,
-/// by module path and line.
+/// Every path-scoped declaration and module bound in the modules of the
+/// entry's package, by module path and line. Another package's modules, nested
+/// or imported, spell their paths from their own root.
 #[must_use]
 pub fn reach_report(sem: &Semantics) -> Vec<ReachEntry> {
     let reaches = sem.symbols.reaches();
     let users = Users::collect(sem, reaches);
     let mut entries = Vec::new();
+    let package = sem.entry_module_source.package_id();
     for (source, module) in &sem.modules {
-        if !matches!(source, ModuleSource::Local { .. }) {
+        if !matches!(source, ModuleSource::Local { .. }) || source.package_id() != package {
             continue;
         }
         let Some(path) = reaches.path(source) else {
