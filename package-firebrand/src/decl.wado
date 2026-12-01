@@ -65,8 +65,8 @@ pub struct Grammar {
 /// The nodes and tokens of one file's tree. Nodes are in order of their open
 /// rows: node `i`'s subtree is `i + 1 ..< close[i]`, and its tokens
 /// `first_tok[i] ..< end_tok[i]`.
-pub struct Nodes {
-    pub kind: List<i32> = [],
+struct Nodes {
+    kind: List<i32> = [],
     parent: List<i32> = [],
     close: List<i32> = [],
     first_tok: List<i32> = [],
@@ -77,7 +77,7 @@ pub struct Nodes {
 }
 
 impl Nodes {
-    pub fn open(&mut self, kind: i32) {
+    fn open(&mut self, kind: i32) {
         self.parent.push(if self.open.is_empty() { -1 } else { self.open[self.open.len() - 1] });
         self.open.push(self.kind.len());
         self.kind.push(kind);
@@ -86,13 +86,13 @@ impl Nodes {
         self.end_tok.push(-1);
     }
 
-    pub fn close(&mut self) {
+    fn close(&mut self) {
         let i = self.open.pop().expect("a close row follows its open row");
         self.close[i] = self.kind.len();
         self.end_tok[i] = self.tok_start.len();
     }
 
-    pub fn token(&mut self, start: i32, end: i32) {
+    fn token(&mut self, start: i32, end: i32) {
         self.tok_start.push(start);
         self.tok_end.push(end);
     }
@@ -118,9 +118,28 @@ struct Owner {
     names: List<String>,
 }
 
+/// The declarations of a file, from its first syntax error, if any, and its
+/// parse's `walk`, which names no grammar's types where the parse does: a
+/// signature read from a broken tree could be wrong, since recovery drops
+/// tokens.
+pub fn decls(
+    path: &String,
+    source: &String,
+    error: Option<String>,
+    walk: fn(fn mut(i32, i32, i32), fn mut(), fn mut(i32, i32, i32, i32)),
+    grammar: &Grammar,
+) -> Result<List<Decl>, String> {
+    if let Some(error) = error {
+        return Err(error);
+    }
+    let mut nodes = Nodes {};
+    walk(|kind, _, _| nodes.open(kind), || nodes.close(), |_, _, start, end| nodes.token(start, end));
+    return Ok(extract(path, source, &nodes, grammar));
+}
+
 /// Each declaration in a file, in source order. A declaration inside a
 /// function's body is local to it and left out.
-pub fn extract(path: &String, source: &String, nodes: &Nodes, grammar: &Grammar) -> List<Decl> {
+fn extract(path: &String, source: &String, nodes: &Nodes, grammar: &Grammar) -> List<Decl> {
     assert nodes.open.is_empty(), "every node is closed";
     let lines = line_starts(source);
     let mut out: List<Decl> = [];

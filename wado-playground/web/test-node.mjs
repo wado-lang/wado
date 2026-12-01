@@ -8,7 +8,8 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { CASES, printsExpected } from "./test-cases.mjs";
+import { inspect } from "node:util";
+import { CASES, producesExpected, runOptions } from "./test-cases.mjs";
 
 const WEB = dirname(fileURLToPath(import.meta.url));
 const proc = globalThis.process;
@@ -47,14 +48,37 @@ async function check(name, body) {
 
 for (const c of CASES) {
   await check(c.name, async () => {
-    const out = await run(c.src);
-    if (!printsExpected(c, out)) throw new Error(JSON.stringify(out));
+    const out = await run(runOptions(c.src, c));
+    if (!producesExpected(c, out)) throw new Error(JSON.stringify(out));
     return JSON.stringify(out);
+  });
+}
+for (const [key, bad] of [
+  ["files", { "./in.txt": "x" }],
+  ["files", null],
+  ["files", ["x"]],
+  ["files", new Map([["a", "x"]])],
+  ["files", { a: "x", "a/b": "y" }],
+  ["files", { "a/b": "y", a: "x" }],
+  ["args", "one"],
+  ["stdin", null],
+  ["onEvent", null],
+  ["onEvent", undefined],
+]) {
+  await check(`run refuses ${key}: ${inspect(bad)}`, async () => {
+    const error = await run({ ...runOptions(CASES[0].src), [key]: bad }).then(() => null, (e) => e);
+    if (!(error instanceof TypeError) || !error.message.includes(key)) throw new Error(`not refused: ${error}`);
+    if (!producesExpected(CASES[0], await run(runOptions(CASES[0].src)))) throw new Error("the next run failed");
+    return error.message;
   });
 }
 for (const ex of examples) {
   await check(`example ${ex.name}`, async () => {
-    if (!ex.benchmark) return `${(await run(ex.source)).stdout.length}B stdout`;
+    if (!ex.benchmark) {
+      const out = await run(runOptions(ex.source));
+      if (out.exitCode !== 0) throw new Error(`exit code ${out.exitCode}: ${out.stderr}`);
+      return `${out.stdout.length}B stdout`;
+    }
     await import(await transpileToModule(await compile(ex.source)));
     return "built and loaded, not run";
   });

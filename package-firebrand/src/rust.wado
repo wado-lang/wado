@@ -22,7 +22,7 @@ use {
     RK_UNION_,
 } from "wado-lang:gale-rust";
 use { HashMap } from "core:collections";
-use { Decl, DeclKind, Grammar, Nodes, Role, extract } from "./decl.wado";
+use { Decl, DeclKind, Grammar, Role, decls } from "./decl.wado";
 
 fn grammar() -> Grammar {
     let mut roles = HashMap::<i32, Role>::new();
@@ -48,27 +48,9 @@ fn grammar() -> Grammar {
     return Grammar { roles, is_test_attribute };
 }
 
-/// The declarations of a Rust file, or its first syntax error: recovery drops
-/// tokens, so a signature read from a broken tree could be wrong.
+/// The declarations of a Rust file, or its first syntax error.
 pub fn rust_decls(path: &String, source: &String) -> Result<List<Decl>, String> {
     let result = parse_rust(source);
-    if result.diagnostics.len() > 0 {
-        return Result::Err(`${result.diagnostics[0].message}`);
-    }
-    let cst = &result.cst;
-    let toks = &result.tokens;
-    let mut nodes = Nodes {};
-    for let i of 0..<cst.row_count() {
-        match cst.tag[i] {
-            _::Open => nodes.open(cst.kind(i) as i32),
-            _::Close => nodes.close(),
-            _::Tok => {
-                let span = toks.span_at(cst.token_index(i));
-                nodes.token(span.start, span.end);
-            },
-            _::Miss | _::Skip => {
-            },
-        }
-    }
-    return Result::Ok(extract(path, source, &nodes, &grammar()));
+    let error = result.diagnostics.first().map(|d| `${d.message}`);
+    return decls(path, source, error, |o, c, t| result.walk(o, c, t), &grammar());
 }

@@ -14,7 +14,26 @@ use {
     TK_KW_FN,
 } from "wado-lang:gale-rust";
 use { Tree, TokenClass } from "./tree.wado";
-use { Language, TestMark, classify } from "./language.wado";
+use { Language, Grammar, TestMark, read } from "./language.wado";
+
+pub global RUST: Language = Language {
+    extensions: [".rs"],
+    grammars: [
+        #include_str("wado-lang:gale-rust/assets/grammar/RustLexer.g4"),
+        #include_str("wado-lang:gale-rust/assets/grammar/RustParser.g4"),
+    ],
+    read: read_rust,
+};
+
+global GRAMMAR: Grammar = Grammar {
+    class_of,
+    marks_test,
+    sequence: RK_STATEMENTS as i32,
+    declares: TK_KW_FN,
+    member: TK_DOT,
+    path: TK_PATHSEP,
+    calls: [TK_LPAREN, TK_NOT],
+};
 
 fn class_of(kind: i32) -> TokenClass {
     let name = token_kind_name(kind);
@@ -34,42 +53,8 @@ fn marks_test(kind: i32, text: StrSlice) -> TestMark {
     return if attribute && is_test_attribute(text) { TestMark::Parent } else { TestMark::None };
 }
 
-/// The tree of a Rust file, or the first syntax error: recovery drops tokens,
-/// so a shape taken from a broken tree would hide what it dropped.
 pub fn read_rust(path: String, source: String) -> Result<Tree, String> {
     let result = parse_rust(&source);
-    if result.diagnostics.len() > 0 {
-        return Result::Err(`${result.diagnostics[0].message}`);
-    }
-    let cst = &result.cst;
-    let toks = &result.tokens;
-    let mut raw = Tree::with_capacity(path, source, cst.row_count());
-    for let mut i = 0; i < cst.row_count(); i += 1 {
-        match cst.tag[i] {
-            _::Open => {
-                let span = cst.span(i);
-                raw.open(cst.kind(i) as i32, span.start, span.end);
-            },
-            _::Close => raw.close(),
-            _::Tok => {
-                let t = cst.token_index(i);
-                let span = toks.span_at(t);
-                raw.token(toks.kind_at(t), TokenClass::Fixed, span.start, span.end);
-            },
-            _::Miss => {
-            },
-            _::Skip => {
-            },
-        }
-    }
-    let rust = Language {
-        class_of,
-        marks_test,
-        sequence: RK_STATEMENTS as i32,
-        declares: TK_KW_FN,
-        member: TK_DOT,
-        path: TK_PATHSEP,
-        calls: [TK_LPAREN, TK_NOT],
-    };
-    return Result::Ok(classify(&raw, &rust));
+    let error = result.diagnostics.first().map(|d| `${d.message}`);
+    return read(path, source, error, |o, c, t| result.walk(o, c, t), &GRAMMAR);
 }

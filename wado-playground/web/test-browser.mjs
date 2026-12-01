@@ -11,7 +11,7 @@ import { join, extname, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { existsSync } from "node:fs";
-import { CASES, printsExpected } from "./test-cases.mjs";
+import { CASES, producesExpected, runOptions } from "./test-cases.mjs";
 
 const WEB = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(WEB, "..", "..", "tools", "jco") + "/");
@@ -57,59 +57,78 @@ try {
   const page = await browser.newPage();
   page.on("pageerror", (e) => console.log("[pageerror]", e.message));
   await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "load" });
-  for (const c of CASES) {
-    const r = await page.evaluate(async (source) => {
+  // A function cannot cross into the page, so `onEvent` is made there.
+  const runInPage = ({ onEvent: _, ...options }) =>
+    page.evaluate(async (opts) => {
       try {
-        return { ok: true, ...(await globalThis.__wadoRun(source)) };
+        const { run } = await import("./playground.js");
+        return { ok: true, ...(await run({ ...opts, onEvent: () => {} })) };
       } catch (e) {
         return { ok: false, error: String(e?.stack ?? e) };
       }
-    }, c.src);
-    const pass = r.ok && printsExpected(c, r);
-    console.log(`${pass ? "✅" : "❌"} ${c.name}: ${JSON.stringify(r.ok ? { stdout: r.stdout, stderr: r.stderr } : r.error)}`);
+    }, options);
+
+  for (const c of CASES) {
+    const r = await runInPage(runOptions(c.src, c));
+    const pass = r.ok && producesExpected(c, r);
+    console.log(`${pass ? "✅" : "❌"} ${c.name}: ${JSON.stringify(r.ok ? { stdout: r.stdout, stderr: r.stderr, exitCode: r.exitCode } : r.error)}`);
     if (!pass) failed++;
   }
 
-  // The same pipeline via runner-worker.js: streamed messages, then done.
-  const w = await page.evaluate(async (source) => {
-    const worker = new Worker("./runner-worker.js", { type: "module" });
+  // The same pipeline via runInWorker: the events stream, then the result.
+  const { onEvent: _, ...workerOptions } = runOptions(CASES[2].src, CASES[2]);
+  const w = await page.evaluate(async (options) => {
+    const { runInWorker } = await import("./runner.js");
     const events = [];
-    const result = await new Promise((resolve, reject) => {
-      setTimeout(() => reject(new Error("timeout: runner worker")), 120000);
-      worker.onmessage = (e) => {
-        events.push(e.data);
-        if (e.data.type === "done" || e.data.type === "error") resolve(e.data);
-      };
-      worker.postMessage({ type: "run", source });
-    }).finally(() => worker.terminate());
+    const result = await runInWorker({ ...options, onEvent: (e) => events.push(e) }).result;
     return { events, result };
-  }, CASES[2].src);
-  const stdout = w.events.filter((e) => e.type === "stdout").map((e) => e.text).join("");
-  const stderr = w.events.filter((e) => e.type === "stderr").map((e) => e.text).join("");
-  const phases = w.events.filter((e) => e.type === "status").map((e) => e.phase);
-  // Fine-grained compiler phases (log-level=debug) streamed for live progress.
+  }, workerOptions);
+  const streamed = (stream) => w.events.filter((e) => e.type === "output" && e.stream === stream).map((e) => e.text).join("");
+  const stages = w.events.filter((e) => e.type === "stage").map((e) => e.stage);
   const compilerPhases = w.events.filter((e) => e.type === "phase").map((e) => e.name);
   const workerPass =
-    w.result.type === "done" &&
-    printsExpected(CASES[2], { stdout, stderr }) &&
-    ["compiling", "transpiling", "running"].every((p) => phases.includes(p)) &&
+    producesExpected(CASES[2], w.result) &&
+    streamed("stdout") === w.result.stdout &&
+    streamed("stderr") === w.result.stderr &&
+    stages.join() === "compiling,transpiling,running" &&
     compilerPhases.some((p) => p.startsWith("parse")) &&
     compilerPhases.includes("codegen");
-  console.log(`${workerPass ? "✅" : "❌"} runner-worker: ${JSON.stringify({ phases, compilerPhaseCount: compilerPhases.length, stdout, stderr, result: w.result })}`);
+  console.log(`${workerPass ? "✅" : "❌"} runInWorker: ${JSON.stringify({ stages, compilerPhaseCount: compilerPhases.length, result: w.result })}`);
   if (!workerPass) failed++;
+
+  // A malformed option is refused on the page, as `run` refuses it.
+  const refused = await page.evaluate(async () => {
+    const { runInWorker } = await import("./runner.js");
+    try {
+      runInWorker({ source: "", stdin: "", args: [], files: { "./a": "x" }, onEvent: () => {} });
+      return "accepted";
+    } catch (e) {
+      return `${e.constructor.name}: ${e.message}`;
+    }
+  });
+  const refusedPass = refused === "TypeError: run: invalid files";
+  console.log(`${refusedPass ? "✅" : "❌"} runInWorker refuses: ${refused}`);
+  if (!refusedPass) failed++;
+
+  // cancel() stops a program that never ends, and rejects its result.
+  const cancelled = await page.evaluate(async (options) => {
+    const { runInWorker } = await import("./runner.js");
+    const job = runInWorker({
+      ...options,
+      onEvent: (e) => e.type === "stage" && e.stage === "running" && job.cancel(),
+    });
+    return job.result.then(() => "settled", (e) => e.message);
+  }, { source: `export fn run() {\n    loop { }\n}\n`, stdin: "", args: [], files: {} });
+  const cancelPass = cancelled === "cancelled";
+  console.log(`${cancelPass ? "✅" : "❌"} runInWorker cancel: ${cancelled}`);
+  if (!cancelPass) failed++;
 
   // Every playground example (examples.json) must compile and run cleanly.
   const examples = JSON.parse(await readFile(join(WEB, "examples.json"), "utf8"));
   for (const ex of examples) {
-    const r = await page.evaluate(async (source) => {
-      try {
-        return { ok: true, ...(await globalThis.__wadoRun(source)) };
-      } catch (e) {
-        return { ok: false, error: String(e?.message ?? e) };
-      }
-    }, ex.source);
-    const pass = r.ok;
-    console.log(`${pass ? "✅" : "❌"} example ${ex.name}: ${pass ? `${r.stdout.length}B stdout` : r.error}`);
+    const r = await runInPage(runOptions(ex.source));
+    const pass = r.ok && r.exitCode === 0;
+    console.log(`${pass ? "✅" : "❌"} example ${ex.name}: ${pass ? `${r.stdout.length}B stdout` : (r.error ?? `exit code ${r.exitCode}`)}`);
     if (!pass) failed++;
   }
 } finally {
