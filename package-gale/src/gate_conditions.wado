@@ -632,7 +632,10 @@ internal fn scan_answers_predicates(
     analysis: &mut GrammarAnalysis,
 ) -> bool {
     for let mut r = 0; r < rules.len(); r += 1 {
-        let site = PredicateSite { rule_index: r, vals_in_scope: rule_returns_vals(&analysis.actions().rule_attrs()[r]) };
+        let site = PredicateSite {
+            rule_index: r,
+            vals_in_scope: rule_returns_vals(&analysis.actions().rule_attrs()[r]),
+        };
         if any_alt_scan_answers(&rules[r].alternatives, settings, analysis, &site, &rules[r].name) {
             return true;
         }
@@ -701,4 +704,3 @@ fn alt_scan_gate_conjunction(
     }
     return join_gate_conds(&conds);
 }
-
