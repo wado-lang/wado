@@ -119,6 +119,7 @@ pub mod trace;
 pub mod trait_solver;
 pub mod type_table;
 pub mod unparse;
+pub mod unportable_import;
 pub mod unresolved_types;
 pub mod unused_import;
 pub mod unused_variable;
@@ -155,6 +156,7 @@ pub use semantics::{
 };
 
 pub use affine_move_check::{AffineMoveError, check_affine_moves_semantic};
+pub use attribute::WadoHost;
 use binding_free_let_else::binding_free_let_else_diagnostics;
 pub use compiler_host::InMemoryCompilerHost;
 use constant_arithmetic::constant_arithmetic_diagnostics;
@@ -556,6 +558,10 @@ pub struct CompilerOptions {
     /// The caller discards the component it asks for (`wado check`), so a rule
     /// that only protects an emitted artifact does not apply.
     pub analysis_only: bool,
+    /// The `wado` host that runs the component, or `None` where any host may.
+    /// An import beyond it warns (`unportable_import`). The test world always
+    /// runs on the toolchain host.
+    pub wado_host: Option<WadoHost>,
     /// The library implements a foreign interface, `lib_world` (a provider
     /// component), whose consumers connect by interface FQ. A provider is a
     /// leaf: it resolves no providers of its own.
@@ -601,6 +607,7 @@ impl Default for CompilerOptions {
             unused_diagnostics: true,
             lib_world: None,
             analysis_only: false,
+            wado_host: None,
             is_provider: false,
             providers: Vec::new(),
             params: param_resolution::ParamInputs::default(),
@@ -869,7 +876,7 @@ async fn package_unused_diagnostics_body(
 }
 
 /// `from`, and every module `next` leads to from there.
-fn reach<'a>(
+pub(crate) fn reach<'a>(
     from: impl Iterator<Item = &'a ModuleSource>,
     next: impl Fn(&ModuleSource) -> Vec<&'a ModuleSource>,
 ) -> IndexSet<ModuleSource> {
@@ -1098,7 +1105,7 @@ fn undeclared_effect_diagnostics(sem: &semantics::Semantics, lints: Lints) -> Ve
 const KILN_GENERATOR_IMPL_FQ: &str = "kiln:generator/generator@0.1.0";
 
 /// The packages only `wado test` supplies.
-const TEST_WORLD_ONLY_PACKAGES: &[&str] = &["core:eval", "core:fuel"];
+const TEST_WORLD_ONLY_PACKAGES: &[&str] = &["core:fuel"];
 
 #[derive(Default)]
 struct LibSurface {
@@ -2054,6 +2061,16 @@ fn build_after_load<H: CompilerHost>(
         )
     });
 
+    let wado_host = if is_test_world {
+        Some(WadoHost::Toolchain)
+    } else {
+        options.wado_host
+    };
+    let unportable = if options.analysis_only {
+        unportable_import::UnportableSites::default()
+    } else {
+        unportable_import::unportable_import_sites(&sem, options.lints, wado_host)
+    };
     for diag in lint_diagnostics(
         &sem,
         options.lints,
@@ -2751,16 +2768,24 @@ fn build_after_load<H: CompilerHost>(
         return Err(Bail);
     }
 
+    for (message, span) in unportable.warnings(|package| {
+        wir_package
+            .import_plan
+            .iter()
+            .any(|entry| entry.package() == package)
+    }) {
+        logger.warn_at(compiler_host::Code::UnportableImport, message, span);
+    }
+
     // A component of any other world reaching a test-world-only package would
     // build and then fail to instantiate wherever it runs.
     if !nir.is_test_world()
-        && let Some((entry, package)) = wir_package.import_plan.iter().find_map(|entry| {
-            let (package, _) = entry.fq.split_once('/')?;
-            TEST_WORLD_ONLY_PACKAGES
-                .contains(&package)
-                .then_some((entry, package))
-        })
+        && let Some(entry) = wir_package
+            .import_plan
+            .iter()
+            .find(|entry| TEST_WORLD_ONLY_PACKAGES.contains(&entry.package()))
     {
+        let package = entry.package();
         report_without_span(
             logger,
             compiler_host::Code::TestWorldOnlyImport,

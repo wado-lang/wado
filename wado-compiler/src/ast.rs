@@ -2,7 +2,7 @@
 
 use crate::attribute::{
     ALLOW, CM, CM_EXPORT, COVERAGE, EXPECT_TRAP, GENERATED, NO_PRELUDE, STDLIB, SYNOPSIS, TODO,
-    UNAVAILABLE, WASM_MODULE, WORKLOAD, timeout_seconds,
+    UNAVAILABLE, WADO_HOST_BOUND, WASM_MODULE, WORKLOAD, WadoHost, timeout_seconds,
 };
 use std::borrow::Cow;
 use std::fmt;
@@ -1382,6 +1382,16 @@ impl Module {
         self.inner_attributes.iter().any(|a| a.name == COVERAGE)
     }
 
+    /// The host `#![wado_host_bound(…)]` says a program importing this module
+    /// runs on.
+    #[must_use]
+    pub fn wado_host_bound(&self) -> Option<WadoHost> {
+        self.inner_attributes
+            .iter()
+            .find(|a| a.name == WADO_HOST_BOUND)
+            .and_then(|a| WadoHost::from_args(&a.args))
+    }
+
     /// Returns the `wasm_module` name if `#![wasm_module("name")]` is present.
     pub fn wasm_module(&self) -> Option<&str> {
         self.wasm_module_attribute()
@@ -2001,6 +2011,9 @@ pub mod lint {
     pub const STALE_REFERENCE: &str = "stale_reference";
     /// A write a scoped `&mut` may store back over.
     pub const LOST_WRITE: &str = "lost_write";
+    /// A `use` of a module only a `wado` host the component is not built for
+    /// links.
+    pub const UNPORTABLE_IMPORT: &str = "unportable_import";
 }
 
 /// Whether `#[allow(<lint>)]` sits among `attrs`. The one reading of an allow

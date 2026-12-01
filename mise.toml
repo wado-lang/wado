@@ -906,13 +906,21 @@ run = """
 set -xe -o pipefail
 # Submodules only — each facade `lib/core/<package>.wado` is hand-written.
 # `--package` leaves out the `deps/` a world includes, which `wasi:*` covers.
+# A package only a `wado` host links names that host, so every path to its
+# imports meets the `unportable_import` lint.
 for package in kiln eval coverage fuel process; do
+    case "$package" in
+        eval) bound=(--wado-host-bound toolchain) ;;
+        process) bound=(--wado-host-bound runtime) ;;
+        *) bound=() ;;
+    esac
     rm -f "wado-compiler/lib/core/$package/"*.wado
     cargo run -p wado-from-idl -- \
         --wit-dir "wado-compiler/lib/core/$package" \
         --output-dir wado-compiler/lib/core \
         --package "$package" \
-        --skip-flat-reexport
+        --skip-flat-reexport \
+        "${bound[@]}"
 done
 """
 

@@ -79,6 +79,17 @@ pub struct ImportEntry {
     pub provides: IndexSet<String>,
 }
 
+impl ImportEntry {
+    /// The package the interface belongs to: `core:eval` for
+    /// `core:eval/eval-host@0.1.0`.
+    #[must_use]
+    pub fn package(&self) -> &str {
+        self.fq
+            .split_once('/')
+            .map_or(self.fq.as_str(), |(package, _)| package)
+    }
+}
+
 /// A complete Wasm module in WIR form.
 /// Contains all information needed to emit a valid Wasm binary.
 #[derive(Debug)]

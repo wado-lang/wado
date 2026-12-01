@@ -13,10 +13,11 @@ pub use wado_host::guest::{Preopens, fuel_spent, new_store};
 pub use wado_host::options::{ProfileMode, parse_profile};
 use wado_host::process_host::ProcessGrant;
 
-/// A guest under `wado`: what every host serves, plus what only a test reaches.
+/// A guest under `wado`: what every host serves, plus what only `wado` itself
+/// reaches.
 pub struct WasiState {
     guest: GuestState,
-    /// `wado test` only: the store's handle on `core:eval`.
+    /// The store's handle on `core:eval`.
     eval: Option<EvalSession>,
     /// `wado test` only: what this store reported through `core:coverage`.
     coverage: TestReport,
@@ -38,10 +39,27 @@ impl From<GuestState> for WasiState {
 }
 
 impl WasiState {
-    /// See [`GuestState::new_no_inherit_env_with_preopens`].
+    /// See [`GuestState::new_no_inherit_env_with_preopens`]; `eval` is the
+    /// store's handle on `core:eval`.
     #[must_use]
-    pub fn new_no_inherit_env_with_preopens(preopens: &Preopens, args: &[String]) -> Self {
-        GuestState::new_no_inherit_env_with_preopens(preopens, args).into()
+    pub fn new_no_inherit_env_with_preopens(
+        preopens: &Preopens,
+        args: &[String],
+        eval: EvalSession,
+    ) -> Self {
+        Self {
+            eval: Some(eval),
+            ..GuestState::new_no_inherit_env_with_preopens(preopens, args).into()
+        }
+    }
+
+    /// A program's store, holding `eval` as its handle on `core:eval`.
+    #[must_use]
+    pub fn with_eval(guest: GuestState, eval: EvalSession) -> Self {
+        Self {
+            eval: Some(eval),
+            ..guest.into()
+        }
     }
 
     pub fn coverage_report(&mut self) -> &mut TestReport {
@@ -53,11 +71,11 @@ impl WasiState {
         &mut self.fuel_regions
     }
 
-    /// The test's handle on `core:eval`.
+    /// The store's handle on `core:eval`.
     pub fn eval_session(&mut self) -> &mut EvalSession {
         self.eval
             .as_mut()
-            .expect("only a test links core:eval, and every test store carries a session")
+            .expect("a store whose linker has core:eval carries a session")
     }
 }
 
@@ -126,8 +144,8 @@ pub fn create_serve_engine(
 /// A store whose guest's stdout/stderr are captured into in-memory pipes instead
 /// of inherited — used by `wado test` so a test's own prints can be attributed
 /// to its result instead of racing directly onto the host's real stdout/stderr.
-/// `eval` is the test's handle on `core:eval`, which only a test links. Each
-/// memory grows to `max_memory` bytes at most.
+/// `eval` is the test's handle on `core:eval`. Each memory grows to
+/// `max_memory` bytes at most.
 ///
 /// # Errors
 ///
@@ -149,8 +167,8 @@ pub fn create_test_store(
     Ok((new_store(engine, state, max_memory), stdout, stderr))
 }
 
-/// Create a Linker for `component`: what every guest reaches, and a trap for
-/// every other import.
+/// Create a Linker for `component`: what every guest reaches, `core:eval`, and
+/// a trap for every other import.
 ///
 /// # Errors
 ///
@@ -158,12 +176,22 @@ pub fn create_test_store(
 /// is a module or a component.
 pub fn create_linker(component: &Component) -> Result<Linker<WasiState>> {
     let mut linker = host_linker(component.engine())?;
+    link_eval(&mut linker)?;
     linker.define_unknown_imports_as_traps(component)?;
     Ok(linker)
 }
 
-/// Like [`create_linker`], plus `core:eval`, `core:coverage` and `core:fuel`,
-/// which only a test may reach.
+/// Link `core:eval`, reaching each store's session.
+///
+/// # Errors
+///
+/// Returns an error if the linker already defines the interface.
+pub fn link_eval(linker: &mut Linker<WasiState>) -> Result<()> {
+    Ok(add_eval_to_linker(linker, WasiState::eval_session)?)
+}
+
+/// Like [`create_linker`], plus `core:coverage` and `core:fuel`, which only a
+/// test may reach.
 ///
 /// # Errors
 ///
@@ -171,7 +199,7 @@ pub fn create_linker(component: &Component) -> Result<Linker<WasiState>> {
 /// is a module or a component.
 pub fn create_test_linker(component: &Component) -> Result<Linker<WasiState>> {
     let mut linker = host_linker(component.engine())?;
-    add_eval_to_linker(&mut linker, WasiState::eval_session)?;
+    link_eval(&mut linker)?;
     add_coverage_to_linker(&mut linker, WasiState::coverage_report)?;
     add_fuel_to_linker(&mut linker)?;
     linker.define_unknown_imports_as_traps(component)?;
