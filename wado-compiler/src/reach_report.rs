@@ -59,11 +59,12 @@ impl ReachEntry {
 /// is not unmatched, though no reach can list it.
 #[must_use]
 pub fn reach_report(sem: &Semantics, left_out: &[String]) -> Vec<ReachEntry> {
+    // A loader error leaves an empty `Semantics`, which answers nothing.
+    let Some(entry) = sem.modules.get(&sem.entry_module_source) else {
+        return Vec::new();
+    };
     assert!(
-        sem.modules[&sem.entry_module_source]
-            .items
-            .iter()
-            .all(|item| matches!(item, Item::Use(_))),
+        entry.items.iter().all(|item| matches!(item, Item::Use(_))),
         "the entry must only import the package's modules"
     );
     let reaches = sem.symbols.reaches();
@@ -369,5 +370,15 @@ fn declared_name(item: &Item) -> Option<&str> {
         Item::Global(d) => Some(&d.name),
         Item::BuiltinTypeDecl(d) => Some(&d.name),
         other => other.type_decl().map(|head| head.name),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_semantics_whose_entry_never_loaded_reports_nothing() {
+        assert_eq!(reach_report(&Semantics::empty(), &[]), []);
     }
 }
