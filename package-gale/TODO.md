@@ -41,11 +41,11 @@ type they name. Each step below removes the crossings into its modules and
 bounds them.
 
 - [x] The GIR holds types of its own: `GateScope`, `AltBinding` and `LabelReach` live in `gir`, and the lexer's lowered form is `LexerDecisions` alone, settled from the surface lexer rules.
-- [ ] Emit reads no actions analysis: `emit_context`, `action_gen`, `lexer_emit` and `parser_gen` import `action_translate`; `action_gen` imports `java2wado`; `emit_context` and `action_gen` import `rule_attrs`; and these three, `gate_conditions` and `attr_resolve` take their bounds.
-- [x] Emit reads no grammar analysis but through `EmitContext.analysis`: the token kinds are `gir/token_vocabulary`, FOLLOW is `gir/rule_follow`, the decision partition is `gir/decision_partition`, and a `RuleHeader` carries the rule's nullability, scan consumption and one-token kinds. What still reads `EmitContext.analysis` is the actions and the gates, so it goes with the next two items.
-- [ ] Emit reads no scan analysis: `emit_context`, `parser_gen` and `parser_runtime_gen` import `scan_gate`, and so does `gen_settings`, which emit reads.
-- [ ] `grammar_analysis` takes a bound, so `token_kinds` takes one too: `GrammarAnalysis::new` names `TokenKinds`.
-- [ ] `ir` takes its bound, and `tests/module_graph_test.wado` keeps only the cycle check: the bounds state the two emit bans it holds.
+- [x] Emit reads no grammar analysis: the token kinds are `gir/token_vocabulary`, FOLLOW is `gir/rule_follow`, the decision partition is `gir/decision_partition`, and a `RuleHeader` carries the rule's nullability, scan consumption and one-token kinds.
+- [x] Emit reads no actions analysis: what it reads is `gir/rule_attrs`'s `ActionFacts`, rendered by `predicate_render` and translated by `java2wado` and `action_translate`, none of which reads the surface. The surface walks are `rule_attrs`, `gate_conditions` and `action_stage`.
+- [x] Emit reads no scan analysis: `scan_gate` and `super_calls` read a body's text, and the walks over the surface rules are `scan_gate_fields` and `superclass`.
+- [x] `grammar_analysis` and `token_kinds` take their bounds.
+- [ ] `ir` takes its bound, and `tests/module_graph_test.wado` keeps only the cycle check. What blocks it: `atn` and `latn` are settle modules emit imports, and their builders name `Grammar` (the ATN type and its blob belong in the GIR); `g4/parser` and `lexer_dump` are package-wide and name `Grammar`.
 
 ## Code-health bugs
 
