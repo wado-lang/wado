@@ -1,0 +1,13 @@
+// An anonymous composition spreading a reference reads the struct's fields as
+// a spread of the struct itself does, so a field the caller may not read is an
+// error through the reference too.
+use { make_config } from "./sub/pub_struct_field_module.wado";
+
+export fn run() {
+    let c = make_config("hello", 42);
+    let r = &c;
+    let copied = { ..r, extra: 0 };
+}
+
+__DATA__
+{"compile_error": "field `secret` of struct `Config` is private"}

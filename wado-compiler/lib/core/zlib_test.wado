@@ -38,6 +38,7 @@ use {
     inflate_zlib,
     compress_bound,
     deflate_raw,
+    deflate_huffman,
     deflate_stored,
     inflate_raw,
     gzip_compress,
@@ -398,6 +399,7 @@ test "strategy fixed round-trip" {
     let compressed = zlib_compress(&data, 6, Z_FIXED);
     let decompressed = inflate_zlib(&compressed).unwrap();
     assert decompressed == data;
+    assert deflate_huffman(&data) == deflate_raw(&data, 6, Z_FIXED);
 }
 
 test "raw deflate round-trip" {

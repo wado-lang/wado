@@ -7,12 +7,12 @@ use { JToken } from "./jlexer.wado";
 use { tokenize_java } from "./jlexer.wado";
 use { parse_java_stmts, parse_java_expr, punct_is, ident_at, JExpr, JStmt } from "./jparser.wado";
 use { emit_java_stmts, emit_expr, map_java_type, with_locals, name_is, JEnv } from "./jemit.wado";
-pub use { MemberNames } from "./jemit.wado";
+internal use { MemberNames } from "./jemit.wado";
 use { to_snake_case, escape_ident } from "../ident.wado";
 use { AltBinding } from "../attr_resolve.wado";
 
 /// One field on the generated recognizer struct, from a `@members` field decl.
-pub struct MemberField {
+internal struct MemberField {
     pub name: String,
     pub ty: String,
     pub init: String,
@@ -21,7 +21,7 @@ pub struct MemberField {
 /// One method a `@members` block contributes: its snake_cased name, whether it
 /// takes `&mut self`, its Wado return type, and the ready-to-splice
 /// `fn ... { ... }` source.
-pub struct MemberMethod {
+internal struct MemberMethod {
     pub name: String,
     /// Takes `&mut self`, so a body holding a shared handle cannot call it.
     pub mutates: bool,
@@ -31,18 +31,18 @@ pub struct MemberMethod {
 }
 
 /// The struct fields and methods a `@members` block contributes.
-pub struct MemberDecls {
+internal struct MemberDecls {
     pub fields: List<MemberField>,
     pub methods: List<MemberMethod>,
 }
 
 /// Whether the block declared anything at all.
-pub fn members_present(members: &MemberDecls) -> bool {
+internal fn members_present(members: &MemberDecls) -> bool {
     return !members.fields.is_empty() || !members.methods.is_empty();
 }
 
 /// The names translated members declare.
-pub fn member_names(members: &MemberDecls) -> MemberNames {
+internal fn member_names(members: &MemberDecls) -> MemberNames {
     let mut out = MemberNames {};
     for let m of &members.methods {
         out.add_method(&m.name, m.mutates, m.returns == "String");
@@ -66,7 +66,7 @@ struct ParsedMethod {
 /// Translate a `@members` block body to fields + methods. `grammar_name` keys the
 /// `<Name>Parser` token-constant qualifier; a call inside a method body resolves
 /// against the block's own method names.
-pub fn translate_java_members<S: AsStrSlice, S1: AsStrSlice>(
+internal fn translate_java_members<S: AsStrSlice, S1: AsStrSlice>(
     body: S,
     grammar_name: S1,
     lexer: bool = false,

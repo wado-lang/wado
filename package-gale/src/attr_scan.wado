@@ -15,7 +15,7 @@ use { scan_string, comment_end, scan_template, name_end } from "./g4/scan.wado";
 /// A raw `$name` or `$name.member` attribute reference located in a
 /// fragment, with its byte span within the fragment text (`start` points
 /// at the `$`, `end` is one past the last byte of the reference).
-pub struct AttrRef {
+internal struct AttrRef {
     pub name: String,
     /// The `.member` suffix (`text`, `int`, a `returns` field, ...), or
     /// `null` for a bare `$name`. Only the first `.ident` is captured;
@@ -31,7 +31,7 @@ pub struct AttrRef {
 /// `${ ... }` interpolation regions, where `$refs` are Wado expressions to
 /// substitute — a literal `$` in template text is not a reference. A lone
 /// `$` not followed by an identifier is host text.
-pub fn find_attr_refs<S: AsStrSlice>(body: S) -> List<AttrRef> {
+internal fn find_attr_refs<S: AsStrSlice>(body: S) -> List<AttrRef> {
     let src = body.as_str_slice();
     let mut out: List<AttrRef> = [];
     scan_refs(&src, 0, src.len(), &mut out);
@@ -70,7 +70,7 @@ fn scan_refs(src: &StrSlice, start: i32, end: i32, out: &mut List<AttrRef>) {
 
 /// The `$ident(.ident)?` reference starting at `pos`, or `null` where `pos`
 /// holds no `$` followed by an identifier.
-pub fn attr_ref_at(src: &StrSlice, pos: i32, end: i32) -> Option<AttrRef> {
+internal fn attr_ref_at(src: &StrSlice, pos: i32, end: i32) -> Option<AttrRef> {
     let [name_stop, ref_end] = attr_ref_span(src, pos, end)?;
     let name = src.slice(pos + 1, name_stop).to_string();
     if ref_end == name_stop {
@@ -81,7 +81,7 @@ pub fn attr_ref_at(src: &StrSlice, pos: i32, end: i32) -> Option<AttrRef> {
 }
 
 /// `attr_ref_at`'s name end and reference end, without copying either part.
-pub fn attr_ref_span(src: &StrSlice, pos: i32, end: i32) -> Option<[i32, i32]> {
+internal fn attr_ref_span(src: &StrSlice, pos: i32, end: i32) -> Option<[i32, i32]> {
     if src.byte_at(pos) != b'$' {
         return null;
     }

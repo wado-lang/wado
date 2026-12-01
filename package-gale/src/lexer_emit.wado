@@ -25,7 +25,7 @@ use { MemberDecls } from "./java2wado/jmembers.wado";
 use { LEXER_MODE_FIELD, LEXER_MODE_READER, LEXER_SET_MODE_FIELD } from "./action_translate.wado";
 use { CodeWriter, StructSpec, ImplSpec, FnSpec, GlobalSpec, Vis, wado } from "wado-lang:wadopoet";
 
-pub fn gen_lexer<S: AsStrSlice>(
+internal fn gen_lexer<S: AsStrSlice>(
     w: &mut CodeWriter,
     lexer: &LexerDecisions,
     members: &MemberDecls,
@@ -863,7 +863,7 @@ fn gen_lexer_emit_hook<S: AsStrSlice>(w: &mut CodeWriter, sc_name: S, has_skip: 
     w.end();
 }
 
-pub fn gen_token_constants(w: &mut CodeWriter, table: &LexerTokenTable) {
+internal fn gen_token_constants(w: &mut CodeWriter, table: &LexerTokenTable) {
     for let mut id = 0; id < table.kinds.len(); id += 1 {
         let kind = &table.kinds[id];
         let mut g = GlobalSpec::new(&kind.const_name, "i32", `${id}`, Vis::Pub);
@@ -878,7 +878,7 @@ pub fn gen_token_constants(w: &mut CodeWriter, table: &LexerTokenTable) {
     w.blank();
 }
 
-pub fn gen_token_kind_name_fn(w: &mut CodeWriter, table: &LexerTokenTable) {
+internal fn gen_token_kind_name_fn(w: &mut CodeWriter, table: &LexerTokenTable) {
     let mut f = FnSpec::new("token_kind_name", Vis::Pub);
     f.add_param({ name: "kind", type: "i32" });
     f.set_return_type("String");
@@ -898,7 +898,7 @@ pub fn gen_token_kind_name_fn(w: &mut CodeWriter, table: &LexerTokenTable) {
 
 /// `TOKEN_NAMES`, ANTLR4's `Vocabulary.getDisplayName` by kind, which `<missing X>`
 /// reads.
-pub fn gen_token_names_global(w: &mut CodeWriter, table: &LexerTokenTable) {
+internal fn gen_token_names_global(w: &mut CodeWriter, table: &LexerTokenTable) {
     let names: List<String> = table.kinds.iter_ref().map(|kind| wado`"${kind.display}"`).collect();
     GlobalSpec::new("TOKEN_NAMES", "List<String>", `[${names.join(", ")}]`).emit(w);
     w.blank();

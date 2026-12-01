@@ -1,0 +1,28 @@
+//! Generating a parser from `.g4` sources, for a consumer outside the package:
+//! the `gale-gen` benchmark. `lib.wado` leaves it out, so a consumer of the
+//! highlighter helpers does not compile the generator.
+
+pub use { PredictionMode } from "./gen_settings.wado";
+pub use { AssembleError } from "./g4/parser.wado";
+use { assemble_grammar } from "./g4/parser.wado";
+use { generate, GenerateOptions } from "./codegen.wado";
+
+pub variant GenerateError {
+    Assemble(AssembleError),
+    /// Each diagnostic that means no parser is written, as `owner: message`.
+    Refused(List<String>),
+}
+
+impl From<AssembleError> for GenerateError;
+
+/// The parser source `gale gen` writes for `inputs`, each a `.g4` file's name
+/// and text.
+pub fn generate_from_g4(inputs: &List<[String, String]>, prediction: PredictionMode) -> Result<String, GenerateError> {
+    let mut grammar = assemble_grammar(inputs)?;
+    let generated = generate(&mut grammar, &GenerateOptions { prediction });
+    let refusals = generated.report();
+    if !refusals.is_empty() {
+        return Result::Err(GenerateError::Refused(refusals));
+    }
+    return Result::Ok(generated.source);
+}

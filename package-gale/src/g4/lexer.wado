@@ -3,7 +3,7 @@ use { G4Token, Token } from "./token.wado";
 use { comment_end, scan_char_class, name_end } from "./scan.wado";
 use { CODE_POINT_MAX } from "./unicode.wado";
 
-pub struct G4Lexer {
+internal struct G4Lexer {
     src: &StrSlice,
     pos: i32,
 }
@@ -204,7 +204,7 @@ impl G4Lexer {
 
 /// Tokenize a `.g4` source, which `parse` shares with the parser. Token text
 /// is owned, so the tokens do not alias `src`.
-pub fn tokenize(src: &StrSlice) -> List<Token> {
+internal fn tokenize(src: &StrSlice) -> List<Token> {
     let mut lexer = G4Lexer::new(src);
     let mut tokens: List<Token> = [];
     loop {
@@ -220,11 +220,11 @@ pub fn tokenize(src: &StrSlice) -> List<Token> {
 
 /// What a decoder returns for an escape ANTLR4 does not define. No code point
 /// is negative, so it collides with none.
-pub global INVALID_ESCAPE: i32 = -1;
+internal global INVALID_ESCAPE: i32 = -1;
 
 /// One escape body — the chars *after* the `\` — as a code point, or
 /// `INVALID_ESCAPE`. `pos` enters at the escape character and leaves past it.
-pub fn decode_string_escape(src: &StrSlice, pos: &mut i32) -> i32 {
+internal fn decode_string_escape(src: &StrSlice, pos: &mut i32) -> i32 {
     let ec = char_at(src, *pos);
     *pos = src.ceil_char_boundary(*pos + 1);
     return match ec {
@@ -235,7 +235,7 @@ pub fn decode_string_escape(src: &StrSlice, pos: &mut i32) -> i32 {
 }
 
 /// The escapes a string literal and a char set both define.
-pub fn decode_shared_escape(ec: char) -> i32 {
+internal fn decode_shared_escape(ec: char) -> i32 {
     return match ec {
         'n' => '\n' as i32,
         'r' => '\r' as i32,
@@ -251,7 +251,7 @@ pub fn decode_shared_escape(ec: char) -> i32 {
 /// (`'…'`, quotes included). Unlike the token text, an unpaired surrogate
 /// escape survives as its own code point rather than collapsing to U+FFFD —
 /// a char-range endpoint must not silently become a different, matchable char.
-pub fn string_literal_code_points(src: &StrSlice, span: Span) -> List<i32> {
+internal fn string_literal_code_points(src: &StrSlice, span: Span) -> List<i32> {
     let mut out: List<i32> = [];
     let mut pos = span.start + 1;
     let last = span.end - 1;
@@ -271,7 +271,7 @@ pub fn string_literal_code_points(src: &StrSlice, span: Span) -> List<i32> {
 
 /// The `char` for a code point, or U+FFFD when it is not a Unicode scalar
 /// (an unpaired surrogate). Only for text that must stay a `String`.
-pub fn scalar_or_replacement(code: i32) -> char {
+internal fn scalar_or_replacement(code: i32) -> char {
     if code < 0 || !char::is_scalar_value(code as u32) {
         return '\u{FFFD}';
     }
@@ -280,7 +280,7 @@ pub fn scalar_or_replacement(code: i32) -> char {
 
 /// Raw code point of a `\uXXXX` / `\u{…}` escape body (`pos` enters past the
 /// `u`), or `INVALID_ESCAPE`. Surrogates come back verbatim.
-pub fn resolve_unicode_escape_code(src: &StrSlice, pos: &mut i32) -> i32 {
+internal fn resolve_unicode_escape_code(src: &StrSlice, pos: &mut i32) -> i32 {
     if *pos < src.len() && src.byte_at(*pos) == b'{' {
         *pos += 1;
         return resolve_braced_escape_code(src, pos);

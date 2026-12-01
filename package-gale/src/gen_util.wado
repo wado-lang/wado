@@ -1,11 +1,11 @@
 use { FOLLOW_PARAM, symbol_char_names, char_hex_name } from "./ident.wado";
 use { comment_end, ident_end, scan_closed_string } from "./g4/scan.wado";
-pub use { escape_ident, escape_case, to_pascal_case, to_snake_case, to_lower } from "./ident.wado";
+internal use { escape_ident, escape_case, to_pascal_case, to_snake_case, to_lower } from "./ident.wado";
 use { CodeWriter } from "wado-lang:wadopoet";
 use { FOLLOW_LINK_ID } from "./runtime/follow.wado";
 
 /// Open an `if` arm, or chain it onto the arm already open.
-pub fn open_chain_arm<S: AsStrSlice>(w: &mut CodeWriter, chained: bool, cond: S) {
+internal fn open_chain_arm<S: AsStrSlice>(w: &mut CodeWriter, chained: bool, cond: S) {
     if chained {
         w.else_begin(`else if ${cond}`);
     } else {
@@ -14,11 +14,11 @@ pub fn open_chain_arm<S: AsStrSlice>(w: &mut CodeWriter, chained: bool, cond: S)
 }
 
 /// An or-pattern matching any of the constants `names`, as `== A | == B`.
-pub fn constant_patterns(names: &List<String>) -> String {
+internal fn constant_patterns(names: &List<String>) -> String {
     return names.iter_ref().map(|name| `== ${name}`).collect().join(" | ");
 }
 
-pub fn rule_type_name<S: AsStrSlice>(name: S) -> String {
+internal fn rule_type_name<S: AsStrSlice>(name: S) -> String {
     let mut result = to_pascal_case(name);
     result.push_str("Node");
     return result;
@@ -27,7 +27,7 @@ pub fn rule_type_name<S: AsStrSlice>(name: S) -> String {
 /// A rule's `RK_` node-kind constant: its snake-case name uppercased, so
 /// `valueInfo` reaches `RK_VALUE_INFO`. The declaration and every `start_node`
 /// referring to it come through here, which is what keeps them one name.
-pub fn rule_kind_const<S: AsStrSlice>(name: S) -> String {
+internal fn rule_kind_const<S: AsStrSlice>(name: S) -> String {
     let snake = to_snake_case(name);
     let mut out = String::with_capacity(snake.len() + 3);
     out.push_str("RK_");
@@ -37,7 +37,7 @@ pub fn rule_kind_const<S: AsStrSlice>(name: S) -> String {
     return out;
 }
 
-pub fn literal_field_name<S: AsStrSlice>(text: S) -> String {
+internal fn literal_field_name<S: AsStrSlice>(text: S) -> String {
     let chars: List<char> = text.chars().collect();
     if chars.len() == 1 {
         if let Some(names) = symbol_char_names(chars[0]) {
@@ -86,7 +86,7 @@ fn increment_count<S: AsStrSlice>(counts: &mut List<[String, i32]>, name: S) {
 
 /// Emit-and-record: returns the deduplicated name and bumps the counter.
 /// First occurrence returns `base`, second returns `${base}_2`, etc.
-pub fn dedup_name<S: AsStrSlice>(base: S, counts: &mut List<[String, i32]>) -> String {
+internal fn dedup_name<S: AsStrSlice>(base: S, counts: &mut List<[String, i32]>) -> String {
     let count = get_count(counts, base);
     increment_count(counts, base);
     if count > 0 {
@@ -102,26 +102,26 @@ pub fn dedup_name<S: AsStrSlice>(base: S, counts: &mut List<[String, i32]>) -> S
 /// parameter. What a shift would push past the last slot moves to the
 /// runtime's link table, and a `FOLLOW_LINK_ID` slot stands for it, so
 /// composing loses no frame.
-pub global FOLLOW_SITE_LIMIT: i32 = FOLLOW_LINK_ID as i32 - 1;
+internal global FOLLOW_SITE_LIMIT: i32 = FOLLOW_LINK_ID as i32 - 1;
 
 /// The whole continuation forwarded unmoved.
-pub fn follow_forward_args() -> String {
+internal fn follow_forward_args() -> String {
     return FOLLOW_PARAM;
 }
 
 /// Site `site` ahead of the caller's continuation.
-pub fn follow_pushed<S: AsStrSlice>(site: S) -> String {
+internal fn follow_pushed<S: AsStrSlice>(site: S) -> String {
     return `follow_push(${site}, ${FOLLOW_PARAM})`;
 }
 
 /// A `follow_admits` call on the forwarded continuation: whether it can start
 /// at `pos`, which an unknown continuation always can.
-pub fn follow_admits_call<S: AsStrSlice, S1: AsStrSlice>(tokens: S, pos: S1) -> String {
+internal fn follow_admits_call<S: AsStrSlice, S1: AsStrSlice>(tokens: S, pos: S1) -> String {
     return follow_query("follow_admits", tokens, pos, &FOLLOW_PARAM);
 }
 
 /// A call of the runtime continuation `query` on the continuation `cont`.
-pub fn follow_query<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3: AsStrSlice>(
+internal fn follow_query<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3: AsStrSlice>(
     query: S,
     tokens: S1,
     pos: S2,
@@ -131,16 +131,16 @@ pub fn follow_query<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3: AsStrSlic
 }
 
 /// The generated global holding every continuation site's readings.
-pub global FOLLOW_TABLES: String = "FOLLOW_TABLES";
+internal global FOLLOW_TABLES: String = "FOLLOW_TABLES";
 
 /// The caller's own `lr_cont`, handed on where the callee's trailing operand reads it.
-pub fn lr_cont_forward(mid_operand_gated: bool) -> String {
+internal fn lr_cont_forward(mid_operand_gated: bool) -> String {
     return if mid_operand_gated { ", lr_cont" } else { "" };
 }
 
 /// `", <forwarded continuation>"` when the callee declares the parameter, else
 /// `""`. Appended after a call's fixed arguments.
-pub fn follow_sep(emit_follow: bool) -> String {
+internal fn follow_sep(emit_follow: bool) -> String {
     if emit_follow {
         return `, ${follow_forward_args()}`;
     }
@@ -150,7 +150,7 @@ pub fn follow_sep(emit_follow: bool) -> String {
 /// The negation of the condition `cond`: `!x` on an operand, `x` on `!x`,
 /// `a != b` for `a == b` and back, and `!(cond)` for anything else. Each is
 /// already an operand of `&&`.
-pub fn negate_cond<S: AsStrSlice>(cond: S) -> String {
+internal fn negate_cond<S: AsStrSlice>(cond: S) -> String {
     let c = cond.as_str_slice();
     let n = c.len();
     let lhs = operand_end(&c, 0);
@@ -166,7 +166,7 @@ pub fn negate_cond<S: AsStrSlice>(cond: S) -> String {
 
 /// `cond` as an operand of `&&`: bare when it is a chain of operands and
 /// equalities joined by `&&`, parenthesized otherwise.
-pub fn and_operand<S: AsStrSlice>(cond: S) -> String {
+internal fn and_operand<S: AsStrSlice>(cond: S) -> String {
     let c = cond.as_str_slice();
     let mut i = 0;
     loop {

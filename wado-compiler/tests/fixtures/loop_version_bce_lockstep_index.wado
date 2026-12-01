@@ -1,0 +1,41 @@
+// An index that rises with the guard variable by the same constant step, as
+// `from` does beside `to` in a back-reference copy, keeps `from - to` across
+// the loop. Its check versions on the guard: `to < end` puts `from` under
+// `end + (from - to)`, which the version point tests once with `from`'s
+// floor, and the fast loop reads without a check.
+
+use { println, Stdout } from "core:cli";
+use { LinearArray } from "core:linear";
+
+#[inline(never)]
+fn copy_back(a: &mut LinearArray<u8>, start: i32, dist: i32, length: i32) {
+    let mut from = start - dist;
+    let mut to = start;
+    let end = to + length;
+    while to < end {
+        a.store_at(to, a.load_at::<u64>(from));
+        from += 8;
+        to += 8;
+    }
+}
+
+export fn run() with Stdout {
+    let mut a = LinearArray::<u8>::filled(64, 0);
+    for let i of 0..<8 {
+        a.set(i, (i + 1) as u8);
+    }
+    copy_back(&mut a, builtin::black_box(8), builtin::black_box(8), builtin::black_box(24));
+    println(`${a.at(8)} ${a.at(31)}`);
+}
+
+__DATA__
+{
+    "stdout": "1 8\n",
+    "wir_pass": {"O2": ["nir/loop_version_bce"]},
+    "wir_scope": "loop_version_bce_lockstep_index.wado/copy_back",
+    "wir_contrast": {"O2": [{"from += 8;": "from += 4;"}]},
+    "wir_expect:O2": [
+        "(builtin::i64_extend_i32_s(dist) - builtin::i64_extend_i32_s(start))",
+        "break_if b{} start >= length;\n                $contract_arg_1 = builtin::load_i64("
+    ]
+}

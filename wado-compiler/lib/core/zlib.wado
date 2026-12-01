@@ -928,10 +928,24 @@ fn decode_entry(codes: &LinearArray<i32>, table: i32, root_bits: i32, hold: u64)
     return [here, code_bits(here)];
 }
 
-// The room one decoded symbol may take: the longest match (RFC 1951 section
-// 3.2.5), and the 7 bytes an 8-byte copy writes past its end.
+// Copies `bytes[from..]` over `bytes[to..end]` front to back, one `U` a step,
+// writing up to a `U` less a byte past `end`.
 
-global SYMBOL_ROOM: i32 = 258 + 7;
+fn copy_forward<U: AnyBits>(bytes: &mut LinearArray<u8>, from: i32, to: i32, end: i32) {
+    let step = builtin::size_of::<U>();
+    let mut from = from;
+    let mut to = to;
+    while to < end {
+        unchecked bytes.store_at(to, unchecked bytes.load_at::<U>(from));
+        from += step;
+        to += step;
+    }
+}
+
+// The room one decoded symbol may take: the longest match (RFC 1951 section
+// 3.2.5), and the 15 bytes a 16-byte copy writes past its end.
+
+global SYMBOL_ROOM: i32 = 258 + 15;
 
 // A decode's output, in linear memory: `len` bytes written, of at most `max`,
 // the stream being decoded from `start` on. The bytes past `len` are room the
@@ -993,24 +1007,17 @@ impl Output {
             builtin::cold_path();
             return Result::Err(ZlibError::OutputExceedsMax);
         }
-        let mut from = self.len - dist;
-        let mut to = self.len;
-        let end = to + length;
-        if dist >= 8 {
-            // Eight bytes at a time: each word read ends where its write
-            // begins or earlier, so it reads only bytes already written.
-            while to < end {
-                unchecked self.bytes.store_at(to, unchecked self.bytes.load_at::<u64>(from));
-                from += 8;
-                to += 8;
-            }
+        let from = self.len - dist;
+        let end = self.len + length;
+        // A vector or a word at a time: each read ends where its write begins
+        // or earlier, so it reads only bytes already written. A run shorter
+        // than a word repeats bytes this copy writes, so it goes a byte at a time.
+        if dist >= 16 {
+            copy_forward::<v128>(&mut self.bytes, from, self.len, end);
+        } else if dist >= 8 {
+            copy_forward::<u64>(&mut self.bytes, from, self.len, end);
         } else {
-            // A run shorter than a word repeats bytes this copy writes.
-            while to < end {
-                unchecked self.bytes.set(to, unchecked self.bytes.at(from));
-                from += 1;
-                to += 1;
-            }
+            copy_forward::<u8>(&mut self.bytes, from, self.len, end);
         }
         self.len = end;
         return Result::Ok(());
@@ -1549,10 +1556,18 @@ global WINDOW: i32 = 32768;
 
 global MAX_MATCH: i32 = 258;
 
-// LZ77's search over an input: the input in linear memory, with a 16-byte zero
-// pad so a `v128` compare reads past a match's end, and the hash chains. `head`
-// holds the latest position under each hash, and `prev` the position before
-// each one under the same hash; -1 ends a chain.
+// The input in linear memory, with a zero pad so a `v128` compare reads past a
+// match's end.
+
+global LOWERED_PAD: i32 = 16;
+
+fn lower_padded(input: &ByteList) -> LinearArray<u8> {
+    return LinearArray::<u8>::of_bytes(input, 0, input.len(), LOWERED_PAD);
+}
+
+// LZ77's search over an input: the input as `lower_padded` makes it, and the
+// hash chains. `head` holds the latest position under each hash, and `prev`
+// the position before each one under the same hash; -1 ends a chain.
 
 affine struct Matcher {
     bytes: LinearArray<u8>,
@@ -1562,10 +1577,9 @@ affine struct Matcher {
 }
 
 impl Matcher {
-    fn new(input: &ByteList) -> Matcher {
-        let len = input.len();
+    fn of(bytes: LinearArray<u8>, len: i32) -> Matcher {
         return Matcher {
-            bytes: LinearArray::<u8>::of_bytes(input, 0, len, 16),
+            bytes,
             len,
             head: LinearArray::<i32>::filled(WINDOW, -1),
             prev: LinearArray::<i32>::filled(WINDOW, -1),
@@ -1668,6 +1682,12 @@ impl Matcher {
 
 /// Compresses data using DEFLATE with fixed Huffman codes and LZ77 matching.
 pub fn deflate_huffman(input: &ByteList) -> ByteList {
+    return huffman_lowered(input, lower_padded(input));
+}
+
+fn huffman_lowered(input: &ByteList, lowered: LinearArray<u8>) -> ByteList
+    contract lowered.len() == input.len() + LOWERED_PAD
+{
     let ltree = build_fixed_ltree();
     let dtree = build_fixed_dtree();
 
@@ -1688,7 +1708,7 @@ pub fn deflate_huffman(input: &ByteList) -> ByteList {
         return bw.output;
     }
 
-    let mut matcher = Matcher::new(input);
+    let mut matcher = Matcher::of(lowered, input_len);
 
     let mut pos = 0;
     while pos < input_len {
@@ -2433,17 +2453,25 @@ fn get_deflate_config(level: i32) -> DeflateConfig {
 /// `strategy` is one of `Z_DEFAULT_STRATEGY`, `Z_FILTERED`, `Z_HUFFMAN_ONLY`,
 /// `Z_RLE`, or `Z_FIXED`.
 pub fn deflate_raw(input: &ByteList, level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY) -> ByteList {
-    let input_len = input.len();
-
-    // Level 0: stored blocks
+    // Stored blocks read the input as it is.
     if level == 0 {
         return deflate_stored(input);
     }
+    return deflate_lowered(input, lower_padded(input), level, strategy);
+}
+
+// `deflate_raw` past level 0, over `lowered`, the input as `lower_padded` makes
+// it, which the caller may read too.
+
+fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strategy: i32) -> ByteList
+    contract level != 0 && lowered.len() == input.len() + LOWERED_PAD
+{
+    let input_len = input.len();
 
     // Strategy: Z_FIXED always uses fixed Huffman
     if strategy == 4 {
         // Z_FIXED
-        return deflate_huffman(input);
+        return huffman_lowered(input, lowered);
     }
 
     let config = get_deflate_config(level);
@@ -2469,34 +2497,34 @@ pub fn deflate_raw(input: &ByteList, level: i32 = Z_DEFAULT_COMPRESSION, strateg
     if strategy == 2 {
         // Z_HUFFMAN_ONLY
         for let mut i = 0; i < input_len; i += 1 {
-            tokens.push(token_pack(input[i] as i32, 0));
+            tokens.push(token_pack(lowered.at(i) as i32, 0));
         }
     } else if strategy == 3 {
         // Z_RLE — run-length only
         let mut pos = 0;
         while pos < input_len {
-            let b = input[pos];
+            let b = lowered.at(pos);
             let mut run = 1;
             // Count consecutive identical bytes (cap at 259 so literal + match(256) works)
-            while pos + run < input_len && input[pos + run] == b && run < 259 {
+            while pos + run < input_len && lowered.at(pos + run) == b && run < 259 {
                 run += 1;
             }
             if run >= 4 {
                 // Emit literal for first byte, then match(distance=1, length=run-1) for the rest
-                tokens.push(token_pack(input[pos] as i32, 0));
+                tokens.push(token_pack(b as i32, 0));
                 let match_len = run - 1;
                 // Cap match at 258
                 let actual_match = i32::min(match_len, 258);
                 tokens.push(token_pack(257 + actual_match - 3, 1));
                 pos += 1 + actual_match;
             } else {
-                tokens.push(token_pack(input[pos] as i32, 0));
+                tokens.push(token_pack(b as i32, 0));
                 pos += 1;
             }
         }
     } else {
         // Z_DEFAULT_STRATEGY or Z_FILTERED: full LZ77 matching.
-        let mut matcher = Matcher::new(input);
+        let mut matcher = Matcher::of(lowered, input_len);
 
         if config.use_lazy {
             // Lazy matching (levels 4-9)
@@ -2627,7 +2655,7 @@ pub fn deflate_raw(input: &ByteList, level: i32 = Z_DEFAULT_COMPRESSION, strateg
 
 // Wrap raw deflate data in zlib format
 
-fn zlib_wrap(input: &ByteList, deflated: &ByteList, level: i32) -> ByteList {
+fn zlib_wrap(deflated: &ByteList, level: i32, checksum: u32) -> ByteList {
     let mut output = ByteList::with_capacity(deflated.len() + 6);
 
     // zlib header: CMF=0x78 (deflate, 32K window)
@@ -2649,7 +2677,6 @@ fn zlib_wrap(input: &ByteList, deflated: &ByteList, level: i32) -> ByteList {
     output.extend(deflated);
 
     // adler32 trailer (big-endian)
-    let checksum = adler32(adler32_init(), input, 0, input.len());
     output.push_be(checksum);
 
     return output;
@@ -2664,8 +2691,16 @@ pub fn zlib_compress(
     level: i32 = Z_DEFAULT_COMPRESSION,
     strategy: i32 = Z_DEFAULT_STRATEGY,
 ) -> ByteList {
-    let deflated = deflate_raw(input, level, strategy);
-    return zlib_wrap(input, &deflated, level);
+    // Stored blocks need no copy, so neither does their checksum.
+    if level == 0 {
+        let checksum = adler32(adler32_init(), input, 0, input.len());
+        return zlib_wrap(&deflate_stored(input), level, checksum);
+    }
+    // The checksum runs a vector at a time over the copy the matcher reads.
+    let lowered = lower_padded(input);
+    let checksum = adler32_linear(adler32_init(), &lowered, 0, input.len());
+    let deflated = deflate_lowered(input, lowered, level, strategy);
+    return zlib_wrap(&deflated, level, checksum);
 }
 
 // Gzip header constants

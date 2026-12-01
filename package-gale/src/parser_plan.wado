@@ -11,12 +11,12 @@ use { push_unique } from "./list_util.wado";
 use { LowerMarks } from "./lower_context.wado";
 use { Atn, lr_loop_entry_decision, rule_body_decision } from "./atn.wado";
 use { RecoverySets, empty_recovery_sets, recovery_sets } from "./recovery_sets.wado";
-use { action_reads_rule_ctx, action_reads_rule_span, rule_binding_reads } from "./action_translate.wado";
+use { action_reads_rule_member, rule_binding_reads } from "./action_translate.wado";
 use { HashMap, HashSet } from "core:collections";
 
 /// The labeled rule calls of one rule whose capture an action reads: `spans`
 /// carry the call's token range (`$x.text`), `nodes` its builder row (`$x.ctx`).
-pub struct RuleCaptures {
+internal struct RuleCaptures {
     pub spans: List<String> = [],
     pub nodes: List<String> = [],
     /// `label_scope::after_labels`.
@@ -34,7 +34,7 @@ global NO_CAPTURES: RuleCaptures = RuleCaptures {};
 
 /// The decisions emit reads. Lists are per rule index unless they say
 /// otherwise; a default plan carries none of the optional machinery.
-pub struct ParserPlan {
+internal struct ParserPlan {
     /// Lowering built a caller-FOLLOW gate, so the parser threads the FOLLOW
     /// slots (the `follow` parameter, its call-site arguments, and the
     /// `FOLLOW_TABLES` global). Off, `follow` would be threaded but never
@@ -100,7 +100,7 @@ pub struct ParserPlan {
 /// for the parse. A prediction reads the caller stack too, which no key here
 /// holds: the walk hides it, and an answer that needed it is not kept. The
 /// left-recursion loop's caller check reports the callers it reads the same way.
-pub fn plan_parser(
+internal fn plan_parser(
     lowered: &LoweredGrammar,
     analysis: &mut GrammarAnalysis,
     settings: &GenSettings,
@@ -357,11 +357,8 @@ fn rule_captures_of(attrs: &List<RuleAttrs>, lowered: &LoweredGrammar) -> HashMa
 }
 
 fn body_reads_any<S: AsStrSlice>(bodies: &List<String>, base: S, want_node: bool) -> bool {
-    return bodies.iter_ref().any(|b: &String| if want_node {
-        action_reads_rule_ctx(b, base);
-    } else {
-        action_reads_rule_span(b, base);
-    });
+    let member = if want_node { "ctx" } else { "text" };
+    return bodies.iter_ref().any(|b: &String| action_reads_rule_member(b, base, member));
 }
 
 /// Every rule call in the rule's bodies, as `[dedup_base, field]`.

@@ -194,7 +194,7 @@ impl MethodInfo {
             impl_module: None,
             from_concrete_impl: false,
             consumes_self: sig.self_kind == ast::SelfKind::Value,
-            inherent_visibility: None,
+            inherent: false,
             defaults_module: Some(sig.defaults_module.clone()),
             impl_type_bindings: Vec::new(),
             inferred_impl_slots: TypeArgMap::default(),
@@ -4544,7 +4544,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             param_defaults: method_param_defaults,
             param_names: method_param_names,
             consumes_self: _,
-            inherent_visibility,
+            inherent,
             defaults_module,
             impl_type_bindings,
             inferred_impl_slots,
@@ -4569,8 +4569,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // This path answers the call itself, so the ladder is enforced here
         // rather than in `resolve_method_call_with`.
         self.check_inherent_member_visibility(
-            inherent_visibility,
-            impl_module.as_ref(),
+            method_def.filter(|_| inherent),
             MemberOwner::Type(output_type),
             &method_call.method,
             ImplMemberKind::Method,
@@ -4856,7 +4855,7 @@ impl TypeSystem {
             impl_module: Some(self.impl_block_module_source(impl_ref)),
             from_concrete_impl: self
                 .impl_is_concrete_instantiation(&header.ty, &header.type_params),
-            inherent_visibility: Some(method_header.visibility),
+            inherent: true,
             ..MethodInfo::of_sig(sig, instantiated)
         })
     }

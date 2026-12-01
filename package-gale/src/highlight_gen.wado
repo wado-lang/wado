@@ -1,19 +1,9 @@
-use { LexerRule, lexer_alias_text } from "./ir.wado";
-use { TokenSlot, token_slot_order } from "./lexer_lower.wado";
+use { LexerTokenTable } from "./lexer_gir.wado";
 use { push_unique } from "./list_util.wado";
 use { CodeWriter, FnSpec, Vis, wado } from "wado-lang:wadopoet";
 use { HighlightRule, TokenSelector } from "./highlight_query.wado";
 use { GenSettings } from "./gen_settings.wado";
-use {
-    AltBody,
-    Diagnostics,
-    DiagnosticKind,
-    DiagnosticOwner,
-    LitToken,
-    LoweredGrammar,
-    Rule,
-    rule_header,
-} from "./gir.wado";
+use { AltBody, Diagnostics, DiagnosticKind, DiagnosticOwner, LoweredGrammar, Rule, rule_header } from "./gir.wado";
 use { rule_kind_const } from "./gen_util.wado";
 use { HashMap } from "core:collections";
 
@@ -23,21 +13,15 @@ use { HashMap } from "core:collections";
 /// is no tokenize-only fallback. Under a `superClass`, `highlight` performs the
 /// bases `parse` does and the caller installs them; `highlight_result` reads a
 /// finished parse and performs none.
-pub fn gen_highlight(
+internal fn gen_highlight(
     w: &mut CodeWriter,
     grammar: &LoweredGrammar,
+    tokens: &LexerTokenTable,
     query: &List<HighlightRule>,
     settings: &GenSettings,
     diagnostics: &mut Diagnostics,
 ) {
-    gen_highlight_mapping(
-        w,
-        &grammar.lexer_rules,
-        &grammar.parser_rules,
-        &grammar.lit_tokens,
-        query,
-        diagnostics,
-    );
+    gen_highlight_mapping(w, tokens, &grammar.parser_rules, query, diagnostics);
     if grammar.parser_rules.len() > 0 {
         let mut fr = FnSpec::new("highlight_result", Vis::Pub);
         fr.add_generic("S: AsStrSlice");
@@ -87,8 +71,8 @@ fn highlight_entry(settings: &GenSettings) -> FnSpec {
     return f;
 }
 
-/// Token kind resolution built once per grammar: token kind ids are the index
-/// into `token_slot_order`, so a name / literal maps directly to its kind.
+/// Token kind resolution built once per grammar: a kind id is the index into
+/// `LexerTokenTable.kinds`, so a name / literal maps directly to its kind.
 struct KindIndex {
     by_name: HashMap<String, i32>,
     by_literal: HashMap<String, i32>,
@@ -118,27 +102,25 @@ struct ResolvedQuery {
     rule_captures: List<ResolvedRuleCapture>,
 }
 
-fn build_kind_index(lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToken>, slots: &List<TokenSlot>) -> KindIndex {
+fn build_kind_index(tokens: &LexerTokenTable) -> KindIndex {
     let mut by_name = HashMap::<String, i32>::new();
     let mut by_literal = HashMap::<String, i32>::new();
-    for let mut i = 0; i < slots.len(); i += 1 {
-        match &slots[i] {
-            Rule(ri) => by_name[lexer_rules[*ri].name] = i,
-            Lit(li) => by_literal[lit_tokens[*li].text] = i,
-            _::Eof => {
-            },
-            _::Error => {
+    for let mut i = 0; i < tokens.kinds.len(); i += 1 {
+        let kind = &tokens.kinds[i];
+        match &kind.rule_name {
+            Some(name) => by_name[*name] = i,
+            null => if let Some(text) = &kind.literal {
+                by_literal[*text] = i;
             },
         }
     }
     // A query writes punctuation by text (`"(" @punctuation.bracket`). An
     // aliased text mints no `TK_LIT_*`, so it resolves through its rule's kind.
-    for let rule of lexer_rules {
-        if let Some(text) = lexer_alias_text(rule) {
-            if by_literal.get(text) matches { null } {
-                if let Some(kind) = by_name.get(rule.name) {
-                    by_literal[text] = kind;
-                }
+    for let mut i = 0; i < tokens.kinds.len(); i += 1 {
+        let kind = &tokens.kinds[i];
+        if kind.rule_name matches { Some(_) } && let Some(text) = &kind.literal {
+            if by_literal.get(*text) matches { null } {
+                by_literal[*text] = i;
             }
         }
     }
@@ -347,15 +329,6 @@ fn resolve_query(
     return resolved;
 }
 
-fn slot_comment(slot: &TokenSlot, lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToken>) -> String {
-    return match slot {
-        Rule(ri) => `TK_${lexer_rules[*ri].name}`,
-        _::Eof => "TK_EOF",
-        _::Error => "TK_ERROR",
-        Lit(li) => lit_tokens[*li].const_name,
-    };
-}
-
 fn rule_capture_literal<S: AsStrSlice>(rule: &Rule, capture_id: i32, order: i32, capture: S) -> String {
     return `RuleCapture { rule_id: ${rule_kind_const(&rule_header(rule).name)} as i32, capture_id: ${capture_id}, order: ${order} },  // @${capture}`;
 }
@@ -386,16 +359,12 @@ fn string_rows(items: &List<String>) -> List<String> {
 /// rule kinds, so a highlight reads it without building anything.
 fn gen_highlight_mapping(
     w: &mut CodeWriter,
-    lexer_rules: &List<LexerRule>,
+    tokens: &LexerTokenTable,
     parser_rules: &List<Rule>,
-    lit_tokens: &List<LitToken>,
     query: &List<HighlightRule>,
     diagnostics: &mut Diagnostics,
 ) {
-    // Token kind ids follow `token_slot_order` — including deferred
-    // `more` / `type(...)` rules and the conditional `TK_ERROR` sentinel.
-    let slots = token_slot_order(lexer_rules, lit_tokens);
-    let idx = build_kind_index(lexer_rules, lit_tokens, &slots);
+    let idx = build_kind_index(tokens);
     let resolved = resolve_query(parser_rules, &idx, query, diagnostics);
     let vocabulary = resolved.vocabulary();
     let mut capture_ids = HashMap::<String, i32>::new();
@@ -411,8 +380,8 @@ fn gen_highlight_mapping(
     gen_list_field(w, &"capture_classes", &string_rows(&classes));
 
     let mut default_rows: List<String> = [];
-    for let mut i = 0; i < slots.len(); i += 1 {
-        let slot = slot_comment(&slots[i], lexer_rules, lit_tokens);
+    for let mut i = 0; i < tokens.kinds.len(); i += 1 {
+        let slot = tokens.kinds[i].const_name;
         default_rows.push(
             match resolved.default_by_kind.get(i) {
                 Some(c) => `${capture_ids[c]},  // ${slot} @${c}`,
@@ -435,7 +404,7 @@ fn gen_highlight_mapping(
         w.line("overrides_by_kind: [");
         w.indent();
         for let mut kind = 0; kind < by_kind.len(); kind += 1 {
-            let slot = slot_comment(&slots[kind], lexer_rules, lit_tokens);
+            let slot = tokens.kinds[kind].const_name;
             if by_kind[kind].is_empty() {
                 w.line(`[],  // ${slot}`);
                 continue;

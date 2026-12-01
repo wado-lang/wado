@@ -1206,7 +1206,7 @@ type ScalarStates = Vec<CanonState>;
 
 /// The per-candidate loop-entry / back-edge state.
 ///
-/// A *call-clean* candidate — one whose field the loop body never reaches
+/// A *call-clean* candidate — one whose field no call in the loop body writes
 /// through the GC reference — stays `ScalarOnly` across the back-edge, deferring
 /// its write-back to the loop's escape points instead of paying it per
 /// iteration. Every other candidate keeps the `Both` entry / body-end force.
@@ -1224,13 +1224,13 @@ fn entry_states_for(candidates: &[ScalarizeCandidate], deferrable: &[bool]) -> S
         .collect()
 }
 
-/// Determine, per candidate, whether its field is never accessed through the
-/// GC reference anywhere in the loop body — neither by a call that takes the
-/// candidate's local by `&`/`&mut` (such a callee could read the field), nor
-/// by a direct `&`/`&mut` of the field itself (`&mut self.f`, which lets a
-/// callee bypass the scalar). Plain field reads/writes don't count: the walker
-/// rewrites them to scalar ops, so they never require the field to be
-/// canonical.
+/// Determine, per candidate, whether its field is never written through the
+/// GC reference anywhere in the loop body — neither by a call that may write
+/// it, nor through a direct `&`/`&mut` of the field itself (`&mut self.f`,
+/// which lets a callee bypass the scalar). A call that only reads the field
+/// gets its write-back where the walker meets it, and plain field reads and
+/// writes are rewritten to scalar ops, so neither pins the write-back to the
+/// back-edge.
 fn compute_deferrable_candidates(
     body: &Body,
     block: BlockId,
@@ -1255,8 +1255,8 @@ fn compute_deferrable_candidates(
 }
 
 /// Records which `(local, field)` candidates are touched through the GC
-/// reference: a call that takes the local by `&`/`&mut`, or a direct
-/// `&self.f` / `&mut self.f`. Descent is [`NirRefVisitor`]'s.
+/// reference: a call that may write the field, or a direct `&self.f` /
+/// `&mut self.f`. Descent is [`NirRefVisitor`]'s.
 struct CallTouchedScan<'a> {
     candidates: &'a [ScalarizeCandidate],
     type_table: &'a TypeTable,
@@ -1275,23 +1275,20 @@ impl NirRefVisitor for CallTouchedScan<'_> {
                 ExprKind::Call { .. } | ExprKind::IndirectCall { .. } | ExprKind::CmRawCall { .. }
             ) && !self.type_table.is_never(body.exprs[e].type_id)
             {
-                let mut sync = SyncFields::default();
-                accumulate_call_sync(
+                let sync = call_sync(
                     body,
                     e,
                     self.candidates,
                     self.type_table,
                     self.cache,
                     self.analysis,
-                    &mut sync,
                 );
-                self.touched.extend(sync.write_back.iter().copied());
-                self.touched.extend(sync.re_read.iter().copied());
-                self.touched.extend(sync.scalar_write.iter().copied());
+                self.touched.extend(sync.re_read);
+                self.touched.extend(sync.scalar_write);
             }
             // Taking a reference to the candidate's exact field — `&self.f` /
             // `&mut self.f` — lets a callee read or write the field through the
-            // reference, bypassing the scalar. `accumulate_call_sync` only
+            // reference, bypassing the scalar. `call_sync` only
             // tracks whole-local `&`/`&mut` args, so guard the field-ref shape
             // here: such a candidate must NOT be deferred (its field is not
             // call-clean). Conservative — at worst it forgoes the deferral.
@@ -2476,15 +2473,13 @@ struct CallFieldEffects {
 }
 
 fn compute_call_field_effects(body: &Body, call: ExprId, ctx: &WalkCtx) -> CallFieldEffects {
-    let mut sync = SyncFields::default();
-    accumulate_call_sync(
+    let sync = call_sync(
         body,
         call,
         ctx.candidates,
         ctx.type_table,
         ctx.cache,
         ctx.analysis,
-        &mut sync,
     );
     let mut read_required = Vec::new();
     let mut mutated = Vec::new();
@@ -2507,15 +2502,13 @@ fn compute_call_field_effects(body: &Body, call: ExprId, ctx: &WalkCtx) -> CallF
     }
 }
 
-/// Sync field accumulator (used both by the dataflow walker for one call
-/// and historically for the legacy whole-stmt sync).
+/// The sync one call needs.
 #[derive(Default)]
 struct SyncFields {
     /// Fields the callee reads — pre-call write-back is needed if the
     /// scalar is currently canonical.
     write_back: IndexSet<(u32, u32)>,
-    /// Fields the callee may write (`&mut T`) — post-call the field
-    /// becomes canonical.
+    /// Fields the callee may write — post-call the field becomes canonical.
     re_read: IndexSet<(u32, u32)>,
     /// Fields whose scalar the callee may write through a direct
     /// `&mut local.field` arg. The field-read rewrite turns the arg into
@@ -2529,15 +2522,15 @@ struct SyncFields {
     scalar_write: IndexSet<(u32, u32)>,
 }
 
-fn accumulate_call_sync(
+fn call_sync(
     body: &Body,
     call: ExprId,
     candidates: &[ScalarizeCandidate],
     type_table: &TypeTable,
     cache: &FieldUsageCache,
     analysis: &HfsAnalysis,
-    result: &mut SyncFields,
-) {
+) -> SyncFields {
+    let mut result = SyncFields::default();
     if matches!(
         body.exprs[call].kind,
         ExprKind::Call { .. } | ExprKind::IndirectCall { .. }
@@ -2568,9 +2561,9 @@ fn accumulate_call_sync(
                     type_table,
                     cache,
                     immut_ref,
-                    result,
+                    &mut result,
                 );
-                add_scalar_write_for_field_ref_arg(body, aid, candidates, type_table, result);
+                add_scalar_write_for_field_ref_arg(body, aid, candidates, type_table, &mut result);
             }
         }
         ExprKind::IndirectCall { args, .. } => {
@@ -2582,7 +2575,13 @@ fn accumulate_call_sync(
                     }
                 }
                 if let Some(aid) = aop.as_expr() {
-                    add_scalar_write_for_field_ref_arg(body, aid, candidates, type_table, result);
+                    add_scalar_write_for_field_ref_arg(
+                        body,
+                        aid,
+                        candidates,
+                        type_table,
+                        &mut result,
+                    );
                 }
             }
         }
@@ -2596,8 +2595,24 @@ fn accumulate_call_sync(
         // `Call` / `IndirectCall` / `CmRawCall` shape before
         // dispatching here. Fail loud if a future refactor pushes a different
         // shape into here, rather than silently producing no sync.
-        _ => unreachable!("accumulate_call_sync called on non-call expression"),
+        _ => unreachable!("call_sync called on non-call expression"),
     }
+    // A callee reading a field through `&mut` leaves it as it was: only one
+    // that may write it calls for a re-read.
+    result.re_read.retain(|&(local, field)| {
+        let c = candidates
+            .iter()
+            .find(|c| c.local_index == local && c.field_index == field)
+            .expect("a re-read names a candidate");
+        type_table
+            .heap_object_key(c.local_type_id)
+            .is_none_or(|key| {
+                analysis
+                    .effects
+                    .call_may_write_field(body, call, key, field)
+            })
+    });
+    result
 }
 
 /// Recurse into non-call, non-field-access expression kinds. Field

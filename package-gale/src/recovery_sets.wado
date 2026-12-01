@@ -16,7 +16,7 @@ use {
 } from "./runtime/atn.wado";
 use { bits_set, bits_test, bits_union_into } from "./kind_sets.wado";
 
-pub struct RecoverySets {
+internal struct RecoverySets {
     /// Indexed by `atn_call_site`.
     pub call_follow: List<List<i32>>,
     /// Indexed by `atn_call_site`: whether the caller may end after the call.
@@ -36,7 +36,7 @@ pub struct RecoverySets {
     pub rule_entry: List<Option<List<i32>>>,
 }
 
-pub fn empty_recovery_sets() -> RecoverySets {
+internal fn empty_recovery_sets() -> RecoverySets {
     return RecoverySets {
         call_follow: [],
         call_follow_ends: [],
@@ -49,7 +49,7 @@ pub fn empty_recovery_sets() -> RecoverySets {
     };
 }
 
-pub struct LoopExit {
+internal struct LoopExit {
     pub rule: i32,
     pub kinds: List<i32>,
     pub reaches_end: bool,
@@ -166,7 +166,7 @@ fn bits_to_kinds(bits: &List<u64>, num_tokens: i32) -> List<i32> {
 }
 
 /// `eof` is `TK_EOF`, which no wildcard or `~X` matches.
-pub fn recovery_sets(atn: &Atn, eof: i32) -> RecoverySets {
+internal fn recovery_sets(atn: &Atn, eof: i32) -> RecoverySets {
     let nrules = atn.rule_start.len();
     let mut any_token: List<u64> = [];
     for let mut k = 0; k < atn.num_tokens; k += 1 {
