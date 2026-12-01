@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796076831312,
+  "lastUpdate": 1796086462834,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84801,6 +84801,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5561a70c6c95675a36b90724d88afcaccb321c2b"
         },
         "date": 1796076830523,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7348,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25499,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333114,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bd4bd98dca1f07cf278474553c9ce52b46877371",
+          "message": "Merge pull request #2829 from wado-lang/chore/ab-dev-build\n\ndocs(benchmark): A/B on dev builds; only http_routing needs release",
+          "timestamp": "2026-12-01T09:38:25+09:00",
+          "tree_id": "5d397439dac8ec080b34038ad93a1d19be47b476",
+          "url": "https://github.com/wado-lang/wado/commit/bd4bd98dca1f07cf278474553c9ce52b46877371"
+        },
+        "date": 1796086462279,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
