@@ -107,7 +107,8 @@ pub fn reach_report(sem: &Semantics) -> Vec<ReachEntry> {
 }
 
 /// The entry that bounds `def`: its own where its modifier is path-scoped,
-/// else its module's bound. `None` when neither limits it.
+/// else its module's bound. `None` when neither limits it, or when it lies
+/// outside the entry's package.
 #[must_use]
 pub fn reach_of(sem: &Semantics, def: AstId) -> Option<ReachEntry> {
     let mut entries = reach_report(sem);
