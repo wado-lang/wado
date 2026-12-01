@@ -1,0 +1,106 @@
+use { diff_lines, diff_files, DiffLine, HunkRanges, AddedLines } from "../src/lib.wado";
+
+test "inside a hunk a line is a line of the file, whatever header it reads as" {
+    let diff = "diff --git a/f b/f
+--- a/f
++++ b/f
+@@ -1,2 +1,2 @@
+--- a/g
+-++ b/g
+++++ b/g
+diff --git a/old b/old
+--- a/old
++++ /dev/null
+@@ -1 +0,0 @@
+-x
+";
+    let kinds: List<DiffLine> = diff_lines(&diff).into_iter().map(|l| l[1]).collect();
+    assert kinds[4] == DiffLine::Removed && kinds[5] == DiffLine::Removed && kinds[6] == DiffLine::Added;
+    assert kinds[9] == DiffLine::Deleted("old");
+    assert diff_files(&diff) == ["f"];
+}
+
+test "a hunk header gives both sides' first line and count, a count left out being 1" {
+    let diff = "diff --git a/f b/f
+--- a/f
++++ b/f
+@@ -10,3 +12,4 @@ fn f() {
+@@ -40 +43 @@
+@@ -1 +0,0 @@
+";
+    let kinds: List<DiffLine> = diff_lines(&diff).into_iter().map(|l| l[1]).collect();
+    assert kinds[3] == DiffLine::Hunk(HunkRanges {
+        old: [10, 3],
+        new: [12, 4],
+    });
+    assert kinds[4] == DiffLine::Hunk(HunkRanges {
+        old: [40, 1],
+        new: [43, 1],
+    });
+    assert kinds[5] == DiffLine::Hunk(HunkRanges {
+        old: [1, 1],
+        new: [0, 0],
+    });
+}
+
+test "a path git quotes is read as the path it quotes" {
+    let diff = #"diff --git "a/caf\303\251 \"x\".wado" "b/caf\303\251 \"x\".wado"
+--- "a/caf\303\251 \"x\".wado"
++++ "b/caf\303\251 \"x\".wado"
+@@ -0,0 +1 @@
++x
+diff --git "a/tab\t" "a/tab\t"
+--- "a/tab\t"
++++ /dev/null
+@@ -1 +0,0 @@
+-x
+"#;
+    assert diff_files(&diff) == ["café \"x\".wado"];
+    assert diff_lines(&diff)[7][1] == DiffLine::Deleted("tab\t");
+}
+
+test "the lines a diff adds under no b/ path are counted, not placed" {
+    let diff = "diff --git w/src/a.rs w/src/a.rs
+--- c/src/a.rs
++++ w/src/a.rs
+@@ -1 +1,2 @@
+ kept
++added
++again
+";
+    let added = AddedLines::of(&diff);
+    assert added.unplaced == 2;
+    assert added.files().is_empty();
+}
+
+test "a diff touches the lines it adds, not those it keeps or removes" {
+    let diff = "diff --git a/src/a.rs b/src/a.rs
+--- a/src/a.rs
++++ b/src/a.rs
+@@ -10,3 +12,4 @@ fn f() {
+ context
+-gone
++added
+@@ -40 +43 @@
+-old
++new
+diff --git a/src/b.rs b/src/b.rs
+--- a/src/b.rs
++++ b/src/b.rs
+@@ -1,3 +1,2 @@
+ kept
+-dropped
+ kept
+diff --git a/gone.rs b/gone.rs
+--- a/gone.rs
++++ /dev/null
+@@ -1 +0,0 @@
+-x
+";
+    let added = AddedLines::of(&diff);
+    assert added.files() == ["src/a.rs"] && added.unplaced == 0;
+    assert added.touches(&"src/a.rs", 13, 13) && added.touches(&"src/a.rs", 40, 50);
+    assert !added.touches(&"src/a.rs", 12, 12) && !added.touches(&"src/a.rs", 14, 42);
+    assert !added.touches(&"src/b.rs", 1, 100);
+    assert !added.touches(&"gone.rs", 1, 100) && !added.touches(&"src/c.rs", 1, 100);
+}

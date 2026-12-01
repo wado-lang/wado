@@ -8,7 +8,7 @@
 //! run over a copy of the files in `target/windrow-recall/`. Run it from the
 //! repository root.
 
-use { read_source, find_similar, Tree, Group, Measure } from "../src/lib.wado";
+use { read_source, find_similar, diff_lines, Tree, Group, Measure } from "../src/lib.wado";
 use { detect, Detector, Span } from "./external.wado";
 use { args, println, eprintln, Stdout, Stderr, Environment } from "core:cli";
 use { cmd, Command, Process } from "core:process";
@@ -26,22 +26,13 @@ fn git_text(command: Command) -> String with Process {
 }
 
 /// The line ranges of `file` a commit deleted, 1-based and inclusive, in the
-/// parent's numbering: the `-a,b` side of each `-U0` hunk header. `paths` are
-/// the file's parent and commit paths, so a rename deletes only what it did.
+/// parent's numbering: the old side of each `-U0` hunk. `paths` are the file's
+/// parent and commit paths, so a rename deletes only what it did.
 fn deleted_ranges(parent: &String, sha: &String, paths: &List<String>) -> List<[i32, i32]> with Process {
     let mut out: List<[i32, i32]> = [];
-    for let line of git_text(cmd`git diff -U0 --inter-hunk-context=0 -M ${parent} ${sha} -- ${paths}`).lines() {
-        if !line.starts_with("@@ -") {
-            continue;
-        }
-        let old = line.slice(4, line.len()).split(" ").next().unwrap();
-        let mut parts = old.split(",");
-        let start = i32::from_str(parts.next().unwrap()).unwrap();
-        let count = match parts.next() {
-            Some(n) => i32::from_str(n).unwrap(),
-            null => 1,
-        };
-        if count >= MIN_DELETED_LINES {
+    let diff = git_text(cmd`git diff -U0 --inter-hunk-context=0 -M ${parent} ${sha} -- ${paths}`);
+    for let [_, kind] of diff_lines(&diff) {
+        if let _::Hunk({ old: [start, count], .. }) = kind && count >= MIN_DELETED_LINES {
             out.push([start, start + count - 1]);
         }
     }
@@ -175,7 +166,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process) {
     assert tool matches { null } || measure == Measure::Shape, "--names is Windrow's";
     let list = fs::read_to_string(&commits).expect("the commit list must be readable");
     let sims: List<f64> = [0.7, 0.8, 0.9];
-    let mut hits: List<i32> = [0, 0, 0];
+    let mut hits: List<i32> = List::filled(sims.len(), 0);
     let mut evaluated = 0;
     for let entry of list.lines() {
         let Some(sha) = entry.split(" ").next() else {
@@ -213,7 +204,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process) {
         }
         evaluated += 1;
         let mut line = sha;
-        for let k of 0..<3 {
+        for let k of 0..<sims.len() {
             match first_hit(&found_among(tool, &bin, &trees, min_tokens, sims[k], measure), &deleted) {
                 Some(text) => {
                     hits[k] += 1;
@@ -224,5 +215,9 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Process) {
         }
         println(line);
     }
-    eprintln(`${evaluated} commits: ${hits[0]} at 0.7, ${hits[1]} at 0.8, ${hits[2]} at 0.9`);
+    let mut summary = `${evaluated} commits:`;
+    for let k of 0..<sims.len() {
+        summary.push_str(` ${hits[k]} at ${sims[k]}`);
+    }
+    eprintln(summary);
 }
