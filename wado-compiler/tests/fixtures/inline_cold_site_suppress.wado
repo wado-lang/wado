@@ -1,10 +1,10 @@
 // Call sites in a cold context (after a `cold_path()` marker in the same
 // block) are not inlined: the callee body would bloat the hot caller with
 // code that rarely runs. An explicit `#[inline(always)]` still wins, as does a
-// body no bigger than the call. A callee referenced only from cold sites
-// therefore survives as a standalone function (`cold_helper` below), while
-// hot-site, forced and tiny callees inline and DCE away (`hot_helper`,
-// `forced_helper`, `tiny_helper`).
+// body at most one instruction bigger than the call. A callee referenced only
+// from cold sites therefore survives as a standalone function (`cold_helper`
+// below), while hot-site, forced and tiny callees inline and DCE away
+// (`hot_helper`, `forced_helper`, `tiny_helper`, `low_bits_helper`).
 
 fn cold_helper(x: i32) -> i32 {
     let mut h = x ^ 0x5bd1e995;
@@ -24,6 +24,19 @@ fn forced_helper(x: i32) -> i32 {
 
 fn tiny_helper(x: i32) -> i32 {
     return x + 4000;
+}
+
+fn low_bits_helper(hold: u64, n: i32) -> i32 {
+    return (hold & (1 as u64 << n as u64) - 1) as i32;
+}
+
+#[inline(never)]
+fn k(hold: u64, n: i32) -> i32 {
+    if n > 8 {
+        builtin::cold_path();
+        return low_bits_helper(hold, n);
+    }
+    return n;
 }
 
 #[inline(never)]
@@ -60,6 +73,7 @@ export fn run() {
     assert g(builtin::black_box(-5)) == 2995;
     assert g(builtin::black_box(7)) == 7;
     assert h(builtin::black_box(-5)) == 3995;
+    assert k(builtin::black_box(0x12345), builtin::black_box(12)) == 0x345;
 }
 
 __DATA__
@@ -69,6 +83,6 @@ __DATA__
     "wir_contrast": {"O2": [
         {"        builtin::cold_path();\n        return cold_helper(x);": "        return cold_helper(x);"}
     ]},
-    "wir_not_expect:O2": ["hot_helper", "forced_helper", "tiny_helper"],
+    "wir_not_expect:O2": ["hot_helper", "forced_helper", "tiny_helper", "low_bits_helper"],
     "wir_expect:O2": ["cold_helper"]
 }
