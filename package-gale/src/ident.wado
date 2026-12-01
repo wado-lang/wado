@@ -5,33 +5,33 @@ use { is_keyword, is_reserved } from "wado-lang:wadopoet";
 
 /// The recognizer handle in emitted context-API calls (`p.token_text(...)`):
 /// `p` in a parse / predicate body, `self` in a `@members` method body.
-pub global PARSER_HANDLE: String = "p";
+internal global PARSER_HANDLE: String = "p";
 
 /// The lexer handle in emitted lexer-action calls (`lx.emit(...)`): the
 /// `&mut Lexer` parameter of the generated `apply_<rule>_actions`.
-pub global LEXER_HANDLE: String = "lx";
+internal global LEXER_HANDLE: String = "lx";
 
 /// The `LexerView` a Wado lexer body reads the char stream through, bound
 /// where the body names it.
-pub global LEXER_VIEW_LOCAL: String = "view";
+internal global LEXER_VIEW_LOCAL: String = "view";
 
 /// The type a lexer body or a `superClass` base reads the char stream through.
-pub global LEXER_VIEW_TYPE: String = "LexerView";
+internal global LEXER_VIEW_TYPE: String = "LexerView";
 
 /// A `LexerView` at the cursor of the lexer body it is built in.
-pub global LEXER_VIEW_HERE: String = `${LEXER_VIEW_TYPE} { src, start, pos }`;
+internal global LEXER_VIEW_HERE: String = `${LEXER_VIEW_TYPE} { src, start, pos }`;
 
 /// The value-struct local every rule that emits a value channel binds.
-pub global VALS_LOCAL: String = "vals";
+internal global VALS_LOCAL: String = "vals";
 
 /// A left-recursive rule's precedence parameter, which `$_p` reads.
-pub global MIN_PREC_LOCAL: String = "min_prec";
+internal global MIN_PREC_LOCAL: String = "min_prec";
 
 /// The lookahead a multi-alt rule's dispatch reads before choosing.
-pub global DISPATCH_KIND_LOCAL: String = "kind";
+internal global DISPATCH_KIND_LOCAL: String = "kind";
 
 /// The caller-FOLLOW continuation parameter, threaded when `emit_follow` is on.
-pub global FOLLOW_PARAM: String = "follow";
+internal global FOLLOW_PARAM: String = "follow";
 
 /// The generated names a `.g4` identifier can also reach; a binding named after
 /// one would shadow it with the matched value. The emitters spell them from the
@@ -46,7 +46,7 @@ global GENERATED_LOCALS: List<String> = [
 
 /// Escape an identifier that would collide with the Wado vocabulary or a
 /// generated local by appending '_'.
-pub fn escape_ident<S: AsStrSlice>(name: S) -> String {
+internal fn escape_ident<S: AsStrSlice>(name: S) -> String {
     if is_reserved(name) || GENERATED_LOCALS.contains_str(name) {
         return `${name}_`;
     }
@@ -55,14 +55,14 @@ pub fn escape_ident<S: AsStrSlice>(name: S) -> String {
 
 /// Escape an enum case name that is a keyword by appending '_'. A case lives in
 /// its enum, so it cannot collide with anything else.
-pub fn escape_case<S: AsStrSlice>(name: S) -> String {
+internal fn escape_case<S: AsStrSlice>(name: S) -> String {
     if is_keyword(name) {
         return `${name}_`;
     }
     return name.to_string();
 }
 
-pub fn to_pascal_case<S: AsStrSlice>(name: S) -> String {
+internal fn to_pascal_case<S: AsStrSlice>(name: S) -> String {
     let mut result = String::with_capacity(name.len());
     let mut capitalize_next = true;
     for let c of name.chars() {
@@ -78,7 +78,7 @@ pub fn to_pascal_case<S: AsStrSlice>(name: S) -> String {
     return result;
 }
 
-pub fn to_snake_case<S: AsStrSlice>(name: S) -> String {
+internal fn to_snake_case<S: AsStrSlice>(name: S) -> String {
     let mut result = String::with_capacity(name.len() + 4);
     let mut prev_lower = false;
     for let c of name.chars() {
@@ -96,11 +96,11 @@ pub fn to_snake_case<S: AsStrSlice>(name: S) -> String {
     return result;
 }
 
-pub fn to_lower<S: AsStrSlice>(name: S) -> String {
+internal fn to_lower<S: AsStrSlice>(name: S) -> String {
     return name.to_ascii_lowercase();
 }
 
-pub fn symbol_char_names(c: char) -> Option<[String, String]> {
+internal fn symbol_char_names(c: char) -> Option<[String, String]> {
     return match c {
         '+' => Option::Some(["plus", "PLUS"]),
         '-' => Option::Some(["minus", "MINUS"]),
@@ -139,7 +139,7 @@ pub fn symbol_char_names(c: char) -> Option<[String, String]> {
 
 /// `c`'s Unicode scalar value in lowercase hex, naming a character
 /// `symbol_char_names` has no word for.
-pub fn char_hex_name(c: char) -> String {
+internal fn char_hex_name(c: char) -> String {
     let code = c as i32;
     let mut result = String::with_capacity(6);
     let mut started = false;
@@ -159,7 +159,7 @@ pub fn char_hex_name(c: char) -> String {
 
 /// A literal's base `TK_LIT_*` name. A symbol's word can spell a letter
 /// literal (`'<'`, `'LT'`), so `collect_literal_tokens` suffixes the collisions.
-pub fn literal_const_name<S: AsStrSlice>(text: S) -> String {
+internal fn literal_const_name<S: AsStrSlice>(text: S) -> String {
     let mut result = String::with_capacity(text.len() + 8);
     result.push_str("TK_LIT_");
     for let c of text.chars() {

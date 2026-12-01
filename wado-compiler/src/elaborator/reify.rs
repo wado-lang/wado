@@ -58,7 +58,7 @@ use crate::defs::DefId;
 use crate::elaborator::assert::{MOVED, NOT_EVALUATED};
 use crate::elaborator::call::{ARRAY_NEW_DATA, RECEIVER, omits_a_default};
 use crate::elaborator::closure::relink_recorded_captures;
-use crate::elaborator::expr::{compose_union_plan, peel_to_struct};
+use crate::elaborator::expr::{compose_union_plan, peel_to_struct, spread_fields};
 use crate::elaborator::float_literal::{FloatFormat, float_literal_bits};
 use crate::elaborator::method_lookup::adjusted_receiver_type;
 use crate::elaborator::sem::types::{
@@ -7321,43 +7321,6 @@ impl<'a> Reify<'a> {
         self.match_storing_back(scrutinee, elements, arms, TypeTable::BOOL, m.span, ctx)
     }
 
-    /// A struct value's `(name, concrete type, declared index)` fields. Mirrors
-    /// `Elaborator::spread_struct_fields` so reify's union plan matches resolve's.
-    fn spread_base_field_list(&self, type_id: TypeId) -> Vec<(String, TypeId, u32)> {
-        let Some((head, type_args)) = peel_to_struct(&self.tysys.type_table.borrow(), type_id)
-        else {
-            return Vec::new();
-        };
-        let (raw, subst): (Vec<(String, TypeId, u32)>, _) = {
-            let lookup = self.type_lookup();
-            let Some(info) = lookup.struct_fields_of_head(head) else {
-                return Vec::new();
-            };
-            let raw = info
-                .fields
-                .iter()
-                .enumerate()
-                .map(|(i, (fname, fty, _vis))| (fname.clone(), *fty, i as u32))
-                .collect();
-            let subst = self
-                .tysys
-                .type_table
-                .borrow()
-                .bind_params(&info.type_param_type_ids, &type_args);
-            (raw, subst)
-        };
-        raw.into_iter()
-            .map(|(fname, fty, i)| {
-                let concrete = self
-                    .tysys
-                    .type_table
-                    .borrow_mut()
-                    .substitute_type_params(fty, &subst);
-                (fname, concrete, i)
-            })
-            .collect()
-    }
-
     /// Reify an anonymous struct literal `{ x: 1, y: 2 }` as the struct annotate
     /// registered under the name its field types derive.
     fn reify_anonymous_struct_literal(
@@ -7423,7 +7386,11 @@ impl<'a> Reify<'a> {
 
         let base_field_lists: Vec<Vec<(String, TypeId, u32)>> = base_types
             .iter()
-            .map(|&t| self.spread_base_field_list(t))
+            .map(|&t| {
+                spread_fields(&self.tysys, &self.type_lookup(), t)
+                    .map(|(_, fields)| fields)
+                    .unwrap_or_default()
+            })
             .collect();
         let plan = compose_union_plan(struct_lit, &base_field_lists, &explicit_types);
         let fields: Vec<TirStructField> = plan

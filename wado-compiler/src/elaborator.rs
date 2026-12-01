@@ -824,7 +824,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             self.tysys.inherent_shadows(receiver, method_name, true),
         ];
         let survives = move |entry: &&trait_env::ImplMethodEntry| {
-            entry.is_inherent() || !shadowed[usize::from(entry.has_self)]
+            entry.inherent || !shadowed[usize::from(entry.has_self)]
         };
         let of_kind = move |has_self: bool| {
             bucket
@@ -1742,15 +1742,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // same way ([`TypeSystem::associated_constant_of`] and its path / qualified
         // forms).
         self.sem.decls.associated_constants.clear();
-        type AssocConstInput = (
-            AstId,
-            Span,
-            DefId,
-            String,
-            ast::Type,
-            ast::Expr,
-            Option<ast::Visibility>,
-        );
+        type AssocConstInput = (AstId, Span, DefId, String, ast::Type, ast::Expr, bool);
         let assoc_const_inputs: Vec<AssocConstInput> = module
             .items
             .iter()
@@ -1772,15 +1764,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         assoc_const.name.clone(),
                         assoc_const.ty.clone(),
                         assoc_const.value.clone(),
-                        is_inherent.then_some(assoc_const.visibility),
+                        is_inherent,
                     )
                 }))
             })
             .flatten()
             .collect();
-        for (decl, name_span, owner, const_name, ty, value, inherent_visibility) in
-            assoc_const_inputs
-        {
+        for (decl, name_span, owner, const_name, ty, value, inherent) in assoc_const_inputs {
             let type_id = self.resolve_type(&ty);
             self.sem.decls.associated_constants.insert(
                 (owner, const_name),
@@ -1790,7 +1780,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     module: module_source.clone(),
                     ty: type_id,
                     value,
-                    inherent_visibility,
+                    inherent,
                 },
             );
         }
@@ -2399,7 +2389,7 @@ impl TypeSystem {
             .is_some_and(|bucket| {
                 bucket
                     .iter()
-                    .any(|e| e.name == method_name && e.has_self == has_self && e.is_inherent())
+                    .any(|e| e.name == method_name && e.has_self == has_self && e.inherent)
             })
     }
 

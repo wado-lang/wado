@@ -27,14 +27,14 @@ use { dedup_append_arr, push_unique } from "./list_util.wado";
 
 /// The scan's copy of the gate members: a scan function's `&mut` parameter, and
 /// the parser field it points at. A rendered condition names the parameter.
-pub global SCAN_GATE_HANDLE: String = "gate";
-pub global SCAN_GATE_FIELD: String = "scan_gate";
-pub global SCAN_GATE_TYPE: String = "ScanGate";
+internal global SCAN_GATE_HANDLE: String = "gate";
+internal global SCAN_GATE_FIELD: String = "scan_gate";
+internal global SCAN_GATE_TYPE: String = "ScanGate";
 
 /// The gate's field holding where the decision the scan serves started, which
 /// is the one position its predicates are answered at: `_scan_edge`, lengthened
 /// past every simulated member, since a Java member may be named so too.
-pub fn scan_edge_field(fields: &List<String>) -> String {
+internal fn scan_edge_field(fields: &List<String>) -> String {
     let mut name = "_scan_edge";
     while fields.contains(&name) {
         name.push_str("_");
@@ -50,7 +50,7 @@ pub fn scan_edge_field(fields: &List<String>) -> String {
 /// writes `{noBrace = 1;}` and Wado `{p.noBrace = 1}`, and both arrive here as
 /// `p.<declared member> = 1`, so one recogniser answers for both and the member
 /// is already named the way the generated struct names it.
-pub fn gate_assignment<S: AsStrSlice>(text: S) -> Option<[String, i32]> {
+internal fn gate_assignment<S: AsStrSlice>(text: S) -> Option<[String, i32]> {
     let stmts = statements(text);
     if stmts.len() != 1 {
         return null;
@@ -120,7 +120,7 @@ fn one_assignment<S: AsStrSlice>(text: S) -> Option<[String, String]> {
 /// the safe direction.
 ///
 /// Longest field first, for the prefix reason below.
-pub fn scan_gate_condition<S: AsStrSlice>(code: S, fields: &List<String>) -> String {
+internal fn scan_gate_condition<S: AsStrSlice>(code: S, fields: &List<String>) -> String {
     let mut out = code.to_string();
     for let f of fields.sorted_by(|a: &String, b: &String| b.len().cmp(&a.len())) {
         out = out.replace(`${PARSER_HANDLE}.${f}`, `${SCAN_GATE_HANDLE}.${f}`);
@@ -140,7 +140,7 @@ pub fn scan_gate_condition<S: AsStrSlice>(code: S, fields: &List<String>) -> Str
 /// `_tail`. Asking for a name rather than for the handles is what sees that
 /// leftover — and the parser handle is one letter, so asking whether it appears
 /// anywhere answers yes inside `depth`.
-pub fn reads_only_scan_gate_fields<S: AsStrSlice>(code: S, fields: &List<String>) -> bool {
+internal fn reads_only_scan_gate_fields<S: AsStrSlice>(code: S, fields: &List<String>) -> bool {
     let mut rest = code.to_string();
     for let f of fields.sorted_by(|a: &String, b: &String| b.len().cmp(&a.len())) {
         rest = rest.replace(`${SCAN_GATE_HANDLE}.${f}`, "");
@@ -161,7 +161,7 @@ fn is_constant_word(word: &String) -> bool {
 /// The pair has to be exactly `@init { $L = <field>; <field> = <int>; }` and
 /// `@after { <field> = $L; }`: a scan runs it by saving into a local of its own
 /// and putting it back, which is the same thing the parse does with `vals`.
-pub struct GateScope {
+internal struct GateScope {
     pub field: String,
     pub value: i32,
 }
@@ -173,7 +173,7 @@ pub struct GateScope {
 /// scan cannot run. Answered here rather than at the emit that would have
 /// wrapped it: the field is unsimulable everywhere, not only in this rule, and
 /// only the set knows that in time.
-pub fn runnable_gate_scope(rule: &ParserRule, bodies: &HashMap<i32, String>) -> Option<GateScope> {
+internal fn runnable_gate_scope(rule: &ParserRule, bodies: &HashMap<i32, String>) -> Option<GateScope> {
     if rule_is_left_recursive(rule) {
         return null;
     }
@@ -183,7 +183,7 @@ pub fn runnable_gate_scope(rule: &ParserRule, bodies: &HashMap<i32, String>) -> 
 /// The body for `action_id`, or `""` where the translator refused it. A body it
 /// cannot render is one the scan has no standing to run, so the empty string
 /// reaches the same refusal.
-pub fn gate_body_of(bodies: &HashMap<i32, String>, action_id: i32) -> String {
+internal fn gate_body_of(bodies: &HashMap<i32, String>, action_id: i32) -> String {
     return match bodies.get(action_id) {
         Some(text) => text,
         null => String::new(),
@@ -192,7 +192,7 @@ pub fn gate_body_of(bodies: &HashMap<i32, String>, action_id: i32) -> String {
 
 /// The gate scope `rule` opens, or `null`. Reads the translated `@init` /
 /// `@after`, as `gate_assignment` does.
-pub fn gate_scope(rule: &ParserRule, bodies: &HashMap<i32, String>) -> Option<GateScope> {
+internal fn gate_scope(rule: &ParserRule, bodies: &HashMap<i32, String>) -> Option<GateScope> {
     let init = match &rule.init_action {
         Some(a) => gate_body_of(bodies, a.action_id),
         null => {
@@ -209,7 +209,7 @@ pub fn gate_scope(rule: &ParserRule, bodies: &HashMap<i32, String>) -> Option<Ga
 }
 
 /// The scope a translated `@init` / `@after` pair opens, or `null`.
-pub fn gate_scope_of<S: AsStrSlice, S1: AsStrSlice>(init: S, after: S1) -> Option<GateScope> {
+internal fn gate_scope_of<S: AsStrSlice, S1: AsStrSlice>(init: S, after: S1) -> Option<GateScope> {
     // `<field> = $L`, and the whole of `@after`: a body that does anything else
     // does more than a scan can put back.
     let restores = statements(after);
@@ -278,7 +278,7 @@ fn statements<S: AsStrSlice>(text: S) -> List<String> {
 /// field as much as an alternative's action does, and a group's alternatives
 /// carry actions the parse runs where the shapes an optional group is
 /// predicted by run no gate.
-pub fn scan_gate_fields(grammar: &Grammar, bodies: &HashMap<i32, String>) -> List<String> {
+internal fn scan_gate_fields(grammar: &Grammar, bodies: &HashMap<i32, String>) -> List<String> {
     let mut simulable: List<String> = [];
     let mut refused = Refusals {};
     for let rule of &grammar.parser_rules {

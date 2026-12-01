@@ -21,7 +21,7 @@ use { sets_overlap } from "./kind_sets.wado";
 /// One branch of a decision: what admits it, the predicate gating it, and the
 /// alternatives it holds. `alts` are in the index space of whatever the
 /// branches were built over.
-pub struct DecisionBranch {
+internal struct DecisionBranch {
     pub test: Admits,
     /// Rendered `&& (…)` suffix, empty where the branch has no predicate.
     pub gate: String,
@@ -30,13 +30,13 @@ pub struct DecisionBranch {
 
 /// Whether the branch is the chain's `else`: undecidable by lookahead and
 /// ungated, so it can never decline. A gated one can, and stays where it is.
-pub fn is_decision_fallback(b: &DecisionBranch) -> bool {
+internal fn is_decision_fallback(b: &DecisionBranch) -> bool {
     return admits_is_untestable(&b.test) && b.gate.is_empty();
 }
 
 /// Merge the undecidable branches into a single last one, so the scan lengths
 /// pick between their alternatives instead of only the first arm being reachable.
-pub fn fallback_last(branches: &List<DecisionBranch>) -> List<DecisionBranch> {
+internal fn fallback_last(branches: &List<DecisionBranch>) -> List<DecisionBranch> {
     let mut out: List<DecisionBranch> = [];
     let mut fallback_alts: List<i32> = [];
     for let b of branches {
@@ -56,7 +56,7 @@ pub fn fallback_last(branches: &List<DecisionBranch>) -> List<DecisionBranch> {
 
 /// The union of the first sets of one branch's alternatives — what its
 /// lookahead test admits.
-pub fn group_first_union(group: &List<i32>, classes: &List<AltClass>) -> List<i32> {
+internal fn group_first_union(group: &List<i32>, classes: &List<AltClass>) -> List<i32> {
     let mut union_first: List<i32> = [];
     for let idx of group {
         dedup_append_arr(&mut union_first, &alt_class_first_set(&classes[*idx]));
@@ -66,13 +66,13 @@ pub fn group_first_union(group: &List<i32>, classes: &List<AltClass>) -> List<i3
 
 /// The union over every alternative a partition covers — the expected set a
 /// no-viable-alternative report names.
-pub fn classes_union(classes: &List<AltClass>) -> List<i32> {
+internal fn classes_union(classes: &List<AltClass>) -> List<i32> {
     return group_first_union(&identity_slots(classes.len()), classes);
 }
 
 /// What a branch admits: everything if any of its alternatives is open-ended,
 /// otherwise the union of their first sets.
-pub fn group_branch_admits(group: &List<i32>, classes: &List<AltClass>) -> Admits {
+internal fn group_branch_admits(group: &List<i32>, classes: &List<AltClass>) -> Admits {
     if group.iter_ref().any(|slot: &i32| alt_class_is_open_ended(&classes[*slot])) {
         return Admits::Everything(group_first_union(group, classes));
     }
@@ -81,7 +81,7 @@ pub fn group_branch_admits(group: &List<i32>, classes: &List<AltClass>) -> Admit
 
 /// The whole decision over a classified alternative list. Gates are the
 /// caller's to add: the classification does not carry them.
-pub fn class_decision_branches(classes: &List<AltClass>) -> List<DecisionBranch> {
+internal fn class_decision_branches(classes: &List<AltClass>) -> List<DecisionBranch> {
     let mut branches: List<DecisionBranch> = [];
     for let b of &decision_partition(classes) {
         branches.push(DecisionBranch { test: b.admits, gate: "", alts: b.alts });
@@ -90,14 +90,14 @@ pub fn class_decision_branches(classes: &List<AltClass>) -> List<DecisionBranch>
 }
 
 /// One branch of a decision: the alternatives its lookahead leaves standing.
-pub struct AltBranch {
+internal struct AltBranch {
     pub alts: List<i32>,
     pub admits: Admits,
 }
 
 /// The partition every group decision branches on (invariant 9): one branch per
 /// set of alternatives a lookahead token selects.
-pub fn decision_partition(classes: &List<AltClass>) -> List<AltBranch> {
+internal fn decision_partition(classes: &List<AltClass>) -> List<AltBranch> {
     let mut out: List<AltBranch> = [];
     for let group of &compute_overlap_groups_of(classes) {
         // Tokens outside its first set select an open-ended or unresolved empty
@@ -151,13 +151,13 @@ fn split_by_token(group: &List<i32>, classes: &List<AltClass>) -> List<AltBranch
 
 /// The branches a scan group takes, off the classification lower baked. Both
 /// the interning and the rendering read this list, so they cannot disagree.
-pub fn scan_decision_branches(ge: &ScanGroupElement) -> List<DecisionBranch> {
+internal fn scan_decision_branches(ge: &ScanGroupElement) -> List<DecisionBranch> {
     return class_decision_branches(&ge.alt_classes);
 }
 
 /// The one classifier. Nullability and open-endedness are asked here and only
 /// here; `first_set` is the alternative's own, computed by the caller.
-pub fn alt_class(alt: &Alternative, first_set: &List<i32>, analysis: &mut GrammarAnalysis) -> AltClass {
+internal fn alt_class(alt: &Alternative, first_set: &List<i32>, analysis: &mut GrammarAnalysis) -> AltClass {
     if alt_is_open_ended(alt, analysis) {
         // `A? .` admits every token and still starts with `a`.
         return AltClass::OpenEnded(*first_set);
@@ -182,7 +182,7 @@ fn alt_is_nullable(alt: &Alternative, analysis: &mut GrammarAnalysis) -> bool {
 }
 
 /// `alt_class` for a caller that has no first set to hand.
-pub fn alt_class_of(alt: &Alternative, analysis: &mut GrammarAnalysis) -> AltClass {
+internal fn alt_class_of(alt: &Alternative, analysis: &mut GrammarAnalysis) -> AltClass {
     let mut visiting: List<String> = [];
     let first = analysis.first_of_alt(alt, &mut visiting);
     return alt_class(alt, &first, analysis);
@@ -193,7 +193,7 @@ pub fn alt_class_of(alt: &Alternative, analysis: &mut GrammarAnalysis) -> AltCla
 /// The other way a first set comes out empty is an alternative that derives
 /// only epsilon, selected by nothing; the walk is `GrammarAnalysis`'s so that both
 /// cases are answered the same way behind a rule ref as in place.
-pub fn alt_is_open_ended(alt: &Alternative, analysis: &mut GrammarAnalysis) -> bool {
+internal fn alt_is_open_ended(alt: &Alternative, analysis: &mut GrammarAnalysis) -> bool {
     let mut visiting: List<String> = [];
     return analysis.alt_reaches_open_end(alt, &mut visiting);
 }
@@ -201,7 +201,7 @@ pub fn alt_is_open_ended(alt: &Alternative, analysis: &mut GrammarAnalysis) -> b
 /// The classification of each alternative a partition covers, in the index
 /// space its first sets are in; `alt_of` maps a slot to its alternative.
 /// `ranked` is `subsumed_alts`'s: `alts` are a left-recursive rule's own.
-pub fn alt_classes(
+internal fn alt_classes(
     alt_of: &List<i32>,
     alts: &List<Alternative>,
     ranked: bool,
@@ -224,7 +224,7 @@ pub fn alt_classes(
 
 /// `alt_classes` over a whole alternative list, for a caller with no first
 /// sets to hand and no subset to map.
-pub fn alt_classes_of(alts: &List<Alternative>, analysis: &mut GrammarAnalysis) -> List<AltClass> {
+internal fn alt_classes_of(alts: &List<Alternative>, analysis: &mut GrammarAnalysis) -> List<AltClass> {
     let slots = identity_slots(alts.len());
     let subsumed = subsumed_alts(&slots, alts, false, analysis);
     let mut out: List<AltClass> = [];
@@ -235,7 +235,7 @@ pub fn alt_classes_of(alts: &List<Alternative>, analysis: &mut GrammarAnalysis) 
 }
 
 /// The identity mapping, for a partition over `alts` itself.
-pub fn identity_slots(n: i32) -> List<i32> {
+internal fn identity_slots(n: i32) -> List<i32> {
     let mut out: List<i32> = [];
     for let mut i = 0; i < n; i += 1 {
         out.push(i);
@@ -248,7 +248,7 @@ pub fn identity_slots(n: i32) -> List<i32> {
 /// so no lookahead test separates the others from it and all of them merge
 /// into one branch for the scan tournament to decide — `(assign | .)` over an
 /// `ID` not followed by `=` is why committing on the kind check is wrong.
-pub fn compute_overlap_groups_of(classes: &List<AltClass>) -> List<List<i32>> {
+internal fn compute_overlap_groups_of(classes: &List<AltClass>) -> List<List<i32>> {
     let n = classes.len();
     let groups: List<List<i32>> = if n >= 2 && classes.iter_ref().any(|c: &AltClass| alt_class_is_open_ended(c)) {
         [identity_slots(n)];
@@ -274,7 +274,7 @@ pub fn compute_overlap_groups_of(classes: &List<AltClass>) -> List<List<i32>> {
     return out;
 }
 
-pub fn compute_overlap_groups(first_sets: &List<List<i32>>) -> List<List<i32>> {
+internal fn compute_overlap_groups(first_sets: &List<List<i32>>) -> List<List<i32>> {
     let n = first_sets.len();
     let mut group_ids: List<i32> = [];
     for let mut i = 0; i < n; i += 1 {
@@ -316,11 +316,11 @@ pub fn compute_overlap_groups(first_sets: &List<List<i32>>) -> List<List<i32>> {
     return groups;
 }
 
-pub fn has_multi_alt_groups(groups: &List<List<i32>>) -> bool {
+internal fn has_multi_alt_groups(groups: &List<List<i32>>) -> bool {
     return groups.iter_ref().any(|g| g.len() > 1);
 }
 
-pub fn sort_group_by_specificity(group: &mut List<i32>, first_sets: &List<List<i32>>) {
+internal fn sort_group_by_specificity(group: &mut List<i32>, first_sets: &List<List<i32>>) {
     // A smaller first set is the more specific alt, so it is tried first.
     let sets = first_sets;
     group.sort_by(|a: &i32, b: &i32| {
@@ -338,12 +338,12 @@ pub fn sort_group_by_specificity(group: &mut List<i32>, first_sets: &List<List<i
 // that catch-all's prefix, then a bare token. A tie-break only — the runtime
 // tournament picks by scan length, ties to the first grammar alt.
 
-pub global ALT_PRIORITY_MULTI_TOKEN_LED: i32 = 4;
-pub global ALT_PRIORITY_BARE_RULE_REF: i32 = 3;
-pub global ALT_PRIORITY_MULTI_RULE_REF_LED: i32 = 2;
-pub global ALT_PRIORITY_BARE_TOKEN: i32 = 1;
+internal global ALT_PRIORITY_MULTI_TOKEN_LED: i32 = 4;
+internal global ALT_PRIORITY_BARE_RULE_REF: i32 = 3;
+internal global ALT_PRIORITY_MULTI_RULE_REF_LED: i32 = 2;
+internal global ALT_PRIORITY_BARE_TOKEN: i32 = 1;
 
-pub fn alt_sort_priority(alt: &Alternative) -> i32 {
+internal fn alt_sort_priority(alt: &Alternative) -> i32 {
     if alt.elements.len() == 1 {
         let elem = &alt.elements[0];
         if let RuleRef(_) = elem {
@@ -366,7 +366,7 @@ pub fn alt_sort_priority(alt: &Alternative) -> i32 {
 
 /// What `sort_by_match_rank` orders an alternative by: its `ll_match_length`,
 /// then its `alt_sort_priority`.
-pub fn alt_match_rank(alt: &Alternative, analysis: &mut GrammarAnalysis) -> [i32, i32] {
+internal fn alt_match_rank(alt: &Alternative, analysis: &mut GrammarAnalysis) -> [i32, i32] {
     return [
         ll_match_length(alt, analysis),
         alt_sort_priority(alt),
@@ -378,7 +378,7 @@ pub fn alt_match_rank(alt: &Alternative, analysis: &mut GrammarAnalysis) -> [i32
 /// `( a b | a )` sorts the two-element alt ahead on its mandatory `b`, and so
 /// does `( a b? | a )` where `b?` is first-exact; a nullable that is not falls
 /// to priority instead.
-pub fn sort_by_match_rank(group: &mut List<i32>, ranks: &List<[i32, i32]>) {
+internal fn sort_by_match_rank(group: &mut List<i32>, ranks: &List<[i32, i32]>) {
     let mut keyed: List<[i32, i32, i32]> = [];
     for let mut i = 0; i < group.len(); i += 1 {
         let idx = group[i];
@@ -403,7 +403,7 @@ pub fn sort_by_match_rank(group: &mut List<i32>, ranks: &List<[i32, i32]>) {
 /// first-exact nullable one after a mandatory element, whose single token is
 /// decisive (`(a b? | a)` on `Y` wants alt 0). A *leading* nullable earns no
 /// bonus — nothing has committed there yet, so its length says nothing.
-pub fn ll_match_length(alt: &Alternative, analysis: &mut GrammarAnalysis) -> i32 {
+internal fn ll_match_length(alt: &Alternative, analysis: &mut GrammarAnalysis) -> i32 {
     let mut count: i32 = 0;
     let mut seen_mandatory: bool = false;
     for let elem of &alt.elements {
@@ -418,7 +418,7 @@ pub fn ll_match_length(alt: &Alternative, analysis: &mut GrammarAnalysis) -> i32
     return count;
 }
 
-pub fn sort_group_by_element_count(group: &mut List<i32>, alts: &List<Alternative>) {
+internal fn sort_group_by_element_count(group: &mut List<i32>, alts: &List<Alternative>) {
     // The source-order tie-break is what makes the tournament's first-tried
     // alt deterministic.
     let all = alts;

@@ -3,7 +3,7 @@
 //! Not here: scaffolding (`parser_runtime_gen`), actions (`action_gen`),
 //! token-set tables (`kind_set_gen`), naming leaves (`ir_shape`, `gen_util`).
 
-use { RepeatKind, AltAction, ActionSource } from "./ir.wado";
+use { RepeatKind, AltAction, ActionSource } from "./ir_vocab.wado";
 use { general_group_field_name, gen_visibility_comment } from "./ir_shape.wado";
 use { dedup_append_arr, push_unique } from "./list_util.wado";
 use {
@@ -152,7 +152,7 @@ use {
     expect_set_call,
     kind_bitset_words,
 } from "./kind_set_gen.wado";
-use { non_greedy_static_undecided } from "./lower.wado";
+use { non_greedy_static_undecided } from "./kind_sets.wado";
 use {
     ATN_SHADOW,
     ATN_VERIFIED,
@@ -233,7 +233,7 @@ fn parse_call_args(r: &RuleCallOp, ctx: &mut EmitContext) -> List<String> {
     return args;
 }
 
-pub fn gen_parser(w: &mut CodeWriter, lowered: &LoweredGrammar, members: &MemberDecls, ctx: &mut EmitContext) {
+internal fn gen_parser(w: &mut CodeWriter, lowered: &LoweredGrammar, members: &MemberDecls, ctx: &mut EmitContext) {
     if ctx.settings.has_parser_superclass() {
         gen_parser_super_interface(w, &ctx.settings.parser_superclass_name, &ctx.settings.parser_superclass_ops);
     }
@@ -365,7 +365,7 @@ fn ensure_alt_scan_fn(w: &mut CodeWriter, lowered_rule: &Rule, alt_index: i32, c
 
 /// The one emitter of a whole-alternative scan function, which both the scan
 /// side and the parse side's tournament call.
-pub fn gen_alt_scan_fn<S: AsStrSlice>(
+internal fn gen_alt_scan_fn<S: AsStrSlice>(
     w: &mut CodeWriter,
     name: S,
     body: &ScanBody,

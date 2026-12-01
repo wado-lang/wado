@@ -1,7 +1,7 @@
 use { MemberField, MemberMethod, MemberDecls } from "./java2wado/jmembers.wado";
 use { wado_opaque_end, comment_end, skip_trivia, skip_ws, word_at, ident_end, text_at } from "./g4/scan.wado";
 
-pub fn translate_wado_members<S: AsStrSlice>(body: S) -> Result<MemberDecls, String> {
+internal fn translate_wado_members<S: AsStrSlice>(body: S) -> Result<MemberDecls, String> {
     let src = body.as_str_slice();
     let n = src.len();
     let mut fields: List<MemberField> = [];

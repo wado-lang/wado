@@ -4,7 +4,7 @@
 //! Gale matches decoded Unicode scalars where ANTLR4 matches UTF-16 code units,
 //! so every set built here is clipped to the scalars on the way in.
 
-use { CharRange } from "../ir.wado";
+use { CharRange } from "../ir_vocab.wado";
 use icu from "core:icu";
 use { BinaryProperty, CodePointSet, GeneralCategoryGroup, Property, PropertyNameError, Script } from "core:icu";
 
@@ -21,7 +21,7 @@ internal global SCALAR_COUNT: i32 = CODE_POINT_MAX + 1 - (SURROGATE_LAST + 1 - S
 /// A surrogate endpoint is legal in ANTLR4 but equals no decoded character
 /// here. Dropping that part is what "matches nothing" looks like in a scalar
 /// range set — collapsing it to U+FFFD would match a real, unrelated character.
-pub fn clip_to_scalars(ranges: &mut List<CharRange>, lo: i32, hi: i32) {
+internal fn clip_to_scalars(ranges: &mut List<CharRange>, lo: i32, hi: i32) {
     // Already a scalar range: a `char` cannot hold a surrogate, so splitting
     // at the gap would churn the emitted pattern and match the same set.
     if is_scalar(lo) && is_scalar(hi) {
@@ -61,7 +61,7 @@ fn push_scalar_segment(ranges: &mut List<CharRange>, lo: i32, hi: i32) {
 /// Complement of a range set over the Unicode scalars — what `\P{X}` admits.
 /// A group letter unions several categories, so the input needs sorting before
 /// the gap walk.
-pub fn complement_char_ranges(ranges: &List<CharRange>) -> List<CharRange> {
+internal fn complement_char_ranges(ranges: &List<CharRange>) -> List<CharRange> {
     let points: List<[i32, i32]> = ranges.into_iter().map(|r: &CharRange| [r.start as i32, r.end as i32]).collect();
     let mut out: List<CharRange> = [];
     for let gap of &complement_code_points(&points) {
@@ -72,7 +72,7 @@ pub fn complement_char_ranges(ranges: &List<CharRange>) -> List<CharRange> {
 
 /// Complement of a range set over the code points `[0, 0x10FFFF]`, in
 /// ascending order. An inverted range (`lo > hi`) holds nothing.
-pub fn complement_code_points(ranges: &List<[i32, i32]>) -> List<[i32, i32]> {
+internal fn complement_code_points(ranges: &List<[i32, i32]>) -> List<[i32, i32]> {
     let mut sorted: List<[i32, i32]> = [];
     for let r of ranges {
         if r.0 <= r.1 {
@@ -106,7 +106,7 @@ pub fn complement_code_points(ranges: &List<[i32, i32]>) -> List<[i32, i32]> {
 /// `Property=Value` form names its property instead; the enumerated properties
 /// (`lb=`, `bc=`, …) are reachable only that way, their single-letter values
 /// being ones a bare-name lookup would collide with.
-pub fn expand_unicode_property<S: AsStrSlice>(name: S, ranges: &mut List<CharRange>) -> bool {
+internal fn expand_unicode_property<S: AsStrSlice>(name: S, ranges: &mut List<CharRange>) -> bool {
     let key = normalize_property_name(name);
     let mut parts = key.split("=");
     let head = parts.next().unwrap();
@@ -211,7 +211,7 @@ fn emoji_presentation_ranges<S: AsStrSlice>(value: S) -> Option<List<CharRange>>
 
 /// Why `\p{name}` was refused. Three families ANTLR4 answers are deliberately
 /// not Gale's, so each says so rather than reading as a hole in a table.
-pub fn unsupported_property_message<S: AsStrSlice>(name: S) -> String {
+internal fn unsupported_property_message<S: AsStrSlice>(name: S) -> String {
     let key = normalize_property_name(name);
     let head = key.split("=").next().unwrap();
     let in_block = head.starts_with("in") && !IN_PREFIXED_PROPERTIES.contains(&head);

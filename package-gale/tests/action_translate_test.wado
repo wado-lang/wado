@@ -9,8 +9,7 @@ use {
     wado_type_default,
     rule_uses_rule_span,
     rule_binding_reads,
-    action_reads_rule_ctx,
-    action_reads_rule_span,
+    action_reads_rule_member,
 } from "../src/action_translate.wado";
 use { parse } from "../src/g4/parser.wado";
 use { AltBinding } from "../src/attr_resolve.wado";
@@ -404,14 +403,9 @@ s : x=ID { print($nope); } ;
     assert rule_binding_reads(&rule_attrs_table(&g.parser_rules)[1], &rule_attrs_table(&g.parser_rules)) matches { null };
 }
 
-test "a body reads a call's node only through `$label.ctx`" {
-    assert action_reads_rule_ctx(" p.emit($x.ctx); ", "x");
-    assert !action_reads_rule_ctx(" p.emit($x.text); ", "x");
-    assert !action_reads_rule_ctx(" p.emit($y.ctx); ", "x");
-}
-
-test "a body reads a call's token range only through `$label.text`" {
-    assert action_reads_rule_span(" p.emit($x.text); ", "x");
-    assert !action_reads_rule_span(" p.emit($x.ctx); ", "x");
-    assert !action_reads_rule_span(" p.emit($y.text); ", "x");
+test "a body reads a call's member only through `$label.<member>`" {
+    assert action_reads_rule_member(" p.emit($x.ctx); ", "x", "ctx");
+    assert !action_reads_rule_member(" p.emit($x.text); ", "x", "ctx");
+    assert !action_reads_rule_member(" p.emit($y.ctx); ", "x", "ctx");
+    assert action_reads_rule_member(" p.emit($x.text); ", "x", "text");
 }
