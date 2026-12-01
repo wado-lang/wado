@@ -928,10 +928,24 @@ fn decode_entry(codes: &LinearArray<i32>, table: i32, root_bits: i32, hold: u64)
     return [here, code_bits(here)];
 }
 
-// The room one decoded symbol may take: the longest match (RFC 1951 section
-// 3.2.5), and the 7 bytes an 8-byte copy writes past its end.
+// Copies `bytes[from..]` over `bytes[to..end]` front to back, one `U` a step,
+// writing up to a `U` less a byte past `end`.
 
-global SYMBOL_ROOM: i32 = 258 + 7;
+fn copy_forward<U: AnyBits>(bytes: &mut LinearArray<u8>, from: i32, to: i32, end: i32) {
+    let step = builtin::size_of::<U>();
+    let mut from = from;
+    let mut to = to;
+    while to < end {
+        unchecked bytes.store_at(to, unchecked bytes.load_at::<U>(from));
+        from += step;
+        to += step;
+    }
+}
+
+// The room one decoded symbol may take: the longest match (RFC 1951 section
+// 3.2.5), and the 15 bytes a 16-byte copy writes past its end.
+
+global SYMBOL_ROOM: i32 = 258 + 15;
 
 // A decode's output, in linear memory: `len` bytes written, of at most `max`,
 // the stream being decoded from `start` on. The bytes past `len` are room the
@@ -993,24 +1007,17 @@ impl Output {
             builtin::cold_path();
             return Result::Err(ZlibError::OutputExceedsMax);
         }
-        let mut from = self.len - dist;
-        let mut to = self.len;
-        let end = to + length;
-        if dist >= 8 {
-            // Eight bytes at a time: each word read ends where its write
-            // begins or earlier, so it reads only bytes already written.
-            while to < end {
-                unchecked self.bytes.store_at(to, unchecked self.bytes.load_at::<u64>(from));
-                from += 8;
-                to += 8;
-            }
+        let from = self.len - dist;
+        let end = self.len + length;
+        // A vector or a word at a time: each read ends where its write begins
+        // or earlier, so it reads only bytes already written. A run shorter
+        // than a word repeats bytes this copy writes, so it goes a byte at a time.
+        if dist >= 16 {
+            copy_forward::<v128>(&mut self.bytes, from, self.len, end);
+        } else if dist >= 8 {
+            copy_forward::<u64>(&mut self.bytes, from, self.len, end);
         } else {
-            // A run shorter than a word repeats bytes this copy writes.
-            while to < end {
-                unchecked self.bytes.set(to, unchecked self.bytes.at(from));
-                from += 1;
-                to += 1;
-            }
+            copy_forward::<u8>(&mut self.bytes, from, self.len, end);
         }
         self.len = end;
         return Result::Ok(());

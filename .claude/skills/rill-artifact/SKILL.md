@@ -45,7 +45,7 @@ mise run rill-todo-site
 
 It writes:
 
-- `build/rill-todo/` — `index.html`, `app.js` and the `*.core*.wasm` modules.
+- `build/rill-todo/` — `index.html`, `app.js` and the Wasm modules (`*.wasm`).
 - `build/rill-todo-work/artifact.html` — the page the artifact publishes.
 
 Another app copies the shape: a `render(script)` that builds the page, a
@@ -55,8 +55,8 @@ and a site build that writes both pages.
 ## Publish
 
 Publish with the Artifact tool: `file_path` is `artifact.html`, and `files`
-maps `app.js` and every core module the build wrote
-(`ls build/rill-todo/*.core*.wasm`) to the files in `build/rill-todo/`, each
+maps `app.js` and every Wasm module the build wrote
+(`ls build/rill-todo/*.wasm`) to the files in `build/rill-todo/`, each
 module with its content type. A module left out fails to load, and the page
 never hydrates.
 
@@ -65,6 +65,10 @@ never hydrates.
   "file_path": "build/rill-todo-work/artifact.html",
   "files": {
     "app.js": "build/rill-todo/app.js",
+    "main.component.conditional-suspending-2-i32-to-i32.wasm": {
+      "from": "build/rill-todo/main.component.conditional-suspending-2-i32-to-i32.wasm",
+      "contentType": "application/wasm"
+    },
     "main.component.core.wasm": {
       "from": "build/rill-todo/main.component.core.wasm",
       "contentType": "application/wasm"

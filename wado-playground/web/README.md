@@ -29,8 +29,9 @@ is the UI.
 - **②** `@bytecodealliance/jco-transpile`'s `transpileBytes` is bundled with
   `build-jco.mjs` (esbuild + `node:*` stubs). jco's bindgen already loads its
   `.core.wasm` via `fetch` in the browser.
-- **③** `shims/{cli,clocks,random}.js` implement the WASI P3 imports against
-  browser APIs (`console`/DOM, `performance.now`, `crypto.getRandomValues`). The
+- **③** `shims/{cli,clocks,random}.js` implement the WASI P3 imports that
+  `shims/map.js` routes to them, against browser APIs (`console`/DOM,
+  `performance.now`, `crypto.getRandomValues`). The
   released-jco P3 gaps (future-end classes, stdout write hook) are re-injected by
   the same post-process as the Node pipeline.
 
@@ -62,6 +63,7 @@ consuming page (the official site's `playground/`).
 
 ```sh
 mise run playground-web-build      # compiles the wasm, bundles jco, stages assets
+mise run playground-web-build --dev  # the same, for a test: dev profile, no wasm-opt
 ```
 
 This produces the git-ignored artifacts (`wado-playground.wasm`,
@@ -69,10 +71,23 @@ This produces the git-ignored artifacts (`wado-playground.wasm`,
 
 `examples.json` (built by `build-examples.mjs`) collects the `example/*.wado`
 programs the playground can load: single-file, with an exported `run`, and
-importing only what the browser can satisfy — `core:*` (embedded in the
-compiler) plus the shimmed `wasi:clocks` / `wasi:random`. `test-browser.mjs`
-compiles and runs every entry, so a listed example is guaranteed to work in
-the browser.
+importing only what `shims/` exports. It reads the imports off each program's
+transpiled output rather than its source, since a `core:*` module may import
+WASI itself (`core:fs` imports `wasi:filesystem`). An entry that imports
+`core:benchmark` is marked `benchmark`.
+
+## Test
+
+```sh
+mise run playground-web-test-node  # no browser: Node's JSPI runs the pipeline
+mise run playground-web-test       # Chromium 137+: the page, the workers, the LSP
+```
+
+Both run the cases in `test-cases.mjs` and the examples. `test-browser.mjs`
+runs every example; `test-node.mjs` builds a `benchmark` one and loads it
+without running it.
+It runs `playground.js` itself, so it tests the wasm32 compiler, the bundled
+jco and the shims, but not the page or the workers.
 
 ## Run
 
@@ -84,9 +99,8 @@ Open the URL in a JSPI-capable browser and click **Run**.
 
 ## Limitations
 
-- **Compute + stdout/stderr only.** Programs that read files (`wasi:filesystem` /
-  preopens) hang on a known jco async read-stream gap — same blocker as the Node
-  jco pipeline (see `.claude/skills/jco`).
+- **Compute + stdout/stderr only.** No shim serves `wasi:filesystem` or stdin,
+  so a program importing either fails to load.
 - `wasi:http/service` programs transpile, but the page runs `run` exports only —
   serving one needs a `fetch` harness the playground does not have.
 - Multi-file programs (relative `use "./x.wado"`) would need the host to feed

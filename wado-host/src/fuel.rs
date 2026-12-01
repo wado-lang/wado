@@ -54,6 +54,10 @@ fn operator_cost() -> OperatorCost {
     let mut c = OperatorCost::new();
     scale_wasmtime_default(&mut c);
 
+    // Cranelift reads the low half of the register in place: no code. Priced
+    // at one add, eight bytes split off an `i64` by shifts read as costlier
+    // than two `i32` loads, which ran 1.2% slower on zlib's decompress.
+    price!(c, 0; I32WrapI64);
     price!(c, HALF_UNIT; LocalGet, LocalSet, LocalTee, I32Const, I64Const, F32Const, F64Const, RefNull);
     price!(c, units(2);
         F32Add, F32Sub, F32Mul, F64Add, F64Sub, F64Mul, F32Copysign,
@@ -71,6 +75,15 @@ fn operator_cost() -> OperatorCost {
         ReturnCall, ReturnCallRef,
     );
     price!(c, units(5); F64Div, F32Sqrt, TableGet, TableSet, RefIsNull, Call, CallRef);
+    // An integer lane moves between a vector and a general register through
+    // the one shuffle port (`pextr*`, `pinsr*`). Priced from copying bytes
+    // between linear memory and a GC array, sixteen lanes against eight
+    // shifts of an `i64`, so the two forms spend fuel at one rate per ns.
+    price!(c, units(5);
+        I8x16ExtractLaneS, I8x16ExtractLaneU, I16x8ExtractLaneS, I16x8ExtractLaneU,
+        I32x4ExtractLane, I64x2ExtractLane,
+    );
+    price!(c, units(6); I8x16ReplaceLane, I16x8ReplaceLane, I32x4ReplaceLane, I64x2ReplaceLane);
     price!(c, units(8); F64Sqrt);
     price!(c, units(10);
         I32DivS, I32DivU, I32RemS, I32RemU, I64DivS, I64DivU, I64RemS, I64RemU, CallIndirect,

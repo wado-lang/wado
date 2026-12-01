@@ -19,6 +19,7 @@ use lexopt::Arg::Value;
 use sha2::{Digest, Sha256};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
+use wado_compiler::WadoHost;
 use wado_lsp::host::discovery::Disk;
 use wado_manifest::MetadataSection;
 
@@ -381,7 +382,13 @@ pub async fn run(opts: BuildOptions) -> Result<(), CliExit> {
         let linker = Linker::find()?;
         let entry = manifest::resolve_input(opts.input.clone(), kind, &format_usage())?;
         let opt_level = opts.knobs.opt_level.to_wasmtime();
-        let wasm = Box::pin(build_for_driver(&entry, kind, opts.knobs)).await?;
+        let wasm = Box::pin(build_for_driver(
+            &entry,
+            kind,
+            opts.knobs,
+            WadoHost::Runtime,
+        ))
+        .await?;
         return linker.link(&wasm, opt_level, Path::new(exe));
     }
     if let Some(kind) = opts.driver {
@@ -415,7 +422,14 @@ pub async fn run(opts: BuildOptions) -> Result<(), CliExit> {
 async fn emit_driver_component(opts: BuildOptions, kind: EntryPointKind) -> Result<(), CliExit> {
     // No usage: the person reading this asked a runner, not `wado build`.
     let entry = manifest::resolve_input(opts.input, kind, "")?;
-    let wasm = Box::pin(build_for_driver(&entry, kind, opts.knobs)).await?;
+    // A runner links what `wado-host` holds, which needs no compiler.
+    let wasm = Box::pin(build_for_driver(
+        &entry,
+        kind,
+        opts.knobs,
+        WadoHost::Runtime,
+    ))
+    .await?;
     let wasm = if opts.embed_entry {
         let section = MetadataSection {
             name: ENTRY_SECTION.to_owned(),
@@ -465,7 +479,7 @@ pub async fn build_world_components(
                 .enable_all()
                 .build()
                 .map_err(|e| CliExit::error(format!("unable to create a build runtime: {e}")))?
-                .block_on(build_world_component(&target, &knobs, embed))?;
+                .block_on(build_world_component(&target, &knobs, embed, None))?;
             Ok(())
         });
     }
@@ -486,6 +500,7 @@ pub async fn build_world_component(
     target: &BuildTarget,
     knobs: &CompileKnobs,
     embed: EmbedOptions,
+    wado_host: Option<WadoHost>,
 ) -> Result<Artifact, CliExit> {
     let mut opts = CompileOptions::for_world_build(
         target.entry.to_string_lossy().into_owned(),
@@ -495,6 +510,7 @@ pub async fn build_world_component(
     );
     opts.knobs = knobs.clone();
     opts.embed = embed;
+    opts.wado_host = wado_host;
     // Use the bytes we just compiled rather than reading `output` back: a
     // concurrent build (e.g. parallel `serve` drivers sharing this project's
     // `build/<world>.wasm`) could leave the file torn or holding another
@@ -516,12 +532,14 @@ pub async fn build_for_driver(
     entry: &str,
     kind: EntryPointKind,
     knobs: CompileKnobs,
+    wado_host: WadoHost,
 ) -> Result<Vec<u8>, CliExit> {
     let target_world = kind.world_fq().expect("a driver runs a hosted world");
     let flags = CompileFlags {
         // The compiler picks the cli/command world by default.
         target_world: (kind != EntryPointKind::Command).then(|| target_world.to_owned()),
         knobs,
+        wado_host: Some(wado_host),
         ..CompileFlags::default()
     };
     let entry_path = Path::new(entry);
@@ -548,8 +566,13 @@ pub async fn build_for_driver(
             lib_world: None,
             target_world: Some(target_world.to_string()),
         };
-        let artifact =
-            build_world_component(&target, &flags.knobs, EmbedOptions::default()).await?;
+        let artifact = build_world_component(
+            &target,
+            &flags.knobs,
+            EmbedOptions::default(),
+            flags.wado_host,
+        )
+        .await?;
         (artifact.bytes, artifact.reads)
     } else {
         let (result, reads) = compile::compile_recording_reads(entry, &flags).await?;

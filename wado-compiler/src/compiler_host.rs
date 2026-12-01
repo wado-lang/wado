@@ -255,6 +255,9 @@ pub enum Code {
     /// A write a scoped `&mut` may store back over, at a place the syntax
     /// cannot pin down.
     LostWrite,
+    /// A `use` of a module only a `wado` host the component is not built for
+    /// links.
+    UnportableImport,
     /// A write a scoped `&mut` certainly stores back over: an assignment to its
     /// place inside its scope, or two of one place lent to one call.
     ScopedPlaceWrite,
@@ -272,7 +275,7 @@ pub enum Code {
     /// something other than an extent.
     KilnProbeSignature,
     /// A program for a world other than the test world reaches a package only
-    /// `wado test` supplies (`core:eval`, `core:fuel`).
+    /// `wado test` supplies (`core:fuel`).
     TestWorldOnlyImport,
     /// A `use ... from "<path>"` names a generator, but no invocation produced a
     /// module for it, so there is nothing to import.
@@ -416,6 +419,7 @@ impl std::fmt::Display for Code {
             Code::FloatLiteralPattern => "FLOAT_LITERAL_PATTERN",
             Code::StaleReference => "STALE_REFERENCE",
             Code::LostWrite => "LOST_WRITE",
+            Code::UnportableImport => "UNPORTABLE_IMPORT",
             Code::ScopedPlaceWrite => "SCOPED_PLACE_WRITE",
             Code::GeneratorOptionsUnsupported => "GENERATOR_OPTIONS_UNSUPPORTED",
             Code::GeneratorOptionsInvalid => "GENERATOR_OPTIONS_INVALID",

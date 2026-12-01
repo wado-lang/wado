@@ -1,15 +1,17 @@
 // Test: a call to a function whose body WIR emptied is removed. Promoting the
-// list global to an eager constant leaves the module's `$initialize_module`
+// list globals to eager constants leaves the module's `$initialize_module`
 // with nothing to do, and the program's initializer must not keep calling it,
-// nor keep the once-flag that guarded the calls.
+// nor keep the once-flag that guarded the calls. Two globals keep the
+// initializer too big for the inliner to splice at its cold site first.
 
 use { println, Stdout } from "core:cli";
 
 global TABLE: List<i32> = [3, 1, 4, 1, 5];
+global OTHER: List<i32> = [2, 7, 1, 8, 2];
 
 #[inline(never)]
 fn pick(i: i32) -> i32 {
-    return TABLE[i];
+    return TABLE[i] + OTHER[i];
 }
 
 export fn run() with Stdout {
@@ -18,7 +20,7 @@ export fn run() with Stdout {
 
 __DATA__
 {
-    "stdout": "4\n",
+    "stdout": "5\n",
     "wir_pass": {"O2": ["wir/elide_empty_work"]},
     "wir_not_expect:O2": [
         "$initialize_module\"()",

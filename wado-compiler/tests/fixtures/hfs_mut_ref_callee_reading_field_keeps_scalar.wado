@@ -1,0 +1,47 @@
+// A callee taking `&mut Out` that only reads `len` leaves `len` as it was, so
+// the scalar standing for `o.len` needs a write-back before the call and no
+// re-read after it. Nor does such a call pin the write-back to every
+// iteration: `len` stays scalar across the back-edge and is written back at
+// the loop's exit.
+//
+// `grow` runs where `room - len < 4`: at len 0, 13, 26, 39, 52, 65, 78 and 91,
+// each time setting room to len + 16, so the loop ends with len 100 and room
+// 107, having summed len 0 through 99.
+
+use { println, Stdout } from "core:cli";
+
+struct Out {
+    len: i32,
+    room: i32,
+}
+
+#[inline(never)]
+fn grow(o: &mut Out) {
+    o.room = o.len + 16;
+}
+
+export fn run() with Stdout {
+    let mut o = Out { len: 0, room: 0 };
+    let mut total = 0;
+    let mut i = 0;
+    while i < 100 {
+        if o.room - o.len < 4 {
+            grow(&mut o);
+        }
+        total += o.len;
+        o.len = o.len + 1;
+        i += 1;
+    }
+    println(`${o.len} ${o.room} ${total}`);
+}
+
+__DATA__
+{
+    "stdout": "100 107 4950\n",
+    "wir_pass": {"O2": ["nir/field_scalarize"]},
+    "wir_contrast": {"O2": [
+        {"    o.room = o.len + 16;\n": "    o.room = o.len + 16;\n    o.len = builtin::black_box(o.len);\n"}
+    ]},
+    "wir_expect:O2": ["if i >= 100 {\n                o.len = $hfs_len_"],
+    "wir_not_expect:O2": ["= o.len;\n            total"]
+}

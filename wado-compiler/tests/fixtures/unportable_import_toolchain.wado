@@ -1,0 +1,13 @@
+// `core:eval` needs the compiler in its host, so a component built outside
+// `wado run`, `wado test` and `wado serve` warns where it imports it.
+use { eval, EvalHost } from "core:eval";
+
+export fn run() with EvalHost {
+    let _ = eval("export fn run() {}");
+}
+
+__DATA__
+{
+    "compile_only": true,
+    "warnings_contains": ["`core:eval` runs only on the `wado` toolchain host (`wado run`, `wado test`, `wado serve`)"]
+}

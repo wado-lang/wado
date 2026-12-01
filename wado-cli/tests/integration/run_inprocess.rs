@@ -28,6 +28,8 @@ fn hello_compile_opts(output_path: &Path, format: Option<OutputFormat>) -> Compi
         lib_world: None,
         // Input is an explicit `.wado` file, so this is not manifest-driven.
         manifest_driven: false,
+        // `wado compile` builds for any host.
+        wado_host: None,
     }
 }
 
