@@ -3250,21 +3250,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     self.tysys
                         .type_implements_trait(&self.annotate_ctx, iterable_type, &trait_)
                 });
-        if !is_value_iterator || self.place_root(iterable).is_none() {
+        if !is_value_iterator || !iterable.is_place() {
             return false;
         }
         self.record_mut_ref(iterable, ctx);
         let refusal = if self.place_roots_at_immutable_ref(iterable) {
-            Some("cannot walk an iterator through an immutable reference".to_string())
+            Some("cannot walk an iterator through an immutable reference: a loop advances the iterator it walks, so reach it through a `&mut`".to_string())
         } else {
-            self.place_roots_at_immutable_binding(iterable, ctx)
-                .map(|binding| format!("cannot walk immutable variable '{binding}'"))
+            self.place_roots_at_immutable_binding(iterable, ctx).map(|binding| {
+                format!("cannot walk immutable variable '{binding}': a loop advances the iterator it walks, so declare it `let mut`")
+            })
         };
-        if let Some(refusal) = refusal {
+        if let Some(message) = refusal {
             let _ = self.emit(TypeError::CannotMutate {
-                message: format!(
-                    "{refusal}: a loop advances the iterator it walks, so declare it `let mut`"
-                ),
+                message,
                 span: iterable.span(),
             });
         }

@@ -1,0 +1,59 @@
+// A place reached through a reference or a subscript is walked in place too.
+// Its reference and subscripts are read once, so a body that reassigns a
+// subscript still advances the element the loop started on.
+use { println, Stdout } from "core:cli";
+
+struct Steps {
+    n: i32,
+}
+
+impl Iterator for Steps {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        if self.n == 0 {
+            return null;
+        }
+        self.n -= 1;
+        return Option::Some(self.n);
+    }
+}
+
+struct Holder {
+    steps: Steps,
+}
+
+impl Holder {
+    fn walk_one(&mut self) {
+        for let _x of self.steps {
+            break;
+        }
+    }
+}
+
+export fn run() with Stdout {
+    let mut h = Holder { steps: Steps { n: 5 } };
+    h.walk_one();
+    println(`through self ${h.steps.n}`);
+
+    let mut it = Steps { n: 5 };
+    let r = &mut it;
+    for let _x of *r {
+        break;
+    }
+    println(`through deref ${it.n}`);
+
+    let mut all: List<Steps> = [Steps { n: 5 }, Steps { n: 5 }];
+    let mut i = 0;
+    for let x of all[i] {
+        i = 1;
+        if x == 3 {
+            break;
+        }
+    }
+    println(`element ${all[0].n} ${all[1].n}`);
+}
+
+__DATA__
+{
+    "stdout": "through self 4\nthrough deref 4\nelement 3 5\n"
+}

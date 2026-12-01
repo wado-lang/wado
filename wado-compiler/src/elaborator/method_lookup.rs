@@ -2210,7 +2210,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// The name whose storage the place `expr` writes: `x`, `x.f`, `x[i]`,
     /// `*x`, and any nesting of those. `None` past a reference step.
-    pub(super) fn place_root<'e>(&self, expr: &'e ast::Expr) -> Option<&'e str> {
+    fn place_root<'e>(&self, expr: &'e ast::Expr) -> Option<&'e str> {
         if let Some(ty) = self.sem.types.expression_types.get(&expr.id()).copied()
             && self.reference_mutability(ty).is_some()
         {

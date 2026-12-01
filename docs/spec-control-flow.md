@@ -319,8 +319,11 @@ returns `None`.
 An operand that is an iterator is walked in place: each iteration calls
 `next()` on the operand itself, so the loop leaves it where it stopped. A
 temporary is walked as it is. A place, such as a variable, a field or an
-element, is advanced where it is, so the binding it is rooted at is `let mut`.
-A `&mut` to an iterator is walked at what it points to. An `IntoIterator`
+element, is advanced where it is, so it must be writable: rooted at a `let mut`
+binding, or reached through a `&mut`. Its subscripts and the reference it is
+reached through are read once, before the first iteration, so a body that
+reassigns them still advances the place the loop started on. A `&mut` to an
+iterator is walked at what it points to. An `IntoIterator`
 written for a reference, or one a newtype it points to inherits, comes first:
 the loop calls its `into_iter()` as for any other operand.
 

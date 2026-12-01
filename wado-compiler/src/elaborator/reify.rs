@@ -3676,8 +3676,11 @@ impl<'a> Reify<'a> {
         let mut prefix = Vec::new();
         let walked = if info.in_place {
             // Its subscripts and the reference it is reached through are read
-            // once, so every turn advances the place the loop started on.
-            let mut place = self.bind_subscripts_ahead(ctx, operand, "walked_index", &mut prefix);
+            // once, so every turn advances the place the loop started on. A
+            // subscript that is a local is bound too: the body may reassign it.
+            let mut place = self.bind_subscripts_with(operand, |subscript| {
+                bind_fresh(ctx, "walked_index", subscript, &mut prefix)
+            });
             let root = place_base_mut(&mut place);
             if self.tysys.type_table.borrow().is_reference(root.type_id) {
                 *root = bind_fresh(ctx, "walked_root", root.clone(), &mut prefix);
@@ -7516,15 +7519,24 @@ impl<'a> Reify<'a> {
     fn bind_subscripts_ahead(
         &self,
         ctx: &mut FunctionContext,
-        mut place: TirExpr,
+        place: TirExpr,
         what: &str,
         stmts: &mut Vec<TirStmt>,
+    ) -> TirExpr {
+        self.bind_subscripts_with(place, |subscript| Self::hoist_once(ctx, subscript, what, stmts))
+    }
+
+    /// `place` with each subscript replaced, in order, by what `bind` makes of
+    /// it.
+    fn bind_subscripts_with(
+        &self,
+        mut place: TirExpr,
+        mut bind: impl FnMut(TirExpr) -> TirExpr,
     ) -> TirExpr {
         let type_table = self.tysys.type_table.borrow();
         for subscript in source_place_subscripts_mut(&mut place, type_table.compiler_items()) {
             let unbound = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, subscript.span);
-            let value = std::mem::replace(subscript, unbound);
-            *subscript = Self::hoist_once(ctx, value, what, stmts);
+            *subscript = bind(std::mem::replace(subscript, unbound));
         }
         place
     }

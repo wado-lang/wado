@@ -579,9 +579,7 @@ only for `contains` or a slice never carries it.
    - **Mitigation**: Can be added later without breaking changes
 2. **No reverse iteration**: Requires C-style `for` or future `.rev()` combinator
    - **Mitigation**: Can be added later to the `Iterator` trait
-3. **`RangeInclusive` has extra `exhausted` field**: Adds one i32 of overhead per instance
-   - **Mitigation**: Private field, not visible in constructor syntax; same approach as Rust and Swift
-4. **New `Step` trait**: Adds one more trait to the prelude
+3. **New `Step` trait**: Adds one more trait to the prelude
    - **Mitigation**: Small, focused trait with obvious purpose
 
 ## References
