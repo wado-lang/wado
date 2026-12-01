@@ -1,26 +1,30 @@
 //! Parser rule-body emit: recursive descent, static scan, multi-alt
 //! dispatch, and the LR climb, per rule of a `LoweredGrammar`.
 //! Not here: scaffolding (`parser_runtime_gen`), actions (`action_gen`),
-//! token-set tables (`kind_set_gen`), naming leaves (`ir_shape`, `gen_util`).
+//! token-set tables (`kind_set_gen`), naming leaves (`ir_shape`, `ident`).
 
 use { RepeatKind, AltAction, ActionSource } from "./ir_vocab.wado";
 use { general_group_field_name, gen_visibility_comment } from "./ir_shape.wado";
 use { dedup_append_arr, push_unique } from "./list_util.wado";
 use {
-    dedup_name,
     follow_sep,
-    negate_cond,
-    and_operand,
     follow_pushed,
     follow_admits_call,
     follow_forward_args,
     follow_query,
     lr_cont_forward,
-    rule_kind_const,
     open_chain_arm,
 } from "./gen_util.wado";
+use { negate_cond, and_operand } from "./cond_text.wado";
 use { bits_set, bits_test, sets_overlap, subtract_sets, union_kind_arrays } from "./kind_sets.wado";
-use { PARSER_HANDLE, DISPATCH_KIND_LOCAL, FOLLOW_PARAM, VALS_LOCAL } from "./ident.wado";
+use {
+    PARSER_HANDLE,
+    DISPATCH_KIND_LOCAL,
+    FOLLOW_PARAM,
+    VALS_LOCAL,
+    dedup_name,
+    rule_kind_const,
+} from "./ident.wado";
 use { GateScope, SCAN_GATE_HANDLE, SCAN_GATE_TYPE } from "./scan_gate.wado";
 use { ATN_HANDLE, ATN_PREDICTOR_TYPE, EmitContext, SCAN_MEMO_HANDLE, scan_fn_name } from "./emit_context.wado";
 use { MetPredicate } from "./gate_conditions.wado";
