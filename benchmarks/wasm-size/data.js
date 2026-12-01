@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796125930043,
+  "lastUpdate": 1796129659188,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85153,6 +85153,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/88cc0cef1c5426e565031f3e581ebe64f23f3a80"
         },
         "date": 1796125929065,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bd071827f4cf3d23a433cc4ff103a42d87a010d9",
+          "message": "Merge pull request #2844 from wado-lang/perf/zlib-compress-adler-simd\n\nperf(stdlib): compress zlib 12% faster with a SIMD Adler-32",
+          "timestamp": "2026-12-01T21:36:48+09:00",
+          "tree_id": "b6a9e7b05ae4d24d39fdc0fe75167960b28c161a",
+          "url": "https://github.com/wado-lang/wado/commit/bd071827f4cf3d23a433cc4ff103a42d87a010d9"
+        },
+        "date": 1796129658070,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
