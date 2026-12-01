@@ -1,63 +1,11 @@
-//! What an action body can name in one parser rule, settled from the surface
-//! rule once, so the translator and the action emit never walk it.
+#![internal("./*.wado", "../tests/**")]
+//! Settles each parser rule's `RuleAttrs` from the surface rule.
 
 use { Alternative, Element, ParserRule, push_alt_actions } from "./ir.wado";
-use { AltAction, AttrDecl } from "./ir_vocab.wado";
+use { AltAction } from "./ir_vocab.wado";
 use { rule_is_left_recursive } from "./lr_util.wado";
 use { HashMap } from "core:collections";
-
-/// One parser rule as its action bodies see it.
-internal struct RuleAttrs {
-    pub name: String,
-    pub args: List<AttrDecl> = [],
-    pub returns_decls: List<AttrDecl> = [],
-    pub locals_decls: List<AttrDecl> = [],
-    pub left_recursive: bool = false,
-    pub env: AttrEnv = AttrEnv {},
-    /// Every action and predicate body running in the rule's own frame: its
-    /// prequels', its alternatives', and those of the groups nested in them.
-    pub action_bodies: List<String> = [],
-    /// The id of every action and predicate the rule holds, prequels first.
-    pub action_ids: List<i32> = [],
-    pub alt_tokens: List<AltTokens> = [],
-}
-
-/// One alternative as `$ctx`'s token accessors see it.
-internal struct AltTokens {
-    pub label: Option<String>,
-    /// How often each token can occur in one match, where a loop's body counts
-    /// as twice: more than once is all the accessor's shape asks.
-    pub counts: HashMap<String, i32>,
-}
-
-impl AltTokens {
-    pub fn count(&self, name: &String) -> i32 {
-        return self.counts.get_str(name).unwrap_or(0);
-    }
-}
-
-internal struct LabelInfo {
-    internal name: String,
-    internal list: bool,
-    internal is_token: bool,
-    /// The referenced element's name: the rule name for a rule label (for member
-    /// validation against its `returns`) or the token name for a token label
-    /// (for the by-name alias). Empty when neither applies.
-    internal ref_name: String,
-}
-
-/// The attribute environment of one parser rule: the names it defines.
-internal struct AttrEnv {
-    internal labels: List<LabelInfo> = [],
-    internal attrs: List<String> = [],
-    internal token_refs: List<String> = [],
-    internal rule_refs: List<String> = [],
-    /// `underlying_name → label` aliases: a labeled ref (`q=e`, `x=ID`) is also
-    /// reachable by the referenced element's name (`$e`, `$ID`), resolving to the
-    /// label's storage. Registered only when that name has a single labeled
-    /// occurrence and no unlabeled one, matching ANTLR erroring on ambiguity.
-    internal label_aliases: List<[String, String]> = [],
-}
+use { AltTokens, AttrEnv, LabelInfo, RuleAttrs } from "./gir/rule_attrs.wado";
 
 /// `rule_attrs_of` for each of `rules`, in their order.
 internal fn rule_attrs_table(rules: &List<ParserRule>) -> List<RuleAttrs> {
