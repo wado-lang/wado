@@ -352,11 +352,13 @@ fn an_entry_named_through_a_directory_finds_its_siblings() {
     );
     write(
         "src/ir.wado",
-        "#![internal(\"./lower.wado\")]\ninternal fn ir() -> i32 { return 0; }\n",
+        "#![internal(\"./lower.wado\", \"./missing.wado\")]\n\
+         internal fn ir() -> i32 { return 0; }\n",
     );
     wado_in(dir.path())
         .args(["check", "src/ir.wado"])
         .assert()
         .success()
-        .stderr(predicate::str::contains("names no file").not());
+        .stderr(predicate::str::contains("`./missing.wado` names no file"))
+        .stderr(predicate::str::contains("`./lower.wado` names no file").not());
 }

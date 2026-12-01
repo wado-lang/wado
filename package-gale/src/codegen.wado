@@ -17,7 +17,7 @@ use {
 } from "./ir.wado";
 use { OptionValue, ActionLanguage } from "./ir_vocab.wado";
 use { settle_rule_follow } from "./follow_env.wado";
-use { TokenKinds, resolve_kind_ids, collect_literal_tokens } from "./token_kinds.wado";
+use { TokenKinds, resolve_kind_ids } from "./token_kinds.wado";
 use {
     settle_lexer,
     lexer_rule_executes_actions,
@@ -328,7 +328,7 @@ impl EmitInputs {
 /// bodies, and lower.
 internal fn lower_for_emit(grammar: &mut Grammar, options: GenSettings) -> EmitInputs {
     let token_kinds = canonicalize_for_analysis(grammar);
-    let lit_tokens = collect_literal_tokens(&grammar.parser_rules);
+    let lit_tokens = token_kinds.lit_tokens;
     let mut diagnostics = Diagnostics {};
     let ActionContext { settings, lexer_members, parser_members } = install_action_context(
         grammar,

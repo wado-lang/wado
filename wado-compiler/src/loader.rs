@@ -658,9 +658,10 @@ pub fn wasm_asset_kind_from_attrs(attrs: Option<&ImportAttributes>) -> Option<Wa
 /// Resolve a file a module names by a relative path (a wasm asset, a reach
 /// path) against the module's directory, as the host addresses it:
 /// `./libm.wat` from `core:prelude/x.wado` gives `core:prelude/libm.wat`, from
-/// `./sub/entry.wado` gives `./sub/libm.wat`. Only relative paths are accepted —
-/// an absolute namespace-qualified target is unsupported from user code, and the
-/// stdlib does not need one, its prelude importing siblings via `./`.
+/// `./sub/entry.wado` gives `./sub/libm.wat`. A URL comes back as written, and
+/// any other path not starting `./` or `../` is an error — an absolute
+/// namespace-qualified target is unsupported from user code, and the stdlib
+/// does not need one, its prelude importing siblings via `./`.
 pub fn resolve_relative_file(
     from: &ModuleSource,
     import_source: &str,

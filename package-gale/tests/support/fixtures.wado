@@ -15,7 +15,7 @@ use { GrammarKind, RepeatKind, Visibility } from "../../src/ir_vocab.wado";
 use { parse, assemble_grammar } from "../../src/g4/parser.wado";
 use { Atn, build_atn_with } from "../../src/atn.wado";
 use { lower } from "../../src/lower.wado";
-use { TokenKinds, resolve_kind_ids, collect_literal_tokens } from "../../src/token_kinds.wado";
+use { TokenKinds, resolve_kind_ids } from "../../src/token_kinds.wado";
 use { LowerContext } from "../../src/lower_context.wado";
 use { GrammarAnalysis } from "../../src/grammar_analysis.wado";
 use { GenSettings } from "../../src/gen_settings.wado";
@@ -116,8 +116,9 @@ internal fn build_atn(grammar: &Grammar) -> Atn {
     let kinds = TokenKinds::build(&stamped);
     resolve_kind_ids(&mut stamped, &kinds);
     let num_tokens = kinds.len();
+    let lit_tokens = kinds.lit_tokens;
     let mut ctx = LowerContext::new(GrammarAnalysis::new(&stamped.parser_rules, kinds), GenSettings {});
-    let lowered = lower(&stamped, &collect_literal_tokens(&stamped.parser_rules), &mut ctx);
+    let lowered = lower(&stamped, &lit_tokens, &mut ctx);
     return build_atn_with(&stamped, &lowered, num_tokens);
 }
 

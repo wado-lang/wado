@@ -107,7 +107,7 @@ fn collect_lits_from_element(elem: &Element, seen: &mut List<String>, result: &m
 
 /// One position in the canonical token numbering: slot `i` of
 /// `token_slot_order` is the token whose kind id is `i`.
-internal variant TokenSlot {
+variant TokenSlot {
     /// Index into the lexer-rule list (non-fragment).
     Rule(i32),
     /// The `TK_EOF` sentinel.
@@ -219,6 +219,8 @@ internal struct TokenKinds {
     pub names: List<String>,
     /// The kinds with every name the generated module gives them.
     pub table: LexerTokenTable,
+    /// The parser's literals, each with the `TK_LIT_*` kind the table numbers.
+    pub lit_tokens: List<LitToken>,
     by_name: HashMap<String, i32>,
     /// A literal's text to the `TK_LIT_*` name the lexer declares for it.
     lit_names: HashMap<String, String>,
@@ -233,6 +235,7 @@ impl TokenKinds {
         return TokenKinds {
             names: [],
             table: LexerTokenTable { kinds: [], numeric_types: [] },
+            lit_tokens: [],
             by_name: HashMap::new(),
             lit_names: HashMap::new(),
         };
@@ -274,7 +277,7 @@ impl TokenKinds {
             by_name[name] = idx;
             names.push(name);
         }
-        return TokenKinds { names, table, by_name, lit_names };
+        return TokenKinds { names, table, lit_tokens, by_name, lit_names };
     }
 
     /// Kind id for a `TK_*` name, or -1 if the name is not a token kind.
