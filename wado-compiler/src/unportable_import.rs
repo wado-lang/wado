@@ -1,13 +1,13 @@
 //! The `unportable_import` lint: a component importing a module only a `wado`
 //! host links, built for a host that does not. See `docs/spec-diagnostics.md`.
 
-use crate::Lints;
 use crate::ast::{Item, attrs_allow, inner_attrs_allow, lint};
 use crate::attribute::WadoHost;
 use crate::compiler_host::DiagnosticSpan;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::semantics::Semantics;
+use crate::{Lints, reach};
 
 /// The warnings a component owes if it imports the package each names. Only
 /// the import plan says what it imports: a dependency may reach the package,
@@ -60,7 +60,11 @@ pub fn unportable_import_sites(
         let importers = importers(sem);
         bound
             .iter()
-            .map(|&(source, _)| reverse_reach(source, &importers))
+            .map(|&(source, _)| {
+                reach(std::iter::once(source), |s| {
+                    importers.get(s).cloned().unwrap_or_default()
+                })
+            })
             .collect()
     };
     let mut sites = Vec::new();
@@ -117,21 +121,6 @@ fn importers(sem: &Semantics) -> IndexMap<ModuleSource, Vec<&ModuleSource>> {
         }
     }
     importers
-}
-
-/// `to`, and every module whose `use`s lead to it.
-fn reverse_reach(
-    to: &ModuleSource,
-    importers: &IndexMap<ModuleSource, Vec<&ModuleSource>>,
-) -> IndexSet<ModuleSource> {
-    let mut reached = IndexSet::default();
-    let mut work = vec![to];
-    while let Some(source) = work.pop() {
-        if reached.insert(source.clone()) {
-            work.extend(importers.get(source).into_iter().flatten().copied());
-        }
-    }
-    reached
 }
 
 fn host_phrase(host: WadoHost) -> &'static str {

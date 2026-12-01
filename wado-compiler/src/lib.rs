@@ -876,7 +876,7 @@ async fn package_unused_diagnostics_body(
 }
 
 /// `from`, and every module `next` leads to from there.
-fn reach<'a>(
+pub(crate) fn reach<'a>(
     from: impl Iterator<Item = &'a ModuleSource>,
     next: impl Fn(&ModuleSource) -> Vec<&'a ModuleSource>,
 ) -> IndexSet<ModuleSource> {
