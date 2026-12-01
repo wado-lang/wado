@@ -153,6 +153,20 @@ fn found_desc(tok: &Token) -> String {
 
 /// Whether a block may carry a label. ANTLR4 takes one only on a set: two or
 /// more alternatives, each a single terminal and nothing else (`error(130)`).
+/// A group whose one alternative is empty, bare or under `?`, matches only the
+/// empty string, as no element does, and the jar's tree shows nothing of it.
+/// Under `*` or `+` it is a closure over the empty string, which the rule check
+/// refuses as the jar does, so it stays.
+fn matches_only_empty(elem: &Element) -> bool {
+    return match elem {
+        Group(g) => g.alternatives.len() == 1
+            && g.alternatives[0].elements.is_empty()
+            && g.alternatives[0].actions.is_empty(),
+        Repeat(r) => r.kind matches { _::Optional } && matches_only_empty(&r.element),
+        _ => false,
+    };
+}
+
 fn is_labelable_set(g: &GroupElement) -> bool {
     if g.alternatives.len() < 2 || !g.options.is_empty() {
         return false;
@@ -1043,7 +1057,9 @@ impl G4Parser {
                 continue;
             }
             let elem = self.parse_element()?;
-            elements.push(elem);
+            if !matches_only_empty(&elem) {
+                elements.push(elem);
+            }
         }
 
         if self.is_kind(G4Token::Hash) {

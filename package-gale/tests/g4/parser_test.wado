@@ -67,6 +67,15 @@ value : STRING | NUMBER | 'true' | 'false' ;";
     }
 }
 
+test "a group of one empty alternative, bare or optional, matches nothing and leaves no element" {
+    for let body of ["'a' ( ) 'b'", "'a' ( )? 'b'", "'a' ( ( ) ) 'b'"] {
+        let g = parse(`grammar Test;\nr : ${body} ;`).unwrap();
+        assert g.parser_rules[0].alternatives[0].elements.len() == 2, body;
+    }
+    let g = parse("grammar Test;\nr : 'a' ( | ) 'b' ;").unwrap();
+    assert g.parser_rules[0].alternatives[0].elements.len() == 3, "a group of two alternatives stays";
+}
+
 test "parser rule with labels" {
     let input = "grammar Test;
 value : STRING # Str | NUMBER # Num ;";

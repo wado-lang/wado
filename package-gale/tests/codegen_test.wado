@@ -818,6 +818,13 @@ test "a parser generates in-process from the grammars' text" {
     assert refused.contains("undefined rule \"s\""), refused;
 }
 
+test "a group of one empty alternative parses as the jar's tree" {
+    for let body of ["'a' ( ) 'b'", "'a' ( )? 'b'", "'a' ( ( ) ) 'b'"] {
+        let grammar = `grammar G;\nr : ${body} ;\nWS : ' ' -> skip ;\n`;
+        assert parses(grammar, "r", ["a b"]) == "a b => (r a b)\n", body;
+    }
+}
+
 test "walk_spans walks any prediction's tree as byte spans" {
     let walking = GenerateOptions { walk_spans: true };
     let walked = run_beside(
