@@ -229,6 +229,17 @@ fn a_nested_package_is_left_to_its_own_report() {
         .assert()
         .failure()
         .stderr(predicate::str::contains("no such module in the package"));
+    let symbol = reach_json(dir.path(), &["--symbol", "./child/ir.wado#child_only"]);
+    assert_eq!(symbol, [] as [Value; 0]);
+}
+
+#[test]
+fn from_filters_a_directory_without_a_manifest() {
+    let dir = layered_package();
+    std::fs::remove_file(dir.path().join("wado.toml")).unwrap();
+    let entries = reach_json(dir.path(), &["--from", "emit.wado"]);
+    let kinds: Vec<&Value> = entries.iter().map(|e| &e["kind"]).collect();
+    assert_eq!(kinds, ["bound"]);
 }
 
 #[test]

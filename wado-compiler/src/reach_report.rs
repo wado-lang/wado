@@ -117,7 +117,11 @@ pub fn reach_of(sem: &Semantics, def: AstId) -> Option<ReachEntry> {
     if let Some(own) = own {
         return Some(entries.swap_remove(own));
     }
-    let home = sem.symbols.reaches().path(sem.module_of_id(def)?)?;
+    let home = sem.module_of_id(def)?;
+    if home.package_id() != sem.entry_module_source.package_id() {
+        return None;
+    }
+    let home = sem.symbols.reaches().path(home)?;
     entries
         .into_iter()
         .find(|e| e.subject == Subject::Bound && e.module == home)
