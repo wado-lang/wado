@@ -19,7 +19,10 @@ use crate::nir_arena::ExprKind;
 use crate::nir_engine::EngineBuffers;
 use crate::nir_package::NirPackage;
 use crate::nir_visitor::reachable_exprs;
+use crate::optimize::field_facts::BindingsMemo;
+use crate::optimize::writes::EngineFacts;
 use crate::parallel::Executor;
+use crate::type_table::TypeTable;
 
 macro_rules! gated_passes {
     ($($(#[$doc:meta])* $variant:ident,)*) => {
@@ -112,6 +115,8 @@ pub struct FunctionGate {
     graph: CallGraph,
     /// The threads a sweep's visits run on.
     exec: Arc<Executor>,
+    /// Each body's field bindings, kept across the passes this gate runs.
+    bindings: BindingsMemo,
 }
 
 impl FunctionGate {
@@ -129,6 +134,7 @@ impl FunctionGate {
             watermarks: std::array::from_fn(|_| vec![0; n]),
             graph,
             exec,
+            bindings: BindingsMemo::default(),
         }
     }
 
@@ -136,6 +142,15 @@ impl FunctionGate {
     /// pass takes before its sweep.
     pub fn exec(&self) -> &Arc<Executor> {
         &self.exec
+    }
+
+    /// The facts a gated pass builds its engines from.
+    pub(super) fn engine_facts<'a>(
+        &mut self,
+        project: &NirPackage,
+        type_table: &'a TypeTable,
+    ) -> EngineFacts<'a> {
+        EngineFacts::new(project, type_table, &self.exec, &mut self.bindings)
     }
 
     /// Grow the side-tables to cover `len` functions. A pass may add functions

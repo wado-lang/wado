@@ -5,17 +5,7 @@
 use { Option } from "core:prelude/option.wado";
 use { List } from "core:prelude/list.wado";
 use { Eq, Ord, Display } from "core:prelude/traits.wado";
-use {
-    Iterator,
-    IntoIterator,
-    IterMap,
-    IterFilter,
-    IterEnumerate,
-    IterTake,
-    IterSkip,
-    IterChain,
-    IterZip,
-} from "core:prelude/iter.wado";
+use { Iterator, IntoIterator } from "core:prelude/iter.wado";
 use { Formatter } from "core:prelude/format.wado";
 
 /// Types that can be incremented by one step (for range iteration).
@@ -110,6 +100,8 @@ impl Step for char {
 
 /// Half-open range [start, end).
 /// Constructed via the `..<` operator: `0..<10` produces `RangeExclusive<i32>`.
+/// A range is a value: walking it starts a `RangeExclusiveIter` and leaves the
+/// range as it is.
 #[compiler_item("range_exclusive")]
 pub struct RangeExclusive<T: Ord> {
     pub start: T,
@@ -122,43 +114,72 @@ pub struct RangeExclusive<T: Ord> {
 pub struct RangeInclusive<T: Ord> {
     pub start: T,
     pub end: T,
+}
+
+/// A walk over a `RangeExclusive`.
+pub struct RangeExclusiveIter<T: Ord> {
+    next: T,
+    end: T,
+}
+
+/// A walk over a `RangeInclusive`. `end` itself is the last value, so the walk
+/// records that it yielded it rather than stepping past it, which `T::MAX`
+/// cannot.
+pub struct RangeInclusiveIter<T: Ord> {
+    next: T,
+    end: T,
     exhausted: bool,
 }
 
-impl<T: Step + Ord> Iterator for RangeExclusive<T> {
+impl<T: Step + Ord> IntoIterator for RangeExclusive<T> {
+    type Item = T;
+    type Iter = RangeExclusiveIter<T>;
+
+    fn into_iter(&self) -> RangeExclusiveIter<T> {
+        return RangeExclusiveIter { next: self.start, end: self.end };
+    }
+}
+
+impl<T: Step + Ord> IntoIterator for RangeInclusive<T> {
+    type Item = T;
+    type Iter = RangeInclusiveIter<T>;
+
+    fn into_iter(&self) -> RangeInclusiveIter<T> {
+        return RangeInclusiveIter { next: self.start, end: self.end, exhausted: false };
+    }
+}
+
+impl<T: Step + Ord> Iterator for RangeExclusiveIter<T> {
     type Item = T;
 
     fn next(&mut self) -> Option<T> {
-        if self.start >= self.end {
+        if self.next >= self.end {
             return null;
         }
-        let current = self.start;
+        let current = self.next;
         if let Some(next) = current.next_step() {
-            self.start = next;
+            self.next = next;
         } else {
-            self.start = self.end;
+            self.next = self.end;
         }
         return Option::Some(current);
     }
 }
 
-impl<T: Step + Ord> Iterator for RangeInclusive<T> {
+impl<T: Step + Ord> Iterator for RangeInclusiveIter<T> {
     type Item = T;
 
     fn next(&mut self) -> Option<T> {
-        if self.exhausted {
+        if self.exhausted || self.next > self.end {
             return null;
         }
-        if self.start > self.end {
-            return null;
-        }
-        let current = self.start;
-        if self.start == self.end {
+        let current = self.next;
+        if self.next == self.end {
             self.exhausted = true;
             return Option::Some(current);
         }
         if let Some(next) = current.next_step() {
-            self.start = next;
+            self.next = next;
         } else {
             self.exhausted = true;
         }

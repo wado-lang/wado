@@ -801,7 +801,7 @@ for let mut i = 0; i < 10; i += 1 {
     println(`${i}`);
 }
 
-// For-of (any IntoIterator type)
+// For-of (an iterator, walked in place, or any IntoIterator type)
 for let item of items {
     println(`${item}`);
 }
@@ -1532,7 +1532,7 @@ let e = unchecked char::from_u32(65); // if you have already validated the value
 
 See [the spec](./spec-standard-traits.md#iterator-traits).
 
-`Iterator` provides `next()`. `IntoIterator` converts a collection into an iterator. Every `Iterator` automatically implements `IntoIterator` via a blanket impl, so all iterators work with `for-of`.
+`Iterator` provides `next()`. `IntoIterator` starts a walk over a collection. A `for-of` walks an iterator in place, so a binding it walks is `let mut`.
 
 ```wado
 // List iteration
@@ -1544,7 +1544,7 @@ let mut iter = arr.into_iter();
 iter.next();                              // Option<i32>
 let two = iter.take(2).collect();         // an adapter takes a copy: iter has not advanced
 let also = (&mut iter).take(2).collect(); // `&mut iter` is an iterator that advances iter
-for let x of &mut iter { break; }         // and so the loop does
+for let x of iter { break; }              // a loop advances iter where it is
 let rest = iter.collect();                // List<i32> (default target)
 let bytes: ByteList = s.bytes().collect(); // any FromIterator target, incl. a newtype over List
 
@@ -1580,10 +1580,11 @@ Two range types: `RangeExclusive<T>` and `RangeInclusive<T>`. Both are generic s
 1..=10             // RangeInclusive<i32>: [1, 10]
 'a'..='z'          // RangeInclusive<char>
 
-// Iteration (integers and char via Step trait)
+// Iteration (integers and char via Step trait). A range is a value, not an
+// iterator: a loop leaves it as it is, and an adapter starts from into_iter().
 for let i of 0..<5 { println(`${i}`); }    // 0, 1, 2, 3, 4
 for let c of 'a'..='e' { print(`${c}`); }  // abcde
-for let i of (0..<10).step_by(3) { ... }   // 0, 3, 6, 9 (any iterator takes step_by)
+for let i of (0..<10).into_iter().step_by(3) { ... }   // 0, 3, 6, 9
 ```
 
 ## Effects

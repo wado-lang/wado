@@ -1,0 +1,12 @@
+// A loop inside a closure that walks an outer iterator in place captures it
+// `&mut`, as a method call on it does, so the walk advances the outer one.
+test {
+    let mut it = (0..<3).into_iter();
+    let mut f = || {
+        for let _x of it {
+            break;
+        }
+    };
+    f();
+    assert it.next() == Option::Some(1);
+}

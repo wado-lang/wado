@@ -222,7 +222,7 @@ impl Decoding<Recorder> {
             top_k: recorder.parameter::<f32, []>(next()),
             top_p: recorder.parameter::<f32, []>(next()),
             draws: recorder.parameter::<f32, [Picks, Slots]>(next()),
-            ends: (0..<sampler.ends).map(|_| recorder.parameter::<i64, []>(next())).collect(),
+            ends: (0..<sampler.ends).into_iter().map(|_| recorder.parameter::<i64, []>(next())).collect(),
             sampler: *sampler,
         };
     }

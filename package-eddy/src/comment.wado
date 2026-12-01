@@ -107,7 +107,7 @@ pub fn review_comment(
     }
     out.push_str("\n");
     // Room for the note even if it had to name every finding.
-    let budget = BODY_LIMIT - omitted_note(&(1..=findings.len()).collect()).len();
+    let budget = BODY_LIMIT - omitted_note(&(1..=findings.len()).into_iter().collect()).len();
     let mut omitted: List<i32> = [];
     for let [i, f] of findings.into_iter().enumerate() {
         let n = i + 1;

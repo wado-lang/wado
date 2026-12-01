@@ -16,7 +16,7 @@ use crate::optimize::alias::{
     CallImmutability, FirstParamTypes, builder_alias_sets, call_verdicts, first_param_types,
 };
 use crate::optimize::arena_query::{WriteRoot, operand_local, storage_root, write_root};
-use crate::optimize::field_facts::field_facts;
+use crate::optimize::field_facts::{BindingsMemo, field_facts};
 use crate::optimize::value_copy::mutation::{MutationOracle, Witness, expr_witnesses};
 use crate::parallel::Executor;
 use crate::tir::{BuiltinDeclaration, TypeId};
@@ -34,7 +34,12 @@ pub(super) struct EngineFacts<'a> {
 }
 
 impl<'a> EngineFacts<'a> {
-    pub(super) fn new(project: &NirPackage, type_table: &'a TypeTable, exec: &Executor) -> Self {
+    pub(super) fn new(
+        project: &NirPackage,
+        type_table: &'a TypeTable,
+        exec: &Executor,
+        bindings: &mut BindingsMemo,
+    ) -> Self {
         let panic_ids = resolve_panic_ids(project, type_table);
         let quiet_callee_ids = resolve_quiet_callee_ids(project, &panic_ids);
         let first_param_types = first_param_types(project);
@@ -44,7 +49,7 @@ impl<'a> EngineFacts<'a> {
             first_param_types,
             panic_ids,
             quiet_callee_ids,
-            field_facts: Arc::new(field_facts(project, type_table, exec)),
+            field_facts: Arc::new(field_facts(project, type_table, exec, bindings)),
         }
     }
 

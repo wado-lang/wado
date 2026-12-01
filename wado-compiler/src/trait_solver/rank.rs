@@ -573,10 +573,6 @@ mod tests {
 
     /// An impl for the head is still written for the receiver's own type, so it
     /// answers over a blanket that only knows a bound the receiver satisfies.
-    /// The prelude turns on this: `RangeExclusive<T>` implements `Iterator`, so
-    /// `impl<I: Iterator> IntoIterator for I` applies to every range beside the
-    /// `impl<T: Step + Ord> IntoIterator for RangeExclusive<T>` written for it,
-    /// and without this rank every `for x of 0..n` is ambiguous.
     #[test]
     fn rank2_prefers_the_head_impl_over_a_value_blanket() {
         assert_eq!(

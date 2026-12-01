@@ -12,11 +12,11 @@ fn bumped_through<I: Iterator<Item = i32> + RefMut>(it: &mut I) -> List<i32> wit
 }
 
 test "a closure adapter over a bounded parameter" {
-    assert bumped(1..<9) == [2, 3];
+    assert bumped((1..<9).into_iter()) == [2, 3];
 }
 
 test "and over a reference to one" {
-    let mut r = 1..<9;
+    let mut r = (1..<9).into_iter();
     assert bumped_through(&mut r) == [2, 3];
     assert r.next() == Option::Some(3);
 }

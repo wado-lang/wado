@@ -56,7 +56,7 @@ pub fn tokens_bytes(tokens: &List<String>) -> ByteList {
 /// The ids ordered by their tokens as `BpeTokenizer::new` reads them, the
 /// lowest of a repeated token's first: little-endian `i32`s.
 pub fn order_bytes(tokens: &List<String>) -> ByteList {
-    let mut ids: List<i32> = (0..<tokens.len()).collect();
+    let mut ids: List<i32> = (0..<tokens.len()).into_iter().collect();
     ids.sort_by(|a, b| tokens[*a].cmp(&tokens[*b]));
     let mut bytes = ByteList::with_capacity(ids.len() * 4);
     for let id of ids {

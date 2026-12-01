@@ -15,7 +15,7 @@ global NAME_RS: String = "wado-compiler/src/name.rs";
 global NAME_DIR: String = "wado-compiler/src/name/";
 
 export fn run() with (Preopens, Stderr, Exit) {
-    let walk = match fs::walk_dir(&SRC) {
+    let mut walk = match fs::walk_dir(&SRC) {
         Ok(walk) => walk,
         Err(e) => fail(`${e}`),
     };

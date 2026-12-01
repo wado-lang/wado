@@ -42,7 +42,7 @@ pub fn generated(rev: &String, paths: &List<String>) -> List<String> with Proces
 fn marked(fields: &List<String>) -> List<String> {
     assert fields.len() % 3 == 0, "check-attr -z prints a path, an attribute and a value";
     let mut paths: List<String> = [];
-    for let i of (0..<fields.len()).step_by(3) {
+    for let i of (0..<fields.len()).into_iter().step_by(3) {
         let value = &fields[i + 2];
         if (*value == "set" || *value == "true") && !paths.contains_str(&fields[i]) {
             paths.push(fields[i]);

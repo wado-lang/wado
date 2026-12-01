@@ -740,12 +740,9 @@ mod tests {
         );
     }
 
-    /// The prelude's shape, assembled end to end: an impl written for the
-    /// receiver's head, beside a value blanket whose bound the receiver also
-    /// satisfies. This is `IntoIterator` over a range — `RangeExclusive<T>`
-    /// implements `Iterator`, so `impl<I: Iterator> IntoIterator for I` applies
-    /// to it beside the `impl<T: Step + Ord> IntoIterator for RangeExclusive<T>`
-    /// the prelude means, and rank 2 is what separates them.
+    /// Assembled end to end: an impl written for the receiver's head, beside a
+    /// value blanket whose bound the receiver also satisfies, and rank 2 is
+    /// what separates them.
     #[test]
     fn the_head_impl_outranks_a_value_blanket_the_receiver_also_answers() {
         let boxed = |arg| SolverType::Decl(BOX, vec![arg]);
