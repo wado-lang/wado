@@ -15,21 +15,21 @@ use { char_at } from "./runtime/lex.wado";
 
 /// The token side of a highlight rule: either a lexer rule name `(NAME)` or a
 /// literal token `"text"`.
-pub variant TokenSelector {
+internal variant TokenSelector {
     Name(String),
     Literal(String),
 }
 
 /// One highlight rule. `rule_context` is `None` for a default (token kind ->
 /// capture) and `Some(rule)` for an override (in parser rule -> capture).
-pub struct HighlightRule {
+internal struct HighlightRule {
     pub rule_context: Option<String>,
     pub selector: TokenSelector,
     pub capture: String,
 }
 
 /// A parse failure with a 1-based source position for diagnostics.
-pub struct HighlightQueryError {
+internal struct HighlightQueryError {
     pub message: String,
     pub line: i32,
     pub col: i32,
@@ -334,7 +334,7 @@ impl Parser {
 
 /// Parse a highlight query into a flat rule list. Names are resolved against
 /// the grammar later, in `highlight_gen`.
-pub fn parse_highlight_query<S: AsStrSlice>(src: S) -> Result<List<HighlightRule>, HighlightQueryError> {
+internal fn parse_highlight_query<S: AsStrSlice>(src: S) -> Result<List<HighlightRule>, HighlightQueryError> {
     let mut parser = match Parser::new(src) {
         Ok(p) => p,
         Err(e) => {

@@ -6,7 +6,7 @@
 
 use { JToken } from "./jlexer.wado";
 
-pub variant JExpr {
+internal variant JExpr {
     Int(String),
     /// A char literal's code point: Java promotes a `char` to `int` in
     /// arithmetic and comparisons, the only places it is emitted.
@@ -25,37 +25,37 @@ pub variant JExpr {
     Paren(JParen),
 }
 
-pub struct JMember {
+internal struct JMember {
     pub recv: JExpr,
     pub name: String,
 }
 
-pub struct JCast {
+internal struct JCast {
     pub ty: String,
     pub operand: JExpr,
 }
 
-pub struct JCall {
+internal struct JCall {
     pub callee: JExpr,
     pub args: List<JExpr>,
 }
 
-pub struct JUnary {
+internal struct JUnary {
     pub op: String,
     pub operand: JExpr,
 }
 
-pub struct JBinary {
+internal struct JBinary {
     pub op: String,
     pub lhs: JExpr,
     pub rhs: JExpr,
 }
 
-pub struct JParen {
+internal struct JParen {
     pub inner: JExpr,
 }
 
-pub variant JStmt {
+internal variant JStmt {
     Expr(JExpr),
     Local(JLocal),
     /// `lhs op rhs;`, incl. compound `+=`.
@@ -65,25 +65,25 @@ pub variant JStmt {
     Assert(JAssert),
 }
 
-pub struct JAssert {
+internal struct JAssert {
     pub cond: JExpr,
     pub message: Option<String> = null,
 }
 
-pub struct JLocal {
+internal struct JLocal {
     pub ty: String,
     pub name: String,
     pub init: Option<JExpr>,
 }
 
-pub struct JAssign {
+internal struct JAssign {
     pub target: JExpr,
     pub op: String,
     pub value: JExpr,
 }
 
 /// Parse `tokens` as a `;`-separated statement list, consuming all of them.
-pub fn parse_java_stmts(tokens: &List<JToken>) -> Result<List<JStmt>, String> {
+internal fn parse_java_stmts(tokens: &List<JToken>) -> Result<List<JStmt>, String> {
     let mut pos = 0;
     let mut out: List<JStmt> = [];
     while pos < tokens.len() {
@@ -228,7 +228,7 @@ fn expect_semi(tokens: &List<JToken>, pos: &mut i32) -> Result<(), String> {
 
 /// Parse `tokens` as a single expression consuming all of them. A trailing
 /// token or an empty input is a loud error.
-pub fn parse_java_expr(tokens: &List<JToken>) -> Result<JExpr, String> {
+internal fn parse_java_expr(tokens: &List<JToken>) -> Result<JExpr, String> {
     if tokens.is_empty() {
         return Result::Err("java2wado: empty expression");
     }
@@ -442,7 +442,7 @@ fn parse_args(tokens: &List<JToken>, pos: &mut i32) -> Result<List<JExpr>, Strin
     }
 }
 
-pub fn punct_is<S: AsStrSlice>(tokens: &List<JToken>, pos: i32, s: S) -> bool {
+internal fn punct_is<S: AsStrSlice>(tokens: &List<JToken>, pos: i32, s: S) -> bool {
     if pos < 0 || pos >= tokens.len() {
         return false;
     }
@@ -461,7 +461,7 @@ fn punct_at(tokens: &List<JToken>, pos: i32) -> String
     };
 }
 
-pub fn ident_at(tokens: &List<JToken>, pos: i32) -> Option<String> {
+internal fn ident_at(tokens: &List<JToken>, pos: i32) -> Option<String> {
     if pos < 0 || pos >= tokens.len() {
         return null;
     }

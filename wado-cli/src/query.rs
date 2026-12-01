@@ -14,6 +14,7 @@ enum QueryKind {
     Hover,
     InlayHints,
     Scip,
+    Reach,
 }
 
 impl QueryKind {
@@ -27,6 +28,7 @@ impl QueryKind {
         Self::Hover,
         Self::InlayHints,
         Self::Scip,
+        Self::Reach,
     ];
 
     const fn name(self) -> &'static str {
@@ -38,6 +40,7 @@ impl QueryKind {
             Self::Hover => "hover",
             Self::InlayHints => "inlay-hints",
             Self::Scip => "scip",
+            Self::Reach => "reach",
         }
     }
 
@@ -50,6 +53,9 @@ impl QueryKind {
             Self::Hover => "Show the signature of the symbol at --line/--column",
             Self::InlayHints => "Show the inferred-type and parameter-name hints, in the source",
             Self::Scip => "Write a SCIP index of every .wado file under a directory (default: .)",
+            Self::Reach => {
+                "List the `internal(…)` reaches under a directory (default: .): the modules each admits and which use it"
+            }
         }
     }
 
@@ -57,7 +63,20 @@ impl QueryKind {
     const fn reads_position(self) -> bool {
         match self {
             Self::References | Self::DocumentHighlight | Self::Definition | Self::Hover => true,
-            Self::Diagnostics | Self::InlayHints | Self::Scip => false,
+            Self::Diagnostics | Self::InlayHints | Self::Scip | Self::Reach => false,
+        }
+    }
+
+    /// Whether the input is a directory, the current one when none is given.
+    const fn reads_directory(self) -> bool {
+        match self {
+            Self::Scip | Self::Reach => true,
+            Self::Diagnostics
+            | Self::References
+            | Self::DocumentHighlight
+            | Self::Definition
+            | Self::Hover
+            | Self::InlayHints => false,
         }
     }
 
@@ -88,6 +107,7 @@ pub struct QueryOptions {
     all: bool,
     output: Option<String>,
     excludes: Vec<String>,
+    from: Option<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -101,6 +121,7 @@ enum Opt {
     All,
     Output,
     Exclude,
+    From,
     Help,
 }
 
@@ -115,6 +136,7 @@ impl Opt {
         Self::All,
         Self::Output,
         Self::Exclude,
+        Self::From,
         Self::Help,
     ];
 
@@ -174,6 +196,12 @@ impl Opt {
                 value: Some("<pattern>"),
                 desc: "Leave out of `scip` the files matching a path pattern, relative to its directory (repeatable)",
             },
+            Self::From => args::OptSpec {
+                long: Some("from"),
+                short: None,
+                value: Some("<module>"),
+                desc: "List only the `reach` entries that admit this module, a path in its package",
+            },
             Self::Help => args::HELP_SPEC,
         }
     }
@@ -190,6 +218,11 @@ fn format_usage() -> String {
     writeln!(
         buf,
         "       wado query definition --symbol <notation> [--base <dir>]"
+    )
+    .unwrap();
+    writeln!(
+        buf,
+        "       wado query reach [--symbol <notation>] [--from <module>] [--json] [dir]"
     )
     .unwrap();
     writeln!(buf).unwrap();
@@ -226,6 +259,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<QueryOptions, CliExit> {
     let mut all = false;
     let mut output: Option<String> = None;
     let mut excludes: Vec<String> = Vec::new();
+    let mut from: Option<String> = None;
 
     while let Some(arg) = args::next_arg(&mut parser)? {
         if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
@@ -245,6 +279,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<QueryOptions, CliExit> {
                 Opt::All => all = true,
                 Opt::Output => output = Some(args::require_string(&mut parser)?),
                 Opt::Exclude => excludes.push(args::require_string(&mut parser)?),
+                Opt::From => from = Some(args::require_string(&mut parser)?),
                 Opt::Help => return Err(CliExit::help(usage)),
             }
         } else if let Value(val) = arg {
@@ -264,6 +299,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<QueryOptions, CliExit> {
 
     // A flag no reader of this kind consults is refused, not dropped.
     let scip = kind == QueryKind::Scip;
+    let reach = kind == QueryKind::Reach;
     let unread = [
         ("--output", output.is_some() && !scip),
         ("--exclude", !excludes.is_empty() && !scip),
@@ -272,7 +308,10 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<QueryOptions, CliExit> {
             "--include-declaration",
             include_declaration && kind != QueryKind::References,
         ),
-        ("--all", all && symbol.is_none() && kind != QueryKind::Hover),
+        (
+            "--all",
+            all && (reach || (symbol.is_none() && kind != QueryKind::Hover)),
+        ),
         (
             "--symbol",
             symbol.is_some()
@@ -281,7 +320,9 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<QueryOptions, CliExit> {
                     QueryKind::Diagnostics | QueryKind::InlayHints | QueryKind::Scip
                 ),
         ),
-        ("--base", base.is_some() && symbol.is_none()),
+        // `reach` reads its notation's module from the package it reports on.
+        ("--base", base.is_some() && (symbol.is_none() || reach)),
+        ("--from", from.is_some() && !reach),
         ("--line", line.is_some() && !kind.reads_position()),
         ("--column", column.is_some() && !kind.reads_position()),
     ];
@@ -292,7 +333,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<QueryOptions, CliExit> {
         ));
     }
 
-    if symbol.is_some() {
+    if symbol.is_some() && !reach {
         if input.is_some() {
             return Err(CliExit::error_with_usage(
                 "--symbol does not take an input file",
@@ -317,10 +358,11 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<QueryOptions, CliExit> {
             all,
             output,
             excludes,
+            from,
         });
     }
 
-    let input = if kind == QueryKind::Scip {
+    let input = if kind.reads_directory() {
         input
     } else {
         Some(input.ok_or_else(|| CliExit::error_with_usage("missing input file", &usage))?)
@@ -353,11 +395,21 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<QueryOptions, CliExit> {
         all,
         output,
         excludes,
+        from,
     })
 }
 
 pub async fn run(opts: QueryOptions) -> Result<(), CliExit> {
     let public_only = !opts.all;
+    if opts.kind == QueryKind::Reach {
+        return query_adapter::run_reach(
+            opts.input.as_deref().unwrap_or("."),
+            opts.symbol.as_deref(),
+            opts.from.as_deref(),
+            opts.json,
+        )
+        .await;
+    }
     if let Some(notation) = &opts.symbol {
         let base = opts.base.as_deref().unwrap_or(".");
         return match opts.kind {
@@ -390,13 +442,15 @@ pub async fn run(opts: QueryOptions) -> Result<(), CliExit> {
             QueryKind::Diagnostics | QueryKind::InlayHints | QueryKind::Scip => {
                 unreachable!("--symbol rejected for diagnostics / inlay-hints / scip")
             }
+            QueryKind::Reach => unreachable!("reach is run above"),
         };
     }
 
-    // Every kind but `scip` carries an input file (validated in parse_args);
-    // `scip` defaults to the current directory.
+    // A kind reading a file carries one (validated in parse_args); one reading
+    // a directory defaults to the current one.
     let input = opts.input.as_deref().unwrap_or(".");
     match opts.kind {
+        QueryKind::Reach => unreachable!("reach is run above"),
         QueryKind::Scip => {
             let output = opts.output.as_deref().unwrap_or("index.scip");
             query_adapter::run_scip(input, output, &opts.excludes).await

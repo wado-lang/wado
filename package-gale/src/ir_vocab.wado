@@ -1,0 +1,233 @@
+//! The vocabulary the surface IR, the GIR and emit share: options, retained
+//! action fragments, repeat kinds, character classes and rule visibility.
+//! Nothing here holds a rule or an element, so emit reads it without reaching
+//! the surface IR.
+
+use { Span } from "./runtime/lex.wado";
+
+/// OptionValue is the typed right-hand side of an ANTLR4 `key = value` option
+/// entry. ANTLR4 options can be a bare identifier, a dotted qualified name,
+/// a single-quoted string literal, a decimal integer, or an action-block
+/// `{ ... }` body of host-language code. Using a variant (rather than a raw
+/// string) means consumers can branch on kind without re-parsing, and
+/// action-block bodies round-trip through the IR intact.
+/// ANTLR4 spec: `vendor/antlr4/doc/options.md`.
+internal variant OptionValue {
+    /// Bare identifier: `true`, `right`, `Python`.
+    Ident(String),
+    /// Dotted qualified name: `my.pkg.BaseParser`. Components are kept
+    /// separate so consumers don't have to re-split.
+    Qualified(List<String>),
+    /// Single-quoted string literal value, with the surrounding quotes
+    /// stripped: `'foo.g4'` → `Str("foo.g4")`.
+    Str(String),
+    /// Decimal integer literal, as written: the jar bounds no option's value.
+    Int(String),
+    /// Host-language action block `{ ... }`. Carries the raw body between
+    /// the braces (delimiters excluded) plus its source span; Gale does not
+    /// parse action-language code.
+    Action(ActionSource),
+}
+
+/// A verbatim host-language fragment retained from the `.g4` source: an
+/// action body, a semantic-predicate body, a rule-argument expression list,
+/// or a named-action body. `text` is the source between the delimiters
+/// (delimiters excluded); the fragment's language is grammar-wide
+/// (`Grammar.action_language`), not per-fragment. See `action.md`.
+internal struct ActionSource {
+    pub text: String = "",
+    /// Source span of the whole block in the `.g4` (delimiters included),
+    /// for diagnostics and later translation.
+    pub span: Span = Span { start: 0, end: 0 },
+    /// Stable id assigned by a later normalize pass (parallel to
+    /// `atn_call_site`); names the emitted action fn. -1 until assigned.
+    pub action_id: i32 = -1,
+}
+
+/// One declaration in a rule's `[...]` arguments, `returns [...]`, or
+/// `locals [...]` list. `type_text` is the opaque host-language type
+/// (`int`, `List<String>`); `name` is the attribute name. Splitting the
+/// list into declarations is ANTLR attribute-definition syntax
+/// (angle/bracket-aware comma split), not host-language parsing.
+internal struct AttrDecl {
+    pub type_text: String,
+    pub name: String,
+    pub span: Span,
+    /// The host-language expression after `=`, which the jar stores when the
+    /// rule is entered.
+    pub init: Option<String> = null,
+}
+
+/// A `catch [decl] { body }` exception handler on a parser rule. Retained
+/// for IR completeness; execution under Gale's resilient-parse model is a
+/// separate decision (see `action.md`), so nothing consumes this yet.
+internal struct CatchClause {
+    pub decl_text: String,
+    pub body: ActionSource,
+}
+
+/// The host language of a grammar's action / predicate bodies, from
+/// `options { language = X }`. Default `Java` matches ANTLR4's default
+/// target and the descriptor corpus; `Wado` selects the identity
+/// translator. See `action.md`.
+internal variant ActionLanguage {
+    Java,
+    Wado,
+    Other(String),
+}
+
+/// GrammarOption is a single `key = value ;` entry from an ANTLR4
+/// `options { ... }` block. ANTLR4 spec: `vendor/antlr4/doc/options.md`.
+internal struct GrammarOption {
+    pub name: String,
+    pub value: OptionValue,
+}
+
+/// NamedAction records the presence and position of a grammar-level
+/// `@name { ... }` or `@scope::name { ... }` prequel action. The action body
+/// itself is always discarded (it would be host-language code Gale cannot
+/// transpile), but downstream stages still need to know which actions were
+/// declared and on what scope. ANTLR4 spec: `vendor/antlr4/doc/actions.md`.
+internal struct NamedAction {
+    /// Optional scope qualifier (`parser` in `@parser::members`). `None`
+    /// for a bare `@name { ... }` action.
+    pub scope: Option<String>,
+    pub name: String,
+    /// The `{ ... }` body. Retained for later translation (e.g. `@members`
+    /// field/method declarations); defaulted empty so pre-Stage-C code and
+    /// tests that don't populate it keep compiling.
+    pub body: ActionSource = ActionSource {},
+}
+
+/// GrammarKind records which of ANTLR4's three grammar-header forms the
+/// source used. ANTLR4 spec: `vendor/antlr4/doc/grammars.md`.
+///
+/// The kind gates semantic validation: a bare `parser grammar` cannot
+/// resolve token references locally because the lexer rules live in a
+/// sibling `lexer grammar`, and those refs stay unresolved until
+/// `merge_grammars` combines the two halves. `merge_grammars` always
+/// produces `Combined` since a merged grammar has (or is intended to
+/// have) both sides.
+internal variant GrammarKind {
+    /// `grammar Foo;` — combined grammar (parser + lexer in one file),
+    /// or a grammar produced by `merge_grammars`.
+    Combined,
+    /// `lexer grammar Foo;` — lexer-only translation unit.
+    Lexer,
+    /// `parser grammar Foo;` — parser-only translation unit; token refs
+    /// come from a sibling lexer grammar and are unresolvable until merge.
+    Parser,
+}
+
+internal fn is_parser_members(act: &NamedAction, kind: &GrammarKind) -> bool {
+    return is_members(act, "parser", !kind matches { _::Lexer });
+}
+
+internal fn is_lexer_members(act: &NamedAction, kind: &GrammarKind) -> bool {
+    return is_members(act, "lexer", kind matches { _::Lexer });
+}
+
+/// Whether a named action is a `@members` block for one recognizer: scoped to it
+/// explicitly, or bare in a grammar whose kind names it.
+fn is_members<S: AsStrSlice>(act: &NamedAction, scope: S, bare_is_mine: bool) -> bool {
+    if act.name != "members" {
+        return false;
+    }
+    return match &act.scope {
+        Some(s) => *s == scope.as_str_slice(),
+        null => bare_is_mine,
+    };
+}
+
+internal global DEFAULT_MODE: i32 = 0;
+internal global NO_MODE: i32 = -1;
+
+/// Predefined ANTLR4 channel ids. User channels declared via
+/// `channels { }` start at 2.
+internal global DEFAULT_CHANNEL: i32 = 0;
+internal global HIDDEN_CHANNEL: i32 = 1;
+
+/// Visibility of a rule (`public`/`private`/`protected` modifiers in ANTLR4).
+///
+/// ANTLR4 accepts these modifiers at the rule level but ignores them during
+/// code generation — every rule is effectively public in the generated code.
+/// Gale preserves the value on the IR so downstream tooling can observe it.
+internal enum Visibility {
+    Default,
+    Public,
+    Private,
+    Protected,
+}
+
+/// Whether a retained action fragment is a plain `{ ... }` action or a
+/// `{ ... }?` semantic predicate.
+internal enum ActionKind {
+    Action,
+    Predicate,
+}
+
+/// A `{ ... }` action or `{ ... }?` predicate retained from an alternative,
+/// with its position recorded so codegen (Stage C) can place it. Held in a
+/// per-alternative sidecar rather than inline in `elements`, so the element
+/// sequence — and every index-based analysis over it — is unchanged. See
+/// `action.md`.
+internal struct AltAction {
+    pub kind: ActionKind,
+    pub source: ActionSource,
+    /// Count of significant elements before this action: it runs after
+    /// `elements[before_index - 1]` and before `elements[before_index]`.
+    /// `0` = alt-initial (a `Predicate` here is a prediction gate).
+    pub before_index: i32,
+}
+
+/// The predicates ahead of an alternative's first action, wherever they sit,
+/// then that action: prediction meets a predicate through any prefix that
+/// matched nothing, and none on a path past an action.
+internal fn prediction_guards(actions: &List<AltAction>) -> List<AltAction> {
+    let mut out: List<AltAction> = [];
+    for let a of actions {
+        out.push(*a);
+        if a.kind matches { _::Action } {
+            break;
+        }
+    }
+    return out;
+}
+
+/// The predicates prediction answers at an alternative's left edge, where a
+/// dispatch gates it: those placed there ahead of its first action.
+internal fn edge_gates(actions: &List<AltAction>) -> List<AltAction> {
+    return prediction_guards(actions)
+        .into_iter()
+        .filter(|a| a.before_index == 0 && a.kind matches { _::Predicate })
+        .collect();
+}
+
+/// RepeatKind indicates the repetition type.
+internal enum RepeatKind {
+    Star,
+    Plus,
+    Optional,
+}
+
+/// CharClass represents a character class like [a-zA-Z0-9].
+internal struct CharClass {
+    pub ranges: List<CharRange>,
+    pub negated: bool,
+}
+
+/// CharRange is a single range within a character class.
+internal struct CharRange {
+    pub start: char,
+    pub end: char,
+}
+
+impl CharRange {
+    pub fn single(c: char) -> CharRange {
+        return CharRange { start: c, end: c };
+    }
+
+    pub fn range(start: char, end: char) -> CharRange {
+        return CharRange { start, end };
+    }
+}

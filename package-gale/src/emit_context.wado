@@ -3,7 +3,7 @@
 //! and records the tables its text names and the diagnostics it raises. Where
 //! the walk stands is the `EmitCursor`.
 
-use { AltAction } from "./ir.wado";
+use { AltAction } from "./ir_vocab.wado";
 use { Admits, Diagnostics, RuleHeader, admits_or_everything } from "./gir.wado";
 use { GrammarAnalysis } from "./grammar_analysis.wado";
 use { GenSettings } from "./gen_settings.wado";
@@ -30,21 +30,21 @@ use { CodeWriter, FnSpec, IdGen } from "wado-lang:wadopoet";
 
 /// The parser's ATN predictor (`AtnPredictor`): its field, and the name of the
 /// `&mut` parameter a scan function takes it through.
-pub global ATN_HANDLE: String = "atn";
-pub global ATN_PREDICTOR_TYPE: String = "AtnPredictor";
+internal global ATN_HANDLE: String = "atn";
+internal global ATN_PREDICTOR_TYPE: String = "AtnPredictor";
 
 /// The parser's scan memo (`ScanMemo`): its field, and the name of the `&mut`
 /// parameter a scan function takes it through.
-pub global SCAN_MEMO_HANDLE: String = "memo";
+internal global SCAN_MEMO_HANDLE: String = "memo";
 
 /// `scan_<snake>`, the name of the rule `snake`'s scan function where it is
 /// defined. A call takes the name from `EmitContext::scan_fn_of`.
-pub fn scan_fn_name<S: AsStrSlice>(snake: S) -> String {
+internal fn scan_fn_name<S: AsStrSlice>(snake: S) -> String {
     return `scan_${snake}`;
 }
 
 /// Where the emit walk stands, and what it has emitted so far.
-pub struct EmitCursor {
+internal struct EmitCursor {
     /// Index of the parser rule being emitted, or -1 outside a rule body.
     current_rule_index: i32 = -1,
     /// Whether the code being emitted is a scan function's, which reaches the
@@ -304,7 +304,7 @@ impl EmitCursor {
 }
 
 /// The context parser emit threads through its walk.
-pub struct EmitContext {
+internal struct EmitContext {
     /// Each parser rule's header, by rule index.
     rules: List<RuleHeader>,
     pub analysis: GrammarAnalysis,

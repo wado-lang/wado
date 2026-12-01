@@ -16,7 +16,7 @@ use { to_pascal_case, escape_case, rule_kind_const } from "./gen_util.wado";
 /// table (rule-index order); the name table drives `to_string_tree`. The
 /// `RK_*` constants are `pub` so a consumer can dispatch on a node's kind
 /// (e.g. an interpreter walking the tree).
-pub fn gen_node_kinds(w: &mut CodeWriter, rules: &List<Rule>) {
+internal fn gen_node_kinds(w: &mut CodeWriter, rules: &List<Rule>) {
     for let mut i = 0; i < rules.len(); i += 1 {
         GlobalSpec::new(rule_kind_const(&rule_header(&rules[i]).name), "NodeKind", `${i}`, Vis::Pub).emit(w);
     }
@@ -64,7 +64,7 @@ pub fn gen_node_kinds(w: &mut CodeWriter, rules: &List<Rule>) {
 /// so the accessor maps `self.alt` straight to its case. The accessor returns
 /// `Option`, so a node whose `alt` was never set (an error-recovery node, or a
 /// node of another rule) is `None` rather than a silent first alternative.
-pub fn gen_alt_enums(w: &mut CodeWriter, rules: &List<Rule>) {
+internal fn gen_alt_enums(w: &mut CodeWriter, rules: &List<Rule>) {
     for let rule of rules {
         gen_one_alt_enum(w, rule_header(rule));
     }
@@ -114,7 +114,7 @@ fn gen_one_alt_enum(w: &mut CodeWriter, rule: &RuleHeader) {
 
 /// Emit `TOKEN_NAMES` and the `to_string_tree(result)` convenience that renders
 /// with it and `RULE_NAMES`.
-pub fn gen_string_tree_helper(w: &mut CodeWriter, tokens: &LexerTokenTable) {
+internal fn gen_string_tree_helper(w: &mut CodeWriter, tokens: &LexerTokenTable) {
     gen_token_names_global(w, tokens);
     FnSpec::new("to_string_tree", Vis::Pub)
         .add_param({ name: "result", type: "&ParseResult" })

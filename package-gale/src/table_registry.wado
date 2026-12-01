@@ -9,7 +9,7 @@ use { FOLLOW_MAX_DEPTH } from "./runtime/follow.wado";
 use { Reading } from "./readings.wado";
 
 /// A recovery sync set interned during parser codegen.
-pub struct SyncSetEntry {
+internal struct SyncSetEntry {
     pub id: i32,
     /// Canonical (name-sorted, unique) token list, as kind ids. Emitted as the
     /// `TK_*` global names via `GrammarAnalysis::token_name` at codegen.
@@ -17,10 +17,10 @@ pub struct SyncSetEntry {
 }
 
 /// How many tokens deep a continuation site reads: as deep as the runtime gate.
-pub global FOLLOW_SITE_DEPTH: i32 = FOLLOW_MAX_DEPTH;
+internal global FOLLOW_SITE_DEPTH: i32 = FOLLOW_MAX_DEPTH;
 
 /// The interned tables, each keyed by its canonical (`canonical_ids`) form.
-pub struct TableRegistry {
+internal struct TableRegistry {
     sync_sets: HashMap<List<i32>, SyncSetEntry>,
     /// The id of each interned continuation site.
     follow_site_ids: HashMap<List<Reading>, i32>,
@@ -79,16 +79,16 @@ impl TableRegistry {
 }
 
 /// The `SYNC_<id>` global: interned sync set `id` as membership bits.
-pub fn sync_bits_name(id: i32) -> String {
+internal fn sync_bits_name(id: i32) -> String {
     return `SYNC_${id}`;
 }
 
 /// The `EXPECTED_<id>` global: interned sync set `id` as the kinds a diagnostic names.
-pub fn sync_list_name(id: i32) -> String {
+internal fn sync_list_name(id: i32) -> String {
     return `EXPECTED_${id}`;
 }
 
 /// The `FOLLOW_SITE_<id>` global.
-pub fn follow_site_name(id: i32) -> String {
+internal fn follow_site_name(id: i32) -> String {
     return `FOLLOW_SITE_${id}`;
 }

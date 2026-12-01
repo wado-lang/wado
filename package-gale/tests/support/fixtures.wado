@@ -3,17 +3,15 @@
 
 use {
     Grammar,
-    GrammarKind,
     ParserRule,
     Alternative,
     Element,
     RuleRefElement,
     TokenRefElement,
     RepeatElement,
-    RepeatKind,
     GroupElement,
-    Visibility,
 } from "../../src/ir.wado";
+use { GrammarKind, RepeatKind, Visibility } from "../../src/ir_vocab.wado";
 use { parse, assemble_grammar } from "../../src/g4/parser.wado";
 use { Atn, build_atn_with } from "../../src/atn.wado";
 use { lower } from "../../src/lower.wado";
@@ -27,7 +25,7 @@ use { TokenStream } from "../../src/runtime/lex.wado";
 
 /// A dangling `else` behind a non-greedy `??`, which binds it to the outer
 /// rule.
-pub global NON_GREEDY_G4: String = "
+internal global NON_GREEDY_G4: String = "
 grammar T;
 start : statement+ ;
 statement : 'x' | ifStatement;
@@ -37,7 +35,7 @@ WS : (' '|'\\n') -> channel(HIDDEN);
 ";
 
 /// [`NON_GREEDY_G4`] behind a greedy `?`.
-pub global GREEDY_G4: String = "
+internal global GREEDY_G4: String = "
 grammar T;
 start : statement+ ;
 statement : 'x' | ifStatement;
@@ -52,7 +50,7 @@ WS : (' '|'\\n') -> channel(HIDDEN);
 /// single non-LR atom alt. Built naively (pre-rewrite) the simulator would
 /// left-recurse forever on `expr -> RuleRef(expr) ...`; the rewritten
 /// loop-entry form is finite.
-pub global LR_G4: String = "
+internal global LR_G4: String = "
 grammar E;
 expr : expr '*' expr
      | expr '+' expr
@@ -62,13 +60,13 @@ WS : ' ' -> channel(HIDDEN);
 ";
 
 /// `input` parsed, with a source file to name in what it reports.
-pub fn parse_grammar<S: AsStrSlice>(input: S) -> Grammar {
+internal fn parse_grammar<S: AsStrSlice>(input: S) -> Grammar {
     let mut g = parse(input).unwrap();
     g.source_files.push("(test)");
     return g;
 }
 
-pub fn empty_grammar<S: AsStrSlice>(name: S) -> Grammar {
+internal fn empty_grammar<S: AsStrSlice>(name: S) -> Grammar {
     return Grammar {
         name: name.to_string(),
         kind: GrammarKind::Combined,
@@ -83,15 +81,15 @@ pub fn empty_grammar<S: AsStrSlice>(name: S) -> Grammar {
     };
 }
 
-pub fn tk<S: AsStrSlice>(name: S) -> Element {
+internal fn tk<S: AsStrSlice>(name: S) -> Element {
     return Element::TokenRef(TokenRefElement::new(name));
 }
 
-pub fn rr<S: AsStrSlice>(name: S) -> Element {
+internal fn rr<S: AsStrSlice>(name: S) -> Element {
     return Element::RuleRef(RuleRefElement::new(name));
 }
 
-pub fn opt(elem: Element) -> Element {
+internal fn opt(elem: Element) -> Element {
     return Element::Repeat(RepeatElement {
         kind: RepeatKind::Optional,
         element: elem,
@@ -99,22 +97,22 @@ pub fn opt(elem: Element) -> Element {
     });
 }
 
-pub fn group(alts: List<Alternative>) -> Element {
+internal fn group(alts: List<Alternative>) -> Element {
     return Element::Group(GroupElement::new(alts));
 }
 
-pub fn alt(elements: List<Element>) -> Alternative {
+internal fn alt(elements: List<Element>) -> Alternative {
     return Alternative::new(elements);
 }
 
-pub fn mk_rule<S: AsStrSlice>(name: S, alts: List<Alternative>) -> ParserRule {
+internal fn mk_rule<S: AsStrSlice>(name: S, alts: List<Alternative>) -> ParserRule {
     return ParserRule::new(name, Visibility::Private, [], alts);
 }
 
 /// The whole-grammar parser ATN, stamping and lowering the grammar on demand.
 /// Codegen calls `build_atn_with` instead, to reuse the `LoweredGrammar` it
 /// has already computed.
-pub fn build_atn(grammar: &Grammar) -> Atn {
+internal fn build_atn(grammar: &Grammar) -> Atn {
     let mut stamped = *grammar;
     let kinds = TokenKinds::build(&stamped);
     resolve_kind_ids(&mut stamped, &kinds);
@@ -125,7 +123,7 @@ pub fn build_atn(grammar: &Grammar) -> Atn {
 }
 
 /// `gale dump --lexer` of the one-file grammar `input`.
-pub fn lexer_dump<S: AsStrSlice>(input: S) -> String {
+internal fn lexer_dump<S: AsStrSlice>(input: S) -> String {
     let inputs: List<[String, String]> = [
         ["test.g4", input.to_string()],
     ];
@@ -134,7 +132,7 @@ pub fn lexer_dump<S: AsStrSlice>(input: S) -> String {
 
 /// A TokenStream over `src` from `[kind, start, end]` token specs (no
 /// trivia), the bounds byte offsets.
-pub fn stream_of<S: AsStrSlice>(src: S, specs: List<[i32, i32, i32]>) -> TokenStream {
+internal fn stream_of<S: AsStrSlice>(src: S, specs: List<[i32, i32, i32]>) -> TokenStream {
     let mut ts = TokenStream::new(src.as_str_slice());
     for let s of &specs {
         let lo = ts.trivia_mark();

@@ -1112,7 +1112,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> Vec<Candidate> {
         let inherent = self
             .impl_method_entries(key, method_name)
-            .filter(|entry| entry.is_inherent())
+            .filter(|entry| entry.inherent)
             .map(|entry| entry.method_id)
             .filter(|&method| self.declaration_reaches(method, receiver_args))
             .collect::<Vec<_>>();

@@ -661,18 +661,14 @@ An `Error` event does not fail the build. A generator fails only by returning an
 Gale logs the warnings of its own analysis, and collects its errors to fail the
 run with:
 
-<!-- {"source": "package-gale/src/generator.wado"} -->
+<!-- {"source": "package-gale/src/codegen.wado"} -->
 
 ```wado
-for let d of &generated.diagnostics {
-    if let Some(level) = diagnostic_level(&d.kind) {
-        let message = `${d.owner.label()}: ${d.message}`;
-        if level matches { _::Error } {
-            refusals.push(`gale: ${message}`);
-        } else {
-            event(level, message, NoFields {}, "gale");
-        }
-    }
+let message = `${d.owner.label()}: ${d.message}`;
+if level matches { _::Error } {
+    refusals.push(message);
+} else {
+    event(level, message, NoFields {}, "gale");
 }
 ```
 

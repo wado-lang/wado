@@ -1,6 +1,9 @@
+#![internal("./main.wado", "./generator.wado", "./generate.wado", "./gen_source.wado", "./lexer_dump.wado", "../tools/**", "../tests/**")]
+//! The generator's driver: lowers a `Grammar` and runs the emitters over the
+//! result. The entry points reach it; no emitter does.
+
 use {
     Grammar,
-    OptionValue,
     LexerRule,
     normalize_caches,
     assert_canonical_shape,
@@ -11,8 +14,8 @@ use {
     assign_atn_decisions,
     assign_action_ids,
     find_lexer_rule,
-    ActionLanguage,
 } from "./ir.wado";
+use { OptionValue, ActionLanguage } from "./ir_vocab.wado";
 use { settle_rule_follow } from "./follow_env.wado";
 use { TokenKinds, resolve_kind_ids } from "./token_kinds.wado";
 use {
@@ -70,6 +73,7 @@ use { lower } from "./lower.wado";
 use { build_atn_with, atn_blob_bytes, Atn, empty_atn } from "./atn.wado";
 use { build_latn, grammar_needs_latn, LatnResult } from "./latn.wado";
 use { HashMap, HashSet } from "core:collections";
+use { NoFields, event } from "core:log";
 use {
     SllExplorer,
     SllForest,
@@ -88,10 +92,11 @@ use {
     DiagnosticSite,
     Diagnostics,
     LoweredGrammar,
+    diagnostic_level,
     rule_header,
 } from "./gir.wado";
 
-pub struct GenerateOptions {
+internal struct GenerateOptions {
     /// Parsed highlight query. `Some` emits the highlighter (defaults +
     /// overrides tables compiled from the query); `None` (the default)
     /// keeps generated output byte-identical to a highlight-free build.
@@ -122,9 +127,30 @@ pub struct GenerateOptions {
 /// lost. Callers that want to surface warnings (`gale gen`) read
 /// `diagnostics`; callers that only need the module text (the Kiln generator
 /// entry, unit tests) read `source`.
-pub struct GeneratedOutput {
+internal struct GeneratedOutput {
     pub source: String,
     pub diagnostics: List<Diagnostic>,
+}
+
+impl GeneratedOutput {
+    /// Log each diagnostic below `Error` at the level `diagnostic_level` gives
+    /// it, and return each one at `Error`, as `owner: message`: one means no
+    /// parser is written.
+    internal fn report(&self) -> List<String> {
+        let mut refusals: List<String> = [];
+        for let d of &self.diagnostics {
+            let Some(level) = diagnostic_level(&d.kind) else {
+                continue;
+            };
+            let message = `${d.owner.label()}: ${d.message}`;
+            if level matches { _::Error } {
+                refusals.push(message);
+            } else {
+                event(level, message, NoFields {}, "gale");
+            }
+        }
+        return refusals;
+    }
 }
 
 /// Output-buffer pre-sizing heuristic (see `generate`): a base allocation
@@ -137,7 +163,7 @@ global GEN_PER_RULE_CAPACITY: i32 = 4096;
 /// runs before it builds a `GrammarAnalysis`. `generate`, `gale dump` and the ATN
 /// builder all lower the same grammar, so a pass only one of them runs makes
 /// the others describe a parser nobody emits.
-pub fn canonicalize_for_analysis(grammar: &mut Grammar) -> TokenKinds {
+internal fn canonicalize_for_analysis(grammar: &mut Grammar) -> TokenKinds {
     // Before `splice_suffixed_alternations` copies a fragment's arms into its callers.
     drop_fragment_actions(&mut grammar.lexer_rules);
     // Before `collect_literal_tokens`, which must not see an aliased text.
@@ -179,7 +205,7 @@ pub fn canonicalize_for_analysis(grammar: &mut Grammar) -> TokenKinds {
 /// reads, and the lexer and parser members. The members come back rather than
 /// being consumed here because staging and emit both need them, and `dump`
 /// needs neither.
-pub struct ActionContext {
+internal struct ActionContext {
     pub settings: GenSettings,
     pub lexer_members: MemberDecls,
     pub parser_members: MemberDecls,
@@ -191,7 +217,7 @@ pub struct ActionContext {
 /// `emit_actions`, so settings without it lower a different `AltClass` — and
 /// the dump would then report a prediction shape no parser is built from, which
 /// is the drift the prologue above exists to remove.
-pub fn install_action_context(
+internal fn install_action_context(
     grammar: &mut Grammar,
     options: GenSettings,
     diagnostics: &mut Diagnostics,
@@ -263,7 +289,7 @@ fn emit_context(lowered: &LoweredGrammar, lctx: LowerContext, atn: &Atn) -> Emit
 
 /// What `generate` settles before it writes anything, and `gale dump` reports
 /// on: the lowered grammar and the context it was lowered in.
-pub struct EmitInputs {
+internal struct EmitInputs {
     pub lowered: LoweredGrammar,
     pub lctx: LowerContext,
     pub lexer_members: MemberDecls,
@@ -301,7 +327,7 @@ impl EmitInputs {
 
 /// `generate`'s prologue: canonicalize, wire the actions, stage the lexer
 /// bodies, and lower.
-pub fn lower_for_emit(grammar: &mut Grammar, options: GenSettings) -> EmitInputs {
+internal fn lower_for_emit(grammar: &mut Grammar, options: GenSettings) -> EmitInputs {
     let token_kinds = canonicalize_for_analysis(grammar);
     let lit_tokens = collect_literal_tokens(&grammar.parser_rules);
     let mut diagnostics = Diagnostics {};
@@ -349,7 +375,7 @@ pub fn lower_for_emit(grammar: &mut Grammar, options: GenSettings) -> EmitInputs
     return EmitInputs { lowered, lctx, lexer_members, parser_members, latn, needs_latn, tokens, mode_use };
 }
 
-pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOutput {
+internal fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOutput {
     let inputs = lower_for_emit(
         grammar,
         GenSettings {
@@ -388,7 +414,7 @@ pub fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOu
     gen_parser(&mut w, &lowered, &parser_members, &mut ctx);
     gen_string_tree_helper(&mut w, &lexer.tokens);
     if let Some(query) = &options.highlight_query {
-        gen_highlight(&mut w, &lowered, query, &ctx.settings, &mut ctx.diagnostics);
+        gen_highlight(&mut w, &lowered, &lexer.tokens, query, &ctx.settings, &mut ctx.diagnostics);
     }
     for let name of ctx.cursor.take_root_refs().iter_value() {
         w.note(&name);

@@ -1,7 +1,8 @@
 //! The action translations settled before lowering, off the surface grammar:
 //! the bodies a gate analysis reads, and each recognizer's `@members`.
 
-use { ActionSource, Grammar, ParserRule, is_parser_members, is_lexer_members } from "./ir.wado";
+use { Grammar, ParserRule } from "./ir.wado";
+use { ActionSource, is_parser_members, is_lexer_members } from "./ir_vocab.wado";
 use { RuleAttrs, rule_attrs_table } from "./rule_attrs.wado";
 use { Diagnostics, DiagnosticKind, DiagnosticOwner } from "./gir.wado";
 use { GenSettings } from "./gen_settings.wado";
@@ -25,7 +26,7 @@ use { AltBinding } from "./attr_resolve.wado";
 ///
 /// A body the translator refuses is simply absent, and the gate analysis refuses
 /// it in turn.
-pub fn translate_gate_bodies(grammar: &Grammar, settings: &GenSettings) -> HashMap<i32, String> {
+internal fn translate_gate_bodies(grammar: &Grammar, settings: &GenSettings) -> HashMap<i32, String> {
     let mut out = HashMap::<i32, String>::new();
     if !settings.emit_actions {
         return out;
@@ -96,7 +97,7 @@ global NO_GATE_BINDINGS: List<AltBinding> = [];
 /// ANTLR concatenates a recognizer's blocks and so does this, as one body: a
 /// method in the second calls one declared in the first, and which methods
 /// mutate is a fixed point over all of them.
-pub fn collect_members(
+internal fn collect_members(
     grammar: &Grammar,
     settings: &GenSettings,
     diagnostics: &mut Diagnostics,

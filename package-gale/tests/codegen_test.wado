@@ -1,18 +1,5 @@
-use {
-    Grammar,
-    GrammarKind,
-    GrammarOption,
-    OptionValue,
-    ActionSource,
-    NamedAction,
-    ParserRule,
-    Alternative,
-    Element,
-    TokenRefElement,
-    LexerRule,
-    Visibility,
-    merge_grammars,
-} from "../src/ir.wado";
+use { Grammar, ParserRule, Alternative, Element, TokenRefElement, LexerRule, merge_grammars } from "../src/ir.wado";
+use { GrammarKind, GrammarOption, OptionValue, ActionSource, NamedAction, Visibility } from "../src/ir_vocab.wado";
 use { generate, GenerateOptions, GeneratedOutput } from "../src/codegen.wado";
 use { Diagnostic } from "../src/gir.wado";
 use { PredictionMode } from "../src/gen_settings.wado";
@@ -7249,6 +7236,17 @@ test "the prediction option longest refuses a grammar only the simulator can par
     let refusal = `gale: rule 'r': ${LAZY_REFUSAL}`;
     assert longest.error() == `unsupported: ${refusal}`;
     assert longest.events == [], "the returned error alone reports a refusal";
+}
+
+use { generate_from_g4 } from "../src/generate.wado";
+
+test "generate_from_g4 refuses as the Kiln generator does" {
+    let inputs: List<[String, String]> = [
+        ["Lazy.g4", LAZY],
+    ];
+    assert generate_from_g4(&inputs, PredictionMode::Exact) matches { Ok(_) };
+    let longest = generate_from_g4(&inputs, PredictionMode::Longest);
+    assert longest matches { Err(Refused(r)) && r == [`rule 'r': ${LAZY_REFUSAL}`] };
 }
 
 test "Gale's diagnostics are logged at their own level" {

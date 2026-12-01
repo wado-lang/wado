@@ -10,21 +10,18 @@
 //! interface synthesis, call rewrite. Codegen threads the effect.
 
 use {
-    AltAction,
     Alternative,
     Element,
     Grammar,
-    ActionKind,
     push_alt_actions,
     LexerRule,
     LexerAlternative,
     LexerElement,
     LexerRepeatElement,
     LexerNotElement,
-    NamedAction,
-    is_lexer_members,
     find_lexer_rule,
 } from "./ir.wado";
+use { AltAction, ActionKind, NamedAction, is_lexer_members } from "./ir_vocab.wado";
 use {
     scan_string,
     comment_end,
@@ -43,7 +40,7 @@ use { MemberDecls } from "./java2wado/jmembers.wado";
 use { SuperOp, after_receiver } from "./superclass_emit.wado";
 
 /// Where a `this.<method>` call sits, which fixes the operation's call form.
-pub enum SuperSite {
+internal enum SuperSite {
     /// Lexer predicate: the read-only match window.
     LexerPredicate,
     /// Lexer action: the match window plus the lexer's command surface.
@@ -53,7 +50,7 @@ pub enum SuperSite {
 }
 
 /// One `this.<method>(...)` call site found in a body.
-pub struct SuperCall {
+internal struct SuperCall {
     pub name: String,
     /// The arguments as written, one per top-level comma-separated slot.
     pub args: List<String> = [],
@@ -132,12 +129,12 @@ fn collect_super_ops(bodies: &List<SuperBody>) -> List<SuperOp> {
 }
 
 /// The lexer's `superClass` base, or `null` when there is none.
-pub fn lexer_superclass_name(grammar: &Grammar) -> Option<String> {
+internal fn lexer_superclass_name(grammar: &Grammar) -> Option<String> {
     return non_empty(&grammar.lexer_superclass);
 }
 
 /// The parser's `superClass` base, or `null` when there is none.
-pub fn parser_superclass_name(grammar: &Grammar) -> Option<String> {
+internal fn parser_superclass_name(grammar: &Grammar) -> Option<String> {
     return non_empty(&grammar.parser_superclass);
 }
 
@@ -151,7 +148,7 @@ fn non_empty<S: AsStrSlice>(s: S) -> Option<String> {
 /// The `this.<method>(` call sites in a body, in source order, skipping string
 /// and comment text — but not a template's `${ ... }`, which is code. Only the
 /// `this.` receiver is a superClass call; `m()` or `other.m()` is not.
-pub fn find_this_calls<S: AsStrSlice>(body: S) -> List<SuperCall> {
+internal fn find_this_calls<S: AsStrSlice>(body: S) -> List<SuperCall> {
     let src = body.as_str_slice();
     let n = src.len();
     let mut out: List<SuperCall> = [];
@@ -188,12 +185,12 @@ pub fn find_this_calls<S: AsStrSlice>(body: S) -> List<SuperCall> {
 
 /// Whether the body names `this` at all — a call, a field read, or the bare
 /// word. Wado has no such name, so nothing here can be emitted as written.
-pub fn body_names_this<S: AsStrSlice>(body: S) -> bool {
+internal fn body_names_this<S: AsStrSlice>(body: S) -> bool {
     return body_names_word(body, &"this");
 }
 
 /// Whether `word` appears in the body as code, outside strings and comments.
-pub fn body_names_word<S: AsStrSlice>(body: S, word: &String) -> bool {
+internal fn body_names_word<S: AsStrSlice>(body: S, word: &String) -> bool {
     let src = body.as_str_slice();
     let n = src.len();
     let mut i = 0;
@@ -348,7 +345,7 @@ fn call_at<S: AsStrSlice, S1: AsStrSlice>(src: &StrSlice, i: i32, n: i32, receiv
 /// Add a scanned call to the op set; the first occurrence of a name fixes its
 /// role and its signature. A later occurrence still contributes `bad_args` and
 /// `mixed_role`, either of which makes the operation unrepresentable.
-pub fn add_super_op(ops: &mut List<SuperOp>, call: &SuperCall, kind: &ActionKind) {
+internal fn add_super_op(ops: &mut List<SuperOp>, call: &SuperCall, kind: &ActionKind) {
     let is_predicate = kind matches { _::Predicate };
     let params = call_param_types(&call.args);
     for let mut i = 0; i < ops.len(); i += 1 {
@@ -373,7 +370,7 @@ pub fn add_super_op(ops: &mut List<SuperOp>, call: &SuperCall, kind: &ActionKind
 
 /// A base is wired only when this is empty (`action.md`, "SuperClass — an
 /// effect interface").
-pub fn super_ops_without_signature(ops: &List<SuperOp>) -> List<String> {
+internal fn super_ops_without_signature(ops: &List<SuperOp>) -> List<String> {
     let mut out: List<String> = [];
     for let op of ops {
         if op.bad_args {
@@ -387,7 +384,7 @@ pub fn super_ops_without_signature(ops: &List<SuperOp>) -> List<String> {
 global SUPER_HOOKS: List<String> = ["emit"];
 
 /// A base is wired only when this is empty.
-pub fn super_ops_reserved(ops: &List<SuperOp>) -> List<String> {
+internal fn super_ops_reserved(ops: &List<SuperOp>) -> List<String> {
     let mut out: List<String> = [];
     for let op of ops {
         if SUPER_HOOKS.contains(&to_snake_case(&op.name)) {
@@ -398,7 +395,7 @@ pub fn super_ops_reserved(ops: &List<SuperOp>) -> List<String> {
 }
 
 /// A base is wired only when this is empty.
-pub fn super_ops_mixed_role(ops: &List<SuperOp>) -> List<String> {
+internal fn super_ops_mixed_role(ops: &List<SuperOp>) -> List<String> {
     let mut out: List<String> = [];
     for let op of ops {
         if op.mixed_role {
@@ -410,7 +407,7 @@ pub fn super_ops_mixed_role(ops: &List<SuperOp>) -> List<String> {
 
 /// The lexer's superClass operations: every distinct `this.<method>` call in an
 /// action / predicate body, in source order, deduped by name.
-pub fn collect_lexer_super_ops(grammar: &Grammar) -> List<SuperOp> {
+internal fn collect_lexer_super_ops(grammar: &Grammar) -> List<SuperOp> {
     return collect_super_ops(&lexer_bodies(grammar));
 }
 
@@ -420,7 +417,7 @@ pub fn collect_lexer_super_ops(grammar: &Grammar) -> List<SuperOp> {
 /// without the host translator a `superClass` grammar carves out; one carrying
 /// host code around the call needs that translator. Both forms are accepted so
 /// the answer does not move across the rewrite.
-pub fn body_is_base_calls_only<S: AsStrSlice, S1: AsStrSlice>(body: S, base_name: S1) -> bool {
+internal fn body_is_base_calls_only<S: AsStrSlice, S1: AsStrSlice>(body: S, base_name: S1) -> bool {
     let src = body.as_str_slice();
     let n = src.len();
     let mut i = 0;
@@ -450,7 +447,7 @@ pub fn body_is_base_calls_only<S: AsStrSlice, S1: AsStrSlice>(body: S, base_name
 
 /// Whether every lexer `{ ... }` action body is base-calls-only, which is what
 /// lets a `language = Java` `superClass` grammar run its actions at all.
-pub fn lexer_action_bodies_are_base_calls<S: AsStrSlice>(grammar: &Grammar, base_name: S) -> bool {
+internal fn lexer_action_bodies_are_base_calls<S: AsStrSlice>(grammar: &Grammar, base_name: S) -> bool {
     return lexer_bodies(grammar)
         .iter_ref()
         .all(|b: &SuperBody| !b.kind matches { _::Action } || body_is_base_calls_only(&b.text, base_name));
@@ -461,7 +458,7 @@ pub fn lexer_action_bodies_are_base_calls<S: AsStrSlice>(grammar: &Grammar, base
 /// question is java2wado's — but only where it runs, which the two terms below
 /// spell out because `action_language_is_emittable` cannot be imported here
 /// (java2wado already imports this module).
-pub fn lexer_bodies_name_unwired_base(grammar: &Grammar) -> bool {
+internal fn lexer_bodies_name_unwired_base(grammar: &Grammar) -> bool {
     if grammar.action_language matches { _::Java }
         && !grammar_has_superclass(grammar)
         && grammar_has_lexer_members(grammar) {
@@ -472,7 +469,7 @@ pub fn lexer_bodies_name_unwired_base(grammar: &Grammar) -> bool {
 
 /// Whether the grammar declares `options { superClass = ... }` for either
 /// recognizer — a hand-written base outside the `.g4`. See `action.md`.
-pub fn grammar_has_superclass(grammar: &Grammar) -> bool {
+internal fn grammar_has_superclass(grammar: &Grammar) -> bool {
     return !grammar.lexer_superclass.is_empty() || !grammar.parser_superclass.is_empty();
 }
 
@@ -484,7 +481,7 @@ fn grammar_has_lexer_members(grammar: &Grammar) -> bool {
 
 /// Why a lexer base cannot be wired, or empty when it can. The message names
 /// the operations that forced it.
-pub fn lexer_super_refusal(ops: &List<SuperOp>) -> String {
+internal fn lexer_super_refusal(ops: &List<SuperOp>) -> String {
     let with_args = args_refusal(ops);
     if !with_args.is_empty() {
         return with_args;
@@ -502,7 +499,7 @@ pub fn lexer_super_refusal(ops: &List<SuperOp>) -> String {
 
 /// Why a parser base cannot be wired, or empty when it can. The parser side
 /// carries no command surface, so an action op has nothing to drive.
-pub fn parser_super_refusal(ops: &List<SuperOp>) -> String {
+internal fn parser_super_refusal(ops: &List<SuperOp>) -> String {
     let with_args = args_refusal(ops);
     if !with_args.is_empty() {
         return with_args;
@@ -537,13 +534,13 @@ fn super_ops_actions(ops: &List<SuperOp>) -> List<String> {
 
 /// The parser's superClass operations: every distinct `this.<method>` call in
 /// an action / predicate body, in `parser_bodies` order, deduped by name.
-pub fn collect_parser_super_ops(grammar: &Grammar) -> List<SuperOp> {
+internal fn collect_parser_super_ops(grammar: &Grammar) -> List<SuperOp> {
     return collect_super_ops(&parser_bodies(grammar));
 }
 
 /// Rewrite every parser predicate body in place, `this.<method>(...)` into
 /// `Foo::<method>(p)`. Alternatives only: a prequel call is refused earlier.
-pub fn rewrite_parser_superclass_calls<S: AsStrSlice>(grammar: &mut Grammar, base_name: S) {
+internal fn rewrite_parser_superclass_calls<S: AsStrSlice>(grammar: &mut Grammar, base_name: S) {
     for let rule of &mut grammar.parser_rules {
         for let alt of &mut rule.alternatives {
             rewrite_parser_alt(alt, base_name);
@@ -586,7 +583,7 @@ fn rewrite_parser_elem<S: AsStrSlice>(elem: &Element, base_name: S) -> Element {
 
 /// Whether every parser action / predicate body is base-calls-only, which is
 /// what lets a `language = Java` `superClass` grammar run them at all.
-pub fn parser_bodies_are_base_calls<S: AsStrSlice>(grammar: &Grammar, base_name: S) -> bool {
+internal fn parser_bodies_are_base_calls<S: AsStrSlice>(grammar: &Grammar, base_name: S) -> bool {
     return parser_bodies(grammar).iter_ref().all(|b: &SuperBody| body_is_base_calls_only(&b.text, base_name));
 }
 
@@ -597,13 +594,21 @@ pub fn parser_bodies_are_base_calls<S: AsStrSlice>(grammar: &Grammar, base_name:
 /// `all_rules`, and `visited` breaks cycles. Matched on the rewritten `Foo::`
 /// form, since op collection rewrote the `this.` sites first. Only predicates
 /// count: a match fn never emits an action, which runs from the replay.
-pub fn lexer_rule_match_calls_super<S: AsStrSlice>(rule: &LexerRule, all_rules: &List<LexerRule>, base_name: S) -> bool {
+internal fn lexer_rule_match_calls_super<S: AsStrSlice>(
+    rule: &LexerRule,
+    all_rules: &List<LexerRule>,
+    base_name: S,
+) -> bool {
     return rule_calls_super_with(rule, all_rules, base_name, false);
 }
 
 /// The same for a rule's `apply_<rule>_actions` replay, which also runs the
 /// alternatives' actions.
-pub fn lexer_rule_replay_calls_super<S: AsStrSlice>(rule: &LexerRule, all_rules: &List<LexerRule>, base_name: S) -> bool {
+internal fn lexer_rule_replay_calls_super<S: AsStrSlice>(
+    rule: &LexerRule,
+    all_rules: &List<LexerRule>,
+    base_name: S,
+) -> bool {
     return rule_calls_super_with(rule, all_rules, base_name, true);
 }
 
@@ -686,7 +691,7 @@ fn elem_bodies_contain<S: AsStrSlice>(
 
 /// Whether a staged lexer body or a lexer member names `LexerView`, so the
 /// generated module must carry the type.
-pub fn lexer_names_view(rules: &List<LexerRule>, members: &MemberDecls) -> bool {
+internal fn lexer_names_view(rules: &List<LexerRule>, members: &MemberDecls) -> bool {
     let mut visited: List<String> = [];
     return rules.iter_ref().any(|r| rule_bodies_contain(r, rules, LEXER_VIEW_TYPE, true, &mut visited))
         || members.fields.iter_ref().any(|f| f.ty.contains(LEXER_VIEW_TYPE) || f.init.contains(LEXER_VIEW_TYPE))
@@ -695,7 +700,7 @@ pub fn lexer_names_view(rules: &List<LexerRule>, members: &MemberDecls) -> bool 
 
 /// The ambient operation call for a call site, reading the locals in scope
 /// there and passing `args` after the receiver.
-pub fn super_call_expr<S: AsStrSlice, S1: AsStrSlice>(
+internal fn super_call_expr<S: AsStrSlice, S1: AsStrSlice>(
     base_name: S,
     method: S1,
     site: SuperSite,
@@ -712,7 +717,7 @@ pub fn super_call_expr<S: AsStrSlice, S1: AsStrSlice>(
 /// Rewrite every lexer action / predicate body in place, turning each
 /// `this.<method>(...)` into `Foo::<method>(...)`. Run after op collection, so
 /// the identity translator then passes the body through as ordinary Wado.
-pub fn rewrite_lexer_superclass_calls<S: AsStrSlice>(grammar: &mut Grammar, base_name: S) {
+internal fn rewrite_lexer_superclass_calls<S: AsStrSlice>(grammar: &mut Grammar, base_name: S) {
     for let rule of &mut grammar.lexer_rules {
         for let alt of &mut rule.body {
             rewrite_lexer_alt(alt, base_name);
@@ -753,7 +758,7 @@ fn rewrite_lexer_elem<S: AsStrSlice>(elem: &LexerElement, base_name: S) -> Lexer
 
 /// Replace each `this.<method>(...)` call in `body` with the ambient operation
 /// call for `site`, over the same spans `find_this_calls` reads.
-pub fn rewrite_this_calls<S: AsStrSlice, S1: AsStrSlice>(body: S, base_name: S1, site: SuperSite) -> String {
+internal fn rewrite_this_calls<S: AsStrSlice, S1: AsStrSlice>(body: S, base_name: S1, site: SuperSite) -> String {
     let src = body.as_str_slice();
     let n = src.len();
     let mut out = String::with_capacity(n + 8);

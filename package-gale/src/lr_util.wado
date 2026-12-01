@@ -5,7 +5,7 @@ use { Alternative, Element, ParserRule } from "./ir.wado";
 
 /// True iff the alternative starts with a self-reference to the
 /// enclosing rule. Mirrors ANTLR4's direct-LR detection.
-pub fn alt_is_left_recursive<S: AsStrSlice>(alt: &Alternative, rule_name: S) -> bool {
+internal fn alt_is_left_recursive<S: AsStrSlice>(alt: &Alternative, rule_name: S) -> bool {
     if alt.elements.is_empty() {
         return false;
     }
@@ -15,13 +15,13 @@ pub fn alt_is_left_recursive<S: AsStrSlice>(alt: &Alternative, rule_name: S) -> 
 /// Whether a left-recursive alternative continues past its leading
 /// self-reference, which makes it an edge of the loop-entry decision.
 /// `expr : expr` does not.
-pub fn lr_alt_has_suffix(alt: &Alternative) -> bool {
+internal fn lr_alt_has_suffix(alt: &Alternative) -> bool {
     return alt.elements.len() > 1;
 }
 
 /// Whether any alternative is directly left-recursive. ANTLR4 rewrites only
 /// direct LR (`vendor/antlr4/doc/left-recursion.md`).
-pub fn rule_is_left_recursive(rule: &ParserRule) -> bool {
+internal fn rule_is_left_recursive(rule: &ParserRule) -> bool {
     return rule.alternatives.iter_ref().any(|alt| alt_is_left_recursive(alt, &rule.name));
 }
 
@@ -53,7 +53,7 @@ fn is_prefix_alt<S: AsStrSlice>(alt: &Alternative, rule_name: S) -> bool {
 
 /// True iff the element is a RuleRef to `rule_name`, possibly labeled, so a
 /// labeled self-ref (`b=e`) is still recognised.
-pub fn element_is_self_ref<S: AsStrSlice>(elem: &Element, rule_name: S) -> bool {
+internal fn element_is_self_ref<S: AsStrSlice>(elem: &Element, rule_name: S) -> bool {
     if let RuleRef(r) = unwrap_label(elem) {
         return r.name == rule_name.as_str_slice();
     }
@@ -63,7 +63,7 @@ pub fn element_is_self_ref<S: AsStrSlice>(elem: &Element, rule_name: S) -> bool 
 /// Peel a single `Label` wrapper from `elem` if present. Used by
 /// the LR classifiers so labeled self-refs are recognised as
 /// self-refs.
-pub fn unwrap_label(elem: &Element) -> &Element {
+internal fn unwrap_label(elem: &Element) -> &Element {
     if let Label(lab) = elem {
         return &lab.element;
     }
@@ -83,7 +83,7 @@ pub fn unwrap_label(elem: &Element) -> &Element {
 /// in `rule.alternatives`. Their `own_prec` values are 1..N (N = the count),
 /// so setting `min_prec = N + 1` rejects all of them while still admitting
 /// LR alts that come before this prefix.
-pub fn compute_prefix_self_ref_min_prec(rule: &ParserRule, alt_index: i32) -> i32 {
+internal fn compute_prefix_self_ref_min_prec(rule: &ParserRule, alt_index: i32) -> i32 {
     let alts = &rule.alternatives;
     let rule_name = &rule.name;
     if alt_index < 0 || alt_index >= alts.len() {

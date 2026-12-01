@@ -152,19 +152,24 @@ checks it.
    `#![internal(…)]`, enforces them at every name, and extends the signature
    rule to them, tested from e2e fixtures. The rules are in
    [Path-Scoped Reach](./spec-modules.md#path-scoped-reach).
-3. `wado query reach [dir]` lists a package's path-scoped items and module
-   bounds, the modules each path matches and the paths that match none.
-   `--symbol <notation>` lists the modules one item reaches. `--json` gives the
-   same as data, and the language service reuses it.
-4. Gale adopts them. `ir.wado` splits into the vocabulary emit shares with
-   lowering (character sets, repeat kinds, actions, options, `Visibility`) and
-   the surface IR (`Grammar`, the rules, the elements), which takes a module
-   bound. The lowering modules (`lower.wado`, `lexer_lower.wado`, `codegen.wado`)
-   take bounds too, so emit cannot call into lowering either. The places the
-   bounds reject are fixed, `LoweredGrammar`'s lexer rules and
-   `highlight_gen`'s `LexerRule` among them. The emit tests in
-   `tests/module_graph_test.wado` are then deleted, since the bounds state
-   everything they checked.
+3. Done: `wado query reach [dir]` lists a package's path-scoped declarations
+   and module bounds, the modules each admits, the modules among them that use
+   it and those that do not, and the paths that match no module.
+   `--symbol <notation>` lists what bounds one declaration, `--from <module>` the ones that
+   admit that module, and `--json` gives the same as data. Still open: the
+   language service reuses it.
+4. Gale adopts them. Done: the vocabulary emit shares with lowering
+   (character sets, repeat kinds, actions, options, `Visibility`) is split out
+   of `ir.wado` into `ir_vocab.wado`. Every module but the library API and the
+   runtime is `internal`. `lower.wado`, `lexer_lower.wado`, `codegen.wado` and
+   `gen_source.wado` are bounded to their callers, so emit cannot call into
+   lowering. `LoweredGrammar`'s lexer rules are scoped to lowering, and
+   `highlight_gen` reads the token table instead. Still open: the module bound
+   on the surface IR (`Grammar`, the rules, the elements), and with it deleting
+   the emit tests in `tests/module_graph_test.wado`, which the bound would
+   state. Under the signature rule, that bound reaches every item that names a
+   surface type: about 200 items in 27 modules, several of which emit imports
+   from.
 
 ## Known gaps
 
@@ -172,6 +177,9 @@ checks it.
   not decided. Nothing needs it yet.
 - A dependency of another package cannot be bounded this way, such as keeping
   `core:process` out of a layer.
+- `wado query reach` does not list a path-scoped re-export
+  (`internal("./p") use { x }`), so nothing reports which modules import
+  through one.
 - Comparing two reaches can take time exponential in their patterns. The bound
   on names after `**` covers deep `**` chains only. Many patterns of the form
   `"./*a*zzz…"`, `"./*b*zzz…"`, … still slow a compile: ten of them take seconds.

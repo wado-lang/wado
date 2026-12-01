@@ -9,7 +9,7 @@ use { bits_set, bits_union_into } from "./kind_sets.wado";
 /// One way a sequence begins: the kinds at each position, and whether the
 /// sequence ends right after them, so that what follows it is read next. A
 /// reading as long as the budget never ends: the gate reads no further.
-pub struct Reading {
+internal struct Reading {
     /// Per position, the kinds valid there as a `bits_set` bitset, so equal
     /// sets compare equal however their kinds were found.
     pub positions: List<List<u64>>,
@@ -17,7 +17,7 @@ pub struct Reading {
 }
 
 /// The position admitting `kinds`.
-pub fn position_of(kinds: &List<i32>) -> List<u64> {
+internal fn position_of(kinds: &List<i32>) -> List<u64> {
     let mut bits: List<u64> = [];
     for let kind of kinds {
         bits_set(&mut bits, *kind);
@@ -26,14 +26,14 @@ pub fn position_of(kinds: &List<i32>) -> List<u64> {
 }
 
 /// The one reading of a sequence that matches nothing and ends.
-pub fn readings_empty(k: i32) -> List<Reading> {
+internal fn readings_empty(k: i32) -> List<Reading> {
     let mut out: List<Reading> = [];
     readings_add(&mut out, &Reading { positions: [], ends: true }, k);
     return out;
 }
 
 /// The one reading of a single position admitting `kinds`.
-pub fn readings_of_position(kinds: &List<i32>, k: i32) -> List<Reading> {
+internal fn readings_of_position(kinds: &List<i32>, k: i32) -> List<Reading> {
     let mut out: List<Reading> = [];
     readings_add(&mut out, &Reading {
         positions: [position_of(kinds)],
@@ -44,7 +44,7 @@ pub fn readings_of_position(kinds: &List<i32>, k: i32) -> List<Reading> {
 
 /// Add `reading` to `out`, cut at `k` positions, merged into the reading of
 /// its length and ending where there is one. Whether `out` grew.
-pub fn readings_add(out: &mut List<Reading>, reading: &Reading, k: i32) -> bool {
+internal fn readings_add(out: &mut List<Reading>, reading: &Reading, k: i32) -> bool {
     return readings_add_joined(out, &reading.positions, &[], reading.ends, k);
 }
 
@@ -85,7 +85,7 @@ fn reading_key(len: i32, ends: bool) -> i32 {
 }
 
 /// Every reading of `from`, cut at `k`.
-pub fn readings_union_into(out: &mut List<Reading>, from: &List<Reading>, k: i32) {
+internal fn readings_union_into(out: &mut List<Reading>, from: &List<Reading>, k: i32) {
     for let r of from {
         readings_add(out, r, k);
     }
@@ -93,7 +93,7 @@ pub fn readings_union_into(out: &mut List<Reading>, from: &List<Reading>, k: i32
 
 /// `head`'s reading, then `tail`'s, cut at `k`. A head reading that ends
 /// continues into `tail`. Whether `out` grew.
-pub fn reading_then(out: &mut List<Reading>, head: &Reading, tail: &List<Reading>, k: i32) -> bool
+internal fn reading_then(out: &mut List<Reading>, head: &Reading, tail: &List<Reading>, k: i32) -> bool
     contract head.ends
 {
     let mut grew = false;
@@ -104,11 +104,11 @@ pub fn reading_then(out: &mut List<Reading>, head: &Reading, tail: &List<Reading
 }
 
 /// Whether some reading continues into what follows the sequence.
-pub fn readings_end(readings: &List<Reading>) -> bool {
+internal fn readings_end(readings: &List<Reading>) -> bool {
     return readings.iter_ref().any(|r| r.ends);
 }
 
 /// Whether the sequence is nothing but the empty one.
-pub fn readings_are_empty(readings: &List<Reading>) -> bool {
+internal fn readings_are_empty(readings: &List<Reading>) -> bool {
     return readings.len() == 1 && readings[0].ends && readings[0].positions.is_empty();
 }
