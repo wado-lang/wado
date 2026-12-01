@@ -2,7 +2,8 @@
 //! still reports, for one input, the mismatch the whole grammar reports there:
 //! the same rule, picked by the same static picker. Reduce the input first
 //! with `tools/reduce.wado`. Each candidate grammar is generated in-process and
-//! run by `core:eval`. Writes the reduced grammars into `<out-dir>`. Run it
+//! run by `core:eval`. Each grammar a candidate shrinks is written into
+//! `<out-dir>` as it is kept, and a run resumes from what is there. Run it
 //! from the repository root:
 //! `wado run package-gale-rust/tools/reduce_grammar.wado <input.rs> <out-dir>`.
 
@@ -71,8 +72,13 @@ export fn run() with Stdout {
 }
 
 /// The lines the driver prints for the mismatch the grammars give, or `null`
-/// where they generate no parser or report none.
-fn reported(lexer: &String, parser: &String, beside: &String) -> Option<String> with EvalHost {
+/// where they generate no parser or report none. The candidate is written to
+/// `<out-dir>/candidate/` first: a grammar that traps the generator ends the
+/// run, and the files left there reproduce it.
+fn reported(lexer: &String, parser: &String, beside: &String, out_dir: &String) -> Option<String> with (EvalHost, Preopens) {
+    for let [path, text] of [[LEXER, *lexer], [PARSER, *parser]] {
+        let _ = fs::write(fs::join(fs::join(out_dir, "candidate"), fs::file_name(&path).unwrap()), &text);
+    }
     let Ok(source) = verified_parser(&[[LEXER, *lexer], [PARSER, *parser]]) else {
         return null;
     };
@@ -105,8 +111,21 @@ export fn run() with (Stderr, Environment, Exit, Preopens, EvalHost) {
     // Each candidate warns as the whole grammar does.
     set_log_level(Level::Error);
     let beside = driver(&input);
-    let mut lexer = read(&LEXER);
-    let mut parser = read(&PARSER);
+    if let Err(e) = fs::create_dir_all(fs::join(&argv[1], "candidate")) {
+        eprintln(`error: ${e}`);
+        exit(2);
+    }
+    // A run that stopped resumes from the grammars it last kept.
+    let reduced_path = |path: &String| fs::join(&argv[1], fs::file_name(path).unwrap());
+    let latest = |path: &String| if fs::exists(reduced_path(path)) { read(&reduced_path(path)) } else { read(path) };
+    let keep = |path: &String, text: &String| {
+        if let Err(e) = fs::write(reduced_path(path), text) {
+            eprintln(`error: ${e}`);
+            exit(2);
+        }
+    };
+    let mut lexer = latest(&LEXER);
+    let mut parser = latest(&PARSER);
     let mut tests = 0;
     // A cut in one grammar can free one in the other, so the two take turns
     // until neither shrinks.
@@ -114,26 +133,25 @@ export fn run() with (Stderr, Environment, Exit, Preopens, EvalHost) {
         let before = lexer.len() + parser.len();
         parser = reduce(parser, grammar_tree, |p| {
             tests += 1;
-            let kept = reported(&lexer, p, &beside) == Some(expected);
+            let kept = reported(&lexer, p, &beside, &argv[1]) == Some(expected);
             eprintln(`test ${tests}: parser ${p.len()} bytes: ${if kept { "kept" } else { "rejected" }}`);
+            if kept {
+                keep(&PARSER, p);
+            }
             return kept;
         });
         lexer = reduce(lexer, grammar_tree, |l| {
             tests += 1;
-            let kept = reported(l, &parser, &beside) == Some(expected);
+            let kept = reported(l, &parser, &beside, &argv[1]) == Some(expected);
             eprintln(`test ${tests}: lexer ${l.len()} bytes: ${if kept { "kept" } else { "rejected" }}`);
+            if kept {
+                keep(&LEXER, l);
+            }
             return kept;
         });
         eprintln(`after ${tests} tests: lexer ${lexer.len()} bytes, parser ${parser.len()} bytes`);
         if lexer.len() + parser.len() == before {
             break;
-        }
-    }
-    for let [path, text] of [[LEXER, lexer], [PARSER, parser]] {
-        let out = fs::join(&argv[1], fs::file_name(&path).unwrap());
-        if let Err(e) = fs::write(&out, &text) {
-            eprintln(`error: ${e}`);
-            exit(2);
         }
     }
 }
