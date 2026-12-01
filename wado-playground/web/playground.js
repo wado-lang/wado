@@ -3,6 +3,11 @@
 
 import { transpileBytes } from "./vendor/jco-transpile.browser.js";
 import { shimMap } from "./shims/map.js";
+import { checkRunOptions, fileTree } from "./run-options.js";
+// The same modules shimMap hands the program, so what is set here is what it reads.
+import * as cli from "./vendor/preview3-shim/cli.js";
+import * as filesystem from "./vendor/preview3-shim/filesystem.js";
+import { bufferedInputStream } from "./vendor/preview3-shim/helpers.js";
 
 const BASE = new URL(".", import.meta.url);
 
@@ -82,37 +87,80 @@ export async function transpileToModule(componentBytes, name = "program") {
   return URL.createObjectURL(blob);
 }
 
+/** An output handler that decodes what the guest writes and hands it to `emit`. */
+function textOutput(emit) {
+  const decoder = new TextDecoder();
+  const flush = () => {
+    const text = decoder.decode();
+    if (text) emit(text);
+  };
+  return {
+    write(bytes) {
+      const text = decoder.decode(bytes, { stream: true });
+      if (text) emit(text);
+    },
+    flush,
+    blockingFlush: flush,
+    drop: flush,
+  };
+}
+
 let _running = false;
 
-/**
- * Compile + transpile + run, returning captured stdout/stderr text.
- * `onPhase(name)`, if given, receives each compiler phase name as it runs.
- */
-export async function run(source, onPhase) {
+/** Import the transpiled program at `moduleUrl` and run it to its exit code. */
+async function execute(moduleUrl, { stdin, args, files }, onOutput) {
   if (_running) throw new Error("a program is already running");
   _running = true;
-  const out = { stdout: "", stderr: "" };
-  const prevWrite = globalThis._wadoWrite;
-  globalThis._wadoWrite = (kind, text) => { out[kind] += text; };
   try {
-    const component = await compile(source, onPhase);
-    const moduleUrl = await transpileToModule(component);
-    try {
-      const mod = await import(moduleUrl);
-      // wasi:cli/command exports the `run` interface with a `run()` function.
-      if (mod.run?.run) {
-        await mod.run.run();
-      } else if (typeof mod.run === "function") {
-        await mod.run();
-      } else {
-        throw new Error(`no runnable export found (keys: ${Object.keys(mod).join(", ")})`);
-      }
-    } finally {
-      URL.revokeObjectURL(moduleUrl);
-    }
-    return out;
+    cli._setArgs(["main.wado", ...args]);
+    cli._setStdin(bufferedInputStream(stdin));
+    cli._setStdout(textOutput((text) => onOutput("stdout", text)));
+    cli._setStderr(textOutput((text) => onOutput("stderr", text)));
+    filesystem._setPreopens({ ".": fileTree(files) });
+    const mod = await import(moduleUrl);
+    await mod.run.run();
+    return 0;
+  } catch (e) {
+    if (e?.exitError) return e.code;
+    throw e;
   } finally {
-    globalThis._wadoWrite = prevWrite;
-    _running = false;
+    try {
+      // The guest returns while its output streams may still be in transfer.
+      await cli._shutdown();
+    } finally {
+      _running = false;
+    }
+  }
+}
+
+/**
+ * Compile, transpile and run `source`, resolving to `{ stdout, stderr,
+ * exitCode }`. Every option is required, and a malformed one is refused.
+ * `stdin` is a string or bytes, `args` follow the program name, and `files`
+ * maps a path relative to the program's `.` to its string or bytes; no path
+ * may be another's directory.
+ * `onEvent(event)` receives, as each happens, and must not throw:
+ *
+ * - `{ type: "stage", stage }`: `compiling`, `transpiling` or `running` starts
+ * - `{ type: "phase", name }`: a compiler phase starts, within `compiling`
+ * - `{ type: "output", stream, text }`: the program wrote to `stdout` or `stderr`
+ */
+export async function run(options) {
+  checkRunOptions(options);
+  const { source, onEvent } = options;
+  const out = { stdout: "", stderr: "" };
+  onEvent({ type: "stage", stage: "compiling" });
+  const component = await compile(source, (name) => onEvent({ type: "phase", name }));
+  onEvent({ type: "stage", stage: "transpiling" });
+  const moduleUrl = await transpileToModule(component);
+  onEvent({ type: "stage", stage: "running" });
+  try {
+    const exitCode = await execute(moduleUrl, options, (stream, text) => {
+      out[stream] += text;
+      onEvent({ type: "output", stream, text });
+    });
+    return { ...out, exitCode };
+  } finally {
+    URL.revokeObjectURL(moduleUrl);
   }
 }

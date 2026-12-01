@@ -106,6 +106,18 @@ The suffix is the rule's name in snake case, uppercased, so `valueInfo` is
 `RK_VALUE_INFO`. `NodeKind` prints its rule name through `Display`, so an
 unexpected node reads as its rule in a message.
 
+A reader that takes the whole tree in order, rather than a node at a time,
+calls `walk` on the `ParseResult`. It hands over each node's kind and byte
+span as it opens, each close, and each token's stream index, kind and span,
+all as `i32`, so one reader serves the parsers of several grammars, whose types
+are each their own. A token that recovery inserted or skipped is left out.
+
+```wado
+let result = arith::parse(input);
+let mut depth = 0;
+result.walk(|_kind, _start, _end| depth += 1, || depth -= 1, |_index, _kind, _start, _end| {});
+```
+
 Because `expr`'s alternatives are labeled, the parser stamps which one matched
 onto each node, and exposes it as a per-rule enum plus a `CstStore` method:
 
@@ -259,18 +271,19 @@ inputs, not for use.
 
 A mismatch found on a large input can be shrunk to a small one that still
 shows it. `wado-lang:gale` exports `reduce`, which cuts the text down guided by
-its syntax tree, and `ReduceTree`, the tree it reads. A parser generated under
-`"verify"` also carries `walk_spans`, which builds that tree from a parse:
+its syntax tree, and `ReduceTree`, the tree it reads. A parse's `walk` builds
+that tree, handing over each node's rule and span and each token's index, kind
+and span:
 
 ```wado
 use { reduce, ReduceTree } from "wado-lang:gale";
-use { parse, walk_spans } from "./Arith.g4"
+use { parse } from "./Arith.g4"
     with { generator: { module: "wado-lang:gale", options: { prediction: "verify" } } };
 
 fn tree_of(text: &String) -> ReduceTree {
     let p = parse(text).unwrap_err().parse;
     let mut tree = ReduceTree::new();
-    walk_spans(&p.cst, &p.tokens, |k, s, e| tree.open(k, s, e), |s, e| tree.leaf(s, e), || tree.close());
+    p.walk(|k, s, e| tree.open(k, s, e), || tree.close(), |_, _, s, e| tree.leaf(s, e));
     return tree;
 }
 

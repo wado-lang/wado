@@ -14,6 +14,7 @@ use { Preopens } from "core:fs";
 use { Process } from "core:process";
 use { HashMap } from "core:collections";
 use { to_bytes_pretty } from "core:json";
+use { old_ranges } from "wado-lang:windrow";
 use { merged_prs, Merge, Blamed, FixResult, Census } from "./eval.wado";
 use { git, try_git, generated, nul_separated } from "../src/git.wado";
 
@@ -83,30 +84,6 @@ fn changes_in(fields: &List<String>) -> List<Change> {
     return out;
 }
 
-/// The old-side line ranges a `diff -U0` changed: `@@ -start[,count] +…`.
-fn old_ranges(diff: &String) -> List<[i32, i32]> {
-    let mut ranges: List<[i32, i32]> = [];
-    for let line of diff.lines() {
-        let Some(rest) = line.strip_prefix("@@ -") else {
-            continue;
-        };
-        let Some([old, _]) = rest.split_once(" ") else {
-            continue;
-        };
-        let [start, count] = match old.split_once(",") {
-            Some([s, c]) => [
-                i32::from_str(s).unwrap(),
-                i32::from_str(c).unwrap(),
-            ],
-            null => [i32::from_str(old).unwrap(), 1],
-        };
-        if count > 0 {
-            ranges.push([start, start + count - 1]);
-        }
-    }
-    return ranges;
-}
-
 /// A `blame --porcelain` header line: the commit, then line numbers.
 fn header_commit(line: StrSlice) -> Option<String> {
     let Some([sha, rest]) = line.split_once(" ") else {
@@ -151,7 +128,7 @@ fn census(m: &Merge, commit_pr: &HashMap<String, i32>, pr_sha: &HashMap<i32, Str
             continue;
         }
         let diff = git(["diff", "-U0", "-w", "-M", base, m.sha, "--", c.old_path, c.new_path]);
-        let ranges = old_ranges(&diff);
+        let ranges = old_ranges(&diff, 1);
         if ranges.is_empty() {
             continue;
         }
@@ -251,12 +228,4 @@ test "a porcelain header, not a content line" {
     assert header_commit(`${sha} 3 4 1`.as_str_slice()) == Some(sha);
     assert header_commit("\t// 名前 0123456789".as_str_slice()) == null;
     assert header_commit(`${sha}é 3 4`.as_str_slice()) == null;
-}
-
-test "the old side of each hunk" {
-    let diff = "@@ -3 +3 @@\n-a\n+b\n@@ -10,2 +9,0 @@\n@@ -20,0 +18,4 @@\n";
-    assert old_ranges(&diff) == [
-        [3, 3],
-        [10, 11],
-    ] as List<[i32, i32]>;
 }
