@@ -61,7 +61,8 @@ try {
   const runInPage = ({ onEvent: _, ...options }) =>
     page.evaluate(async (opts) => {
       try {
-        return { ok: true, ...(await globalThis.__wadoRun({ ...opts, onEvent: () => {} })) };
+        const { run } = await import("./playground.js");
+        return { ok: true, ...(await run({ ...opts, onEvent: () => {} })) };
       } catch (e) {
         return { ok: false, error: String(e?.stack ?? e) };
       }
