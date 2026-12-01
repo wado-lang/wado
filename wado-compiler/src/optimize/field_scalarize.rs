@@ -1206,7 +1206,7 @@ type ScalarStates = Vec<CanonState>;
 
 /// The per-candidate loop-entry / back-edge state.
 ///
-/// A *call-clean* candidate — one whose field the loop body never reaches
+/// A *call-clean* candidate — one whose field no call in the loop body writes
 /// through the GC reference — stays `ScalarOnly` across the back-edge, deferring
 /// its write-back to the loop's escape points instead of paying it per
 /// iteration. Every other candidate keeps the `Both` entry / body-end force.
@@ -1224,13 +1224,13 @@ fn entry_states_for(candidates: &[ScalarizeCandidate], deferrable: &[bool]) -> S
         .collect()
 }
 
-/// Determine, per candidate, whether its field is never accessed through the
-/// GC reference anywhere in the loop body — neither by a call that takes the
-/// candidate's local by `&`/`&mut` (such a callee could read the field), nor
-/// by a direct `&`/`&mut` of the field itself (`&mut self.f`, which lets a
-/// callee bypass the scalar). Plain field reads/writes don't count: the walker
-/// rewrites them to scalar ops, so they never require the field to be
-/// canonical.
+/// Determine, per candidate, whether its field is never written through the
+/// GC reference anywhere in the loop body — neither by a call that may write
+/// it, nor through a direct `&`/`&mut` of the field itself (`&mut self.f`,
+/// which lets a callee bypass the scalar). A call that only reads the field
+/// gets its write-back where the walker meets it, and plain field reads and
+/// writes are rewritten to scalar ops, so neither pins the write-back to the
+/// back-edge.
 fn compute_deferrable_candidates(
     body: &Body,
     block: BlockId,
@@ -1255,8 +1255,8 @@ fn compute_deferrable_candidates(
 }
 
 /// Records which `(local, field)` candidates are touched through the GC
-/// reference: a call that takes the local by `&`/`&mut`, or a direct
-/// `&self.f` / `&mut self.f`. Descent is [`NirRefVisitor`]'s.
+/// reference: a call that may write the field, or a direct `&self.f` /
+/// `&mut self.f`. Descent is [`NirRefVisitor`]'s.
 struct CallTouchedScan<'a> {
     candidates: &'a [ScalarizeCandidate],
     type_table: &'a TypeTable,
@@ -1285,7 +1285,6 @@ impl NirRefVisitor for CallTouchedScan<'_> {
                     self.analysis,
                     &mut sync,
                 );
-                self.touched.extend(sync.write_back.iter().copied());
                 self.touched.extend(sync.re_read.iter().copied());
                 self.touched.extend(sync.scalar_write.iter().copied());
             }
@@ -2530,6 +2529,33 @@ struct SyncFields {
 }
 
 fn accumulate_call_sync(
+    body: &Body,
+    call: ExprId,
+    candidates: &[ScalarizeCandidate],
+    type_table: &TypeTable,
+    cache: &FieldUsageCache,
+    analysis: &HfsAnalysis,
+    result: &mut SyncFields,
+) {
+    let mut own = SyncFields::default();
+    accumulate_one_call_sync(body, call, candidates, type_table, cache, analysis, &mut own);
+    // A callee reading a field through `&mut` leaves it as it was: only one
+    // that may write it calls for a re-read.
+    own.re_read.retain(|&(local, field)| {
+        let c = candidates
+            .iter()
+            .find(|c| c.local_index == local && c.field_index == field)
+            .expect("a re-read names a candidate");
+        type_table
+            .heap_object_key(c.local_type_id)
+            .is_none_or(|key| analysis.effects.call_may_write_field(body, call, key, field))
+    });
+    result.write_back.extend(own.write_back);
+    result.re_read.extend(own.re_read);
+    result.scalar_write.extend(own.scalar_write);
+}
+
+fn accumulate_one_call_sync(
     body: &Body,
     call: ExprId,
     candidates: &[ScalarizeCandidate],
