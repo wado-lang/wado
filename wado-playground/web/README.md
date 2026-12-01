@@ -63,6 +63,7 @@ consuming page (the official site's `playground/`).
 
 ```sh
 mise run playground-web-build      # compiles the wasm, bundles jco, stages assets
+mise run playground-web-build --dev  # the same, for a test: dev profile, no wasm-opt
 ```
 
 This produces the git-ignored artifacts (`wado-playground.wasm`,

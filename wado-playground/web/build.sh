@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 # Build every generated asset the in-browser playground needs. Idempotent.
+#
+# Usage: build.sh [--dev]
+#
+# `--dev` builds the compiler for a test: the dev profile and no wasm-opt, a
+# third of the release build's time. The module is larger, which only a
+# download pays for.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -19,14 +25,20 @@ echo "==> installing jco + esbuild + binaryen (if needed)"
 #
 # Build for size (-Os + LTO, mirroring wado-bundled-libm): the module is large
 # and download-bound, and the browser tolerates a slightly slower compiler.
-echo "==> compiling wado-playground (wasm32-unknown-unknown, release -Os + LTO)"
-CARGO_PROFILE_RELEASE_OPT_LEVEL=s CARGO_PROFILE_RELEASE_LTO=true \
-  cargo build --release -p wado-playground --target wasm32-unknown-unknown
+if [ "${1:-}" = --dev ]; then
+  echo "==> compiling wado-playground (wasm32-unknown-unknown, dev)"
+  cargo build -p wado-playground --target wasm32-unknown-unknown
+  cp target/wasm32-unknown-unknown/debug/wado_playground.wasm "$WEB/wado-playground.wasm"
+else
+  echo "==> compiling wado-playground (wasm32-unknown-unknown, release -Os + LTO)"
+  CARGO_PROFILE_RELEASE_OPT_LEVEL=s CARGO_PROFILE_RELEASE_LTO=true \
+    cargo build --release -p wado-playground --target wasm32-unknown-unknown
 
-echo "==> optimizing with wasm-opt -Os"
-"$WASM_OPT" -Os --strip-debug -all \
-  target/wasm32-unknown-unknown/release/wado_playground.wasm \
-  -o "$WEB/wado-playground.wasm"
+  echo "==> optimizing with wasm-opt -Os"
+  "$WASM_OPT" -Os --strip-debug -all \
+    target/wasm32-unknown-unknown/release/wado_playground.wasm \
+    -o "$WEB/wado-playground.wasm"
+fi
 
 echo "==> bundling jco transpileBytes for the browser"
 mkdir -p "$WEB/vendor"
