@@ -183,15 +183,27 @@ internal fn literal_field_name<S: AsStrSlice>(text: S) -> String {
             return names.0;
         }
     }
-    let mut result = String::with_capacity(text.len() + 4);
-    result.push_str("lit_");
-    for let c of chars {
-        if 'a' <= c <= 'z' || 'A' <= c <= 'Z' || '0' <= c <= '9' {
-            result.push(c.to_ascii_lowercase());
+    return spell_literal("lit_", text, LiteralSpelling::Field);
+}
+
+/// How a literal's characters read in a name it gives: a field's in lower
+/// case, a constant's with its letters kept and its words upper-cased.
+enum LiteralSpelling {
+    Field,
+    Const,
+}
+
+fn spell_literal<S: AsStrSlice>(prefix: String, text: S, spelling: LiteralSpelling) -> String {
+    let field = spelling matches { _::Field };
+    let mut result = String::with_capacity(text.len() + prefix.len());
+    result.push_str(&prefix);
+    for let c of text.chars() {
+        if c.is_ascii_alphanumeric() {
+            result.push(if field { c.to_ascii_lowercase() } else { c });
         } else if let Some(names) = symbol_char_names(c) {
-            result.push_str(&names.0);
+            result.push_str(if field { &names.0 } else { &names.1 });
         } else {
-            result.push_str("u");
+            result.push_str(if field { "u" } else { "U" });
             result.push_str(&char_hex_name(c));
         }
     }
@@ -215,17 +227,5 @@ internal fn dedup_name<S: AsStrSlice>(base: S, counts: &mut List<[String, i32]>)
 /// A literal's base `TK_LIT_*` name. A symbol's word can spell a letter
 /// literal (`'<'`, `'LT'`), so `collect_literal_tokens` suffixes the collisions.
 internal fn literal_const_name<S: AsStrSlice>(text: S) -> String {
-    let mut result = String::with_capacity(text.len() + 8);
-    result.push_str("TK_LIT_");
-    for let c of text.chars() {
-        if c.is_ascii_alphanumeric() {
-            result.push(c);
-        } else if let Some(names) = symbol_char_names(c) {
-            result.push_str(&names.1);
-        } else {
-            result.push_str("U");
-            result.push_str(&char_hex_name(c));
-        }
-    }
-    return result;
+    return spell_literal("TK_LIT_", text, LiteralSpelling::Const);
 }

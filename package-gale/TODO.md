@@ -37,7 +37,7 @@ forbids is then a compile error, and signature reach keeps a settled product
 from carrying a surface type through to emit.
 
 - [x] Analysis stops importing lowering: `token_kinds` reads `lexer_token_table` and `collect_literal_tokens` from `lexer_lower`, and both read only the surface IR.
-- [ ] A shared helper sits below every layer that calls it: analysis (`ir_shape`, `gate_conditions`) and `lower` call `gen_util`, an emit helper that reads `g4/scan`.
+- [x] A shared helper sits below every layer that calls it: analysis (`ir_shape`, `gate_conditions`) and `lower` call `gen_util`, an emit helper that reads `g4/scan`.
 - [ ] One directory per layer, each module bounded. A crossing not yet removed is admitted by name in the bound it crosses, so the bounds list what is left.
 - [ ] The GIR holds types of its own: `gir` carries the surface `LexerRule`, `scan_gate`'s `GateScope` and `attr_resolve`'s `AltBinding`.
 - [ ] `emit_context` holds no `GrammarAnalysis` or `RuleFollow`: settle hands emit the per-rule facts it reads.
