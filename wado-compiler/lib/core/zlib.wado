@@ -1683,7 +1683,9 @@ pub fn deflate_huffman(input: &ByteList) -> ByteList {
     return huffman_lowered(input, lower_padded(input));
 }
 
-fn huffman_lowered(input: &ByteList, lowered: LinearArray<u8>) -> ByteList {
+fn huffman_lowered(input: &ByteList, lowered: LinearArray<u8>) -> ByteList
+    contract lowered.len() == input.len() + 16
+{
     let ltree = build_fixed_ltree();
     let dtree = build_fixed_dtree();
 
@@ -2456,16 +2458,13 @@ pub fn deflate_raw(input: &ByteList, level: i32 = Z_DEFAULT_COMPRESSION, strateg
     return deflate_lowered(input, lower_padded(input), level, strategy);
 }
 
-// `deflate_raw` over `lowered`, the input as `lower_padded` makes it, which the
-// caller may read too.
+// `deflate_raw` past level 0, over `lowered`, the input as `lower_padded` makes
+// it, which the caller may read too.
 
-fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strategy: i32) -> ByteList {
+fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strategy: i32) -> ByteList
+    contract level != 0 && lowered.len() == input.len() + 16
+{
     let input_len = input.len();
-
-    // Level 0: stored blocks
-    if level == 0 {
-        return deflate_stored(input);
-    }
 
     // Strategy: Z_FIXED always uses fixed Huffman
     if strategy == 4 {
@@ -2496,28 +2495,28 @@ fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strat
     if strategy == 2 {
         // Z_HUFFMAN_ONLY
         for let mut i = 0; i < input_len; i += 1 {
-            tokens.push(token_pack(input[i] as i32, 0));
+            tokens.push(token_pack(lowered.at(i) as i32, 0));
         }
     } else if strategy == 3 {
         // Z_RLE — run-length only
         let mut pos = 0;
         while pos < input_len {
-            let b = input[pos];
+            let b = lowered.at(pos);
             let mut run = 1;
             // Count consecutive identical bytes (cap at 259 so literal + match(256) works)
-            while pos + run < input_len && input[pos + run] == b && run < 259 {
+            while pos + run < input_len && lowered.at(pos + run) == b && run < 259 {
                 run += 1;
             }
             if run >= 4 {
                 // Emit literal for first byte, then match(distance=1, length=run-1) for the rest
-                tokens.push(token_pack(input[pos] as i32, 0));
+                tokens.push(token_pack(b as i32, 0));
                 let match_len = run - 1;
                 // Cap match at 258
                 let actual_match = i32::min(match_len, 258);
                 tokens.push(token_pack(257 + actual_match - 3, 1));
                 pos += 1 + actual_match;
             } else {
-                tokens.push(token_pack(input[pos] as i32, 0));
+                tokens.push(token_pack(b as i32, 0));
                 pos += 1;
             }
         }
@@ -2690,6 +2689,11 @@ pub fn zlib_compress(
     level: i32 = Z_DEFAULT_COMPRESSION,
     strategy: i32 = Z_DEFAULT_STRATEGY,
 ) -> ByteList {
+    // Stored blocks need no copy, so neither does their checksum.
+    if level == 0 {
+        let checksum = adler32(adler32_init(), input, 0, input.len());
+        return zlib_wrap(&deflate_stored(input), level, checksum);
+    }
     // The checksum runs a vector at a time over the copy the matcher reads.
     let lowered = lower_padded(input);
     let checksum = adler32_linear(adler32_init(), &lowered, 0, input.len());
