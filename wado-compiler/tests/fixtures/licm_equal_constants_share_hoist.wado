@@ -1,0 +1,43 @@
+// Two contract checks in one loop each take `len - 8`, and each `8` is a
+// constant operand promotion gave an id of its own. Equal constants are one
+// value, so the loop hoists `len - 8` once, and both checks compare against
+// the one bound.
+//
+// The copy moves the 8-byte words at 0 and 8 up by 8: bytes 0..<16 hold
+// 0..<16, so bytes 8..<24 end up 0..<16 and byte 23 holds 15.
+
+use { println, Stdout } from "core:cli";
+use { LinearArray } from "core:linear";
+
+#[inline(never)]
+fn shift_words(a: &mut LinearArray<u8>, from: i32, to: i32, n: i32) {
+    let mut f = from;
+    let mut t = to;
+    let end = to + n;
+    while t < end {
+        a.store_at(t, a.load_at::<u64>(f));
+        f += 8;
+        t += 8;
+    }
+}
+
+export fn run() with Stdout {
+    let mut a = LinearArray::<u8>::filled(32, 0);
+    for let i of 0..<16 {
+        a.set(i, i as u8);
+    }
+    shift_words(&mut a, 8, 16, 8);
+    shift_words(&mut a, 0, 8, 8);
+    println(`${a.at(8)} ${a.at(23)}`);
+}
+
+__DATA__
+{
+    "stdout": "0 15\n",
+    "wir_pass": {"O2": ["nir/licm"]},
+    "wir_contrast": {"O2": [
+        {"        a.store_at(t, a.load_at::<u64>(f));": "        a.store_at(t, a.load_at::<u32>(f) as u64);"}
+    ]},
+    "wir_expect:O2": ["$clamped_bound_{} = (local.tee $licm_arith_{}($licm_len_{} - 8) + 1)"],
+    "wir_not_expect:O2": [">> 31) ^ -1);\n    $clamped_bound_"]
+}

@@ -710,6 +710,15 @@ impl ValuePool {
         self.alloc(kind, Some(type_id))
     }
 
+    /// Whether `a` and `b` are one value: one id, or two operand constants
+    /// [`Self::alloc_unshared`] gave an id apiece, equal in kind and type.
+    pub fn same(&self, a: ValueId, b: ValueId) -> bool {
+        a == b
+            || (self.kind(a).is_operand_constant()
+                && self.kind(a) == self.kind(b)
+                && self.type_of(a) == self.type_of(b))
+    }
+
     /// Name an evaluated constant, whatever its shape — the single place that
     /// chooses between an unboxed scalar kind and a boxed [`ValueKind::Const`],
     /// so `Int(7)` and `Const(Int 7)` never become two ids for one value.
