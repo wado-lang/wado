@@ -1,7 +1,7 @@
 use { Grammar, ParserRule, Alternative, Element, TokenRefElement, LexerRule, merge_grammars } from "../src/ir.wado";
 use { GrammarKind, GrammarOption, OptionValue, ActionSource, NamedAction, Visibility } from "../src/ir_vocab.wado";
 use { generate, GenerateOptions, GeneratedOutput } from "../src/codegen.wado";
-use { Diagnostic } from "../src/gir.wado";
+use { Diagnostic } from "../src/gir/gir.wado";
 use { PredictionMode } from "../src/gen_settings.wado";
 use { parse_highlight_query } from "../src/highlight_query.wado";
 use { parse, parse_checked } from "../src/g4/parser.wado";
@@ -7311,9 +7311,9 @@ test "a Kiln highlight query that does not parse names the query and position" {
 // ===========================================================================
 
 use { RuleRefElement, synthesize_implicit_tokens } from "../src/ir.wado";
-use { LitToken } from "../src/gir.wado";
+use { LitToken } from "../src/gir/gir.wado";
 use { lower } from "../src/lower.wado";
-use { LoweredGrammar } from "../src/gir.wado";
+use { LoweredGrammar } from "../src/gir/gir.wado";
 use { LowerContext } from "../src/lower_context.wado";
 use { GrammarAnalysis } from "../src/grammar_analysis.wado";
 use { GenSettings } from "../src/gen_settings.wado";
@@ -7847,7 +7847,7 @@ A : 'a' ; B : 'b' ; C : 'c' ;");
 // ===========================================================================
 
 use { gate_assignment, gate_scope_of, reads_only_scan_gate_fields } from "../src/scan_gate.wado";
-use { Diagnostics } from "../src/gir.wado";
+use { Diagnostics } from "../src/gir/gir.wado";
 
 /// The simulable field set, reached as `generate` reaches it. Asked directly, it sees
 /// no translated bodies, and every rejection below would pass for the wrong reason.

@@ -39,7 +39,7 @@ use {
     alt_class_first_set,
     AltClass,
     RulePrediction,
-} from "../src/gir.wado";
+} from "../src/gir/gir.wado";
 
 /// Lowers `g` without literal tokens, with the analysis whose table names the
 /// kinds the lowering minted.
@@ -3019,9 +3019,9 @@ test "a prefix alt's scan operand climbs from the parse operand's precedence" {
 
 use { count_occurrences } from "./support/text.wado";
 use { parse_grammar, lexer_dump, stamp_and_lower } from "./support/fixtures.wado";
-use { gen_token_constants, gen_lexer } from "../src/lexer_emit.wado";
+use { gen_token_constants, gen_lexer } from "../src/emit/lexer_emit.wado";
 use { settle_lexer, lexer_mode_attr_use, compute_elem_first_chars } from "../src/lexer_lower.wado";
-use { lexer_try_fn_name } from "../src/lexer_gir.wado";
+use { lexer_try_fn_name } from "../src/gir/lexer_gir.wado";
 use { CodeWriter } from "wado-lang:wadopoet";
 use { MemberDecls, MemberField, MemberMethod } from "../src/java2wado/jmembers.wado";
 use { SuperOp } from "../src/superclass_emit.wado";
@@ -3994,9 +3994,9 @@ WS : [ \\t\\r\\n]+ -> skip ;");
 // ===========================================================================
 
 use { alias_parser_literals } from "../src/ir.wado";
-use { gen_highlight } from "../src/highlight_gen.wado";
+use { gen_highlight } from "../src/emit/highlight_gen.wado";
 use { parse_highlight_query } from "../src/highlight_query.wado";
-use { Diagnostic, Diagnostics, LitToken } from "../src/gir.wado";
+use { Diagnostic, Diagnostics, LitToken } from "../src/gir/gir.wado";
 
 /// The generated text and the diagnostics one query run produced.
 fn highlight_run<S: AsStrSlice, S1: AsStrSlice>(input: S, query_src: S1) -> [String, List<Diagnostic>] {
@@ -6069,7 +6069,7 @@ r : ( {p}? 'a' | 'c' ( 'b' | ) )* 'x' ;
     assert decisions.at_site(nested.atn_decision).len() == 1;
 }
 
-use { SllDfa, SllNode, SllEdge, SllForest } from "../src/atn_sll.wado";
+use { SllDfa, SllNode, SllEdge, SllForest } from "../src/emit/atn_sll.wado";
 
 fn edge(tokens: List<i32>, to: i32) -> SllEdge {
     return SllEdge { tokens, to };

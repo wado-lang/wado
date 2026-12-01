@@ -29,13 +29,13 @@ use {
     lexer_mode_attr_use,
     splice_suffixed_alternations,
 } from "./lexer_lower.wado";
-use { gen_lexer, gen_token_constants } from "./lexer_emit.wado";
-use { LexerDecisions, LexerTokenTable } from "./lexer_gir.wado";
+use { gen_lexer, gen_token_constants } from "./emit/lexer_emit.wado";
+use { LexerDecisions, LexerTokenTable } from "./gir/lexer_gir.wado";
 use { is_case_mixed } from "./char_fold.wado";
-use { gen_parser } from "./parser_gen.wado";
+use { gen_parser } from "./emit/parser_gen.wado";
 use { collect_members, translate_gate_bodies } from "./action_setup.wado";
-use { gen_follow_tables, gen_sync_set_globals } from "./kind_set_gen.wado";
-use { gen_node_kinds, gen_alt_enums, gen_string_tree_helper } from "./cst_gen.wado";
+use { gen_follow_tables, gen_sync_set_globals } from "./emit/kind_set_gen.wado";
+use { gen_node_kinds, gen_alt_enums, gen_string_tree_helper } from "./emit/cst_gen.wado";
 use {
     action_language_is_emittable,
     parser_action_language_is_emittable,
@@ -58,13 +58,13 @@ use {
     rewrite_lexer_superclass_calls,
     rewrite_parser_superclass_calls,
 } from "./superclass.wado";
-use { gen_highlight } from "./highlight_gen.wado";
+use { gen_highlight } from "./emit/highlight_gen.wado";
 use { HighlightRule } from "./highlight_query.wado";
 use { GrammarAnalysis } from "./grammar_analysis.wado";
 use { GenSettings, PredictionMode } from "./gen_settings.wado";
 use { LowerContext } from "./lower_context.wado";
 use { plan_parser } from "./parser_plan.wado";
-use { EmitContext } from "./emit_context.wado";
+use { EmitContext } from "./emit/emit_context.wado";
 use { SCAN_GATE_TYPE, scan_edge_field, scan_gate_fields } from "./scan_gate.wado";
 use { scan_answers_predicates } from "./gate_conditions.wado";
 use { CodeWriter, GlobalSpec, ModuleSpec, StructSpec } from "wado-lang:wadopoet";
@@ -82,8 +82,8 @@ use {
     gen_sll_shared_fns,
     sll_decide_fn_name,
     sll_gated_fn_name,
-} from "./atn_sll.wado";
-use { gen_lr_decide_fn, lr_decide_fn_name, lr_sim, lr_table } from "./atn_lr_table.wado";
+} from "./emit/atn_sll.wado";
+use { gen_lr_decide_fn, lr_decide_fn_name, lr_sim, lr_table } from "./emit/atn_lr_table.wado";
 use {
     Diagnostic,
     DiagnosticKind,
@@ -93,7 +93,7 @@ use {
     LoweredGrammar,
     diagnostic_level,
     rule_header,
-} from "./gir.wado";
+} from "./gir/gir.wado";
 
 internal struct GenerateOptions {
     /// Parsed highlight query. `Some` emits the highlighter (defaults +

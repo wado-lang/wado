@@ -1,7 +1,7 @@
 //! The lexer's matcher bodies — each rule's `try_`, each `frag_`, each
 //! `apply_<rule>_actions` replay — written from `LexerMatcherPlans`.
 
-use { AltAction, ActionKind } from "./ir_vocab.wado";
+use { AltAction, ActionKind } from "../ir_vocab.wado";
 use {
     LexerMatcherPlans,
     LexerMatcherFn,
@@ -15,12 +15,12 @@ use {
     LexerLeaf,
     elem_plan_carries,
     lexer_try_fn_name,
-} from "./lexer_gir.wado";
-use { folded_class, folded_char_class, folds_beyond_itself } from "./char_fold.wado";
+} from "../gir/lexer_gir.wado";
+use { folded_class, folded_char_class, folds_beyond_itself } from "../char_fold.wado";
 use { gen_char_class, literal_char_mismatches } from "./lexer_char_emit.wado";
 use { open_chain_arm } from "./gen_util.wado";
-use { negate_cond } from "./cond_text.wado";
-use { gen_visibility_comment } from "./ir_shape.wado";
+use { negate_cond } from "../cond_text.wado";
+use { gen_visibility_comment } from "../ir_shape.wado";
 use { CodeWriter, FnSpec, IdGen } from "wado-lang:wadopoet";
 
 /// Every `try_` and `frag_` matcher. `ea` says the match fns carry action

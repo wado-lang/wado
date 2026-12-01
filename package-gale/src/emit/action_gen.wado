@@ -2,8 +2,8 @@
 //! `<Rule>Vals` channel, `@members`, threaded rule arguments, span
 //! capture. All inert when `emit_actions()` is off.
 
-use { ActionSource, AltAction, AttrDecl, edge_gates } from "./ir_vocab.wado";
-use { RuleAttrs } from "./rule_attrs.wado";
+use { ActionSource, AltAction, AttrDecl, edge_gates } from "../ir_vocab.wado";
+use { RuleAttrs } from "../rule_attrs.wado";
 use {
     DiagnosticKind,
     DiagnosticOwner,
@@ -15,9 +15,9 @@ use {
     RulePrediction,
     rule_alt_actions,
     rule_decision,
-} from "./gir.wado";
+} from "../gir/gir.wado";
 use { EmitContext } from "./emit_context.wado";
-use { RuleCaptures } from "./parser_plan.wado";
+use { RuleCaptures } from "../parser_plan.wado";
 use {
     MetPredicate,
     body_names_unwired_base,
@@ -28,9 +28,9 @@ use {
     predicate_is_fn,
     scan_answered_at_edge,
     scan_gate_condition_for,
-} from "./gate_conditions.wado";
+} from "../gate_conditions.wado";
 use { follow_forward_args } from "./gen_util.wado";
-use { negate_cond } from "./cond_text.wado";
+use { negate_cond } from "../cond_text.wado";
 use { CallForm, CallStmt, CodeWriter, FnSpec, ImplSpec, StructSpec } from "wado-lang:wadopoet";
 use {
     RULE_START_TOK_LOCAL,
@@ -42,13 +42,13 @@ use {
     rule_uses_rule_span,
     vals_struct_name,
     wado_type_default,
-} from "./action_translate.wado";
-use { translate_action, translate_predicate } from "./java2wado.wado";
-use { MemberDecls } from "./java2wado/jmembers.wado";
-use { unmatched_bindings } from "./attr_resolve.wado";
-use { find_attr_refs } from "./attr_scan.wado";
-use { split_top_level_commas } from "./g4/scan.wado";
-use { escape_ident, to_snake_case, PARSER_HANDLE } from "./ident.wado";
+} from "../action_translate.wado";
+use { translate_action, translate_predicate } from "../java2wado.wado";
+use { MemberDecls } from "../java2wado/jmembers.wado";
+use { unmatched_bindings } from "../attr_resolve.wado";
+use { find_attr_refs } from "../attr_scan.wado";
+use { split_top_level_commas } from "../g4/scan.wado";
+use { escape_ident, to_snake_case, PARSER_HANDLE } from "../ident.wado";
 
 /// The callee-local parameter name a rule argument binds to. `escape_ident`
 /// keeps a keyword-named arg (`type`) a legal identifier; the value is stored

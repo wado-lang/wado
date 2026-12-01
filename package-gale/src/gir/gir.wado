@@ -38,11 +38,11 @@
 //! type held, in a field only lowering reads.
 
 use { Level } from "core:log";
-use { LexerRule } from "./ir.wado";
-use { Visibility, GrammarOption, NamedAction, RepeatKind, ActionSource, AltAction } from "./ir_vocab.wado";
-use { AltBinding } from "./attr_resolve.wado";
-use { GateScope } from "./scan_gate.wado";
-use { sets_overlap } from "./kind_sets.wado";
+use { LexerRule } from "../ir.wado";
+use { Visibility, GrammarOption, NamedAction, RepeatKind, ActionSource, AltAction } from "../ir_vocab.wado";
+use { AltBinding } from "../attr_resolve.wado";
+use { GateScope } from "../scan_gate.wado";
+use { sets_overlap } from "../kind_sets.wado";
 
 // ==========================================================================
 // Top-level
@@ -76,7 +76,7 @@ internal struct LoweredGrammar {
     /// Lexer rules in source order, `tokens { }` entries included
     /// (`is_virtual`). Lexer lowering settles them into the plans the lexer
     /// emit reads, so no emitter reads them.
-    internal("./lower.wado", "./lexer_lower.wado", "./lexer_dump.wado", "../tests/**") lexer_rules: List<LexerRule>,
+    internal("../lower.wado", "../lexer_lower.wado", "../lexer_dump.wado", "../../tests/**") lexer_rules: List<LexerRule>,
     /// Whether the lexer runs `{ ... }` action bodies at all
     /// (`lexer_grammar_executes_actions`).
     pub lexer_executes_actions: bool,

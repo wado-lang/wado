@@ -122,12 +122,13 @@ test "names_imported_from reads a one-line and a multi-line import" {
 test "the parser emit reads the GIR, not the surface IR" {
     let surface: List<String> = ["Grammar", "ParserRule", "Alternative", "Element"];
     let emit = [
-        "action_gen", "cst_gen", "emit_context", "highlight_gen", "kind_set_gen", "parser_gen", "parser_plan",
-        "parser_runtime_gen",
+        "emit/action_gen", "emit/cst_gen", "emit/emit_context", "emit/highlight_gen", "emit/kind_set_gen",
+        "emit/parser_gen", "parser_plan", "emit/parser_runtime_gen",
     ];
     for let module of emit {
         let source = fs::read_to_string(`src/${module}.wado`).unwrap();
-        for let name of &names_imported_from(&source, "./ir.wado") {
+        let ir = if module.starts_with("emit/") { "../ir.wado" } else { "./ir.wado" };
+        for let name of &names_imported_from(&source, ir) {
             assert !surface.contains(name), `${module} imports ${name}`;
         }
     }
@@ -151,7 +152,7 @@ test "the lexer emit reads its plans, not the lexer rules" {
     let lowering: List<String> = ["src/lexer_lower.wado", "src/lower.wado", "src/codegen.wado"];
     let graph = import_graph("src");
     let mut reached: List<String> = [];
-    for let module of &reachable(&graph, &"src/lexer_emit.wado") {
+    for let module of &reachable(&graph, &"src/emit/lexer_emit.wado") {
         assert !lowering.contains(module), `the lexer emit reaches ${module}`;
         let source = fs::read_to_string(module).unwrap();
         let dir = fs::parent(module).unwrap();

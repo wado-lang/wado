@@ -3,9 +3,9 @@
 //! Not here: scaffolding (`parser_runtime_gen`), actions (`action_gen`),
 //! token-set tables (`kind_set_gen`), naming leaves (`ir_shape`, `ident`).
 
-use { RepeatKind, AltAction, ActionSource } from "./ir_vocab.wado";
-use { general_group_field_name, gen_visibility_comment } from "./ir_shape.wado";
-use { dedup_append_arr, push_unique } from "./list_util.wado";
+use { RepeatKind, AltAction, ActionSource } from "../ir_vocab.wado";
+use { general_group_field_name, gen_visibility_comment } from "../ir_shape.wado";
+use { dedup_append_arr, push_unique } from "../list_util.wado";
 use {
     follow_sep,
     follow_pushed,
@@ -15,12 +15,12 @@ use {
     lr_cont_forward,
     open_chain_arm,
 } from "./gen_util.wado";
-use { negate_cond, and_operand } from "./cond_text.wado";
-use { bits_set, bits_test, sets_overlap, subtract_sets, union_kind_arrays } from "./kind_sets.wado";
-use { PARSER_HANDLE, DISPATCH_KIND_LOCAL, FOLLOW_PARAM, VALS_LOCAL, dedup_name, rule_kind_const } from "./ident.wado";
-use { GateScope, SCAN_GATE_HANDLE, SCAN_GATE_TYPE } from "./scan_gate.wado";
+use { negate_cond, and_operand } from "../cond_text.wado";
+use { bits_set, bits_test, sets_overlap, subtract_sets, union_kind_arrays } from "../kind_sets.wado";
+use { PARSER_HANDLE, DISPATCH_KIND_LOCAL, FOLLOW_PARAM, VALS_LOCAL, dedup_name, rule_kind_const } from "../ident.wado";
+use { GateScope, SCAN_GATE_HANDLE, SCAN_GATE_TYPE } from "../scan_gate.wado";
 use { ATN_HANDLE, ATN_PREDICTOR_TYPE, EmitContext, SCAN_MEMO_HANDLE, scan_fn_name } from "./emit_context.wado";
-use { MetPredicate } from "./gate_conditions.wado";
+use { MetPredicate } from "../gate_conditions.wado";
 use { CallForm, CallStmt, CodeWriter, FnSpec, GlobalSpec, wado } from "wado-lang:wadopoet";
 use { HashMap } from "core:collections";
 use {
@@ -33,7 +33,7 @@ use {
     is_decision_fallback,
     scan_decision_branches,
     sort_by_match_rank,
-} from "./alt_grouping.wado";
+} from "../alt_grouping.wado";
 use {
     Admits,
     admits_enumerated,
@@ -77,7 +77,7 @@ use {
     RuleHeader,
     RulePrediction,
     rule_alt_scan_body,
-} from "./gir.wado";
+} from "../gir/gir.wado";
 
 use {
     RULE_START_TOK_LOCAL,
@@ -86,7 +86,7 @@ use {
     rule_node_ref,
     rule_span_lo_ref,
     rule_span_hi_ref,
-} from "./action_translate.wado";
+} from "../action_translate.wado";
 
 use {
     add_arg_params,
@@ -134,9 +134,9 @@ use {
     gen_trace_helpers,
     syncs_on,
 } from "./parser_runtime_gen.wado";
-use { gen_parser_super_interface } from "./superclass_emit.wado";
-use { MemberDecls } from "./java2wado/jmembers.wado";
-use { AltBinding, LabelReach, unmatched_bindings } from "./attr_resolve.wado";
+use { gen_parser_super_interface } from "../superclass_emit.wado";
+use { MemberDecls } from "../java2wado/jmembers.wado";
+use { AltBinding, LabelReach, unmatched_bindings } from "../attr_resolve.wado";
 use {
     NO_KINDS,
     build_lookahead_condition,
@@ -149,7 +149,7 @@ use {
     expect_set_call,
     kind_bitset_words,
 } from "./kind_set_gen.wado";
-use { non_greedy_static_undecided } from "./kind_sets.wado";
+use { non_greedy_static_undecided } from "../kind_sets.wado";
 use {
     ATN_SHADOW,
     ATN_VERIFIED,
