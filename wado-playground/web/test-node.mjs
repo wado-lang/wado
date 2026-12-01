@@ -52,6 +52,20 @@ for (const c of CASES) {
     return JSON.stringify(out);
   });
 }
+for (const [key, bad] of [
+  ["files", { "./in.txt": "x" }],
+  ["files", null],
+  ["args", "one"],
+  ["stdin", null],
+  ["onOutput", undefined],
+]) {
+  await check(`run refuses ${key}: ${JSON.stringify(bad) ?? "undefined"}`, async () => {
+    const error = await run({ ...runOptions(CASES[0].src), [key]: bad }).then(() => null, (e) => e);
+    if (!(error instanceof TypeError) || !error.message.includes(key)) throw new Error(`not refused: ${error}`);
+    if (!producesExpected(CASES[0], await run(runOptions(CASES[0].src)))) throw new Error("the next run failed");
+    return error.message;
+  });
+}
 for (const ex of examples) {
   await check(`example ${ex.name}`, async () => {
     if (!ex.benchmark) {

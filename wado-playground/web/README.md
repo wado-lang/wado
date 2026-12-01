@@ -38,14 +38,14 @@ is the UI.
 ## API
 
 `playground.js` exports `run`, which compiles, transpiles and runs one program.
-Every option is required:
+Every option is required, and a malformed one rejects with a `TypeError`:
 
 ```js
 const { stdout, stderr, exitCode } = await run({
   source,                              // the program's Wado source
   stdin: "",                           // a string or a Uint8Array
   args: ["one"],                       // what follows the program name
-  files: { "data/in.txt": "text" },    // the program's `.`, fresh per run
+  files: { "data/in.txt": "text" },    // the program's `.`, fresh per run; no `./`
   onStatus: null,                      // or (stage) => …: compiling, transpiling, running
   onPhase: null,                       // or (name) => …, per compiler phase
   onOutput: null,                      // or (kind, text) => …, as stdout/stderr is written

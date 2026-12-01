@@ -142,20 +142,34 @@ async function execute(moduleUrl, { stdin, args, files }, onOutput) {
   }
 }
 
-const RUN_OPTIONS = ["source", "stdin", "args", "files", "onStatus", "onPhase", "onOutput"];
+const isText = (v) => typeof v === "string" || v instanceof Uint8Array;
+const isCallback = (v) => v === null || typeof v === "function";
+// A path names a place under `.` one segment at a time, so `./a` and `a//b` are refused.
+const isRelativePath = (p) => p.split("/").every((s) => s !== "" && s !== "." && s !== "..");
+
+const RUN_OPTIONS = {
+  source: (v) => typeof v === "string",
+  stdin: isText,
+  args: (v) => Array.isArray(v) && v.every((a) => typeof a === "string"),
+  files: (v) =>
+    typeof v === "object" && v !== null && Object.entries(v).every(([p, data]) => isRelativePath(p) && isText(data)),
+  onStatus: isCallback,
+  onPhase: isCallback,
+  onOutput: isCallback,
+};
 
 /**
  * Compile, transpile and run `source`, resolving to `{ stdout, stderr,
- * exitCode }`. Every option is required. `stdin` is a string or bytes, `args`
- * follow the program name, and `files` maps a path in the program's `.` to its
- * string or bytes. Each callback may be null: `onStatus(stage)` receives
+ * exitCode }`. Every option is required, and a malformed one is refused.
+ * `stdin` is a string or bytes, `args` follow the program name, and `files`
+ * maps a path relative to the program's `.` to its string or bytes. Each callback may be null: `onStatus(stage)` receives
  * `compiling`, `transpiling` and `running` as each starts, `onPhase(name)` each
  * compiler phase, and `onOutput(kind, text)` each piece of stdout or stderr as
  * it is written.
  */
 export async function run(options) {
-  const missing = RUN_OPTIONS.filter((key) => options[key] === undefined);
-  if (missing.length) throw new TypeError(`run: missing ${missing.join(", ")}`);
+  const invalid = Object.entries(RUN_OPTIONS).filter(([key, valid]) => !valid(options[key]));
+  if (invalid.length) throw new TypeError(`run: invalid ${invalid.map(([key]) => key).join(", ")}`);
   const { source, onStatus, onPhase, onOutput } = options;
   const out = { stdout: "", stderr: "" };
   onStatus?.("compiling");
