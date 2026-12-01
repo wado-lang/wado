@@ -91,6 +91,7 @@ use {
     DiagnosticSite,
     Diagnostics,
     LoweredGrammar,
+    diagnostic_level,
     rule_header,
 } from "./gir.wado";
 
@@ -128,6 +129,20 @@ internal struct GenerateOptions {
 internal struct GeneratedOutput {
     pub source: String,
     pub diagnostics: List<Diagnostic>,
+}
+
+impl GeneratedOutput {
+    /// Each diagnostic `diagnostic_level` puts at `Error`, as `owner: message`:
+    /// one means no parser is written.
+    internal fn refusals(&self) -> List<String> {
+        let mut refusals: List<String> = [];
+        for let d of &self.diagnostics {
+            if diagnostic_level(&d.kind) matches { Some(_::Error) } {
+                refusals.push(`${d.owner.label()}: ${d.message}`);
+            }
+        }
+        return refusals;
+    }
 }
 
 /// Output-buffer pre-sizing heuristic (see `generate`): a base allocation

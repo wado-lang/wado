@@ -7238,6 +7238,15 @@ test "the prediction option longest refuses a grammar only the simulator can par
     assert longest.events == [], "the returned error alone reports a refusal";
 }
 
+use { generate_from_g4 } from "../src/generate.wado";
+
+test "generate_from_g4 refuses as the Kiln generator does" {
+    let inputs: List<[String, String]> = [["Lazy.g4", LAZY]];
+    assert generate_from_g4(&inputs, PredictionMode::Exact) matches { Ok(_) };
+    let longest = generate_from_g4(&inputs, PredictionMode::Longest);
+    assert longest matches { Err(Refused(r)) && r == [`rule 'r': ${LAZY_REFUSAL}`] };
+}
+
 test "Gale's diagnostics are logged at their own level" {
     let warned = kiln(["Expr.g4", bytes_of(EXPR)], [
         [

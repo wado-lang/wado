@@ -159,19 +159,15 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> with Stream
     // `gir::diagnostic_level` gives each kind — the same level the `gale gen`
     // CLI logs it at, so a grammar built either way is read the same way. An
     // `Error` one refuses the grammar, which the returned error says.
-    let mut refusals: List<String> = [];
     for let d of &generated.diagnostics {
-        if let Some(level) = diagnostic_level(&d.kind) {
-            let message = `${d.owner.label()}: ${d.message}`;
-            if level matches { _::Error } {
-                refusals.push(`gale: ${message}`);
-            } else {
-                event(level, message, NoFields {}, "gale");
-            }
+        if let Some(level) = diagnostic_level(&d.kind) && !level matches { _::Error } {
+            event(level, `${d.owner.label()}: ${d.message}`, NoFields {}, "gale");
         }
     }
+    let refusals = generated.refusals();
     if !refusals.is_empty() {
-        return Result::Err(Error::Unsupported(refusals.join("\n")));
+        let lines = refusals.iter_ref().map(|r| `gale: ${*r}`).collect().join("\n");
+        return Result::Err(Error::Unsupported(lines));
     }
     let wado_source = generated.source;
 

@@ -811,15 +811,7 @@ pub async fn run_reach(
     let dir = fs::canonicalize(dir).map_err(|e| CliExit::error(format!("{dir}: {e}")))?;
     let root = package_root(&dir, &Disk).unwrap_or_else(|| dir.clone());
     let env = query_env(&root.to_string_lossy()).await?;
-    let from = from.map(|from| from.trim_start_matches("./"));
-    if let Some(from) = from
-        && !env.base_dir.join(from).is_file()
-    {
-        return Err(CliExit::error(format!(
-            "--from {from}: no such module in the package at {}",
-            env.base_dir.display()
-        )));
-    }
+    let from = from.map(|from| package_module(&env.base_dir, from)).transpose()?;
     let engine = open_workspace(&env, None, None).await?;
     let mut entries = match engine
         .reach_report(&env.uri, parsed.as_ref(), &env.host)
@@ -839,7 +831,7 @@ pub async fn run_reach(
             .expect("a package root encloses its directories");
         entries.retain(|entry| Path::new(&entry.module).starts_with(under));
     }
-    if let Some(from) = from {
+    if let Some(from) = &from {
         entries.retain(|entry| entry.reaches.iter().any(|path| path == from));
     }
     if json_output {
@@ -849,6 +841,19 @@ pub async fn run_reach(
     }
     warn_on_compile_errors(&env.host, entries.is_empty());
     Ok(())
+}
+
+/// `path`, relative to the package at `root`, as the report spells a module of
+/// it: the module's path in the package.
+fn package_module(root: &Path, path: &str) -> Result<String, CliExit> {
+    let missing = || CliExit::error(format!("--from {path}: no such module in the package at {}", root.display()));
+    let resolved = fs::canonicalize(root.join(path)).map_err(|_| missing())?;
+    let relative = resolved.strip_prefix(root).map_err(|_| missing())?;
+    let spec = format!("./{}", relative.to_string_lossy().replace('\\', "/"));
+    if !workspace_module_specs(root)?.contains(&spec) {
+        return Err(missing());
+    }
+    Ok(spec.trim_start_matches("./").to_string())
 }
 
 fn print_reach_json(entries: &[ReachEntry]) {

@@ -183,13 +183,24 @@ fn a_subdirectory_reports_its_own_entries_against_the_whole_package() {
 #[test]
 fn from_a_path_naming_no_module_is_an_error() {
     let dir = layered_package();
-    wado_in(dir.path())
-        .args(["query", "reach", "--from", "missing.wado"])
-        .assert()
-        .failure()
-        .stderr(predicate::str::contains(
-            "--from missing.wado: no such module",
-        ));
+    for path in ["missing.wado", "wado.toml"] {
+        wado_in(dir.path())
+            .args(["query", "reach", "--from", path])
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains(format!(
+                "--from {path}: no such module"
+            )));
+    }
+}
+
+#[test]
+fn from_takes_any_spelling_of_a_module_path() {
+    let dir = layered_package();
+    std::fs::create_dir(dir.path().join("sub")).unwrap();
+    let entries = reach_json(dir.path(), &["--from", "sub/../emit.wado"]);
+    let kinds: Vec<&Value> = entries.iter().map(|e| &e["kind"]).collect();
+    assert_eq!(kinds, ["bound"]);
 }
 
 #[test]

@@ -310,7 +310,7 @@ A module whose analysis errors is left out and named on stderr:
 
 ```sh
 wado query reach package-gale
-wado query reach --from src/emit.wado package-gale
+wado query reach --from src/atn.wado package-gale
 ```
 
 Common options:
