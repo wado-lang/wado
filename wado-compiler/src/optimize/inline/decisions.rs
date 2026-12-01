@@ -236,7 +236,9 @@ fn basis_text(basis: Basis) -> &'static str {
 
 fn refusal_text(refusal: Refusal) -> &'static str {
     match refusal {
-        Refusal::Cold => "a cold site takes only `#[inline(always)]` or a callee that shrinks it",
+        Refusal::Cold => {
+            "a cold site takes only `#[inline(always)]` or a callee within one instruction of the call"
+        }
         Refusal::Glue => "the caller is CM binding or dispatch glue",
         Refusal::NotTheSoleSite => "admitted at its one site, and this site came with a splice",
         Refusal::LeftToEngine => "left to the compile-time engine to fold",

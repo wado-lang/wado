@@ -17,7 +17,7 @@ use crate::nir_arena::{
 };
 use crate::nir_engine::{Engine, Rule};
 use crate::nir_package::NirPackage;
-use crate::nir_value_graph::{ValueId, ValueKind};
+use crate::nir_value_graph::{ConstIdentity, ValueId, ValueKind};
 use crate::tir::{ResolvedType, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -2324,6 +2324,7 @@ enum ArithKey {
     Local(u32),
     /// A promoted operand is a frozen value: equal ids denote equal values.
     Value(u32),
+    Constant(ConstIdentity),
     /// Any other shape is not part of a hoistable-arith tree; key it by expr
     /// id so it never spuriously dedups with another node.
     Opaque(u32),
@@ -2390,7 +2391,10 @@ fn arith_structural_key(body: &Body, types: &TypeTable, e: ExprId) -> ArithKey {
 fn arith_operand_key(body: &Body, types: &TypeTable, op: Operand) -> ArithKey {
     match op {
         Operand::Expr(e) => arith_structural_key(body, types, e),
-        Operand::Value(v) => ArithKey::Value(v.index()),
+        Operand::Value(v) => body
+            .values
+            .constant_identity(v)
+            .map_or(ArithKey::Value(v.index()), ArithKey::Constant),
     }
 }
 

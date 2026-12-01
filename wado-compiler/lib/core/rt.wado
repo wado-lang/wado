@@ -47,8 +47,9 @@ internal fn memory_to_gc_array(ptr: i32, len: i32) -> Array<u8> {
 /// Copies `len` bytes from linear memory at `ptr` into `arr[at..<at + len]`.
 ///
 /// Wasm has no copy from linear memory into a GC array, so each byte is its
-/// own `array.set`. One load feeding eight of them halves the guest's cost per
-/// byte, which every lift of bytes or a string pays.
+/// own `array.set`. One load feeds eight of them, which every lift of bytes or
+/// a string pays. A lane extraction per byte runs on the one shuffle port, and
+/// measured 9% slower on zlib's decompress.
 internal fn memory_into_gc_array(arr: &mut Array<u8>, at: i32, ptr: i32, len: i32) {
     let mut i = 0;
     while i <= len - 8 {
@@ -79,11 +80,33 @@ internal fn memory_to_gc_string(ptr: i32, len: i32) -> String {
 /// Copies `arr[src_start..<src_start + len]` from a GC array to linear memory.
 ///
 /// `array.get`s in one block share part of their bounds checks, and one store
-/// writes the eight bytes they read, which every lower of bytes or a string
-/// pays. Four per store measures the same.
+/// writes the sixteen bytes they read, each a lane replaced rather than a
+/// widen, a shift and an or, which every lower of bytes or a string pays. One
+/// eight-byte store keeps a short string off the byte-at-a-time tail.
 internal fn gc_array_to_memory(arr: &Array<u8>, src_start: i32, ptr: i32, len: i32) {
     let mut i = 0;
-    while i <= len - 8 {
+    while i <= len - 16 {
+        let at = src_start + i;
+        let mut v = builtin::i8x16_splat(builtin::array_get_value_u8(arr, at) as i32);
+        v = builtin::i8x16_replace_lane(1, v, builtin::array_get_value_u8(arr, at + 1) as i32);
+        v = builtin::i8x16_replace_lane(2, v, builtin::array_get_value_u8(arr, at + 2) as i32);
+        v = builtin::i8x16_replace_lane(3, v, builtin::array_get_value_u8(arr, at + 3) as i32);
+        v = builtin::i8x16_replace_lane(4, v, builtin::array_get_value_u8(arr, at + 4) as i32);
+        v = builtin::i8x16_replace_lane(5, v, builtin::array_get_value_u8(arr, at + 5) as i32);
+        v = builtin::i8x16_replace_lane(6, v, builtin::array_get_value_u8(arr, at + 6) as i32);
+        v = builtin::i8x16_replace_lane(7, v, builtin::array_get_value_u8(arr, at + 7) as i32);
+        v = builtin::i8x16_replace_lane(8, v, builtin::array_get_value_u8(arr, at + 8) as i32);
+        v = builtin::i8x16_replace_lane(9, v, builtin::array_get_value_u8(arr, at + 9) as i32);
+        v = builtin::i8x16_replace_lane(10, v, builtin::array_get_value_u8(arr, at + 10) as i32);
+        v = builtin::i8x16_replace_lane(11, v, builtin::array_get_value_u8(arr, at + 11) as i32);
+        v = builtin::i8x16_replace_lane(12, v, builtin::array_get_value_u8(arr, at + 12) as i32);
+        v = builtin::i8x16_replace_lane(13, v, builtin::array_get_value_u8(arr, at + 13) as i32);
+        v = builtin::i8x16_replace_lane(14, v, builtin::array_get_value_u8(arr, at + 14) as i32);
+        v = builtin::i8x16_replace_lane(15, v, builtin::array_get_value_u8(arr, at + 15) as i32);
+        builtin::store(ptr + i, v);
+        i += 16;
+    }
+    if i <= len - 8 {
         let at = src_start + i;
         let w = builtin::array_get_value_u8(arr, at) as i64 | builtin::array_get_value_u8(arr, at + 1) as i64 << 8 | builtin::array_get_value_u8(
             arr,

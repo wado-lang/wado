@@ -694,6 +694,14 @@ pub(super) fn call_site_size(param_count: usize) -> usize {
     weight::CALL + param_count * weight::OP
 }
 
+/// What splicing a leaf at a [`Site::Cold`] may add to its caller. One
+/// instruction of code that rarely runs is nothing beside the frame the call it
+/// replaces sets up each time it does run: `low_bits` in `core:zlib`, one over
+/// its call, ran zlib's decompress 2.4% faster spliced into its 5% path. A
+/// callee that calls on keeps a call on the cold run, and is what `cold_outline`
+/// moves out of its caller, so it takes no allowance.
+const COLD_GROWTH: usize = weight::OP;
+
 /// What splicing a body of `gross` price actually adds to the caller: the body
 /// less the call site it replaces.
 ///
@@ -1008,6 +1016,9 @@ struct BodyScan {
     /// Every call, with its by-value arguments keyed by position: an
     /// [`ArgSite`] before the callee's own writes rule any out.
     calls: Vec<ArgSite>,
+    /// Whether it makes a call [`BodyScan::calls`] does not list: through a
+    /// reference, or across the component boundary.
+    calls_out: bool,
     /// The callees called from at least one site a cold marker covers.
     cold_callees: IndexSet<FuncId>,
     /// The callees called from at least one site outside every loop.
@@ -1053,7 +1064,7 @@ pub(super) struct InlineScans {
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct SweepRead {
     reach: ByHeat<Reach>,
-    shrinks: bool,
+    fits_cold: bool,
     entry: Site,
 }
 
@@ -1072,7 +1083,7 @@ fn revisit_moved_reads(
     let pair = |i: usize| before.get(i).map(|b| (b, &after[i]));
     let turned = |i: usize| pair(i).is_some_and(|(b, a)| b.entry != a.entry);
     let readmitted =
-        |i: usize| pair(i).is_some_and(|(b, a)| (b.reach, b.shrinks) != (a.reach, a.shrinks));
+        |i: usize| pair(i).is_some_and(|(b, a)| (b.reach, b.fits_cold) != (a.reach, a.fits_cold));
     for (caller, scan) in scans.iter().enumerate() {
         if turned(caller)
             || scan
@@ -1195,6 +1206,7 @@ fn scan_body(
                     scan.unlooped_callees.insert(*func_id);
                 }
             }
+            ExprKind::IndirectCall { .. } | ExprKind::CmRawCall { .. } => scan.calls_out = true,
             _ => {}
         },
         NodeRef::Block(_) | NodeRef::Pat(_) => {}
@@ -1728,8 +1740,9 @@ enum Site {
     /// Inside a loop of the caller, or anywhere in a function only loops reach.
     Loop,
     /// In a cold run, or anywhere in a function only such sites
-    /// reach: only `#[inline(always)]` and a splice no bigger than the call
-    /// happen here, since anything else only bloats code that rarely runs.
+    /// reach: only `#[inline(always)]` and a splice within [`COLD_GROWTH`] of
+    /// the call happen here, since anything else only bloats code that rarely
+    /// runs.
     Cold(ColdBy),
     /// [`Site::Plain`] in an unlikely run, which the profile's hot regions do
     /// not raise: the branch into it is predicted not taken.
@@ -1887,7 +1900,7 @@ impl Basis {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Refusal {
     /// A cold site takes only an `#[inline(always)]` callee or one that
-    /// shrinks the caller.
+    /// [`fits_cold`](Candidates::fits_cold).
     Cold,
     /// The caller is CM binding or dispatch glue.
     Glue,
@@ -2333,7 +2346,7 @@ fn call_site_counts(sites: &[Vec<ArgSite>]) -> Vec<usize> {
 }
 
 /// The functions some cold site calls, indexed by store position: the ones a
-/// [`Site::Cold`] admission asks whether they shrink.
+/// [`Site::Cold`] admission asks whether they fit it.
 fn called_cold(scans: &[BodyScan], live: &[bool], cold: &[bool]) -> Vec<bool> {
     let mut called = vec![false; scans.len()];
     for (caller, scan) in scans.iter().enumerate() {
@@ -2355,7 +2368,8 @@ fn called_cold(scans: &[BodyScan], live: &[bool], cold: &[bool]) -> Vec<bool> {
 
 /// The candidates some site this round visits may admit, read off the sites'
 /// shapes: a warm site whose loop depth and heat the candidate's [`Reach`]
-/// covers, and a cold site taking an `#[inline(always)]` or shrinking callee.
+/// covers, and a cold site taking an `#[inline(always)]` callee or one that
+/// fits it.
 /// A refusal that turns on the splice under way (a copied site, glue, a spent
 /// re-scan, a call left to the engine) is read as admitting, so a doubt leaves
 /// the candidate where its hot sites wait for it.
@@ -2366,12 +2380,12 @@ fn movable(
     looped: &[bool],
     candidates: &IndexMap<FuncId, NirFunction>,
     reach: &IndexMap<FuncId, ByHeat<Reach>>,
-    shrinking: &IndexSet<FuncId>,
+    fits_cold: &IndexSet<FuncId>,
 ) -> IndexSet<FuncId> {
     let takes_cold = |callee: &FuncId| {
         candidates
             .get(callee)
-            .is_some_and(|f| shrinking.contains(callee) || f.inline_hint == InlineHint::Always)
+            .is_some_and(|f| fits_cold.contains(callee) || f.inline_hint == InlineHint::Always)
     };
     let mut movable = IndexSet::default();
     for (caller, scan) in scans.iter().enumerate() {
@@ -2640,9 +2654,9 @@ struct Candidates<'a> {
     /// Each candidate's written price at a site of each heat, net of the call
     /// site it replaces.
     net_price: &'a IndexMap<FuncId, ByHeat<Option<usize>>>,
-    /// The candidates a cold site calls that are no bigger than the call they
-    /// replace: splicing one shrinks the caller, so [`Site::Cold`] admits it.
-    shrinking: &'a IndexSet<FuncId>,
+    /// The candidates a cold site calls that are within [`COLD_GROWTH`] of the
+    /// call they replace, which [`Site::Cold`] admits.
+    fits_cold: &'a IndexSet<FuncId>,
     /// Per function, whether the compile-time engine may replace a call to it
     /// given constant arguments by its value ([`is_ctfe_eligible`]). Wider than
     /// [`ConstView`]'s `foldable`, which prices only a fold `mod_ref` proves
@@ -2848,7 +2862,7 @@ fn inline_round(
     let mut inline_candidates: IndexMap<FuncId, NirFunction> = IndexMap::default();
     let mut reach: IndexMap<FuncId, ByHeat<Reach>> = IndexMap::default();
     let mut net_price: IndexMap<FuncId, ByHeat<Option<usize>>> = IndexMap::default();
-    let mut shrinking: IndexSet<FuncId> = IndexSet::default();
+    let mut fits_cold: IndexSet<FuncId> = IndexSet::default();
     let mut awaiting: IndexMap<FuncId, IndexSet<u32>> = IndexMap::default();
 
     // Also collect function_strings for each candidate (to update caller's
@@ -3016,17 +3030,20 @@ fn inline_round(
         let candidate = reached.then(|| {
             let body = func.body.as_ref().expect("a candidate has a body");
             let hot = verdict.hot.expect("a candidate is priced");
-            let shrinks = called_cold[i] && {
+            let cold_net = called_cold[i].then(|| {
                 let written = if pricing {
                     size
                 } else {
                     inline_size(body, type_table, runs)
                 };
-                net_cost(written, func.params.len()) == 0
-            };
+                (
+                    net_cost(written, func.params.len()),
+                    scans[i].calls.is_empty() && !scans[i].calls_out,
+                )
+            });
             // What a site of each heat copies, which a re-scan charges.
             let nets = verdicts.map(|v| v.hot.map(|hot| net_cost(hot, func.params.len())));
-            (hot, nets, shrinks, func.clone())
+            (hot, nets, cold_net, func.clone())
         });
         // A function nothing calls has nothing decided about it.
         let logged = logging
@@ -3052,7 +3069,7 @@ fn inline_round(
         if let Some(entry) = entry {
             callee_entries.push((id, entry));
         }
-        let Some((hot, nets, shrinks, func)) = candidate else {
+        let Some((hot, nets, cold_net, func)) = candidate else {
             continue;
         };
         let id = id.expect("func_id assigned at lower");
@@ -3073,11 +3090,12 @@ fn inline_round(
             });
         }
         net_price.insert(id, nets);
-        if shrinks {
-            shrinking.insert(id);
+        if cold_net.is_some_and(|(net, leaf)| net == 0 || (leaf && net <= COLD_GROWTH)) {
+            fits_cold.insert(id);
         }
-        // Splicing a shrinking callee only makes room in its caller.
-        if verdict.awaits && !shrinks {
+        // Splicing a callee no bigger than its call only makes room in its
+        // caller.
+        if verdict.awaits && cold_net.is_none_or(|(net, _)| net != 0) {
             awaiting.insert(
                 id,
                 numeric_params(&func, &hopeful_params[id.index()], type_table),
@@ -3093,7 +3111,7 @@ fn inline_round(
         candidate_strings.shift_remove(id);
         reach.shift_remove(id);
         net_price.shift_remove(id);
-        shrinking.shift_remove(id);
+        fits_cold.shift_remove(id);
     }
     if let Some((log, round)) = record.as_mut() {
         round.unit_size = Some(unit_size);
@@ -3142,7 +3160,7 @@ fn inline_round(
             &looped,
             &inline_candidates,
             &reach,
-            &shrinking,
+            &fits_cold,
         )
     } else {
         IndexSet::default()
@@ -3156,7 +3174,7 @@ fn inline_round(
             let id = FuncId::new(i);
             SweepRead {
                 reach: reach.get(&id).copied().unwrap_or_default(),
-                shrinks: shrinking.contains(&id),
+                fits_cold: fits_cold.contains(&id),
                 entry: if cold_functions[i] {
                     Site::Cold(ColdBy::Callers)
                 } else if looped[i] {
@@ -3185,7 +3203,7 @@ fn inline_round(
             heat_map,
             carried: &carried,
             net_price: &net_price,
-            shrinking: &shrinking,
+            fits_cold: &fits_cold,
             ctfe_eligible: &ctfe_eligible,
             fold_pending,
             value_copies: &value_copies,
@@ -3988,7 +4006,7 @@ fn try_inline_call_expr(
                 unreachable!("admission reads no unlikely site")
             }
             (Site::Cold(_), _) => (candidate.inline_hint != InlineHint::Always
-                && !candidates.shrinking.contains(&func_id))
+                && !candidates.fits_cold.contains(&func_id))
             .then_some(Refusal::Cold),
             (Site::Plain | Site::Loop, Reach::Everywhere) => None,
             (Site::Plain | Site::Loop, Reach::Sole) => sole_site(frame),

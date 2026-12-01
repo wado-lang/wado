@@ -1,6 +1,8 @@
 // A `u8` result is masked to its low byte, and the mask is dead wherever the
-// value already fits in a byte or lands in packed `u8` storage, which keeps
-// only the low byte itself.
+// value already fits in a byte or lands in packed `u8` storage or a byte of
+// linear memory, which keep only the low byte themselves.
+
+use { LinearArray } from "core:linear";
 
 fn digits(v: u64) -> List<u8> {
     let mut out: List<u8> = [0, 0, 0, 0];
@@ -22,11 +24,18 @@ fn sum(a: u8, b: u8) -> i32 {
     return (a + b) as i32;
 }
 
+fn stored_low_byte(a: i32) -> LinearArray<u8> {
+    let mut out = LinearArray::<u8>::filled(1, 0);
+    unchecked out.set(0, a as u8);
+    return out;
+}
+
 test {
     let d = digits(builtin::black_box(1234));
     assert d[0] == b'1' && d[1] == b'2' && d[2] == b'3' && d[3] == b'4';
     assert sums(builtin::black_box(200), 100)[0] == 44;
     assert sum(builtin::black_box(200), 100) == 44;
+    assert stored_low_byte(builtin::black_box(300)).at(0) == 44;
 }
 
 __DATA__
@@ -34,5 +43,5 @@ __DATA__
     "test": {},
     "wir_pass": {"O2": ["wir/run_peephole", "wir/negate_eqz_comparisons"]},
     "wir_expect:O2": ["+ 100) & 255) != 44"],
-    "wir_not_expect:O2": ["(v %u 10_i64) & 255", "(v %u 10_i64) & 255)) & 255", "+ 100) & 255);"]
+    "wir_not_expect:O2": ["(v %u 10_i64) & 255", "(v %u 10_i64) & 255)) & 255", "+ 100) & 255);", "builtin::store_u8(value_{}, i & 255)"]
 }
