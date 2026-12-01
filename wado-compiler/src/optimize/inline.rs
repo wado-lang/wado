@@ -694,10 +694,12 @@ pub(super) fn call_site_size(param_count: usize) -> usize {
     weight::CALL + param_count * weight::OP
 }
 
-/// What a splice at a [`Site::Cold`] may add to its caller. One instruction of
-/// code that rarely runs is nothing beside the frame the call it replaces sets
-/// up each time it does run: `low_bits` in `core:zlib`, one over its call, ran
-/// zlib's decompress 2.4% faster spliced into its 5% path.
+/// What splicing a leaf at a [`Site::Cold`] may add to its caller. One
+/// instruction of code that rarely runs is nothing beside the frame the call it
+/// replaces sets up each time it does run: `low_bits` in `core:zlib`, one over
+/// its call, ran zlib's decompress 2.4% faster spliced into its 5% path. A
+/// callee that calls on keeps a call on the cold run, and is what `cold_outline`
+/// moves out of its caller, so it takes no allowance.
 const COLD_GROWTH: usize = weight::OP;
 
 /// What splicing a body of `gross` price actually adds to the caller: the body
@@ -3030,7 +3032,10 @@ fn inline_round(
                 } else {
                     inline_size(body, type_table, runs)
                 };
-                net_cost(written, func.params.len())
+                (
+                    net_cost(written, func.params.len()),
+                    scans[i].calls.is_empty(),
+                )
             });
             // What a site of each heat copies, which a re-scan charges.
             let nets = verdicts.map(|v| v.hot.map(|hot| net_cost(hot, func.params.len())));
@@ -3081,12 +3086,12 @@ fn inline_round(
             });
         }
         net_price.insert(id, nets);
-        if cold_net.is_some_and(|net| net <= COLD_GROWTH) {
+        if cold_net.is_some_and(|(net, leaf)| net == 0 || (leaf && net <= COLD_GROWTH)) {
             fits_cold.insert(id);
         }
         // Splicing a callee no bigger than its call only makes room in its
         // caller.
-        if verdict.awaits && cold_net != Some(0) {
+        if verdict.awaits && !cold_net.is_some_and(|(net, _)| net == 0) {
             awaiting.insert(
                 id,
                 numeric_params(&func, &hopeful_params[id.index()], type_table),
