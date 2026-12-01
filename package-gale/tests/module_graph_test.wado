@@ -178,6 +178,27 @@ test "the lexer emit reads its plans, not the lexer rules" {
     assert reached.is_empty(), reached.join("\n");
 }
 
+test "the emit reaches the surface IR only through what settle produced" {
+    let settle: List<String> = ["src/atn.wado", "src/latn.wado", "src/parser_plan.wado"];
+    let mut graph = import_graph("src");
+    for let module of &settle {
+        graph[*module] = [];
+    }
+    let mut reached: List<String> = [];
+    for let [module, _] of graph.entries() {
+        if !module.starts_with("src/emit/") {
+            continue;
+        }
+        for let target of &reachable(&graph, module) {
+            if graph[*target].contains_str("src/ir.wado") && !reached.contains(target) {
+                reached.push(*target);
+            }
+        }
+    }
+    reached.sort();
+    assert reached.is_empty(), reached.join("\n");
+}
+
 test "the generator's modules import one another without a cycle" {
     let graph = import_graph("src");
     assert graph.len() > 50;

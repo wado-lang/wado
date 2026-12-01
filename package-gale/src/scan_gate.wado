@@ -18,12 +18,9 @@
 //! recogniser answers for both and the member is already named the way the
 //! generated struct names it.
 
-use { Element, Grammar, ParserRule } from "./ir.wado";
-use { PARSER_HANDLE, VALS_LOCAL, to_snake_case } from "./ident.wado";
+use { PARSER_HANDLE, VALS_LOCAL } from "./ident.wado";
 use { HashMap } from "core:collections";
-use { rule_is_left_recursive } from "./lr_util.wado";
 use { ident_words, is_ident_char } from "./text.wado";
-use { dedup_append_arr, push_unique } from "./list_util.wado";
 use { GateScope } from "./gir/gir.wado";
 
 /// The scan's copy of the gate members: a scan function's `&mut` parameter, and
@@ -153,20 +150,6 @@ fn is_constant_word(word: &String) -> bool {
     return *word == "true" || *word == "false" || word.chars().next().unwrap().is_ascii_digit();
 }
 
-/// The gate scope `rule` opens that a scan can run, or `null`.
-///
-/// A left-recursive rule's scan carries `min_prec`, which the wrapper's fixed
-/// `(tokens, pos, follow)` signature cannot declare, so its scope is one the
-/// scan cannot run. Answered here rather than at the emit that would have
-/// wrapped it: the field is unsimulable everywhere, not only in this rule, and
-/// only the set knows that in time.
-internal fn runnable_gate_scope(rule: &ParserRule, bodies: &HashMap<i32, String>) -> Option<GateScope> {
-    if rule_is_left_recursive(rule) {
-        return null;
-    }
-    return gate_scope(rule, bodies);
-}
-
 /// The body for `action_id`, or `""` where the translator refused it. A body it
 /// cannot render is one the scan has no standing to run, so the empty string
 /// reaches the same refusal.
@@ -175,24 +158,6 @@ internal fn gate_body_of(bodies: &HashMap<i32, String>, action_id: i32) -> Strin
         Some(text) => text,
         null => String::new(),
     };
-}
-
-/// The gate scope `rule` opens, or `null`. Reads the translated `@init` /
-/// `@after`, as `gate_assignment` does.
-internal fn gate_scope(rule: &ParserRule, bodies: &HashMap<i32, String>) -> Option<GateScope> {
-    let init = match &rule.init_action {
-        Some(a) => gate_body_of(bodies, a.action_id),
-        null => {
-            return null;
-        },
-    };
-    let after = match &rule.after_action {
-        Some(a) => gate_body_of(bodies, a.action_id),
-        null => {
-            return null;
-        },
-    };
-    return gate_scope_of(&init, &after);
 }
 
 /// The scope a translated `@init` / `@after` pair opens, or `null`.
@@ -247,141 +212,4 @@ fn statements<S: AsStrSlice>(text: S) -> List<String> {
         }
     }
     return out;
-}
-
-/// Every field the grammar's parser actions assign an integer literal to,
-/// snake_cased, first-assignment order.
-///
-/// A field is simulable only while *every* body reaching it is one the scan can
-/// run — `gate_assignment`, or the `gate_scope` pair.
-///
-/// A body the scan cannot run disqualifies every name it mentions, and every
-/// field at all once it can call: a call reaches a field without naming it, and
-/// which fields it reaches is not a question the text answers. Reading the body
-/// harder is what this stopped doing — the shapes an assignment can take, then
-/// the names a write must mention, each missed the next spelling.
-///
-/// "Every body" is the whole grammar: a rule's `@init` / `@after` reach a gate
-/// field as much as an alternative's action does, and a group's alternatives
-/// carry actions the parse runs where the shapes an optional group is
-/// predicted by run no gate.
-internal fn scan_gate_fields(grammar: &Grammar, bodies: &HashMap<i32, String>) -> List<String> {
-    let mut simulable: List<String> = [];
-    let mut refused = Refusals {};
-    for let rule of &grammar.parser_rules {
-        if runnable_gate_scope(rule, bodies) matches { null } {
-            for let text of rule_prequel_bodies(rule) {
-                refused.refuse(&text);
-            }
-        }
-        for let alt of &rule.alternatives {
-            for let a of &alt.actions {
-                if a.kind matches { _::Predicate } {
-                    continue;
-                }
-                let body = gate_body_of(bodies, a.source.action_id);
-                match gate_assignment(&body) {
-                    Some(hit) => {
-                        push_unique(&mut simulable, hit.0);
-                    },
-                    null => {
-                        refused.refuse(&a.source.text);
-                    },
-                }
-            }
-            reject_nested_writes(&alt.elements, &mut refused);
-        }
-    }
-    if refused.any_call {
-        return [];
-    }
-    return simulable.iter_ref().filter(|f| !refused.names.contains(f)).map(|f| *f).collect();
-}
-
-/// What the bodies the scan cannot run take away: the names they mention, and
-/// whether one of them can call. A call reaches a field without naming it, and
-/// which fields it reaches is not a question the body's text answers.
-struct Refusals {
-    names: List<String> = [],
-    any_call: bool = false,
-}
-
-impl Refusals {
-    fn refuse<S: AsStrSlice>(&mut self, body: S) {
-        dedup_append_arr(&mut self.names, &mentioned_names(body));
-        // A `(` that is not a call — a grouping, a cast — costs the gate a
-        // simulation it would have been sound without, which is the direction
-        // this whole set errs in.
-        self.any_call = self.any_call || body.contains("(");
-    }
-}
-
-/// Every name an action inside a nested group mentions, added to the refused
-/// set. The parse runs those actions, but the shapes an optional group is
-/// predicted by (`gen_shape_entry_conditions`) run no gate, so a field written
-/// there is one the two sides would disagree about however it is written.
-fn reject_nested_writes(elements: &List<Element>, refused: &mut Refusals) {
-    for let e of elements {
-        reject_element_writes(e, refused);
-    }
-}
-
-fn reject_element_writes(e: &Element, refused: &mut Refusals) {
-    match e {
-        Group(g) => {
-            for let alt of &g.alternatives {
-                for let a of &alt.actions {
-                    if !a.kind matches { _::Predicate } {
-                        refused.refuse(&a.source.text);
-                    }
-                }
-                reject_nested_writes(&alt.elements, refused);
-            }
-        },
-        Repeat(r) => reject_element_writes(&r.element, refused),
-        Label(l) => reject_element_writes(&l.element, refused),
-        Not(n) => reject_element_writes(&n.element, refused),
-        // Named rather than left to a `_`, so an `Element` variant that can hold
-        // an action does not silently keep its field simulable.
-        RuleRef(_) | TokenRef(_) | Literal(_) | Wildcard(_) => {
-        },
-    }
-}
-
-/// A rule's `@init` and `@after` bodies, whichever it has.
-fn rule_prequel_bodies(rule: &ParserRule) -> List<String> {
-    let mut out: List<String> = [];
-    if let Some(a) = &rule.init_action {
-        out.push(a.text);
-    }
-    if let Some(a) = &rule.after_action {
-        out.push(a.text);
-    }
-    return out;
-}
-
-/// Every name a body mentions, in both spellings — the disqualifying set.
-///
-/// Mentions, not writes. Which names a body writes is a question about the host
-/// language's syntax, and any answer that enumerates write shapes has one it
-/// does not know (`if (c) f = 0;`, `f++`). Over-rejecting leaves a gate
-/// unsimulated; under-rejecting is a scan reading a value the parse never holds.
-///
-/// This reads the grammar text, which is where an untranslatable body still says
-/// what it touches. A member is declared as written in Wado and snake_cased in
-/// Java, so a name is refused under both and the safe direction is taken.
-fn mentioned_names<S: AsStrSlice>(text: S) -> List<String> {
-    let mut out: List<String> = [];
-    for let name of ident_words(text) {
-        push_both_spellings(&mut out, &name);
-    }
-    return out;
-}
-
-fn push_both_spellings<S: AsStrSlice>(out: &mut List<String>, name: S) {
-    out.push(name.to_string());
-    let snake = to_snake_case(name);
-    if name != snake {
-        out.push(snake);
-    }
 }

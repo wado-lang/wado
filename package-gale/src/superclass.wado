@@ -23,22 +23,11 @@ use {
     find_lexer_rule,
 } from "./ir.wado";
 use { AltAction, ActionKind, NamedAction, is_lexer_members } from "./ir_vocab.wado";
-use {
-    scan_string,
-    comment_end,
-    scan_template,
-    inert_at,
-    match_delim,
-    split_top_level_commas,
-    skip_ws,
-    text_at,
-    word_at,
-    copy_char,
-    name_end,
-} from "./g4/scan.wado";
+use { scan_string, scan_template, inert_at, split_top_level_commas, copy_char } from "./g4/scan.wado";
 use { to_snake_case, LEXER_VIEW_HERE, LEXER_VIEW_TYPE } from "./ident.wado";
 use { MemberDecls } from "./java2wado/jmembers.wado";
 use { SuperOp, after_receiver } from "./superclass_emit.wado";
+use { body_is_base_calls_only, body_names_this, this_call_at } from "./super_calls.wado";
 
 /// Where a `this.<method>` call sits, which fixes the operation's call form.
 internal enum SuperSite {
@@ -184,34 +173,6 @@ internal fn find_this_calls<S: AsStrSlice>(body: S) -> List<SuperCall> {
     return out;
 }
 
-/// Whether the body names `this` at all — a call, a field read, or the bare
-/// word. Wado has no such name, so nothing here can be emitted as written.
-internal fn body_names_this<S: AsStrSlice>(body: S) -> bool {
-    return body_names_word(body, &"this");
-}
-
-/// Whether `word` appears in the body as code, outside strings and comments.
-internal fn body_names_word<S: AsStrSlice>(body: S, word: &String) -> bool {
-    let src = body.as_str_slice();
-    let n = src.len();
-    let mut i = 0;
-    while i < n {
-        let [end, spans] = inert_at(&src, i, n);
-        if end > i {
-            if spans.iter_ref().any(|s: &[i32, i32]| body_names_word(src.slice(s.0, s.1), word)) {
-                return true;
-            }
-            i = end;
-            continue;
-        }
-        if word_at(&src, i, n, word) {
-            return true;
-        }
-        i += 1;
-    }
-    return false;
-}
-
 /// The arguments the call spanning `[start, close)` passes, split on its
 /// top-level commas. Only the receiver and the method name precede the first
 /// `(`, so that one opens the argument list.
@@ -308,41 +269,6 @@ fn call_param_types(args: &List<String>) -> Option<List<String>> {
     return Option::Some(out);
 }
 
-/// If a `this.<method>(` call starts at `i` (whitespace allowed between
-/// tokens), returns `[method, close]`: the method name and the offset just past
-/// the matching `)`. Else `null`. Shared by op collection and the call-site
-/// rewrite, so both agree on what a call is and where it ends.
-fn this_call_at(src: &StrSlice, i: i32, n: i32) -> Option<[String, i32]> {
-    return call_at(src, i, n, "this", ".");
-}
-
-/// The rewritten form: `Foo::<method>(...)`. Recognizing it too keeps
-/// `body_is_base_calls_only` answering the same across the rewrite.
-fn base_call_at<S: AsStrSlice>(src: &StrSlice, i: i32, n: i32, base: S) -> Option<[String, i32]> {
-    return call_at(src, i, n, base, "::");
-}
-
-fn call_at<S: AsStrSlice, S1: AsStrSlice>(src: &StrSlice, i: i32, n: i32, receiver: S, sep: S1) -> Option<[String, i32]> {
-    if !word_at(src, i, n, receiver) {
-        return null;
-    }
-    let after = skip_ws(src, i + receiver.len(), n);
-    if !text_at(src, after, n, sep) {
-        return null;
-    }
-    let name_start = skip_ws(src, after + sep.len(), n);
-    let name_stop = name_end(src, name_start, n);
-    if name_stop == name_start {
-        return null;
-    }
-    let paren = skip_ws(src, name_stop, n);
-    if paren >= n || src.byte_at(paren) != b'(' {
-        return null;
-    }
-    let close = match_delim(src, paren, n, b'(', b')')?;
-    return Option::Some([src.slice(name_start, name_stop).to_string(), close]);
-}
-
 /// Add a scanned call to the op set; the first occurrence of a name fixes its
 /// role and its signature. A later occurrence still contributes `bad_args` and
 /// `mixed_role`, either of which makes the operation unrepresentable.
@@ -410,40 +336,6 @@ internal fn super_ops_mixed_role(ops: &List<SuperOp>) -> List<String> {
 /// action / predicate body, in source order, deduped by name.
 internal fn collect_lexer_super_ops(grammar: &Grammar) -> List<SuperOp> {
     return collect_super_ops(&lexer_bodies(grammar));
-}
-
-/// Whether `body` is nothing but base-method calls and separators — the source
-/// form `this.m(...)` or the `Foo::m(...)` the rewrite leaves behind. Such a
-/// body is plain Wado once `rewrite_lexer_superclass_calls` has run, so it runs
-/// without the host translator a `superClass` grammar carves out; one carrying
-/// host code around the call needs that translator. Both forms are accepted so
-/// the answer does not move across the rewrite.
-internal fn body_is_base_calls_only<S: AsStrSlice, S1: AsStrSlice>(body: S, base_name: S1) -> bool {
-    let src = body.as_str_slice();
-    let n = src.len();
-    let mut i = 0;
-    while i < n {
-        let b = src.byte_at(i);
-        if b.is_ascii_whitespace() || b == b';' {
-            i += 1;
-            continue;
-        }
-        // A comment is not host code; the rewrite copies it through verbatim.
-        if let Some(end) = comment_end(&src, i, n) {
-            i = end;
-            continue;
-        }
-        if let Some([_, close]) = this_call_at(&src, i, n) {
-            i = close;
-            continue;
-        }
-        if let Some([_, close]) = base_call_at(&src, i, n, base_name) {
-            i = close;
-            continue;
-        }
-        return false;
-    }
-    return true;
 }
 
 /// Whether every lexer `{ ... }` action body is base-calls-only, which is what
