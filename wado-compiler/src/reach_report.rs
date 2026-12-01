@@ -1,9 +1,9 @@
 //! What `wado query reach` reports: each path-scoped declaration and module
-//! bound of the loaded packages, the modules it admits, the paths it names that
+//! bound of the entry's package, the modules it admits, the paths it names that
 //! match none of them, and which of them use it.
 //!
-//! A reach admits the modules of its package, and the loaded modules are taken
-//! as that package: the caller loads every file of it.
+//! A reach admits the modules of its package, and the loaded modules of the
+//! entry's package are taken as that package: the caller loads every file of it.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -60,6 +60,7 @@ pub fn reach_report(sem: &Semantics) -> Vec<ReachEntry> {
     let users = Users::collect(sem, reaches);
     let mut entries = Vec::new();
     let package = sem.entry_module_source.package_id();
+    let package_paths = package_paths(sem, reaches);
     for (source, module) in &sem.modules {
         if !matches!(source, ModuleSource::Local { .. }) || source.package_id() != package {
             continue;
@@ -72,7 +73,7 @@ pub fn reach_report(sem: &Semantics) -> Vec<ReachEntry> {
             source,
             path,
             bound: reaches.bound(source),
-            package: package_paths(sem, reaches, source),
+            package: &package_paths,
         };
         if let Some(bound) = report.bound {
             let span = bound_attribute(module)
@@ -122,13 +123,9 @@ pub fn reach_of(sem: &Semantics, def: AstId) -> Option<ReachEntry> {
         .find(|e| e.subject == Subject::Bound && e.module == home)
 }
 
-/// The loaded modules of `source`'s package but the query's entry, by path.
-fn package_paths<'s>(
-    sem: &'s Semantics,
-    reaches: &'s Reaches,
-    source: &ModuleSource,
-) -> Vec<(&'s ModuleSource, &'s str)> {
-    let package = source.package_id();
+/// The loaded modules of the entry's package but the entry, by path.
+fn package_paths<'s>(sem: &'s Semantics, reaches: &'s Reaches) -> Vec<(&'s ModuleSource, &'s str)> {
+    let package = sem.entry_module_source.package_id();
     let mut paths: Vec<(&ModuleSource, &str)> = sem
         .modules
         .keys()
@@ -182,7 +179,7 @@ struct Reporter<'s> {
     source: &'s ModuleSource,
     path: &'s str,
     bound: Option<&'s PathSet>,
-    package: Vec<(&'s ModuleSource, &'s str)>,
+    package: &'s [(&'s ModuleSource, &'s str)],
 }
 
 impl Reporter<'_> {
