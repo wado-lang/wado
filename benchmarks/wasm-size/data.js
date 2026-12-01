@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796094351923,
+  "lastUpdate": 1796103345878,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84889,6 +84889,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/041db1c03e4b24a079aa37bda87b967b063ce493"
         },
         "date": 1796094350848,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3141,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7348,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25499,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333114,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dff0aa6b8a6407222c97f6f372d23c01b10a7513",
+          "message": "Merge pull request #2838 from wado-lang/gfx/determined-pascal-4k2539\n\nchore(deps): update the jco and Cloudflare Worker npm dependencies, and test the playground in CI",
+          "timestamp": "2026-12-01T14:17:26+09:00",
+          "tree_id": "bdc642fa0b211cfaab76e8e5009d154ed0f526b6",
+          "url": "https://github.com/wado-lang/wado/commit/dff0aa6b8a6407222c97f6f372d23c01b10a7513"
+        },
+        "date": 1796103345291,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
