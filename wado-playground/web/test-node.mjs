@@ -55,6 +55,8 @@ for (const c of CASES) {
 for (const [key, bad] of [
   ["files", { "./in.txt": "x" }],
   ["files", null],
+  ["files", { a: "x", "a/b": "y" }],
+  ["files", { "a/b": "y", a: "x" }],
   ["args", "one"],
   ["stdin", null],
   ["onEvent", null],

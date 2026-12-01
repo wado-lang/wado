@@ -146,13 +146,20 @@ async function execute(moduleUrl, { stdin, args, files }, onOutput) {
 
 const isText = (v) => typeof v === "string" || v instanceof Uint8Array;
 const isRelativePath = (p) => p.split("/").every((s) => s !== "" && s !== "." && s !== "..");
+/** `a/b/c` → `["a", "a/b"]`. */
+function parentDirs(p) {
+  const segments = p.split("/");
+  return segments.slice(1).map((_, i) => segments.slice(0, i + 1).join("/"));
+}
 
 const RUN_OPTIONS = {
   source: (v) => typeof v === "string",
   stdin: isText,
   args: (v) => Array.isArray(v) && v.every((a) => typeof a === "string"),
   files: (v) =>
-    typeof v === "object" && v !== null && Object.entries(v).every(([p, data]) => isRelativePath(p) && isText(data)),
+    typeof v === "object" &&
+    v !== null &&
+    Object.entries(v).every(([p, data]) => isRelativePath(p) && isText(data) && !parentDirs(p).some((d) => Object.hasOwn(v, d))),
   onEvent: (v) => typeof v === "function",
 };
 
@@ -160,7 +167,8 @@ const RUN_OPTIONS = {
  * Compile, transpile and run `source`, resolving to `{ stdout, stderr,
  * exitCode }`. Every option is required, and a malformed one is refused.
  * `stdin` is a string or bytes, `args` follow the program name, and `files`
- * maps a path relative to the program's `.` to its string or bytes.
+ * maps a path relative to the program's `.` to its string or bytes; no path
+ * may be another's directory.
  * `onEvent(event)` receives, as each happens:
  *
  * - `{ type: "stage", stage }`: `compiling`, `transpiling` or `running` starts
