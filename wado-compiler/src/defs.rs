@@ -107,6 +107,8 @@ pub enum DefKind {
     /// A method declared by a trait, a resource, an effect interface, or an
     /// `impl` block.
     Method,
+    /// An `impl` block's associated constant.
+    Constant,
 }
 
 impl DefKind {
@@ -146,6 +148,7 @@ impl DefKind {
             Self::Global => "global",
             Self::Variable => "binding",
             Self::Method => "method",
+            Self::Constant => "constant",
             Self::Field => "field",
             Self::EnumCase | Self::VariantCase => "case",
             Self::FlagsMember => "flags member",
@@ -524,15 +527,21 @@ impl DefTable {
                     i.methods.iter().map(|m| (m.id, &m.name, None, m.span)),
                 ),
             ),
-            Item::Impl(b) => (
-                b.id,
-                members(
+            Item::Impl(b) => {
+                let mut all = members(
                     DefKind::Method,
                     b.methods
                         .iter()
                         .map(|m| (m.id, &m.name, Some(m.visibility), m.span)),
-                ),
-            ),
+                );
+                all.extend(members(
+                    DefKind::Constant,
+                    b.constants
+                        .iter()
+                        .map(|c| (c.id, &c.name, Some(c.visibility), c.span)),
+                ));
+                (b.id, all)
+            }
             _ => return,
         };
         let Some(owner) = self.of_ast_id(owner) else {

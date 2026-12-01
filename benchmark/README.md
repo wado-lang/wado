@@ -244,21 +244,21 @@ Compress:
 
 | Implementation               |  Throughput |  ms/iter | vs best |
 | ---------------------------- | ----------: | -------: | ------- |
-| Rust (zlib-rs)               | 322.57 MB/s | 1.958 ms | 1.00x   |
-| JavaScript (node:zlib)       | 201.99 MB/s | 3.126 ms | 1.60x   |
-| **Wado** (core:zlib)         | 131.03 MB/s | 4.819 ms | 2.46x   |
-| C (zlib 1.3.1, Wasm)         | 129.70 MB/s | 4.869 ms | 2.49x   |
-| **Wado** (core:zlib, no-pgo) | 129.09 MB/s | 4.891 ms | 2.50x   |
+| Rust (zlib-rs)               | 323.60 MB/s | 1.952 ms | 1.00x   |
+| JavaScript (node:zlib)       | 201.38 MB/s | 3.136 ms | 1.61x   |
+| **Wado** (core:zlib)         | 138.19 MB/s | 4.570 ms | 2.34x   |
+| **Wado** (core:zlib, no-pgo) | 137.41 MB/s | 4.595 ms | 2.35x   |
+| C (zlib 1.3.1, Wasm)         | 129.58 MB/s | 4.874 ms | 2.50x   |
 
 Decompress:
 
 | Implementation               |  Throughput |  ms/iter | vs best |
 | ---------------------------- | ----------: | -------: | ------- |
-| Rust (zlib-rs)               |   3.04 GB/s | 0.208 ms | 1.00x   |
-| JavaScript (node:zlib)       |   2.04 GB/s | 0.310 ms | 1.49x   |
-| **Wado** (core:zlib, no-pgo) | 970.42 MB/s | 0.650 ms | 3.13x   |
-| **Wado** (core:zlib)         | 958.91 MB/s | 0.658 ms | 3.17x   |
-| C (zlib 1.3.1, Wasm)         | 844.20 MB/s | 0.748 ms | 3.60x   |
+| Rust (zlib-rs)               |   3.03 GB/s | 0.208 ms | 1.00x   |
+| JavaScript (node:zlib)       |   2.09 GB/s | 0.302 ms | 1.45x   |
+| **Wado** (core:zlib)         | 976.09 MB/s | 0.646 ms | 3.10x   |
+| **Wado** (core:zlib, no-pgo) | 971.56 MB/s | 0.649 ms | 3.12x   |
+| C (zlib 1.3.1, Wasm)         | 843.89 MB/s | 0.748 ms | 3.59x   |
 
 ## Parsing
 

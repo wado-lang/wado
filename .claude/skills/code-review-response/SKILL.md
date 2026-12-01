@@ -75,6 +75,18 @@ nor what you have already answered. Neither is evidence of anything.
 
 ## When reviews do not converge
 
+Before writing any fix, every round: for each surviving finding, list the
+findings earlier rounds on this branch raised in the same function or type, and
+put that list in the class report. A non-empty list is non-convergence, however
+the classes are named; naming each by its symptom is how a repeat hides.
+
+On non-convergence, ask what that unit computes. If something else in the
+codebase already answers it (the compiler's own checker, a resolver, a shared
+helper), the unit is a second implementation, and each finding is one rule it
+missed. Fix none of them one by one: unify the two now, without asking. Where
+they agree, keep one and delete the other. Where they drift, keep the more
+precise answer of each, so every consumer of either gains it.
+
 A class that an earlier review on this branch already raised means the way it
 was closed was wrong: the fix patched sites, or the class was drawn too narrow.
 Do not fix the new instance on its own. Analyze the class again from what admits

@@ -1,7 +1,8 @@
 //! What codegen reads off the surface IR's shape: how a group is classified,
 //! and the type, field and case names its alternatives get.
 
-use { Alternative, Element, Visibility } from "./ir.wado";
+use { Alternative, Element } from "./ir.wado";
+use { Visibility } from "./ir_vocab.wado";
 use { to_pascal_case } from "./ident.wado";
 use { literal_field_name } from "./gen_util.wado";
 use { unwrap_label } from "./lr_util.wado";
@@ -13,7 +14,7 @@ use { CodeWriter } from "wado-lang:wadopoet";
 /// generation time, so Gale matches that behavior but surfaces the value as
 /// a doc comment above the generated `parse_X` / `try_X` function so the
 /// modifier stays observable in the output.
-pub fn gen_visibility_comment(w: &mut CodeWriter, visibility: &Visibility) {
+internal fn gen_visibility_comment(w: &mut CodeWriter, visibility: &Visibility) {
     let label = match *visibility {
         _::Default => "",
         _::Public => "public",
@@ -29,7 +30,7 @@ pub fn gen_visibility_comment(w: &mut CodeWriter, visibility: &Visibility) {
 /// Field base name for a parser-side `~ X` (set complement). The inner element
 /// is typically a terminal (TokenRef / Literal) or a simple terminal set; we
 /// derive a readable name from it so multi-element alternatives can dedup.
-pub fn not_element_field_name(inner: &Element) -> String {
+internal fn not_element_field_name(inner: &Element) -> String {
     return match *inner {
         TokenRef(t) => `not_${t.lower_name}`,
         Literal(l) => `not_${literal_field_name(&l.text)}`,
@@ -47,7 +48,7 @@ fn is_simple_cst_group(alts: &List<Alternative>) -> bool {
     return true;
 }
 
-pub fn group_variant_type_name(alts: &List<Alternative>) -> String {
+internal fn group_variant_type_name(alts: &List<Alternative>) -> String {
     let mut result = String::with_capacity(64);
     for let mut i = 0; i < alts.len(); i += 1 {
         if i > 0 {
@@ -61,7 +62,7 @@ pub fn group_variant_type_name(alts: &List<Alternative>) -> String {
     return result;
 }
 
-pub fn group_field_base_name(alts: &List<Alternative>) -> String {
+internal fn group_field_base_name(alts: &List<Alternative>) -> String {
     let mut result = String::with_capacity(64);
     for let mut i = 0; i < alts.len(); i += 1 {
         if i > 0 {
@@ -75,7 +76,7 @@ pub fn group_field_base_name(alts: &List<Alternative>) -> String {
 }
 
 /// Only a `SimpleCst` group's alternatives reach here.
-pub fn group_case_name(alt: &Alternative) -> String {
+internal fn group_case_name(alt: &Alternative) -> String {
     let RuleRef(r) = &alt.elements[0] else {
         unreachable();
     };
@@ -83,24 +84,24 @@ pub fn group_case_name(alt: &Alternative) -> String {
 }
 
 /// A single-alternative multi-element group, as in `(',' pair)`.
-pub fn is_single_alt_group(alts: &List<Alternative>) -> bool {
+internal fn is_single_alt_group(alts: &List<Alternative>) -> bool {
     return classify_group(alts) matches { _::SingleAlt };
 }
 
 /// True when every alternative carries a `# Label` (ANTLR4 requires
 /// all-or-none labeling). Drives the per-rule `<Rule>Alt` enum emission and
 /// the parser's `set_alt` stamping; unlabeled rules stay byte-identical.
-pub fn rule_alts_labeled(alts: &List<Alternative>) -> bool {
+internal fn rule_alts_labeled(alts: &List<Alternative>) -> bool {
     return !alts.is_empty() && alts.iter_ref().all(|a: &Alternative| a.label matches { Some(_) });
 }
 
 /// Every group except a `GroupClass::Transparent` one is storable: multi-alt
 /// groups get a variant type, a single alt with 2+ elements gets a struct.
-pub fn is_storable_group(alts: &List<Alternative>) -> bool {
+internal fn is_storable_group(alts: &List<Alternative>) -> bool {
     return !classify_group(alts) matches { _::Transparent };
 }
 
-pub enum GroupClass {
+internal enum GroupClass {
     Transparent,
     SingleAlt,
     TokenOnly,
@@ -108,7 +109,7 @@ pub enum GroupClass {
     General,
 }
 
-pub fn classify_group(alts: &List<Alternative>) -> GroupClass
+internal fn classify_group(alts: &List<Alternative>) -> GroupClass
     contract alts.len() > 0, "Group with no alts is not a valid lowering input"
 {
     if alts.len() == 1 {
@@ -139,7 +140,7 @@ fn group_alts_have_actions(alts: &List<Alternative>) -> bool {
 
 /// Count how many general groups are in an element list.
 /// Matches the type gen's counting logic (looks through Repeat wrappers).
-pub fn count_general_groups(elements: &List<Element>) -> i32 {
+internal fn count_general_groups(elements: &List<Element>) -> i32 {
     let mut count: i32 = 0;
     for let elem of elements {
         count += count_element_groups(elem);
@@ -173,19 +174,19 @@ fn count_element_groups(elem: &Element) -> i32 {
 
 /// Generate a variant type name for a general multi-alt group.
 /// Uses parent rule name + group index: "InsertStmtGroup0"
-pub fn general_group_type_name<S: AsStrSlice>(rule_name: S, group_index: i32) -> String {
+internal fn general_group_type_name<S: AsStrSlice>(rule_name: S, group_index: i32) -> String {
     return `${to_pascal_case(rule_name)}Group${group_index}`;
 }
 
 /// Generate a field base name for a general multi-alt group.
 /// Uses group index: "group_0"
-pub fn general_group_field_name(group_index: i32) -> String {
+internal fn general_group_field_name(group_index: i32) -> String {
     return `group_${group_index}`;
 }
 
 /// Generate a struct name for a specific alternative in a general group.
 /// Uses parent rule name + group index + alt index: "InsertStmtGroup0Alt1"
-pub fn general_group_alt_struct_name<S: AsStrSlice>(rule_name: S, group_index: i32, alt_index: i32) -> String {
+internal fn general_group_alt_struct_name<S: AsStrSlice>(rule_name: S, group_index: i32, alt_index: i32) -> String {
     return `${to_pascal_case(rule_name)}Group${group_index}Alt${alt_index}`;
 }
 
@@ -217,7 +218,7 @@ fn element_type_base_name(elem: &Element) -> String {
 /// Generate a struct type name for a single-alt group from its elements.
 /// (',' pair) -> "CommaPairItem"
 /// (',' pair?) -> "CommaOptPairItem"  (distinguishes from non-optional)
-pub fn single_alt_group_type_name(alt: &Alternative) -> String {
+internal fn single_alt_group_type_name(alt: &Alternative) -> String {
     let mut result = String::with_capacity(64);
     for let elem of &alt.elements {
         result.push_str(&to_pascal_case(&element_type_base_name(elem)));
@@ -228,7 +229,7 @@ pub fn single_alt_group_type_name(alt: &Alternative) -> String {
 
 /// Generate a field base name for a single-alt group.
 /// (',' pair) -> "comma_pair"
-pub fn single_alt_group_field_name(alt: &Alternative) -> String {
+internal fn single_alt_group_field_name(alt: &Alternative) -> String {
     let mut result = String::with_capacity(64);
     for let mut i = 0; i < alt.elements.len(); i += 1 {
         if i > 0 {
@@ -241,7 +242,7 @@ pub fn single_alt_group_field_name(alt: &Alternative) -> String {
 
 /// Generate a field base name for a token-only group.
 /// (K_INSERT | K_REPLACE) -> "k_insert_or_k_replace"
-pub fn token_group_field_name(alts: &List<Alternative>) -> String {
+internal fn token_group_field_name(alts: &List<Alternative>) -> String {
     let mut result = String::with_capacity(64);
     for let mut i = 0; i < alts.len(); i += 1 {
         if i > 0 {
@@ -258,7 +259,7 @@ pub fn token_group_field_name(alts: &List<Alternative>) -> String {
 /// variant) at CST / parse / walk time. Labelled single tokens
 /// (`x='+'`) are `Label(...)`, not `TokenRef(...)`, so they are
 /// excluded — the compaction drops the per-alt label name.
-pub fn all_alts_are_single_token(alts: &List<Alternative>) -> bool {
+internal fn all_alts_are_single_token(alts: &List<Alternative>) -> bool {
     for let alt of alts {
         if alt.elements.len() != 1 {
             return false;
@@ -274,7 +275,7 @@ pub fn all_alts_are_single_token(alts: &List<Alternative>) -> bool {
 /// One case name per alternative: `Alt<i>` unless every alternative is
 /// labeled, then the label, with a label several alternatives share
 /// numbered from 0 in order.
-pub fn case_names_for_rule(alts: &List<Alternative>) -> List<String> {
+internal fn case_names_for_rule(alts: &List<Alternative>) -> List<String> {
     if !rule_alts_labeled(alts) {
         return (0..<alts.len()).into_iter().map(|i| `Alt${i}`).collect();
     }
@@ -295,7 +296,7 @@ pub fn case_names_for_rule(alts: &List<Alternative>) -> List<String> {
 /// Check if a consumed element matches the expected element at a given skip position.
 /// Returns true only for exact terminal matches (TokenRef or Literal).
 /// Unwraps Labels to compare inner elements.
-pub fn elements_match(consumed: &Element, expected: &Element) -> bool {
+internal fn elements_match(consumed: &Element, expected: &Element) -> bool {
     let exp = unwrap_label(expected);
     return match consumed {
         TokenRef(a) => *exp matches { TokenRef(b) && b.name == a.name },

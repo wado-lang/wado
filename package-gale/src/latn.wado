@@ -17,16 +17,8 @@
 //! start/end, EBNF loop states), greedy vs non-greedy encoded purely by
 //! the order of a loop's epsilon edges, exactly like `atn.wado`.
 
-use {
-    Grammar,
-    LexerRule,
-    LexerAlternative,
-    LexerElement,
-    CharClass,
-    CharRange,
-    RepeatKind,
-    find_lexer_rule,
-} from "./ir.wado";
+use { Grammar, LexerRule, LexerAlternative, LexerElement, find_lexer_rule } from "./ir.wado";
+use { CharClass, CharRange, RepeatKind } from "./ir_vocab.wado";
 use { Atn, AtnState, AtnTransition } from "./atn.wado";
 use { complement_code_points, CODE_POINT_MAX } from "./g4/unicode.wado";
 use { fold_range_ci } from "./char_fold.wado";
@@ -60,7 +52,7 @@ use { HashMap } from "core:collections";
 /// the rules that are themselves ATN-class (the `try_*` bodies codegen must
 /// route to `latn_match`). `atn_class_rules` is computed here so codegen
 /// need not re-run `lexer_rule_is_atn_class`.
-pub struct LatnResult {
+internal struct LatnResult {
     pub atn: Atn,
     pub rule_index: HashMap<String, i32>,
     pub atn_class_rules: List<String>,
@@ -68,7 +60,7 @@ pub struct LatnResult {
 
 /// True when the grammar has at least one ATN-class lexer rule. Gates the
 /// whole lexer-ATN path: builder, blob, runtime fragment.
-pub fn grammar_needs_latn(grammar: &Grammar) -> bool {
+internal fn grammar_needs_latn(grammar: &Grammar) -> bool {
     return grammar.lexer_rules.iter_ref().any(|rule| rule_needs_latn(grammar, rule));
 }
 
@@ -93,7 +85,7 @@ fn rule_needs_latn(grammar: &Grammar, rule: &LexerRule) -> bool {
 /// - A greedy repeat whose body arms can both match at a position and reach
 ///   different lengths (`'"' (~["] | '\\' ['"])* '"'`). No static policy
 ///   decides it.
-pub fn lexer_rule_is_atn_class(rule: &LexerRule, all_rules: &List<LexerRule>) -> bool {
+internal fn lexer_rule_is_atn_class(rule: &LexerRule, all_rules: &List<LexerRule>) -> bool {
     let mut visiting: List<String> = [rule.name];
     // Not seeded with `rule.name`. Fold the two rules below into one and the
     // recursion the walk looks for is the entry's own, which a seed answers
@@ -321,7 +313,7 @@ impl LatnBuilder {
 /// Build the lexer ATN over every rule reachable from an ATN-class rule
 /// (the rule itself plus everything it references), so recursion and any
 /// referenced fragment / rule resolve. Non-reachable rules are left out.
-pub fn build_latn(grammar: &Grammar) -> LatnResult {
+internal fn build_latn(grammar: &Grammar) -> LatnResult {
     let mut incl: List<String> = [];
     let mut seen: List<String> = [];
     let mut atn_class_rules: List<String> = [];

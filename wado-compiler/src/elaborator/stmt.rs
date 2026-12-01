@@ -1569,8 +1569,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .associated_constant_qualified(variant_qualifier.as_ref(), variant_name)
                 {
                     self.check_inherent_member_visibility(
-                        assoc.inherent_visibility,
-                        Some(&assoc.module),
+                        assoc.inherent_member(self.tysys.resolutions.defs()),
                         MemberOwner::Written(variant_qualifier.as_ref()),
                         variant_name,
                         ImplMemberKind::AssociatedConstant,

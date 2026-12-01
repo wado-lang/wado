@@ -6,7 +6,7 @@ use { name_end, scan_closed_string, comment_end } from "../g4/scan.wado";
 use { char_at } from "../runtime/lex.wado";
 use { attr_ref_span } from "../attr_scan.wado";
 
-pub variant JToken {
+internal variant JToken {
     Ident(String),
     /// Full `$name(.member)?` text, delimiters kept.
     Attr(String),
@@ -17,7 +17,7 @@ pub variant JToken {
     Punct(String),
 }
 
-pub fn tokenize_java<S: AsStrSlice>(body: S) -> Result<List<JToken>, String> {
+internal fn tokenize_java<S: AsStrSlice>(body: S) -> Result<List<JToken>, String> {
     let src = body.as_str_slice();
     let n = src.len();
     let mut out: List<JToken> = [];

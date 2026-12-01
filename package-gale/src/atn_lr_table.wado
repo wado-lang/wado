@@ -25,7 +25,7 @@ struct LrEnter {
 
 /// An LR loop decision by token kind `0..kinds`: the exit for a token no
 /// suffix admits.
-pub struct LrTable {
+internal struct LrTable {
     kinds: i32,
     exit: i32,
     enters: List<LrEnter>,
@@ -75,14 +75,20 @@ internal fn lr_table(sim: &AtnSim, decision: i32, kinds: i32, eof: i32) -> LrTab
 }
 
 /// The function a parser decides LR loop decision `decision` through.
-pub fn lr_decide_fn_name(decision: i32) -> String {
+internal fn lr_decide_fn_name(decision: i32) -> String {
     return `atn_lr_decide_${decision}`;
 }
 
 /// Emit `lr_decide_fn_name(decision)`. Where `follow`, the parser carries the
 /// FOLLOW runtime, and the function takes the caller's continuation; a call that passes
 /// none leaves it unknown, which admits every token.
-pub fn gen_lr_decide_fn(w: &mut CodeWriter, decision: i32, table: &LrTable, analysis: &GrammarAnalysis, follow: bool) {
+internal fn gen_lr_decide_fn(
+    w: &mut CodeWriter,
+    decision: i32,
+    table: &LrTable,
+    analysis: &GrammarAnalysis,
+    follow: bool,
+) {
     let mut f = FnSpec::new(lr_decide_fn_name(decision));
     f.add_param({ name: "atn", type: "&mut AtnPredictor" });
     f.add_param({ name: "tokens", type: "&Array<i32>" });

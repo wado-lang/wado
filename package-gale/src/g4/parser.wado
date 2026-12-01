@@ -2,16 +2,6 @@ use { Span } from "../runtime/lex.wado";
 use { ParseError } from "./parse_error.wado";
 use {
     Grammar,
-    GrammarKind,
-    GrammarOption,
-    OptionValue,
-    ActionSource,
-    ActionKind,
-    AltAction,
-    AttrDecl,
-    CatchClause,
-    ActionLanguage,
-    NamedAction,
     PendingRef,
     RefKind,
     ParserRule,
@@ -25,19 +15,11 @@ use {
     RepeatElement,
     LabelElement,
     NotElement,
-    RepeatKind,
     LexerRule,
     LexerAlternative,
     LexerElement,
     LexerRepeatElement,
     LexerNotElement,
-    CharClass,
-    CharRange,
-    Visibility,
-    DEFAULT_MODE,
-    NO_MODE,
-    DEFAULT_CHANNEL,
-    HIDDEN_CHANNEL,
     check_references,
     check_rule_shapes,
     synthesize_implicit_tokens,
@@ -45,6 +27,26 @@ use {
     superclass_bases,
     resolve_case_insensitivity,
 } from "../ir.wado";
+use {
+    GrammarKind,
+    GrammarOption,
+    OptionValue,
+    ActionSource,
+    ActionKind,
+    AltAction,
+    AttrDecl,
+    CatchClause,
+    ActionLanguage,
+    NamedAction,
+    RepeatKind,
+    CharClass,
+    CharRange,
+    Visibility,
+    DEFAULT_MODE,
+    NO_MODE,
+    DEFAULT_CHANNEL,
+    HIDDEN_CHANNEL,
+} from "../ir_vocab.wado";
 use { G4Token, Token } from "./token.wado";
 use {
     tokenize,
@@ -65,7 +67,7 @@ use {
     unsupported_property_message,
 } from "./unicode.wado";
 
-pub struct G4Parser {
+internal struct G4Parser {
     tokens: List<Token>,
     src: StrSlice,
     pos: i32,
@@ -1773,7 +1775,7 @@ fn split_attr_decl<S: AsStrSlice>(seg: S, span: Span) -> Option<AttrDecl> {
     return Option::<AttrDecl>::Some(AttrDecl { type_text, name, span, init });
 }
 
-pub fn parse<S: AsStrSlice>(input: S) -> Result<Grammar, ParseError> {
+internal fn parse<S: AsStrSlice>(input: S) -> Result<Grammar, ParseError> {
     let src = input.as_str_slice();
     let tokens = tokenize(&src);
     let mut parser = G4Parser::new(tokens, src);
@@ -1791,7 +1793,7 @@ fn finish_grammar(grammar: &mut Grammar) -> Result<(), ParseError> {
 }
 
 #[allow(dead_code)]
-pub fn parse_checked<S: AsStrSlice>(input: S) -> Result<Grammar, ParseError> {
+internal fn parse_checked<S: AsStrSlice>(input: S) -> Result<Grammar, ParseError> {
     let grammars: List<Grammar> = [parse(input)?];
     if let Err([_, e]) = check_admission(&grammars) {
         return Result::Err(e);
@@ -1854,7 +1856,7 @@ pub variant AssembleError {
     Check(String),
 }
 
-pub fn assemble_grammar(inputs: &List<[String, String]>) -> Result<Grammar, AssembleError> {
+internal fn assemble_grammar(inputs: &List<[String, String]>) -> Result<Grammar, AssembleError> {
     let mut grammars: List<Grammar> = [];
     for let inp of inputs {
         match parse(inp.1) {

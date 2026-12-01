@@ -3,8 +3,6 @@
 
 use {
     Grammar,
-    GrammarOption,
-    OptionValue,
     ParserRule,
     Alternative,
     Element,
@@ -15,11 +13,9 @@ use {
     NotElement,
     LabelElement,
     RepeatElement,
-    RepeatKind,
     GroupElement,
-    Visibility,
-    prediction_guards,
 } from "../src/ir.wado";
+use { GrammarOption, OptionValue, RepeatKind, Visibility, prediction_guards } from "../src/ir_vocab.wado";
 use { collect_literal_tokens } from "../src/lexer_lower.wado";
 use { lower } from "../src/lower.wado";
 use { LowerContext } from "../src/lower_context.wado";
@@ -4022,7 +4018,8 @@ fn highlight_run<S: AsStrSlice, S1: AsStrSlice>(input: S, query_src: S1) -> [Str
     let query = parse_highlight_query(&query_src).unwrap();
     let mut diagnostics = Diagnostics {};
     let mut w = CodeWriter::new();
-    gen_highlight(&mut w, &lowered, &query, &GenSettings {}, &mut diagnostics);
+    let tokens = lexer_token_table(&lowered.lexer_rules, &lowered.lit_tokens);
+    gen_highlight(&mut w, &lowered, &tokens, &query, &GenSettings {}, &mut diagnostics);
     return [
         w.to_string(),
         diagnostics.to_list(),
@@ -5096,7 +5093,7 @@ use {
     should_emit_actions,
 } from "../src/java2wado.wado";
 use { grammar_has_superclass } from "../src/superclass.wado";
-use { ActionLanguage } from "../src/ir.wado";
+use { ActionLanguage } from "../src/ir_vocab.wado";
 use { AltBinding } from "../src/attr_resolve.wado";
 use { rule_attrs_table } from "../src/rule_attrs.wado";
 use { MemberNames, member_names } from "../src/java2wado/jmembers.wado";

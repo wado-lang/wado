@@ -14,7 +14,8 @@
 //! precedence its body does not show, so its body is never unfolded, and a
 //! call to it equals only another call to it.
 
-use { Alternative, Element, RepeatKind } from "./ir.wado";
+use { Alternative, Element } from "./ir.wado";
+use { RepeatKind } from "./ir_vocab.wado";
 use { GrammarAnalysis } from "./grammar_analysis.wado";
 use { rule_is_left_recursive } from "./lr_util.wado";
 
@@ -26,7 +27,7 @@ global UNFOLD_LIMIT: i32 = 16;
 /// Per slot of `alt_of`, whether an alternative with a lower index subsumes it.
 /// `ranked` says the alternatives are a left-recursive rule's own, whose
 /// self-references each take their alternative's precedence, so none is.
-pub fn subsumed_alts(
+internal fn subsumed_alts(
     alt_of: &List<i32>,
     alts: &List<Alternative>,
     ranked: bool,

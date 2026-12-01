@@ -21,9 +21,7 @@ use { Request, Response, Error, OutputFile, InputFile, read_text } from "core:ki
 use { assemble_grammar } from "./g4/parser.wado";
 use { generate as codegen_generate, GenerateOptions } from "./codegen.wado";
 use { parse_highlight_query, HighlightRule } from "./highlight_query.wado";
-use { diagnostic_level } from "./gir.wado";
 export use { PredictionMode } from "./gen_settings.wado";
-use { NoFields, event } from "core:log";
 use { to_snake_case } from "./gen_util.wado";
 use { Deserialize } from "core:serde";
 use { ModuleSpec } from "wado-lang:wadopoet";
@@ -155,23 +153,12 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> with Stream
         module: Option::Some(module),
     };
     let generated = codegen_generate(&mut grammar, &gen_opts);
-    // Log Gale's prediction-strategy diagnostics at the level
-    // `gir::diagnostic_level` gives each kind — the same level the `gale gen`
-    // CLI logs it at, so a grammar built either way is read the same way. An
-    // `Error` one refuses the grammar, which the returned error says.
-    let mut refusals: List<String> = [];
-    for let d of &generated.diagnostics {
-        if let Some(level) = diagnostic_level(&d.kind) {
-            let message = `${d.owner.label()}: ${d.message}`;
-            if level matches { _::Error } {
-                refusals.push(`gale: ${message}`);
-            } else {
-                event(level, message, NoFields {}, "gale");
-            }
-        }
-    }
+    // The levels match what `gale gen` logs, so a grammar built either way
+    // reads the same. A refusal goes in the returned error instead.
+    let refusals = generated.report();
     if !refusals.is_empty() {
-        return Result::Err(Error::Unsupported(refusals.join("\n")));
+        let lines = refusals.iter_ref().map(|r| `gale: ${*r}`).collect().join("\n");
+        return Result::Err(Error::Unsupported(lines));
     }
     let wado_source = generated.source;
 

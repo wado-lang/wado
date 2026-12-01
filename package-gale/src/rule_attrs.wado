@@ -1,12 +1,13 @@
 //! What an action body can name in one parser rule, settled from the surface
 //! rule once, so the translator and the action emit never walk it.
 
-use { AltAction, Alternative, AttrDecl, Element, ParserRule, push_alt_actions } from "./ir.wado";
+use { Alternative, Element, ParserRule, push_alt_actions } from "./ir.wado";
+use { AltAction, AttrDecl } from "./ir_vocab.wado";
 use { rule_is_left_recursive } from "./lr_util.wado";
 use { HashMap } from "core:collections";
 
 /// One parser rule as its action bodies see it.
-pub struct RuleAttrs {
+internal struct RuleAttrs {
     pub name: String,
     pub args: List<AttrDecl> = [],
     pub returns_decls: List<AttrDecl> = [],
@@ -22,7 +23,7 @@ pub struct RuleAttrs {
 }
 
 /// One alternative as `$ctx`'s token accessors see it.
-pub struct AltTokens {
+internal struct AltTokens {
     pub label: Option<String>,
     /// How often each token can occur in one match, where a loop's body counts
     /// as twice: more than once is all the accessor's shape asks.
@@ -46,7 +47,7 @@ internal struct LabelInfo {
 }
 
 /// The attribute environment of one parser rule: the names it defines.
-pub struct AttrEnv {
+internal struct AttrEnv {
     internal labels: List<LabelInfo> = [],
     internal attrs: List<String> = [],
     internal token_refs: List<String> = [],
@@ -59,7 +60,7 @@ pub struct AttrEnv {
 }
 
 /// `rule_attrs_of` for each of `rules`, in their order.
-pub fn rule_attrs_table(rules: &List<ParserRule>) -> List<RuleAttrs> {
+internal fn rule_attrs_table(rules: &List<ParserRule>) -> List<RuleAttrs> {
     return rules.iter_ref().map(|r| rule_attrs_of(r)).collect();
 }
 
@@ -149,7 +150,7 @@ fn push_alt_action_bodies(alt: &Alternative, out: &mut List<String>) {
 }
 
 /// Every body running inside `elem`.
-pub fn push_element_action_bodies(elem: &Element, out: &mut List<String>) {
+internal fn push_element_action_bodies(elem: &Element, out: &mut List<String>) {
     match elem {
         Group(g) => {
             for let alt of &g.alternatives {

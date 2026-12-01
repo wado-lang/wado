@@ -426,8 +426,6 @@ pub(super) struct ImplMethodHeader {
     /// Whether the method declares a receiver. Excluded from `param_count`, so
     /// the trait agreement check compares it separately.
     pub(super) has_receiver: bool,
-    /// The member's declared rung; consulted only on an inherent impl.
-    pub(super) visibility: ast::Visibility,
     pub(super) has_body: bool,
     /// Declared `#[unavailable]`: a name reserved, not a method.
     pub(super) is_reserved: bool,
@@ -459,7 +457,6 @@ fn method_headers(defs: &DefTable, methods: &[ast::Function]) -> Vec<ImplMethodH
                 .filter(|p| p.self_kind == ast::SelfKind::None)
                 .count(),
             has_receiver: m.params.iter().any(|p| p.self_kind != ast::SelfKind::None),
-            visibility: m.visibility,
             has_body: m.body.is_some(),
             is_reserved: m.unavailable_attr().is_some(),
             contract: m.contracts().next().map(|clause| clause.span),
@@ -744,10 +741,10 @@ pub(super) type SupertraitClosureIndex = IndexMap<DefId, Vec<InheritedBound>>;
 #[derive(Clone, Debug)]
 pub(super) struct ImplMethodEntry {
     pub(super) name: String,
-    /// The declaring module, and an inherent associated function's declared
-    /// rung; `None` on a trait impl's.
     pub(super) module: ModuleSource,
-    pub(super) inherent_visibility: Option<ast::Visibility>,
+    /// Whether an inherent impl declares it. A trait impl's member takes the
+    /// trait's reach, and so carries no visibility of its own.
+    pub(super) inherent: bool,
     /// Whether the method declares a receiver. `Type::method` names both kinds
     /// and passes the receiver as its first argument; other lookups filter.
     pub(super) has_self: bool,
@@ -755,14 +752,6 @@ pub(super) struct ImplMethodEntry {
     /// everything a lookup needs — resolved in the impl's own frame and its
     /// own module's perspective.
     pub(super) method_id: DefId,
-}
-
-impl ImplMethodEntry {
-    /// Whether an inherent impl declares it. A trait impl's member takes the
-    /// trait's reach, and so carries no visibility of its own.
-    pub(super) fn is_inherent(&self) -> bool {
-        self.inherent_visibility.is_some()
-    }
 }
 
 /// Every impl block's methods, for O(1) lookup instead of a scan over every
@@ -1227,8 +1216,7 @@ impl TraitEnv {
                         .push(ImplMethodEntry {
                             name: method.name.clone(),
                             module: module_source.clone(),
-                            // A trait impl's member takes the trait's reach.
-                            inherent_visibility: (!is_trait_impl).then_some(method.visibility),
+                            inherent: !is_trait_impl,
                             has_self: method
                                 .params
                                 .iter()

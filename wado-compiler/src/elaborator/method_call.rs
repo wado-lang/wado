@@ -889,7 +889,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             param_defaults,
             param_names,
             consumes_self,
-            inherent_visibility,
+            inherent,
             defaults_module,
             impl_type_bindings,
             inferred_impl_slots,
@@ -952,8 +952,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         );
 
         self.check_inherent_member_visibility(
-            inherent_visibility,
-            inherent_impl_module.as_ref(),
+            dispatched_method_def.filter(|_| inherent),
             MemberOwner::Type(base_type_id),
             method_name,
             ImplMemberKind::Method,
@@ -1762,7 +1761,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         for link in 0.. {
             let inherent = self
                 .impl_method_entries(&key, method_name)
-                .any(|entry| entry.is_inherent() && entry.has_self == takes_receiver);
+                .any(|entry| entry.inherent && entry.has_self == takes_receiver);
             // The nearest resource of the `extends` chain declaring the name
             // answers, so a child's static shadows its parent's method.
             let resource = key.decl().is_some_and(|def| {

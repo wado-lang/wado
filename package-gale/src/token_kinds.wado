@@ -23,7 +23,7 @@ use { HashMap } from "core:collections";
 
 /// Bidirectional token-kind table: `id <-> "TK_*" name`. Built once from
 /// `lexer_token_table`; the single long-term home for the `TK_*` strings.
-pub struct TokenKinds {
+internal struct TokenKinds {
     /// `names[id]` is the `TK_*` name of kind `id`.
     pub names: List<String>,
     /// The kinds with every name the generated module gives them.
@@ -110,7 +110,7 @@ impl TokenKinds {
 /// and every literal with the grammar-unique name the lexer declares for it.
 /// Runs on the `generate()` path after `token_slot_order`'s inputs are final;
 /// pure rebuild (mirrors `ir::stamp_element`).
-pub fn resolve_kind_ids(grammar: &mut Grammar, kinds: &TokenKinds) {
+internal fn resolve_kind_ids(grammar: &mut Grammar, kinds: &TokenKinds) {
     for let mut ri = 0; ri < grammar.parser_rules.len(); ri += 1 {
         grammar.parser_rules[ri].alternatives = resolve_alts(&grammar.parser_rules[ri].alternatives, kinds);
     }

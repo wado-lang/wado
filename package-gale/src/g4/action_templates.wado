@@ -38,12 +38,12 @@
 
 use { scan_string, comment_end, skip_ws, copy_char, name_end } from "./scan.wado";
 
-pub struct ExpandOutcome {
+internal struct ExpandOutcome {
     pub text: String,
     pub warnings: List<String>,
 }
 
-pub fn expand_action_templates<S: AsStrSlice>(text: S) -> ExpandOutcome {
+internal fn expand_action_templates<S: AsStrSlice>(text: S) -> ExpandOutcome {
     let src = text.as_str_slice();
     let n = src.len();
     let mut out = String::with_capacity(n);

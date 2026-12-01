@@ -26,8 +26,11 @@ use std::rc::Rc;
 
 use indexmap::IndexMap;
 use wado_compiler::kiln::InvocationIndex;
+use wado_compiler::reach_report::{ReachEntry, reach_of, reach_report};
 use wado_compiler::semantics::Semantics;
-use wado_compiler::{CompilerHost, Diagnostic as CompilerDiagnostic, LogLevel};
+use wado_compiler::{
+    CompilerHost, Diagnostic as CompilerDiagnostic, LogLevel, Severity as CompilerSeverity,
+};
 
 use crate::host::install_dev_stdlib;
 use crate::query::QueryContext;
@@ -285,15 +288,29 @@ impl Engine {
         self.documents.get(uri).map(|d| d.text.as_str())
     }
 
-    /// Whether `uri` analyzes to a non-empty module graph. `false` when the
-    /// loader/analysis hard-failed (e.g. a missing import, or a compile-time
-    /// codegen module the LSP path can't produce) — `build_semantics` returns
-    /// an empty `Semantics` in that case. Used to probe whether importing a
-    /// workspace file would sink a combined analysis.
-    pub async fn analyzes<H: CompilerHost>(&self, uri: &str, host: &H) -> bool {
-        self.snapshot(uri, host)
+    /// The file of each error analysing the open document `uri` reports,
+    /// `None` for one that names no file. Empty exactly when the analysis ran
+    /// to completion without one, so a query over the workspace `uri` imports
+    /// answers for all of it.
+    pub async fn analysis_errors<H: CompilerHost>(
+        &self,
+        uri: &str,
+        host: &H,
+    ) -> Vec<Option<String>> {
+        let snapshot = self
+            .snapshot(uri, host)
             .await
-            .is_some_and(|s| !s.sem.modules.is_empty())
+            .expect("an analysis probes an open document");
+        let mut errors: Vec<Option<String>> = snapshot
+            .diagnostics
+            .iter()
+            .filter(|d| d.severity == CompilerSeverity::Error)
+            .map(|d| d.span.as_ref().map(|span| span.file.clone()))
+            .collect();
+        if errors.is_empty() && !snapshot.sem.is_complete() {
+            errors.push(None);
+        }
+        errors
     }
 
     /// Compute (or reuse) a [`Snapshot`] for the given document.
@@ -371,6 +388,30 @@ impl Engine {
             definition::find_definition(ctx, position)
         })
         .await
+    }
+
+    /// The path-scoped declarations and module bounds of what `uri` loads
+    /// ([`wado_compiler::reach_report`]), or only the declaration `notation`
+    /// names. `uri` is a synthetic entry that only imports the package's
+    /// modules, and `left_out` are those it does not load.
+    pub async fn reach_report<H: CompilerHost>(
+        &self,
+        uri: &str,
+        notation: Option<&wado_compiler::symbol_notation::SymbolNotation>,
+        left_out: &[String],
+        host: &H,
+    ) -> Result<Vec<ReachEntry>, SymbolQueryError> {
+        let Some(notation) = notation else {
+            let snapshot = self
+                .snapshot(uri, host)
+                .await
+                .ok_or(SymbolQueryError::Unavailable)?;
+            return Ok(reach_report(&snapshot.sem, left_out));
+        };
+        let (snapshot, def) = self.resolve_symbol_def(uri, notation, false, host).await?;
+        Ok(reach_of(&snapshot.sem, def.ast_id, left_out)
+            .into_iter()
+            .collect())
     }
 
     /// Snapshot `uri` and resolve a [symbol
