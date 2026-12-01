@@ -151,8 +151,6 @@ fn found_desc(tok: &Token) -> String {
     return `got "${tok.text}"`;
 }
 
-/// Whether a block may carry a label. ANTLR4 takes one only on a set: two or
-/// more alternatives, each a single terminal and nothing else (`error(130)`).
 /// A group whose one alternative is empty, bare or under `?`, matches only the
 /// empty string, as no element does, and the jar's tree shows nothing of it.
 /// Under `*` or `+` it is a closure over the empty string, which the rule check
@@ -167,6 +165,8 @@ fn matches_only_empty(elem: &Element) -> bool {
     };
 }
 
+/// Whether a block may carry a label. ANTLR4 takes one only on a set: two or
+/// more alternatives, each a single terminal and nothing else (`error(130)`).
 fn is_labelable_set(g: &GroupElement) -> bool {
     if g.alternatives.len() < 2 || !g.options.is_empty() {
         return false;

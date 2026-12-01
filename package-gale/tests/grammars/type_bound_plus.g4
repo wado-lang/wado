@@ -1,3 +1,7 @@
+// Source: https://github.com/antlr/grammars-v4/blob/master/rust/RustParser.g4
+// License: MIT - Copyright (c) 2010 The Rust Project Developers, Copyright (c)
+// 2020-2022 Student Main — reduced from it.
+//
 // A type that ends in a `+` bound list, nested in the return type of another
 // type's bound: `F: G() -> H +`. Both alternatives of `type_` start with a
 // `bound`, and only `objectType` goes on to take a `+`, so whether the `+`

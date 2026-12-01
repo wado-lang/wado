@@ -129,6 +129,10 @@ export fn run() with (Stderr, Environment, Exit, Preopens, EvalHost) {
     let latest = |path: &String| if fs::exists(reduced_path(path)) { read(&reduced_path(path)) } else { read(path) };
     let mut lexer = latest(&LEXER);
     let mut parser = latest(&PARSER);
+    if reported(&lexer, &parser, &beside, &argv[1]) != Some(expected) {
+        eprintln(`the grammars do not report this mismatch; a run resumes from those in ${argv[1]}, so empty it for another input`);
+        exit(1);
+    }
     let mut tests = 0;
     // Whether the candidate `shrunk`, one of the two grammars, keeps the
     // mismatch; a kept one is written where a stopped run resumes from.
