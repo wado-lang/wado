@@ -346,7 +346,10 @@ fn an_entry_named_through_a_directory_finds_its_siblings() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(dir.path().join("src")).unwrap();
     let write = |name: &str, text: &str| std::fs::write(dir.path().join(name), text).unwrap();
-    write("src/lower.wado", "internal fn lowered() -> i32 { return 1; }\n");
+    write(
+        "src/lower.wado",
+        "internal fn lowered() -> i32 { return 1; }\n",
+    );
     write(
         "src/ir.wado",
         "#![internal(\"./lower.wado\")]\ninternal fn ir() -> i32 { return 0; }\n",

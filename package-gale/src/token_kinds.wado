@@ -134,7 +134,7 @@ internal variant TokenSlot {
 /// identifier (`ERROR : .;` is itself a catch-all aligned with the
 /// sentinel's role; `EOF` stays uncollapsed as an ANTLR4-reserved
 /// built-in). Literal tokens close the numbering.
-internal fn token_slot_order(lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToken>) -> List<TokenSlot> {
+fn token_slot_order(lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToken>) -> List<TokenSlot> {
     let mut slots: List<TokenSlot> = [];
     for let want_deferred of [false, true] {
         for let mut i = 0; i < lexer_rules.len(); i += 1 {
