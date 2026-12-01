@@ -67,14 +67,13 @@ try {
     }, options);
 
   for (const c of CASES) {
-    const r = await runInPage(runOptions(c));
+    const r = await runInPage(runOptions(c.src, c));
     const pass = r.ok && producesExpected(c, r);
     console.log(`${pass ? "✅" : "❌"} ${c.name}: ${JSON.stringify(r.ok ? { stdout: r.stdout, stderr: r.stderr, exitCode: r.exitCode } : r.error)}`);
     if (!pass) failed++;
   }
 
   // The same pipeline via runner-worker.js: streamed messages, then done.
-  const { onPhase: _, ...workerOptions } = runOptions(CASES[2]);
   const w = await page.evaluate(async (options) => {
     const worker = new Worker("./runner-worker.js", { type: "module" });
     const events = [];
@@ -87,7 +86,7 @@ try {
       worker.postMessage({ type: "run", options });
     }).finally(() => worker.terminate());
     return { events, result };
-  }, workerOptions);
+  }, runOptions(CASES[2].src, CASES[2]));
   const stdout = w.events.filter((e) => e.type === "stdout").map((e) => e.text).join("");
   const stderr = w.events.filter((e) => e.type === "stderr").map((e) => e.text).join("");
   const phases = w.events.filter((e) => e.type === "status").map((e) => e.phase);
@@ -105,7 +104,7 @@ try {
   // Every playground example (examples.json) must compile and run cleanly.
   const examples = JSON.parse(await readFile(join(WEB, "examples.json"), "utf8"));
   for (const ex of examples) {
-    const r = await runInPage({ source: ex.source, onPhase: null, stdin: "", args: [], files: {} });
+    const r = await runInPage(runOptions(ex.source));
     const pass = r.ok && r.exitCode === 0;
     console.log(`${pass ? "✅" : "❌"} example ${ex.name}: ${pass ? `${r.stdout.length}B stdout` : (r.error ?? `exit code ${r.exitCode}`)}`);
     if (!pass) failed++;

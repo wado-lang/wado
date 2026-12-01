@@ -43,17 +43,18 @@ Every option is required:
 ```js
 const { stdout, stderr, exitCode } = await run({
   source,                              // the program's Wado source
-  onPhase: null,                       // or (name) => …, called per compiler phase
   stdin: "",                           // a string or a Uint8Array
   args: ["one"],                       // what follows the program name
   files: { "data/in.txt": "text" },    // the program's `.`, fresh per run
+  onStatus: null,                      // or (stage) => …: compiling, transpiling, running
+  onPhase: null,                       // or (name) => …, per compiler phase
+  onOutput: null,                      // or (kind, text) => …, as stdout/stderr is written
 });
 ```
 
 `exitCode` is 0 unless the program called `exit` with another code. A compile
-error rejects the promise with the diagnostics. `runStreaming` takes the same
-options and reports each stage and each piece of output as it happens;
-`runner-worker.js` runs it in a worker.
+error rejects the promise with the diagnostics. `runner-worker.js` runs it in a
+worker, taking the options without the callbacks and posting what they receive.
 
 ## Language server
 

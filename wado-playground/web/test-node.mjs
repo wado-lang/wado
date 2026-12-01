@@ -47,7 +47,7 @@ async function check(name, body) {
 
 for (const c of CASES) {
   await check(c.name, async () => {
-    const out = await run(runOptions(c));
+    const out = await run(runOptions(c.src, c));
     if (!producesExpected(c, out)) throw new Error(JSON.stringify(out));
     return JSON.stringify(out);
   });
@@ -55,7 +55,7 @@ for (const c of CASES) {
 for (const ex of examples) {
   await check(`example ${ex.name}`, async () => {
     if (!ex.benchmark) {
-      const out = await run({ source: ex.source, onPhase: null, stdin: "", args: [], files: {} });
+      const out = await run(runOptions(ex.source));
       if (out.exitCode !== 0) throw new Error(`exit code ${out.exitCode}: ${out.stderr}`);
       return `${out.stdout.length}B stdout`;
     }

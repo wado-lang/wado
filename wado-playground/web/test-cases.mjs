@@ -95,9 +95,9 @@ export const CASES = [
   },
 ];
 
-/** The options `run` takes for case `c`. */
-export function runOptions(c) {
-  return { source: c.src, onPhase: null, stdin: c.stdin, args: c.args, files: c.files };
+/** `run`'s options for `source` given `stdin`, `args` and `files`, with no callback. */
+export function runOptions(source, { stdin, args, files } = none) {
+  return { source, stdin, args, files, onStatus: null, onPhase: null, onOutput: null };
 }
 
 /** Whether `out` ({ stdout, stderr, exitCode }) is what case `c` must produce. */

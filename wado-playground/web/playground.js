@@ -142,36 +142,34 @@ async function execute(moduleUrl, { stdin, args, files }, onOutput) {
   }
 }
 
-/**
- * `run` with progress: `onStatus` receives `compiling`, `transpiling` and
- * `running` as each stage starts, and `onOutput(kind, text)` each piece of
- * stdout or stderr as it is written. Resolves to the exit code.
- */
-export async function runStreaming(options, onStatus, onOutput) {
-  onStatus("compiling");
-  const component = await compile(options.source, options.onPhase);
-  onStatus("transpiling");
-  const moduleUrl = await transpileToModule(component);
-  onStatus("running");
-  try {
-    return await execute(moduleUrl, options, onOutput);
-  } finally {
-    URL.revokeObjectURL(moduleUrl);
-  }
-}
-
-const RUN_OPTIONS = ["source", "onPhase", "stdin", "args", "files"];
+const RUN_OPTIONS = ["source", "stdin", "args", "files", "onStatus", "onPhase", "onOutput"];
 
 /**
- * Compile, transpile and run `source`. Every option is required:
- * `onPhase(name)` (or null) receives each compiler phase as it runs, `stdin`
- * is a string or bytes, `args` follow the program name, and `files` maps a
- * path in the program's `.` to its string or bytes.
+ * Compile, transpile and run `source`, resolving to `{ stdout, stderr,
+ * exitCode }`. Every option is required. `stdin` is a string or bytes, `args`
+ * follow the program name, and `files` maps a path in the program's `.` to its
+ * string or bytes. Each callback may be null: `onStatus(stage)` receives
+ * `compiling`, `transpiling` and `running` as each starts, `onPhase(name)` each
+ * compiler phase, and `onOutput(kind, text)` each piece of stdout or stderr as
+ * it is written.
  */
 export async function run(options) {
   const missing = RUN_OPTIONS.filter((key) => options[key] === undefined);
   if (missing.length) throw new TypeError(`run: missing ${missing.join(", ")}`);
+  const { source, onStatus, onPhase, onOutput } = options;
   const out = { stdout: "", stderr: "" };
-  const exitCode = await runStreaming(options, () => {}, (kind, text) => (out[kind] += text));
-  return { ...out, exitCode };
+  onStatus?.("compiling");
+  const component = await compile(source, onPhase);
+  onStatus?.("transpiling");
+  const moduleUrl = await transpileToModule(component);
+  onStatus?.("running");
+  try {
+    const exitCode = await execute(moduleUrl, options, (kind, text) => {
+      out[kind] += text;
+      onOutput?.(kind, text);
+    });
+    return { ...out, exitCode };
+  } finally {
+    URL.revokeObjectURL(moduleUrl);
+  }
 }
