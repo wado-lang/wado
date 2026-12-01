@@ -3,6 +3,9 @@
 
 import { transpileBytes } from "./vendor/jco-transpile.browser.js";
 import { shimMap } from "./shims/map.js";
+// The same modules shimMap hands the program, so what is set here is what it reads.
+import * as cli from "./vendor/preview3-shim/cli.js";
+import * as filesystem from "./vendor/preview3-shim/filesystem.js";
 
 const BASE = new URL(".", import.meta.url);
 
@@ -82,37 +85,101 @@ export async function transpileToModule(componentBytes, name = "program") {
   return URL.createObjectURL(blob);
 }
 
+/** An output handler that decodes what the guest writes and hands it to `emit`. */
+function textOutput(emit) {
+  const decoder = new TextDecoder();
+  const flush = () => {
+    const text = decoder.decode();
+    if (text) emit(text);
+  };
+  return {
+    write(bytes) {
+      const text = decoder.decode(bytes, { stream: true });
+      if (text) emit(text);
+    },
+    flush,
+    blockingFlush: flush,
+    drop: flush,
+  };
+}
+
+/** A stdin handler serving `bytes`, then end of input. */
+function bufferedInput(bytes) {
+  let offset = 0;
+  return {
+    blockingRead(len) {
+      if (offset >= bytes.length) throw { tag: "closed" };
+      const end = Math.min(bytes.length, offset + Number(len));
+      const chunk = bytes.slice(offset, end);
+      offset = end;
+      return chunk;
+    },
+  };
+}
+
+const asBytes = (data) => (typeof data === "string" ? new TextEncoder().encode(data) : data);
+
+/** `{ "data/a.txt": … }` as the shim's tree of `{ dir }` and `{ source }` entries. */
+function fileTree(files) {
+  const root = { dir: {} };
+  for (const [path, data] of Object.entries(files)) {
+    const parts = path.split("/");
+    const name = parts.pop();
+    let dir = root.dir;
+    for (const part of parts) dir = (dir[part] ??= { dir: {} }).dir;
+    dir[name] = { source: asBytes(data) };
+  }
+  return root;
+}
+
 let _running = false;
 
 /**
- * Compile + transpile + run, returning captured stdout/stderr text.
- * `onPhase(name)`, if given, receives each compiler phase name as it runs.
+ * Run a transpiled program (`moduleUrl`) on the shims: `stdin` as its input,
+ * `args` after the program name, `files` in a fresh preopened `.`, and each
+ * piece of output passed to `onOutput(kind, text)` as it is written. Resolves
+ * to the exit code.
  */
-export async function run(source, onPhase) {
+export async function execute({ moduleUrl, stdin, args, files, onOutput }) {
   if (_running) throw new Error("a program is already running");
   _running = true;
-  const out = { stdout: "", stderr: "" };
-  const prevWrite = globalThis._wadoWrite;
-  globalThis._wadoWrite = (kind, text) => { out[kind] += text; };
+  cli._setArgs(["main.wado", ...args]);
+  cli._setStdin(bufferedInput(asBytes(stdin)));
+  cli._setStdout(textOutput((text) => onOutput("stdout", text)));
+  cli._setStderr(textOutput((text) => onOutput("stderr", text)));
+  filesystem._setPreopens({ ".": fileTree(files) });
   try {
-    const component = await compile(source, onPhase);
-    const moduleUrl = await transpileToModule(component);
-    try {
-      const mod = await import(moduleUrl);
-      // wasi:cli/command exports the `run` interface with a `run()` function.
-      if (mod.run?.run) {
-        await mod.run.run();
-      } else if (typeof mod.run === "function") {
-        await mod.run();
-      } else {
-        throw new Error(`no runnable export found (keys: ${Object.keys(mod).join(", ")})`);
-      }
-    } finally {
-      URL.revokeObjectURL(moduleUrl);
-    }
-    return out;
+    const mod = await import(moduleUrl);
+    await mod.run.run();
+    return 0;
+  } catch (e) {
+    if (e?.exitError) return e.code;
+    throw e;
   } finally {
-    globalThis._wadoWrite = prevWrite;
+    // The guest returns while its output streams may still be in transfer.
+    await cli._shutdown();
     _running = false;
+  }
+}
+
+const RUN_OPTIONS = ["source", "onPhase", "stdin", "args", "files"];
+
+/**
+ * Compile, transpile and run `source`. Every option is required:
+ * `onPhase(name)` (or null) receives each compiler phase as it runs, `stdin`
+ * is a string or bytes, `args` follow the program name, and `files` maps a
+ * path in the program's `.` to its string or bytes.
+ */
+export async function run(options) {
+  const missing = RUN_OPTIONS.filter((key) => options[key] === undefined);
+  if (missing.length) throw new TypeError(`run: missing ${missing.join(", ")}`);
+  const { source, onPhase, stdin, args, files } = options;
+  const out = { stdout: "", stderr: "" };
+  const moduleUrl = await transpileToModule(await compile(source, onPhase));
+  try {
+    const exitCode = await execute({ moduleUrl, stdin, args, files, onOutput: (kind, text) => (out[kind] += text) });
+    return { ...out, exitCode };
+  } finally {
+    URL.revokeObjectURL(moduleUrl);
   }
 }

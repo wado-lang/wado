@@ -42,11 +42,11 @@ export fn run() with Stdout {
             const m = e.data;
             if (m.type === "stdout" || m.type === "stderr") out[m.type] += m.text;
             else onEvent?.(m);
-            if (m.type === "done") resolve({ ...out, ms: m.ms });
+            if (m.type === "done") resolve({ ...out, exitCode: m.exitCode, ms: m.ms });
             if (m.type === "error") reject(new Error(m.text));
           };
           worker.onerror = (e) => reject(new Error(e.message || "worker error"));
-          worker.postMessage({ type: "run", source });
+          worker.postMessage({ type: "run", options: { source, stdin: "", args: [], files: {} } });
         }).finally(() => worker.terminate());
       }
 
@@ -63,7 +63,7 @@ export fn run() with Stdout {
         });
         $("out").textContent =
           (result.stdout + (result.stderr ? "\n[stderr]\n" + result.stderr : "")) || "(no output)";
-        status(`done in ${result.ms} ms`);
+        status(result.exitCode === 0 ? `done in ${result.ms} ms` : `exited with ${result.exitCode} in ${result.ms} ms`);
         return result;
       }
 
@@ -85,7 +85,7 @@ export fn run() with Stdout {
       });
 
       // Test hook: lets Playwright drive a run and read the result.
-      globalThis.__wadoRun = (source) => run(source ?? $("src").value);
+      globalThis.__wadoRun = run;
     </script>
   </body>
 </html>

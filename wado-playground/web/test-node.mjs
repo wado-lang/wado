@@ -8,7 +8,7 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { CASES, printsExpected } from "./test-cases.mjs";
+import { CASES, producesExpected, runOptions } from "./test-cases.mjs";
 
 const WEB = dirname(fileURLToPath(import.meta.url));
 const proc = globalThis.process;
@@ -47,14 +47,18 @@ async function check(name, body) {
 
 for (const c of CASES) {
   await check(c.name, async () => {
-    const out = await run(c.src);
-    if (!printsExpected(c, out)) throw new Error(JSON.stringify(out));
+    const out = await run(runOptions(c));
+    if (!producesExpected(c, out)) throw new Error(JSON.stringify(out));
     return JSON.stringify(out);
   });
 }
 for (const ex of examples) {
   await check(`example ${ex.name}`, async () => {
-    if (!ex.benchmark) return `${(await run(ex.source)).stdout.length}B stdout`;
+    if (!ex.benchmark) {
+      const out = await run({ source: ex.source, onPhase: null, stdin: "", args: [], files: {} });
+      if (out.exitCode !== 0) throw new Error(`exit code ${out.exitCode}: ${out.stderr}`);
+      return `${out.stdout.length}B stdout`;
+    }
     await import(await transpileToModule(await compile(ex.source)));
     return "built and loaded, not run";
   });

@@ -2,17 +2,18 @@
 // stdout/stderr back as it is written. One run per worker instance; the page
 // terminates the worker to stop a runaway program.
 //
-// Inbound: `{type:"run", source}`. Outbound: `{type:"status", phase}`,
-// `{type:"phase", name}` (fine-grained compiler phase, for progress),
-// `{type:"stdout"|"stderr", text}`, `{type:"done", ms}`, `{type:"error", text}`.
+// Inbound: `{type:"run", options}`, `run`'s options without `onPhase`.
+// Outbound: `{type:"status", phase}`, `{type:"phase", name}` (fine-grained
+// compiler phase, for progress), `{type:"stdout"|"stderr", text}`,
+// `{type:"done", exitCode, ms}`, `{type:"error", text}`.
 
-import { compile, transpileToModule } from "./playground.js";
+import { compile, execute, transpileToModule } from "./playground.js";
 
 self.onmessage = async (e) => {
-  const { type, source } = e.data;
+  const { type, options } = e.data;
   if (type !== "run") return;
+  const { source, stdin, args, files } = options;
   const t0 = performance.now();
-  globalThis._wadoWrite = (kind, text) => postMessage({ type: kind, text });
   try {
     postMessage({ type: "status", phase: "compiling" });
     // Stream each compiler phase so the page can show live progress; on a slow
@@ -22,18 +23,12 @@ self.onmessage = async (e) => {
     const moduleUrl = await transpileToModule(component);
     postMessage({ type: "status", phase: "running" });
     try {
-      const mod = await import(moduleUrl);
-      if (mod.run?.run) {
-        await mod.run.run();
-      } else if (typeof mod.run === "function") {
-        await mod.run();
-      } else {
-        throw new Error(`no runnable export found (keys: ${Object.keys(mod).join(", ")})`);
-      }
+      const onOutput = (kind, text) => postMessage({ type: kind, text });
+      const exitCode = await execute({ moduleUrl, stdin, args, files, onOutput });
+      postMessage({ type: "done", exitCode, ms: Math.round(performance.now() - t0) });
     } finally {
       URL.revokeObjectURL(moduleUrl);
     }
-    postMessage({ type: "done", ms: Math.round(performance.now() - t0) });
   } catch (err) {
     postMessage({ type: "error", text: String(err?.message ?? err) });
   }

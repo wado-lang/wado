@@ -75,3 +75,23 @@ await build({
 });
 
 console.log("bundled →", outfile);
+
+// preview3-shim's browser build serves `wasi:cli` and `wasi:filesystem` (see
+// shims/map.js). The two entries share one chunk: the stdout handler and the
+// preopens a run sets through one must be the state the other reads.
+const shimDir = join(here, "vendor", "preview3-shim");
+await build({
+  entryPoints: {
+    cli: "@bytecodealliance/preview3-shim/cli",
+    filesystem: "@bytecodealliance/preview3-shim/filesystem",
+  },
+  absWorkingDir: jcoDir,
+  bundle: true,
+  splitting: true,
+  format: "esm",
+  platform: "browser",
+  outdir: shimDir,
+  logLevel: "info",
+});
+
+console.log("bundled →", shimDir);
