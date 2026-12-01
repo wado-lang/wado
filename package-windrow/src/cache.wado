@@ -69,14 +69,21 @@ impl Cache {
     pub fn trim(&self, limit: u64) -> Result<i32, FsError> with Preopens {
         let mut kept: u64 = 0;
         let mut unused: List<Stored> = [];
-        for let found of fs::walk_dir(&self.root)? {
-            let entry = found?;
-            if entry.type matches { _::File } {
-                let meta = fs::metadata(&entry.path)?;
-                if self.used.contains_str(&entry.path) {
+        for let dir of fs::read_dir(&self.root)? {
+            if !(dir.type matches { _::Directory } && is_digest(&dir.name)) {
+                continue;
+            }
+            let dir = fs::join(&self.root, &dir.name);
+            for let file of fs::read_dir(&dir)? {
+                if !(file.type matches { _::File } && is_digest(&file.name)) {
+                    continue;
+                }
+                let path = fs::join(&dir, &file.name);
+                let meta = fs::metadata(&path)?;
+                if self.used.contains_str(&path) {
                     kept += meta.size;
                 } else {
-                    unused.push(Stored { path: entry.path, size: meta.size, modified: meta.modified });
+                    unused.push(Stored { path, size: meta.size, modified: meta.modified });
                 }
             }
         }
@@ -91,6 +98,12 @@ impl Cache {
         }
         return Ok(removed);
     }
+}
+
+/// Whether `name` is one the cache gives a directory or an entry, so `trim`
+/// leaves any other file under the root alone.
+fn is_digest(name: &String) -> bool {
+    return name.len() == 64 && name.chars().all(|c| c.is_hexdigit());
 }
 
 impl Entry {

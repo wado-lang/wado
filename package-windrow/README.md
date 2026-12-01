@@ -56,8 +56,8 @@ An entry is keyed by the source's extension and content, under a directory
 keyed by the options that change what is gathered and by the grammars, so
 neither an edit, an option nor a grammar change reads a stale one. Scans
 sharing a directory may run at once. Each scan then removes the entries it did
-not use, written longest ago first, until the directory holds at most 256 MB
-(`LIMIT` in `src/cache.wado`).
+not use, written longest ago first, until the entries hold at most 256 MB
+(`LIMIT` in `src/cache.wado`). A file it did not write is never removed.
 
 Each group prints its largest member's size, the least similarity between two
 of its members, and every member's lines, the groups that repeat the most

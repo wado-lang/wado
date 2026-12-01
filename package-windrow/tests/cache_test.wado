@@ -38,7 +38,10 @@ test "trimming removes only entries the scan did not use" {
     let tree = trees()[0];
     assert next.entry(&tree.path, &tree.source).get() matches { Some(_) };
     assert next.trim(u64::MAX).unwrap() == 0;
+    let foreign = fs::join(&root, "model.bin");
+    fs::write(&foreign, &b"not an entry").unwrap();
     assert next.trim(0).unwrap() == 1;
+    assert fs::exists(&foreign), "trimming must leave a file the cache did not write";
     assert next.entry(&tree.path, &tree.source).get() matches { Some(_) };
 }
 
