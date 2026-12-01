@@ -1139,24 +1139,31 @@ fn "core:prelude/string.wado/$hole_fmt$core:prelude/string.wado/$tmpl$b145b32c9a
 
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
-    let at: i32;
+    let at_5: i32;
     let v: v128;
-    let $licm_arith_7: i32;
+    let w: i64;
+    let $licm_arith_9: i32;
     i = 0;
-    $licm_arith_7 = len - 16;
+    $licm_arith_9 = len - 16;
     b144: block {
         l145: loop {
-            break_if b144 i > $licm_arith_7;
-            at = src_start + i;
-            v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value_u8(arr, at)), builtin::array_get_value_u8(arr, at + 1)), builtin::array_get_value_u8(arr, at + 2)), builtin::array_get_value_u8(arr, at + 3)), builtin::array_get_value_u8(arr, at + 4)), builtin::array_get_value_u8(arr, at + 5)), builtin::array_get_value_u8(arr, at + 6)), builtin::array_get_value_u8(arr, at + 7)), builtin::array_get_value_u8(arr, at + 8)), builtin::array_get_value_u8(arr, at + 9)), builtin::array_get_value_u8(arr, at + 10)), builtin::array_get_value_u8(arr, at + 11)), builtin::array_get_value_u8(arr, at + 12)), builtin::array_get_value_u8(arr, at + 13)), builtin::array_get_value_u8(arr, at + 14)), builtin::array_get_value_u8(arr, at + 15));
+            break_if b144 i > $licm_arith_9;
+            at_5 = src_start + i;
+            v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value_u8(arr, at_5)), builtin::array_get_value_u8(arr, at_5 + 1)), builtin::array_get_value_u8(arr, at_5 + 2)), builtin::array_get_value_u8(arr, at_5 + 3)), builtin::array_get_value_u8(arr, at_5 + 4)), builtin::array_get_value_u8(arr, at_5 + 5)), builtin::array_get_value_u8(arr, at_5 + 6)), builtin::array_get_value_u8(arr, at_5 + 7)), builtin::array_get_value_u8(arr, at_5 + 8)), builtin::array_get_value_u8(arr, at_5 + 9)), builtin::array_get_value_u8(arr, at_5 + 10)), builtin::array_get_value_u8(arr, at_5 + 11)), builtin::array_get_value_u8(arr, at_5 + 12)), builtin::array_get_value_u8(arr, at_5 + 13)), builtin::array_get_value_u8(arr, at_5 + 14)), builtin::array_get_value_u8(arr, at_5 + 15));
             builtin::store_v128(ptr + i, v);
             i = i + 16;
             continue l145;
         };
     };
-    b146: block {
-        l147: loop {
-            break_if b146 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
+    if i <= (len - 8) {
+        $licm_arith_9 = src_start + i;
+        w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 7)) << 56_i64);
+        builtin::store_i64(ptr + i, w);
+        i = i + 8;
+    }
+    b147: block {
+        l148: loop {
+            break_if b147 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
@@ -1165,15 +1172,15 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
             i = i + 1;
-            continue l147;
+            continue l148;
         };
     };
-    b148: block {
-        l149: loop {
-            break_if b148 i >= len;
+    b149: block {
+        l150: loop {
+            break_if b149 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
             i = i + 1;
-            continue l149;
+            continue l150;
         };
     };
 }
@@ -1251,7 +1258,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
     ptr = builtin::i32_wrap_i64("core:rt/cm_lower_list_u8"($mv$data$repr, 0, $mv$data$end));
     taken = 0;
     block {
-        l158: loop {
+        l159: loop {
             delivered_6 = local.tee written("core:rt/cm_stream_write_once"(handle, ptr + taken, $mv$data$end - taken)) >>u 4;
             written = "core:prelude/async.wado/copy_result"(written);
             taken = taken + delivered_6;
@@ -1259,7 +1266,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
                 drop("mem/realloc"(ptr, $mv$data$end, 1, 0));
                 return written;
             }
-            continue l158;
+            continue l159;
         };
     };
 }
@@ -1495,17 +1502,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
 fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::count"(self) {
     let n: i32;
     n = 0;
-    b181: block {
-        l182: loop {
+    b182: block {
+        l183: loop {
             let $mv$$match_2$0: i32;
             let $mv$$match_2$1: char;
             multivalue_bind [$mv$$match_2$0, $mv$$match_2$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"(self);
             if $mv$$match_2$0 == 1 {
                 n = n + 1;
             } else {
-                break b181;
+                break b182;
             }
-            continue l182;
+            continue l183;
         };
     };
     return n;
@@ -2184,12 +2191,12 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self, c, n) {
     let i: i32;
     i = 0;
-    b256: block {
-        l257: loop {
-            break_if b256 i >= n;
+    b257: block {
+        l258: loop {
+            break_if b257 i >= n;
             "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
             i = i + 1;
-            continue l257;
+            continue l258;
         };
     };
 }
@@ -2240,78 +2247,78 @@ fn "core:prelude/numeric.wado/v128^core:prelude/traits.wado/Inspect::inspect$sro
     let s_11: ref "core:prelude/string.wado//String";
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec0"(f, global:core:prelude/numeric.wado::$const_obj_2);
     i = 0;
-    b261: block {
-        l262: loop {
-            break_if b261 i >= 16;
-            s_11 = "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/numeric.wado/$tmpl$8340625b1dfb65d8,[u8]>"(struct.new "core:prelude/numeric.wado//$tmpl$8340625b1dfb65d8" { h0: b263: block -> i32 {
-                b264: block {
-                    b265: block {
-                        b266: block {
-                            b267: block {
-                                b268: block {
-                                    b269: block {
-                                        b270: block {
-                                            b271: block {
-                                                b272: block {
-                                                    b273: block {
-                                                        b274: block {
-                                                            b275: block {
-                                                                b276: block {
-                                                                    b277: block {
-                                                                        b278: block {
-                                                                            b279: block {
+    b262: block {
+        l263: loop {
+            break_if b262 i >= 16;
+            s_11 = "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/numeric.wado/$tmpl$8340625b1dfb65d8,[u8]>"(struct.new "core:prelude/numeric.wado//$tmpl$8340625b1dfb65d8" { h0: b264: block -> i32 {
+                b265: block {
+                    b266: block {
+                        b267: block {
+                            b268: block {
+                                b269: block {
+                                    b270: block {
+                                        b271: block {
+                                            b272: block {
+                                                b273: block {
+                                                    b274: block {
+                                                        b275: block {
+                                                            b276: block {
+                                                                b277: block {
+                                                                    b278: block {
+                                                                        b279: block {
+                                                                            b280: block {
                                                                                 br_table i [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] default=0;
                                                                             };
                                                                             i8x16.extract_lane_u(15, self);
-                                                                            break b263;
+                                                                            break b264;
                                                                         };
                                                                         i8x16.extract_lane_u(0, self);
-                                                                        break b263;
+                                                                        break b264;
                                                                     };
                                                                     i8x16.extract_lane_u(1, self);
-                                                                    break b263;
+                                                                    break b264;
                                                                 };
                                                                 i8x16.extract_lane_u(2, self);
-                                                                break b263;
+                                                                break b264;
                                                             };
                                                             i8x16.extract_lane_u(3, self);
-                                                            break b263;
+                                                            break b264;
                                                         };
                                                         i8x16.extract_lane_u(4, self);
-                                                        break b263;
+                                                        break b264;
                                                     };
                                                     i8x16.extract_lane_u(5, self);
-                                                    break b263;
+                                                    break b264;
                                                 };
                                                 i8x16.extract_lane_u(6, self);
-                                                break b263;
+                                                break b264;
                                             };
                                             i8x16.extract_lane_u(7, self);
-                                            break b263;
+                                            break b264;
                                         };
                                         i8x16.extract_lane_u(8, self);
-                                        break b263;
+                                        break b264;
                                     };
                                     i8x16.extract_lane_u(9, self);
-                                    break b263;
+                                    break b264;
                                 };
                                 i8x16.extract_lane_u(10, self);
-                                break b263;
+                                break b264;
                             };
                             i8x16.extract_lane_u(11, self);
-                            break b263;
+                            break b264;
                         };
                         i8x16.extract_lane_u(12, self);
-                        break b263;
+                        break b264;
                     };
                     i8x16.extract_lane_u(13, self);
-                    break b263;
+                    break b264;
                 };
                 i8x16.extract_lane_u(14, self);
             } & 255, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, s_11);
             i = i + 1;
-            continue l262;
+            continue l263;
         };
     };
     i = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(f, 1);

@@ -139,12 +139,13 @@ fn "cm_import_user_result_error_type.wado/$cm_export__run"() {
 fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
     let i: i32;
     let v: v128;
-    let $licm_arith_7: i32;
+    let w: i64;
+    let $licm_arith_9: i32;
     i = 0;
-    $licm_arith_7 = len - 16;
+    $licm_arith_9 = len - 16;
     b5: block {
         l6: loop {
-            break_if b5 i > $licm_arith_7;
+            break_if b5 i > $licm_arith_9;
             v = builtin::load_v128(ptr + i);
             builtin::array_set_u8(arr, i, i8x16.extract_lane_u(0, v));
             builtin::array_set_u8(arr, i + 1, i8x16.extract_lane_u(1, v));
@@ -166,12 +167,24 @@ fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
             continue l6;
         };
     };
-    b7: block {
-        l8: loop {
-            break_if b7 i >= len;
+    if i <= (len - 8) {
+        w = builtin::load_i64(ptr + i);
+        builtin::array_set_u8(arr, i, builtin::i32_wrap_i64(w));
+        builtin::array_set_u8(arr, i + 1, builtin::i32_wrap_i64(w >> 8_i64));
+        builtin::array_set_u8(arr, i + 2, builtin::i32_wrap_i64(w >> 16_i64));
+        builtin::array_set_u8(arr, i + 3, builtin::i32_wrap_i64(w >> 24_i64));
+        builtin::array_set_u8(arr, i + 4, builtin::i32_wrap_i64(w >> 32_i64));
+        builtin::array_set_u8(arr, i + 5, builtin::i32_wrap_i64(w >> 40_i64));
+        builtin::array_set_u8(arr, i + 6, builtin::i32_wrap_i64(w >> 48_i64));
+        builtin::array_set_u8(arr, i + 7, builtin::i32_wrap_i64(w >> 56_i64));
+        i = i + 8;
+    }
+    b8: block {
+        l9: loop {
+            break_if b8 i >= len;
             builtin::array_set_u8(arr, i, builtin::load_u8(ptr + i));
             i = i + 1;
-            continue l8;
+            continue l9;
         };
     };
 }

@@ -35,7 +35,9 @@ type "functype//cm_import_user_list_view_param.wado/$cm_binding__wasi:demo/sink@
 
 type "functype//cm_import_user_list_view_param.wado/$cm_export__run" = fn();  // TypeId(9)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(10)
+type "functype//core:rt/gc_array_to_memory$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(10)
+
+type "functype//wasi/task-return" = fn(i32);  // TypeId(11)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/$wasi:demo/sink@0.1.0#put from "wasi/$wasi:demo/sink@0.1.0#put";
@@ -50,8 +52,7 @@ fn "cm_import_user_list_view_param.wado/run"() with Sink {
     let $drop_spill_10: ref null "core:linear//LinearArray<u8>";
     let b: i32;
     let $licm_ptr_40: i32;
-    let v: v128;
-    let $sroa_list_repr_95: ref Array<u8>;
+    let $sroa_list_repr_88: ref Array<u8>;
     $drop_spill_10 = struct.new "core:linear//LinearArray<u8>" { block: local.tee block(struct.new "core:linear//Block" { ptr: "mem/realloc"(0, 0, 16, 4), bytes: 4 }), len: 4 };
     builtin::store_u8(local.tee $load_0(block.ptr), 1);
     written_57 = 1;
@@ -73,36 +74,8 @@ fn "cm_import_user_list_view_param.wado/run"() with Sink {
             drop("mem/realloc"($temp_2.ptr, $load_0, 1, 0));
         }
     }
-    $sroa_list_repr_95 = array.new_fixed<u8>(1, 2);
-    drop("cm_import_user_list_view_param.wado/$cm_binding__wasi:demo/sink@0.1.0#put"(local.tee $temp_2(struct.new "core:linear//ListView<u8>" { ptr: builtin::i32_wrap_i64($load_0 = "mem/realloc"(0, 0, 1, 2); written_57 = 0; b4: block {
-        l5: loop {
-            break_if b4 written_57 > -14;
-            v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value_u8($sroa_list_repr_95, written_57)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 1)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 2)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 3)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 4)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 5)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 6)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 7)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 8)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 9)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 10)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 11)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 12)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 13)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 14)), builtin::array_get_value_u8($sroa_list_repr_95, written_57 + 15));
-            builtin::store_v128($load_0 + written_57, v);
-            written_57 = written_57 + 16;
-            continue l5;
-        };
-    }; b6: block {
-        l7: loop {
-            break_if b6 (builtin::i64_extend_i32_s(written_57) + 3_i64) >= builtin::i64_extend_i32_s(2);
-            builtin::store_u8($load_0 + written_57, builtin::array_get_value_u8($sroa_list_repr_95, written_57));
-            written_57 = written_57 + 1;
-            builtin::store_u8($load_0 + written_57, builtin::array_get_value_u8($sroa_list_repr_95, written_57));
-            written_57 = written_57 + 1;
-            builtin::store_u8($load_0 + written_57, builtin::array_get_value_u8($sroa_list_repr_95, written_57));
-            written_57 = written_57 + 1;
-            builtin::store_u8($load_0 + written_57, builtin::array_get_value_u8($sroa_list_repr_95, written_57));
-            written_57 = written_57 + 1;
-            continue l7;
-        };
-    }; b8: block {
-        l9: loop {
-            break_if b8 written_57 >= 2;
-            builtin::store_u8($load_0 + written_57, builtin::array_get_value_u8($sroa_list_repr_95, written_57));
-            written_57 = written_57 + 1;
-            continue l9;
-        };
-    }; builtin::i64_extend_i32_u($load_0) | 8589934592_i64), len: 2, owned_bytes: 2, released: struct.new "core:prelude//$Cell<bool>" { value: 0 } })));
+    $sroa_list_repr_88 = array.new_fixed<u8>(1, 2);
+    drop("cm_import_user_list_view_param.wado/$cm_binding__wasi:demo/sink@0.1.0#put"(local.tee $temp_2(struct.new "core:linear//ListView<u8>" { ptr: builtin::i32_wrap_i64($load_0 = "mem/realloc"(0, 0, 1, 2); "core:rt/gc_array_to_memory$dae[src_start,len]"($sroa_list_repr_88, $load_0); builtin::i64_extend_i32_u($load_0) | 8589934592_i64), len: 2, owned_bytes: 2, released: struct.new "core:prelude//$Cell<bool>" { value: 0 } })));
     if ref.is_null($temp_2) == 0 {
         $temp_2.released.value = 1;
         if local.tee $load_0($temp_2.owned_bytes) > 0 {
@@ -127,6 +100,49 @@ fn "cm_import_user_list_view_param.wado/$cm_binding__wasi:demo/sink@0.1.0#put"(b
 fn "cm_import_user_list_view_param.wado/$cm_export__run"() {
     "cm_import_user_list_view_param.wado/run"();
     "wasi/task-return"(0);
+}
+
+fn "core:rt/gc_array_to_memory$dae[src_start,len]"(arr, ptr) {
+    let i: i32;
+    let v: v128;
+    let w: i64;
+    i = 0;
+    b9: block {
+        l10: loop {
+            break_if b9 i > -14;
+            v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value_u8(arr, i)), builtin::array_get_value_u8(arr, i + 1)), builtin::array_get_value_u8(arr, i + 2)), builtin::array_get_value_u8(arr, i + 3)), builtin::array_get_value_u8(arr, i + 4)), builtin::array_get_value_u8(arr, i + 5)), builtin::array_get_value_u8(arr, i + 6)), builtin::array_get_value_u8(arr, i + 7)), builtin::array_get_value_u8(arr, i + 8)), builtin::array_get_value_u8(arr, i + 9)), builtin::array_get_value_u8(arr, i + 10)), builtin::array_get_value_u8(arr, i + 11)), builtin::array_get_value_u8(arr, i + 12)), builtin::array_get_value_u8(arr, i + 13)), builtin::array_get_value_u8(arr, i + 14)), builtin::array_get_value_u8(arr, i + 15));
+            builtin::store_v128(ptr + i, v);
+            i = i + 16;
+            continue l10;
+        };
+    };
+    if i <= -6 {
+        w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 7)) << 56_i64);
+        builtin::store_i64(ptr + i, w);
+        i = i + 8;
+    }
+    b12: block {
+        l13: loop {
+            break_if b12 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(2);
+            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
+            i = i + 1;
+            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
+            i = i + 1;
+            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
+            i = i + 1;
+            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
+            i = i + 1;
+            continue l13;
+        };
+    };
+    b14: block {
+        l15: loop {
+            break_if b14 i >= 2;
+            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
+            i = i + 1;
+            continue l15;
+        };
+    };
 }
 
 export fn "cm_import_user_list_view_param.wado/$cm_export__run" as "run"
