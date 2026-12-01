@@ -14,7 +14,6 @@ use { decision_predicates } from "../src/gate_conditions.wado";
 use { Alternative, ParserRule } from "../src/ir.wado";
 use { Visibility } from "../src/ir_vocab.wado";
 use { CodeWriter } from "wado-lang:wadopoet";
-use { kind_id } from "./support/fixtures.wado";
 use {
     Diagnostics,
     RuleHeader,
@@ -24,6 +23,12 @@ use {
     ScanRuleCallElement,
     FollowArg,
 } from "../src/gir/gir.wado";
+
+fn test_kinds() -> TokenKinds {
+    let mut kinds = TokenKinds::empty();
+    kinds.intern("TK_X");
+    return kinds;
+}
 
 /// `r` is registered left-recursive: only then does `scan_r` take `min_prec`.
 /// Its two alternatives keep its scan a call rather than an inlined token test.
@@ -37,9 +42,7 @@ fn lr_ctx() -> EmitContext {
     ];
     let mut plan = ParserPlan::unmarked(rules.len());
     plan.lr_rule_snakes.insert("r");
-    let mut kinds = TokenKinds::empty();
-    kinds.intern("TK_X");
-    let mut analysis = GrammarAnalysis::new(&rules, kinds);
+    let mut analysis = GrammarAnalysis::new(&rules, test_kinds());
     let decisions = decision_predicates(&GenSettings {}, &mut analysis);
     let header = RuleHeader {
         name: "r",
@@ -82,7 +85,7 @@ fn self_ref_call(min_prec_arg: Option<i32>) -> ScanElement {
 test "alt-scan passes a self-ref's stamped min_prec verbatim" {
     let mut ctx = lr_ctx();
     let mut w = CodeWriter::new();
-    let x = kind_id(&ctx.vocabulary, &"TK_X");
+    let x = test_kinds().id_of("TK_X");
     let elements: List<ScanElement> = [
         ScanElement::Token(ScanTokenElement { kind: x }),
         self_ref_call(null),
