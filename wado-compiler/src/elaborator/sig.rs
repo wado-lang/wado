@@ -30,6 +30,14 @@ pub(crate) struct AssocConstSig {
     pub(crate) inherent_visibility: Option<Visibility>,
 }
 
+impl AssocConstSig {
+    /// The constant, where an inherent impl declares it and so its own claim
+    /// decides how far it reaches.
+    pub(crate) fn inherent_member(&self, defs: &DefTable) -> Option<DefId> {
+        self.inherent_visibility.map(|_| defs.def_at(self.decl))
+    }
+}
+
 /// Program-wide declaration facts, resolved once by the decl pass and read-only
 /// afterwards (WEP 2026-05-26). One entry per source declaration, holding what
 /// it *says*, never anything computed from a use site. AST survives inside an

@@ -297,7 +297,8 @@ impl Lowering {
                 | DefKind::VariantCase
                 | DefKind::FlagsMember
                 | DefKind::Impl
-                | DefKind::Method => {}
+                | DefKind::Method
+                | DefKind::Constant => {}
             }
         }
         // `type_id` spells a resolved type under these heads whether or not a
@@ -1062,6 +1063,7 @@ fn representative(
                 | DefKind::Trait
                 | DefKind::Impl
                 | DefKind::Method
+                | DefKind::Constant
                 | DefKind::World
                 | DefKind::Global
                 | DefKind::Variable

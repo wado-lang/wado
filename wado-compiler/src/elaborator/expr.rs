@@ -1289,8 +1289,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 unreachable!("an associated constant path names an owner and a member")
             };
             self.check_inherent_member_visibility(
-                assoc.inherent_visibility,
-                Some(&assoc.module),
+                assoc.inherent_member(self.tysys.resolutions.defs()),
                 MemberOwner::Named(&owner.name),
                 &member.name,
                 ImplMemberKind::AssociatedConstant,
@@ -2184,28 +2183,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Enforce an inherent impl member's rung of the visibility ladder.
     /// `owner` names the declaring type, resolved only to fill a diagnostic.
-    /// `visibility` is `None` where the member does not decide its own reach.
+    /// `member` is `None` where the member does not decide its own reach.
     pub(super) fn check_inherent_member_visibility(
         &self,
-        visibility: Option<Visibility>,
-        impl_module: Option<&ModuleSource>,
+        member: Option<DefId>,
         owner: MemberOwner<'_>,
         member_name: &str,
         member_kind: ImplMemberKind,
         node: Option<ast::AstId>,
         span: Span,
     ) {
-        let (Some(visibility), Some(impl_module)) = (visibility, impl_module) else {
+        let Some(member) = member else {
             return;
         };
-        let vantage = self.visibility_vantage(node);
-        let Some(reach) = self
+        let reach = self.tysys.resolutions.reach(member);
+        if self
             .symbols
             .reaches()
-            .barrier(visibility, impl_module, &vantage)
-        else {
+            .admits(&reach, &self.visibility_vantage(node))
+        {
             return;
-        };
+        }
         let type_name = match owner {
             MemberOwner::Type(id) => self.tysys.type_id_to_string(id),
             MemberOwner::Named(name) => name.to_string(),
@@ -2221,6 +2219,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         });
     }
 
+    /// How far the field `field_name` of the struct `struct_def` reaches,
+    /// where that leaves out the module `node` is read in.
+    fn field_barrier(
+        &self,
+        struct_def: DefId,
+        field_name: &str,
+        node: Option<ast::AstId>,
+    ) -> Option<Reach> {
+        let defs = self.tysys.resolutions.defs();
+        let field = *defs
+            .members(struct_def)
+            .iter()
+            .find(|&&member| defs.name(member) == field_name)?;
+        let reach = self.tysys.resolutions.reach(field);
+        let admitted = self
+            .symbols
+            .reaches()
+            .admits(&reach, &self.visibility_vantage(node));
+        (!admitted).then_some(reach)
+    }
+
     pub(super) fn check_field_visibility(
         &mut self,
         struct_type: TypeId,
@@ -2229,7 +2248,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
     ) {
         let resolved = self.tysys.type_table.borrow().get(struct_type).clone();
-        let (struct_name, module_source) = match resolved {
+        let (struct_name, _) = match resolved {
             ResolvedType::Struct { .. } => self
                 .tysys
                 .type_table
@@ -2247,18 +2266,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             _ => return,
         };
 
-        let vantage = self.visibility_vantage(node);
-        let Some(struct_info) = self.struct_fields_of_type(struct_type) else {
+        let Some(struct_def) = self.tysys.type_table.borrow().nominal_def(struct_type) else {
             return;
         };
-        let Some((.., vis)) = struct_info.fields.iter().find(|(n, ..)| n == field_name) else {
-            return;
-        };
-        if let Some(reach) = self
-            .symbols
-            .reaches()
-            .barrier(*vis, &module_source, &vantage)
-        {
+        if let Some(reach) = self.field_barrier(struct_def, field_name, node) {
             let _ = self.emit(TypeError::PrivateFieldAccess {
                 struct_name,
                 field_name: field_name.to_string(),
@@ -4546,18 +4557,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let provided_names: IndexSet<String> = fields.iter().map(|f| f.name.clone()).collect();
         // A non-pub field may be neither set nor spread-read from another module;
         // omitting one with a default is fine, the default running in its own module.
-        let vantage = self.visibility_vantage(Some(struct_lit.id));
         let (struct_field_defaults, hidden_fields): (
             Vec<Option<ast::Expr>>,
             IndexMap<String, Reach>,
         ) = match self.struct_fields_of_written_decl(struct_decl) {
             Some(info) => {
-                let reaches = self.symbols.reaches();
+                let struct_def =
+                    struct_decl.expect("a written struct's fields come from its declaration");
                 let hidden = info
                     .fields
                     .iter()
-                    .filter_map(|(name, _, vis)| {
-                        let reach = reaches.barrier(*vis, &struct_module_source, &vantage)?;
+                    .filter_map(|(name, ..)| {
+                        let reach = self.field_barrier(struct_def, name, Some(struct_lit.id))?;
                         Some((name.clone(), reach))
                     })
                     .collect();
@@ -4860,14 +4871,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         }
         for (name, &base_idx) in &final_base_src {
-            let Some((module, fields)) = &base_info[base_idx].1 else {
+            if base_info[base_idx].1.is_none() {
+                continue;
+            }
+            let Some(base_def) = self
+                .tysys
+                .type_table
+                .borrow()
+                .nominal_def(base_types[base_idx])
+            else {
                 continue;
             };
-            let vantage = self.visibility_vantage(Some(struct_lit.id));
-            let Some((.., vis)) = fields.iter().find(|(n, ..)| n == name) else {
-                continue;
-            };
-            if let Some(reach) = self.symbols.reaches().barrier(*vis, module, &vantage) {
+            if let Some(reach) = self.field_barrier(base_def, name, Some(struct_lit.id)) {
                 let _ = self.emit(TypeError::PrivateFieldAccess {
                     struct_name: self.tysys.type_id_to_string(base_types[base_idx]),
                     field_name: name.clone(),

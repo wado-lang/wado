@@ -4569,8 +4569,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // This path answers the call itself, so the ladder is enforced here
         // rather than in `resolve_method_call_with`.
         self.check_inherent_member_visibility(
-            inherent_visibility,
-            impl_module.as_ref(),
+            inherent_visibility.and(method_def),
             MemberOwner::Type(output_type),
             &method_call.method,
             ImplMemberKind::Method,

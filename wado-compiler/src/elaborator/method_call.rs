@@ -952,8 +952,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         );
 
         self.check_inherent_member_visibility(
-            inherent_visibility,
-            inherent_impl_module.as_ref(),
+            inherent_visibility.and(dispatched_method_def),
             MemberOwner::Type(base_type_id),
             method_name,
             ImplMemberKind::Method,

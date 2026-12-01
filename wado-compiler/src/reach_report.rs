@@ -8,14 +8,14 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use crate::ast::{AstId, ImplBlock, Item, Module, Visibility};
+use crate::ast::{AstId, Item, Visibility};
+use crate::defs::{DefId, DefKind};
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
 use crate::reach::{PathSet, Reach, Reaches, bound_attribute};
+use crate::resolve::Resolutions;
 use crate::semantics::Semantics;
-use crate::signature_reach::head_reach;
 use crate::token::Span;
-use crate::unparse::unparse_type_into;
 
 /// What one entry reports on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,19 +59,29 @@ impl ReachEntry {
 /// is not unmatched, though no reach can list it.
 #[must_use]
 pub fn reach_report(sem: &Semantics, left_out: &[String]) -> Vec<ReachEntry> {
-    // A loader error leaves an empty `Semantics`, which answers nothing.
-    let Some(entry) = sem.modules.get(&sem.entry_module_source) else {
+    // A loader error leaves an empty `Semantics`, and one that stopped before
+    // resolving weighs no reach: neither answers.
+    let (Some(entry), Some(resolutions)) =
+        (sem.modules.get(&sem.entry_module_source), sem.resolutions())
+    else {
         return Vec::new();
     };
     assert!(
         entry.items.iter().all(|item| matches!(item, Item::Use(_))),
         "the entry must only import the package's modules"
     );
+    let defs = resolutions.defs();
     let reaches = sem.symbols.reaches();
     let users = Users::collect(sem, reaches);
     let mut entries = Vec::new();
     let package = sem.entry_module_source.package_id();
     let package_paths = package_paths(sem, reaches);
+    let mut scoped: IndexMap<&ModuleSource, Vec<DefId>> = IndexMap::default();
+    for def in defs.iter() {
+        if matches!(defs.visibility(def), Visibility::Within(_)) {
+            scoped.entry(defs.module(def)).or_default().push(def);
+        }
+    }
     for (source, module) in &sem.modules {
         if !matches!(source, ModuleSource::Local { .. }) || source.package_id() != package {
             continue;
@@ -99,33 +109,26 @@ pub fn reach_report(sem: &Semantics, left_out: &[String]) -> Vec<ReachEntry> {
                 owned(users.by_module.get(source)),
             ));
         }
-        for decl in scoped_declarations(module) {
-            let Visibility::Within(scope) = decl.visibility else {
+        for &def in scoped.get(source).into_iter().flatten() {
+            let Visibility::Within(scope) = defs.visibility(def) else {
                 unreachable!("only path-scoped declarations are listed");
-            };
-            let cap = match decl.enclosing {
-                Enclosing::Module => Reach::Everywhere,
-                Enclosing::Owner(visibility) => reaches.reach(visibility, source),
-                // An analysis that stopped before resolving leaves the head's
-                // names unweighed, and the CLI warns its result incomplete.
-                Enclosing::Impl(block) => {
-                    sem.resolutions().map_or(Reach::Everywhere, |resolutions| {
-                        head_reach(resolutions, block)
-                    })
-                }
             };
             let mut sets = vec![reaches.scope(scope)];
             sets.extend(report.bound);
-            entries.push(report.entry(
-                Subject::Declaration {
-                    name: decl.name,
-                    def: decl.id,
-                },
-                decl.span,
-                reaches.meet(&reaches.reach(decl.visibility, source), &cap),
-                sets,
-                owned(users.by_def.get(&decl.id)),
-            ));
+            let id = defs.ast_id(def);
+            entries.push(
+                report.entry(
+                    Subject::Declaration {
+                        name: rendered_name(resolutions, def),
+                        def: id,
+                    },
+                    defs.span(def)
+                        .expect("a path-scoped declaration is written"),
+                    resolutions.reach(def),
+                    sets,
+                    owned(users.by_def.get(&id)),
+                ),
+            );
         }
     }
     entries.sort_by(|a, b| (&a.module, a.line).cmp(&(&b.module, b.line)));
@@ -253,123 +256,22 @@ impl Reporter<'_> {
     }
 }
 
-/// What a declaration's reach is capped by.
-enum Enclosing<'m> {
-    Module,
-    /// A struct's or a resource's own modifier.
-    Owner(Visibility),
-    Impl(&'m ImplBlock),
-}
-
-struct ScopedDecl<'m> {
-    name: String,
-    id: AstId,
-    visibility: Visibility,
-    span: Span,
-    enclosing: Enclosing<'m>,
-}
-
-/// Each declaration of `module` whose modifier is `internal("…")`.
-fn scoped_declarations(module: &Module) -> Vec<ScopedDecl<'_>> {
-    let mut found = Vec::new();
-    let mut take = |name: String, id, visibility, span, enclosing| {
-        if matches!(visibility, Visibility::Within(_)) {
-            found.push(ScopedDecl {
-                name,
-                id,
-                visibility,
-                span,
-                enclosing,
-            });
-        }
+/// `def` as a report names it: a field under its struct (`Point.x`), any
+/// other member under its owner (`Point::origin`), and an `impl` block's
+/// member under the type the block is for.
+fn rendered_name(resolutions: &Resolutions, def: DefId) -> String {
+    let defs = resolutions.defs();
+    let name = defs.name(def);
+    let Some(parent) = defs.parent(def) else {
+        return name.to_string();
     };
-    for item in &module.items {
-        match item {
-            Item::Function(f) => take(
-                f.name.clone(),
-                f.id,
-                f.visibility,
-                f.name_span,
-                Enclosing::Module,
-            ),
-            Item::Struct(s) => {
-                take(
-                    s.name.clone(),
-                    s.id,
-                    s.visibility,
-                    s.name_span,
-                    Enclosing::Module,
-                );
-                for field in &s.fields {
-                    let name = format!("{}.{}", s.name, field.name);
-                    let owner = Enclosing::Owner(s.visibility);
-                    take(name, field.id, field.visibility, field.name_span, owner);
-                }
-            }
-            Item::Impl(block) => {
-                let mut owner = String::new();
-                unparse_type_into(&block.ty, &mut owner);
-                for method in &block.methods {
-                    let name = format!("{owner}::{}", method.name);
-                    let head = Enclosing::Impl(block);
-                    take(name, method.id, method.visibility, method.name_span, head);
-                }
-                for constant in &block.constants {
-                    let name = format!("{owner}::{}", constant.name);
-                    let head = Enclosing::Impl(block);
-                    take(
-                        name,
-                        constant.id,
-                        constant.visibility,
-                        constant.name_span,
-                        head,
-                    );
-                }
-            }
-            Item::Resource(r) => {
-                take(
-                    r.name.clone(),
-                    r.id,
-                    r.visibility,
-                    r.name_span,
-                    Enclosing::Module,
-                );
-                for method in &r.methods {
-                    let name = format!("{}::{}", r.name, method.name);
-                    let owner = Enclosing::Owner(r.visibility);
-                    take(name, method.id, method.visibility, method.name_span, owner);
-                }
-            }
-            Item::TupleTypeDecl(d) => {
-                let mut head = String::new();
-                unparse_type_into(&d.head, &mut head);
-                take(head, d.id, d.visibility, d.span, Enclosing::Module);
-            }
-            other => {
-                let Some(visibility) = other.visibility() else {
-                    continue;
-                };
-                let name = declared_name(other).expect("an item with a modifier has a name");
-                take(
-                    name.to_string(),
-                    other.id(),
-                    visibility,
-                    other.span(),
-                    Enclosing::Module,
-                );
-            }
-        }
-    }
-    found
-}
-
-fn declared_name(item: &Item) -> Option<&str> {
-    match item {
-        Item::Interface(d) => Some(&d.name),
-        Item::Trait(d) => Some(&d.name),
-        Item::Global(d) => Some(&d.name),
-        Item::BuiltinTypeDecl(d) => Some(&d.name),
-        other => other.type_decl().map(|head| head.name),
+    match defs.kind(parent) {
+        DefKind::Struct => format!("{}.{name}", defs.name(parent)),
+        DefKind::Impl => match resolutions.impl_self_decl(defs.ast_id(parent)) {
+            Some(owner) => format!("{}::{name}", defs.name(owner)),
+            None => name.to_string(),
+        },
+        _ => format!("{}::{name}", defs.name(parent)),
     }
 }
 

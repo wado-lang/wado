@@ -85,6 +85,10 @@ impl Walk<'_> {
         self.reaches.reach(visibility, self.source)
     }
 
+    fn member_reach(&self, id: AstId) -> Reach {
+        self.resolutions.reach(self.resolutions.defs().def_at(id))
+    }
+
     fn item(&mut self, item: &Item) {
         match item {
             Item::Function(f) => {
@@ -93,24 +97,16 @@ impl Walk<'_> {
             }
             Item::Impl(block) => {
                 let head = head_reach(self.resolutions, block);
-                // A trait impl's member carries no modifier of its own, so the
-                // head is all that decides; an inherent one's own claim caps.
-                let claimed = |walk: &Self, declared: Reach| match block.trait_type {
-                    Some(_) => head.clone(),
-                    None => walk.reaches.meet(&declared, &head),
-                };
                 for binding in &block.associated_types {
                     self.type_params(&binding.type_params, &binding.name, &head);
                     self.ty(&binding.ty, &binding.name, &head);
                 }
                 for method in &block.methods {
-                    let declared = self.declared(method.visibility, method.is_export);
-                    let reach = claimed(self, declared);
+                    let reach = self.member_reach(method.id);
                     self.function(method, &reach);
                 }
                 for c in &block.constants {
-                    let declared = self.declared(c.visibility, false);
-                    let reach = claimed(self, declared);
+                    let reach = self.member_reach(c.id);
                     self.ty(&c.ty, &c.name, &reach);
                 }
             }
@@ -146,9 +142,7 @@ impl Walk<'_> {
                 let reach = self.declared(decl.visibility, false);
                 self.type_params(&decl.type_params, &decl.name, &reach);
                 for field in &decl.fields {
-                    let field_reach = self
-                        .reaches
-                        .meet(&self.declared(field.visibility, false), &reach);
+                    let field_reach = self.member_reach(field.id);
                     self.ty(&field.ty, &decl.name, &field_reach);
                 }
             }

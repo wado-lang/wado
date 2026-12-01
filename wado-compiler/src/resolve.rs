@@ -20,6 +20,7 @@ use crate::name::{
     split_namespace_member,
 };
 use crate::reach::Reach;
+use crate::signature_reach::head_reach;
 use crate::symbol::{GlobalSymbol, Symbol, SymbolKind, SymbolTable};
 use crate::tir::{EffectParam, EffectRef};
 use crate::token::Span;
@@ -130,6 +131,28 @@ pub struct Resolutions {
     /// Each `..X` site repeating the non-pack `X`, keyed by the site, and the
     /// pack its signature minted for the repetition's length.
     repeat_packs: IndexMap<AstId, AstId>,
+    /// How far each `impl` block's members reach, by the block.
+    impl_reaches: IndexMap<DefId, ImplReach>,
+}
+
+/// An `impl` block's head reach, and whether the block implements a trait,
+/// whose members carry no claim of their own.
+#[derive(Debug)]
+struct ImplReach {
+    head: Reach,
+    trait_impl: bool,
+}
+
+/// Every `impl` block, those in function bodies included.
+struct ImplBlocks<'a>(Vec<&'a ast::ImplBlock>);
+
+impl<'a> AstVisitor<'a> for ImplBlocks<'a> {
+    fn visit_item(&mut self, item: &'a Item) {
+        if let Item::Impl(block) = item {
+            self.0.push(block);
+        }
+        ast::walk_item(self, item);
+    }
 }
 
 /// A generic associated type's own parameter, by its slot in the family.
@@ -369,7 +392,7 @@ impl Resolutions {
             }
             used_imports.insert(module_source.clone(), resolver.used_imports);
         }
-        Self {
+        let mut resolutions = Self {
             defs,
             refs,
             used_imports,
@@ -384,6 +407,52 @@ impl Resolutions {
             family_params,
             impl_heads,
             repeat_packs,
+            impl_reaches: IndexMap::default(),
+        };
+        let mut blocks = ImplBlocks(Vec::new());
+        for module in modules.values() {
+            for item in &module.items {
+                blocks.visit_item(item);
+            }
+        }
+        let impl_reaches = blocks
+            .0
+            .into_iter()
+            .map(|block| {
+                let reach = ImplReach {
+                    head: head_reach(&resolutions, block),
+                    trait_impl: block.trait_type.is_some(),
+                };
+                (resolutions.defs.def_at(block.id), reach)
+            })
+            .collect();
+        resolutions.impl_reaches = impl_reaches;
+        resolutions
+    }
+
+    /// How far `def` reaches: its own claim, capped by what encloses it. A
+    /// field reaches no further than its struct, a resource's or an
+    /// interface's method than its owner, and an `impl` block's member than
+    /// the block's head. A trait's method and a trait impl's member claim
+    /// nothing of their own, and reach as far as what encloses them.
+    #[must_use]
+    pub fn reach(&self, def: DefId) -> Reach {
+        let own = self.defs.reach(def);
+        let Some(parent) = self.defs.parent(def) else {
+            return own;
+        };
+        let (cap, claims) = match self.defs.kind(parent) {
+            DefKind::Impl => {
+                let block = &self.impl_reaches[&parent];
+                (block.head.clone(), !block.trait_impl)
+            }
+            DefKind::Trait => (self.reach(parent), false),
+            _ => (self.reach(parent), true),
+        };
+        if claims {
+            self.defs.reaches().meet(&own, &cap)
+        } else {
+            cap
         }
     }
 

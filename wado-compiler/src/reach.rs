@@ -225,19 +225,6 @@ impl Reaches {
         }
     }
 
-    /// How far what `declaring` declares with `visibility` reaches, where that
-    /// leaves `from` out; `None` where `from` may name it.
-    #[must_use]
-    pub fn barrier(
-        &self,
-        visibility: Visibility,
-        declaring: &ModuleSource,
-        from: &ModuleSource,
-    ) -> Option<Reach> {
-        let reach = self.reach(visibility, declaring);
-        (!self.admits(&reach, from)).then_some(reach)
-    }
-
     /// The first of `fields` reaching less far than a struct `declaring`
     /// declares with `visibility`. A struct with none is open: wherever it is
     /// named, its fields are too, so building one from them bypasses nothing
