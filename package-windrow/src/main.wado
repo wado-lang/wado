@@ -7,7 +7,9 @@
 use { is_source, read_source, grammars, Scanner, Measure, AddedLines } from "./lib.wado";
 use { left_out_among } from "./left_out.wado";
 use { Cache, Entry, LIMIT } from "./cache.wado";
-use { args, println, eprintln, read_stdin, Stdin, Stdout, Stderr, Environment } from "core:cli";
+use { args, exit, println, eprintln, read_stdin, Stdin, Stdout, Stderr, Environment, Exit } from "core:cli";
+use { parse } from "core:args";
+use { Deserialize } from "core:serde";
 use fs from "core:fs";
 use { Preopens, WalkEntry } from "core:fs";
 use { HashSet } from "core:collections";
@@ -82,48 +84,49 @@ fn git_files(root: &String) -> Result<List<String>, String> with Process {
     return Result::Ok(listed.split("\u{0}").filter(|p| !p.is_empty()).map(|p| p.to_string()).collect());
 }
 
+global USAGE: String = "usage: windrow [--min-tokens N] [--similarity S] [--names] [--diff] [--cache DIR] <path>…";
+
+struct Options {
+    min_tokens: i32 = 40,
+    similarity: f64 = 0.8,
+    names: bool = false,
+    diff: bool = false,
+    cache: Option<String> = null,
+    #[wire(positional)]
+    paths: List<String> = [],
+}
+
+impl Deserialize for Options;
+
+fn usage(problem: String) -> ! with (Stderr, Exit) {
+    eprintln(`${problem}\n${USAGE}`);
+    exit(2);
+}
+
 fn seconds(span: Mark) -> f64 {
     return span as u64 as f64 / 1e9;
 }
 
-export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, MonotonicClock) {
+export fn run() with (Stdout, Stderr, Stdin, Environment, Exit, Preopens, Process, MonotonicClock) {
     let started = MonotonicClock::now();
-    let argv = args();
-    let mut min_tokens = 40;
-    let mut similarity = 0.8;
-    let mut measure = Measure::Shape;
-    let mut added: Option<AddedLines> = null;
-    let mut cache_dir: Option<String> = null;
-    let mut roots: List<String> = [];
-    for let mut i = 0; i < argv.len(); i += 1 {
-        if argv[i] == "--min-tokens" {
-            i += 1;
-            assert i < argv.len(), "--min-tokens takes a number";
-            min_tokens = i32::from_str(&argv[i]).expect("--min-tokens takes a number");
-        } else if argv[i] == "--names" {
-            measure = Measure::ShapeOrNames;
-        } else if argv[i] == "--diff" {
-            assert added matches { null }, "--diff reads stdin once";
-            let diff = String::try_from_utf8(read_stdin().expect("--diff reads a diff on stdin"));
-            added = Some(AddedLines::of(&diff.expect("--diff reads a diff in UTF-8")));
-        } else if argv[i] == "--cache" {
-            i += 1;
-            assert i < argv.len(), "--cache takes a directory";
-            cache_dir = Some(argv[i]);
-        } else if argv[i] == "--similarity" {
-            i += 1;
-            assert i < argv.len(), "--similarity takes a number";
-            similarity = f64::from_str(&argv[i]).expect("--similarity takes a number");
-            assert 0.0 < similarity && similarity <= 1.0, "--similarity must be in (0, 1]";
-        } else {
-            roots.push(argv[i]);
-        }
-    }
-    assert !roots.is_empty(), "name the paths to scan";
+    let options = match parse::<Options>(args()) {
+        Ok(o) && o.paths.is_empty() => usage("name the paths to scan"),
+        Ok(o) && !(0.0 < o.similarity && o.similarity <= 1.0) => usage("--similarity must be in (0, 1]"),
+        Ok(o) => o,
+        Err(e) => usage(`${e}`),
+    };
+    let Options { min_tokens, similarity, cache, .. } = options;
+    let measure = if options.names { Measure::ShapeOrNames } else { Measure::Shape };
+    let added: Option<AddedLines> = if options.diff {
+        let diff = String::try_from_utf8(read_stdin().expect("--diff reads a diff on stdin"));
+        Some(AddedLines::of(&diff.expect("--diff reads a diff in UTF-8")));
+    } else {
+        null;
+    };
     // Roots may overlap, and a file read twice would be its own copy.
     let mut seen = HashSet::<String>::new();
     let mut paths: List<String> = [];
-    for let root of &roots {
+    for let root of &options.paths {
         for let path of source_files(root) {
             let path = fs::normalize(&path).expect("a walked path stays in the preopen");
             if seen.insert(path) {
@@ -139,7 +142,7 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Process, Mon
         },
     };
     let mut scanner = Scanner::new(min_tokens, measure);
-    let mut cache = cache_dir.map(|dir| Cache::of(&dir, &scanner, &grammars()).expect(
+    let mut cache = cache.map(|dir| Cache::of(&dir, &scanner, &grammars()).expect(
         "--cache takes a directory it can create",
     ));
     let mut paths_read: List<String> = [];
