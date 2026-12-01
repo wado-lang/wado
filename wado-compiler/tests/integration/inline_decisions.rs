@@ -77,7 +77,7 @@ fn a_site_names_its_decision_and_why() {
         log.contains(
             "site `work` in entry.wado at entry.wado:8:14 (cold, in the run from entry.wado:7:9) \
              -> `medium` in entry.wado: declined, a cold site takes only `#[inline(always)]` or a \
-             callee that shrinks it"
+             callee within one instruction of the call"
         ),
         "{log}"
     );

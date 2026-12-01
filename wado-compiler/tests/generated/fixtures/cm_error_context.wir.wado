@@ -262,25 +262,27 @@ type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(51)
 
-type "functype//wasi/error-context-drop" = fn(i32);  // TypeId(52)
+type "functype//core:rt/gc_array_to_memory$spec0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(52)
 
-type "functype//wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>" = fn() -> i64;  // TypeId(53)
+type "functype//wasi/error-context-drop" = fn(i32);  // TypeId(53)
 
-type "functype//wasi/task-return:handle" = fn(i32, i32, i32, i64, i32, i32, i32, i32);  // TypeId(54)
+type "functype//wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>" = fn() -> i64;  // TypeId(54)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode" = fn(i32);  // TypeId(55)
+type "functype//wasi/task-return:handle" = fn(i32, i32, i32, i64, i32, i32, i32, i32);  // TypeId(55)
 
-type "functype//wasi/resource-drop:wasi:http/types.wado#Request" = fn(i32);  // TypeId(56)
+type "functype//wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode" = fn(i32);  // TypeId(56)
 
-type "functype//wasi/future-write:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>" = fn(i32, i32) -> i32;  // TypeId(57)
+type "functype//wasi/resource-drop:wasi:http/types.wado#Request" = fn(i32);  // TypeId(57)
 
-type "functype//wasi/future-drop-writable:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>" = fn(i32);  // TypeId(58)
+type "functype//wasi/future-write:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>" = fn(i32, i32) -> i32;  // TypeId(58)
 
-type "functype//cm_error_context.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields" = fn() -> i32;  // TypeId(59)
+type "functype//wasi/future-drop-writable:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>" = fn(i32);  // TypeId(59)
 
-type "functype//cm_error_context.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new" = fn(i32, ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>", i32) -> ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";  // TypeId(60)
+type "functype//cm_error_context.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields" = fn() -> i32;  // TypeId(60)
 
-type "functype//cm_error_context.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(61)
+type "functype//cm_error_context.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new" = fn(i32, ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>", i32) -> ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";  // TypeId(61)
+
+type "functype//cm_error_context.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(62)
 
 import fn wasi/error-context-new from "wasi/error-context-new";
 import fn mem/realloc from "mem/realloc";
@@ -340,60 +342,23 @@ fn "cm_error_context.wado/$cm_task_entry__handle"(request) with ErrorContext, Re
     let response: ref null "core:prelude//$Resource";
     let _tx_future: ref null "core:prelude//$Resource";
     let $pattern_temp_1: ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";
+    let packed: i64;
+    let len_188: i32;
     let handle: i32;
     let ptr_194: i32;
-    let i: i32;
-    let w: i64;
-    ptr_194 = builtin::i32_wrap_i64(local.tee w(ptr_194 = "mem/realloc"(0, 0, 1, 18); i = 0; b4: block {
-        l5: loop {
-            break_if b4 (builtin::i64_extend_i32_s(i) + 8_i64) > builtin::i64_extend_i32_s(10);
-            w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 7)) << 56_i64);
-            builtin::store_i64(ptr_194 + i, w);
-            i = i + 8;
-            w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 7)) << 56_i64);
-            builtin::store_i64(ptr_194 + i, w);
-            i = i + 8;
-            continue l5;
-        };
-    }; b6: block {
-        l7: loop {
-            break_if b6 i > 10;
-            w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i + 7)) << 56_i64);
-            builtin::store_i64(ptr_194 + i, w);
-            i = i + 8;
-            continue l7;
-        };
-    }; b8: block {
-        l9: loop {
-            break_if b8 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(18);
-            builtin::store_u8(ptr_194 + i, builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i));
-            i = i + 1;
-            builtin::store_u8(ptr_194 + i, builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i));
-            i = i + 1;
-            builtin::store_u8(ptr_194 + i, builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i));
-            i = i + 1;
-            builtin::store_u8(ptr_194 + i, builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i));
-            i = i + 1;
-            continue l9;
-        };
-    }; b10: block {
-        l11: loop {
-            break_if b10 i >= 18;
-            builtin::store_u8(ptr_194 + i, builtin::array_get_value_u8(global:cm_error_context.wado::$const_obj_1, i));
-            i = i + 1;
-            continue l11;
-        };
-    }; builtin::i64_extend_i32_u(ptr_194) | 77309411328_i64));
-    i = builtin::i32_wrap_i64(w >> 32_i64);
-    handle = "wasi/error-context-new"(ptr_194, i);
-    drop("mem/realloc"(ptr_194, i, 1, 0));
+    ptr_194 = "mem/realloc"(0, 0, 1, 18);
+    "core:rt/gc_array_to_memory$spec0$dae[src_start,len]"(global:cm_error_context.wado::$const_obj_1, ptr_194);
+    ptr_194 = builtin::i32_wrap_i64(local.tee packed(builtin::i64_extend_i32_u(ptr_194) | 77309411328_i64));
+    len_188 = builtin::i32_wrap_i64(packed >> 32_i64);
+    handle = "wasi/error-context-new"(ptr_194, len_188);
+    drop("mem/realloc"(ptr_194, len_188, 1, 0));
     ptr_194 = handle;
     if ref.is_null(ref.null eq) == 0 {
     } else {
         "wasi/error-context-drop"(ptr_194);
     }
-    ptr_194 = builtin::i32_wrap_i64(local.tee w("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
-    i = builtin::i32_wrap_i64(w >> 32_i64);
+    ptr_194 = builtin::i32_wrap_i64(local.tee packed("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
+    len_188 = builtin::i32_wrap_i64(packed >> 32_i64);
     response = local.tee $pattern_temp_1("cm_error_context.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"("cm_error_context.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"(), global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0, ptr_194)).0;
     _tx_future = $pattern_temp_1.1;
     if @unlikely(ref.is_null(local.tee response(ref.cast "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some"(struct.new "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some" { discriminant: 1, payload_0: response }).payload_0).backing) == 0) {
@@ -403,7 +368,7 @@ fn "cm_error_context.wado/$cm_task_entry__handle"(request) with ErrorContext, Re
     "wasi/task-return:handle"(0, ptr_194, 0, 0_i64, 0, 0, 0, 0);
     drop("cm_error_context.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
-    }; i, global:cm_error_context.wado::$const_obj_0));
+    }; len_188, global:cm_error_context.wado::$const_obj_0));
     if ref.is_null(_tx_future) == 0 {
         if ref.is_null(_tx_future.backing) == 0 {
         } else {
@@ -718,51 +683,45 @@ fn "cm_error_context.wado/$cm_future_write_core:prelude/option.wado/Result<core:
 
 fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
     let i: i32;
+    let v: v128;
     let w: i64;
-    let $licm_arith_7: i32;
+    let $licm_arith_9: i32;
     i = 0;
-    $licm_arith_7 = len - 8;
-    b89: block {
-        l90: loop {
-            break_if b89 (builtin::i64_extend_i32_s(i) + 8_i64) > builtin::i64_extend_i32_s($licm_arith_7);
-            w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 7)) << 56_i64);
-            builtin::store_i64(ptr + i, w);
-            i = i + 8;
-            w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 7)) << 56_i64);
-            builtin::store_i64(ptr + i, w);
-            i = i + 8;
-            continue l90;
+    $licm_arith_9 = len - 16;
+    b81: block {
+        l82: loop {
+            break_if b81 i > $licm_arith_9;
+            v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value_u8(arr, i)), builtin::array_get_value_u8(arr, i + 1)), builtin::array_get_value_u8(arr, i + 2)), builtin::array_get_value_u8(arr, i + 3)), builtin::array_get_value_u8(arr, i + 4)), builtin::array_get_value_u8(arr, i + 5)), builtin::array_get_value_u8(arr, i + 6)), builtin::array_get_value_u8(arr, i + 7)), builtin::array_get_value_u8(arr, i + 8)), builtin::array_get_value_u8(arr, i + 9)), builtin::array_get_value_u8(arr, i + 10)), builtin::array_get_value_u8(arr, i + 11)), builtin::array_get_value_u8(arr, i + 12)), builtin::array_get_value_u8(arr, i + 13)), builtin::array_get_value_u8(arr, i + 14)), builtin::array_get_value_u8(arr, i + 15));
+            builtin::store_v128(ptr + i, v);
+            i = i + 16;
+            continue l82;
         };
     };
-    b91: block {
-        l92: loop {
-            break_if b91 i > $licm_arith_7;
-            w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 7)) << 56_i64);
-            builtin::store_i64(ptr + i, w);
-            i = i + 8;
-            continue l92;
+    if i <= (len - 8) {
+        w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 7)) << 56_i64);
+        builtin::store_i64(ptr + i, w);
+        i = i + 8;
+    }
+    b84: block {
+        l85: loop {
+            break_if b84 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
+            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
+            i = i + 1;
+            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
+            i = i + 1;
+            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
+            i = i + 1;
+            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
+            i = i + 1;
+            continue l85;
         };
     };
-    b93: block {
-        l94: loop {
-            break_if b93 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
+    b86: block {
+        l87: loop {
+            break_if b86 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
             i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
-            i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
-            i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
-            i = i + 1;
-            continue l94;
-        };
-    };
-    b95: block {
-        l96: loop {
-            break_if b95 i >= len;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
-            i = i + 1;
-            continue l96;
+            continue l87;
         };
     };
 }
@@ -770,6 +729,49 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "core:rt/gc_array_to_memory$spec0$dae[src_start,len]"(arr, ptr) {
+    let i: i32;
+    let v: v128;
+    let w: i64;
+    i = 0;
+    b88: block {
+        l89: loop {
+            break_if b88 i > 2;
+            v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value_u8(arr, i)), builtin::array_get_value_u8(arr, i + 1)), builtin::array_get_value_u8(arr, i + 2)), builtin::array_get_value_u8(arr, i + 3)), builtin::array_get_value_u8(arr, i + 4)), builtin::array_get_value_u8(arr, i + 5)), builtin::array_get_value_u8(arr, i + 6)), builtin::array_get_value_u8(arr, i + 7)), builtin::array_get_value_u8(arr, i + 8)), builtin::array_get_value_u8(arr, i + 9)), builtin::array_get_value_u8(arr, i + 10)), builtin::array_get_value_u8(arr, i + 11)), builtin::array_get_value_u8(arr, i + 12)), builtin::array_get_value_u8(arr, i + 13)), builtin::array_get_value_u8(arr, i + 14)), builtin::array_get_value_u8(arr, i + 15));
+            builtin::store_v128(ptr + i, v);
+            i = i + 16;
+            continue l89;
+        };
+    };
+    if i <= 10 {
+        w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, i + 7)) << 56_i64);
+        builtin::store_i64(ptr + i, w);
+        i = i + 8;
+    }
+    b91: block {
+        l92: loop {
+            break_if b91 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(18);
+            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
+            i = i + 1;
+            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
+            i = i + 1;
+            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
+            i = i + 1;
+            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
+            i = i + 1;
+            continue l92;
+        };
+    };
+    b93: block {
+        l94: loop {
+            break_if b93 i >= 18;
+            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, i));
+            i = i + 1;
+            continue l94;
+        };
+    };
 }
 
 export fn "cm_error_context.wado/$cm_export__handle" as "handle"

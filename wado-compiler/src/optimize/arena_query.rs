@@ -21,7 +21,7 @@ use crate::nir_arena::{
 };
 use crate::nir_engine::Engine;
 use crate::nir_package::NirPackage;
-use crate::nir_value_graph::{ValueId, ValueKind};
+use crate::nir_value_graph::{ConstIdentity, ValueId, ValueKind};
 use crate::niri::EditSink;
 use crate::optimize::const_folding::EngineSink;
 use crate::optimize::mod_ref;
@@ -1125,6 +1125,7 @@ pub(super) fn is_hoistable_unop(op: NirUnaryOp) -> bool {
 pub(super) enum PureShape {
     Local(u32),
     Value(u32),
+    Constant(ConstIdentity),
     Field(Box<Self>, u32),
     Unary(u8, Box<Self>),
     Binary(u8, Box<Self>, Box<Self>),
@@ -1141,7 +1142,13 @@ impl PureShape {
     ) -> Option<Self> {
         let e = match op {
             Operand::Expr(e) => e,
-            Operand::Value(v) => return Some(Self::Value(v.index())),
+            Operand::Value(v) => {
+                return Some(
+                    body.values
+                        .constant_identity(v)
+                        .map_or(Self::Value(v.index()), Self::Constant),
+                );
+            }
         };
         let mut sub = |op: Operand| Self::of(body, op, local).map(Box::new);
         Some(match &body.exprs[e].kind {
@@ -1163,7 +1170,7 @@ impl PureShape {
     /// How many nodes the shape holds.
     pub(super) fn size(&self) -> usize {
         match self {
-            Self::Local(_) | Self::Value(_) => 1,
+            Self::Local(_) | Self::Value(_) | Self::Constant(..) => 1,
             Self::Field(inner, _) | Self::Unary(_, inner) | Self::Cast(_, inner) => {
                 1 + inner.size()
             }
@@ -1175,7 +1182,7 @@ impl PureShape {
     pub(super) fn locals(&self, out: &mut Vec<u32>) {
         match self {
             Self::Local(index) => out.push(*index),
-            Self::Value(_) => {}
+            Self::Value(_) | Self::Constant(..) => {}
             Self::Field(inner, _) | Self::Unary(_, inner) | Self::Cast(_, inner) => {
                 inner.locals(out);
             }
