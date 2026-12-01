@@ -2515,6 +2515,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
+    /// The element `&mut index` reaches, through `IndexRefMut`.
+    pub(super) fn resolve_mut_ref_element(
+        &mut self,
+        index: &ast::IndexExpr,
+        ctx: &mut FunctionContext,
+    ) -> TypeId {
+        let type_id = self.resolve_index_access(index, ctx, IndexAccess::Mutable);
+        if !ctx.scoped_subscripts.contains(&index.id) {
+            self.refuse_unscoped_element(index);
+        }
+        type_id
+    }
+
     /// Refuse `&mut index` where it outlives a call: its element is a copy the
     /// container stores back only once the call that takes it returns.
     pub(super) fn refuse_unscoped_element(&self, index: &ast::IndexExpr) {

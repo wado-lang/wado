@@ -1282,6 +1282,16 @@ pub(crate) fn dispatched_on_cell(
 /// resolved through `resolve_method_call_with(method_id: None,
 /// call_id: None)`, captured here so reify emits the synthetic calls
 /// without re-dispatching.
+/// How a loop reaches the iterator a place holds, each turn.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InPlaceWalk {
+    /// Through the `&mut` taken of the place once, before the first turn.
+    Held,
+    /// By a `next` on the place itself, its root reference read once: a
+    /// variable, or a type that is not `RefMut`, whose `&mut` lasts one turn.
+    EachTurn,
+}
+
 #[derive(Clone)]
 pub(crate) struct ForOfIteratorInfo {
     /// What the loop walks the operand as: a cell is walked as the `&mut` it
@@ -1290,10 +1300,9 @@ pub(crate) struct ForOfIteratorInfo {
     /// The call that turns the operand into what the loop walks. `None` where
     /// the loop walks the operand as it stands: an iterator.
     pub(crate) start: Option<ForOfStart>,
-    /// Whether the operand is an iterator in a place, which each turn advances
-    /// by a `next` on the place itself, so a `break` leaves it where the loop
-    /// stopped and no reference outlives a turn.
-    pub(crate) in_place: bool,
+    /// How the loop advances an iterator in a place, so a `break` leaves it
+    /// where the loop stopped. `None` where the operand is no such place.
+    pub(crate) in_place: Option<InPlaceWalk>,
     /// The `next` declaration dispatch chose. The loop spells no method name,
     /// so nothing else names it.
     pub(crate) next_def: Option<DefId>,

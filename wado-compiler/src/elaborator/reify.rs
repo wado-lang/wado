@@ -63,10 +63,10 @@ use crate::elaborator::float_literal::{FloatFormat, float_literal_bits};
 use crate::elaborator::method_lookup::adjusted_receiver_type;
 use crate::elaborator::sem::types::{
     BodyFacts, CoercionKind, DeclaredAttrs, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo,
-    FromCallFacts, ImplFacts, IndirectCallee, KeyValueCoercionFacts, ListViewConversion,
-    LiteralCallee, LiteralFromCall, MethodDispatch, MethodNames, OperatorDispatch,
-    SequenceCoercionFacts, StaticMethodDispatch, dispatched_on_cell, impl_self_layers,
-    with_body_facts,
+    FromCallFacts, ImplFacts, InPlaceWalk, IndirectCallee, KeyValueCoercionFacts,
+    ListViewConversion, LiteralCallee, LiteralFromCall, MethodDispatch, MethodNames,
+    OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch, dispatched_on_cell,
+    impl_self_layers, with_body_facts,
 };
 use crate::elaborator::stmt::{
     RefBinding, collect_pattern_bindings_with_index, remap_pattern_local,
@@ -681,7 +681,7 @@ impl ownership::BodyFacts for ReifyFacts<'_, '_> {
     fn walks_in_place(&self, for_of: AstId) -> bool {
         self.reify
             .ann_for_of_iterator(for_of)
-            .is_some_and(|info| info.in_place)
+            .is_some_and(|info| info.in_place.is_some())
     }
 }
 
@@ -3677,19 +3677,27 @@ impl<'a> Reify<'a> {
         }
         let iter_type = info.iter_type;
         let mut prefix = Vec::new();
-        let walked = if info.in_place {
-            // Its subscripts and the reference it is reached through are read
-            // once, so every turn advances the place the loop started on. A
-            // subscript that is a local is bound too: the body may reassign it.
-            let mut place = self.bind_subscripts_with(operand, |subscript| {
-                bind_fresh(ctx, "walked_index", subscript, &mut prefix)
-            });
-            let root = place_base_mut(&mut place);
-            if self.tysys.type_table.borrow().is_reference(root.type_id) {
-                *root = bind_fresh(ctx, "walked_root", root.clone(), &mut prefix);
-            }
-            // A `&mut` operand is walked at what it points to.
-            tir::to_layers_of(place, iter_type, &self.tysys.type_table.borrow())
+        let walked = if let Some(walk) = info.in_place {
+            let walked = match walk {
+                InPlaceWalk::Held => {
+                    let reference = self.mut_ref_of_place(operand);
+                    bind_fresh(ctx, "walked", reference, &mut prefix)
+                }
+                InPlaceWalk::EachTurn => {
+                    let mut place = operand;
+                    let root = place_base_mut(&mut place);
+                    let names_variable =
+                        matches!(
+                            root.kind,
+                            TirExprKind::Local { .. } | TirExprKind::GlobalVarGet { .. }
+                        ) && !self.tysys.type_table.borrow().is_reference(root.type_id);
+                    if !names_variable {
+                        *root = bind_fresh(ctx, "walked", root.clone(), &mut prefix);
+                    }
+                    place
+                }
+            };
+            tir::to_layers_of(walked, iter_type, &self.tysys.type_table.borrow())
         } else {
             let walked = match &info.start {
                 Some(start) => {
@@ -7489,28 +7497,38 @@ impl<'a> Reify<'a> {
     fn bind_subscripts_ahead(
         &self,
         ctx: &mut FunctionContext,
-        place: TirExpr,
+        mut place: TirExpr,
         what: &str,
         stmts: &mut Vec<TirStmt>,
-    ) -> TirExpr {
-        self.bind_subscripts_with(place, |subscript| {
-            Self::hoist_once(ctx, subscript, what, stmts)
-        })
-    }
-
-    /// `place` with each subscript replaced, in order, by what `bind` makes of
-    /// it.
-    fn bind_subscripts_with(
-        &self,
-        mut place: TirExpr,
-        mut bind: impl FnMut(TirExpr) -> TirExpr,
     ) -> TirExpr {
         let type_table = self.tysys.type_table.borrow();
         for subscript in source_place_subscripts_mut(&mut place, type_table.compiler_items()) {
             let unbound = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, subscript.span);
-            *subscript = bind(std::mem::replace(subscript, unbound));
+            let value = std::mem::replace(subscript, unbound);
+            *subscript = Self::hoist_once(ctx, value, what, stmts);
         }
         place
+    }
+
+    /// `&mut place`, as `&mut` written in the source takes it: a reference is
+    /// its own, and `*r` is `r`.
+    fn mut_ref_of_place(&self, place: TirExpr) -> TirExpr {
+        if self.tysys.type_table.borrow().is_reference(place.type_id) {
+            return place;
+        }
+        if let TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr,
+        } = place.kind
+        {
+            return *expr;
+        }
+        let (span, type_id) = (place.span, place.type_id);
+        mut_ref_expr(
+            place,
+            self.tysys.type_table.borrow_mut().make_mut_ref(type_id),
+            span,
+        )
     }
 
     /// `value` inside the block holding the [`Self::hoist_once`] temporaries it

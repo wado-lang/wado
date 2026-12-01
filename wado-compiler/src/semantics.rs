@@ -930,7 +930,7 @@ impl Semantics {
     /// it is, rather than taking the operand.
     pub(crate) fn walks_in_place(&self, id: AstId) -> bool {
         self.facts_at(ModuleSemantics::FOR_OF_ITERATORS, id)
-            .any(|info| info.in_place)
+            .any(|info| info.in_place.is_some())
     }
 
     /// WEP 2026-05-26: stable public view onto the recorded

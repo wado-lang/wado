@@ -3486,14 +3486,14 @@ impl Expr {
         }
     }
 
-    /// Whether this is a field, index and dereference chain rooted at a name,
-    /// through references too: `x`, `self.f`, `(*r).f[i]`.
+    /// Whether this names storage: a variable, what a reference points to,
+    /// and a field or element of either: `x`, `self.f`, `(*f()).g[i]`.
     pub fn is_place(&self) -> bool {
         match self {
             Expr::Ident(_) => true,
+            Expr::Unary(u) => u.op == UnaryOp::Deref,
             Expr::FieldAccess(fa) => fa.expr.is_place(),
             Expr::Index(idx) => idx.expr.is_place(),
-            Expr::Unary(u) if u.op == UnaryOp::Deref => u.expr.is_place(),
             _ => false,
         }
     }

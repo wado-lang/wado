@@ -30,7 +30,8 @@ use crate::defs::DefId;
 use crate::elaborator::expr::MemberOwner;
 use crate::elaborator::float_literal::FloatFormat;
 use crate::elaborator::sem::types::{
-    BodyFacts, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo, ForOfStart, OperatorDispatch,
+    BodyFacts, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo, ForOfStart, InPlaceWalk,
+    OperatorDispatch,
 };
 use crate::elaborator::synth::ArgClass;
 use crate::elaborator::trait_env::written_type_source;
@@ -2732,8 +2733,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 tt.cell_mut_ref(iterable_type_id)
                     .unwrap_or(iterable_type_id)
             };
-            let in_place =
-                !is_enumerate && self.walks_place_in_place(actual_iterable, iterable_type_id, ctx);
+            let in_place = if is_enumerate {
+                None
+            } else {
+                self.walks_place_in_place(actual_iterable, iterable_type_id, ctx)
+            };
             if !is_enumerate && let Some(walk) = self.index_walk(iterable_type_id, for_of.span, ctx)
             {
                 self.record_desugar(for_of.id, DesugarKind::ForOfIterator);
@@ -2774,9 +2778,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let through_mut = mut_pointee.filter(|&pointee| {
                 implements(self, pointee, CompilerItem::Iterator)
                     && !implements(self, iterable_type_id, CompilerItem::Iterator)
-                    && !implements(self, iterable_type_id, CompilerItem::ForOf)
+                    && !self.reference_states(iterable_type_id, CompilerItem::ForOf)
+                    && !self.reference_states(iterable_type_id, CompilerItem::IntoIterator)
             });
-            let in_place = in_place || through_mut.is_some();
+            let in_place = in_place.or(through_mut.map(|_| InPlaceWalk::EachTurn));
             // An iterator walks itself; an affine collection `ForOf`, which
             // `IntoIterator`'s unmarked impls do not reach (WEP: Affine Types).
             let walks = |ty: TypeId| {
@@ -2818,7 +2823,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
                 TypeTable::ERROR
             };
-            let in_place = in_place.then(|| through_mut.unwrap_or(into_iter_receiver));
+            let in_place = in_place.map(|walk| (walk, through_mut.unwrap_or(into_iter_receiver)));
             self.resolve_iterator_for_of(for_of, into_iter_receiver, in_place, ctx);
         }
     }
@@ -2999,14 +3004,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// dispatches carry no defining `AstId`, so clicking `for` does not drag the
     /// user into `Iterator::next`. `into_iter_receiver_type` is the type the
     /// loop walks `for_of.iterable` as, or `ERROR` where it cannot be iterated.
-    /// `in_place` is the iterator a place holds, or a `&mut` points to, that
-    /// the loop advances with a `next` on that place each turn, binding no
+    /// `in_place` is how the loop advances the iterator a place holds, or a
+    /// `&mut` points to, and that iterator's type; such a loop binds no
     /// `$iter_N`.
     fn resolve_iterator_for_of(
         &mut self,
         for_of: &ForOfStmt,
         into_iter_receiver_type: TypeId,
-        in_place: Option<TypeId>,
+        in_place: Option<(InPlaceWalk, TypeId)>,
         ctx: &mut FunctionContext,
     ) {
         let span = for_of.span;
@@ -3068,7 +3073,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // needs to reproduce the same call shape
         // (WEP 2026-05-26).
         let (start, iter_type) = if walks_operand {
-            (None, in_place.unwrap_or(into_iter_receiver_type))
+            (
+                None,
+                in_place.map_or(into_iter_receiver_type, |(_, iterator)| iterator),
+            )
         } else {
             let outcome = self.resolve_method_call_with(
                 MethodCallInput {
@@ -3198,7 +3206,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 for_of.id,
                 ForOfIteratorInfo {
                     operand_type: into_iter_receiver_type,
-                    in_place: in_place.is_some(),
+                    in_place: in_place.map(|(walk, _)| walk),
                     start: start.map(|start| ForOfStart {
                         def: start.method_def,
                         func: start.func,
@@ -3230,16 +3238,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.resolve_block(&for_of.body, &mut scope, None);
     }
 
-    /// Whether `iterable` is a place holding an iterator, which the loop
-    /// advances where it is, so a `break` leaves the place where the loop
-    /// stopped. Reports a place it cannot write. A temporary has no other
-    /// holder, and is walked as it is.
+    /// How the loop advances `iterable` where it is, where it is a place
+    /// holding an iterator, so a `break` leaves the place where the loop
+    /// stopped. A place other than a variable is held as `&mut iterable`
+    /// takes it, once, where its type lets a `&mut` outlive a turn. Reports a
+    /// place it cannot write. A temporary has no other holder, and is walked
+    /// as it is.
     fn walks_place_in_place(
-        &self,
+        &mut self,
         iterable: &ast::Expr,
         iterable_type: TypeId,
         ctx: &mut FunctionContext,
-    ) -> bool {
+    ) -> Option<InPlaceWalk> {
         let is_value_iterator = iterable_type != TypeTable::ERROR
             && !self.tysys.type_table.borrow().is_reference(iterable_type)
             && self
@@ -3250,8 +3260,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         .type_implements_trait(&self.annotate_ctx, iterable_type, &trait_)
                 });
         if !is_value_iterator || !iterable.is_place() {
-            return false;
+            return None;
         }
+        let walk = if matches!(iterable, ast::Expr::Ident(_)) {
+            InPlaceWalk::EachTurn
+        } else if self.borrows_in_place(iterable_type) {
+            if let ast::Expr::Index(index) = iterable {
+                self.resolve_mut_ref_element(index, ctx);
+            }
+            InPlaceWalk::Held
+        } else {
+            if reaches_element(iterable) {
+                let _ = self.emit(TypeError::CannotMutate {
+                    message: "cannot walk an element whose iterator is replaced on assignment: a `&mut` to it lasts one call, so copy it out with `let mut it = …;`, or keep it in a `Shared` cell".to_string(),
+                    span: iterable.span(),
+                });
+            }
+            InPlaceWalk::EachTurn
+        };
         self.record_mut_ref(iterable, ctx);
         let refusal = if self.place_roots_at_immutable_ref(iterable) {
             Some("cannot walk an iterator through an immutable reference: a loop advances the iterator it walks, so reach it through a `&mut`".to_string())
@@ -3266,7 +3292,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 span: iterable.span(),
             });
         }
-        true
+        Some(walk)
     }
 
     /// Whether an `IntoIterator` or `ForOf` (`item`) written for the reference
@@ -3873,4 +3899,14 @@ impl AstVisitor<'_> for LoopControlFlowFinder {
 
     /// A declaration written in the body carries its own bodies.
     fn visit_item(&mut self, _item: &Item) {}
+}
+
+/// Whether the place `expr` is reached through a subscript.
+fn reaches_element(expr: &ast::Expr) -> bool {
+    match expr {
+        ast::Expr::Index(_) => true,
+        ast::Expr::FieldAccess(fa) => reaches_element(&fa.expr),
+        ast::Expr::Unary(u) => reaches_element(&u.expr),
+        _ => false,
+    }
 }
