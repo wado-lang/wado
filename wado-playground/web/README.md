@@ -56,6 +56,9 @@ const { stdout, stderr, exitCode } = await run({
 | `{ type: "phase", name }`          | a compiler phase starts, within `compiling`    |
 | `{ type: "output", stream, text }` | the program wrote to `stdout` or `stderr`      |
 
+`onEvent` must not throw: `run` calls it in the middle of its work, and a throw
+there leaves that work undone.
+
 `exitCode` is 0 unless the program called `exit` with another code. A compile
 error rejects the promise with the diagnostics.
 

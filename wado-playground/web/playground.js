@@ -3,7 +3,7 @@
 
 import { transpileBytes } from "./vendor/jco-transpile.browser.js";
 import { shimMap } from "./shims/map.js";
-import { checkRunOptions } from "./run-options.js";
+import { checkRunOptions, fileTree } from "./run-options.js";
 // The same modules shimMap hands the program, so what is set here is what it reads.
 import * as cli from "./vendor/preview3-shim/cli.js";
 import * as filesystem from "./vendor/preview3-shim/filesystem.js";
@@ -105,21 +105,6 @@ function textOutput(emit) {
   };
 }
 
-/** `{ "data/a.txt": … }` as the shim's tree of `{ dir }` and `{ source }` entries. */
-function fileTree(files) {
-  // Prototype-free, so a directory named `constructor` is not Object's.
-  const newDir = () => ({ dir: Object.create(null) });
-  const root = newDir();
-  for (const [path, source] of Object.entries(files)) {
-    const parts = path.split("/");
-    const name = parts.pop();
-    let dir = root.dir;
-    for (const part of parts) dir = (dir[part] ??= newDir()).dir;
-    dir[name] = { source };
-  }
-  return root;
-}
-
 let _running = false;
 
 /** Import the transpiled program at `moduleUrl` and run it to its exit code. */
@@ -154,7 +139,7 @@ async function execute(moduleUrl, { stdin, args, files }, onOutput) {
  * `stdin` is a string or bytes, `args` follow the program name, and `files`
  * maps a path relative to the program's `.` to its string or bytes; no path
  * may be another's directory.
- * `onEvent(event)` receives, as each happens:
+ * `onEvent(event)` receives, as each happens, and must not throw:
  *
  * - `{ type: "stage", stage }`: `compiling`, `transpiling` or `running` starts
  * - `{ type: "phase", name }`: a compiler phase starts, within `compiling`
