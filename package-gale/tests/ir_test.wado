@@ -29,6 +29,7 @@ use {
     is_parser_members,
 } from "../src/ir_vocab.wado";
 use { parse } from "../src/g4/parser.wado";
+use { parse_grammar as parsed } from "./support/fixtures.wado";
 
 test "assign_action_ids numbers a rule's actions in source order and every action apart" {
     let input = "grammar Test;
@@ -618,12 +619,6 @@ test "CharRange helpers" {
     let range = CharRange::range('0', '9');
     assert range.start == '0';
     assert range.end == '9';
-}
-
-fn parsed<S: AsStrSlice>(src: S) -> Grammar {
-    let mut g = parse(src).unwrap();
-    g.source_files.push("(test)");
-    return g;
 }
 
 test "synthesize_implicit_tokens: undefined parser-rule TokenRef becomes a virtual rule" {

@@ -193,22 +193,12 @@ fn vals_field_ref<S: AsStrSlice>(field: S) -> String {
     return `${VALS_LOCAL}.${field}`;
 }
 
-/// Whether `body` reads `$<label>.text` for the rule-call binding `dedup_base`,
-/// the one reference that needs the call's token range captured.
-internal fn action_reads_rule_span<S: AsStrSlice, S1: AsStrSlice>(body: S, dedup_base: S1) -> bool {
+/// Whether `body` reads `$<label>.<member>` for the rule-call binding
+/// `dedup_base`. `text` needs the call's token range captured, and `ctx` its
+/// builder row.
+internal fn action_reads_rule_member<S: AsStrSlice, S1: AsStrSlice>(body: S, dedup_base: S1, member: &str) -> bool {
     for let r of &find_attr_refs(body) {
-        if r.member matches { Some("text") } && binding_name(&r.name) == dedup_base.as_str_slice() {
-            return true;
-        }
-    }
-    return false;
-}
-
-/// Whether `body` reads `$<label>.ctx` for the rule-call binding `dedup_base`,
-/// the one reference that needs the call's builder row captured.
-internal fn action_reads_rule_ctx<S: AsStrSlice, S1: AsStrSlice>(body: S, dedup_base: S1) -> bool {
-    for let r of &find_attr_refs(body) {
-        if r.member matches { Some("ctx") } && binding_name(&r.name) == dedup_base.as_str_slice() {
+        if r.member matches { Some(m) && m == member } && binding_name(&r.name) == dedup_base.as_str_slice() {
             return true;
         }
     }

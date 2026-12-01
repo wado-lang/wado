@@ -7241,7 +7241,9 @@ test "the prediction option longest refuses a grammar only the simulator can par
 use { generate_from_g4 } from "../src/generate.wado";
 
 test "generate_from_g4 refuses as the Kiln generator does" {
-    let inputs: List<[String, String]> = [["Lazy.g4", LAZY]];
+    let inputs: List<[String, String]> = [
+        ["Lazy.g4", LAZY],
+    ];
     assert generate_from_g4(&inputs, PredictionMode::Exact) matches { Ok(_) };
     let longest = generate_from_g4(&inputs, PredictionMode::Longest);
     assert longest matches { Err(Refused(r)) && r == [`rule 'r': ${LAZY_REFUSAL}`] };

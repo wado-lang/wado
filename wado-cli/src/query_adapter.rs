@@ -811,7 +811,9 @@ pub async fn run_reach(
     let dir = fs::canonicalize(dir).map_err(|e| CliExit::error(format!("{dir}: {e}")))?;
     let root = package_root(&dir, &Disk).unwrap_or_else(|| dir.clone());
     let env = query_env(&root.to_string_lossy()).await?;
-    let from = from.map(|from| package_module(&env.base_dir, from)).transpose()?;
+    let from = from
+        .map(|from| package_module(&env.base_dir, from))
+        .transpose()?;
     let engine = open_workspace(&env, None, None).await?;
     let mut entries = match engine
         .reach_report(&env.uri, parsed.as_ref(), &env.host)
@@ -846,7 +848,12 @@ pub async fn run_reach(
 /// `path`, relative to the package at `root`, as the report spells a module of
 /// it: the module's path in the package.
 fn package_module(root: &Path, path: &str) -> Result<String, CliExit> {
-    let missing = || CliExit::error(format!("--from {path}: no such module in the package at {}", root.display()));
+    let missing = || {
+        CliExit::error(format!(
+            "--from {path}: no such module in the package at {}",
+            root.display()
+        ))
+    };
     let resolved = fs::canonicalize(root.join(path)).map_err(|_| missing())?;
     let relative = resolved.strip_prefix(root).map_err(|_| missing())?;
     let spec = format!("./{}", relative.to_string_lossy().replace('\\', "/"));
