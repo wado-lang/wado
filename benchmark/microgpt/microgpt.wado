@@ -341,7 +341,7 @@ fn linear(g: &mut Graph, x: &mut List<Shared<Value>>, w: &mut List<List<Shared<V
     let mut out: List<Shared<Value>> = [];
     for let mut o = 0; o < w.len(); o += 1 {
         let row = &mut w[o];
-        let mut terms: List<Shared<Value>> = (0..<row.len()).into_iter().map(|i| g.mul(row[i], x[i])).collect();
+        let mut terms: List<Shared<Value>> = (0..<row.len()).map(|i| g.mul(row[i], x[i])).collect();
         out.push(g.sum(&mut terms));
     }
     return out;
@@ -349,26 +349,26 @@ fn linear(g: &mut Graph, x: &mut List<Shared<Value>>, w: &mut List<List<Shared<V
 
 fn softmax(g: &mut Graph, logits: &mut List<Shared<Value>>) -> List<Shared<Value>> {
     let max_val = logits.into_iter().fold(f64::NEG_INFINITY, |acc, val| f64::max(acc, val.data));
-    let mut exps: List<Shared<Value>> = (0..<logits.len()).into_iter().map(|i| {
+    let mut exps: List<Shared<Value>> = (0..<logits.len()).map(|i| {
         let shifted = g.sub_num(logits[i], max_val);
         return g.exp(shifted);
     }).collect();
     let total = g.sum(&mut exps);
-    return (0..<exps.len()).into_iter().map(|i| g.div(exps[i], total)).collect();
+    return (0..<exps.len()).map(|i| g.div(exps[i], total)).collect();
 }
 
 fn rmsnorm(g: &mut Graph, x: &mut List<Shared<Value>>) -> List<Shared<Value>> {
-    let mut squares: List<Shared<Value>> = (0..<x.len()).into_iter().map(|i| g.mul(x[i], x[i])).collect();
+    let mut squares: List<Shared<Value>> = (0..<x.len()).map(|i| g.mul(x[i], x[i])).collect();
     let sum_sq = g.sum(&mut squares);
     let ms = g.div_num(sum_sq, x.len() as f64);
     let shifted = g.add_num(ms, 1e-5);
     let scale = g.pow(shifted, -0.5);
-    return (0..<x.len()).into_iter().map(|i| g.mul(x[i], scale)).collect();
+    return (0..<x.len()).map(|i| g.mul(x[i], scale)).collect();
 }
 
 fn add_vec(g: &mut Graph, a: &mut List<Shared<Value>>, b: &mut List<Shared<Value>>) -> List<Shared<Value>> {
     assert a.len() == b.len();
-    return (0..<a.len()).into_iter().map(|i| g.add(a[i], b[i])).collect();
+    return (0..<a.len()).map(|i| g.add(a[i], b[i])).collect();
 }
 
 fn gpt(
@@ -407,7 +407,6 @@ fn gpt(
             for let mut t = 0; t < layer_keys.len(); t += 1 {
                 let kt = &mut layer_keys[t];
                 let mut terms: List<Shared<Value>> = (0..<HEAD_DIM)
-                    .into_iter()
                     .map(|j| g.mul(q[hs + j], kt[hs + j]))
                     .collect();
                 let score = g.sum(&mut terms);
