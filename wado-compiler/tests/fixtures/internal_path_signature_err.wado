@@ -1,0 +1,20 @@
+// An `internal` function reaches the whole package, but its signature names a
+// struct only the modules under `./sub/` reach.
+
+internal("./sub/**/*.wado") struct Narrow { n: i32 }
+
+internal fn widen() -> Narrow { return Narrow { n: 1 }; }
+
+internal("./sub/*.wado") fn fits() -> Narrow { return Narrow { n: 2 }; }
+
+// A `use` reads a file as Wado source whatever its extension.
+internal("./sub/*.txt") fn misses() -> Narrow { return Narrow { n: 3 }; }
+
+test {
+    assert widen().n + fits().n + misses().n == 6;
+}
+
+__DATA__
+{
+  "compile_error": ":6:24: analysis error: `widen` is `internal` to its package but its signature names `Narrow`, which is reached only from its own file and the modules `internal(\"./sub/**/*.wado\")` names; widen `Narrow`, or narrow `widen`; 11:40: `misses` is reached only from its own file and the modules `internal(\"./sub/*.txt\")` names but its signature names `Narrow`"
+}

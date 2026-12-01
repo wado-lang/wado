@@ -32,7 +32,8 @@ Each of these fails loudly if dropped.
   suspends on a stream read jco never drives (`JCO_DEBUG=1` shows
   `[StreamEnd#copy()] blocked`). Fixing that is jco's rendezvous, not this host.
 - **`shims/http.js` reaches into `preview3-shim` by path.** Its `exports` map
-  serves a Worker the browser build, whose every method throws `Todo`.
+  serves a Worker the browser build, which never finishes a response that has
+  a body (`/status/418` answers; `/get` hangs).
 - **`ctx.waitUntil`.** A guest goes on writing after `task return` — `http_bin`
   logs its access line there — and returning ends that work unpumped.
 - **`-f no-wide-arithmetic`.** No V8 implements the proposal that Wado's float

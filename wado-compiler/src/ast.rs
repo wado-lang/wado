@@ -2,7 +2,7 @@
 
 use crate::attribute::{
     ALLOW, CM, CM_EXPORT, COVERAGE, EXPECT_TRAP, GENERATED, NO_PRELUDE, STDLIB, SYNOPSIS, TODO,
-    UNAVAILABLE, WASM_MODULE, WORKLOAD, timeout_seconds,
+    UNAVAILABLE, WADO_HOST_BOUND, WASM_MODULE, WORKLOAD, WadoHost, timeout_seconds,
 };
 use std::borrow::Cow;
 use std::fmt;
@@ -255,6 +255,26 @@ pub struct Module {
     /// [`crate::lexer::LexResult::invalid_literals`], which count as syntax
     /// errors.
     invalid_literals: Vec<LexError>,
+    /// The paths of each `internal(…)` modifier, by the id its
+    /// [`Visibility::Within`] carries.
+    path_scopes: PathScopes,
+}
+
+/// A module's `internal(…)` modifiers, by the id each one's
+/// [`Visibility::Within`] carries.
+pub type PathScopes = IndexMap<AstId, PathScope>;
+
+/// The paths an `internal("./p", …)` modifier lists.
+#[derive(Debug, Clone)]
+pub struct PathScope {
+    pub paths: Vec<ScopePath>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub struct ScopePath {
+    pub path: StrLit,
+    pub span: Span,
 }
 
 /// Inner attribute like `#![no_prelude]`, `#![wasm_module("mem")]`, or
@@ -316,6 +336,7 @@ impl Module {
             has_syntax_errors: false,
             contextual_keywords: Vec::new(),
             invalid_literals: Vec::new(),
+            path_scopes: IndexMap::default(),
         }
     }
 
@@ -344,11 +365,23 @@ impl Module {
             has_syntax_errors,
             contextual_keywords,
             invalid_literals: Vec::new(),
+            path_scopes: IndexMap::default(),
         }
     }
 
     pub fn invalid_literals(&self) -> &[LexError] {
         &self.invalid_literals
+    }
+
+    pub fn path_scopes(&self) -> &PathScopes {
+        &self.path_scopes
+    }
+
+    pub(crate) fn add_path_scopes(&mut self, scopes: PathScopes) {
+        for (id, scope) in scopes {
+            let previous = self.path_scopes.insert(id, scope);
+            assert!(previous.is_none(), "a scope's id is allocated once");
+        }
     }
 
     pub(crate) fn set_invalid_literals(&mut self, errors: Vec<LexError>) {
@@ -1349,6 +1382,16 @@ impl Module {
         self.inner_attributes.iter().any(|a| a.name == COVERAGE)
     }
 
+    /// The host `#![wado_host_bound(…)]` says a program importing this module
+    /// runs on.
+    #[must_use]
+    pub fn wado_host_bound(&self) -> Option<WadoHost> {
+        self.inner_attributes
+            .iter()
+            .find(|a| a.name == WADO_HOST_BOUND)
+            .and_then(|a| WadoHost::from_args(&a.args))
+    }
+
     /// Returns the `wasm_module` name if `#![wasm_module("name")]` is present.
     pub fn wasm_module(&self) -> Option<&str> {
         self.wasm_module_attribute()
@@ -1968,6 +2011,9 @@ pub mod lint {
     pub const STALE_REFERENCE: &str = "stale_reference";
     /// A write a scoped `&mut` may store back over.
     pub const LOST_WRITE: &str = "lost_write";
+    /// A `use` of a module only a `wado` host the component is not built for
+    /// links.
+    pub const UNPORTABLE_IMPORT: &str = "unportable_import";
 }
 
 /// Whether `#[allow(<lint>)]` sits among `attrs`. The one reading of an allow
@@ -2713,12 +2759,16 @@ impl ImportAttributes {
 /// Symbol visibility ladder, orthogonal to `is_export` (the Component Model
 /// surface flag). See docs/wep-2026-06-25-visibility-internal-pub-export.md.
 ///
-/// Ordered by reach; `visibility_order_is_the_ladder` pins it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+/// The modifier as written. How far it reaches is a [`crate::reach::Reach`],
+/// which only compares as a set: two path-scoped reaches need not nest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Visibility {
     /// No modifier: visible only within the defining file.
     #[default]
     Private,
+    /// `internal("./p", …)`: visible to the defining file and the modules its
+    /// paths match, which [`Module::path_scopes`] holds under this id.
+    Within(AstId),
     /// `internal`: visible to other files in the same package.
     Internal,
     /// `pub`: visible to other Wado packages (the library API).
@@ -2730,59 +2780,34 @@ impl Visibility {
         matches!(self, Visibility::Public)
     }
 
+    /// `internal`, with paths or without.
     pub fn is_internal(self) -> bool {
-        matches!(self, Visibility::Internal)
+        matches!(self, Visibility::Internal | Visibility::Within(_))
     }
 
     pub fn reaches_beyond_file(self) -> bool {
         !matches!(self, Visibility::Private)
     }
 
-    /// Importable from a module in (`same_package`) or outside the package.
-    pub fn reachable_from(self, same_package: bool) -> bool {
-        match self {
-            Visibility::Public => true,
-            Visibility::Internal => same_package,
-            Visibility::Private => false,
+    /// The modifier with a trailing space (`""` for file-private). A `Within`
+    /// spells its paths out as source writes them from the module's `scopes`,
+    /// and a one-line summary with none at hand elides them: `internal(…) `.
+    pub fn keyword(self, scopes: Option<&PathScopes>) -> String {
+        match (self, scopes) {
+            (Visibility::Private, _) => String::new(),
+            (Visibility::Within(id), Some(scopes)) => format!("{} ", scopes[&id].written()),
+            (Visibility::Within(_), None) => "internal(…) ".to_string(),
+            (Visibility::Internal, _) => "internal ".to_string(),
+            (Visibility::Public, _) => "pub ".to_string(),
         }
     }
+}
 
-    /// Whether `self` reaches no further than `other`.
-    pub fn reaches_no_further_than(self, other: Self) -> bool {
-        self <= other
-    }
-
-    /// The first of `fields` reaching less far than a struct of reach `self`.
-    /// A struct with none is open: wherever it is named, its fields are too, so
-    /// building one from them bypasses nothing (spec-reflection.md
-    /// § Visibility).
-    pub fn first_hidden_field(self, fields: impl IntoIterator<Item = Self>) -> Option<usize> {
-        fields
-            .into_iter()
-            .position(|field| !self.reaches_no_further_than(field))
-    }
-
-    /// The narrower reach of the two.
-    pub fn narrower(self, other: Self) -> Self {
-        self.min(other)
-    }
-
-    /// The reach as a diagnostic words it: "`x` is {phrase}".
-    pub fn reach_phrase(self) -> &'static str {
-        match self {
-            Visibility::Private => "private to its defining file",
-            Visibility::Internal => "`internal` to its package",
-            Visibility::Public => "`pub`",
-        }
-    }
-
-    /// Source keyword with a trailing space (`""` for file-private).
-    pub fn keyword(self) -> &'static str {
-        match self {
-            Visibility::Private => "",
-            Visibility::Internal => "internal ",
-            Visibility::Public => "pub ",
-        }
+impl PathScope {
+    /// `internal("./a.wado", "./g4/**")`, as source writes it.
+    pub fn written(&self) -> String {
+        let paths: Vec<String> = self.paths.iter().map(|p| p.path.as_written()).collect();
+        format!("internal({})", paths.join(", "))
     }
 }
 
@@ -5379,24 +5404,6 @@ pub struct ImplBlock {
     /// meaningful for effect handler impls; ignored for ordinary trait impls.
     pub rest: Option<RestClauseDecl>,
     pub span: Span,
-}
-
-#[cfg(test)]
-mod visibility_tests {
-    use super::Visibility;
-
-    /// The ladder is the ordering: every reach comparison reads from it.
-    #[test]
-    fn visibility_order_is_the_ladder() {
-        assert!(Visibility::Private < Visibility::Internal);
-        assert!(Visibility::Internal < Visibility::Public);
-        assert_eq!(
-            Visibility::Public.narrower(Visibility::Internal),
-            Visibility::Internal
-        );
-        assert!(Visibility::Internal.reaches_no_further_than(Visibility::Public));
-        assert!(!Visibility::Public.reaches_no_further_than(Visibility::Internal));
-    }
 }
 
 #[cfg(test)]

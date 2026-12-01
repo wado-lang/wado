@@ -48,6 +48,7 @@ package-loam/tests/conformance/semantics/*.txt linguist-generated=true -diff
 package-loam/benchmark/llama_cpp.lock linguist-generated=true -diff
 mise.lock linguist-generated=true -diff
 Cargo.lock linguist-generated=true -diff
+package-lock.json linguist-generated=true -diff
 package-loam/tests/conformance/operators/*.txt linguist-generated=true -diff
 package-eddy/eval/*.json linguist-generated=true -diff
 package-cm-catalog/assets/cm-catalog.wit linguist-generated=true -diff
@@ -70,6 +71,13 @@ package-loam/src/onnx.proto linguist-vendored=true -diff
 package-eddy/src/scip.proto linguist-vendored=true -diff
 # Draft 2020-12's meta-schemas, copied from json-schema.org, which Jade bundles.
 package-jade/assets/meta/*.json linguist-vendored=true -diff
+
+# Code that repeats a shape on purpose, which Windrow leaves out. Each e2e
+# fixture states one case whole, so fixtures repeat their setup.
+wado-compiler/tests/fixtures/** -windrow
+# The benchmark copies the example and splits it into the phases its JS and Rust
+# arms repeat line for line, so the two stay apart.
+benchmark/microgpt/microgpt.wado -windrow
 
 # The CR is what these fixtures test, so no checkout may rewrite their line
 # endings.

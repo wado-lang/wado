@@ -167,6 +167,15 @@ pub enum Code {
     /// Import of a symbol that is not visible at the import site
     /// (file-private, or `internal` reached from another package).
     PrivateSymbol,
+    /// A path in `internal(…)` or `#![internal(…)]` that names no place in
+    /// the package.
+    InvalidReachPath,
+    /// A path in `internal(…)` or `#![internal(…)]`, holding no `*`, that
+    /// names no file.
+    ReachPathNamesNoFile,
+    /// An `internal(…)` or `#![internal(…)]` that, its bound applied, admits no
+    /// module but its own file.
+    ReachNoFurtherThanFile,
     /// A `use ... with { ... }` key nothing reads, or a value of the wrong kind.
     ImportAttrInvalid,
 
@@ -246,6 +255,9 @@ pub enum Code {
     /// A write a scoped `&mut` may store back over, at a place the syntax
     /// cannot pin down.
     LostWrite,
+    /// A `use` of a module only a `wado` host the component is not built for
+    /// links.
+    UnportableImport,
     /// A write a scoped `&mut` certainly stores back over: an assignment to its
     /// place inside its scope, or two of one place lent to one call.
     ScopedPlaceWrite,
@@ -263,7 +275,7 @@ pub enum Code {
     /// something other than an extent.
     KilnProbeSignature,
     /// A program for a world other than the test world reaches a package only
-    /// `wado test` supplies (`core:eval`, `core:fuel`).
+    /// `wado test` supplies (`core:fuel`).
     TestWorldOnlyImport,
     /// A `use ... from "<path>"` names a generator, but no invocation produced a
     /// module for it, so there is nothing to import.
@@ -374,6 +386,9 @@ impl std::fmt::Display for Code {
             Code::CircularDependency => "CIRCULAR_DEPENDENCY",
             Code::StdlibAttr => "STDLIB_ATTR",
             Code::PrivateSymbol => "PRIVATE_SYMBOL",
+            Code::InvalidReachPath => "INVALID_REACH_PATH",
+            Code::ReachPathNamesNoFile => "REACH_PATH_NAMES_NO_FILE",
+            Code::ReachNoFurtherThanFile => "REACH_NO_FURTHER_THAN_FILE",
             Code::ImportAttrInvalid => "IMPORT_ATTR_INVALID",
             Code::FileReadError => "FILE_READ_ERROR",
             Code::RemoteIntegrity => "REMOTE_INTEGRITY",
@@ -404,6 +419,7 @@ impl std::fmt::Display for Code {
             Code::FloatLiteralPattern => "FLOAT_LITERAL_PATTERN",
             Code::StaleReference => "STALE_REFERENCE",
             Code::LostWrite => "LOST_WRITE",
+            Code::UnportableImport => "UNPORTABLE_IMPORT",
             Code::ScopedPlaceWrite => "SCOPED_PLACE_WRITE",
             Code::GeneratorOptionsUnsupported => "GENERATOR_OPTIONS_UNSUPPORTED",
             Code::GeneratorOptionsInvalid => "GENERATOR_OPTIONS_INVALID",

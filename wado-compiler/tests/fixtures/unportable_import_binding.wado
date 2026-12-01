@@ -1,0 +1,13 @@
+// The generated binding behind `core:eval` carries the host bound itself, so
+// importing it directly, past the facade, warns as the facade does.
+use { EvalHost } from "core:eval/eval_host.wado";
+
+export fn run() with EvalHost {
+    let _ = EvalHost::run("export fn run() {}", 1000 as u64);
+}
+
+__DATA__
+{
+    "compile_only": true,
+    "warnings_contains": ["`core:eval/eval_host.wado` runs only on the `wado` toolchain host (`wado run`, `wado test`, `wado serve`)"]
+}

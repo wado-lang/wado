@@ -1,0 +1,16 @@
+// A `use` of `core:process` that nothing calls through leaves the component
+// without the import, so it runs on any host and nothing warns.
+use { availability, Process } from "core:process";
+
+fn probe() with Process {
+    let _ = availability();
+}
+
+export fn run() {
+}
+
+__DATA__
+{
+    "compile_only": true,
+    "warnings_not_contains": ["runs only on"]
+}

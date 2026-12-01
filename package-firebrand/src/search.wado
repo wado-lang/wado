@@ -1,0 +1,347 @@
+//! Ranking declarations against a query. A query's words match a declaration's
+//! name, owner, signature and doc comment, by stem, prefix or one edit, each
+//! weighted by how rare the word is. Where a query also spells a signature's
+//! punctuation (`(`, `->`, `&`, `<`, `:`), its tokens are a pattern a
+//! signature holds when it has them in order, `_` standing for any one token,
+//! and the declarations that hold it rank first.
+
+use { HashMap } from "core:collections";
+use { Decl } from "./decl.wado";
+
+/// A ranked declaration: its index, its words' score, and whether its
+/// signature holds the query's pattern.
+pub struct Hit {
+    pub decl: i32,
+    pub score: f64,
+    pub holds: bool,
+}
+
+/// Where a word was found in a declaration, by how much it weighs.
+enum Field {
+    Name,
+    Owner,
+    Head,
+    Doc,
+}
+
+fn weight(field: Field) -> f64 {
+    return match field {
+        _::Name => 3.0,
+        _::Owner => 1.5,
+        _::Head => 1.0,
+        _::Doc => 0.8,
+    };
+}
+
+struct Words {
+    word: List<String>,
+    field: List<Field>,
+}
+
+/// The declarations' words, and in how many declarations each word occurs.
+pub struct Index {
+    words: List<Words>,
+    tokens: List<List<String>>,
+    df: HashMap<String, i32>,
+}
+
+pub fn index(decls: &List<Decl>) -> Index {
+    let mut words: List<Words> = List::with_capacity(decls.len());
+    let mut tokens: List<List<String>> = List::with_capacity(decls.len());
+    let mut df = HashMap::<String, i32>::new();
+    for let d of decls {
+        let mut w = Words { word: [], field: [] };
+        let mut add = |text: &String, field: Field| {
+            for let t of terms(text) {
+                if !w.word.contains(&t) {
+                    df.update(t, 0, |n| *n += 1);
+                }
+                w.word.push(t);
+                w.field.push(field);
+            }
+        };
+        add(&d.name, Field::Name);
+        add(&d.owner, Field::Owner);
+        add(&d.head, Field::Head);
+        add(&first_paragraph(&d.doc), Field::Doc);
+        words.push(w);
+        tokens.push(code_tokens(&d.head));
+    }
+    return Index { words, tokens, df };
+}
+
+/// The query's matches among the declarations, best first, at most `limit`.
+/// With `exact`, only declarations whose signature holds the query's pattern.
+pub fn search(ix: &Index, query: &String, limit: i32, exact: bool) -> List<Hit> {
+    let qterms = dedup(terms(query));
+    let pattern = signature_pattern(query);
+    let n = ix.words.len() as f64;
+    let mut hits: List<Hit> = [];
+    for let i of 0..<ix.words.len() {
+        let matches_pattern = match &pattern {
+            Some(p) => holds_in_order(&ix.tokens[i], p),
+            null => false,
+        };
+        if exact && !matches_pattern {
+            continue;
+        }
+        let mut score = 0.0;
+        let mut matched = 0;
+        for let q of &qterms {
+            let idf = f64::ln(1.0 + n / (ix.df.get(*q).unwrap_or(0) as f64 + 1.0));
+            let best = best_match(&ix.words[i], q);
+            if best > 0.0 {
+                matched += 1;
+                score += best * idf;
+            }
+        }
+        if !qterms.is_empty() {
+            let coverage = matched as f64 / qterms.len() as f64;
+            score *= coverage * coverage;
+        }
+        if matches_pattern || score > 0.0 {
+            hits.push(Hit { decl: i, score, holds: matches_pattern });
+        }
+    }
+    hits.sort_by(|a, b| {
+        if a.holds != b.holds {
+            return b.holds.cmp(&a.holds);
+        }
+        if a.score != b.score {
+            return b.score.cmp(&a.score);
+        }
+        return a.decl.cmp(&b.decl);
+    });
+    hits.truncate(i32::min(limit, hits.len()));
+    return hits;
+}
+
+fn best_match(w: &Words, q: &String) -> f64 {
+    let mut best = 0.0;
+    for let j of 0..<w.word.len() {
+        let s = similarity(q, &w.word[j]) * weight(w.field[j]);
+        if s > best {
+            best = s;
+        }
+    }
+    return best;
+}
+
+/// How well query word `q` matches word `w`: 1 when equal, less by prefix,
+/// containment or one edit, 0 otherwise.
+pub fn similarity(q: &String, w: &String) -> f64 {
+    if q == w {
+        return 1.0;
+    }
+    let shorter = i32::min(q.len(), w.len());
+    if shorter >= 3 && (w.starts_with(q) || q.starts_with(w)) {
+        return 0.6;
+    }
+    if q.len() >= 4 && w.contains(q) {
+        return 0.4;
+    }
+    if shorter >= 5 && within_one_edit(q, w) {
+        return 0.5;
+    }
+    return 0.0;
+}
+
+fn within_one_edit(a: &String, b: &String) -> bool {
+    let [s, l] = if a.len() <= b.len() { [a, b] } else { [b, a] };
+    if l.len() - s.len() > 1 {
+        return false;
+    }
+    let mut i = 0;
+    while i < s.len() && unchecked s.byte_at(i) == unchecked l.byte_at(i) {
+        i += 1;
+    }
+    let skip = if s.len() == l.len() { 1 } else { 0 };
+    let mut j = i + skip;
+    let mut k = i + 1;
+    while j < s.len() && k < l.len() {
+        if unchecked s.byte_at(j) != unchecked l.byte_at(k) {
+            return false;
+        }
+        j += 1;
+        k += 1;
+    }
+    return true;
+}
+
+fn first_paragraph(doc: &String) -> String {
+    return match doc.find("\n\n") {
+        Some(at) => doc.substr_bytes(0, at),
+        null => *doc,
+    };
+}
+
+fn dedup(words: List<String>) -> List<String> {
+    let mut out: List<String> = [];
+    for let w of words {
+        if !out.contains(&w) {
+            out.push(w);
+        }
+    }
+    return out;
+}
+
+/// Keywords of either language, which say nothing about what a declaration
+/// is for.
+global KEYWORDS: List<String> = [
+    "affine", "as", "async", "const", "crate", "dyn", "enum", "export", "extern", "flags", "fn", "for", "impl", "in",
+    "interface", "internal", "let", "mut", "pub", "ref", "resource", "self", "struct", "super", "trait", "type",
+    "unsafe", "variant", "where", "with",
+];
+
+/// English words too common in a query or a doc comment to tell declarations
+/// apart.
+global STOPWORDS: List<String> = [
+    "an", "and", "are", "at", "be", "by", "from", "if", "is", "it", "its", "of", "on", "or", "the", "that", "this", "to",
+];
+
+/// The search words of `text`: its identifiers and plain words, split at `_`,
+/// digits and case changes, lower-cased and stemmed, keywords and stopwords
+/// left out. An identifier of several parts is a word whole as well, so
+/// `hashmap` finds `HashMap`.
+pub fn terms(text: &String) -> List<String> {
+    let mut out: List<String> = [];
+    for let ident of identifiers(text) {
+        if KEYWORDS.contains(&ident) {
+            continue;
+        }
+        let parts = split_identifier(&ident);
+        if parts.len() > 1 {
+            out.push(stem(parts.join("")));
+        }
+        for let part of parts {
+            if (part.len() >= 2 || parts.len() == 1) && !KEYWORDS.contains(&part) && !STOPWORDS.contains(&part) {
+                out.push(stem(part));
+            }
+        }
+    }
+    return out;
+}
+
+fn is_ident_byte(b: u8) -> bool {
+    return b.is_ascii_alphanumeric() || b == b'_';
+}
+
+fn identifiers(text: &String) -> List<String> {
+    let mut out: List<String> = [];
+    let mut i = 0;
+    while i < text.len() {
+        if !is_ident_byte(unchecked text.byte_at(i)) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < text.len() && is_ident_byte(unchecked text.byte_at(i)) {
+            i += 1;
+        }
+        out.push(text.substr_bytes(start, i));
+    }
+    return out;
+}
+
+/// `get_ref_str` → get, ref, str; `HTTPServer2` → http, server; each part
+/// lower-cased.
+pub fn split_identifier(ident: &String) -> List<String> {
+    let mut out: List<String> = [];
+    let mut part = "";
+    let bytes = ident.as_bytes();
+    for let i of 0..<bytes.len() {
+        let b = bytes[i];
+        if b == b'_' || b.is_ascii_digit() {
+            push_part(&mut out, &mut part);
+            continue;
+        }
+        let upper = b.is_ascii_uppercase();
+        let prev_lower = i > 0 && bytes[i - 1].is_ascii_lowercase();
+        let next_lower = i + 1 < bytes.len() && bytes[i + 1].is_ascii_lowercase();
+        let prev_upper = i > 0 && bytes[i - 1].is_ascii_uppercase();
+        if upper && (prev_lower || prev_upper && next_lower) {
+            push_part(&mut out, &mut part);
+        }
+        part.push(b.to_ascii_lowercase() as char);
+    }
+    push_part(&mut out, &mut part);
+    return out;
+}
+
+fn push_part(out: &mut List<String>, part: &mut String) {
+    if !part.is_empty() {
+        out.push(*part);
+        *part = "";
+    }
+}
+
+/// A light stem, so `parse`, `parser`, `parses` and `parsing` meet: a plural
+/// `s`, and `ing`, `ed` or `er` where three letters stay.
+pub fn stem(word: String) -> String {
+    for let suffix of ["ing", "ed", "er", "es", "s"] {
+        if word.len() >= suffix.len() + 3 && word.ends_with(suffix) && !word.ends_with("ss") {
+            return word.substr_bytes(0, word.len() - suffix.len());
+        }
+    }
+    return word;
+}
+
+/// The tokens of a signature: identifiers, `->`, `::` and `..` whole, and
+/// each other punctuation byte alone.
+pub fn code_tokens(text: &String) -> List<String> {
+    let mut out: List<String> = [];
+    let mut i = 0;
+    while i < text.len() {
+        let b = unchecked text.byte_at(i);
+        if b.is_ascii_whitespace() {
+            i += 1;
+            continue;
+        }
+        if is_ident_byte(b) {
+            let start = i;
+            while i < text.len() && is_ident_byte(unchecked text.byte_at(i)) {
+                i += 1;
+            }
+            out.push(text.substr_bytes(start, i));
+            continue;
+        }
+        if i + 1 < text.len() && b < 0x80 && unchecked text.byte_at(i + 1) < 0x80 {
+            let pair = text.substr_bytes(i, i + 2);
+            if pair == "->" || pair == "::" || pair == ".." {
+                out.push(pair);
+                i += 2;
+                continue;
+            }
+        }
+        let mut end = i + 1;
+        while end < text.len() && unchecked text.byte_at(end) & 0xC0 == 0x80 {
+            end += 1;
+        }
+        out.push(text.substr_bytes(i, end));
+        i = end;
+    }
+    return out;
+}
+
+/// The query's tokens as a signature pattern, where it spells a signature's
+/// punctuation.
+pub fn signature_pattern(query: &String) -> Option<List<String>> {
+    let tokens = code_tokens(query);
+    let shaped = tokens.iter_ref().any(|t| *t == "(" || *t == "->" || *t == "&" || *t == "<" || *t == ":");
+    return if shaped { Some(tokens) } else { null };
+}
+
+/// Whether `tokens` holds `pattern` in order, gaps allowed, `_` matching any
+/// one token.
+pub fn holds_in_order(tokens: &List<String>, pattern: &List<String>) -> bool {
+    let mut k = 0;
+    for let t of tokens {
+        if k == pattern.len() {
+            break;
+        }
+        if pattern[k] == "_" || pattern[k] == *t {
+            k += 1;
+        }
+    }
+    return k == pattern.len();
+}

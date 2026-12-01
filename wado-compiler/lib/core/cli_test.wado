@@ -1,5 +1,5 @@
-use { println, eprintln, print, eprint, print_bytes, args, program_name, cwd, env } from "core:cli";
-use { Stdout, Stderr } from "core:cli";
+use { println, eprintln, print, eprint, print_bytes, read_stdin, args, program_name, cwd, env } from "core:cli";
+use { Stdout, Stderr, Stdin } from "core:cli";
 use { ErrorCode } from "wasi:cli";
 use { eval, EvalHost, Status } from "core:eval";
 
@@ -109,6 +109,81 @@ test "print_bytes writes the bytes as given" {
     };
     io.end_writes();
     assert io.out == [0x89, 0x50, 0x4E, 0x47] as List<u8>;
+}
+
+// Stdin replays `input` two bytes a read, so a read crosses chunks, then ends as
+// `outcome` says. The stream and the future are real ones; the handler answers
+// their reads.
+
+affine struct MockStdin {
+    input: List<u8>,
+    outcome: Result<(), ErrorCode> = Ok(()),
+    ends: List<FutureWritable<Result<(), ErrorCode>>> = [],
+}
+
+impl Stdin for MockStdin {
+    fn read_via_stream(&mut self) -> [Stream<u8>, Future<Result<(), ErrorCode>>] {
+        let [rx, tx] = Stream::<u8>::new();
+        tx.drop();
+        let [done, end] = Future::<Result<(), ErrorCode>>::new();
+        self.ends.push(end);
+        resume [rx, done];
+    }
+}
+
+impl Stream<u8> for MockStdin {
+    fn begin_read(&mut self, this: &Stream<u8>, max: i32, into: ReadInto) -> StartedRead<u8> {
+        let n = i32::min(i32::min(max, 2), self.input.len());
+        let mut items: List<u8> = [];
+        items.extend_from_slice(self.input.slice(0, n));
+        self.input = self.input.slice(n, self.input.len()).to_list();
+        let result = if n == 0 { CopyResult::Dropped } else { CopyResult::Completed };
+        resume StartedRead::settled(StreamChunk { items, result });
+    }
+
+    ..forward
+}
+
+impl Future<Result<(), ErrorCode>> for MockStdin {
+    fn read(&mut self, this: &Future<Result<(), ErrorCode>>) -> Option<Result<(), ErrorCode>> {
+        resume Option::Some(self.outcome);
+    }
+
+    ..forward
+}
+
+// A write to a future end whose reader the handler answered would wait for that
+// reader forever, so the handler takes the write too.
+
+impl FutureWritable<Result<(), ErrorCode>> for MockStdin {
+    fn write(
+        &mut self,
+        this: &FutureWritable<Result<(), ErrorCode>>,
+        value: Result<(), ErrorCode>,
+    ) -> FutureWrite<Result<(), ErrorCode>> {
+        resume FutureWrite { rest: null, result: FutureWriteResult::Completed };
+    }
+
+    ..forward
+}
+
+fn read_mocked(stdin: MockStdin) -> Result<ByteList, ErrorCode> with (Stream, Future, FutureWritable) {
+    let mut stdin = stdin;
+    return with &mut stdin do {
+        let read = read_stdin();
+        while let Some(end) = stdin.ends.pop() {
+            let _ = end.write(Ok(()));
+        }
+        read;
+    };
+}
+
+test "read_stdin reads stdin to its end, across chunks" {
+    assert read_mocked(MockStdin { input: b"hello" as List<u8> }) == Ok(b"hello");
+}
+
+test "read_stdin reports why stdin failed" {
+    assert read_mocked(MockStdin { input: b"he" as List<u8>, outcome: Err(ErrorCode::Io) }) == Err(ErrorCode::Io);
 }
 
 // A name no environment sets, so the answer is the absent one either way.

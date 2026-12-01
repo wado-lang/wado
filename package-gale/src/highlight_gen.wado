@@ -53,7 +53,11 @@ pub fn gen_highlight(
         w.blank();
 
         highlight_entry(settings).emit(w, |w| {
-            w.line("let result = parse(input);");
+            if settings.prediction.verifies() {
+                w.line("let result = parse(input).unwrap();");
+            } else {
+                w.line("let result = parse(input);");
+            }
             w.line("return highlight_result(&result, input);");
         });
     } else {

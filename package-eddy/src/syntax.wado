@@ -3,6 +3,7 @@
 //! node's extent wherever it stopped.
 
 use {
+    is_test_attribute,
     parse_rust,
     RK_ASSOCIATED_ITEM,
     RK_EXTERNAL_ITEM,
@@ -207,7 +208,7 @@ fn read(rows: &List<Row>, source: &String) -> List<Definition> {
         };
         if let Some(parent) = open.last() && parent >= 0 && !out[parent].headed {
             if role == Role::Attribute {
-                out[parent].tested = out[parent].tested || marks_test(source.as_str_slice().slice(start, end));
+                out[parent].tested = out[parent].tested || is_test_attribute(source.as_str_slice().slice(start, end));
             } else {
                 out[parent].headed = true;
                 heads.push([parent, start]);
@@ -243,16 +244,4 @@ fn read(rows: &List<Row>, source: &String) -> List<Definition> {
     }
     assert out.into_iter().all(|d| d.headed), "a parsed definition has a header after its attributes";
     return out;
-}
-
-/// Whether an attribute marks a test, `#[test]` or one like `#[tokio::test]`,
-/// or code compiled for tests alone.
-fn marks_test(attribute: StrSlice) -> bool {
-    let mut compact = "";
-    for let c of attribute.chars() {
-        if !c.is_whitespace() {
-            compact.push(c);
-        }
-    }
-    return compact.ends_with("test]") || compact == "#[cfg(test)]";
 }

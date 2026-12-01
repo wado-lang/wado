@@ -87,9 +87,24 @@ path real. Run only a block without side effects to check it.
 
 A copy does not share a name, so grepping the name finds nothing.
 
-For every predicate or helper the branch adds or moves, grep the tree for what
-its body looks like rather than what it is called. Two or three tokens of the
-body carry further than a signature.
+Start with Windrow, which reads the Rust and Wado trees and reports the nodes
+alike up to renamed names and changed literals. `--diff` keeps the groups with
+a member on a line the branch adds:
+
+```sh
+B=$(git merge-base origin/main HEAD)
+git diff "$B" -- $(tools/changed-sources.sh) | wado run -O2 package-windrow/src/main.wado -- --cache build/windrow --diff .
+```
+
+Read every group it reports. A member elsewhere in the tree is a helper to call
+or a shape to hoist; two members on the branch are a copy it wrote. A group
+that differs where it matters, or is an exhaustive `match` the no-wildcard rule
+keeps apart, stays as it is.
+
+Windrow reads only `.rs` and `.wado`, and a copy shorter than 40 tokens slips
+under it. For every predicate or helper the branch adds or moves, also grep the
+tree for what its body looks like rather than what it is called. Two or three
+tokens of the body carry further than a signature.
 
 Finish the sweep in the same pass. Fixing the sites a reviewer named and calling
 it a class fix leaves the rest standing, and the next review returns them one at

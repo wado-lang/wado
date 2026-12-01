@@ -239,6 +239,7 @@ pub fn apply_licm(
             params: &param_locals,
             applied: Cell::new(false),
         };
+        let id = func.id;
         let FuncParts {
             body,
             locals,
@@ -248,7 +249,7 @@ pub fn apply_licm(
             ..
         } = func.parts();
         let body = body.expect("checked above");
-        let mut engine = facts.engine(body, buffers, locals, params, address_taken_locals);
+        let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);
         let licm_changed = engine.run(&[&rule]);
         // Condition implication shares licm's session: licm hoists only
         // loop-invariant, move-safe code, so values are preserved.

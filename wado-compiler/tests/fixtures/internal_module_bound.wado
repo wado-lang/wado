@@ -1,0 +1,9 @@
+// `#![internal(…)]` bounds every item of the file: `internal` reaches the
+// modules it names, and an item's own paths narrow further.
+
+use { bounded, Bounded } from "./sub/internal_module_bound_lib.wado";
+
+test {
+    assert bounded() == 1;
+    assert Bounded { n: 2 }.n == 2;
+}

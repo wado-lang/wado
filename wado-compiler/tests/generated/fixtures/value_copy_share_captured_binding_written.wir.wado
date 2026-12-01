@@ -220,11 +220,11 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(35)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(36)
 
-type "functype//value_copy_share_captured_binding_written.wado/count_after_write" = fn(ref "value_copy_share_captured_binding_written.wado//Class", ref Array<i32>, i32) -> i32;  // TypeId(37)
+type "functype//value_copy_share_captured_binding_written.wado/count_after_write" = fn(ref "value_copy_share_captured_binding_written.wado//Class", ref "core:prelude/list.wado//List<i32>") -> i32;  // TypeId(37)
 
 type "functype//value_copy_share_captured_binding_written.wado/make_admits" = fn(ref "value_copy_share_captured_binding_written.wado//Class") -> ref "canonical//CanonicalClosure_0";  // TypeId(38)
 
-type "functype//value_copy_share_captured_binding_written.wado/moved_after_capture" = fn(ref Array<i32>, i32) -> i32;  // TypeId(39)
+type "functype//value_copy_share_captured_binding_written.wado/moved_after_capture" = fn(ref "core:prelude/list.wado//List<i32>") -> i32;  // TypeId(39)
 
 type "functype//value_copy_share_captured_binding_written.wado/stored_closure" = fn(ref "value_copy_share_captured_binding_written.wado//Class") -> bool;  // TypeId(40)
 
@@ -312,7 +312,7 @@ type "functype//core:rt/cm_await_blocked" = fn(i32, i32) -> i32;  // TypeId(81)
 
 type "functype//core:rt/cm_stream_write_once" = fn(i32, i32, i32) -> i32;  // TypeId(82)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(83)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(83)
 
 type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$dae[start,marker]" = fn(ref Array<i32>, i32, ref null "core:prelude/format.wado//Formatter", i32);  // TypeId(84)
 
@@ -522,12 +522,13 @@ global global:core:prelude/array.wado::$const_obj_6: ref "core:prelude/string.wa
 global global:core:prelude/array.wado::$const_obj_7: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91, 93), used: 2 };
 global global:core:prelude/numeric.wado::$const_obj_8: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
-fn "value_copy_share_captured_binding_written.wado/count_after_write"(c, $mv$xs$repr, $mv$xs$used) {
+fn "value_copy_share_captured_binding_written.wado/count_after_write"(c, xs) {
     let $load_0: ref "core:prelude/list.wado//List<value_copy_share_captured_binding_written.wado/Range>";
     let $load_2: i32;
     let self_15: i32;
     let n: i32;
     let ref_val_30: ref "core:prelude//$Cell<i32>";
+    let $sroa_self_repr_41: ref Array<i32>;
     let x_47: i32;
     let ref_val_59: ref "value_copy_share_captured_binding_written.wado//Range";
     let $sroa_$iter_0_index_17: i32;
@@ -560,15 +561,15 @@ fn "value_copy_share_captured_binding_written.wado/count_after_write"(c, $mv$xs$
         "core:prelude/list.wado/core:prelude/list.wado/List<value_copy_share_captured_binding_written.wado/Range>^core:prelude/traits.wado/IndexRefMut<i32>::index_ref_mut$contract_report0"(0, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("value_copy_share_captured_binding_written.wado:17"), used: 49 });
         unreachable;
     }; builtin::array_get_value<ref "value_copy_share_captured_binding_written.wado//Range">($load_0.repr, 0).hi = 100;
-    return self_15 = 0, n = 0, $licm_arith_77 = $array_clone_i_4 == 0, b3: block {
+    return $sroa_self_repr_41 = xs.repr, self_15 = 0, n = 0, $licm_arith_77 = $array_clone_i_4 == 0, b3: block {
         l4: loop {
             if ref.is_null($inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceRefIter_i32__fn_mut__i32___bool__core_prelude_iter_wado_Iterator__next_0: block -> ref null "core:prelude//$Cell<i32>" {
                 block {
                     l7: loop {
-                        if self_15 >= $mv$xs$used {
+                        if self_15 >= 2 {
                             break $inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceRefIter_i32__fn_mut__i32___bool__core_prelude_iter_wado_Iterator__next_0: ref.null none;
                         }
-                        ref_val_30 = struct.new "core:prelude//$Cell<i32>" { value: builtin::array_get_value<i32>($mv$xs$repr, self_15) };
+                        ref_val_30 = struct.new "core:prelude//$Cell<i32>" { value: builtin::array_get_value<i32>($sroa_self_repr_41, self_15) };
                         self_15 = self_15 + 1;
                         if $inline_value_copy_share_captured_binding_written_wado__Closure_0___call_0: block -> bool {
                             x_47 = ref_val_30.value;
@@ -646,11 +647,12 @@ fn "value_copy_share_captured_binding_written.wado/make_admits"(c) {
     }; $array_clone_dst_2, used: $load_2 }, neg: c.neg } }, func: ref.func "closure/value_copy_share_captured_binding_written.wado/$closure_wrapper_0" };
 }
 
-fn "value_copy_share_captured_binding_written.wado/moved_after_capture"($mv$xs$repr, $mv$xs$used) {
+fn "value_copy_share_captured_binding_written.wado/moved_after_capture"(xs) {
     let $load_1: ref "value_copy_share_captured_binding_written.wado//Range";
     let elements: ref "Array<value_copy_share_captured_binding_written.wado/Range>";
     let n: i32;
     let ref_val_46: ref "core:prelude//$Cell<i32>";
+    let $sroa_self_repr_57: ref Array<i32>;
     let x_63: i32;
     let $sroa_$iter_0_index_17: i32;
     elements = array.new_fixed<ref "value_copy_share_captured_binding_written.wado//Range">(struct.new "value_copy_share_captured_binding_written.wado//Range" { lo: 1, hi: black_box(3) });
@@ -678,15 +680,15 @@ fn "value_copy_share_captured_binding_written.wado/moved_after_capture"($mv$xs$r
         "value_copy_share_captured_binding_written.wado/moved_after_capture$cold0$dae[xs]"($array_clone_i_4);
         unreachable;
     }
-    return $array_clone_i_4 = 0, n = 0, b24: block {
+    return $sroa_self_repr_57 = xs.repr, $array_clone_i_4 = 0, n = 0, b24: block {
         l25: loop {
             if ref.is_null($inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceRefIter_i32__fn_mut__i32___bool__core_prelude_iter_wado_Iterator__next_0: block -> ref null "core:prelude//$Cell<i32>" {
                 block {
                     l28: loop {
-                        if $array_clone_i_4 >= $mv$xs$used {
+                        if $array_clone_i_4 >= 2 {
                             break $inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceRefIter_i32__fn_mut__i32___bool__core_prelude_iter_wado_Iterator__next_0: ref.null none;
                         }
-                        ref_val_46 = struct.new "core:prelude//$Cell<i32>" { value: builtin::array_get_value<i32>($mv$xs$repr, $array_clone_i_4) };
+                        ref_val_46 = struct.new "core:prelude//$Cell<i32>" { value: builtin::array_get_value<i32>($sroa_self_repr_57, $array_clone_i_4) };
                         $array_clone_i_4 = $array_clone_i_4 + 1;
                         if $inline_value_copy_share_captured_binding_written_wado__Closure_3___call_0: block -> bool {
                             x_63 = ref_val_46.value;
@@ -813,7 +815,7 @@ fn "value_copy_share_captured_binding_written.wado/$hole_fmt$value_copy_share_ca
 fn "value_copy_share_captured_binding_written.wado/$cm_export__$test_0_a_capture_outlives_a_move_of_the_binding"() {
     let xs: ref "core:prelude/list.wado//List<i32>";
     let $v_1: i32;
-    if @unlikely(local.tee $v_1("value_copy_share_captured_binding_written.wado/moved_after_capture"(local.tee xs(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(2, 5), used: 2 }).repr, 2)) != 1) {
+    if @unlikely(local.tee $v_1("value_copy_share_captured_binding_written.wado/moved_after_capture"(local.tee xs(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(2, 5), used: 2 }))) != 1) {
         cold_path;
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<value_copy_share_captured_binding_written.wado/$tmpl$bf35c06f94276816,[core:prelude/list.wado/List<i32>,i32]>"(struct.new "value_copy_share_captured_binding_written.wado//$tmpl$bf35c06f94276816" { h0: xs, h1: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_capture_outlives_a_move_of_the_binding at value_copy_share_captured_binding_written.wado:48
@@ -844,7 +846,7 @@ fn "value_copy_share_captured_binding_written.wado/$cm_export__$test_2_a_write_w
     let $v_1: i32;
     c = struct.new "value_copy_share_captured_binding_written.wado//Class" { ranges: struct.new "core:prelude/list.wado//List<value_copy_share_captured_binding_written.wado/Range>" { repr: array.new_fixed<ref "value_copy_share_captured_binding_written.wado//Range">(struct.new "value_copy_share_captured_binding_written.wado//Range" { lo: 1, hi: 3 }), used: 1 }, neg: 0 };
     xs = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(2, 5), used: 2 };
-    if @unlikely(local.tee $v_1("value_copy_share_captured_binding_written.wado/count_after_write"(c, xs.repr, 2)) != 1) {
+    if @unlikely(local.tee $v_1("value_copy_share_captured_binding_written.wado/count_after_write"(c, xs)) != 1) {
         cold_path;
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<value_copy_share_captured_binding_written.wado/$tmpl$bf35c06f94276816,[core:prelude/list.wado/List<i32>,i32]>"(struct.new "value_copy_share_captured_binding_written.wado//$tmpl$bf35c06f94276816" { h0: xs, h1: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_write_while_the_closure_is_live_keeps_the_copy at value_copy_share_captured_binding_written.wado:59
@@ -1423,7 +1425,7 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
             unreachable;
         }
         $mv$message$used = $mv$message$used + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, 0, $mv$message$used);
+        "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -1476,22 +1478,23 @@ fn "core:rt/cm_stream_write_once"(handle, ptr, count) {
     return "core:rt/cm_await_blocked"(handle, "wasi/stream-write"(handle, ptr, select i32(count < 268435455, count, 268435455)));
 }
 
-fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $mv$data$end) {
+fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
+    let ptr: i32;
     let taken: i32;
     let written: i32;
     let delivered_6: i32;
-    if local.tee $mv$data$end($mv$data$end - $mv$data$start) == 0 {
+    if $mv$data$end == 0 {
         return 0;
     }
-    $mv$data$start = builtin::i32_wrap_i64("core:rt/cm_lower_list_u8"($mv$data$repr, $mv$data$start, $mv$data$end));
+    ptr = builtin::i32_wrap_i64("core:rt/cm_lower_list_u8"($mv$data$repr, 0, $mv$data$end));
     taken = 0;
     block {
         l187: loop {
-            delivered_6 = local.tee written("core:rt/cm_stream_write_once"(handle, $mv$data$start + taken, $mv$data$end - taken)) >>u 4;
+            delivered_6 = local.tee written("core:rt/cm_stream_write_once"(handle, ptr + taken, $mv$data$end - taken)) >>u 4;
             written = "core:prelude/async.wado/copy_result"(written);
             taken = taken + delivered_6;
             if ((written != 0) | (delivered_6 <= 0)) | (taken >= $mv$data$end) {
-                drop("mem/realloc"($mv$data$start, $mv$data$end, 1, 0));
+                drop("mem/realloc"(ptr, $mv$data$end, 1, 0));
                 return written;
             }
             continue l187;
@@ -1867,7 +1870,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     self_15 = self.used;
     if @unlikely(index >=u self_15) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:554"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
         unreachable;
     }
     builtin::array_set_u8(self.repr, index, value);
@@ -1962,9 +1965,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/stri
     let $v_1: i32;
     return block -> u8 {
         $v_1 = self.end - local.tee $load_1(self.start);
-        if @unlikely(((0 <= index) & (index < $v_1)) == 0) {
+        if @unlikely(index >= $v_1) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(index, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1769"), used: 29 });
+            "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(index, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1774"), used: 29 });
             unreachable;
         }
         "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked"(self.repr, $load_1, index);

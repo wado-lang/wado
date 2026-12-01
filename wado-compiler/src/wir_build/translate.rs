@@ -2517,6 +2517,9 @@ impl FunctionTranslator<'_, '_> {
                     body: body_instrs,
                 })
             }
+            StmtKind::LetDestructure { value, .. } if self.diverges(*value) => {
+                Some(self.translate_operand(*value))
+            }
             StmtKind::LetDestructure { pattern, value, .. } => {
                 Some(self.translate_let_pattern(*pattern, *value))
             }
@@ -2569,6 +2572,33 @@ impl FunctionTranslator<'_, '_> {
         } else {
             instr
         }
+    }
+
+    /// The `!`-typed operand `kind` reads its layout from. Collapsing an
+    /// inlined `return unreachable();` onto its call leaves one where the
+    /// callee's result was read, and nothing past it runs.
+    fn diverging_layout_operand(&self, kind: &ExprKind) -> Option<Operand> {
+        let operand = match kind {
+            ExprKind::Match { expr, .. }
+            | ExprKind::FieldAccess { expr, .. }
+            | ExprKind::Index { expr, .. }
+            | ExprKind::VariantTag { expr }
+            | ExprKind::VariantTest { expr, .. }
+            | ExprKind::VariantPayload { expr, .. }
+            | ExprKind::Switch {
+                scrutinee: expr, ..
+            }
+            | ExprKind::Unary {
+                op: NirUnaryOp::Deref,
+                expr,
+            } => *expr,
+            _ => return None,
+        };
+        self.diverges(operand).then_some(operand)
+    }
+
+    fn diverges(&self, operand: Operand) -> bool {
+        self.type_table.is_never(self.operand_type_id(operand))
     }
 
     /// Lower an operand to WIR. This is the extraction seam (WEP: The Live
@@ -3009,6 +3039,9 @@ impl FunctionTranslator<'_, '_> {
     fn translate_expr_inner(&mut self, expr_id: ExprId) -> WirInstr {
         let arena = self.body;
         let expr = &arena.exprs[expr_id];
+        if let Some(diverging) = self.diverging_layout_operand(&expr.kind) {
+            return self.translate_operand(diverging);
+        }
         match &expr.kind {
             ExprKind::PackedArray(data) => self.translate_packed_array(data, expr.type_id),
             // Orphaned tombstone: never materialised (DCE drops it first).
@@ -3164,6 +3197,10 @@ impl FunctionTranslator<'_, '_> {
 
             ExprKind::Assign { target, value } => {
                 let (target, value) = (*target, *value);
+                // The place runs before the stored value.
+                if let Some(place) = self.diverging_layout_operand(&arena.exprs[target].kind) {
+                    return self.translate_operand(place);
+                }
                 let val = self.translate_operand(value);
                 match &arena.exprs[target].kind {
                     ExprKind::Local { index, .. } => {

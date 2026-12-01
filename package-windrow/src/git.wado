@@ -1,0 +1,11 @@
+use { availability, cmd, Availability, Process } from "core:process";
+
+/// What `git <args>` prints, or why it did not run or failed.
+pub fn git(args: List<String>) -> Result<String, String> with Process {
+    let spawning = availability();
+    if spawning != Availability::Available {
+        return Result::Err(`this host does not run git (${spawning})`);
+    }
+    let bytes = cmd`git ${args}`.read().map_err(|e| `${e}`)?;
+    return Result::Ok(String::try_from_utf8(bytes).expect("git prints paths in UTF-8"));
+}

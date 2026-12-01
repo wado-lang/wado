@@ -78,6 +78,11 @@ mise run format          # format Rust, Markdown, and Wado files
 - A wasm-tools CLI feature a task or skill needs is a `wado-dev-tools` subcommand, built on the wasm-tools crates the workspace pins. Nothing installs the CLI.
 - Never edit a generated file: change its generator or source and regenerate. A generated file carries `-diff` in `.gitattributes`, so `git diff`, `git show` and `git log -p` report it as changed without printing it, and the sources stay readable. Regenerate and commit those; do not read them. `--text` prints one where you do want it. `rg` reads them like any other file; `git grep` calls them binary.
 - `git diff <base> -- $(tools/changed-sources.sh)` narrows further, to the changed paths themselves: a stat line or a rename for a generated or vendored file is gone too.
+- To find a Rust or Wado declaration by its signature or by what it does, rather than by a name you already know, `package-firebrand` can search for it; [its README](./package-firebrand/README.md) says how. This finds the methods that look a key up and lend the value, `HashMap::get_ref_str` first:
+
+  ```sh
+  wado run package-firebrand/src/main.wado -- "(&self, key: _) -> Option<&V>" wado-compiler/lib
+  ```
 
 ## General Rules
 
@@ -97,7 +102,7 @@ mise run format          # format Rust, Markdown, and Wado files
 - Perform red/green TDD.
 - A compiler bug is always P0 — no exceptions. The instant you suspect one, stop all other work, and as the top priority write a minimal reproducible e2e fixture and fix it.
 - A pre-existing issue must be fixed, with TDD when practical.
-- Use plain `cargo build` / `cargo run` / `cargo test` (the `dev` profile) for iteration. `Cargo.toml` raises `opt-level` on `wado-compiler`, `wado-dev-tools`, and deps so dev-build runtime is close to release for the parts that matter. Only a binary to distribute, or an arm of an A/B against a baseline, takes `--release`, with the `dist` feature (§ The CLI); any other benchmark does not need it, since the dev profile builds wasmtime optimized too.
+- Use plain `cargo build` / `cargo run` / `cargo test` (the `dev` profile) for iteration. `Cargo.toml` raises `opt-level` on `wado-compiler`, `wado-dev-tools`, and deps so dev-build runtime is close to release for the parts that matter. Only a binary to distribute takes `--release`, with the `dist` feature (§ The CLI), and so does a benchmark whose time is in the host rather than the guest (`http_routing`). Any other benchmark, an A/B arm included, does not: the dev profile builds wasmtime optimized too.
 - Merge origin/main only through the `git-upstream-sync` skill, conflicts or not; a clean merge still ends with its sanity check.
 - A failure that shows only in CI is usually not the environment: a pull request's test jobs run on the branch merged with `main`, not on the branch head. Sync first with the `git-upstream-sync` skill and reproduce on the merged tree before suspecting anything else. `tidy` is the exception, checking out the head ref.
 - Test the language from an e2e fixture. The fixtures state nearly everything the language does, diagnostics included; `wado-compiler/AGENTS.md` says how to write one.
@@ -173,6 +178,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `wado-vscode/` — the VS Code extension.
 - `wado-from-idl/` — generates the `wasi:*` and `core:kiln` stdlib modules from WIT, and `package-web`'s DOM bindings from WebIDL.
 - `wado-manifest/` — `wado.toml` / `wado.lock` parsing, validation, and dependency resolution.
+- `wado-path-pattern/` — Wado's path patterns, which the manifest, the CLI's filters and a path-scoped `internal(…)` take.
 - `wado-wasm-embed/` — prepares a core wasm asset for embedding in a component: memory definition to import, then a prune to the used exports.
 - `wado-bundled-libm/` — deterministic math, bundled into the compiler as a Wasm module.
 - `wado-bundled-icu/` — the ICU4X component behind `core:icu`, bundled into the compiler as a Wasm component; also where `core:icu` is designed and its open work tracked.
@@ -182,6 +188,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `tools/` — the scripts `mise` tasks and CI run, the baselines they check against, and `tools/bin`, the wrappers on `PATH`.
 - `cloudflare-worker/` — serves a `wasi:http/service` component from a Cloudflare Worker, via jco.
 - `package-eddy/` — a code review bot in Wado, on the Anthropic API for now; later, models of several providers review a change by exchanging opinions. Its docs and research live in this repository.
+- `package-firebrand/` — searches Rust and Wado declarations by name, owner, signature and doc comment, exactly or fuzzily, for a coding agent to call instead of grep.
 - `package-gale/` — a parser generator compatible with ANTLR4 (`.g4`) in Wado.
 - `package-gale-highlight-html/` — a syntax highlighter for HTML that highlights embedded CSS and JavaScript as those languages, built with `package-gale` on the grammars-v4 grammars.
 - `package-gale-highlight-wado/` — a syntax highlighter for Wado source code, built with `package-gale` from `package-wado`'s grammar.

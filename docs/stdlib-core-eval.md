@@ -4,15 +4,16 @@
 
 # core:eval
 
-Compile and run a Wado program from a test.
+Compile and run a Wado program from another one.
 
 [`eval`] takes a whole program as one source string, compiles it as a
 `wasi:cli/command`, runs it, and returns what it wrote and how it stopped.
-It is for testing code generators: generate a program, evaluate it, and
-assert on its output.
+It is for testing code generators, and for a tool that judges what one
+emitted: generate a program, evaluate it, and read its output.
 
-Only `wado test` supports it, and a program for any other world that
-reaches this module does not compile. The evaluated program can use stdout,
+Only the `wado` command links it, under `wado run`, `wado test` and
+`wado serve`. A component built for any other host warns where it imports
+this module (`unportable_import`). The evaluated program can use stdout,
 stderr, exit, and `wasi:random/insecure` and `insecure-seed`. Which other
 interfaces the host links is not decided yet. An import it does not link
 stops the program before it runs, as [`EvalError::Unavailable`]. Its `use`
@@ -52,8 +53,8 @@ U+FFFD where the bytes are not.
 ### `pub interface EvalHost`
 
 Host interface behind `core:eval`. It compiles and runs one Wado source
-and returns the outcome as raw data; `core:eval` decodes it. Only
-`wado test` supplies it. See WEP 2026-09-26 (Eval).
+and returns the outcome as raw data; `core:eval` decodes it. Only the
+`wado` command supplies it. See WEP 2026-09-26 (Eval).
 
 #### `fn run(source: String, fuel: u64) -> Outcome`
 

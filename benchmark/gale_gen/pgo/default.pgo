@@ -19,19 +19,20 @@ fn f7581f52cb9880ec 245 format_rate
 fn c10f327bd4c78bb8 273 format_ms
 module core:builtin
 module core:cli
-fn 012bed99a53cdbf8 28 write_to_stream
-fn 054e767fb5cfed13 33 println
-fn 6d9e60058dbde3ec 41 eprintln
-fn 04856c0379726bba 49 print
-fn 9f0820ecaa637dac 57 eprint
-fn b7f79d095d2b8a49 65 print_bytes
-fn 55402449ddabdbb1 74 env
-fn 76d8ea0efc2d54e9 86 args
-fn 75a2661497e4f4cb 92 program_name
-fn 9210d084569f3916 97 cwd
-fn 6d785bf1904cb33c 105 exit_success
-fn d47981b602abfb2c 110 exit_error
-fn 154cb50b6dec0a78 115 exit
+fn 012bed99a53cdbf8 29 write_to_stream
+fn 054e767fb5cfed13 34 println
+fn 6d9e60058dbde3ec 42 eprintln
+fn 04856c0379726bba 50 print
+fn 9f0820ecaa637dac 58 eprint
+fn 09a5209d277d43e8 66 read_stdin
+fn b7f79d095d2b8a49 77 print_bytes
+fn 55402449ddabdbb1 86 env
+fn 76d8ea0efc2d54e9 98 args
+fn 75a2661497e4f4cb 104 program_name
+fn 9210d084569f3916 109 cwd
+fn 6d785bf1904cb33c 117 exit_success
+fn d47981b602abfb2c 122 exit_error
+fn 154cb50b6dec0a78 127 exit
 module core:collections
 module core:collections/entries.wado
 fn 91693017863f4813 22 EntryLog::new
@@ -835,7 +836,7 @@ module core:prelude/array.wado
 fn 4aef7f707c822733 49 Array::new
 0 78133
 fn cfd4588d941a8fd3 54 Array::len
-0 6734265
+0 6734288
 fn 502bdacf141205a7 60 Array::set
 fn c966c953a33a52b4 66 Array::iter_ref_mut
 fn 76e8b499fd079458 73 Array::filled
@@ -851,7 +852,7 @@ fn 24d3d68228f31b34 119 Array::contains
 fn df7cba43765d4758 128 Array::into_iter
 fn e72a0ea9b90e38bb 137 into_iter
 fn fbf221a031b2c532 146 Array::index_value
-0 11943276
+0 11943672
 fn d80a8174aeac1b5e 154 Array::index_assign
 0 5799182
 fn 42731b819f181919 160 Array::index_swap
@@ -969,33 +970,51 @@ fn a8b7cdbebc09d8df 36 ByteSlice::as_byte_slice
 fn dfad198fd4755cf5 42 ByteList::as_byte_slice
 fn 8805c4fce8105ce8 48 ByteArray::as_byte_slice
 fn d98c0c0efadf39c8 59 ByteList::to_hex
-fn b59e19dd187f0f4e 81 eq_constant_time
-fn c8e7db40b864cb11 99 String::as_byte_slice
-fn a257163bc18b9e5d 115 le_bits
-fn 12c1761982636406 126 i8::bits
-fn f09e955a16bd7ec1 130 i8::from_le_at
-fn b5385c9d25d73637 137 u8::bits
-fn 286a564bc864d184 141 u8::from_le_at
-fn 3abcb3bf90e7698b 148 i16::bits
-fn c95eb8971aae58c1 152 i16::from_le_at
-fn 1e6ade400c113e6a 159 u16::bits
-fn 7ae94102dd4699a5 163 u16::from_le_at
-fn 9ce8f49dbdce4317 170 i32::bits
-fn eba874c98ae15001 174 i32::from_le_at
-fn 50c8ab8c8d5c1ce6 181 u32::bits
-fn 62383b99b5ed0aac 185 u32::from_le_at
-fn 9a8c47cfb18cf619 192 i64::bits
-fn 907e77c39462b78a 196 i64::from_le_at
-fn 56be85381d077c0e 203 u64::bits
-fn 000ebc01e3caa9aa 207 u64::from_le_at
-fn 17f62ca3d3eac916 214 f16::bits
-fn 0a7e479ae486b1b3 218 f16::from_le_at
-fn 8d12b6f64e5755d6 225 bf16::bits
-fn 3e8785a8dd6d250f 229 bf16::from_le_at
-fn 3e36871ce1e23caa 236 f32::bits
-fn 52c5b817fd10a7a7 240 f32::from_le_at
-fn 89bb59a692cc57a8 247 f64::bits
-fn 2fa3a5676c875c05 251 f64::from_le_at
+fn f0a9d63f460bcb5e 69 ByteList::push_le
+0 1392
+1 2784
+fn d27c5fe1261ae982 77 ByteList::push_be
+fn b59e19dd187f0f4e 97 eq_constant_time
+fn c8e7db40b864cb11 115 String::as_byte_slice
+fn 674c595abb6fb60d 139 i8::to_bits_u64
+fn f16071d2913c0e96 145 u8::to_bits_u64
+fn f7c66f99c76ed494 151 i16::to_bits_u64
+fn cb4f27b040f643c1 157 u16::to_bits_u64
+0 1392
+fn d11622e42db3e29f 163 i32::to_bits_u64
+fn 187f828dfd4c4945 169 u32::to_bits_u64
+fn 50e72295bc627f99 175 i64::to_bits_u64
+fn 2f8ddf710da1592c 181 u64::to_bits_u64
+fn 59cd33db6fc63cdc 187 f16::to_bits_u64
+fn 8fd712933a2781a7 193 bf16::to_bits_u64
+fn 75b074a075d0d08e 199 f32::to_bits_u64
+fn 0c9506d8079c1c49 205 f64::to_bits_u64
+fn a257163bc18b9e5d 210 le_bits
+fn 12c1761982636406 221 i8::bits
+fn f09e955a16bd7ec1 225 i8::from_le_at
+fn b5385c9d25d73637 232 u8::bits
+fn 286a564bc864d184 236 u8::from_le_at
+fn 3abcb3bf90e7698b 243 i16::bits
+fn c95eb8971aae58c1 247 i16::from_le_at
+fn 1e6ade400c113e6a 254 u16::bits
+0 4176
+fn 7ae94102dd4699a5 258 u16::from_le_at
+fn 9ce8f49dbdce4317 265 i32::bits
+fn eba874c98ae15001 269 i32::from_le_at
+fn 50c8ab8c8d5c1ce6 276 u32::bits
+fn 62383b99b5ed0aac 280 u32::from_le_at
+fn 9a8c47cfb18cf619 287 i64::bits
+fn 907e77c39462b78a 291 i64::from_le_at
+fn 56be85381d077c0e 298 u64::bits
+fn 000ebc01e3caa9aa 302 u64::from_le_at
+fn 17f62ca3d3eac916 309 f16::bits
+fn 0a7e479ae486b1b3 313 f16::from_le_at
+fn 8d12b6f64e5755d6 320 bf16::bits
+fn 3e8785a8dd6d250f 324 bf16::from_le_at
+fn 3e36871ce1e23caa 331 f32::bits
+fn 52c5b817fd10a7a7 335 f32::from_le_at
+fn 89bb59a692cc57a8 342 f64::bits
+fn 2fa3a5676c875c05 346 f64::from_le_at
 module core:prelude/format.wado
 fn 1299615991de0412 17 leading_sign_byte_len
 fn 82ebad32e9cd89cc 92 Formatter::resolved_seq_limit
@@ -1004,7 +1023,7 @@ fn 82ebad32e9cd89cc 92 Formatter::resolved_seq_limit
 2 8
 3 8
 fn d1a3bf7f8c5baf28 101 Formatter::new
-0 284689
+0 284695
 fn 12540364e65188d8 117 Formatter::write_str
 0 83935
 fn 38dafd72944f4251 125 Formatter::internal_write_literal
@@ -1015,8 +1034,8 @@ fn 3733d45781fecf3a 141 Formatter::write_char_n
 0 6870
 1 6870
 fn 1fd2e6f3608fbcff 150 Formatter::pad
-0 229937
-1 229937
+0 229943
+1 229943
 fn d78007b9c9aa95b7 193 Formatter::mark
 fn b2ff284d2215084a 199 Formatter::apply_padding
 fn ccc09748f57864d9 209 Formatter::apply_padding_slow
@@ -1047,10 +1066,10 @@ fn 5dcedb59c2a170bd 382 Formatter::write_newline_indent
 fn 14bb59c3401bb4a6 388 Formatter::open_brace
 fn 0217b2611a75111e 394 Formatter::close_brace
 fn e5e6ab9a604ac6b7 406 pad_text
-0 227820
-1 227820
+0 227826
+1 227826
 fn 5c45835e24486c24 416 String::fmt
-0 227155
+0 227161
 fn c14024189d8910ec 434 String::push_display
 fn b5b6db1f1750b171 442 inspect_text
 0 8
@@ -1416,97 +1435,97 @@ fn f3589b344b367a82 542 T::min_iter::{closure:542}
 fn 1220d950ee08503f 545 T::max_iter
 fn aaebba822a16447c 546 T::max_iter::{closure:546}
 module core:prelude/list.wado
-fn c78224c2573b46a5 61 List::with_capacity
+fn c78224c2573b46a5 62 List::with_capacity
 0 15
-fn 96e11a7dde5326dd 65 List::grow
+fn 96e11a7dde5326dd 66 List::grow
 0 1042792
-fn 050a42a413c9bcd7 73 List::grow_to
+fn 050a42a413c9bcd7 74 List::grow_to
 0 11732
 2 11732
 3 11732
-fn 43bdf8fd90d3ce6f 85 List::from_tuple
-fn 0432b5cecbcaed78 94 List::len
+fn 43bdf8fd90d3ce6f 86 List::from_tuple
+fn 0432b5cecbcaed78 96 List::len
 0 18050092
-fn 64ff531b1ce39af3 99 List::capacity
-fn 187c9cb98ea86f1a 105 List::internal_raw_data_ref
-fn 34b75c0c4ea74bee 109 List::internal_from_raw
-fn 08bc495bb53b4a4b 115 List::push
+fn 64ff531b1ce39af3 102 List::capacity
+fn 187c9cb98ea86f1a 108 List::internal_raw_data_ref
+fn 34b75c0c4ea74bee 112 List::internal_from_raw
+fn 08bc495bb53b4a4b 119 List::push
 0 3162602
 1 801554
 2 2361048
-fn 320238a94a5bd51e 131 List::push_within_capacity
-fn e2139f132bebc835 140 List::pop
+fn 320238a94a5bd51e 136 List::push_within_capacity
+fn e2139f132bebc835 145 List::pop
 0 79282
 1 6412
 2 72870
 3 72870
-fn 351c5e7c5c84c70a 149 List::insert
+fn 351c5e7c5c84c70a 154 List::insert
 0 316421
 1 241238
 2 75183
-fn 821fff7d7998500d 164 List::remove
-fn 1273d848cc6fe53e 176 List::swap
-fn 3e4c91598ef073fa 184 List::truncate
-fn fbcb6c8da2bfd84f 195 List::clear
-fn f55ae32d6819b846 201 List::reserve
-fn d7fd5e7117e86fca 210 List::shrink_to_fit
-fn 620f3a4b451f061c 220 List::reverse
+fn 821fff7d7998500d 169 List::remove
+fn 1273d848cc6fe53e 181 List::swap
+fn 3e4c91598ef073fa 189 List::truncate
+fn fbcb6c8da2bfd84f 200 List::clear
+fn f55ae32d6819b846 206 List::reserve
+fn d7fd5e7117e86fca 215 List::shrink_to_fit
+fn 620f3a4b451f061c 225 List::reverse
 0 846
-fn 03e32112cc0a3a04 230 List::is_empty
+fn 03e32112cc0a3a04 236 List::is_empty
 0 397815
-fn 97c052f1212e67ea 236 List::split_off
-fn c02efdd34d012395 248 List::iter_ref
+fn 97c052f1212e67ea 242 List::split_off
+fn c02efdd34d012395 254 List::iter_ref
 0 732141
-fn b69483ecfe375e73 257 List::filled
+fn b69483ecfe375e73 263 List::filled
 0 236
-fn 75c22ca70b82259c 268 List::to_array
-fn 53cadafb1e47cea1 273 List::extend
+fn 75c22ca70b82259c 274 List::to_array
+fn 53cadafb1e47cea1 279 List::extend
 0 25174
 1 9859
 2 15315
 3 15315
 4 11732
 5 3583
-fn fef15fcb74819d73 292 List::extend_from_slice
+fn fef15fcb74819d73 298 List::extend_from_slice
 0 7
 2 7
 3 7
 5 7
-fn 7d21cd56cbc2b455 313 List::repeat
-fn be8f18990c168d04 325 List::copy_within_append
-fn 2f1d8cc706e02f27 357 List::from_le_bytes
-fn 05eee125c474ca52 375 List::internal_loaded
-fn 5cd330650f196569 389 List::index_value
+fn 7d21cd56cbc2b455 319 List::repeat
+fn be8f18990c168d04 331 List::copy_within_append
+fn 2f1d8cc706e02f27 363 List::from_le_bytes
+fn 05eee125c474ca52 381 List::internal_loaded
+fn 5cd330650f196569 396 List::index_value
 0 7205040
-fn 3d89ab7c97cf1c0c 400 List::index_assign
+fn 3d89ab7c97cf1c0c 408 List::index_assign
 0 1664024
-fn cfb633dc83add746 407 List::index_swap
-fn 7a417b3155c1029f 417 List::index_ref
+fn cfb633dc83add746 415 List::index_swap
+fn 7a417b3155c1029f 425 List::index_ref
 0 1551280
-fn 1498e36a4a263002 427 List::index_ref_mut
+fn 1498e36a4a263002 435 List::index_ref_mut
 0 200976
-fn 74fd61787962b214 437 List::len
+fn 74fd61787962b214 446 List::len
 0 43313
-fn 6262ef42a4582d98 441 List::at
+fn 6262ef42a4582d98 450 List::at
 0 14772
-fn 7f6b71f7ac2ca9a7 447 List::as_slice
+fn 7f6b71f7ac2ca9a7 456 List::as_slice
 0 353835
-fn 42681a16f1188496 453 List::contains
+fn 42681a16f1188496 462 List::contains
 0 298658
-fn 5b166dd8094d4ed9 461 List::contains_str
+fn 5b166dd8094d4ed9 470 List::contains_str
 0 47939
-fn 6043ceb1b1fe7582 462 List::contains_str::{closure:462}
+fn 6043ceb1b1fe7582 471 List::contains_str::{closure:471}
 0 184965
-fn 6c2016d3ed9e9df1 467 List::eq
+fn 6c2016d3ed9e9df1 476 List::eq
 0 397140
-fn 2d6a771e485ddb0d 474 List::hash
+fn 2d6a771e485ddb0d 483 List::hash
 0 57224
 1 181345
-fn 693bd1c148326f59 483 List::cmp
-fn 47697a01e0782766 491 List::iter_ref_mut
+fn 693bd1c148326f59 492 List::cmp
+fn 47697a01e0782766 500 List::iter_ref_mut
 0 21171
-fn bfc1ade4da5b1dee 497 List::sorted_by
-fn 347d58b5f58feb64 510 List::sort_by
+fn bfc1ade4da5b1dee 506 List::sorted_by
+fn 347d58b5f58feb64 519 List::sort_by
 0 2136
 1 1028
 2 1108
@@ -1523,37 +1542,37 @@ fn 347d58b5f58feb64 510 List::sort_by
 13 1108
 14 1018
 15 1018
-fn 2a3e99c61a6756f7 561 List::index_value
-fn 3290ba360de484a6 569 List::index_value
-fn b56036e006601d22 583 ListCursor::next
-fn 7e5a3ad4e60a53fd 597 List::start
-fn caadb86225ad345c 606 Array::start
-fn 28773d0d1dd1866f 619 List::into_iter
+fn 2a3e99c61a6756f7 570 List::index_value
+fn 3290ba360de484a6 578 List::index_value
+fn b56036e006601d22 592 ListCursor::next
+fn 7e5a3ad4e60a53fd 606 List::start
+fn caadb86225ad345c 615 Array::start
+fn 28773d0d1dd1866f 628 List::into_iter
 0 26595
-fn 16193947ae7bd2a6 628 into_iter
+fn 16193947ae7bd2a6 637 into_iter
 0 1311446
-fn 76d7c16ad731e742 638 start
+fn 76d7c16ad731e742 647 start
 0 21171
-fn a31e5f1cbd6022d6 644 List::sort
+fn a31e5f1cbd6022d6 653 List::sort
 0 1829
-fn efe9da3f8dcff67a 645 List::sort::{closure:645}
+fn efe9da3f8dcff67a 654 List::sort::{closure:654}
 0 18850
-fn 290f8b2db53471e6 652 List::sorted
+fn 290f8b2db53471e6 661 List::sorted
 0 593
-fn f3ead84b0fae2829 661 List::join
+fn f3ead84b0fae2829 670 List::join
 0 13014
 1 47706
 2 35580
 3 12126
-fn ce44d0f466651cf1 678 List::from_iter
+fn ce44d0f466651cf1 687 List::from_iter
 0 53660
 1 98665
-fn 8c5ef8c144612a4b 691 List::from
+fn 8c5ef8c144612a4b 701 List::from
 0 2073219
-fn 10ccef4fd7725387 698 List::default
-fn 574bee6af994a55d 704 List::inspect
+fn 10ccef4fd7725387 708 List::default
+fn 574bee6af994a55d 714 List::inspect
 0 1164
-fn 7dd97e7dca7f1ef4 710 List::fmt
+fn 7dd97e7dca7f1ef4 720 List::fmt
 module core:prelude/numeric.wado
 fn d3d180a6648063ec 144 write_decimal_digits
 0 108047
@@ -1665,7 +1684,7 @@ fn d2cdfc8994260506 663 u16::from_str_radix
 fn ae4714a39fa4da54 673 u16::from_str
 fn eaa25a369e241d2f 681 u16::from_str_lenient
 fn df3261dbf3a0b107 692 i32::max
-0 1209976
+0 1209990
 fn ee4455e819f5a339 696 i32::min
 0 425215
 fn a5cb9b923b808879 701 i32::clamp
@@ -2271,13 +2290,13 @@ fn 255430da75899205 371 FlagsBit::wire_name_override
 fn f733a5d61c467566 375 FlagsBit::doc
 fn 54ad824c0554c82b 391 TemplateHole::index
 fn 133808c2028c04b0 397 TemplateHole::lit
-0 536880
+0 536892
 fn 2c7c142783fc0a9b 402 TemplateHole::raw
 fn b9991184bd339bc5 407 TemplateHole::has_spec
 fn 72c6e7ec0df7d36d 412 TemplateHole::spec
 fn f12bafc8159df03f 418 TemplateHole::get_ref
 fn a6f16394518ffaaa 425 TemplateHole::fmt
-0 271667
+0 271673
 fn 95e3b51896caff73 432 TemplateHole::get
 fn c387456ab51b6f11 451 StructField::index
 fn c1f2dc43bfe718a2 456 StructField::has_default
@@ -2481,177 +2500,177 @@ fn b7f36515134833ff 455 StrLinesIter::next
 fn 0075ce347fdd6f13 493 String::new
 0 13762
 fn 73928ca823f81bc7 501 String::format
-0 173610
-1 265213
-2 265213
+0 173616
+1 265219
+2 265219
 fn e867a5db8b738617 519 String::with_capacity
-0 221743
-fn 6834c048c6d2c8f3 525 String::len
+0 221749
+fn 6834c048c6d2c8f3 526 String::len
 0 732118
-fn 03e39105628d0a32 532 String::internal_view
-0 11991628
-fn 71aeb31d83fcd376 537 String::is_empty
+fn 03e39105628d0a32 533 String::internal_view
+0 11991850
+fn 71aeb31d83fcd376 538 String::is_empty
 0 25416
-fn 228d84fc6c8ebfe0 542 String::byte_at
+fn 228d84fc6c8ebfe0 543 String::byte_at
 0 50562
-fn 0c02bd6f52227023 553 String::internal_set_byte_unchecked
+fn 0c02bd6f52227023 555 String::internal_set_byte_unchecked
 0 476610
-fn 45c10fefbff12adc 557 String::set_byte_at
+fn 45c10fefbff12adc 559 String::set_byte_at
 0 476610
-fn f4516eafa904e369 564 String::as_bytes
+fn f4516eafa904e369 566 String::as_bytes
 0 57732
-fn 8e264ea2696ade22 570 String::internal_raw_bytes
+fn 8e264ea2696ade22 572 String::internal_raw_bytes
 0 4
-fn 544d1c827bbcb9b6 576 String::internal_raw_bytes_mut
+fn 544d1c827bbcb9b6 578 String::internal_raw_bytes_mut
 0 118719
-fn ca1fb4419a8b0eed 582 String::internal_from_utf8_raw
-fn ee35e550c82e066d 587 String::realloc_to
-0 44568
-fn 8477710759502f9b 594 String::grow
-0 44568
-2 44568
-3 44568
-fn 859ad73b5ea0cb93 606 String::internal_reserve_uninit
-0 1637597
-1 44566
-2 1593031
-fn a3b3bde42de7b8c8 633 String::internal_append_from_memory
-fn 6ab7b29e0ef61f7a 642 String::append_byte_filled
-fn 0ae6e0ea2e48fc9c 652 String::push_str
-0 1243736
-fn c27d11578369c1f0 658 String::internal_push_string
-0 770568
-1 21011
-2 749557
-3 749557
-fn b3f43ccc157dbfa8 669 String::internal_push_view
-0 473168
+fn ca1fb4419a8b0eed 584 String::internal_from_utf8_raw
+fn ee35e550c82e066d 589 String::realloc_to
+0 44575
+fn 8477710759502f9b 596 String::grow
+0 44575
+2 44575
+3 44575
+fn 859ad73b5ea0cb93 609 String::internal_reserve_uninit
+0 1637613
+1 44573
+2 1593040
+fn a3b3bde42de7b8c8 637 String::internal_append_from_memory
+fn 6ab7b29e0ef61f7a 646 String::append_byte_filled
+fn 0ae6e0ea2e48fc9c 656 String::push_str
+0 1243754
+fn c27d11578369c1f0 662 String::internal_push_string
+0 770574
+1 21013
+2 749561
+3 749561
+fn b3f43ccc157dbfa8 673 String::internal_push_view
+0 473180
 1 191785
-2 281383
-3 281383
-fn 3884ca8f6a462466 683 String::push_bytes
-fn 6b93a86e6b9e3459 696 String::bytes
-fn c0e55cd813bbb05b 701 String::chars
+2 281395
+3 281395
+fn 3884ca8f6a462466 687 String::push_bytes
+fn 6b93a86e6b9e3459 700 String::bytes
+fn c0e55cd813bbb05b 705 String::chars
 0 24079
-fn 1aebf9fac5b44cf4 706 String::char_indices
-fn 1dae1143f48ea975 711 String::to_chars
-fn 26e3d97e554be502 716 String::char_at_byte
-fn 05fd7ba85c979ce1 724 String::push
+fn 1aebf9fac5b44cf4 710 String::char_indices
+fn 1dae1143f48ea975 715 String::to_chars
+fn 26e3d97e554be502 720 String::char_at_byte
+fn 05fd7ba85c979ce1 728 String::push
 0 411904
 1 409303
 2 2601
 3 2601
 4 2
 5 2599
-fn ab89ba8ea06f58bd 738 String::push_ascii
+fn ab89ba8ea06f58bd 742 String::push_ascii
 0 90
-fn f99cc04adf1c6314 750 String::push_ascii_byte
+fn f99cc04adf1c6314 755 String::push_ascii_byte
 0 425071
-fn edba319f088412e1 757 String::truncate
+fn edba319f088412e1 762 String::truncate
 0 343
 1 343
-fn 17b8118830848e37 768 String::truncate_chars
-fn 2a897b326d36fc9b 774 String::is_char_boundary
+fn 17b8118830848e37 773 String::truncate_chars
+fn 2a897b326d36fc9b 779 String::is_char_boundary
 0 1033
-fn e7b2ced2a0210325 780 String::floor_char_boundary
-fn 95a187783c8fde96 787 String::ceil_char_boundary
-fn f0157837ded65ba6 794 String::pop
-fn 229de6b6efb1b51b 805 String::clear
-fn 8dcfd076ec692534 810 String::capacity
-fn fa2a3f6f1c20478a 815 String::reserve
-fn 65c2ad01e7fcc3cc 823 String::shrink_to_fit
-fn 1166d6a8954c175f 831 String::to_ascii_lowercase
-fn 33728ad2933366e6 837 String::to_ascii_uppercase
-fn 02281ddb2e7d5d3e 843 String::eq_ignore_ascii_case
-fn 1abf402db44b3fa0 849 String::substr_bytes
+fn e7b2ced2a0210325 785 String::floor_char_boundary
+fn 95a187783c8fde96 792 String::ceil_char_boundary
+fn f0157837ded65ba6 799 String::pop
+fn 229de6b6efb1b51b 810 String::clear
+fn 8dcfd076ec692534 815 String::capacity
+fn fa2a3f6f1c20478a 820 String::reserve
+fn 65c2ad01e7fcc3cc 828 String::shrink_to_fit
+fn 1166d6a8954c175f 836 String::to_ascii_lowercase
+fn 33728ad2933366e6 842 String::to_ascii_uppercase
+fn 02281ddb2e7d5d3e 848 String::eq_ignore_ascii_case
+fn 1abf402db44b3fa0 854 String::substr_bytes
 0 345
-fn 46abde17bdd67fe3 857 String::contains
+fn 46abde17bdd67fe3 862 String::contains
 0 5115
-fn f5a634dd90648c83 862 String::starts_with
+fn f5a634dd90648c83 867 String::starts_with
 0 4126
-fn 933c6103e8b0018d 867 String::ends_with
+fn 933c6103e8b0018d 872 String::ends_with
 0 4
-fn 011c51a3305a180e 872 String::find
-fn 49004d4559396374 877 String::rfind
-fn 513d4edeeefd708c 882 String::contains_char
-fn 3979eb770e2ba680 887 String::find_char
-fn e9541f8aba0fd589 894 String::make_gap
-fn 6c6048f11a69935c 910 String::insert
-fn 215bc2c703f5ff84 918 String::insert_str
-fn 150743bc1af71c24 931 String::remove
-fn 8ba580cdbf2e1e78 948 String::repeat
-fn 9ccc22aa89cc1b1c 953 String::replace
-fn f057ff05e4e24bcc 959 String::replacen
-fn e4967d1dc5a32ea4 964 String::from_iter
+fn 011c51a3305a180e 877 String::find
+fn 49004d4559396374 882 String::rfind
+fn 513d4edeeefd708c 887 String::contains_char
+fn 3979eb770e2ba680 892 String::find_char
+fn e9541f8aba0fd589 899 String::make_gap
+fn 6c6048f11a69935c 915 String::insert
+fn 215bc2c703f5ff84 923 String::insert_str
+fn 150743bc1af71c24 936 String::remove
+fn 8ba580cdbf2e1e78 953 String::repeat
+fn 9ccc22aa89cc1b1c 958 String::replace
+fn f057ff05e4e24bcc 964 String::replacen
+fn e4967d1dc5a32ea4 969 String::from_iter
 0 1360
 1 10015
-fn 3323b83dec864f62 974 String::try_from_utf8
-fn a2f81079732c8c66 989 String::from_utf8
-fn f9b5d1d71b150881 995 String::copy_validated
-fn ec9f69028b5cf4bf 1016 String::push_utf8
-fn 7dcf60bce2002494 1032 String::utf8_valid_prefix
-fn 4f061c5bf6652bba 1067 String::utf8_error_at
-fn 5dd9c65ded36ccfa 1079 String::utf8_invalid_len
-fn 1f2523d128e6ab4d 1100 String::utf8_sequence_len
-fn da41654f0f6e896c 1161 String::is_valid_utf8
-fn 617fbf3e2e1ed38b 1166 String::from_utf8_lossy
-fn 69c793c1d654c289 1188 String::split
+fn 3323b83dec864f62 979 String::try_from_utf8
+fn a2f81079732c8c66 994 String::from_utf8
+fn f9b5d1d71b150881 1000 String::copy_validated
+fn ec9f69028b5cf4bf 1021 String::push_utf8
+fn 7dcf60bce2002494 1037 String::utf8_valid_prefix
+fn 4f061c5bf6652bba 1072 String::utf8_error_at
+fn 5dd9c65ded36ccfa 1084 String::utf8_invalid_len
+fn 1f2523d128e6ab4d 1105 String::utf8_sequence_len
+fn da41654f0f6e896c 1166 String::is_valid_utf8
+fn 617fbf3e2e1ed38b 1171 String::from_utf8_lossy
+fn 69c793c1d654c289 1193 String::split
 0 4
-fn 86f3f61ccb504a8c 1193 String::splitn
-fn 602d71a516f31917 1199 String::split_once
+fn 86f3f61ccb504a8c 1198 String::splitn
+fn 602d71a516f31917 1204 String::split_once
 0 4
-fn 061bbcb9fc9e75e4 1205 String::rsplit_once
-fn 4db7c23d735ccdff 1210 String::split_whitespace
-fn fec558414b92804c 1215 String::lines
-fn 771d5585d2120cab 1223 String::add
-fn 4eda75b256b9fa07 1232 String::eq
+fn 061bbcb9fc9e75e4 1210 String::rsplit_once
+fn 4db7c23d735ccdff 1215 String::split_whitespace
+fn fec558414b92804c 1220 String::lines
+fn 771d5585d2120cab 1228 String::add
+fn 4eda75b256b9fa07 1237 String::eq
 0 608755
-fn 0fa5a789cc984649 1248 String::from_str_lenient
-fn 911e120890c41674 1254 String::cmp
+fn 0fa5a789cc984649 1253 String::from_str_lenient
+fn 911e120890c41674 1259 String::cmp
 0 2074
-fn 1589e51578e6f813 1267 String::hash
+fn 1589e51578e6f813 1272 String::hash
 0 57732
-fn 8ab73387f63500f5 1273 String::default
-fn 74fcda4f5f7bbdfb 1279 String::from
+fn 8ab73387f63500f5 1278 String::default
+fn 74fcda4f5f7bbdfb 1284 String::from
 0 2
-fn 8079416c6714e9f3 1298 StrSlice::internal_new
-0 11991628
-fn 93ed74bf99ff5ee4 1303 StrSlice::len
-0 12556949
-fn 05fb14e43601e676 1307 StrSlice::is_empty
+fn 8079416c6714e9f3 1303 StrSlice::internal_new
+0 11991850
+fn 93ed74bf99ff5ee4 1308 StrSlice::len
+0 12557369
+fn 05fb14e43601e676 1312 StrSlice::is_empty
 0 52
-fn 817d0131950b204d 1312 StrSlice::byte_at
+fn 817d0131950b204d 1317 StrSlice::byte_at
 0 309868
-fn 639df899b0dc09ec 1320 StrSlice::is_char_boundary
+fn 639df899b0dc09ec 1325 StrSlice::is_char_boundary
 0 128376
-fn 4d9b2b5b2c384f2e 1325 StrSlice::floor_char_boundary
+fn 4d9b2b5b2c384f2e 1330 StrSlice::floor_char_boundary
 0 2
-fn 1f588dcb6bf41c34 1332 StrSlice::ceil_char_boundary
+fn 1f588dcb6bf41c34 1337 StrSlice::ceil_char_boundary
 0 4831
-fn b8987a0591af9147 1340 StrSlice::char_prefix_end
-fn 605d92d0fe31931a 1345 StrSlice::slice
+fn b8987a0591af9147 1345 StrSlice::char_prefix_end
+fn 605d92d0fe31931a 1350 StrSlice::slice
 0 63831
-fn c87e90562ff1d69a 1354 StrSlice::internal_raw_bytes
-fn a0438a83212a35a9 1358 StrSlice::internal_byte_offset
-fn 551853aa079f1a37 1363 StrSlice::as_bytes
+fn c87e90562ff1d69a 1359 StrSlice::internal_raw_bytes
+fn a0438a83212a35a9 1363 StrSlice::internal_byte_offset
+fn 551853aa079f1a37 1368 StrSlice::as_bytes
 0 278803
-fn dd89f766d33d97da 1368 StrSlice::chars
+fn dd89f766d33d97da 1373 StrSlice::chars
 0 20580
-fn 404f9a993902a054 1373 StrSlice::bytes
-fn 63f0e515720273e5 1378 StrSlice::to_string
+fn 404f9a993902a054 1378 StrSlice::bytes
+fn 63f0e515720273e5 1383 StrSlice::to_string
 0 16199
-fn 202e8cf01c0de938 1383 StrSlice::starts_with
+fn 202e8cf01c0de938 1388 StrSlice::starts_with
 0 8149
 1 2042
 2 6107
 3 6107
-fn 6d76630abcbe9b4f 1393 StrSlice::ends_with
+fn 6d76630abcbe9b4f 1398 StrSlice::ends_with
 0 8147
 2 8147
 3 8147
-fn cfc176da7f62d551 1403 StrSlice::contains
+fn cfc176da7f62d551 1408 StrSlice::contains
 0 5115
-fn 61b196237882c34b 1409 StrSlice::find
+fn 61b196237882c34b 1414 StrSlice::find
 0 5127
 2 5127
 3 5127
@@ -2664,165 +2683,165 @@ fn 61b196237882c34b 1409 StrSlice::find
 10 67
 11 4
 12 4
-fn 53bb761dcc4f94b0 1435 StrSlice::rfind
-fn c3eda6df570d024d 1453 StrSlice::strip_prefix
-fn 5c63ddf111741758 1463 StrSlice::strip_suffix
+fn 53bb761dcc4f94b0 1440 StrSlice::rfind
+fn c3eda6df570d024d 1458 StrSlice::strip_prefix
+fn 5c63ddf111741758 1468 StrSlice::strip_suffix
 0 612
 2 612
 3 612
-fn a03ae598a77478b1 1473 StrSlice::trim_prefix
-fn 3b98d52684a712ef 1479 StrSlice::trim_suffix
-fn 651e294d54ce700b 1485 StrSlice::cmp_str
-fn ded004a1438a929e 1492 StrSlice::eq_str
-0 5456822
+fn a03ae598a77478b1 1478 StrSlice::trim_prefix
+fn 3b98d52684a712ef 1484 StrSlice::trim_suffix
+fn 651e294d54ce700b 1490 StrSlice::cmp_str
+fn ded004a1438a929e 1497 StrSlice::eq_str
+0 5457020
 1 4796163
-2 660659
-3 660659
-4 4287854
-5 328685
+2 660857
+3 660857
+4 4288052
+5 328883
 6 3959169
 7 331974
-fn 616caaf5f12bacf3 1508 StrSlice::eq_ignore_ascii_case
-fn 80f484d4128974c1 1523 StrSlice::trim_ascii_start
-fn 89782f825183c860 1532 StrSlice::trim_ascii_end
-fn 26b6609c69235fab 1541 StrSlice::trim_ascii
-fn 74ac675928b60350 1546 StrSlice::trim_start
+fn 616caaf5f12bacf3 1513 StrSlice::eq_ignore_ascii_case
+fn 80f484d4128974c1 1528 StrSlice::trim_ascii_start
+fn 89782f825183c860 1537 StrSlice::trim_ascii_end
+fn 26b6609c69235fab 1546 StrSlice::trim_ascii
+fn 74ac675928b60350 1551 StrSlice::trim_start
 0 4102
 1 26992
 2 3584
 3 23408
 4 23408
 5 4102
-fn 7d6e0a9dc0b747a4 1559 StrSlice::trim_end
+fn 7d6e0a9dc0b747a4 1564 StrSlice::trim_end
 0 79
 1 39
 2 35
 3 4
 4 4
 5 79
-fn 614bcecc31f17ea7 1572 StrSlice::trim
+fn 614bcecc31f17ea7 1577 StrSlice::trim
 0 79
-fn fe3f7e78b74b8356 1576 StrSlice::split
+fn fe3f7e78b74b8356 1581 StrSlice::split
 0 8
-fn 90b9c60843a2086a 1589 StrSlice::splitn
-fn f98d2a70efb25d0a 1603 StrSlice::split_whitespace
-fn c72fa87d734de6ea 1607 StrSlice::lines
+fn 90b9c60843a2086a 1594 StrSlice::splitn
+fn f98d2a70efb25d0a 1608 StrSlice::split_whitespace
+fn c72fa87d734de6ea 1612 StrSlice::lines
 0 25
-fn 04cd5057ea9f6019 1613 StrSlice::split_once
+fn 04cd5057ea9f6019 1618 StrSlice::split_once
 0 12
 2 12
-fn dc6482e7760d1ba4 1621 StrSlice::rsplit_once
-fn 077b39d644860422 1629 StrSlice::cut_at
+fn dc6482e7760d1ba4 1626 StrSlice::rsplit_once
+fn 077b39d644860422 1634 StrSlice::cut_at
 0 12
-fn e744909b18d95697 1639 StrSlice::char_indices
-fn 1864b52e066f405b 1643 StrSlice::to_chars
-fn d770e953b0a2e9a0 1652 StrSlice::char_at_byte
-fn a095720ec8e01fd2 1658 StrSlice::to_ascii_lowercase
+fn e744909b18d95697 1644 StrSlice::char_indices
+fn 1864b52e066f405b 1648 StrSlice::to_chars
+fn d770e953b0a2e9a0 1657 StrSlice::char_at_byte
+fn a095720ec8e01fd2 1663 StrSlice::to_ascii_lowercase
 0 1360
-fn f264a16db02eb287 1659 StrSlice::to_ascii_lowercase::{closure:1659}
+fn f264a16db02eb287 1664 StrSlice::to_ascii_lowercase::{closure:1664}
 0 10015
-fn bf1196c8a000c0b0 1662 StrSlice::to_ascii_uppercase
-fn 9ad2a328fbf0e7ac 1663 StrSlice::to_ascii_uppercase::{closure:1663}
-fn 5b63aabc10d99aeb 1666 StrSlice::substr_bytes
+fn bf1196c8a000c0b0 1667 StrSlice::to_ascii_uppercase
+fn 9ad2a328fbf0e7ac 1668 StrSlice::to_ascii_uppercase::{closure:1668}
+fn 5b63aabc10d99aeb 1671 StrSlice::substr_bytes
 0 345
-fn d5bdf190cca8b0b2 1673 StrSlice::contains_char
-fn 8631d4f9dded188d 1682 StrSlice::find_char
-fn 828aa3cacf921120 1692 StrSlice::repeat
-fn e111a618d1bf63a2 1705 StrSlice::replace
-fn bc00d06c805313a0 1711 StrSlice::replacen
-fn d65cf9a6ad0f4e55 1753 AsStrSlice::internal_append_to
-0 473168
-fn e0cffff13cbb9ef3 1758 AsStrSlice::len
-fn 415d803c55bacb19 1762 AsStrSlice::is_empty
-fn 7f8b7ada38f1e247 1766 AsStrSlice::byte_at
-fn b856c3ebca5a5f93 1772 AsStrSlice::is_char_boundary
-fn 6064557e94ce3d99 1776 AsStrSlice::floor_char_boundary
-fn 6ff63544d50f4232 1782 AsStrSlice::ceil_char_boundary
-fn 840456dea4c976a4 1788 AsStrSlice::slice
-fn 0ecf044ed55c0980 1795 AsStrSlice::as_bytes
-fn 7ba0d79d23b9a557 1799 AsStrSlice::chars
+fn d5bdf190cca8b0b2 1678 StrSlice::contains_char
+fn 8631d4f9dded188d 1687 StrSlice::find_char
+fn 828aa3cacf921120 1697 StrSlice::repeat
+fn e111a618d1bf63a2 1710 StrSlice::replace
+fn bc00d06c805313a0 1716 StrSlice::replacen
+fn d65cf9a6ad0f4e55 1758 AsStrSlice::internal_append_to
+0 473180
+fn e0cffff13cbb9ef3 1763 AsStrSlice::len
+fn 415d803c55bacb19 1767 AsStrSlice::is_empty
+fn 7f8b7ada38f1e247 1771 AsStrSlice::byte_at
+fn b856c3ebca5a5f93 1777 AsStrSlice::is_char_boundary
+fn 6064557e94ce3d99 1781 AsStrSlice::floor_char_boundary
+fn 6ff63544d50f4232 1787 AsStrSlice::ceil_char_boundary
+fn 840456dea4c976a4 1793 AsStrSlice::slice
+fn 0ecf044ed55c0980 1800 AsStrSlice::as_bytes
+fn 7ba0d79d23b9a557 1804 AsStrSlice::chars
 0 16853
-fn 81fbe00712d282ad 1803 AsStrSlice::bytes
-fn 08dc5c51038dfb6e 1807 AsStrSlice::to_string
-fn 6f11e4a1e6058394 1811 AsStrSlice::starts_with
-fn 84f4e494046cb844 1815 AsStrSlice::ends_with
-fn 1672f5b6d75f54f8 1819 AsStrSlice::contains
-fn da23e6bcf9cc970a 1823 AsStrSlice::find
-fn 1f2c56ec57aa8c2b 1827 AsStrSlice::rfind
-fn 8047ee1d5242234d 1831 AsStrSlice::strip_prefix
-fn 25939cf993cdb46f 1835 AsStrSlice::strip_suffix
+fn 81fbe00712d282ad 1808 AsStrSlice::bytes
+fn 08dc5c51038dfb6e 1812 AsStrSlice::to_string
+fn 6f11e4a1e6058394 1816 AsStrSlice::starts_with
+fn 84f4e494046cb844 1820 AsStrSlice::ends_with
+fn 1672f5b6d75f54f8 1824 AsStrSlice::contains
+fn da23e6bcf9cc970a 1828 AsStrSlice::find
+fn 1f2c56ec57aa8c2b 1832 AsStrSlice::rfind
+fn 8047ee1d5242234d 1836 AsStrSlice::strip_prefix
+fn 25939cf993cdb46f 1840 AsStrSlice::strip_suffix
 0 612
-fn ec4ffadc79071eef 1839 AsStrSlice::trim_prefix
-fn e5b5b5a9601c54c8 1843 AsStrSlice::trim_suffix
-fn 41f46e0c7f1b2c2e 1847 AsStrSlice::cmp_str
-fn ac61fae7ba5ed55b 1851 AsStrSlice::eq_str
+fn ec4ffadc79071eef 1844 AsStrSlice::trim_prefix
+fn e5b5b5a9601c54c8 1848 AsStrSlice::trim_suffix
+fn 41f46e0c7f1b2c2e 1852 AsStrSlice::cmp_str
+fn ac61fae7ba5ed55b 1856 AsStrSlice::eq_str
 0 185605
-fn 566421b9a1e5bb44 1855 AsStrSlice::eq_ignore_ascii_case
-fn 8c00413a32c436c1 1859 AsStrSlice::char_at_byte
-fn 3d98b69f40739d2b 1865 AsStrSlice::trim_ascii_start
-fn 38edb36f02f99385 1869 AsStrSlice::trim_ascii_end
-fn 245f0f556515447a 1873 AsStrSlice::trim_ascii
-fn 867015240bb45f6a 1877 AsStrSlice::trim_start
+fn 566421b9a1e5bb44 1860 AsStrSlice::eq_ignore_ascii_case
+fn 8c00413a32c436c1 1864 AsStrSlice::char_at_byte
+fn 3d98b69f40739d2b 1870 AsStrSlice::trim_ascii_start
+fn 38edb36f02f99385 1874 AsStrSlice::trim_ascii_end
+fn 245f0f556515447a 1878 AsStrSlice::trim_ascii
+fn 867015240bb45f6a 1882 AsStrSlice::trim_start
 0 4023
-fn f7a37fd62bb8ba30 1881 AsStrSlice::trim_end
-fn b3bbbcd8409e8dd5 1885 AsStrSlice::trim
+fn f7a37fd62bb8ba30 1886 AsStrSlice::trim_end
+fn b3bbbcd8409e8dd5 1890 AsStrSlice::trim
 0 27
-fn 16252bde7062d0c3 1889 AsStrSlice::split
-fn 7d60c0b2013e0405 1893 AsStrSlice::splitn
-fn e69207b110303632 1897 AsStrSlice::split_whitespace
-fn b183db6536c32f16 1901 AsStrSlice::lines
+fn 16252bde7062d0c3 1894 AsStrSlice::split
+fn 7d60c0b2013e0405 1898 AsStrSlice::splitn
+fn e69207b110303632 1902 AsStrSlice::split_whitespace
+fn b183db6536c32f16 1906 AsStrSlice::lines
 0 25
-fn 519e9c6a1c0700e0 1905 AsStrSlice::split_once
-fn b4719fe28b8430f2 1909 AsStrSlice::rsplit_once
-fn a46839969edc0aec 1913 AsStrSlice::char_indices
-fn f48f8fa8f0c48e29 1917 AsStrSlice::to_chars
-fn f2c6d6d44cbcfb23 1921 AsStrSlice::to_ascii_lowercase
+fn 519e9c6a1c0700e0 1910 AsStrSlice::split_once
+fn b4719fe28b8430f2 1914 AsStrSlice::rsplit_once
+fn a46839969edc0aec 1918 AsStrSlice::char_indices
+fn f48f8fa8f0c48e29 1922 AsStrSlice::to_chars
+fn f2c6d6d44cbcfb23 1926 AsStrSlice::to_ascii_lowercase
 0 1360
-fn 744daea5833621db 1925 AsStrSlice::to_ascii_uppercase
-fn 6bb099d1a451e330 1929 AsStrSlice::substr_bytes
-fn 753d75bd39e9a7b3 1936 AsStrSlice::contains_char
-fn 16a108ff1d6f1ccb 1940 AsStrSlice::find_char
-fn 1363efcf7d6928b2 1944 AsStrSlice::repeat
-fn 705b25c80af070c1 1948 AsStrSlice::replace
-fn 5de147a2c6d55421 1952 AsStrSlice::replacen
-fn 773f5cbb72fcb8ba 1958 String::as_str_slice
-0 11101826
-fn 36fb8df355d5672b 1962 String::internal_append_to
-0 770568
-fn be4b94dc772e178b 1968 String::len
+fn 744daea5833621db 1930 AsStrSlice::to_ascii_uppercase
+fn 6bb099d1a451e330 1934 AsStrSlice::substr_bytes
+fn 753d75bd39e9a7b3 1941 AsStrSlice::contains_char
+fn 16a108ff1d6f1ccb 1945 AsStrSlice::find_char
+fn 1363efcf7d6928b2 1949 AsStrSlice::repeat
+fn 705b25c80af070c1 1953 AsStrSlice::replace
+fn 5de147a2c6d55421 1957 AsStrSlice::replacen
+fn 773f5cbb72fcb8ba 1963 String::as_str_slice
+0 11102024
+fn 36fb8df355d5672b 1967 String::internal_append_to
+0 770574
+fn be4b94dc772e178b 1973 String::len
 0 21666
-fn 53e28cf22e1bbd40 1972 String::is_empty
+fn 53e28cf22e1bbd40 1977 String::is_empty
 0 2974
-fn 8ea1c0fe50b66c2f 1976 String::byte_at
-fn b0ce03276a8fc9f0 1982 String::to_string
+fn 8ea1c0fe50b66c2f 1981 String::byte_at
+fn b0ce03276a8fc9f0 1987 String::to_string
 0 119544
-fn cd0b4ba2e0c579b9 1988 as_str_slice
-0 10680876
-fn 963a132365667354 1992 internal_append_to
-0 530921
-fn 1761fbfc9b6e6634 1998 len
+fn cd0b4ba2e0c579b9 1993 as_str_slice
+0 10681074
+fn 963a132365667354 1997 internal_append_to
+0 530933
+fn 1761fbfc9b6e6634 2003 len
 0 12352
-fn 387ed896a7b2ec2a 2002 is_empty
+fn 387ed896a7b2ec2a 2007 is_empty
 0 2814
-fn 70242811eba74467 2006 byte_at
-fn 8731b49616348761 2010 is_char_boundary
-fn 46305659ba73dc1a 2014 floor_char_boundary
-fn ea8daba6a828ffe9 2018 ceil_char_boundary
-fn d8c632f2a05a01af 2022 char_at_byte
-fn eea21585ab1452f0 2026 to_string
+fn 70242811eba74467 2011 byte_at
+fn 8731b49616348761 2015 is_char_boundary
+fn 46305659ba73dc1a 2019 floor_char_boundary
+fn ea8daba6a828ffe9 2023 ceil_char_boundary
+fn d8c632f2a05a01af 2027 char_at_byte
+fn eea21585ab1452f0 2031 to_string
 0 96498
-fn 4fa5319670789943 2034 eq
+fn 4fa5319670789943 2039 eq
 0 640
-fn dfdad42b5c78638d 2040 StrSlice::as_str_slice
-0 496969
-fn 5e02ac133c110730 2046 StrSlice::eq
+fn dfdad42b5c78638d 2045 StrSlice::as_str_slice
+0 496981
+fn 5e02ac133c110730 2051 StrSlice::eq
 0 1531
-fn 13e75916c650ae84 2052 StrSlice::cmp
-fn 9f0924725e69c068 2060 StrSlice::hash
+fn 13e75916c650ae84 2057 StrSlice::cmp
+fn 9f0924725e69c068 2065 StrSlice::hash
 0 278803
-fn 185a255bb8dd93ff 2068 StrSlice::eq
-0 65196
-fn e0de5dd1f8f4910a 2074 String::eq
+fn 185a255bb8dd93ff 2073 StrSlice::eq
+0 65394
+fn e0de5dd1f8f4910a 2079 String::eq
 0 4953701
 module core:prelude/traits.wado
 fn f157ee54f7d4037d 43 eq
@@ -4334,24 +4353,24 @@ fn bca53df35244b948 637 build_repeat
 9 16
 fn 093f1a30e8083e67 700 push_u8
 0 889
-fn 66ae04a94c8323a0 708 push_u16
+fn 06351ea8444b1186 708 push_u16
 0 1392
-fn 168ee59501e56c52 721 push_u24
+fn 168ee59501e56c52 720 push_u24
 0 976
-fn 2d8af2606efb9e09 733 push_u16_biased
+fn 2d8af2606efb9e09 732 push_u16_biased
 0 488
-fn 91262c52aa1776d9 741 push_u24_biased
+fn 91262c52aa1776d9 740 push_u24_biased
 0 976
-fn 0f6a7f38f9024995 775 atn_blob_bytes
+fn 0f6a7f38f9024995 774 atn_blob_bytes
 0 1
 1 401
 2 401
 3 488
 4 10
-fn e2f8908541d1f2ab 805 atn_blob_bytes::{closure:805}
-fn dcab84d7953d1988 834 state_kind_name
-fn 34314e5054e88132 865 trans_kind_name
-fn 77f0f739033307c2 891 dump_atn
+fn e2f8908541d1f2ab 804 atn_blob_bytes::{closure:804}
+fn dcab84d7953d1988 833 state_kind_name
+fn 34314e5054e88132 864 trans_kind_name
+fn 77f0f739033307c2 890 dump_atn
 module wado-lang:gale@0.0.41/src/atn_lr_table.wado
 fn 522a435c114c0736 37 lr_sim
 fn 48ee7eb8251b8129 42 lr_table
@@ -4425,19 +4444,26 @@ fn 911d10c09b170df4 1126 gen_sll_shared_fns::{closure:1126}
 fn 93db1ce5627d6480 1135 sll_node_fn_name
 fn e8cacf8f945bcdc0 1142 atn_verified_against_call
 fn 20dc4e36eb9b07f6 1154 atn_shadow_call
-fn a3f9532a71c01589 1184 gen_atn_verified_fn
-fn 812ad35c8f3a9448 1187 gen_atn_verified_fn::{closure:1187}
-fn b0da9890ea2cd480 1196 gen_atn_verified_fn::{closure:1196}
-fn d9886a32796c8823 1214 gen_atn_verified_fn::{closure:1214}
-fn 3fd5e0eb0bc6cfc5 1227 gen_atn_verified_fn::{closure:1227}
-fn c4bce9cb0ee3c467 1243 gen_atn_verified_fn::{closure:1243}
-fn 0b5ab693a60a690f 1261 gen_atn_verified_fn::{closure:1261}
-fn 53225971b10dca95 1280 asking_tokens
-fn f20553807674e665 1287 asking_tokens::{closure:1287}
-fn 02a848e2e9228125 1291 gen_sll_node
-fn 40e342868399d0ef 1307 token_pos
-fn 92fee4fd38f990c4 1312 gen_sll_branch
-fn e94061dbc26dff94 1322 gen_sll_branch::{closure:1322}
+fn e66d4296699826cd 1183 gen_verify_mismatch_type
+fn c702e50b518c8c0f 1200 gen_verify_mismatch_type::{closure:1200}
+fn 9c880e9a75366075 1206 gen_verify_mismatch_type::{closure:1200}::{closure:1206}
+fn c46229f5ac054f22 1218 gen_verify_mismatch_type::{closure:1218}
+fn 143c36601683f97e 1222 gen_verify_mismatch_type::{closure:1218}::{closure:1222}
+fn a4e21bf4050148ca 1241 gen_atn_verified_fn
+fn 6488dcd674110f21 1242 gen_atn_verified_fn::{closure:1242}
+fn 88bf05792911e5fd 1255 gen_atn_verified_fn::{closure:1255}
+fn 9b5ed646122d5b5e 1269 gen_atn_verified_fn::{closure:1269}
+fn d85a38dc62737d1f 1279 gen_atn_verified_fn::{closure:1279}
+fn ae90bb4b78b36632 1296 gen_atn_verified_fn::{closure:1296}
+fn 8aab18eec786f4f7 1309 gen_atn_verified_fn::{closure:1309}
+fn 9f4c137c9223a015 1325 gen_atn_verified_fn::{closure:1325}
+fn 27c3edc98378b31c 1343 gen_atn_verified_fn::{closure:1343}
+fn 53225971b10dca95 1353 asking_tokens
+fn f20553807674e665 1360 asking_tokens::{closure:1360}
+fn 02a848e2e9228125 1364 gen_sll_node
+fn 40e342868399d0ef 1380 token_pos
+fn 92fee4fd38f990c4 1385 gen_sll_branch
+fn e94061dbc26dff94 1395 gen_sll_branch::{closure:1395}
 module wado-lang:gale@0.0.41/src/attr_resolve.wado
 fn 84a541222b3a1aa6 70 AltBinding::binds
 fn 02a8f5822c578101 93 unmatched_bindings
@@ -4542,7 +4568,7 @@ fn e902bfa4d2845b4f 304 lower_for_emit
 4 1
 7 1
 8 2
-fn 24575a4c259d3600 352 generate
+fn ff5109dbc3cc107e 352 generate
 0 3
 2 3
 4 3
@@ -4555,14 +4581,14 @@ fn 24575a4c259d3600 352 generate
 15 3
 16 3
 17 3
-fn 6753f792c04076d5 458 wire_superclasses
+fn 6753f792c04076d5 459 wire_superclasses
 0 3
 1 1
 2 1
 4 2
 5 3
 7 3
-fn 5fe191ceb4d6480d 485 wire_parser_superclass
+fn 5fe191ceb4d6480d 486 wire_parser_superclass
 0 3
 1 1
 3 1
@@ -4570,16 +4596,16 @@ fn 5fe191ceb4d6480d 485 wire_parser_superclass
 6 1
 8 1
 9 2
-fn b03a8361af8c4024 521 parser_bodies_execute
+fn b03a8361af8c4024 522 parser_bodies_execute
 0 1
-fn d4fc7800788eaa7c 525 warn_superclass_refused
-fn d793e26ce8170ac1 534 warn_lexer_rules
+fn d4fc7800788eaa7c 526 warn_superclass_refused
+fn d793e26ce8170ac1 535 warn_lexer_rules
 0 3
-fn 048e1b6e13488039 545 warn_case_mixed_ranges
+fn 048e1b6e13488039 546 warn_case_mixed_ranges
 0 3
 1 464
 2 464
-fn c21fb961b15174c0 571 warn_unhandled_lexer_actions
+fn c21fb961b15174c0 572 warn_unhandled_lexer_actions
 0 3
 1 2
 2 2
@@ -4587,7 +4613,7 @@ fn c21fb961b15174c0 571 warn_unhandled_lexer_actions
 4 1
 5 169
 6 197
-fn 2f3cedcba5f51efa 608 unhandled_lexer_action_reason
+fn 2f3cedcba5f51efa 609 unhandled_lexer_action_reason
 0 169
 2 169
 3 169
@@ -4595,27 +4621,28 @@ fn 2f3cedcba5f51efa 608 unhandled_lexer_action_reason
 5 20
 6 149
 7 149
-fn bb091d90d002471c 620 warn_atn_class_lexer_predicates
+fn bb091d90d002471c 621 warn_atn_class_lexer_predicates
 0 3
 1 2
 2 2
-fn 7f7787f492d6aab9 645 explore_used
-fn 15f4fd9646119dd0 653 explore_used::{closure:653}
-fn 10b5c2d40b6a74d7 658 explore_used::{closure:658}
-fn 4cd89c56cfcbb345 663 gen_atn_decide_fns
-fn f2ad455991096ee9 676 gen_atn_decide_fns::{closure:676}
-fn 4d8e928409a99115 691 gen_atn_data_global
-fn 4fb726792f9a2f50 700 gen_scan_gate_type
-fn 9b6c5c0f7739542f 719 member_field
-fn 14c577640aa80f9f 731 gen_latn_data_global
+fn 7f7787f492d6aab9 646 explore_used
+fn 15f4fd9646119dd0 654 explore_used::{closure:654}
+fn 10b5c2d40b6a74d7 659 explore_used::{closure:659}
+fn 143ef2952b3cb67e 664 gen_atn_decide_fns
+fn b79ca28ceb05c1b9 677 gen_atn_decide_fns::{closure:677}
+fn 224f28374cfe5e95 686 gen_atn_decide_fns::{closure:686}
+fn 4d8e928409a99115 694 gen_atn_data_global
+fn 4fb726792f9a2f50 703 gen_scan_gate_type
+fn 9b6c5c0f7739542f 722 member_field
+fn 14c577640aa80f9f 734 gen_latn_data_global
 0 1
-fn df14d4d8a1167a33 738 emit_atn_blob_global
+fn df14d4d8a1167a33 741 emit_atn_blob_global
 0 1
 1 6601
 3 1
-fn 2c786d252bd4812b 751 push_hex_byte
+fn 2c786d252bd4812b 754 push_hex_byte
 0 6601
-fn 90efaa538c74347c 783 gen_runtime
+fn 4c153fbd1038f4c9 787 gen_runtime
 0 3
 1 1
 2 2
@@ -4632,7 +4659,8 @@ fn 90efaa538c74347c 783 gen_runtime
 19 1
 20 2
 22 3
-fn ba2c8f6ba093ffc3 830 gen_runtime_fragment
+24 3
+fn ba2c8f6ba093ffc3 837 gen_runtime_fragment
 0 25
 1 4069
 2 4050
@@ -4649,7 +4677,7 @@ fn ba2c8f6ba093ffc3 830 gen_runtime_fragment
 13 21
 14 8
 15 25
-fn 05ed1298ee44080d 862 hoist_std_use
+fn 05ed1298ee44080d 869 hoist_std_use
 0 4
 4 1
 6 3
@@ -4657,7 +4685,7 @@ fn 05ed1298ee44080d 862 hoist_std_use
 8 4
 9 4
 10 4
-fn c6bcb349b059cdb8 895 gen_grammar_metadata
+fn c6bcb349b059cdb8 902 gen_grammar_metadata
 0 3
 1 1
 2 1
@@ -4672,7 +4700,7 @@ fn c6bcb349b059cdb8 895 gen_grammar_metadata
 11 2
 12 2
 13 2
-fn 606e7ba856354aad 923 format_option_value
+fn 606e7ba856354aad 930 format_option_value
 0 2
 1 2
 module wado-lang:gale@0.0.41/src/cst_gen.wado
@@ -6122,7 +6150,7 @@ module wado-lang:gale@0.0.41/src/gen_settings.wado
 fn 1cc8c8e5bbc6c88e 34 PredictionMode::asks_simulator
 0 3529
 fn 49f4bbab2cf58f5a 39 PredictionMode::verifies
-0 8
+0 343
 fn 9cade19264c15f9b 100 GenSettings::gate_body
 fn 9c14f2564b8fede1 106 GenSettings::emit_scan_gate
 0 14526
@@ -6984,29 +7012,29 @@ fn fe19f3fe5461a109 1986 remove_from_visiting
 2 1461
 fn 9c238a01931b8465 1998 remove_from_visiting::{closure:1998}
 module wado-lang:gale@0.0.41/src/highlight_gen.wado
-fn bac8beccf9c75276 26 gen_highlight
-fn da863d71ae2d1ec9 47 gen_highlight::{closure:47}
-fn 03cd2b71d30c8b98 55 gen_highlight::{closure:55}
-fn 939654f60287eb2f 61 gen_highlight::{closure:61}
-fn 04200f8365b66ec9 75 highlight_entry
-fn 3929bbe65b0aeeee 117 build_kind_index
-fn f9c25f189c33fd42 144 resolve_selector
-fn 12a6bf2524ef942f 151 selector_desc
-fn f46f3d77fa32c94e 160 parser_rule_index
-fn a85e06d17f037ade 172 rule_token_kinds
-fn 8ab15050e548c148 199 alt_token_kinds
-fn 7ef6f62fd5bc1d55 231 ResolvedQuery::push_override
-fn bd38c2df0c854928 249 ResolvedQuery::push_rule_capture
-fn 153b15255e095061 266 ResolvedQuery::vocabulary
-fn efb09442216f4ae5 282 resolve_query
-fn 89737460761be065 346 slot_comment
-fn 8329727463bcb7ce 355 rule_capture_literal
-fn 787a7885920ba70e 359 gen_list_field
-fn a1c3f5523d878683 373 string_rows
-fn c39da7a87e1eecff 383 gen_highlight_mapping
-fn 05316f647573754c 439 gen_highlight_mapping::{closure:439}
-fn feb891eacd440242 455 gen_highlight_mapping::{closure:455}
-fn 08579a6bc0b83883 469 gen_highlight_mapping::{closure:469}
+fn ebdb6c4b71e2b9e5 26 gen_highlight
+fn fa5313b7a48498ee 47 gen_highlight::{closure:47}
+fn 5dd48468a6cdf1c7 55 gen_highlight::{closure:55}
+fn c9c7dbdc5a3c66cd 65 gen_highlight::{closure:65}
+fn 04200f8365b66ec9 79 highlight_entry
+fn 3929bbe65b0aeeee 121 build_kind_index
+fn f9c25f189c33fd42 148 resolve_selector
+fn 12a6bf2524ef942f 155 selector_desc
+fn f46f3d77fa32c94e 164 parser_rule_index
+fn a85e06d17f037ade 176 rule_token_kinds
+fn 8ab15050e548c148 203 alt_token_kinds
+fn 7ef6f62fd5bc1d55 235 ResolvedQuery::push_override
+fn bd38c2df0c854928 253 ResolvedQuery::push_rule_capture
+fn 153b15255e095061 270 ResolvedQuery::vocabulary
+fn efb09442216f4ae5 286 resolve_query
+fn 89737460761be065 350 slot_comment
+fn 8329727463bcb7ce 359 rule_capture_literal
+fn 787a7885920ba70e 363 gen_list_field
+fn a1c3f5523d878683 377 string_rows
+fn c39da7a87e1eecff 387 gen_highlight_mapping
+fn 05316f647573754c 443 gen_highlight_mapping::{closure:443}
+fn feb891eacd440242 459 gen_highlight_mapping::{closure:459}
+fn 08579a6bc0b83883 473 gen_highlight_mapping::{closure:473}
 module wado-lang:gale@0.0.41/src/highlight_query.wado
 fn 8b65de0d4fd5389e 62 Lexer::new
 fn 4b0227004c5fb76d 66 Lexer::at_end
@@ -13835,31 +13863,33 @@ fn faf40e152c26f720 395 push_op_rule_call_bindings
 5 25
 6 123
 module wado-lang:gale@0.0.41/src/parser_runtime_gen.wado
-fn 21b472e3071a78e9 22 compute_fragment_entries
-fn 30e686936e24465f 31 compute_fragment_entries::{closure:31}
-fn 30f0351df3fb5d3f 51 gen_recover_helpers
-fn 5fb219f6ce081b77 66 gen_recover_helpers::{closure:66}
-fn 1f3100b7507849cd 86 gen_recover_helpers::{closure:86}
-fn b11041fc9b7fdb95 101 parser_super_fn_clause
+fn 21b472e3071a78e9 28 compute_fragment_entries
+fn 30e686936e24465f 37 compute_fragment_entries::{closure:37}
+fn 30f0351df3fb5d3f 57 gen_recover_helpers
+fn 5fb219f6ce081b77 72 gen_recover_helpers::{closure:72}
+fn 1f3100b7507849cd 92 gen_recover_helpers::{closure:92}
+fn b11041fc9b7fdb95 107 parser_super_fn_clause
 0 3
 1 1
 2 2
 3 2
-fn e9ba918157f4acb1 111 parse_entry_spec
+fn 837930d4e17791b2 118 parse_entry_spec
 0 326
-1 320
-fn b0dd0739cffc9577 121 max_errors_param
+2 326
+3 320
+fn b0dd0739cffc9577 133 max_errors_param
 0 323
-fn 1238ac89cb953e60 130 gen_parse_entry
+fn 3cdcb124fd4d6c94 142 gen_parse_entry
 0 3
 2 3
 3 3
-4 320
-fn 62f297f44333bd13 143 gen_parse_entry::{closure:143}
+5 3
+6 320
+fn 5fc786474b41c453 158 gen_parse_entry::{closure:158}
 0 3
-fn 3abf298c110fc32f 157 gen_run_parse_entry
+fn 3b5c34c3d5de727c 172 gen_run_parse_entry
 0 3
-fn 203140a95bc16eec 163 gen_run_parse_entry::{closure:163}
+fn 3b9f176928b4bd3b 178 gen_run_parse_entry::{closure:178}
 0 3
 1 2
 2 1
@@ -13868,52 +13898,53 @@ fn 203140a95bc16eec 163 gen_run_parse_entry::{closure:163}
 8 2
 9 1
 10 3
-13 3
-14 1
-15 2
-fn 9981abd5e3a0fc3e 216 gen_parse_rule_entry
+12 1
+13 2
+15 3
+17 3
+fn 9981abd5e3a0fc3e 235 gen_parse_rule_entry
 0 320
-fn ab577c01f349f8cc 218 gen_parse_rule_entry::{closure:218}
+fn ab577c01f349f8cc 237 gen_parse_rule_entry::{closure:237}
 0 320
 1 265
 2 55
 4 320
-fn d2ffeb36eddc0e1d 239 emit_diag_prologue
+fn d2ffeb36eddc0e1d 258 emit_diag_prologue
 0 9
-fn 173ecb93a8c68904 247 syncs_on
+fn 173ecb93a8c68904 266 syncs_on
 0 519
 2 519
-fn 4c130e7b2cc7bf7e 254 gen_rule_recovery
+fn 4c130e7b2cc7bf7e 273 gen_rule_recovery
 0 3
 2 3
-fn ff004125f74f5381 263 gen_rule_recovery::{closure:263}
+fn ff004125f74f5381 282 gen_rule_recovery::{closure:282}
 0 3
-fn 6c985baa9474b172 290 gen_rule_recovery::{closure:290}
+fn 6c985baa9474b172 309 gen_rule_recovery::{closure:309}
 0 3
-fn 9de7d6d79eebae1b 304 gen_rule_recovery::{closure:304}
+fn 9de7d6d79eebae1b 323 gen_rule_recovery::{closure:323}
 0 3
-fn 04dd310418f13c91 315 gen_rule_recovery::{closure:315}
+fn 04dd310418f13c91 334 gen_rule_recovery::{closure:334}
 0 3
-fn e7e0b9b9e9c49de5 328 gen_rule_recovery::{closure:328}
+fn e7e0b9b9e9c49de5 347 gen_rule_recovery::{closure:347}
 0 3
-fn c594dc5439d3db76 342 gen_rule_recovery::{closure:342}
+fn c594dc5439d3db76 361 gen_rule_recovery::{closure:361}
 0 3
-fn 8dbef74bc9a8a2dd 354 gen_rule_recovery::{closure:354}
-fn c72a1846c7f68b4f 360 gen_rule_recovery::{closure:360}
+fn 8dbef74bc9a8a2dd 373 gen_rule_recovery::{closure:373}
+fn c72a1846c7f68b4f 379 gen_rule_recovery::{closure:379}
 0 3
-fn 0c85262c27788039 372 gen_rule_recovery::{closure:372}
+fn 0c85262c27788039 391 gen_rule_recovery::{closure:391}
 0 3
-fn 7865f8e41ce564dc 393 gen_rule_recovery::{closure:393}
+fn 7865f8e41ce564dc 412 gen_rule_recovery::{closure:412}
 0 3
-fn 275a3310c81a6d8d 404 gen_rule_recovery::{closure:404}
+fn 275a3310c81a6d8d 423 gen_rule_recovery::{closure:423}
 0 3
-fn 936d3ed99910604e 417 gen_rule_recovery::{closure:417}
+fn 936d3ed99910604e 436 gen_rule_recovery::{closure:436}
 0 3
-fn c1d9d626f2697f2d 434 gen_rule_recovery::{closure:434}
+fn c1d9d626f2697f2d 453 gen_rule_recovery::{closure:453}
 0 3
-fn 643fe3ee97388913 449 gen_rule_recovery::{closure:449}
+fn 643fe3ee97388913 468 gen_rule_recovery::{closure:468}
 0 3
-fn 493cc563885f3829 459 gen_parser_struct
+fn 493cc563885f3829 478 gen_parser_struct
 0 3
 1 1
 2 2
@@ -13924,9 +13955,9 @@ fn 493cc563885f3829 459 gen_parser_struct
 11 3
 12 2
 13 1
-fn b5745b6559118a66 563 gen_parser_struct::{closure:563}
+fn b5745b6559118a66 582 gen_parser_struct::{closure:582}
 0 3
-fn a145f8a85e4909bc 574 gen_parser_struct::{closure:574}
+fn a145f8a85e4909bc 593 gen_parser_struct::{closure:593}
 0 3
 2 3
 4 3
@@ -13939,118 +13970,118 @@ fn a145f8a85e4909bc 574 gen_parser_struct::{closure:574}
 12 2
 14 3
 17 3
-fn dc13f8aa230c4553 594 gen_parser_struct::{closure:574}::{closure:594}
+fn dc13f8aa230c4553 613 gen_parser_struct::{closure:593}::{closure:613}
 0 3
-fn 1d22337a100b9149 607 gen_parser_struct::{closure:574}::{closure:607}
+fn 1d22337a100b9149 626 gen_parser_struct::{closure:593}::{closure:626}
 0 1
-fn 4d22ce8b36fd5710 614 gen_parser_struct::{closure:574}::{closure:614}
+fn 4d22ce8b36fd5710 633 gen_parser_struct::{closure:593}::{closure:633}
 0 1
-fn 8fe57e03ad0c9d6f 621 gen_parser_struct::{closure:574}::{closure:621}
+fn 8fe57e03ad0c9d6f 640 gen_parser_struct::{closure:593}::{closure:640}
 0 1
-fn 54b231fe2f67705a 631 gen_parser_struct::{closure:574}::{closure:631}
+fn 54b231fe2f67705a 650 gen_parser_struct::{closure:593}::{closure:650}
 0 1
-fn b4c8f2af99bd3050 655 gen_parser_struct::{closure:574}::{closure:655}
+fn b4c8f2af99bd3050 674 gen_parser_struct::{closure:593}::{closure:674}
 0 1
-fn 41bb5e5eb9639cea 662 gen_parser_struct::{closure:574}::{closure:662}
+fn 41bb5e5eb9639cea 681 gen_parser_struct::{closure:593}::{closure:681}
 0 1
-fn 3077fb560191fa7d 673 gen_parser_struct::{closure:574}::{closure:673}
+fn 3077fb560191fa7d 692 gen_parser_struct::{closure:593}::{closure:692}
 0 1
-fn b8d86810dd22ec81 683 gen_parser_struct::{closure:574}::{closure:683}
+fn b8d86810dd22ec81 702 gen_parser_struct::{closure:593}::{closure:702}
 0 1
-fn fee240abd4e20ca0 696 gen_parser_struct::{closure:574}::{closure:696}
+fn fee240abd4e20ca0 715 gen_parser_struct::{closure:593}::{closure:715}
 0 1
-fn af652f7e9c3a02e7 706 gen_parser_struct::{closure:574}::{closure:706}
+fn af652f7e9c3a02e7 725 gen_parser_struct::{closure:593}::{closure:725}
 0 1
-fn 716c143e5184c0e2 721 gen_parser_struct::{closure:574}::{closure:721}
+fn 716c143e5184c0e2 740 gen_parser_struct::{closure:593}::{closure:740}
 0 1
-fn 9f646ca3f8206e2f 728 gen_parser_struct::{closure:574}::{closure:728}
+fn 9f646ca3f8206e2f 747 gen_parser_struct::{closure:593}::{closure:747}
 0 1
-fn 02807cde16dd057a 735 gen_parser_struct::{closure:574}::{closure:735}
+fn 02807cde16dd057a 754 gen_parser_struct::{closure:593}::{closure:754}
 0 1
-fn 05c83a427798b4b4 746 gen_parser_struct::{closure:574}::{closure:746}
+fn 05c83a427798b4b4 765 gen_parser_struct::{closure:593}::{closure:765}
 0 1
-fn 26289236e8218851 755 gen_parser_struct::{closure:574}::{closure:755}
+fn 26289236e8218851 774 gen_parser_struct::{closure:593}::{closure:774}
 0 1
-fn 2e6530fbaa931240 763 gen_parser_struct::{closure:574}::{closure:763}
+fn 2e6530fbaa931240 782 gen_parser_struct::{closure:593}::{closure:782}
 0 1
-fn c59985b042be51b1 771 gen_parser_struct::{closure:574}::{closure:771}
+fn c59985b042be51b1 790 gen_parser_struct::{closure:593}::{closure:790}
 0 1
-fn 329fdf832d421e5e 782 gen_parser_struct::{closure:574}::{closure:782}
+fn 329fdf832d421e5e 801 gen_parser_struct::{closure:593}::{closure:801}
 0 3
-fn a0690e9727d11e81 798 gen_parser_struct::{closure:574}::{closure:798}
+fn a0690e9727d11e81 817 gen_parser_struct::{closure:593}::{closure:817}
 0 3
-fn 81252d05225f5001 814 gen_parser_struct::{closure:574}::{closure:814}
+fn 81252d05225f5001 833 gen_parser_struct::{closure:593}::{closure:833}
 0 3
-fn ae7751bdaa59aa74 828 gen_parser_struct::{closure:574}::{closure:828}
+fn ae7751bdaa59aa74 847 gen_parser_struct::{closure:593}::{closure:847}
 0 3
-fn bdb35755a95df358 841 gen_parser_struct::{closure:574}::{closure:841}
+fn bdb35755a95df358 860 gen_parser_struct::{closure:593}::{closure:860}
 0 3
-fn 32e703a121dcf5ba 858 gen_parser_struct::{closure:574}::{closure:858}
+fn 32e703a121dcf5ba 877 gen_parser_struct::{closure:593}::{closure:877}
 0 3
-fn 324239d6aade3c7e 866 gen_parser_struct::{closure:574}::{closure:866}
+fn 324239d6aade3c7e 885 gen_parser_struct::{closure:593}::{closure:885}
 0 3
-fn ae2a01e14bb15f17 880 gen_parser_struct::{closure:574}::{closure:880}
-fn 6d605713fcb69fe3 893 gen_parser_struct::{closure:574}::{closure:893}
+fn ae2a01e14bb15f17 899 gen_parser_struct::{closure:593}::{closure:899}
+fn 6d605713fcb69fe3 912 gen_parser_struct::{closure:593}::{closure:912}
 0 3
-fn b325dd916aec4567 915 gen_parser_struct::{closure:574}::{closure:915}
+fn b325dd916aec4567 934 gen_parser_struct::{closure:593}::{closure:934}
 0 3
-fn 61168719f0ca692f 929 gen_parser_struct::{closure:574}::{closure:929}
+fn 61168719f0ca692f 948 gen_parser_struct::{closure:593}::{closure:948}
 0 3
-fn 7ab7e37f08cbb6f7 935 gen_parser_struct::{closure:574}::{closure:935}
+fn 7ab7e37f08cbb6f7 954 gen_parser_struct::{closure:593}::{closure:954}
 0 3
-fn 4b62e5d1bb4691ec 941 gen_parser_struct::{closure:574}::{closure:941}
+fn 4b62e5d1bb4691ec 960 gen_parser_struct::{closure:593}::{closure:960}
 0 3
-fn b4f6b52029fada13 947 gen_parser_struct::{closure:574}::{closure:947}
+fn b4f6b52029fada13 966 gen_parser_struct::{closure:593}::{closure:966}
 0 3
-fn 78d64e8e57b285ca 953 gen_parser_struct::{closure:574}::{closure:953}
+fn 78d64e8e57b285ca 972 gen_parser_struct::{closure:593}::{closure:972}
 0 3
-fn c2b4c190f1e186c5 960 gen_parser_struct::{closure:574}::{closure:960}
+fn c2b4c190f1e186c5 979 gen_parser_struct::{closure:593}::{closure:979}
 0 3
-fn 5954ba3d2ae0ab32 970 gen_parser_struct::{closure:574}::{closure:970}
+fn 5954ba3d2ae0ab32 989 gen_parser_struct::{closure:593}::{closure:989}
 0 3
-fn 2f2f15f49dd56839 980 gen_parser_struct::{closure:574}::{closure:980}
+fn 2f2f15f49dd56839 999 gen_parser_struct::{closure:593}::{closure:999}
 0 3
-fn 2b5e4dd49edacd07 994 gen_parser_struct::{closure:574}::{closure:994}
+fn 2b5e4dd49edacd07 1013 gen_parser_struct::{closure:593}::{closure:1013}
 0 3
-fn 515d310361018d1d 1007 gen_parser_struct::{closure:574}::{closure:1007}
+fn 515d310361018d1d 1026 gen_parser_struct::{closure:593}::{closure:1026}
 0 3
-fn d308a5942800b328 1025 gen_parser_struct::{closure:574}::{closure:1025}
+fn d308a5942800b328 1044 gen_parser_struct::{closure:593}::{closure:1044}
 0 3
 2 3
-fn 3127dcec0f89fafd 1104 gen_parser_struct::{closure:574}::{closure:1104}
+fn 3127dcec0f89fafd 1123 gen_parser_struct::{closure:593}::{closure:1123}
 0 3
-fn 8adb8982d6bc9ce3 1117 gen_parser_struct::{closure:574}::{closure:1117}
+fn 8adb8982d6bc9ce3 1136 gen_parser_struct::{closure:593}::{closure:1136}
 0 3
-fn 2eb738119bcd4cc5 1136 gen_parser_struct::{closure:574}::{closure:1136}
+fn 2eb738119bcd4cc5 1155 gen_parser_struct::{closure:593}::{closure:1155}
 0 3
-fn 17515acb5bdb528e 1152 gen_parser_struct::{closure:574}::{closure:1152}
+fn 17515acb5bdb528e 1171 gen_parser_struct::{closure:593}::{closure:1171}
 0 3
-fn d03040d0c7ff5331 1170 trace_rule_fn
-fn 9ff4640a6199e523 1177 gen_trace_gate
-fn 34eac7eb79bace30 1187 gen_trace_helpers
-fn 56eef33b7451f85c 1188 gen_trace_helpers::{closure:1188}
-fn 8e86a39d25497639 1192 gen_trace_helpers::{closure:1192}
-fn ad8e7c6ecfb2e009 1205 gen_trace_helpers::{closure:1205}
-fn a9b423c4f6a05a09 1216 gen_trace_helpers::{closure:1216}
-fn 1d4a34d6019adfb9 1224 gen_trace_helpers::{closure:1224}
-fn 6d3aedfdfcef39fa 1234 gen_trace_helpers::{closure:1234}
-fn e6c3f45ac841d981 1249 gen_trace_helpers::{closure:1249}
-fn 065ff23866d6b9e9 1265 gen_trace_helpers::{closure:1265}
-fn 9695f6e74b0c0c5d 1279 gen_trace_helpers::{closure:1279}
-fn 0ffd5b5f764b4d3d 1291 gen_rule_frame
+fn d03040d0c7ff5331 1189 trace_rule_fn
+fn 9ff4640a6199e523 1196 gen_trace_gate
+fn 34eac7eb79bace30 1206 gen_trace_helpers
+fn 56eef33b7451f85c 1207 gen_trace_helpers::{closure:1207}
+fn 8e86a39d25497639 1211 gen_trace_helpers::{closure:1211}
+fn ad8e7c6ecfb2e009 1224 gen_trace_helpers::{closure:1224}
+fn a9b423c4f6a05a09 1235 gen_trace_helpers::{closure:1235}
+fn 1d4a34d6019adfb9 1243 gen_trace_helpers::{closure:1243}
+fn 6d3aedfdfcef39fa 1253 gen_trace_helpers::{closure:1253}
+fn e6c3f45ac841d981 1268 gen_trace_helpers::{closure:1268}
+fn 065ff23866d6b9e9 1284 gen_trace_helpers::{closure:1284}
+fn 9695f6e74b0c0c5d 1298 gen_trace_helpers::{closure:1298}
+fn 0ffd5b5f764b4d3d 1310 gen_rule_frame
 0 3
-fn 9dc5c4ca2c0d78ae 1300 gen_rule_frame::{closure:1300}
+fn 9dc5c4ca2c0d78ae 1319 gen_rule_frame::{closure:1319}
 0 3
 2 3
 4 3
-fn e25025f88aacb351 1316 gen_rule_frame::{closure:1316}
+fn e25025f88aacb351 1335 gen_rule_frame::{closure:1335}
 0 3
 2 3
-fn 6196e21b485726ef 1328 gen_rule_frame::{closure:1328}
+fn 6196e21b485726ef 1347 gen_rule_frame::{closure:1347}
 0 3
-fn 27de9edf8e0cce90 1341 gen_rule_frame::{closure:1341}
+fn 27de9edf8e0cce90 1360 gen_rule_frame::{closure:1360}
 0 3
-fn 01b00e275d6bb88a 1355 gen_rule_frame::{closure:1355}
+fn 01b00e275d6bb88a 1374 gen_rule_frame::{closure:1374}
 0 3
 module wado-lang:gale@0.0.41/src/prediction.wado
 fn a5909a616e8149c7 64 ambiguous
@@ -14798,17 +14829,17 @@ fn 6c1220bd1d1539bc 1945 AtnDfa::add_edge
 fn d6a36e609e909bf9 1953 AtnDfa::state_of
 fn 948a1f24ad28bd74 1964 AtnDfa::summarized
 fn 7c7770fff0484306 1976 AtnDfa::summarize
-fn 946ebc1da0fecb54 2003 AtnDfa::summary_of
-fn c3f1fb0fef86a27c 2061 AtnDfa::jump_of
-fn 576188c642dca8f6 2084 AtnDfa::seed
-fn 3dcf5e31946836b8 2097 AtnDfa::seed_configs
-fn ca8a95ef5641dd51 2112 AtnDfa::open_branch
-fn 797bf203e6b94224 2118 AtnDfa::branch_key
-fn 49b2e2167056f874 2138 AtnDfa::known_state
-fn 197b461bb844c513 2150 AtnDfa::keep_state
-fn 33e0f9ea9b05b8a6 2173 AtnDfa::add_state
-fn afbe9d07a30cdc91 2179 AtnDfa::add_state::{closure:2179}
-fn 327dc63ea538dbda 2188 AtnDfa::verdict_of
+fn a10916ad08092884 2003 AtnDfa::summary_of
+fn c3f1fb0fef86a27c 2065 AtnDfa::jump_of
+fn 576188c642dca8f6 2088 AtnDfa::seed
+fn 3dcf5e31946836b8 2101 AtnDfa::seed_configs
+fn ca8a95ef5641dd51 2116 AtnDfa::open_branch
+fn 797bf203e6b94224 2122 AtnDfa::branch_key
+fn 49b2e2167056f874 2142 AtnDfa::known_state
+fn 197b461bb844c513 2154 AtnDfa::keep_state
+fn 33e0f9ea9b05b8a6 2177 AtnDfa::add_state
+fn afbe9d07a30cdc91 2183 AtnDfa::add_state::{closure:2183}
+fn 327dc63ea538dbda 2192 AtnDfa::verdict_of
 module wado-lang:gale@0.0.41/src/runtime/follow.wado
 fn 1dcafd3adc0cf4d8 23 follow_push
 fn 4704196981c6e940 29 follow_links_enter
@@ -15532,7 +15563,7 @@ fn 2dbf5054fb942c5c 7 is_keyword
 fn 3b64ba3b1511af8a 52 is_reserved
 0 4804
 1 4630
-fn 7ac280c802c13a9c 56 is_prelude_name
+fn 86e803ceeda48841 56 is_prelude_name
 0 4630
 1 207
 3 207

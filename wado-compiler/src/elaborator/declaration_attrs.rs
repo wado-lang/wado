@@ -7,8 +7,8 @@
 
 use crate::ast::{self, Attribute, Function, GlobalDecl, Module, NamePolicy, SelfKind};
 use crate::attribute::{
-    self, CM, IMMEDIATE, PARAM, SIDE_EFFECT, STORAGE, wire_name_override, wire_name_policy,
-    wire_value,
+    self, CM, IMMEDIATE, OPTIMIZER_CALLEE, PARAM, SIDE_EFFECT, STORAGE, wire_name_override,
+    wire_name_policy, wire_value,
 };
 use crate::builtin_facts::{self, BuiltinFacts, ParamShape, ReturnShape};
 use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
@@ -61,14 +61,54 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &self.current_module_source,
             self.logger,
         );
+        let optimizer_callee = func
+            .attrs
+            .iter()
+            .find(|attr| attr.name == OPTIMIZER_CALLEE)
+            .map(|attr| self.optimizer_callee(attr, compiler_item));
         self.sem.types.fn_declared_attrs.insert(
             func.id,
             DeclaredAttrs {
                 facts,
                 immediates,
                 compiler_item,
+                optimizer_callee,
             },
         );
+    }
+
+    /// The compiler items `#[optimizer_callee(from = [...])]` names. A rewrite
+    /// finds its callee by item, so a function rewritten from any is one too.
+    fn optimizer_callee(
+        &self,
+        attr: &Attribute,
+        compiler_item: Option<CompilerItem>,
+    ) -> Vec<CompilerItem> {
+        let emit = |message: String| self.error_at(Code::AttrMisuse, attr.span, message);
+        let mut from = Vec::new();
+        for arg in &attr.args {
+            let ast::AttrArg::KeyArray(key, names) = arg else {
+                emit(format!("#[{OPTIMIZER_CALLEE}] takes only `from = [\"…\"]`"));
+                continue;
+            };
+            if key != "from" {
+                emit(format!("unknown #[{OPTIMIZER_CALLEE}] argument: {key}"));
+                continue;
+            }
+            for name in names {
+                match CompilerItem::from_attr_name(name.as_str()) {
+                    Some(item) => from.push(item),
+                    None => emit(format!("unknown compiler item `{}`", name.as_str())),
+                }
+            }
+        }
+        if !from.is_empty() && compiler_item.is_none() {
+            emit(format!(
+                "#[{OPTIMIZER_CALLEE}(from = ...)] belongs on a `#[compiler_item]`: \
+                 a rewrite finds its callee by item"
+            ));
+        }
+        from
     }
 
     /// Check `global`'s `#[param]`, and record the build input it names.

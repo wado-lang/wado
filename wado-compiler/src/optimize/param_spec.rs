@@ -31,7 +31,7 @@ use super::arena_query::{MarkerBuiltins, RareRuns};
 use super::body_memo::BodyMemo;
 use super::const_branch_prune::BranchPruneRule;
 use super::const_folding::ConstFoldRule;
-use super::dae::is_dae_sroa_eligible;
+use super::dae::callers_are_contract;
 use super::dce::{DescriptorCache, ReachabilityCache, reachable_function_positions};
 use super::extract::is_place_read;
 use super::gate::{FunctionGate, GatedPass};
@@ -407,11 +407,6 @@ impl ParamSpecState {
                 .or_default()
                 .insert(value.clone());
         }
-    }
-
-    /// Whether `func` is itself a clone this pass minted.
-    fn is_clone(&self, func: FuncId) -> bool {
-        self.param_consts.contains_key(&func)
     }
 }
 
@@ -1631,7 +1626,7 @@ fn specialize_round(
 ) -> bool {
     let constants =
         collect_call_constants(project, reachable, &mut memos.call_constants, gate.exec());
-    let propagated = propagate_scalar_constants(project, state, &constants, gate);
+    let propagated = propagate_scalar_constants(project, &constants, gate);
     let signatures = {
         let types = project.type_table.borrow();
         let recursive =
@@ -1742,7 +1737,6 @@ fn collect_body_call_constants(body: &Body, constants: &mut CallConsts) {
 /// after its reads have folded. Reference and mutable parameters keep their slots.
 fn propagate_scalar_constants(
     project: &mut NirPackage,
-    state: &ParamSpecState,
     constants: &CallConsts,
     gate: &mut FunctionGate,
 ) -> bool {
@@ -1751,13 +1745,7 @@ fn propagate_scalar_constants(
     let types = project.type_table.borrow();
     for (id, values) in constants {
         let (id, mut func) = (*id, project.functions[id.index()].borrow_mut());
-        // Cached clones and compiler items can gain callers in a later round;
-        // their current call sites are not their whole contract.
-        if !is_dae_sroa_eligible(&func, false)
-            || func.compiler_item.is_some()
-            || state.is_clone(id)
-            || project.may_gain_callers(id)
-        {
+        if !callers_are_contract(project, &func) {
             continue;
         }
         let bindings: IndexMap<_, _> = func
@@ -2134,6 +2122,7 @@ fn build_clone(
 fn register_clone(project: &mut NirPackage, site: &Site, id: FuncId, clone: &NirFunction) {
     let key = FunctionRef::from_resolved(clone, clone.module_source.clone()).function_id();
     project.func_index.insert(key, id);
+    project.param_spec_clones.insert(id);
     if let Some(reshape) = project.reshapes.get(&site.callee) {
         let method_name = clone.method_info.as_ref().map(|m| m.method_name.clone());
         let respelled = reshape.respelled(clone.name.clone(), method_name);

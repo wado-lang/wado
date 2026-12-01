@@ -25,7 +25,9 @@ pub const EXPORT_NAME: &str = "export_name";
 pub const GENERATED: &str = "generated";
 pub const IMMEDIATE: &str = "immediate";
 pub const INLINE: &str = "inline";
+pub const INTERNAL: &str = "internal";
 pub const NO_PRELUDE: &str = "no_prelude";
+pub const OPTIMIZER_CALLEE: &str = "optimizer_callee";
 pub const PARAM: &str = "param";
 pub const SECRET: &str = "secret";
 /// See [WEP: Builtin Storage and Side-Effect Attributes](../../docs/wep-2026-10-04-builtin-storage-side-effect.md).
@@ -38,6 +40,7 @@ pub const TIMEOUT: &str = "timeout";
 pub const TODO: &str = "TODO";
 /// See [WEP: Declared Absence](../../docs/wep-2026-09-13-declared-absence.md).
 pub const UNAVAILABLE: &str = "unavailable";
+pub const WADO_HOST_BOUND: &str = "wado_host_bound";
 pub const WASM_MODULE: &str = "wasm_module";
 pub const WIRE: &str = "wire";
 pub const WORKLOAD: &str = "workload";
@@ -431,11 +434,30 @@ pub const ATTRIBUTES: &[AttributeSchema] = &[
         bodyless: None,
     },
     AttributeSchema {
+        name: INTERNAL,
+        targets: MODULE_TARGET,
+        args: AttrArgs::Strings,
+        summary: "the modules every item of the file may reach, by path",
+        stdlib_only: false,
+        bodyless: None,
+    },
+    AttributeSchema {
         name: NO_PRELUDE,
         targets: MODULE_TARGET,
         args: AttrArgs::None,
         summary: "the file imports no prelude",
         stdlib_only: false,
+        bodyless: None,
+    },
+    AttributeSchema {
+        name: OPTIMIZER_CALLEE,
+        targets: FUNCTION_TARGET,
+        args: AttrArgs::Read(
+            "nothing, or `from = [\"…\"]`, the compiler items whose calls a rewrite turns into \
+             calls of this one",
+        ),
+        summary: "the optimizer may add calls to this function",
+        stdlib_only: true,
         bodyless: None,
     },
     AttributeSchema {
@@ -529,6 +551,14 @@ pub const ATTRIBUTES: &[AttributeSchema] = &[
         bodyless: None,
     },
     AttributeSchema {
+        name: WADO_HOST_BOUND,
+        targets: MODULE_TARGET,
+        args: AttrArgs::Read("`runtime` or `toolchain`"),
+        summary: "the `wado` host a program importing this module runs on",
+        stdlib_only: true,
+        bodyless: None,
+    },
+    AttributeSchema {
         name: WASM_MODULE,
         targets: MODULE_TARGET,
         args: AttrArgs::OneString,
@@ -591,6 +621,9 @@ pub enum AttributeFault {
     Key { key: String, target: AttrTarget },
     /// A key one declaration's attributes already set.
     Repeated { key: String },
+    /// A module attribute a second copy of which would change what the first
+    /// says.
+    RepeatedInModule,
     /// A `name_policy` naming no policy.
     NamePolicy { value: String },
     /// A standard library attribute written in a program.
@@ -636,6 +669,7 @@ impl AttributeFault {
             Self::Repeated { key } => {
                 format!("`{name}({key})` is written twice on one declaration")
             }
+            Self::RepeatedInModule => format!("`#![{name}]` is written twice in one module"),
             Self::NamePolicy { value } => {
                 let known: Vec<&str> = NamePolicy::WRITTEN.iter().map(|(n, _)| *n).collect();
                 format!(
@@ -709,7 +743,18 @@ pub fn check(written: &WrittenAttribute<'_>, in_program: bool) -> Option<Attribu
     if name == WIRE {
         return wire_fault(written, schema);
     }
+    if name == INTERNAL
+        && written
+            .earlier_in_module
+            .iter()
+            .any(|attr| attr.name == INTERNAL)
+    {
+        return Some(AttributeFault::RepeatedInModule);
+    }
     if name == COVERAGE && !matches!(args, [AttrArg::Ident(word)] if word == "off") {
+        return Some(AttributeFault::Arguments { schema });
+    }
+    if name == WADO_HOST_BOUND && WadoHost::from_args(args).is_none() {
         return Some(AttributeFault::Arguments { schema });
     }
     if name == TIMEOUT {
@@ -745,6 +790,49 @@ fn traps_by_design_beside_workload(name: &str, earlier: &[Attribute]) -> Option<
         .iter()
         .any(|attr| attr.name == WORKLOAD)
         .then_some(other)
+}
+
+/// A `wado` host, which links more than a component's standard imports. Each
+/// links what the one before it does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum WadoHost {
+    /// `wado-runtime`, which `wado build --exe` links: `core:process` among
+    /// its imports.
+    Runtime,
+    /// The `wado` command running a component itself (`run`, `test`,
+    /// `serve`), which adds what needs the compiler: `core:eval`.
+    Toolchain,
+}
+
+impl WadoHost {
+    /// The host `#![wado_host_bound(…)]` names, which [`check`] admits in no
+    /// other form.
+    #[must_use]
+    pub fn from_args(args: &[AttrArg]) -> Option<Self> {
+        match args {
+            [AttrArg::Ident(word)] => Self::from_word(word),
+            _ => None,
+        }
+    }
+
+    /// The host named by the word the attribute takes.
+    #[must_use]
+    pub fn from_word(word: &str) -> Option<Self> {
+        match word {
+            "runtime" => Some(Self::Runtime),
+            "toolchain" => Some(Self::Toolchain),
+            _ => None,
+        }
+    }
+
+    /// The word the attribute takes for this host.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Runtime => "runtime",
+            Self::Toolchain => "toolchain",
+        }
+    }
 }
 
 /// Whether `attrs` holds `#[coverage(off)]`, which [`check`] admits in no other
@@ -852,6 +940,8 @@ pub struct WrittenAttribute<'a> {
     pub span: Span,
     /// The attributes written before this one on the same declaration.
     pub earlier: &'a [Attribute],
+    /// For a module attribute, the module attributes written before it.
+    pub earlier_in_module: &'a [InnerAttribute],
     /// The module is marked `#![TODO]`, so each of its tests traps by design.
     pub in_todo_module: bool,
 }
@@ -870,17 +960,20 @@ impl<'a> WrittenAttribute<'a> {
             target,
             span: attr.span,
             earlier: &attrs[..index],
+            earlier_in_module: &[],
             in_todo_module,
         }
     }
 
-    fn inner(attr: &'a InnerAttribute) -> Self {
+    fn inner(attrs: &'a [InnerAttribute], index: usize) -> Self {
+        let attr = &attrs[index];
         Self {
             name: &attr.name,
             args: &attr.args,
             target: AttrTarget::Module,
             span: attr.span,
             earlier: &[],
+            earlier_in_module: &attrs[..index],
             in_todo_module: false,
         }
     }
@@ -888,8 +981,9 @@ impl<'a> WrittenAttribute<'a> {
 
 /// Call `f` for every attribute written in `module`, with the place it sits.
 pub fn for_each_attribute(module: &Module, mut f: impl FnMut(WrittenAttribute<'_>)) {
-    for attr in module.inner_attributes() {
-        f(WrittenAttribute::inner(attr));
+    let inner = module.inner_attributes();
+    for index in 0..inner.len() {
+        f(WrittenAttribute::inner(inner, index));
     }
     let mut walk = AttributeWalk {
         report: &mut f,
@@ -1030,6 +1124,7 @@ mod tests {
                 target,
                 span: Span::default(),
                 earlier: &[],
+                earlier_in_module: &[],
                 in_todo_module: false,
             },
             false,
@@ -1045,6 +1140,7 @@ mod tests {
             target: AttrTarget::Module,
             span: Span::default(),
             earlier: &[],
+            earlier_in_module: &[],
             in_todo_module: false,
         };
         assert_eq!(check(&written, true), Some(AttributeFault::StdlibOnly));

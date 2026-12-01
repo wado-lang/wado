@@ -1,0 +1,12 @@
+// A second bound would narrow the first silently, so a module writes one.
+
+#![internal("./internal_module_bound_twice_err.wado", "./a.wado")]
+#![internal("./internal_module_bound_twice_err.wado")]
+
+test {}
+
+__DATA__
+{
+  "compile_error": ":4:1: analysis error: `#![internal]` is written twice in one module",
+  "compile_error_codes": ["ATTR_MISUSE"]
+}

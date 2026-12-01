@@ -1,0 +1,9 @@
+// A re-export may narrow what it names, never widen it: `internal` reaches
+// the whole package, `make_other` only one file.
+
+internal use { make_other } from "./sub/internal_path_scope_other.wado";
+
+__DATA__
+{
+  "compile_error": "`internal use` of 'make_other' reaches further than 'make_other' itself, which is reached only from its own file and the modules `internal(\"./internal_path_scope_lib.wado\")` names in"
+}

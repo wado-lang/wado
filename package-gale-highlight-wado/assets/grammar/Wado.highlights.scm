@@ -8,6 +8,7 @@
 ; The `__DATA__` data section: raw embedded text, muted like a comment.
 (DATA_SECTION) @comment
 (STRING_LITERAL) @string
+(BYTE_STRING_LITERAL) @string
 (CHAR_LITERAL) @string
 (FLOAT) @number
 (FLOAT_EXP) @number

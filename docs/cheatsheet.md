@@ -1259,10 +1259,15 @@ CM-surface flag (`export`). `core:*` and `wasi:*` are each their own package.
 
 ```wado
 fn helper() { }               // file-private (default)
+internal("./lower.wado", "./g4/**") fn rule() { }  // this file and the modules named
 internal fn build_ast() { }   // package-internal
 pub fn map() { }              // library API (Wado-native)
 export fn run() { }           // library API + CM boundary
 ```
+
+A path in `internal(…)` starts with `./` or `../` and is a path pattern. A
+module's `#![internal("./p", …)]` bounds every item in it, so the module holds
+no `pub` item. See [the spec](./spec-modules.md#path-scoped-reach).
 
 `internal` and `pub` are mutually exclusive; `export` already implies `pub`, so
 `pub export` is just `export`. Importing a symbol that is not visible at the
@@ -1854,6 +1859,9 @@ let icon = #include_bytes("./icon.png");   // include file as ByteList
 
 ```wado
 let w = List::<f32>::from_le_bytes(#include_bytes("./w.bin"));  // little-endian f32s
+let mut out: ByteList = [];
+out.push_le(n);                  // n's bytes, least significant first
+out.push_be(1.5 as f32);         // most significant first: 3f c0 00 00
 ```
 
 Paths in `#include_str` and `#include_bytes` are resolved relative to the source file, or name a file a dependency exports (`"lib:pkg/assets/a.txt"`). See [the spec](./spec-literals.md#include_str-and-include_bytes).
@@ -1900,15 +1908,16 @@ eq_constant_time(&mac, &expected);   // any AsByteSlice: ByteList, String, …
 
 ### core:cli
 
-`println` / `eprintln` / `print` / `eprint`, `args`, `program_name`, `env`, `cwd`,
-`exit`; `log_stdout` / `log_stderr` print with no effect. See
-[`core:cli`](./stdlib-core-cli.md).
+`println` / `eprintln` / `print` / `eprint`, `read_stdin`, `args`,
+`program_name`, `env`, `cwd`, `exit`; `log_stdout` / `log_stderr` print with no
+effect. See [`core:cli`](./stdlib-core-cli.md).
 
 ```wado
-use { println, eprintln, print, eprint, Stdout, Stderr } from "core:cli";
+use { println, eprintln, print, eprint, read_stdin, Stdin, Stdout, Stderr } from "core:cli";
 use { args, program_name, env } from "core:cli";
 
 println("hello");
+let input = read_stdin()?;   // Result<ByteList, ErrorCode>, read to its end
 for let arg of args() { println(`arg: ${arg}`); }   // what follows the program name
 program_name();   // Some("app.wado") under `wado run app.wado`, never the runner
 if let Some(home) = env("HOME") { println(`HOME=${home}`); }
@@ -2134,7 +2143,7 @@ let sig = to_bytes_canonical(&p);            // deterministic, for COSE/CWT
   each priced near its time) a region of a test ran, under
   `wado test --report-fuel`
 - [`core:eval`](./stdlib-core-eval.md) — compile and run a program from source
-  under `wado test`, for testing code generators
+  under `wado run`, `wado test` or `wado serve`, for testing code generators
 
 ### WASI
 

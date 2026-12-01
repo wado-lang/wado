@@ -1580,6 +1580,7 @@ impl<'a> Reify<'a> {
             facts: declared,
             immediates,
             compiler_item,
+            optimizer_callee,
         } = self
             .ann_fn_declared_attrs(func.id)
             .expect("the declaring walk records the declared attributes of every function");
@@ -1616,6 +1617,7 @@ impl<'a> Reify<'a> {
             is_cm_export: false,
             inline_hint: extract_inline_hint_attr(&func.attrs),
             compiler_item,
+            optimizer_callee,
             export_name: extract_export_name_attr(&func.attrs),
             allocator_tag: extract_allocator_tag_attr(&func.attrs),
             kind: tir::FunctionKind::Regular,
@@ -1897,6 +1899,7 @@ impl<'a> Reify<'a> {
             is_cm_export: false,
             inline_hint: InlineHint::Auto,
             compiler_item: None,
+            optimizer_callee: None,
             export_name: None,
             allocator_tag: None,
             kind: FunctionKind::Regular,

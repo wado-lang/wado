@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use crate::path_pattern::PathPattern;
+use wado_path_pattern::PathPattern;
 
 pub const MANIFEST_FILENAME: &str = "wado.toml";
 

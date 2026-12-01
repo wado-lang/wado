@@ -48,7 +48,7 @@ export fn run() with (Environment, Exit, Preopens, Process, Stderr) {
         cmd`${esbuild} ${boot} --bundle --format=esm --platform=browser ${"--external:node:*"} --outfile=${outfile} --log-level=error`,
     );
     for let entry of fs::read_dir(work).unwrap() {
-        if entry.name.ends_with(".wasm") && entry.name.contains(".core") {
+        if entry.name.ends_with(".wasm") && fs::join(work, entry.name) != program {
             fs::write(fs::join(out, entry.name), &fs::read(fs::join(work, entry.name)).unwrap()).unwrap();
         }
     }

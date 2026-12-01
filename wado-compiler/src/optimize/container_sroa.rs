@@ -400,6 +400,10 @@ fn build_method_catalog(
         if func.body.is_none() {
             continue;
         }
+        // The rewrite adds calls to the methods it catalogs.
+        if func.optimizer_callee.is_none() {
+            continue;
+        }
         // Must be an instance/static method with `method_info`.
         let Some(method_info) = &func.method_info else {
             continue;

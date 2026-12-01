@@ -13,19 +13,52 @@ works for any language Gale has a grammar for. It reads Rust and Wado.
 ## Usage
 
 ```sh
-wado run package-windrow/src/main.wado -- [--min-tokens N] [--similarity S] [--names] <path>…
+wado run package-windrow/src/main.wado -- [--min-tokens N] [--similarity S] [--names] [--diff] [--cache DIR] <path>…
 ```
 
-A path is a `.rs` or `.wado` file, or a directory walked for them. The walk
-skips a directory named `target` or `build`, or one whose name starts with `.`.
-A file Git's attributes mark `linguist-generated` is left out too: a generator
-repeats its own shapes by construction.
+A path is a `.rs` or `.wado` file, or a directory searched for them. In a Git
+work tree, a directory holds the files Git lists, tracked or not but never
+ignored, and none in a submodule: the code that is the repository's own to
+fold. Elsewhere it is walked, skipping a directory named `target` or `build`,
+or one whose name starts with `.`. A file Git's attributes mark
+`linguist-generated` is left out too, since a generator repeats its own shapes
+by construction. So is one they mark `-windrow`, for code that repeats a shape
+on purpose:
+
+```gitattributes
+# Each fixture states one case whole, so fixtures repeat their setup.
+wado-compiler/tests/fixtures/** -windrow
+```
+
 `--min-tokens` is the smallest node compared, in tokens, at least 6; the
 default is 40.
 `--similarity` is the least similarity reported, in (0, 1]; the default is 0.8.
 `--names` also counts two nodes alike by the names they call, types, methods
 and paths, when both call at least eight and are somewhat alike in shape: one
 logic written as a loop and as an iterator chain shares those, not its runs.
+`--diff` reads a unified diff on standard input and reports only the groups
+with a member on a line the diff adds, so a change is checked against the
+whole tree for copies it wrote. The diff's paths are read from where Windrow
+runs, so run it from the repository root. Its line numbers must be the working
+tree's, which Windrow reads, so diff against the working tree:
+
+```sh
+git diff $(git merge-base origin/main HEAD) | wado run package-windrow/src/main.wado -- --diff .
+```
+
+Standard error names a source file the diff adds lines to that Windrow did not
+read, and counts the lines added under a header with no `b/` path, as
+`diff.noprefix` writes.
+
+`--cache` keeps what each file adds to a scan under `DIR`, one file per source
+content, so a later scan parses only the files whose content it has not seen.
+An entry is keyed by the source's extension and content, under a directory
+keyed by the options that change what is gathered and by the grammars, so
+neither an edit, an option nor a grammar change reads a stale one. Scans
+sharing a directory may run at once. Each scan then removes the entries it did
+not use, written longest ago first, until the entries hold at most 256 MB
+(`LIMIT` in `src/cache.wado`). A file it did not write is never removed.
+
 Each group prints its largest member's size, the least similarity between two
 of its members, and every member's lines, the groups that repeat the most
 tokens first:
@@ -38,8 +71,16 @@ tokens first:
 
 Standard error ends with how many files it read, how many megabytes they hold
 and how many groups it found, then the seconds it spent reading and parsing,
-comparing, and in all, and the megabytes it read per second. Over this
-repository, `vendor/` included, reading takes 11 times as long as comparing.
+comparing, and in all, and the megabytes it read per second.
+
+Over this repository (`wado run -O2 package-windrow/src/main.wado -- [--cache build/windrow] .`,
+32 MB in 1,634 files), relative to comparing:
+
+| Scan                   | Reading | Comparing | Cache size |
+| ---------------------- | ------- | --------- | ---------- |
+| No cache               | 9×      | 1×        |            |
+| Cache, first scan      | 11×     | 1×        | 37 MB      |
+| Cache, nothing changed | 1×      | 1×        | 37 MB      |
 
 Every two members of a group are alike, and of sizes within the similarity of
 each other. A group is reported at the largest nodes that are, so a member's

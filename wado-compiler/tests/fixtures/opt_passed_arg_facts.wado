@@ -1,0 +1,49 @@
+// What every call passes a function stands in for its parameters there.
+//
+// `probe` is called twice, each time with a `Table` whose `slots` came from
+// `List::filled(16, …)` and a hash masked to `0..=15`. The table's `slots`
+// field is written nowhere, and neither is the list's length, so inside
+// `probe` the length reads as 16 and the hash as at most 15: the bounds check
+// of `t.slots[h]` folds away. `widen` is called with two different lengths,
+// so its check stays.
+
+struct Table {
+    slots: List<i32>,
+}
+
+fn table() -> Table {
+    return Table { slots: List::filled(16, 0) };
+}
+
+#[inline(never)]
+fn probe(t: &Table, h: i32) -> i32 {
+    return t.slots[h];
+}
+
+#[inline(never)]
+fn widen(t: &Table, h: i32) -> i32 {
+    return t.slots[h];
+}
+
+export fn run() {
+    let a = table();
+    let b = Table { slots: List::filled(16, 1) };
+    let x = builtin::black_box(37);
+    assert probe(&a, x & 15) == 0;
+    assert probe(&b, (x >> 2) & 15) == 1;
+    let c = Table { slots: List::filled(8, 2) };
+    assert widen(&b, x & 15) == 1;
+    assert widen(&c, x & 7) == 2;
+}
+
+__DATA__
+{
+    "stdout": "",
+    "wir_pass": {"O2": ["nir/cond_impl_post_promote"]},
+    "wir_scope": "probe",
+    "wir_lines": {
+        "O2": [
+            {"contains": [">=u"], "count": 0}
+        ]
+    }
+}

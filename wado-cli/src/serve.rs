@@ -33,6 +33,7 @@ use wasmtime_wasi_http::p3::bindings::{Service, ServicePre};
 
 use crate::args::{self, CliExit};
 use crate::build::build_for_driver;
+use crate::eval_host::{EvalHost, EvalSession};
 use crate::host_memory::FreedMemory;
 use crate::knobs::{
     CompileKnobOpt, CompileKnobs, HostKnobOpt, HostKnobs, RuntimeKnobOpt, RuntimeKnobs, cores,
@@ -801,6 +802,7 @@ async fn worker_loop(
     timeout_secs: u64,
     profiler: Option<GuestProfilerHandle>,
     max_memory: Option<u64>,
+    eval_host: Arc<EvalHost>,
 ) {
     // Grace over the client-facing timeout and the 1s tick granularity, so
     // the first-byte 504 precedes the epoch trap. Under `--profile guest`
@@ -817,7 +819,8 @@ async fn worker_loop(
         // Fresh instance for this generation. Guest module-init (Wado
         // `global` initializers, e.g. a router built at startup) runs
         // here — once per generation, not once per request.
-        let state = WasiState::new_no_inherit_env_with_preopens(&preopens, &argv);
+        let eval = EvalSession::for_program(Arc::clone(&eval_host), &argv[0]);
+        let state = WasiState::new_no_inherit_env_with_preopens(&preopens, &argv, eval);
         let mut store = runtime::new_store(&engine, state, max_memory);
         store.set_hostcall_fuel(HOSTCALL_FUEL);
         // Arm the epoch deadline. The dispatch loop refreshes it every
@@ -973,6 +976,7 @@ async fn run_http_server(
     max_concurrency: usize,
     profile: ProfileMode,
     runtime_knobs: RuntimeKnobs,
+    eval_host: Arc<EvalHost>,
 ) -> Result<()> {
     // `workers` is bounded to `u32` range in `parse_args` and
     // `max_concurrency` in `run`, so these conversions never fail.
@@ -1067,6 +1071,7 @@ async fn run_http_server(
             timeout.as_secs().max(1),
             profiler_handle.clone(),
             runtime_knobs.max_memory,
+            Arc::clone(&eval_host),
         ));
     }
     let dispatch = Arc::new(Dispatch {
@@ -1253,6 +1258,7 @@ async fn run_http_server(
 
 pub async fn run(opts: ServeOptions) -> Result<(), CliExit> {
     let cranelift_opt = opts.knobs.opt_level.to_wasmtime();
+    let eval_host = Arc::new(EvalHost::for_programs(&opts.knobs));
     // `serve` is a driver on the build tier: a project's declared entry builds
     // the http/service world through the shared build core (metadata embedded,
     // written to build/), then serves it; any other file stays on the in-memory
@@ -1261,6 +1267,7 @@ pub async fn run(opts: ServeOptions) -> Result<(), CliExit> {
         &opts.input,
         manifest::EntryPointKind::Service,
         opts.knobs,
+        wado_compiler::WadoHost::Toolchain,
     ))
     .await?;
 
@@ -1306,6 +1313,7 @@ pub async fn run(opts: ServeOptions) -> Result<(), CliExit> {
         max_concurrency,
         opts.profile,
         opts.runtime,
+        eval_host,
     )
     .await
     .map_err(|e| CliExit::error(format!("Server error: {e:#}")))

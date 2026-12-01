@@ -1,0 +1,49 @@
+//! Shrinks a Rust file on which `prediction: "verify"` reports a mismatch to a
+//! small one with the same mismatch: the same decision, picked by the same
+//! static picker. Prints the reduced source, and the mismatch to stderr. Run
+//! it from the repository root:
+//! `wado run package-gale-rust/tools/reduce.wado <file.rs>`.
+
+use { reduce, ReduceTree } from "wado-lang:gale";
+use { verified, walk_spans } from "../src/verified.wado";
+use { args, eprintln, exit, println, Environment, Exit, Stderr, Stdout } from "core:cli";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+
+/// The tree of a source `verified` reports a mismatch on.
+fn tree_of(source: &String) -> ReduceTree {
+    let p = verified(source).unwrap_err().parse;
+    let mut tree = ReduceTree::new();
+    walk_spans(&p.cst, &p.tokens, |k, s, e| tree.open(k, s, e), |s, e| tree.leaf(s, e), || tree.close());
+    return tree;
+}
+
+export fn run() with (Stdout, Stderr, Environment, Exit, Preopens) {
+    let argv = args();
+    if argv.len() != 1 {
+        eprintln("usage: reduce.wado <file.rs>");
+        exit(2);
+    }
+    let source = match fs::read_to_string(&argv[0]) {
+        Ok(text) => text,
+        Err(e) => {
+            eprintln(`error: ${e}`);
+            exit(2);
+        },
+    };
+    let Err(target) = verified(&source) else {
+        eprintln(`${argv[0]}: verify reports no mismatch`);
+        exit(1);
+    };
+    eprintln(`reducing: ${target}`);
+    let mut tests = 0;
+    let reduced = reduce(source, tree_of, |text| {
+        tests += 1;
+        return match verified(text) {
+            Err(m) => m.decision == target.decision && m.picker == target.picker,
+            Ok(_) => false,
+        };
+    });
+    eprintln(`after ${tests} tests: ${verified(&reduced).unwrap_err()}`);
+    println(reduced);
+}

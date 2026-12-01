@@ -17,7 +17,7 @@ use sqlite from "./grammars/SQLite.g4"
 use { normalize_tree } from "./support/tree_compare.wado";
 
 fn assert_tree<S: AsStrSlice, S1: AsStrSlice>(input: S, expected: S1) {
-    let result = sqlite::parse(input);
+    let result = sqlite::parse(input).unwrap();
     let actual = sqlite::to_string_tree(&result);
     let norm = normalize_tree(expected);
     assert actual == norm, `\ninput:    ${input}\nexpected: ${norm}\nactual:   ${actual}`;

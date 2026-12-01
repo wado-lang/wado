@@ -6,9 +6,9 @@ use indexmap::IndexMap;
 use serde::Deserialize;
 use unicode_normalization::UnicodeNormalization;
 
-use crate::path_pattern::{PathPattern, PathPatternError};
 use crate::validate;
 use crate::version::VersionSpecifier;
+use wado_path_pattern::{PathPattern, PathPatternError};
 
 /// A parsed `wado.toml` manifest.
 #[derive(Debug, Clone)]

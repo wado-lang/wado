@@ -4178,6 +4178,28 @@ pub fn highlight_walk(visitor: &mut HighlightVisitor, toks: &TokenStream, s: &Cs
         }
     }
 }
+
+pub fn walk_spans(
+    s: &CstStore,
+    toks: &TokenStream,
+    mut open: fn mut(i32, i32, i32) with _,
+    mut leaf: fn mut(i32, i32) with _,
+    mut close: fn mut() with _,
+) with _ {
+    for let mut r = 0; r < s.row_count(); r += 1 {
+        match s.tag[r] {
+            _::Open => {
+                let span = s.span(r);
+                open(s.kind(r) as i32, span.start, span.end);
+            },
+            _::Close => close(),
+            _ => {
+                let span = toks.span_at(s.token_index(r));
+                leaf(span.start, span.end);
+            },
+        }
+    }
+}
 pub global TK_SCOL: i32 = 0;
 pub global TK_DOT: i32 = 1;
 pub global TK_OPEN_PAR: i32 = 2;
@@ -23255,7 +23277,29 @@ fn _parse_any_name(p: &mut Parser) {
     p.close_rule(RK_ANY_NAME, "any_name");
 }
 
-fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
+pub struct VerifyMismatch {
+    pub rule: String,
+    pub decision: i32,
+    pub token: i32,
+    pub picker: String,
+    pub picked: i32,
+    pub simulated: i32,
+    pub parse: ParseResult,
+}
+
+impl Display for VerifyMismatch {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(`decision ${self.decision} in ${self.rule} at token ${self.token}: ${self.picker} picks ${self.picked}, the simulator ${self.simulated}`);
+    }
+}
+
+impl Inspect for VerifyMismatch {
+    fn inspect(&self, f: &mut Formatter) {
+        f.write_str(`${self}`);
+    }
+}
+
+fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> Result<ParseResult, VerifyMismatch> {
     assert max_errors >= 1;
     let follow_outer = follow_links_enter();
     let verify_outer = atn_verify_begin();
@@ -23269,343 +23313,347 @@ fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Par
     }
     merge_lex_errors(&p.tokens, &mut p.diagnostics, max_errors);
     resolve_positions(&mut p.diagnostics, &p.tokens.src);
-    atn_verify_end(&p.diagnostics, verify_outer);
-    return ParseResult { cst: p.b.finish(), tokens: p.tokens, diagnostics: p.diagnostics };
+    let found = atn_verify_end(&p.diagnostics, verify_outer);
+    let result = ParseResult { cst: p.b.finish(), tokens: p.tokens, diagnostics: p.diagnostics };
+    if let Some(record) = found {
+        return Err(verify_mismatch_of(record, result));
+    }
+    return Ok(result);
 }
 
-pub fn parse<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return parse_parse(input, max_errors);
 }
 
-pub fn parse_parse<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_parse<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_parse(p, FOLLOW_SITE_105));
 }
 
-pub fn parse_error<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_error<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_error(p));
 }
 
-pub fn parse_sql_stmt_list<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_sql_stmt_list<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_sql_stmt_list(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_sql_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_sql_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_sql_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_alter_table_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_alter_table_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_alter_table_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_analyze_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_analyze_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_analyze_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_attach_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_attach_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_attach_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_begin_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_begin_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_begin_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_commit_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_commit_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_commit_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_compound_select_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_compound_select_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_compound_select_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_create_index_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_create_index_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_create_index_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_create_table_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_create_table_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_create_table_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_create_trigger_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_create_trigger_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_create_trigger_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_create_view_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_create_view_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_create_view_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_create_virtual_table_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_create_virtual_table_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_create_virtual_table_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_delete_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_delete_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_delete_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_delete_stmt_limited<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_delete_stmt_limited<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_delete_stmt_limited(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_detach_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_detach_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_detach_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_drop_index_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_drop_index_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_drop_index_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_drop_table_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_drop_table_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_drop_table_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_drop_trigger_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_drop_trigger_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_drop_trigger_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_drop_view_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_drop_view_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_drop_view_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_factored_select_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_factored_select_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_factored_select_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_insert_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_insert_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_insert_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_pragma_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_pragma_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_pragma_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_reindex_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_reindex_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_reindex_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_release_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_release_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_release_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_rollback_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_rollback_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_rollback_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_savepoint_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_savepoint_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_savepoint_stmt(p));
 }
 
-pub fn parse_simple_select_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_simple_select_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_simple_select_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_select_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_select_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_select_stmt(p, FOLLOW_SITE_107));
 }
 
-pub fn parse_select_or_values<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_select_or_values<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_select_or_values(p, FOLLOW_SITE_108));
 }
 
-pub fn parse_update_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_update_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_update_stmt(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_update_stmt_limited<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_update_stmt_limited<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_update_stmt_limited(p, FOLLOW_SITE_106));
 }
 
-pub fn parse_vacuum_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_vacuum_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_vacuum_stmt(p));
 }
 
-pub fn parse_column_def<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_column_def<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_column_def(p, FOLLOW_SITE_109));
 }
 
-pub fn parse_type_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_type_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_type_name(p, FOLLOW_SITE_110));
 }
 
-pub fn parse_column_constraint<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_column_constraint<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_column_constraint(p, FOLLOW_SITE_111));
 }
 
-pub fn parse_conflict_clause<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_conflict_clause<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_conflict_clause(p, FOLLOW_SITE_112));
 }
 
-pub fn parse_expr<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_expr<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_expr(p, FOLLOW_SITE_113));
 }
 
-pub fn parse_foreign_key_clause<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_foreign_key_clause<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_foreign_key_clause(p, FOLLOW_SITE_111));
 }
 
-pub fn parse_raise_function<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_raise_function<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_raise_function(p));
 }
 
-pub fn parse_indexed_column<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_indexed_column<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_indexed_column(p, FOLLOW_SITE_114));
 }
 
-pub fn parse_table_constraint<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_table_constraint<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_table_constraint(p, FOLLOW_SITE_115));
 }
 
-pub fn parse_with_clause<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_with_clause<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_with_clause(p, FOLLOW_SITE_116));
 }
 
-pub fn parse_qualified_table_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_qualified_table_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_qualified_table_name(p, FOLLOW_SITE_117));
 }
 
-pub fn parse_ordering_term<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_ordering_term<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_ordering_term(p, FOLLOW_SITE_118));
 }
 
-pub fn parse_pragma_value<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_pragma_value<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_pragma_value(p, FOLLOW_SITE_119));
 }
 
-pub fn parse_common_table_expression<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_common_table_expression<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_common_table_expression(p, FOLLOW_SITE_120));
 }
 
-pub fn parse_result_column<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_result_column<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_result_column(p, FOLLOW_SITE_121));
 }
 
-pub fn parse_table_or_subquery<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_table_or_subquery<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_table_or_subquery(p, FOLLOW_SITE_122));
 }
 
-pub fn parse_join_clause<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_join_clause<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_join_clause(p, FOLLOW_SITE_123));
 }
 
-pub fn parse_join_operator<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_join_operator<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_join_operator(p, FOLLOW_SITE_124));
 }
 
-pub fn parse_join_constraint<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_join_constraint<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_join_constraint(p, FOLLOW_SITE_125));
 }
 
-pub fn parse_select_core<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_select_core<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_select_core(p, FOLLOW_SITE_126));
 }
 
-pub fn parse_compound_operator<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_compound_operator<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_compound_operator(p));
 }
 
-pub fn parse_signed_number<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_signed_number<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_signed_number(p, FOLLOW_SITE_111));
 }
 
-pub fn parse_literal_value<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_literal_value<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_literal_value(p));
 }
 
-pub fn parse_unary_operator<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_unary_operator<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_unary_operator(p));
 }
 
-pub fn parse_error_message<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_error_message<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_error_message(p));
 }
 
-pub fn parse_module_argument<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_module_argument<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_module_argument(p, FOLLOW_SITE_127));
 }
 
-pub fn parse_column_alias<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_column_alias<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_column_alias(p));
 }
 
-pub fn parse_keyword<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_keyword<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_keyword(p));
 }
 
-pub fn parse_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_name(p));
 }
 
-pub fn parse_function_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_function_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_function_name(p));
 }
 
-pub fn parse_database_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_database_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_database_name(p));
 }
 
-pub fn parse_schema_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_schema_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_schema_name(p));
 }
 
-pub fn parse_table_function_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_table_function_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_table_function_name(p));
 }
 
-pub fn parse_table_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_table_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_table_name(p));
 }
 
-pub fn parse_table_or_index_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_table_or_index_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_table_or_index_name(p));
 }
 
-pub fn parse_new_table_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_new_table_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_new_table_name(p));
 }
 
-pub fn parse_column_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_column_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_column_name(p));
 }
 
-pub fn parse_collation_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_collation_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_collation_name(p));
 }
 
-pub fn parse_foreign_table<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_foreign_table<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_foreign_table(p));
 }
 
-pub fn parse_index_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_index_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_index_name(p));
 }
 
-pub fn parse_trigger_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_trigger_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_trigger_name(p));
 }
 
-pub fn parse_view_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_view_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_view_name(p));
 }
 
-pub fn parse_module_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_module_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_module_name(p));
 }
 
-pub fn parse_pragma_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_pragma_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_pragma_name(p));
 }
 
-pub fn parse_savepoint_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_savepoint_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_savepoint_name(p));
 }
 
-pub fn parse_table_alias<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_table_alias<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_table_alias(p));
 }
 
-pub fn parse_transaction_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_transaction_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_transaction_name(p));
 }
 
-pub fn parse_any_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+pub fn parse_any_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_any_name(p));
 }
 
@@ -23828,7 +23876,7 @@ pub fn highlight_result<S: AsStrSlice>(result: &ParseResult, input: S) -> String
 }
 
 pub fn highlight<S: AsStrSlice>(input: S) -> String {
-    let result = parse(input);
+    let result = parse(input).unwrap();
     return highlight_result(&result, input);
 }
 
@@ -58003,19 +58051,32 @@ fn atn_lr_decide_180(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_
     return atn_lr_loop_decision(&ATN_SIM, atn, 180, tokens, pos, TK_EOF, min_prec);
 }
 
-global mut ATN_MISMATCH: String = "";
+global ATN_DECISION_RULES: List<i32> = [0, 0, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 6, 7, 7, 7, 7, 8, 8, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 10, 10, 10, 10, 10, 11, 11, 11, 11, 11, 11, 11, 11, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 13, 13, 13, 13, 14, 14, 14, 14, 15, 15, 16, 16, 16, 16, 16, 16, 16, 17, 18, 18, 19, 19, 20, 20, 21, 21, 22, 22, 22, 22, 22, 22, 22, 23, 23, 23, 23, 23, 23, 23, 23, 23, 24, 24, 24, 25, 25, 25, 25, 26, 27, 27, 27, 27, 29, 29, 29, 29, 29, 29, 30, 30, 30, 30, 30, 30, 30, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 32, 32, 32, 32, 32, 33, 33, 33, 33, 33, 33, 33, 33, 33, 33, 35, 35, 36, 36, 36, 37, 37, 37, 37, 37, 37, 37, 38, 38, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 41, 41, 42, 42, 42, 43, 43, 43, 43, 43, 44, 44, 45, 45, 45, 46, 46, 46, 47, 48, 48, 49, 49, 49, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 51, 52, 52, 52, 52, 52, 53, 53, 53, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 55, 56, 56, 57, 58, 60, 61, 62, 80, 82];
+global mut ATN_MISMATCH: Option<[i32, i32, i32, i32, i32]> = null;
 
-fn atn_verify_begin() -> String {
+fn verify_mismatch_of(record: [i32, i32, i32, i32, i32], parse: ParseResult) -> VerifyMismatch {
+    let [decision, token, picker, picked, simulated] = record;
+    let by = match picker {
+        0 => "the tournament",
+        1 => "the repeat",
+        2 => "the lookahead DFA",
+        3 => "the LR table",
+        4 => "the left-recursion loop",
+        _ => unreachable(),
+    };
+    return VerifyMismatch { rule: RULE_NAMES[ATN_DECISION_RULES[decision]], decision, token, picker: by, picked, simulated, parse };
+}
+
+fn atn_verify_begin() -> Option<[i32, i32, i32, i32, i32]> {
     let outer = ATN_MISMATCH;
-    ATN_MISMATCH = "";
+    ATN_MISMATCH = null;
     return outer;
 }
 
-fn atn_verify_end(diagnostics: &List<Diagnostic>, outer: String) {
-    if diagnostics.is_empty() && !ATN_MISMATCH.is_empty() {
-        panic(`prediction verify: ${ATN_MISMATCH}`);
-    }
+fn atn_verify_end(diagnostics: &List<Diagnostic>, outer: Option<[i32, i32, i32, i32, i32]>) -> Option<[i32, i32, i32, i32, i32]> {
+    let found = if diagnostics.is_empty() { ATN_MISMATCH } else { null };
     ATN_MISMATCH = outer;
+    return found;
 }
 
 fn atn_verified(decision: i32, picker: i32, atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec: i32, alt: i32) -> i32 {
@@ -58038,17 +58099,8 @@ fn atn_verified_known(decision: i32, pos: i32, walk: fn() -> [i32, bool], alt: i
 }
 
 fn atn_shadow(decision: i32, picker: i32, pos: i32, alt: i32, simulated: i32) {
-    if alt == simulated || !ATN_MISMATCH.is_empty() {
-        return;
+    if alt != simulated && ATN_MISMATCH matches { null } {
+        ATN_MISMATCH = Some([decision, pos, picker, alt, simulated]);
     }
-    let by = match picker {
-        0 => "the tournament",
-        1 => "the repeat",
-        2 => "the lookahead DFA",
-        3 => "the LR table",
-        4 => "the left-recursion loop",
-        _ => unreachable(),
-    };
-    ATN_MISMATCH = `decision ${decision} at token ${pos}: ${by} picks ${alt}, the simulator ${simulated}`;
 }
 

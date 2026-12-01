@@ -1,0 +1,29 @@
+use { is_test_attribute } from "../src/lib.wado";
+
+test "attributes that mark test code" {
+    assert is_test_attribute("#[test]".as_str_slice());
+    assert is_test_attribute("#[tokio::test]".as_str_slice());
+    assert is_test_attribute("#[tokio::test(flavor = \"multi_thread\")]".as_str_slice());
+    assert is_test_attribute("#[rstest]".as_str_slice());
+    assert is_test_attribute("#[wasm_bindgen_test]".as_str_slice());
+    assert is_test_attribute("#[cfg(test)]".as_str_slice());
+    assert is_test_attribute("#![cfg(test)]".as_str_slice());
+    assert is_test_attribute("#[cfg(all(test, feature = \"x\"))]".as_str_slice());
+    assert is_test_attribute("#[cfg(any(test, test))]".as_str_slice());
+    assert is_test_attribute("#[cfg(test /* = \" */)]".as_str_slice());
+    assert is_test_attribute("#[cfg(test // x\n)]".as_str_slice());
+    assert is_test_attribute("#[/* reason */ test]".as_str_slice());
+    assert is_test_attribute("#[test // note\n]".as_str_slice());
+}
+
+test "attributes that do not" {
+    assert !is_test_attribute("#[inline]".as_str_slice());
+    assert !is_test_attribute("#[contest]".as_str_slice());
+    assert !is_test_attribute("#[cfg_attr(test, derive(Debug))]".as_str_slice());
+    assert !is_test_attribute("#[cfg(any(test, unix))]".as_str_slice());
+    assert !is_test_attribute("#[cfg(not(test))]".as_str_slice());
+    assert !is_test_attribute("#[cfg(feature = \"test\")]".as_str_slice());
+    assert !is_test_attribute("#[doc = \"cfg(test)]\"]".as_str_slice());
+    assert !is_test_attribute("#[doc = '\"']".as_str_slice());
+    assert !is_test_attribute("#[doc = concat!(\"x = \")]".as_str_slice());
+}
