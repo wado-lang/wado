@@ -3,7 +3,6 @@
 use {
     parse,
     token_kind_name,
-    ParseResult,
     RK_BLOCK,
     RK_TEST_DECL,
     TK_LIT_DOT,
@@ -11,8 +10,8 @@ use {
     TK_LPAREN,
     TK_LIT_fn,
 } from "wado-lang:wado";
-use { Tree, TokenClass, Row } from "./tree.wado";
-use { Language, Grammar, Parsed, TestMark, read } from "./language.wado";
+use { Tree, TokenClass } from "./tree.wado";
+use { Language, Grammar, Parse, TestMark, read } from "./language.wado";
 
 pub global WADO: Language = Language {
     extensions: [".wado"],
@@ -29,42 +28,6 @@ global GRAMMAR: Grammar = Grammar {
     path: TK_LIT_COLONCOLON,
     calls: [TK_LPAREN],
 };
-
-impl Parsed for ParseResult {
-    fn first_error(&self) -> Option<String> {
-        return self.diagnostics.first().map(|d| `${d.message}`);
-    }
-
-    fn row_count(&self) -> i32 {
-        return self.cst.row_count();
-    }
-
-    fn row(&self, i: i32) -> Option<Row> {
-        return match self.cst.tag[i] {
-            _::Open => Some(Row::Open),
-            _::Close => Some(Row::Close),
-            _::Tok => Some(Row::Token),
-            _::Miss | _::Skip => null,
-        };
-    }
-
-    fn kind(&self, i: i32) -> i32 {
-        return if self.cst.tag[i] matches { _::Open } {
-            self.cst.kind(i) as i32;
-        } else {
-            self.tokens.kind_at(self.cst.token_index(i));
-        };
-    }
-
-    fn span(&self, i: i32) -> [i32, i32] {
-        let span = if self.cst.tag[i] matches { _::Open } {
-            self.cst.span(i);
-        } else {
-            self.tokens.span_at(self.cst.token_index(i));
-        };
-        return [span.start, span.end];
-    }
-}
 
 fn class_of(kind: i32) -> TokenClass {
     let name = token_kind_name(kind);
@@ -87,5 +50,7 @@ fn marks_test(kind: i32, _text: StrSlice) -> TestMark {
 }
 
 pub fn read_wado(path: String, source: String) -> Result<Tree, String> {
-    return read(path, source, &parse(&source), &GRAMMAR);
+    let result = parse(&source);
+    let error = result.diagnostics.first().map(|d| `${d.message}`);
+    return read(path, source, Parse { error, walk: |o, c, t| result.walk(o, c, t) }, &GRAMMAR);
 }

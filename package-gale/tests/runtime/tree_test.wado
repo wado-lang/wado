@@ -342,6 +342,33 @@ test "ParseResult ok when there are no diagnostics" {
     assert !result.has_errors();
 }
 
+test "ParseResult walk visits nodes and tokens in order, leaving out what recovery made" {
+    let mut ts = stream_of("a @ b", [
+        [0, 0, 1],
+        [2, 2, 3],
+        [0, 4, 5],
+    ]);
+    ts.mark_skipped(1);
+    let syn = ts.push_synthetic(1, 5);
+    let mut b = TreeBuilder::with_capacity(0);
+    b.start_node(0 as NodeKind, 0);
+    b.token(0);
+    b.skip(1);
+    b.start_node(1 as NodeKind, 4);
+    b.token(2);
+    b.finish_node(5);
+    b.missing(syn);
+    b.finish_node(5);
+    let result = ParseResult { cst: b.finish(), tokens: ts, diagnostics: [] };
+    let mut events: List<String> = [];
+    result.walk(
+        |kind, start, end| events.push(`open ${kind} ${start}..${end}`),
+        || events.push("close"),
+        |index, kind, start, end| events.push(`token #${index} ${kind} ${start}..${end}`),
+    );
+    assert events == ["open 0 0..5", "token #0 0 0..1", "open 1 4..5", "token #2 0 4..5", "close", "close"] as List<String>;
+}
+
 test "ParseResult has_errors when an error diagnostic is present" {
     let ts = stream_of("a", [
         [0, 0, 1],

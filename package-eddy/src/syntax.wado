@@ -57,16 +57,14 @@ variant Row {
     Trivia,
 }
 
-/// The row the trivia over `start..end` of `source` is, or none for
+/// Appends the row the trivia over `start..end` of `source` is, or none for
 /// whitespace.
-fn trivia_row(source: &String, start: i32, end: i32, line_comment: bool) -> Option<Row> {
+fn push_trivia(out: &mut List<Row>, source: &String, start: i32, end: i32, line_comment: bool) {
     if line_comment {
-        return Some(Row::LineComment(start));
+        out.push(Row::LineComment(start));
+    } else if !source.as_str_slice().slice(start, end).trim().is_empty() {
+        out.push(Row::Trivia);
     }
-    if source.as_str_slice().slice(start, end).trim().is_empty() {
-        return null;
-    }
-    return Some(Row::Trivia);
 }
 
 /// The definitions of `source`, a file at `path`: none for a file in neither
@@ -83,95 +81,67 @@ internal fn definitions(path: &String, source: &String) -> List<Definition> {
 
 fn rust_rows(source: &String) -> List<Row> {
     let result = parse_rust(source);
-    let [cst, toks] = [&result.cst, &result.tokens];
+    let toks = &result.tokens;
     let mut out: List<Row> = [];
     if !result.diagnostics.is_empty() {
         return out;
     }
-    for let i of 0..<cst.row_count() {
-        match cst.tag[i] {
-            _::Open => {
-                let kind = cst.kind(i);
-                let role = if kind == RUST_ITEM || kind == RK_ASSOCIATED_ITEM || kind == RK_EXTERNAL_ITEM {
-                    Role::Definition;
-                } else if kind == RK_OUTER_ATTRIBUTE {
-                    Role::Attribute;
-                } else {
-                    Role::Other;
-                };
-                let span = cst.span(i);
-                out.push(Row::Open([role, span.start, span.end]));
-            },
-            _::Close => out.push(Row::Close),
-            _::Tok => {
-                let t = cst.token_index(i);
-                for let j of toks.trivia_lo_at(t)..<toks.trivia_hi_at(t) {
-                    let kind = toks.trivia_kind_at(j);
-                    let line_comment = kind == RUST_LINE_COMMENT || kind == TK_OUTER_LINE_DOC;
-                    if let Some(row) = trivia_row(
-                        source,
-                        toks.trivia_start_at(j),
-                        toks.trivia_end_at(j),
-                        line_comment,
-                    ) {
-                        out.push(row);
-                    }
-                }
-                let span = toks.span_at(t);
-                out.push(Row::Token([span.start, span.end]));
-            },
-            _::Miss | _::Skip => {
-            },
-        }
-    }
+    result.walk(
+        |kind, start, end| {
+            let role = if kind == RUST_ITEM as i32
+                || kind == RK_ASSOCIATED_ITEM as i32
+                || kind == RK_EXTERNAL_ITEM as i32 {
+                Role::Definition;
+            } else if kind == RK_OUTER_ATTRIBUTE as i32 {
+                Role::Attribute;
+            } else {
+                Role::Other;
+            };
+            out.push(Row::Open([role, start, end]));
+        },
+        || out.push(Row::Close),
+        |t, _, start, end| {
+            for let j of toks.trivia_lo_at(t)..<toks.trivia_hi_at(t) {
+                let kind = toks.trivia_kind_at(j);
+                let line_comment = kind == RUST_LINE_COMMENT || kind == TK_OUTER_LINE_DOC;
+                push_trivia(&mut out, source, toks.trivia_start_at(j), toks.trivia_end_at(j), line_comment);
+            }
+            out.push(Row::Token([start, end]));
+        },
+    );
     return out;
 }
 
 fn wado_rows(source: &String) -> List<Row> {
     let result = parse(*source);
-    let [cst, toks] = [&result.cst, &result.tokens];
+    let toks = &result.tokens;
     let mut out: List<Row> = [];
     if !result.diagnostics.is_empty() {
         return out;
     }
-    for let i of 0..<cst.row_count() {
-        match cst.tag[i] {
-            _::Open => {
-                let kind = cst.kind(i);
-                let role = if kind == WADO_ITEM
-                    || kind == RK_IMPL_MEMBER
-                    || kind == RK_TRAIT_MEMBER
-                    || kind == RK_OPERATION {
-                    Role::Definition;
-                } else if kind == RK_ATTRIBUTE {
-                    Role::Attribute;
-                } else {
-                    Role::Other;
-                };
-                let span = cst.span(i);
-                out.push(Row::Open([role, span.start, span.end]));
-            },
-            _::Close => out.push(Row::Close),
-            _::Tok => {
-                let t = cst.token_index(i);
-                for let j of toks.trivia_lo_at(t)..<toks.trivia_hi_at(t) {
-                    let line_comment = toks.trivia_kind_at(j) == WADO_LINE_COMMENT;
-                    if let Some(row) = trivia_row(
-                        source,
-                        toks.trivia_start_at(j),
-                        toks.trivia_end_at(j),
-                        line_comment,
-                    ) {
-                        out.push(row);
-                    }
-                }
-                let span = toks.span_at(t);
-                out.push(Row::Token([span.start, span.end]));
-            },
-            _::Miss | _::Skip => {
-            },
-        }
-    }
+    result.walk(
+        |kind, start, end| {
+            let role = if kind == WADO_ITEM as i32
+                || kind == RK_IMPL_MEMBER as i32
+                || kind == RK_TRAIT_MEMBER as i32
+                || kind == RK_OPERATION as i32 {
+                Role::Definition;
+            } else if kind == RK_ATTRIBUTE as i32 {
+                Role::Attribute;
+            } else {
+                Role::Other;
+            };
+            out.push(Row::Open([role, start, end]));
+        },
+        || out.push(Row::Close),
+        |t, _, start, end| {
+            for let j of toks.trivia_lo_at(t)..<toks.trivia_hi_at(t) {
+                let line_comment = toks.trivia_kind_at(j) == WADO_LINE_COMMENT;
+                push_trivia(&mut out, source, toks.trivia_start_at(j), toks.trivia_end_at(j), line_comment);
+            }
+            out.push(Row::Token([start, end]));
+        },
+    );
     return out;
 }
 

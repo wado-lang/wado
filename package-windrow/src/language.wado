@@ -1,7 +1,7 @@
 //! What a language adapter tells the rest about its language, and the reading
 //! of its parser's result into a `Tree` that follows from it.
 
-use { Tree, TokenClass, Row } from "./tree.wado";
+use { Tree, TokenClass } from "./tree.wado";
 
 /// A language Windrow reads: the extensions its files end in, the text of the
 /// grammars its trees are parsed with, and the reader of a file into a tree.
@@ -9,21 +9,6 @@ pub struct Language {
     pub extensions: List<String>,
     pub grammars: List<String>,
     pub read: fn(String, String) -> Result<Tree, String>,
-}
-
-/// A Gale parse, as `read` takes it. Each generated parser carries its own copy
-/// of Gale's runtime types, so each adapter implements this for its own.
-pub trait Parsed with () {
-    /// The first syntax error: recovery drops tokens, so a shape taken from a
-    /// broken tree would hide what it dropped.
-    fn first_error(&self) -> Option<String>;
-    fn row_count(&self) -> i32;
-    /// What row `i` is, or `null` for a token recovery inserted or skipped.
-    fn row(&self, i: i32) -> Option<Row>;
-    /// The node kind of an `Open` row, the token kind of a `Token` row.
-    fn kind(&self, i: i32) -> i32;
-    /// The byte range of an `Open` or a `Token` row.
-    fn span(&self, i: i32) -> [i32, i32];
 }
 
 /// Which node an attribute or a declaration marks as test code.
@@ -68,90 +53,89 @@ impl Grammar {
     }
 }
 
+/// A Gale parse, as `read` takes it: its first syntax error, if any, and its
+/// tree walked by `ParseResult::walk`, which names no grammar's types where
+/// the parse itself does, since each generated parser carries its own copy of
+/// Gale's runtime.
+pub struct Parse {
+    pub error: Option<String>,
+    pub walk: fn(fn mut(i32, i32, i32), fn mut(), fn mut(i32, i32, i32, i32)),
+}
+
 /// The tree of `source` from its parse, each token sorted into its class, each
-/// sequence node marked, and test code left out; or the first syntax error.
-pub fn read<P: Parsed>(path: String, source: String, parsed: &P, grammar: &Grammar) -> Result<Tree, String> {
-    if let Some(error) = parsed.first_error() {
+/// sequence node marked, and test code left out; or the first syntax error:
+/// recovery drops tokens, so a shape taken from a broken tree would hide what
+/// it dropped.
+pub fn read(path: String, source: String, parse: Parse, grammar: &Grammar) -> Result<Tree, String> {
+    if let Some(error) = parse.error {
         return Err(error);
     }
-    let n = parsed.row_count();
-    let mut test_code: List<bool> = List::filled(n, false);
-    let mut token_kinds = List::<i32>::with_capacity(n);
+    let mut test_code: List<bool> = [];
+    let mut token_kinds: List<i32> = [];
     let mut open: List<i32> = [];
-    for let mut i = 0; i < n; i += 1 {
-        match parsed.row(i) {
-            Some(_::Open) => {
-                let [start, end] = parsed.span(i);
-                match (grammar.marks_test)(parsed.kind(i), source.slice(start, end)) {
-                    _::None => {
-                    },
-                    _::Itself => test_code[i] = true,
-                    _::Parent => test_code[open[open.len() - 1]] = true,
-                }
-                open.push(i);
-            },
-            Some(_::Close) => {
-                open.pop();
-            },
-            Some(_::Token) => token_kinds.push(parsed.kind(i)),
-            null => {
-            },
-        }
-    }
-    let mut tree = Tree::with_capacity(path, source, n);
+    (parse.walk)(
+        |kind, start, end| {
+            let node = test_code.len();
+            test_code.push(false);
+            match (grammar.marks_test)(kind, source.slice(start, end)) {
+                _::None => {
+                },
+                _::Itself => test_code[node] = true,
+                _::Parent => test_code[open[open.len() - 1]] = true,
+            }
+            open.push(node);
+        },
+        || {
+            open.pop();
+        },
+        |_, kind, _, _| token_kinds.push(kind),
+    );
+    let mut tree = Tree::with_capacity(path, source, test_code.len() * 2 + token_kinds.len());
+    let mut node = -1;
     let mut depth = 0;
     let mut skip_until = -1;
     let mut token = -1;
     let mut classes: List<TokenClass> = [];
-    for let mut i = 0; i < n; i += 1 {
-        let Some(row) = parsed.row(i) else {
-            continue;
-        };
-        if row matches { _::Open } {
+    (parse.walk)(
+        |kind, start, end| {
+            node += 1;
             depth += 1;
-            if skip_until < 0 && test_code[i] {
+            if skip_until < 0 && test_code[node] {
                 skip_until = depth;
             }
-        }
-        if row matches { _::Token } {
-            token += 1;
-        }
-        let skipping = skip_until >= 0;
-        if row matches { _::Close } {
-            if skip_until == depth {
+            if skip_until < 0 {
+                tree.open(kind, start, end);
+                if kind == grammar.sequence {
+                    tree.mark_sequence();
+                }
+            }
+        },
+        || {
+            if skip_until < 0 {
+                tree.close();
+            } else if skip_until == depth {
                 skip_until = -1;
             }
             depth -= 1;
-        }
-        if skipping {
-            continue;
-        }
-        match row {
-            _::Open => {
-                let [start, end] = parsed.span(i);
-                tree.open(parsed.kind(i), start, end);
-                if parsed.kind(i) == grammar.sequence {
-                    tree.mark_sequence();
+        },
+        |_, kind, start, end| {
+            token += 1;
+            if skip_until >= 0 {
+                return;
+            }
+            while classes.len() <= kind {
+                classes.push((grammar.class_of)(classes.len()));
+            }
+            let mut class = classes[kind];
+            if class matches { _::Name } {
+                let previous = if token > 0 { token_kinds[token - 1] } else { -1 };
+                let next = if token + 1 < token_kinds.len() { token_kinds[token + 1] } else { -1 };
+                if grammar.spells(&tree.source, start, previous, next) {
+                    class = TokenClass::Spelled;
                 }
-            },
-            _::Close => tree.close(),
-            _::Token => {
-                let kind = parsed.kind(i);
-                let [start, end] = parsed.span(i);
-                while classes.len() <= kind {
-                    classes.push((grammar.class_of)(classes.len()));
-                }
-                let mut class = classes[kind];
-                if class matches { _::Name } {
-                    let previous = if token > 0 { token_kinds[token - 1] } else { -1 };
-                    let next = if token + 1 < token_kinds.len() { token_kinds[token + 1] } else { -1 };
-                    if grammar.spells(&tree.source, start, previous, next) {
-                        class = TokenClass::Spelled;
-                    }
-                }
-                tree.token(kind, class, start, end);
-            },
-        }
-    }
+            }
+            tree.token(kind, class, start, end);
+        },
+    );
     return Ok(tree);
 }
