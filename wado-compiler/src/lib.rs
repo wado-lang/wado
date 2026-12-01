@@ -2067,19 +2067,16 @@ fn build_after_load<H: CompilerHost>(
         options.wado_host
     };
     let unportable = if options.analysis_only {
-        Vec::new()
+        unportable_import::UnportableSites::default()
     } else {
-        unportable_import::unportable_import_diagnostics(&sem, options.lints, wado_host)
+        unportable_import::unportable_import_sites(&sem, options.lints, wado_host)
     };
     for diag in lint_diagnostics(
         &sem,
         options.lints,
         options.unused_diagnostics,
         is_test_world,
-    )
-    .into_iter()
-    .chain(unportable)
-    {
+    ) {
         // A lint carries the severity it words itself at, so one that only
         // remarks is not raised to a warning on the way out.
         match (diag.severity, diag.span) {
@@ -2769,6 +2766,15 @@ fn build_after_load<H: CompilerHost>(
         > 0
     {
         return Err(Bail);
+    }
+
+    for (message, span) in unportable.warnings(|package| {
+        wir_package
+            .import_plan
+            .iter()
+            .any(|entry| entry.fq.split_once('/').is_some_and(|(p, _)| p == package))
+    }) {
+        logger.warn_at(compiler_host::Code::UnportableImport, message, span);
     }
 
     // A component of any other world reaching a test-world-only package would

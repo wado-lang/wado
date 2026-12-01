@@ -602,8 +602,12 @@ no other host supplies. Each says which host it needs with
 | `runtime`   | `wado run`, `wado test`, `wado serve`, `wado build --exe` | `core:process` |
 | `toolchain` | `wado run`, `wado test`, `wado serve`                     | `core:eval`    |
 
-The `unportable_import` lint warns at a `use` of such a module in a component
-built for a host that lacks it. `wado compile` and `wado build` build for any
+The `unportable_import` lint warns when a component built for a host that
+lacks such a module imports it. Only what the component imports counts: a
+`use` nothing calls through does not warn, and a dependency that imports the
+module does. The warning sits at the `use` that leaves the package for the
+module, or for the dependency that reaches it. `wado compile` and `wado build`
+build for any
 host, so they warn on both. `wado build --exe` warns on `core:eval` alone.
 `wado run`, `wado test`, `wado serve` and a test-world compile never warn.
 `wado check` and the editor build nothing, so they do not run it.

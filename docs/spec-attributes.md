@@ -482,8 +482,9 @@ The Component Model requires a component to provide a linear memory and a `reall
 ### `#![wado_host_bound(runtime)]` / `#![wado_host_bound(toolchain)]`
 
 Module-level inner attribute. A program importing this module runs only on a
-`wado` host: `runtime` for one `wado build --exe` links too, `toolchain` for
-the `wado` command alone. The
+`wado` host. With `runtime`, that is `wado run`, `wado test`, `wado serve`, or
+an executable from `wado build --exe`. With `toolchain`, it is `wado run`,
+`wado test` or `wado serve` alone. The
 [`unportable_import`](./spec-diagnostics.md#the-unportable_import-lint) lint
 reads it.
 

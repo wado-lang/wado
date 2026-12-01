@@ -1,22 +1,69 @@
-//! The `unportable_import` lint: a `use` of a module only a `wado` host links,
-//! in a component built for a host that does not. See
-//! `docs/spec-diagnostics.md`.
+//! The `unportable_import` lint: a component importing a module only a `wado`
+//! host links, built for a host that does not. See `docs/spec-diagnostics.md`.
 
 use crate::Lints;
 use crate::ast::{Item, attrs_allow, inner_attrs_allow, lint};
 use crate::attribute::WadoHost;
-use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
+use crate::compiler_host::DiagnosticSpan;
+use crate::hashmap::{IndexMap, IndexSet};
+use crate::module_source::ModuleSource;
 use crate::semantics::Semantics;
 
-/// Source-level `UnportableImport` warnings, in the modules `lints` names: each
-/// `use` naming a module `#![wado_host_bound(…)]` binds to a host beyond
-/// `host`, the one the component is built for (`None` for any host).
-pub fn unportable_import_diagnostics(
+/// The warnings a component owes if it imports the package each names. Only
+/// the import plan says what it imports: a dependency may reach the package,
+/// and a `use` nothing calls through may not.
+#[derive(Default)]
+pub struct UnportableSites {
+    sites: Vec<Site>,
+}
+
+struct Site {
+    package: String,
+    message: String,
+    span: DiagnosticSpan,
+}
+
+impl UnportableSites {
+    /// The warnings for the packages `imported` says the component imports,
+    /// each with the `use` it sits at.
+    pub fn warnings(
+        self,
+        imported: impl Fn(&str) -> bool,
+    ) -> impl Iterator<Item = (String, DiagnosticSpan)> {
+        self.sites
+            .into_iter()
+            .filter(move |site| imported(&site.package))
+            .map(|site| (site.message, site.span))
+    }
+}
+
+/// Each `use` in the modules `lints` names that leaves them for a module
+/// reaching one `#![wado_host_bound(…)]` binds to a host beyond `host`, the
+/// one the component is built for (`None` for any host). A `use` between two
+/// of those modules is no site: the inner one leaving them is.
+pub fn unportable_import_sites(
     sem: &Semantics,
     lints: Lints,
     host: Option<WadoHost>,
-) -> Vec<Diagnostic> {
-    let mut out = Vec::new();
+) -> UnportableSites {
+    let bound: Vec<(&ModuleSource, WadoHost)> = sem
+        .modules
+        .iter()
+        .filter_map(|(source, module)| Some((source, module.wado_host_bound()?)))
+        .filter(|&(_, bound)| host.is_none_or(|host| host < bound))
+        .collect();
+    if bound.is_empty() {
+        return UnportableSites::default();
+    }
+    let linted: IndexSet<&ModuleSource> = lints.modules(&sem.modules).map(|(s, _)| s).collect();
+    let reaching: Vec<IndexSet<ModuleSource>> = {
+        let importers = importers(sem);
+        bound
+            .iter()
+            .map(|&(source, _)| reverse_reach(source, &importers))
+            .collect()
+    };
+    let mut sites = Vec::new();
     for (src, module) in lints.modules(&sem.modules) {
         if inner_attrs_allow(&module.inner_attributes, lint::UNPORTABLE_IMPORT) {
             continue;
@@ -26,34 +73,65 @@ pub fn unportable_import_diagnostics(
                 continue;
             };
             let target = sem.resolve_module_from(src, &decl.source);
-            let Some(bound) = sem
-                .modules
-                .get(&target)
-                .and_then(crate::ast::Module::wado_host_bound)
-            else {
-                continue;
-            };
-            if host.is_some_and(|host| host >= bound)
-                || attrs_allow(&decl.attrs, lint::UNPORTABLE_IMPORT)
-            {
+            if linted.contains(&target) || attrs_allow(&decl.attrs, lint::UNPORTABLE_IMPORT) {
                 continue;
             }
-            out.push(Diagnostic {
-                severity: Severity::Warning,
-                code: Code::UnportableImport,
-                message: format!(
-                    "`{}` runs only on {}; `#[allow(unportable_import)]` waives this",
-                    decl.source.value,
-                    host_phrase(bound),
-                ),
-                span: Some(DiagnosticSpan::from_span(
-                    &decl.source_span,
-                    Some(src.source_path().as_str()),
-                )),
-            });
+            for (&(package, bound), reaching) in bound.iter().zip(&reaching) {
+                if !reaching.contains(&target) {
+                    continue;
+                }
+                let message = if &target == package {
+                    format!("`{package}` runs only on {}", host_phrase(bound))
+                } else {
+                    format!(
+                        "`{}` reaches `{package}`, which runs only on {}",
+                        decl.source.value,
+                        host_phrase(bound),
+                    )
+                };
+                sites.push(Site {
+                    package: package.to_string(),
+                    message: format!("{message}; `#[allow(unportable_import)]` waives this"),
+                    span: DiagnosticSpan::from_span(
+                        &decl.source_span,
+                        Some(src.source_path().as_str()),
+                    ),
+                });
+            }
         }
     }
-    out
+    UnportableSites { sites }
+}
+
+/// Each module, and the modules whose `use`s name it.
+fn importers(sem: &Semantics) -> IndexMap<ModuleSource, Vec<&ModuleSource>> {
+    let mut importers: IndexMap<ModuleSource, Vec<&ModuleSource>> = IndexMap::default();
+    for (src, module) in &sem.modules {
+        for item in &module.items {
+            if let Item::Use(decl) = item {
+                importers
+                    .entry(sem.resolve_module_from(src, &decl.source))
+                    .or_default()
+                    .push(src);
+            }
+        }
+    }
+    importers
+}
+
+/// `to`, and every module whose `use`s lead to it.
+fn reverse_reach(
+    to: &ModuleSource,
+    importers: &IndexMap<ModuleSource, Vec<&ModuleSource>>,
+) -> IndexSet<ModuleSource> {
+    let mut reached = IndexSet::default();
+    let mut work = vec![to];
+    while let Some(source) = work.pop() {
+        if reached.insert(source.clone()) {
+            work.extend(importers.get(source).into_iter().flatten().copied());
+        }
+    }
+    reached
 }
 
 fn host_phrase(host: WadoHost) -> &'static str {
