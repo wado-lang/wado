@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796154998612,
+  "lastUpdate": 1796156595925,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85329,6 +85329,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/af3d87d32b94c8189d73f4511f485aa9d77400c8"
         },
         "date": 1796154997590,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9891a742e5e1e961ffd396902066cf8a70f1083e",
+          "message": "Merge pull request #2850 from wado-lang/claude/emi-fix-20261202\n\nfix(EMI): keep variant-return SROA from rebuilding a tuple-bound temp",
+          "timestamp": "2026-12-02T05:06:59+09:00",
+          "tree_id": "74ed9c76ebd37384c6da7db735d4b2ad7a9438ed",
+          "url": "https://github.com/wado-lang/wado/commit/9891a742e5e1e961ffd396902066cf8a70f1083e"
+        },
+        "date": 1796156594817,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
