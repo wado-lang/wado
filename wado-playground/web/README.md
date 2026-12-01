@@ -51,8 +51,9 @@ const { stdout, stderr, exitCode } = await run({
 ```
 
 `exitCode` is 0 unless the program called `exit` with another code. A compile
-error rejects the promise with the diagnostics. `runner-worker.js` runs the same
-pipeline in a worker and streams the output as it is written.
+error rejects the promise with the diagnostics. `runStreaming` takes the same
+options and reports each stage and each piece of output as it happens;
+`runner-worker.js` runs it in a worker.
 
 ## Language server
 

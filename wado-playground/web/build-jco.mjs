@@ -12,6 +12,7 @@
 
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
+import { rm } from "node:fs/promises";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // jco-transpile + esbuild live under tools/jco/node_modules.
@@ -77,13 +78,16 @@ await build({
 console.log("bundled →", outfile);
 
 // preview3-shim's browser build serves `wasi:cli` and `wasi:filesystem` (see
-// shims/map.js). The two entries share one chunk: the stdout handler and the
+// shims/map.js). The entries share one chunk: the stdout handler and the
 // preopens a run sets through one must be the state the other reads.
 const shimDir = join(here, "vendor", "preview3-shim");
+// Chunk names are content hashes, so a rebuild would leave the old ones beside the new.
+await rm(shimDir, { recursive: true, force: true });
 await build({
   entryPoints: {
     cli: "@bytecodealliance/preview3-shim/cli",
     filesystem: "@bytecodealliance/preview3-shim/filesystem",
+    helpers: "@bytecodealliance/preview2-shim/helpers/cli",
   },
   absWorkingDir: jcoDir,
   bundle: true,

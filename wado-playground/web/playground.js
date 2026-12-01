@@ -6,6 +6,7 @@ import { shimMap } from "./shims/map.js";
 // The same modules shimMap hands the program, so what is set here is what it reads.
 import * as cli from "./vendor/preview3-shim/cli.js";
 import * as filesystem from "./vendor/preview3-shim/filesystem.js";
+import { bufferedInputStream } from "./vendor/preview3-shim/helpers.js";
 
 const BASE = new URL(".", import.meta.url);
 
@@ -103,48 +104,27 @@ function textOutput(emit) {
   };
 }
 
-/** A stdin handler serving `bytes`, then end of input. */
-function bufferedInput(bytes) {
-  let offset = 0;
-  return {
-    blockingRead(len) {
-      if (offset >= bytes.length) throw { tag: "closed" };
-      const end = Math.min(bytes.length, offset + Number(len));
-      const chunk = bytes.slice(offset, end);
-      offset = end;
-      return chunk;
-    },
-  };
-}
-
-const asBytes = (data) => (typeof data === "string" ? new TextEncoder().encode(data) : data);
-
 /** `{ "data/a.txt": … }` as the shim's tree of `{ dir }` and `{ source }` entries. */
 function fileTree(files) {
   const root = { dir: {} };
-  for (const [path, data] of Object.entries(files)) {
+  for (const [path, source] of Object.entries(files)) {
     const parts = path.split("/");
     const name = parts.pop();
     let dir = root.dir;
     for (const part of parts) dir = (dir[part] ??= { dir: {} }).dir;
-    dir[name] = { source: asBytes(data) };
+    dir[name] = { source };
   }
   return root;
 }
 
 let _running = false;
 
-/**
- * Run a transpiled program (`moduleUrl`) on the shims: `stdin` as its input,
- * `args` after the program name, `files` in a fresh preopened `.`, and each
- * piece of output passed to `onOutput(kind, text)` as it is written. Resolves
- * to the exit code.
- */
-export async function execute({ moduleUrl, stdin, args, files, onOutput }) {
+/** Import the transpiled program at `moduleUrl` and run it to its exit code. */
+async function execute(moduleUrl, { stdin, args, files }, onOutput) {
   if (_running) throw new Error("a program is already running");
   _running = true;
   cli._setArgs(["main.wado", ...args]);
-  cli._setStdin(bufferedInput(asBytes(stdin)));
+  cli._setStdin(bufferedInputStream(stdin));
   cli._setStdout(textOutput((text) => onOutput("stdout", text)));
   cli._setStderr(textOutput((text) => onOutput("stderr", text)));
   filesystem._setPreopens({ ".": fileTree(files) });
@@ -162,6 +142,24 @@ export async function execute({ moduleUrl, stdin, args, files, onOutput }) {
   }
 }
 
+/**
+ * `run` with progress: `onStatus` receives `compiling`, `transpiling` and
+ * `running` as each stage starts, and `onOutput(kind, text)` each piece of
+ * stdout or stderr as it is written. Resolves to the exit code.
+ */
+export async function runStreaming(options, onStatus, onOutput) {
+  onStatus("compiling");
+  const component = await compile(options.source, options.onPhase);
+  onStatus("transpiling");
+  const moduleUrl = await transpileToModule(component);
+  onStatus("running");
+  try {
+    return await execute(moduleUrl, options, onOutput);
+  } finally {
+    URL.revokeObjectURL(moduleUrl);
+  }
+}
+
 const RUN_OPTIONS = ["source", "onPhase", "stdin", "args", "files"];
 
 /**
@@ -173,13 +171,7 @@ const RUN_OPTIONS = ["source", "onPhase", "stdin", "args", "files"];
 export async function run(options) {
   const missing = RUN_OPTIONS.filter((key) => options[key] === undefined);
   if (missing.length) throw new TypeError(`run: missing ${missing.join(", ")}`);
-  const { source, onPhase, stdin, args, files } = options;
   const out = { stdout: "", stderr: "" };
-  const moduleUrl = await transpileToModule(await compile(source, onPhase));
-  try {
-    const exitCode = await execute({ moduleUrl, stdin, args, files, onOutput: (kind, text) => (out[kind] += text) });
-    return { ...out, exitCode };
-  } finally {
-    URL.revokeObjectURL(moduleUrl);
-  }
+  const exitCode = await runStreaming(options, () => {}, (kind, text) => (out[kind] += text));
+  return { ...out, exitCode };
 }
