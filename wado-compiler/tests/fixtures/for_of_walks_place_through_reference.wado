@@ -66,6 +66,10 @@ fn identity(it: &mut Steps) -> &mut Steps {
     return it;
 }
 
+fn hold(h: &mut Holder) -> &mut Holder {
+    return h;
+}
+
 export fn run() with Stdout {
     let mut h = Holder { steps: Steps { n: 5 }, once: Once::Ready(7) };
     h.walk_one();
@@ -91,6 +95,11 @@ export fn run() with Stdout {
         break;
     }
     println(`through call ${it.n}`);
+
+    for let _x of hold(&mut h).steps {
+        break;
+    }
+    println(`through a call's field ${h.steps.n}`);
 
     let mut a = Steps { n: 5 };
     let mut b = Steps { n: 5 };
@@ -125,5 +134,5 @@ export fn run() with Stdout {
 
 __DATA__
 {
-    "stdout": "through self 4\nreplaced on assignment 1\nthrough deref 4\nthrough call 3\nreference field 3 5\nelement 3 5\nreference's own walk [1, 0]\n"
+    "stdout": "through self 4\nreplaced on assignment 1\nthrough deref 4\nthrough call 3\nthrough a call's field 3\nreference field 3 5\nelement 3 5\nreference's own walk [1, 0]\n"
 }

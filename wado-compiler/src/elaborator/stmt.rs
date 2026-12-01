@@ -3259,7 +3259,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     self.tysys
                         .type_implements_trait(&self.annotate_ctx, iterable_type, &trait_)
                 });
-        if !is_value_iterator || !iterable.is_place() {
+        if !is_value_iterator || !self.names_storage(iterable) {
             return None;
         }
         let walk = if matches!(iterable, ast::Expr::Ident(_)) {
@@ -3293,6 +3293,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
         }
         Some(walk)
+    }
+
+    /// Whether `expr` names storage: a variable, what a reference points to,
+    /// and a field or element of either, the reference read implicitly or
+    /// not: `x`, `self.f`, `f().g[i]` where `f` returns a reference.
+    fn names_storage(&self, expr: &ast::Expr) -> bool {
+        let projects_storage = |base: &ast::Expr| {
+            self.names_storage(base)
+                || self
+                    .sem
+                    .types
+                    .expression_types
+                    .get(&base.id())
+                    .is_some_and(|&ty| self.tysys.type_table.borrow().is_reference(ty))
+        };
+        match expr {
+            ast::Expr::Ident(_) => true,
+            ast::Expr::Unary(u) => u.op == ast::UnaryOp::Deref,
+            ast::Expr::FieldAccess(fa) => projects_storage(&fa.expr),
+            ast::Expr::Index(idx) => projects_storage(&idx.expr),
+            _ => false,
+        }
     }
 
     /// Whether an `IntoIterator` or `ForOf` (`item`) written for the reference

@@ -3486,18 +3486,6 @@ impl Expr {
         }
     }
 
-    /// Whether this names storage: a variable, what a reference points to,
-    /// and a field or element of either: `x`, `self.f`, `(*f()).g[i]`.
-    pub fn is_place(&self) -> bool {
-        match self {
-            Expr::Ident(_) => true,
-            Expr::Unary(u) => u.op == UnaryOp::Deref,
-            Expr::FieldAccess(fa) => fa.expr.is_place(),
-            Expr::Index(idx) => idx.expr.is_place(),
-            _ => false,
-        }
-    }
-
     /// What a field, index and unary chain starts from: `r` of `(*r).f[i]`,
     /// or the expression itself where it is no such chain.
     pub fn place_root(&self) -> &Expr {
