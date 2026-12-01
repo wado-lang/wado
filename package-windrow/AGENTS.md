@@ -14,13 +14,13 @@ callbacks name no grammar's types where the parse does, since each generated
 parser inlines its own runtime. `read`
 builds a `Tree`, which names no grammar's types, sorting each token into a
 `TokenClass` by the grammar's `Grammar`: it keeps the spelling of a name no
-enclosing function or closure binds (a type, a field, a callee), marks the nodes whose
-children are statements, and leaves test code out.
+enclosing function or closure binds (a field, a callee) but a type's, marks the
+nodes whose children are statements, and leaves test code out.
 
 `shapes` reads each node's token range and each token as its shape keeps it. A
 `Scanner` takes one tree at a time and keeps only what it gathers from it, so a
 scan holds no tree. It gathers MinHash signatures of every node's set of token
-runs and of its spelled names bottom-up, and of each shortest run of statements
+runs and of the names whose spelling it keeps, types among them, bottom-up, and of each shortest run of statements
 reaching the minimum size, pairs the nodes banding puts together
 (locality-sensitive hashing), and joins the pairs alike enough into groups
 whose every two members are. What one tree adds is a `FileUnits`
