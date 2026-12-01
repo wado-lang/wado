@@ -801,7 +801,7 @@ for let mut i = 0; i < 10; i += 1 {
     println(`${i}`);
 }
 
-// For-of (any IntoIterator type)
+// For-of (an iterator, walked in place, or any IntoIterator type)
 for let item of items {
     println(`${item}`);
 }
@@ -1527,7 +1527,7 @@ let e = unchecked char::from_u32(65); // if you have already validated the value
 
 See [the spec](./spec-standard-traits.md#iterator-traits).
 
-`Iterator` provides `next()`. `IntoIterator` converts a collection into an iterator. Every `Iterator` automatically implements `IntoIterator` via a blanket impl, so all iterators work with `for-of`.
+`Iterator` provides `next()`. `IntoIterator` starts a walk over a collection. A `for-of` walks an iterator in place, so a binding it walks is `let mut`.
 
 ```wado
 // List iteration
@@ -1539,7 +1539,7 @@ let mut iter = arr.into_iter();
 iter.next();                              // Option<i32>
 let two = iter.take(2).collect();         // an adapter takes a copy: iter has not advanced
 let also = (&mut iter).take(2).collect(); // `&mut iter` is an iterator that advances iter
-for let x of &mut iter { break; }         // and so the loop does
+for let x of iter { break; }              // a loop advances iter where it is
 let rest = iter.collect();                // List<i32> (default target)
 let bytes: ByteList = s.bytes().collect(); // any FromIterator target, incl. a newtype over List
 

@@ -3231,10 +3231,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.resolve_block(&for_of.body, &mut scope, None);
     }
 
-    /// Whether a loop walks the iterator the place `iterable` holds as the
-    /// `&mut` of it: a loop advances the iterator it walks, so a `break` leaves
-    /// the place where the loop stopped. Reports a place it cannot write. A
-    /// temporary has no other holder, and is walked as it is.
+    /// Whether `iterable` is a place holding an iterator, which the loop
+    /// advances where it is, so a `break` leaves the place where the loop
+    /// stopped. Reports a place it cannot write. A temporary has no other
+    /// holder, and is walked as it is.
     fn walks_place_in_place(
         &mut self,
         iterable: &ast::Expr,
