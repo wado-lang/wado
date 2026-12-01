@@ -81,6 +81,21 @@ export const CASES = [
     expect: "from a file\nwritten back",
   },
   {
+    // A directory named like an Object.prototype member is a directory.
+    name: "files under constructor/",
+    ...none,
+    files: { "constructor/in.txt": "under constructor" },
+    src: program(
+      `use { println, Stdout } from "core:cli";`,
+      `use fs from "core:fs";`,
+      `use { Preopens } from "core:fs";`,
+      `export fn run() with (Preopens, Stdout) {`,
+      `    println(fs::read_to_string("constructor/in.txt").unwrap());`,
+      `}`,
+    ),
+    expect: "under constructor",
+  },
+  {
     name: "exit",
     ...none,
     src: program(
@@ -95,9 +110,9 @@ export const CASES = [
   },
 ];
 
-/** `run`'s options for `source` given `stdin`, `args` and `files`, with no callback. */
+/** `run`'s options for `source` given `stdin`, `args` and `files`, ignoring every event. */
 export function runOptions(source, { stdin, args, files } = none) {
-  return { source, stdin, args, files, onStatus: null, onPhase: null, onOutput: null };
+  return { source, stdin, args, files, onEvent: () => {} };
 }
 
 /** Whether `out` ({ stdout, stderr, exitCode }) is what case `c` must produce. */

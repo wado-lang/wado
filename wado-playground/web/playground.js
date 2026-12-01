@@ -106,12 +106,14 @@ function textOutput(emit) {
 
 /** `{ "data/a.txt": … }` as the shim's tree of `{ dir }` and `{ source }` entries. */
 function fileTree(files) {
-  const root = { dir: {} };
+  // Prototype-free, so a directory named `constructor` is not Object's.
+  const newDir = () => ({ dir: Object.create(null) });
+  const root = newDir();
   for (const [path, source] of Object.entries(files)) {
     const parts = path.split("/");
     const name = parts.pop();
     let dir = root.dir;
-    for (const part of parts) dir = (dir[part] ??= { dir: {} }).dir;
+    for (const part of parts) dir = (dir[part] ??= newDir()).dir;
     dir[name] = { source };
   }
   return root;
@@ -123,12 +125,12 @@ let _running = false;
 async function execute(moduleUrl, { stdin, args, files }, onOutput) {
   if (_running) throw new Error("a program is already running");
   _running = true;
-  cli._setArgs(["main.wado", ...args]);
-  cli._setStdin(bufferedInputStream(stdin));
-  cli._setStdout(textOutput((text) => onOutput("stdout", text)));
-  cli._setStderr(textOutput((text) => onOutput("stderr", text)));
-  filesystem._setPreopens({ ".": fileTree(files) });
   try {
+    cli._setArgs(["main.wado", ...args]);
+    cli._setStdin(bufferedInputStream(stdin));
+    cli._setStdout(textOutput((text) => onOutput("stdout", text)));
+    cli._setStderr(textOutput((text) => onOutput("stderr", text)));
+    filesystem._setPreopens({ ".": fileTree(files) });
     const mod = await import(moduleUrl);
     await mod.run.run();
     return 0;
@@ -143,7 +145,6 @@ async function execute(moduleUrl, { stdin, args, files }, onOutput) {
 }
 
 const isText = (v) => typeof v === "string" || v instanceof Uint8Array;
-const isCallback = (v) => v === null || typeof v === "function";
 const isRelativePath = (p) => p.split("/").every((s) => s !== "" && s !== "." && s !== "..");
 
 const RUN_OPTIONS = {
@@ -152,34 +153,34 @@ const RUN_OPTIONS = {
   args: (v) => Array.isArray(v) && v.every((a) => typeof a === "string"),
   files: (v) =>
     typeof v === "object" && v !== null && Object.entries(v).every(([p, data]) => isRelativePath(p) && isText(data)),
-  onStatus: isCallback,
-  onPhase: isCallback,
-  onOutput: isCallback,
+  onEvent: (v) => typeof v === "function",
 };
 
 /**
  * Compile, transpile and run `source`, resolving to `{ stdout, stderr,
  * exitCode }`. Every option is required, and a malformed one is refused.
  * `stdin` is a string or bytes, `args` follow the program name, and `files`
- * maps a path relative to the program's `.` to its string or bytes. Each
- * callback may be null: `onStatus(stage)` receives `compiling`, `transpiling`
- * and `running` as each starts, `onPhase(name)` each compiler phase, and
- * `onOutput(kind, text)` each piece of stdout or stderr as it is written.
+ * maps a path relative to the program's `.` to its string or bytes.
+ * `onEvent(event)` receives, as each happens:
+ *
+ * - `{ type: "stage", stage }`: `compiling`, `transpiling` or `running` starts
+ * - `{ type: "phase", name }`: a compiler phase starts, within `compiling`
+ * - `{ type: "output", stream, text }`: the program wrote to `stdout` or `stderr`
  */
 export async function run(options) {
   const invalid = Object.entries(RUN_OPTIONS).filter(([key, valid]) => !valid(options[key]));
   if (invalid.length) throw new TypeError(`run: invalid ${invalid.map(([key]) => key).join(", ")}`);
-  const { source, onStatus, onPhase, onOutput } = options;
+  const { source, onEvent } = options;
   const out = { stdout: "", stderr: "" };
-  onStatus?.("compiling");
-  const component = await compile(source, onPhase);
-  onStatus?.("transpiling");
+  onEvent({ type: "stage", stage: "compiling" });
+  const component = await compile(source, (name) => onEvent({ type: "phase", name }));
+  onEvent({ type: "stage", stage: "transpiling" });
   const moduleUrl = await transpileToModule(component);
-  onStatus?.("running");
+  onEvent({ type: "stage", stage: "running" });
   try {
-    const exitCode = await execute(moduleUrl, options, (kind, text) => {
-      out[kind] += text;
-      onOutput?.(kind, text);
+    const exitCode = await execute(moduleUrl, options, (stream, text) => {
+      out[stream] += text;
+      onEvent({ type: "output", stream, text });
     });
     return { ...out, exitCode };
   } finally {

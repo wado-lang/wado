@@ -57,7 +57,8 @@ for (const [key, bad] of [
   ["files", null],
   ["args", "one"],
   ["stdin", null],
-  ["onOutput", undefined],
+  ["onEvent", null],
+  ["onEvent", undefined],
 ]) {
   await check(`run refuses ${key}: ${JSON.stringify(bad) ?? "undefined"}`, async () => {
     const error = await run({ ...runOptions(CASES[0].src), [key]: bad }).then(() => null, (e) => e);

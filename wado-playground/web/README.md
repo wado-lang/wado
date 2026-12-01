@@ -46,15 +46,25 @@ const { stdout, stderr, exitCode } = await run({
   stdin: "",                           // a string or a Uint8Array
   args: ["one"],                       // what follows the program name
   files: { "data/in.txt": "text" },    // the program's `.`, fresh per run; no `./`
-  onStatus: null,                      // or (stage) => …: compiling, transpiling, running
-  onPhase: null,                       // or (name) => …, per compiler phase
-  onOutput: null,                      // or (kind, text) => …, as stdout/stderr is written
+  onEvent: (event) => {},              // each event below, as it happens
 });
 ```
 
+| Event                              | When                                           |
+| ---------------------------------- | ---------------------------------------------- |
+| `{ type: "stage", stage }`         | `compiling`, `transpiling` or `running` starts |
+| `{ type: "phase", name }`          | a compiler phase starts, within `compiling`    |
+| `{ type: "output", stream, text }` | the program wrote to `stdout` or `stderr`      |
+
 `exitCode` is 0 unless the program called `exit` with another code. A compile
-error rejects the promise with the diagnostics. `runner-worker.js` runs it in a
-worker, taking the options without the callbacks and posting what they receive.
+error rejects the promise with the diagnostics.
+
+A page runs a program with `runner.js`'s `runInWorker` instead, which takes the
+same options and runs `run` in a worker of its own, so the page stays
+responsive and a runaway program can be stopped. It returns
+`{ result, cancel }`: `result` settles as `run` would, and `cancel()`
+terminates the worker and rejects `result`. `runner.js` loads neither the
+compiler nor jco; the worker does.
 
 ## Language server
 

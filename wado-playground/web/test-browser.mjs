@@ -57,10 +57,11 @@ try {
   const page = await browser.newPage();
   page.on("pageerror", (e) => console.log("[pageerror]", e.message));
   await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "load" });
-  const runInPage = (options) =>
+  // A function cannot cross into the page, so `onEvent` is made there.
+  const runInPage = ({ onEvent: _, ...options }) =>
     page.evaluate(async (opts) => {
       try {
-        return { ok: true, ...(await globalThis.__wadoRun(opts)) };
+        return { ok: true, ...(await globalThis.__wadoRun({ ...opts, onEvent: () => {} })) };
       } catch (e) {
         return { ok: false, error: String(e?.stack ?? e) };
       }
@@ -73,33 +74,39 @@ try {
     if (!pass) failed++;
   }
 
-  // The same pipeline via runner-worker.js: streamed messages, then done.
+  // The same pipeline via runInWorker: the events stream, then the result.
+  const { onEvent: _, ...workerOptions } = runOptions(CASES[2].src, CASES[2]);
   const w = await page.evaluate(async (options) => {
-    const worker = new Worker("./runner-worker.js", { type: "module" });
+    const { runInWorker } = await import("./runner.js");
     const events = [];
-    const result = await new Promise((resolve, reject) => {
-      setTimeout(() => reject(new Error("timeout: runner worker")), 120000);
-      worker.onmessage = (e) => {
-        events.push(e.data);
-        if (e.data.type === "done" || e.data.type === "error") resolve(e.data);
-      };
-      worker.postMessage({ type: "run", options });
-    }).finally(() => worker.terminate());
+    const result = await runInWorker({ ...options, onEvent: (e) => events.push(e) }).result;
     return { events, result };
-  }, runOptions(CASES[2].src, CASES[2]));
-  const stdout = w.events.filter((e) => e.type === "stdout").map((e) => e.text).join("");
-  const stderr = w.events.filter((e) => e.type === "stderr").map((e) => e.text).join("");
-  const phases = w.events.filter((e) => e.type === "status").map((e) => e.phase);
-  // Fine-grained compiler phases (log-level=debug) streamed for live progress.
+  }, workerOptions);
+  const streamed = (stream) => w.events.filter((e) => e.type === "output" && e.stream === stream).map((e) => e.text).join("");
+  const stages = w.events.filter((e) => e.type === "stage").map((e) => e.stage);
   const compilerPhases = w.events.filter((e) => e.type === "phase").map((e) => e.name);
   const workerPass =
-    w.result.type === "done" &&
-    producesExpected(CASES[2], { stdout, stderr, exitCode: w.result.exitCode }) &&
-    ["compiling", "transpiling", "running"].every((p) => phases.includes(p)) &&
+    producesExpected(CASES[2], w.result) &&
+    streamed("stdout") === w.result.stdout &&
+    streamed("stderr") === w.result.stderr &&
+    stages.join() === "compiling,transpiling,running" &&
     compilerPhases.some((p) => p.startsWith("parse")) &&
     compilerPhases.includes("codegen");
-  console.log(`${workerPass ? "✅" : "❌"} runner-worker: ${JSON.stringify({ phases, compilerPhaseCount: compilerPhases.length, stdout, stderr, result: w.result })}`);
+  console.log(`${workerPass ? "✅" : "❌"} runInWorker: ${JSON.stringify({ stages, compilerPhaseCount: compilerPhases.length, result: w.result })}`);
   if (!workerPass) failed++;
+
+  // cancel() stops a program that never ends, and rejects its result.
+  const cancelled = await page.evaluate(async (options) => {
+    const { runInWorker } = await import("./runner.js");
+    const job = runInWorker({
+      ...options,
+      onEvent: (e) => e.type === "stage" && e.stage === "running" && job.cancel(),
+    });
+    return job.result.then(() => "settled", (e) => e.message);
+  }, { source: `export fn run() {\n    loop { }\n}\n`, stdin: "", args: [], files: {} });
+  const cancelPass = cancelled === "cancelled";
+  console.log(`${cancelPass ? "✅" : "❌"} runInWorker cancel: ${cancelled}`);
+  if (!cancelPass) failed++;
 
   // Every playground example (examples.json) must compile and run cleanly.
   const examples = JSON.parse(await readFile(join(WEB, "examples.json"), "utf8"));
