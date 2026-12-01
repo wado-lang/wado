@@ -6,9 +6,10 @@
 
 use { AltAction } from "../ir_vocab.wado";
 use { Admits, AltBinding, Diagnostics, RuleHeader, admits_or_everything } from "../gir/gir.wado";
+use { TokenVocabulary } from "../gir/token_vocabulary.wado";
 use { GrammarAnalysis } from "../grammar_analysis.wado";
 use { GenSettings } from "../gen_settings.wado";
-use { RuleFollow } from "../follow_env.wado";
+use { RuleFollow } from "../gir/rule_follow.wado";
 use { TableRegistry, follow_site_name, sync_bits_name, sync_list_name } from "../table_registry.wado";
 use { constant_patterns } from "./gen_util.wado";
 use { ParserPlan } from "../parser_plan.wado";
@@ -308,7 +309,11 @@ impl EmitCursor {
 internal struct EmitContext {
     /// Each parser rule's header, by rule index.
     rules: List<RuleHeader>,
+    /// Rule indices by name and by snake name.
+    index_by_name: HashMap<String, i32>,
+    index_by_snake: HashMap<String, i32>,
     pub analysis: GrammarAnalysis,
+    pub vocabulary: TokenVocabulary,
     pub settings: GenSettings,
     pub follow: RuleFollow,
     pub tables: TableRegistry,
@@ -336,8 +341,17 @@ impl EmitContext {
         contract rules.len() == analysis.rule_attrs().len(), "every parser rule has a header"
     {
         let cursor = EmitCursor::new(rules.len());
+        let mut index_by_name = HashMap::<String, i32>::new();
+        let mut index_by_snake = HashMap::<String, i32>::new();
+        for let i of 0..<rules.len() {
+            index_by_name[rules[i].name] = i;
+            index_by_snake[rules[i].snake_name] = i;
+        }
         return EmitContext {
             rules,
+            index_by_name,
+            index_by_snake,
+            vocabulary: analysis.vocabulary(),
             analysis,
             settings,
             follow,
@@ -353,6 +367,25 @@ impl EmitContext {
     /// The rule being emitted.
     pub fn current_rule(&self) -> &RuleHeader {
         return &self.rules[self.cursor.current_rule_index()];
+    }
+
+    /// The index of the parser rule `name`.
+    pub fn rule_index_named<S: AsStrSlice>(&self, name: S) -> i32 {
+        return self.index_by_name[name.to_string()];
+    }
+
+    /// The header of the parser rule `name`.
+    pub fn rule_named<S: AsStrSlice>(&self, name: S) -> &RuleHeader {
+        return &self.rules[self.rule_index_named(name)];
+    }
+
+    fn snake_index<S: AsStrSlice>(&self, snake: S) -> i32 {
+        return self.index_by_snake[snake.to_string()];
+    }
+
+    /// The header of the parser rule whose snake name is `snake`.
+    pub fn rule_of_snake<S: AsStrSlice>(&self, snake: S) -> &RuleHeader {
+        return &self.rules[self.snake_index(snake)];
     }
 
     /// `current_rule` as its action bodies see it.
@@ -395,7 +428,7 @@ impl EmitContext {
     /// Whether a call to the rule `snake` can reach a decision the simulator
     /// decides, so the scan pushes the return state the prediction reads.
     pub fn scan_reaches_simulator<S: AsStrSlice>(&self, snake: S) -> bool {
-        return self.plan.rule_reaches_simulator(self.analysis.snake_rule_index(snake));
+        return self.plan.rule_reaches_simulator(self.snake_index(snake));
     }
 
     /// Whether the simulator decides the current rule's body decision, so an
@@ -483,7 +516,7 @@ impl EmitContext {
     /// `scan_<snake>`, the name of a scan function rule `snake` defines, for
     /// a call: the call is what has the rule's scan functions emitted.
     pub fn scan_fn_of<S: AsStrSlice>(&mut self, snake: S) -> String {
-        self.cursor.call_scan(self.analysis.snake_rule_index(snake));
+        self.cursor.call_scan(self.snake_index(snake));
         return self.cursor.noted(scan_fn_name(snake));
     }
 
@@ -506,7 +539,7 @@ impl EmitContext {
         if self.scan_reaches_simulator(snake) || self.plan.rule_reads_follow(snake) {
             return null;
         }
-        let Some(target) = &self.rules[self.analysis.snake_rule_index(snake)].forwards_to else {
+        let Some(target) = &self.rule_of_snake(snake).forwards_to else {
             return null;
         };
         if self.plan.rule_reads_follow(target) || self.plan.rule_takes_min_prec_arg(target) {
@@ -517,7 +550,7 @@ impl EmitContext {
 
     /// The kinds a rule matches when its scan is one token test, or `null`.
     pub fn one_token_rule<S: AsStrSlice>(&self, snake: S) -> Option<List<i32>> {
-        return self.analysis.one_token_rule(&self.scan_alias(snake));
+        return self.rule_of_snake(self.scan_alias(snake)).one_token_kinds;
     }
 
     /// The scan gate as a place: the parameter's target inside a scan
@@ -601,7 +634,7 @@ impl EmitContext {
     /// Intern a recovery sync set (a leaf's FIRST-of-rest) given as kind ids.
     /// Returns the `SYNC_<id>` global's id, or `null` for an empty set.
     pub fn sync_set(&mut self, ids: List<i32>) -> Option<i32> {
-        return self.tables.intern_sync_set(self.analysis.canonical_ids(ids));
+        return self.tables.intern_sync_set(self.vocabulary.canonical_ids(&ids));
     }
 
     /// `SYNC_<id>`, the set as the bits a membership test reads, or
@@ -642,7 +675,7 @@ impl EmitContext {
         contract !tokens.is_empty(), "an empty token set is not a condition; say what it admits with `Admits`"
     {
         if tokens.len() == 1 {
-            return `${expr} == ${self.analysis.token_name(tokens[0])}`;
+            return `${expr} == ${self.vocabulary.token_name(tokens[0])}`;
         }
         return `${self.kind_set_fn(tokens)}(${expr})`;
     }
@@ -654,7 +687,7 @@ impl EmitContext {
         contract !tokens.is_empty(), "an empty exclusion set is not a condition; say what it admits with `Admits`"
     {
         if tokens.len() == 1 {
-            return `${expr} != ${self.analysis.token_name(tokens[0])}`;
+            return `${expr} != ${self.vocabulary.token_name(tokens[0])}`;
         }
         return `!${self.kind_set_fn(tokens)}(${expr})`;
     }
@@ -664,14 +697,14 @@ impl EmitContext {
     fn kind_set_fn(&mut self, tokens: &List<i32>) -> String
         contract !self.kind_set_fns_taken, "a kind-set helper defined after take_kind_set_fns is never placed"
     {
-        let canonical = self.analysis.canonical_ids(*tokens);
-        let analysis = &self.analysis;
+        let canonical = self.vocabulary.canonical_ids(tokens);
+        let vocabulary = &self.vocabulary;
         let helper = self.kind_set_fns.intern_fn(`${canonical:?}`, "_kind_set_", |w, name| {
             let mut f = FnSpec::new(name);
             f.add_param({ name: "k", type: "i32" });
             f.set_return_type("bool");
             f.set_prunable();
-            f.emit(w, |w| w.line(`return k matches { ${constant_patterns(&analysis.token_names_of(&canonical))} };`));
+            f.emit(w, |w| w.line(`return k matches { ${constant_patterns(&vocabulary.token_names_of(&canonical))} };`));
             w.blank();
         });
         return self.cursor.noted(helper);

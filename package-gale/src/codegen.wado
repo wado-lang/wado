@@ -680,24 +680,24 @@ fn explore_used(
 /// Emit the decision functions the kept code calls, in decision order, and the
 /// check `prediction: "verify"` routes them through.
 fn gen_atn_decide_fns(w: &mut CodeWriter, ctx: &EmitContext, atn: &Atn, used: &HashSet<String>) {
-    let eof = ctx.analysis.eof_kind_id();
+    let eof = ctx.vocabulary.eof_kind_id();
     let mut forest = SllForest::new(atn.num_tokens);
     let starts = explore_used(atn, eof, false, sll_decide_fn_name, used, &mut forest);
     let gated_starts = explore_used(atn, eof, true, sll_gated_fn_name, used, &mut forest);
     for let [d, start] of starts {
-        gen_sll_decide_fn(w, d, start, &forest, &ctx.analysis);
+        gen_sll_decide_fn(w, d, start, &forest, &ctx.vocabulary);
     }
     for let [d, start] of gated_starts {
-        gen_sll_gated_fn(w, d, start, &forest, &ctx.analysis);
+        gen_sll_gated_fn(w, d, start, &forest, &ctx.vocabulary);
     }
-    gen_sll_shared_fns(w, &forest, &ctx.analysis);
+    gen_sll_shared_fns(w, &forest, &ctx.vocabulary);
     let lr_decisions: List<i32> = (0..<atn.decision_state.len())
         .filter(|d| used.contains(lr_decide_fn_name(d)))
         .collect();
     if !lr_decisions.is_empty() {
         let sim = lr_sim(atn);
         for let d of lr_decisions {
-            gen_lr_decide_fn(w, d, &lr_table(&sim, d, atn.num_tokens, eof), &ctx.analysis, ctx.plan.emit_follow);
+            gen_lr_decide_fn(w, d, &lr_table(&sim, d, atn.num_tokens, eof), &ctx.vocabulary, ctx.plan.emit_follow);
         }
     }
     if ctx.settings.prediction.verifies() {

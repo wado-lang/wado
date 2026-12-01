@@ -30,7 +30,7 @@ use {
 use { HashMap } from "core:collections";
 use { CodeWriter, FnSpec, GlobalSpec, ImplSpec, StructSpec, Vis } from "wado-lang:wadopoet";
 use { constant_patterns } from "./gen_util.wado";
-use { GrammarAnalysis } from "../grammar_analysis.wado";
+use { TokenVocabulary } from "../gir/token_vocabulary.wado";
 
 /// How many tokens a DFA reads before it leaves the decision to the simulator.
 global SLL_MAX_DEPTH: i32 = 4;
@@ -1092,7 +1092,7 @@ internal fn gen_sll_decide_fn(
     decision: i32,
     start: i32,
     forest: &SllForest,
-    analysis: &GrammarAnalysis,
+    vocabulary: &TokenVocabulary,
 ) {
     let mut f = FnSpec::new(sll_decide_fn_name(decision));
     f.add_param({ name: "atn", type: "&mut AtnPredictor" });
@@ -1101,7 +1101,7 @@ internal fn gen_sll_decide_fn(
     f.add_param({ name: "min_prec", type: "i32" });
     f.set_return_type("i32");
     f.emit(w, |w| {
-        gen_sll_node(w, forest, start, 0, analysis);
+        gen_sll_node(w, forest, start, 0, vocabulary);
         w.line(`return atn_predict_once(&ATN_SIM, ${decision}, atn, tokens, pos, TK_EOF, min_prec);`);
     });
     w.blank();
@@ -1114,14 +1114,14 @@ internal fn gen_sll_gated_fn(
     decision: i32,
     start: i32,
     forest: &SllForest,
-    analysis: &GrammarAnalysis,
+    vocabulary: &TokenVocabulary,
 ) {
     FnSpec::new(sll_gated_fn_name(decision))
         .add_param({ name: "tokens", type: "&Array<i32>" })
         .add_param({ name: "pos", type: "i32" })
         .set_return_type("i32")
         .emit(w, |w| {
-            gen_sll_node(w, forest, start, 0, analysis);
+            gen_sll_node(w, forest, start, 0, vocabulary);
             w.line("return -1;");
         });
     w.blank();
@@ -1129,7 +1129,7 @@ internal fn gen_sll_gated_fn(
 
 /// Emit each branch `forest` reaches from more than one place as a function
 /// returning the alternative it decides, or -1 where it asks.
-internal fn gen_sll_shared_fns(w: &mut CodeWriter, forest: &SllForest, analysis: &GrammarAnalysis) {
+internal fn gen_sll_shared_fns(w: &mut CodeWriter, forest: &SllForest, vocabulary: &TokenVocabulary) {
     for let n of 0..<forest.nodes.len() {
         if forest.shared(n) {
             FnSpec::new(sll_node_fn_name(n))
@@ -1137,7 +1137,7 @@ internal fn gen_sll_shared_fns(w: &mut CodeWriter, forest: &SllForest, analysis:
                 .add_param({ name: "pos", type: "i32" })
                 .set_return_type("i32")
                 .emit(w, |w| {
-                    gen_sll_branch(w, forest, n, 0, analysis);
+                    gen_sll_branch(w, forest, n, 0, vocabulary);
                     w.line("return -1;");
                 });
             w.blank();
@@ -1374,7 +1374,7 @@ fn asking_tokens(edges: &List<SllEdge>, kinds: i32) -> List<i32> {
 }
 
 /// `node`, reading the token `depth` past `pos`.
-fn gen_sll_node(w: &mut CodeWriter, forest: &SllForest, node: i32, depth: i32, analysis: &GrammarAnalysis) {
+fn gen_sll_node(w: &mut CodeWriter, forest: &SllForest, node: i32, depth: i32, vocabulary: &TokenVocabulary) {
     match &forest.nodes[node] {
         Alt(a) => w.line(`return ${*a};`),
         _::Ask => {
@@ -1384,7 +1384,7 @@ fn gen_sll_node(w: &mut CodeWriter, forest: &SllForest, node: i32, depth: i32, a
                 w.line(`let alt = ${sll_node_fn_name(node)}(tokens, ${token_pos(depth)});`);
                 w.line("if alt >= 0 { return alt; }");
             } else {
-                gen_sll_branch(w, forest, node, depth, analysis);
+                gen_sll_branch(w, forest, node, depth, vocabulary);
             }
         },
     }
@@ -1395,7 +1395,7 @@ fn token_pos(depth: i32) -> String {
 }
 
 /// The match branch `node` reads the token `depth` past `pos` in.
-fn gen_sll_branch(w: &mut CodeWriter, forest: &SllForest, node: i32, depth: i32, analysis: &GrammarAnalysis) {
+fn gen_sll_branch(w: &mut CodeWriter, forest: &SllForest, node: i32, depth: i32, vocabulary: &TokenVocabulary) {
     let Branch(edges) = &forest.nodes[node] else {
         unreachable();
     };
@@ -1412,8 +1412,8 @@ fn gen_sll_branch(w: &mut CodeWriter, forest: &SllForest, node: i32, depth: i32,
     w.begin(`match tokens[${at}]`);
     for let mut i = 0; i < edges.len(); i += 1 {
         if i != fallback {
-            w.begin(`${constant_patterns(&analysis.token_names_of(&edges[i].tokens))} =>`);
-            gen_sll_node(w, forest, edges[i].to, depth + 1, analysis);
+            w.begin(`${constant_patterns(&vocabulary.token_names_of(&edges[i].tokens))} =>`);
+            gen_sll_node(w, forest, edges[i].to, depth + 1, vocabulary);
             w.end_with(",");
         }
     }
@@ -1421,10 +1421,10 @@ fn gen_sll_branch(w: &mut CodeWriter, forest: &SllForest, node: i32, depth: i32,
         w.line("_ => {},");
     } else {
         if !asking.is_empty() {
-            w.line(`${constant_patterns(&analysis.token_names_of(&asking))} => {},`);
+            w.line(`${constant_patterns(&vocabulary.token_names_of(&asking))} => {},`);
         }
         w.begin("_ =>");
-        gen_sll_node(w, forest, edges[fallback].to, depth + 1, analysis);
+        gen_sll_node(w, forest, edges[fallback].to, depth + 1, vocabulary);
         w.end_with(",");
     }
     w.end_with(";");

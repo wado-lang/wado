@@ -10,7 +10,7 @@ use { HashSet } from "core:collections";
 use { FOLLOW_SITE_LIMIT, FOLLOW_TABLES } from "./gen_util.wado";
 use { bits_ids, bits_union_into, sets_overlap } from "../kind_sets.wado";
 use { Reading } from "../readings.wado";
-use { MAX_LOOKAHEAD_DEPTH } from "../prediction.wado";
+use { MAX_LOOKAHEAD_DEPTH } from "../gir/gir.wado";
 use { DISPATCH_KIND_LOCAL } from "../ident.wado";
 use { CodeWriter, GlobalSpec } from "wado-lang:wadopoet";
 
@@ -122,7 +122,7 @@ internal fn gen_follow_tables(w: &mut CodeWriter, ctx: &EmitContext, used: &Hash
         assert starts.len() - 1 <= FOLLOW_SITE_LIMIT, "the sites must fit a continuation slot";
         names.push(`global ${name}: i64 = ${starts.len() - 1};`);
     }
-    let stride = (ctx.analysis.token_kind_count() - 1 >> 5) + 1;
+    let stride = (ctx.vocabulary.token_kind_count() - 1 >> 5) + 1;
     let mut rendered: List<String> = [];
     for let set of &sets {
         assert !set.is_empty(), "a reading's position takes some kind";
@@ -209,7 +209,7 @@ internal fn gen_sync_set_globals(w: &mut CodeWriter, ctx: &EmitContext, used: &H
         }
         let list = sync_list_name(entry.id);
         if used.contains(list) {
-            GlobalSpec::new(list, "List<i32>", `[${ctx.analysis.token_names_of(&entry.tokens).join(", ")}]`).emit(w);
+            GlobalSpec::new(list, "List<i32>", `[${ctx.vocabulary.token_names_of(&entry.tokens).join(", ")}]`).emit(w);
         }
     }
     w.blank();

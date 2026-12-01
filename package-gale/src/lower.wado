@@ -53,15 +53,12 @@ use {
     alt_classes,
     alt_classes_of,
     alt_match_rank,
-    compute_overlap_groups,
-    compute_overlap_groups_of,
-    decision_partition,
-    identity_slots,
     sort_group_by_element_count,
 } from "./alt_grouping.wado";
+use { compute_overlap_groups, compute_overlap_groups_of, decision_partition, identity_slots } from "./gir/decision_partition.wado";
 use { gate_assignment, runnable_gate_scope } from "./scan_gate.wado";
 use { after_labels } from "./label_scope.wado";
-use { rule_type_name, literal_field_name, dedup_name } from "./ident.wado";
+use { rule_type_name, literal_field_name, dedup_name, general_group_field_name } from "./ident.wado";
 use {
     not_element_field_name,
     case_names_for_rule,
@@ -74,7 +71,6 @@ use {
     group_field_base_name,
     group_case_name,
     general_group_type_name,
-    general_group_field_name,
     general_group_alt_struct_name,
     is_storable_group,
     all_alts_are_single_token,
@@ -166,12 +162,12 @@ use {
     RuleBranchNode,
     RuleAmbiguousNode,
     GateScope,
+    MAX_LOOKAHEAD_DEPTH,
 } from "./gir/gir.wado";
 use {
     PredictionNode,
     PredictionDispatch,
     ConsumeNode,
-    MAX_LOOKAHEAD_DEPTH,
     build_group_prediction_tree,
     prediction_collect_all_indices,
 } from "./prediction.wado";
@@ -2890,6 +2886,9 @@ fn lower_header(rule: &ParserRule, ctx: &mut LowerContext) -> RuleHeader {
             null;
         },
         first,
+        nullable: ctx.analysis.rule_is_nullable(&rule.name, &mut []),
+        scan_consumes: ctx.analysis.scan_callee_consumes(&rule.snake_name),
+        one_token_kinds: ctx.analysis.one_token_kinds(rule),
         scan_gate_scope: scan_gate_scope(rule, &ctx.settings),
         forwards_to: forwarding_target(rule),
         after_labels: after_labels(rule),

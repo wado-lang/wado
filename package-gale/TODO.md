@@ -42,7 +42,7 @@ bounds them.
 
 - [x] The GIR holds types of its own: `GateScope`, `AltBinding` and `LabelReach` live in `gir`, and the lexer's lowered form is `LexerDecisions` alone, settled from the surface lexer rules.
 - [ ] Emit reads no actions analysis: `emit_context`, `action_gen`, `lexer_emit` and `parser_gen` import `action_translate`; `action_gen` imports `java2wado`; `emit_context` and `action_gen` import `rule_attrs`; and these three, `gate_conditions` and `attr_resolve` take their bounds.
-- [ ] Emit reads no grammar analysis: `emit_context`, `atn_sll` and `atn_lr_table` import `grammar_analysis`, `emit_context` imports `follow_env`, `kind_set_gen` imports `prediction`, `parser_gen` imports `alt_grouping`, and `lexer_matcher_gen` and `parser_gen` import `ir_shape`.
+- [x] Emit reads no grammar analysis but through `EmitContext.analysis`: the token kinds are `gir/token_vocabulary`, FOLLOW is `gir/rule_follow`, the decision partition is `gir/decision_partition`, and a `RuleHeader` carries the rule's nullability, scan consumption and one-token kinds. What still reads `EmitContext.analysis` is the actions and the gates, so it goes with the next two items.
 - [ ] Emit reads no scan analysis: `emit_context`, `parser_gen` and `parser_runtime_gen` import `scan_gate`, and so does `gen_settings`, which emit reads.
 - [ ] `grammar_analysis` takes a bound, so `token_kinds` takes one too: `GrammarAnalysis::new` names `TokenKinds`.
 - [ ] `ir` takes its bound, and `tests/module_graph_test.wado` keeps only the cycle check: the bounds state the two emit bans it holds.

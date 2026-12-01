@@ -41,6 +41,13 @@ use { Level } from "core:log";
 use { Visibility, GrammarOption, NamedAction, RepeatKind, ActionSource, AltAction } from "../ir_vocab.wado";
 use { sets_overlap } from "../kind_sets.wado";
 
+/// Shared lookahead ceiling `k` for static prediction, and so the depth of
+/// every lookahead table a decision carries. In `build_prediction` it counts
+/// *branching* decisions (`Dispatch` levels), not raw tokens; exceeding it
+/// yields `AmbiguityReason::MaxDepth`. The scan builders and
+/// `find_needed_depth` use the same `k` as their lookahead depth.
+internal global MAX_LOOKAHEAD_DEPTH: i32 = 5;
+
 // ==========================================================================
 // Top-level
 // ==========================================================================
@@ -310,6 +317,12 @@ internal struct RuleHeader {
     pub single_token_alts: Option<List<i32>> = null,
     /// What the rule can start with: the union of its alternatives' first sets.
     pub first: List<i32> = [],
+    /// Whether the rule can match without consuming a token.
+    pub nullable: bool,
+    /// Whether the rule's scan consumes a token whenever it matches.
+    pub scan_consumes: bool,
+    /// The kinds the rule matches where its scan is one token test, or `null`.
+    pub one_token_kinds: Option<List<i32>>,
     /// The scan gate member the rule sets for its own extent and puts back
     /// after (`scan_gate::runnable_gate_scope`), where the scan simulates it.
     pub scan_gate_scope: Option<GateScope> = null,

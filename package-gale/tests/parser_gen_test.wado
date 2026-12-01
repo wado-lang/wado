@@ -6,7 +6,7 @@ use { gen_alt_scan_fn } from "../src/emit/parser_gen.wado";
 use { EmitContext } from "../src/emit/emit_context.wado";
 use { GrammarAnalysis } from "../src/grammar_analysis.wado";
 use { GenSettings } from "../src/gen_settings.wado";
-use { RuleFollow } from "../src/follow_env.wado";
+use { RuleFollow } from "../src/gir/rule_follow.wado";
 use { TableRegistry } from "../src/table_registry.wado";
 use { ParserPlan } from "../src/parser_plan.wado";
 use { decision_predicates } from "../src/gate_conditions.wado";
@@ -45,6 +45,9 @@ fn lr_ctx() -> EmitContext {
         visibility: Visibility::Default,
         case_names: [],
         alt_labels: [null, null],
+        nullable: true,
+        scan_consumes: false,
+        one_token_kinds: null,
     };
     let mut ctx = EmitContext::new(
         [header],

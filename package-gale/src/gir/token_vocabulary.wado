@@ -1,0 +1,98 @@
+//! The token kinds as emit spells them: the settled table every generated
+//! `TK_*` reference, kind set and expected-token message reads.
+
+use { bits_ids, bits_set } from "../kind_sets.wado";
+use { push_unique } from "../list_util.wado";
+
+internal struct TokenVocabulary {
+    /// The `TK_*` name of each kind, by id.
+    names: List<String>,
+    /// Each kind's vocabulary display name (`LexerTokenKind.display`), by id;
+    /// empty where nothing renders an expected-token set.
+    display: List<String>,
+    eof: i32,
+    /// `rank[id]` is the lexicographic rank of `names[id]`.
+    rank: List<i32>,
+    /// The id at each rank.
+    by_rank: List<i32>,
+}
+
+impl TokenVocabulary {
+    pub fn new(names: List<String>, display: List<String>, eof: i32) -> TokenVocabulary
+        contract 0 <= eof < names.len(), "EOF is one of the kinds"
+    {
+        let n = names.len();
+        let mut by_rank: List<i32> = (0..<n).collect();
+        by_rank.sort_by(|a: &i32, b: &i32| names[*a].cmp(&names[*b]));
+        let mut rank = List::<i32>::filled(n, 0);
+        for let pos of 0..<n {
+            rank[by_rank[pos]] = pos;
+        }
+        return TokenVocabulary { names, display, eof, rank, by_rank };
+    }
+
+    /// The `TK_*` name of kind `id`.
+    pub fn token_name(&self, id: i32) -> String {
+        return self.names[id];
+    }
+
+    /// The `TK_*` names of `ids`, in order.
+    pub fn token_names_of(&self, ids: &List<i32>) -> List<String> {
+        return ids.iter_ref().map(|id| self.names[*id]).collect();
+    }
+
+    pub fn token_kind_count(&self) -> i32 {
+        return self.names.len();
+    }
+
+    /// Kind id of the EOF terminal (`TK_EOF`).
+    pub fn eof_kind_id(&self) -> i32 {
+        return self.eof;
+    }
+
+    /// Whether `ids` holds every kind but EOF, as a wildcard or `~X` adds, and
+    /// so the kinds past the grammar's too.
+    pub fn holds_every_kind(&self, ids: &List<i32>) -> bool {
+        return ids.iter_ref().filter(|id| *id != self.eof).count() == self.token_kind_count() - 1;
+    }
+
+    /// Canonical form of a kind set: sorted by token name and deduplicated, so
+    /// two `matches { ... }` checks over equal sets intern the same table.
+    pub fn canonical_ids(&self, ids: &List<i32>) -> List<i32> {
+        let mut ranks: List<u64> = [];
+        for let id of ids {
+            bits_set(&mut ranks, self.rank[*id]);
+        }
+        return bits_ids(&ranks).iter_ref().map(|r| self.by_rank[*r]).collect();
+    }
+
+    /// ANTLR4's `getExpectedTokens().toString(getVocabulary())` for `kinds`: the
+    /// display names in kind order, braced unless the set holds one.
+    pub fn render_expected(&self, kinds: &List<i32>) -> String {
+        if self.display.is_empty() {
+            return String::new();
+        }
+        // EOF is type -1 upstream, so it renders `<EOF>` before every real kind.
+        let mut ids: List<i32> = [];
+        let mut names: List<String> = [];
+        for let id of kinds {
+            if *id == self.eof {
+                names = ["<EOF>"];
+            } else if *id < self.display.len() {
+                push_unique(&mut ids, *id);
+            }
+        }
+        for let id of &ids.sorted() {
+            names.push(self.display[*id]);
+        }
+        // ANTLR4 never reaches a state whose expected set is empty, so nothing
+        // here is not the set `{}` — it is codegen having no answer to give.
+        if names.is_empty() {
+            return String::new();
+        }
+        if names.len() == 1 {
+            return names[0];
+        }
+        return `{${names.join(", ")}}`;
+    }
+}
