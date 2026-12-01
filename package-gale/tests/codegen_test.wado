@@ -811,10 +811,14 @@ println(`${`${m:?}` == `${m}`}`);
 
 test "a parser generates in-process from the grammars' text" {
     let verify = GenerateOptions { prediction: PredictionMode::Verify };
-    let source = generate_parser(&[["g.g4", OPAQUE_CONTINUED_G4]], verify).unwrap();
+    let source = generate_parser(&[
+        ["g.g4", OPAQUE_CONTINUED_G4],
+    ], verify).unwrap();
     let reported = run_beside(source, "println(`${parse(\"Z Z X\").unwrap_err().picker}`);\n").stdout;
     assert reported == "the tournament\n", reported;
-    let refused = generate_parser(&[["g.g4", "grammar g;\nr : s ;\n"]], verify).unwrap_err();
+    let refused = generate_parser(&[
+        ["g.g4", "grammar g;\nr : s ;\n"],
+    ], verify).unwrap_err();
     assert refused.contains("undefined rule \"s\""), refused;
 }
 

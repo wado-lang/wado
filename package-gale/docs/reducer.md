@@ -62,9 +62,10 @@ thousand tests. One process per test pays the load each time, while testing
 inside one process pays only the parses.
 
 So the input phase tests inside one process. The grammar phase cannot, since
-each candidate grammar is a new parser to generate and compile. Generating the
-Rust parser in-process takes about 4× the one-line program, and compiling it
-with a driver about 12×.
+each candidate grammar is a new parser to generate and compile. By the same
+measure, `gale gen --prediction verify` on the Rust grammars takes about 200×,
+and running its output with a driver, compile included, about 650×. Most
+candidates fail to generate and cost far less.
 
 ## Design
 
@@ -112,7 +113,13 @@ joins that parser with a driver of its own into one source and runs it with
 A candidate that no longer generates fails the test before any compile.
 
 A split grammar is two texts, so the tool reduces the parser grammar, then the
-lexer grammar, and repeats until neither shrinks.
+lexer grammar, and repeats until neither shrinks. A rule only the driver's
+base calls stays, since a candidate without it does not compile beside the
+base.
+
+On the Rust divergence, the grammars reduce in 6,268 tests from 43 KB to
+1.3 KB. Folding the remaining chain rules and the base's predicates by hand
+gives `tests/grammars/type_bound_plus.g4`.
 `package-gale-rust/tools/reduce_grammar.wado` is the model to copy.
 
 The grammar's tree gives the transformations by node kind: delete an

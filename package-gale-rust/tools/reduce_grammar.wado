@@ -75,11 +75,22 @@ export fn run() with Stdout {
 /// where they generate no parser or report none. The candidate is written to
 /// `<out-dir>/candidate/` first: a grammar that traps the generator ends the
 /// run, and the files left there reproduce it.
-fn reported(lexer: &String, parser: &String, beside: &String, out_dir: &String) -> Option<String> with (EvalHost, Preopens) {
-    for let [path, text] of [[LEXER, *lexer], [PARSER, *parser]] {
+fn reported(
+    lexer: &String,
+    parser: &String,
+    beside: &String,
+    out_dir: &String,
+) -> Option<String> with (EvalHost, Preopens) {
+    for let [path, text] of [
+        [LEXER, *lexer],
+        [PARSER, *parser],
+    ] {
         let _ = fs::write(fs::join(fs::join(out_dir, "candidate"), fs::file_name(&path).unwrap()), &text);
     }
-    let Ok(source) = verified_parser(&[[LEXER, *lexer], [PARSER, *parser]]) else {
+    let Ok(source) = verified_parser(&[
+        [LEXER, *lexer],
+        [PARSER, *parser],
+    ]) else {
         return null;
     };
     let Ok(out) = eval(`${source}\n${beside}`, 1_000_000_000_000) else {

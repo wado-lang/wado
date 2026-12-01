@@ -175,6 +175,12 @@ test "merge HTML grammars" {
     assert merged.parser_rules.len() > 5;
 }
 
+test "parse type_bound_plus.g4" {
+    let g = parse(#include_str("../grammars/type_bound_plus.g4")).unwrap();
+    assert g.name == "TypeBoundPlus";
+    assert g.parser_rules.len() == 7;
+}
+
 test "parse ANTLRv4Lexer.g4" {
     let input = #include_str("../../assets/grammar/ANTLRv4Lexer.g4");
     let result = parse(input);
