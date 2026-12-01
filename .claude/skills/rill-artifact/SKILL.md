@@ -45,7 +45,7 @@ mise run rill-todo-site
 
 It writes:
 
-- `build/rill-todo/` — `index.html`, `app.js` and the `*.core*.wasm` modules.
+- `build/rill-todo/` — `index.html`, `app.js` and the core modules (`*.wasm`).
 - `build/rill-todo-work/artifact.html` — the page the artifact publishes.
 
 Another app copies the shape: a `render(script)` that builds the page, a
@@ -56,7 +56,7 @@ and a site build that writes both pages.
 
 Publish with the Artifact tool: `file_path` is `artifact.html`, and `files`
 maps `app.js` and every core module the build wrote
-(`ls build/rill-todo/*.core*.wasm`) to the files in `build/rill-todo/`, each
+(`ls build/rill-todo/*.wasm`) to the files in `build/rill-todo/`, each
 module with its content type. A module left out fails to load, and the page
 never hydrates.
 
