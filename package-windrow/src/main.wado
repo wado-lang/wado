@@ -38,11 +38,6 @@ fn source_files(root: &String) -> List<String> with (Stderr, Preopens, Process) 
         }
         return out;
     }
-<<<<<<< HEAD
-    let mut walk = match fs::walk_dir(root, walks_into) {
-||||||| 376cbe4a9ecc
-    let walk = match fs::walk_dir(root, walks_into) {
-=======
     match git_files(root) {
         // Only a submodule lists as a directory, and an ignored one lists nothing.
         Ok(listed) && listed.iter_ref().all(|p| fs::metadata(p) matches { Ok(m) && m.type matches { _::Directory } }) => {
@@ -58,8 +53,7 @@ fn source_files(root: &String) -> List<String> with (Stderr, Preopens, Process) 
         },
         Err(e) => eprintln(`walking ${root}, which git does not list: ${e}`),
     }
-    let walk = match fs::walk_dir(root, walks_into) {
->>>>>>> origin/main
+    let mut walk = match fs::walk_dir(root, walks_into) {
         Ok(w) => w,
         Err(e) => {
             eprintln(`error: ${e}`);
