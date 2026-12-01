@@ -114,11 +114,15 @@ export fn run() with (Stderr, Environment, Exit, Preopens, EvalHost) {
         let before = lexer.len() + parser.len();
         parser = reduce(parser, grammar_tree, |p| {
             tests += 1;
-            return reported(&lexer, p, &beside) == Some(expected);
+            let kept = reported(&lexer, p, &beside) == Some(expected);
+            eprintln(`test ${tests}: parser ${p.len()} bytes: ${if kept { "kept" } else { "rejected" }}`);
+            return kept;
         });
         lexer = reduce(lexer, grammar_tree, |l| {
             tests += 1;
-            return reported(l, &parser, &beside) == Some(expected);
+            let kept = reported(l, &parser, &beside) == Some(expected);
+            eprintln(`test ${tests}: lexer ${l.len()} bytes: ${if kept { "kept" } else { "rejected" }}`);
+            return kept;
         });
         eprintln(`after ${tests} tests: lexer ${lexer.len()} bytes, parser ${parser.len()} bytes`);
         if lexer.len() + parser.len() == before {
