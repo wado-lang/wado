@@ -113,6 +113,7 @@ all as `i32`, so one reader serves the parsers of several grammars, whose types
 are each their own. A token that recovery inserted or skipped is left out.
 
 ```wado
+let result = arith::parse(input);
 let mut depth = 0;
 result.walk(|_kind, _start, _end| depth += 1, || depth -= 1, |_index, _kind, _start, _end| {});
 ```

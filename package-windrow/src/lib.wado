@@ -33,6 +33,8 @@ pub fn grammars() -> List<String> {
 
 /// The tree of a file in the language its extension names.
 pub fn read_source(path: String, source: String) -> Result<Tree, String> {
-    let language = language_of(&path).expect("a file read must be in a language Windrow reads");
+    let Some(language) = language_of(&path) else {
+        return Err(`${path} is in no language Windrow reads`);
+    };
     return (language.read)(path, source);
 }
