@@ -21,9 +21,9 @@ hide = true
 run = """
 #!/usr/bin/env bash
 set -e
-cargo build --release --manifest-path ../../wado-run-webgpu/Cargo.toml --quiet
+cargo build --manifest-path ../../wado-run-webgpu/Cargo.toml --quiet
 if [ -z "${WADO_BIN:-}" ]; then
-    cargo build --release --manifest-path ../../wado-cli/Cargo.toml --quiet
+    cargo build --manifest-path ../../wado-cli/Cargo.toml --quiet
 fi
 """
 
@@ -82,7 +82,7 @@ if [ ! -f $model/decoder_model_merged.onnx ]; then
     echo "SKIP: run $model/fetch.sh first"
     exit 0
 fi
-wado_exe="${WADO_BIN:-$(cd ../.. && pwd)/target/release/wado}"
+wado_exe="${WADO_BIN:-$(cd ../.. && pwd)/target/debug/wado}"
 
 if [ -x build/onnxruntime_gpt2_124m ]; then
     graph=$(node ../tools/picking.mjs $model decoder topk)
@@ -93,7 +93,7 @@ fi
 ./onnxruntime_webgpu.sh $model
 
 echo "=== Loam (WebGPU) ==="
-WADO="$wado_exe" ../../wado-run-webgpu/target/release/wado-run-webgpu -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gpt2_124m/gpt2_124m_webgpu.wado
+WADO="$wado_exe" ../../wado-run-webgpu/target/debug/wado-run-webgpu -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gpt2_124m/gpt2_124m_webgpu.wado
 
 echo "=== Loam (Cpu) ==="
 "$wado_exe" run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gpt2_124m/gpt2_124m.wado
@@ -110,7 +110,7 @@ if [ ! -f $model/build/model.onnx_data ] || [ ! -f $model/build/model.onnx ]; th
     echo "SKIP: run $model/fetch.sh first"
     exit 0
 fi
-wado_exe="${WADO_BIN:-$(cd ../.. && pwd)/target/release/wado}"
+wado_exe="${WADO_BIN:-$(cd ../.. && pwd)/target/debug/wado}"
 
 if [ -x build/onnxruntime_gemma3_270m ]; then
     graph=$(node ../tools/picking.mjs $model decoder topk)
@@ -123,10 +123,10 @@ fi
 ./llama_cpp.sh F16 $model/generate.json 0 gemma3_270m/fetch_gguf.sh F16
 
 echo "=== Loam (WebGPU) ==="
-WADO="$wado_exe" ../../wado-run-webgpu/target/release/wado-run-webgpu -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gemma3_270m/gemma3_270m_webgpu.wado
+WADO="$wado_exe" ../../wado-run-webgpu/target/debug/wado-run-webgpu -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gemma3_270m/gemma3_270m_webgpu.wado
 
 echo "=== Loam (WebGPU decode) ==="
-WADO="$wado_exe" ../../wado-run-webgpu/target/release/wado-run-webgpu -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gemma3_270m/gemma3_270m_webgpu.wado decode
+WADO="$wado_exe" ../../wado-run-webgpu/target/debug/wado-run-webgpu -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gemma3_270m/gemma3_270m_webgpu.wado decode
 
 # The weights outgrow the copying collector's half of the heap.
 echo "=== Loam (Cpu) ==="
@@ -144,14 +144,14 @@ if [ ! -f $model/build/model_q4.onnx_data ] || [ ! -f $model/build/model_q4f16.o
     echo "SKIP: run $model/fetch.sh first"
     exit 0
 fi
-wado_exe="${WADO_BIN:-$(cd ../.. && pwd)/target/release/wado}"
+wado_exe="${WADO_BIN:-$(cd ../.. && pwd)/target/debug/wado}"
 
 ./onnxruntime_webgpu.sh $model decoderQ4
 ./onnxruntime_webgpu.sh $model decoderQ4f16
 
 for export in q4 q4f16; do
     echo "=== Loam (WebGPU $export decode) ==="
-    WADO="$wado_exe" ../../wado-run-webgpu/target/release/wado-run-webgpu -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gemma3_270m/${export}_webgpu.wado
+    WADO="$wado_exe" ../../wado-run-webgpu/target/debug/wado-run-webgpu -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gemma3_270m/${export}_webgpu.wado
 done
 
 for precision in Q4_0 Q4_1; do
@@ -170,7 +170,7 @@ if [ ! -f $model/build/model_q4f16.onnx_data ]; then
     echo "SKIP: run $model/fetch.sh first"
     exit 0
 fi
-wado_exe="${WADO_BIN:-$(cd ../.. && pwd)/target/release/wado}"
+wado_exe="${WADO_BIN:-$(cd ../.. && pwd)/target/debug/wado}"
 
 # Of the layers' experts on the CPU tried, 10 ran fastest on the RTX 4060 Ti.
 for layers in 10 14 24; do
@@ -178,7 +178,7 @@ for layers in 10 14 24; do
 done
 
 echo "=== Loam (WebGPU) ==="
-WADO="$wado_exe" ../../wado-run-webgpu/target/release/wado-run-webgpu -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gpt_oss_20b/gpt_oss_20b_webgpu.wado
+WADO="$wado_exe" ../../wado-run-webgpu/target/debug/wado-run-webgpu -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gpt_oss_20b/gpt_oss_20b_webgpu.wado
 """
 
 [tasks.all]
