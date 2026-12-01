@@ -27,29 +27,27 @@ type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wir_optimize_branch_hint_module_init.wado/$cm_export__run" = fn();  // TypeId(10)
 
-type "functype//wir_optimize_branch_hint_module_init.wado/$initialize_modules$cold0" = fn();  // TypeId(11)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(11)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(12)
+type "functype//core:rt/unreachable" = fn();  // TypeId(12)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(13)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(13)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(14)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(14)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(15)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(15)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(16)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<wir_optimize_branch_hint_module_init.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(16)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<wir_optimize_branch_hint_module_init.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(17)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(17)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(18)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(18)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(19)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(19)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(20)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(20)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(21)
-
-type "functype//wir_optimize_branch_hint_module_init.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
+type "functype//wir_optimize_branch_hint_module_init.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(21)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -81,12 +79,14 @@ fn "wir_optimize_branch_hint_module_init.wado/$cm_export__run"() {
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:wir_optimize_branch_hint_module_init.wado::$modules_initialized);
         cold_path;
-        "wir_optimize_branch_hint_module_init.wado/$initialize_modules$cold0"();
+        global:wir_optimize_branch_hint_module_init.wado::SEED = 42;
+        global:wir_optimize_branch_hint_module_init.wado::$modules_initialized = 1;
     };
     $inline__initialize_modules_2: block {
         break_if $inline__initialize_modules_2 @likely(global:wir_optimize_branch_hint_module_init.wado::$modules_initialized);
         cold_path;
-        "wir_optimize_branch_hint_module_init.wado/$initialize_modules$cold0"();
+        global:wir_optimize_branch_hint_module_init.wado::SEED = 42;
+        global:wir_optimize_branch_hint_module_init.wado::$modules_initialized = 1;
     };
     let $mv$message_0$repr: ref Array<u8>;
     let $mv$message_0$used: i32;
@@ -112,11 +112,6 @@ fn "wir_optimize_branch_hint_module_init.wado/$cm_export__run"() {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13);
     }
     "wasi/task-return"(0);
-}
-
-fn "wir_optimize_branch_hint_module_init.wado/$initialize_modules$cold0"() {
-    global:wir_optimize_branch_hint_module_init.wado::SEED = 42;
-    global:wir_optimize_branch_hint_module_init.wado::$modules_initialized = 1;
 }
 
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {

@@ -180,16 +180,15 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 
 global global:wir_elide_call_to_empty_init.wado::TABLE: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(3, 1, 4, 1, 5), used: 5 };
+global global:wir_elide_call_to_empty_init.wado::OTHER: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(2, 7, 1, 8, 2), used: 5 };
 
 fn "wir_elide_call_to_empty_init.wado/pick"(i) {
-    let self_5: ref "core:prelude/list.wado//List<i32>";
-    self_5 = global:wir_elide_call_to_empty_init.wado::TABLE;
-    if @unlikely(i >=u 5) {
+    let self_9: ref "core:prelude/list.wado//List<i32>";
+    return self_9 = global:wir_elide_call_to_empty_init.wado::TABLE; if @unlikely(i >=u 5) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, 5, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("wir_elide_call_to_empty_init.wado:12"), used: 36 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, 5, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("wir_elide_call_to_empty_init.wado:14"), used: 36 });
         unreachable;
-    }
-    return builtin::array_get_value<i32>(self_5.repr, i);
+    }; builtin::array_get_value<i32>(self_9.repr, i) + builtin::array_get_value<i32>(global:wir_elide_call_to_empty_init.wado::OTHER.repr, i);
 }
 
 fn "wir_elide_call_to_empty_init.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
