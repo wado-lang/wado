@@ -69,6 +69,9 @@ impl WadoCodeGenerator {
         if let Some(identity) = &module.stdlib_identity {
             self.writeln(&format!("#![stdlib(\"{identity}\")]"));
         }
+        if let Some(host) = module.wado_host_bound {
+            self.writeln(&format!("#![wado_host_bound({})]", host.word()));
+        }
         self.writeln("");
 
         // Cross-interface use imports

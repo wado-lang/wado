@@ -593,11 +593,11 @@ Rationale: [WEP: Writable References](./wep-2026-11-27-writable-references.md).
 
 ## The `unportable_import` Lint
 
-Some standard library modules work only on a `wado` host, which links imports
-no other host supplies. Each says which host it needs with
-`#![wado_host_bound(…)]`:
+Some standard library packages work only on a `wado` host, which links imports
+no other host supplies. Each module of the package says which host it needs
+with `#![wado_host_bound(…)]`:
 
-| Host        | Runs the component                                        | Modules        |
+| Host        | Runs the component                                        | Packages       |
 | ----------- | --------------------------------------------------------- | -------------- |
 | `runtime`   | `wado run`, `wado test`, `wado serve`, `wado build --exe` | `core:process` |
 | `toolchain` | `wado run`, `wado test`, `wado serve`                     | `core:eval`    |

@@ -38,30 +38,40 @@ impl UnportableSites {
 }
 
 /// Each `use` in the modules `lints` names that leaves them for a module
-/// reaching one `#![wado_host_bound(…)]` binds to a host beyond `host`, the
-/// one the component is built for (`None` for any host). A `use` between two
-/// of those modules is no site: the inner one leaving them is.
+/// reaching a package whose modules `#![wado_host_bound(…)]` binds to a host
+/// beyond `host`, the one the component is built for (`None` for any host). A
+/// `use` between two of those modules is no site: the inner one leaving them
+/// is.
 pub fn unportable_import_sites(
     sem: &Semantics,
     lints: Lints,
     host: Option<WadoHost>,
 ) -> UnportableSites {
-    let bound: Vec<(&ModuleSource, WadoHost)> = sem
-        .modules
-        .iter()
-        .filter_map(|(source, module)| Some((source, module.wado_host_bound()?)))
-        .filter(|&(_, bound)| host.is_none_or(|host| host < bound))
-        .collect();
-    if bound.is_empty() {
+    let mut packages: IndexMap<String, (WadoHost, Vec<&ModuleSource>)> = IndexMap::default();
+    for (source, module) in &sem.modules {
+        let Some(bound) = module.wado_host_bound() else {
+            continue;
+        };
+        let (package_bound, modules) = packages
+            .entry(package_of(source))
+            .or_insert((bound, Vec::new()));
+        assert_eq!(
+            *package_bound, bound,
+            "the modules of `{source}`'s package name one host"
+        );
+        modules.push(source);
+    }
+    packages.retain(|_, (bound, _)| host.is_none_or(|host| host < *bound));
+    if packages.is_empty() {
         return UnportableSites::default();
     }
     let linted: IndexSet<&ModuleSource> = lints.modules(&sem.modules).map(|(s, _)| s).collect();
     let reaching: Vec<IndexSet<ModuleSource>> = {
         let importers = importers(sem);
-        bound
-            .iter()
-            .map(|&(source, _)| {
-                reach(std::iter::once(source), |s| {
+        packages
+            .values()
+            .map(|(_, modules)| {
+                reach(modules.iter().copied(), |s| {
                     importers.get(s).cloned().unwrap_or_default()
                 })
             })
@@ -80,12 +90,16 @@ pub fn unportable_import_sites(
             if linted.contains(&target) || attrs_allow(&decl.attrs, lint::UNPORTABLE_IMPORT) {
                 continue;
             }
-            for (&(package, bound), reaching) in bound.iter().zip(&reaching) {
+            for ((package, &(bound, _)), reaching) in packages.iter().zip(&reaching) {
                 if !reaching.contains(&target) {
                     continue;
                 }
-                let message = if &target == package {
-                    format!("`{package}` runs only on {}", host_phrase(bound))
+                let message = if package_of(&target) == *package {
+                    format!(
+                        "`{}` runs only on {}",
+                        decl.source.value,
+                        host_phrase(bound)
+                    )
                 } else {
                     format!(
                         "`{}` reaches `{package}`, which runs only on {}",
@@ -94,7 +108,7 @@ pub fn unportable_import_sites(
                     )
                 };
                 sites.push(Site {
-                    package: package.to_string(),
+                    package: package.clone(),
                     message: format!("{message}; `#[allow(unportable_import)]` waives this"),
                     span: DiagnosticSpan::from_span(
                         &decl.source_span,
@@ -105,6 +119,16 @@ pub fn unportable_import_sites(
         }
     }
     UnportableSites { sites }
+}
+
+/// The package `source` belongs to, as an import plan names it: `core:eval` for
+/// `core:eval/eval_host.wado`.
+fn package_of(source: &ModuleSource) -> String {
+    let mut name = source.to_string();
+    if let Some(slash) = name.find('/') {
+        name.truncate(slash);
+    }
+    name
 }
 
 /// Each module, and the modules whose `use`s name it.

@@ -810,9 +810,27 @@ impl WadoHost {
     #[must_use]
     pub fn from_args(args: &[AttrArg]) -> Option<Self> {
         match args {
-            [AttrArg::Ident(word)] if word == "runtime" => Some(Self::Runtime),
-            [AttrArg::Ident(word)] if word == "toolchain" => Some(Self::Toolchain),
+            [AttrArg::Ident(word)] => Self::from_word(word),
             _ => None,
+        }
+    }
+
+    /// The host named by the word the attribute takes.
+    #[must_use]
+    pub fn from_word(word: &str) -> Option<Self> {
+        match word {
+            "runtime" => Some(Self::Runtime),
+            "toolchain" => Some(Self::Toolchain),
+            _ => None,
+        }
+    }
+
+    /// The word the attribute takes for this host.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Runtime => "runtime",
+            Self::Toolchain => "toolchain",
         }
     }
 }
