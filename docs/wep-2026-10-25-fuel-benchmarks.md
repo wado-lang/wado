@@ -37,8 +37,8 @@ budget then bounds time, which is what the harness and `core:eval` use one for.
   rather than set adversarially as a chain's gas is.
 - What that table does not price for wasmtime is priced from microbenchmarks
   of each operator against `i32.add` under Cranelift with the copying
-  collector: `struct.new` and the `array.new` family, casts, `call_ref`, and
-  bulk memory. wasmtime charges a bulk operator a flat price plus a whole
+  collector: `struct.new` and the `array.new` family, casts, `call_ref`, bulk
+  memory, and an integer lane's extract and replace. wasmtime charges a bulk operator a flat price plus a whole
   number per element. It fills an array one element at a time, so those
   operators pay per element. A copy, and a fill of linear memory, is a
   `memmove` or `memset` that takes a small fraction of a unit per byte. It
