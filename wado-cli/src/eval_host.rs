@@ -1,4 +1,4 @@
-//! The `wado test` host for `core:eval`: compile a source string as a command,
+//! The `wado` host for `core:eval`: compile a source string as a command,
 //! run it with nothing but stdout, stderr, exit and a fixed-seed insecure
 //! `wasi:random`, and cache the outcome.
 //!
@@ -34,7 +34,7 @@ use crate::cache::derived_dir;
 use crate::compile::{load_nearest_manifest, render_error_diagnostics};
 use crate::fingerprint::{Input, compiler_digest, hash_field, write_entry};
 use crate::kiln_provider::hex32;
-use crate::knobs::CompileKnobs;
+use crate::knobs::{CompileKnobs, cores};
 use crate::run_cache::ReadLog;
 use wado_host::engine::{DEFAULT_GC_HEAP_INITIAL_SIZE, fuel_engine};
 use wado_host::guest::CAPTURED_STDIO_CAPACITY;
@@ -97,9 +97,12 @@ const fn eval_opt_level(test: OptLevel) -> OptLevel {
     }
 }
 
-/// The `core:eval` host for one `wado test` run, shared by every test in it.
+/// The `core:eval` host for one `wado run`, `serve` or `test`, shared by every
+/// guest in it.
 pub struct EvalHost {
-    compiler_digest: [u8; 32],
+    /// Read when the run starts for a test, and at the first `eval` for a
+    /// program, which may never call it.
+    compiler_digest: OnceLock<[u8; 32]>,
     knobs: CompileKnobs,
     engine: OnceLock<(Engine, Linker<Program>)>,
     /// One slot per key being evaluated, so calls sharing a key at once
@@ -149,9 +152,22 @@ impl EvalHost {
     /// skips reading the outcome cache.
     #[must_use]
     pub fn new(knobs: &CompileKnobs, cpu: Arc<Semaphore>, parallelism: usize) -> Self {
+        let host = Self::unstarted(knobs, cpu, parallelism);
+        host.compiler_digest.get_or_init(compiler_digest);
+        host
+    }
+
+    /// The host `wado run` and `wado serve` give a program, compiling on every
+    /// core.
+    #[must_use]
+    pub fn for_programs(knobs: &CompileKnobs) -> Self {
+        Self::unstarted(knobs, Arc::new(Semaphore::new(cores())), cores())
+    }
+
+    fn unstarted(knobs: &CompileKnobs, cpu: Arc<Semaphore>, parallelism: usize) -> Self {
         assert!(parallelism > 0, "a CPU budget of zero never runs anything");
         Self {
-            compiler_digest: compiler_digest(),
+            compiler_digest: OnceLock::new(),
             knobs: CompileKnobs {
                 opt_level: eval_opt_level(knobs.opt_level),
                 ..knobs.clone()
@@ -170,7 +186,7 @@ impl EvalHost {
     /// dependency sources it reads are not, so the entry records them.
     fn key(&self, source: &str, fuel: u64, deps: &Dependencies) -> [u8; 32] {
         let mut hasher = Sha256::new();
-        hasher.update(self.compiler_digest);
+        hasher.update(self.compiler_digest.get_or_init(compiler_digest));
         hash_index(&mut hasher, &deps.index);
         hasher.update((deps.index.packages.len() as u64).to_le_bytes());
         for (lib, package) in &deps.index.packages {
@@ -793,12 +809,17 @@ fn trap_kind(trap: Trap) -> TrapKind {
     }
 }
 
-/// One test's handle on the run's [`EvalHost`]: which file is calling, the CPU
-/// permit it runs on, and the clock its time inside `eval` stops.
+/// One guest's handle on the [`EvalHost`]: which file is calling, and for a
+/// test, what its time inside `eval` gives back.
 pub struct EvalSession {
     host: Arc<EvalHost>,
     caller: PathBuf,
-    /// Empty only inside `eval`.
+    test: Option<TestHold>,
+}
+
+/// What a test holds outside `eval`: the CPU permit it runs on, empty only
+/// inside `eval`, and the clock its time inside `eval` stops.
+struct TestHold {
     cpu: Option<OwnedSemaphorePermit>,
     clock: Arc<TestClock>,
 }
@@ -815,28 +836,45 @@ impl EvalSession {
         Self {
             host,
             caller: PathBuf::from(caller),
-            cpu: Some(cpu),
-            clock,
+            test: Some(TestHold {
+                cpu: Some(cpu),
+                clock,
+            }),
+        }
+    }
+
+    /// A session for the program `wado run` or `wado serve` runs from the
+    /// file at `caller`, which no CPU budget or deadline holds to account.
+    #[must_use]
+    pub fn for_program(host: Arc<EvalHost>, caller: &str) -> Self {
+        Self {
+            host,
+            caller: PathBuf::from(caller),
+            test: None,
         }
     }
 }
 
 impl eval_host::Host for EvalSession {
     async fn run(&mut self, source: String, fuel: u64) -> Outcome {
-        lock(&self.clock.eval).entered = Some(Instant::now());
-        drop(
-            self.cpu
-                .take()
-                .expect("a test enters eval on its CPU permit"),
-        );
+        if let Some(test) = &mut self.test {
+            lock(&test.clock.eval).entered = Some(Instant::now());
+            drop(
+                test.cpu
+                    .take()
+                    .expect("a test enters eval on its CPU permit"),
+            );
+        }
         let outcome = self.host.outcome(&self.caller, source, fuel).await;
-        self.cpu = Some(self.host.cpu_permit().await);
-        let mut eval = lock(&self.clock.eval);
-        let entered = eval
-            .entered
-            .take()
-            .expect("a test leaves only the eval it entered");
-        eval.paused += entered.elapsed();
+        if let Some(test) = &mut self.test {
+            test.cpu = Some(self.host.cpu_permit().await);
+            let mut eval = lock(&test.clock.eval);
+            let entered = eval
+                .entered
+                .take()
+                .expect("a test leaves only the eval it entered");
+            eval.paused += entered.elapsed();
+        }
         outcome
     }
 }

@@ -60,7 +60,7 @@ pub fn order_bytes(tokens: &List<String>) -> ByteList {
     ids.sort_by(|a, b| tokens[*a].cmp(&tokens[*b]));
     let mut bytes = ByteList::with_capacity(ids.len() * 4);
     for let id of ids {
-        push_le(&mut bytes, id);
+        bytes.push_le(id);
     }
     return bytes;
 }
@@ -70,14 +70,8 @@ pub fn merges_bytes(merges: &List<[i32, i32, i32]>) -> ByteList {
     let mut bytes = ByteList::with_capacity(merges.len() * 12);
     for let [left, right, joined] of *merges {
         for let id of [left, right, joined] {
-            push_le(&mut bytes, id);
+            bytes.push_le(id);
         }
     }
     return bytes;
-}
-
-fn push_le(bytes: &mut ByteList, n: i32) {
-    for let shift of [0, 8, 16, 24] {
-        bytes.push((n >> shift & 0xff) as u8);
-    }
 }

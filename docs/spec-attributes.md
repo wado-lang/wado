@@ -479,6 +479,17 @@ That core module holds this module's code and nothing else, so that it stays sma
 
 The Component Model requires a component to provide a linear memory and a `realloc` function for data crossing the boundary. `core:allocator` provides both as the core module `"mem"`, the only `wasm_module` in the standard library. Its header is quoted under [`#![stdlib]`](#stdlibpath).
 
+### `#![wado_host_bound(runtime)]` / `#![wado_host_bound(toolchain)]`
+
+Module-level inner attribute on each binding module of a package declaring an
+import only a `wado` host links. A facade needs none: its `use` of a binding
+reaches the bound. A program importing the module runs only on a
+`wado` host. With `runtime`, that is `wado run`, `wado test`, `wado serve`, or
+an executable from `wado build --exe`. With `toolchain`, it is `wado run`,
+`wado test` or `wado serve` alone. The
+[`unportable_import`](./spec-diagnostics.md#the-unportable_import-lint) lint
+reads it.
+
 ### `#[allocator("name")]`
 
 Marks a function in a `wasm_module` as the `realloc` implementation named `name`. The world selects which one the component uses: `debug` for the test world and `freelist` for every other. `debug` never reuses freed memory, fills it with `0xFF`, and traps on a double free as `freelist` does.

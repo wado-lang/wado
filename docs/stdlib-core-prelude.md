@@ -1159,6 +1159,15 @@ The width in bits: the type's `BITS`, until a trait can declare one (#2141).
 
 The value whose `bits() / 8` bytes start at `at`.
 
+### `pub trait ToBytes: FromLeBytes with ()`
+
+A fixed-width number that writes as bytes, as `ByteList::push_le` and
+`push_be` do.
+
+#### `fn to_bits_u64(&self) -> u64`
+
+The value's bits, in the low `bits()` of the result.
+
 ### `pub trait Step with ()`
 
 Types that can be incremented by one step (for range iteration).
@@ -1538,6 +1547,14 @@ An owned, growable byte buffer.
 Renders the bytes as a lowercase hexadecimal string, two digits per
 byte (e.g. `[0x0f, 0xa0]` -> `"0fa0"`).
 
+#### `pub fn push_le<T: ToBytes>(&mut self, value: T)`
+
+Appends `value`'s bytes, least significant first.
+
+#### `pub fn push_be<T: ToBytes>(&mut self, value: T)`
+
+Appends `value`'s bytes, most significant first.
+
 #### `impl AsByteSlice for ByteList`
 
 ##### `fn as_byte_slice(&self) -> ByteSlice`
@@ -1659,6 +1676,10 @@ as negating it does.
 
 ##### `pub fn try_from(value: i16) -> Result<i8, ConvertError>`
 
+#### `impl ToBytes for i8`
+
+##### `fn to_bits_u64(&self) -> u64`
+
 #### `impl FromLeBytes for i8`
 
 ##### `fn bits() -> i32`
@@ -1779,6 +1800,10 @@ as negating it does.
 #### `impl TryFrom<i32> for i16`
 
 ##### `pub fn try_from(value: i32) -> Result<i16, ConvertError>`
+
+#### `impl ToBytes for i16`
+
+##### `fn to_bits_u64(&self) -> u64`
 
 #### `impl FromLeBytes for i16`
 
@@ -1920,6 +1945,10 @@ Counts the number of set bits (population count).
 #### `impl TryFrom<i64> for i32`
 
 ##### `pub fn try_from(value: i64) -> Result<i32, ConvertError>`
+
+#### `impl ToBytes for i32`
+
+##### `fn to_bits_u64(&self) -> u64`
 
 #### `impl FromLeBytes for i32`
 
@@ -2074,6 +2103,10 @@ Counts the number of set bits (population count).
 
 ##### `pub fn try_from(value: i128) -> Result<i64, ConvertError>`
 
+#### `impl ToBytes for i64`
+
+##### `fn to_bits_u64(&self) -> u64`
+
 #### `impl FromLeBytes for i64`
 
 ##### `fn bits() -> i32`
@@ -2224,6 +2257,10 @@ Checks that two bytes are an ASCII case-insensitive match.
 
 ##### `pub fn try_from(value: u16) -> Result<u8, ConvertError>`
 
+#### `impl ToBytes for u8`
+
+##### `fn to_bits_u64(&self) -> u64`
+
 #### `impl FromLeBytes for u8`
 
 ##### `fn bits() -> i32`
@@ -2331,6 +2368,10 @@ The negation modulo 2^16: `0` for `0`, `MAX - self + 1` otherwise.
 #### `impl TryFrom<u32> for u16`
 
 ##### `pub fn try_from(value: u32) -> Result<u16, ConvertError>`
+
+#### `impl ToBytes for u16`
+
+##### `fn to_bits_u64(&self) -> u64`
 
 #### `impl FromLeBytes for u16`
 
@@ -2451,6 +2492,10 @@ The negation modulo 2^32: `0` for `0`, `MAX - self + 1` otherwise.
 #### `impl TryFrom<u64> for u32`
 
 ##### `pub fn try_from(value: u64) -> Result<u32, ConvertError>`
+
+#### `impl ToBytes for u32`
+
+##### `fn to_bits_u64(&self) -> u64`
 
 #### `impl FromLeBytes for u32`
 
@@ -2575,6 +2620,10 @@ The negation modulo 2^64: `0` for `0`, `MAX - self + 1` otherwise.
 #### `impl TryFrom<i128> for u64`
 
 ##### `pub fn try_from(value: i128) -> Result<u64, ConvertError>`
+
+#### `impl ToBytes for u64`
+
+##### `fn to_bits_u64(&self) -> u64`
 
 #### `impl FromLeBytes for u64`
 
@@ -2934,6 +2983,10 @@ Creates an f32 from its bit representation.
 #### `impl TryFrom<u128> for f32`
 
 ##### `pub fn try_from(value: u128) -> Result<f32, ConvertError>`
+
+#### `impl ToBytes for f32`
+
+##### `fn to_bits_u64(&self) -> u64`
 
 #### `impl FromLeBytes for f32`
 
@@ -3304,6 +3357,10 @@ Creates an f64 from its bit representation.
 
 ##### `pub fn try_from(value: u128) -> Result<f64, ConvertError>`
 
+#### `impl ToBytes for f64`
+
+##### `fn to_bits_u64(&self) -> u64`
+
 #### `impl FromLeBytes for f64`
 
 ##### `fn bits() -> i32`
@@ -3445,6 +3502,10 @@ IEEE 754's `>=`, on the values widened to f32.
 
 ##### `pub fn inspect(&self, f: &mut Formatter)`
 
+#### `impl ToBytes for f16`
+
+##### `fn to_bits_u64(&self) -> u64`
+
 #### `impl FromLeBytes for f16`
 
 ##### `fn bits() -> i32`
@@ -3575,6 +3636,10 @@ IEEE 754's `>=`, on the values widened to f32.
 #### `impl Inspect for bf16`
 
 ##### `pub fn inspect(&self, f: &mut Formatter)`
+
+#### `impl ToBytes for bf16`
+
+##### `fn to_bits_u64(&self) -> u64`
 
 #### `impl FromLeBytes for bf16`
 

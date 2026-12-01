@@ -1380,13 +1380,8 @@ pub fn deflate_stored(input: &ByteList) -> ByteList {
         }
 
         // LEN and NLEN (little-endian)
-        let len_lo = (block_len & 0xFF) as u8;
-        let len_hi = (block_len >> 8 & 0xFF) as u8;
-        output.push(len_lo);
-        output.push(len_hi);
-        let nlen = block_len ^ 0xFFFF;
-        output.push((nlen & 0xFF) as u8);
-        output.push((nlen >> 8 & 0xFF) as u8);
+        output.push_le(block_len as u16);
+        output.push_le((block_len ^ 0xFFFF) as u16);
 
         // Data
         output.extend_from_slice(input[pos..<pos + block_len]);
@@ -1435,10 +1430,7 @@ impl BitWriter {
         self.buf |= value as u64 << self.bits as u64;
         self.bits += count;
         while self.bits >= 32 {
-            self.output.push((self.buf & 0xFF) as u8);
-            self.output.push((self.buf >> 8 & 0xFF) as u8);
-            self.output.push((self.buf >> 16 & 0xFF) as u8);
-            self.output.push((self.buf >> 24 & 0xFF) as u8);
+            self.output.push_le(self.buf as u32);
             self.buf >>= 32;
             self.bits -= 32;
         }
@@ -2665,10 +2657,7 @@ fn zlib_wrap(input: &ByteList, deflated: &ByteList, level: i32) -> ByteList {
 
     // adler32 trailer (big-endian)
     let checksum = adler32(adler32_init(), input, 0, input.len());
-    output.push((checksum >> 24 & 0xFF) as u8);
-    output.push((checksum >> 16 & 0xFF) as u8);
-    output.push((checksum >> 8 & 0xFF) as u8);
-    output.push((checksum & 0xFF) as u8);
+    output.push_be(checksum);
 
     return output;
 }
@@ -2920,22 +2909,30 @@ impl GzipHeader {
     }
 
     /// Sets the OS byte (`0xFF` = unknown).
-    pub fn set_os(&mut self, os: i32) {
+    pub fn set_os(&mut self, os: i32)
+        contract 0 <= os <= 255, "the OS must fit its one byte"
+    {
         self.os = os;
     }
 
     /// Sets the FEXTRA payload. An empty array clears the field.
-    pub fn set_extra(&mut self, extra: &ByteList) {
+    pub fn set_extra(&mut self, extra: &ByteList)
+        contract extra.len() <= 65535, "the payload's length must fit XLEN's 16 bits"
+    {
         self.extra = *extra;
     }
 
     /// Sets the FNAME (original file name). An empty string clears the field.
-    pub fn set_name(&mut self, name: String) {
+    pub fn set_name(&mut self, name: String)
+        contract !name.contains_char('\u{0}'), "the name must hold no NUL, which ends it"
+    {
         self.name = name;
     }
 
     /// Sets the FCOMMENT. An empty string clears the field.
-    pub fn set_comment(&mut self, comment: String) {
+    pub fn set_comment(&mut self, comment: String)
+        contract !comment.contains_char('\u{0}'), "the comment must hold no NUL, which ends it"
+    {
         self.comment = comment;
     }
 
@@ -2978,7 +2975,7 @@ pub fn gzip_compress(
         flags |= GZIP_FCOMMENT;
     }
     output.push(flags);
-    push_u32_le(&mut output, header.time);
+    output.push_le(header.time);
 
     // XFL
     let xfl = if level <= 1 {
@@ -2996,8 +2993,7 @@ pub fn gzip_compress(
     // Extra field
     if header.extra.len() > 0 {
         let xlen = header.extra.len();
-        output.push((xlen & 0xFF) as u8);
-        output.push((xlen >> 8 & 0xFF) as u8);
+        output.push_le(xlen as u16);
         output.extend(&header.extra);
     }
 
@@ -3016,21 +3012,13 @@ pub fn gzip_compress(
     // Header CRC16
     if header.hcrc {
         let hcrc = crc32(crc32_init(), &output, 0, output.len());
-        output.push((hcrc & 0xFF) as u8);
-        output.push((hcrc >> 8 & 0xFF) as u8);
+        output.push_le(hcrc as u16);
     }
 
     output.extend(&deflated);
-    push_u32_le(&mut output, crc32(crc32_init(), input, 0, input.len()));
-    push_u32_le(&mut output, input.len() as u32);  // ISIZE
+    output.push_le(crc32(crc32_init(), input, 0, input.len()));
+    output.push_le(input.len() as u32);  // ISIZE
     return output;
-}
-
-fn push_u32_le(output: &mut ByteList, value: u32) {
-    output.push((value & 0xFF) as u8);
-    output.push((value >> 8 & 0xFF) as u8);
-    output.push((value >> 16 & 0xFF) as u8);
-    output.push((value >> 24 & 0xFF) as u8);
 }
 
 /// Parses and returns the gzip header without decompressing the body.

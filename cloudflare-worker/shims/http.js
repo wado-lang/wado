@@ -1,6 +1,6 @@
 // wasi:http/types for a Worker, from `preview3-shim`'s Node implementation.
 // By path, because the package's `exports` map serves a Worker its browser
-// build, whose every method throws `Todo`. See README.
+// build, which never finishes a response that has a body. See README.
 
 import { Fields } from "../node_modules/@bytecodealliance/preview3-shim/dist/nodejs/http/fields.js";
 import {

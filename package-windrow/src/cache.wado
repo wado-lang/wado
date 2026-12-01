@@ -1,0 +1,120 @@
+//! The units each file adds to a scan, kept between scans under a directory.
+//! An entry is named by the digest of the file's language and content, under a
+//! directory named by the digest of the scanner's fingerprint and the grammars
+//! the trees were parsed with, so neither a changed file, a changed option nor
+//! a changed grammar reads a stale entry. An entry is written once and
+//! replaced whole, so scans running at once share the directory: one that
+//! trims it removes entries the other reads again on its next scan.
+
+use fs from "core:fs";
+use { Preopens, FsError, Instant } from "core:fs";
+use { HashSet } from "core:collections";
+use { Sha256, Digest } from "core:digest";
+use { FileUnits, Scanner } from "./similar.wado";
+
+pub struct Cache {
+    root: String,
+    dir: String,
+    used: HashSet<String>,
+}
+
+/// Where the units of one source are kept.
+pub struct Entry {
+    path: String,
+}
+
+/// What a cache holds at most, in bytes, once `trim` has run: a scan of this
+/// repository writes about a seventh of it.
+pub global LIMIT: u64 = 256_000_000;
+
+struct Stored {
+    path: String,
+    size: u64,
+    modified: Option<Instant>,
+}
+
+impl Cache {
+    /// The entries a scan by `scanner` of trees parsed with `grammars` reads
+    /// and writes under `root`.
+    pub fn of(root: &String, scanner: &Scanner, grammars: &List<String>) -> Result<Cache, FsError> with Preopens {
+        let mut key = Sha256::new();
+        key.update(&scanner.fingerprint());
+        for let grammar of grammars {
+            key.update(&b"\x00");
+            key.update(grammar);
+        }
+        let dir = fs::join(root, &key.finalize().to_hex());
+        fs::create_dir_all(&dir)?;
+        return Ok(Cache { root: *root, dir, used: HashSet::new() });
+    }
+
+    /// The entry of `source`, read as the language of `path`'s extension,
+    /// which `trim` keeps as one this scan used.
+    pub fn entry(&mut self, path: &String, source: &String) -> Entry {
+        let mut key = Sha256::new();
+        if let Some(ext) = fs::extension(path) {
+            key.update(&ext.as_bytes());
+        }
+        key.update(&b"\x00");
+        key.update(source);
+        let entry = fs::join(&self.dir, &key.finalize().to_hex());
+        self.used.insert(entry);
+        return Entry { path: entry };
+    }
+
+    /// Removes the entries this scan did not use, written longest ago first,
+    /// until those left hold at most `limit` bytes, and returns how many it
+    /// removed. An entry this scan used stays, so a scan that holds more than
+    /// `limit` keeps what it reads next time.
+    pub fn trim(&self, limit: u64) -> Result<i32, FsError> with Preopens {
+        let mut kept: u64 = 0;
+        let mut unused: List<Stored> = [];
+        for let dir of fs::read_dir(&self.root)? {
+            if !(dir.type matches { _::Directory } && is_digest(&dir.name)) {
+                continue;
+            }
+            let dir = fs::join(&self.root, &dir.name);
+            for let file of fs::read_dir(&dir)? {
+                if !(file.type matches { _::File } && is_digest(&file.name)) {
+                    continue;
+                }
+                let path = fs::join(&dir, &file.name);
+                let meta = fs::metadata(&path)?;
+                if self.used.contains_str(&path) {
+                    kept += meta.size;
+                } else {
+                    unused.push(Stored { path, size: meta.size, modified: meta.modified });
+                }
+            }
+        }
+        unused.sort_by(|a, b| b.modified.cmp(&a.modified));
+        let mut removed = 0;
+        for let s of &unused {
+            kept += s.size;
+            if kept > limit {
+                fs::remove_file(&s.path)?;
+                removed += 1;
+            }
+        }
+        return Ok(removed);
+    }
+}
+
+/// Whether `name` is one the cache gives a directory or an entry, so `trim`
+/// leaves any other file under the root alone.
+fn is_digest(name: &String) -> bool {
+    return name.len() == 64 && name.chars().all(|c| c.is_hexdigit());
+}
+
+impl Entry {
+    pub fn get(&self) -> Option<FileUnits> with Preopens {
+        return match fs::read(&self.path) {
+            Ok(bytes) => Some(FileUnits::from_bytes(&bytes)),
+            Err(_) => null,
+        };
+    }
+
+    pub fn put(&self, units: &FileUnits) -> Result<(), FsError> with Preopens {
+        return fs::write(&self.path, &units.to_bytes());
+    }
+}

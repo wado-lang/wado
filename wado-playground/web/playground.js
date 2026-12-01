@@ -2,7 +2,7 @@
 // in the browser. See README.md for the pipeline.
 
 import { transpileBytes } from "./vendor/jco-transpile.browser.js";
-// Shared with the Node pipeline (staged by build.sh) to avoid drift on jco bumps.
+import { shimMap } from "./shims/map.js";
 
 const BASE = new URL(".", import.meta.url);
 
@@ -65,17 +65,12 @@ export async function compile(source, onPhase) {
 
 /** Transpile a component to a single importable ES module URL (blob). */
 export async function transpileToModule(componentBytes, name = "program") {
-  const shim = (m) => `${new URL(`./shims/${m}`, BASE).href}#*`;
   const { files } = await transpileBytes(componentBytes, {
     name,
     wasiShim: false,
     // Inline every core Wasm as base64 so the output is a single JS module.
     base64Cutoff: 1 << 30,
-    map: {
-      "wasi:cli/*": shim("cli.js"),
-      "wasi:random/*": shim("random.js"),
-      "wasi:clocks/*": shim("clocks.js"),
-    },
+    map: shimMap(BASE),
   });
 
   const decoder = new TextDecoder();

@@ -267,7 +267,7 @@ fn "core:cbor/write_head"(buf, major, arg) {
     let $load_6: ref Array<u8>;
     let mt: u64;
     let used_6: i32;
-    let used_45: i32;
+    let used_39: i32;
     mt = builtin::i64_extend_i32_u(major) << 5_i64;
     if arg <u 24_i64 {
         major = builtin::i32_wrap_i64(mt | arg) & 255;
@@ -299,22 +299,22 @@ fn "core:cbor/write_head"(buf, major, arg) {
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(buf);
         }
         builtin::array_set_u8(local.tee $load_6(buf.repr), used_6, major);
-        buf.used = local.tee major(used_6 + 1);
-        if @unlikely(local.tee major(major + 2) > builtin::array_len($load_6)) {
-            cold_path;
-            "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(buf, major);
-        }
-        major = 1;
-        $load_6 = buf.repr;
-        b42: block {
-            l43: loop {
-                break_if b42 major < 0;
-                used_6 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s(major * 8)) & 255;
-                used_45 = buf.used;
-                builtin::array_set_u8($load_6, used_45, used_6);
-                buf.used = used_45 + 1;
-                major = major - 1;
-                continue l43;
+        buf.used = used_6 + 1;
+        arg = builtin::i64_extend_i32_u(builtin::i32_wrap_i64(arg) & 65535);
+        major = 8;
+        b41: block {
+            l42: loop {
+                break_if b41 major < 0;
+                used_6 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s(major)) & 255;
+                if @unlikely(local.tee used_39(buf.used) >= builtin::array_len($load_6)) {
+                    cold_path;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(buf);
+                    $load_6 = buf.repr;
+                }
+                builtin::array_set_u8($load_6, used_39, used_6);
+                buf.used = used_39 + 1;
+                major = major - 8;
+                continue l42;
             };
         };
     } else if arg <=u 4294967295_i64 {
@@ -324,22 +324,22 @@ fn "core:cbor/write_head"(buf, major, arg) {
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(buf);
         }
         builtin::array_set_u8(local.tee $load_6(buf.repr), used_6, major);
-        buf.used = local.tee major(used_6 + 1);
-        if @unlikely(local.tee major(major + 4) > builtin::array_len($load_6)) {
-            cold_path;
-            "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(buf, major);
-        }
-        major = 3;
-        $load_6 = buf.repr;
-        b47: block {
-            l48: loop {
-                break_if b47 major < 0;
-                used_6 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s(major * 8)) & 255;
-                used_45 = buf.used;
-                builtin::array_set_u8($load_6, used_45, used_6);
-                buf.used = used_45 + 1;
-                major = major - 1;
-                continue l48;
+        buf.used = used_6 + 1;
+        arg = builtin::i64_extend_i32_u(builtin::i32_wrap_i64(arg));
+        major = 24;
+        b46: block {
+            l47: loop {
+                break_if b46 major < 0;
+                used_6 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s(major)) & 255;
+                if @unlikely(local.tee used_39(buf.used) >= builtin::array_len($load_6)) {
+                    cold_path;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(buf);
+                    $load_6 = buf.repr;
+                }
+                builtin::array_set_u8($load_6, used_39, used_6);
+                buf.used = used_39 + 1;
+                major = major - 8;
+                continue l47;
             };
         };
     } else {
@@ -349,22 +349,21 @@ fn "core:cbor/write_head"(buf, major, arg) {
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(buf);
         }
         builtin::array_set_u8(local.tee $load_6(buf.repr), used_6, major);
-        buf.used = local.tee major(used_6 + 1);
-        if @unlikely(local.tee major(major + 8) > builtin::array_len($load_6)) {
-            cold_path;
-            "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(buf, major);
-        }
-        major = 7;
-        $load_6 = buf.repr;
-        b51: block {
-            l52: loop {
-                break_if b51 major < 0;
-                used_6 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s(major * 8)) & 255;
-                used_45 = buf.used;
-                builtin::array_set_u8($load_6, used_45, used_6);
-                buf.used = used_45 + 1;
-                major = major - 1;
-                continue l52;
+        buf.used = used_6 + 1;
+        major = 56;
+        b50: block {
+            l51: loop {
+                break_if b50 major < 0;
+                used_6 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s(major)) & 255;
+                if @unlikely(local.tee used_39(buf.used) >= builtin::array_len($load_6)) {
+                    cold_path;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(buf);
+                    $load_6 = buf.repr;
+                }
+                builtin::array_set_u8($load_6, used_39, used_6);
+                buf.used = used_39 + 1;
+                major = major - 8;
+                continue l51;
             };
         };
     }
