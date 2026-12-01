@@ -1522,7 +1522,10 @@ fn count_local_def_use(
 // Phase 2b: call-site validation
 // -----------------------------------------------------------------------
 
-/// Locals bound directly from a candidate call, and the callee they came from.
+/// Locals bound at the variant directly from a candidate call, and the callee
+/// they came from. One bound at the tuple already reads it, and a bare read of
+/// it wants the tuple: `sroa`'s write-back yields such a temp to a block of
+/// that type, where a rebuilt variant does not fit.
 fn bound_temps(
     body: &Body,
     candidates: &IndexMap<FuncId, Candidate>,
@@ -1533,8 +1536,9 @@ fn bound_temps(
         .into_iter()
         .filter_map(|site| {
             let local = site.bound_local.filter(|_| site.bindable)?;
+            let cand = candidates.get(&site.callee)?;
             // Required whatever `is_mut` says — see [`settled_locals`].
-            (settled.contains(&local) && candidates.contains_key(&site.callee))
+            (settled.contains(&local) && site.expected == cand.variant_type)
                 .then_some((local, site.callee))
         })
         .collect()
@@ -2650,9 +2654,12 @@ fn hoist_call_scrutinees(
         let call = scrut
             .as_expr()
             .expect("variant-return SROA: hoist target has a promoted scrutinee");
-        let call_type = body.exprs[call].type_id;
+        let callee = call_callee(body, scrut).expect("collected with a candidate callee");
+        // At the variant, as any `let` the rewrite takes is: `bound_temps`
+        // leaves one bound at the tuple alone.
+        let variant_type = candidates[&callee].variant_type;
 
-        let local_index = NirLocal::push_minted(&mut func.locals, "vr", call_type, false);
+        let local_index = NirLocal::push_minted(&mut func.locals, "vr", variant_type, false);
         let name = func.locals[local_index as usize].name.clone();
 
         // The `Match` moves into a fresh node so the original id can host the
@@ -2664,7 +2671,7 @@ fn hoist_call_scrutinees(
                 index: local_index,
                 name: name.clone(),
             },
-            type_id: call_type,
+            type_id: variant_type,
             span,
         });
         let inner = body.exprs.push(ExprNode {
@@ -2680,7 +2687,7 @@ fn hoist_call_scrutinees(
                 name,
                 local_index,
                 is_mut: false,
-                type_id: call_type,
+                type_id: variant_type,
                 value: Some(Operand::Expr(call)),
                 // A call result is fresh; nothing aliases it.
                 skip_value_copy: true,
