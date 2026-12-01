@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796118780908,
+  "lastUpdate": 1796124200980,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85065,6 +85065,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/63edc3636118eb686762e6c4e794dd6fe2e87d9a"
         },
         "date": 1796118780384,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2277e44d05c4775b6224fde4f08d387501c6163c",
+          "message": "Merge pull request #2842 from wado-lang/dependabot/npm_and_yarn/wado-vscode/npm_and_yarn-678b280d76\n\nchore(deps-dev): Bump cross-spawn from 7.0.6 to 7.1.2 in /wado-vscode in the npm_and_yarn group across 1 directory",
+          "timestamp": "2026-12-01T19:57:30+09:00",
+          "tree_id": "4ce095de4bc9d35e4089cc2ef5e22bd7a9be8402",
+          "url": "https://github.com/wado-lang/wado/commit/2277e44d05c4775b6224fde4f08d387501c6163c"
+        },
+        "date": 1796124199849,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
