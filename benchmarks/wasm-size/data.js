@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796106053524,
+  "lastUpdate": 1796117162814,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -84997,6 +84997,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 333114,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "54d1dce4060799aa005bd80874242095c3c67d32",
+          "message": "Merge pull request #2839 from wado-lang/perf/zlib-decompress-fuel\n\nperf(optimizer): cut zlib decompress fuel 6% and wall clock 5%",
+          "timestamp": "2026-12-01T18:11:59+09:00",
+          "tree_id": "df37eb59fd404c16db66587fe518cbf54c4c0d9c",
+          "url": "https://github.com/wado-lang/wado/commit/54d1dce4060799aa005bd80874242095c3c67d32"
+        },
+        "date": 1796117162283,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
             "unit": "bytes"
           }
         ]
