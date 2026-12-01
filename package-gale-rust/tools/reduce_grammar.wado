@@ -130,7 +130,9 @@ export fn run() with (Stderr, Environment, Exit, Preopens, EvalHost) {
     let mut lexer = latest(&LEXER);
     let mut parser = latest(&PARSER);
     if reported(&lexer, &parser, &beside, &argv[1]) != Some(expected) {
-        eprintln(`the grammars do not report this mismatch; a run resumes from those in ${argv[1]}, so empty it for another input`);
+        eprintln(
+            `the grammars do not report this mismatch; a run resumes from those in ${argv[1]}, so empty it for another input`,
+        );
         exit(1);
     }
     let mut tests = 0;
