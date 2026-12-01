@@ -71,7 +71,7 @@ internal fn decision_predicates(settings: &GenSettings, analysis: &mut GrammarAn
                     extend_met(&mut body, &exit);
                 }
             }
-            walk.out.by_rule[r] = body;
+            walk.out.set_at_rule(r, body);
             if rule_is_left_recursive(rule) {
                 // Past the left operand the loop enters a suffix or leaves the rule.
                 let mut lr_loop: List<MetPredicate> = [];
@@ -81,7 +81,7 @@ internal fn decision_predicates(settings: &GenSettings, analysis: &mut GrammarAn
                     }
                 }
                 extend_met(&mut lr_loop, &exit);
-                walk.out.by_lr_loop[r] = lr_loop;
+                walk.out.set_at_lr_loop(r, lr_loop);
             }
             for let alt of &rule.alternatives {
                 walk_sequence_decisions(&alt.elements, &alt.actions, &site, &exit, analysis, edges, &mut walk);

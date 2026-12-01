@@ -172,9 +172,9 @@ internal type MetPredicate = [AltAction, PredicateSite];
 /// a repeat's by its `atn_decision` site. The simulator closes the edge of each
 /// one whose verdict is false.
 internal struct DecisionPredicates {
-    internal by_rule: List<List<MetPredicate>>,
-    internal by_lr_loop: List<List<MetPredicate>>,
-    internal by_site: List<List<MetPredicate>> = [],
+    by_rule: List<List<MetPredicate>>,
+    by_lr_loop: List<List<MetPredicate>>,
+    by_site: List<List<MetPredicate>> = [],
 }
 
 impl DecisionPredicates {
@@ -201,6 +201,14 @@ impl DecisionPredicates {
             return &NO_MET;
         }
         return &self.by_site[site];
+    }
+
+    pub fn set_at_rule(&mut self, rule: i32, met: List<MetPredicate>) {
+        self.by_rule[rule] = met;
+    }
+
+    pub fn set_at_lr_loop(&mut self, rule: i32, met: List<MetPredicate>) {
+        self.by_lr_loop[rule] = met;
     }
 
     pub fn record(&mut self, site: i32, met: List<MetPredicate>) {
