@@ -72,9 +72,20 @@ This produces the git-ignored artifacts (`wado-playground.wasm`,
 programs the playground can load: single-file, with an exported `run`, and
 importing only what `shims/` exports. It reads the imports off each program's
 transpiled output rather than its source, since a `core:*` module may import
-WASI itself (`core:fs` imports `wasi:filesystem`). `test-browser.mjs`
-compiles and runs every entry, so a listed example is guaranteed to work in
-the browser.
+WASI itself (`core:fs` imports `wasi:filesystem`). An entry that imports
+`core:benchmark` is marked `benchmark`.
+
+## Test
+
+```sh
+mise run playground-web-test-node  # no browser: Node's JSPI runs the pipeline
+mise run playground-web-test       # Chromium 137+: the page, the workers, the LSP
+```
+
+Both compile and run every example and the cases in `test-cases.mjs`.
+`test-node.mjs` builds a `benchmark` example and loads it without running it.
+It runs `playground.js` itself, so it tests the wasm32 compiler, the bundled
+jco and the shims, but not the page or the workers.
 
 ## Run
 
@@ -86,9 +97,8 @@ Open the URL in a JSPI-capable browser and click **Run**.
 
 ## Limitations
 
-- **Compute + stdout/stderr only.** Programs that read files (`wasi:filesystem` /
-  preopens) hang on a known jco async read-stream gap — same blocker as the Node
-  jco pipeline (see `.claude/skills/jco`).
+- **Compute + stdout/stderr only.** No shim serves `wasi:filesystem` or stdin,
+  so a program importing either fails to load.
 - `wasi:http/service` programs transpile, but the page runs `run` exports only —
   serving one needs a `fetch` harness the playground does not have.
 - Multi-file programs (relative `use "./x.wado"`) would need the host to feed

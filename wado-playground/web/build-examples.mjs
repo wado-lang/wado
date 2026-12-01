@@ -1,7 +1,9 @@
 // Collect example programs the playground can load: single-file programs from
 // example/*.wado (the playground compiles one file) that export a `run` entry
 // point and import nothing the browser lacks. Emits web/examples.json, consumed
-// by the playground page's example picker and run as a test-browser.mjs case.
+// by the playground page's example picker and by both playground tests. One
+// marked `benchmark` (it imports core:benchmark) is built by test-node.mjs but
+// not run: its timing loops would dominate the test.
 //
 // What a program imports is read off its transpiled output, not its source: a
 // `core:*` module reaches WASI itself (`core:fs` imports wasi:filesystem).
@@ -53,7 +55,7 @@ for (const name of (await readdir(EXAMPLES_DIR)).filter((f) => f.endsWith(".wado
   const specs = [...source.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]);
   if (specs.some((s) => s.startsWith("."))) continue;
   if (!/export\s+fn\s+run\b/.test(source)) continue;
-  candidates.push({ name, source });
+  candidates.push({ name, source, benchmark: specs.includes("core:benchmark") });
 }
 
 const backed = new Set();
