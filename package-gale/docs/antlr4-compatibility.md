@@ -36,6 +36,11 @@ trees, token streams, and semantics must match ANTLR4; an incidental
 rendering difference that carries no structural meaning is allowed to
 diverge.
 
+The contract covers input the grammar accepts. On input it rejects, Gale
+fails too, but where it reports the error and what the report says are its
+own: a lookahead DFA that steps over a bracket group may pick another
+alternative than the simulator before the parse fails.
+
 ### Bugs in ANTLR4 itself
 
 Gale does not reproduce a bug in ANTLR4. The jar's answer is wrong where an
