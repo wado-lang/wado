@@ -1,3 +1,4 @@
+#![internal("../**")]
 //! Builders the package's unit tests share: grammars, IR, ATNs and token
 //! streams. None reaches `generate`, so a test importing this stays cheap.
 
@@ -15,7 +16,7 @@ use { GrammarKind, RepeatKind, Visibility } from "../../src/ir_vocab.wado";
 use { parse, assemble_grammar } from "../../src/g4/parser.wado";
 use { Atn, build_atn_with } from "../../src/atn.wado";
 use { lower } from "../../src/lower.wado";
-use { LoweredGrammar } from "../../src/gir.wado";
+use { LoweredGrammar } from "../../src/gir/gir.wado";
 use { TokenKinds, resolve_kind_ids } from "../../src/token_kinds.wado";
 use { LowerContext } from "../../src/lower_context.wado";
 use { GrammarAnalysis } from "../../src/grammar_analysis.wado";
@@ -123,9 +124,8 @@ internal fn build_atn(grammar: &Grammar) -> Atn {
 internal fn stamp_and_lower(grammar: &mut Grammar) -> LoweredGrammar {
     let kinds = TokenKinds::build(grammar);
     resolve_kind_ids(grammar, &kinds);
-    let lit_tokens = kinds.lit_tokens;
     let mut ctx = LowerContext::new(GrammarAnalysis::new(&grammar.parser_rules, kinds), GenSettings {});
-    return lower(grammar, &lit_tokens, &mut ctx);
+    return lower(grammar, &mut ctx);
 }
 
 /// `gale dump --lexer` of the one-file grammar `input`.

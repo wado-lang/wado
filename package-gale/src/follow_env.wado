@@ -1,3 +1,4 @@
+#![internal("./*.wado", "../tests/**", "../tools/**")]
 //! Static call-graph FOLLOW analysis. `settle_rule_follow` settles it into the
 //! `RuleFollow` lowering and emit read.
 //!
@@ -12,8 +13,9 @@
 
 use { ParserRule, Element } from "./ir.wado";
 use { GrammarAnalysis } from "./grammar_analysis.wado";
-use { bits_ids, bits_set, bits_union_into, sets_overlap } from "./kind_sets.wado";
+use { bits_ids, bits_set, bits_union_into } from "./kind_sets.wado";
 use { HashMap } from "core:collections";
+use { RuleFollow } from "./gir/rule_follow.wado";
 
 /// FOLLOW set for a parser rule, in the classical ANTLR4 sense:
 /// the set of token kinds that may legally appear immediately after a
@@ -105,55 +107,6 @@ impl FollowEnv {
     }
 }
 
-/// What may follow each parser rule, as lowering and emit ask it.
-internal struct RuleFollow {
-    /// FOLLOW of each rule whose set is exact: no wildcard or `~set` may
-    /// follow it.
-    kinds: HashMap<String, List<i32>>,
-    /// The rules an `EOF` the grammar writes may follow.
-    before_eof_token: List<String>,
-}
-
-impl RuleFollow {
-    /// Nothing known, for a grammar with no parser rules: each FOLLOW query
-    /// answers conservatively.
-    pub fn unknown() -> RuleFollow {
-        return RuleFollow {
-            kinds: HashMap::new(),
-            before_eof_token: [],
-        };
-    }
-
-    /// Whether `rule_name`'s FOLLOW is known exactly.
-    pub fn is_exact<S: AsStrSlice>(&self, rule_name: S) -> bool {
-        return self.kinds.contains_key_str(rule_name);
-    }
-
-    /// The rule's classical FOLLOW, or empty where it is not exact. It is a
-    /// union over every call site, so a token it excludes continues no caller.
-    pub fn exact_kinds<S: AsStrSlice>(&self, rule_name: S) -> List<i32> {
-        let Some(follow) = self.kinds.get_str(rule_name) else {
-            return [];
-        };
-        return follow;
-    }
-
-    /// Whether a caller of `rule_name` may continue on one of `kinds`. True
-    /// where FOLLOW is not known exactly.
-    pub fn caller_may_continue_on<S: AsStrSlice>(&self, rule_name: S, kinds: &List<i32>) -> bool {
-        let Some(follow) = self.kinds.get_ref_str(rule_name) else {
-            return true;
-        };
-        return sets_overlap(kinds, follow);
-    }
-
-    /// Whether an `EOF` the grammar writes may follow `rule_name`. The FOLLOW
-    /// above seeds the start rule with one the grammar need not write.
-    pub fn precedes_eof_token<S: AsStrSlice>(&self, rule_name: S) -> bool {
-        return self.before_eof_token.contains_str(rule_name);
-    }
-}
-
 /// Settle what may follow each of `parser_rules`, the first being the start
 /// rule. Lowering reads it, so it is settled before any rule is lowered.
 internal fn settle_rule_follow(parser_rules: &List<ParserRule>, analysis: &mut GrammarAnalysis) -> RuleFollow {
@@ -177,7 +130,7 @@ internal fn settle_rule_follow(parser_rules: &List<ParserRule>, analysis: &mut G
             before_eof_token.push(rule.name);
         }
     }
-    return RuleFollow { kinds, before_eof_token };
+    return RuleFollow::new(kinds, before_eof_token);
 }
 
 /// Build the FOLLOW environment for a grammar.

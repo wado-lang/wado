@@ -28,3 +28,21 @@ updates:
       cargo:
         patterns:
           - "*"
+  - package-ecosystem: "npm"
+    # A package.json names each dependency by dist-tag, so an update moves only
+    # the lockfile. A directory without a package-lock.json has nothing to move.
+    directories:
+      - "/cloudflare-worker"
+      - "/package-loam"
+      - "/tools/jco"
+      - "/tools/webidl"
+      - "/wado-vscode"
+    schedule:
+      interval: "monthly"
+    versioning-strategy: "lockfile-only"
+    cooldown:
+      default-days: 7
+    groups:
+      npm:
+        patterns:
+          - "*"

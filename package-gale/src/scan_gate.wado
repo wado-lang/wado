@@ -24,6 +24,7 @@ use { HashMap } from "core:collections";
 use { rule_is_left_recursive } from "./lr_util.wado";
 use { ident_words, is_ident_char } from "./text.wado";
 use { dedup_append_arr, push_unique } from "./list_util.wado";
+use { GateScope } from "./gir/gir.wado";
 
 /// The scan's copy of the gate members: a scan function's `&mut` parameter, and
 /// the parser field it points at. A rendered condition names the parameter.
@@ -150,20 +151,6 @@ internal fn reads_only_scan_gate_fields<S: AsStrSlice>(code: S, fields: &List<St
 
 fn is_constant_word(word: &String) -> bool {
     return *word == "true" || *word == "false" || word.chars().next().unwrap().is_ascii_digit();
-}
-
-/// A rule that sets a gate field for its own extent and puts it back after.
-///
-/// ANTLR4 spells it `locals` + `@init` / `@after`. A members field alone
-/// cannot express the restore, because the value to restore to is per
-/// invocation.
-///
-/// The pair has to be exactly `@init { $L = <field>; <field> = <int>; }` and
-/// `@after { <field> = $L; }`: a scan runs it by saving into a local of its own
-/// and putting it back, which is the same thing the parse does with `vals`.
-internal struct GateScope {
-    pub field: String,
-    pub value: i32,
 }
 
 /// The gate scope `rule` opens that a scan can run, or `null`.
