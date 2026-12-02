@@ -110,7 +110,7 @@ pub fn read(
                 return;
             }
             let holders = open.len() - i32::min(open.len(), 3);
-            let held_by = |kinds: &List<i32>| (holders..<open.len()).any(|at| kinds.contains(&node_kinds[open[at]]));
+            let held_by = |kinds: &List<i32>| (holders..<open.len()).into_iter().any(|at| kinds.contains(&node_kinds[open[at]]));
             if held_by(&grammar.types) {
                 roles.push(Role::TypeReference);
                 return;
