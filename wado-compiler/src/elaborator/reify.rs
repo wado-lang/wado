@@ -44,7 +44,7 @@ use super::coercion::{
 };
 use super::expr::UnionSource;
 use super::operators::expected_type_use;
-use super::sem::{ModuleSemantics, TypeAnnotations};
+use super::sem::{BodyKey, ModuleSemantics, TypeAnnotations};
 use super::transposition::Transposition;
 use super::typecheck::{admits_condition, widens};
 use super::types::{FunctionContext, TypeLookup, VariantInfo};
@@ -1016,6 +1016,11 @@ impl<'a> Reify<'a> {
         let mut tir_module = TirModule::new(module_source);
 
         for item in &module.items {
+            if let Some(body) = own_body(item)
+                && self.faulted(body)
+            {
+                continue;
+            }
             match item {
                 Item::Function(func) => {
                     let mut tir_func = self.reify_function(func);
@@ -1107,14 +1112,18 @@ impl<'a> Reify<'a> {
                     // liveness ran, so `liveness::seed_operations` roots it and
                     // the prune after reify keeps it.
                     for method in default_impl_methods(&effect_decl.name, &effect_decl.methods) {
-                        tir_module.add_function(self.reify_function(&method));
+                        if !self.faulted(BodyKey::Own(method.id)) {
+                            tir_module.add_function(self.reify_function(&method));
+                        }
                     }
                 }
                 Item::Resource(resource_decl) => {
                     tir_module.add_resource(self.reify_resource_decl(resource_decl));
                     for method in default_impl_methods(&resource_decl.name, &resource_decl.methods)
                     {
-                        tir_module.add_function(self.reify_function(&method));
+                        if !self.faulted(BodyKey::Own(method.id)) {
+                            tir_module.add_function(self.reify_function(&method));
+                        }
                     }
                 }
                 _ => {}
@@ -1656,6 +1665,9 @@ impl<'a> Reify<'a> {
 
         let mut out = Vec::with_capacity(impl_block.methods.len());
         for method in &impl_block.methods {
+            if self.faulted(BodyKey::Own(method.id)) {
+                continue;
+            }
             let mut tir_func = self.reify_method(method, &facts, concrete_owner.as_ref(), origin);
             let twin = unchecked_twin(
                 method,
@@ -1667,6 +1679,11 @@ impl<'a> Reify<'a> {
             out.extend(twin);
         }
         out
+    }
+
+    /// Whether `body`'s walk logged an error, leaving facts reify cannot read.
+    fn faulted(&self, body: BodyKey) -> bool {
+        self.sem.faulted_bodies.contains(&body)
     }
 
     fn impl_origin(&self, impl_block: &ast::ImplBlock) -> DefId {
@@ -1727,6 +1744,12 @@ impl<'a> Reify<'a> {
 
         let mut out = Vec::with_capacity(default_methods.len());
         for default_method in &default_methods {
+            if self.faulted(BodyKey::Inherited {
+                block: impl_block.id,
+                method: default_method.id,
+            }) {
+                continue;
+            }
             let key = (impl_block.id, default_method.id);
             let sem = self.sem;
             let Some(walk) = sem.default_method_facts.get(&key) else {
@@ -11440,6 +11463,16 @@ fn resolved_case_index(case_index: Option<u32>, case_name: &str) -> u32 {
     case_index.unwrap_or_else(|| {
         unreachable!("reify does not run on a pattern naming no case: `{case_name}`")
     })
+}
+
+/// The body a module-level item reifies to a function of its own.
+fn own_body(item: &Item) -> Option<BodyKey> {
+    match item {
+        Item::Function(ast::Function { id, .. })
+        | Item::Test(ast::TestDecl { id, .. })
+        | Item::Global(ast::GlobalDecl { id, .. }) => Some(BodyKey::Own(*id)),
+        _ => None,
+    }
 }
 
 /// The operations an interface or a resource named `owner` declares a default

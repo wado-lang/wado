@@ -95,8 +95,9 @@ pub struct Semantics {
     /// [`AnnotateState::module_semantics`] order is the one routed to.
     pub(crate) fact_home: IndexMap<(AstId, FactKind), u32>,
     /// TIR modules produced by [`crate::elaborator::Elaborator::build_tir_from_state`].
-    /// The batch compiler consumes these directly; LSP queries ignore them.
-    /// Empty when the body walk or reify bailed.
+    /// The batch compiler consumes these directly, and only when complete.
+    /// Otherwise they hold the modules whose declarations were clean, less
+    /// each body whose walk logged an error.
     pub(crate) tir_modules: IndexMap<ModuleSource, TirModule>,
     /// Source-level liveness produced between `annotate_bodies` and `reify`.
     /// `dead_items` feeds the unused-diagnostics emitter; `emit_live` is the
@@ -1745,11 +1746,11 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
     // Run the full body-level resolve pass, the single source of truth for
     // use→def edges: LSP and batch compilation both read what the elaborator
     // recorded, with no second lexical scan to drift out of sync. On Bail the
-    // partial facts are still routed so cursor queries work against whatever
-    // bodies were reached.
+    // partial facts and TIR are still kept so cursor queries work against
+    // whatever bodies were reached.
     let (tir_modules, lower_ok) = {
         let _span = logger.span("elaborate/build_tir");
-        match Elaborator::build_tir_from_state(
+        let (tir_modules, lowered) = Elaborator::build_tir_from_state(
             &mut state,
             &symbols,
             &load_result.modules,
@@ -1760,10 +1761,8 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
             profile,
             liveness_scope,
             provided_import_fqs,
-        ) {
-            Ok(m) => (m, true),
-            Err(_) => (IndexMap::default(), false),
-        }
+        );
+        (tir_modules, lowered.is_ok())
     };
     // Take an immutable snapshot of the type table at the end of lowering.
     // LSP queries read this snapshot; any further lowering (none today) would
@@ -2421,6 +2420,38 @@ mod tests {
             .collect();
         assert!(
             !kept.iter().any(|name| name.contains("dead")),
+            "kept {kept:?}"
+        );
+    }
+
+    /// A body's error keeps only that body from reify: its module's other
+    /// bodies still reach the TIR an incomplete analysis keeps.
+    #[test]
+    fn a_faulted_body_is_reified_without_its_siblings() {
+        let host = InMemoryCompilerHost::new();
+        let sem = block_on(semantics(
+            "fn broken() -> i32 { return missing; }
+             fn clean() -> i32 { return 1; }
+             export fn run() { broken(); clean(); }",
+            &host,
+            Some("entry.wado"),
+        ));
+        assert!(!sem.is_complete());
+        let kept: Vec<String> = sem.tir_modules[&sem.entry_module_source]
+            .functions
+            .iter()
+            .map(|f| f.borrow().name.clone())
+            .collect();
+        assert!(
+            kept.iter().any(|name| name.contains("clean")),
+            "kept {kept:?}"
+        );
+        assert!(
+            kept.iter().any(|name| name.contains("run")),
+            "kept {kept:?}"
+        );
+        assert!(
+            !kept.iter().any(|name| name.contains("broken")),
             "kept {kept:?}"
         );
     }
