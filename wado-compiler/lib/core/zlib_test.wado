@@ -1062,6 +1062,43 @@ test "an incomplete literal/length code is rejected" {
     assert rejects(&w, 4);
 }
 
+// The exception is the distance code's alone: a literal/length code whose only
+// symbol, end-of-block, takes one bit is incomplete too.
+
+test "a literal/length code of one one-bit symbol is rejected" {
+    let mut w = BitWriter::new();
+    open_dynamic_block(&mut w, 257, 1, &two_symbol_code_lengths(0, 1));
+    for let mut i = 0; i < 256; i += 1 {
+        huffman(&mut w, 0, 1);
+    }
+    huffman(&mut w, 1, 1);
+    huffman(&mut w, 0, 1);
+    huffman(&mut w, 0, 1);
+    assert rejects(&w, 4);
+}
+
+// RFC 1950 section 2.2: "CINFO is the base-2 logarithm of the LZ77 window size,
+// minus eight". The data repeats 300 bytes at distance 300, which a 512-byte
+// window (CINFO 1) holds and a 256-byte one (CINFO 0) does not.
+
+test "a zlib match reaching past the window CINFO declares is rejected" {
+    let mut data: ByteList = [];
+    for let i of 0..<300 {
+        data.push((i * 7919 % 251) as u8);
+    }
+    let once = data;
+    data.extend(&once);
+    let deflated = compress(&data, Format::Raw);
+    let in_window = |cmf: u8, flg: u8| {
+        let mut stream: ByteList = [cmf, flg];
+        stream.extend(&deflated);
+        stream.push_be(adler32(adler32_init(), &data, 0, data.len()));
+        return decompress(&stream, Format::Zlib);
+    };
+    assert in_window(0x18, 0x19) matches { Ok(out) && out == data };
+    assert in_window(0x08, 0x1D) matches { Err(ZlibError::InvalidDeflateData) };
+}
+
 // RFC 1951 section 3.2.7: "One distance code of zero bits means that there are
 // no distance codes used at all (the data is all literals)."
 

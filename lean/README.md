@@ -79,22 +79,20 @@ Each disagreement is printed, and its stream is kept beside the corpus.
 
 ### Choices the RFCs leave to a decoder
 
-The RFCs fix the output of every conforming stream. For some streams that do
-not conform, they let a decoder decide whether to look.
+The RFCs fix the output of every conforming stream. RFC 1952 section 2.3.1.2
+lets a decoder decide whether to check some fields of a gzip member:
 
-| Case                                                     | Decoder here | `core:zlib` |
-| -------------------------------------------------------- | ------------ | ----------- |
-| A literal/length code whose only symbol has a 1-bit code | refuses      | decodes     |
-| A zlib match reaching past the window CINFO declares     | refuses      | decodes     |
-| Other incomplete Huffman codes                           | refuses      | refuses     |
-| The gzip header CRC                                      | not checked  | not checked |
-| The subfields of a gzip extra field                      | not checked  | not checked |
-| The gzip trailer's CRC32 and ISIZE                       | checked      | checked     |
+| Field                           | Decoder here | `core:zlib` |
+| ------------------------------- | ------------ | ----------- |
+| The header CRC                  | not checked  | not checked |
+| The subfields of an extra field | not checked  | not checked |
+| The trailer's CRC32 and ISIZE   | checked      | checked     |
 
-RFC 1951 section 3.2.7 allows an incomplete code only where "only one distance
-code is used", so the first row is a code the RFC does not describe. RFC 1950
-says CINFO is the window's size, so a match past it contradicts the header.
-RFC 1952 section 2.3.1.2 lets a decoder skip the last three.
+Two streams zlib 1.3.1 decodes conform to no reading of the RFCs, and both
+decoders refuse them. One is an incomplete literal/length code: RFC 1951
+section 3.2.7 allows an incomplete code only where "only one distance code is
+used". The other is a zlib match reaching past the window CINFO declares, since
+RFC 1950 makes CINFO the window's size.
 
 Bytes after a stream are not a choice either side makes: `decompress` refuses
 them, and `decode` hands them back to the caller.

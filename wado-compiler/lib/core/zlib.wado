@@ -660,7 +660,7 @@ fn inflate_table(
     // An incomplete code is rejected, except for the one documented special
     // case: a distance code with a single symbol (max_len == 1), which RFC 1951
     // section 3.2.7 permits when only one distance code is used.
-    if left > 0 && (codetype == CODES_TYPE || max_len != 1) {
+    if left > 0 && (codetype != DISTS_TYPE || max_len != 1) {
         builtin::cold_path();
         return [-1, 0, 0];  // incomplete set
     }
@@ -998,14 +998,16 @@ fn copy_forward<U: AnyBits>(bytes: &mut LinearArray<u8>, from: i32, to: i32, end
 global SYMBOL_ROOM: i32 = 258 + 15;
 
 // A decode's output, in linear memory: `len` bytes written, of at most `max`,
-// the stream being decoded from `start` on. The bytes past `len` are room the
-// next symbol writes into.
+// the stream being decoded from `start` on, whose matches reach at most
+// `window` bytes back. The bytes past `len` are room the next symbol writes
+// into.
 
 affine struct Output {
     bytes: LinearArray<u8>,
     start: i32,
     len: i32,
     max: i32,
+    window: i32,
 }
 
 impl Output {
@@ -1016,7 +1018,7 @@ impl Output {
         contract max >= 0
     {
         let max = i32::min(max, i32::MAX - SYMBOL_ROOM);
-        return Output { bytes: LinearArray::<u8>::filled(0, 0), start: 0, len: 0, max };
+        return Output { bytes: LinearArray::<u8>::filled(0, 0), start: 0, len: 0, max, window: WINDOW };
     }
 
     // Grows the room past `len` to at least `n` bytes, doubling, so the output
@@ -1046,10 +1048,11 @@ impl Output {
     // needs SYMBOL_ROOM. The output holds the whole decoded stream, so no
     // separate window is needed. A distance before the start of the stream is
     // invalid (RFC 1951 section 3.2.3: "a distance cannot refer past the
-    // beginning of the output stream"), a gzip member's included.
+    // beginning of the output stream"), a gzip member's included, and so is one
+    // past the window a zlib header declares.
 
     fn copy_match(&mut self, length: i32, dist: i32) -> Result<(), ZlibError> {
-        if dist > self.len - self.start {
+        if dist > self.len - self.start || dist > self.window {
             builtin::cold_path();
             return Result::Err(ZlibError::InvalidDeflateData);
         }
@@ -1457,11 +1460,14 @@ fn zlib_at(input: ByteSlice, linear: &LinearArray<u8>, start: i32, output: &mut 
         builtin::cold_path();
         return Result::Err(ZlibError::UnsupportedCompressionMethod);
     }
-    // CINFO above 7, a window past 32K, is not allowed (RFC 1950 section 2.2, CINFO).
-    if cmf >> 4 > 7 {
+    // CINFO is the base-2 logarithm of the window, minus eight; above 7, a
+    // window past 32K, is not allowed (RFC 1950 section 2.2, CINFO).
+    let cinfo = cmf as i32 >> 4;
+    if cinfo > 7 {
         builtin::cold_path();
         return Result::Err(ZlibError::InvalidHeader);
     }
+    output.window = 1 << cinfo + 8;
 
     // FDICT (RFC 1950 section 2.2): a preset dictionary is not supported.
     if flg & 0x20 != 0 {
