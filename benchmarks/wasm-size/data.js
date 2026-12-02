@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796229759945,
+  "lastUpdate": 1796234025030,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86297,6 +86297,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/3dc61374c9a345d411b2fcd1dd9c95bfd31a8d58"
         },
         "date": 1796229759343,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27523,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5d52b85765f9529fa150bf83eeb20609533d07c4",
+          "message": "Merge pull request #2872 from wado-lang/ccr-5c72d3e2-12w5yr\n\nrefactor: spell an ASCII code as a byte literal, not a cast char",
+          "timestamp": "2026-12-03T02:34:18+09:00",
+          "tree_id": "38b91b151dec4ed961640dca4673f9da66aeef83",
+          "url": "https://github.com/wado-lang/wado/commit/5d52b85765f9529fa150bf83eeb20609533d07c4"
+        },
+        "date": 1796234023772,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
