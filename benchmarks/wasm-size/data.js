@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796201477599,
+  "lastUpdate": 1796204808032,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85945,6 +85945,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/ea7d301642d0df5b5de6d125e0669c08752da959"
         },
         "date": 1796201476704,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6a48bbb9e0429d13b2c5bb833f726f65b12d3132",
+          "message": "Merge pull request #2863 from wado-lang/ccr-0a1416c4-704p3b\n\ndocs(elaborator): plan the checks' move onto TIR; a closure's `?` takes the call's error type",
+          "timestamp": "2026-12-02T18:28:47+09:00",
+          "tree_id": "5ec6951b0fb23c423f01106f54dc4402fb96ec5c",
+          "url": "https://github.com/wado-lang/wado/commit/6a48bbb9e0429d13b2c5bb833f726f65b12d3132"
+        },
+        "date": 1796204807360,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
