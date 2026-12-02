@@ -1336,6 +1336,11 @@ pub fn inflate_zlib(input: &ByteList, max_output: i32 = i32::MAX) -> Result<Byte
         builtin::cold_path();
         return Result::Err(ZlibError::UnsupportedCompressionMethod);
     }
+    // CINFO above 7, a window past 32K, is not allowed (RFC 1950 section 2.2, CINFO).
+    if cmf >> 4 > 7 {
+        builtin::cold_path();
+        return Result::Err(ZlibError::InvalidHeader);
+    }
 
     // FDICT (RFC 1950 section 2.2): a preset dictionary is not supported.
     if flg & 0x20 != 0 {
@@ -1343,16 +1348,20 @@ pub fn inflate_zlib(input: &ByteList, max_output: i32 = i32::MAX) -> Result<Byte
         return Result::Err(ZlibError::PresetDictionaryNotSupported);
     }
 
-    // The DEFLATE data lies between the 2-byte header and the trailing 4-byte
-    // Adler-32 (RFC 1950 section 2.2).
-    let linear = LinearArray::<u8>::of_bytes(input, 2, input.len() - 6);
+    // ADLER32 follows the DEFLATE data, wherever that ends, and bytes after it
+    // are ignored, as bytes after the last gzip member are (RFC 1950 section 2.2).
+    let linear = LinearArray::<u8>::of_bytes(input, 2, input.len() - 2);
     let mut output = Output::new(max_output);
-    inflate_raw_ex(&linear, 0, linear.len(), &mut output)?;
+    let trailer = 2 + inflate_raw_ex(&linear, 0, linear.len(), &mut output)?;
+    if trailer + 4 > input.len() {
+        builtin::cold_path();
+        return Result::Err(ZlibError::TruncatedTrailer);
+    }
 
-    // Verify the ADLER32 trailer over the uncompressed data (RFC 1950 section
-    // 2.2, ADLER32; the checksum stores s2 in the high 16 bits, big-endian).
+    // The checksum stores s2 in the high 16 bits, big-endian (RFC 1950 section
+    // 2.2, ADLER32).
     let computed = adler32_linear(adler32_init(), &output.bytes, 0, output.len);
-    let stored = input[input.len() - 4] as u32 << 24 | input[input.len() - 3] as u32 << 16 | input[input.len() - 2] as u32 << 8 | input[input.len() - 1] as u32;
+    let stored = input[trailer] as u32 << 24 | input[trailer + 1] as u32 << 16 | input[trailer + 2] as u32 << 8 | input[trailer + 3] as u32;
     if computed != stored {
         builtin::cold_path();
         return Result::Err(ZlibError::Adler32Mismatch);
@@ -2712,6 +2721,7 @@ global GZIP_FHCRC: u8 = 2;
 global GZIP_FEXTRA: u8 = 4;
 global GZIP_FNAME: u8 = 8;
 global GZIP_FCOMMENT: u8 = 16;
+global GZIP_FRESERVED: u8 = 0xE0;
 
 // Parse the gzip member header (RFC 1952 section 2.3) at `start`, and the
 // position just past it.
@@ -2736,7 +2746,12 @@ fn gzip_parse_header(input: &ByteList, start: i32) -> Result<[GzipHeader, i32], 
     }
 
     // FLG bits (RFC 1952 section 2.3.1): FTEXT, FHCRC, FEXTRA, FNAME, FCOMMENT.
+    // The other three are reserved, and one set is an error (section 2.3.1.2).
     let flags = input[start + 3];
+    if flags & GZIP_FRESERVED != 0 {
+        builtin::cold_path();
+        return Result::Err(ZlibError::InvalidHeader);
+    }
     let mut header = GzipHeader::new();
     header.text = flags & GZIP_FTEXT != 0;
     header.hcrc = flags & GZIP_FHCRC != 0;

@@ -1084,6 +1084,41 @@ test "inflate zlib rejects preset dictionary (RFC 1950 2.2)" {
     assert inflate_zlib(&bad) matches { Err(ZlibError::PresetDictionaryNotSupported) };
 }
 
+// RFC 1950 section 2.2: CINFO above 7 is not allowed. CMF 0x88 is CM=8 with
+// CINFO=8, FLG 0x1C passes FCHECK, and the rest is an empty block and its
+// Adler-32.
+
+test "inflate zlib rejects CINFO above 7 (RFC 1950 2.2)" {
+    let bad: ByteList = [0x88, 0x1C, 0x03, 0x00, 0, 0, 0, 1];
+    assert inflate_zlib(&bad) matches { Err(ZlibError::InvalidHeader) };
+}
+
+// RFC 1950 section 2.2: ADLER32 follows the compressed data, so a byte between
+// them is read as part of the checksum, even where the input ends in the right
+// one.
+
+test "inflate zlib reads the Adler-32 right after the compressed data (RFC 1950 2.2)" {
+    let good = zlib_compress(&(b"abc" as ByteList));
+    let mut bad: ByteList = good[0..<good.len() - 4].to_list() as ByteList;
+    bad.push(0xAA);
+    bad.extend(&(good[good.len() - 4..<good.len()].to_list() as ByteList));
+    assert inflate_zlib(&bad) matches { Err(ZlibError::Adler32Mismatch) };
+}
+
+test "inflate zlib rejects a cut Adler-32 (RFC 1950 2.2)" {
+    let good = zlib_compress(&(b"abc" as ByteList));
+    let cut: ByteList = good[0..<good.len() - 1].to_list() as ByteList;
+    assert inflate_zlib(&cut) matches { Err(ZlibError::TruncatedTrailer) };
+}
+
+// Bytes after the Adler-32 are ignored, as bytes after the last gzip member are.
+
+test "inflate zlib ignores bytes after the trailer" {
+    let mut stream = zlib_compress(&(b"abc" as ByteList));
+    stream.push(0xAA);
+    assert inflate_zlib(&stream) matches { Ok(out) && out == b"abc" };
+}
+
 // A zlib stream shorter than header(2) + trailer(4) cannot be valid.
 
 test "inflate zlib rejects truncated stream (RFC 1950 2.2)" {
@@ -1102,11 +1137,11 @@ test "inflate zlib rejects reserved block type (RFC 1951 3.2.3)" {
 }
 
 // A zlib stream whose DEFLATE body ends before its final block's end-of-block
-// code is malformed. 0x63 opens a fixed-Huffman block (BFINAL=1, BTYPE=01)
-// with no room left to encode an end-of-block.
+// code is malformed. 0x63 opens a fixed-Huffman block (BFINAL=1, BTYPE=01),
+// and the ones after it are literals up to the end of the input.
 
 test "inflate zlib rejects truncated deflate body (RFC 1951 3.2.3)" {
-    let bad: ByteList = [0x78, 0x01, 0x63, 0, 0, 0, 1];
+    let bad: ByteList = [0x78, 0x01, 0x63, 0xFF, 0xFF, 0xFF, 0xFF];
     assert inflate_zlib(&bad) matches { Err(ZlibError::InvalidDeflateData) };
 }
 
@@ -1115,6 +1150,18 @@ test "inflate zlib rejects truncated deflate body (RFC 1951 3.2.3)" {
 test "inflate gzip reference member (RFC 1952)" {
     let gz = gzip_hello_world();
     assert inflate_gzip(&gz).unwrap() == b"hello world";
+}
+
+// RFC 1952 section 2.3.1.2: a decompressor must give an error indication if
+// any reserved FLG bit is set.
+
+test "inflate gzip rejects reserved FLG bits (RFC 1952 2.3.1.2)" {
+    for let bit of 5..<8 {
+        let mut gz = gzip_hello_world();
+        gz[3] = gz[3] | (1 << bit) as u8;
+        assert inflate_gzip(&gz) matches { Err(ZlibError::InvalidHeader) };
+        assert inflate_get_gzip_header(&gz) matches { Err(ZlibError::InvalidHeader) };
+    }
 }
 
 // RFC 1952 section 2.3.1: the CRC32 trailer must match the uncompressed data.
