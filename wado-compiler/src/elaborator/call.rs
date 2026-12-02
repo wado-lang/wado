@@ -2050,13 +2050,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         )?;
         let callee = match bare_callee {
             Some(callee) => callee,
-            None => match self.find_qualified_callee(site, effect_op, &mut resolved_args, ctx)? {
-                Some(callee) => callee,
-                None => {
+            None => {
+                if let Some(callee) =
+                    self.find_qualified_callee(site, effect_op, &mut resolved_args, ctx)?
+                {
+                    callee
+                } else {
                     self.report_unknown_callee(site, ctx);
                     return ControlFlow::Break(TypeTable::ERROR);
                 }
-            },
+            }
         };
         // Every shape above narrows to this one callee, so asking here asks for
         // all of them: naming an `#[unavailable]` declaration is the whole
