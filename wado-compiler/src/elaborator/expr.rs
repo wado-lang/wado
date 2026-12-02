@@ -5628,14 +5628,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Reconstruct the operand's expected type for `?` from the `?`-stripped
-    /// expected payload `u` and the function's return type: `Option<u>`, or
-    /// `Result<u, ?E>` with `?E` open, since `?` converts any error into the
-    /// function's and naming the function's would hand a closure inside the
-    /// operand an error type it never returns. `None` when there is no payload
-    /// or the return type is not an Option/Result (a `?`-misuse
-    /// `resolve_question_mark` reports).
+    /// expected payload `u` and the function's return type: `Option<u>` or
+    /// `Result<u, F>`. `None` when there is no payload or the return type is not
+    /// an Option/Result (a `?`-misuse `resolve_question_mark` reports).
     fn question_mark_operand_expected(
-        &mut self,
+        &self,
         expected_payload: Option<TypeId>,
         return_type: TypeId,
     ) -> Option<TypeId> {
@@ -5643,21 +5640,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if u == TypeTable::UNKNOWN || u == TypeTable::ERROR {
             return None;
         }
-        let returns_option = {
+        // `None` error slot => Option wrapper; `Some(err)` => Result<_, err>.
+        let result_err = {
             let tt = self.tysys.type_table.borrow();
             if tt.as_option(return_type).is_some() {
-                true
-            } else if tt.is_result(return_type) {
-                false
+                None
+            } else if let ResolvedType::Variant { type_args, .. } = tt.get(return_type)
+                && tt.is_result(return_type)
+                && type_args.len() == 2
+            {
+                Some(type_args[1])
             } else {
                 return None;
             }
         };
-        if returns_option {
-            return Some(self.tysys.type_table.borrow_mut().make_option(u));
-        }
-        let open_err = self.mint_infer_var();
-        Some(self.tysys.type_table.borrow_mut().make_result(u, open_err))
+        let mut tt = self.tysys.type_table.borrow_mut();
+        Some(match result_err {
+            None => tt.make_option(u),
+            Some(err) => tt.make_result(u, err),
+        })
     }
 
     /// Resolve the postfix `?`, desugaring `expr?` into a match that unwraps the
@@ -5675,7 +5676,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // generic call whose `T` is only in the Ok/Some payload infers from an
         // LHS annotation (`let v: U = call()?`) without a turbofish.
         let operand_expected = self.question_mark_operand_expected(expected_type, ctx.return_type);
-        let inner_type = self.resolve_expr(&qm.expr, ctx, operand_expected);
+        let inner_type = util::replaced(
+            self,
+            |e| &mut e.annotate_ctx.question_mark_operand_expected,
+            operand_expected,
+            |this| this.resolve_expr(&qm.expr, ctx, operand_expected),
+        )
+        .0;
         let tt = self.tysys.type_table.borrow();
         // The type `?` evaluates to, also what a rejected `?` still types as so
         // that one fault is reported once and not again by every use of it.
@@ -5771,13 +5778,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             _ => panic!("? return type must be Result<U, F>"),
         };
         drop(tt);
-        // What the operand left open of its error type the function's settles,
-        // so `?` passes it through unconverted where nothing else decided it.
-        let mut inner_err_type = self.apply_infer_holes(inner_err_type);
-        if self.type_has_infer_hole(inner_err_type) {
-            self.equate(inner_err_type, outer_err_type);
-            inner_err_type = self.apply_infer_holes(inner_err_type);
-        }
 
         // The `$qm_v` local is allocated for walk-order parity; reify rebuilds
         // the `?` desugar and its own bindings, so the index is not kept here.

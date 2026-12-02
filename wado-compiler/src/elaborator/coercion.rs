@@ -326,6 +326,14 @@ pub(super) struct ExpectedReturn {
     pub(super) expected: TypeId,
 }
 
+/// What a call's site expects of its own variables, substituted into an
+/// argument that takes its type from context. A closure takes them only where
+/// they are what the site requires.
+pub(super) struct ReturnHints {
+    vars: IndexMap<InferVarId, TypeId>,
+    reach_closures: bool,
+}
+
 /// The type `literals` take together where nothing else answers their
 /// variable: `f64` if one is a float, else `i32` unless every one is a byte
 /// literal.
@@ -854,20 +862,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &self,
         own_vars: &[TypeId],
         ret: Option<ExpectedReturn>,
-    ) -> IndexMap<InferVarId, TypeId> {
+    ) -> ReturnHints {
         let Some(ret) = ret else {
-            return IndexMap::default();
+            return ReturnHints {
+                vars: IndexMap::default(),
+                reach_closures: false,
+            };
         };
         let bindings = self.unify_expected_return(ret);
         let tt = self.tysys.type_table.borrow();
         // A pack's variable is no `InferVar`, and an element hint does not
         // reach a pack's literal anyway.
-        infer_var_answers(
+        let vars = infer_var_answers(
             &tt,
             bindings
                 .into_iter()
                 .filter(|&(var, answer)| own_vars.contains(&var) && !tt.contains_infer_var(answer)),
-        )
+        );
+        ReturnHints {
+            vars,
+            reach_closures: self.annotate_ctx.question_mark_operand_expected != Some(ret.expected),
+        }
     }
 
     /// The type `arg` is checked against where it takes its type from context:
@@ -880,20 +895,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &self,
         arg: &Expr,
         expected: TypeId,
-        hints: &IndexMap<InferVarId, TypeId>,
+        hints: &ReturnHints,
     ) -> TypeId {
         let takes_context = match arg {
-            Expr::TupleLiteral(_) | Expr::Closure(_) => true,
+            Expr::TupleLiteral(_) => true,
+            Expr::Closure(_) => hints.reach_closures,
             Expr::StructLiteral(lit) => lit.name.is_none(),
             _ => false,
         };
-        if !takes_context || hints.is_empty() {
+        if !takes_context || hints.vars.is_empty() {
             return expected;
         }
         self.tysys
             .type_table
             .borrow_mut()
-            .substitute_infer_vars(expected, hints)
+            .substitute_infer_vars(expected, &hints.vars)
     }
 
     fn unify_expected_return(&self, ret: ExpectedReturn) -> IndexMap<TypeId, TypeId> {
