@@ -575,11 +575,11 @@ pub fn digits(d: u64) -> i32 {
 }
 
 fn i2a_first(n: i32) -> char {
-    return unchecked char::from_u32(b'0' +(n / 10) as u32);
+    return unchecked char::from_u32(b'0' + (n / 10) as u32);
 }
 
 fn i2a_second(n: i32) -> char {
-    return unchecked char::from_u32(b'0' +(n % 10) as u32);
+    return unchecked char::from_u32(b'0' + (n % 10) as u32);
 }
 
 // Write nd decimal digits of val into buf at offset, right-to-left.
@@ -684,12 +684,12 @@ pub fn write_exp(buf: &mut String, d: u64, p: i32, nd: i32, upper: bool) {
 
     let abs_exp = i32::abs(exp);
     if abs_exp < 10 {
-        buf.push(unchecked char::from_u32(b'0' +abs_exp as u32));
+        buf.push(unchecked char::from_u32(b'0' + abs_exp as u32));
     } else if abs_exp < 100 {
         buf.push(i2a_first(abs_exp));
         buf.push(i2a_second(abs_exp));
     } else {
-        buf.push(unchecked char::from_u32(b'0' +(abs_exp / 100) as u32));
+        buf.push(unchecked char::from_u32(b'0' + (abs_exp / 100) as u32));
         buf.push(i2a_first(abs_exp % 100));
         buf.push(i2a_second(abs_exp % 100));
     }
@@ -829,12 +829,12 @@ pub fn write_exp_prec(buf: &mut String, d: u64, p: i32, nd: i32, precision: i32,
 
     let abs_exp = i32::abs(exp);
     if abs_exp < 10 {
-        buf.push(unchecked char::from_u32(b'0' +abs_exp as u32));
+        buf.push(unchecked char::from_u32(b'0' + abs_exp as u32));
     } else if abs_exp < 100 {
         buf.push(i2a_first(abs_exp));
         buf.push(i2a_second(abs_exp));
     } else {
-        buf.push(unchecked char::from_u32(b'0' +(abs_exp / 100) as u32));
+        buf.push(unchecked char::from_u32(b'0' + (abs_exp / 100) as u32));
         buf.push(i2a_first(abs_exp % 100));
         buf.push(i2a_second(abs_exp % 100));
     }

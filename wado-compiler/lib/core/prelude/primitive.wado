@@ -184,12 +184,12 @@ impl char {
         // Branchless: `c - 'a'` wraps for `c < 'a'`, so a single unsigned
         // compare covers both bounds — no short-circuit `&&` control-flow
         // diamond (fewer Wasm instructions in `to_ascii_*` and their callers).
-        return (*self as u32 - b'a') < 26;
+        return *self as u32 - b'a' < 26;
     }
 
     /// Returns true if the character is an ASCII uppercase letter: A-Z.
     pub fn is_ascii_uppercase(&self) -> bool {
-        return (*self as u32 - b'A') < 26;
+        return *self as u32 - b'A' < 26;
     }
 
     /// Converts an ASCII uppercase letter to lowercase. Non-ASCII and
@@ -213,7 +213,7 @@ impl char {
 
     /// Returns true if the character is an ASCII digit: 0-9.
     pub fn is_ascii_digit(&self) -> bool {
-        return (*self as u32 - b'0') < 10;
+        return *self as u32 - b'0' < 10;
     }
 
     /// Returns true if the character is an ASCII letter: a-z or A-Z.
