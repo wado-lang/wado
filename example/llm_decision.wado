@@ -22,61 +22,78 @@ use { to_bytes } from "core:json";
 use { HttpClient } from "core:http_client";
 use { HashMap } from "core:collections";
 
+#[wire(tag = "type", name_policy = "snake_case")]
+variant Question {
+    Choice(ChoiceQuestion),
+    Score(ScoreQuestion),
+    Noul(NoulQuestion),
+}
+
 struct ChoiceQuestion {
-    #[wire(name = "type")]
-    kind: String = "choice",
     instructions: String,
     criteria: HashMap<String, String>,
 }
 
 struct ScoreQuestion {
-    #[wire(name = "type")]
-    kind: String = "score",
     instructions: String,
     criteria: List<String>,
 }
 
 struct NoulQuestion {
-    #[wire(name = "type")]
-    kind: String = "noul",
     instructions: String,
-}
-
-struct Questions {
-    department: ChoiceQuestion,
-    frustration: ScoreQuestion,
-    is_urgent: NoulQuestion,
 }
 
 struct DecisionRequest {
     model: String,
     state: String,
-    questions: Questions,
+    questions: HashMap<String, Question>,
+}
+
+/// A provider may decline one question and still answer the others, and only
+/// the value itself is required of an answer.
+#[wire(tag = "type", name_policy = "snake_case")]
+variant Answer {
+    Choice(ChoiceAnswer),
+    Score(ScoreAnswer),
+    Noul(NoulAnswer),
+    Refusal,
 }
 
 struct ChoiceAnswer {
     choice: String,
-    confidence: f64,
+    confidence: Option<f64> = null,
 }
 
 struct ScoreAnswer {
     score: f64,
-    confidence: f64,
+    confidence: Option<f64> = null,
 }
 
 struct NoulAnswer {
     noul: f64,
 }
 
-struct Answers {
-    department: ChoiceAnswer,
-    frustration: ScoreAnswer,
-    is_urgent: NoulAnswer,
+impl Display for Answer {
+    fn fmt(&self, f: &mut Formatter) {
+        match self {
+            Choice(a) => f.write_str(`${a.choice}${confidence_note(a.confidence)}`),
+            Score(a) => f.write_str(`${a.score:.2}${confidence_note(a.confidence)}`),
+            Noul(a) => f.write_str(`${a.noul:.2}`),
+            _::Refusal => f.write_str("refused"),
+        }
+    }
+}
+
+fn confidence_note(confidence: Option<f64>) -> String {
+    let Some(c) = confidence else {
+        return "";
+    };
+    return ` (confidence ${c:.2})`;
 }
 
 struct DecisionResponse {
     model: String,
-    answers: Answers,
+    answers: HashMap<String, Answer>,
 }
 
 #[param(from_env = "DECISION_MODEL")]
@@ -91,19 +108,19 @@ export fn run() with (Stdout, Stderr, Environment, Client) {
         model: DECISION_MODEL,
         state: "Our API integration started returning 500 errors on every request about 20 minutes ago, and we can't process any customer orders until this is fixed.",
         questions: {
-            department: {
+            department: Question::Choice({
                 instructions: "Which team should handle this",
                 criteria: {
                     billing: "Payment or subscription issues",
                     technical: "Bugs or integration problems",
                     sales: "Pricing or account questions",
                 },
-            },
-            frustration: {
+            }),
+            frustration: Question::Score({
                 instructions: "How frustrated the customer appears",
                 criteria: ["Calm, just stating facts", "Frustrated but civil", "Very angry, strong language"],
-            },
-            is_urgent: { instructions: "The message conveys urgency or time-sensitivity" },
+            }),
+            is_urgent: Question::Noul({ instructions: "The message conveys urgency or time-sensitivity" }),
         },
     };
     let client = HttpClient::new("https://openrouter.ai/api/alpha", {
@@ -126,12 +143,9 @@ export fn run() with (Stdout, Stderr, Environment, Client) {
         Err(e) => panic(`failed to parse JSON response: ${e}`),
     };
 
-    let answers = parsed.answers;
     println(`model: ${parsed.model}`);
-    println(`department: ${answers.department.choice} (confidence ${answers.department.confidence:.2})`);
-    let top_level = request.questions.frustration.criteria.len() - 1;
-    println(
-        `frustration: ${answers.frustration.score:.2} of 0..=${top_level} (confidence ${answers.frustration.confidence:.2})`,
-    );
-    println(`is_urgent: ${answers.is_urgent.noul:.2}`);
+    // Providers answer in an order of their own.
+    for let [name, _] of request.questions.entries() {
+        println(`${name}: ${parsed.answers.get(*name).unwrap()}`);
+    }
 }

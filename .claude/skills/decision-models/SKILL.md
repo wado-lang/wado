@@ -13,7 +13,11 @@ and others behind one API, the Decisions API. A working client is
 `example/llm_decision.wado`.
 
 Everything below was checked against the live APIs on 2026-12-03. The API is
-`alpha` on OpenRouter, so check again before relying on a detail.
+`alpha` on OpenRouter, so check again before relying on a detail. The schema is
+the source to check against: OpenRouter publishes its OpenAPI 3.1 document at
+`https://openrouter.ai/openapi.json` (and `.yaml`), where the Decisions API is
+`/api/alpha/decisions` and its types are the `Decisions*` schemas. The
+`description` of each field states rules this skill does not repeat.
 
 ## How It Differs from a Chat Model
 
@@ -77,19 +81,42 @@ curl -sS https://openrouter.ai/api/alpha/decisions \
 ```
 
 `state` is a string, a JSON object, or an array. An object lets the
-instructions name its fields. An array may mix text with images, each as
-`{"type": "image_url", "image_url": {"url": "data:image/png;base64,…"}}`.
+instructions name its fields.
 
 `questions` maps a name you choose to a question. The name is never sent to the
 model, so the meaning goes in `instructions` and `criteria`. Every question
 sees the same state and is answered independently, in one call.
+`instructions` and each description in `criteria` may be a string, or a JSON
+object or array of structured guidance.
 
-| `type`   | Asks                           | `criteria`                                         |
-| -------- | ------------------------------ | -------------------------------------------------- |
-| `choice` | Which option fits              | Required: an object, option name to description    |
-| `score`  | Where on an ordered rubric     | Required: an array of 1 to 10 levels, lowest first |
-| `noul`   | How likely a statement is true | Optional; must be an object if present             |
-| `box`    | Where something is in an image | None                                               |
+| `type`   | Asks                           | `criteria`                                                     |
+| -------- | ------------------------------ | -------------------------------------------------------------- |
+| `choice` | Which option fits              | Required: an object, option name to description                |
+| `score`  | Where on an ordered rubric     | Required: an array of levels, lowest first; Jev takes 1 to 10  |
+| `noul`   | How likely a statement is true | Optional: `{"true": …, "false": …}`, what counts as yes and no |
+| `box`    | Where something is in an image | None                                                           |
+
+OpenRouter checks that a noul's `criteria` is an object but not its keys, so a
+misspelled key passes and is silently not the guidance meant.
+
+The other request fields are optional: `provider` (routing preferences, as on
+chat completions), `session_id`, `trace` and `user`.
+
+### Images
+
+An image goes in one of two ways, and one request may use both:
+
+- An `image_url` part as an item of a `state` array:
+  `{"type": "image_url", "image_url": {"url": "data:image/png;base64,…"}}`.
+- An entry of `assets`, named and written once, then referred to by its name:
+  `"assets": {"photo": {"type": "image", "format": "png", "data_base64": "…"}}`
+  with the bare base64, no `data:` prefix. Every asset must be referred to, or
+  the request fails.
+
+Jev reads an asset's name anywhere in `state`, `instructions` or `criteria`,
+even inside longer text. For every other provider OpenRouter turns the
+reference into an `image_url` part, so there it must be a whole string that is
+an item of a `state` array; inside longer text it fails with 400.
 
 ## The Answer
 
@@ -119,6 +146,17 @@ sees the same state and is answered independently, in one call.
 - `confidence` is 1 when all probability sits on one outcome and 0 when it is
   spread evenly. For a choice of `n` options it is
   `(p_max − 1/n) / (1 − 1/n)`.
+- `{"type": "refusal"}` is a question the provider declined. It carries no
+  value, and the other questions are still answered.
+
+Only `type` and the value itself (`choice`, `score`, `noul`, `box`) are
+required of an answer; `probabilities`, `confidence` and `legend` may be
+absent. A client that types the answers makes those optional and has a case for
+`refusal`, as `example/llm_decision.wado` does. Answers come in an order of the
+provider's own, not the questions'.
+
+Beside `answers`, a response may carry `annotations`, the web sources the
+provider used (`url_citation`), and `usage.input_tokens_details.cached_tokens`.
 
 `confidence` measures how concentrated the answer is, not how likely it is to
 be right. To decide whether to act, threshold the probability itself: the
@@ -163,22 +201,23 @@ TypeSafe also serves Jev directly, with its own key, at
 `POST https://api.typesafe.ai/v1/systemone`. The question and answer shapes are
 the same. The differences:
 
-|                 | OpenRouter                                       | TypeSafe                                                                                                      |
-| --------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| Model id        | `~typesafe/jev-latest`, `typesafe/jev-1.14`      | `jev-latest`, `jev-1.14`                                                                                      |
-| Images          | `image_url` parts in `state`                     | Named `assets`, referred to from `state`, behind the `TypeSafe-Danger-Zone-Images: true` header; or multipart |
-| Response extras | `id`, `provider`, `usage.cost`                   | None                                                                                                          |
-| Model list      | `GET /api/v1/models?output_modalities=decisions` | `GET /v1/models`                                                                                              |
+|                 | OpenRouter                                       | TypeSafe                                                                            |
+| --------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| Model id        | `~typesafe/jev-latest`, `typesafe/jev-1.14`      | `jev-latest`, `jev-1.14`                                                            |
+| Images          | `assets` or `image_url` parts; no header         | `assets` behind the `TypeSafe-Danger-Zone-Images: true` header, or a multipart body |
+| Response extras | `id`, `provider`, `usage.cost`                   | None                                                                                |
+| Model list      | `GET /api/v1/models?output_modalities=decisions` | `GET /v1/models`                                                                    |
 
 TypeSafe's documentation is at `https://docs.typesafe.ai`; its index for agents
 is `https://docs.typesafe.ai/llms.txt`.
 
 ## In Wado
 
-`example/llm_decision.wado` types each question and each answer as its own
-struct, so a misspelled field is a compile error. A question's `type` is a
-keyword in Wado, so the field is `kind` with `#[wire(name = "type")]` and a
-default of the type's name. An answer struct lists only the fields it reads;
+`example/llm_decision.wado` types a question and an answer each as a
+`variant` under `#[wire(tag = "type", name_policy = "snake_case")]`, which
+reads and writes the `type` key beside the case's fields. The answer variant
+has a payload-less `Refusal` case, and its optional fields are
+`Option<f64> = null`. A payload struct lists only the fields it reads;
 deserialization skips the rest. The model is the `DECISION_MODEL` build input,
 so trying another model needs no edit:
 
