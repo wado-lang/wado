@@ -1,0 +1,26 @@
+use { parse } from "../src/lib.wado";
+
+test "a Dart 3 library parses" {
+    let source = "
+class Point {
+  final int x, y;
+  const Point(this.x, this.y);
+}
+
+String describe(Object o) => switch (o) {
+  Point(x: 0, y: 0) => 'origin',
+  Point(:var x, :var y) => 'at ${x}, ${y + 1}',
+  _ => 'other',
+};
+
+Future<int> f() async {
+  var (a, b) = (1, 2);
+  await Future.value(a);
+  return a + b;
+}
+
+int await = 1;
+";
+    let result = parse(source);
+    assert result.diagnostics.is_empty(), `${result.diagnostics.len()}`;
+}

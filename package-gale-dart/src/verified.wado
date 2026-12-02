@@ -1,0 +1,11 @@
+//! The Dart parser under `prediction: "verify"`, which checks each static pick
+//! against the ATN simulator. A clause of its own, so a compilation importing
+//! this module must not import `lib.wado`.
+
+internal use { parse as verified, VerifyMismatch } from "../assets/grammar/Dart.g4"
+    with {
+        generator: {
+            module: "wado-lang:gale",
+            options: { prediction: "verify" },
+        },
+    };

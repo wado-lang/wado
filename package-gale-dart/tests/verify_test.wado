@@ -1,0 +1,12 @@
+use { verified } from "../src/verified.wado";
+
+test "a class field declared `final` with no type agrees with the simulator" {
+    for let source of ["class C { final x = 1; }", "class C { final _c = const M('a'); }"] {
+        match verified(&source) {
+            Ok(r) => {
+                assert r.diagnostics.is_empty(), `${r.diagnostics.len()}: ${source}`;
+            },
+            Err(m) => panic(`${m}: ${source}`),
+        }
+    }
+}
