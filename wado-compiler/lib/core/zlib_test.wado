@@ -925,7 +925,8 @@ test "distance codes 30 and 31 are rejected" {
 
 // RFC 1951 section 3.2.5 gives length code 284 the lengths 227 to 257, so its
 // five extra bits leave the value 31 unassigned; 258 is code 285's. Each match
-// copies the literal before it.
+// copies the literal before it. Unpadded, the byte-at-a-time path decodes the
+// match; padded, the fast loop still holds enough input once past the literal.
 
 fn literal_then_match(length_symbol: i32, extra: i32, padding: i32) -> Result<ByteList, ZlibError> {
     let mut w = BitWriter::new();
@@ -939,7 +940,7 @@ fn literal_then_match(length_symbol: i32, extra: i32, padding: i32) -> Result<By
 }
 
 test "length code 284 with extra bits 31 is rejected" {
-    for let padding of [0, 8] {
+    for let padding of [0, 16] {
         assert literal_then_match(284, 31, padding) matches { Err(ZlibError::InvalidDeflateData) };
         assert literal_then_match(284, 30, padding) matches { Ok(out) && out.len() == 258 };
         assert literal_then_match(285, 0, padding) matches { Ok(out) && out.len() == 259 };
