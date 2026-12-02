@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796234025030,
+  "lastUpdate": 1796245213843,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86341,6 +86341,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5d52b85765f9529fa150bf83eeb20609533d07c4"
         },
         "date": 1796234023772,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27523,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7bd347266d3ea301f774d4bbc2f8b1ae52f38f27",
+          "message": "Merge pull request #2873 from wado-lang/compiler/nir-iteration-speed\n\nperf(compiler): answer whole-body questions once per body, cutting Gemma 3 -O2 by 18%",
+          "timestamp": "2026-12-03T05:47:00+09:00",
+          "tree_id": "ad941b67eecc9887aa671c891e15f2f3c4efdca7",
+          "url": "https://github.com/wado-lang/wado/commit/7bd347266d3ea301f774d4bbc2f8b1ae52f38f27"
+        },
+        "date": 1796245212902,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
