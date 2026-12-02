@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796200377203,
+  "lastUpdate": 1796201477599,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85901,6 +85901,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5d9a81cfb5167650cb7e275be8a1138658f44f58"
         },
         "date": 1796200376108,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ea7d301642d0df5b5de6d125e0669c08752da959",
+          "message": "Merge pull request #2860 from wado-lang/ccr-f0010f7e-dmdgyw\n\nfix(elaborator): report an unknown callee once, not again through its closure argument",
+          "timestamp": "2026-12-02T17:14:42+09:00",
+          "tree_id": "41de2c8f9016c6a102468db15761875d1fb4f8cd",
+          "url": "https://github.com/wado-lang/wado/commit/ea7d301642d0df5b5de6d125e0669c08752da959"
+        },
+        "date": 1796201476704,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
