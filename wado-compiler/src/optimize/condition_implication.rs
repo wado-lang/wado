@@ -2638,6 +2638,14 @@ fn floor_of(facts: &[Fact], key: BoundKey) -> Option<i64> {
 /// a false "modifies" only keeps a fact, never invents one).
 fn invalidate(engine: &Engine, node: NodeRef, facts: &mut Vec<Fact>, summaries: &mut Summaries) {
     let summary = summaries.of(engine, node);
+    // Most nodes write nothing, and then only a trap can cost a fact: a site
+    // the code past it no longer stands behind.
+    if summary.writes_nothing() {
+        if !summary.quiet {
+            facts.retain(|f| !matches!(f, Fact::Site(_)));
+        }
+        return;
+    }
     let kept = |key: BoundKey| bound_root(key).is_none_or(|root| !summary.modifies(engine, root));
     let quiet = !facts.iter().any(|f| matches!(f, Fact::Site(_))) || summary.quiet;
     facts.retain(|f| match *f {
