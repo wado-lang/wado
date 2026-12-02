@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796215556074,
+  "lastUpdate": 1796218223442,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86180,6 +86180,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "zlib",
             "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4ee00d6ba338e2ec9eded893d777a66e9fe6ea3f",
+          "message": "Merge pull request #2866 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(zlib)!: judge core:zlib against the RFCs with a Lean oracle, and a Format-based API",
+          "timestamp": "2026-12-02T22:08:48+09:00",
+          "tree_id": "83d69baa038424ef11cc51edf2725e10b7a3a10d",
+          "url": "https://github.com/wado-lang/wado/commit/4ee00d6ba338e2ec9eded893d777a66e9fe6ea3f"
+        },
+        "date": 1796218222561,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27523,
             "unit": "bytes"
           },
           {
