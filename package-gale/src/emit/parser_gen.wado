@@ -250,6 +250,7 @@ internal fn gen_parser(w: &mut CodeWriter, lowered: &LoweredGrammar, members: &M
         w,
         ctx.settings.trace,
         ctx.plan.needs_atn,
+        !ctx.plan.atn_groups.is_empty(),
         ctx.settings.emit_actions,
         ctx.settings.emit_fragment_recovery(),
         ctx.settings.emit_scan_gate(),
@@ -7384,7 +7385,11 @@ fn gated_dfa_pick(atn_dec: i32, gates: &List<AtnGate>, side: PickSide, prec: &St
     let [tokens, pos] = pick_reads(side);
     let decide = sll_gated_fn_name(atn_dec);
     ctx.cursor.note_ref(&decide);
-    let call = `${decide}(${tokens}, ${pos})`;
+    let call = if ctx.plan.atn_groups.is_empty() {
+        `${decide}(${tokens}, ${pos})`;
+    } else {
+        `${decide}(${tokens}, &${ctx.atn_path()}.group_ends, ${pos})`;
+    };
     if !ctx.settings.prediction.verifies() || side matches { _::Scan } {
         return call;
     }

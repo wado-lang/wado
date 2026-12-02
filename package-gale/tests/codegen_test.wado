@@ -8323,3 +8323,29 @@ WS : ' ' -> skip ;
     assert parses(g4, "s", inputs) == want;
     assert parses(g4, "s", inputs, &GenerateOptions { prediction: PredictionMode::Verify }) == want;
 }
+
+// The arguments may run longer than any fixed lookahead, so only stepping over
+// the group they sit in reaches the `x` or `y` that decides. Trees from the
+// jar; an unbalanced input is rejected either way.
+test "a decision past a group of any length parses through the group edge" {
+    let g4 = "grammar Args;
+s : ID args X | ID args Y ;
+args : L (e (C e)*)? R ;
+e : ID | ID args | L e R ;
+ID : [a-w]+ ;
+L : '(' ;
+R : ')' ;
+C : ',' ;
+X : 'x' ;
+Y : 'y' ;
+WS : ' ' -> skip ;
+";
+    let inputs: List<String> = ["f() x", "f(a(b), ((c)), d) y", "f(a x", "f(a)) y"];
+    let want = "f() x => (s f (args ( )) x)
+f(a(b), ((c)), d) y => (s f (args ( (e a (args ( (e b) ))) , (e ( (e ( (e c) )) )) , (e d) )) y)
+f(a x => error
+f(a)) y => error
+";
+    assert parses(g4, "s", inputs) == want;
+    assert parses(g4, "s", inputs, &GenerateOptions { prediction: PredictionMode::Verify }) == want;
+}

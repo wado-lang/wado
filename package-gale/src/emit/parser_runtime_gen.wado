@@ -485,6 +485,7 @@ internal fn gen_parser_struct<S: AsStrSlice>(
     w: &mut CodeWriter,
     trace: bool,
     needs_atn: bool,
+    atn_groups: bool,
     emit_actions: bool,
     fragment_recovery: bool,
     scan_gate: bool,
@@ -606,7 +607,11 @@ internal fn gen_parser_struct<S: AsStrSlice>(
             if trace {
                 init.push_str(", trace_depth: 0");
             }
-            if needs_atn {
+            if atn_groups {
+                init.push_str(
+                    `, ${ATN_HANDLE}: ${ATN_PREDICTOR_TYPE} { ..${ATN_PREDICTOR_TYPE}::new(), group_ends: atn_group_ends(&kinds, &ATN_GROUP_CLOSERS) }, atn_ret_pending: -1`,
+                );
+            } else if needs_atn {
                 init.push_str(`, ${ATN_HANDLE}: ${ATN_PREDICTOR_TYPE}::new(), atn_ret_pending: -1`);
             }
             init.push_str(", b: TreeBuilder::with_capacity(tokens.len() * 4), diagnostics: []");
