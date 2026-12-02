@@ -1,11 +1,6 @@
 // Ask a decision model about a support ticket through OpenRouter's Decisions
-// API.
-//
-// A decision model writes no text. A request carries a `state` (the content to
-// judge) and named, typed questions; the response answers each under the same
-// name: `choice` picks one option, `score` places the state on an ordered
-// rubric, and `noul` gives the probability a statement is true. Every model
-// the API serves takes the same request, so only the model id changes.
+// API. Every model the API serves takes the same request, so only the model id
+// changes.
 //
 // Requires OPENROUTER_API_KEY in the environment. The model is a build input:
 // DECISION_MODEL in the environment, or `-D DECISION_MODEL=...`.
@@ -61,7 +56,7 @@ variant Answer {
 
 struct ChoiceAnswer {
     choice: String,
-    confidence: Option<f64> = null,
+    probabilities: Option<HashMap<String, f64>> = null,
 }
 
 struct ScoreAnswer {
@@ -76,19 +71,22 @@ struct NoulAnswer {
 impl Display for Answer {
     fn fmt(&self, f: &mut Formatter) {
         match self {
-            Choice(a) => f.write_str(`${a.choice}${confidence_note(a.confidence)}`),
-            Score(a) => f.write_str(`${a.score:.2}${confidence_note(a.confidence)}`),
+            Choice(a) => {
+                let p = a.probabilities.map(|p| p.get(a.choice).unwrap());
+                f.write_str(`${a.choice}${note("probability", p)}`);
+            },
+            Score(a) => f.write_str(`${a.score:.2}${note("confidence", a.confidence)}`),
             Noul(a) => f.write_str(`${a.noul:.2}`),
             _::Refusal => f.write_str("refused"),
         }
     }
 }
 
-fn confidence_note(confidence: Option<f64>) -> String {
-    let Some(c) = confidence else {
+fn note(label: String, value: Option<f64>) -> String {
+    let Some(v) = value else {
         return "";
     };
-    return ` (confidence ${c:.2})`;
+    return ` (${label} ${v:.2})`;
 }
 
 struct DecisionResponse {

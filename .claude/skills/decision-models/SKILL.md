@@ -8,9 +8,8 @@ description: "What a decision model (TypeSafe's Jev and its peers, a.k.a. System
 A decision model reads content and answers typed questions about it with
 probabilities. It writes no text. TypeSafe released the first, Jev, in
 September 2026 and calls the class System One models, after Kahneman's fast,
-intuitive System 1. By December 2026 Google, OpenAI, Microsoft, Perplexity,
-Cloudflare, Liquid, Upstage and others serve their own, all behind one request
-shape.
+intuitive System 1. Other makers serve their own behind the same request shape;
+the listing under Where to Look names them.
 
 ## The Contract
 
@@ -54,7 +53,9 @@ temperature fitted on questions with known answers then calibrates them.
   0 and 2; the probabilities tell which.
 - `confidence` measures how concentrated the distribution is: 1 when all weight
   is on one outcome, 0 when it is spread evenly. For a choice of `n` options it
-  is `(p_max − 1/n) / (1 − 1/n)`. It is not the probability of being right.
+  is `(p_max − 1/n) / (1 − 1/n)`. A score's also weighs how far the weight lies
+  from the top level: over three levels, (0, 0.5, 0.5) gives 0.25 and
+  (0.5, 0, 0.5) gives 0. Neither is the probability of being right.
 - Act on the probability of the outcome the code will act on: the chosen
   option's for a choice, `noul` itself for a noul, the deciding level's for a
   score. Use a score's `confidence` to catch an answer split between distant
@@ -68,8 +69,9 @@ temperature fitted on questions with known answers then calibrates them.
 
 - Code owns the workflow; the model makes narrow judgments inside it. What code
   can decide, code decides.
-- Put in the state only what the questions need, as structured JSON, so a
-  question can name a field.
+- Put in the state only what the questions need. A string serves one piece of
+  text; once there are several, a JSON object names each so a question can
+  refer to it.
 - The question's name is never sent to the model. The meaning goes in
   `instructions` and `criteria`.
 - Ask atomic questions, one property each, and many of them in one request: the
@@ -89,9 +91,8 @@ provider may omit `probabilities` or `confidence`, and answers may come in an
 order of the provider's own. Type the answers as the schema requires, not as
 one provider returns them.
 
-Models also disagree on judgment. On the ticket in
-`example/llm_decision.wado`, eight models agreed on the choice and the noul but
-spread over half of the 0–2 score scale. Calibration is per model, so
+Models also disagree on judgment, most on a score, where levels leave room for
+it. Calibration is per model, so
 thresholds tuned on one do not carry to another; compare models on your own
 questions with known answers before switching.
 
