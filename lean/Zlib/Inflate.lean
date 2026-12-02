@@ -164,7 +164,10 @@ def codes (lit dist : Huffman) : Nat → Dec Unit
       throw .invalidLengthSymbol
     else
       let i := sym - 257
-      let len := lengthBase[i]! + (← bits lengthExtra[i]!)
+      let extra ← bits lengthExtra[i]!
+      -- Code 284 covers lengths 227 to 257; its extra value 31 is unassigned.
+      if sym == 284 && extra == 31 then throw .invalidLengthSymbol
+      let len := lengthBase[i]! + extra
       let d ← dist.decode
       if d ≥ 30 then throw .invalidDistanceSymbol
       let distance := distBase[d]! + (← bits distExtra[d]!)

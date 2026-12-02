@@ -1087,6 +1087,18 @@ impl Output {
 // refill writes the same bytes again. True where the block ended, false where
 // the input ran low with the block still open.
 
+// RFC 1951 section 3.2.5 gives code 284 the lengths 227 to 257, though its five
+// extra bits also reach 258, which is code 285's alone.
+
+fn match_length(base: i32, extra_bits: i32, extra: i32) -> Result<i32, ZlibError> {
+    let length = base + extra;
+    if length == 258 && extra_bits == 5 {
+        builtin::cold_path();
+        return Result::Err(ZlibError::InvalidDeflateData);
+    }
+    return Result::Ok(length);
+}
+
 fn inflate_fast(state: &mut InflateState, input: &LinearArray<u8>, output: &mut Output) -> Result<bool, ZlibError> {
     let codes = &state.codes;
     let lencode_off = state.lencode_off;
@@ -1124,7 +1136,7 @@ fn inflate_fast(state: &mut InflateState, input: &LinearArray<u8>, output: &mut 
             break;
         }
         let length_extra = op & 15;
-        let length = code_val(here) + low_bits(hold, length_extra);
+        let length = match_length(code_val(here), length_extra, low_bits(hold, length_extra))?;
         hold >>= length_extra as u64;
         bits -= length_extra;
 
@@ -1339,7 +1351,7 @@ fn inflate_codes(state: &mut InflateState, input: &LinearArray<u8>, output: &mut
         }
         let length_extra = op & 15;
         state.need_bits(input, length_extra)?;
-        let length = code_val(here) + state.take_bits(length_extra);
+        let length = match_length(code_val(here), length_extra, state.take_bits(length_extra))?;
 
         let dist_here = state.decode(input, state.distcode_off, state.distbits)?;
         let dist_op = code_op(dist_here);

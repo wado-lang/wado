@@ -923,6 +923,29 @@ test "distance codes 30 and 31 are rejected" {
     }
 }
 
+// RFC 1951 section 3.2.5 gives length code 284 the lengths 227 to 257, so its
+// five extra bits leave the value 31 unassigned; 258 is code 285's. Each match
+// copies the literal before it.
+
+fn literal_then_match(length_symbol: i32, extra: i32, padding: i32) -> Result<ByteList, ZlibError> {
+    let mut w = BitWriter::new();
+    open_fixed_block(&mut w);
+    huffman(&mut w, 0x30 + 65, 8);
+    huffman(&mut w, 0b11000000 + length_symbol - 280, 8);
+    w.write_bits(extra as u32, if length_symbol == 284 { 5 } else { 0 });
+    huffman(&mut w, 0, 5);
+    huffman(&mut w, 0, 7);
+    return decode(&finish(&w, padding), Format::Raw).map(|d| d.output);
+}
+
+test "length code 284 with extra bits 31 is rejected" {
+    for let padding of [0, 8] {
+        assert literal_then_match(284, 31, padding) matches { Err(ZlibError::InvalidDeflateData) };
+        assert literal_then_match(284, 30, padding) matches { Ok(out) && out.len() == 258 };
+        assert literal_then_match(285, 0, padding) matches { Ok(out) && out.len() == 259 };
+    }
+}
+
 // RFC 1951 section 3.2.4: LEN and NLEN take four bytes after the header byte.
 
 test "a stored block cut inside LEN or NLEN is rejected" {
