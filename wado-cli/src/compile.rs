@@ -1049,6 +1049,38 @@ pub(crate) async fn build_load(
     Ok((host, outcome.invocations))
 }
 
+/// The source of `path`, and [`build_load`] over it on a filesystem host at
+/// `knobs`' log level.
+pub(crate) async fn load_source(
+    path: &Path,
+    project: Option<manifest::ProjectManifest>,
+    knobs: &CompileKnobs,
+    subcommand: &str,
+    settled: &mut Settled,
+) -> Result<
+    (
+        String,
+        FilesystemCompilerHost,
+        wado_compiler::kiln::InvocationIndex,
+    ),
+    CliExit,
+> {
+    let source = fs::read_to_string(path)
+        .map_err(|e| CliExit::error(format!("reading '{}': {e}", path.display())))?;
+    let base_path = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    let (host, invocations) = Box::pin(build_load(
+        path,
+        &source,
+        project,
+        FilesystemCompilerHost::with_log_level(base_path, knobs.log_level),
+        knobs.no_cache,
+        subcommand,
+        settled,
+    ))
+    .await?;
+    Ok((source, host, invocations))
+}
+
 fn manifest_error(error: DiscoveryError) -> PipelineError {
     PipelineError::Manifest(Box::new(error))
 }

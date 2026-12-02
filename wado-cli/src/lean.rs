@@ -9,8 +9,7 @@ use lexopt::Arg::Value;
 use wado_lsp::host::discovery::Disk;
 
 use crate::args::{self, CliExit};
-use crate::compile::{Settled, build_load, load_nearest_manifest};
-use crate::compiler_host::FilesystemCompilerHost;
+use crate::compile::{Settled, load_nearest_manifest, load_source};
 use crate::knobs::{CompileKnobOpt, CompileKnobs};
 
 pub struct LeanOptions {
@@ -125,16 +124,11 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<LeanOptions, CliExit> {
 
 pub async fn run(opts: LeanOptions) -> Result<(), CliExit> {
     let path = Path::new(&opts.input);
-    let source = fs::read_to_string(path)
-        .map_err(|e| CliExit::error(format!("reading '{}': {e}", path.display())))?;
-    let base_path = path.parent().map(Path::to_path_buf).unwrap_or_default();
     let manifest_pair = load_nearest_manifest(path, &Disk).map_err(CliExit::error)?;
-    let (host, invocations) = build_load(
+    let (source, host, invocations) = load_source(
         path,
-        &source,
         manifest_pair,
-        FilesystemCompilerHost::with_log_level(base_path, opts.knobs.log_level),
-        opts.knobs.no_cache,
+        &opts.knobs,
         "lean",
         &mut Settled::default(),
     )

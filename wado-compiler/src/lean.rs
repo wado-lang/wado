@@ -844,8 +844,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         let TirExprKind::Call { func, args, .. } = &expr.unmoved().kind else {
             return Ok(None);
         };
-        let (receiver, rest) = args.split();
-        let args: Vec<&TirExpr> = receiver.into_iter().chain(rest).map(|a| &a.expr).collect();
+        let args: Vec<&TirExpr> = args.iter().map(|a| &a.expr).collect();
         let lent: Vec<(usize, Place)> = args
             .iter()
             .enumerate()
@@ -965,17 +964,10 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 }
             }
             TirExprKind::ArrayLiteral { elements } => {
-                let mut parts = Vec::new();
-                for element in elements {
-                    parts.push(self.expr(element)?);
-                }
-                format!("#[{}]", parts.join(", "))
+                format!("#[{}]", self.exprs(elements)?.join(", "))
             }
             TirExprKind::TupleLiteral { elements } => {
-                let mut parts = Vec::new();
-                for element in elements {
-                    parts.push(self.expr(element)?);
-                }
+                let parts = self.exprs(elements)?;
                 match parts.len() {
                     0 => "()".to_string(),
                     _ => format!("({})", parts.join(", ")),
@@ -994,9 +986,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 format!("({{ {} }} : {ty})", parts.join(", "))
             }
             TirExprKind::Call { func, args, .. } => {
-                let (receiver, rest) = args.split();
-                let args: Vec<&TirExpr> =
-                    receiver.into_iter().chain(rest).map(|a| &a.expr).collect();
+                let args: Vec<&TirExpr> = args.iter().map(|a| &a.expr).collect();
                 self.call(func, &args)?
             }
             TirExprKind::If {
@@ -1016,6 +1006,13 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 )));
             }
         })
+    }
+
+    fn exprs<'e>(
+        &mut self,
+        exprs: impl IntoIterator<Item = &'e TirExpr>,
+    ) -> Result<Vec<String>, LeanError> {
+        exprs.into_iter().map(|e| self.expr(e)).collect()
     }
 
     /// The value of a branch that is one expression.
@@ -1088,10 +1085,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     }
 
     fn call(&mut self, func: &FunctionRef, args: &[&TirExpr]) -> Result<String, LeanError> {
-        let mut values = Vec::new();
-        for arg in args {
-            values.push(self.expr(arg)?);
-        }
+        let values = self.exprs(args.iter().copied())?;
         if let Some(builtin) = func.intrinsic() {
             return match (builtin, values.as_slice()) {
                 ("array_get_value", [array, index]) => {

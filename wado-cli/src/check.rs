@@ -17,7 +17,7 @@ use wado_lsp::host::discovery::Disk;
 use crate::args::{self, CliExit};
 use crate::build;
 use crate::compile::{
-    Settled, attach_manifest_and_component_deps, build_load, load_nearest_manifest,
+    Settled, attach_manifest_and_component_deps, load_nearest_manifest, load_source,
     maybe_run_pipeline_for, pipeline_exit,
 };
 use crate::compiler_host::FilesystemCompilerHost;
@@ -347,25 +347,11 @@ async fn check_entry(
     opts: &CheckOptions,
     settled: &mut Settled,
 ) -> Result<InvocationIndex, CliExit> {
-    let base_path = path
-        .parent()
-        .map(std::path::Path::to_path_buf)
-        .unwrap_or_default();
-    let source = std::fs::read_to_string(path)
-        .map_err(|e| CliExit::error(format!("reading '{}': {e}", path.display())))?;
     let (target_world, lib_world) = world.options();
     // The pipeline a build runs, writes included. A route of its own would be a
     // second behaviour to hold in step with this one.
-    let (host, invocations) = Box::pin(build_load(
-        path,
-        &source,
-        manifest_pair,
-        FilesystemCompilerHost::with_log_level(base_path, opts.knobs.log_level),
-        opts.knobs.no_cache,
-        "check",
-        settled,
-    ))
-    .await?;
+    let (source, host, invocations) =
+        load_source(path, manifest_pair, &opts.knobs, "check", settled).await?;
 
     // Drive the rest of the compile pipeline so type/resolve errors also gate
     // `wado check`. At `O0`, since the component is discarded: the optimization
