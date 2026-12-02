@@ -597,9 +597,9 @@ type "functype//core:prelude/string.wado/&core:prelude/string.wado/String^core:p
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$spec0$sroa[self.buf]" = fn(ref "core:prelude/string.wado//String", bool);  // TypeId(225)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec1$spec0$sroa[self.buf]$dae[alt_prefix]" = fn(ref "core:prelude/string.wado//String", bool, i32) -> i32;  // TypeId(226)
+type "functype//core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]$spec0$sroa[f.buf]" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(226)
 
-type "functype//core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]$spec0$sroa[f.buf]" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(227)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec1$spec0$sroa[self.buf]$dae[alt_prefix]" = fn(ref "core:prelude/string.wado//String", bool, i32) -> i32;  // TypeId(227)
 
 type "functype//core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]$spec4" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(228)
 
@@ -674,7 +674,7 @@ global global:core:prelude/traits.wado::$const_obj_57: ref "core:prelude/string.
 global global:core:prelude/numeric.wado::$const_obj_61: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(46, 48), used: 2 };
 global global:core:prelude/numeric.wado::$const_obj_62: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 46, 48), used: 3 };
 global global:core:prelude/numeric.wado::$const_obj_63: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48), used: 1 };
-global global:core:prelude/numeric.wado::$const_obj_71: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 97, 78), used: 3 };
+global global:core:prelude/numeric.wado::$const_obj_65: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 97, 78), used: 3 };
 
 fn "spec_attributes_user.wado/error_handler"() {
     cold_path;
@@ -3045,7 +3045,7 @@ fn "core:prelude/numeric.wado/fmt_float_special$spec0"(f, is_neg, kind, zero_rep
     let self_5: i32;
     self_5 = local.tee $load_0(f.buf).used;
     if kind == 3 {
-        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$spec0"(global:core:prelude/numeric.wado::$const_obj_71, $load_0);
+        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$spec0"(global:core:prelude/numeric.wado::$const_obj_65, $load_0);
     } else if kind == 2 {
         "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"((if is_neg -> ref "core:prelude/string.wado//String" {
             struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(45, 105, 110, 102), used: 4 };
@@ -3068,7 +3068,7 @@ fn "core:prelude/numeric.wado/fmt_float_special$spec1"(f, is_neg, kind, zero_rep
     let self_5: i32;
     self_5 = local.tee $load_0(f.buf).used;
     if kind == 3 {
-        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$spec0"(global:core:prelude/numeric.wado::$const_obj_71, $load_0);
+        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$spec0"(global:core:prelude/numeric.wado::$const_obj_65, $load_0);
     } else if kind == 2 {
         "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"((if is_neg -> ref "core:prelude/string.wado//String" {
             struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(45, 105, 110, 102), used: 4 };
@@ -4814,6 +4814,36 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$spec
     }
 }
 
+fn "core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]$spec0$sroa[f.buf]"(self, f) {
+    let val_i64_7: i64;
+    let q: i32;
+    let arr: ref Array<u8>;
+    val_i64_7 = builtin::i64_extend_i32_u(self);
+    self = $inline_count_digits_u64_base_1: block -> i32 {
+        if val_i64_7 == 0_i64 {
+            break $inline_count_digits_u64_base_1: 1;
+        }
+        break $inline_count_digits_u64_base_1: select i32((self - (q * 4)) != 0, (local.tee q(local.tee self(64 - builtin::i32_wrap_i64(builtin::i64_clz(val_i64_7))) / 4) + 1) + ((self ^ 4) >> 31), q);
+    };
+    q = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec1$spec0$sroa[self.buf]$dae[alt_prefix]"(f, 0, self);
+    arr = f.repr;
+    self = q + self;
+    if val_i64_7 == 0_i64 {
+        builtin::array_set_u8(arr, q, 48);
+    } else {
+        b580: block {
+            l581: loop {
+                break_if b580 val_i64_7 == 0_i64;
+                self = self - 1;
+                q = builtin::i32_wrap_i64(val_i64_7 & 15_i64);
+                builtin::array_set_u8(arr, self, select i32(q < 10, 48 + q, (97 + q) - 10));
+                val_i64_7 = val_i64_7 >>u 4_i64;
+                continue l581;
+            };
+        };
+    }
+}
+
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec1$spec0$sroa[self.buf]$dae[alt_prefix]"(self, is_negative, digit_count) {
     let content_len: i32;
     if local.tee content_len(select i32(is_negative, 1, 0) + digit_count) >= 4 {
@@ -4836,36 +4866,6 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     digit_count = self.used;
     self.used = is_negative;
     return digit_count;
-}
-
-fn "core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]$spec0$sroa[f.buf]"(self, f) {
-    let val_i64_7: i64;
-    let q: i32;
-    let arr: ref Array<u8>;
-    val_i64_7 = builtin::i64_extend_i32_u(self);
-    self = $inline_count_digits_u64_base_1: block -> i32 {
-        if val_i64_7 == 0_i64 {
-            break $inline_count_digits_u64_base_1: 1;
-        }
-        break $inline_count_digits_u64_base_1: select i32((self - (q * 4)) != 0, (local.tee q(local.tee self(64 - builtin::i32_wrap_i64(builtin::i64_clz(val_i64_7))) / 4) + 1) + ((self ^ 4) >> 31), q);
-    };
-    q = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec1$spec0$sroa[self.buf]$dae[alt_prefix]"(f, 0, self);
-    arr = f.repr;
-    self = q + self;
-    if val_i64_7 == 0_i64 {
-        builtin::array_set_u8(arr, q, 48);
-    } else {
-        b583: block {
-            l584: loop {
-                break_if b583 val_i64_7 == 0_i64;
-                self = self - 1;
-                q = builtin::i32_wrap_i64(val_i64_7 & 15_i64);
-                builtin::array_set_u8(arr, self, select i32(q < 10, 48 + q, (97 + q) - 10));
-                val_i64_7 = val_i64_7 >>u 4_i64;
-                continue l584;
-            };
-        };
-    }
 }
 
 fn "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]$spec4"(self, out) {

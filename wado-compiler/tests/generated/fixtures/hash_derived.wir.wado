@@ -1222,13 +1222,13 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::intern
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec6" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(393)
 
-type "functype//hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Point,core:prelude/string.wado/String>::find_entry$$Closure_1$sroa[is_key.$capture_0]" = fn(ref "core:collections/entries.wado//EntryLog<hash_derived.wado/Point,core:prelude/string.wado/String>", ref Array<i32>, ref Array<i32>, i32, i32, ref "hash_derived.wado//Point") -> i32;  // TypeId(394)
+type "functype//hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Pair<core:prelude/string.wado/String,hash_derived.wado/Shape>,i32>::find_entry$$Closure_2$sroa[is_key.$capture_0]" = fn(ref "core:collections/entries.wado//EntryLog<hash_derived.wado/Pair<core:prelude/string.wado/String,hash_derived.wado/Shape>,i32>", ref Array<i32>, ref Array<i32>, i32, i32, ref "hash_derived.wado//Pair<core:prelude/string.wado/String,hash_derived.wado/Shape>") -> i32;  // TypeId(394)
 
-type "functype//core:prelude/traits.wado/core:prelude/option.wado/Option<i32>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(ref "core:prelude/option.wado//Option<i32>", ref null "core:prelude/format.wado//Formatter");  // TypeId(395)
+type "functype//core:prelude/format.wado/&hash_derived.wado/Perm^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value,f.buf]" = fn(u32, ref "core:prelude/string.wado//String");  // TypeId(395)
 
-type "functype//core:prelude/format.wado/&hash_derived.wado/Perm^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value,f.buf]" = fn(u32, ref "core:prelude/string.wado//String");  // TypeId(396)
+type "functype//hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Point,core:prelude/string.wado/String>::find_entry$$Closure_1$sroa[is_key.$capture_0]" = fn(ref "core:collections/entries.wado//EntryLog<hash_derived.wado/Point,core:prelude/string.wado/String>", ref Array<i32>, ref Array<i32>, i32, i32, ref "hash_derived.wado//Point") -> i32;  // TypeId(396)
 
-type "functype//hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Pair<core:prelude/string.wado/String,hash_derived.wado/Shape>,i32>::find_entry$$Closure_2$sroa[is_key.$capture_0]" = fn(ref "core:collections/entries.wado//EntryLog<hash_derived.wado/Pair<core:prelude/string.wado/String,hash_derived.wado/Shape>,i32>", ref Array<i32>, ref Array<i32>, i32, i32, ref "hash_derived.wado//Pair<core:prelude/string.wado/String,hash_derived.wado/Shape>") -> i32;  // TypeId(397)
+type "functype//core:prelude/traits.wado/core:prelude/option.wado/Option<i32>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(ref "core:prelude/option.wado//Option<i32>", ref null "core:prelude/format.wado//Formatter");  // TypeId(397)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$spec0$dae[start]" = fn(ref Array<u8>, i32, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(398)
 
@@ -7342,56 +7342,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_stri
     builtin::array_copy<u8>(self.repr, start, other.repr, 0, 8);
 }
 
-fn "hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Point,core:prelude/string.wado/String>::find_entry$$Closure_1$sroa[is_key.$capture_0]"($mv$self$log, $mv$self$fps, $mv$self$table, $mv$self$shift, fp, is_key) {
-    let mask: i32;
-    let e: i32;
-    let held: ref "hash_derived.wado//Point";
-    let $licm_keys_29: ref "Array<hash_derived.wado/Point>";
-    let $licm_alive_30: ref Array<bool>;
-    if $mv$self$log.count == 0 {
-        return -1;
-    }
-    mask = builtin::array_len($mv$self$table) - 1;
-    $mv$self$shift = fp >>u $mv$self$shift;
-    $licm_keys_29 = $mv$self$log.keys;
-    $licm_alive_30 = $mv$self$log.alive;
-    block {
-        l867: loop {
-            if local.tee e(builtin::array_get_value<i32>($mv$self$table, $mv$self$shift)) == -1 {
-                return -1;
-            }
-            if builtin::array_get_value<i32>($mv$self$fps, e) == fp {
-                if (local.tee held(builtin::array_get_value<ref "hash_derived.wado//Point">($licm_keys_29, e)).x == is_key.x) & (held.y == is_key.y) {
-                    return select i32(builtin::array_get_value<bool>($licm_alive_30, e), e, -1);
-                }
-            }
-            $mv$self$shift = ($mv$self$shift + 1) & mask;
-            continue l867;
-        };
-    };
-}
-
-fn "core:prelude/traits.wado/core:prelude/option.wado/Option<i32>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
-    let $load_0: i32;
-    let $load_1: ref "core:prelude/string.wado//String";
-    if local.tee $load_0(self.discriminant) == 0 {
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec1"(local.tee $load_1(f.buf), global:core:prelude/traits.wado::$const_obj_15);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec0"($load_1, global:core:prelude/traits.wado::$const_obj_14);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec5"($load_1, global:core:prelude/traits.wado::$const_obj_19);
-    }
-    if $load_0 == 1 {
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec1"(local.tee $load_1(f.buf), global:core:prelude/traits.wado::$const_obj_15);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec0"($load_1, global:core:prelude/traits.wado::$const_obj_14);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec5"($load_1, global:core:prelude/traits.wado::$const_obj_18);
-        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]"(multivalue_bind [$load_0] = "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]$spec0$dae[index]"(self); $load_0, f);
-    }
-}
-
-fn "core:prelude/format.wado/&hash_derived.wado/Perm^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value,f.buf]"(self, f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec4"(f, global:core:prelude/format.wado::$const_obj_121);
-    "core:prelude/traits.wado/hash_derived.wado/Perm^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(self, f);
-}
-
 fn "hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Pair<core:prelude/string.wado/String,hash_derived.wado/Shape>,i32>::find_entry$$Closure_2$sroa[is_key.$capture_0]"($mv$self$log, $mv$self$fps, $mv$self$table, $mv$self$shift, fp, is_key) {
     let $load_6: ref "core:prelude/string.wado//String";
     let $load_8: ref "core:prelude/string.wado//String";
@@ -7418,7 +7368,7 @@ fn "hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Pa
     $licm_keys_23 = $mv$self$log.keys;
     $licm_alive_24 = $mv$self$log.alive;
     block {
-        l875: loop {
+        l867: loop {
             if local.tee e(builtin::array_get_value<i32>($mv$self$table, $mv$self$shift)) == -1 {
                 return -1;
             }
@@ -7431,9 +7381,9 @@ fn "hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Pa
                     i = 0;
                     $licm_repr_14 = $load_6.repr;
                     $licm_repr_15 = $load_8.repr;
-                    b881: block {
-                        l882: loop {
-                            break_if b881 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(a_end);
+                    b873: block {
+                        l874: loop {
+                            break_if b873 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(a_end);
                             if builtin::array_get_value<u8>($licm_repr_14, i) != builtin::array_get_value<u8>($licm_repr_15, i) {
                                 break $inline_hash_derived_wado_Pair_core_prelude_string_wado_String_hash_derived_wado_Shape__core_prelude_traits_wado_Eq__eq_0__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_0: 0;
                             }
@@ -7450,17 +7400,17 @@ fn "hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Pa
                                 break $inline_hash_derived_wado_Pair_core_prelude_string_wado_String_hash_derived_wado_Shape__core_prelude_traits_wado_Eq__eq_0__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_0: 0;
                             }
                             i = i + 1;
-                            continue l882;
+                            continue l874;
                         };
                     };
-                    b887: block {
-                        l888: loop {
-                            break_if b887 i >= a_end;
+                    b879: block {
+                        l880: loop {
+                            break_if b879 i >= a_end;
                             if builtin::array_get_value<u8>($licm_repr_14, i) != builtin::array_get_value<u8>($licm_repr_15, i) {
                                 break $inline_hash_derived_wado_Pair_core_prelude_string_wado_String_hash_derived_wado_Shape__core_prelude_traits_wado_Eq__eq_0__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_0: 0;
                             }
                             i = i + 1;
-                            continue l888;
+                            continue l880;
                         };
                     };
                     break $inline_hash_derived_wado_Pair_core_prelude_string_wado_String_hash_derived_wado_Shape__core_prelude_traits_wado_Eq__eq_0__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_0: 1;
@@ -7510,9 +7460,59 @@ fn "hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Pa
                 }
             }
             $mv$self$shift = ($mv$self$shift + 1) & mask;
-            continue l875;
+            continue l867;
         };
     };
+}
+
+fn "core:prelude/format.wado/&hash_derived.wado/Perm^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value,f.buf]"(self, f) {
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec4"(f, global:core:prelude/format.wado::$const_obj_121);
+    "core:prelude/traits.wado/hash_derived.wado/Perm^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(self, f);
+}
+
+fn "hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Point,core:prelude/string.wado/String>::find_entry$$Closure_1$sroa[is_key.$capture_0]"($mv$self$log, $mv$self$fps, $mv$self$table, $mv$self$shift, fp, is_key) {
+    let mask: i32;
+    let e: i32;
+    let held: ref "hash_derived.wado//Point";
+    let $licm_keys_29: ref "Array<hash_derived.wado/Point>";
+    let $licm_alive_30: ref Array<bool>;
+    if $mv$self$log.count == 0 {
+        return -1;
+    }
+    mask = builtin::array_len($mv$self$table) - 1;
+    $mv$self$shift = fp >>u $mv$self$shift;
+    $licm_keys_29 = $mv$self$log.keys;
+    $licm_alive_30 = $mv$self$log.alive;
+    block {
+        l891: loop {
+            if local.tee e(builtin::array_get_value<i32>($mv$self$table, $mv$self$shift)) == -1 {
+                return -1;
+            }
+            if builtin::array_get_value<i32>($mv$self$fps, e) == fp {
+                if (local.tee held(builtin::array_get_value<ref "hash_derived.wado//Point">($licm_keys_29, e)).x == is_key.x) & (held.y == is_key.y) {
+                    return select i32(builtin::array_get_value<bool>($licm_alive_30, e), e, -1);
+                }
+            }
+            $mv$self$shift = ($mv$self$shift + 1) & mask;
+            continue l891;
+        };
+    };
+}
+
+fn "core:prelude/traits.wado/core:prelude/option.wado/Option<i32>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
+    let $load_0: i32;
+    let $load_1: ref "core:prelude/string.wado//String";
+    if local.tee $load_0(self.discriminant) == 0 {
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec1"(local.tee $load_1(f.buf), global:core:prelude/traits.wado::$const_obj_15);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec0"($load_1, global:core:prelude/traits.wado::$const_obj_14);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec5"($load_1, global:core:prelude/traits.wado::$const_obj_19);
+    }
+    if $load_0 == 1 {
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec1"(local.tee $load_1(f.buf), global:core:prelude/traits.wado::$const_obj_15);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec0"($load_1, global:core:prelude/traits.wado::$const_obj_14);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec5"($load_1, global:core:prelude/traits.wado::$const_obj_18);
+        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]"(multivalue_bind [$load_0] = "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]$spec0$dae[index]"(self); $load_0, f);
+    }
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$spec0$dae[start]"($mv$self$repr, $mv$self$start, end) {

@@ -288,9 +288,9 @@ type "functype//spec_lexical_ranges.wado/$hole_fmt$spec_lexical_ranges.wado/$tmp
 
 type "functype//spec_lexical_ranges.wado/$hole_fmt$spec_lexical_ranges.wado/$tmpl$17c09a9cf1a22085$sroa[t.h0.value,f.buf]" = fn(char, i32, ref "core:prelude/string.wado//String");  // TypeId(50)
 
-type "functype//spec_lexical_ranges.wado/$hole_fmt$spec_lexical_ranges.wado/$tmpl$466204d15e933857$sroa[t.h0.value]" = fn(f64, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(51)
+type "functype//spec_lexical_ranges.wado/$hole_fmt$spec_lexical_ranges.wado/$tmpl$c67aacac193cf20b$sroa[t.h0.value]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(51)
 
-type "functype//spec_lexical_ranges.wado/$hole_fmt$spec_lexical_ranges.wado/$tmpl$c67aacac193cf20b$sroa[t.h0.value]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(52)
+type "functype//spec_lexical_ranges.wado/$hole_fmt$spec_lexical_ranges.wado/$tmpl$466204d15e933857$sroa[t.h0.value]" = fn(f64, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(52)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(53)
 
@@ -620,11 +620,11 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::clo
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec3" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(216)
 
-type "functype//core:prelude/format.wado/&char^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value,f.buf]" = fn(char, ref "core:prelude/string.wado//String");  // TypeId(217)
+type "functype//core:prelude/format.wado/&f64^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]" = fn(f64, ref null "core:prelude/format.wado//Formatter");  // TypeId(217)
 
-type "functype//core:prelude/format.wado/&i32^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(218)
+type "functype//core:prelude/format.wado/&char^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value,f.buf]" = fn(char, ref "core:prelude/string.wado//String");  // TypeId(218)
 
-type "functype//core:prelude/format.wado/&f64^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]" = fn(f64, ref null "core:prelude/format.wado//Formatter");  // TypeId(219)
+type "functype//core:prelude/format.wado/&i32^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(219)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$spec0$dae[start]" = fn(ref Array<u8>, i32, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(220)
 
@@ -1131,17 +1131,17 @@ fn "spec_lexical_ranges.wado/$hole_fmt$spec_lexical_ranges.wado/$tmpl$17c09a9cf1
     }
 }
 
-fn "spec_lexical_ranges.wado/$hole_fmt$spec_lexical_ranges.wado/$tmpl$466204d15e933857$sroa[t.h0.value]"(t, index, f) {
+fn "spec_lexical_ranges.wado/$hole_fmt$spec_lexical_ranges.wado/$tmpl$c67aacac193cf20b$sroa[t.h0.value]"(t, index, f) {
     if @likely(index == 0) {
-        "core:prelude/format.wado/&f64^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]"(t, f);
+        "core:prelude/format.wado/&i32^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]"(t, f);
     } else {
         unreachable;
     }
 }
 
-fn "spec_lexical_ranges.wado/$hole_fmt$spec_lexical_ranges.wado/$tmpl$c67aacac193cf20b$sroa[t.h0.value]"(t, index, f) {
+fn "spec_lexical_ranges.wado/$hole_fmt$spec_lexical_ranges.wado/$tmpl$466204d15e933857$sroa[t.h0.value]"(t, index, f) {
     if @likely(index == 0) {
-        "core:prelude/format.wado/&i32^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]"(t, f);
+        "core:prelude/format.wado/&f64^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]"(t, f);
     } else {
         unreachable;
     }
@@ -4017,6 +4017,11 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_stri
     builtin::array_copy<u8>(self.repr, start, other.repr, 0, 1);
 }
 
+fn "core:prelude/format.wado/&f64^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]"(self, f) {
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec3"(f.buf, global:core:prelude/format.wado::$const_obj_21);
+    "core:prelude/numeric.wado/f64::inspect_into$sroa[self.value]"(self, f);
+}
+
 fn "core:prelude/format.wado/&char^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value,f.buf]"(self, f) {
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec3"(f, global:core:prelude/format.wado::$const_obj_21);
     "core:prelude/primitive.wado/char^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(self, f);
@@ -4025,11 +4030,6 @@ fn "core:prelude/format.wado/&char^core:prelude/traits.wado/Inspect::inspect$sro
 fn "core:prelude/format.wado/&i32^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]"(self, f) {
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec3"(f.buf, global:core:prelude/format.wado::$const_obj_21);
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f);
-}
-
-fn "core:prelude/format.wado/&f64^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]"(self, f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec3"(f.buf, global:core:prelude/format.wado::$const_obj_21);
-    "core:prelude/numeric.wado/f64::inspect_into$sroa[self.value]"(self, f);
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$spec0$dae[start]"($mv$self$repr, $mv$self$start, end) {

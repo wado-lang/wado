@@ -98,9 +98,9 @@ type "functype//value_copy_through_ref_binding_written.wado/through_alias$sroa[&
 
 type "functype//value_copy_through_ref_binding_written.wado/poke$sroa[&mut(h.r.name)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(22)
 
-type "functype//value_copy_through_ref_binding_written.wado/call_it$$Closure_1$sroa[f.$capture_0]" = fn(ref "value_copy_through_ref_binding_written.wado//Rec");  // TypeId(23)
+type "functype//value_copy_through_ref_binding_written.wado/through_closure$$Closure_0$sroa[f.$capture_0]" = fn(ref "value_copy_through_ref_binding_written.wado//Rec", ref "value_copy_through_ref_binding_written.wado//Rec") -> ref "core:prelude/string.wado//String";  // TypeId(23)
 
-type "functype//value_copy_through_ref_binding_written.wado/through_closure$$Closure_0$sroa[f.$capture_0]" = fn(ref "value_copy_through_ref_binding_written.wado//Rec", ref "value_copy_through_ref_binding_written.wado//Rec") -> ref "core:prelude/string.wado//String";  // TypeId(24)
+type "functype//value_copy_through_ref_binding_written.wado/call_it$$Closure_1$sroa[f.$capture_0]" = fn(ref "value_copy_through_ref_binding_written.wado//Rec");  // TypeId(24)
 
 type "functype//value_copy_through_ref_binding_written.wado/through_held_reference$sroa[&mut(other.name)]" = fn(ref "value_copy_through_ref_binding_written.wado//Rec", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(25)
 
@@ -329,19 +329,6 @@ fn "value_copy_through_ref_binding_written.wado/poke$sroa[&mut(h.r.name)]"(h) {
     builtin::array_set_u8(h.repr, start_7, 33);
 }
 
-fn "value_copy_through_ref_binding_written.wado/call_it$$Closure_1$sroa[f.$capture_0]"(f) {
-    let self_2: ref "core:prelude/string.wado//String";
-    let new_used: i32;
-    let start_8: i32;
-    if @unlikely(local.tee new_used(local.tee self_2(f.name).used + 1) > builtin::array_len(self_2.repr)) {
-        cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_2, new_used);
-    }
-    start_8 = self_2.used;
-    self_2.used = new_used;
-    builtin::array_set_u8(self_2.repr, start_8, 33);
-}
-
 fn "value_copy_through_ref_binding_written.wado/through_closure$$Closure_0$sroa[f.$capture_0]"(base, f) {
     let $load_2: i32;
     let self_4: ref "core:prelude/string.wado//String";
@@ -357,6 +344,19 @@ fn "value_copy_through_ref_binding_written.wado/through_closure$$Closure_0$sroa[
     self_4.used = $load_2;
     builtin::array_set_u8(self_4.repr, start_10, 33);
     return v_26;
+}
+
+fn "value_copy_through_ref_binding_written.wado/call_it$$Closure_1$sroa[f.$capture_0]"(f) {
+    let self_2: ref "core:prelude/string.wado//String";
+    let new_used: i32;
+    let start_8: i32;
+    if @unlikely(local.tee new_used(local.tee self_2(f.name).used + 1) > builtin::array_len(self_2.repr)) {
+        cold_path;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_2, new_used);
+    }
+    start_8 = self_2.used;
+    self_2.used = new_used;
+    builtin::array_set_u8(self_2.repr, start_8, 33);
 }
 
 fn "value_copy_through_ref_binding_written.wado/through_held_reference$sroa[&mut(other.name)]"(base, other) {
