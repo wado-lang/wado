@@ -780,7 +780,11 @@ mod tests {
             .register(&vec![(plan, 0)], |_| "src/a.wado".to_string())
             .expect("one plan");
         coverage.record(&registered, &BTreeMap::from([(0, 3)]), None);
-        coverage.record(&registered, &BTreeMap::from([(0, 2), (1, 2)]), None);
+        coverage.record(
+            &registered,
+            &BTreeMap::from([(0, 2), (1, 2), (2, 301)]),
+            None,
+        );
         coverage
     }
 
@@ -793,7 +797,8 @@ mod tests {
              fn 00000000000000ab f\n\
              0 5\n\
              1 2\n\
-             fn 00000000000000cd g::{closure}\n"
+             fn 00000000000000cd g::{closure}\n\
+             0 300\n"
         );
     }
 
@@ -822,7 +827,7 @@ mod tests {
             profile.counts,
             BTreeMap::from([
                 (0xab, BTreeMap::from([(0, 5), (1, 2)])),
-                (0xcd, BTreeMap::new()),
+                (0xcd, BTreeMap::from([(0, 300)])),
             ])
         );
     }
