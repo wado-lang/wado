@@ -1,0 +1,17 @@
+// A cycle among initializers no code reads is still a cycle in the source.
+// Checked only over what `lower` was handed, after the prune of what no root
+// reaches, it went unreported.
+
+use { println, Stdout } from "core:cli";
+
+global A: i32 = B + 1;
+global B: i32 = A + 1;
+
+export fn run() with Stdout {
+    println("unread");
+}
+
+__DATA__
+{
+    "compile_error": "global initializers form a cycle: A, B"
+}

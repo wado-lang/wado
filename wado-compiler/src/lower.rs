@@ -19,21 +19,27 @@ use crate::logger::{Bail, ErrorSink};
 use crate::nir_package::NirPackage;
 use crate::parallel::Executor;
 
-/// Lower a [`FlatPackage`] and return a [`NirPackage`].
-pub fn lower(
-    mut flat: FlatPackage,
+/// What lowering refuses, judged over everything monomorphization kept: it
+/// runs ahead of the prune of what no root reaches, so the entry module is
+/// judged whole.
+pub fn check(
+    flat: &mut FlatPackage,
     errors: &dyn ErrorSink,
     profiler: &dyn SpanEmitter,
-    exec: &Executor,
-) -> Result<NirPackage, Bail> {
-    // Ahead of the plan, which binds the locals a copied clause brings.
-    contract_checks::lower(&mut flat);
+) -> Result<(), Bail> {
+    // Ahead of the write-backs, which bind the locals a copied clause brings.
+    contract_checks::lower(flat);
+    in_span(profiler, "lower/check", || plan::check(flat, errors, profiler))
+}
+
+/// Lower a [`FlatPackage`] that [`check`] passed and return a [`NirPackage`].
+pub fn lower(mut flat: FlatPackage, profiler: &dyn SpanEmitter, exec: &Executor) -> NirPackage {
     let plan = in_span(profiler, "lower/plan", || {
-        plan::plan(&mut flat, errors, profiler, exec)
-    })?;
+        plan::plan(&mut flat, profiler, exec)
+    });
     // `translate` mints canonical FuncIds and stamps every call node at
     // construction ("born resolved"); there is no post-pass id assignment.
-    Ok(in_span(profiler, "lower/translate", || {
+    in_span(profiler, "lower/translate", || {
         translate::translate(flat, plan, profiler, exec)
-    }))
+    })
 }
