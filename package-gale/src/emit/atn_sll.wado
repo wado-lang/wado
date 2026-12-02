@@ -444,12 +444,12 @@ impl SllExplorer {
     /// the decision rule's frame can leave it, so only its closure reads
     /// `step`; any other is keyed as its place on frame 1.
     fn closure_key(place: i64, step: i32) -> i64
-        contract SLL_BOTTOMS < 8
+        contract step + 1 < SLL_BOTTOMS
     {
         if bottom_of(place) == SLL_NO_CALLER {
-            return place * 8 + (step + 1) as i64;
+            return place * SLL_BOTTOMS as i64 + (step + 1) as i64;
         }
-        return (place - frame_shift(place)) * 8;
+        return (place - frame_shift(place)) * SLL_BOTTOMS as i64;
     }
 
     /// Push the configurations the one `key` names reaches without consuming,
@@ -844,12 +844,16 @@ impl SllExplorer {
         }
         let d = b.depth[n] + 1;
         let mut edges: List<SllEdge> = [];
+        let groups = self.group_moves(&b.configs[n]);
         for let [token, moved] of self.moves(&b.configs[n]) {
+            if groups.iter_ref().any(|g| g.0 == token) {
+                continue;
+            }
             if let Some(to) = self.node_after(b, moved, d) {
                 add_edge(&mut edges, token, to, false);
             }
         }
-        for let [open, moved] of self.group_moves(&b.configs[n]) {
+        for let [open, moved] of groups {
             if let Some(to) = self.node_after(b, moved, d) {
                 add_edge(&mut edges, open, to, true);
             }
@@ -1636,15 +1640,7 @@ fn gen_sll_branch(w: &mut CodeWriter, forest: &SllForest, node: i32, depth: i32,
     };
     let at = token_pos(depth);
     let groups: List<SllEdge> = all.iter_value().filter(|e| e.group).collect();
-    let mut edges: List<SllEdge> = [];
-    for let e of all {
-        if !e.group {
-            let tokens: List<i32> = e.tokens.iter_value().filter(|t| !groups.iter_ref().any(|g| g.tokens[0] == t)).collect();
-            if !tokens.is_empty() {
-                edges.push(SllEdge { tokens, to: e.to });
-            }
-        }
-    }
+    let edges: List<SllEdge> = all.iter_value().filter(|e| !e.group).collect();
     // The widest edge takes `_` where the tokens that ask are fewer to name: a
     // DFA over an expression reads a keyword set at many nodes. A numeric
     // `type(N)` lexes a kind past `kinds`, which `_` must leave asking: a
@@ -1656,16 +1652,11 @@ fn gen_sll_branch(w: &mut CodeWriter, forest: &SllForest, node: i32, depth: i32,
     w.begin(`if ${at} < tokens.len()${known_kind}`);
     w.begin(`match tokens[${at}]`);
     for let g of &groups {
-        let open = g.tokens[0];
         w.begin(`${constant_patterns(&vocabulary.token_names_of(&g.tokens))} =>`);
         w.begin(`if ends[${at}] >= 0`);
         match &forest.nodes[g.to] {
             Alt(a) => w.line(`return ${*a};`),
             _ => gen_sll_call(w, forest, g.to, `ends[${at}] + 1`),
-        }
-        if let Some(e) = all.iter_ref().find(|e| !e.group && e.tokens.contains(&open)) {
-            w.else_begin("else");
-            gen_sll_node(w, forest, e.to, depth + 1, vocabulary);
         }
         w.end();
         w.end_with(",");
