@@ -1,0 +1,109 @@
+//! Dart, read through `wado-lang:gale-dart`'s grammar.
+
+use {
+    parse,
+    token_kind_name,
+    RK_ARGUMENT,
+    RK_CATCH_PART,
+    RK_CLASS_DECLARATION,
+    RK_CONSTANT_PATTERN,
+    RK_DECLARED_IDENTIFIER,
+    RK_ENUM_ENTRY,
+    RK_ENUM_TYPE,
+    RK_EXPRESSION_STATEMENT,
+    RK_EXTENSION_DECLARATION,
+    RK_EXTENSION_TYPE_DECLARATION,
+    RK_FOR_IN_LOOP_PREFIX,
+    RK_FUNCTION_EXPRESSION,
+    RK_FUNCTION_FORMAL_PARAMETER,
+    RK_FUNCTION_PRIMARY,
+    RK_FUNCTION_SIGNATURE,
+    RK_GETTER_SIGNATURE,
+    RK_INITIALIZED_IDENTIFIER,
+    RK_LABEL,
+    RK_LOCAL_FUNCTION_DECLARATION,
+    RK_MEMBER_DECLARATION,
+    RK_MIXIN_DECLARATION,
+    RK_PATTERN_FIELD,
+    RK_RECORD_FIELD,
+    RK_RECORD_TYPE_FIELD,
+    RK_RECORD_TYPE_NAMED_FIELD,
+    RK_SETTER_SIGNATURE,
+    RK_SIMPLE_FORMAL_PARAMETER,
+    RK_STATEMENTS,
+    RK_TOP_LEVEL_DECLARATION,
+    RK_TYPE_ALIAS,
+    RK_TYPE_NAME,
+    RK_TYPE_PARAMETER,
+    RK_TYPE_WITH_PARAMETERS,
+    RK_VARIABLE_PATTERN,
+    TK_LIT_DOT,
+    TK_LIT_DOTDOT,
+    TK_LIT_QUESTIONDOT,
+    TK_LIT_QUESTIONDOTDOT,
+} from "wado-lang:gale-dart";
+use { Tree, TokenClass } from "./tree.wado";
+use { Language, Grammar, TestMark, read } from "./language.wado";
+
+pub global DART: Language = Language {
+    extensions: [".dart"],
+    grammars: [#include_str("wado-lang:gale-dart/assets/grammar/Dart.g4")],
+    read: read_dart,
+};
+
+global GRAMMAR: Grammar = Grammar {
+    class_of,
+    marks_test,
+    sequence: RK_STATEMENTS as i32,
+    declares: [
+        RK_FUNCTION_SIGNATURE as i32, RK_GETTER_SIGNATURE as i32, RK_SETTER_SIGNATURE as i32, RK_ENUM_ENTRY as i32,
+    ],
+    binds: [
+        RK_INITIALIZED_IDENTIFIER as i32, RK_DECLARED_IDENTIFIER as i32, RK_SIMPLE_FORMAL_PARAMETER as i32,
+        RK_FUNCTION_FORMAL_PARAMETER as i32, RK_VARIABLE_PATTERN as i32, RK_TYPE_PARAMETER as i32, RK_LABEL as i32,
+        RK_CATCH_PART as i32, RK_FOR_IN_LOOP_PREFIX as i32, RK_CONSTANT_PATTERN as i32,
+    ],
+    scopes: [
+        RK_TOP_LEVEL_DECLARATION as i32, RK_MEMBER_DECLARATION as i32, RK_LOCAL_FUNCTION_DECLARATION as i32,
+        RK_FUNCTION_EXPRESSION as i32, RK_FUNCTION_PRIMARY as i32, RK_CLASS_DECLARATION as i32,
+        RK_MIXIN_DECLARATION as i32, RK_EXTENSION_DECLARATION as i32, RK_EXTENSION_TYPE_DECLARATION as i32,
+        RK_ENUM_TYPE as i32, RK_TYPE_ALIAS as i32,
+    ],
+    types: [RK_TYPE_NAME as i32, RK_TYPE_WITH_PARAMETERS as i32],
+    // A named argument's `label` is held by `argument`, and a field outranks
+    // a binding, so the label names the callee's parameter.
+    fields: [
+        RK_ARGUMENT as i32, RK_RECORD_FIELD as i32, RK_PATTERN_FIELD as i32, RK_RECORD_TYPE_FIELD as i32,
+        RK_RECORD_TYPE_NAMED_FIELD as i32,
+    ],
+    qualifiers: [TK_LIT_DOT, TK_LIT_QUESTIONDOT, TK_LIT_DOTDOT, TK_LIT_QUESTIONDOTDOT],
+};
+
+fn class_of(kind: i32) -> TokenClass {
+    let name = token_kind_name(kind);
+    if name == "IDENTIFIER" {
+        return TokenClass::Name;
+    }
+    if name == "NUMBER" || name == "HEX_NUMBER" || name.contains("STRING") {
+        return TokenClass::Literal;
+    }
+    return TokenClass::Fixed;
+}
+
+/// `package:test`'s `test`, `group` and Flutter's `testWidgets` calls each
+/// declare a test case or a group of them.
+fn marks_test(kind: i32, text: StrSlice) -> TestMark {
+    if kind != RK_EXPRESSION_STATEMENT as i32 {
+        return TestMark::None;
+    }
+    let declares_test = TEST_CALLS.iter_ref().any(|call| text.starts_with(call));
+    return if declares_test { TestMark::Itself } else { TestMark::None };
+}
+
+global TEST_CALLS: List<String> = ["test(", "group(", "testWidgets("];
+
+pub fn read_dart(path: String, source: String) -> Result<Tree, String> {
+    let result = parse(&source);
+    let error = result.diagnostics.first().map(|d| `${d.message}`);
+    return read(path, source, error, |o, c, t| result.walk(o, c, t), &GRAMMAR);
+}

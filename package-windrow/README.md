@@ -8,7 +8,7 @@ operators, calls and structure part. The estimate is the share of 64 MinHash
 values the two sets agree on, so two sets that differ can still score 1.
 
 It reads only the tree, never types or name resolution, so it runs fast and
-works for any language Gale has a grammar for. It reads Rust and Wado.
+works for any language Gale has a grammar for. It reads Rust, Wado and Dart.
 
 A name a function or a closure binds, such as a variable, a parameter, a
 generic parameter or a label, stands for any other, since a copy is free to
@@ -17,8 +17,9 @@ folds. Every other name is kept as written: a field, a method, a function
 called. Which names are bound is read off where the grammar binds them, and
 which are types off where it puts a type. Some names stand where a binding
 does, so they read as a variable too: a Rust unit variant in a pattern, such as
-`None`, the field `v` a Rust pattern renames in `P { v: w }`, and the `x` a
-Wado struct literal reads in `P { x }`. A Rust macro's metavariable, `$x`,
+`None`, the field `v` a Rust pattern renames in `P { v: w }`, the `x` a
+Wado struct literal reads in `P { x }`, and a constant a Dart pattern names,
+since Dart's grammar reads `x` in `final (x, y) = p;` as a constant too. A Rust macro's metavariable, `$x`,
 keeps its spelling.
 
 ## Usage

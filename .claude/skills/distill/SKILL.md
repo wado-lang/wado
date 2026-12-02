@@ -101,7 +101,7 @@ or a shape to hoist; two members on the branch are a copy it wrote. A group
 that differs where it matters, or is an exhaustive `match` the no-wildcard rule
 keeps apart, stays as it is.
 
-Windrow reads only `.rs` and `.wado`, and a copy shorter than 40 tokens slips
+Windrow reads only `.rs`, `.wado` and `.dart`, and a copy shorter than 40 tokens slips
 under it. For every predicate or helper the branch adds or moves, also grep the
 tree for what its body looks like rather than what it is called. Two or three
 tokens of the body carry further than a signature.

@@ -31,7 +31,7 @@ what `units_of` gathers advances `UNITS_VERSION`, which
 
 A grammar comes from the package that exports it, with the one Kiln clause that
 generates it: a second clause on the same file is an error. Rust's is
-`wado-lang:gale-rust`, Wado's `wado-lang:wado`.
+`wado-lang:gale-rust`, Wado's `wado-lang:wado`, Dart's `wado-lang:gale-dart`.
 
 The recall tool measures a change against past commits; README.md holds the
 latest numbers.
