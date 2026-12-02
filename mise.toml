@@ -1083,6 +1083,22 @@ run = "mise run -C benchmark sieve"
 description = "Run zlib benchmark"
 run = "mise run -C benchmark zlib"
 
+[tasks.lean-zlib-check]
+description = "Judge core:zlib against the Lean specification decoder and report both sides' speed; args: [seed] [cases]"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+seed="${1:-$(date +%s)}"
+cases="${2:-1000}"
+corpus="scratchpad/zlib-corpus-$seed.bin"
+(cd lean && lake build zlib-oracle)
+mkdir -p scratchpad
+echo "seed $seed, $cases cases"
+wado run -O2 --dir . lean/harness/zlib_corpus.wado -- "$seed" "$cases" "$corpus"
+lean/.lake/build/bin/zlib-oracle "$corpus"
+rm "$corpus"
+"""
+
 [tasks.benchmark-fts]
 description = "Run fts benchmark"
 run = "mise run -C benchmark fts"
