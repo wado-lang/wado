@@ -289,6 +289,27 @@ pub fn coverage_closure_name(outer: &str, line: usize) -> String {
     format!("{outer}::{{closure:{line}}}")
 }
 
+/// How a profile names the function coverage names `coverage_name`: each
+/// closure without its line. A profile is committed, and a line would change
+/// with every edit above the closure, though its hash does not.
+#[must_use]
+pub fn profile_function_name(coverage_name: &str) -> String {
+    const OPEN: &str = "::{closure:";
+    let mut out = String::with_capacity(coverage_name.len());
+    let mut rest = coverage_name;
+    while let Some(at) = rest.find(OPEN) {
+        let after = &rest[at + OPEN.len()..];
+        let end = after
+            .find('}')
+            .expect("a closure name ends its line with `}`");
+        out.push_str(&rest[..at]);
+        out.push_str("::{closure}");
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// `name` without the version a [`packaged_module_name`]'s coordinate spells:
 /// what one module of a package is named under each of its versions.
 #[must_use]
@@ -1431,6 +1452,16 @@ mod tests {
     use super::*;
     use crate::ast::AstIdSpace;
     use crate::module_source::ModuleSourceInterner;
+
+    #[test]
+    fn a_profile_names_each_closure_without_its_line() {
+        let nested = coverage_closure_name(&coverage_closure_name("Box::map", 12), 14);
+        assert_eq!(
+            profile_function_name(&nested),
+            "Box::map::{closure}::{closure}"
+        );
+        assert_eq!(profile_function_name("Box::map"), "Box::map");
+    }
 
     #[test]
     fn cm_names() {

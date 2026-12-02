@@ -31,9 +31,9 @@ version. A compile refuses a profile of another version, and says to record
 the workloads again:
 
 ```text
-wado-pgo 2
+wado-pgo 3
 module acme:app@0.1.0/src/lib.wado
-fn 3f2a9c0d1e2b4a59 12 pick
+fn 3f2a9c0d1e2b4a59 pick
 0 5
 1 4
 ```
@@ -48,7 +48,10 @@ of one package:
   in no package, to the program's directory.
 - A `core:` module is its import path, and a remote module its URL.
 
-Each `fn` line gives a function's hash, its line and its name. The hash covers
+Each `fn` line gives a function's hash and its name. A closure is named after
+the function it is written in, `pick::{closure}`. No name holds a source line,
+so an edit above a function leaves the function's entry as it was. The hash
+covers
 the function's source text from its name to the end of its body, a CRLF read as
 LF, and its regions' kinds and positions relative to it. It also covers where
 the function is declared. For a method, that is the head of its `impl`, written
@@ -73,7 +76,7 @@ measured it as it stands, so no count applies to it.
 
 A build applies its entry's profile, the one `wado test --pgo` records the
 entry's workloads into. It finds each function's counts by the function's hash
-alone. A `module` line and a function's name and line are for a reader, so a
+alone. A `module` line and a function's name are for a reader, so a
 profile still applies after the function's module moves, or its package takes
 another version. `-f pgo` turns this on and `-f no-pgo` off. It is on by
 default in every world, the test world included, so a test runs the code a
