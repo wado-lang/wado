@@ -1,0 +1,336 @@
+#![internal("../*.wado", "../emit/**", "../../tests/**")]
+//! The bracket pairs a grammar nests, which a lookahead DFA steps over as one
+//! token. A pair qualifies where the token that opens a group is closed by the
+//! other in the same rule body, and every rule called between takes the two
+//! only as matched pairs. On input the grammar accepts, the closer found by
+//! counting the pair's tokens is then the one the parse takes there.
+
+use { Atn } from "./atn.wado";
+use {
+    ATN_RULE_STOP,
+    ATN_TR_EPSILON,
+    ATN_TR_ATOM,
+    ATN_TR_RULE,
+    ATN_TR_PRECEDENCE,
+    ATN_TR_SET,
+    ATN_ACTION_EDGE,
+    atn_tr_consumes,
+} from "../runtime/atn.wado";
+use { HashMap, HashSet } from "core:collections";
+
+/// Where a group one state's token opens can end.
+internal struct GroupExit {
+    /// The states the closing token moves to.
+    pub states: List<i32>,
+    /// A predicate or a precedence edge stands between the two tokens, so the
+    /// content the group skips may not parse the way every path does.
+    pub guarded: bool,
+    /// What lies between may be longer than any fixed lookahead reads: it
+    /// calls a rule or holds a group.
+    deep: bool,
+}
+
+/// The bracket pairs of one ATN.
+internal struct AtnGroups {
+    /// Per token kind, the kind that closes a group it opens, or -1.
+    pub closers: List<i32>,
+    /// By state, the group its token opens. A state whose token opens a group
+    /// some path leaves unclosed is absent.
+    pub exits: HashMap<i32, GroupExit>,
+}
+
+impl AtnGroups {
+    pub fn is_empty(&self) -> bool {
+        return self.exits.is_empty();
+    }
+}
+
+/// The pairs `atn` nests, where some group of the pair may hold more than a
+/// fixed lookahead reads. A token sits in one pair at most: of two that
+/// qualify, the one with the lower opener, then the lower closer, is kept.
+internal fn atn_groups(atn: &Atn) -> AtnGroups {
+    let callers = rule_callers(atn);
+    let guards = rule_guards(atn, &callers);
+    let mut closers = List::<i32>::filled(atn.num_tokens, -1);
+    let mut paired = List::<bool>::filled(atn.num_tokens, false);
+    let mut exits = HashMap::<i32, GroupExit>::new();
+    for let [open, close] of candidate_pairs(atn) {
+        if paired[open] || paired[close] {
+            continue;
+        }
+        let found = PairWalk::new(atn, open, close, &callers, &guards).exits();
+        if !found.values().any(|e| e.deep) {
+            continue;
+        }
+        closers[open] = close;
+        paired[open] = true;
+        paired[close] = true;
+        for let [state, exit] of found.entries() {
+            exits[*state] = *exit;
+        }
+    }
+    return AtnGroups { closers, exits };
+}
+
+/// Per rule, the rules that call it.
+fn rule_callers(atn: &Atn) -> List<List<i32>> {
+    let mut callers = List::<List<i32>>::filled(atn.rule_start.len(), []);
+    for let st of &atn.states {
+        for let t of &st.transitions {
+            if t.kind == ATN_TR_RULE && t.target >= 0 {
+                let callee = atn.states[t.target].rule;
+                if !callers[callee].contains(&st.rule) {
+                    callers[callee].push(st.rule);
+                }
+            }
+        }
+    }
+    return callers;
+}
+
+fn is_predicate(kind: i32, label: i32) -> bool {
+    return kind == ATN_TR_PRECEDENCE || kind == ATN_TR_EPSILON && label >= 0 && label != ATN_ACTION_EDGE;
+}
+
+/// Per rule, whether a predicate or a precedence edge stands in its body or in
+/// a rule it reaches.
+fn rule_guards(atn: &Atn, callers: &List<List<i32>>) -> List<bool> {
+    let mut guarded = List::<bool>::filled(atn.rule_start.len(), false);
+    let mut work: List<i32> = [];
+    for let st of &atn.states {
+        if st.rule >= 0 && !guarded[st.rule] && st.transitions.iter_ref().any(|t| is_predicate(t.kind, t.label)) {
+            guarded[st.rule] = true;
+            work.push(st.rule);
+        }
+    }
+    while let Some(r) = work.pop() {
+        for let c of &callers[r] {
+            if !guarded[*c] {
+                guarded[*c] = true;
+                work.push(*c);
+            }
+        }
+    }
+    return guarded;
+}
+
+/// The pairs `[open, close]` some state's token opens and every path on from
+/// it through the rule body closes, ascending.
+fn candidate_pairs(atn: &Atn) -> List<[i32, i32]> {
+    let mut pairs = HashSet::<[i32, i32]>::new();
+    for let st of &atn.states {
+        if st.transitions.len() == 1 && st.transitions[0].kind == ATN_TR_ATOM {
+            let open = st.transitions[0].label;
+            let from = st.transitions[0].target;
+            for let close of body_atoms(atn, from).iter_value() {
+                if close != open && !body_ends_without(atn, from, close) {
+                    pairs.insert([open, close]);
+                }
+            }
+        }
+    }
+    let mut out: List<[i32, i32]> = pairs.iter_value().collect();
+    out.sort();
+    return out;
+}
+
+/// The states the body reaches from `from` without leaving it, a called rule
+/// stepped over.
+fn body_successors(atn: &Atn, state: i32, out: &mut List<i32>) {
+    for let t of &atn.states[state].transitions {
+        if t.kind == ATN_TR_RULE {
+            if t.target >= 0 {
+                out.push(t.follow);
+            }
+        } else {
+            out.push(t.target);
+        }
+    }
+}
+
+/// The token kinds single-token transitions take in the body from `from`.
+fn body_atoms(atn: &Atn, from: i32) -> HashSet<i32> {
+    let mut labels = HashSet::<i32>::new();
+    let mut seen = HashSet::<i32>::new();
+    let mut work: List<i32> = [from];
+    while let Some(s) = work.pop() {
+        if !seen.insert(s) {
+            continue;
+        }
+        let st = &atn.states[s];
+        if st.kind == ATN_RULE_STOP {
+            continue;
+        }
+        if st.transitions.len() == 1 && st.transitions[0].kind == ATN_TR_ATOM {
+            labels.insert(st.transitions[0].label);
+        }
+        body_successors(atn, s, &mut work);
+    }
+    return labels;
+}
+
+/// Whether the body reaches its end from `from` without taking `token`.
+fn body_ends_without(atn: &Atn, from: i32, token: i32) -> bool {
+    let mut seen = HashSet::<i32>::new();
+    let mut work: List<i32> = [from];
+    while let Some(s) = work.pop() {
+        if !seen.insert(s) {
+            continue;
+        }
+        let st = &atn.states[s];
+        if st.kind == ATN_RULE_STOP {
+            return true;
+        }
+        if st.transitions.len() == 1 && st.transitions[0].kind == ATN_TR_ATOM && st.transitions[0].label == token {
+            continue;
+        }
+        body_successors(atn, s, &mut work);
+    }
+    return false;
+}
+
+/// The walks that settle one pair: which rules take its tokens only as matched
+/// pairs, and where each group ends.
+struct PairWalk {
+    atn: Atn,
+    open: i32,
+    close: i32,
+    /// Per rule, whether every derivation of it is balanced in the pair.
+    balanced: List<bool>,
+    guards: List<bool>,
+    done: HashMap<i32, Option<GroupExit>>,
+    busy: HashSet<i32>,
+}
+
+impl PairWalk {
+    /// The walk of pair `[open, close]`, its rules' balance settled: a rule
+    /// whose own body takes the pair's tokens unmatched is unbalanced, and so
+    /// is every rule that calls one.
+    fn new(atn: &Atn, open: i32, close: i32, callers: &List<List<i32>>, guards: &List<bool>) -> PairWalk {
+        let rules = atn.rule_start.len();
+        let mut w = PairWalk {
+            atn: *atn,
+            open,
+            close,
+            balanced: List::filled(rules, true),
+            guards: *guards,
+            done: HashMap::new(),
+            busy: HashSet::new(),
+        };
+        let mut work: List<i32> = [];
+        for let r of 0..<rules {
+            if w.walk(atn.rule_start[r], false) matches { null } {
+                work.push(r);
+            }
+        }
+        for let r of &work {
+            w.balanced[*r] = false;
+        }
+        while let Some(r) = work.pop() {
+            for let c of &callers[r] {
+                if w.balanced[*c] {
+                    w.balanced[*c] = false;
+                    work.push(*c);
+                }
+            }
+        }
+        w.done = HashMap::new();
+        return w;
+    }
+
+    /// By state, the groups the pair's opener opens.
+    fn exits(&mut self) -> HashMap<i32, GroupExit> {
+        let mut out = HashMap::<i32, GroupExit>::new();
+        for let s of 0..<self.atn.states.len() {
+            let ts = &self.atn.states[s].transitions;
+            if ts.len() == 1 && ts[0].kind == ATN_TR_ATOM && ts[0].label == self.open {
+                if let Some(exit) = self.group(s) {
+                    out[s] = exit;
+                }
+            }
+        }
+        return out;
+    }
+
+    /// The group state `state`'s opener opens, or `null` where some path
+    /// leaves it unclosed or unbalanced.
+    fn group(&mut self, state: i32) -> Option<GroupExit> {
+        if let Some(known) = self.done.get(state) {
+            return known;
+        }
+        if !self.busy.insert(state) {
+            return null;
+        }
+        let found = self.walk(self.atn.states[state].transitions[0].target, true);
+        self.busy.remove(state);
+        let exit = if let Some(g) = found && !g.states.is_empty() { Option::Some(g) } else { null };
+        self.done[state] = exit;
+        return exit;
+    }
+
+    /// The paths from `from` through the body: inside a group, to the closers
+    /// that end it, and otherwise to the rule's end. `null` where a path takes
+    /// a token of the pair unmatched, calls an unbalanced rule, or leaves the
+    /// group's rule.
+    fn walk(&mut self, from: i32, in_group: bool) -> Option<GroupExit> {
+        let mut seen = HashSet::<i32>::new();
+        let mut work: List<i32> = [from];
+        let mut ends: List<i32> = [];
+        let mut guarded = false;
+        let mut deep = false;
+        while let Some(s) = work.pop() {
+            if !seen.insert(s) {
+                continue;
+            }
+            if self.atn.states[s].kind == ATN_RULE_STOP {
+                if in_group {
+                    return null;
+                }
+                continue;
+            }
+            for let t of self.atn.states[s].transitions {
+                if is_predicate(t.kind, t.label) {
+                    guarded = true;
+                }
+                if t.kind == ATN_TR_RULE {
+                    if t.target < 0 || !self.balanced[self.atn.states[t.target].rule] {
+                        return null;
+                    }
+                    guarded = guarded || self.guards[self.atn.states[t.target].rule];
+                    deep = true;
+                    work.push(t.follow);
+                } else if t.kind == ATN_TR_ATOM && t.label == self.open {
+                    let Some(inner) = self.group(s) else {
+                        return null;
+                    };
+                    guarded = guarded || inner.guarded;
+                    deep = true;
+                    work.extend(&inner.states);
+                } else if t.kind == ATN_TR_ATOM && t.label == self.close {
+                    if !in_group {
+                        return null;
+                    }
+                    if !ends.contains(&t.target) {
+                        ends.push(t.target);
+                    }
+                } else if atn_tr_consumes(t.kind) && t.kind != ATN_TR_ATOM && self.takes_pair(t.kind, t.label) {
+                    return null;
+                } else {
+                    work.push(t.target);
+                }
+            }
+        }
+        ends.sort();
+        return Option::Some(GroupExit { states: ends, guarded, deep });
+    }
+
+    /// Whether a set, wildcard or negated transition may take a token of the
+    /// pair.
+    fn takes_pair(&self, kind: i32, label: i32) -> bool {
+        if kind == ATN_TR_SET {
+            let set = &self.atn.sets[label];
+            return set.contains(&self.open) || set.contains(&self.close);
+        }
+        return true;
+    }
+}

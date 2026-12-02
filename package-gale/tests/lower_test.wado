@@ -6164,3 +6164,51 @@ test "lookahead DFA branches apart only in a long edge's last token stay apart" 
     let mut forest = SllForest::new(kinds);
     assert forest.add(&branch_to_alt(300)) != forest.add(&branch_to_alt(301));
 }
+
+use { atn_groups } from "../src/gir/atn_groups.wado";
+
+// Kinds: ID 0, L 1, R 2, C 3, S 4, LT 5, GT 6. `LT` closes nothing in `e`, so
+// only `t`'s angle brackets nest.
+global PAIRED_G4: String = "
+grammar T;
+s : e S ;
+e : ID args? | L e R | e LT e ;
+args : L (e (C e)*)? R ;
+t : ID (LT t (C t)* GT)? ;
+ID : [a-z]+ ;
+L : '(' ;
+R : ')' ;
+C : ',' ;
+S : ';' ;
+LT : '<' ;
+GT : '>' ;
+";
+
+test "groups: a pair every rule between takes matched nests" {
+    let atn = build_atn(&parse(PAIRED_G4).unwrap());
+    let groups = atn_groups(&atn);
+    assert groups.closers[1] == 2;
+    assert groups.closers[5] == 6;
+    assert groups.closers[0] == -1 && groups.closers[3] == -1;
+    let mut parens = 0;
+    let mut angles = 0;
+    for let [state, exit] of groups.exits.entries() {
+        let label = atn.states[*state].transitions[0].label;
+        if label == 1 {
+            parens += 1;
+            assert exit.guarded, "a group holding `e` crosses its precedence edges";
+        } else {
+            assert label == 5;
+            angles += 1;
+            assert !exit.guarded;
+        }
+        assert exit.states.len() == 1;
+    }
+    assert parens == 2;
+    assert angles == 1, "the `LT` of `e` opens no group";
+}
+
+test "groups: a pair some rule takes unmatched does not nest" {
+    let atn = build_atn(&parse("grammar T;\ns : L ID | ID R | L s R ;\nID : [a-z]+ ;\nL : '(' ;\nR : ')' ;\n").unwrap());
+    assert atn_groups(&atn).is_empty();
+}
