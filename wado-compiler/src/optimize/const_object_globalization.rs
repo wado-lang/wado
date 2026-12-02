@@ -24,7 +24,7 @@ use crate::type_table::TypeTable;
 use super::arena_query::{
     MarkerBuiltins, RareRuns, bare_promoted_local, bare_promoted_reads, buried_promoted_reads,
     cold_functions_of, collect_reads, expr_mentions_local, is_local, promoted_local_reads,
-    reachable_nodes, strip_refs,
+    promoted_reads_at, reachable_nodes, strip_refs,
 };
 use crate::ast::Visibility;
 use crate::name::{CONST_OBJ_GLOBAL_PREFIX, MODULE_INIT_FUNCTION, MODULES_INIT_FUNCTION};
@@ -1303,11 +1303,7 @@ fn seeded_locals_read(body: &Body, value: Operand, siblings: &SiblingConsts) -> 
             {
                 found.insert(*index);
             }
-            body.for_each_operand(node, |o| {
-                if let Some(v) = o.as_value() {
-                    body.values.collect_opaque_locals(v, &mut found);
-                }
-            });
+            promoted_reads_at(body, node, &mut found);
         });
         for idx in found {
             if siblings.set.contains(&idx) && out.insert(idx) {

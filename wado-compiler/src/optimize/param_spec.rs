@@ -1369,12 +1369,7 @@ fn binds_hot_field(
 
 /// Whether every binding of `local` allocates its object in the cold run. A
 /// reference or a copy bound there names an object built elsewhere.
-fn built_in_cold_run(
-    body: &Body,
-    cold: &IndexSet<ExprId>,
-    lets: &LetValues,
-    local: u32,
-) -> bool {
+fn built_in_cold_run(body: &Body, cold: &IndexSet<ExprId>, lets: &LetValues, local: u32) -> bool {
     // A local declared without a value takes its object from an assignment.
     lets.get(&local).is_some_and(|values| {
         values

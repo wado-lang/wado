@@ -105,6 +105,16 @@ pub(super) fn promoted_read_count_at(body: &Body, node: NodeRef, idx: u32) -> us
     count
 }
 
+/// Every local `node`'s operand slots read through a promoted value, into
+/// `out`. A skeleton census adds this at each node it visits.
+pub(super) fn promoted_reads_at(body: &Body, node: NodeRef, out: &mut IndexSet<u32>) {
+    body.for_each_operand(node, |op| {
+        if let Some(v) = op.as_value() {
+            body.values.collect_opaque_locals(v, out);
+        }
+    });
+}
+
 /// The values of the reachable operands that are exactly `Opaque(Local idx)`.
 /// A pass rewriting *every* read of `idx` — globalizing it, propagating it away
 /// — can replace these, because the local fills the slot whole;
@@ -439,11 +449,7 @@ pub(super) fn operand_read_locals(body: &Body, op: Operand) -> IndexSet<u32> {
             {
                 out.insert(*index);
             }
-            body.for_each_operand(n, |o| {
-                if let Some(v) = o.as_value() {
-                    body.values.collect_opaque_locals(v, &mut out);
-                }
-            });
+            promoted_reads_at(body, n, &mut out);
         }),
     }
     out
@@ -513,11 +519,7 @@ impl MentionIndex {
         {
             own.insert(*index);
         }
-        body.for_each_operand(node, |op| {
-            if let Some(v) = op.as_value() {
-                body.values.collect_opaque_locals(v, &mut own);
-            }
-        });
+        promoted_reads_at(body, node, &mut own);
         for local in own {
             self.at.entry(local).or_default().push(start);
         }

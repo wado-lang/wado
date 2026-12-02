@@ -19,9 +19,7 @@ use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 
 use super::arena_query::storage_root;
-use super::arena_query::{
-    MentionIndex, holds_reference, is_local, reachable_blocks, strip_refs,
-};
+use super::arena_query::{MentionIndex, holds_reference, is_local, reachable_blocks, strip_refs};
 use super::gate::{FunctionGate, GatedPass};
 use crate::ast::Visibility;
 use crate::compiler_trace;
@@ -501,7 +499,7 @@ fn demote_candidate(
         None => rvalue_is_fresh(body, an.type_table, arg0),
         Some(root) => {
             let clean = is_immutable_ref_param(params, an.type_table, root)
-                || an.arg_local_is_element_clean(body, root);
+                || an.handle_is_element_clean(body, root);
             if !clean {
                 compiler_trace!("demote", "arg root local {} not element-clean — skip", root);
                 return false;
@@ -713,13 +711,6 @@ impl Analyzer<'_> {
         let clean = v.clean;
         self.body_mentions = Some(mentions);
         clean
-    }
-
-    /// The `arg` of a value-copy: element-clean when it is an immutable-ref
-    /// parameter (the body cannot mutate `*arg` at all) or when every use is
-    /// element-clean.
-    fn arg_local_is_element_clean(&mut self, body: &Body, idx: u32) -> bool {
-        self.handle_is_element_clean(body, idx)
     }
 }
 

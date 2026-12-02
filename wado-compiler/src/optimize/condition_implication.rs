@@ -8,7 +8,7 @@ use std::ops::ControlFlow;
 
 use cranelift_entity::EntityRef;
 
-use super::arena_query::local_written_by;
+use super::arena_query::{local_written_by, promoted_reads_at};
 use super::field_facts::{Bindings, MaskMemo};
 use crate::compiler_item::{CompilerItem, SeqField};
 use crate::const_eval::Value;
@@ -238,11 +238,7 @@ impl BindWalk<'_, '_> {
             }
         }
         let mut promoted_reads = hashmap::IndexSet::default();
-        body.for_each_operand(n, |op| {
-            if let Some(v) = op.as_value() {
-                body.values.collect_opaque_locals(v, &mut promoted_reads);
-            }
-        });
+        promoted_reads_at(body, n, &mut promoted_reads);
         let mut children = Vec::new();
         body.for_each_child(n, |c| children.push(c));
         for c in children {

@@ -2360,8 +2360,9 @@ fn plan_slot_temp_sroa(engine: &mut Engine, let_s: StmtId) -> Option<SlotTempSro
     // aggregate left to hand any other — and exactly one `let` may declare it:
     // `clone_block` copies `local_index` verbatim, and a second copy's reads
     // would be rewritten to slot locals only the first copy's exits assign.
-    // The use index finds a skeleton read that is not one without the walk; it
-    // also holds reads an edit orphaned, which the walk never reaches.
+    // A skeleton read that is no projection fails the census, and the use index
+    // finds one without walking the body. Only an attached read counts: the
+    // index keeps reads an edit orphaned, which the walk never reaches.
     let projects_slot = |read: ExprId| {
         engine.parent_of(NodeRef::Expr(read)).is_some_and(|p| {
             matches!(p, NodeRef::Expr(fa) if matches!(&body.exprs[fa].kind,

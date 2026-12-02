@@ -2553,20 +2553,22 @@ impl LoopHeapEffects {
     }
 }
 
+/// The value an arm ends with for the pre-branch local `idx` at position `i`.
+/// An arm starts as a copy of the pre-branch state and only appends a key, so
+/// the local sits at the position it held there.
+fn arm_value_at(arm: &IndexMap<u32, ValueId>, i: usize, idx: u32) -> ValueId {
+    let (&key, &v) = arm
+        .get_index(i)
+        .expect("an arm keeps every pre-branch local");
+    assert_eq!(key, idx, "an arm keeps the pre-branch locals in order");
+    v
+}
+
 /// True when `func_id` is a builtin / monomorphized-builtin intrinsic that
 /// operates below the struct-field layer (`array_set`, `memory_grow`, …) and
 /// so never mutates a tracked `(root, field)` slot. Classified by the callee's
 /// `func_id` (the call node carries no `FunctionRef`); an empty set is
 /// conservative (treat every call as an external write).
-/// The value an arm ends with for the pre-branch local `idx` at position `i`.
-/// An arm starts as a copy of the pre-branch state and only appends a key, so
-/// the local sits at the position it held there.
-fn arm_value_at(arm: &IndexMap<u32, ValueId>, i: usize, idx: u32) -> ValueId {
-    let (&key, &v) = arm.get_index(i).expect("an arm keeps every pre-branch local");
-    assert_eq!(key, idx, "an arm keeps the pre-branch locals in order");
-    v
-}
-
 fn is_builtin_pure_call(pure_builtin_callees: &IndexSet<FuncId>, func_id: FuncId) -> bool {
     pure_builtin_callees.contains(&func_id)
 }
