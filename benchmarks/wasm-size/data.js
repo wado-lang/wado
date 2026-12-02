@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796170599206,
+  "lastUpdate": 1796172628111,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85505,6 +85505,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/e2c6bbc9c2259b57fe2b4e5ac7fe0f1ae5b962ae"
         },
         "date": 1796170597954,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aead4b1dd646a2a08be8405dc2ae33d85f0b60a3",
+          "message": "Merge pull request #2847 from wado-lang/ccr-61e734ae-7i3fgv\n\nfeat(gale): reduce a verify divergence's grammar, not only its input",
+          "timestamp": "2026-12-02T09:30:06+09:00",
+          "tree_id": "1af3f80ec4d49a5a0d3d5c017aa12b043941210e",
+          "url": "https://github.com/wado-lang/wado/commit/aead4b1dd646a2a08be8405dc2ae33d85f0b60a3"
+        },
+        "date": 1796172627489,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
