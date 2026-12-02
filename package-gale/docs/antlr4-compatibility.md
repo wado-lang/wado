@@ -1472,8 +1472,8 @@ mise run extract-gale-descriptors ParserExec LeftRecursion
 The task runs `tools/extract_antlr4_descriptors.wado` from the
 repository root, with the Java the jar needs. Generated `.g4` and
 `.wado` files go directly under `package-gale/tests/`. The Stage B′
-phase reaches `java` through `[process] read` in the user config (or
-`--process-read`). A JDK is required: a driver file holds every stage's
+phase spawns `java`, which a JDK outside `/usr` reaches as
+[`testing.md`](./testing.md#oracle-pinned-grammars) says. A JDK is required: a driver file holds every stage's
 claims on its grammars, so it cannot be written without the Stage B′ ones.
 Without one the task fails before writing anything.
 
