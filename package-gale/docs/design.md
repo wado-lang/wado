@@ -38,3 +38,29 @@ emit strategy of every lexer rule); the `trace` option makes a generated parser
 log its recursive descent through `core:log`. See
 [The `gale` command](../README.md#the-gale-command) and
 [`debugging.md`](./debugging.md).
+
+Phases depend in one direction. `codegen` runs the layers in this order, and
+each imports only the layers above it:
+
+| Layer     | Modules                                                                                                                     |
+| --------- | --------------------------------------------------------------------------------------------------------------------------- |
+| util      | `ident`, `list_util`, `text`, `cond_text`, `kind_sets`, `g4/scan`, …                                                        |
+| vocab     | `ir_vocab`, `g4/parse_error`, the `runtime/` types                                                                          |
+| IR        | `ir` (the surface IR, `Grammar`); `gir/` (the GIR, the ATN included)                                                        |
+| front     | `g4/`                                                                                                                       |
+| translate | `action_translate`, `java2wado`, `predicate_render`, `scan_gate`, `super_calls`: action bodies over GIR types               |
+| analysis  | `grammar_analysis`, `prediction`, `gate_conditions`, `action_stage`, `scan_gate_fields`, `rule_attrs`, …: reads the surface |
+| lower     | `lower`, `lower_context`, `lexer_lower`, `label_scope`: writes the GIR                                                      |
+| settle    | `atn`, `latn`, `parser_plan`: what emit reads that the GIR leaves out                                                       |
+| emit      | `emit/`                                                                                                                     |
+| driver    | `codegen`, `generate`, `generator`, `gen_source`, `main`, `dump`                                                            |
+
+The GIR imports util and vocab alone, and emit reads the GIR, the translators
+and `parser_plan`, never the surface IR or analysis. That much is checked. The
+surface IR and the analysis modules carry a bound (`#![internal(…)]`) admitting
+`./*.wado` and not `emit/` or `gir/`, so an import from either directory is a
+compile error, and signature reach keeps a settled product from carrying a
+surface type through to emit. `tests/module_graph_test.wado` holds the import
+graph acyclic and keeps emit off any path to `ir` but through `parser_plan`,
+which no bound can state. The order among the flat layers is a convention: a
+bound admitting `./*.wado` admits all of them.

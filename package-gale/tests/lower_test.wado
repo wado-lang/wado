@@ -4309,7 +4309,7 @@ B : 'b' ;
 // closing tests).
 // ===========================================================================
 
-use { atn_blob_bytes, Atn } from "../src/atn.wado";
+use { atn_blob_bytes, Atn } from "../src/gir/atn.wado";
 use { build_atn, NON_GREEDY_G4, GREEDY_G4, LR_G4 } from "./support/fixtures.wado";
 use { TokenKinds } from "../src/token_kinds.wado";
 use {
@@ -5063,14 +5063,8 @@ test "atn_decode: a nullable atom LR rule carries the operator in its FIRST" {
 // java2wado: the Java action, predicate and `@members` translator.
 // ===========================================================================
 
-use {
-    translate_action,
-    translate_predicate,
-    translate_members,
-    stage_lexer_bodies,
-    translate_attr_types,
-    should_emit_actions,
-} from "../src/java2wado.wado";
+use { translate_action, translate_predicate, translate_members } from "../src/java2wado.wado";
+use { stage_lexer_bodies, translate_attr_types, should_emit_actions } from "../src/action_stage.wado";
 use { grammar_has_superclass } from "../src/superclass.wado";
 use { ActionLanguage } from "../src/ir_vocab.wado";
 use { AltBinding } from "../src/gir/gir.wado";
