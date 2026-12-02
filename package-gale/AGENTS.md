@@ -4,7 +4,7 @@ Gale is a Wado-native ANTLR4-compatible parser generator. The rules below hold
 for every change; the rest lives in companion docs:
 
 - [`docs/design.md`](./docs/design.md) — the goals, and the phase layers each module belongs to.
-- [`docs/antlr4-compatibility.md`](./docs/antlr4-compatibility.md) — the compatibility contract, prediction / codegen design, soundness invariants, and the descriptor pipeline with its setup (the ANTLR4 submodule, a JDK).
+- [`docs/antlr4-compatibility.md`](./docs/antlr4-compatibility.md) — the compatibility contract, prediction / codegen design, soundness invariants, the descriptor pipeline with its setup (the ANTLR4 submodule, a JDK), and triage.
 - [`docs/action.md`](./docs/action.md) — executing actions and semantic predicates.
 - [`docs/resilient-parser.md`](./docs/resilient-parser.md) — error-resilient parsing and the flat CST.
 - [`docs/import.md`](./docs/import.md) — grammar composition: how `import S;` resolves and what a delegate contributes.
@@ -40,8 +40,8 @@ contradicting itself.
 - Decide by prediction, not by trial: static k-token lookahead, then the runtime ATN simulator for what depth 5 cannot settle. A backtrack is allowed only where a benchmark shows it faster than the work it replaces, with the jar's tree. See "Prediction & codegen design" in [`docs/antlr4-compatibility.md`](./docs/antlr4-compatibility.md).
 - Keep generated code byte-identical for grammars that do not use a feature (actions, FOLLOW gates, ATN, `trace`): gate every emit site on the feature.
 - Keep the ATN off any shape the static path is proven to lex or predict as the jar does, by a proof rather than inputs where the two agree: an ATN-class rule inlines about a thousand lines of runtime. A change to what routes to the ATN, or to a static prediction trigger, runs the shapes it newly includes and newly excludes through `mise run oracle-gale <grammar.g4> <start_rule> < input` (`--tokens` for the lexer) before it is reported.
-- A new lexer strategy is a new plan node in `gir/lexer_gir.wado`, which the emit and `gale dump --lexer` both read, never a branch in one of them.
-- Every byte of `src/runtime/` lands in every generated parser, so nothing test-only goes there. A string-level helper lives in `tests/support/`; only one taking a generated type stays.
+- A new lexer strategy is a new plan node in `gir/lexer_gir.wado`, never a branch in one consumer: `settle_lexer` settles the routes and plans once into `LexerDecisions`, which the emit and `gale dump --lexer` both read.
+- Every byte of `src/runtime/` lands in every generated parser, so only what that parser uses goes there. A string-level test helper lives in `tests/support/`, and a type only the generator needs outside `src/runtime/`, as the `.g4` lexer's `Token` does.
 
 ## Tests
 
@@ -49,7 +49,7 @@ contradicting itself.
 for Gale work. `mise run test-wado` leaves out `package-gale`, which CI runs as
 `test-gale-o2`; that run also catches what a compiler change miscompiles.
 
-- Pass the package directory, never a glob: the descriptor corpus sits one directory deeper (`tests/antlr4-compat/drivers/<Category>/`), and a glob that misses it passes.
+- Pass the package directory, never a glob: the descriptor corpus sits one directory deeper (`tests/antlr4-compat/drivers/<Category>/`), and a glob that misses it passes while the drivers it skips drift behind the generator.
 - A test of anything that imports `codegen.wado` belongs in `tests/codegen_test.wado`, and one of a pass below it in `tests/lower_test.wado`. Each test file compiles the part of the generator it reaches, so the two files pay for it once each. Nothing enforces this; a slow compile in `wado test` output shows the breach.
 - A `.g4` change starts from a unit test in `tests/g4/{lexer,parser}_test.wado`.
 - A new e2e grammar goes in `tests/grammars/` with a parse test in `tests/g4/integration_test.wado` and a driver test importing it through the generator. It opens with a comment saying which shape it pins and why that shape is hard. A grammar taken from elsewhere also carries `// Source:` (its URL) and `// License:`.
