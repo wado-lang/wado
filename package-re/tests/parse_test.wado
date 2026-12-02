@@ -116,7 +116,7 @@ fn holed(
         let node = Node::Group(Group {
             index: Some(1),
             name,
-            body: Node::Char('H' as u32),
+            body: Node::Char(b'H'),
         });
         holes.push(Hole { offset, node });
     }
@@ -376,7 +376,7 @@ test "a hole's groups count toward the nesting around it" {
 }
 
 test "a hole's modifier groups count toward the nesting around it" {
-    let mut node = Node::Char('a' as u32);
+    let mut node = Node::Char(b'a');
     for let _i of 0..<257 {
         node = Node::Modified(Modified {
             add: Flag::none(),
