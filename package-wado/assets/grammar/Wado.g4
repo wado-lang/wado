@@ -57,7 +57,7 @@ options { language = Wado; }
     }
 
     fn ends_name(&self, c: i32) -> bool {
-        return c >= 0 && c < 128 && ((c as u8).is_ascii_alphanumeric() || c == b'_' as i32);
+        return c >= 0 && c < 128 && ((c as u8).is_ascii_alphanumeric() || c == b'_');
     }
 }
 

@@ -123,7 +123,7 @@ The call site lowers to an ambient operation call — no handler is threaded. Th
 ```wado
 struct TsBase { brace_depth: i32 }        // base state — a plain user struct
 impl TypeScriptLexerBase for TsBase {
-    fn is_regex_possible(&self, view: LexerView) -> bool { resume self.brace_depth == 0 && view.la(1) != ('/' as i32) }
+    fn is_regex_possible(&self, view: LexerView) -> bool { resume self.brace_depth == 0 && view.la(1) != b'/' }
     fn process_open_brace(&mut self, view: LexerView, lx: &mut Lexer) { self.brace_depth += 1; resume () }
 }
 

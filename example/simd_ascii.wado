@@ -14,8 +14,8 @@ fn to_lowercase_simd(input: String) -> String {
     let len = input.len();
     let mut result = String::with_capacity(len);
 
-    let upper_a = u8x16::splat('A' as i32);
-    let upper_z = u8x16::splat('Z' as i32);
+    let upper_a = u8x16::splat(b'A');
+    let upper_z = u8x16::splat(b'Z');
     let case_bit = u8x16::splat(0x20);  // 'a' - 'A' = 32 = 0x20
 
     let mut i = 0;
@@ -122,8 +122,8 @@ fn count_digits_simd(input: String) -> i32 {
     let len = input.len();
     let mut count = 0;
 
-    let zero = u8x16::splat('0' as i32);
-    let nine = u8x16::splat('9' as i32);
+    let zero = u8x16::splat(b'0');
+    let nine = u8x16::splat(b'9');
 
     let mut i = 0;
     while i + 16 <= len {
