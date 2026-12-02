@@ -286,6 +286,7 @@ function main(): void {
   const attr = new Map<string, number>(); // syscall/alloc leaf -> nearest Rust caller
   const allocBy = new Map<string, number>(); // allocation cost -> requesting caller
   const calleesBy = new Map<string, number>(); // --under: the matched frame's callee
+  const selfUnder = new Map<string, number>(); // --under: leaf frames beneath it, which recursion hides from the callees
   const callersBy = new Map<string, number>(); // --callers: the matched frame's callers
   const inBin = `(in ${binary})`;
   let allocTotal = 0.0;
@@ -380,7 +381,10 @@ function main(): void {
           }
           below = n;
         }
-        if (matched) add(calleesBy, callee, w);
+        if (matched) {
+          add(calleesBy, callee, w);
+          add(selfUnder, name(leaf), w);
+        }
       }
       // Above the outermost frame matching `callers`, credit its three nearest
       // callers: which pass a shared helper's time is spent for.
@@ -457,7 +461,10 @@ function main(): void {
   show(
     `Allocation cost by requesting caller (${pct(allocTotal)} of total)`, allocBy,
   );
-  if (under != null) show(`Callees of the outermost frame matching /${under.source}/`, calleesBy);
+  if (under != null) {
+    show(`Callees of the outermost frame matching /${under.source}/`, calleesBy);
+    show(`Top SELF beneath /${under.source}/`, selfUnder);
+  }
   if (callers != null) show(`Callers of the outermost frame matching /${callers.source}/`, callersBy);
 }
 

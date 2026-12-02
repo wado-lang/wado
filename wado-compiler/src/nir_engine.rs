@@ -1054,7 +1054,7 @@ impl<'a> Engine<'a> {
     /// Whether `node` is reachable from the root. Every edit that drops a child
     /// clears its parent edge, so the edges alone answer; [`Engine::run`]
     /// asserts that they do.
-    fn is_attached(&self, node: NodeRef) -> bool {
+    pub fn is_attached(&self, node: NodeRef) -> bool {
         let root = NodeRef::Block(self.body.root());
         let mut at = node;
         loop {
