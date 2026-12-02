@@ -2987,11 +2987,6 @@ fn lower_alt_body(
     };
 }
 
-/// Lower a single surface `Element` to a GIR `Op`. `rule_name` is
-/// the enclosing rule's name, threaded through so nested
-/// `SingleAlt` / `General` groups can fill in their `owner_rule`
-/// slot (the rule whose monomorph table the group's struct names
-/// live under).
 /// The ops of `elements` from `from` on, each lowered against the suffix
 /// after it.
 fn lower_alt_ops<S: AsStrSlice>(
@@ -3048,6 +3043,11 @@ fn lower_alt_ops<S: AsStrSlice>(
     return ops;
 }
 
+/// Lower a single surface `Element` to a GIR `Op`. `rule_name` is
+/// the enclosing rule's name, threaded through so nested
+/// `SingleAlt` / `General` groups can fill in their `owner_rule`
+/// slot (the rule whose monomorph table the group's struct names
+/// live under).
 fn lower_op<S: AsStrSlice>(
     elem: &Element,
     name_counts: &mut List<[String, i32]>,
