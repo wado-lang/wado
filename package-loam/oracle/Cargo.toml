@@ -12,8 +12,13 @@ publish = false
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
 
+# Opt-in: ort ships no WebGPU build of onnxruntime for every target the CPU
+# oracles run on, such as aarch64 Linux.
+[features]
+webgpu = ["ort/webgpu"]
+
 [dependencies]
-ort = { version = "2.0.0-rc.15", features = ["half", "webgpu"] }
+ort = { version = "2.0.0-rc.15", features = ["half"] }
 half = "2"
 prost = "0.14"
 serde_json = "1"
