@@ -1457,6 +1457,8 @@ pub(super) struct HeapFrame {
     expr_count: usize,
     /// Accesses to classify once every class is final.
     accesses: Vec<AccessSite>,
+    /// What the calls may write, gathered once for every query that asks.
+    call_writes: OnceLock<CallWrites>,
     calls: Vec<ExprId>,
     /// Each call's result node and its span of `call_args`, in `calls` order.
     call_nodes: Vec<(OperandNode, Range<usize>)>,
@@ -1517,6 +1519,7 @@ impl HeapFrame {
             expr_base,
             expr_count,
             accesses: Vec::new(),
+            call_writes: OnceLock::new(),
             calls: Vec::new(),
             call_nodes: Vec::new(),
             call_args: Vec::new(),
@@ -2671,14 +2674,74 @@ impl HeapFrame {
         reach: Option<&Reach>,
         answered: &impl Fn(Operand) -> bool,
     ) -> bool {
-        let wanted = Keys::Set(Arc::clone(keys));
+        let calls = self
+            .call_writes
+            .get_or_init(|| self.gather_call_writes(effects, body));
+        let h_escapes = reach.is_none_or(|r| r.foreign || r.anything);
         self.accesses.iter().any(|a| {
             a.effect == Effect::Write
                 && a.keys.meets(keys)
                 && meets(&self.classes, reach, Level::Class(a.node))
-        }) || self.calls.iter().any(|&call| {
-            self.call_may_keys(effects, body, call, Effect::Write, &wanted, reach, answered)
-        })
+        }) || (h_escapes && keys.meets(&calls.elsewhere))
+            || calls.through_args.iter().any(|w| {
+                !answered(w.arg)
+                    && keys.meets(&w.keys)
+                    && w.levels.as_ref().is_none_or(|levels| {
+                        levels
+                            .iter()
+                            .any(|&level| meets(&self.classes, reach, level))
+                    })
+            })
+    }
+
+    /// [`Self::call_may_keys`] for a write, over every call, with the parts
+    /// that do not depend on the query worked out once.
+    fn gather_call_writes(&self, effects: &HeapEffects, body: &Body) -> CallWrites {
+        let mut out = CallWrites::default();
+        for &call in &self.calls {
+            if !effects.returns(body, call) {
+                continue;
+            }
+            let (target, args) = call_parts(effects, body, call);
+            out.elsewhere.union(&target.elsewhere(Effect::Write));
+            for (j, &arg) in args.iter().enumerate() {
+                let node = match self.lookup(effects, body, arg) {
+                    OperandNode::None => continue,
+                    OperandNode::Unknown => None,
+                    OperandNode::Node(n) => Some(n),
+                };
+                let mut push = |keys: ObjectTypes, depth: usize, below: bool| {
+                    if !keys.is_empty() {
+                        out.through_args.push(ArgWrite {
+                            arg,
+                            keys,
+                            levels: node.map(|n| self.classes.levels(n, depth, below)),
+                        });
+                    }
+                };
+                let ty = body.operand_type(arg);
+                match target {
+                    Target::Summary(t) => {
+                        let reached = effects.reach(ty);
+                        for (depth, types) in t.writes.depths(j) {
+                            let mut both = ObjectTypes::default();
+                            both.union_meet(types, &reached);
+                            push(both, depth, depth == DEEPEST);
+                        }
+                    }
+                    Target::Builtin(declaration) => {
+                        if declaration.mut_params.contains(&j) {
+                            let (touched, deep) = builtin_touches(effects, declaration, ty);
+                            push(ObjectTypes::clone(&touched), 0, deep);
+                        }
+                    }
+                    Target::Opaque { .. } => {
+                        push(ObjectTypes::clone(&effects.reach(ty)), 0, true);
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// Whether objects `local` holds, once it also holds what `other` holds,
@@ -2746,6 +2809,22 @@ impl HeapFrame {
 
 /// See [`HeapFrame::written_holders`].
 pub(super) struct WrittenHolders(Vec<u32>);
+
+/// See [`HeapFrame::gather_call_writes`].
+#[derive(Default)]
+struct CallWrites {
+    /// What the calls may write among objects held elsewhere.
+    elsewhere: ObjectTypes,
+    through_args: Vec<ArgWrite>,
+}
+
+/// The object types a call may write through argument `arg`, at `levels`
+/// (`None`: wherever, its node unknown).
+struct ArgWrite {
+    arg: Operand,
+    keys: ObjectTypes,
+    levels: Option<Vec<Level>>,
+}
 
 /// The classes one class's objects are in or reach.
 struct Reach {
