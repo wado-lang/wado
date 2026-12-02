@@ -334,17 +334,11 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_cold_write_back_shares_array.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>" = fn(ref "pgo_cold_write_back_shares_array.wado//$tmpl$59e16269228f9c88") -> ref "core:prelude/string.wado//String";  // TypeId(107)
 
-type "functype//core:prelude/range.wado/core:prelude/range.wado/RangeExclusive<i32>^core:prelude/iter.wado/Iterator::next$sroa[return]" = fn(ref "core:prelude/range.wado//RangeExclusive<i32>") -> [i32, i32];  // TypeId(108)
+type "functype//core:prelude/range.wado/core:prelude/range.wado/RangeExclusiveIter<i32>^core:prelude/iter.wado/Iterator::next$sroa[return]" = fn(ref "core:prelude/range.wado//RangeExclusiveIter<i32>") -> [i32, i32];  // TypeId(108)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/string.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>" = fn(ref "core:prelude/string.wado//$tmpl$59e16269228f9c88") -> ref "core:prelude/string.wado//String";  // TypeId(109)
 
-<<<<<<< HEAD
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>" = fn(ref null "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//StrSlice");  // TypeId(110)
-||||||| e61eaa35f8e
-type "functype//core:prelude/range.wado/core:prelude/range.wado/RangeExclusive<i32>^core:prelude/iter.wado/Iterator::next$sroa[return]" = fn(ref "core:prelude/range.wado//RangeExclusive<i32>") -> [i32, i32];  // TypeId(110)
-=======
-type "functype//core:prelude/range.wado/core:prelude/range.wado/RangeExclusiveIter<i32>^core:prelude/iter.wado/Iterator::next$sroa[return]" = fn(ref "core:prelude/range.wado//RangeExclusiveIter<i32>") -> [i32, i32];  // TypeId(110)
->>>>>>> origin/main
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(111)
 
@@ -1671,20 +1665,20 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_cold_wr
     return out_3;
 }
 
-fn "core:prelude/range.wado/core:prelude/range.wado/RangeExclusive<i32>^core:prelude/iter.wado/Iterator::next$sroa[return]"(self) {
+fn "core:prelude/range.wado/core:prelude/range.wado/RangeExclusiveIter<i32>^core:prelude/iter.wado/Iterator::next$sroa[return]"(self) {
     let $load_1: i32;
     let $av_4: i32;
     $av_4 = self.end;
-    if local.tee $load_1(self.start) >= $av_4 {
+    if local.tee $load_1(self.next) >= $av_4 {
         return 0, 0;
     }
     let $mv$$match_3$0: i32;
     let $mv$$match_3$1: i32;
     multivalue_bind [$mv$$match_3$0, $mv$$match_3$1] = "core:prelude/range.wado/i32^core:prelude/range.wado/Step::next_step$sroa[self.value,return]"($load_1);
     if $mv$$match_3$0 == 1 {
-        self.start = $mv$$match_3$1;
+        self.next = $mv$$match_3$1;
     } else {
-        self.start = $av_4;
+        self.next = $av_4;
     }
     return 1, $load_1;
 }
@@ -1876,46 +1870,6 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
     }
 }
 
-<<<<<<< HEAD
-||||||| e61eaa35f8e
-fn "core:prelude/range.wado/core:prelude/range.wado/RangeExclusive<i32>^core:prelude/iter.wado/Iterator::next$sroa[return]"(self) {
-    let $load_1: i32;
-    let $av_4: i32;
-    $av_4 = self.end;
-    if local.tee $load_1(self.start) >= $av_4 {
-        return 0, 0;
-    }
-    let $mv$$match_3$0: i32;
-    let $mv$$match_3$1: i32;
-    multivalue_bind [$mv$$match_3$0, $mv$$match_3$1] = "core:prelude/range.wado/i32^core:prelude/range.wado/Step::next_step$sroa[self.value,return]"($load_1);
-    if $mv$$match_3$0 == 1 {
-        self.start = $mv$$match_3$1;
-    } else {
-        self.start = $av_4;
-    }
-    return 1, $load_1;
-}
-
-=======
-fn "core:prelude/range.wado/core:prelude/range.wado/RangeExclusiveIter<i32>^core:prelude/iter.wado/Iterator::next$sroa[return]"(self) {
-    let $load_1: i32;
-    let $av_4: i32;
-    $av_4 = self.end;
-    if local.tee $load_1(self.next) >= $av_4 {
-        return 0, 0;
-    }
-    let $mv$$match_3$0: i32;
-    let $mv$$match_3$1: i32;
-    multivalue_bind [$mv$$match_3$0, $mv$$match_3$1] = "core:prelude/range.wado/i32^core:prelude/range.wado/Step::next_step$sroa[self.value,return]"($load_1);
-    if $mv$$match_3$0 == 1 {
-        self.next = $mv$$match_3$1;
-    } else {
-        self.next = $av_4;
-    }
-    return 1, $load_1;
-}
-
->>>>>>> origin/main
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/primitive.wado/$tmpl$c8d78b43997053ab,[core:prelude/string.wado/String,u32]>"(t) {
     let $load_2: ref "core:prelude/string.wado//String";
     let $load_3: ref "core:prelude/string.wado//String";
