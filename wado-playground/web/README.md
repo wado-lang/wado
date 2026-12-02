@@ -122,7 +122,9 @@ Both run the cases in `test-cases.mjs` and the examples. `test-browser.mjs`
 runs every example; `test-node.mjs` builds a `benchmark` one and loads it
 without running it.
 It runs `playground.js` itself, so it tests the wasm32 compiler, the bundled
-jco and the shims, but not the page or the workers.
+jco and the shims, but not the page or the workers. It also checks that each
+shim in `shims/map.js` serves every function the stdlib's generated `wasi:*`
+bindings import, under jco's name for it.
 
 ## Run
 
