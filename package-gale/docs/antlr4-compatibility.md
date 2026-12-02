@@ -29,7 +29,7 @@ interpretation. Every such grammar is listed under
 Where accepting a construct would require inventing behavior — the result is
 ambiguous, or context-defined with no single forced answer — Gale rejects
 loudly instead of guessing. The canonical statement of this rule is the
-"Compatibility Principle" in [`AGENTS.md`](../AGENTS.md).
+"Compatibility" in [`AGENTS.md`](../AGENTS.md#compatibility).
 
 The contract binds **capability**, not byte-for-byte output. Parse
 trees, token streams, and semantics must match ANTLR4; an incidental
