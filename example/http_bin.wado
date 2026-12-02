@@ -43,7 +43,7 @@ use { log_stderr } from "core:cli";
 use { MonotonicClock } from "wasi:clocks";
 use { Router, PathParams } from "core:router";
 use json from "core:json";
-use { ZlibError, gzip_compress, inflate_gzip, inflate_zlib, zlib_compress } from "core:zlib";
+use { ZlibError, Format, compress, decompress } from "core:zlib";
 use { field_list, request_accepts_gzip, worth_gzip } from "./http_gzip.wado";
 
 struct RequestInfo {
@@ -233,8 +233,8 @@ fn decode_content(
     let mut decoded = body;
     for let coding of codings {
         decoded = match coding {
-            "gzip" | "x-gzip" => inflate_gzip(&decoded, max_size)?,
-            "deflate" => inflate_zlib(&decoded, max_size)?,
+            "gzip" | "x-gzip" => decompress(&decoded, Format::Gzip, max_size)?,
+            "deflate" => decompress(&decoded, Format::Zlib, max_size)?,
             _ => {
                 return Result::Err(BodyError::UnsupportedCoding(coding));
             },
@@ -455,7 +455,7 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Mo
 
     task return Result::Ok(response);
 
-    let body = if gzip { gzip_compress(&resp.body) } else { resp.body };
+    let body = if gzip { compress(&resp.body, Format::Gzip) } else { resp.body };
     body_tx.write_raw_all(body.as_slice());
     body_tx.drop();
 
@@ -482,10 +482,10 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Mo
 
 test "a request body is decoded from each coding, last applied first" {
     let data: ByteList = b"wado wado wado wado";
-    assert decode_content(&"gzip", gzip_compress(&data)) matches { Ok(d) && d == data };
-    assert decode_content(&"X-Gzip", gzip_compress(&data)) matches { Ok(d) && d == data };
-    assert decode_content(&"deflate", zlib_compress(&data)) matches { Ok(d) && d == data };
-    assert decode_content(&"deflate, gzip", gzip_compress(&zlib_compress(&data))) matches { Ok(d) && d == data };
+    assert decode_content(&"gzip", compress(&data, Format::Gzip)) matches { Ok(d) && d == data };
+    assert decode_content(&"X-Gzip", compress(&data, Format::Gzip)) matches { Ok(d) && d == data };
+    assert decode_content(&"deflate", compress(&data, Format::Zlib)) matches { Ok(d) && d == data };
+    assert decode_content(&"deflate, gzip", compress(&compress(&data, Format::Zlib), Format::Gzip)) matches { Ok(d) && d == data };
     assert decode_content(&"", data) matches { Ok(d) && d == data };
 }
 
@@ -493,19 +493,19 @@ test "a request body in an unknown or broken coding is refused" {
     let data: ByteList = b"wado wado wado wado";
     assert decode_content(&"br", data) matches { Err(UnsupportedCoding(c)) && c == "br" };
     assert decode_content(&"gzip", data) matches { Err(Corrupt(_)) };
-    assert decode_content(&"gzip", zlib_compress(&data)) matches { Err(Corrupt(_)) };
+    assert decode_content(&"gzip", compress(&data, Format::Zlib)) matches { Err(Corrupt(_)) };
 }
 
 test "a request body decoding past the limit is refused, however it is coded" {
     let data: ByteList = "wado ".repeat(20).bytes().collect();
-    assert decode_content(&"gzip", gzip_compress(&data), 100) matches { Ok(d) && d == data };
-    assert decode_content(&"gzip", gzip_compress(&data), 99) matches { Err(_::TooLarge) };
-    assert decode_content(&"deflate, gzip", gzip_compress(&zlib_compress(&data)), 99) matches { Err(_::TooLarge) };
+    assert decode_content(&"gzip", compress(&data, Format::Gzip), 100) matches { Ok(d) && d == data };
+    assert decode_content(&"gzip", compress(&data, Format::Gzip), 99) matches { Err(_::TooLarge) };
+    assert decode_content(&"deflate, gzip", compress(&compress(&data, Format::Zlib), Format::Gzip), 99) matches { Err(_::TooLarge) };
     assert decode_content(&"", data, 99) matches { Err(_::TooLarge) };
 }
 
 test "the limit is on the decoded body, not on its coded form" {
     let data: ByteList = b"wado";
-    assert gzip_compress(&data).len() > data.len();
-    assert decode_content(&"gzip", gzip_compress(&data), 4) matches { Ok(d) && d == data };
+    assert compress(&data, Format::Gzip).len() > data.len();
+    assert decode_content(&"gzip", compress(&data, Format::Gzip), 4) matches { Ok(d) && d == data };
 }

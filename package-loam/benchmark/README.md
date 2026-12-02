@@ -27,9 +27,8 @@ cached under `~/.cache/loam`:
 - `gpt_oss_20b/fetch_gguf.sh`: gpt-oss-20b as ggml-org's MXFP4 GGUF, for
   llama.cpp.
 
-The WebGPU arm of onnxruntime runs onnxruntime-node, which
-`mise run loam-oracle-deps` installs as `package-lock.json` pins it. Without
-it the arm is skipped.
+The WebGPU arm of onnxruntime is `onnxruntime_webgpu` in `../oracle/`, which
+builds against the onnxruntime the `ort` crate downloads.
 
 ## Tasks
 
@@ -49,9 +48,9 @@ the first token reads the prompt, and each one after it only itself against
 the cache. The throughput counts generated tokens, and `ms/iter` is one run of
 32. The programs other than Loam's are the timing `generate.wado` does, on each
 runtime's own API, linked against its release as shipped. onnxruntime runs on
-the GPU alone: its CUDA arms share `decoder.hpp`, and its WebGPU one is
-`onnxruntime_webgpu.mjs`. Each keeps the cache on the device and reads back
-only the next token, which `tools/picking.mjs` appends to the graph, as Loam's
+the GPU alone: its CUDA arms share `decoder.hpp`, and its WebGPU one is the
+oracle's `onnxruntime_webgpu`. Each keeps the cache on the device and reads
+back only the next token, which the oracle's `picking` appends to the graph, as Loam's
 decode arms pick theirs on the device.
 
 ### Tuning onnxruntime

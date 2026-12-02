@@ -12,7 +12,7 @@
 
 use { print, env, Stdout, Environment } from "core:cli";
 use { TerminalStdout } from "wasi:cli";
-use { crc32, crc32_init, zlib_compress, inflate_zlib, Z_BEST_COMPRESSION } from "core:zlib";
+use { crc32, crc32_init, Format, compress, decompress, Z_BEST_COMPRESSION } from "core:zlib";
 use base64 from "core:base64";
 
 /// An 8-bit RGB raster, rows top to bottom.
@@ -124,7 +124,7 @@ pub fn encode(img: &Image) -> ByteList {
 
     let mut out = PNG_SIGNATURE;
     push_chunk(&mut out, b"IHDR", &ihdr);
-    push_chunk(&mut out, b"IDAT", &zlib_compress(&scanlines, Z_BEST_COMPRESSION));
+    push_chunk(&mut out, b"IDAT", &compress(&scanlines, Format::Zlib, Z_BEST_COMPRESSION));
     push_chunk(&mut out, b"IEND", &[]);
     return out;
 }
@@ -261,7 +261,7 @@ test "encode writes a well-formed PNG" {
     for let i of 41..<41 + idat_len {
         idat.push(png[i]);
     }
-    assert inflate_zlib(&idat) matches { Ok(raw) && raw.len() == 2 * (1 + 2 * 3) };
+    assert decompress(&idat, Format::Zlib) matches { Ok(raw) && raw.len() == 2 * (1 + 2 * 3) };
 }
 
 test "the paeth predictor picks the nearest neighbour" {

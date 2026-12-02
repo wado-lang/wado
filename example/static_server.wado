@@ -17,7 +17,7 @@ use { log_stderr } from "core:cli";
 use { Preopens } from "core:fs";
 use fs from "core:fs";
 use { percent_decode, percent_encode } from "core:url";
-use { gzip_compress } from "core:zlib";
+use { Format, compress } from "core:zlib";
 use { request_accepts_gzip, worth_gzip } from "./http_gzip.wado";
 
 struct Reply {
@@ -101,7 +101,7 @@ fn serve(target: String, with_body: bool, accepts_gzip: bool) -> Reply with Preo
     }
     if with_body {
         match fs::read(&path) {
-            Ok(body) => reply.body = if gzip { gzip_compress(&body) } else { body },
+            Ok(body) => reply.body = if gzip { compress(&body, Format::Gzip) } else { body },
             Err(e) => {
                 return failure(e);
             },

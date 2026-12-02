@@ -13,8 +13,8 @@ use { Model } from "./model.wado";
 /// How many tokens a call picks on a device: a read back each, then one for all.
 global EACH_CALL: List<i32> = [1, 32];
 
-/// One prompt and the tokens onnxruntime picks after it, as `generate.mjs`
-/// writes them.
+/// One prompt and the tokens onnxruntime picks after it, as
+/// `mise run loam-oracle-generate` writes them.
 pub struct Generated {
     pub prompt: String,
     pub ids: List<i32>,
@@ -44,7 +44,7 @@ pub fn loaded<affine Bk: Backend>(backend: Bk) -> Option<Model<Bk>> with (_, Std
 /// The prompts `generate.json` records, or `None` where it is missing.
 pub fn recorded() -> Option<List<Generated>> with (Stderr, Preopens) {
     let Ok(text) = fs::read_to_string("generate.json") else {
-        eprintln("generate.json is missing; run generate.mjs");
+        eprintln("generate.json is missing; run mise run loam-oracle-generate gemma3-270m");
         return null;
     };
     return Option::Some(from_string::<Oracle>(&text).unwrap().generate);

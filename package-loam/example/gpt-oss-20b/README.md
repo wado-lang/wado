@@ -16,11 +16,10 @@ With no prompt, `cpu.wado` continues each prompt `generate.json` records by 8
 tokens. It says whether it picks the first tokens onnxruntime picks, and how far
 the logits it picks the first token from are from onnxruntime's:
 
-    mise run loam-oracle-deps
-    node generate.mjs
+    mise run loam-oracle-generate gpt-oss-20b
     wado run cpu.wado
 
-`generate.mjs` runs onnxruntime on the CPU alone: the weights outgrow an 8 GB
+The oracle runs onnxruntime on the CPU alone: the weights outgrow an 8 GB
 WebGPU device.
 
 `webgpu.wado` and `pjrt.wado` check the same on a WebGPU device and on a PJRT
@@ -49,7 +48,7 @@ every expert held, and prints what the plugin reports of each program
     TPU_SKIP_MDS_QUERY=1 wado run-pjrt --plugin libtpu.so analyzed.wado
 
 `tokenizer_test.wado` holds the generated tokenizer to Hugging Face's, whose
-ids `tokenize.mjs` records in `tokenize.json`.
+ids `mise run loam-oracle-tokenize gpt-oss-20b` records in `tokenize.json`.
 
 ## What the model asks of Loam
 

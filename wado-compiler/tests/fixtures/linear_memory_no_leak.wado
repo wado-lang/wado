@@ -5,7 +5,7 @@
 
 use { println, Stdout } from "core:cli";
 use { LinearArray } from "core:linear";
-use { zlib_compress, inflate_zlib } from "core:zlib";
+use { Format, compress, decompress } from "core:zlib";
 
 fn growth(step: fn()) -> i32 {
     step();
@@ -22,12 +22,12 @@ export fn run() with Stdout {
         text.push_str(`${i % 97} `);
     }
     let data = text.as_byte_slice().to_list() as ByteList;
-    let compressed = zlib_compress(&data);
+    let compressed = compress(&data, Format::Zlib);
     let arrays = growth(|| {
         let _ = LinearArray::<u8>::filled(16384, 0);
     });
     let inflates = growth(|| {
-        assert inflate_zlib(&compressed).unwrap() == data;
+        assert decompress(&compressed, Format::Zlib).unwrap() == data;
     });
     println(`${arrays} ${inflates}`);
 }

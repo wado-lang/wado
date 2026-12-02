@@ -10,7 +10,6 @@ for file in model_q4f16.onnx model_q4f16.onnx_data model_q4f16.onnx_data_{1..6};
   curl -fL -C - -o "build/$file" "$REPO/onnx/$file"
 done
 curl -fL -o build/tokenizer.json "$REPO/tokenizer.json"
-curl -fL -o build/tokenizer_config.json "$REPO/tokenizer_config.json"
 if command -v sha256sum > /dev/null; then sha256=(sha256sum); else sha256=(shasum -a 256); fi
 "${sha256[@]}" -c - << 'EOF'
 5834cda2698332a02b1451a2935d10e7484b871bfa30c3a8b62cb72cc74e6a83  build/model_q4f16.onnx

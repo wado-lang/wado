@@ -11,7 +11,7 @@ and returns the cache grown by it. The graph carries its weights, so it runs
 from `Params::embedded`.
 
 The repository ships no expected outputs, so `test_data_set_0/` and
-`test_data_set_1/` are onnxruntime's. `oracle.mjs` writes them with
-onnxruntime-node 1.30.0. The prompt runs through `../model.onnx`, which returns
+`test_data_set_1/` are onnxruntime's, which `mise run loam-oracle-tiny-gpt2`
+writes. The prompt runs through `../model.onnx`, which returns
 its keys and values, and each data set is one step after it: the token fed and
 the logits computed for it against the cache the step before it left.

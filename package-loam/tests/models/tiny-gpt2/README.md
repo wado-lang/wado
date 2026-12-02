@@ -33,13 +33,13 @@ length. The same tool writes them:
     wado run ../../../tools/onnx_split.wado -- --external-data model.onnx external/model
 
 The repository ships no expected outputs, so `test_data_set_0/` and
-`test_data_set_1/` are onnxruntime's. `oracle.mjs` writes them with
-onnxruntime-node 1.30.0. Each holds token ids, a mask of ones, and the logits the
-model computes from them. The first holds four tokens and the second seven, so
-one generated module is checked at two sequence lengths.
+`test_data_set_1/` are onnxruntime's. `mise run loam-oracle-tiny-gpt2` writes
+them, and the test data beside `merged/` and `with-past/`. Each holds token ids,
+a mask of ones, and the logits the model computes from them. The first holds
+four tokens and the second seven, so one generated module is checked at two
+sequence lengths.
 
-`generate.json` is the oracle for text. `generate.mjs` writes it with
-onnxruntime-node 1.30.0 and `@huggingface/tokenizers` 0.2.0, reading
-`tokenizer.json` and the repository's `tokenizer_config.json`. It records the ids
+`generate.json` is the oracle for text. The same task writes it with
+onnxruntime and the `tokenizers` crate, reading `tokenizer.json`. It records the ids
 the tokenizer gives each of a set of texts, and the tokens onnxruntime picks
 greedily after each of a set of prompts.
