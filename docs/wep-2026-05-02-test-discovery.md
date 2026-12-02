@@ -95,10 +95,11 @@ source-order test schedule.
 
 ### Files without test blocks
 
-Parsed and compiled for validation. No Wasm is emitted, nothing is executed.
-A compile failure in such a file fails the `wado test` invocation (non-zero
-exit) and is reported on the compile axis of the summary, separate from
-test pass/fail.
+Parsed and compiled for validation, at `-O0`: the optimizer removes only dead
+items there, so the level costs no diagnostic. The component is discarded, never
+loaded or executed. A compile failure in such a file fails the `wado test`
+invocation (non-zero exit) and is reported on the compile axis of the summary,
+separate from test pass/fail.
 
 ### Reporting
 

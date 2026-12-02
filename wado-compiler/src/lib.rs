@@ -2641,17 +2641,13 @@ fn build_after_load<H: CompilerHost>(
         return Err(Bail);
     }
 
+    lower::check(&mut flat, logger, logger)?;
     let prelower_reached = prelower_reach::before_lower(&mut flat);
 
     // === Phase 10: Lower (FlatPackage → NirPackage) ===
     let mut nir = {
         let _span = logger.span("lower");
-        lower(
-            flat,
-            logger,
-            logger,
-            &parallel::Executor::new(options.parallelism),
-        )?
+        lower(flat, logger, &parallel::Executor::new(options.parallelism))
     };
     if let Some(views) = views.as_deref_mut() {
         views.lowered_nir_text = Some(nir_unparse::unparse_nir_package(&nir));

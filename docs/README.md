@@ -225,6 +225,7 @@
 - [Union Types](./wep-2026-11-28-union-types.md)
 - [Native Executables](./wep-2026-11-29-native-executables.md)
 - [Path-Scoped Visibility — `internal("./path")`](./wep-2026-11-29-path-scoped-visibility.md)
+- [Diagnostics Judge the Source as Written](./wep-2026-12-02-whole-program-diagnostics.md)
 
 ## Standard Library
 

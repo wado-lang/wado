@@ -1317,6 +1317,26 @@ pub struct "List<core:prelude/async.wado/CopySettlement>" {
     used: i32,
 }
 
+pub struct "TemplateHole<ops.mess_dirty.wado/$tmpl$ce9bda9252f81986,bool>" {
+    index: i32,
+    spec: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+}
+
+pub struct "TemplateHole<ops.mess_dirty.wado/$tmpl$ebaa20f4a908b504,i32>" {
+    index: i32,
+    spec: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+}
+
+pub struct "TemplateHole<ops.mess_dirty.wado/$tmpl$72a42041a31d7898,i32>" {
+    index: i32,
+    spec: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+}
+
+pub struct "TemplateHole<ops.mess_dirty.wado/$tmpl$4432d2d1cbeba55c,i32>" {
+    index: i32,
+    spec: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+}
+
 pub struct "StartedWrite<u8>" {
     internal buffer: core:prelude/async.wado/CopyBuffer,
     internal data: core:prelude/list.wado/List<u8>,
@@ -1346,6 +1366,26 @@ pub struct "Slice<u8>" {
     repr: &Array<u8>,
     start: i32,
     end: i32,
+}
+
+pub struct "TemplateHole<ops.mess_dirty.wado/$tmpl$4432d2d1cbeba55c,[i32,i32]>" {
+    index: i32,
+    spec: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+}
+
+pub struct "TemplateHole<ops.mess_dirty.wado/$tmpl$72a42041a31d7898,[i32,i32,i32]>" {
+    index: i32,
+    spec: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+}
+
+pub struct "TemplateHole<ops.mess_dirty.wado/$tmpl$ebaa20f4a908b504,[i32]>" {
+    index: i32,
+    spec: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+}
+
+pub struct "TemplateHole<ops.mess_dirty.wado/$tmpl$ce9bda9252f81986,[bool]>" {
+    index: i32,
+    spec: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
 }
 
 pub struct "VariantCase<core:prelude/async.wado/ReadyEvent,()>" {
@@ -2891,6 +2931,10 @@ pub fn "core:prelude/string.wado/String::push_str<&core:prelude/string.wado/Stri
     &$Cell { value: other }."&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(self);
 }
 
+pub fn "core:prelude/string.wado/String::push_str<&core:prelude/string.wado/StrSlice>"(self: &mut core:prelude/string.wado/String, other: &core:prelude/string.wado/StrSlice) {
+    &$Cell { value: other }."&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to"(self);
+}
+
 pub fn "core:builtin/select<i32>"(cond: bool, if_true: i32, if_false: i32) -> i32;
 
 pub fn "core:builtin/store<v128>"(addr: i32, value: v128);
@@ -2987,6 +3031,10 @@ fn "&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::as_str
     return self.value."core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::as_str_slice"();
 }
 
+fn "&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to"(self: &&core:prelude/string.wado/StrSlice, out: &mut core:prelude/string.wado/String) {
+    self.value."core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to"(out);
+}
+
 fn "&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(self: &&core:prelude/string.wado/String, out: &mut core:prelude/string.wado/String) {
     self.value."core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(out);
 }
@@ -2995,25 +3043,12 @@ pub fn "core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432
     "core:prelude/list.wado::$hole_fmt$core:prelude/list.wado/$tmpl$4432d2d1cbeba55c"(t, self.index, f);
 }
 
-pub fn "core:prelude/string.wado/String::push_str<&core:prelude/string.wado/StrSlice>"(self: &mut core:prelude/string.wado/String, other: &core:prelude/string.wado/StrSlice) {
-    &$Cell { value: other }."&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to"(self);
-}
-
 // retains: t
 pub fn "core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>::lit"(self: &core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>, t: &core:prelude/list.wado/$tmpl$4432d2d1cbeba55c) -> core:prelude/string.wado/StrSlice {
     return "core:prelude/list.wado::$template_segment$core:prelude/list.wado/$tmpl$4432d2d1cbeba55c"(t, (2 * self.index))."core:prelude/string.wado/String::internal_view"();
 }
 
 pub fn "core:builtin/call_indirect_stderr_write_via_stream<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>"(rx: core:prelude/async.wado/Stream<u8>) -> core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>;
-
-fn "&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to"(self: &&core:prelude/string.wado/StrSlice, out: &mut core:prelude/string.wado/String) {
-    self.value."core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to"(out);
-}
-
-// retains: repr
-fn "core:prelude/slice.wado/Slice<u8>::internal_new"(repr: &Array<u8>, start: i32, end: i32) -> core:prelude/slice.wado/Slice<u8> {
-    return Slice<u8> { repr: repr, start: start, end: end };
-}
 
 pub fn "core:prelude/string.wado/String::push_str<core:prelude/string.wado/StrSlice>"(self: &mut core:prelude/string.wado/String, other: core:prelude/string.wado/StrSlice) {
     other."core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to"(self);
@@ -3084,6 +3119,11 @@ pub fn "core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/strin
             return self.buf."core:prelude/string.wado/String::internal_reserve_uninit"(digit_count);
         }
     }
+}
+
+// retains: repr
+fn "core:prelude/slice.wado/Slice<u8>::internal_new"(repr: &Array<u8>, start: i32, end: i32) -> core:prelude/slice.wado/Slice<u8> {
+    return Slice<u8> { repr: repr, start: start, end: end };
 }
 
 pub fn "$variant_tag$core:prelude/option.wado/Option<i32>"(self: &core:prelude/option.wado/Option<i32>) -> i32 {

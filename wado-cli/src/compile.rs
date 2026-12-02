@@ -174,6 +174,9 @@ pub struct CompileFlags {
     /// The `wado` host that runs the component. Forwarded to
     /// `CompilerOptions::wado_host`.
     pub wado_host: Option<WadoHost>,
+    /// The caller discards the component. Forwarded to
+    /// `CompilerOptions::analysis_only`.
+    pub analysis_only: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -430,6 +433,7 @@ pub async fn try_compile_with_run_cache(
         coverage: flags.coverage,
         profile,
         wado_host: flags.wado_host,
+        analysis_only: flags.analysis_only,
         ..knobs.compiler_options()
     };
 
