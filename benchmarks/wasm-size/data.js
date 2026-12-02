@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796191672132,
+  "lastUpdate": 1796193279731,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85769,6 +85769,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/126f27333ee9902584726676ba47a8e2f7e2c73c"
         },
         "date": 1796191670848,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "024bee5178f108bfc1ceb8b47b99b013a14b4510",
+          "message": "Merge pull request #2857 from wado-lang/dependabot/cargo/cargo-f44e84eb5f\n\nchore(deps): Bump the cargo group with 2 updates",
+          "timestamp": "2026-12-02T14:30:27+09:00",
+          "tree_id": "aaa8eddd8c4dbcf1cbcdd0fd97b4c5a4838d0b95",
+          "url": "https://github.com/wado-lang/wado/commit/024bee5178f108bfc1ceb8b47b99b013a14b4510"
+        },
+        "date": 1796193279225,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
