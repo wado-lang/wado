@@ -126,19 +126,19 @@ fn be_i32(v: i32) -> [u8; 4] {
     v.to_be_bytes()
 }
 
-fn wado_compress2(data: &[u8], level: i32) -> Vec<u8> {
+fn wado_compress_zlib(data: &[u8], level: i32) -> Vec<u8> {
     let mut stdin = vec![0u8, level as u8];
     stdin.extend_from_slice(data);
     parse_bytes(&run_component(compress_component(), &stdin))
 }
 
-fn wado_deflate_raw(data: &[u8], level: i32) -> Vec<u8> {
+fn wado_compress_raw(data: &[u8], level: i32) -> Vec<u8> {
     let mut stdin = vec![1u8, level as u8];
     stdin.extend_from_slice(data);
     parse_bytes(&run_component(compress_component(), &stdin))
 }
 
-fn wado_gzip_compress(data: &[u8], level: i32) -> Vec<u8> {
+fn wado_compress_gzip(data: &[u8], level: i32) -> Vec<u8> {
     let mut stdin = vec![2u8, level as u8];
     stdin.extend_from_slice(data);
     parse_bytes(&run_component(compress_component(), &stdin))
@@ -234,19 +234,19 @@ fn wado_deflate_stream_gzip(data: &[u8], level: i32) -> Vec<u8> {
     parse_bytes(&run_component(compress_component(), &stdin))
 }
 
-fn wado_inflate_zlib(data: &[u8]) -> Vec<u8> {
+fn wado_decompress_zlib(data: &[u8]) -> Vec<u8> {
     let mut stdin = vec![0u8];
     stdin.extend_from_slice(data);
     parse_bytes(&run_component(inflate_component(), &stdin))
 }
 
-fn wado_inflate_raw(data: &[u8]) -> Vec<u8> {
+fn wado_decompress_raw(data: &[u8]) -> Vec<u8> {
     let mut stdin = vec![1u8];
     stdin.extend_from_slice(data);
     parse_bytes(&run_component(inflate_component(), &stdin))
 }
 
-fn wado_inflate_gzip(data: &[u8]) -> Vec<u8> {
+fn wado_decompress_gzip(data: &[u8]) -> Vec<u8> {
     let mut stdin = vec![2u8];
     stdin.extend_from_slice(data);
     parse_bytes(&run_component(inflate_component(), &stdin))
@@ -364,14 +364,14 @@ fn test_data_pseudorandom(size: usize) -> Vec<u8> {
 #[test]
 fn wado_compress_hello_decompressed_by_zlib_rs() {
     let input = b"Hello";
-    let compressed = wado_compress2(input, 6);
+    let compressed = wado_compress_zlib(input, 6);
     let decompressed = zlib_rs_decompress(&compressed, 1024);
     assert_eq!(decompressed, input, "cross-inflate failed for 'Hello'");
 }
 
 #[test]
 fn wado_compress_empty_decompressed_by_zlib_rs() {
-    let compressed = wado_compress2(b"", 6);
+    let compressed = wado_compress_zlib(b"", 6);
     let decompressed = zlib_rs_decompress(&compressed, 1024);
     assert!(decompressed.is_empty(), "cross-inflate empty failed");
 }
@@ -380,7 +380,7 @@ fn wado_compress_empty_decompressed_by_zlib_rs() {
 fn wado_compress_all_levels_decompressed_by_zlib_rs() {
     let input = test_data_sequential(500);
     for level in 0..=9 {
-        let compressed = wado_compress2(&input, level);
+        let compressed = wado_compress_zlib(&input, level);
         let decompressed = zlib_rs_decompress(&compressed, input.len() * 2);
         assert_eq!(decompressed, input, "cross-inflate failed at level {level}");
     }
@@ -427,7 +427,7 @@ fn zlib_rs_all_levels_inflated_by_wado() {
     let input = test_data_sequential(500);
     for level in 0..=9 {
         let compressed = zlib_rs_compress(&input, level);
-        let decompressed = wado_inflate_zlib(&compressed);
+        let decompressed = wado_decompress_zlib(&compressed);
         assert_eq!(
             decompressed, input,
             "Wado inflate failed for zlib-rs level {level}"
@@ -439,7 +439,7 @@ fn zlib_rs_all_levels_inflated_by_wado() {
 fn zlib_rs_text_data_inflated_by_wado() {
     let input = test_data_text(20);
     let compressed = zlib_rs_compress(&input, 6);
-    let decompressed = wado_inflate_zlib(&compressed);
+    let decompressed = wado_decompress_zlib(&compressed);
     assert_eq!(decompressed, input, "Wado inflate failed for text data");
 }
 
@@ -447,7 +447,7 @@ fn zlib_rs_text_data_inflated_by_wado() {
 fn zlib_rs_pseudorandom_data_inflated_by_wado() {
     let input = test_data_pseudorandom(1000);
     let compressed = zlib_rs_compress(&input, 6);
-    let decompressed = wado_inflate_zlib(&compressed);
+    let decompressed = wado_decompress_zlib(&compressed);
     assert_eq!(
         decompressed, input,
         "Wado inflate failed for pseudo-random data"
@@ -461,7 +461,7 @@ fn zlib_rs_pseudorandom_data_inflated_by_wado() {
 #[test]
 fn wado_raw_deflate_decompressed_by_zlib_rs() {
     let input = test_data_text(5);
-    let compressed = wado_deflate_raw(&input, 6);
+    let compressed = wado_compress_raw(&input, 6);
     let decompressed = zlib_rs_inflate_raw(&compressed);
     assert_eq!(
         decompressed, input,
@@ -473,7 +473,7 @@ fn wado_raw_deflate_decompressed_by_zlib_rs() {
 fn zlib_rs_raw_deflate_inflated_by_wado() {
     let input = test_data_sequential(300);
     let compressed = zlib_rs_deflate_raw(&input, 6);
-    let decompressed = wado_inflate_raw(&compressed);
+    let decompressed = wado_decompress_raw(&compressed);
     assert_eq!(
         decompressed, input,
         "Wado failed to inflate zlib-rs raw deflate"
@@ -485,10 +485,10 @@ fn zlib_rs_raw_deflate_all_levels_inflated_by_wado() {
     let input = test_data_text(5);
     for level in 0..=9 {
         let compressed = zlib_rs_deflate_raw(&input, level);
-        let decompressed = wado_inflate_raw(&compressed);
+        let decompressed = wado_decompress_raw(&compressed);
         assert_eq!(
             decompressed, input,
-            "Wado inflate_raw failed for zlib-rs level {level}"
+            "Wado raw decompress failed for zlib-rs level {level}"
         );
     }
 }
@@ -498,9 +498,9 @@ fn zlib_rs_raw_deflate_all_levels_inflated_by_wado() {
 // ============================================================================
 
 #[test]
-fn wado_gzip_compress_decompressed_by_zlib_rs() {
+fn wado_gzip_decompressed_by_zlib_rs() {
     let input = test_data_text(5);
-    let compressed = wado_gzip_compress(&input, 6);
+    let compressed = wado_compress_gzip(&input, 6);
     let decompressed = zlib_rs_gzip_decompress(&compressed);
     assert_eq!(
         decompressed, input,
@@ -512,7 +512,7 @@ fn wado_gzip_compress_decompressed_by_zlib_rs() {
 fn zlib_rs_gzip_inflated_by_wado() {
     let input = test_data_sequential(300);
     let compressed = zlib_rs_gzip_compress(&input, 6);
-    let decompressed = wado_inflate_gzip(&compressed);
+    let decompressed = wado_decompress_gzip(&compressed);
     assert_eq!(
         decompressed, input,
         "Wado failed to inflate zlib-rs gzip data"
@@ -524,10 +524,10 @@ fn zlib_rs_gzip_all_levels_inflated_by_wado() {
     let input = test_data_text(3);
     for level in 0..=9 {
         let compressed = zlib_rs_gzip_compress(&input, level);
-        let decompressed = wado_inflate_gzip(&compressed);
+        let decompressed = wado_decompress_gzip(&compressed);
         assert_eq!(
             decompressed, input,
-            "Wado inflate_gzip failed for zlib-rs level {level}"
+            "Wado gzip decompress failed for zlib-rs level {level}"
         );
     }
 }
@@ -648,7 +648,7 @@ fn stored_block_bit_exact_sequential() {
 #[test]
 fn cross_validate_single_byte() {
     let input = vec![42u8];
-    let compressed = wado_compress2(&input, 6);
+    let compressed = wado_compress_zlib(&input, 6);
     let decompressed = zlib_rs_decompress(&compressed, 1024);
     assert_eq!(decompressed, input, "single byte cross-inflate failed");
 }
@@ -656,7 +656,7 @@ fn cross_validate_single_byte() {
 #[test]
 fn cross_validate_all_zeros() {
     let input = vec![0u8; 1000];
-    let compressed = wado_compress2(&input, 6);
+    let compressed = wado_compress_zlib(&input, 6);
     let decompressed = zlib_rs_decompress(&compressed, 2048);
     assert_eq!(decompressed, input, "all zeros cross-inflate failed");
 }
@@ -664,7 +664,7 @@ fn cross_validate_all_zeros() {
 #[test]
 fn cross_validate_all_ff() {
     let input = vec![0xFFu8; 500];
-    let compressed = wado_compress2(&input, 6);
+    let compressed = wado_compress_zlib(&input, 6);
     let decompressed = zlib_rs_decompress(&compressed, 1024);
     assert_eq!(decompressed, input, "all 0xFF cross-inflate failed");
 }
@@ -672,7 +672,7 @@ fn cross_validate_all_ff() {
 #[test]
 fn cross_validate_two_bytes() {
     let input = vec![0u8, 1u8];
-    let compressed = wado_compress2(&input, 6);
+    let compressed = wado_compress_zlib(&input, 6);
     let decompressed = zlib_rs_decompress(&compressed, 1024);
     assert_eq!(decompressed, input, "two bytes cross-inflate failed");
 }
@@ -680,7 +680,7 @@ fn cross_validate_two_bytes() {
 #[test]
 fn cross_validate_pseudorandom_data() {
     let input = test_data_pseudorandom(2000);
-    let compressed = wado_compress2(&input, 6);
+    let compressed = wado_compress_zlib(&input, 6);
     let decompressed = zlib_rs_decompress(&compressed, input.len() * 2);
     assert_eq!(
         decompressed, input,
@@ -696,14 +696,14 @@ fn cross_validate_pseudorandom_data() {
 fn zlib_rs_large_sequential_inflated_by_wado() {
     let input: Vec<u8> = (0..34054).map(|i| (i % 256) as u8).collect();
     let compressed = zlib_rs_compress(&input, 6);
-    let decompressed = wado_inflate_zlib(&compressed);
+    let decompressed = wado_decompress_zlib(&compressed);
     assert_eq!(decompressed, input, "Wado inflate failed for large data");
 }
 
 #[test]
 fn wado_compress_large_sequential_decompressed_by_zlib_rs() {
     let input: Vec<u8> = (0..34054).map(|i| (i % 256) as u8).collect();
-    let compressed = wado_compress2(&input, 6);
+    let compressed = wado_compress_zlib(&input, 6);
     let decompressed = zlib_rs_decompress(&compressed, input.len() * 2);
     assert_eq!(
         decompressed, input,
@@ -714,7 +714,7 @@ fn wado_compress_large_sequential_decompressed_by_zlib_rs() {
 #[test]
 fn cross_validate_large_repetitive() {
     let input = test_data_repeated(b'X', 5000);
-    let compressed = wado_compress2(&input, 6);
+    let compressed = wado_compress_zlib(&input, 6);
     let decompressed = zlib_rs_decompress(&compressed, input.len() * 2);
     assert_eq!(
         decompressed, input,
@@ -788,7 +788,7 @@ fn assert_size_within_10_percent(wado_len: usize, rs_len: usize, label: &str) {
 fn compression_size_all_levels_sequential() {
     let input = test_data_sequential(500);
     for level in 1..=9 {
-        let wado_compressed = wado_compress2(&input, level);
+        let wado_compressed = wado_compress_zlib(&input, level);
         let rs_compressed = zlib_rs_compress(&input, level);
         let decompressed = zlib_rs_decompress(&wado_compressed, input.len() * 2);
         assert_eq!(
@@ -807,7 +807,7 @@ fn compression_size_all_levels_sequential() {
 fn compression_size_all_levels_text() {
     let input = test_data_text(5);
     for level in 1..=9 {
-        let wado_compressed = wado_compress2(&input, level);
+        let wado_compressed = wado_compress_zlib(&input, level);
         let rs_compressed = zlib_rs_compress(&input, level);
         let decompressed = zlib_rs_decompress(&wado_compressed, input.len() * 2);
         assert_eq!(
@@ -826,7 +826,7 @@ fn compression_size_all_levels_text() {
 fn compression_size_all_levels_pseudorandom() {
     let input = test_data_pseudorandom(500);
     for level in 1..=9 {
-        let wado_compressed = wado_compress2(&input, level);
+        let wado_compressed = wado_compress_zlib(&input, level);
         let rs_compressed = zlib_rs_compress(&input, level);
         let decompressed = zlib_rs_decompress(&wado_compressed, input.len() * 2);
         assert_eq!(
@@ -858,7 +858,7 @@ fn fuzz_wado_compress_zlib_rs_decompress() {
         let level = (next() % 10) as i32; // 0-9
         let data: Vec<u8> = (0..size).map(|_| next() as u8).collect();
 
-        let compressed = wado_compress2(&data, level);
+        let compressed = wado_compress_zlib(&data, level);
         let decompressed = zlib_rs_decompress(&compressed, data.len() + 1024);
         assert_eq!(
             decompressed, data,
@@ -881,7 +881,7 @@ fn fuzz_zlib_rs_compress_wado_decompress() {
         let data: Vec<u8> = (0..size).map(|_| next() as u8).collect();
 
         let compressed = zlib_rs_compress(&data, level);
-        let decompressed = wado_inflate_zlib(&compressed);
+        let decompressed = wado_decompress_zlib(&compressed);
         assert_eq!(
             decompressed, data,
             "fuzz #{i}: zlib-rs compress level {level}, size {size}"
@@ -903,7 +903,7 @@ fn fuzz_raw_deflate_round_trip() {
         let data: Vec<u8> = (0..size).map(|_| next() as u8).collect();
 
         // Wado deflate → zlib-rs inflate
-        let compressed = wado_deflate_raw(&data, level);
+        let compressed = wado_compress_raw(&data, level);
         let decompressed = zlib_rs_inflate_raw(&compressed);
         assert_eq!(
             decompressed, data,
@@ -912,7 +912,7 @@ fn fuzz_raw_deflate_round_trip() {
 
         // zlib-rs deflate → Wado inflate
         let compressed2 = zlib_rs_deflate_raw(&data, level as u32);
-        let decompressed2 = wado_inflate_raw(&compressed2);
+        let decompressed2 = wado_decompress_raw(&compressed2);
         assert_eq!(
             decompressed2, data,
             "fuzz #{i}: zlib-rs raw deflate level {level}, size {size}"
@@ -934,7 +934,7 @@ fn fuzz_gzip_round_trip() {
         let data: Vec<u8> = (0..size).map(|_| next() as u8).collect();
 
         // Wado gzip → zlib-rs decompress
-        let compressed = wado_gzip_compress(&data, level);
+        let compressed = wado_compress_gzip(&data, level);
         let decompressed = zlib_rs_gzip_decompress(&compressed);
         assert_eq!(
             decompressed, data,
@@ -943,7 +943,7 @@ fn fuzz_gzip_round_trip() {
 
         // zlib-rs gzip → Wado decompress
         let compressed2 = zlib_rs_gzip_compress(&data, level as u32);
-        let decompressed2 = wado_inflate_gzip(&compressed2);
+        let decompressed2 = wado_decompress_gzip(&compressed2);
         assert_eq!(
             decompressed2, data,
             "fuzz #{i}: zlib-rs gzip level {level}, size {size}"
