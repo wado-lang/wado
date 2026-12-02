@@ -157,20 +157,75 @@ internal fn char_hex_name(c: char) -> String {
     return result;
 }
 
-/// A literal's base `TK_LIT_*` name. A symbol's word can spell a letter
-/// literal (`'<'`, `'LT'`), so `collect_literal_tokens` suffixes the collisions.
-internal fn literal_const_name<S: AsStrSlice>(text: S) -> String {
-    let mut result = String::with_capacity(text.len() + 8);
-    result.push_str("TK_LIT_");
+internal fn rule_type_name<S: AsStrSlice>(name: S) -> String {
+    let mut result = to_pascal_case(name);
+    result.push_str("Node");
+    return result;
+}
+
+/// A rule's `RK_` node-kind constant: its snake-case name uppercased, so
+/// `valueInfo` reaches `RK_VALUE_INFO`. The declaration and every `start_node`
+/// referring to it come through here, which is what keeps them one name.
+internal fn rule_kind_const<S: AsStrSlice>(name: S) -> String {
+    let snake = to_snake_case(name);
+    let mut out = String::with_capacity(snake.len() + 3);
+    out.push_str("RK_");
+    for let c of snake.chars() {
+        out.push(c.to_ascii_uppercase());
+    }
+    return out;
+}
+
+internal fn literal_field_name<S: AsStrSlice>(text: S) -> String {
+    let chars: List<char> = text.chars().collect();
+    if chars.len() == 1 {
+        if let Some(names) = symbol_char_names(chars[0]) {
+            return names.0;
+        }
+    }
+    return spell_literal("lit_", text, LiteralSpelling::Field);
+}
+
+/// How a literal's characters read in a name it gives: a field's in lower
+/// case, a constant's with its letters kept and its words upper-cased.
+enum LiteralSpelling {
+    Field,
+    Const,
+}
+
+fn spell_literal<S: AsStrSlice>(prefix: String, text: S, spelling: LiteralSpelling) -> String {
+    let field = spelling matches { _::Field };
+    let mut result = String::with_capacity(text.len() + prefix.len());
+    result.push_str(&prefix);
     for let c of text.chars() {
         if c.is_ascii_alphanumeric() {
-            result.push(c);
+            result.push(if field { c.to_ascii_lowercase() } else { c });
         } else if let Some(names) = symbol_char_names(c) {
-            result.push_str(&names.1);
+            result.push_str(if field { &names.0 } else { &names.1 });
         } else {
-            result.push_str("U");
+            result.push_str(if field { "u" } else { "U" });
             result.push_str(&char_hex_name(c));
         }
     }
     return result;
+}
+
+/// `base` as the next field of a struct that may already hold it: `base` the
+/// first time, `${base}_2` the second, and so on. `counts` holds each base with
+/// how many times it was taken.
+internal fn dedup_name<S: AsStrSlice>(base: S, counts: &mut List<[String, i32]>) -> String {
+    for let entry of &mut *counts {
+        if entry.0 == base.as_str_slice() {
+            entry.1 += 1;
+            return `${base}_${entry.1}`;
+        }
+    }
+    counts.push([base.to_string(), 1]);
+    return base.to_string();
+}
+
+/// A literal's base `TK_LIT_*` name. A symbol's word can spell a letter
+/// literal (`'<'`, `'LT'`), so `collect_literal_tokens` suffixes the collisions.
+internal fn literal_const_name<S: AsStrSlice>(text: S) -> String {
+    return spell_literal("TK_LIT_", text, LiteralSpelling::Const);
 }

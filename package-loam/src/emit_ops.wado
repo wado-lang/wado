@@ -108,7 +108,11 @@ internal fn built_call(
     if op == "Softmax" {
         let lane = settled(softmax_lane(node, out.rank(), opset));
         let helper = if lane.flattened { "softmax_flattened" } else { "softmax" };
-        let normalized: List<i32> = if lane.flattened { (lane.axis..<out.rank()).collect() } else { [lane.axis] };
+        let normalized: List<i32> = if lane.flattened {
+            (lane.axis..<out.rank()).into_iter().collect();
+        } else {
+            [lane.axis];
+        };
         let mut x = operand(0);
         for let axis of normalized {
             x = masked_along(x, &element, &out, axis, f32::NEG_INFINITY, symbols)?;
@@ -198,7 +202,7 @@ fn broadcast_call(
     symbols: &mut Symbols,
 ) -> Result<String, EmitError> {
     let first = to.rank() - from.rank() - trailing;
-    let dims: List<i32> = (first..<first + from.rank()).collect();
+    let dims: List<i32> = (first..<first + from.rank()).into_iter().collect();
     return Result::Ok(
         `backend.broadcast_in_dim::<${*element}, [${axis_list(from)}], [${axis_list(to)}]>(${*operand}, ${symbols.spell_shape(
             to,
@@ -345,7 +349,7 @@ fn built_matmul(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut 
         &out,
         &stretched(checked, exprs, symbols, &node.inputs[0], &lhs, 0)?,
         &stretched(checked, exprs, symbols, &node.inputs[1], &rhs, 0)?,
-        (0..<batch).collect(),
+        (0..<batch).into_iter().collect(),
         [batch + 1, batch],
         symbols,
     );
@@ -500,7 +504,7 @@ fn built_gather(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut 
     let out = shapes[node.outputs[0]];
     let axis = settled(gather_axis(node, data.rank()));
     let rank = indices.rank();
-    let offset_dims: List<i32> = (0..<out.rank()).filter(|d| d < axis || d >= axis + rank).collect();
+    let offset_dims: List<i32> = (0..<out.rank()).into_iter().filter(|d| d < axis || d >= axis + rank).collect();
     let mut sizes: List<String> = [];
     for let [a, extent] of data.extents().into_iter().enumerate() {
         sizes.push(if a == axis { "1" } else { symbols.spell_extent(&extent.poly())? });
@@ -532,7 +536,7 @@ fn built_quantized(node: &Node, checked: &Checked, exprs: &Operands, symbols: &m
     let zeros = if node.has_operand(3) { shapes[node.inputs[3]].axes[1].name } else { scales.axes[1].name };
     let zero_points = exprs.optional(node, 3);
     let quantized = `&Quantized { bits: ${q.bits}, block: ${q.block} }`;
-    let operands: List<String> = (0..<3).map(|i| exprs.reference(&node.inputs[i])).collect();
+    let operands: List<String> = (0..<3).into_iter().map(|i| exprs.reference(&node.inputs[i])).collect();
     if node.op == GATHER_BLOCK_QUANTIZED {
         let table = shapes[node.inputs[0]];
         return Result::Ok(

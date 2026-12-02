@@ -409,7 +409,7 @@ impl GrammarAnalysis {
             [];
         };
         let eof = self.eof_kind;
-        return (0..<self.token_kind_count()).filter(|k| k != eof && !excluded.contains(&k)).collect();
+        return (0..<self.token_kind_count()).into_iter().filter(|k| k != eof && !excluded.contains(&k)).collect();
     }
 
     /// The `TK_*` name of kind `id`.
@@ -641,7 +641,7 @@ impl GrammarAnalysis {
             }
         }
         let mut queued = List::<bool>::filled(rule_count, true);
-        let mut pending: List<i32> = (0..<rule_count).collect();
+        let mut pending: List<i32> = (0..<rule_count).into_iter().collect();
         while let Some(caller) = pending.pop() {
             queued[caller] = false;
             let tail = entry[caller];
@@ -1869,7 +1869,7 @@ fn entry_ends_input(sites: &List<EntrySite>, sites_of_caller: &List<List<i32>>) 
             }
         }
     }
-    return (0..<rule_count).map(|ri| !called[ri] || !reached[ri]).collect();
+    return (0..<rule_count).into_iter().map(|ri| !called[ri] || !reached[ri]).collect();
 }
 
 global READINGS_MAX_BUDGET: i32 = 16;

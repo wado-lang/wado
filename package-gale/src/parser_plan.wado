@@ -138,6 +138,7 @@ internal fn plan_parser(
         needs_lr_atn: marks.needs_lr_atn,
         rule_asks_simulator: marks.rule_asks_simulator,
         rule_consults_simulator: (0..<rule_count)
+            .into_iter()
             .map(|r| marks.rule_asks_simulator[r] || marks.rule_checks_simulator[r])
             .collect(),
         rule_reaches_simulator: close_over_callers(&analysis.scannable_callees(), marks.rule_asks_simulator),

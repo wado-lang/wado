@@ -29,7 +29,8 @@ use {
     scan_answered_at_edge,
     scan_gate_condition_for,
 } from "./gate_conditions.wado";
-use { follow_forward_args, negate_cond, to_snake_case } from "./gen_util.wado";
+use { follow_forward_args } from "./gen_util.wado";
+use { negate_cond } from "./cond_text.wado";
 use { CallForm, CallStmt, CodeWriter, FnSpec, ImplSpec, StructSpec } from "wado-lang:wadopoet";
 use {
     RULE_START_TOK_LOCAL,
@@ -47,7 +48,7 @@ use { MemberDecls } from "./java2wado/jmembers.wado";
 use { unmatched_bindings } from "./attr_resolve.wado";
 use { find_attr_refs } from "./attr_scan.wado";
 use { split_top_level_commas } from "./g4/scan.wado";
-use { escape_ident, PARSER_HANDLE } from "./ident.wado";
+use { escape_ident, to_snake_case, PARSER_HANDLE } from "./ident.wado";
 
 /// The callee-local parameter name a rule argument binds to. `escape_ident`
 /// keeps a keyword-named arg (`type`) a legal identifier; the value is stored

@@ -1010,8 +1010,11 @@ range of `i32` used as an index gives a `Slice<T>`
 ### Range Iteration
 
 Where `T` implements the prelude trait `Step`, as every integer type and `char`
-does, a range is itself an iterator over `T`. It serves `for`-of and every
-`Iterator` method:
+does, a range implements `IntoIterator` over `T`. A range is a value, not an
+iterator: a walk over it starts from its bounds and leaves the range as it is,
+so a `for`-of over a range variable needs no `let mut`, and the range can be
+walked again. Its `into_iter()` is the iterator that serves every `Iterator`
+method:
 
 <!-- {"fixture":"spec_lexical_ranges.wado"} -->
 
@@ -1019,9 +1022,9 @@ does, a range is itself an iterator over `T`. It serves `for`-of and every
 let mut seen: List<i32> = [];
 for let i of 0..<3 { seen.push(i); }
 assert seen == [0, 1, 2];
-let sum = (1..=100).fold(0, |acc, x| acc + x);
+let sum = (1..=100).into_iter().fold(0, |acc, x| acc + x);
 assert sum == 5050;
-let steps = (0..<10).step_by(3).collect();
+let steps = (0..<10).into_iter().step_by(3).collect();
 assert steps == [0, 3, 6, 9];
 ```
 

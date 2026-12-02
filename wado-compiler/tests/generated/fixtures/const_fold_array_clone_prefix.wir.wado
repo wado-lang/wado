@@ -70,20 +70,20 @@ fn "const_fold_array_clone_prefix.wado/run"() with Stdout {
     let new_used: i32;
     let start_21: i32;
     let $cm_pair_7: i64;
-    let $sroa_$iter_0_start_104: i32;
+    let $sroa_$iter_0_next_54: i32;
     let $licm_repr_106: ref Array<u8>;
     let $hfs_used_107: i32;
     out = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-    $sroa_$iter_0_start_104 = 0;
+    $sroa_$iter_0_next_54 = 0;
     $licm_repr_106 = out.repr;
     $hfs_used_107 = 0;
     b0: block {
         l1: loop {
-            if $sroa_$iter_0_start_104 >= 3 {
+            if $sroa_$iter_0_next_54 >= 3 {
                 out.used = $hfs_used_107;
                 break b0;
             }
-            $sroa_$iter_0_start_104 = local.tee current($sroa_$iter_0_start_104) + 1;
+            $sroa_$iter_0_next_54 = local.tee current($sroa_$iter_0_next_54) + 1;
             $inline_core_prelude_string_wado_String__push_4: block {
                 if local.tee current(builtin::array_get_value<u8>(global:const_fold_array_clone_prefix.wado::$const_obj_0, current)) <u 128 {
                     current = current & 255;
@@ -130,9 +130,9 @@ fn "const_fold_array_clone_prefix.wado/run"() with Stdout {
             continue l1;
         };
     };
-    $sroa_$iter_0_start_104 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
+    $sroa_$iter_0_next_54 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $hfs_used_107 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$iter_0_start_104 = "const_fold_array_clone_prefix.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_start_104);
+    $sroa_$iter_0_next_54 = "const_fold_array_clone_prefix.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_next_54);
     builtin::array_copy<u8>(local.tee $licm_repr_106(builtin::array_new<u8>(local.tee current(out.used) + 1)), 0, out.repr, 0, current);
     builtin::array_set_u8($licm_repr_106, current, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
@@ -148,7 +148,7 @@ fn "const_fold_array_clone_prefix.wado/run"() with Stdout {
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$iter_0_start_104);
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$iter_0_next_54);
     }
 }
 

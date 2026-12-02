@@ -1,5 +1,35 @@
 # Changelog
 
+## [v0.0.42](https://github.com/wado-lang/wado/compare/v0.0.41...v0.0.42) - 2026-12-01
+
+- docs(gale): aim gale sample at the decisions no proof reaches by @gfx in https://github.com/wado-lang/wado/pull/2822
+- feat(cli)!: one path pattern syntax for every manifest field and filter, and git decides what it ignores by @gfx in https://github.com/wado-lang/wado/pull/2820
+- perf(tools): run the dev `wado` without cargo when cargo would find it fresh by @gfx in https://github.com/wado-lang/wado/pull/2825
+- perf(gale): Windrow reads Rust 5.4 times as fast by @gfx in https://github.com/wado-lang/wado/pull/2821
+- feat(shared): a for loop walks a cell holding any iterator by @gfx in https://github.com/wado-lang/wado/pull/2827
+- perf(optimize): prove bounds checks from relations between locals by @gfx in https://github.com/wado-lang/wado/pull/2826
+- feat(compiler): path-scoped visibility — `internal("./p")` reaches only the modules it names by @gfx in https://github.com/wado-lang/wado/pull/2828
+- feat(windrow): /distill finds the copies a branch wrote, across the whole tree by @gfx in https://github.com/wado-lang/wado/pull/2830
+- fix(EMI): a write through a reference into a field, and a read of a never-returning call by @gfx in https://github.com/wado-lang/wado/pull/2833
+- feat(gale): shrink a verify mismatch to a small input by @gfx in https://github.com/wado-lang/wado/pull/2832
+- feat(firebrand): search Rust and Wado declarations by signature, words or symbol by @gfx in https://github.com/wado-lang/wado/pull/2831
+- docs(benchmark): A/B on dev builds; only http_routing needs release by @gfx in https://github.com/wado-lang/wado/pull/2829
+- feat(windrow): rescan only the files changed since the last scan by @gfx in https://github.com/wado-lang/wado/pull/2836
+- chore(deps): update the jco and Cloudflare Worker npm dependencies, and test the playground in CI by @gfx in https://github.com/wado-lang/wado/pull/2838
+- feat: run core:eval outside tests, and warn where a component needs a wado host by @gfx in https://github.com/wado-lang/wado/pull/2837
+- perf(optimizer): cut zlib decompress fuel 6% and wall clock 5% by @gfx in https://github.com/wado-lang/wado/pull/2839
+- chore(deps): Bump the github-actions group across 2 directories with 4 updates by @dependabot[bot] in https://github.com/wado-lang/wado/pull/2840
+- chore(deps): Bump the cargo group with 11 updates by @dependabot[bot] in https://github.com/wado-lang/wado/pull/2841
+- chore(deps-dev): Bump cross-spawn from 7.0.6 to 7.1.2 in /wado-vscode in the npm_and_yarn group across 1 directory by @dependabot[bot] in https://github.com/wado-lang/wado/pull/2842
+- feat(query): `wado query reach` reports what each path-scoped reach admits, and Gale adopts it by @gfx in https://github.com/wado-lang/wado/pull/2835
+- perf(stdlib): compress zlib 12% faster with a SIMD Adler-32 by @gfx in https://github.com/wado-lang/wado/pull/2844
+- feat(playground): stdin, args and files in the browser playground by @gfx in https://github.com/wado-lang/wado/pull/2843
+- refactor(windrow): one table per language, one Gale tree walk for every reader by @gfx in https://github.com/wado-lang/wado/pull/2845
+- refactor(gale): analysis stops importing lowering, shared helpers sit below their callers by @gfx in https://github.com/wado-lang/wado/pull/2848
+- fix(EMI): keep variant-return SROA from rebuilding a tuple-bound temp by @gfx in https://github.com/wado-lang/wado/pull/2850
+- perf(compiler): optimize 2% faster by reusing per-body facts across rewrites by @gfx in https://github.com/wado-lang/wado/pull/2849
+- feat!: a loop walks an iterator in place, and a range is a value by @gfx in https://github.com/wado-lang/wado/pull/2846
+
 ## [v0.0.41](https://github.com/wado-lang/wado/compare/v0.0.40...v0.0.41) - 2026-11-29
 
 - refactor(gale): one emit walker that decides from the GIR alone by @gfx in https://github.com/wado-lang/wado/pull/2791

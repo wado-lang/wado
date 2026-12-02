@@ -19,7 +19,6 @@ use { OptionValue, ActionLanguage } from "./ir_vocab.wado";
 use { settle_rule_follow } from "./follow_env.wado";
 use { TokenKinds, resolve_kind_ids } from "./token_kinds.wado";
 use {
-    collect_literal_tokens,
     settle_lexer,
     lexer_rule_executes_actions,
     lexer_grammar_executes_actions,
@@ -329,7 +328,7 @@ impl EmitInputs {
 /// bodies, and lower.
 internal fn lower_for_emit(grammar: &mut Grammar, options: GenSettings) -> EmitInputs {
     let token_kinds = canonicalize_for_analysis(grammar);
-    let lit_tokens = collect_literal_tokens(&grammar.parser_rules);
+    let lit_tokens = token_kinds.lit_tokens;
     let mut diagnostics = Diagnostics {};
     let ActionContext { settings, lexer_members, parser_members } = install_action_context(
         grammar,
@@ -676,7 +675,10 @@ fn explore_used(
     used: &HashSet<String>,
     forest: &mut SllForest,
 ) -> List<[i32, i32]> {
-    let decisions: List<i32> = (0..<atn.decision_state.len()).filter(|d| used.contains(fn_name(d))).collect();
+    let decisions: List<i32> = (0..<atn.decision_state.len())
+        .into_iter()
+        .filter(|d| used.contains(fn_name(d)))
+        .collect();
     if decisions.is_empty() {
         return [];
     }
@@ -699,6 +701,7 @@ fn gen_atn_decide_fns(w: &mut CodeWriter, ctx: &EmitContext, atn: &Atn, used: &H
     }
     gen_sll_shared_fns(w, &forest, &ctx.analysis);
     let lr_decisions: List<i32> = (0..<atn.decision_state.len())
+        .into_iter()
         .filter(|d| used.contains(lr_decide_fn_name(d)))
         .collect();
     if !lr_decisions.is_empty() {

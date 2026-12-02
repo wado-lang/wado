@@ -38,7 +38,7 @@ internal fn alt_label_scope(
         let read_first = actions
             .iter_ref()
             .any(|a| a.before_index - first_element <= label.at && body_names_binding(&a.source.text, &b.base))
-            || (0..<label.at).any(|j| element_names_binding(&elements[first_element + j], &b.base))
+            || (0..<label.at).into_iter().any(|j| element_names_binding(&elements[first_element + j], &b.base))
             || predicates_met_entering(elements, actions, first_element + label.at, site, analysis)
                 .iter_ref()
                 .any(|m| m.1.rule_index == site.rule_index && body_names_binding(&m.0.source.text, &b.base));

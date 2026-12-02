@@ -61,7 +61,7 @@ use {
 } from "./alt_grouping.wado";
 use { GateScope, gate_assignment, runnable_gate_scope } from "./scan_gate.wado";
 use { after_labels } from "./label_scope.wado";
-use { rule_type_name, literal_field_name, dedup_name } from "./gen_util.wado";
+use { rule_type_name, literal_field_name, dedup_name } from "./ident.wado";
 use {
     not_element_field_name,
     case_names_for_rule,
@@ -322,14 +322,10 @@ fn compute_gate_caller_follow(ctx: &mut LowerContext, elements: &List<Element>, 
     return ctx.analysis.tail_is_nullable_deep(elements, i + 1);
 }
 
-/// Lower a `Grammar` to `LoweredGrammar`. The returned value is the
-/// only input parser-side codegen needs; lexer / highlight emission
-/// still consume `Grammar` directly in v1 (their data is also mirrored
-/// here for forward compatibility).
+/// Lower a `Grammar` to `LoweredGrammar`, the only grammar input emit reads.
 ///
-/// `lit_tokens` is computed by `lexer_lower::collect_literal_tokens`
-/// before lowering and threaded in so a single literal-collection
-/// pass serves both the lexer and parser sides.
+/// `lit_tokens` are `TokenKinds.lit_tokens`, so the literals lowering names
+/// are the ones the token table numbered.
 ///
 /// `ctx`'s analysis, tables and diagnostics pass on to emit (real codegen
 /// builds its own); callers that don't need them (e.g. `lower_test.wado`

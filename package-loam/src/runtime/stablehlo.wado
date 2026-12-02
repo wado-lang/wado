@@ -665,7 +665,7 @@ fn scatter_attributes(dims: &ScatterDims) -> String {
 }
 
 fn convolution_attributes(conv: &Convolution, spatial: i32) -> String {
-    let axes: List<i32> = (0..<spatial).collect();
+    let axes: List<i32> = (0..<spatial).into_iter().collect();
     let laid = numbers(&axes);
     return ` {batch_group_count = 1 : i64, dimension_numbers = #stablehlo.conv<[b, f, ${laid}]x[o, i, ${laid}]->[b, f, ${laid}]>, feature_group_count = ${conv.feature_group_count} : i64, padding = ${padding_attribute(
         &conv.padding,

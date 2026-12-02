@@ -19,7 +19,7 @@ pub fn experts_apart<affine Bk: Backend>(device: &mut Bk, passes: i32) -> List<f
     let mut apart: List<f32> = [];
     for let pass of 0..<passes {
         let x = Tensor::<f32, [layers::X0, layers::X1]> {
-            data: (0..<96).map(|i| ((i + pass) * 7 % 13 - 6) as f32 / 2.0).collect(),
+            data: (0..<96).into_iter().map(|i| ((i + pass) * 7 % 13 - 6) as f32 / 2.0).collect(),
             extents: [3, 32],
         };
         let r = logits::<layers::R1>(pass);
@@ -35,7 +35,7 @@ pub fn experts_apart<affine Bk: Backend>(device: &mut Bk, passes: i32) -> List<f
 /// pick is left to a tie, and differing with `shift`.
 fn logits<Experts>(shift: i32) -> Tensor<f32, [layers::X0, Experts]> {
     return Tensor {
-        data: (0..<12).map(|i| ((i + shift) * 5 % 11) as f32 / 2.0 + i as f32 / 64.0).collect(),
+        data: (0..<12).into_iter().map(|i| ((i + shift) * 5 % 11) as f32 / 2.0 + i as f32 / 64.0).collect(),
         extents: [3, 4],
     };
 }

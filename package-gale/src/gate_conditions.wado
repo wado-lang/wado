@@ -12,7 +12,7 @@ use { AltBinding, unmatched_bindings } from "./attr_resolve.wado";
 use { find_attr_refs } from "./attr_scan.wado";
 use { body_is_base_calls_only, body_names_this } from "./superclass.wado";
 use { PARSER_HANDLE } from "./ident.wado";
-use { and_operand } from "./gen_util.wado";
+use { and_operand } from "./cond_text.wado";
 use { SCAN_GATE_HANDLE, reads_only_scan_gate_fields, scan_gate_condition } from "./scan_gate.wado";
 use { translate_predicate } from "./java2wado.wado";
 use { alt_is_left_recursive, rule_is_left_recursive } from "./lr_util.wado";
@@ -647,7 +647,9 @@ internal fn alt_scan_escapes(
     let Some(action) = alt.actions.iter_ref().find(|a| a.kind matches { _::Action }) else {
         return out;
     };
-    let answers_after = (action.before_index..<alt.elements.len()).any(|i| !element_is_terminal(&alt.elements[i]));
+    let answers_after = (action.before_index..<alt.elements.len())
+        .into_iter()
+        .any(|i| !element_is_terminal(&alt.elements[i]));
     if action.before_index >= from && answers_after {
         out.at_action = Option::Some([action.before_index, scan_escape_condition(settings, &ScanCond::Always).unwrap()]);
     }

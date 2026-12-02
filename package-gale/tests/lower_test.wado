@@ -16,7 +16,7 @@ use {
     GroupElement,
 } from "../src/ir.wado";
 use { GrammarOption, OptionValue, RepeatKind, Visibility, prediction_guards } from "../src/ir_vocab.wado";
-use { collect_literal_tokens } from "../src/lexer_lower.wado";
+use { collect_literal_tokens, lexer_token_table, lit_name } from "../src/token_kinds.wado";
 use { lower } from "../src/lower.wado";
 use { LowerContext } from "../src/lower_context.wado";
 use { GrammarAnalysis } from "../src/grammar_analysis.wado";
@@ -3018,15 +3018,9 @@ test "a prefix alt's scan operand climbs from the parse operand's precedence" {
 // ===========================================================================
 
 use { count_occurrences } from "./support/text.wado";
-use { parse_grammar, lexer_dump } from "./support/fixtures.wado";
+use { parse_grammar, lexer_dump, stamp_and_lower } from "./support/fixtures.wado";
 use { gen_token_constants, gen_lexer } from "../src/lexer_emit.wado";
-use {
-    lexer_token_table,
-    settle_lexer,
-    lexer_mode_attr_use,
-    compute_elem_first_chars,
-    lit_name,
-} from "../src/lexer_lower.wado";
+use { settle_lexer, lexer_mode_attr_use, compute_elem_first_chars } from "../src/lexer_lower.wado";
 use { lexer_try_fn_name } from "../src/lexer_gir.wado";
 use { CodeWriter } from "wado-lang:wadopoet";
 use { MemberDecls, MemberField, MemberMethod } from "../src/java2wado/jmembers.wado";
@@ -4009,12 +4003,7 @@ fn highlight_run<S: AsStrSlice, S1: AsStrSlice>(input: S, query_src: S1) -> [Str
     let mut g = parse_grammar(input);
     // Mirror `generate()`, whose `lit_tokens` never see an aliased text.
     alias_parser_literals(&mut g);
-    let lits = collect_literal_tokens(&g.parser_rules);
-    // The lowered ops carry `token_slot_order` kinds, as `generate()`'s do.
-    let kinds = TokenKinds::build(&g);
-    resolve_kind_ids(&mut g, &kinds);
-    let mut ctx = LowerContext::new(GrammarAnalysis::new(&g.parser_rules, kinds), GenSettings {});
-    let lowered = lower(&g, &lits, &mut ctx);
+    let lowered = stamp_and_lower(&mut g);
     let query = parse_highlight_query(&query_src).unwrap();
     let mut diagnostics = Diagnostics {};
     let mut w = CodeWriter::new();
@@ -4332,7 +4321,7 @@ B : 'b' ;
 
 use { atn_blob_bytes, Atn } from "../src/atn.wado";
 use { build_atn, NON_GREEDY_G4, GREEDY_G4, LR_G4 } from "./support/fixtures.wado";
-use { TokenKinds, resolve_kind_ids } from "../src/token_kinds.wado";
+use { TokenKinds } from "../src/token_kinds.wado";
 use {
     atn_decode,
     AtnSim,
@@ -6148,7 +6137,7 @@ test "a lookahead DFA's branches at different depths that decide alike merge" {
 test "lookahead DFA branches apart only in a long edge's last token stay apart" {
     let kinds = 400;
     let branch_to_alt = |last: i32| {
-        let mut tokens: List<i32> = (0..<300).collect();
+        let mut tokens: List<i32> = (0..<300).into_iter().collect();
         tokens.push(last);
         return SllDfa {
             nodes: [
