@@ -12,6 +12,9 @@ it returns is always one whose code the input started with.
 
 namespace Zlib.Canonical
 
+-- How far back a distance may reach: decoding a code never reads it.
+variable {w : Nat}
+
 /-- Bit `pos` of `input`, counting from the least significant bit of each byte
 (section 3.1.1). -/
 def bitAt (input : ByteArray) (pos : Nat) : Nat :=
@@ -47,14 +50,14 @@ def indexOf (c : Nat → Nat) : Nat → Nat
 /-! ## Reading bits -/
 
 theorem bit_run (input : ByteArray) (s : State) (h : s.pos / 8 < input.size) :
-    bit input s = .ok (bitAt input s.pos, { s with pos := s.pos + 1 }) := by
+    bit ⟨input, w⟩ s = .ok (bitAt input s.pos, { s with pos := s.pos + 1 }) := by
   simp [bit, h, bitAt, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, read, MonadReader.read,
     MonadReaderOf.read, readThe, ReaderT.read, bind, ReaderT.bind, StateT.bind, pure, StateT.pure,
     Except.pure, Except.bind, monadLift, MonadLift.monadLift, ReaderT.pure, ByteArray.get!]
   rfl
 
 theorem bit_trunc (input : ByteArray) (s : State) (h : ¬ s.pos / 8 < input.size) :
-    bit input s = .error .truncated := by
+    bit ⟨input, w⟩ s = .error .truncated := by
   simp [bit, h, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, read, MonadReader.read,
     MonadReaderOf.read, readThe, ReaderT.read, bind, ReaderT.bind, StateT.bind, pure, StateT.pure,
     Except.pure, Except.bind, monadLift, MonadLift.monadLift, liftM, StateT.lift, throw, throwThe,
@@ -82,20 +85,20 @@ theorem readMsb_prefix (input : ByteArray) (pos l : Nat) :
 
 theorem go_step (h : Huffman) (len code first index : Nat) (input : ByteArray) (s : State)
     (hlen : len ≤ maxBits) (hb : s.pos / 8 < input.size) :
-    Huffman.decode.go h len code first index input s =
+    Huffman.decode.go h len code first index ⟨input, w⟩ s =
       let code := code + bitAt input s.pos
       if first ≤ code && code < first + h.count[len]! then
         .ok (h.symbol[index + (code - first)]!, { s with pos := s.pos + 1 })
       else
         Huffman.decode.go h (len + 1) (code * 2) ((first + h.count[len]!) * 2) (index + h.count[len]!)
-          input { s with pos := s.pos + 1 } := by
+          ⟨input, w⟩ { s with pos := s.pos + 1 } := by
   rw [Huffman.decode.go]
   simp [hlen, bind, ReaderT.bind, StateT.bind, Except.bind, bit_run input s hb]
   split <;> rfl
 
 theorem go_trunc (h : Huffman) (len code first index : Nat) (input : ByteArray) (s : State)
     (hlen : len ≤ maxBits) (hb : ¬ s.pos / 8 < input.size) :
-    Huffman.decode.go h len code first index input s = .error .truncated := by
+    Huffman.decode.go h len code first index ⟨input, w⟩ s = .error .truncated := by
   rw [Huffman.decode.go]
   simp [hlen, bind, ReaderT.bind, StateT.bind, Except.bind, bit_trunc input s hb]
 
@@ -113,7 +116,7 @@ theorem go_finds (h : Huffman) (input out : ByteArray) (pos0 L : Nat)
     (hL : L ≤ maxBits) (hbits : (pos0 + L - 1) / 8 < input.size) (hhit : Hits h input pos0 L) :
     ∀ len, 1 ≤ len → len ≤ L → (∀ l, len ≤ l → l < L → ¬ Hits h input pos0 l) →
     Huffman.decode.go h len (readMsb input pos0 (len - 1) * 2) (firstCode (h.count[·]!) len)
-        (indexOf (h.count[·]!) len) input ⟨pos0 + len - 1, out⟩
+        (indexOf (h.count[·]!) len) ⟨input, w⟩ ⟨pos0 + len - 1, out⟩
       = .ok (symbolAt h input pos0 L, ⟨pos0 + L, out⟩) := by
   intro len h1 hle hmiss
   induction hk : L - len generalizing len with
@@ -140,7 +143,7 @@ theorem go_finds (h : Huffman) (input out : ByteArray) (pos0 L : Nat)
 theorem go_ok (h : Huffman) (input out : ByteArray) (pos0 x : Nat) (st : State) :
     ∀ len, 1 ≤ len →
     Huffman.decode.go h len (readMsb input pos0 (len - 1) * 2) (firstCode (h.count[·]!) len)
-        (indexOf (h.count[·]!) len) input ⟨pos0 + len - 1, out⟩ = .ok (x, st) →
+        (indexOf (h.count[·]!) len) ⟨input, w⟩ ⟨pos0 + len - 1, out⟩ = .ok (x, st) →
     ∃ L, len ≤ L ∧ L ≤ maxBits ∧ Hits h input pos0 L ∧ x = symbolAt h input pos0 L ∧
       st = ⟨pos0 + L, out⟩ := by
   intro len h1 hok
@@ -242,7 +245,7 @@ theorem decode_canonical (lengths : Array Nat) (s : Nat) (hs : s < lengths.size)
     (input : ByteArray) (pos : Nat) (out : ByteArray)
     (hbits : (pos + lengths[s]! - 1) / 8 < input.size)
     (hread : readMsb input pos lengths[s]! = code lengths s) :
-    (Huffman.ofLengths lengths).decode input ⟨pos, out⟩ = .ok (s, ⟨pos + lengths[s]!, out⟩) := by
+    (Huffman.ofLengths lengths).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok (s, ⟨pos + lengths[s]!, out⟩) := by
   generalize hLdef : lengths[s]! = L at *
   let h := Huffman.ofLengths lengths
   have hc : ∀ l, l ≤ maxBits → h.count[l]! = blCount lengths l := count_ofLengths lengths
@@ -256,7 +259,7 @@ theorem decode_canonical (lengths : Array Nat) (s : Nat) (hs : s < lengths.size)
   have hcountL : h.count[L]! = (withLength lengths L).length := by
     rw [hc L hL]; simp [blCount]; omega
   have h0 : h.count[0]! = 0 := by rw [hc 0 (by omega)]; rfl
-  have hgo := go_finds h input out pos L hL hbits
+  have hgo := go_finds (w := w) h input out pos L hL hbits
     (by
       unfold Hits
       rw [hfirst L (by omega), hread, hcode, hcountL]
@@ -273,7 +276,7 @@ theorem decode_canonical (lengths : Array Nat) (s : Nat) (hs : s < lengths.size)
       have : firstCode (h.count[·]!) l + h.count[l]! ≤ readMsb input pos L / 2 ^ (L - l) :=
         (Nat.le_div_iff_mul_le (Nat.two_pow_pos _)).mpr (Nat.le_trans grow big)
       omega)
-  show Huffman.decode.go h 1 0 0 0 input ⟨pos, out⟩ = _
+  show Huffman.decode.go h 1 0 0 0 ⟨input, w⟩ ⟨pos, out⟩ = _
   simp only [readMsb, Nat.sub_self, Nat.zero_mul, firstCode, indexOf, h0, Nat.add_zero, Nat.zero_mul,
     Nat.add_sub_cancel] at hgo
   rw [hgo, symbolAt, hindex, hfirst L (Nat.le_refl _), hread, hcode, Nat.add_sub_cancel_left,
@@ -284,13 +287,13 @@ theorem decode_canonical (lengths : Array Nat) (s : Nat) (hs : s < lengths.size)
 decoding consumed exactly its bits. -/
 theorem decode_sound (lengths : Array Nat) (input : ByteArray) (pos : Nat) (out : ByteArray)
     (x : Nat) (st : State)
-    (hok : (Huffman.ofLengths lengths).decode input ⟨pos, out⟩ = .ok (x, st)) :
+    (hok : (Huffman.ofLengths lengths).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok (x, st)) :
     x < lengths.size ∧ 1 ≤ lengths[x]! ∧ lengths[x]! ≤ maxBits ∧
       st = ⟨pos + lengths[x]!, out⟩ ∧ readMsb input pos lengths[x]! = code lengths x := by
   let h := Huffman.ofLengths lengths
   have hc : ∀ l, l ≤ maxBits → h.count[l]! = blCount lengths l := count_ofLengths lengths
   have h0 : h.count[0]! = 0 := by rw [hc 0 (by decide)]; rfl
-  have hgo : Huffman.decode.go h 1 0 0 0 input ⟨pos, out⟩ = .ok (x, st) := hok
+  have hgo : Huffman.decode.go h 1 0 0 0 ⟨input, w⟩ ⟨pos, out⟩ = .ok (x, st) := hok
   obtain ⟨L, hL1, hL, ⟨lo, hi⟩, hx, hst⟩ := go_ok h input out pos x st 1 (Nat.le_refl _)
     (by simpa [readMsb, firstCode, indexOf, h0] using hgo)
   have hfirst : firstCode (h.count[·]!) L = nextCode lengths L :=
@@ -313,5 +316,30 @@ theorem decode_sound (lengths : Array Nat) (input : ByteArray) (pos : Nat) (out 
   simp only [code, hxL, hrj, nextCode]
   have : firstCode (blCount lengths) L = firstCode (h.count[·]!) L := hfirst.symm
   omega
+
+/-! ## The RFC's own examples
+
+Each restates a table of the RFC, so a transcription the RFC disagrees with
+fails to build. -/
+
+/-- Section 3.2.2's example: the lengths (3, 3, 3, 3, 3, 2, 4, 4) of ABCDEFGH
+give `next_code` 0, 0, 2, 14 for lengths 1 to 4, and the codes 010, 011, 100,
+101, 110, 00, 1110, 1111. -/
+theorem rfc_example :
+    (List.range 4).map (fun n => nextCode #[3, 3, 3, 3, 3, 2, 4, 4] (n + 1)) = [0, 0, 2, 14] ∧
+    (List.range 8).map (code #[3, 3, 3, 3, 3, 2, 4, 4]) =
+      [0b010, 0b011, 0b100, 0b101, 0b110, 0b00, 0b1110, 0b1111] := by decide
+
+/-- Section 3.2.6's Codes column: 0 to 143 take 00110000 through 10111111, 144
+to 255 take 110010000 through 111111111, 256 to 279 take 0000000 through
+0010111, and 280 to 287 take 11000000 through 11000111. -/
+theorem fixed_lit_codes : (List.range 288).all (fun v => code fixedLitLengths.toArray v ==
+    if v < 144 then 0b00110000 + v else if v < 256 then 0b110010000 + (v - 144)
+    else if v < 280 then v - 256 else 0b11000000 + (v - 280)) := by decide +kernel
+
+/-- "Distance codes 0-31 are represented by (fixed-length) 5-bit codes": code
+`d` is `d` in five bits. -/
+theorem fixed_dist_codes : (List.range 32).all (fun d => code (Array.replicate 32 5) d == d) := by
+  decide +kernel
 
 end Zlib.Canonical

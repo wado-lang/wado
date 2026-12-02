@@ -17,9 +17,10 @@ the RFCs are the standard instead:
 ### Files
 
 - `Zlib/Inflate.lean` decodes DEFLATE (RFC 1951). It is written from the RFC
-  text in `wado-compiler/ref/`, and it is meant to be read as the format's
-  meaning. Each loop that consumes input takes as much fuel as there are bits
-  left, so a proof can unfold it.
+  text in `wado-compiler/ref/`, each definition citing the sentence it
+  follows, and it is meant to be read as the format's meaning. Its tables are
+  the RFC's tables row for row. Each loop that consumes input takes as much
+  fuel as there are bits left, so a proof can unfold it.
 - `Zlib/Container.lean` reads the zlib (RFC 1950) and gzip (RFC 1952) wrappers,
   as `core:zlib`'s `decode` and `decompress` do.
 - `Zlib/Canonical.lean` assigns Huffman codes by RFC 1951 section 3.2.2,
@@ -53,6 +54,13 @@ Each disagreement is printed, and its stream is kept beside the corpus.
 
 ### What is proved
 
+- The transcription of RFC 1951. `lengthRows_cover` and `distanceRows_cover`:
+  the tables of section 3.2.5 cover lengths 3 to 258 and distances 1 to 32768,
+  each once. `lengthRows_tight` and `distanceRows_tight`: every code's extra
+  bits reach exactly its values, except length code 284's, whose 32nd value is
+  no length. `Canonical.rfc_example` and `Canonical.fixed_lit_codes`: the code
+  assignment reproduces the example of section 3.2.2 and the Codes column of
+  section 3.2.6. These use no axioms beyond `propext`.
 - `Lz77.expand_of_explains`: tokens whose back-references are genuine expand to
   the input they explain. A back-reference is genuine when it reaches no further
   back than the start and copies bytes equal to the ones it replaces. This is
@@ -71,10 +79,22 @@ Each disagreement is printed, and its stream is kept beside the corpus.
 
 ### Choices the RFCs leave to a decoder
 
-| Case                                                 | Decoder here | `core:zlib` |
-| ---------------------------------------------------- | ------------ | ----------- |
-| An incomplete Huffman code other than one 1-bit code | refuses      | refuses     |
-| The gzip header CRC                                  | not checked  | not checked |
+The RFCs fix the output of every conforming stream. For some streams that do
+not conform, they let a decoder decide whether to look.
+
+| Case                                                     | Decoder here | `core:zlib` |
+| -------------------------------------------------------- | ------------ | ----------- |
+| A literal/length code whose only symbol has a 1-bit code | refuses      | decodes     |
+| A zlib match reaching past the window CINFO declares     | refuses      | decodes     |
+| Other incomplete Huffman codes                           | refuses      | refuses     |
+| The gzip header CRC                                      | not checked  | not checked |
+| The subfields of a gzip extra field                      | not checked  | not checked |
+| The gzip trailer's CRC32 and ISIZE                       | checked      | checked     |
+
+RFC 1951 section 3.2.7 allows an incomplete code only where "only one distance
+code is used", so the first row is a code the RFC does not describe. RFC 1950
+says CINFO is the window's size, so a match past it contradicts the header.
+RFC 1952 section 2.3.1.2 lets a decoder skip the last three.
 
 Bytes after a stream are not a choice either side makes: `decompress` refuses
 them, and `decode` hands them back to the caller.

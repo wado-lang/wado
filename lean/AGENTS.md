@@ -10,6 +10,12 @@ fast the models run.
 - `lake env lean <file>` reads the `.olean` files `lake build` wrote for the
   modules it imports. Run `lake build` after editing an imported module, or the
   check reports names that are stale or unknown.
+- A specification is written from the RFC text, never from memory of an
+  implementation: quote the sentence each rule follows, and transcribe a table
+  as the RFC prints it, with a theorem that restates what the RFC says of it.
+  A table copied in zlib's base-plus-extra form lost the upper bound of length
+  code 284, and core:zlib and the specification accepted the same invalid
+  stream.
 - Run `#print axioms` on each new theorem. `bv_decide` adds `_native` axioms,
   which trust the compiled certificate checker. Say so where the README lists
   the theorem.
@@ -28,6 +34,9 @@ fast the models run.
   element by element and exceeds the maximum recursion depth. Build a table a
   proof reads with the size as a variable, as `tabulate` in `Checksum.lean`
   does.
+- `decide` over a table of a few hundred entries exceeds the maximum recursion
+  depth in the elaborator. `decide +kernel` checks it in the kernel, as
+  `fixed_lit_codes` does.
 - `Nat` and `UInt32` operands do not mix in `^^^` without a type annotation.
   Annotate where the operands are bound.
 - `termination_by` must see the measure decrease. Put the recursive call inside

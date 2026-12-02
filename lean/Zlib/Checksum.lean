@@ -1,7 +1,12 @@
 import Std.Tactic.BVDecide
 
 /-!
-# Adler-32 (RFC 1950, section 8) and CRC-32 (RFC 1952, section 8)
+# Adler-32 (RFC 1950) and CRC-32 (RFC 1952)
+
+Adler-32 is the definition RFC 1950 section 2.2 gives under ADLER32, with the
+sample code of its section 9. RFC 1952 defines CRC-32 by reference to ISO 3309
+and ITU-T V.42, and section 8 gives sample code: the reflected polynomial
+`0xedb88320`, preset and inverted with all ones.
 
 Each is first its definition, one byte (for CRC-32, one bit) at a time. The
 oracle runs a faster CRC-32, a byte at a time through a table, and
