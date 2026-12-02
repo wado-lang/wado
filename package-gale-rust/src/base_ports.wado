@@ -13,14 +13,14 @@ internal fn sof(prev: i32) -> bool {
 /// A float after one `.` is a tuple index (`t.0.1`); after `..` it bounds a
 /// range.
 internal fn float_literal_possible(before_prev: i32, prev: i32) -> bool {
-    return prev != '.' as i32 || before_prev == '.' as i32;
+    return prev != b'.' || before_prev == b'.';
 }
 
 internal fn float_dot_possible(next: i32) -> bool {
-    if next == '.' as i32 || next == '_' as i32 {
+    if next == b'.' || next == b'_' {
         return false;
     }
-    return !(next >= 'a' as i32 && next <= 'z' as i32 || next >= 'A' as i32 && next <= 'Z' as i32);
+    return !(next >= b'a' && next <= b'z' || next >= b'A' && next <= b'Z');
 }
 
 /// The parser base's `NextLT` and `NextGT`. The lexer emits `<` and `>` one
