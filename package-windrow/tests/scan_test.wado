@@ -281,6 +281,19 @@ test "a rust item binds in its initializer and declares a type" {
     assert classes == expected;
 }
 
+test "a binding in test code binds nothing outside it" {
+    let classes = name_classes(&tree("a.rs", "fn f() { #[cfg(test)] let send = 1; send(); }"));
+    let expected: List<String> = ["f=Name", "send=Spelled"];
+    assert classes == expected;
+}
+
+test "a wado associated type binds its parameters in itself alone" {
+    let source = "impl S { type Out<T> = List<T>; fn get(&self) -> T; }";
+    let classes = name_classes(&read_wado("a.wado", source).unwrap());
+    let expected: List<String> = ["S=Type", "Out=Type", "T=Name", "List=Type", "T=Name", "get=Name", "T=Type"];
+    assert classes == expected;
+}
+
 test "a wado item binds in its initializer and declares a type" {
     let source = "global G: i32 = |y: i32| y; type M<T> = List<T>; resource R<U> { fn get(&self) -> U; }";
     let classes = name_classes(&read_wado("a.wado", source).unwrap());

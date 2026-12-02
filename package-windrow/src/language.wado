@@ -123,7 +123,7 @@ pub fn read(
                 roles.push(Role::Declaration);
                 return;
             }
-            if !held_by(&grammar.binds) {
+            if !held_by(&grammar.binds) || open.iter_ref().any(|n| test_code[*n]) {
                 roles.push(Role::Reference);
                 return;
             }
