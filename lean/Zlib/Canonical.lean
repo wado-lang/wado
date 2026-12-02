@@ -12,8 +12,6 @@ it returns is always one whose code the input started with.
 
 namespace Zlib.Canonical
 
-set_option linter.unusedSimpArgs false
-
 /-- Bit `pos` of `input`, counting from the least significant bit of each byte
 (section 3.1.1). -/
 def bitAt (input : ByteArray) (pos : Nat) : Nat :=
@@ -52,15 +50,15 @@ theorem bit_run (input : ByteArray) (s : State) (h : s.pos / 8 < input.size) :
     bit input s = .ok (bitAt input s.pos, { s with pos := s.pos + 1 }) := by
   simp [bit, h, bitAt, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, read, MonadReader.read,
     MonadReaderOf.read, readThe, ReaderT.read, bind, ReaderT.bind, StateT.bind, pure, StateT.pure,
-    Except.pure, Except.bind, monadLift, MonadLift.monadLift, ReaderT.pure, liftM, StateT.lift, ByteArray.get!]
+    Except.pure, Except.bind, monadLift, MonadLift.monadLift, ReaderT.pure, ByteArray.get!]
   rfl
 
 theorem bit_trunc (input : ByteArray) (s : State) (h : ¬ s.pos / 8 < input.size) :
     bit input s = .error .truncated := by
   simp [bit, h, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, read, MonadReader.read,
     MonadReaderOf.read, readThe, ReaderT.read, bind, ReaderT.bind, StateT.bind, pure, StateT.pure,
-    Except.pure, Except.bind, monadLift, MonadLift.monadLift, ReaderT.pure, liftM, StateT.lift, throw,
-    throwThe, MonadExceptOf.throw, ReaderT.instMonadExceptOf, StateT.instMonadExceptOf]
+    Except.pure, Except.bind, monadLift, MonadLift.monadLift, liftM, StateT.lift, throw, throwThe,
+    MonadExceptOf.throw]
 
 theorem bitAt_lt (input : ByteArray) (pos : Nat) : bitAt input pos < 2 := by
   unfold bitAt; omega
@@ -150,8 +148,8 @@ theorem go_ok (h : Huffman) (input out : ByteArray) (pos0 x : Nat) (st : State) 
   | zero =>
     rw [Huffman.decode.go] at hok
     simp only [show ¬ len ≤ maxBits by omega, ↓reduceIte] at hok
-    simp [throw, throwThe, MonadExceptOf.throw, ReaderT.instMonadExceptOf, StateT.instMonadExceptOf,
-      liftM, monadLift, MonadLift.monadLift, StateT.lift, bind, StateT.bind, Except.bind] at hok
+    simp [throw, throwThe, MonadExceptOf.throw, liftM, monadLift, MonadLift.monadLift, StateT.lift, bind,
+      Except.bind] at hok
   | succ k ih =>
     obtain ⟨l, rfl⟩ : ∃ l, len = l + 1 := ⟨len - 1, by omega⟩
     have hlen : l + 1 ≤ maxBits := by omega
