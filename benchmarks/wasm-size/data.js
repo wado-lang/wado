@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796224657808,
+  "lastUpdate": 1796229759945,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86253,6 +86253,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/dd740e844f5bcf81a6d717ef842afef4102b888c"
         },
         "date": 1796224656685,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27523,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3dc61374c9a345d411b2fcd1dd9c95bfd31a8d58",
+          "message": "Merge pull request #2870 from wado-lang/compiler/diagnostics-whole-program\n\nfix(compiler): report every diagnostic whether or not the code is reached",
+          "timestamp": "2026-12-03T01:17:15+09:00",
+          "tree_id": "8ac460e1fd4a09fdd77798aa2070bc0d075f534d",
+          "url": "https://github.com/wado-lang/wado/commit/3dc61374c9a345d411b2fcd1dd9c95bfd31a8d58"
+        },
+        "date": 1796229759343,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
