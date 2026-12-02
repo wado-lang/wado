@@ -6,8 +6,8 @@
 //
 // Commands:
 //   0: compress2 - stdin[1]=level, stdin[2..]=data → compressed bytes as space-separated decimal
-//   1: deflate_raw2 - stdin[1]=level, stdin[2..]=data → compressed bytes
-//   2: gzip_compress2 - stdin[1]=level, stdin[2..]=data → compressed bytes
+//   1: raw deflate - stdin[1]=level, stdin[2..]=data → compressed bytes
+//   2: gzip - stdin[1]=level, stdin[2..]=data → compressed bytes
 //   3: stored zlib - stdin[1..]=data → compressed bytes
 //   4: compress_with_strategy - stdin[1]=level, stdin[2]=strategy, stdin[3..]=data → compressed bytes
 //   5: checksums - stdin[1..]=data → "adler32 crc32" as decimal
@@ -24,10 +24,9 @@
 use { print, println, Stdout } from "core:cli";
 use { Stdin } from "wasi:cli";
 use {
-    zlib_compress,
+    Format,
+    compress,
     Z_NO_COMPRESSION,
-    deflate_raw,
-    gzip_compress,
     compress_bound,
     zlib_version,
     adler32,
@@ -37,9 +36,6 @@ use {
     crc32_init,
     crc32_combine,
     DeflateStream,
-    Z_DEFAULT_STRATEGY,
-    RAW_FORMAT,
-    GZIP_FORMAT,
 } from "core:zlib";
 
 fn read_all_stdin() -> ByteList with Stdin {
@@ -83,25 +79,25 @@ export fn run() with (Stdout, Stdin) {
         for let mut i = 2; i < input.len(); i += 1 {
             data.push(input[i]);
         }
-        let result = zlib_compress(&data, level);
+        let result = compress(&data, Format::Zlib, level);
         print_bytes(&result);
     } else if cmd == 1 {
-        // deflate_raw2: level=input[1], data=input[2..]
+        // raw deflate: level=input[1], data=input[2..]
         let level = input[1] as i32;
         let mut data: ByteList = [];
         for let mut i = 2; i < input.len(); i += 1 {
             data.push(input[i]);
         }
-        let result = deflate_raw(&data, level);
+        let result = compress(&data, Format::Raw, level);
         print_bytes(&result);
     } else if cmd == 2 {
-        // gzip_compress2: level=input[1], data=input[2..]
+        // gzip: level=input[1], data=input[2..]
         let level = input[1] as i32;
         let mut data: ByteList = [];
         for let mut i = 2; i < input.len(); i += 1 {
             data.push(input[i]);
         }
-        let result = gzip_compress(&data, level);
+        let result = compress(&data, Format::Gzip, level);
         print_bytes(&result);
     } else if cmd == 3 {
         // stored zlib: data=input[1..]
@@ -109,7 +105,7 @@ export fn run() with (Stdout, Stdin) {
         for let mut i = 1; i < input.len(); i += 1 {
             data.push(input[i]);
         }
-        let result = zlib_compress(&data, Z_NO_COMPRESSION);
+        let result = compress(&data, Format::Zlib, Z_NO_COMPRESSION);
         print_bytes(&result);
     } else if cmd == 4 {
         // compress_with_strategy: level=input[1], strategy=input[2], data=input[3..]
@@ -119,7 +115,7 @@ export fn run() with (Stdout, Stdin) {
         for let mut i = 3; i < input.len(); i += 1 {
             data.push(input[i]);
         }
-        let result = zlib_compress(&data, level, strategy);
+        let result = compress(&data, Format::Zlib, level, strategy);
         print_bytes(&result);
     } else if cmd == 5 {
         // checksums: data=input[1..]
@@ -181,7 +177,7 @@ export fn run() with (Stdout, Stdin) {
         for let mut i = 2; i < input.len(); i += 1 {
             data.push(input[i]);
         }
-        let mut ds = DeflateStream::new(level);
+        let mut ds = DeflateStream::new(Format::Zlib, level);
         let result = ds.compress(&data);
         print_bytes(&result);
     } else if cmd == 13 {
@@ -191,7 +187,7 @@ export fn run() with (Stdout, Stdin) {
         for let mut i = 2; i < input.len(); i += 1 {
             data.push(input[i]);
         }
-        let mut ds = DeflateStream::new(level, Z_DEFAULT_STRATEGY, RAW_FORMAT);
+        let mut ds = DeflateStream::new(Format::Raw, level);
         let result = ds.compress(&data);
         print_bytes(&result);
     } else if cmd == 14 {
@@ -201,7 +197,7 @@ export fn run() with (Stdout, Stdin) {
         for let mut i = 2; i < input.len(); i += 1 {
             data.push(input[i]);
         }
-        let mut ds = DeflateStream::new(level, Z_DEFAULT_STRATEGY, GZIP_FORMAT);
+        let mut ds = DeflateStream::new(Format::Gzip, level);
         let result = ds.compress(&data);
         print_bytes(&result);
     } else {
