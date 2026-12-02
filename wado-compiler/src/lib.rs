@@ -46,6 +46,7 @@ pub mod hashmap;
 pub mod hex_suffix_lookalike;
 pub mod intern;
 pub mod kiln;
+pub mod lean;
 pub mod lexer;
 pub mod link;
 pub mod loader;
@@ -437,6 +438,9 @@ pub struct DumpResult {
     pub lowered_nir_text: Option<String>,
     /// The inliner's decisions about the functions `inline_decisions` named.
     pub inline_decisions_text: Option<String>,
+    /// `options.lean_roots` and what they call, as Lean; `None` where it
+    /// named none.
+    pub lean: Option<Result<String, lean::LeanError>>,
     /// Optimized NIR package — the post-`optimize` body IR consumed by
     /// `wir_build` and `codegen`. See WEP `wep-2026-05-11-nir.md`.
     pub optimized_package: Option<nir_package::NirPackage>,
@@ -589,6 +593,9 @@ pub struct CompilerOptions {
     /// output does not depend on it. A host compiling several files at once
     /// passes 1.
     pub parallelism: usize,
+    /// The entry module's functions `wado lean` translates. Monomorphization
+    /// roots them whatever reaches them, and the dump returns them as Lean.
+    pub lean_roots: Vec<String>,
 }
 
 impl Default for CompilerOptions {
@@ -616,6 +623,7 @@ impl Default for CompilerOptions {
             coverage: None,
             profile: None,
             parallelism: 1,
+            lean_roots: Vec::new(),
         }
     }
 }
@@ -1948,6 +1956,7 @@ struct DumpViews {
     monomorphized_tir_text: Option<String>,
     lowered_nir_text: Option<String>,
     inline_decisions_text: Option<String>,
+    lean: Option<Result<String, lean::LeanError>>,
 }
 
 /// Run the pipeline from a loaded program through optimized WIR: the program
@@ -2602,7 +2611,7 @@ fn build_after_load<H: CompilerHost>(
     {
         let _span = logger.span("monomorphize");
         lower::contract_checks::check_marked_calls(&flat);
-        let mut mono = monomorphize(&mut flat);
+        let mut mono = monomorphize(&mut flat, &options.lean_roots);
         refuse_instances(mono.expanding_recursion(), logger)?;
         #[cfg(debug_assertions)]
         link::assert_no_stub_shadowing(&flat.functions, "monomorphize");
@@ -2634,6 +2643,9 @@ fn build_after_load<H: CompilerHost>(
     link::assert_no_stub_shadowing(&flat.functions, "reflect bridges");
     if let Some(views) = views.as_deref_mut() {
         views.monomorphized_tir_text = Some(unparse::unparse_flat_package(&flat));
+        if !options.lean_roots.is_empty() {
+            views.lean = Some(lean::translate(&flat, &options.lean_roots));
+        }
     }
 
     // === Phase 9c: the declared-type invariant (`unresolved_types`) ===
@@ -3019,6 +3031,7 @@ async fn dump_body(
         monomorphized_tir_text: views.monomorphized_tir_text,
         lowered_nir_text: views.lowered_nir_text,
         inline_decisions_text: views.inline_decisions_text,
+        lean: views.lean,
         optimized_package,
         wir_package,
         trivia,

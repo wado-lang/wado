@@ -54,13 +54,19 @@ pub(crate) struct Roots {
     mintable: IndexSet<DefId>,
     /// `Drop`, whose impls the drop glue an instance's elaboration adds calls.
     drop: Option<DefId>,
+    /// The entry module's functions a caller roots by name, as `wado lean` does.
+    named: IndexSet<FreeFunctionName>,
 }
 
 impl Roots {
-    pub(crate) fn new(flat: &FlatPackage) -> Self {
+    pub(crate) fn new(flat: &FlatPackage, named: &[String]) -> Self {
         let type_table = flat.type_table.borrow();
         let items = type_table.compiler_items();
         Self {
+            named: named
+                .iter()
+                .map(|name| FreeFunctionName::from_module_source(&flat.entry_module_source, name))
+                .collect(),
             wasm_modules: flat.wasm_module_sources.keys().cloned().collect(),
             mintable: MINTABLE
                 .iter()
@@ -79,6 +85,7 @@ impl Roots {
     /// Whether the host or what `lower` mints calls `func`.
     fn entry_point(&self, func: &TirFunction) -> bool {
         func.is_cm_export
+            || self.named.contains(&function_key(func))
             || (func.is_export && self.wasm_modules.contains(&func.module_source))
             || func
                 .compiler_item
@@ -228,7 +235,9 @@ pub(crate) struct Reached {
 /// Every function the program reaches from its roots. Walks only the bodies it
 /// reaches, which is the work [`prune`] saves.
 fn reach(flat: &FlatPackage) -> IndexSet<FreeFunctionName> {
-    let roots = Roots::new(flat);
+    // A function rooted by name is translated before this prune, and nothing
+    // after it calls one that only its name rooted.
+    let roots = Roots::new(flat, &[]);
     let type_table = flat.type_table.borrow();
     let mut bodies: IndexMap<FreeFunctionName, &Rc<RefCell<TirFunction>>> = IndexMap::default();
     let mut work: Vec<FreeFunctionName> = Vec::new();

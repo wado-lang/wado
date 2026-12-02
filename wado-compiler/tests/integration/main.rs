@@ -30,6 +30,7 @@ mod int128_literal_coercion;
 mod kiln_generator_world;
 mod kiln_loader_redirect;
 mod kiln_options;
+mod lean_translate;
 mod lexer_recovery;
 mod lib_aliased_import_export;
 mod lib_ambient_stderr;

@@ -17,28 +17,29 @@ Inside the wado repository, `wado` means `cargo run --bin wado --`.
 Usage: wado <command> [options]
 
 Commands:
-  init [options]                          Create a package in the current directory
-  new <dir> [options]                     Create a directory and a package in it
-  workspace <init | new | add> [options]  Create a workspace, or add a package to its members
-  update [options]                        Resolve dependencies and write wado.lock
-  fetch [options]                         Download the project's registry dependencies
-  clean [options]                         Evict derived cache state (git worktrees)
-  build [options]                         Build the project's worlds from wado.toml
-  compile [options] <file.wado>           Compile a single Wado source file
-  check [options] [file.wado | dir]       Verify a source file and its Kiln generators
-  run [options] [file.wado]               Compile and run a Wado CLI program
-  serve [options] [file.wado]             Compile and serve a Wado HTTP service
-  test [options] [files or dirs...]       Run tests in Wado source files
-  format [options] <file.wado>...         Format a Wado source file
-  doc [options] <file.wado | module>...   Generate or search the API reference of modules
-  spec [options] [<name>[#section]]       Read or search the bundled language specification
-  dump [options] <file.wado>...           Dump compiler internal state
-  wit [options] [file.wado | dir]         Emit the WIT contract for a Wado program
-  syntax [options]                        Generate syntax definition files
-  lsp [options]                           Start the language server (LSP over stdio)
-  query <kind> [options] <file.wado>      Query language service information
-  publish [options]                       Check whether the package can be published
-  help [command]                          Show a command's help, builtin or external
+  init [options]                            Create a package in the current directory
+  new <dir> [options]                       Create a directory and a package in it
+  workspace <init | new | add> [options]    Create a workspace, or add a package to its members
+  update [options]                          Resolve dependencies and write wado.lock
+  fetch [options]                           Download the project's registry dependencies
+  clean [options]                           Evict derived cache state (git worktrees)
+  build [options]                           Build the project's worlds from wado.toml
+  compile [options] <file.wado>             Compile a single Wado source file
+  check [options] [file.wado | dir]         Verify a source file and its Kiln generators
+  run [options] [file.wado]                 Compile and run a Wado CLI program
+  serve [options] [file.wado]               Compile and serve a Wado HTTP service
+  test [options] [files or dirs...]         Run tests in Wado source files
+  format [options] <file.wado>...           Format a Wado source file
+  doc [options] <file.wado | module>...     Generate or search the API reference of modules
+  spec [options] [<name>[#section]]         Read or search the bundled language specification
+  dump [options] <file.wado>...             Dump compiler internal state
+  lean [options] <file.wado> <function>...  Translate functions into Lean definitions
+  wit [options] [file.wado | dir]           Emit the WIT contract for a Wado program
+  syntax [options]                          Generate syntax definition files
+  lsp [options]                             Start the language server (LSP over stdio)
+  query <kind> [options] <file.wado>        Query language service information
+  publish [options]                         Check whether the package can be published
+  help [command]                            Show a command's help, builtin or external
 
 Global options:
   --help     Show this help message
@@ -261,6 +262,18 @@ wado dump --tir-monomorphized file.wado  # show TIR after monomorphization
 wado dump --nir-lowered file.wado        # show NIR right after lowering (before optimize)
 wado dump --assert-plan file.wado        # show which operands each `assert` captures
 wado dump -O2 --inline-decisions next file.wado  # what the inliner decided, and why, for names holding `next`
+```
+
+## Lean
+
+`wado lean` translates the named functions of a file, and every function and
+global they read, into Lean definitions over `lean/Wado/Prelude.lean`. It
+compiles for the test world unless `--world` says otherwise, and a function
+must be `pub` or used. It refuses, naming the function, what it cannot keep
+sound, such as a `&mut` place a call also reaches through another argument.
+
+```sh
+wado lean wado-compiler/lib/core/zlib.wado crc32 -o lean/Extracted/Zlib.lean
 ```
 
 ## Query

@@ -29,6 +29,11 @@ the RFCs are the standard instead:
 - `Zlib/Lz77.lean` models literals and back-references.
 - `Main.lean` is `zlib-oracle`, which judges a corpus against the decoder.
 - `harness/zlib_corpus.wado` writes that corpus with `core:zlib`.
+- `Wado/Prelude.lean` is what `wado lean` output imports: the monad a
+  translated function runs in, and the meaning of each operation Lean's own
+  does not give, each citing the sentence of the specification it follows.
+- `Extracted.lean` checks `core:zlib`'s checksums, as `wado lean` translates
+  them into `Extracted/Zlib.lean`, against `Zlib/Checksum.lean`.
 
 ### Running
 
@@ -51,6 +56,15 @@ damaged four ways. The oracle checks three things:
 - `core:zlib`'s checksums match the definitions.
 
 Each disagreement is printed, and its stream is kept beside the corpus.
+
+```sh
+mise run lean-extract
+```
+
+This translates `adler32`, `adler32_combine`, `crc32` and `crc32_combine` from
+`core:zlib`'s source, which `.gitignore` keeps out of the repository, and
+builds `Extracted.lean`, whose checks run both translations and definitions on
+the same inputs.
 
 ### What is proved
 
@@ -125,4 +139,7 @@ the Lean decoder by a factor of three.
   fits in its length, so `decode_canonical` covers every symbol (the encoder
   side of Huffman)
 - [ ] A fast decoder, proved equal to the spec one
-- [ ] Bring Wado code into Lean: by hand, or by translating a subset of NIR
+- [x] Translate Wado into Lean: `wado lean`, over monomorphized TIR
+- [ ] Prove the translated checksums equal their definitions on every input
+- [ ] Translate variants, `match`, recursion and `LinearArray`, which
+  `inflate` needs

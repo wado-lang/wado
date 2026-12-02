@@ -8,6 +8,16 @@ lockfile = true
 [tools]
 lean = "4.36.0"
 
+[tasks.extract]
+description = "Translate core:zlib's checksums with `wado lean` and check them against the Lean definitions"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p Extracted
+(cd .. && wado lean wado-compiler/lib/core/zlib.wado adler32 adler32_combine crc32 crc32_combine -o lean/Extracted/Zlib.lean)
+lake build Extracted
+"""
+
 [tasks.zlib-check]
 description = "Judge core:zlib against the Lean specification decoder and report both sides' speed; args: [seed] [cases]"
 run = """
