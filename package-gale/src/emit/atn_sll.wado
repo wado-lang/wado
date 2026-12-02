@@ -13,6 +13,12 @@
 //! The parser matches the DFA's tokens and asks the simulator only at the
 //! leaves the DFA leaves open: an alternative tie past `SLL_MAX_DEPTH`
 //! tokens, end of input, or a token no alternative takes.
+//!
+//! A group edge reads a bracket group (`atn_groups`) as one token, so it
+//! assumes the group's closer is the one counting the pair's tokens finds.
+//! That holds on input the grammar accepts. On input it rejects, the DFA may
+//! pick another alternative than the simulator would, so the parse fails
+//! elsewhere and reports another error.
 
 use { Atn } from "../gir/atn.wado";
 use { AtnGroups } from "../gir/atn_groups.wado";

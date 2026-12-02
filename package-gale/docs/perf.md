@@ -423,6 +423,35 @@ node costs a call where the tree inlined it.
 At `-O1` the `exact` parser is 0.98 MB. `-O2` inlines each node function
 under the inliner's threshold at every call site.
 
+### A lookahead DFA loops, and steps over a bracket group (landed, 2026-12)
+
+Dart's expression and type decisions read a call's arguments or a chain of
+selectors before they settle, so a DFA of fixed depth asked the simulator on
+nearly every statement. Two changes let the explorer settle them statically:
+
+- A node whose closure an earlier node holds is that node, so a chain that
+  comes back to a state loops instead of running out of depth.
+- A bracket pair the grammar nests (`atn_groups`) is matched once per parse
+  by counting (`atn_group_ends`). The explorer then moves past a whole group in
+  one edge. A configuration moved that way is marked `SKIPPED`: what the group
+  held may not parse along its path, so it never makes the lowest alternative
+  cover the rest.
+
+`gale gen` of `Dart.g4`, then `wado run -O2` of a module that parses the 482
+`.dart` files of `flutter/samples` three times, the trees
+hashed and compared with the generator before the change:
+
+| Dart parser          | before |  after |
+| -------------------- | -----: | -----: |
+| first pass           | 10.8 s |  6.9 s |
+| later passes         |  9.7 s |  1.6 s |
+| source               | 3.2 MB | 4.9 MB |
+| Wasm at `-O2`        | 1.6 MB | 2.1 MB |
+| trees that differ    |        |      0 |
+
+Raising `SLL_MAX_DEPTH` from 4 to 6 took the later passes to 1.67 s from 1.90 s
+at the time, for 8.1 MB of source and 2.9 MB of Wasm, so it stays at 4.
+
 ### A tournament scans its fallback only once another candidate won (landed, 2026-11)
 
 A longest-match tournament commits its last candidate when no scan wins, so
@@ -620,6 +649,20 @@ re-measure before committing. Candidates read off the profile above:
   field, tuple index or `await`), each at its own position, and each walks
   about 4 tokens: `x.f(` is settled only past the `)`, where the method call
   covers a field and then a call.
+
+- **The Dart parser's first pass is mostly the collector (2026-12).** Across
+  the passes above, 57 collections pause 4.2 s, nearly all in the first. The
+  simulator's caches and a 2.6 MB file hold about 250 MiB live in a 512 MiB
+  copying heap, and wasmtime grows the heap only when an allocation does not fit
+  in what the last collection left. That leaves a few MiB per cycle, so 35
+  collections of about 70 ms follow each other. `--gc-heap-initial 2g` takes
+  the first pass to 3.9 s. The levers are a smaller live set for the simulator,
+  or a host that grows the heap ahead of the live set.
+- **Four Dart decisions still ask the simulator 70k times over the samples.**
+  These are `expression` (`a.b(…)` then `,` is five tokens), `type` and its
+  callers (`p.T<U>` then the next token is six), and `postfixExpression` and
+  `primary`. `<` and `>` cannot pair as a group, since they are also comparison
+  operators.
 
 Found by reading generated code (2026-09), not yet measured on a benchmark:
 
