@@ -98,7 +98,9 @@ fn reachable(graph: &HashMap<String, List<String>>, root: &String) -> List<Strin
 
 test "the emit reaches the surface IR only through what settle produced" {
     let mut graph = import_graph("src");
-    graph["src/parser_plan.wado"] = [];
+    let settle = "src/parser_plan.wado";
+    assert !graph[settle].contains_str("src/ir.wado");
+    graph[settle] = [];
     let mut emit_modules = 0;
     let mut reached: List<String> = [];
     for let [module, _] of graph.entries() {
