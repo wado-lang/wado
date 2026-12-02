@@ -38,6 +38,60 @@ struct LazyInit {
     frame: LocalFrame,
 }
 
+/// The error refusing an order, with the module it belongs to.
+type Refusal = Box<(ModuleSource, Diagnostic)>;
+
+/// One initializer as the dependency sort reads it.
+struct InitSite {
+    global: String,
+    module_source: ModuleSource,
+    /// Where a cycle through this initializer is reported.
+    span: Span,
+    refs: BodyRefs,
+}
+
+/// Reject a cycle among the initializers monomorphization kept, the entry
+/// module's whether read or not. Runs ahead of the prune of what no root
+/// reaches, so [`extract`] sorts the survivors knowing they have an order.
+pub fn check_init_order(flat: &FlatPackage, errors: &dyn ErrorSink) -> Result<(), Bail> {
+    let sites: Vec<InitSite> = flat
+        .functions
+        .iter()
+        .filter_map(|func_rc| {
+            let func = func_rc.borrow();
+            let global = global_init_target(&func.name)?.to_string();
+            let body = func.body.as_ref().expect("$init$ carries a body");
+            let Some(TirStmt {
+                kind: TirStmtKind::Return { value: Some(value) },
+                ..
+            }) = body.stmts.last()
+            else {
+                panic!("a global initializer ends in returning its value");
+            };
+            let mut refs = BodyRefs::default();
+            refs.visit_block(body);
+            Some(InitSite {
+                global,
+                module_source: func.module_source.clone(),
+                span: value.span,
+                refs,
+            })
+        })
+        .collect();
+    if sites.is_empty() {
+        return Ok(());
+    }
+    let roots = sites
+        .iter()
+        .flat_map(|site| site.refs.callees.iter().cloned());
+    init_order(&sites, &global_refs_by_function(&flat.functions, roots))
+        .map(|_| ())
+        .map_err(|refusal| {
+            let (module_source, diagnostic) = *refusal;
+            errors.fatal_in(&module_source, diagnostic)
+        })
+}
+
 /// The value a `$init$` function returns, as a block ending in it where a pass
 /// put statements ahead of the return: `contract_checks` declares the locals
 /// it binds a call's earlier arguments to there.
@@ -69,7 +123,7 @@ fn returned_value(body: TirBlock) -> TirExpr {
 /// puts the extracted code's address-taken locals in cells; the top-level
 /// aggregator calling each
 /// `$initialize_module` is built later by [`build_initialize_modules`].
-pub fn extract(flat: &mut FlatPackage, errors: &dyn ErrorSink) -> Result<(), Bail> {
+pub fn extract(flat: &mut FlatPackage) {
     // Reify classified these, and nothing since could have changed the answer:
     // the typed IR folds no constant, and turns no literal into code.
     {
@@ -108,7 +162,15 @@ pub fn extract(flat: &mut FlatPackage, errors: &dyn ErrorSink) -> Result<(), Bai
         .map(|(i, global)| ((&global.module_source, global.name.as_str()), i))
         .collect();
     inits.sort_by_key(|init| declared[&(&init.module_source, init.global.as_str())]);
-    let refs = global_refs_by_function(&flat.functions);
+    let every_function: Vec<FunctionId> = flat
+        .functions
+        .iter()
+        .map(|func_rc| {
+            let func = func_rc.borrow();
+            FunctionId::free(&func.module_source, &func.name)
+        })
+        .collect();
+    let refs = global_refs_by_function(&flat.functions, every_function);
     for (module_source, global) in refs.values().flatten() {
         assert!(
             !flat.pruned.contains(&FunctionId::free(
@@ -119,15 +181,26 @@ pub fn extract(flat: &mut FlatPackage, errors: &dyn ErrorSink) -> Result<(), Bai
         );
     }
     if inits.is_empty() {
-        return Ok(());
+        return;
     }
 
-    // One sort over every module, so a cycle through a module boundary is
-    // found like any other.
-    let deps = init_dependencies(&inits, &refs);
-    let order = topological_order(&deps)
-        .map_err(|in_degree| report_init_cycle(&inits, &deps, &in_degree, errors))?;
-    let modules = module_order(&inits, &deps, errors)?;
+    let sites: Vec<InitSite> = inits
+        .iter()
+        .map(|init| {
+            let mut refs = BodyRefs::default();
+            refs.visit_expr(&init.value);
+            InitSite {
+                global: init.global.clone(),
+                module_source: init.module_source.clone(),
+                span: init.value.span,
+                refs,
+            }
+        })
+        .collect();
+    // The prune only drops edges from a graph `check_init_order` found acyclic.
+    let Ok((order, modules)) = init_order(&sites, &refs) else {
+        unreachable!("check_init_order found no cycle among every initializer");
+    };
 
     let mut by_module: IndexMap<ModuleSource, Vec<LazyInit>> =
         modules.into_iter().map(|ms| (ms, Vec::new())).collect();
@@ -144,7 +217,20 @@ pub fn extract(flat: &mut FlatPackage, errors: &dyn ErrorSink) -> Result<(), Bai
         let init_func = build_module_init_function(module_source, sorted_inits, span);
         flat.functions.push(Rc::new(RefCell::new(init_func)));
     }
-    Ok(())
+}
+
+/// The order to run `sites` in, and the order of their modules; or, where a
+/// cycle leaves none, the diagnostic naming it and the module it belongs to.
+/// One sort over every module, so a cycle through a module boundary is found
+/// like any other.
+fn init_order(
+    sites: &[InitSite],
+    refs_by_function: &IndexMap<FunctionId, IndexSet<GlobalKey>>,
+) -> Result<(Vec<usize>, Vec<ModuleSource>), Refusal> {
+    let deps = init_dependencies(sites, refs_by_function);
+    let order =
+        topological_order(&deps).map_err(|in_degree| init_cycle(sites, &deps, &in_degree))?;
+    Ok((order, module_order(sites, &deps)?))
 }
 
 /// Assign every initializer to its global, in the order given, under one frame.
@@ -243,21 +329,38 @@ impl TirRefVisitor for BodyRefs {
 /// names alone leaves such a global still holding its placeholder when the
 /// caller runs. Computed as a least fixpoint, so a recursive cycle contributes
 /// each member's own references and terminates.
+/// Only the functions `roots` reach are walked, and only they are keys.
 fn global_refs_by_function(
     functions: &[Rc<RefCell<TirFunction>>],
+    roots: impl IntoIterator<Item = FunctionId>,
 ) -> IndexMap<FunctionId, IndexSet<GlobalKey>> {
-    let mut refs: IndexMap<FunctionId, IndexSet<GlobalKey>> = IndexMap::default();
-    let mut callees: IndexMap<FunctionId, IndexSet<FunctionId>> = IndexMap::default();
+    let mut by_id: IndexMap<FunctionId, Vec<&Rc<RefCell<TirFunction>>>> = IndexMap::default();
     for func_rc in functions {
         let func = func_rc.borrow();
-        let Some(body) = func.body.as_ref() else {
+        by_id
+            .entry(FunctionId::free(&func.module_source, &func.name))
+            .or_default()
+            .push(func_rc);
+    }
+    let mut refs: IndexMap<FunctionId, IndexSet<GlobalKey>> = IndexMap::default();
+    let mut callees: IndexMap<FunctionId, IndexSet<FunctionId>> = IndexMap::default();
+    let mut visited: IndexSet<FunctionId> = IndexSet::default();
+    let mut work: Vec<FunctionId> = roots.into_iter().collect();
+    while let Some(key) = work.pop() {
+        if !visited.insert(key.clone()) {
             continue;
-        };
-        let mut scan = BodyRefs::default();
-        scan.visit_block(body);
-        let key = FunctionId::free(&func.module_source, &func.name);
-        refs.entry(key.clone()).or_default().extend(scan.globals);
-        callees.entry(key).or_default().extend(scan.callees);
+        }
+        for func_rc in by_id.get(&key).into_iter().flatten() {
+            let func = func_rc.borrow();
+            let Some(body) = func.body.as_ref() else {
+                continue;
+            };
+            let mut scan = BodyRefs::default();
+            scan.visit_block(body);
+            work.extend(scan.callees.iter().cloned());
+            refs.entry(key.clone()).or_default().extend(scan.globals);
+            callees.entry(key.clone()).or_default().extend(scan.callees);
+        }
     }
 
     loop {
@@ -284,7 +387,7 @@ fn global_refs_by_function(
     }
 }
 
-/// What each initializer depends on, as indices into `inits`.
+/// What each initializer depends on, as indices into `sites`.
 ///
 /// An initializer depends on every global it refers to, and every global a
 /// function it calls or names refers to, on any path. The rule is
@@ -292,19 +395,18 @@ fn global_refs_by_function(
 /// initializer the same as one they all take, and a cycle among them is an
 /// error even where no execution would close it.
 fn init_dependencies(
-    inits: &[LazyInit],
+    sites: &[InitSite],
     refs_by_function: &IndexMap<FunctionId, IndexSet<GlobalKey>>,
 ) -> Vec<IndexSet<usize>> {
-    let key_to_idx: IndexMap<GlobalKey, usize> = inits
+    let key_to_idx: IndexMap<GlobalKey, usize> = sites
         .iter()
         .enumerate()
-        .map(|(i, init)| ((init.module_source.clone(), init.global.clone()), i))
+        .map(|(i, site)| ((site.module_source.clone(), site.global.clone()), i))
         .collect();
-    inits
+    sites
         .iter()
-        .map(|init| {
-            let mut scan = BodyRefs::default();
-            scan.visit_expr(&init.value);
+        .map(|site| {
+            let scan = &site.refs;
             let via_calls = scan
                 .callees
                 .iter()
@@ -343,21 +445,12 @@ fn topological_order(deps: &[IndexSet<usize>]) -> Result<Vec<usize>, Vec<usize>>
     Ok(sorted)
 }
 
-fn report_init_cycle(
-    inits: &[LazyInit],
-    deps: &[IndexSet<usize>],
-    in_degree: &[usize],
-    errors: &dyn ErrorSink,
-) -> Bail {
+fn init_cycle(sites: &[InitSite], deps: &[IndexSet<usize>], in_degree: &[usize]) -> Refusal {
     let cycle = blocking_cycle(deps, in_degree);
-    let names: Vec<&str> = cycle.iter().map(|&i| inits[i].global.as_str()).collect();
-    let LazyInit {
-        module_source,
-        value,
-        ..
-    } = &inits[cycle[0]];
-    errors.fatal_in(
-        module_source,
+    let names: Vec<&str> = cycle.iter().map(|&i| sites[i].global.as_str()).collect();
+    let first = &sites[cycle[0]];
+    Box::new((
+        first.module_source.clone(),
         Diagnostic {
             severity: Severity::Error,
             code: Code::CircularDependency,
@@ -373,9 +466,9 @@ fn report_init_cycle(
                     names.join(", ")
                 )
             },
-            span: Some(DiagnosticSpan::from_span(&value.span, None)),
+            span: Some(DiagnosticSpan::from_span(&first.span, None)),
         },
-    )
+    ))
 }
 
 /// One cycle among the nodes the sort left unplaced, in dependency order,
@@ -411,14 +504,13 @@ fn blocking_cycle(deps: &[IndexSet<usize>], in_degree: &[usize]) -> Vec<usize> {
 /// depend on each other's have no order, even where the initializers alone
 /// would: `A1` needing `B1` and `B2` needing `A2` puts each module first.
 fn module_order(
-    inits: &[LazyInit],
+    sites: &[InitSite],
     deps: &[IndexSet<usize>],
-    errors: &dyn ErrorSink,
-) -> Result<Vec<ModuleSource>, Bail> {
-    let modules: IndexSet<&ModuleSource> = inits.iter().map(|init| &init.module_source).collect();
+) -> Result<Vec<ModuleSource>, Refusal> {
+    let modules: IndexSet<&ModuleSource> = sites.iter().map(|site| &site.module_source).collect();
     let module_of = |i: usize| -> usize {
         modules
-            .get_index_of(&inits[i].module_source)
+            .get_index_of(&sites[i].module_source)
             .expect("every initializer's module is listed")
     };
     // For each module dependency, one initializer edge that makes it.
@@ -442,13 +534,13 @@ fn module_order(
                 .zip(cycle.iter().cycle().skip(1))
                 .map(|(&from, &to)| witness[&(from, to)])
                 .collect();
-            let first = &inits[edges[0].0];
+            let first = &sites[edges[0].0];
             let edges: Vec<String> = edges
                 .into_iter()
-                .map(|(i, dep)| format!("`{}` needs `{}`", inits[i].global, inits[dep].global))
+                .map(|(i, dep)| format!("`{}` needs `{}`", sites[i].global, sites[dep].global))
                 .collect();
-            Err(errors.fatal_in(
-                &first.module_source,
+            Err(Box::new((
+                first.module_source.clone(),
                 Diagnostic {
                     severity: Severity::Error,
                     code: Code::CircularDependency,
@@ -458,9 +550,9 @@ fn module_order(
                          modules can go first.",
                         edges.join(", ")
                     ),
-                    span: Some(DiagnosticSpan::from_span(&first.value.span, None)),
+                    span: Some(DiagnosticSpan::from_span(&first.span, None)),
                 },
-            ))
+            )))
         }
     }
 }

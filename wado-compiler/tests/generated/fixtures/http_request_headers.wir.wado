@@ -51,15 +51,15 @@ struct wasi:http/types.wado//FieldSizePayload {  // TypeId(7)
     mut field_size: ref "core:prelude/option.wado//Option<u32>",
 }
 
-struct core:prelude/list.wado//List<u8> {  // TypeId(8)
-    mut repr: ref Array<u8>,
+struct core:prelude/list.wado//List<core:prelude/list.wado/List<u8>> {  // TypeId(8)
+    mut repr: ref "Array<core:prelude/list.wado/List<u8>>",
     mut used: i32,
 }
 
 struct core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>> {}  // TypeId(9)
 
-struct core:prelude/list.wado//List<wasi:http/types.wado/FieldValue> {  // TypeId(10)
-    mut repr: ref "Array<core:prelude/list.wado/List<u8>>",
+struct core:prelude/list.wado//List<u8> {  // TypeId(10)
+    mut repr: ref Array<u8>,
     mut used: i32,
 }
 
@@ -372,7 +372,7 @@ type "functype//http_request_headers.wado/http_request_headers.wado/$tmpl$ebaa20
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<http_request_headers.wado/$tmpl$ebaa20f4a908b504,[i32]>" = fn(ref "http_request_headers.wado//$tmpl$ebaa20f4a908b504") -> ref "core:prelude/string.wado//String";  // TypeId(94)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<u8>>::grow" = fn(ref "core:prelude/list.wado//List<wasi:http/types.wado/FieldValue>");  // TypeId(95)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<u8>>::grow" = fn(ref "core:prelude/list.wado//List<core:prelude/list.wado/List<u8>>");  // TypeId(95)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(96)
 
@@ -412,7 +412,7 @@ type "functype//http_request_headers.wado/$cm_task_entry__handle" = fn(i32);  //
 
 type "functype//http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$spec0" = fn(i32, ref "core:prelude/string.wado//String") -> bool;  // TypeId(114)
 
-type "functype//http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.get$spec0" = fn(i32, ref "core:prelude/string.wado//String") -> ref "core:prelude/list.wado//List<wasi:http/types.wado/FieldValue>";  // TypeId(115)
+type "functype//http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.get$spec0" = fn(i32, ref "core:prelude/string.wado//String") -> ref "core:prelude/list.wado//List<core:prelude/list.wado/List<u8>>";  // TypeId(115)
 
 type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(116)
 
@@ -893,7 +893,7 @@ fn "http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.
     let ptr_19: i32;
     let arr: ref Array<u8>;
     let $sroa_$result_repr_40: ref "Array<core:prelude/list.wado/List<u8>>";
-    let $sroa_write_back_42: ref "core:prelude/list.wado//List<wasi:http/types.wado/FieldValue>";
+    let $sroa_write_back_42: ref "core:prelude/list.wado//List<core:prelude/list.wado/List<u8>>";
     ptr_19 = "mem/realloc"(0, 0, 1, 8);
     "core:rt/gc_array_to_memory$spec0$dae[src_start]$spec0$dae[len]"(name.repr, ptr_19);
     ptr_19 = builtin::i32_wrap_i64(local.tee $name_packed(builtin::i64_extend_i32_u(ptr_19) | 34359738368_i64));
@@ -920,7 +920,7 @@ fn "http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.
             }
             if @unlikely($name_owned_1 >= builtin::array_len($sroa_$result_repr_40)) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<u8>>::grow"(local.tee $sroa_write_back_42(struct.new "core:prelude/list.wado//List<wasi:http/types.wado/FieldValue>" { repr: $sroa_$result_repr_40, used: $name_owned_1 }));
+                "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<u8>>::grow"(local.tee $sroa_write_back_42(struct.new "core:prelude/list.wado//List<core:prelude/list.wado/List<u8>>" { repr: $sroa_$result_repr_40, used: $name_owned_1 }));
                 $sroa_$result_repr_40 = $sroa_write_back_42.repr;
             }
             builtin::array_set<ref "core:prelude/list.wado//List<u8>">($sroa_$result_repr_40, $name_owned_1, $result);
@@ -933,7 +933,7 @@ fn "http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.
         drop("mem/realloc"(self, ptr_19 * 8, 4, 0));
     }
     drop("mem/realloc"($outptr, 8, 4, 0));
-    return struct.new "core:prelude/list.wado//List<wasi:http/types.wado/FieldValue>" { repr: $sroa_$result_repr_40, used: $name_owned_1 };
+    return struct.new "core:prelude/list.wado//List<core:prelude/list.wado/List<u8>>" { repr: $sroa_$result_repr_40, used: $name_owned_1 };
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {

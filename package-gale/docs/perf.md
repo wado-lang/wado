@@ -16,7 +16,7 @@ Wado-wide performance rules — the WasmGC cost model, what decides adoption, an
 the measured dead-ends — live in the `wado-performance` skill; this file keeps
 what is true of Gale specifically.
 
-Read with [`AGENTS.md`](../AGENTS.md) (dev-cycle essentials) and
+Read with [`AGENTS.md`](../AGENTS.md) (the rules for every change) and
 [`antlr4-compatibility.md`](./antlr4-compatibility.md) (prediction / codegen
 design). Design of the flat CST lives in
 [`resilient-parser.md`](./resilient-parser.md).

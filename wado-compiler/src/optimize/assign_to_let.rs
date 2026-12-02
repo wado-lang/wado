@@ -13,7 +13,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::nir::{NirLocal, NirParam};
 use crate::nir_arena::{BlockId, Body, ExprKind, NodeRef, Operand, PatKind, StmtId, StmtKind};
 
-use super::arena_query::operand_read_locals;
+use super::arena_query::{operand_read_locals, promoted_reads_at};
 
 /// Promote every such assignment in `body`. Answers whether any changed.
 pub(super) fn promote_lone_assignments(
@@ -101,11 +101,7 @@ impl Census<'_> {
         {
             read.insert(*index);
         }
-        body.for_each_operand(node, |op| {
-            if let Some(v) = op.as_value() {
-                body.values.collect_opaque_locals(v, &mut read);
-            }
-        });
+        promoted_reads_at(body, node, &mut read);
         for local in read {
             if self.lone.contains(&local) {
                 self.mentions

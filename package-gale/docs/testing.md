@@ -20,6 +20,12 @@ The css3 and SQLite drivers, and the tools sharing their parsers, generate with 
 
 ## Oracle-Pinned Grammars
 
+The oracle scripts (`mise run oracle-gale*`, the descriptor extraction) spawn
+`java` and `javac`, which `core:process` reaches only under `/usr` and `/etc`
+by default. A JDK elsewhere (mise's, say) is opened through `[process] read` in
+`~/.config/wado/config.toml` (`read = ["~/.local/share/mise/installs"]`) or
+`--process-read`.
+
 Real-world grammars can also be oracle-pinned (Stage B′ over the published jar, not hand-written trees): `mise run oracle-gale-regen <key>` (`tools/regen_oracle.wado`) regenerates `tests/driver_cst_<key>_oracle_test.wado` from `tests/oracle/<key>/cases.*`, marking cases Gale currently parses differently `#[TODO]`. Java runs only at regen time; the committed trees keep CI Java-free. `sqlite` and `json` are pinned this way. What adding a grammar takes, and which grammars fit, is in "Stage B′ for real-world grammars" in [`antlr4-compatibility.md`](./antlr4-compatibility.md).
 
 A `superClass` grammar has no behaviour without its hand-written base class, so `antlr4_oracle.wado` refuses to guess one. Pass `--super tests/grammars/java/<Base>.java`, once per base — a lexer and its sibling parser declare their own. Each is the Java twin of a Wado `impl` in the matching driver test, and keeping the pair in sync is what makes the comparison mean anything. `--probe-super` only reports what an input does against a synthesized base — it never yields pinnable output, for the reason in "Oracling a `superClass` grammar" in [`antlr4-compatibility.md`](./antlr4-compatibility.md). `mise run oracle-gale-selftest` pins both paths (run it after touching the oracle).

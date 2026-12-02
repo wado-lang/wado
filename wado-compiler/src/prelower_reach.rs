@@ -114,7 +114,10 @@ impl Roots {
     /// erased types, which no instance spells before erasure. A bridge and an
     /// impl belong to one type, so they wait for a scanned body to hold it.
     pub(crate) fn before_monomorphize(&self, func: &TirFunction, type_table: &TypeTable) -> Entry {
+        // The entry module is judged whole, so its every body reaches the
+        // checks that follow monomorphization, called or not.
         let root = self.entry_point(func)
+            || func.module_source.is_entry_point()
             || (func.compiler_item.is_some() && func.method_info.is_none())
             || is_effect_default(&func.name)
             || func.is_dispatch_wrapper

@@ -76,7 +76,7 @@ pub fn js_number(x: f64) -> String {
     if x == 0.0 {
         return "0".to_string();
     }
-    if 1e-6 <= x.abs() && x.abs() < 1e21 {
+    if (1e-6..1e21).contains(&x.abs()) {
         return format!("{x}");
     }
     let spelled = format!("{x:e}");

@@ -7,18 +7,18 @@ struct core:prelude/string.wado//String {  // TypeId(0)
     mut used: i32,
 }
 
-struct core:prelude/list.wado//List<i32> {  // TypeId(1)
-    mut repr: ref Array<i32>,
-    mut used: i32,
-}
-
-struct core:prelude/list.wado//List<[i64,i32]> {  // TypeId(2)
+struct core:prelude/list.wado//List<[i64,i32]> {  // TypeId(1)
     mut repr: ref Array<[i64,i32]>,
     mut used: i32,
 }
 
-struct core:prelude/list.wado//List<core:prelude/string.wado/String> {  // TypeId(3)
+struct core:prelude/list.wado//List<core:prelude/string.wado/String> {  // TypeId(2)
     mut repr: ref "Array<core:prelude/string.wado/String>",
+    mut used: i32,
+}
+
+struct core:prelude/list.wado//List<i32> {  // TypeId(3)
+    mut repr: ref Array<i32>,
     mut used: i32,
 }
 
@@ -69,9 +69,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::reallo
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(25)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(26)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<generic_newtype_static_turbofish.wado/$tmpl$9b05e7d66dfe5ac6,[i32,core:prelude/string.wado/String,i64,i32]>" = fn(i32, ref "core:prelude/string.wado//String", i64, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> [ref Array<u8>, i32];  // TypeId(26)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<generic_newtype_static_turbofish.wado/$tmpl$9b05e7d66dfe5ac6,[i32,core:prelude/string.wado/String,i64,i32]>" = fn(i32, ref "core:prelude/string.wado//String", i64, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> [ref Array<u8>, i32];  // TypeId(27)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(27)
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow" = fn(ref "core:prelude/list.wado//List<core:prelude/string.wado/String>");  // TypeId(28)
 
@@ -351,14 +351,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, select i32(min_capacity > 8, local.tee min_capacity(select i32(capacity > min_capacity, local.tee capacity(capacity * 2), min_capacity)), 8));
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
-    let $load_0: ref Array<i32>;
-    let new_repr: ref Array<i32>;
-    let a: i32;
-    builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>(select i32(a > 4, local.tee a(builtin::array_len(local.tee $load_0(self.repr)) * 2), 4))), 0, $load_0, 0, self.used);
-    self.repr = new_repr;
-}
-
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<generic_newtype_static_turbofish.wado/$tmpl$9b05e7d66dfe5ac6,[i32,core:prelude/string.wado/String,i64,i32]>"($mv$t$h0, $mv$t$h1, $mv$t$h2, $mv$t$s0, $mv$t$s1, $mv$t$s2, $mv$t$s3, $mv$t$s4) {
     let $load_1: i32;
     let x_92: i64;
@@ -499,6 +491,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<generic_new
         builtin::array_copy<u8>($sroa_out_repr_2087, start_1073, $sroa_view_repr_996, 0, $mv$t$h0);
     };
     return $sroa_out_repr_2087, $sroa_out_used_2088;
+}
+
+fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
+    let $load_0: ref Array<i32>;
+    let new_repr: ref Array<i32>;
+    let a: i32;
+    builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>(select i32(a > 4, local.tee a(builtin::array_len(local.tee $load_0(self.repr)) * 2), 4))), 0, $load_0, 0, self.used);
+    self.repr = new_repr;
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(self) {
