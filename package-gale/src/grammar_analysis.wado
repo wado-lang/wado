@@ -17,7 +17,7 @@ use {
 } from "./ir.wado";
 use { RepeatKind, AltAction } from "./ir_vocab.wado";
 use { is_single_alt_group, single_alt_group_type_name, all_alts_are_single_token } from "./ir_shape.wado";
-use { dedup_append_arr, push_unique } from "./list_util.wado";
+use { dedup_append_arr, index_of_str, push_unique } from "./list_util.wado";
 use { TokenKinds } from "./token_kinds.wado";
 use { append_ids } from "./kind_sets.wado";
 use { TokenVocabulary } from "./gir/token_vocabulary.wado";
@@ -342,11 +342,7 @@ impl GrammarAnalysis {
             }
         }
 
-        let on_stack = visiting_index(visiting, name);
-        if on_stack >= 0 {
-            if on_stack < *min_cycle {
-                *min_cycle = on_stack;
-            }
+        if closes_cycle(visiting, name, min_cycle) {
             return [];
         }
 
@@ -367,12 +363,8 @@ impl GrammarAnalysis {
 
         remove_from_visiting(visiting, name);
 
-        if local_min >= p {
-            if rid >= 0 {
-                self.first_cache[rid] = Option::Some(result);
-            }
-        } else if local_min < *min_cycle {
-            *min_cycle = local_min;
+        if scc_closed(local_min, p, min_cycle) && rid >= 0 {
+            self.first_cache[rid] = Option::Some(result);
         }
 
         return result;
@@ -879,7 +871,7 @@ impl GrammarAnalysis {
             // Deep first-set: accumulate across deeply-nullable elements so the
             // set covers every token that can legitimately appear at this offset
             // when the alt matches.
-            let first = self.deep_first_of_elements_from(elements, cursor);
+            let first = self.first_of_elements_from(elements, cursor);
             if first.len() == 0 {
                 break;
             }
@@ -892,23 +884,6 @@ impl GrammarAnalysis {
                 break;
             }
             cursor += 1;
-        }
-        return result;
-    }
-
-    /// Like `first_of_elements_from` but uses deep nullability so it correctly
-    /// flows through `RuleRef`s whose underlying rule matches zero tokens.
-    pub fn deep_first_of_elements_from(&mut self, elements: &List<Element>, start: i32) -> List<i32> {
-        let mut result: List<i32> = [];
-        let mut seen: List<u64> = [];
-        for let mut i = start; i < elements.len(); i += 1 {
-            let mut fv: List<String> = [];
-            let elem_first = self.first_of_element(&elements[i], &mut fv);
-            append_ids(&mut result, &mut seen, &elem_first);
-            let mut nv: List<String> = [];
-            if !self.element_is_nullable_deep(&elements[i], &mut nv) {
-                break;
-            }
         }
         return result;
     }
@@ -982,11 +957,7 @@ impl GrammarAnalysis {
             }
         }
 
-        let on_stack = visiting_index(visiting, name);
-        if on_stack >= 0 {
-            if on_stack < *min_cycle {
-                *min_cycle = on_stack;
-            }
+        if closes_cycle(visiting, name, min_cycle) {
             return false;
         }
 
@@ -1014,12 +985,8 @@ impl GrammarAnalysis {
 
         remove_from_visiting(visiting, name);
 
-        if local_min >= p {
-            if rid >= 0 {
-                self.nullable_cache[rid] = Option::Some(result);
-            }
-        } else if local_min < *min_cycle {
-            *min_cycle = local_min;
+        if scc_closed(local_min, p, min_cycle) && rid >= 0 {
+            self.nullable_cache[rid] = Option::Some(result);
         }
 
         return result;
@@ -1105,11 +1072,7 @@ impl GrammarAnalysis {
             }
         }
 
-        let on_stack = visiting_index(visiting, name);
-        if on_stack >= 0 {
-            if on_stack < *min_cycle {
-                *min_cycle = on_stack;
-            }
+        if closes_cycle(visiting, name, min_cycle) {
             return false;
         }
 
@@ -1130,12 +1093,8 @@ impl GrammarAnalysis {
 
         remove_from_visiting(visiting, name);
 
-        if local_min >= p {
-            if rid >= 0 {
-                self.open_end_cache[rid] = Option::Some(result);
-            }
-        } else if local_min < *min_cycle {
-            *min_cycle = local_min;
+        if scc_closed(local_min, p, min_cycle) && rid >= 0 {
+            self.open_end_cache[rid] = Option::Some(result);
         }
 
         return result;
@@ -1269,11 +1228,7 @@ impl GrammarAnalysis {
             }
         }
 
-        let on_stack = visiting_index(visiting, name);
-        if on_stack >= 0 {
-            if on_stack < *min_cycle {
-                *min_cycle = on_stack;
-            }
+        if closes_cycle(visiting, name, min_cycle) {
             return false;
         }
 
@@ -1319,12 +1274,8 @@ impl GrammarAnalysis {
 
         remove_from_visiting(visiting, name);
 
-        if local_min >= p {
-            if rid >= 0 {
-                self.single_token_cache[rid] = Option::Some(result);
-            }
-        } else if local_min < *min_cycle {
-            *min_cycle = local_min;
+        if scc_closed(local_min, p, min_cycle) && rid >= 0 {
+            self.single_token_cache[rid] = Option::Some(result);
         }
 
         return result;
@@ -1356,13 +1307,9 @@ impl GrammarAnalysis {
             }
         }
 
-        let on_stack = visiting_index(visiting, name);
-        if on_stack >= 0 {
-            // Cycle back to an on-stack rule: assume scannable (the analysis's
-            // optimistic fixpoint) and record how shallow the cycle reached.
-            if on_stack < *min_cycle {
-                *min_cycle = on_stack;
-            }
+        // A cycle back to an on-stack rule is assumed scannable: the analysis's
+        // optimistic fixpoint.
+        if closes_cycle(visiting, name, min_cycle) {
             return true;
         }
 
@@ -1390,12 +1337,8 @@ impl GrammarAnalysis {
         // optimistically `true`), and a `true` is final once its whole SCC
         // closed at or below this frame (`local_min >= p`). Otherwise the value
         // is provisional — propagate the escaping cycle depth to the caller.
-        if !result || local_min >= p {
-            if rid >= 0 {
-                self.scannable_cache[rid] = Option::Some(result);
-            }
-        } else if local_min < *min_cycle {
-            *min_cycle = local_min;
+        if (!result || scc_closed(local_min, p, min_cycle)) && rid >= 0 {
+            self.scannable_cache[rid] = Option::Some(result);
         }
 
         return result;
@@ -1531,11 +1474,7 @@ impl GrammarAnalysis {
             }
         }
 
-        let on_stack = visiting_index(visiting, name);
-        if on_stack >= 0 {
-            if on_stack < *min_cycle {
-                *min_cycle = on_stack;
-            }
+        if closes_cycle(visiting, name, min_cycle) {
             return [];
         }
 
@@ -1554,12 +1493,8 @@ impl GrammarAnalysis {
 
         remove_from_visiting(visiting, name);
 
-        if local_min >= p {
-            if rid >= 0 {
-                self.tail_greedy_cache[rid] = Option::Some(result);
-            }
-        } else if local_min < *min_cycle {
-            *min_cycle = local_min;
+        if scc_closed(local_min, p, min_cycle) && rid >= 0 {
+            self.tail_greedy_cache[rid] = Option::Some(result);
         }
 
         return result;
@@ -1763,15 +1698,26 @@ fn none_cache<T>(n: i32) -> List<Option<T>> {
     return List::<Option<T>>::filled(n, null);
 }
 
-/// Index of `name` in the visiting stack, or -1. Used by the scannability
-/// analysis to record how shallow a cycle reaches (see `is_rule_scannable_at`).
-fn visiting_index<S: AsStrSlice>(visiting: &List<String>, name: S) -> i32 {
-    for let mut i = 0; i < visiting.len(); i += 1 {
-        if visiting[i] == name.as_str_slice() {
-            return i;
-        }
+/// Whether `name` is on the `visiting` stack, lowering `min_cycle` to how
+/// shallow the cycle back to it reaches.
+fn closes_cycle<S: AsStrSlice>(visiting: &List<String>, name: S, min_cycle: &mut i32) -> bool {
+    let on_stack = index_of_str(visiting, name);
+    if on_stack < 0 {
+        return false;
     }
-    return -1;
+    *min_cycle = i32::min(*min_cycle, on_stack);
+    return true;
+}
+
+/// Whether the SCC of the rule entered at stack depth `frame` closed there, so
+/// its value is final. Otherwise the shallowest cycle depth, `local_min`,
+/// escapes to the caller through `min_cycle`.
+fn scc_closed(local_min: i32, frame: i32, min_cycle: &mut i32) -> bool {
+    if local_min >= frame {
+        return true;
+    }
+    *min_cycle = i32::min(*min_cycle, local_min);
+    return false;
 }
 
 /// `marked` closed over callers: a rule is marked once a rule `callees` lists

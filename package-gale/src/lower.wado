@@ -1486,44 +1486,8 @@ fn lower_lr_alt_suffix<S: AsStrSlice, S1: AsStrSlice>(
     let mut name_counts: List<[String, i32]> = [
         [prefix_field.name, 1],
     ];
-    let mut ops: List<Op> = [];
-    // Same per-element follow logic as `lower_alt_body`, but the
-    // suffix starts at index 1 (index 0 is the stripped leading
-    // self-ref).
-    for let mut i = 1; i < alt.elements.len(); i += 1 {
-        let elem_follow = ctx.analysis.compute_call_site_follow(&alt.elements, i);
-        let elem_follow_arg = compute_follow_arg(ctx, &alt.elements, i);
-        let elem_gate = compute_gate_caller_follow(ctx, &alt.elements, i);
-        let elem_follow_exact = ctx.analysis.call_site_follow_is_exact(&alt.elements, i);
-        let mut op = lower_op(
-            &alt.elements[i],
-            &mut name_counts,
-            &rule.name,
-            ctx,
-            &mut group_counter,
-            &elem_follow,
-            elem_follow_arg,
-            elem_gate,
-            elem_follow_exact,
-            &elements_from(&alt.elements, i + 1),
-        );
-        if let Some(rep_op) = op_repeat_inner(&op) {
-            let basic_follow = ctx.analysis.first_of_elements_from(&alt.elements, i + 1);
-            let basic_second = compute_caller_follow_second(&alt.elements, i + 1, ctx);
-            let patched = Op::Repeat(patch_repeat_op_caller_follow(
-                rep_op,
-                basic_follow,
-                basic_second,
-                &alt.elements,
-                i,
-                ctx,
-                false,
-                &rule.name,
-            ));
-            op = rewrap_op_repeat(op, patched);
-        }
-        ops.push(op);
-    }
+    // Index 0 is the stripped leading self-ref.
+    let ops = lower_alt_ops(&alt.elements, 1, &mut name_counts, &rule.name, ctx, &mut group_counter, false);
 
     let fields = enumerate_alt_field_decls(&ops);
     let label_scope = ctx.alt_label_scope(&alt.elements, &ops, &alt.actions, 1);
@@ -2983,52 +2947,15 @@ fn lower_alt_body(
     let mut group_counter: i32 = alt_gc_starts[idx];
 
     let mut name_counts: List<[String, i32]> = [];
-    let mut ops: List<Op> = [];
-    for let mut i = 0; i < alt.elements.len(); i += 1 {
-        let elem = &alt.elements[i];
-        let elem_follow = ctx.analysis.compute_call_site_follow(&alt.elements, i);
-        // The runtime FOLLOW argument for a RuleRef at this
-        // position, and whether a tail Repeat here gates on the caller's
-        // continuation. Computed against the alt's surface elements,
-        // which is the only place the suffix-nullability test has the
-        // context it needs.
-        let elem_follow_arg = compute_follow_arg(ctx, &alt.elements, i);
-        let elem_gate = compute_gate_caller_follow(ctx, &alt.elements, i);
-        let elem_follow_exact = ctx.analysis.call_site_follow_is_exact(&alt.elements, i);
-        let mut op = lower_op(
-            elem,
-            &mut name_counts,
-            &rule.name,
-            ctx,
-            &mut group_counter,
-            &elem_follow,
-            elem_follow_arg,
-            elem_gate,
-            elem_follow_exact,
-            &elements_from(&alt.elements, i + 1),
-        );
-        // For Repeat ops, replace `caller_follow_first` with the basic
-        // first set of the surrounding suffix. `compute_call_site_follow`
-        // returns the deep follow (which considers deep-nullable
-        // suffixes); emit's per-position `gen_repeat*` decisions use the
-        // simpler `first_of_elements_from`.
-        if let Some(rep_op) = op_repeat_inner(&op) {
-            let basic_follow = ctx.analysis.first_of_elements_from(&alt.elements, i + 1);
-            let basic_second = compute_caller_follow_second(&alt.elements, i + 1, ctx);
-            let patched = Op::Repeat(patch_repeat_op_caller_follow(
-                rep_op,
-                basic_follow,
-                basic_second,
-                &alt.elements,
-                i,
-                ctx,
-                reaches_rule_tail,
-                &rule.name,
-            ));
-            op = rewrap_op_repeat(op, patched);
-        }
-        ops.push(op);
-    }
+    let mut ops = lower_alt_ops(
+        &alt.elements,
+        0,
+        &mut name_counts,
+        &rule.name,
+        ctx,
+        &mut group_counter,
+        reaches_rule_tail,
+    );
 
     // For prefix LR alts (`'-' e` in `e : e '+' e | '-' e | …`), stamp
     // the trailing self-ref's `min_prec_arg` so emit reads it directly.
@@ -3058,6 +2985,62 @@ fn lower_alt_body(
         label_scope,
         scannable: elements_scannable(&alt.elements, &mut ctx.analysis),
     };
+}
+
+/// The ops of `elements` from `from` on, each lowered against the suffix
+/// after it.
+fn lower_alt_ops<S: AsStrSlice>(
+    elements: &List<Element>,
+    from: i32,
+    name_counts: &mut List<[String, i32]>,
+    rule_name: S,
+    ctx: &mut LowerContext,
+    group_counter: &mut i32,
+    reaches_rule_tail: bool,
+) -> List<Op> {
+    let mut ops: List<Op> = [];
+    for let mut i = from; i < elements.len(); i += 1 {
+        let elem_follow = ctx.analysis.compute_call_site_follow(elements, i);
+        // The runtime FOLLOW argument for a RuleRef at this position, and
+        // whether a tail Repeat here gates on the caller's continuation.
+        // Computed against the alt's surface elements, the only place the
+        // suffix-nullability test has the context it needs.
+        let elem_follow_arg = compute_follow_arg(ctx, elements, i);
+        let elem_gate = compute_gate_caller_follow(ctx, elements, i);
+        let elem_follow_exact = ctx.analysis.call_site_follow_is_exact(elements, i);
+        let mut op = lower_op(
+            &elements[i],
+            name_counts,
+            &rule_name,
+            ctx,
+            group_counter,
+            &elem_follow,
+            elem_follow_arg,
+            elem_gate,
+            elem_follow_exact,
+            &elements_from(elements, i + 1),
+        );
+        // A Repeat's `caller_follow_first` is the basic first set of the
+        // suffix: `compute_call_site_follow` returns the deep follow, and
+        // emit's per-position `gen_repeat*` decisions use the basic one.
+        if let Some(rep_op) = op_repeat_inner(&op) {
+            let basic_follow = ctx.analysis.first_of_elements_from(elements, i + 1);
+            let basic_second = compute_caller_follow_second(elements, i + 1, ctx);
+            let patched = Op::Repeat(patch_repeat_op_caller_follow(
+                rep_op,
+                basic_follow,
+                basic_second,
+                elements,
+                i,
+                ctx,
+                reaches_rule_tail,
+                &rule_name,
+            ));
+            op = rewrap_op_repeat(op, patched);
+        }
+        ops.push(op);
+    }
+    return ops;
 }
 
 /// Lower a single surface `Element` to a GIR `Op`. `rule_name` is

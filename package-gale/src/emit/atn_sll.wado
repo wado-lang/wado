@@ -29,7 +29,7 @@ use {
 } from "../runtime/atn.wado";
 use { HashMap } from "core:collections";
 use { CodeWriter, FnSpec, GlobalSpec, ImplSpec, StructSpec, Vis } from "wado-lang:wadopoet";
-use { constant_patterns } from "./gen_util.wado";
+use { constant_patterns, formatter } from "./gen_util.wado";
 use { TokenVocabulary } from "../gir/token_vocabulary.wado";
 
 /// How many tokens a DFA reads before it leaves the decision to the simulator.
@@ -1211,17 +1211,14 @@ internal fn gen_verify_mismatch_type(w: &mut CodeWriter) {
     ImplSpec::new_trait("Display", VERIFY_MISMATCH).emit(
         w,
         |w| {
-            FnSpec::new("fmt")
-                .set_receiver("&self")
-                .add_param({ name: "f", type: "&mut Formatter" })
-                .emit(
-                    w,
-                    |w| {
-                        w.line(
-                            "f.write_str(`decision ${self.decision} in ${self.rule} at token ${self.token}: ${self.picker} picks ${self.picked}, the simulator ${self.simulated}`);",
-                        );
-                    },
-                );
+            formatter("fmt").emit(
+                w,
+                |w| {
+                    w.line(
+                        "f.write_str(`decision ${self.decision} in ${self.rule} at token ${self.token}: ${self.picker} picks ${self.picked}, the simulator ${self.simulated}`);",
+                    );
+                },
+            );
         },
     );
     w.blank();
@@ -1229,10 +1226,7 @@ internal fn gen_verify_mismatch_type(w: &mut CodeWriter) {
     ImplSpec::new_trait("Inspect", VERIFY_MISMATCH).emit(
         w,
         |w| {
-            FnSpec::new("inspect")
-                .set_receiver("&self")
-                .add_param({ name: "f", type: "&mut Formatter" })
-                .emit(w, |w| w.line("f.write_str(`${self}`);"));
+            formatter("inspect").emit(w, |w| w.line("f.write_str(`${self}`);"));
         },
     );
     w.blank();
