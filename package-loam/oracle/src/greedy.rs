@@ -378,6 +378,28 @@ pub struct Generate<'a> {
     pub webgpu: bool,
 }
 
+/// The ids the example's `tokenize.json` records for `prompt`.
+///
+/// # Panics
+///
+/// Where `tokenize.json` does not record the prompt.
+#[must_use]
+pub fn recorded_ids(name: &str, prompt: &str) -> Vec<i64> {
+    let path = example(name).join("tokenize.json");
+    let recorded: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())),
+    )
+    .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    recorded["tokenize"]
+        .as_array()
+        .and_then(|all| all.iter().find(|t| t["text"] == prompt))
+        .and_then(|t| t["ids"].as_array())
+        .unwrap_or_else(|| panic!("{} must record {prompt:?}", path.display()))
+        .iter()
+        .map(|id| id.as_i64().expect("an id is an integer"))
+        .collect()
+}
+
 /// Writes `g.name` in the example's directory: the tokens onnxruntime picks
 /// after each prompt, from the prompt ids `tokenize.json` records, and how long
 /// a token after the prompt's first took on the CPU and on WebGPU. Both
@@ -390,20 +412,7 @@ pub struct Generate<'a> {
 pub fn write_generated(environment: &Environment, g: &Generate) {
     let dir = example(g.example);
     let decoder = decoder(g.example, g.export);
-    let recorded: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(dir.join("tokenize.json")).expect("tokenize.json must be written first"),
-    )
-    .expect("tokenize.json must be JSON");
-    let ids = |prompt: &str| -> Vec<i64> {
-        recorded["tokenize"]
-            .as_array()
-            .and_then(|all| all.iter().find(|t| t["text"] == prompt))
-            .and_then(|t| t["ids"].as_array())
-            .unwrap_or_else(|| panic!("tokenize.json must record {prompt:?}"))
-            .iter()
-            .map(|id| id.as_i64().expect("an id is an integer"))
-            .collect()
-    };
+    let ids = |prompt: &str| recorded_ids(g.example, prompt);
     let model = crate::edit::exact(&decoder.model);
     let run = |provider: Provider| -> Vec<Continued> {
         let mut session = opened(environment, &model, provider);

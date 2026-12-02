@@ -8,7 +8,7 @@
 use std::time::Instant;
 
 use loam_oracle::edit::{NEXT, Pick, picking};
-use loam_oracle::greedy::{Provider, STEPS, decoder, example, opened, step};
+use loam_oracle::greedy::{Provider, STEPS, decoder, opened, recorded_ids, step};
 use loam_oracle::onnxruntime;
 
 const PROMPT: &str = "Hello, my name is";
@@ -22,18 +22,7 @@ fn main() {
         .expect("usage: onnxruntime_webgpu <example> [export]");
     let export = args.next();
     let d = decoder(&name, export.as_deref());
-    let recorded: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(example(&name).join("generate.json")).expect("generate.json must exist"),
-    )
-    .expect("generate.json must be JSON");
-    let ids: Vec<i64> = recorded["generate"]
-        .as_array()
-        .and_then(|all| all.iter().find(|g| g["prompt"] == PROMPT))
-        .and_then(|g| g["ids"].as_array())
-        .expect("generate.json must record the prompt")
-        .iter()
-        .map(|id| id.as_i64().expect("an id is an integer"))
-        .collect();
+    let ids = recorded_ids(&name, PROMPT);
     let environment = onnxruntime();
     let mut session = opened(
         &environment,
