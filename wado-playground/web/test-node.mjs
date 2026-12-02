@@ -74,25 +74,42 @@ for (const [key, bad] of [
   });
 }
 // The stdlib's bindings are generated from the WIT the host implements, so the
-// functions they import are the ones a shim must serve, under jco's names.
+// functions they import are the ones a shim must serve, under jco's names: a
+// function on its interface, a resource as a class, a method on its prototype.
 const camel = (kebab) => kebab.replace(/-(\w)/g, (_, c) => c.toUpperCase());
+const pascal = (kebab) => camel(kebab).replace(/^\w/, (c) => c.toUpperCase());
+const served = (shim, iface, kind, name) => {
+  const [resource, func] = name.split(".");
+  const api = shim[camel(iface)];
+  if (kind === "") return typeof api?.[camel(name)] === "function";
+  const Class = api?.[pascal(resource)];
+  if (kind === "constructor") return typeof Class === "function";
+  if (kind === "static") return typeof Class?.[camel(func)] === "function";
+  return typeof Class?.prototype?.[camel(func)] === "function";
+};
 for (const [spec, file] of Object.entries(SHIMS)) {
   const pkg = spec.slice("wasi:".length, -"/*".length);
   await check(`${file} serves wasi:${pkg}`, async () => {
-    const wanted = {};
     const dir = join(WEB, "..", "..", "wado-compiler", "lib", "wasi", pkg);
-    for (const name of await readdir(dir)) {
-      const source = await readFile(join(dir, name), "utf8");
-      for (const [, iface, func] of source.matchAll(/#\[cm\("wasi:[a-z]+\/([a-z-]+)@[\d.]+#([a-z0-9-]+)"\)\](?:\s*#\[[^\]]*\])*\s*(?:pub\s+)?(?:async\s+)?fn\b/g)) {
-        (wanted[camel(iface)] ??= []).push(camel(func));
-      }
-    }
-    const shim = await import(pathToFileURL(join(WEB, file)).href);
-    const missing = Object.entries(wanted).flatMap(([iface, funcs]) =>
-      funcs.filter((f) => typeof shim[iface]?.[f] !== "function").map((f) => `${iface}.${f}`),
+    const sources = await Promise.all((await readdir(dir)).map((name) => readFile(join(dir, name), "utf8")));
+    const exported = new Set(sources.flatMap((s) => [...s.matchAll(/^\s*export (\w+);/gm)].map((m) => m[1])));
+    const exportedIfaces = new Set(
+      sources.flatMap((s) =>
+        [...s.matchAll(/#\[cm\("wasi:[a-z]+\/([a-z-]+)@[\d.]+"\)\]\s*pub interface (\w+)/g)]
+          .filter((m) => exported.has(m[2]))
+          .map((m) => m[1]),
+      ),
     );
-    if (missing.length) throw new Error(`missing ${missing.join(", ")}`);
-    return Object.entries(wanted).map(([iface, funcs]) => `${iface}(${funcs.length})`).join(" ");
+    const wanted = sources.flatMap((s) =>
+      [...s.matchAll(/#\[cm\("wasi:[a-z]+\/([a-z-]+)@[\d.]+#(?:\[(method|static|constructor)\])?([a-z0-9.-]+)"\)\](?:\s*#\[[^\]]*\])*\s*(?:pub\s+)?(?:async\s+)?fn\b/g)]
+        .filter((m) => !exportedIfaces.has(m[1]))
+        .map(([, iface, kind = "", name]) => ({ iface, kind, name })),
+    );
+    if (wanted.length === 0) throw new Error(`no function found in ${dir}`);
+    const shim = await import(pathToFileURL(join(WEB, file)).href);
+    const missing = wanted.filter((w) => !served(shim, w.iface, w.kind, w.name));
+    if (missing.length) throw new Error(`missing ${missing.map((w) => `${w.iface}#${w.kind && `[${w.kind}]`}${w.name}`).join(", ")}`);
+    return `${wanted.length} functions`;
   });
 }
 for (const ex of examples) {

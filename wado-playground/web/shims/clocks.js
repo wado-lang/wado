@@ -1,6 +1,8 @@
 // Browser WASI P3 clocks shim.
 
-const sleepNanos = (ns) => new Promise((resolve) => setTimeout(resolve, Number(ns / 1000000n)));
+// setTimeout takes whole milliseconds up to 2^31-1, and may fire early by its
+// own clock, so a wait sleeps until `now` has passed the deadline.
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
 export const monotonicClock = {
   now() {
@@ -10,11 +12,13 @@ export const monotonicClock = {
     return 1n;
   },
   async waitUntil(when) {
-    const left = when - monotonicClock.now();
-    if (left > 0n) await sleepNanos(left);
+    for (let left = when - monotonicClock.now(); left > 0n; left = when - monotonicClock.now()) {
+      const ms = Math.min(Number((left + 999999n) / 1000000n), MAX_TIMEOUT_MS);
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    }
   },
   async waitFor(howLong) {
-    await sleepNanos(howLong);
+    await monotonicClock.waitUntil(monotonicClock.now() + howLong);
   },
 };
 
