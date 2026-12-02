@@ -1,6 +1,6 @@
 ---
 name: package-json
-description: "The rules for every package.json in the repository: each dependency follows the newest release by dist-tag (`latest`, or the tag that carries the newest line), a version the peer of another dependency dictates is left undeclared, and a pin is only for a release with a bug that working around would bend this repository. Read before adding, changing or removing an npm dependency."
+description: "The rules for every package.json in the repository: each dependency follows the newest release by dist-tag (`latest`, or the tag that carries the newest line), a version the peer of another dependency dictates is left undeclared, `@types/vscode` follows `engines.vscode`, and a pin is only for a release with a bug that working around would bend this repository. Read before adding, changing or removing an npm dependency."
 ---
 
 # package.json
@@ -21,6 +21,10 @@ installs, and Dependabot moves the lockfile.
   its version. npm installs the peer on its own, at the version required.
   `@vscode/wasm-wasi-lsp` in `wado-vscode/` fixes `vscode-languageclient` and
   `@vscode/wasm-wasi` this way.
+- `@types/vscode` takes the newest release that is not above `engines.vscode`,
+  as a `~` range: `vsce` refuses a dist-tag there, and a newer one. Raise both
+  together, `engines.vscode` to the newest VS Code. Wado is too new to support
+  an older one.
 
 ## Pins
 
