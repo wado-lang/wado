@@ -713,9 +713,17 @@ never pass through `Semantics`. It retires only from diagnostic emission.
 `liveness` answers source-level reachability. `prelower_reach` asks the same
 question again over the monomorphized TIR, which holds a different population.
 It walks from the roots and drops every function no root reaches, so `lower`
-never translates it and `optimize` never walks it. Compiling the Gale generator
-at `-O1`, that is 11825 of 23267 functions: `lower` takes 0.77 of its time and
-`optimize` 0.93.
+never translates it and `optimize` never walks it. On the Gale generator at
+`-O1`, against the same compile with `prune` skipped (three runs each):
+
+| Functions after monomorphization | Pruned | `lower` time, pruned / not | `optimize` time, pruned / not |
+| -------------------------------: | -----: | -------------------------: | ----------------------------: |
+|                            27389 |  13787 |                       0.90 |                          0.93 |
+
+```sh
+WADO_TRACE=prelower_reach wado compile -O1 --world core:kiln/generator \
+  --log-level debug package-gale/src/generator.wado -o scratchpad/gale.wasm
+```
 
 A root is a CM export, a `.wasm` asset's export, a compiler item, a per-type
 bridge, a global initializer, or an impl of `Eq`, `Ord` or `ReflectVariant`.
@@ -729,8 +737,8 @@ because an impl writes the trait with its own type arguments — `StrSlice`
 implements `Eq<String>`, which no spelling of `Eq` matches.
 
 The root set has to be this narrow to be worth anything. Rooting every impl of
-every compiler-item trait leaves 693 functions pruned instead of 11825, because
-`Inspect` alone is derived for every type and reaches 8837 of them.
+every compiler-item trait prunes a small fraction of what this root set does,
+because `Inspect` alone is derived for every type and reaches most functions.
 
 Enumerating the minters is not a fix for the class, since the next one added
 breaks it again. The net goes in `Interner::resolve`, where every minted call
@@ -742,10 +750,9 @@ unresolved call at WIR build.
 The two checks answer different questions and both are needed.
 `WADO_TRACE=prelower_reach` reports per compile how much of the TIR the walk
 reached, which is how to size a root set. Comparing the output bytes of every
-fixture compiled both ways is the correctness check: 1996 are byte-identical,
-none differ, and none fail in one arm alone. Around 840 fail to compile under
-`--world test` either way, so compare the arms rather than count failures. A
-larger program can still differ in the serial of a `$Closure_N` name. `lower`
+fixture compiled both ways is the correctness check: no fixture may differ, or
+fail in one arm alone. Some fixtures fail to compile under `--world test` either
+way, so compare the arms rather than count failures. A larger program can still differ in the serial of a `$Closure_N` name. `lower`
 hands those out in translation order, so a smaller population renumbers them;
 the code around them is the same.
 
