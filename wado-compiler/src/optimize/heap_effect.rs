@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::ops::Range;
-use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use cranelift_entity::EntityRef;
 
@@ -28,7 +28,7 @@ use super::arena_query::holds_reference;
 use super::body_memo::BodyMemo;
 use super::inline::recursive_scc_members;
 use crate::lower::plan::value_copy::needs_value_copy;
-use crate::parallel::{Executor, lock};
+use crate::parallel::Executor;
 
 /// How many depths below a parameter's own objects a [`Prov`] tells apart: a
 /// parameter's objects are at depth 0, and what one load from depth `d`
@@ -487,10 +487,11 @@ pub(super) struct HeapEffectsCache {
     /// Per signature, the join over its closure bodies.
     indirect: Vec<Summary>,
     /// Filled during a sweep by whichever visit asks first; its values depend
-    /// only on the type, so the order changes nothing.
-    reach_memo: Mutex<IndexMap<TypeId, Arc<ObjectTypes>>>,
+    /// only on the type, so the order changes nothing. Indexed by `TypeId`
+    /// rather than locked: every worker of a sweep reads it.
+    reach_memo: Vec<OnceLock<Arc<ObjectTypes>>>,
     /// [`HeapEffects::copy_shares`]'s answers, filled as `reach_memo` is.
-    copy_shares_memo: Mutex<IndexMap<TypeId, bool>>,
+    copy_shares_memo: Vec<OnceLock<bool>>,
     /// Where `assert_one_settled` resumes its rotation.
     #[cfg(debug_assertions)]
     cursor: usize,
@@ -519,6 +520,9 @@ impl HeapEffectsCache {
                 ..Self::default()
             };
         }
+        let types = type_table.id_bound();
+        self.reach_memo.resize_with(types, OnceLock::default);
+        self.copy_shares_memo.resize_with(types, OnceLock::default);
         let len = project.functions.len();
         let mut edited = vec![false; len];
         // Whether a node's answer to its callers moved; the signatures' nodes
@@ -801,12 +805,8 @@ impl HeapEffects<'_> {
     /// it hands on as is, such as a reference's referent, a closure's
     /// environment or an affine value.
     fn copy_shares(&self, ty: TypeId) -> bool {
-        if let Some(&hit) = lock(&self.cache.copy_shares_memo).get(&ty) {
-            return hit;
-        }
-        let answer = self.copy_shares_walk(ty, &mut IndexSet::default());
-        lock(&self.cache.copy_shares_memo).insert(ty, answer);
-        answer
+        *self.cache.copy_shares_memo[ty.0 as usize]
+            .get_or_init(|| self.copy_shares_walk(ty, &mut IndexSet::default()))
     }
 
     fn copy_shares_walk(&self, ty: TypeId, seen: &mut IndexSet<TypeId>) -> bool {
@@ -963,15 +963,12 @@ impl HeapEffects<'_> {
 
     /// Every object type a value of `ty` may reach, itself included.
     pub(super) fn reach(&self, ty: TypeId) -> Arc<ObjectTypes> {
-        if let Some(hit) = lock(&self.cache.reach_memo).get(&ty) {
-            return Arc::clone(hit);
-        }
-        let mut out = ObjectTypes::default();
-        let mut seen = IndexSet::default();
-        self.reach_into(ty, &mut seen, &mut out);
-        let out = Arc::new(out);
-        lock(&self.cache.reach_memo).insert(ty, Arc::clone(&out));
-        out
+        let memo = self.cache.reach_memo[ty.0 as usize].get_or_init(|| {
+            let mut out = ObjectTypes::default();
+            self.reach_into(ty, &mut IndexSet::default(), &mut out);
+            Arc::new(out)
+        });
+        Arc::clone(memo)
     }
 
     fn reach_into(&self, ty: TypeId, seen: &mut IndexSet<TypeId>, out: &mut ObjectTypes) {
