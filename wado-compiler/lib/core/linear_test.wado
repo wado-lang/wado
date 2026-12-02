@@ -58,6 +58,7 @@ test "of_bytes copies a range and pads it with zeros" {
     let source: ByteList = [1, 2, 3, 4, 5];
     assert LinearArray::<u8>::of_bytes(&source, 1, 3).to_list() == [2, 3, 4];
     assert LinearArray::<u8>::of_bytes(&source, 3, 2, 2).to_list() == [4, 5, 0, 0];
+    assert LinearArray::<u8>::of_bytes(source.as_byte_slice().slice(1, 5), 1, 2).to_list() == [3, 4];
 }
 
 test "to_byte_list copies the first bytes" {

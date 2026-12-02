@@ -1367,7 +1367,7 @@ pub struct Decoded {
 /// for the caller to read on, ignore or refuse.
 pub fn decode<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<Decoded, ZlibError> {
     let bytes = input.as_byte_slice();
-    let linear = LinearArray::from_slice(&bytes);
+    let linear = LinearArray::<u8>::of_bytes(bytes, 0, bytes.len());
     let mut output = Output::new(max_output);
     let [end, header] = decode_at(bytes, &linear, 0, format, &mut output)?;
     return Ok(Decoded {
@@ -1383,7 +1383,7 @@ pub fn decode<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::M
 /// of members (RFC 1952 section 2.2), their outputs concatenated.
 pub fn decompress<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<ByteList, ZlibError> {
     let bytes = input.as_byte_slice();
-    let linear = LinearArray::from_slice(&bytes);
+    let linear = LinearArray::<u8>::of_bytes(bytes, 0, bytes.len());
     let mut output = Output::new(max_output);
     let mut end = decode_at(bytes, &linear, 0, format, &mut output)?.0;
     while format == Format::Gzip && starts_gzip_member(bytes, end) {
