@@ -14,7 +14,9 @@ use std::process::exit;
 use std::sync::{Arc, Mutex};
 
 use half::{bf16, f16};
-use loam_oracle::onnx::ModelProto;
+use loam_oracle::onnx::tensor_shape_proto::dimension;
+use loam_oracle::onnx::type_proto;
+use loam_oracle::onnx::{GraphProto, ModelProto, TensorShapeProto};
 use ort::logging::LogLevel;
 use ort::session::Session;
 use ort::session::builder::GraphOptimizationLevel;
@@ -181,23 +183,11 @@ fn run(args: &Args, optimized: &Path, log: &Log) -> String {
         .expect("onnxruntime must write the profile")
 }
 
-fn main() {
-    let args = parse_args();
-    std::fs::create_dir_all(&args.out).expect("--out must be a directory onnxruntime can write");
-    let optimized = args.out.join("optimized.onnx");
-    let log: Log = Arc::default();
-    let profile = run(&args, &optimized, &log);
-    let log = log.lock().expect("the log must not be poisoned");
-
-    println!(
-        "{} under onnxruntime {}, every graph optimization",
-        args.model,
-        onnxruntime_version()
-    );
-
+/// Each graph transformer that changed the graph, with how often it did.
+fn print_transformers(log: &[(String, String)]) {
     println!("\ntransformers that changed the graph");
-    let mut changed: Vec<(String, u64)> = Vec::new();
-    for (_, line) in log.iter() {
+    let mut changed: Vec<(&str, u64)> = Vec::new();
+    for (_, line) in log {
         let Some((_, rest)) = line.split_once("GraphTransformer ") else {
             continue;
         };
@@ -208,32 +198,46 @@ fn main() {
             .split_whitespace()
             .next()
             .and_then(|t| t.parse().ok())
-            .unwrap_or(0);
+            .expect("a transformer must log how often it modified the graph");
         if times == 0 {
             continue;
         }
-        match changed.iter_mut().find(|(n, _)| n == name) {
+        match changed.iter_mut().find(|(n, _)| *n == name) {
             Some((_, total)) => *total += times,
-            None => changed.push((name.to_string(), times)),
+            None => changed.push((name, times)),
         }
     }
     for (name, times) in &changed {
         println!("  {name} x{times}");
     }
+}
 
+/// Where onnxruntime placed the nodes, by execution provider.
+fn print_placements(log: &[(String, String)]) {
     println!("\nplacements");
-    for (location, line) in log.iter() {
+    for (location, line) in log {
         if location.contains("VerifyEachNodeIsAssignedToAnEp") && line.trim() != "Node placements" {
             println!("  {}", line.trim());
         }
     }
+}
 
-    println!("\noptimized graph ({})", optimized.display());
-    let bytes = std::fs::read(&optimized).expect("onnxruntime must write the optimized model");
-    let graph = ModelProto::decode(bytes.as_slice())
-        .expect("the optimized model must decode")
-        .graph
-        .expect("a model must hold a graph");
+/// `[d0, d1, …]`, a symbolic extent by its name and an unknown one as `?`.
+fn shape_text(shape: &TensorShapeProto) -> String {
+    let dims: Vec<String> = shape
+        .dim
+        .iter()
+        .map(|d| match &d.value {
+            Some(dimension::Value::DimParam(name)) => name.clone(),
+            Some(dimension::Value::DimValue(extent)) => extent.to_string(),
+            None => "?".to_string(),
+        })
+        .collect();
+    format!("[{}]", dims.join(", "))
+}
+
+/// The shape onnxruntime inferred for each tensor it named.
+fn tensor_shapes(graph: &GraphProto) -> BTreeMap<&str, String> {
     let mut shapes = BTreeMap::new();
     for vi in graph
         .input
@@ -241,31 +245,25 @@ fn main() {
         .chain(&graph.value_info)
         .chain(&graph.output)
     {
-        let dims = vi
-            .r#type
-            .as_ref()
-            .and_then(|t| t.value.as_ref())
-            .and_then(|v| match v {
-                loam_oracle::onnx::type_proto::Value::TensorType(t) => t.shape.as_ref(),
-                _ => None,
-            });
-        if let Some(shape) = dims {
-            let dims: Vec<String> = shape
-                .dim
-                .iter()
-                .map(|d| match &d.value {
-                    Some(loam_oracle::onnx::tensor_shape_proto::dimension::Value::DimParam(p)) => {
-                        p.clone()
-                    }
-                    Some(loam_oracle::onnx::tensor_shape_proto::dimension::Value::DimValue(v)) => {
-                        v.to_string()
-                    }
-                    None => "0".to_string(),
-                })
-                .collect();
-            shapes.insert(vi.name().to_string(), format!("[{}]", dims.join(", ")));
+        if let Some(type_proto::Value::TensorType(tensor)) =
+            vi.r#type.as_ref().and_then(|t| t.value.as_ref())
+            && let Some(shape) = &tensor.shape
+        {
+            shapes.insert(vi.name(), shape_text(shape));
         }
     }
+    shapes
+}
+
+/// Each node of the optimized graph, with the shapes of its outputs.
+fn print_optimized(optimized: &Path) {
+    println!("\noptimized graph ({})", optimized.display());
+    let bytes = std::fs::read(optimized).expect("onnxruntime must write the optimized model");
+    let graph = ModelProto::decode(bytes.as_slice())
+        .expect("the optimized model must decode")
+        .graph
+        .expect("a model must hold a graph");
+    let shapes = tensor_shapes(&graph);
     for node in &graph.node {
         let op = match node.domain() {
             "" => node.op_type().to_string(),
@@ -277,15 +275,18 @@ fn main() {
             node.input.join(", ")
         );
         for output in &node.output {
-            if let Some(shape) = shapes.get(output) {
+            if let Some(shape) = shapes.get(output.as_str()) {
                 println!("      {output}: {shape}");
             }
         }
     }
+}
 
+/// Each kernel the profiled run timed: its node, operator, provider and time.
+fn print_profile(profile: &str) {
     println!("\nprofiled run ({profile})");
     let events: Vec<serde_json::Value> = serde_json::from_slice(
-        &std::fs::read(&profile).expect("onnxruntime must write the profile"),
+        &std::fs::read(profile).expect("onnxruntime must write the profile"),
     )
     .expect("the profile must be JSON");
     for e in &events {
@@ -300,9 +301,32 @@ fn main() {
         }
         println!(
             "  {name}  {}  {}  {}us",
-            e["args"]["op_name"].as_str().unwrap_or(""),
-            e["args"]["provider"].as_str().unwrap_or(""),
+            e["args"]["op_name"]
+                .as_str()
+                .expect("a kernel event must name its operator"),
+            e["args"]["provider"]
+                .as_str()
+                .expect("a kernel event must name its provider"),
             e["dur"]
         );
     }
+}
+
+fn main() {
+    let args = parse_args();
+    std::fs::create_dir_all(&args.out).expect("--out must be a directory onnxruntime can write");
+    let optimized = args.out.join("optimized.onnx");
+    let log: Log = Arc::default();
+    let profile = run(&args, &optimized, &log);
+    let log = log.lock().expect("the log must not be poisoned");
+
+    println!(
+        "{} under onnxruntime {}, every graph optimization",
+        args.model,
+        onnxruntime_version()
+    );
+    print_transformers(&log);
+    print_placements(&log);
+    print_optimized(&optimized);
+    print_profile(&profile);
 }
