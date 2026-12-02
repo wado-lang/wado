@@ -1,0 +1,137 @@
+// Ask a decision model about a support ticket through OpenRouter's Decisions
+// API.
+//
+// A decision model writes no text. A request carries a `state` (the content to
+// judge) and named, typed questions; the response answers each under the same
+// name: `choice` picks one option, `score` places the state on an ordered
+// rubric, and `noul` gives the probability a statement is true. Every model
+// the API serves takes the same request, so only the model id changes.
+//
+// Requires OPENROUTER_API_KEY in the environment. The model is a build input:
+// DECISION_MODEL in the environment, or `-D DECISION_MODEL=...`.
+//
+// Usage:
+//   export OPENROUTER_API_KEY=sk-or-...
+//   wado run example/llm_decision.wado
+//   wado run -D DECISION_MODEL=google/gemini-decision-1 example/llm_decision.wado
+//   wado run -D DECISION_MODEL=openai/gpt-6-luna-decisions example/llm_decision.wado
+
+use { println, env, Stdout, Stderr, Environment } from "core:cli";
+use { Client, Method } from "wasi:http";
+use { to_bytes } from "core:json";
+use { HttpClient } from "core:http_client";
+use { HashMap } from "core:collections";
+
+struct ChoiceQuestion {
+    #[wire(name = "type")]
+    kind: String = "choice",
+    instructions: String,
+    criteria: HashMap<String, String>,
+}
+
+struct ScoreQuestion {
+    #[wire(name = "type")]
+    kind: String = "score",
+    instructions: String,
+    criteria: List<String>,
+}
+
+struct NoulQuestion {
+    #[wire(name = "type")]
+    kind: String = "noul",
+    instructions: String,
+}
+
+struct Questions {
+    department: ChoiceQuestion,
+    frustration: ScoreQuestion,
+    is_urgent: NoulQuestion,
+}
+
+struct DecisionRequest {
+    model: String,
+    state: String,
+    questions: Questions,
+}
+
+struct ChoiceAnswer {
+    choice: String,
+    confidence: f64,
+}
+
+struct ScoreAnswer {
+    score: f64,
+    confidence: f64,
+}
+
+struct NoulAnswer {
+    noul: f64,
+}
+
+struct Answers {
+    department: ChoiceAnswer,
+    frustration: ScoreAnswer,
+    is_urgent: NoulAnswer,
+}
+
+struct DecisionResponse {
+    model: String,
+    answers: Answers,
+}
+
+#[param(from_env = "DECISION_MODEL")]
+global DECISION_MODEL: String = "~typesafe/jev-latest";
+
+export fn run() with (Stdout, Stderr, Environment, Client) {
+    let Some(api_key) = env("OPENROUTER_API_KEY") else {
+        panic("OPENROUTER_API_KEY is not set");
+    };
+
+    let request = DecisionRequest {
+        model: DECISION_MODEL,
+        state: "Our API integration started returning 500 errors on every request about 20 minutes ago, and we can't process any customer orders until this is fixed.",
+        questions: {
+            department: {
+                instructions: "Which team should handle this",
+                criteria: {
+                    billing: "Payment or subscription issues",
+                    technical: "Bugs or integration problems",
+                    sales: "Pricing or account questions",
+                },
+            },
+            frustration: {
+                instructions: "How frustrated the customer appears",
+                criteria: ["Calm, just stating facts", "Frustrated but civil", "Very angry, strong language"],
+            },
+            is_urgent: { instructions: "The message conveys urgency or time-sensitivity" },
+        },
+    };
+    let client = HttpClient::new("https://openrouter.ai/api/alpha", {
+        headers: { authorization: `Bearer ${api_key}`, "user-agent": #file },
+    }).unwrap();
+    let mut res = client
+        .request("/decisions", {
+            method: Method::Post,
+            headers: { "content-type": "application/json" },
+            body: Some(to_bytes(&request).unwrap()),
+        })
+        .unwrap();
+
+    if !res.ok() {
+        panic(`HTTP ${res.status}: ${res.text().unwrap()}`);
+    }
+
+    let parsed = match res.json::<DecisionResponse>() {
+        Ok(r) => r,
+        Err(e) => panic(`failed to parse JSON response: ${e}`),
+    };
+
+    let answers = parsed.answers;
+    println(`model: ${parsed.model}`);
+    println(`department: ${answers.department.choice} (confidence ${answers.department.confidence:.2})`);
+    let top_level = request.questions.frustration.criteria.len() - 1;
+    println(
+        `frustration: ${answers.frustration.score:.2} of 0..=${top_level} (confidence ${answers.frustration.confidence:.2})`,
+    );
+    println(`is_urgent: ${answers.is_urgent.noul:.2}`);
+}
