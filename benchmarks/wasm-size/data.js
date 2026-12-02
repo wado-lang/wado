@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796204808032,
+  "lastUpdate": 1796206399863,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85989,6 +85989,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/6a48bbb9e0429d13b2c5bb833f726f65b12d3132"
         },
         "date": 1796204807360,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "914eab6bac5c3515808a6295df51be3069293ec1",
+          "message": "Merge pull request #2864 from wado-lang/ccr-20bd15ab-gale-quality\n\nrefactor(gale): one helper for each copy, and no orphaned Kiln record",
+          "timestamp": "2026-12-02T18:50:21+09:00",
+          "tree_id": "ede04fe06b2547136497177f6672d39719c1eecd",
+          "url": "https://github.com/wado-lang/wado/commit/914eab6bac5c3515808a6295df51be3069293ec1"
+        },
+        "date": 1796206399283,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
