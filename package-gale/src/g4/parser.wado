@@ -57,7 +57,7 @@ use {
     INVALID_ESCAPE,
 } from "./lexer.wado";
 use { char_at } from "../runtime/lex.wado";
-use { intern_str, push_unique } from "../list_util.wado";
+use { index_of_str, intern_str, push_unique } from "../list_util.wado";
 use { rule_alts_labeled } from "../ir_shape.wado";
 use { find_attr_refs } from "../attr_scan.wado";
 use { scan_balanced, split_top_level_commas, ident_start, is_rule_name_upper, skip_ws } from "./scan.wado";
@@ -1337,10 +1337,9 @@ impl G4Parser {
         if arg.text == "HIDDEN" {
             return Result::Ok(HIDDEN_CHANNEL);
         }
-        for let mut i = 0; i < self.channels.len(); i += 1 {
-            if self.channels[i] == arg.text {
-                return Result::Ok(i + 2);
-            }
+        let i = index_of_str(&self.channels, &arg.text);
+        if i >= 0 {
+            return Result::Ok(i + 2);
         }
         let expected: List<String> = ["a channel declared in `channels { }`"];
         return Result::Err(

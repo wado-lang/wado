@@ -347,10 +347,10 @@ fn gen_rule_recovery(w: &mut CodeWriter, fragment_recovery: bool) {
     });
     w.blank();
 
-    let kind: List<ParamSpec> = [
+    let k: List<ParamSpec> = [
         { name: "k", type: "i32" },
     ];
-    reader("follows_rules_under_way", kind, "bool").emit(w, |w| {
+    reader("follows_rules_under_way", k, "bool").emit(w, |w| {
         w.begin("for let mut i = self.sites.len() - 1; i >= 0; i -= 1");
         w.line("let s = self.sites[i];");
         w.line("if s < 0 { return i == 0 && k == TK_EOF; }");
@@ -371,7 +371,7 @@ fn gen_rule_recovery(w: &mut CodeWriter, fragment_recovery: bool) {
     w.blank();
 
     if fragment_recovery {
-        reader("root_fragment_start", kind, "bool").emit(
+        reader("root_fragment_start", k, "bool").emit(
             w,
             |w| w.line("return self.sites.len() == 1 && _FRAGMENT_STARTS.has(k);"),
         );
