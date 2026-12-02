@@ -70,10 +70,15 @@ gated_passes! {
     CondImplPostPromote,
 }
 
-/// The passes that judge a function by its neighbours' bodies: a return is
-/// scalarized only where its call sites take the tuple, and a caller's only
-/// once its callee's is.
-const READS_NEIGHBOURS: &[GatedPass] = &[GatedPass::SroaVariantReturn];
+/// The passes that judge a function by its neighbours' bodies. Each rewrites a
+/// signature only where every call site takes the new form, and a return is
+/// scalarized in a caller only once its callee's is.
+const READS_NEIGHBOURS: &[GatedPass] = &[
+    GatedPass::Dae,
+    GatedPass::Drve,
+    GatedPass::SroaParam,
+    GatedPass::SroaVariantReturn,
+];
 
 /// Per-function dirty-set gate. See the module docs.
 pub struct FunctionGate {
