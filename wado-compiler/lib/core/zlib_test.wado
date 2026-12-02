@@ -75,7 +75,9 @@ test "decode returns the input after the stream" {
         let mut input = compress(&data, format);
         let stream_len = input.len();
         input.extend(&(b"next" as ByteList));
-        let Ok(decoded) = decode(&input, format) else { unreachable(); };
+        let Ok(decoded) = decode(&input, format) else {
+            unreachable();
+        };
         assert decoded.output == data;
         let next: ByteList = b"next";
         assert decoded.rest == next.as_byte_slice();
@@ -87,8 +89,12 @@ test "decode returns the input after the stream" {
 test "decode chains through what one stream leaves" {
     let mut input = compress(&(b"one" as ByteList), Format::Zlib);
     input.extend(&compress(&(b"two" as ByteList), Format::Raw));
-    let Ok(first) = decode(&input, Format::Zlib) else { unreachable(); };
-    let Ok(second) = decode(first.rest, Format::Raw) else { unreachable(); };
+    let Ok(first) = decode(&input, Format::Zlib) else {
+        unreachable();
+    };
+    let Ok(second) = decode(first.rest, Format::Raw) else {
+        unreachable();
+    };
     assert first.output == b"one";
     assert second.output == b"two";
     assert second.rest.is_empty();
@@ -98,7 +104,9 @@ test "decode reports the gzip member's header" {
     let mut header = GzipHeader::new();
     header.set_name("a.txt");
     let gz = compress(&(b"abc" as ByteList), Format::Gzip, Z_DEFAULT_COMPRESSION, Z_DEFAULT_STRATEGY, &header);
-    let Ok(decoded) = decode(&gz, Format::Gzip) else { unreachable(); };
+    let Ok(decoded) = decode(&gz, Format::Gzip) else {
+        unreachable();
+    };
     assert decoded.header matches { Some(h) && h.name() == "a.txt" };
     assert decode(&compress(&(b"abc" as ByteList), Format::Zlib), Format::Zlib) matches { Ok(d) && d.header matches { null } };
 }

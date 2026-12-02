@@ -1370,7 +1370,11 @@ pub fn decode<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::M
     let linear = LinearArray::from_slice(&bytes);
     let mut output = Output::new(max_output);
     let [end, header] = decode_at(bytes, &linear, 0, format, &mut output)?;
-    return Ok(Decoded { output: output.to_list(), rest: bytes.slice(end, bytes.len()), header });
+    return Ok(Decoded {
+        output: output.to_list(),
+        rest: bytes.slice(end, bytes.len()),
+        header,
+    });
 }
 
 /// Decodes all of `input` as `format`, failing with `ZlibError::TrailingData`
@@ -2893,8 +2897,6 @@ fn read_header_string(input: ByteSlice, pos: i32) -> [String, i32] {
     ];
 }
 
-// Whether a gzip member, by its magic number, starts at `start`.
-
 fn starts_gzip_member(input: ByteSlice, start: i32) -> bool {
     return start + 2 <= input.len() && input[start] == GZIP_MAGIC1 && input[start + 1] == GZIP_MAGIC2;
 }
@@ -3073,12 +3075,7 @@ pub fn compress(
     }
 }
 
-fn gzip_compress(
-    input: &ByteList,
-    level: i32,
-    strategy: i32,
-    header: &GzipHeader,
-) -> ByteList {
+fn gzip_compress(input: &ByteList, level: i32, strategy: i32, header: &GzipHeader) -> ByteList {
     let deflated = deflate_raw(input, level, strategy);
     let mut output = ByteList::with_capacity(deflated.len() + 64);
 
@@ -3168,11 +3165,7 @@ pub struct DeflateStream {
 
 impl DeflateStream {
     /// Creates a stream emitting `format`.
-    pub fn new(
-        format: Format,
-        level: i32 = Z_DEFAULT_COMPRESSION,
-        strategy: i32 = Z_DEFAULT_STRATEGY,
-    ) -> DeflateStream {
+    pub fn new(format: Format, level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY) -> DeflateStream {
         return DeflateStream {
             level,
             strategy,
