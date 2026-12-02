@@ -329,6 +329,7 @@ pub(super) struct ExpectedReturn {
 /// What a call's site expects of its own variables, substituted into an
 /// argument that takes its type from context. A closure takes them only where
 /// they are what the site requires.
+#[derive(Default)]
 pub(super) struct ReturnHints {
     vars: IndexMap<InferVarId, TypeId>,
     reach_closures: bool,
@@ -864,10 +865,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ret: Option<ExpectedReturn>,
     ) -> ReturnHints {
         let Some(ret) = ret else {
-            return ReturnHints {
-                vars: IndexMap::default(),
-                reach_closures: false,
-            };
+            return ReturnHints::default();
         };
         let bindings = self.unify_expected_return(ret);
         let tt = self.tysys.type_table.borrow();
@@ -888,7 +886,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The type `arg` is checked against where it takes its type from context:
     /// `expected` with `hints` substituted, so `[]` for a `T` the site expects
     /// to be `List<i32>` is a `List<i32>`, not the empty tuple, and a closure's
-    /// `?` converts into the error type the site expects. Any other argument
+    /// `?` converts into the error type the site expects, unless the site is a
+    /// `?`'s operand. Any other argument
     /// is checked against `expected` alone, so its own type still decides what
     /// the hint only suggests.
     pub(super) fn context_expected(
