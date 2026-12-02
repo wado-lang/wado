@@ -79,8 +79,8 @@ pub struct Semantics {
     /// Shared elaborator state from [`Elaborator::annotate_modules`], paired with
     /// `is_complete` to distinguish three outcomes: `(None, false)` — analyze or
     /// resolve bailed, leaving only `symbols` + `ast_indices`; `(Some(_), false)`
-    /// — annotate finished but the body walk or reify bailed; `(Some(_), true)` — full
-    /// success. Batch compilation rejects all but the last.
+    /// — annotate finished but the body walk or reify bailed; `(Some(_), true)`
+    /// — full success. Batch compilation rejects all but the last.
     pub(crate) state: Option<AnnotateState>,
     /// Which module's parse minted each id space, over the loaded modules. Lets
     /// bare-`AstId` facts be resolved back to their owning module (spans, URIs)
@@ -1496,7 +1496,6 @@ pub async fn semantics<H: CompilerHost>(
     host: &H,
     filename: Option<&str>,
 ) -> Semantics {
-    // TIR too, for the consumers that read `tir_modules`.
     semantics_for_world(source, host, filename, None, InvocationIndex::new()).await
 }
 

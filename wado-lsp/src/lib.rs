@@ -944,7 +944,6 @@ async fn build_semantics<H: CompilerHost>(
     )
     .await
     {
-        // LSP engine: facts only, no TIR (queries never read `tir_modules`).
         Ok(loaded) => wado_compiler::semantics_of(loaded, host, LogLevel::default()),
         Err(e) => {
             host.emit_diagnostic(e.into());
