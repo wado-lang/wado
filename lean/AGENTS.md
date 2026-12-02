@@ -1,0 +1,51 @@
+# lean
+
+Lean 4 models and proofs. [README.md](./README.md) says what is proved and how
+fast the models run.
+
+## Rules
+
+- After changing a definition the oracle runs, run
+  `mise run lean-zlib-check` and refresh the speed table in the README.
+- `lake env lean <file>` reads the `.olean` files `lake build` wrote for the
+  modules it imports. Run `lake build` after editing an imported module, or the
+  check reports names that are stale or unknown.
+- Run `#print axioms` on each new theorem. `bv_decide` adds `_native` axioms,
+  which trust the compiled certificate checker. Say so where the README lists
+  the theorem.
+
+## Speed of compiled code
+
+- `Nat`'s `<<<`, `>>>` and `^` call GMP even on small values. Write `* 2`, or
+  use `UInt8` and `UInt32` operations.
+- A `ReaderT`/`StateT`/`Except` stack allocates on every bind. A specification
+  keeps it for readability. A fast version is a second definition, proved equal
+  to the first, as `crcTable` is.
+
+## Elaboration
+
+- `Array.ofFn` at a literal size such as 256 exceeds the maximum recursion
+  depth. Pass the size as a variable, as `tabulate` in `Checksum.lean` does.
+- `Nat` and `UInt32` operands do not mix in `^^^` without a type annotation.
+  Annotate where the operands are bound.
+- `termination_by` must see the measure decrease. Put the recursive call inside
+  the `if` whose condition bounds it: `if len ≤ maxBits then … else throw`.
+
+## Proofs
+
+- `omega` uses only named hypotheses in the context. Name every one it needs,
+  including the antecedents of a `∀ … → …` you introduce.
+- Write a definition that proofs index into with `List.map`, `filter` and
+  `flatMap` over `List.range`, not `foldl` with `Array.modify` or `push`.
+  `simp` closes `getElem` goals about the first form. `Huffman.ofLengths` was
+  rewritten for this reason.
+- Unfold a function defined by well-founded recursion with `rw [f]`. `simp` with
+  its equation lemma loops.
+- `simp` unfolds a monadic step only when given the instance definitions. Copy
+  the list from `bit_run` in `Canonical.lean`.
+- `rw` fails with "motive is not type correct" when an index's bound proof
+  depends on the value it rewrites. Take the value as a variable with an
+  equation, such as `(L) (hL : lengths[s]! = L)`, before obtaining the fact
+  that depends on it.
+- Lean 4.36 deprecates `if_neg` and `if_false`. Write
+  `simp only [h, ↓reduceIte]`.

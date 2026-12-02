@@ -91,12 +91,8 @@ them, and `decode` hands them back to the caller.
 | Lean decoder (spec) inflate | 25 MB/s  |
 | Lean Adler-32 and CRC-32    | 137 MB/s |
 
-Two habits slowed the Lean decoder by a factor of three:
-
-- `Nat` `<<<`, `>>>` and `^` go through GMP in the compiled code even on small
-  values. Use `* 2`, or `UInt8`/`UInt32` operations.
-- A `ReaderT`/`StateT`/`Except` stack allocates on every bit read. A faster
-  decoder would be a second one, proved equal to this one, as CRC-32's table is.
+The two habits [AGENTS.md](./AGENTS.md#speed-of-compiled-code) lists slowed
+the Lean decoder by a factor of three.
 
 ### Open work
 
