@@ -140,9 +140,9 @@ decoded with no copy of the bytes before it.
 
 The bytes from `start` to `end` as text, copied once into a `String`.
 
-#### `pub fn of_bytes(bytes: &ByteList, start: i32, len: i32, zeros: i32 = 0) -> LinearArray<u8>`
+#### `pub fn of_bytes<B: AsByteSlice>(bytes: B, start: i32, len: i32, zeros: i32 = 0) -> LinearArray<u8>`
 
-- `contract 0 <= start && 0 <= len <= bytes.len() - start`
+- `contract 0 <= start && 0 <= len <= bytes.as_byte_slice().len() - start`
 - `contract 0 <= zeros <= i32::MAX - len`
 
 A copy of `bytes[start..<start + len]`, followed by `zeros` zero bytes.

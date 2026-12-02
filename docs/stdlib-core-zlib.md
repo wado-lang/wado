@@ -24,39 +24,37 @@ Features:
 - DEFLATE inflate (decompression) with dynamic/fixed Huffman and stored blocks
 - DEFLATE deflate (compression) with fixed and dynamic Huffman codes + LZ77
 - Compression levels 0-9 with strategy selection
-- zlib, gzip, and raw DEFLATE wrappers
-- Streaming `DeflateStream` / `InflateStream` API
+- zlib, gzip, and raw DEFLATE wrappers, chosen by `Format`
+- `DeflateStream`, for input arriving in pieces
 
-All compression entry points share the same shape: the input buffer is
-required, and `level` and `strategy` default to `Z_DEFAULT_COMPRESSION` and
-`Z_DEFAULT_STRATEGY` respectively.
+Each stream knows where it ends. `decode` reads one and returns the input
+after it, for the caller to read on, ignore or refuse; `decompress` asks for
+the input to end with it.
 
-All decompression entry points take a non-negative `max_output`, default
-`i32::MAX`. Output that would pass it fails with `ZlibError::OutputExceedsMax`
-before it is written, so untrusted input cannot expand without bound.
+Both take a non-negative `max_output`, default `i32::MAX`. Output that would
+pass it fails with `ZlibError::OutputExceedsMax` before it is written, so
+untrusted input cannot expand without bound.
 
 ## Synopsis
 
 ```wado
 let data: ByteList = b"wado wado wado wado";
 
-// One call per container format; level and strategy default.
-let compressed = zlib_compress(&data);  // RFC 1950
-let smallest = zlib_compress(&data, Z_BEST_COMPRESSION);  // override the level
-let gz = gzip_compress(&data);  // RFC 1952
-let raw = deflate_raw(&data);  // no header or trailer
+// One call for every format; level and strategy default.
+let gz = compress(&data, Format::Gzip);
+let smallest = compress(&data, Format::Zlib, Z_BEST_COMPRESSION);
+assert decompress(&gz, Format::Gzip) matches { Ok(round) && round == data };
+assert decompress(&smallest, Format::Zlib) matches { Ok(round) && round == data };
 
-// `uncompress` tells zlib from gzip; the rest name the format they read.
-assert uncompress(&compressed) matches { Ok(round) && round == data };
-assert inflate_zlib(&smallest) matches { Ok(round) && round == data };
-assert inflate_gzip(&gz) matches { Ok(round) && round == data };
-assert inflate_raw(&raw) matches { Ok(round) && round == data };
+// A media type names a format.
+assert Format::from_str("application/gzip") matches { Ok(_::Gzip) };
 
-// A stream, for input arriving in pieces.
-let mut stream = DeflateStream::new(Z_DEFAULT_COMPRESSION);
-stream.update(&(b"wado wado " as ByteList));
-stream.update(&(b"wado wado" as ByteList));
-assert uncompress(&stream.finish()) matches { Ok(round) && round == data };
+// `decode` reads one stream and hands back what follows it.
+let tail: ByteList = b"tail";
+let mut framed = compress(&data, Format::Raw);
+framed.extend(&tail);
+assert decode(&framed, Format::Raw) matches { Ok(d) && d.output == data && d.rest == tail.as_byte_slice() };
+assert decompress(&framed, Format::Raw) matches { Err(_::TrailingData) };
 ```
 
 ## Globals
@@ -119,17 +117,6 @@ assert uncompress(&stream.finish()) matches { Ok(round) && round == data };
 
 ### `pub global MAX_WBITS: i32`
 
-### `pub global ZLIB_FORMAT: i32`
-
-### `pub global RAW_FORMAT: i32`
-
-### `pub global GZIP_FORMAT: i32`
-
-### `pub global AUTO_FORMAT: i32`
-
-Format value that asks an `InflateStream` to auto-detect zlib or gzip
-framing from the magic bytes.
-
 ## Functions
 
 ### `pub fn zlib_version() -> String`
@@ -173,15 +160,19 @@ Returns the maximum compressed size for a given source length.
 Uses the larger of the stored-block worst case and the classic
 `compressBound` formula to match zlib-rs/zlib-ng behavior.
 
-### `pub fn inflate_raw(input: &ByteList, max_output: i32 = i32::MAX) -> Result<ByteList, ZlibError>`
+### `pub fn decode<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<Decoded, ZlibError>`
 
-Decompresses raw DEFLATE data (no header/checksum), failing with
-`ZlibError::OutputExceedsMax` once the output would pass `max_output`.
+Decodes the stream of `format` at the start of `input`, failing with
+`ZlibError::OutputExceedsMax` once the output would pass `max_output`. For
+`Format::Gzip` the stream is one member. What follows the stream is `rest`,
+for the caller to read on, ignore or refuse.
 
-### `pub fn inflate_zlib(input: &ByteList, max_output: i32 = i32::MAX) -> Result<ByteList, ZlibError>`
+### `pub fn decompress<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<ByteList, ZlibError>`
 
-Decompresses zlib-wrapped data (RFC 1950: 2-byte header + DEFLATE + 4-byte Adler-32),
-failing with `ZlibError::OutputExceedsMax` once the output would pass `max_output`.
+Decodes all of `input` as `format`, failing with `ZlibError::TrailingData`
+where input is left after it, and with `ZlibError::OutputExceedsMax` once
+the output would pass `max_output`. For `Format::Gzip` the input is a series
+of members (RFC 1952 section 2.2), their outputs concatenated.
 
 ### `pub fn deflate_stored(input: &ByteList) -> ByteList`
 
@@ -191,39 +182,15 @@ Compresses data into raw DEFLATE stored blocks (no actual compression).
 
 Compresses data using DEFLATE with fixed Huffman codes and LZ77 matching.
 
-### `pub fn deflate_raw(input: &ByteList, level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY) -> ByteList`
+### `pub fn compress(input: &ByteList, format: Format, level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY, header: &GzipHeader = &GzipHeader::new()) -> ByteList`
 
-Compresses data as raw DEFLATE (RFC 1951) with no wrapper header or trailer.
+Compresses `input` as one stream of `format`.
 
 `level` is 0-9 (0 = stored, 1 = fastest, 9 = best compression).
 `strategy` is one of `Z_DEFAULT_STRATEGY`, `Z_FILTERED`, `Z_HUFFMAN_ONLY`,
-`Z_RLE`, or `Z_FIXED`.
-
-### `pub fn zlib_compress(input: &ByteList, level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY) -> ByteList`
-
-Compresses data in zlib format (RFC 1950).
-
-`level` defaults to `Z_DEFAULT_COMPRESSION` and `strategy` defaults to
-`Z_DEFAULT_STRATEGY`.
-
-### `pub fn inflate_gzip(input: &ByteList, max_output: i32 = i32::MAX) -> Result<ByteList, ZlibError>`
-
-Decompresses gzip-wrapped data (RFC 1952), concatenating its members and failing
-with `ZlibError::OutputExceedsMax` once their output would pass `max_output`.
-
-### `pub fn uncompress(input: &ByteList, max_output: i32 = i32::MAX) -> Result<ByteList, ZlibError>`
-
-Auto-detects the wrapper format (zlib or gzip) and decompresses, failing with
-`ZlibError::OutputExceedsMax` once the output would pass `max_output`.
-
-### `pub fn gzip_compress(input: &ByteList, level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY, header: &GzipHeader = &GzipHeader::new()) -> ByteList`
-
-Compresses data as one gzip member (RFC 1952). `header` sets MTIME, the file
-name, the comment and the other optional fields; the default sets none.
-
-### `pub fn inflate_get_gzip_header(input: &ByteList) -> Result<GzipHeader, ZlibError>`
-
-Parses and returns the gzip header without decompressing the body.
+`Z_RLE`, or `Z_FIXED`. For `Format::Gzip`, `header` sets MTIME, the file
+name, the comment and the other optional fields; the default sets none, and
+the other formats have no header to set.
 
 ### `pub fn inflate_sync_find(input: &ByteList, start: i32) -> i32`
 
@@ -235,10 +202,34 @@ sync flush.
 
 ## Structs
 
+### `pub struct FormatError`
+
+A media type that names none of the formats.
+
+_Fields are private._
+
+#### `impl Display for FormatError`
+
+##### `fn fmt(&self, f: &mut Formatter)`
+
+### `pub struct Decoded`
+
+One stream, decoded, and the input after it.
+
+#### `output: ByteList`
+
+#### `rest: ByteSlice`
+
+The input after the stream: a view of it, not a copy.
+
+#### `header: Option<GzipHeader>`
+
+The member's header, for `Format::Gzip`.
+
 ### `pub struct GzipHeader`
 
-A gzip header (RFC 1952) used by `gzip_compress` to set
-optional fields and by `inflate_get_gzip_header` to report them.
+A gzip header (RFC 1952): what `compress` writes for `Format::Gzip`, and
+what `decode` reads back.
 
 _Fields are private._
 
@@ -316,21 +307,18 @@ Streaming deflate compressor.
 
 Buffer chunks via `update`, then call `finish` once to emit the compressed
 output. `compress` is a single-shot variant that compresses one input
-without buffering. The output wrapper is selected by `format` (defaults to
-`ZLIB_FORMAT`).
+without buffering.
 
 _Fields are private._
 
-#### `pub fn new(level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY, format: i32 = ZLIB_FORMAT) -> DeflateStream`
+#### `pub fn new(format: Format, level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY) -> DeflateStream`
 
-Creates a stream emitting `format` (`ZLIB_FORMAT`, `RAW_FORMAT`, or
-`GZIP_FORMAT`).
+Creates a stream emitting `format`.
 
 #### `pub fn set_header(&mut self, header: &GzipHeader)`
 
 Attaches a custom gzip header. The header is only emitted when the
-stream's format is `GZIP_FORMAT`; it is ignored for the zlib and raw
-formats.
+stream's format is `Format::Gzip`; the other formats have none.
 
 #### `pub fn params(&mut self, level: i32, strategy: i32)`
 
@@ -391,53 +379,6 @@ the stream as finished until `reset` is invoked.
 Compresses `input` in one shot, bypassing the internal buffer. Marks
 the stream as finished.
 
-### `pub struct InflateStream`
-
-Streaming inflate decompressor.
-
-Buffer compressed chunks via `update`, then call `finish` once to produce
-the decompressed output. `decompress` is a single-shot variant.
-
-_Fields are private._
-
-#### `pub fn new(format: i32 = ZLIB_FORMAT) -> InflateStream`
-
-Creates a stream for input in `format`
-(`ZLIB_FORMAT`, `RAW_FORMAT`, `GZIP_FORMAT`, or `AUTO_FORMAT`).
-
-#### `pub fn get_total_in(&self) -> i32`
-
-Returns the cumulative number of input bytes consumed across all
-`finish` calls.
-
-#### `pub fn get_total_out(&self) -> i32`
-
-Returns the cumulative number of output bytes produced across all
-`finish` calls.
-
-#### `pub fn reset(&mut self)`
-
-Discards buffered input and counters so the stream can be reused.
-`format` is preserved.
-
-#### `pub fn copy(&self) -> InflateStream`
-
-Returns an independent copy of this stream, including buffered input.
-
-#### `pub fn update(&mut self, chunk: &ByteList)`
-
-Appends `chunk` to the buffered compressed input.
-
-#### `pub fn finish(&mut self, max_output: i32 = i32::MAX) -> Result<ByteList, ZlibError>`
-
-Decompresses the buffered input into at most `max_output` bytes and
-clears the buffer. The stream may be reused for further input.
-
-#### `pub fn decompress(&self, input: &ByteList, max_output: i32 = i32::MAX) -> Result<ByteList, ZlibError>`
-
-Decompresses `input` in one shot into at most `max_output` bytes, using
-the stream's `format`. Does not touch the internal buffer.
-
 ## Enums
 
 ### `pub enum ZlibError`
@@ -474,6 +415,35 @@ The DEFLATE stream itself is malformed: a reserved block type (RFC 1951
 section 3.2.3, BTYPE=11), an invalid Huffman code, a back-reference past
 the start of the output, or a stream that ends before its final block.
 
+#### `TrailingData`
+
+Input continues after the stream, where `decompress` asks for the input
+to end; `decode` returns it instead.
+
 #### `impl Display for ZlibError`
 
 ##### `fn fmt(&self, f: &mut Formatter)`
+
+### `pub enum Format`
+
+The container a DEFLATE stream travels in.
+
+#### `Raw`
+
+DEFLATE alone (RFC 1951), with no header or checksum.
+
+#### `Zlib`
+
+RFC 1950: a two-byte header, DEFLATE, then the Adler-32 of the data.
+
+#### `Gzip`
+
+RFC 1952: a gzip member, with a header, DEFLATE, then the CRC-32 and the
+length of the data.
+
+#### `impl FromStr for Format`
+
+##### `fn from_str<S: AsStrSlice>(s: S) -> Result<Format, FormatError>`
+
+The format a media type names (RFC 6713), ignoring case and any
+parameters. Raw DEFLATE has no media type.
