@@ -4016,38 +4016,28 @@ fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
     if pos < tokens.len() {
         match tokens[pos] {
             == TK_LIT_SEMI => {
-                if pos + 1 < tokens.len() {
-                    match tokens[pos + 1] {
-                        == TK_LIT_SEMI => {
-                            if pos + 2 < tokens.len() {
-                                match tokens[pos + 2] {
-                                    == TK_LIT_SEMI => {
-                                        if pos + 3 < tokens.len() {
-                                            match tokens[pos + 3] {
-                                                == TK_LIT_k | == TK_LIT_a | == TK_LIT_b => {
-                                                    return 0;
-                                                },
-                                                _ => {},
-                                            };
-                                        }
-                                    },
-                                    == TK_LIT_k | == TK_LIT_a | == TK_LIT_b => {
-                                        return 0;
-                                    },
-                                    _ => {},
-                                };
-                            }
-                        },
-                        == TK_LIT_k | == TK_LIT_a | == TK_LIT_b => {
-                            return 0;
-                        },
-                        _ => {},
-                    };
-                }
+                let alt = atn_dfa_0(tokens, pos + 1);
+                if alt >= 0 { return alt; }
             },
             _ => {},
         };
     }
     return atn_predict_once(&ATN_SIM, 1, atn, tokens, pos, TK_EOF, min_prec);
+}
+
+fn atn_dfa_0(tokens: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_LIT_SEMI => {
+                let alt = atn_dfa_0(tokens, pos + 1);
+                if alt >= 0 { return alt; }
+            },
+            == TK_LIT_k | == TK_LIT_a | == TK_LIT_b => {
+                return 0;
+            },
+            _ => {},
+        };
+    }
+    return -1;
 }
 

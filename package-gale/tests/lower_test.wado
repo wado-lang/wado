@@ -6212,3 +6212,37 @@ test "groups: a pair some rule takes unmatched does not nest" {
     let atn = build_atn(&parse("grammar T;\ns : L ID | ID R | L s R ;\nID : [a-z]+ ;\nL : '(' ;\nR : ')' ;\n").unwrap());
     assert atn_groups(&atn).is_empty();
 }
+
+use { SllExplorer } from "../src/emit/atn_sll.wado";
+
+/// The alternative `dfa` settles reading `tokens`, or -1 where it asks.
+fn dfa_pick(dfa: &SllDfa, tokens: List<i32>) -> i32 {
+    let mut node = 0;
+    let mut at = 0;
+    loop {
+        match &dfa.nodes[node] {
+            Alt(a) => return *a,
+            _::Ask => return -1,
+            Branch(edges) => {
+                if at >= tokens.len() {
+                    return -1;
+                }
+                let Some(e) = edges.iter_ref().find(|e| e.tokens.contains(&tokens[at])) else {
+                    return -1;
+                };
+                node = e.to;
+                at += 1;
+            },
+        }
+    }
+}
+
+// Kinds: ID 0, DOT 1, X 2, Y 3, EOF 4. Only the token after the chain tells the
+// alternatives apart, however long the chain is.
+test "a lookahead DFA loops where a chain repeats" {
+    let atn = build_atn(&parse("grammar T;\ns : ID (DOT ID)* X | ID (DOT ID)* Y ;\nID : [a-z]+ ;\nDOT : '.' ;\nX : 'x' ;\nY : 'y' ;\n").unwrap());
+    let dfa = SllExplorer::new(&atn, 4, false).explore(rule_block_decision(&atn, 0));
+    assert dfa_pick(&dfa, [0, 2]) == 0;
+    assert dfa_pick(&dfa, [0, 1, 0, 1, 0, 1, 0, 1, 0, 3]) == 1;
+    assert dfa_pick(&dfa, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 2]) == 0;
+}

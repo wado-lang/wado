@@ -4249,21 +4249,8 @@ fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
                 if pos + 1 < tokens.len() {
                     match tokens[pos + 1] {
                         == TK_LIT_COMMA => {
-                            if pos + 2 < tokens.len() {
-                                match tokens[pos + 2] {
-                                    == TK_ID => {
-                                        if pos + 3 < tokens.len() {
-                                            match tokens[pos + 3] {
-                                                == TK_LIT_J | == TK_LIT_T => {
-                                                    return 1;
-                                                },
-                                                _ => {},
-                                            };
-                                        }
-                                    },
-                                    _ => {},
-                                };
-                            }
+                            let alt = atn_dfa_1(tokens, pos + 2);
+                            if alt >= 0 { return alt; }
                         },
                         == TK_LIT_J => {
                             return 1;
@@ -4303,5 +4290,34 @@ fn atn_decide_4(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
         };
     }
     return atn_predict_once(&ATN_SIM, 4, atn, tokens, pos, TK_EOF, min_prec);
+}
+
+fn atn_dfa_0(tokens: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_LIT_COMMA => {
+                let alt = atn_dfa_1(tokens, pos + 1);
+                if alt >= 0 { return alt; }
+            },
+            == TK_LIT_J | == TK_LIT_T => {
+                return 1;
+            },
+            _ => {},
+        };
+    }
+    return -1;
+}
+
+fn atn_dfa_1(tokens: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_ID => {
+                let alt = atn_dfa_0(tokens, pos + 1);
+                if alt >= 0 { return alt; }
+            },
+            _ => {},
+        };
+    }
+    return -1;
 }
 

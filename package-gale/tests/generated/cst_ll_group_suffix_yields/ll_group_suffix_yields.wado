@@ -4233,21 +4233,8 @@ fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
     if pos < tokens.len() {
         match tokens[pos] {
             == TK_ID => {
-                if pos + 1 < tokens.len() {
-                    match tokens[pos + 1] {
-                        == TK_SEP => {
-                            if pos + 2 < tokens.len() {
-                                match tokens[pos + 2] {
-                                    == TK_STAR | == TK_LBRACE => {
-                                        return 0;
-                                    },
-                                    _ => {},
-                                };
-                            }
-                        },
-                        _ => {},
-                    };
-                }
+                let alt = atn_dfa_1(tokens, pos + 1);
+                if alt >= 0 { return alt; }
             },
             == TK_SEP => {
                 return 0;
@@ -4278,5 +4265,34 @@ fn atn_decide_3(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
         };
     }
     return atn_predict_once(&ATN_SIM, 3, atn, tokens, pos, TK_EOF, min_prec);
+}
+
+fn atn_dfa_0(tokens: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_ID => {
+                let alt = atn_dfa_1(tokens, pos + 1);
+                if alt >= 0 { return alt; }
+            },
+            == TK_STAR | == TK_LBRACE => {
+                return 0;
+            },
+            _ => {},
+        };
+    }
+    return -1;
+}
+
+fn atn_dfa_1(tokens: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_SEP => {
+                let alt = atn_dfa_0(tokens, pos + 1);
+                if alt >= 0 { return alt; }
+            },
+            _ => {},
+        };
+    }
+    return -1;
 }
 

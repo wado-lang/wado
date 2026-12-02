@@ -156,6 +156,40 @@ fn config_of(key: i64) -> SllConfig {
     return place_of(key / ALT_BITS, (key % ALT_BITS) as i32);
 }
 
+/// `configs` with their escape frames renumbered `1..=k` in order, sorted, and
+/// `k`. Only which configurations left the decision rule at one step matters,
+/// not which step that was, so two sets that differ only in the numbering
+/// read the same tokens alike, at any depth.
+fn relabeled(configs: List<i64>) -> [List<i64>, i32] {
+    let mut label = List::<i32>::filled(SLL_BOTTOMS, 0);
+    for let key of &configs {
+        label[bottom_of(*key / ALT_BITS)] = 1;
+    }
+    let mut k = 0;
+    let mut moved = false;
+    for let b of 1..<SLL_BOTTOMS {
+        if label[b] > 0 {
+            k += 1;
+            label[b] = k;
+            moved = moved || k != b;
+        }
+    }
+    if !moved {
+        return [configs, k];
+    }
+    let mut out: List<i64> = configs
+        .iter_ref()
+        .map(|key| {
+            let c = config_of(*key);
+            let b = c.stack % SLL_BOTTOMS;
+            let stack = if b == SLL_NO_CALLER { c.stack } else { c.stack - b + label[b] };
+            return place_key(c.state, c.pr, stack) * ALT_BITS + (*key % ALT_BITS);
+        })
+        .collect();
+    out.sort();
+    return [out, k];
+}
+
 /// A set of keys that empties in constant time, so one serves every closure:
 /// a slot is in the set only while it carries the current stamp. A fresh
 /// `HashSet` per closure cost a fifth of the explorer's time.
@@ -697,26 +731,37 @@ impl SllExplorer {
                 kinds: self.atn.num_tokens,
             };
         };
-        let mut b = DfaBuild::new(start);
+        let [start, step] = relabeled(start);
+        let mut b = DfaBuild::new(start, step);
         for let mut n = 0; n < b.configs.len(); n += 1 {
             self.branch(&mut b, n);
         }
         return SllDfa { nodes: prune_asking(b.resolved_nodes()), kinds: self.atn.num_tokens };
     }
 
-    /// Settle node `n`, or give it the edges the tokens after it take.
+    /// Settle node `n`, or give it the edges the tokens after it take. A node
+    /// whose closure an earlier one holds is that node, at whatever depth, so
+    /// a chain that comes back to where it was loops. A closure no node holds
+    /// is a new state only short of `SLL_MAX_DEPTH`; past it, the node asks.
     fn branch(&mut self, b: &mut DfaBuild, n: i32) {
         if !b.closed[n] {
-            let d = b.depth[n];
-            let Some(closure) = self.closure(&b.configs[n], d) else {
+            if b.step[n] + 1 >= SLL_BOTTOMS {
+                return;
+            }
+            let Some(closure) = self.closure(&b.configs[n], b.step[n]) else {
                 return;
             };
-            if let Some(known) = b.node_at[d].get(closure) {
+            let [closure, step] = relabeled(closure);
+            if let Some(known) = b.node_at.get(closure) {
                 b.alias[n] = known;
                 return;
             }
-            b.node_at[d][closure] = n;
+            if b.depth[n] >= SLL_MAX_DEPTH {
+                return;
+            }
+            b.node_at[closure] = n;
             b.configs[n] = closure;
+            b.step[n] = step;
             b.closed[n] = true;
         }
         if let Some(alt) = SllExplorer::settled(&b.configs[n]) {
@@ -729,37 +774,31 @@ impl SllExplorer {
         let d = b.depth[n] + 1;
         let mut edges: List<SllEdge> = [];
         for let [token, moved] of self.moves(&b.configs[n]) {
+            let [moved, step] = relabeled(moved);
             // A closure is the union of its seeds' places' closures, each
             // carrying its seed's alternative, so it settles where its seeds
-            // do, unless no seed's place reaches anything. Short of distinct
-            // places closing over one place, it settles nothing else, and a
-            // node at the last depth that does not settle asks.
+            // do, unless no seed's place reaches anything.
             let to = if let Some(alt) = SllExplorer::settled(&moved) {
-                if !self.reaches_any(&moved, d) {
+                if !self.reaches_any(&moved, step) {
                     continue;
                 }
                 if let Some(known) = b.alt_node.get(alt) {
                     known;
                 } else {
-                    let Some(id) = b.add_node(moved, d, true) else {
+                    let Some(id) = b.add_node(moved, d, step, true) else {
                         continue;
                     };
                     b.alt_node[alt] = id;
                     id;
                 }
+            } else if let Some(known) = b.moved_at.get(moved) {
+                known;
             } else {
-                if d == SLL_MAX_DEPTH {
+                let Some(id) = b.add_node(moved, d, step, false) else {
                     continue;
-                }
-                if let Some(known) = b.moved_at[d].get(moved) {
-                    known;
-                } else {
-                    let Some(id) = b.add_node(moved, d, false) else {
-                        continue;
-                    };
-                    b.moved_at[d][moved] = id;
-                    id;
-                }
+                };
+                b.moved_at[moved] = id;
+                id;
             };
             add_edge(&mut edges, token, to);
         }
@@ -768,56 +807,55 @@ impl SllExplorer {
 }
 
 /// A decision's DFA while it is explored. A node that leaves alternatives
-/// open is its configurations at a depth, so the DFA has no cycle and the
-/// emitted matches nest at most `SLL_MAX_DEPTH` deep. One that settles is its
+/// open is its configurations, `relabeled`; one that settles is its
 /// alternative.
 ///
 /// A node holds the configurations it moved to until it is branched, and only
 /// then their closure, so a node the budget never reaches costs none of it. A
-/// node whose closure another node at its depth holds already is an alias of
-/// that node. A node settled by the configurations it moved to needs no
-/// closure, so it starts `closed`.
+/// node whose closure another node holds already is an alias of that node. A
+/// node settled by the configurations it moved to needs no closure, so it
+/// starts `closed`.
 struct DfaBuild {
     nodes: List<SllNode>,
     configs: List<List<i64>>,
+    /// Per node, how many tokens lead to it first, and how many escape frames
+    /// its configurations stand on.
     depth: List<i32>,
+    step: List<i32>,
     closed: List<bool>,
     alias: List<i32>,
-    /// By depth, the node each closure or moved set is.
-    node_at: List<HashMap<List<i64>, i32>>,
-    moved_at: List<HashMap<List<i64>, i32>>,
+    /// The node each closure or moved set is.
+    node_at: HashMap<List<i64>, i32>,
+    moved_at: HashMap<List<i64>, i32>,
     alt_node: HashMap<i32, i32>,
 }
 
 impl DfaBuild {
-    fn new(start: List<i64>) -> DfaBuild {
-        let mut node_at: List<HashMap<List<i64>, i32>> = [];
-        let mut moved_at: List<HashMap<List<i64>, i32>> = [];
-        for let _ of 0..=SLL_MAX_DEPTH {
-            node_at.push(HashMap::new());
-            moved_at.push(HashMap::new());
-        }
-        node_at[0][start] = 0;
+    fn new(start: List<i64>, step: i32) -> DfaBuild {
+        let mut node_at = HashMap::<List<i64>, i32>::new();
+        node_at[start] = 0;
         return DfaBuild {
             nodes: [SllNode::Ask],
             configs: [start],
             depth: [0],
+            step: [step],
             closed: [true],
             alias: [-1],
             node_at,
-            moved_at,
+            moved_at: HashMap::new(),
             alt_node: HashMap::new(),
         };
     }
 
-    /// A new node holding `held` at depth `d`, closed or not, unless the DFA
-    /// holds `SLL_MAX_STATES` already.
-    fn add_node(&mut self, held: List<i64>, d: i32, closed: bool) -> Option<i32> {
+    /// A new node holding `held` at depth `d` on `step` escape frames, closed
+    /// or not, unless the DFA holds `SLL_MAX_STATES` already.
+    fn add_node(&mut self, held: List<i64>, d: i32, step: i32, closed: bool) -> Option<i32> {
         if self.configs.len() >= SLL_MAX_STATES {
             return null;
         }
         self.configs.push(held);
         self.depth.push(d);
+        self.step.push(step);
         self.closed.push(closed);
         self.alias.push(-1);
         self.nodes.push(SllNode::Ask);
@@ -885,42 +923,42 @@ fn add_edge(edges: &mut List<SllEdge>, token: i32, to: i32) {
     });
 }
 
-/// The DFA with every node that can only ask turned into `Ask`, the edges to
-/// one dropped, and the edges to one alternative merged into one edge.
+/// The DFA with every node that cannot reach an alternative turned into
+/// `Ask`, the edges to one dropped, and the edges to one alternative merged
+/// into one edge.
 fn prune_asking(nodes: List<SllNode>) -> List<SllNode> {
-    let mut out = nodes;
-    let mut node_of_alt = HashMap::<i32, i32>::new();
-    for let mut n = 0; n < out.len(); n += 1 {
-        if let Alt(a) = &out[n] && !node_of_alt.contains_key(*a) {
-            node_of_alt[*a] = n;
-        }
-    }
+    let mut decides: List<bool> = nodes.iter_ref().map(|n| n matches { Alt(_) }).collect();
     let mut changed = true;
     while changed {
         changed = false;
-        for let mut n = 0; n < out.len(); n += 1 {
-            if let Branch(edges) = &out[n] {
-                let mut kept: List<SllEdge> = [];
-                for let e of edges {
-                    let to = if let Alt(a) = &out[e.to] {
-                        node_of_alt[*a];
-                    } else {
-                        e.to;
-                    };
-                    if !out[to] matches { _::Ask } {
-                        for let t of &e.tokens {
-                            add_edge(&mut kept, *t, to);
-                        }
+        for let n of 0..<nodes.len() {
+            if !decides[n] && nodes[n] matches { Branch(edges) && edges.iter_ref().any(|e| decides[e.to]) } {
+                decides[n] = true;
+                changed = true;
+            }
+        }
+    }
+    let mut node_of_alt = HashMap::<i32, i32>::new();
+    for let n of 0..<nodes.len() {
+        if let Alt(a) = &nodes[n] && !node_of_alt.contains_key(*a) {
+            node_of_alt[*a] = n;
+        }
+    }
+    let mut out = nodes;
+    for let n of 0..<out.len() {
+        if !decides[n] {
+            out[n] = SllNode::Ask;
+        } else if let Branch(edges) = &nodes[n] {
+            let mut kept: List<SllEdge> = [];
+            for let e of edges {
+                if decides[e.to] {
+                    let to = if let Alt(a) = &nodes[e.to] { node_of_alt[*a] } else { e.to };
+                    for let t of &e.tokens {
+                        add_edge(&mut kept, *t, to);
                     }
                 }
-                if kept.is_empty() {
-                    out[n] = SllNode::Ask;
-                    changed = true;
-                } else if kept != *edges {
-                    out[n] = SllNode::Branch(kept);
-                    changed = true;
-                }
             }
+            out[n] = SllNode::Branch(kept);
         }
     }
     return out;
@@ -951,16 +989,37 @@ impl SllForest {
         return self.readers[node] > 1 && self.nodes[node] matches { Branch(_) };
     }
 
-    /// Add `dfa`, and return the node its start is.
+    /// Add `dfa`, and return the node its start is. A node on a loop is kept
+    /// as it is, not merged with another, and is emitted as a function.
     pub fn add(&mut self, dfa: &SllDfa) -> i32 {
         assert dfa.kinds == self.kinds;
         let mut node_of = List::<i32>::filled(dfa.nodes.len(), -1);
-        for let n of successors_first(&dfa.nodes) {
+        let order = successors_first(&dfa.nodes);
+        let looped = looped_nodes(&dfa.nodes);
+        for let n of &order {
+            if looped[*n] {
+                node_of[*n] = self.nodes.len();
+                self.nodes.push(SllNode::Ask);
+                // One more than its readers, so the loop's own edge makes it
+                // `shared`, a function the loop calls.
+                self.readers.push(1);
+            }
+        }
+        for let n of order {
             let node = if let Branch(edges) = &dfa.nodes[n] {
                 SllNode::Branch(redirected(edges, &|to: i32| node_of[to]));
             } else {
                 dfa.nodes[n];
             };
+            if looped[n] {
+                if let Branch(edges) = &node {
+                    for let e of edges {
+                        self.readers[e.to] += 1;
+                    }
+                }
+                self.nodes[node_of[n]] = node;
+                continue;
+            }
             node_of[n] = if let Some(id) = self.id_of.get(node) {
                 id;
             } else {
@@ -978,6 +1037,81 @@ impl SllForest {
         self.readers[node_of[0]] += 1;
         return node_of[0];
     }
+}
+
+/// Per node, whether it lies on a loop: in a strongly connected component of
+/// more than one node, or with an edge to itself (Tarjan's algorithm).
+fn looped_nodes(nodes: &List<SllNode>) -> List<bool> {
+    let count = nodes.len();
+    let mut targets: List<List<i32>> = [];
+    for let n of nodes {
+        let mut to: List<i32> = [];
+        if let Branch(edges) = n {
+            for let e of edges {
+                to.push(e.to);
+            }
+        }
+        targets.push(to);
+    }
+    let mut index = List::<i32>::filled(count, -1);
+    let mut low = List::<i32>::filled(count, 0);
+    let mut on_stack = List::<bool>::filled(count, false);
+    let mut looped = List::<bool>::filled(count, false);
+    let mut stack: List<i32> = [];
+    let mut calls: List<[i32, i32]> = [];
+    let mut next = 0;
+    for let root of 0..<count {
+        if index[root] >= 0 {
+            continue;
+        }
+        index[root] = next;
+        low[root] = next;
+        next += 1;
+        stack.push(root);
+        on_stack[root] = true;
+        calls.push([root, 0]);
+        while let Some([v, i]) = calls.last() {
+            if i < targets[v].len() {
+                calls[calls.len() - 1] = [v, i + 1];
+                let w = targets[v][i];
+                if w == v {
+                    looped[v] = true;
+                }
+                if index[w] < 0 {
+                    index[w] = next;
+                    low[w] = next;
+                    next += 1;
+                    stack.push(w);
+                    on_stack[w] = true;
+                    calls.push([w, 0]);
+                } else if on_stack[w] {
+                    low[v] = i32::min(low[v], index[w]);
+                }
+                continue;
+            }
+            calls.pop();
+            if let Some([u, _]) = calls.last() {
+                low[u] = i32::min(low[u], low[v]);
+            }
+            if low[v] == index[v] {
+                let mut members: List<i32> = [];
+                loop {
+                    let w = stack.pop().unwrap();
+                    on_stack[w] = false;
+                    members.push(w);
+                    if w == v {
+                        break;
+                    }
+                }
+                if members.len() > 1 {
+                    for let m of members {
+                        looped[m] = true;
+                    }
+                }
+            }
+        }
+    }
+    return looped;
 }
 
 /// The nodes reached from node 0, each after every node its edges lead to.

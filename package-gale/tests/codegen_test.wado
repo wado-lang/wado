@@ -8306,3 +8306,20 @@ test "a shape optional enters where its caller's continuation still parses after
     let got = parses(grammar, "s", ["x", "xx", "xa"], &LONGEST);
     assert got == "x => (s (r (t x)))\nxx => (s (r (t x)) x)\nxa => (s (r (t x) a))\n";
 }
+
+// Only the token after the chain tells the alternatives apart, however long the
+// chain is, so the lookahead DFA loops over it. Trees from the jar.
+test "a decision a chain of any length leads to parses through a looping DFA" {
+    let g4 = "grammar Chain;
+s : ID (DOT ID)* X | ID (DOT ID)* Y ;
+ID : [a-w]+ ;
+DOT : '.' ;
+X : 'x' ;
+Y : 'y' ;
+WS : ' ' -> skip ;
+";
+    let inputs: List<String> = ["a x", "a.b.c.d.e.f y"];
+    let want = "a x => (s a x)\na.b.c.d.e.f y => (s a . b . c . d . e . f y)\n";
+    assert parses(g4, "s", inputs) == want;
+    assert parses(g4, "s", inputs, &GenerateOptions { prediction: PredictionMode::Verify }) == want;
+}

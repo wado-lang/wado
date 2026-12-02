@@ -5023,8 +5023,21 @@ fn atn_gated_0(tokens: &Array<i32>, pos: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TK_ID => {
-                let alt = atn_dfa_4(tokens, pos + 1);
-                if alt >= 0 { return alt; }
+                if pos + 1 < tokens.len() {
+                    match tokens[pos + 1] {
+                        == TK_EQ => {
+                            let alt = atn_dfa_1(tokens, pos + 2);
+                            if alt >= 0 { return alt; }
+                        },
+                        == TK_RB => {
+                            return 1;
+                        },
+                        == TK_SEMI => {
+                            return 0;
+                        },
+                        _ => {},
+                    };
+                }
             },
             _ => {},
         };
@@ -5036,8 +5049,21 @@ fn atn_gated_1(tokens: &Array<i32>, pos: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TK_ID => {
-                let alt = atn_dfa_4(tokens, pos + 1);
-                if alt >= 0 { return alt; }
+                if pos + 1 < tokens.len() {
+                    match tokens[pos + 1] {
+                        == TK_EQ => {
+                            let alt = atn_dfa_7(tokens, pos + 2);
+                            if alt >= 0 { return alt; }
+                        },
+                        == TK_RB => {
+                            return 1;
+                        },
+                        == TK_SEMI => {
+                            return 0;
+                        },
+                        _ => {},
+                    };
+                }
             },
             == TK_RB => {
                 return 1;
@@ -5095,34 +5121,63 @@ fn atn_gated_3(tokens: &Array<i32>, pos: i32) -> i32 {
     return -1;
 }
 
-fn atn_dfa_4(tokens: &Array<i32>, pos: i32) -> i32 {
+fn atn_dfa_0(tokens: &Array<i32>, pos: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TK_EQ => {
-                if pos + 1 < tokens.len() {
-                    match tokens[pos + 1] {
-                        == TK_ID => {
-                            if pos + 2 < tokens.len() {
-                                match tokens[pos + 2] {
-                                    == TK_RB => {
-                                        return 1;
-                                    },
-                                    == TK_SEMI => {
-                                        return 0;
-                                    },
-                                    _ => {},
-                                };
-                            }
-                        },
-                        _ => {},
-                    };
-                }
+                let alt = atn_dfa_1(tokens, pos + 1);
+                if alt >= 0 { return alt; }
             },
             == TK_RB => {
                 return 1;
             },
             == TK_SEMI => {
                 return 0;
+            },
+            _ => {},
+        };
+    }
+    return -1;
+}
+
+fn atn_dfa_1(tokens: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_ID => {
+                let alt = atn_dfa_0(tokens, pos + 1);
+                if alt >= 0 { return alt; }
+            },
+            _ => {},
+        };
+    }
+    return -1;
+}
+
+fn atn_dfa_6(tokens: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_EQ => {
+                let alt = atn_dfa_7(tokens, pos + 1);
+                if alt >= 0 { return alt; }
+            },
+            == TK_RB => {
+                return 1;
+            },
+            == TK_SEMI => {
+                return 0;
+            },
+            _ => {},
+        };
+    }
+    return -1;
+}
+
+fn atn_dfa_7(tokens: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_ID => {
+                let alt = atn_dfa_6(tokens, pos + 1);
+                if alt >= 0 { return alt; }
             },
             _ => {},
         };
