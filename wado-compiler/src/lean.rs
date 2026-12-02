@@ -114,9 +114,7 @@ pub fn translate(flat: &FlatPackage, roots: &[String]) -> Result<String, LeanErr
         if !functions.contains_key(&key) {
             tr.refused.push(LeanError {
                 function: root.clone(),
-                message:
-                    "the entry module has no such function, or nothing uses it and it is not `pub`"
-                        .to_string(),
+                message: "the entry module has no such function".to_string(),
             });
             continue;
         }

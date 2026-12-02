@@ -328,7 +328,13 @@ fn a_binding_before_a_panic_is_kept() {
 }
 
 #[test]
-fn a_private_function_nothing_uses_is_not_there() {
-    let error = translate("fn f() {}\n", &["f"]).unwrap_err();
-    assert!(error.message.contains("nothing uses it"), "{error}");
+fn a_private_function_nothing_uses_is_translated() {
+    let lean = translate("fn f() {}\n", &["f"]).unwrap();
+    assert!(lean.contains("def f : Wado.M (Unit) := do"), "{lean}");
+}
+
+#[test]
+fn a_function_the_entry_module_lacks_is_refused() {
+    let error = translate("fn f() {}\n", &["g"]).unwrap_err();
+    assert!(error.message.contains("no such function"), "{error}");
 }
