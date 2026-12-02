@@ -32350,7 +32350,7 @@ fn scan_type_selector(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, fol
 
 fn scan_type_namespace_prefix(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, follow: i64 = 0) -> i32 {
     let mut pos = pos;
-    if pos < tokens.len() && _kind_set_15(tokens[pos]) {
+    if pos < tokens.len() && _kind_set_11(tokens[pos]) {
         let sp = pos;
         pos += 1;
         if pos < 0 { pos = sp; }
@@ -32400,7 +32400,7 @@ fn scan_attrib(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, follow: i6
     pos = scan_ws(tokens, pos, atn, follow_push(FOLLOW_SITE_50, follow));
     atn.stack.pop();
     if pos < 0 { return -1; }
-    if pos < tokens.len() && _kind_set_11(tokens[pos]) {
+    if pos < tokens.len() && _kind_set_12(tokens[pos]) {
         let sp = pos;
         sg_69_done: {
             sg_69: {
@@ -32409,7 +32409,7 @@ fn scan_attrib(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, follow: i6
                 pos = scan_ws(tokens, pos, atn, follow_push(FOLLOW_SITE_51, follow));
                 atn.stack.pop();
                 if pos < 0 { break sg_69; }
-                if pos >= tokens.len() || !_kind_set_12(tokens[pos]) { break sg_69; }
+                if pos >= tokens.len() || !_kind_set_13(tokens[pos]) { break sg_69; }
                 pos += 1;
                 atn.stack.push(656);
                 pos = scan_ws(tokens, pos, atn, follow_push(FOLLOW_SITE_53, follow));
@@ -32473,7 +32473,7 @@ fn scan_expression(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, follow
     let mut pos = pos;
     sg_67_done: {
         sg_67: {
-            if pos >= tokens.len() || !_kind_set_14(tokens[pos]) { break sg_67; }
+            if pos >= tokens.len() || !_kind_set_15(tokens[pos]) { break sg_67; }
             pos += 1;
             atn.stack.push(704);
             pos = scan_ws(tokens, pos, atn, follow_push(FOLLOW_SITE_57, follow));
@@ -32528,7 +32528,7 @@ fn scan_negation_arg(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, foll
     let mut pos = pos;
     let kind = if pos < tokens.len() { tokens[pos] } else { TK_EOF };
     if _kind_set_9(kind) {
-        if _kind_set_15(kind) {
+        if _kind_set_11(kind) {
             let _atn_alt = atn_decide_56(atn, tokens, pos, 0);
             if _atn_alt < 0 {
                 return -1;
@@ -35274,19 +35274,7 @@ fn _parse_namespace___inner_alt_0(p: &mut Parser, follow: i64 = 0) {
     p.atn_ret_pending = 309;
     _parse_ws(p, follow_push(FOLLOW_SITE_18, follow));
     if !SYNC_16.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_16, &EXPECTED_16); }
-    let mut opt_scan_pos: i32 = -1;
-    opt_scan: {
-        let tokens = &p.kinds;
-        let mut pos: i32 = p.pos;
-        if pos >= tokens.len() || !_kind_set_3(tokens[pos]) { break opt_scan; }
-        pos += 1;
-        p.atn.stack.push(317);
-        pos = scan_ws(tokens, pos, &mut p.atn, follow_push(FOLLOW_SITE_11, follow));
-        p.atn.stack.pop();
-        if pos < 0 { break opt_scan; }
-        opt_scan_pos = pos;
-    }
-    if opt_scan_pos >= 0 {
+    if _kind_set_3(p.peek_kind()) {
         p.site = 27;
         p.atn_ret_pending = 315;
         _parse_namespace_prefix(p);
@@ -35374,19 +35362,7 @@ fn _parse_namespace___inner_alt_1(p: &mut Parser, follow: i64 = 0) {
     p.atn_ret_pending = 333;
     _parse_ws(p, follow_push(FOLLOW_SITE_20, follow));
     if !SYNC_16.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_16, &EXPECTED_16); }
-    let mut opt_scan_pos: i32 = -1;
-    opt_scan: {
-        let tokens = &p.kinds;
-        let mut pos: i32 = p.pos;
-        if pos >= tokens.len() || !_kind_set_3(tokens[pos]) { break opt_scan; }
-        pos += 1;
-        p.atn.stack.push(341);
-        pos = scan_ws(tokens, pos, &mut p.atn, follow_push(FOLLOW_SITE_16, follow));
-        p.atn.stack.pop();
-        if pos < 0 { break opt_scan; }
-        opt_scan_pos = pos;
-    }
-    if opt_scan_pos >= 0 {
+    if _kind_set_3(p.peek_kind()) {
         p.site = 33;
         p.atn_ret_pending = 339;
         _parse_namespace_prefix(p);
@@ -36468,30 +36444,9 @@ fn _parse_type_selector(p: &mut Parser, follow: i64 = 0) {
 
 fn _parse_type_namespace_prefix__inner(p: &mut Parser, follow: i64 = 0) {
     if !SYNC_33.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_33, &EXPECTED_33); }
-    let mut gd_winner: i32 = -1;
-    let mut gd_best: i32 = -1;
-    let gd_kind = p.peek_kind();
-    if _kind_set_3(gd_kind) {
-        gd_winner = 0;
-        gd_scan: {
-            let tokens = &p.kinds;
-            let mut pos: i32 = p.pos;
-            if pos >= tokens.len() || !_kind_set_3(tokens[pos]) { break gd_scan; }
-            pos += 1;
-            gd_best = pos;
-        }
-    } else if gd_kind == TK_Multiply {
-        gd_winner = 1;
-        gd_scan_2: {
-            let tokens = &p.kinds;
-            let mut pos: i32 = p.pos;
-            if pos >= tokens.len() || tokens[pos] != TK_Multiply { break gd_scan_2; }
-            pos += 1;
-            gd_best = pos;
-        }
-    }
-    if gd_best >= 0 {
-        if gd_winner == 0 {
+    if _kind_set_11(p.peek_kind()) {
+        let grp_kind = p.peek_kind();
+        if _kind_set_3(grp_kind) {
             p.site = 95;
             p.atn_ret_pending = 602;
             _parse_ident(p);
@@ -36589,7 +36544,7 @@ fn _parse_attrib__inner(p: &mut Parser, follow: i64 = 0) {
                 pos = scan_ws(tokens, pos, &mut p.atn, follow_push(FOLLOW_SITE_50, follow));
                 p.atn.stack.pop();
                 if pos < 0 { break opt_enter_scan; }
-                if pos < tokens.len() && _kind_set_11(tokens[pos]) {
+                if pos < tokens.len() && _kind_set_12(tokens[pos]) {
                     let sp = pos;
                     sg_20_done: {
                         sg_20: {
@@ -36598,7 +36553,7 @@ fn _parse_attrib__inner(p: &mut Parser, follow: i64 = 0) {
                             pos = scan_ws(tokens, pos, &mut p.atn, follow_push(FOLLOW_SITE_51, follow));
                             p.atn.stack.pop();
                             if pos < 0 { break sg_20; }
-                            if pos >= tokens.len() || !_kind_set_12(tokens[pos]) { break sg_20; }
+                            if pos >= tokens.len() || !_kind_set_13(tokens[pos]) { break sg_20; }
                             pos += 1;
                             p.atn.stack.push(656);
                             pos = scan_ws(tokens, pos, &mut p.atn, follow_push(FOLLOW_SITE_53, follow));
@@ -36629,31 +36584,12 @@ fn _parse_attrib__inner(p: &mut Parser, follow: i64 = 0) {
     p.atn_ret_pending = 638;
     _parse_ws(p, follow_push(FOLLOW_SITE_50, follow));
     if !SYNC_37.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_37, &EXPECTED_37); }
-    let mut opt_scan_pos: i32 = -1;
-    opt_scan: {
-        let tokens = &p.kinds;
-        let mut pos: i32 = p.pos;
-        if pos >= tokens.len() || !_kind_set_11(tokens[pos]) { break opt_scan; }
-        pos += 1;
-        p.atn.stack.push(648);
-        pos = scan_ws(tokens, pos, &mut p.atn, follow_push(FOLLOW_SITE_51, follow));
-        p.atn.stack.pop();
-        if pos < 0 { break opt_scan; }
-        if pos >= tokens.len() || !_kind_set_12(tokens[pos]) { break opt_scan; }
-        pos += 1;
-        p.atn.stack.push(656);
-        pos = scan_ws(tokens, pos, &mut p.atn, follow_push(FOLLOW_SITE_53, follow));
-        p.atn.stack.pop();
-        if pos < 0 { break opt_scan; }
-        opt_scan_pos = pos;
-    }
-    if opt_scan_pos >= 0 {
-        if !SYNC_38.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_38, &EXPECTED_38); }
-        p.expect_set(&SYNC_38, &EXPECTED_38);
+    if _kind_set_12(p.peek_kind()) {
+        p.take();
         p.site = 103;
         p.atn_ret_pending = 648;
         _parse_ws(p, follow_push(FOLLOW_SITE_51, follow));
-        if !SYNC_39.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_39, &EXPECTED_39); }
+        if !SYNC_38.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_38, &EXPECTED_38); }
         let grp_kind = p.peek_kind();
         if _kind_set_3(grp_kind) {
             p.site = 104;
@@ -36662,7 +36598,7 @@ fn _parse_attrib__inner(p: &mut Parser, follow: i64 = 0) {
         } else if grp_kind == TK_String_ {
             p.take();
         } else {
-            p.no_viable("no viable alternative", p.peek_span(), &EXPECTED_39);
+            p.no_viable("no viable alternative", p.peek_span(), &EXPECTED_38);
         }
         p.site = 105;
         p.atn_ret_pending = 656;
@@ -36679,12 +36615,12 @@ fn _parse_attrib(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_pseudo__inner(p: &mut Parser, follow: i64 = 0) {
-    p.expect(TK_Colon, &SYNC_40, false);
-    if !SYNC_40.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_40, &EXPECTED_40); }
+    p.expect(TK_Colon, &SYNC_39, false);
+    if !SYNC_39.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_39, &EXPECTED_39); }
     if p.peek_kind() == TK_Colon {
         p.take();
     }
-    if !SYNC_41.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_41, &EXPECTED_41); }
+    if !SYNC_40.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_40, &EXPECTED_40); }
     let grp_kind = p.peek_kind();
     if _kind_set_3(grp_kind) {
         p.site = 106;
@@ -36695,7 +36631,7 @@ fn _parse_pseudo__inner(p: &mut Parser, follow: i64 = 0) {
         p.atn_ret_pending = 672;
         _parse_functional_pseudo(p, follow);
     } else {
-        p.no_viable("no viable alternative", p.peek_span(), &EXPECTED_41);
+        p.no_viable("no viable alternative", p.peek_span(), &EXPECTED_40);
     }
     return;
 }
@@ -36707,7 +36643,7 @@ fn _parse_pseudo(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_functional_pseudo__inner(p: &mut Parser, follow: i64 = 0) {
-    p.expect(TK_Function_, &SYNC_42, false);
+    p.expect(TK_Function_, &SYNC_41, false);
     p.site = 108;
     p.atn_ret_pending = 678;
     _parse_ws(p, follow_push(FOLLOW_SITE_54, follow));
@@ -36725,18 +36661,18 @@ fn _parse_functional_pseudo(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_expression__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_43.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_43, &EXPECTED_43); }
+    if !SYNC_42.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_42, &EXPECTED_42); }
     _first_iter: {
-        if !SYNC_43.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_43, &EXPECTED_43); }
+        if !SYNC_42.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_42, &EXPECTED_42); }
         let grp_kind = p.peek_kind();
-        if _kind_set_13(grp_kind) {
+        if _kind_set_14(grp_kind) {
             p.take();
         } else if _kind_set_3(grp_kind) {
             p.site = 110;
             p.atn_ret_pending = 702;
             _parse_ident(p);
         } else {
-            p.no_viable("no viable alternative", p.peek_span(), &EXPECTED_43);
+            p.no_viable("no viable alternative", p.peek_span(), &EXPECTED_42);
         }
         p.site = 111;
         p.atn_ret_pending = 704;
@@ -36750,7 +36686,7 @@ fn _parse_expression__inner(p: &mut Parser, follow: i64 = 0) {
         if !p.recovering && !p.speculating {
             let mut rs_enters = false;
             loop {
-                if !_kind_set_14(p.peek_kind()) { break; }
+                if !_kind_set_15(p.peek_kind()) { break; }
                 if follow_yields(&p.kinds, p.pos, follow, &FOLLOW_TABLES, TK_EOF) {
                     let mut iter_scan_pos: i32 = -1;
                     iter_scan: {
@@ -36758,7 +36694,7 @@ fn _parse_expression__inner(p: &mut Parser, follow: i64 = 0) {
                         let mut pos: i32 = p.pos;
                         sg_21_done: {
                             sg_21: {
-                                if pos >= tokens.len() || !_kind_set_14(tokens[pos]) { break sg_21; }
+                                if pos >= tokens.len() || !_kind_set_15(tokens[pos]) { break sg_21; }
                                 pos += 1;
                                 p.atn.stack.push(704);
                                 pos = scan_ws(tokens, pos, &mut p.atn, follow_push(FOLLOW_SITE_57, follow));
@@ -36778,16 +36714,16 @@ fn _parse_expression__inner(p: &mut Parser, follow: i64 = 0) {
             atn_shadow(55, 1, p.pos, if rs_enters { 0 } else { 1 }, if rs_simulated_63 { 0 } else { 1 });
         }
         if !rs_simulated_63 { break; }
-        if !SYNC_43.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_43, &EXPECTED_43); }
+        if !SYNC_42.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_42, &EXPECTED_42); }
         let grp_kind = p.peek_kind();
-        if _kind_set_13(grp_kind) {
+        if _kind_set_14(grp_kind) {
             p.take();
         } else if _kind_set_3(grp_kind) {
             p.site = 110;
             p.atn_ret_pending = 702;
             _parse_ident(p);
         } else {
-            p.no_viable("no viable alternative", p.peek_span(), &EXPECTED_43);
+            p.no_viable("no viable alternative", p.peek_span(), &EXPECTED_42);
         }
         p.site = 111;
         p.atn_ret_pending = 704;
@@ -36803,7 +36739,7 @@ fn _parse_expression(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_negation__inner(p: &mut Parser, follow: i64 = 0) {
-    p.expect(TK_PseudoNot, &SYNC_44, false);
+    p.expect(TK_PseudoNot, &SYNC_43, false);
     p.site = 112;
     p.atn_ret_pending = 712;
     _parse_ws(p, follow_push(FOLLOW_SITE_58, follow));
@@ -36842,10 +36778,10 @@ fn scan_negation_arg__alt_1(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredicto
 }
 
 fn _parse_negation_arg__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_45.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_45, &EXPECTED_45); }
+    if !SYNC_44.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_44, &EXPECTED_44); }
     let kind = p.peek_kind();
     if _kind_set_9(kind) {
-        if _kind_set_15(kind) {
+        if _kind_set_11(kind) {
             let _atn_alt = atn_verified(56, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_56(&mut p.atn, &p.kinds, p.pos, 0));
             if _atn_alt >= 0 && !p.recovering && !p.speculating {
                 let _sd_tokens = &p.kinds;
@@ -36938,7 +36874,7 @@ fn _parse_negation_arg__inner(p: &mut Parser, follow: i64 = 0) {
     p.no_viable(
         "no alternative of negationArg matches",
         p.peek_span(),
-        &EXPECTED_45,
+        &EXPECTED_44,
     );
     return;
 }
@@ -36950,7 +36886,7 @@ fn _parse_negation_arg(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_operator___inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_46.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_46, &EXPECTED_46); }
+    if !SYNC_45.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_45, &EXPECTED_45); }
     let kind = p.peek_kind();
     if kind == TK_Divide {
         p.b.set_alt(0);
@@ -36984,7 +36920,7 @@ fn _parse_operator___inner(p: &mut Parser, follow: i64 = 0) {
     p.no_viable(
         "no alternative of operator_ matches",
         p.peek_span(),
-        &EXPECTED_46,
+        &EXPECTED_45,
     );
     return;
 }
@@ -36996,7 +36932,7 @@ fn _parse_operator_(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_property___inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_47.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_47, &EXPECTED_47); }
+    if !SYNC_46.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_46, &EXPECTED_46); }
     let kind = p.peek_kind();
     if _kind_set_3(kind) {
         p.b.set_alt(0);
@@ -37032,7 +36968,7 @@ fn _parse_property___inner(p: &mut Parser, follow: i64 = 0) {
     p.no_viable(
         "no alternative of property_ matches",
         p.peek_span(),
-        &EXPECTED_47,
+        &EXPECTED_46,
     );
     return;
 }
@@ -37095,12 +37031,12 @@ fn scan_ruleset__alt_0(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, fo
 
 fn _parse_ruleset__inner_alt_1(p: &mut Parser, follow: i64 = 0) {
     p.b.set_alt(1);
-    if !SYNC_48.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_48, &EXPECTED_48); }
+    if !SYNC_47.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_47, &EXPECTED_47); }
     while !p.recovering && _kind_set_17(p.peek_kind()) {
         p.site = 133;
         p.atn_ret_pending = 788;
         _parse_any_(p, follow_push(FOLLOW_SITE_63, follow));
-        if !SYNC_48.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_48, &EXPECTED_48); }
+        if !SYNC_47.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_47, &EXPECTED_47); }
     }
     p.expect(TK_OpenBrace, &SYNC_26, false);
     p.site = 134;
@@ -37152,7 +37088,7 @@ fn scan_ruleset__alt_1(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, fo
 }
 
 fn _parse_ruleset__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_49.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_49, &EXPECTED_49); }
+    if !SYNC_48.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_48, &EXPECTED_48); }
     let kind = p.peek_kind();
     if _kind_set_18(kind) {
         if _kind_set_19(kind) {
@@ -37191,7 +37127,7 @@ fn _parse_ruleset__inner(p: &mut Parser, follow: i64 = 0) {
     p.no_viable(
         "no alternative of ruleset matches",
         p.peek_span(),
-        &EXPECTED_49,
+        &EXPECTED_48,
     );
     return;
 }
@@ -37203,13 +37139,13 @@ fn _parse_ruleset(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_declaration_list__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_50.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_50, &EXPECTED_50); }
+    if !SYNC_49.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_49, &EXPECTED_49); }
     while !p.recovering && p.peek_kind() == TK_SemiColon {
         p.take();
         p.site = 137;
         p.atn_ret_pending = 811;
         _parse_ws(p, follow_push(FOLLOW_SITE_64, follow));
-        if !SYNC_50.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_50, &EXPECTED_50); }
+        if !SYNC_49.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_49, &EXPECTED_49); }
     }
     p.site = 138;
     p.atn_ret_pending = 814;
@@ -37286,7 +37222,7 @@ fn _parse_declaration_list__inner(p: &mut Parser, follow: i64 = 0) {
             atn_shadow(64, 1, p.pos, if rs_enters { 0 } else { 1 }, if rs_simulated_71 { 0 } else { 1 });
         }
         if !rs_simulated_71 { break; }
-        p.expect(TK_SemiColon, &SYNC_51, true);
+        p.expect(TK_SemiColon, &SYNC_50, true);
         p.site = 140;
         p.atn_ret_pending = 824;
         _parse_ws(p, follow_push(FOLLOW_SITE_67, follow));
@@ -37330,7 +37266,7 @@ fn _parse_declaration__inner_alt_0(p: &mut Parser, follow: i64 = 0) {
     p.site = 142;
     p.atn_ret_pending = 833;
     _parse_property_(p, follow_push(FOLLOW_SITE_68, follow));
-    p.expect(TK_Colon, &SYNC_52, false);
+    p.expect(TK_Colon, &SYNC_51, false);
     p.site = 143;
     p.atn_ret_pending = 837;
     _parse_ws(p, follow_push(FOLLOW_SITE_69, follow));
@@ -37396,7 +37332,7 @@ fn _parse_declaration__inner_alt_1(p: &mut Parser, follow: i64 = 0) {
     p.site = 146;
     p.atn_ret_pending = 845;
     _parse_property_(p, follow_push(FOLLOW_SITE_71, follow));
-    p.expect(TK_Colon, &SYNC_53, false);
+    p.expect(TK_Colon, &SYNC_52, false);
     p.site = 147;
     p.atn_ret_pending = 849;
     _parse_ws(p, follow_push(FOLLOW_SITE_72, follow));
@@ -37426,7 +37362,7 @@ fn scan_declaration__alt_1(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor
 }
 
 fn _parse_declaration__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_47.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_47, &EXPECTED_47); }
+    if !SYNC_46.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_46, &EXPECTED_46); }
     let kind = p.peek_kind();
     if _kind_set_7(kind) {
         let _atn_alt = atn_verified(66, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_66(&mut p.atn, &p.kinds, p.pos, 0));
@@ -37459,7 +37395,7 @@ fn _parse_declaration__inner(p: &mut Parser, follow: i64 = 0) {
     p.no_viable(
         "no alternative of declaration matches",
         p.peek_span(),
-        &EXPECTED_47,
+        &EXPECTED_46,
     );
     return;
 }
@@ -37485,7 +37421,7 @@ fn _parse_prio(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_value__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_54.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_54, &EXPECTED_54); }
+    if !SYNC_53.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_53, &EXPECTED_53); }
     _first_iter: {
         let grp_kind = p.peek_kind();
         if _kind_set_17(grp_kind) {
@@ -37502,7 +37438,7 @@ fn _parse_value__inner(p: &mut Parser, follow: i64 = 0) {
             p.atn_ret_pending = 869;
             _parse_ws(p, follow_push(FOLLOW_SITE_73, follow));
         } else {
-            p.no_viable("no viable alternative", p.peek_span(), &EXPECTED_54);
+            p.no_viable("no viable alternative", p.peek_span(), &EXPECTED_53);
         }
     }
     loop {
@@ -37608,7 +37544,7 @@ fn _parse_value__inner(p: &mut Parser, follow: i64 = 0) {
             p.atn_ret_pending = 865;
             _parse_block(p, follow_push(FOLLOW_SITE_73, follow));
         } else {
-            p.expect(TK_AtKeyword, &SYNC_53, true);
+            p.expect(TK_AtKeyword, &SYNC_52, true);
             p.site = 152;
             p.atn_ret_pending = 869;
             _parse_ws(p, follow_push(FOLLOW_SITE_73, follow));
@@ -37692,7 +37628,7 @@ fn _parse_expr__inner(p: &mut Parser, follow: i64 = 0) {
             atn_shadow(70, 1, p.pos, if rs_enters { 0 } else { 1 }, if rs_simulated_77 { 0 } else { 1 });
         }
         if !rs_simulated_77 { break; }
-        if !SYNC_55.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_55, &EXPECTED_55); }
+        if !SYNC_54.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_54, &EXPECTED_54); }
         if _kind_set_22(p.peek_kind()) {
             p.site = 154;
             p.atn_ret_pending = 883;
@@ -37800,7 +37736,7 @@ fn scan_term__alt_11(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, foll
 }
 
 fn _parse_term__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_56.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_56, &EXPECTED_56); }
+    if !SYNC_55.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_55, &EXPECTED_55); }
     let kind = p.peek_kind();
     if _kind_set_23(kind) {
         if _kind_set_24(kind) {
@@ -37934,7 +37870,7 @@ fn _parse_term__inner(p: &mut Parser, follow: i64 = 0) {
     p.no_viable(
         "no alternative of term matches",
         p.peek_span(),
-        &EXPECTED_56,
+        &EXPECTED_55,
     );
     return;
 }
@@ -37946,7 +37882,7 @@ fn _parse_term(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_function___inner(p: &mut Parser, follow: i64 = 0) {
-    p.expect(TK_Function_, &SYNC_52, false);
+    p.expect(TK_Function_, &SYNC_51, false);
     p.site = 175;
     p.atn_ret_pending = 936;
     _parse_ws(p, follow_push(FOLLOW_SITE_32, follow));
@@ -37967,7 +37903,7 @@ fn _parse_function_(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_dx_image_transform__inner(p: &mut Parser, follow: i64 = 0) {
-    p.expect(TK_DxImageTransform, &SYNC_52, false);
+    p.expect(TK_DxImageTransform, &SYNC_51, false);
     p.site = 178;
     p.atn_ret_pending = 948;
     _parse_ws(p, follow_push(FOLLOW_SITE_32, follow));
@@ -38002,7 +37938,7 @@ fn _parse_hexcolor(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_number__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_57.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_57, &EXPECTED_57); }
+    if !SYNC_56.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_56, &EXPECTED_56); }
     if _kind_set_24(p.peek_kind()) {
         p.take();
     }
@@ -38017,7 +37953,7 @@ fn _parse_number(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_percentage__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_58.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_58, &EXPECTED_58); }
+    if !SYNC_57.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_57, &EXPECTED_57); }
     if _kind_set_24(p.peek_kind()) {
         p.take();
     }
@@ -38032,7 +37968,7 @@ fn _parse_percentage(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_dimension__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_59.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_59, &EXPECTED_59); }
+    if !SYNC_58.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_58, &EXPECTED_58); }
     if _kind_set_24(p.peek_kind()) {
         p.take();
     }
@@ -38047,7 +37983,7 @@ fn _parse_dimension(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_unknown_dimension__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_60.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_60, &EXPECTED_60); }
+    if !SYNC_59.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_59, &EXPECTED_59); }
     if _kind_set_24(p.peek_kind()) {
         p.take();
     }
@@ -38146,7 +38082,7 @@ fn scan_any___alt_4(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, follo
 }
 
 fn _parse_any___inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_61.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_61, &EXPECTED_61); }
+    if !SYNC_60.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_60, &EXPECTED_60); }
     let kind = p.peek_kind();
     if _kind_set_3(kind) {
         p.site = 182;
@@ -38271,7 +38207,7 @@ fn _parse_any___inner(p: &mut Parser, follow: i64 = 0) {
         p.site = 200;
         p.atn_ret_pending = 1054;
         _parse_ws(p, follow_push(FOLLOW_SITE_76, follow));
-        if !SYNC_62.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_62, &EXPECTED_62); }
+        if !SYNC_61.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_61, &EXPECTED_61); }
         while !p.recovering && _kind_set_25(p.peek_kind()) {
             let grp_kind = p.peek_kind();
             if _kind_set_17(grp_kind) {
@@ -38283,7 +38219,7 @@ fn _parse_any___inner(p: &mut Parser, follow: i64 = 0) {
                 p.atn_ret_pending = 1062;
                 _parse_unused(p, follow_push(FOLLOW_SITE_76, follow));
             }
-            if !SYNC_62.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_62, &EXPECTED_62); }
+            if !SYNC_61.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_61, &EXPECTED_61); }
         }
         p.expect(TK_CloseParen, &SYNC_10, true);
         p.site = 203;
@@ -38296,7 +38232,7 @@ fn _parse_any___inner(p: &mut Parser, follow: i64 = 0) {
         p.site = 204;
         p.atn_ret_pending = 1071;
         _parse_ws(p, follow_push(FOLLOW_SITE_76, follow));
-        if !SYNC_62.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_62, &EXPECTED_62); }
+        if !SYNC_61.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_61, &EXPECTED_61); }
         while !p.recovering && _kind_set_25(p.peek_kind()) {
             let grp_kind = p.peek_kind();
             if _kind_set_17(grp_kind) {
@@ -38308,7 +38244,7 @@ fn _parse_any___inner(p: &mut Parser, follow: i64 = 0) {
                 p.atn_ret_pending = 1079;
                 _parse_unused(p, follow_push(FOLLOW_SITE_76, follow));
             }
-            if !SYNC_62.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_62, &EXPECTED_62); }
+            if !SYNC_61.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_61, &EXPECTED_61); }
         }
         p.expect(TK_CloseParen, &SYNC_10, true);
         p.site = 207;
@@ -38321,7 +38257,7 @@ fn _parse_any___inner(p: &mut Parser, follow: i64 = 0) {
         p.site = 208;
         p.atn_ret_pending = 1088;
         _parse_ws(p, follow_push(FOLLOW_SITE_77, follow));
-        if !SYNC_63.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_63, &EXPECTED_63); }
+        if !SYNC_62.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_62, &EXPECTED_62); }
         while !p.recovering && _kind_set_25(p.peek_kind()) {
             let grp_kind = p.peek_kind();
             if _kind_set_17(grp_kind) {
@@ -38333,7 +38269,7 @@ fn _parse_any___inner(p: &mut Parser, follow: i64 = 0) {
                 p.atn_ret_pending = 1096;
                 _parse_unused(p, follow_push(FOLLOW_SITE_77, follow));
             }
-            if !SYNC_63.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_63, &EXPECTED_63); }
+            if !SYNC_62.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_62, &EXPECTED_62); }
         }
         p.expect(TK_CloseBracket, &SYNC_10, true);
         p.site = 211;
@@ -38344,7 +38280,7 @@ fn _parse_any___inner(p: &mut Parser, follow: i64 = 0) {
     p.no_viable(
         "no alternative of any_ matches",
         p.peek_span(),
-        &EXPECTED_61,
+        &EXPECTED_60,
     );
     return;
 }
@@ -38357,18 +38293,18 @@ fn _parse_any_(p: &mut Parser, follow: i64 = 0) {
 
 fn _parse_at_rule__inner(p: &mut Parser, follow: i64 = 0) {
     p.b.set_alt(0);
-    p.expect(TK_AtKeyword, &SYNC_64, false);
+    p.expect(TK_AtKeyword, &SYNC_63, false);
     p.site = 212;
     p.atn_ret_pending = 1107;
     _parse_ws(p, follow_push(FOLLOW_SITE_78, follow));
-    if !SYNC_65.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_65, &EXPECTED_65); }
+    if !SYNC_64.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_64, &EXPECTED_64); }
     while !p.recovering && _kind_set_17(p.peek_kind()) {
         p.site = 213;
         p.atn_ret_pending = 1111;
         _parse_any_(p, follow_push(FOLLOW_SITE_78, follow));
-        if !SYNC_65.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_65, &EXPECTED_65); }
+        if !SYNC_64.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_64, &EXPECTED_64); }
     }
-    if !SYNC_66.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_66, &EXPECTED_66); }
+    if !SYNC_65.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_65, &EXPECTED_65); }
     let grp_kind = p.peek_kind();
     if grp_kind == TK_OpenBrace {
         p.site = 214;
@@ -38380,7 +38316,7 @@ fn _parse_at_rule__inner(p: &mut Parser, follow: i64 = 0) {
         p.atn_ret_pending = 1120;
         _parse_ws(p, follow);
     } else {
-        p.no_viable("no viable alternative", p.peek_span(), &EXPECTED_66);
+        p.no_viable("no viable alternative", p.peek_span(), &EXPECTED_65);
     }
     return;
 }
@@ -38392,7 +38328,7 @@ fn _parse_at_rule(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_unused__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_67.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_67, &EXPECTED_67); }
+    if !SYNC_66.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_66, &EXPECTED_66); }
     let kind = p.peek_kind();
     if kind == TK_OpenBrace {
         p.site = 216;
@@ -38427,7 +38363,7 @@ fn _parse_unused__inner(p: &mut Parser, follow: i64 = 0) {
     p.no_viable(
         "no alternative of unused matches",
         p.peek_span(),
-        &EXPECTED_67,
+        &EXPECTED_66,
     );
     return;
 }
@@ -38439,11 +38375,11 @@ fn _parse_unused(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_block__inner(p: &mut Parser, follow: i64 = 0) {
-    p.expect(TK_OpenBrace, &SYNC_68, false);
+    p.expect(TK_OpenBrace, &SYNC_67, false);
     p.site = 221;
     p.atn_ret_pending = 1146;
     _parse_ws(p, follow_push(FOLLOW_SITE_79, follow));
-    if !SYNC_69.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_69, &EXPECTED_69); }
+    if !SYNC_68.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_68, &EXPECTED_68); }
     while !p.recovering && _kind_set_26(p.peek_kind()) {
         let grp_kind = p.peek_kind();
         if grp_kind == TK_SemiColon {
@@ -38487,7 +38423,7 @@ fn _parse_block__inner(p: &mut Parser, follow: i64 = 0) {
                 p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED);
             } else {
                 if gd_atn == 5 {
-                    p.expect(TK_SemiColon, &SYNC_68, false);
+                    p.expect(TK_SemiColon, &SYNC_67, false);
                     p.site = 227;
                     p.atn_ret_pending = 1166;
                     _parse_ws(p, follow_push(FOLLOW_SITE_79, follow));
@@ -38756,7 +38692,7 @@ fn _parse_block__inner(p: &mut Parser, follow: i64 = 0) {
                 p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED);
             } else {
                 if gd_atn_6 == 4 {
-                    p.expect(TK_AtKeyword, &SYNC_68, false);
+                    p.expect(TK_AtKeyword, &SYNC_67, false);
                     p.site = 226;
                     p.atn_ret_pending = 1162;
                     _parse_ws(p, follow_push(FOLLOW_SITE_79, follow));
@@ -38767,7 +38703,7 @@ fn _parse_block__inner(p: &mut Parser, follow: i64 = 0) {
                 }
             }
         }
-        if !SYNC_69.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_69, &EXPECTED_69); }
+        if !SYNC_68.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_68, &EXPECTED_68); }
     }
     p.expect(TK_CloseBrace, &SYNC_10, true);
     p.site = 228;
@@ -38783,7 +38719,7 @@ fn _parse_block(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_nested_statement__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_70.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_70, &EXPECTED_70); }
+    if !SYNC_69.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_69, &EXPECTED_69); }
     let kind = p.peek_kind();
     if _kind_set_18(kind) {
         p.site = 229;
@@ -38839,7 +38775,7 @@ fn _parse_nested_statement__inner(p: &mut Parser, follow: i64 = 0) {
     p.no_viable(
         "no alternative of nestedStatement matches",
         p.peek_span(),
-        &EXPECTED_70,
+        &EXPECTED_69,
     );
     return;
 }
@@ -38851,16 +38787,16 @@ fn _parse_nested_statement(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_group_rule_body__inner(p: &mut Parser, follow: i64 = 0) {
-    p.expect(TK_OpenBrace, &SYNC_71, false);
+    p.expect(TK_OpenBrace, &SYNC_70, false);
     p.site = 239;
     p.atn_ret_pending = 1199;
     _parse_ws(p, follow_push(FOLLOW_SITE_80, follow));
-    if !SYNC_72.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_72, &EXPECTED_72); }
+    if !SYNC_71.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_71, &EXPECTED_71); }
     while !p.recovering && _kind_set_1(p.peek_kind()) {
         p.site = 240;
         p.atn_ret_pending = 1203;
         _parse_nested_statement(p, follow_push(FOLLOW_SITE_80, follow));
-        if !SYNC_72.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_72, &EXPECTED_72); }
+        if !SYNC_71.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_71, &EXPECTED_71); }
     }
     p.expect(TK_CloseBrace, &SYNC_10, true);
     p.site = 241;
@@ -38876,7 +38812,7 @@ fn _parse_group_rule_body(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_supports_rule__inner(p: &mut Parser, follow: i64 = 0) {
-    p.expect(TK_Supports, &SYNC_73, false);
+    p.expect(TK_Supports, &SYNC_72, false);
     p.site = 242;
     p.atn_ret_pending = 1214;
     _parse_ws(p, FOLLOW_SITE_81);
@@ -38926,7 +38862,7 @@ fn scan_supports_condition__alt_3(tokens: &Array<i32>, pos: i32, atn: &mut AtnPr
 }
 
 fn _parse_supports_condition__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_74.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_74, &EXPECTED_74); }
+    if !SYNC_73.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_73, &EXPECTED_73); }
     let kind = p.peek_kind();
     if kind == TK_Not {
         p.site = 246;
@@ -38979,7 +38915,7 @@ fn _parse_supports_condition__inner(p: &mut Parser, follow: i64 = 0) {
     p.no_viable(
         "no alternative of supportsCondition matches",
         p.peek_span(),
-        &EXPECTED_74,
+        &EXPECTED_73,
     );
     return;
 }
@@ -38991,7 +38927,7 @@ fn _parse_supports_condition(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_supports_condition_in_parens__inner_alt_0(p: &mut Parser, follow: i64 = 0) {
-    p.expect(TK_OpenParen, &SYNC_73, false);
+    p.expect(TK_OpenParen, &SYNC_72, false);
     p.site = 250;
     p.atn_ret_pending = 1236;
     _parse_ws(p, follow_push(FOLLOW_SITE_83, follow));
@@ -39045,7 +38981,7 @@ fn scan_supports_condition_in_parens__alt_2(tokens: &Array<i32>, pos: i32, atn: 
 }
 
 fn _parse_supports_condition_in_parens__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_75.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_75, &EXPECTED_75); }
+    if !SYNC_74.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_74, &EXPECTED_74); }
     let kind = p.peek_kind();
     if _kind_set_30(kind) {
         if kind == TK_OpenParen {
@@ -39096,7 +39032,7 @@ fn _parse_supports_condition_in_parens__inner(p: &mut Parser, follow: i64 = 0) {
     p.no_viable(
         "no alternative of supportsConditionInParens matches",
         p.peek_span(),
-        &EXPECTED_75,
+        &EXPECTED_74,
     );
     return;
 }
@@ -39112,7 +39048,7 @@ fn _parse_supports_negation__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 255;
     p.atn_ret_pending = 1252;
     _parse_ws(p, follow_push(FOLLOW_SITE_84, follow));
-    p.expect(TK_Space, &SYNC_76, false);
+    p.expect(TK_Space, &SYNC_75, false);
     p.site = 256;
     p.atn_ret_pending = 1256;
     _parse_ws(p, follow_push(FOLLOW_SITE_85, follow));
@@ -39137,7 +39073,7 @@ fn _parse_supports_conjunction__inner(p: &mut Parser, follow: i64 = 0) {
         p.site = 259;
         p.atn_ret_pending = 1266;
         _parse_ws(p, FOLLOW_SITE_87);
-        p.expect(TK_Space, &SYNC_77, false);
+        p.expect(TK_Space, &SYNC_76, false);
         p.site = 260;
         p.atn_ret_pending = 1270;
         _parse_ws(p, FOLLOW_SITE_88);
@@ -39145,7 +39081,7 @@ fn _parse_supports_conjunction__inner(p: &mut Parser, follow: i64 = 0) {
         p.site = 261;
         p.atn_ret_pending = 1274;
         _parse_ws(p, follow_push(FOLLOW_SITE_89, follow));
-        p.expect(TK_Space, &SYNC_76, false);
+        p.expect(TK_Space, &SYNC_75, false);
         p.site = 262;
         p.atn_ret_pending = 1278;
         _parse_ws(p, follow_push(FOLLOW_SITE_90, follow));
@@ -39251,7 +39187,7 @@ fn _parse_supports_conjunction__inner(p: &mut Parser, follow: i64 = 0) {
         p.site = 259;
         p.atn_ret_pending = 1266;
         _parse_ws(p, FOLLOW_SITE_87);
-        p.expect(TK_Space, &SYNC_77, false);
+        p.expect(TK_Space, &SYNC_76, false);
         p.site = 260;
         p.atn_ret_pending = 1270;
         _parse_ws(p, FOLLOW_SITE_88);
@@ -39259,7 +39195,7 @@ fn _parse_supports_conjunction__inner(p: &mut Parser, follow: i64 = 0) {
         p.site = 261;
         p.atn_ret_pending = 1274;
         _parse_ws(p, follow_push(FOLLOW_SITE_89, follow));
-        p.expect(TK_Space, &SYNC_76, false);
+        p.expect(TK_Space, &SYNC_75, false);
         p.site = 262;
         p.atn_ret_pending = 1278;
         _parse_ws(p, follow_push(FOLLOW_SITE_90, follow));
@@ -39285,7 +39221,7 @@ fn _parse_supports_disjunction__inner(p: &mut Parser, follow: i64 = 0) {
         p.site = 265;
         p.atn_ret_pending = 1290;
         _parse_ws(p, FOLLOW_SITE_93);
-        p.expect(TK_Space, &SYNC_78, false);
+        p.expect(TK_Space, &SYNC_77, false);
         p.site = 266;
         p.atn_ret_pending = 1294;
         _parse_ws(p, FOLLOW_SITE_94);
@@ -39293,7 +39229,7 @@ fn _parse_supports_disjunction__inner(p: &mut Parser, follow: i64 = 0) {
         p.site = 267;
         p.atn_ret_pending = 1298;
         _parse_ws(p, follow_push(FOLLOW_SITE_89, follow));
-        p.expect(TK_Space, &SYNC_76, false);
+        p.expect(TK_Space, &SYNC_75, false);
         p.site = 268;
         p.atn_ret_pending = 1302;
         _parse_ws(p, follow_push(FOLLOW_SITE_90, follow));
@@ -39399,7 +39335,7 @@ fn _parse_supports_disjunction__inner(p: &mut Parser, follow: i64 = 0) {
         p.site = 265;
         p.atn_ret_pending = 1290;
         _parse_ws(p, FOLLOW_SITE_93);
-        p.expect(TK_Space, &SYNC_78, false);
+        p.expect(TK_Space, &SYNC_77, false);
         p.site = 266;
         p.atn_ret_pending = 1294;
         _parse_ws(p, FOLLOW_SITE_94);
@@ -39407,7 +39343,7 @@ fn _parse_supports_disjunction__inner(p: &mut Parser, follow: i64 = 0) {
         p.site = 267;
         p.atn_ret_pending = 1298;
         _parse_ws(p, follow_push(FOLLOW_SITE_89, follow));
-        p.expect(TK_Space, &SYNC_76, false);
+        p.expect(TK_Space, &SYNC_75, false);
         p.site = 268;
         p.atn_ret_pending = 1302;
         _parse_ws(p, follow_push(FOLLOW_SITE_90, follow));
@@ -39425,7 +39361,7 @@ fn _parse_supports_disjunction(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_supports_declaration_condition__inner(p: &mut Parser, follow: i64 = 0) {
-    p.expect(TK_OpenParen, &SYNC_79, false);
+    p.expect(TK_OpenParen, &SYNC_78, false);
     p.site = 270;
     p.atn_ret_pending = 1312;
     _parse_ws(p, FOLLOW_SITE_96);
@@ -39443,9 +39379,9 @@ fn _parse_supports_declaration_condition(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_general_enclosed__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_75.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_75, &EXPECTED_75); }
-    p.expect_set(&SYNC_75, &EXPECTED_75);
-    if !SYNC_62.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_62, &EXPECTED_62); }
+    if !SYNC_74.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_74, &EXPECTED_74); }
+    p.expect_set(&SYNC_74, &EXPECTED_74);
+    if !SYNC_61.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_61, &EXPECTED_61); }
     while !p.recovering && _kind_set_25(p.peek_kind()) {
         let grp_kind = p.peek_kind();
         if _kind_set_17(grp_kind) {
@@ -39457,7 +39393,7 @@ fn _parse_general_enclosed__inner(p: &mut Parser, follow: i64 = 0) {
             p.atn_ret_pending = 1330;
             _parse_unused(p, follow_push(FOLLOW_SITE_97, follow));
         }
-        if !SYNC_62.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_62, &EXPECTED_62); }
+        if !SYNC_61.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_61, &EXPECTED_61); }
     }
     p.expect(TK_CloseParen, &EMPTY_SYNC, true);
     return;
@@ -39470,14 +39406,14 @@ fn _parse_general_enclosed(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_url__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_80.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_80, &EXPECTED_80); }
+    if !SYNC_79.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_79, &EXPECTED_79); }
     let kind = p.peek_kind();
     if kind == TK_Url_ {
         p.take();
         p.site = 274;
         p.atn_ret_pending = 1339;
         _parse_ws(p, follow_push(FOLLOW_SITE_98, follow));
-        p.expect(TK_String_, &SYNC_81, false);
+        p.expect(TK_String_, &SYNC_80, false);
         p.site = 275;
         p.atn_ret_pending = 1343;
         _parse_ws(p, follow_push(FOLLOW_SITE_55, follow));
@@ -39490,7 +39426,7 @@ fn _parse_url__inner(p: &mut Parser, follow: i64 = 0) {
     p.no_viable(
         "no alternative of url matches",
         p.peek_span(),
-        &EXPECTED_80,
+        &EXPECTED_79,
     );
     return;
 }
@@ -39502,11 +39438,11 @@ fn _parse_url(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_var___inner(p: &mut Parser, follow: i64 = 0) {
-    p.expect(TK_Var, &SYNC_82, false);
+    p.expect(TK_Var, &SYNC_81, false);
     p.site = 276;
     p.atn_ret_pending = 1353;
     _parse_ws(p, follow_push(FOLLOW_SITE_99, follow));
-    p.expect(TK_Variable, &SYNC_81, false);
+    p.expect(TK_Variable, &SYNC_80, false);
     p.site = 277;
     p.atn_ret_pending = 1357;
     _parse_ws(p, follow_push(FOLLOW_SITE_33, follow));
@@ -39524,7 +39460,7 @@ fn _parse_var_(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_calc__inner(p: &mut Parser, follow: i64 = 0) {
-    p.expect(TK_Calc, &SYNC_83, false);
+    p.expect(TK_Calc, &SYNC_82, false);
     p.site = 279;
     p.atn_ret_pending = 1367;
     _parse_ws(p, follow_push(FOLLOW_SITE_100, follow));
@@ -39600,16 +39536,16 @@ fn _parse_calc_sum__inner(p: &mut Parser, follow: i64 = 0) {
             atn_shadow(103, 1, p.pos, if rs_enters { 0 } else { 1 }, if rs_simulated_106 { 0 } else { 1 });
         }
         if !rs_simulated_106 { break; }
-        p.expect(TK_Space, &SYNC_84, false);
+        p.expect(TK_Space, &SYNC_83, false);
         p.site = 283;
         p.atn_ret_pending = 1385;
         _parse_ws(p, follow_push(FOLLOW_SITE_102, follow));
-        if !SYNC_85.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_85, &EXPECTED_85); }
-        p.expect_set(&SYNC_85, &EXPECTED_85);
+        if !SYNC_84.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_84, &EXPECTED_84); }
+        p.expect_set(&SYNC_84, &EXPECTED_84);
         p.site = 284;
         p.atn_ret_pending = 1391;
         _parse_ws(p, follow_push(FOLLOW_SITE_103, follow));
-        p.expect(TK_Space, &SYNC_83, false);
+        p.expect(TK_Space, &SYNC_82, false);
         p.site = 285;
         p.atn_ret_pending = 1395;
         _parse_ws(p, follow_push(FOLLOW_SITE_104, follow));
@@ -39697,7 +39633,7 @@ fn _parse_calc_product__inner(p: &mut Parser, follow: i64 = 0) {
             p.atn_ret_pending = 1412;
             _parse_calc_value(p, follow_push(FOLLOW_SITE_105, follow));
         } else {
-            p.expect(TK_Divide, &SYNC_86, false);
+            p.expect(TK_Divide, &SYNC_85, false);
             p.site = 290;
             p.atn_ret_pending = 1416;
             _parse_ws(p, follow_push(FOLLOW_SITE_106, follow));
@@ -39803,7 +39739,7 @@ fn scan_calc_value__alt_3(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor,
 }
 
 fn _parse_calc_value__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_87.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_87, &EXPECTED_87); }
+    if !SYNC_86.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_86, &EXPECTED_86); }
     let kind = p.peek_kind();
     if _kind_set_23(kind) {
         if _kind_set_24(kind) {
@@ -39880,7 +39816,7 @@ fn _parse_calc_value__inner(p: &mut Parser, follow: i64 = 0) {
     p.no_viable(
         "no alternative of calcValue matches",
         p.peek_span(),
-        &EXPECTED_87,
+        &EXPECTED_86,
     );
     return;
 }
@@ -39892,7 +39828,7 @@ fn _parse_calc_value(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_font_face_rule__inner(p: &mut Parser, follow: i64 = 0) {
-    p.expect(TK_FontFace, &SYNC_88, false);
+    p.expect(TK_FontFace, &SYNC_87, false);
     p.site = 304;
     p.atn_ret_pending = 1455;
     _parse_ws(p, follow_push(FOLLOW_SITE_35, follow));
@@ -39938,7 +39874,7 @@ fn _parse_font_face_declaration__inner_alt_0(p: &mut Parser, follow: i64 = 0) {
     p.site = 310;
     p.atn_ret_pending = 1484;
     _parse_property_(p, follow_push(FOLLOW_SITE_109, follow));
-    p.expect(TK_Colon, &SYNC_52, false);
+    p.expect(TK_Colon, &SYNC_51, false);
     p.site = 311;
     p.atn_ret_pending = 1488;
     _parse_ws(p, follow_push(FOLLOW_SITE_75, follow));
@@ -39972,7 +39908,7 @@ fn _parse_font_face_declaration__inner_alt_1(p: &mut Parser, follow: i64 = 0) {
     p.site = 313;
     p.atn_ret_pending = 1492;
     _parse_property_(p, follow_push(FOLLOW_SITE_71, follow));
-    p.expect(TK_Colon, &SYNC_53, false);
+    p.expect(TK_Colon, &SYNC_52, false);
     p.site = 314;
     p.atn_ret_pending = 1496;
     _parse_ws(p, follow_push(FOLLOW_SITE_72, follow));
@@ -40002,7 +39938,7 @@ fn scan_font_face_declaration__alt_1(tokens: &Array<i32>, pos: i32, atn: &mut At
 }
 
 fn _parse_font_face_declaration__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_47.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_47, &EXPECTED_47); }
+    if !SYNC_46.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_46, &EXPECTED_46); }
     let kind = p.peek_kind();
     if _kind_set_7(kind) {
         let _atn_alt = atn_verified(111, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_111(&mut p.atn, &p.kinds, p.pos, 0));
@@ -40035,7 +39971,7 @@ fn _parse_font_face_declaration__inner(p: &mut Parser, follow: i64 = 0) {
     p.no_viable(
         "no alternative of fontFaceDeclaration matches",
         p.peek_span(),
-        &EXPECTED_47,
+        &EXPECTED_46,
     );
     return;
 }
@@ -40061,16 +39997,16 @@ fn _parse_keyframes_rule__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 319;
     p.atn_ret_pending = 1512;
     _parse_ws(p, follow_push(FOLLOW_SITE_113, follow));
-    p.expect(TK_OpenBrace, &SYNC_89, false);
+    p.expect(TK_OpenBrace, &SYNC_88, false);
     p.site = 320;
     p.atn_ret_pending = 1516;
     _parse_ws(p, follow_push(FOLLOW_SITE_114, follow));
-    if !SYNC_90.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_90, &EXPECTED_90); }
+    if !SYNC_89.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_89, &EXPECTED_89); }
     while !p.recovering && _kind_set_32(p.peek_kind()) {
         p.site = 321;
         p.atn_ret_pending = 1520;
         _parse_keyframe_block(p, follow_push(FOLLOW_SITE_114, follow));
-        if !SYNC_90.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_90, &EXPECTED_90); }
+        if !SYNC_89.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_89, &EXPECTED_89); }
     }
     p.expect(TK_CloseBrace, &SYNC_10, true);
     p.site = 322;
@@ -40113,8 +40049,8 @@ fn _parse_keyframe_block(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_keyframe_selector__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_91.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_91, &EXPECTED_91); }
-    p.expect_set(&SYNC_91, &EXPECTED_91);
+    if !SYNC_90.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_90, &EXPECTED_90); }
+    p.expect_set(&SYNC_90, &EXPECTED_90);
     p.site = 327;
     p.atn_ret_pending = 1551;
     _parse_ws(p, follow_push(FOLLOW_SITE_115, follow));
@@ -40160,12 +40096,12 @@ fn _parse_keyframe_selector__inner(p: &mut Parser, follow: i64 = 0) {
             atn_shadow(115, 1, p.pos, if rs_enters { 0 } else { 1 }, if rs_simulated_119 { 0 } else { 1 });
         }
         if !rs_simulated_119 { break; }
-        p.expect(TK_Comma, &SYNC_92, false);
+        p.expect(TK_Comma, &SYNC_91, false);
         p.site = 328;
         p.atn_ret_pending = 1559;
         _parse_ws(p, follow_push(FOLLOW_SITE_116, follow));
-        if !SYNC_91.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_91, &EXPECTED_91); }
-        p.expect_set(&SYNC_91, &EXPECTED_91);
+        if !SYNC_90.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_90, &EXPECTED_90); }
+        p.expect_set(&SYNC_90, &EXPECTED_90);
         p.site = 329;
         p.atn_ret_pending = 1565;
         _parse_ws(p, follow_push(FOLLOW_SITE_115, follow));
@@ -40180,7 +40116,7 @@ fn _parse_keyframe_selector(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_viewport__inner(p: &mut Parser, follow: i64 = 0) {
-    p.expect(TK_Viewport, &SYNC_88, false);
+    p.expect(TK_Viewport, &SYNC_87, false);
     p.site = 330;
     p.atn_ret_pending = 1572;
     _parse_ws(p, follow_push(FOLLOW_SITE_60, follow));
@@ -40242,7 +40178,7 @@ fn _parse_counter_style(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_font_feature_values_rule__inner(p: &mut Parser, follow: i64 = 0) {
-    p.expect(TK_FontFeatureValues, &SYNC_93, false);
+    p.expect(TK_FontFeatureValues, &SYNC_92, false);
     p.site = 340;
     p.atn_ret_pending = 1612;
     _parse_ws(p, follow_push(FOLLOW_SITE_119, follow));
@@ -40252,16 +40188,16 @@ fn _parse_font_feature_values_rule__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 342;
     p.atn_ret_pending = 1616;
     _parse_ws(p, follow_push(FOLLOW_SITE_121, follow));
-    p.expect(TK_OpenBrace, &SYNC_94, false);
+    p.expect(TK_OpenBrace, &SYNC_93, false);
     p.site = 343;
     p.atn_ret_pending = 1620;
     _parse_ws(p, follow_push(FOLLOW_SITE_122, follow));
-    if !SYNC_95.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_95, &EXPECTED_95); }
+    if !SYNC_94.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_94, &EXPECTED_94); }
     while !p.recovering && p.peek_kind() == TK_AtKeyword {
         p.site = 344;
         p.atn_ret_pending = 1624;
         _parse_feature_value_block(p, follow_push(FOLLOW_SITE_122, follow));
-        if !SYNC_95.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_95, &EXPECTED_95); }
+        if !SYNC_94.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_94, &EXPECTED_94); }
     }
     p.expect(TK_CloseBrace, &SYNC_10, true);
     p.site = 345;
@@ -40354,7 +40290,7 @@ fn _parse_font_family_name_list__inner(p: &mut Parser, follow: i64 = 0) {
         p.site = 347;
         p.atn_ret_pending = 1639;
         _parse_ws(p, follow_push(FOLLOW_SITE_124, follow));
-        p.expect(TK_Comma, &SYNC_93, false);
+        p.expect(TK_Comma, &SYNC_92, false);
         p.site = 348;
         p.atn_ret_pending = 1643;
         _parse_ws(p, follow_push(FOLLOW_SITE_125, follow));
@@ -40372,7 +40308,7 @@ fn _parse_font_family_name_list(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_font_family_name__inner(p: &mut Parser, follow: i64 = 0) {
-    if !SYNC_39.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_39, &EXPECTED_39); }
+    if !SYNC_38.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_38, &EXPECTED_38); }
     let kind = p.peek_kind();
     if kind == TK_String_ {
         p.take();
@@ -40448,7 +40384,7 @@ fn _parse_font_family_name__inner(p: &mut Parser, follow: i64 = 0) {
     p.no_viable(
         "no alternative of fontFamilyName matches",
         p.peek_span(),
-        &EXPECTED_39,
+        &EXPECTED_38,
     );
     return;
 }
@@ -40466,32 +40402,32 @@ fn _parse_feature_value_block__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 354;
     p.atn_ret_pending = 1667;
     _parse_ws(p, follow_push(FOLLOW_SITE_129, follow));
-    p.expect(TK_OpenBrace, &SYNC_96, false);
+    p.expect(TK_OpenBrace, &SYNC_95, false);
     p.site = 355;
     p.atn_ret_pending = 1671;
     _parse_ws(p, follow_push(FOLLOW_SITE_130, follow));
-    if !SYNC_96.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_96, &EXPECTED_96); }
+    if !SYNC_95.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_95, &EXPECTED_95); }
     if _kind_set_3(p.peek_kind()) {
         p.site = 356;
         p.atn_ret_pending = 1675;
         _parse_feature_value_definition(p, follow_push(FOLLOW_SITE_131, follow));
     }
-    if !SYNC_97.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_97, &EXPECTED_97); }
+    if !SYNC_96.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_96, &EXPECTED_96); }
     while !p.recovering && _kind_set_33(p.peek_kind()) {
         p.site = 357;
         p.atn_ret_pending = 1681;
         _parse_ws(p, follow_push(FOLLOW_SITE_132, follow));
-        p.expect(TK_SemiColon, &SYNC_96, false);
+        p.expect(TK_SemiColon, &SYNC_95, false);
         p.site = 358;
         p.atn_ret_pending = 1685;
         _parse_ws(p, follow_push(FOLLOW_SITE_130, follow));
-        if !SYNC_96.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_96, &EXPECTED_96); }
+        if !SYNC_95.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_95, &EXPECTED_95); }
         if _kind_set_3(p.peek_kind()) {
             p.site = 359;
             p.atn_ret_pending = 1689;
             _parse_feature_value_definition(p, follow_push(FOLLOW_SITE_131, follow));
         }
-        if !SYNC_97.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_97, &EXPECTED_97); }
+        if !SYNC_96.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_96, &EXPECTED_96); }
     }
     p.expect(TK_CloseBrace, &SYNC_10, true);
     p.site = 360;
@@ -40519,7 +40455,7 @@ fn _parse_feature_value_definition__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 362;
     p.atn_ret_pending = 1704;
     _parse_ws(p, follow_push(FOLLOW_SITE_134, follow));
-    p.expect(TK_Colon, &SYNC_86, false);
+    p.expect(TK_Colon, &SYNC_85, false);
     p.site = 363;
     p.atn_ret_pending = 1708;
     _parse_ws(p, follow_push(FOLLOW_SITE_135, follow));
@@ -41091,23 +41027,23 @@ fn _kind_set_10(k: i32) -> bool {
 }
 
 fn _kind_set_11(k: i32) -> bool {
-    return k matches { == TK_DashMatch | == TK_Equal | == TK_Includes | == TK_PrefixMatch | == TK_SubstringMatch | == TK_SuffixMatch };
+    return k matches { == TK_And | == TK_From | == TK_Ident | == TK_MediaOnly | == TK_Multiply | == TK_Not | == TK_Or | == TK_To };
 }
 
 fn _kind_set_12(k: i32) -> bool {
-    return k matches { == TK_And | == TK_From | == TK_Ident | == TK_MediaOnly | == TK_Not | == TK_Or | == TK_String_ | == TK_To };
+    return k matches { == TK_DashMatch | == TK_Equal | == TK_Includes | == TK_PrefixMatch | == TK_SubstringMatch | == TK_SuffixMatch };
 }
 
 fn _kind_set_13(k: i32) -> bool {
-    return k matches { == TK_Dimension | == TK_Minus | == TK_Number | == TK_Plus | == TK_String_ | == TK_UnknownDimension };
+    return k matches { == TK_And | == TK_From | == TK_Ident | == TK_MediaOnly | == TK_Not | == TK_Or | == TK_String_ | == TK_To };
 }
 
 fn _kind_set_14(k: i32) -> bool {
-    return k matches { == TK_And | == TK_Dimension | == TK_From | == TK_Ident | == TK_MediaOnly | == TK_Minus | == TK_Not | == TK_Number | == TK_Or | == TK_Plus | == TK_String_ | == TK_To | == TK_UnknownDimension };
+    return k matches { == TK_Dimension | == TK_Minus | == TK_Number | == TK_Plus | == TK_String_ | == TK_UnknownDimension };
 }
 
 fn _kind_set_15(k: i32) -> bool {
-    return k matches { == TK_And | == TK_From | == TK_Ident | == TK_MediaOnly | == TK_Multiply | == TK_Not | == TK_Or | == TK_To };
+    return k matches { == TK_And | == TK_Dimension | == TK_From | == TK_Ident | == TK_MediaOnly | == TK_Minus | == TK_Not | == TK_Number | == TK_Or | == TK_Plus | == TK_String_ | == TK_To | == TK_UnknownDimension };
 }
 
 fn _kind_set_16(k: i32) -> bool {
@@ -41257,103 +41193,101 @@ global SYNC_35: KindSet = [4096];
 global SYNC_36: KindSet = [-2147396608, 538574851];
 global SYNC_37: KindSet = [1572994, 28672];
 global EXPECTED_37: List<i32> = [TK_CloseBracket, TK_DashMatch, TK_Equal, TK_Includes, TK_PrefixMatch, TK_SubstringMatch, TK_SuffixMatch];
-global SYNC_38: KindSet = [1572992, 28672];
-global EXPECTED_38: List<i32> = [TK_DashMatch, TK_Equal, TK_Includes, TK_PrefixMatch, TK_SubstringMatch, TK_SuffixMatch];
-global SYNC_39: KindSet = [i32::MIN, 538576899];
-global EXPECTED_39: List<i32> = [TK_And, TK_From, TK_Ident, TK_MediaOnly, TK_Not, TK_Or, TK_String_, TK_To];
-global SYNC_40: KindSet = [-2147483392, 1612316675];
-global EXPECTED_40: List<i32> = [TK_And, TK_Colon, TK_From, TK_Function_, TK_Ident, TK_MediaOnly, TK_Not, TK_Or, TK_To];
-global SYNC_41: KindSet = [i32::MIN, 1612316675];
-global EXPECTED_41: List<i32> = [TK_And, TK_From, TK_Function_, TK_Ident, TK_MediaOnly, TK_Not, TK_Or, TK_To];
-global SYNC_42: KindSet = [-2147401728, 538577983];
-global SYNC_43: KindSet = [i32::MIN, 538577983];
-global EXPECTED_43: List<i32> = [TK_And, TK_Dimension, TK_From, TK_Ident, TK_MediaOnly, TK_Minus, TK_Not, TK_Number, TK_Or, TK_Plus, TK_String_, TK_To, TK_UnknownDimension];
-global SYNC_44: KindSet = [-2145298687, 538574851];
-global SYNC_45: KindSet = [-2145380607, 538574851];
-global EXPECTED_45: List<i32> = [TK_And, TK_Colon, TK_Dot, TK_From, TK_Hash, TK_Ident, TK_MediaOnly, TK_Multiply, TK_Not, TK_OpenBracket, TK_Or, TK_Pipe, TK_To];
-global SYNC_46: KindSet = [67712, 128];
-global EXPECTED_46: List<i32> = [TK_Comma, TK_Divide, TK_Equal, TK_Space];
-global SYNC_47: KindSet = [-2147474432, 672792579];
-global EXPECTED_47: List<i32> = [TK_And, TK_From, TK_Ident, TK_MediaOnly, TK_Multiply, TK_Not, TK_Or, TK_To, TK_Underscore, TK_Variable];
-global SYNC_48: KindSet = [-264732395, 1612319807];
-global EXPECTED_48: List<i32> = [TK_And, TK_Colon, TK_DashMatch, TK_Dimension, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_MediaOnly, TK_Minus, TK_Not, TK_Number, TK_OpenBrace, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Percentage, TK_Plus, TK_String_, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_];
-global SYNC_49: KindSet = [-264726763, 1612320319];
-global EXPECTED_49: List<i32> = [TK_And, TK_Colon, TK_DashMatch, TK_Dimension, TK_Dot, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_MediaOnly, TK_Minus, TK_Multiply, TK_Not, TK_Number, TK_OpenBrace, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Percentage, TK_Pipe, TK_Plus, TK_PseudoNot, TK_String_, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_];
-global SYNC_50: KindSet = [-2147474368, 672792579];
-global EXPECTED_50: List<i32> = [TK_And, TK_From, TK_Ident, TK_MediaOnly, TK_Multiply, TK_Not, TK_Or, TK_SemiColon, TK_To, TK_Underscore, TK_Variable];
-global SYNC_51: KindSet = [-2147392448, 672792579];
-global SYNC_52: KindSet = [-266223616, 1916406847];
-global SYNC_53: KindSet = [-264650475, 1679428671];
-global SYNC_54: KindSet = [-264732395, 1679428671];
-global EXPECTED_54: List<i32> = [TK_And, TK_AtKeyword, TK_Colon, TK_DashMatch, TK_Dimension, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_MediaOnly, TK_Minus, TK_Not, TK_Number, TK_OpenBrace, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Percentage, TK_Plus, TK_String_, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_];
-global SYNC_55: KindSet = [-266237824, 1916406975];
-global EXPECTED_55: List<i32> = [TK_And, TK_Calc, TK_Comma, TK_Dimension, TK_Divide, TK_DxImageTransform, TK_Equal, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_MediaOnly, TK_Minus, TK_Not, TK_Number, TK_Or, TK_Percentage, TK_Plus, TK_Space, TK_String_, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_, TK_Var];
-global SYNC_56: KindSet = [-266305536, 1916406847];
-global EXPECTED_56: List<i32> = [TK_And, TK_Calc, TK_Dimension, TK_DxImageTransform, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_MediaOnly, TK_Minus, TK_Not, TK_Number, TK_Or, TK_Percentage, TK_Plus, TK_String_, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_, TK_Var];
-global SYNC_57: KindSet = [0, 1072];
-global EXPECTED_57: List<i32> = [TK_Minus, TK_Number, TK_Plus];
-global SYNC_58: KindSet = [268435456, 48];
-global EXPECTED_58: List<i32> = [TK_Minus, TK_Percentage, TK_Plus];
-global SYNC_59: KindSet = [0, 52];
-global EXPECTED_59: List<i32> = [TK_Dimension, TK_Minus, TK_Plus];
-global SYNC_60: KindSet = [0, 56];
-global EXPECTED_60: List<i32> = [TK_Minus, TK_Plus, TK_UnknownDimension];
-global SYNC_61: KindSet = [-264732411, 1612319807];
-global EXPECTED_61: List<i32> = [TK_And, TK_Colon, TK_DashMatch, TK_Dimension, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_MediaOnly, TK_Minus, TK_Not, TK_Number, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Percentage, TK_Plus, TK_String_, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_];
-global SYNC_62: KindSet = [-264339107, 1679428671];
-global EXPECTED_62: List<i32> = [TK_And, TK_AtKeyword, TK_Cdc, TK_Cdo, TK_CloseParen, TK_Colon, TK_DashMatch, TK_Dimension, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_MediaOnly, TK_Minus, TK_Not, TK_Number, TK_OpenBrace, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Percentage, TK_Plus, TK_SemiColon, TK_String_, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_];
-global SYNC_63: KindSet = [-264339113, 1679428671];
-global EXPECTED_63: List<i32> = [TK_And, TK_AtKeyword, TK_Cdc, TK_Cdo, TK_CloseBracket, TK_Colon, TK_DashMatch, TK_Dimension, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_MediaOnly, TK_Minus, TK_Not, TK_Number, TK_OpenBrace, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Percentage, TK_Plus, TK_SemiColon, TK_String_, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_];
-global SYNC_64: KindSet = [-264650411, 1612319807];
-global SYNC_65: KindSet = [-264732331, 1612319807];
-global EXPECTED_65: List<i32> = [TK_And, TK_Colon, TK_DashMatch, TK_Dimension, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_MediaOnly, TK_Minus, TK_Not, TK_Number, TK_OpenBrace, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Percentage, TK_Plus, TK_SemiColon, TK_String_, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_];
-global SYNC_66: KindSet = [80];
-global EXPECTED_66: List<i32> = [TK_OpenBrace, TK_SemiColon];
-global SYNC_67: KindSet = [393296, 67108864];
-global EXPECTED_67: List<i32> = [TK_AtKeyword, TK_Cdc, TK_Cdo, TK_OpenBrace, TK_SemiColon];
-global SYNC_68: KindSet = [-239470731, 1843367487];
-global SYNC_69: KindSet = [-239552651, 1843367487];
-global EXPECTED_69: List<i32> = [TK_And, TK_AtKeyword, TK_CloseBrace, TK_Colon, TK_CounterStyle, TK_DashMatch, TK_Dimension, TK_Dot, TK_FontFace, TK_FontFeatureValues, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_Keyframes, TK_Media, TK_MediaOnly, TK_Minus, TK_Multiply, TK_Not, TK_Number, TK_OpenBrace, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Page, TK_Percentage, TK_Pipe, TK_Plus, TK_PseudoNot, TK_SemiColon, TK_String_, TK_Supports, TK_To, TK_Underscore, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_, TK_Variable, TK_Viewport];
-global SYNC_70: KindSet = [-239560939, 1709149759];
-global EXPECTED_70: List<i32> = [TK_And, TK_AtKeyword, TK_Colon, TK_CounterStyle, TK_DashMatch, TK_Dimension, TK_Dot, TK_FontFace, TK_FontFeatureValues, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_Keyframes, TK_Media, TK_MediaOnly, TK_Minus, TK_Multiply, TK_Not, TK_Number, TK_OpenBrace, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Page, TK_Percentage, TK_Pipe, TK_Plus, TK_PseudoNot, TK_String_, TK_Supports, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_, TK_Viewport];
-global SYNC_71: KindSet = [-239478987, 1709149759];
-global SYNC_72: KindSet = [-239560907, 1709149759];
-global EXPECTED_72: List<i32> = [TK_And, TK_AtKeyword, TK_CloseBrace, TK_Colon, TK_CounterStyle, TK_DashMatch, TK_Dimension, TK_Dot, TK_FontFace, TK_FontFeatureValues, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_Keyframes, TK_Media, TK_MediaOnly, TK_Minus, TK_Multiply, TK_Not, TK_Number, TK_OpenBrace, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Page, TK_Percentage, TK_Pipe, TK_Plus, TK_PseudoNot, TK_String_, TK_Supports, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_, TK_Viewport];
-global SYNC_73: KindSet = [81924, 1073741825];
-global SYNC_74: KindSet = [4, 1073741825];
-global EXPECTED_74: List<i32> = [TK_Function_, TK_Not, TK_OpenParen];
-global SYNC_75: KindSet = [4, 1073741824];
-global EXPECTED_75: List<i32> = [TK_Function_, TK_OpenParen];
-global SYNC_76: KindSet = [81924, 1073741824];
-global SYNC_77: KindSet = [81920, 2];
-global SYNC_78: KindSet = [81920, 131072];
-global SYNC_79: KindSet = [-2147392512, 672792579];
-global SYNC_80: KindSet = [536903680];
-global EXPECTED_80: List<i32> = [TK_Url, TK_Url_];
-global SYNC_81: KindSet = [81928];
-global SYNC_82: KindSet = [81920, 134217728];
-global SYNC_83: KindSet = [268517380, 1084];
-global SYNC_84: KindSet = [81920, 48];
-global SYNC_85: KindSet = [0, 48];
-global EXPECTED_85: List<i32> = [TK_Minus, TK_Plus];
-global SYNC_86: KindSet = [81920, 1072];
-global SYNC_87: KindSet = [268435460, 1084];
-global EXPECTED_87: List<i32> = [TK_Dimension, TK_Minus, TK_Number, TK_OpenParen, TK_Percentage, TK_Plus, TK_UnknownDimension];
-global SYNC_88: KindSet = [81936];
-global SYNC_89: KindSet = [268517408, 1572864];
-global SYNC_90: KindSet = [268435488, 1572864];
-global EXPECTED_90: List<i32> = [TK_CloseBrace, TK_From, TK_Percentage, TK_To];
-global SYNC_91: KindSet = [268435456, 1572864];
-global EXPECTED_91: List<i32> = [TK_From, TK_Percentage, TK_To];
-global SYNC_92: KindSet = [268517376, 1572864];
-global SYNC_93: KindSet = [-2147401728, 538576899];
-global SYNC_94: KindSet = [81952, 67108864];
-global SYNC_95: KindSet = [32, 67108864];
-global EXPECTED_95: List<i32> = [TK_AtKeyword, TK_CloseBrace];
-global SYNC_96: KindSet = [-2147401632, 538574851];
-global EXPECTED_96: List<i32> = [TK_And, TK_CloseBrace, TK_Comment, TK_From, TK_Ident, TK_MediaOnly, TK_Not, TK_Or, TK_SemiColon, TK_Space, TK_To];
-global SYNC_97: KindSet = [82016];
-global EXPECTED_97: List<i32> = [TK_CloseBrace, TK_Comment, TK_SemiColon, TK_Space];
+global SYNC_38: KindSet = [i32::MIN, 538576899];
+global EXPECTED_38: List<i32> = [TK_And, TK_From, TK_Ident, TK_MediaOnly, TK_Not, TK_Or, TK_String_, TK_To];
+global SYNC_39: KindSet = [-2147483392, 1612316675];
+global EXPECTED_39: List<i32> = [TK_And, TK_Colon, TK_From, TK_Function_, TK_Ident, TK_MediaOnly, TK_Not, TK_Or, TK_To];
+global SYNC_40: KindSet = [i32::MIN, 1612316675];
+global EXPECTED_40: List<i32> = [TK_And, TK_From, TK_Function_, TK_Ident, TK_MediaOnly, TK_Not, TK_Or, TK_To];
+global SYNC_41: KindSet = [-2147401728, 538577983];
+global SYNC_42: KindSet = [i32::MIN, 538577983];
+global EXPECTED_42: List<i32> = [TK_And, TK_Dimension, TK_From, TK_Ident, TK_MediaOnly, TK_Minus, TK_Not, TK_Number, TK_Or, TK_Plus, TK_String_, TK_To, TK_UnknownDimension];
+global SYNC_43: KindSet = [-2145298687, 538574851];
+global SYNC_44: KindSet = [-2145380607, 538574851];
+global EXPECTED_44: List<i32> = [TK_And, TK_Colon, TK_Dot, TK_From, TK_Hash, TK_Ident, TK_MediaOnly, TK_Multiply, TK_Not, TK_OpenBracket, TK_Or, TK_Pipe, TK_To];
+global SYNC_45: KindSet = [67712, 128];
+global EXPECTED_45: List<i32> = [TK_Comma, TK_Divide, TK_Equal, TK_Space];
+global SYNC_46: KindSet = [-2147474432, 672792579];
+global EXPECTED_46: List<i32> = [TK_And, TK_From, TK_Ident, TK_MediaOnly, TK_Multiply, TK_Not, TK_Or, TK_To, TK_Underscore, TK_Variable];
+global SYNC_47: KindSet = [-264732395, 1612319807];
+global EXPECTED_47: List<i32> = [TK_And, TK_Colon, TK_DashMatch, TK_Dimension, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_MediaOnly, TK_Minus, TK_Not, TK_Number, TK_OpenBrace, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Percentage, TK_Plus, TK_String_, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_];
+global SYNC_48: KindSet = [-264726763, 1612320319];
+global EXPECTED_48: List<i32> = [TK_And, TK_Colon, TK_DashMatch, TK_Dimension, TK_Dot, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_MediaOnly, TK_Minus, TK_Multiply, TK_Not, TK_Number, TK_OpenBrace, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Percentage, TK_Pipe, TK_Plus, TK_PseudoNot, TK_String_, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_];
+global SYNC_49: KindSet = [-2147474368, 672792579];
+global EXPECTED_49: List<i32> = [TK_And, TK_From, TK_Ident, TK_MediaOnly, TK_Multiply, TK_Not, TK_Or, TK_SemiColon, TK_To, TK_Underscore, TK_Variable];
+global SYNC_50: KindSet = [-2147392448, 672792579];
+global SYNC_51: KindSet = [-266223616, 1916406847];
+global SYNC_52: KindSet = [-264650475, 1679428671];
+global SYNC_53: KindSet = [-264732395, 1679428671];
+global EXPECTED_53: List<i32> = [TK_And, TK_AtKeyword, TK_Colon, TK_DashMatch, TK_Dimension, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_MediaOnly, TK_Minus, TK_Not, TK_Number, TK_OpenBrace, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Percentage, TK_Plus, TK_String_, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_];
+global SYNC_54: KindSet = [-266237824, 1916406975];
+global EXPECTED_54: List<i32> = [TK_And, TK_Calc, TK_Comma, TK_Dimension, TK_Divide, TK_DxImageTransform, TK_Equal, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_MediaOnly, TK_Minus, TK_Not, TK_Number, TK_Or, TK_Percentage, TK_Plus, TK_Space, TK_String_, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_, TK_Var];
+global SYNC_55: KindSet = [-266305536, 1916406847];
+global EXPECTED_55: List<i32> = [TK_And, TK_Calc, TK_Dimension, TK_DxImageTransform, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_MediaOnly, TK_Minus, TK_Not, TK_Number, TK_Or, TK_Percentage, TK_Plus, TK_String_, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_, TK_Var];
+global SYNC_56: KindSet = [0, 1072];
+global EXPECTED_56: List<i32> = [TK_Minus, TK_Number, TK_Plus];
+global SYNC_57: KindSet = [268435456, 48];
+global EXPECTED_57: List<i32> = [TK_Minus, TK_Percentage, TK_Plus];
+global SYNC_58: KindSet = [0, 52];
+global EXPECTED_58: List<i32> = [TK_Dimension, TK_Minus, TK_Plus];
+global SYNC_59: KindSet = [0, 56];
+global EXPECTED_59: List<i32> = [TK_Minus, TK_Plus, TK_UnknownDimension];
+global SYNC_60: KindSet = [-264732411, 1612319807];
+global EXPECTED_60: List<i32> = [TK_And, TK_Colon, TK_DashMatch, TK_Dimension, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_MediaOnly, TK_Minus, TK_Not, TK_Number, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Percentage, TK_Plus, TK_String_, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_];
+global SYNC_61: KindSet = [-264339107, 1679428671];
+global EXPECTED_61: List<i32> = [TK_And, TK_AtKeyword, TK_Cdc, TK_Cdo, TK_CloseParen, TK_Colon, TK_DashMatch, TK_Dimension, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_MediaOnly, TK_Minus, TK_Not, TK_Number, TK_OpenBrace, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Percentage, TK_Plus, TK_SemiColon, TK_String_, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_];
+global SYNC_62: KindSet = [-264339113, 1679428671];
+global EXPECTED_62: List<i32> = [TK_And, TK_AtKeyword, TK_Cdc, TK_Cdo, TK_CloseBracket, TK_Colon, TK_DashMatch, TK_Dimension, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_MediaOnly, TK_Minus, TK_Not, TK_Number, TK_OpenBrace, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Percentage, TK_Plus, TK_SemiColon, TK_String_, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_];
+global SYNC_63: KindSet = [-264650411, 1612319807];
+global SYNC_64: KindSet = [-264732331, 1612319807];
+global EXPECTED_64: List<i32> = [TK_And, TK_Colon, TK_DashMatch, TK_Dimension, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_MediaOnly, TK_Minus, TK_Not, TK_Number, TK_OpenBrace, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Percentage, TK_Plus, TK_SemiColon, TK_String_, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_];
+global SYNC_65: KindSet = [80];
+global EXPECTED_65: List<i32> = [TK_OpenBrace, TK_SemiColon];
+global SYNC_66: KindSet = [393296, 67108864];
+global EXPECTED_66: List<i32> = [TK_AtKeyword, TK_Cdc, TK_Cdo, TK_OpenBrace, TK_SemiColon];
+global SYNC_67: KindSet = [-239470731, 1843367487];
+global SYNC_68: KindSet = [-239552651, 1843367487];
+global EXPECTED_68: List<i32> = [TK_And, TK_AtKeyword, TK_CloseBrace, TK_Colon, TK_CounterStyle, TK_DashMatch, TK_Dimension, TK_Dot, TK_FontFace, TK_FontFeatureValues, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_Keyframes, TK_Media, TK_MediaOnly, TK_Minus, TK_Multiply, TK_Not, TK_Number, TK_OpenBrace, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Page, TK_Percentage, TK_Pipe, TK_Plus, TK_PseudoNot, TK_SemiColon, TK_String_, TK_Supports, TK_To, TK_Underscore, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_, TK_Variable, TK_Viewport];
+global SYNC_69: KindSet = [-239560939, 1709149759];
+global EXPECTED_69: List<i32> = [TK_And, TK_AtKeyword, TK_Colon, TK_CounterStyle, TK_DashMatch, TK_Dimension, TK_Dot, TK_FontFace, TK_FontFeatureValues, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_Keyframes, TK_Media, TK_MediaOnly, TK_Minus, TK_Multiply, TK_Not, TK_Number, TK_OpenBrace, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Page, TK_Percentage, TK_Pipe, TK_Plus, TK_PseudoNot, TK_String_, TK_Supports, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_, TK_Viewport];
+global SYNC_70: KindSet = [-239478987, 1709149759];
+global SYNC_71: KindSet = [-239560907, 1709149759];
+global EXPECTED_71: List<i32> = [TK_And, TK_AtKeyword, TK_CloseBrace, TK_Colon, TK_CounterStyle, TK_DashMatch, TK_Dimension, TK_Dot, TK_FontFace, TK_FontFeatureValues, TK_From, TK_Function_, TK_Hash, TK_Ident, TK_Includes, TK_Keyframes, TK_Media, TK_MediaOnly, TK_Minus, TK_Multiply, TK_Not, TK_Number, TK_OpenBrace, TK_OpenBracket, TK_OpenParen, TK_Or, TK_Page, TK_Percentage, TK_Pipe, TK_Plus, TK_PseudoNot, TK_String_, TK_Supports, TK_To, TK_UnicodeRange, TK_UnknownDimension, TK_Url, TK_Url_, TK_Viewport];
+global SYNC_72: KindSet = [81924, 1073741825];
+global SYNC_73: KindSet = [4, 1073741825];
+global EXPECTED_73: List<i32> = [TK_Function_, TK_Not, TK_OpenParen];
+global SYNC_74: KindSet = [4, 1073741824];
+global EXPECTED_74: List<i32> = [TK_Function_, TK_OpenParen];
+global SYNC_75: KindSet = [81924, 1073741824];
+global SYNC_76: KindSet = [81920, 2];
+global SYNC_77: KindSet = [81920, 131072];
+global SYNC_78: KindSet = [-2147392512, 672792579];
+global SYNC_79: KindSet = [536903680];
+global EXPECTED_79: List<i32> = [TK_Url, TK_Url_];
+global SYNC_80: KindSet = [81928];
+global SYNC_81: KindSet = [81920, 134217728];
+global SYNC_82: KindSet = [268517380, 1084];
+global SYNC_83: KindSet = [81920, 48];
+global SYNC_84: KindSet = [0, 48];
+global EXPECTED_84: List<i32> = [TK_Minus, TK_Plus];
+global SYNC_85: KindSet = [81920, 1072];
+global SYNC_86: KindSet = [268435460, 1084];
+global EXPECTED_86: List<i32> = [TK_Dimension, TK_Minus, TK_Number, TK_OpenParen, TK_Percentage, TK_Plus, TK_UnknownDimension];
+global SYNC_87: KindSet = [81936];
+global SYNC_88: KindSet = [268517408, 1572864];
+global SYNC_89: KindSet = [268435488, 1572864];
+global EXPECTED_89: List<i32> = [TK_CloseBrace, TK_From, TK_Percentage, TK_To];
+global SYNC_90: KindSet = [268435456, 1572864];
+global EXPECTED_90: List<i32> = [TK_From, TK_Percentage, TK_To];
+global SYNC_91: KindSet = [268517376, 1572864];
+global SYNC_92: KindSet = [-2147401728, 538576899];
+global SYNC_93: KindSet = [81952, 67108864];
+global SYNC_94: KindSet = [32, 67108864];
+global EXPECTED_94: List<i32> = [TK_AtKeyword, TK_CloseBrace];
+global SYNC_95: KindSet = [-2147401632, 538574851];
+global EXPECTED_95: List<i32> = [TK_And, TK_CloseBrace, TK_Comment, TK_From, TK_Ident, TK_MediaOnly, TK_Not, TK_Or, TK_SemiColon, TK_Space, TK_To];
+global SYNC_96: KindSet = [82016];
+global EXPECTED_96: List<i32> = [TK_CloseBrace, TK_Comment, TK_SemiColon, TK_Space];
 
 global FOLLOW_TABLES: FollowTables = FollowTables {
     stride: 3,

@@ -4058,91 +4058,6 @@ impl Parser {
     }
 }
 
-fn scan_item(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, follow: i64 = 0) -> i32 {
-    let start = pos;
-    let mut pos = pos;
-    let kind = if pos < tokens.len() { tokens[pos] } else { TK_EOF };
-    if kind == TK_LIT_LBRACKET {
-        pos = start + 1;
-        try_0: {
-            if pos < tokens.len() && _kind_set_0(tokens[pos]) {
-                let sp = pos;
-                sg_1_done: {
-                    sg_1: {
-                        atn.stack.push(36);
-                        pos = scan_item(tokens, pos, atn, follow_push(FOLLOW_SITE_2, follow));
-                        atn.stack.pop();
-                        if pos < 0 { break sg_1; }
-                        while pos < tokens.len() && tokens[pos] == TK_LIT_COMMA {
-                            let sp = pos;
-                            sg_2_done: {
-                                sg_2: {
-                                    pos += 1;
-                                    atn.stack.push(44);
-                                    pos = scan_item(tokens, pos, atn, follow_push(FOLLOW_SITE_2, follow));
-                                    atn.stack.pop();
-                                    if pos < 0 { break sg_2; }
-                                    break sg_2_done;
-                                }
-                                pos = -1;
-                            }
-                            if pos < 0 { pos = sp; break; }
-                            if pos == sp { break; }
-                        }
-                        break sg_1_done;
-                    }
-                    pos = -1;
-                }
-                if pos < 0 { pos = sp; }
-            }
-            if pos >= tokens.len() || tokens[pos] != TK_LIT_RBRACKET { break try_0; }
-            pos += 1;
-            return pos;
-        }
-        return -1;
-    } else if kind == TK_ID {
-        pos = start + 1;
-        if atn_decide_4(atn, tokens, pos, 0) == 0 {
-            let sp = pos;
-            atn.stack.push(53);
-            pos = scan_targs(tokens, pos, atn, follow);
-            atn.stack.pop();
-            if pos < 0 { pos = sp; }
-        }
-        return pos;
-    }
-    return -1;
-}
-
-fn scan_targs(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, follow: i64 = 0) -> i32 {
-    let mut pos = pos;
-    if pos >= tokens.len() || tokens[pos] != TK_LIT_LT { return -1; }
-    pos += 1;
-    atn.stack.push(59);
-    pos = scan_item(tokens, pos, atn, follow_push(FOLLOW_SITE_3, follow));
-    atn.stack.pop();
-    if pos < 0 { return -1; }
-    while pos < tokens.len() && tokens[pos] == TK_LIT_COMMA {
-        let sp = pos;
-        sg_3_done: {
-            sg_3: {
-                pos += 1;
-                atn.stack.push(67);
-                pos = scan_item(tokens, pos, atn, follow_push(FOLLOW_SITE_3, follow));
-                atn.stack.pop();
-                if pos < 0 { break sg_3; }
-                break sg_3_done;
-            }
-            pos = -1;
-        }
-        if pos < 0 { pos = sp; break; }
-        if pos == sp { break; }
-    }
-    if pos >= tokens.len() || tokens[pos] != TK_LIT_GT { return -1; }
-    pos += 1;
-    return pos;
-}
-
 fn _parse_top__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 0;
     p.atn_ret_pending = 11;
@@ -4186,33 +4101,7 @@ fn _parse_item__inner(p: &mut Parser, follow: i64 = 0) {
     if kind == TK_LIT_LBRACKET {
         p.take();
         if !SYNC_1.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_1, &EXPECTED_1); }
-        let mut opt_scan_pos: i32 = -1;
-        opt_scan: {
-            let tokens = &p.kinds;
-            let mut pos: i32 = p.pos;
-            p.atn.stack.push(36);
-            pos = scan_item(tokens, pos, &mut p.atn, follow_push(FOLLOW_SITE_2, follow));
-            p.atn.stack.pop();
-            if pos < 0 { break opt_scan; }
-            while pos < tokens.len() && tokens[pos] == TK_LIT_COMMA {
-                let sp = pos;
-                sg_0_done: {
-                    sg_0: {
-                        pos += 1;
-                        p.atn.stack.push(44);
-                        pos = scan_item(tokens, pos, &mut p.atn, follow_push(FOLLOW_SITE_2, follow));
-                        p.atn.stack.pop();
-                        if pos < 0 { break sg_0; }
-                        break sg_0_done;
-                    }
-                    pos = -1;
-                }
-                if pos < 0 { pos = sp; break; }
-                if pos == sp { break; }
-            }
-            opt_scan_pos = pos;
-        }
-        if opt_scan_pos >= 0 {
+        if _kind_set_0(p.peek_kind()) {
             p.site = 3;
             p.atn_ret_pending = 36;
             _parse_item(p, follow_push(FOLLOW_SITE_2, follow));

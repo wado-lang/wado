@@ -1980,6 +1980,7 @@ fn lower_scan_element(
             outer_follow,
             follow_arg,
             gate_caller_follow,
+            follow_is_exact,
             outer_suffix,
         ),
         Group(g) => lower_scan_group(
@@ -2358,11 +2359,13 @@ fn lower_scan_repeat(
     outer_follow: &List<i32>,
     follow_arg: FollowArg,
     gate_caller_follow: bool,
+    follow_is_exact: bool,
     outer_suffix: &List<Element> = &NO_OUTER_SUFFIX,
 ) -> ScanElement {
     let inner = peel_labels(&rep.element);
     if !rep.non_greedy
         && rep.kind matches { _::Optional }
+        && !optional_entry_decided_by_one_token(&rep.element, outer_follow, follow_is_exact, ctx)
         && optional_takes_shapes(inner, element_has_field(&rep.element), ctx)
         && let Group(g) = inner {
         let plain = lower_scan_plain_repeat(rep, ctx, outer_follow, follow_arg, gate_caller_follow, outer_suffix);
@@ -3911,14 +3914,11 @@ fn lower_repeat_op<S: AsStrSlice>(
                 rule: rule_name.to_string(),
                 site: DiagnosticSite::Optional(outer_field),
             };
-            opt_specialised = pick_optional_specialised(
-                body_elem,
-                body_has_field,
-                &owner,
-                gate_caller_follow,
-                &inner_suffix,
-                ctx,
-            );
+            opt_specialised = if optional_entry_decided_by_one_token(&rep.element, outer_follow, follow_is_exact, ctx) {
+                try_optional_k_token_lookahead(body_elem, ctx);
+            } else {
+                pick_optional_specialised(body_elem, body_has_field, &owner, gate_caller_follow, &inner_suffix, ctx);
+            };
         }
     }
 
@@ -4217,6 +4217,28 @@ fn collect_optional_entry_signature(inner: &Element, ctx: &mut LowerContext) -> 
         }
     }
     return sig;
+}
+
+/// Whether the next token alone decides a greedy `?`: its body matches at
+/// least one token, and none it can start on can follow it. Such a `?` takes
+/// no shapes and no scan guard, both of which scan the body before parsing it,
+/// and a body nested in itself (`f(f(…))` through `(argumentList ','?)?`)
+/// would scan each level once per enclosing level.
+fn optional_entry_decided_by_one_token(
+    body: &Element,
+    follow: &List<i32>,
+    follow_is_exact: bool,
+    ctx: &mut LowerContext,
+) -> bool {
+    if !follow_is_exact {
+        return false;
+    }
+    let mut visiting: List<String> = [];
+    if ctx.analysis.element_is_nullable_deep(body, &mut visiting) {
+        return false;
+    }
+    let mut first_visiting: List<String> = [];
+    return !sets_overlap(&ctx.analysis.first_of_element(body, &mut first_visiting), follow);
 }
 
 /// Maximum number of nullable sub-elements for which shape enumeration

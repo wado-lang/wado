@@ -2604,6 +2604,25 @@ test "a scanned rule optional whose follow starts alike agrees with the simulato
     assert got == "final x = y; stop => (s (d final (i x) = y ;) stop)\nfinal a b; end => (s (d final (t a) (i b) ;) end)\n";
 }
 
+global NESTED_ARGUMENT_LIST_G4: String = "
+grammar T;
+s : e ';' ;
+e : ID args? ;
+args : '(' (list ','?)? ')' ;
+list : e (',' e)* ;
+ID : [a-z]+ ;
+WS : ' ' -> skip ;
+";
+
+test "an optional the next token decides parses without scanning its body" {
+    // Dart's `arguments`: scanning `list ','` and then `list` before parsing
+    // doubled the work with each `f(f(…))` level.
+    let src = gen_source(NESTED_ARGUMENT_LIST_G4);
+    assert !src.contains("shape_scan"), "no shape is scanned";
+    let got = parses(NESTED_ARGUMENT_LIST_G4, "s", ["f(g(x), y,);", "f();", "f(g(h(x)));"]);
+    assert got == "f(g(x), y,); => (s (e f (args ( (list (e g (args ( (list (e x)) ))) , (e y)) , ))) ;)\nf(); => (s (e f (args ( ))) ;)\nf(g(h(x))); => (s (e f (args ( (list (e g (args ( (list (e h (args ( (list (e x)) )))) )))) ))) ;)\n";
+}
+
 global LOOP_BODY_CALL_G4: String = "
 grammar T;
 s : '{' cs? ('default' ':' cs?)? '}' ;
@@ -7811,7 +7830,7 @@ ID : [a-z]+ ;";
 
 test "render_dump names each repeat's kind and the strategy that decides it" {
     let r = section_of(&dump_source("grammar D;
-r : (A B)? C (A? B)? D (xs+=A)* E+ F .*? G ;
+r : (A B)? C (A? B)? A D (xs+=A)* E+ F .*? G ;
 A : 'a' ; B : 'b' ; C : 'c' ; D : 'd' ; E : 'e' ; F : 'f' ; G : 'g' ;"), "r");
 
     assert r.contains("  repeats:

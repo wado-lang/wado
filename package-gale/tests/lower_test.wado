@@ -2365,10 +2365,11 @@ test "lower raises no diagnostics for disjoint alts" {
 }
 
 test "lower warns when an optional falls back to a scan guard" {
-    // `r : (b c)? Z ;` — the optional's body leads with a rule reference, so
-    // neither the k-token nor the shape lookahead can decide entry. It is
-    // scannable, so lowering gates entry on speculatively scanning the body.
-    let mut g = parse("grammar S;\nr : (b c)? Z ;\nb : X ;\nc : Y ;\nX : 'x' ;\nY : 'y' ;\nZ : 'z' ;\n").unwrap();
+    // `r : (b c)? X ;` — the optional's body leads with a rule reference that
+    // starts on what follows it, so neither the next token nor the k-token or
+    // shape lookahead can decide entry. It is scannable, so lowering gates
+    // entry on speculatively scanning the body.
+    let mut g = parse("grammar S;\nr : (b c)? X ;\nb : X ;\nc : Y ;\nX : 'x' ;\nY : 'y' ;\n").unwrap();
     assign_atn_call_sites(&mut g);
     let lowered = lower(&g);
 
