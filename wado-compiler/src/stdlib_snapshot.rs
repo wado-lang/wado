@@ -268,9 +268,9 @@ pub(crate) fn reparsed_snapshot_module<'a>(
 /// Who takes a rehydrated module's functions.
 pub(crate) enum Rehydrate<'a> {
     /// A program, whose passes mutate them: each is copied, memoised by
-    /// pointer identity to keep aliasing within the module. `live` stands in
-    /// for the gating reify would have applied had the module been reified
-    /// here, so a function the program cannot reach is dropped, not copied.
+    /// pointer identity to keep aliasing within the module. A function the
+    /// program cannot reach (`live`, as [`kept_by`] reads it) is dropped, not
+    /// copied.
     Owned {
         live: &'a IndexSet<DefId>,
         fn_remap: &'a mut IndexMap<*const RefCell<TirFunction>, Rc<RefCell<TirFunction>>>,
@@ -300,21 +300,22 @@ pub(crate) fn rehydrate_tir_module(
             return new_module;
         }
     };
-    // A synthesized function declares nothing, so nothing in the graph can name
-    // it and it is never dropped. Nor is a declaration stating its facts: the
-    // call naming it may be one synthesis mints later, and link snapshots it.
-    let reachable = |f: &Rc<RefCell<TirFunction>>| {
-        let f = f.borrow();
-        f.def_id
-            .is_none_or(|def| f.declared.is_some() || live.contains(&def))
-    };
     new_module.functions = snap_module
         .functions
         .iter()
-        .filter(|rc| reachable(rc))
+        .filter(|rc| kept_by(live, &rc.borrow()))
         .map(|rc| clone_fn_rc(rc, fn_remap))
         .collect();
     new_module
+}
+
+/// Whether the program keeps `f`, given the declarations liveness reached.
+/// A synthesized function declares nothing, so nothing in the graph can name
+/// it and it is never dropped. Nor is a declaration stating its facts: the
+/// call naming it may be one synthesis mints later, and link snapshots it.
+pub(crate) fn kept_by(live: &IndexSet<DefId>, f: &TirFunction) -> bool {
+    f.def_id
+        .is_none_or(|def| f.declared.is_some() || live.contains(&def))
 }
 
 fn clone_fn_rc(

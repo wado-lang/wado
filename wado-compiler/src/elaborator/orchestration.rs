@@ -75,7 +75,7 @@ use crate::resolve::{Resolution, Resolutions, head_site};
 use crate::semantics::Semantics;
 use crate::signature_reach;
 use crate::stdlib_snapshot::{
-    Rehydrate, is_building, is_snapshot_kind, rehydrate_tir_module, snapshot_sources,
+    Rehydrate, is_building, is_snapshot_kind, kept_by, rehydrate_tir_module, snapshot_sources,
 };
 use crate::symbol::SymbolKind;
 use crate::tir::{StructDef, TirFunction, TraitRef};
@@ -1945,7 +1945,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // Liveness — source-level reachability over every module's recorded
         // references, between `annotate_bodies` and `reify` (WEP 2026-05-26
         // phase order). The flattened view mirrors what `Semantics` builds
-        // later; computing it here lets reify gate item emission on the live
+        // later; computing it here lets the reified TIR be pruned to the live
         // set and the unused-diagnostics emitter read `dead_items`.
         {
             let (direct, inherited) = spelled_references(state);
@@ -1999,29 +1999,29 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
 
         // Phase 2 — `reify`: rehydrate served TIR from the snapshot and reify
-        // the eligible user modules, gating item emission on `emit_live`.
+        // the eligible user modules, then prune both to `emit_live`.
         // Iterating `sorted_sources` keeps `result`'s insertion order identical
         // to the single-pass form downstream phases expect.
         let reify_span = logger.span("elaborate/reify");
         // The snapshot caches every declaration it serves, being built before
         // any program that could narrow the set; this compile's liveness is
-        // what narrows it. Building a snapshot itself gates on nothing.
-        let gate = (!is_building() && !dependency_snapshot::is_building())
-            .then_some(&state.liveness.emit_live);
-        // A rehydrated `TirFunction` names its declaration, not the AST node
-        // liveness is keyed by, so the set is projected once per compile.
-        let live_defs: IndexSet<DefId> = gate
-            .into_iter()
-            .flatten()
+        // what narrows it. Building a snapshot itself prunes nothing.
+        // A `TirFunction` names its declaration, not the AST node liveness is
+        // keyed by, so the set is projected once per compile.
+        let live_defs: IndexSet<DefId> = state
+            .liveness
+            .emit_live
+            .iter()
             .filter_map(|id| state.tysys.resolutions.defs().of_ast_id(*id))
             .collect();
-        let snapshot_gate = gate.map(|_| &live_defs);
+        let prune_to =
+            (!is_building() && !dependency_snapshot::is_building()).then_some(&live_defs);
         for module_source in &sorted_sources {
             if is_snapshot_hit(snapshot, module_source) {
                 let snap_module = snapshot
                     .and_then(|s| s.tir_modules.get(module_source))
                     .expect("a snapshot hit implies a cached TirModule");
-                let rehydrate = match snapshot_gate {
+                let rehydrate = match prune_to {
                     Some(live) => Rehydrate::Owned {
                         live,
                         fn_remap: &mut fn_remap,
@@ -2044,20 +2044,18 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     &state.module_semantics,
                     symbols,
                     modules,
-                    // Gate dead function / method emission on the live set
-                    // (globals are emitted unconditionally; see
-                    // `reify_module`). The semantic diagnostics (effect
-                    // and purity) are produced from `Semantics`, not
-                    // the emitted TIR (Design B), so dropping a dead
-                    // function no longer suppresses any diagnostic. The
-                    // liveness graph traces bodies, global initializers,
-                    // parameter defaults, and struct field defaults so every
-                    // reify-emitted call site keeps its callee live.
-                    gate,
                 );
                 reify.coverage = state.coverage.as_ref();
                 reify.marks = state.marks.as_ref();
-                let reified = reify.reify_module(module, module_source.clone());
+                let mut reified = reify.reify_module(module, module_source.clone());
+                // Every clean body reifies, live or not, so a check over its
+                // TIR sees a dead function too; only then is it pruned. The
+                // liveness graph traces bodies, global initializers, parameter
+                // defaults, and struct field defaults, so every call site reify
+                // emits keeps its callee.
+                if let Some(live) = prune_to {
+                    reified.functions.retain(|f| kept_by(live, &f.borrow()));
+                }
                 result.insert(module_source.clone(), reified);
             }
         }

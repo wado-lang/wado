@@ -547,11 +547,6 @@ pub(crate) struct Reify<'a> {
     /// matching instantiation (a nested inner for-of is instantiated once
     /// per outer element). See [`Self::reify_tuple_for_of`].
     pub(crate) tuple_overlay_visits: IndexMap<AstId, usize>,
-    /// Source-level emit set. When `Some`, reify skips a function or method
-    /// whose `AstId` is absent — one the liveness pass found the emitted
-    /// program cannot reach, which downstream phases would discard anyway.
-    /// `None` reifies everything.
-    pub(crate) emit_live: Option<&'a IndexSet<AstId>>,
     /// Active `AstId` → already-reified-`Local` substitutions for the
     /// side-effecting sub-pieces of a compound-assign target, bound once to
     /// `let $ca_N` before the read/write. Reify returns the bound `Local` for
@@ -720,7 +715,6 @@ impl<'a> Reify<'a> {
         all_module_semantics: &'a IndexMap<ModuleSource, Rc<ModuleSemantics>>,
         symbols: &'a SymbolTable,
         loaded_modules: &'a IndexMap<ModuleSource, Module>,
-        emit_live: Option<&'a IndexSet<AstId>>,
     ) -> Self {
         Self {
             tysys,
@@ -735,7 +729,6 @@ impl<'a> Reify<'a> {
 
             tuple_overlay_stack: Vec::new(),
             tuple_overlay_visits: IndexMap::default(),
-            emit_live,
             compound_overrides: IndexMap::default(),
             scoped_subscripts: IndexSet::default(),
             scoped_elements: Vec::new(),
@@ -1011,12 +1004,6 @@ impl<'a> Reify<'a> {
         }
     }
 
-    /// True when liveness gating is active and nothing the emitted program
-    /// keeps reaches `id`, so it never reaches monomorphization.
-    fn is_dead_item(&self, id: AstId) -> bool {
-        self.emit_live.is_some_and(|live| !live.contains(&id))
-    }
-
     pub(crate) fn reify_module(
         &mut self,
         module: &'a Module,
@@ -1031,12 +1018,6 @@ impl<'a> Reify<'a> {
         for item in &module.items {
             match item {
                 Item::Function(func) => {
-                    // A bodyless function is a declaration — a builtin or an
-                    // import. There is no body to skip emitting, and the call
-                    // that names it may be one synthesis mints later.
-                    if func.body.is_some() && self.is_dead_item(func.id) {
-                        continue;
-                    }
                     let mut tir_func = self.reify_function(func);
                     let twin = unchecked_twin(
                         func,
@@ -1672,13 +1653,8 @@ impl<'a> Reify<'a> {
         let concrete_owner: Option<FqTypeName> = facts.concrete_owner.clone();
         let origin = self.impl_origin(impl_block);
 
-        let live: Vec<&ast::Function> = impl_block
-            .methods
-            .iter()
-            .filter(|method| !self.is_dead_item(method.id))
-            .collect();
-        let mut out = Vec::with_capacity(live.len());
-        for method in live {
+        let mut out = Vec::with_capacity(impl_block.methods.len());
+        for method in &impl_block.methods {
             let mut tir_func = self.reify_method(method, &facts, concrete_owner.as_ref(), origin);
             let twin = unchecked_twin(
                 method,

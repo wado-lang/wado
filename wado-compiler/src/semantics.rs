@@ -100,7 +100,7 @@ pub struct Semantics {
     pub(crate) tir_modules: IndexMap<ModuleSource, TirModule>,
     /// Source-level liveness produced between `annotate_bodies` and `reify`.
     /// `dead_items` feeds the unused-diagnostics emitter; `emit_live` is the
-    /// set reify gates emission on. Empty when annotate did not complete.
+    /// set the reified TIR is pruned to. Empty when annotate did not complete.
     pub(crate) liveness: Liveness,
     /// True when every analysis phase ran to completion without bailing.
     /// Batch compilation refuses to continue when this is false; LSP queries

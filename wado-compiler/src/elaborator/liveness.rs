@@ -22,7 +22,7 @@ use crate::module_source::ModuleSource;
 #[derive(Default, Clone)]
 pub(crate) struct Liveness {
     /// Reachable from the roots that survive into the emitted program ∪ tests,
-    /// which reify gates emission on. Narrower than `E ∪ T`: a method is a root
+    /// which the reified TIR is pruned to. Narrower than `E ∪ T`: a method is a root
     /// of `E` so that a free function only it calls is not reported dead, but
     /// enters this set only when a call reaches it.
     pub(crate) emit_live: IndexSet<AstId>,
