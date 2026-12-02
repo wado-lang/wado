@@ -1452,6 +1452,7 @@ internal struct AtnPredictor {
     questions: AtnKeyLists<i32>,
     verdict_alt: List<i32>,
     verdict_reach: List<i32>,
+    internal group_ends: Array<i32>,
 }
 
 internal struct AtnFloor {
@@ -1468,6 +1469,7 @@ impl AtnPredictor {
             questions: AtnKeyLists::new(),
             verdict_alt: [],
             verdict_reach: [],
+            group_ends: [],
         };
     }
 
@@ -3594,6 +3596,36 @@ impl AtnDfa {
         return ATN_DFA_UNDECIDED;
     }
 }
+internal fn atn_group_ends(tokens: &Array<i32>, closers: &Array<i32>) -> Array<i32> {
+    let kinds = closers.len();
+    let mut ends = Array::<i32>::filled(tokens.len(), -1);
+    let mut opener_of = Array::<i32>::filled(kinds, -1);
+    for let k of 0..<kinds {
+        if closers[k] >= 0 {
+            opener_of[closers[k]] = k;
+        }
+    }
+    let mut open_top = Array::<i32>::filled(kinds, -1);
+    let mut open_below = Array::<i32>::filled(tokens.len(), -1);
+    for let i of 0..<tokens.len() {
+        let k = tokens[i];
+        if k < 0 || k >= kinds {
+            continue;
+        }
+        if closers[k] >= 0 {
+            open_below[i] = open_top[k];
+            open_top[k] = i;
+        } else if opener_of[k] >= 0 {
+            let opener = opener_of[k];
+            let open = open_top[opener];
+            if open >= 0 {
+                ends[open] = i;
+                open_top[opener] = open_below[open];
+            }
+        }
+    }
+    return ends;
+}
 
 global ATN_CONT_ANY: i32 = -1;
 global ATN_CONT_NONE: i32 = -2;
@@ -4823,7 +4855,7 @@ fn kind_names(kinds: &List<i32>) -> List<String> {
 impl Parser {
     fn new(tokens: TokenStream) -> Parser {
         let kinds = tokens.kinds.to_array();
-        return Parser { tokens, kinds, pos: 0, pending: null, recovering: false, speculating: false, max_errors: i32::MAX, site: -1, sites: [], failed_expected: [], recovery_pos: -1, recovered_failures: [], atn: AtnPredictor::new(), atn_ret_pending: -1, b: TreeBuilder::with_capacity(tokens.len() * 4), diagnostics: [], line_starts: line_starts(&tokens.src), memo: ScanMemo::new(kinds.len()) };
+        return Parser { tokens, kinds, pos: 0, pending: null, recovering: false, speculating: false, max_errors: i32::MAX, site: -1, sites: [], failed_expected: [], recovery_pos: -1, recovered_failures: [], atn: AtnPredictor { ..AtnPredictor::new(), group_ends: atn_group_ends(&kinds, &ATN_GROUP_CLOSERS) }, atn_ret_pending: -1, b: TreeBuilder::with_capacity(tokens.len() * 4), diagnostics: [], line_starts: line_starts(&tokens.src), memo: ScanMemo::new(kinds.len()) };
     }
 
     fn emit(&mut self, s: String) {
@@ -6377,6 +6409,7 @@ global FOLLOW_SITE_12: i64 = 9;
 global ATN_SIM: AtnSim = atn_with_lr_tables(atn_decode(&b"\x04\x00\x13\x00\xea\x00\x36\x00\x00\x00\x02\x00\x04\x00\x06\x00\x12\x00\x1b\x00\x35\x00\x39\x00\x47\x00\x51\x00\x57\x00\x5d\x00\x6e\x00\x7c\x00\x88\x00\x8e\x00\x94\x00\x9a\x00\xa0\x00\xa6\x00\xb0\x00\xd2\x00\xd8\x00\x02\x03\x02\x03\x02\x03\x02\x03\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x06\x09\x04\x05\x01\x01\x01\x01\x07\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x04\x05\x01\x01\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x08\x09\x01\x01\x01\x01\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x06\x09\x07\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x0a\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x15\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x04\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x00\x04\x00\x01\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x01\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x04\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x04\x00\x01\x00\x01\x00\x01\x00\x04\x00\x00\x00\x00\x01\x00\x00\x00\x00\x04\x00\x01\x00\x00\x00\x01\x00\x04\x00\x01\x00\x00\x00\x00\x01\x00\x04\x00\x01\x00\x04\x00\x00\x00\x06\x00\x04\x00\x00\x00\x06\x00\x04\x00\x05\x05\x05\x05\x05\x05\x05\x05\x05\x05\x05\x05\x05\x05\x05\x05\x05\x05\x05\x05\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x04\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x04\x00\x01\x00\x01\x00\x04\x00\x01\x00\x00\x00\x06\x00\x01\x00\x00\x00\x00\x04\x00\x01\x00\x00\x00\x06\x00\x04\x00\x00\x00\x06\x00\x04\x00\x00\x00\x06\x00\x04\x00\x00\x00\x06\x00\x04\x00\x01\x00\x04\x00\x00\x00\x06\x00\x04\x00\x01\x00\x04\x00\x01\x00\x04\x00\x01\x00\x04\x00\x01\x00\x04\x00\x01\x00\x04\x00\x01\x00\x04\x00\x01\x00\x04\x00\x00\x00\x06\x00\x04\x00\x00\x00\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x09\x00\x0f\x00\x1c\x00\xd9\x00\x0b\x00\x02\x00\x05\x00\x0d\x00\x0e\x00\x0a\x00\x11\x00\x04\x00\x05\x00\x13\x00\x15\x00\x14\x00\x10\x00\x17\x00\x1b\x00\x18\x00\x19\x00\x05\x00\x16\x00\x13\x00\x1e\x00\x24\x00\x26\x00\x28\x00\x2a\x00\x2c\x00\x32\x00\x4a\x00\x52\x00\x58\x00\x5e\x00\x1f\x00\x20\x00\x05\x00\x22\x00\x23\x00\x1d\x00\x25\x00\x1d\x00\x27\x00\x1d\x00\x29\x00\x1d\x00\x2b\x00\x1d\x00\x07\x00\x2e\x00\x2f\x00\x30\x00\x31\x00\x1d\x00\x33\x00\x34\x00\x07\x00\x36\x00\x38\x00\x40\x00\x1d\x00\x39\x00\x3a\x00\x3c\x00\x3b\x00\x3e\x00\x03\x00\x3b\x00\x3f\x00\x37\x00\x42\x00\x48\x00\x43\x00\x44\x00\x05\x00\x46\x00\x47\x00\x41\x00\x40\x00\x49\x00\x37\x00\x4b\x00\x4c\x00\x07\x00\x4e\x00\x4f\x00\x50\x00\x05\x00\x1d\x00\x54\x00\x56\x00\x55\x00\x53\x00\x05\x00\x1d\x00\x5a\x00\x5c\x00\x5b\x00\x59\x00\x05\x00\x1d\x00\x61\x00\x65\x00\x69\x00\x75\x00\x83\x00\x89\x00\x8d\x00\x95\x00\x9b\x00\xa1\x00\xa7\x00\xad\x00\xb1\x00\xb7\x00\xbb\x00\xbf\x00\xc3\x00\xc7\x00\xcb\x00\xd3\x00\x5f\x00\x06\x00\x5e\x00\x62\x00\x63\x00\x64\x00\x60\x00\x66\x00\x67\x00\x68\x00\x60\x00\x6a\x00\x6b\x00\x6c\x00\x6d\x00\x6e\x00\x6f\x00\x71\x00\x70\x00\x73\x00\x03\x00\x70\x00\x74\x00\x60\x00\x76\x00\x77\x00\x78\x00\x79\x00\x7a\x00\x7b\x00\x7c\x00\x7d\x00\x7f\x00\x7e\x00\x81\x00\x03\x00\x7e\x00\x82\x00\x60\x00\x84\x00\x85\x00\x05\x00\x87\x00\x88\x00\x60\x00\x8b\x00\x60\x00\x8c\x00\x8a\x00\x8e\x00\x8f\x00\x91\x00\x90\x00\x93\x00\x03\x00\x90\x00\x94\x00\x60\x00\x97\x00\x99\x00\x98\x00\x96\x00\x05\x00\x60\x00\x9d\x00\x9f\x00\x9e\x00\x9c\x00\x05\x00\x60\x00\xa3\x00\xa5\x00\xa4\x00\xa2\x00\x05\x00\x60\x00\xa9\x00\xab\x00\xaa\x00\xa8\x00\x05\x00\x60\x00\xae\x00\xaf\x00\x05\x00\x60\x00\xb3\x00\xb5\x00\xb4\x00\xb2\x00\x05\x00\x60\x00\xb8\x00\xb9\x00\x05\x00\x60\x00\xbc\x00\xbd\x00\x05\x00\x60\x00\xc0\x00\xc1\x00\x05\x00\x60\x00\xc4\x00\xc5\x00\x05\x00\x60\x00\xc8\x00\xc9\x00\x05\x00\x60\x00\xcc\x00\xcd\x00\x05\x00\xcf\x00\xd0\x00\xd1\x00\x05\x00\x60\x00\xd5\x00\xd7\x00\xd6\x00\xd4\x00\x05\x00\x60\x00\xdb\x00\xdd\x00\xe3\x00\xe5\x00\x08\x00\xdc\x00\xda\x00\xde\x00\xdf\x00\xe0\x00\xe1\x00\xe2\x00\xda\x00\xe4\x00\xda\x00\xe6\x00\xe7\x00\xe8\x00\xe9\x00\xea\x00\xda\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x07\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x09\x00\x00\x00\x00\x00\x0a\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x0b\x00\x00\x00\x00\x00\x0c\x00\x00\x00\x00\x00\x0d\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0e\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x0f\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x07\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0b\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x0b\x00\x00\x00\x00\x00\x09\x00\x00\x00\x00\x00\x0b\x00\x00\x00\x00\x00\x0a\x00\x00\x00\x00\x00\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x0b\x00\x00\x00\x00\x00\x0d\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x0e\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x0f\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x07\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x20\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x23\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x24\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x25\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x26\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x27\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x28\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x29\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x0e\x00\x00\x00\x00\x00\x0f\x00\x00\x00\x00\x00\x36\x00\x00\x00\x00\x00\x36\x00\x00\x00\x00\x00\x0e\x00\x00\x00\x00\x00\x0f\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0c\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x12\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x1a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x21\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x2d\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x35\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x3d\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x45\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x4d\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x51\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x57\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x5d\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x72\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x86\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x92\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x9a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xa0\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xa6\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xac\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xb0\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xb6\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xba\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xbe\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xc2\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xc6\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xca\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xce\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xd2\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xd8\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x10\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0e\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0e\x00\x00\x00\x14\x00\x13\x00\x12\x00\x11\x00\x10\x00\x0f\x00\x0e\x00\x0d\x00\x0c\x00\x0b\x00\x0a\x00\x09\x00\x08\x00\x07\x00\x06\x00\x05\x00\x04\x00\x03\x00\x02\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0e\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0d\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0c\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0b\x00\x00\x00\x00\x00\x00\x00\x0a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09\x00\x00\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09\x00\x04\x00\x11\x00\x12\x00\x0f\x00\x10\x00\x02\x00\x13\x00\x14\x00\x02\x00\x0f\x00\x10\x00\x03\x00\x15\x00\x16\x00\x17\x00\x02\x00\x11\x00\x12\x00\x03\x00\x18\x00\x19\x00\x1a\x00\x04\x00\x1b\x00\x1c\x00\x1d\x00\x1e\x00\x02\x00\x20\x00\x21\x00\x0c\x00\x29\x00\x2a\x00\x2b\x00\x2c\x00\x2d\x00\x2e\x00\x2f\x00\x30\x00\x31\x00\x32\x00\x33\x00\x34\x00"));
 
 fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+    let ends = &atn.group_ends;
     if pos < tokens.len() {
         match tokens[pos] {
             == TK_LIT_COMMA => {
@@ -6392,36 +6425,32 @@ fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
 }
 
 fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+    let ends = &atn.group_ends;
     if pos < tokens.len() {
         match tokens[pos] {
+            == TK_LIT_LPAREN => {
+                if ends[pos] >= 0 {
+                    let alt = atn_dfa_18(tokens, ends, ends[pos] + 1);
+                    if alt >= 0 { return alt; }
+                }
+            },
             == TK_ID => {
                 if pos + 1 < tokens.len() && tokens[pos + 1] < 54 {
                     match tokens[pos + 1] {
-                        == TK_LIT_DOT => {
-                            if pos + 2 < tokens.len() {
-                                match tokens[pos + 2] {
-                                    == TK_ID | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new => {
-                                        return 4;
-                                    },
-                                    == TK_LIT_class => {
-                                        return 5;
-                                    },
-                                    _ => {},
-                                };
+                        == TK_LIT_LPAREN | == TK_LIT_QUESTION => {
+                            if ends[pos + 1] >= 0 {
+                                return 4;
                             }
                         },
                         == TK_LIT_LBRACKET => {
-                            if pos + 2 < tokens.len() {
-                                match tokens[pos + 2] {
-                                    == TK_ID | == TK_INT | == TK_LIT_LPAREN | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS | == TK_LIT_PLUS | == TK_LIT_MINUS | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
-                                        return 4;
-                                    },
-                                    == TK_LIT_RBRACKET => {
-                                        return 5;
-                                    },
-                                    _ => {},
-                                };
+                            if ends[pos + 1] >= 0 {
+                                let alt = atn_dfa_6(tokens, ends, ends[pos + 1] + 1);
+                                if alt >= 0 { return alt; }
                             }
+                        },
+                        == TK_LIT_DOT => {
+                            let alt = atn_dfa_5(tokens, ends, pos + 2);
+                            if alt >= 0 { return alt; }
                         },
                         == TK_ID | == TK_INT | == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_this | == TK_LIT_super | == TK_LIT_class | == TK_LIT_new | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {},
                         _ => {
@@ -6432,62 +6461,6 @@ fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
             },
             == TK_INT => {
                 return 3;
-            },
-            == TK_LIT_LPAREN => {
-                if pos + 1 < tokens.len() {
-                    match tokens[pos + 1] {
-                        == TK_ID => {
-                            if pos + 2 < tokens.len() && tokens[pos + 2] < 54 {
-                                match tokens[pos + 2] {
-                                    == TK_LIT_RPAREN => {
-                                        if pos + 3 < tokens.len() && tokens[pos + 3] < 54 {
-                                            match tokens[pos + 3] {
-                                                == TK_ID | == TK_INT | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
-                                                    return 7;
-                                                },
-                                                == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_LPAREN | == TK_LIT_class | == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS | == TK_LIT_PLUS | == TK_LIT_MINUS => {},
-                                                _ => {
-                                                    return 0;
-                                                },
-                                            };
-                                        }
-                                    },
-                                    == TK_LIT_LBRACKET => {
-                                        if pos + 3 < tokens.len() {
-                                            match tokens[pos + 3] {
-                                                == TK_ID | == TK_INT | == TK_LIT_LPAREN | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS | == TK_LIT_PLUS | == TK_LIT_MINUS | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
-                                                    return 0;
-                                                },
-                                                _ => {},
-                                            };
-                                        }
-                                    },
-                                    == TK_ID | == TK_INT | == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_COMMA | == TK_LIT_this | == TK_LIT_super | == TK_LIT_class | == TK_LIT_new | == TK_LIT_RBRACKET | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_COLON | == TK_LIT_int => {},
-                                    _ => {
-                                        return 0;
-                                    },
-                                };
-                            }
-                        },
-                        == TK_INT | == TK_LIT_LPAREN | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS | == TK_LIT_PLUS | == TK_LIT_MINUS | == TK_LIT_TILDE | == TK_LIT_BANG => {
-                            return 0;
-                        },
-                        == TK_LIT_int => {
-                            if pos + 2 < tokens.len() {
-                                match tokens[pos + 2] {
-                                    == TK_LIT_RPAREN => {
-                                        return 7;
-                                    },
-                                    == TK_LIT_DOT => {
-                                        return 0;
-                                    },
-                                    _ => {},
-                                };
-                            }
-                        },
-                        _ => {},
-                    };
-                }
             },
             == TK_LIT_this => {
                 return 1;
@@ -6514,8 +6487,14 @@ fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
 }
 
 fn atn_decide_4(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+    let ends = &atn.group_ends;
     if pos < tokens.len() && tokens[pos] < 54 {
         match tokens[pos] {
+            == TK_LIT_LPAREN | == TK_LIT_QUESTION => {
+                if ends[pos] >= 0 {
+                    return 1;
+                }
+            },
             == TK_ID | == TK_INT | == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_this | == TK_LIT_super | == TK_LIT_class | == TK_LIT_new | == TK_LIT_LBRACKET | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {},
             _ => {
                 return 1;
@@ -6526,26 +6505,25 @@ fn atn_decide_4(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
 }
 
 fn atn_decide_18(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+    let ends = &atn.group_ends;
     if pos < tokens.len() {
         match tokens[pos] {
             == TK_ID => {
                 if pos + 1 < tokens.len() {
                     match tokens[pos + 1] {
-                        == TK_LIT_LPAREN | == TK_LIT_RPAREN | == TK_LIT_DOT => {
-                            return 0;
+                        == TK_LIT_LPAREN => {
+                            if ends[pos + 1] >= 0 {
+                                return 0;
+                            }
                         },
                         == TK_LIT_LBRACKET => {
-                            if pos + 2 < tokens.len() {
-                                match tokens[pos + 2] {
-                                    == TK_ID | == TK_INT | == TK_LIT_LPAREN | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS | == TK_LIT_PLUS | == TK_LIT_MINUS | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
-                                        return 0;
-                                    },
-                                    == TK_LIT_RBRACKET => {
-                                        return 1;
-                                    },
-                                    _ => {},
-                                };
+                            if ends[pos + 1] >= 0 {
+                                let alt = atn_dfa_23(tokens, ends, ends[pos + 1] + 1);
+                                if alt >= 0 { return alt; }
                             }
+                        },
+                        == TK_LIT_RPAREN | == TK_LIT_DOT => {
+                            return 0;
                         },
                         _ => {},
                     };
@@ -6554,21 +6532,19 @@ fn atn_decide_18(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec
             == TK_LIT_int => {
                 if pos + 1 < tokens.len() {
                     match tokens[pos + 1] {
-                        == TK_LIT_LPAREN | == TK_LIT_RPAREN | == TK_LIT_DOT => {
-                            return 2;
+                        == TK_LIT_LPAREN => {
+                            if ends[pos + 1] >= 0 {
+                                return 2;
+                            }
                         },
                         == TK_LIT_LBRACKET => {
-                            if pos + 2 < tokens.len() {
-                                match tokens[pos + 2] {
-                                    == TK_ID | == TK_INT | == TK_LIT_LPAREN | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS | == TK_LIT_PLUS | == TK_LIT_MINUS | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
-                                        return 2;
-                                    },
-                                    == TK_LIT_RBRACKET => {
-                                        return 3;
-                                    },
-                                    _ => {},
-                                };
+                            if ends[pos + 1] >= 0 {
+                                let alt = atn_dfa_27(tokens, ends, ends[pos + 1] + 1);
+                                if alt >= 0 { return alt; }
                             }
+                        },
+                        == TK_LIT_RPAREN | == TK_LIT_DOT => {
+                            return 2;
                         },
                         _ => {},
                     };
@@ -6579,6 +6555,242 @@ fn atn_decide_18(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec
     }
     return atn_predict_once(&ATN_SIM, 18, atn, tokens, pos, TK_EOF, min_prec);
 }
+
+fn atn_dfa_5(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_ID | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new => {
+                return 4;
+            },
+            == TK_LIT_class => {
+                return 5;
+            },
+            _ => {},
+        };
+    }
+    return -1;
+}
+
+fn atn_dfa_6(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() && tokens[pos] < 54 {
+        match tokens[pos] {
+            == TK_LIT_LPAREN | == TK_LIT_LBRACKET | == TK_LIT_QUESTION => {
+                if ends[pos] >= 0 {
+                    return 4;
+                }
+            },
+            == TK_LIT_DOT => {
+                let alt = atn_dfa_5(tokens, ends, pos + 1);
+                if alt >= 0 { return alt; }
+            },
+            == TK_ID | == TK_INT | == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_this | == TK_LIT_super | == TK_LIT_class | == TK_LIT_new | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {},
+            _ => {
+                return 4;
+            },
+        };
+    }
+    return -1;
+}
+
+fn atn_dfa_15(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_ID | == TK_INT | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
+                return 7;
+            },
+            _ => {},
+        };
+    }
+    return -1;
+}
+
+fn atn_dfa_17(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_LIT_LPAREN => {
+                if ends[pos] >= 0 {
+                    let alt = atn_dfa_15(tokens, ends, ends[pos] + 1);
+                    if alt >= 0 { return alt; }
+                }
+            },
+            == TK_ID | == TK_INT | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
+                return 7;
+            },
+            == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS => {
+                let alt = atn_dfa_15(tokens, ends, pos + 1);
+                if alt >= 0 { return alt; }
+            },
+            _ => {},
+        };
+    }
+    return -1;
+}
+
+fn atn_dfa_18(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() && tokens[pos] < 54 {
+        match tokens[pos] {
+            == TK_LIT_LPAREN => {
+                if ends[pos] >= 0 {
+                    let alt = atn_dfa_17(tokens, ends, ends[pos] + 1);
+                    if alt >= 0 { return alt; }
+                }
+            },
+            == TK_LIT_LBRACKET | == TK_LIT_QUESTION => {
+                if ends[pos] >= 0 {
+                    return 0;
+                }
+            },
+            == TK_ID | == TK_INT | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
+                return 7;
+            },
+            == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS => {
+                if pos + 1 < tokens.len() && tokens[pos + 1] < 54 {
+                    match tokens[pos + 1] {
+                        == TK_LIT_LPAREN => {
+                            if ends[pos + 1] >= 0 {
+                                let alt = atn_dfa_15(tokens, ends, ends[pos + 1] + 1);
+                                if alt >= 0 { return alt; }
+                            }
+                        },
+                        == TK_LIT_LBRACKET | == TK_LIT_QUESTION => {
+                            if ends[pos + 1] >= 0 {
+                                return 0;
+                            }
+                        },
+                        == TK_ID | == TK_INT | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
+                            return 7;
+                        },
+                        == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS => {
+                            if pos + 2 < tokens.len() && tokens[pos + 2] < 54 {
+                                match tokens[pos + 2] {
+                                    == TK_LIT_LBRACKET | == TK_LIT_QUESTION => {
+                                        if ends[pos + 2] >= 0 {
+                                            return 0;
+                                        }
+                                    },
+                                    == TK_ID | == TK_INT | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
+                                        return 7;
+                                    },
+                                    == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_LPAREN | == TK_LIT_class | == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS | == TK_LIT_PLUS | == TK_LIT_MINUS => {},
+                                    _ => {
+                                        return 0;
+                                    },
+                                };
+                            }
+                        },
+                        == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_class | == TK_LIT_PLUS | == TK_LIT_MINUS => {},
+                        _ => {
+                            return 0;
+                        },
+                    };
+                }
+            },
+            == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_class | == TK_LIT_PLUS | == TK_LIT_MINUS => {},
+            _ => {
+                return 0;
+            },
+        };
+    }
+    return -1;
+}
+
+fn atn_dfa_23(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() && tokens[pos] < 54 {
+        match tokens[pos] {
+            == TK_LIT_QUESTION => {
+                if ends[pos] >= 0 {
+                    return 0;
+                }
+            },
+            == TK_LIT_RPAREN => {
+                if pos + 1 < tokens.len() && tokens[pos + 1] < 54 {
+                    match tokens[pos + 1] {
+                        == TK_LIT_LBRACKET | == TK_LIT_QUESTION => {
+                            if ends[pos + 1] >= 0 {
+                                return 0;
+                            }
+                        },
+                        == TK_ID | == TK_INT | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
+                            return 1;
+                        },
+                        == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_LPAREN | == TK_LIT_class | == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS | == TK_LIT_PLUS | == TK_LIT_MINUS => {},
+                        _ => {
+                            return 0;
+                        },
+                    };
+                }
+            },
+            == TK_LIT_DOT => {
+                if pos + 1 < tokens.len() {
+                    match tokens[pos + 1] {
+                        == TK_ID | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new => {
+                            return 0;
+                        },
+                        == TK_LIT_class => {
+                            return 1;
+                        },
+                        _ => {},
+                    };
+                }
+            },
+            == TK_ID | == TK_INT | == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_LPAREN | == TK_LIT_this | == TK_LIT_super | == TK_LIT_class | == TK_LIT_new | == TK_LIT_LBRACKET | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {},
+            _ => {
+                return 0;
+            },
+        };
+    }
+    return -1;
+}
+
+fn atn_dfa_27(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() && tokens[pos] < 54 {
+        match tokens[pos] {
+            == TK_LIT_QUESTION => {
+                if ends[pos] >= 0 {
+                    return 2;
+                }
+            },
+            == TK_LIT_RPAREN => {
+                if pos + 1 < tokens.len() && tokens[pos + 1] < 54 {
+                    match tokens[pos + 1] {
+                        == TK_LIT_LBRACKET | == TK_LIT_QUESTION => {
+                            if ends[pos + 1] >= 0 {
+                                return 2;
+                            }
+                        },
+                        == TK_ID | == TK_INT | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
+                            return 3;
+                        },
+                        == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_LPAREN | == TK_LIT_class | == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS | == TK_LIT_PLUS | == TK_LIT_MINUS => {},
+                        _ => {
+                            return 2;
+                        },
+                    };
+                }
+            },
+            == TK_LIT_DOT => {
+                if pos + 1 < tokens.len() {
+                    match tokens[pos + 1] {
+                        == TK_ID | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new => {
+                            return 2;
+                        },
+                        == TK_LIT_class => {
+                            return 3;
+                        },
+                        _ => {},
+                    };
+                }
+            },
+            == TK_ID | == TK_INT | == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_LPAREN | == TK_LIT_this | == TK_LIT_super | == TK_LIT_class | == TK_LIT_new | == TK_LIT_LBRACKET | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {},
+            _ => {
+                return 2;
+            },
+        };
+    }
+    return -1;
+}
+
+global ATN_GROUP_CLOSERS: Array<i32> = [-1, -1, -1, -1, -1, -1, 7, -1, -1, -1, -1, -1, -1, 14, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 40, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1];
 
 fn atn_lr_decide_7(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec: i32, follow: i64 = 0) -> i32 {
     if pos < tokens.len() && tokens[pos] < 54 {

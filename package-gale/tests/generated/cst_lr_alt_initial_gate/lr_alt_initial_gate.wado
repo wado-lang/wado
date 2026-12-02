@@ -1297,6 +1297,7 @@ internal struct AtnPredictor {
     questions: AtnKeyLists<i32>,
     verdict_alt: List<i32>,
     verdict_reach: List<i32>,
+    internal group_ends: Array<i32>,
 }
 
 internal struct AtnFloor {
@@ -1313,6 +1314,7 @@ impl AtnPredictor {
             questions: AtnKeyLists::new(),
             verdict_alt: [],
             verdict_reach: [],
+            group_ends: [],
         };
     }
 
@@ -3439,6 +3441,36 @@ impl AtnDfa {
         return ATN_DFA_UNDECIDED;
     }
 }
+internal fn atn_group_ends(tokens: &Array<i32>, closers: &Array<i32>) -> Array<i32> {
+    let kinds = closers.len();
+    let mut ends = Array::<i32>::filled(tokens.len(), -1);
+    let mut opener_of = Array::<i32>::filled(kinds, -1);
+    for let k of 0..<kinds {
+        if closers[k] >= 0 {
+            opener_of[closers[k]] = k;
+        }
+    }
+    let mut open_top = Array::<i32>::filled(kinds, -1);
+    let mut open_below = Array::<i32>::filled(tokens.len(), -1);
+    for let i of 0..<tokens.len() {
+        let k = tokens[i];
+        if k < 0 || k >= kinds {
+            continue;
+        }
+        if closers[k] >= 0 {
+            open_below[i] = open_top[k];
+            open_top[k] = i;
+        } else if opener_of[k] >= 0 {
+            let opener = opener_of[k];
+            let open = open_top[opener];
+            if open >= 0 {
+                ends[open] = i;
+                open_top[opener] = open_below[open];
+            }
+        }
+    }
+    return ends;
+}
 pub global TK_OP: i32 = 0;
 pub global TK_ID: i32 = 1;
 pub global TK_LB: i32 = 2;
@@ -3640,7 +3672,7 @@ fn kind_names(kinds: &List<i32>) -> List<String> {
 impl Parser {
     fn new(tokens: TokenStream) -> Parser {
         let kinds = tokens.kinds.to_array();
-        return Parser { tokens, kinds, pos: 0, pending: null, recovering: false, speculating: false, max_errors: i32::MAX, site: -1, sites: [], failed_expected: [], recovery_pos: -1, recovered_failures: [], atn: AtnPredictor::new(), atn_ret_pending: -1, b: TreeBuilder::with_capacity(tokens.len() * 4), diagnostics: [], line_starts: line_starts(&tokens.src), memo: ScanMemo::new(kinds.len()) };
+        return Parser { tokens, kinds, pos: 0, pending: null, recovering: false, speculating: false, max_errors: i32::MAX, site: -1, sites: [], failed_expected: [], recovery_pos: -1, recovered_failures: [], atn: AtnPredictor { ..AtnPredictor::new(), group_ends: atn_group_ends(&kinds, &ATN_GROUP_CLOSERS) }, atn_ret_pending: -1, b: TreeBuilder::with_capacity(tokens.len() * 4), diagnostics: [], line_starts: line_starts(&tokens.src), memo: ScanMemo::new(kinds.len()) };
     }
 
     fn emit(&mut self, s: String) {
@@ -4136,7 +4168,7 @@ fn _parse_stmt__inner(p: &mut Parser) {
     if !SYNC_0.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_0, &EXPECTED_0); }
     let kind = p.peek_kind();
     if _kind_set_0(kind) {
-        let _atn_alt = p.atn.predict(atn_gated_0(&p.kinds, p.pos), &ATN_SIM, 0, &p.kinds, p.pos, TK_EOF, 0, &[1], &[], |_pred| match _pred { 1 => p.no_struct == 0, _ => unreachable() });
+        let _atn_alt = p.atn.predict(atn_gated_0(&p.kinds, &p.atn.group_ends, p.pos), &ATN_SIM, 0, &p.kinds, p.pos, TK_EOF, 0, &[1], &[], |_pred| match _pred { 1 => p.no_struct == 0, _ => unreachable() });
         if _atn_alt < 0 {
             p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED);
             return;
@@ -4282,9 +4314,53 @@ global SYNC_1: KindSet = [1];
 
 global ATN_SIM: AtnSim = atn_decode(&b"\x03\x00\x03\x00\x26\x00\x08\x00\x00\x00\x02\x00\x04\x00\x0c\x00\x14\x00\x1f\x00\x02\x03\x02\x03\x02\x03\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x01\x06\x09\x07\x01\x01\x01\x01\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x04\x00\x01\x00\x00\x00\x00\x04\x00\x01\x00\x04\x00\x00\x00\x00\x01\x00\x00\x01\x00\x04\x00\x01\x00\x05\x00\x00\x00\x01\x00\x04\x00\x07\x00\x0d\x00\x15\x00\x09\x00\x02\x00\x03\x00\x0b\x00\x0c\x00\x08\x00\x0f\x00\x13\x00\x04\x00\x05\x00\x11\x00\x12\x00\x0e\x00\x05\x00\x0e\x00\x19\x00\x1a\x00\x20\x00\x18\x00\x16\x00\x17\x00\x1b\x00\x1c\x00\x05\x00\x1e\x00\x1f\x00\x16\x00\x23\x00\x21\x00\x06\x00\x20\x00\x24\x00\x25\x00\x05\x00\x22\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x02\x00\x00\x03\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x10\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x14\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x1d\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x26\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00");
 
-fn atn_gated_0(tokens: &Array<i32>, pos: i32) -> i32 {
+fn atn_gated_0(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_LB => {
+                if ends[pos] >= 0 {
+                    let alt = atn_dfa_1(tokens, ends, ends[pos] + 1);
+                    if alt >= 0 { return alt; }
+                }
+            },
+            _ => {},
+        };
+    }
     return -1;
 }
+
+fn atn_dfa_0(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_LB => {
+                if ends[pos] >= 0 {
+                    let alt = atn_dfa_1(tokens, ends, ends[pos] + 1);
+                    if alt >= 0 { return alt; }
+                }
+            },
+            _ => {},
+        };
+    }
+    return -1;
+}
+
+fn atn_dfa_1(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_OP => {
+                let alt = atn_dfa_0(tokens, ends, pos + 1);
+                if alt >= 0 { return alt; }
+            },
+            == TK_SEMI => {
+                return 0;
+            },
+            _ => {},
+        };
+    }
+    return -1;
+}
+
+global ATN_GROUP_CLOSERS: Array<i32> = [-1, -1, 3, -1, -1, -1, -1, -1];
 
 struct ScanGate {
     _scan_edge: i32 = -1,
