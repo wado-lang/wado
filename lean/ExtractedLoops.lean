@@ -11,6 +11,8 @@ use, and expect what those tests assert. The translations define the same
 separate files.
 -/
 
+open Translated
+
 namespace ExtractedLoops
 
 def list (xs : List Int32) : «core:prelude/list.wado/List<i32>» :=

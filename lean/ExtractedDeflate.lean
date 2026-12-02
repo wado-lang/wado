@@ -6,9 +6,11 @@ import Extracted.Deflate
 `mise run extract` writes `Extracted/Deflate.lean` from `harness/zlib_entry.wado`,
 whose `deflate` and `inflate` reach all of `core:zlib`'s compressor and
 decompressor. These checks run the translations: what `deflate` writes at each
-level, `inflate` reads back; `deflate` writes the bytes the Wasm build writes;
-and `inflate` rejects a stream that is not zlib.
+level, `inflate` reads back; for one sample at level 9, `deflate` writes the
+bytes the Wasm build writes; and `inflate` rejects a stream that is not zlib.
 -/
+
+open Translated
 
 namespace ExtractedDeflate
 

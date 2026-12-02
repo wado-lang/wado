@@ -10,6 +10,8 @@ The checks run inputs through both; a proof that they agree on every input is
 open work.
 -/
 
+open Translated
+
 namespace Extracted
 
 /-- `bytes` as the `List<u8>` a Wado caller passes. -/

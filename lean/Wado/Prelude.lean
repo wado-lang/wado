@@ -24,6 +24,8 @@ inductive Trap where
   | assertFailed
   /-- A call to `panic`. -/
   | panic
+  /-- An allocation past the 2^32 bytes a 32-bit memory addresses. -/
+  | outOfMemory
   /-- A loop ran more iterations than the fuel the caller gave. -/
   | outOfFuel
   /-- A path the compiler proved unreachable was reached: the payload of a
@@ -235,7 +237,7 @@ def array_set_u8 (a : Array UInt8) (i : Int32) (v : UInt8) : M (Array UInt8) :=
 
 /-- Whether `[at, at + n)` lies in an array of `size`: Wasm's bounds test for
 `array.fill` and `array.copy`. -/
-def inside (size : Nat) (at_ n : Int32) : Bool :=
+private def inside (size : Nat) (at_ n : Int32) : Bool :=
   0 ≤ at_.toInt && 0 ≤ n.toInt && at_.toInt + n.toInt ≤ size
 
 /-- `builtin::array_fill(&mut a, offset, v, n)`: `a` with elements `offset` to
@@ -285,12 +287,15 @@ def size_of {α : Type} [Bits α] : M Int32 := pure (Int32.ofNat (Bits.width α)
 /-- `builtin::realloc(old, old_size, align, new_size)`: the canonical ABI's
 `realloc`. A new block is appended, aligned, after all memory so far, and
 starts with the old block's bytes; a size of 0 gives a block back, which `Mem`
-never reuses. Address 0 is never a block's, so it stays the null pointer. -/
+never reuses. Address 0 is never a block's, so it stays the null pointer. A
+block that would end past 2^32 bytes traps, as a 32-bit memory cannot grow
+there. -/
 def realloc (old oldSize align newSize : Int32) : M Int32 := do
   if newSize == 0 then return 0
   let mem ← get
   let align := max (address align) 1
   let start := (max mem.bytes.size 1 + align - 1) / align * align
+  if start + address newSize > 2 ^ 32 then throw .outOfMemory
   let grown := mem.bytes ++ ⟨Array.replicate (start + address newSize - mem.bytes.size) 0⟩
   let kept := min (address oldSize) (address newSize)
   set (⟨mem.bytes.copySlice (address old) grown start kept⟩ : Mem)
@@ -298,7 +303,7 @@ def realloc (old oldSize align newSize : Int32) : M Int32 := do
 
 /-- Trap unless `[a, a + n)` lies in memory, as a Wasm access past its end
 does. -/
-def inMemory (a n : Nat) : M Unit := do
+private def inMemory (a n : Nat) : M Unit := do
   if a + n > (← get).bytes.size then throw .outOfBounds
 
 /-- `builtin::load::<T>(addr)`: the `T` whose bytes start at `addr`,

@@ -148,13 +148,21 @@ pub async fn run(opts: LeanOptions) -> Result<(), CliExit> {
     let result = wado_compiler::dump_with_options(&source, &host, Some(&opts.input), options, None)
         .await
         .map_err(|_bail| CliExit::silent_failure(1))?;
-    // A compile that stopped before monomorphization has reported why.
+    // A compile that stopped before monomorphization, or rejected the program
+    // after it, has reported why.
+    if result.rejected {
+        return Err(CliExit::silent_failure(1));
+    }
     let text = result
         .lean
         .ok_or(CliExit::silent_failure(1))?
         .map_err(CliExit::error)?;
     if let Some(file) = opts.output {
-        fs::write(&file, text).map_err(|e| CliExit::error(format!("writing '{file}': {e}")))
+        let written = Path::new(&file)
+            .parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| fs::write(&file, text));
+        written.map_err(|e| CliExit::error(format!("writing '{file}': {e}")))
     } else {
         print!("{text}");
         Ok(())

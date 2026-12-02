@@ -4,7 +4,10 @@
 //! checked by Lean, under `lean/`.
 
 use crate::common::{block_on, in_memory_host};
-use wado_compiler::{CompilerOptions, dump_with_options, lean::LeanError};
+use wado_compiler::{
+    CompilerOptions, dump_with_options,
+    lean::{LeanError, PRELUDE_BUILTINS},
+};
 
 /// The translation, or the first function it refused.
 fn translate(source: &str, roots: &[&str]) -> Result<String, LeanError> {
@@ -54,6 +57,12 @@ pub fn twice() -> i32 {
     let lean = translate(source, &["twice"]).unwrap();
     assert!(
         lean.contains("def bump (n : Int32) : Wado.M (Unit × Int32) := do"),
+        "{lean}"
+    );
+    assert!(
+        lean.contains(
+            "← bump n\n  n := «$lent_2»\n  let («$result_3», «$lent_4») ← bump n\n  n := «$lent_4»\n  return n"
+        ),
         "{lean}"
     );
 }
@@ -158,6 +167,21 @@ pub fn twice() -> i32 {
 }
 
 #[test]
+fn a_shared_place_a_later_argument_replaces_is_refused() {
+    let source = r#"
+struct S { xs: List<i32>, n: i32 }
+fn replace(s: &mut S) -> i32 { s.xs = [9]; return 0; }
+fn read(xs: &List<i32>, v: i32) -> i32 { return xs.len() + v; }
+pub fn twice() -> i32 {
+    let mut s = S { xs: [], n: 0 };
+    return read(&s.xs, replace(&mut s));
+}
+"#;
+    let error = translate(source, &["twice"]).unwrap_err();
+    assert!(error.message.contains("`s.xs`"), "{error}");
+}
+
+#[test]
 fn a_tuple_element_is_written_through_the_pairs_lean_nests() {
     let source = "pub fn first() -> i32 { let mut t = [1, 2, 3]; t.1 = 5; return t.1; }\n";
     let lean = translate(source, &["first"]).unwrap();
@@ -258,6 +282,49 @@ fn recursion_is_refused() {
     let source = "pub fn down(n: i32) -> i32 { if n == 0 { return 0; } return down(n - 1); }\n";
     let error = translate(source, &["down"]).unwrap_err();
     assert!(error.message.contains("calls itself"), "{error}");
+}
+
+#[test]
+fn the_builtins_translated_are_those_the_prelude_defines() {
+    let prelude = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../lean/Wado/Prelude.lean"
+    ))
+    .unwrap();
+    let (_, builtins) = prelude.split_once("namespace Builtin").unwrap();
+    let (builtins, _) = builtins.split_once("end Builtin").unwrap();
+    let defined: Vec<&str> = builtins
+        .lines()
+        .filter_map(|line| line.strip_prefix("def "))
+        .map(|rest| rest.split_whitespace().next().unwrap())
+        .collect();
+    assert_eq!(defined, PRELUDE_BUILTINS);
+}
+
+#[test]
+fn a_builtin_the_prelude_lacks_is_refused() {
+    let source = "pub fn bits(x: i32) -> i32 { return i32::popcnt(x); }\n";
+    let error = translate(source, &["bits"]).unwrap_err();
+    assert!(error.message.contains("i32_popcnt"), "{error}");
+}
+
+#[test]
+fn a_unit_payload_is_evaluated() {
+    let source = r#"
+fn check(d: i32) { let _q = 1 / d; }
+pub fn wrap(d: i32) -> Result<(), i32> { return Ok(check(d)); }
+"#;
+    let lean = translate(source, &["wrap"]).unwrap();
+    assert!(lean.contains("← check d"), "{lean}");
+}
+
+#[test]
+fn a_binding_before_a_panic_is_kept() {
+    let source = r#"pub fn stop(d: i32) { let _q = 1 / d; panic("stop"); }"#;
+    let lean = translate(source, &["stop"]).unwrap();
+    let div = lean.find("Wado.WDiv.div").expect(&lean);
+    let panic = lean.find("throw .panic").expect(&lean);
+    assert!(div < panic, "{lean}");
 }
 
 #[test]

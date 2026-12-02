@@ -42,7 +42,8 @@ the RFCs are the standard instead:
 - `ExtractedDeflate.lean` runs `core:zlib`'s whole compressor and decompressor,
   as `wado lean` translates `harness/zlib_entry.wado` into
   `Extracted/Deflate.lean`. What `deflate` writes at each level, `inflate`
-  reads back, and the bytes match what the Wasm build writes. Linear memory is
+  reads back. For one sample at level 9, the bytes match what the Wasm build
+  writes. Linear memory is
   a byte array that grows and never reuses what it frees.
 
 ### Running
