@@ -1887,8 +1887,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
         // Phase 1b — `annotate_bodies`: run the body walk over every user
         // module to populate `ModuleSemantics`; reify (Phase 2, below) is the
-        // sole TIR source. Liveness
-        // runs between the two phases so reify can gate on it.
+        // sole TIR source. Liveness runs between the two phases so reify can
+        // gate on it.
         let annotate_bodies_span = logger.span("elaborate/annotate_bodies");
         for module_source in &sorted_sources {
             if !walks_bodies_of(module_source) {
