@@ -850,6 +850,10 @@ impl BodyFacts for SemFacts<'_> {
             .and_then(|def| self.sem.symbol_at(def))
             .is_some_and(ownership::is_variable)
     }
+
+    fn walks_in_place(&self, for_of: AstId) -> bool {
+        self.sem.walks_in_place(for_of)
+    }
 }
 
 struct MoveWalker<'a, 'c> {
@@ -2410,6 +2414,10 @@ impl MoveWalker<'_, '_> {
             // The loop owns what it walks (WEP: Affine Types).
             Stmt::ForOf(s) => {
                 self.visit_at(&s.iterable);
+                // Each turn's `next` writes through the `&mut` of the place.
+                if self.sem().walks_in_place(s.id) {
+                    self.disturb(&s.iterable);
+                }
                 let owners = self.owners_of(&s.iterable);
                 self.visit_loop(&LoopHead::Binding(&s.binding, owners), &s.body, None)
             }

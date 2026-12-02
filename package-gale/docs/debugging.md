@@ -67,3 +67,16 @@ drop the attribute. Another grammar needs its own tool: copy
 `package-gale-rust/src/verified.wado` and `tools/reduce.wado`, and change the
 Kiln clause, the base handlers and the test. [`reducer.md`](./reducer.md) holds
 the design.
+
+Then shrink the grammars on the reduced input:
+
+```sh
+wado run --dir . package-gale-rust/tools/reduce_grammar.wado reduced.rs build/reduced
+```
+
+It prints a line per candidate on stderr and writes each grammar it shrinks
+into the output directory, from which a stopped run resumes. A candidate that
+traps the generator ends the run, and `build/reduced/candidate/` keeps it; that
+trap is a Gale bug. The rule and the picker must match, since the decision
+number changes as the grammar shrinks. Pin the result in `tests/grammars/` with
+a driver test, as `tests/driver_cst_type_bound_plus_test.wado` does.

@@ -1,0 +1,56 @@
+// A temp `sroa` binds at the scalarized callee's tuple type.
+//
+// `read_be` returns `Result<u64, String>`, which variant-return SROA flattens
+// to `[tag, u64, Option<String>]`. Once `read_arg` is inlined and `r` split,
+// `sroa` writes the cold call back through a `$sroa_yielded` temp declared at
+// that tuple, and yields the temp to a block that is the tuple too. Taking the
+// temp as one still to retype, the next round rebuilt the `Result` at the read:
+// "type mismatch: expected (ref $type), found (ref $type)" at codegen.
+
+struct Reader {
+    input: List<u8>,
+    pos: i32,
+}
+
+impl Reader {
+    #[inline(never)]
+    fn read_be(&mut self, n: i32) -> Result<u64, String> {
+        if n > self.input.len() - self.pos {
+            return Result::Err("eof");
+        }
+        self.pos += n;
+        return Result::Ok(n as u64);
+    }
+
+    #[inline(always)]
+    fn read_be4(&mut self) -> Result<u64, String> {
+        if 4 > self.input.len() - self.pos {
+            return Result::Err("eof");
+        }
+        self.pos += 4;
+        return Result::Ok(4);
+    }
+
+    #[inline(always)]
+    fn read_arg(&mut self, ai: u8) -> Result<u64, String> {
+        return match ai {
+            26 => self.read_be4(),
+            _ => {
+                builtin::cold_path();
+                self.read_be(2)
+            },
+        };
+    }
+}
+
+fn first_arg(bytes: List<u8>) -> u64 {
+    let mut r = Reader { input: bytes, pos: 0 };
+    let Ok(v) = r.read_arg(bytes[0]) else { return 0; };
+    return v + r.pos as u64;
+}
+
+test {
+    assert first_arg(builtin::black_box([25, 1, 2])) == 4;
+    assert first_arg(builtin::black_box([26, 0, 0, 1, 0])) == 8;
+    assert first_arg(builtin::black_box([25])) == 0;
+}

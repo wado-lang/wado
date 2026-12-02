@@ -35,7 +35,6 @@ use crate::optimize::arena_query::{
 };
 use crate::optimize::condition_implication::eliminate_at_root;
 use crate::optimize::heap_effect::{Effect, HeapEffects, HeapEffectsCache, LazyHeapFrame};
-use crate::optimize::writes::EngineFacts;
 
 /// Field writes by pointee type, each with the local the write goes through
 /// where its receiver is one.
@@ -225,7 +224,7 @@ pub fn apply_licm(
     heap: &mut HeapEffectsCache,
 ) -> bool {
     let type_table = project.type_table.borrow();
-    let facts = EngineFacts::new(project, &type_table, gate.exec());
+    let facts = gate.engine_facts(project, &type_table);
     let effects = heap.effects(project, &type_table, gate.exec());
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::Licm, functions.len(), |buffers, fid| {

@@ -1364,7 +1364,7 @@ fn asking_tokens(edges: &List<SllEdge>, kinds: i32) -> List<i32> {
             named[*t] = true;
         }
     }
-    return (0..<kinds).filter(|k| !named[k]).collect();
+    return (0..<kinds).into_iter().filter(|k| !named[k]).collect();
 }
 
 /// `node`, reading the token `depth` past `pos`.
@@ -1399,7 +1399,7 @@ fn gen_sll_branch(w: &mut CodeWriter, forest: &SllForest, node: i32, depth: i32,
     // `type(N)` lexes a kind past `kinds`, which `_` must leave asking: a
     // wildcard may take it where the widest edge does not.
     let asking = asking_tokens(edges, forest.kinds);
-    let widest = (0..<edges.len()).max_by_key(|i| edges[i].tokens.len()).unwrap();
+    let widest = (0..<edges.len()).into_iter().max_by_key(|i| edges[i].tokens.len()).unwrap();
     let fallback = if edges[widest].tokens.len() > asking.len() { widest } else { -1 };
     let known_kind = if fallback < 0 { "" } else { ` && tokens[${at}] < ${forest.kinds}` };
     w.begin(`if ${at} < tokens.len()${known_kind}`);

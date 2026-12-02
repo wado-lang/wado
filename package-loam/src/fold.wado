@@ -459,7 +459,7 @@ pub fn slice_bounds(node: &Node, known: &HashMap<String, Known>) -> Result<Slice
     let sliced = starts.len();
     let axes = match axes_of(node, known, 3, "axes")? {
         Some(listed) => listed,
-        null => (0..<sliced).map(|i| i as i64).collect(),
+        null => (0..<sliced).into_iter().map(|i| i as i64).collect(),
     };
     let steps = axes_of(node, known, 4, "steps")?.unwrap_or(List::<i64>::filled(sliced, 1));
     if ends.len() != sliced || axes.len() != sliced || steps.len() != sliced {

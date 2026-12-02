@@ -41,25 +41,32 @@ Two suites take their expectations from onnxruntime.
 `tests/conformance/operators_test.wado` covers every operator Loam lowers, over
 static shapes, with the attributes and edge values where a reading can go
 wrong. `semantics_test.wado` covers shape arithmetic over a symbolic length, at
-two lengths. A script beside each, `operators.mjs` or `semantics.mjs`, writes
-one small model per case and what onnxruntime computes from it. Where
-onnxruntime departs from the operator's definition, as `QMoE` does on
-`normalize_routing_weights`, the script computes the definition instead. The
-test builds
-each model as the generator would and runs the result under `core:eval`, so a
-refused build, a trap and a wrong answer each show as a difference from
-onnxruntime.
+two lengths. `mise run loam-oracle-operators` and `loam-oracle-semantics`
+rewrite them: one small model per case and what onnxruntime computes from it.
+Where onnxruntime departs from the operator's definition, as `QMoE` does on
+`normalize_routing_weights`, the oracle computes the definition instead. The
+test builds each model as the generator would and runs the result under
+`core:eval`, so a refused build, a trap and a wrong answer each show as a
+difference from onnxruntime.
+
+The oracles are `oracle/`, a Cargo workspace of its own on the `ort` crate,
+which downloads onnxruntime when it first builds. Its build of onnxruntime
+rounds a few results a bit apart from Microsoft's of the same version, so a
+case's expectations may move by a bit when onnxruntime or the crate moves.
 
 Each example's `generate.mjs` writes its model's `generate.json` through
 `tools/greedy.mjs`: the tokens onnxruntime picks greedily, and its time a token
 on the CPU and on its WebGPU provider, which must pick the same tokens.
 
-`package-lock.json` pins the Node runtimes the oracle scripts (`*.mjs`) run, and
-`mise run loam-oracle-deps` installs them.
+`package-lock.json` pins the Node runtimes the remaining oracle scripts
+(`*.mjs`) run, and `mise run loam-oracle-deps` installs them; they move to
+`oracle/` too.
 
 `mise run loam-ort-inspect <model.onnx> [--dim name=extent]...` reports what
 onnxruntime makes of a model: the graph transformers that changed it, where each
 node runs, the optimized graph with its inferred shapes, and one profiled run.
+`--dim` binds a symbolic dimension before onnxruntime optimizes, so the graph is
+the one it runs at that extent.
 
 `wado run package-loam/tools/onnx_inventory.wado <model.onnx>` reports what a model asks of
 Loam, from its graph alone: each operator with the attribute values and the

@@ -113,6 +113,7 @@ pub fn reduce(
 /// cutting it would join two tokens.
 fn gap_cuts(base: &String, tree: &ReduceTree) -> List<Cut> {
     let mut leaves: List<Cut> = (0..<tree.nodes.len())
+        .into_iter()
         .filter(|n| tree.nodes[n].kind == TOKEN_KIND)
         .map(|n| tree.span(n))
         .collect();
@@ -148,7 +149,7 @@ fn pass(
     mut interesting: fn mut(&String) -> bool with _,
     seen: &mut HashMap<String, bool>,
 ) -> List<Cut> with _ {
-    let mut order: List<i32> = (0..<tree.nodes.len()).filter(|n| tree.nodes[n].kind != TOKEN_KIND).collect();
+    let mut order: List<i32> = (0..<tree.nodes.len()).into_iter().filter(|n| tree.nodes[n].kind != TOKEN_KIND).collect();
     order.sort_by(|a, b| tree.size(*b).cmp(&tree.size(*a)));
     let mut cuts: List<Cut> = [];
     for let n of order {
@@ -236,7 +237,7 @@ fn split(items: &List<Cut>, n: i32) -> List<List<Cut>> {
     let mut start = 0;
     for let i of 0..<n {
         let end = (i + 1) * items.len() / n;
-        chunks.push((start..<end).map(|k| items[k]).collect());
+        chunks.push((start..<end).into_iter().map(|k| items[k]).collect());
         start = end;
     }
     return chunks;

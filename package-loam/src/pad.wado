@@ -339,7 +339,7 @@ fn carried(
 /// their own under a merge: an extent other than one, which the merge never
 /// laid out.
 fn rows_under(merges: &Merges, shape: &Shape, n: i32, end: i32) -> bool {
-    return (0..<n).any(|i| merges[end - n + i] matches { Some(_) } && !shape.axes[i].extent.is_one());
+    return (0..<n).into_iter().any(|i| merges[end - n + i] matches { Some(_) } && !shape.axes[i].extent.is_one());
 }
 
 /// The symbols some extent of `node`'s outputs may fall as they rise. An

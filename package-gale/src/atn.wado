@@ -188,8 +188,8 @@ internal fn build_atn_with(grammar: &Grammar, lowered: &LoweredGrammar, num_toke
 /// Star, so the simulator's min-alt resolution prefers continuing the loop.
 /// Each enter edge is a precedence-predicate transition carrying the alt's
 /// `own_prec`; the trailing recursive operand (`expr[next_i]`) carries the
-/// alt's `conflict_min` as its `RuleRef` precedence floor. The predicate is
-/// evaluated in P4.3; here it is structural.
+/// alt's `conflict_min` as its `RuleRef` precedence floor. The builder only
+/// places the predicate; the simulator evaluates it.
 fn build_lr_body(
     b: &mut AtnBuilder,
     rule: &ParserRule,

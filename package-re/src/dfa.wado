@@ -351,7 +351,7 @@ impl Dfa {
         let mut found = self.keys[self.bounds[from]] != 0;
         let mut threads: List<i32> = [];
         self.stamp += 1;
-        for let i of (self.bounds[from] + 1..<self.bounds[from + 1]).step_by(2) {
+        for let i of (self.bounds[from] + 1..<self.bounds[from + 1]).into_iter().step_by(2) {
             let pc = self.keys[i];
             match self.program.insts[pc] {
                 Byte([lo, hi]) => {
@@ -414,7 +414,7 @@ impl Dfa {
         if self.accepts_at_end[slot] < 0 {
             let mut threads: List<i32> = [];
             self.stamp += 1;
-            for let i of (self.bounds[state] + 1..<self.bounds[state + 1]).step_by(2) {
+            for let i of (self.bounds[state] + 1..<self.bounds[state + 1]).into_iter().step_by(2) {
                 let pc = self.keys[i];
                 match self.program.insts[pc] {
                     Byte(_) => {
@@ -427,7 +427,7 @@ impl Dfa {
                 }
             }
             let mut accepts = false;
-            for let i of (0..<threads.len()).step_by(2) {
+            for let i of (0..<threads.len()).into_iter().step_by(2) {
                 accepts = accepts || self.program.insts[threads[i]] matches { _::Match };
             }
             self.accepts_at_end[slot] = accepts as i32;

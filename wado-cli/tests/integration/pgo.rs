@@ -57,12 +57,12 @@ fn only_the_workloads_are_recorded_into_the_package_profile() {
         .stdout(predicate::str::contains("pgo: wrote pgo/default.pgo"));
 
     let profile = fs::read_to_string(tmp.path().join("pgo/default.pgo")).unwrap();
-    assert!(profile.starts_with("wado-pgo 2\n"), "{profile}");
+    assert!(profile.starts_with("wado-pgo 3\n"), "{profile}");
     assert!(profile.contains("\nmodule core:prelude\n"), "{profile}");
     let lib = section(&profile, "acme:app@0.1.0/lib.wado");
     assert_eq!(lib.len(), 5, "{profile}");
     assert!(
-        lib[0].starts_with("fn ") && lib[0].ends_with(" 1 pick"),
+        lib[0].starts_with("fn ") && lib[0].ends_with(" pick"),
         "{profile}"
     );
     // `plain` and `other` are no workloads, so the else branch ran once.

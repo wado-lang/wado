@@ -42,7 +42,7 @@ test "an element reads as the f32 that holds it" {
 /// Whether `f32_bits` over `start..<end` of `w` gives the bits of `value`.
 fn bits_are_values(w: &HostWeight, start: i32, end: i32) -> bool {
     let words = w.f32_bits(start, end).cast::<u32>().to_list();
-    let values: List<u32> = (start..<end).map(|i| w.value(i).to_bits()).collect();
+    let values: List<u32> = (start..<end).into_iter().map(|i| w.value(i).to_bits()).collect();
     return words == values;
 }
 

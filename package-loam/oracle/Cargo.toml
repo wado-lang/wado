@@ -1,0 +1,28 @@
+[package]
+name = "loam-oracle"
+version = "0.0.0"
+edition = "2024"
+description = "The onnxruntime oracles Loam is checked against, and the tools that read what onnxruntime makes of a model"
+publish = false
+
+# Its own workspace, so that nothing at the repository root downloads onnxruntime.
+[workspace]
+
+# Its own workspace, so the repository's `[workspace.lints]` never reaches it.
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+
+# Opt-in: ort ships no WebGPU build of onnxruntime for every target the CPU
+# oracles run on, such as aarch64 Linux.
+[features]
+webgpu = ["ort/webgpu"]
+
+[dependencies]
+ort = { version = "2.0.0-rc.15", features = ["half"] }
+half = "2"
+prost = "0.14"
+serde_json = "1"
+
+[build-dependencies]
+prost-build = "0.14"
+protox = "0.9"
