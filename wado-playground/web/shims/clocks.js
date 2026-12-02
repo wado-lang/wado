@@ -1,30 +1,24 @@
 // Browser WASI P3 clocks shim.
 
+// setTimeout takes whole milliseconds up to 2^31-1, and may fire early by its
+// own clock, so a wait sleeps until `now` has passed the deadline.
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+
 export const monotonicClock = {
   now() {
     return BigInt(Math.round(performance.now() * 1e6));
   },
-  resolution() {
+  getResolution() {
     return 1n;
   },
-  subscribeInstant(_when) {
-    return { tag: "ok" };
+  async waitUntil(when) {
+    for (let left = when - monotonicClock.now(); left > 0n; left = when - monotonicClock.now()) {
+      const ms = Math.min(Number((left + 999999n) / 1000000n), MAX_TIMEOUT_MS);
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    }
   },
-  subscribeDuration(_duration) {
-    return { tag: "ok" };
-  },
-};
-
-export const wallClock = {
-  now() {
-    const ms = Date.now();
-    return {
-      seconds: BigInt(Math.floor(ms / 1000)),
-      nanoseconds: (ms % 1000) * 1000000,
-    };
-  },
-  resolution() {
-    return { seconds: 0n, nanoseconds: 1000000 };
+  async waitFor(howLong) {
+    await monotonicClock.waitUntil(monotonicClock.now() + howLong);
   },
 };
 

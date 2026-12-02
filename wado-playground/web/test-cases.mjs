@@ -53,6 +53,36 @@ export const CASES = [
     expect: "from stdin ☕",
   },
   {
+    // A HashMap seeds itself from `wasi:random/insecure-seed`.
+    name: "hashmap",
+    ...none,
+    src: program(
+      `use { println, Stdout } from "core:cli";`,
+      `use { HashMap } from "core:collections";`,
+      `export fn run() with Stdout {`,
+      `    let mut m = HashMap::<String, i32>::new();`,
+      `    m["k"] = 7;`,
+      "    println(`k=${m[\"k\"]}`);",
+      `}`,
+    ),
+    expect: "k=7",
+  },
+  {
+    name: "monotonic clock",
+    ...none,
+    src: program(
+      `use { println, Stdout } from "core:cli";`,
+      `use { MonotonicClock } from "wasi:clocks";`,
+      `export fn run() with (Stdout, MonotonicClock) {`,
+      `    let start = MonotonicClock::now();`,
+      `    MonotonicClock::wait_for(20_000_000).wait();`,
+      `    MonotonicClock::wait_until(MonotonicClock::now() + 10_000_000).wait();`,
+      "    println(`waited=${MonotonicClock::now() - start >= 30_000_000} resolution=${MonotonicClock::get_resolution() > 0}`);",
+      `}`,
+    ),
+    expect: "waited=true resolution=true",
+  },
+  {
     name: "args",
     ...none,
     args: ["one", "two words"],
