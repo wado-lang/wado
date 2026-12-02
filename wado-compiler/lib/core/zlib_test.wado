@@ -939,17 +939,31 @@ test "a stored block whose NLEN is not LEN's complement is rejected" {
     assert decompress(&stream, Format::Raw) matches { Err(ZlibError::InvalidDeflateData) };
 }
 
-// RFC 1951 section 3.2.7: HLIT counts at most 286 codes and HDIST at most 30,
-// though the five-bit fields reach 288 and 32.
+// RFC 1951 section 3.2.7: HLIT counts at most 286 codes, though its five-bit
+// field reaches 288.
 
-test "a dynamic block counting more codes than the alphabet has is rejected" {
-    let lengths = two_symbol_code_lengths(0, 16);
-    let mut too_many_lengths = BitWriter::new();
-    open_dynamic_block(&mut too_many_lengths, 287, 1, &lengths);
-    let mut too_many_distances = BitWriter::new();
-    open_dynamic_block(&mut too_many_distances, 257, 31, &lengths);
-    assert rejects(&too_many_lengths, 4);
-    assert rejects(&too_many_distances, 4);
+test "a dynamic block counting more literal/length codes than the alphabet has is rejected" {
+    let mut w = BitWriter::new();
+    open_dynamic_block(&mut w, 287, 1, &two_symbol_code_lengths(0, 16));
+    assert rejects(&w, 4);
+}
+
+// RFC 1951 section 3.2.7 lets HDIST count 32 codes, and section 3.3 asks a
+// decoder to accept the whole range. Distance 31 gets a length here, and only
+// its use is an error.
+
+test "a dynamic block may count 32 distance codes" {
+    let mut w = BitWriter::new();
+    open_dynamic_block(&mut w, 257, 32, &two_symbol_code_lengths(0, 1));
+    for let mut symbol = 0; symbol < 257; symbol += 1 {
+        huffman(&mut w, if symbol == 65 || symbol == 256 { 1 } else { 0 }, 1);
+    }
+    for let mut distance = 0; distance < 32; distance += 1 {
+        huffman(&mut w, if distance == 0 || distance == 31 { 1 } else { 0 }, 1);
+    }
+    huffman(&mut w, 0, 1);
+    huffman(&mut w, 1, 1);
+    assert decompress(&finish(&w, 0), Format::Raw) matches { Ok(out) && out == b"A" };
 }
 
 // Four one-bit codes cannot all be told apart.

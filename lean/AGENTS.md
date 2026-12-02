@@ -24,8 +24,10 @@ fast the models run.
 
 ## Elaboration
 
-- `Array.ofFn` at a literal size such as 256 exceeds the maximum recursion
-  depth. Pass the size as a variable, as `tabulate` in `Checksum.lean` does.
+- A proof that meets `Array.ofFn` at a literal size such as 256 unfolds it
+  element by element and exceeds the maximum recursion depth. Build a table a
+  proof reads with the size as a variable, as `tabulate` in `Checksum.lean`
+  does.
 - `Nat` and `UInt32` operands do not mix in `^^^` without a type annotation.
   Annotate where the operands are bound.
 - `termination_by` must see the measure decrease. Put the recursive call inside

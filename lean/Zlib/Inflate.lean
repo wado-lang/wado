@@ -8,8 +8,7 @@ fast, and the loops that consume input take fuel equal to the bits left, so
 each one is a structural recursion a proof can unfold.
 
 Where the RFC leaves a choice to the decoder, the decoder refuses: an
-incomplete code other than the single one-bit code section 3.2.7 names, and
-`HDIST` past 30, which the header admits but no valid data needs.
+incomplete code other than the single one-bit code section 3.2.7 names.
 -/
 
 namespace Zlib
@@ -22,7 +21,6 @@ inductive Error where
   | incompleteCode
   | missingEndOfBlock
   | tooManyLengthCodes
-  | tooManyDistanceCodes
   | repeatWithoutPrevious
   | codeLengthsOverrun
   | invalidCode
@@ -223,7 +221,6 @@ def dynamicTables : Dec (Huffman × Huffman) := do
   let hdist := (← bits 5) + 1
   let hclen := (← bits 4) + 4
   if hlit > 286 then throw .tooManyLengthCodes
-  if hdist > 30 then throw .tooManyDistanceCodes
   let mut clLengths := Array.replicate 19 0
   for i in [0:hclen] do
     clLengths := clLengths.set! codeLengthOrder[i]! (← bits 3)

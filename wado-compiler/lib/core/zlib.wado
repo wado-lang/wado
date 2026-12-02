@@ -543,12 +543,14 @@ global CODES_TYPE: i32 = 0;
 global LENS_TYPE: i32 = 1;
 global DISTS_TYPE: i32 = 2;
 
-// The most entries a complete code can take: zlib's `enough` utility proves
-// 852 for 286 literal/length symbols under a 9-bit root table, and 592 for 30
-// distance symbols under a 6-bit one.
+// The most entries a complete code can take. zlib's `enough` utility proves 852
+// for 286 literal/length symbols under a 9-bit root table. HDIST admits 32
+// distance symbols, and under a 6-bit root a sub-table of 2^k entries (k <= 9)
+// holds a complete code of at least k + 1 of them, so the sub-tables hold at
+// most 3 * 2^9 + 2^1 entries.
 
 global ENOUGH_LENS: i32 = 852;
-global ENOUGH_DISTS: i32 = 592;
+global ENOUGH_DISTS: i32 = 64 + 3 * 512 + 2;
 global ENOUGH: i32 = ENOUGH_LENS + ENOUGH_DISTS;
 global MAXBITS: i32 = 15;
 global STORED_MAX: i32 = 65535;  // largest DEFLATE stored block, bounded by the 16-bit LEN field
@@ -1226,13 +1228,13 @@ fn inflate_stored(state: &mut InflateState, input: &LinearArray<u8>, output: &mu
 
 fn read_dynamic_tables(state: &mut InflateState, input: &LinearArray<u8>) -> Result<(), ZlibError> {
     // HLIT+257 literal/length codes, HDIST+1 distance codes, HCLEN+4 code
-    // length codes. 286/30 are the largest valid counts; 286-287 and 30-31
-    // are reserved (RFC 1951 sections 3.2.5 and 3.2.7).
+    // length codes. HLIT stops at 286 codes, while HDIST spans all 32; only
+    // using distance 30 or 31 is an error (RFC 1951 sections 3.2.5 and 3.2.7).
     state.need_bits(input, 14)?;
     let nlen = state.take_bits(5) + 257;
     let ndist = state.take_bits(5) + 1;
     let ncode = state.take_bits(4) + 4;
-    if nlen > 286 || ndist > 30 {
+    if nlen > 286 {
         builtin::cold_path();
         return Result::Err(ZlibError::InvalidDeflateData);
     }

@@ -74,7 +74,6 @@ Each disagreement is printed, and its stream is kept beside the corpus.
 | Case                                                 | Decoder here | `core:zlib` |
 | ---------------------------------------------------- | ------------ | ----------- |
 | An incomplete Huffman code other than one 1-bit code | refuses      | refuses     |
-| `HDIST` of 31 or 32                                  | refuses      | refuses     |
 | The gzip header CRC                                  | not checked  | not checked |
 
 Bytes after a stream are not a choice either side makes: `decompress` refuses
@@ -87,8 +86,8 @@ them, and `decode` hands them back to the caller.
 | Measure                     | Rate     |
 | --------------------------- | -------- |
 | `core:zlib` deflate, `-O2`  | 26 MB/s  |
-| `core:zlib` inflate, `-O2`  | 215 MB/s |
-| Lean decoder (spec) inflate | 25 MB/s  |
+| `core:zlib` inflate, `-O2`  | 221 MB/s |
+| Lean decoder (spec) inflate | 26 MB/s  |
 | Lean Adler-32 and CRC-32    | 137 MB/s |
 
 The two habits [AGENTS.md](./AGENTS.md#speed-of-compiled-code) lists slowed
