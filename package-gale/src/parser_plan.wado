@@ -1,9 +1,10 @@
+#![internal("./*.wado", "./emit/**", "../tests/**", "../tools/**")]
 //! What the generated parser is made of, decided once lowering and the ATN are
 //! done and read by every emit site after: which machinery it carries (FOLLOW
 //! slots, the ATN simulator, the scan memo), the ATN's decision tables, the
 //! recovery sets, and what each rule's actions read off its calls.
 
-use { LabelCapture, LoweredGrammar, Op, Rule, rule_header } from "./gir.wado";
+use { LabelCapture, LoweredGrammar, Op, Rule, rule_header } from "./gir/gir.wado";
 use { RuleAttrs } from "./rule_attrs.wado";
 use { GrammarAnalysis, close_over_callers } from "./grammar_analysis.wado";
 use { GenSettings } from "./gen_settings.wado";
@@ -100,7 +101,7 @@ internal struct ParserPlan {
 /// for the parse. A prediction reads the caller stack too, which no key here
 /// holds: the walk hides it, and an answer that needed it is not kept. The
 /// left-recursion loop's caller check reports the callers it reads the same way.
-internal fn plan_parser(
+internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
     lowered: &LoweredGrammar,
     analysis: &mut GrammarAnalysis,
     settings: &GenSettings,

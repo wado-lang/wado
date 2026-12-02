@@ -52,7 +52,7 @@ use {
     FollowArg,
     RuleDecision,
     rule_header,
-} from "../src/gir.wado";
+} from "../src/gir/gir.wado";
 use { Visibility, RepeatKind } from "../src/ir_vocab.wado";
 
 fn empty_alt_body(idx: i32) -> AltBody {
@@ -79,6 +79,9 @@ fn empty_header<S: AsStrSlice>(name: S) -> RuleHeader {
         visibility: Visibility::Default,
         case_names: [],
         alt_labels: [],
+        nullable: false,
+        scan_consumes: true,
+        one_token_kinds: null,
     };
 }
 
@@ -106,17 +109,11 @@ test "LoweredGrammar empty construction" {
         named_actions: [],
         lexer_superclass: "",
         parser_superclass: "",
-        lexer_rules: [],
-        lexer_executes_actions: false,
-        mode_names: ["DEFAULT_MODE"],
-        channels: [],
-        lit_tokens: [],
         parser_rules: [],
         diagnostics: [],
     };
     assert g.name == "Empty";
     assert g.parser_rules.is_empty();
-    assert g.mode_names.len() == 1;
     assert g.diagnostics.is_empty();
 }
 

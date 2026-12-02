@@ -734,8 +734,8 @@ spelling, so the parse and the scan partition the same group differently. `alt_c
 - `Nullable(first)` — can also match nothing, so the follow set joins `first`,
   which may itself be empty (`( A | | B )`) or not (`( A? | B )`).
 
-`alt_grouping` owns the whole decision. `decision_partition` splits the
-alternatives into branches and says what each admits, and `fallback_last`
+`gir/decision_partition` owns the whole decision. `decision_partition` splits
+the alternatives into branches and says what each admits, and `fallback_last`
 orders them. A token that only one alternative starts gets a branch of its own,
 so only a contested token runs a scan tournament. The parse emitter, the scan
 and lower's kind-set interning are three readers of that one answer rather than

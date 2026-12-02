@@ -19,7 +19,8 @@ use { RepeatKind, AltAction } from "./ir_vocab.wado";
 use { is_single_alt_group, single_alt_group_type_name, all_alts_are_single_token } from "./ir_shape.wado";
 use { dedup_append_arr, push_unique } from "./list_util.wado";
 use { TokenKinds } from "./token_kinds.wado";
-use { append_ids, bits_ids, bits_set } from "./kind_sets.wado";
+use { append_ids } from "./kind_sets.wado";
+use { TokenVocabulary } from "./gir/token_vocabulary.wado";
 use { HashMap } from "core:collections";
 use {
     Reading,
@@ -52,12 +53,6 @@ internal struct GrammarAnalysis {
     /// and `intern` assigns ids lazily.
     token_kinds: TokenKinds,
     eof_kind: i32,
-    /// `kind_rank[id]` is the lexicographic rank of `token_kinds.names[id]`,
-    /// rebuilt lazily whenever the table has grown. Kind-set canonicalisation
-    /// orders ids by rank, i.e. by token name.
-    kind_rank: List<i32>,
-    /// The inverse of `kind_rank`: the id at each rank.
-    kind_by_rank: List<i32>,
     /// Vocabulary display names by kind id (`LexerTokenKind.display`), the names an
     /// expected-token set renders through.
     vocab_names: List<String>,
@@ -77,8 +72,6 @@ internal struct GrammarAnalysis {
     /// Maps single-alt group type name → the rule name that first defines it.
     /// Used to resolve general group type names inside shared single-alt groups.
     single_alt_owner: HashMap<String, String>,
-    /// By snake name, the kinds of each rule whose scan is one token test.
-    one_token_rules: HashMap<String, List<i32>>,
     predicate_fn_owners: HashMap<i32, i32>,
     /// The first predicate of each distinct text, in grammar order: the
     /// candidates for a `pred_<id>` fn, which `predicate_is_fn` picks from.
@@ -121,10 +114,6 @@ fn predicate_fn_owners(parser_rules: &List<ParserRule>) -> [HashMap<i32, i32>, L
     return [owner_of, owners];
 }
 
-fn is_one_token_rule(rule: &ParserRule) -> bool {
-    return all_alts_are_single_token(&rule.alternatives) && rule.alternatives.iter_ref().all(|a| a.actions.is_empty());
-}
-
 impl GrammarAnalysis {
     pub fn new(
         parser_rules: &List<ParserRule>,
@@ -143,7 +132,7 @@ impl GrammarAnalysis {
         let mut token_kinds = token_kinds;
         let eof_kind = token_kinds.intern("TK_EOF");
         let [owner_of, owners] = predicate_fn_owners(parser_rules);
-        let mut analysis = GrammarAnalysis {
+        return GrammarAnalysis {
             parser_rules: *parser_rules,
             rule_attrs: rule_attrs_table(parser_rules),
             scan_cyclic: compute_scan_cyclic(parser_rules),
@@ -151,8 +140,6 @@ impl GrammarAnalysis {
             snake_index,
             token_kinds,
             eof_kind,
-            kind_rank: [],
-            kind_by_rank: [],
             vocab_names,
             first_cache: none_cache(rule_count),
             single_token_cache: none_cache(rule_count),
@@ -162,16 +149,9 @@ impl GrammarAnalysis {
             tail_greedy_cache: none_cache(rule_count),
             readings_cache: HashMap::new(),
             single_alt_owner: build_single_alt_owner_map(parser_rules),
-            one_token_rules: HashMap::new(),
             predicate_fn_owners: owner_of,
             predicate_owners: owners,
         };
-        for let rule of parser_rules {
-            if is_one_token_rule(rule) {
-                analysis.one_token_rules[rule.snake_name] = analysis.single_token_kinds(&rule.alternatives);
-            }
-        }
-        return analysis;
     }
 
     /// The distinct kinds of `alts`, each one terminal, in first-seen order.
@@ -241,9 +221,13 @@ impl GrammarAnalysis {
         return &self.predicate_owners;
     }
 
-    /// The kinds a rule matches when its scan is one token test, or `null`.
-    pub fn one_token_rule<S: AsStrSlice>(&self, snake: S) -> Option<List<i32>> {
-        return self.one_token_rules.get_str(snake);
+    /// The kinds `rule` matches when its scan is one token test, or `null`.
+    pub fn one_token_kinds(&mut self, rule: &ParserRule) -> Option<List<i32>> {
+        if !all_alts_are_single_token(&rule.alternatives)
+            || rule.alternatives.iter_ref().any(|a| !a.actions.is_empty()) {
+            return null;
+        }
+        return Option::Some(self.single_token_kinds(&rule.alternatives));
     }
 
     /// True when rule `idx`'s scan can re-enter itself at the same input
@@ -313,35 +297,9 @@ impl GrammarAnalysis {
         return rescanned;
     }
 
-    /// ANTLR4's `getExpectedTokens().toString(getVocabulary())` for `kinds`: the
-    /// display names in kind order, braced unless the set holds one.
-    pub fn render_expected(&mut self, kinds: &List<i32>) -> String {
-        if self.vocab_names.is_empty() {
-            return String::new();
-        }
-        // EOF is type -1 upstream, so it renders `<EOF>` before every real kind.
-        let eof = self.eof_kind_id();
-        let mut ids: List<i32> = [];
-        let mut names: List<String> = [];
-        for let id of kinds {
-            if *id == eof {
-                names = ["<EOF>"];
-            } else if *id < self.vocab_names.len() {
-                push_unique(&mut ids, *id);
-            }
-        }
-        for let id of &ids.sorted() {
-            names.push(self.vocab_names[*id]);
-        }
-        // ANTLR4 never reaches a state whose expected set is empty, so nothing
-        // here is not the set `{}` — it is codegen having no answer to give.
-        if names.is_empty() {
-            return String::new();
-        }
-        if names.len() == 1 {
-            return names[0];
-        }
-        return `{${names.join(", ")}}`;
+    /// The token table as it stands, settled for emit.
+    pub fn vocabulary(&self) -> TokenVocabulary {
+        return TokenVocabulary::new(self.token_kinds.names, self.vocab_names, self.eof_kind);
     }
 
     /// Kind id of the EOF terminal (`TK_EOF`).
@@ -371,12 +329,6 @@ impl GrammarAnalysis {
     /// The `TK_*` names of `ids`, in order: what generated code and reports spell.
     pub fn token_names_of(&self, ids: &List<i32>) -> List<String> {
         return self.token_kinds.names_of(ids);
-    }
-
-    /// Whether `ids` holds every kind but EOF, as a wildcard or `~X` adds, and
-    /// so the kinds past the grammar's too.
-    pub fn holds_every_kind(&self, ids: &List<i32>) -> bool {
-        return ids.iter_ref().filter(|id| *id != self.eof_kind).count() == self.token_kind_count() - 1;
     }
 
     pub fn token_kind_count(&self) -> i32 {
@@ -415,47 +367,6 @@ impl GrammarAnalysis {
     /// The `TK_*` name of kind `id`.
     pub fn token_name(&self, id: i32) -> String {
         return self.token_kinds.name_of(id);
-    }
-
-    /// Canonical form of a kind set: sorted by token name (rank order) and
-    /// deduplicated. Two `matches { ... }` checks over equal sets (regardless
-    /// of order or repeated elements) collapse to the same canonical form and
-    /// therefore the same interned table.
-    pub fn canonical_ids(&mut self, ids: List<i32>) -> List<i32> {
-        self.ensure_kind_rank();
-        let mut ranks: List<u64> = [];
-        for let id of &ids {
-            bits_set(&mut ranks, self.kind_rank[*id]);
-        }
-        let mut out: List<i32> = [];
-        for let rank of bits_ids(&ranks) {
-            out.push(self.kind_by_rank[rank]);
-        }
-        return out;
-    }
-
-    /// Rebuild `kind_rank` when the token table has grown (lazy interns on
-    /// the test path; a no-op on the production path after the first call).
-    fn ensure_kind_rank(&mut self) {
-        let n = self.token_kinds.len();
-        if self.kind_rank.len() == n {
-            return;
-        }
-        let mut order: List<i32> = [];
-        for let mut id = 0; id < n; id += 1 {
-            order.push(id);
-        }
-        let names = &self.token_kinds.names;
-        order.sort_by(|a: &i32, b: &i32| names[*a].cmp(&names[*b]));
-        let mut rank: List<i32> = [];
-        for let mut id = 0; id < n; id += 1 {
-            rank.push(0);
-        }
-        for let mut pos = 0; pos < n; pos += 1 {
-            rank[order[pos]] = pos;
-        }
-        self.kind_rank = rank;
-        self.kind_by_rank = order;
     }
 
     pub fn first_of_rule<S: AsStrSlice>(&mut self, name: S, visiting: &mut List<String>) -> List<i32> {

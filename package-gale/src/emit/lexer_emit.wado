@@ -1,3 +1,4 @@
+#![internal("./*.wado", "../codegen.wado", "../lexer_dump.wado", "../../tests/**", "../../tools/**")]
 //! The generated lexer, written from the `LexerDecisions` `settle_lexer`
 //! makes: the `Lexer` struct, its matchers, `tokenize`, and the token tables.
 
@@ -15,14 +16,14 @@ use {
     LexerSecondCharSplit,
     LexerSurface,
     LexerTokenTable,
-} from "./lexer_gir.wado";
+} from "../gir/lexer_gir.wado";
 use { char_pat, src_byte, byte_lit, literal_char_mismatches } from "./lexer_char_emit.wado";
 use { gen_lexer_match_fns, gen_lexer_apply_fns, gen_lexer_leaf, apply_fn_name } from "./lexer_matcher_gen.wado";
 use { constant_patterns, open_chain_arm } from "./gen_util.wado";
-use { dedup_append_arr } from "./list_util.wado";
-use { SuperOp, gen_super_interface, super_emit_hook_expr } from "./superclass_emit.wado";
-use { MemberDecls } from "./java2wado/jmembers.wado";
-use { LEXER_MODE_FIELD, LEXER_MODE_READER, LEXER_SET_MODE_FIELD } from "./action_translate.wado";
+use { dedup_append_arr } from "../list_util.wado";
+use { SuperOp, gen_super_interface, super_emit_hook_expr } from "../superclass_emit.wado";
+use { MemberDecls } from "../java2wado/jmembers.wado";
+use { LEXER_MODE_FIELD, LEXER_MODE_READER, LEXER_SET_MODE_FIELD } from "../action_translate.wado";
 use { CodeWriter, StructSpec, ImplSpec, FnSpec, GlobalSpec, Vis, wado } from "wado-lang:wadopoet";
 
 internal fn gen_lexer<S: AsStrSlice>(

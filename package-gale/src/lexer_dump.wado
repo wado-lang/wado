@@ -4,7 +4,7 @@
 
 use { Grammar } from "./ir.wado";
 use { CharClass, CharRange } from "./ir_vocab.wado";
-use { LexerDecisions, LexerRuleRoute, LexerModeDispatch } from "./lexer_gir.wado";
+use { LexerDecisions, LexerRuleRoute, LexerModeDispatch } from "./gir/lexer_gir.wado";
 use {
     LexerAltsEmit,
     LexerRepeatEmit,
@@ -19,8 +19,8 @@ use {
     LexerLeaf,
     LexerSetOf,
     lexer_try_fn_name,
-} from "./lexer_gir.wado";
-use { apply_fn_name } from "./lexer_matcher_gen.wado";
+} from "./gir/lexer_gir.wado";
+use { apply_fn_name } from "./emit/lexer_matcher_gen.wado";
 use { lower_for_emit } from "./codegen.wado";
 use { GenSettings } from "./gen_settings.wado";
 
@@ -55,17 +55,17 @@ struct DumpOut {
 /// `generate` settles for `gen_lexer`, read out.
 internal fn render_lexer_dump(assembled: &Grammar) -> String {
     let mut grammar = *assembled;
-    let inputs = lower_for_emit(&mut grammar, GenSettings {});
-    let LexerDecisions { routes, plans, tokenize, .. } = inputs.settle_lexer();
-    let lowered = inputs.lowered;
+    let LexerDecisions { routes, plans, tokenize, .. } = lower_for_emit(&mut grammar, GenSettings {}).settle_lexer(
+        &grammar,
+    );
 
     let mut o = DumpOut {
         text: String::with_capacity(256 + 192 * routes.len()),
     };
-    o.text.push_str(`grammar ${lowered.name} (lexer)\n\n`);
+    o.text.push_str(`grammar ${grammar.name} (lexer)\n\n`);
     let mut next_replay = 0;
     for let mut i = 0; i < routes.len(); i += 1 {
-        let name = &lowered.lexer_rules[i].name;
+        let name = &grammar.lexer_rules[i].name;
         render_rule(&mut o, name, &routes[i], &plans.rules[i]);
         // Replays are in rule order. A static matcher shares its replay's plan,
         // so only a rule without one shows the replay's own.
@@ -84,7 +84,7 @@ internal fn render_lexer_dump(assembled: &Grammar) -> String {
         render_body(&mut o, &frag.plan, /*top=*/ true);
     }
     for let mut mi = 0; mi < tokenize.modes.len(); mi += 1 {
-        render_dispatch(&mut o, &lowered.mode_names[mi], &tokenize.modes[mi]);
+        render_dispatch(&mut o, &grammar.mode_names[mi], &tokenize.modes[mi]);
     }
     render_summary(&mut o);
     return o.text;
