@@ -7,8 +7,9 @@ description: "The rules for every package.json in the repository: each dependenc
 
 Software that cannot take the next release of its dependencies dies. A
 dist-tag in place of a version range keeps every `package.json` on the newest
-release without anyone choosing to move it. The lockfile fixes what a checkout
-installs, and Dependabot moves the lockfile.
+release without anyone choosing to move it. Where a directory commits a
+lockfile, it fixes what a checkout installs, and Dependabot moves it. The
+benchmarks commit none, so they measure against the newest release of each.
 
 ## Versions
 
