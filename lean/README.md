@@ -31,9 +31,14 @@ the RFCs are the standard instead:
 - `harness/zlib_corpus.wado` writes that corpus with `core:zlib`.
 - `Wado/Prelude.lean` is what `wado lean` output imports: the monad a
   translated function runs in, and the meaning of each operation Lean's own
-  does not give, each citing the sentence of the specification it follows.
+  does not give, each citing the sentence of the specification it follows. A
+  loop is `Wado.loop`, a structural recursion on the fuel over the locals its
+  body writes, so a proof about a loop is an induction.
 - `Extracted.lean` checks `core:zlib`'s checksums, as `wado lean` translates
   them into `Extracted/Zlib.lean`, against `Zlib/Checksum.lean`.
+- `ExtractedLoops.lean` checks the translation of `harness/loops.wado`, whose
+  functions leave loops by `return`, by a `break` past two loops and by
+  `continue`, against what its tests assert.
 
 ### Running
 
@@ -62,9 +67,10 @@ mise run lean-extract
 ```
 
 This translates `adler32`, `adler32_combine`, `crc32` and `crc32_combine` from
-`core:zlib`'s source, which `.gitignore` keeps out of the repository, and
-builds `Extracted.lean`, whose checks run both translations and definitions on
-the same inputs.
+`core:zlib`'s source, and the functions of `harness/loops.wado`, into
+`Extracted/`, which `.gitignore` keeps out of the repository. It then builds
+`Extracted.lean` and `ExtractedLoops.lean`, whose checks run the translations
+on the same inputs as the definitions and the Wado tests.
 
 ### What is proved
 

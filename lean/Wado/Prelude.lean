@@ -37,6 +37,31 @@ def fuel : M Nat := read
 /-- Run `f` with `n` as the fuel of every loop it enters. -/
 def run (n : Nat) (f : M α) : Except Trap α := f n
 
+/-! ## Loops -/
+
+/-- How one pass of a loop body ends, with the locals it carries to the next
+pass or past the loop. -/
+inductive Step (σ : Type) where
+  /-- The pass ran to its end, or to a `continue`. -/
+  | next (s : σ)
+  /-- The body left the loop: `exit` 0 for a `break` of this loop, and each
+  other number for one jump further out, which the code after the loop takes. -/
+  | done (exit : Nat) (s : σ)
+
+/-- `body` run from `s` until it leaves, each pass spending one of `n`. A
+structural recursion on the fuel, so a proof about a loop is an induction. -/
+def loopN (body : σ → M (Step σ)) : Nat → σ → M (Nat × σ)
+  | 0, _ => throw .outOfFuel
+  | n + 1, s => do
+    match ← body s with
+    | .next s => loopN body n s
+    | .done exit s => pure (exit, s)
+
+/-- A Wado `loop` over the locals `s` its body writes: the exit it took and
+their final values. -/
+def loop (s : σ) (body : σ → M (Step σ)) : M (Nat × σ) := do
+  loopN body (← fuel) s
+
 /-! ## Integers -/
 
 /-- A fixed-width integer, as the value it denotes. -/

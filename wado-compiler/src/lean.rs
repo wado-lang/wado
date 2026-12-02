@@ -2,9 +2,10 @@
 //!
 //! Each Wado function becomes a `def` in the monad `Wado.M` of
 //! `lean/Wado/Prelude.lean`, which holds what an operation means where Lean's
-//! own does not say it. A body keeps its shape: a `let mut` stays one, a loop
-//! is a `for` over the fuel the caller gives, and a call is a bind. The
-//! translation takes a subset of Wado and names what it refuses.
+//! own does not say it. A body keeps its shape: a `let mut` stays one and a
+//! call is a bind. A loop is `Wado.loop`, a recursion on the fuel the caller
+//! gives over the locals its body writes, so a proof about it is an induction.
+//! The translation takes a subset of Wado and names what it refuses.
 //!
 //! A reference is translated as the value it refers to, which is sound only
 //! while nothing reaches the place by another path. A `&mut T` parameter is
@@ -26,7 +27,7 @@ use crate::prelower_reach::function_key;
 use crate::primitive::PrimitiveType;
 use crate::tir::{
     FunctionRef, GlobalInit, ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind,
-    TirFunction, TirPattern, TirStmtKind, TirStruct, TirUnaryOp, TypeId,
+    TirFunction, TirPattern, TirStmt, TirStmtKind, TirStruct, TirUnaryOp, TypeId,
 };
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
@@ -346,21 +347,37 @@ enum Jump {
     Break,
     Continue,
     BreakTo(String),
+    /// A `return` inside a loop, whose value is in `RETURNED`.
+    Return,
 }
 
-/// A loop or labeled block being written. Lean's `for` takes the unlabeled
-/// `break` and `continue`, so a labeled block a `break` names is a `for` of
-/// one pass, and a jump past it is recorded in `exit` and taken after it.
+/// Where a `return` inside a loop leaves its value until the code after the
+/// outermost loop returns it.
+const RETURNED: &str = "«$returned»";
+
+/// A loop or labeled block being written. A jump past one is recorded in its
+/// `pending`, by exit code less one, and taken after it.
 enum Frame {
-    /// `flag` is set where a `break` leaves the loop, so running out of fuel
-    /// is told apart.
-    Loop { flag: String },
+    /// A body passed to `Wado.loop`, carrying `state`, the tuple of locals it
+    /// writes.
+    Loop { state: String, pending: Vec<Jump> },
+    /// Lean's `for` takes the unlabeled `break`, so a labeled block a `break`
+    /// names is a `for` of one pass, and its exit code is in `exit`.
     Label {
         name: String,
         exit: String,
-        /// The jumps past the block its body takes, by their `exit` code less one.
         pending: Vec<Jump>,
     },
+}
+
+/// The exit code of `jump` in `pending`, recording it there if new.
+fn exit_code(pending: &mut Vec<Jump>, jump: Jump) -> usize {
+    if let Some(i) = pending.iter().position(|p| *p == jump) {
+        i + 1
+    } else {
+        pending.push(jump);
+        pending.len()
+    }
 }
 
 /// A place a body writes: a local, or a field path into one.
@@ -497,6 +514,10 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 self.line(&format!("let mut {name} := {name}"));
             }
         }
+        if returns_from_loop(body) {
+            let ty = self.ty(func.return_type)?;
+            self.line(&format!("let mut {RETURNED} : {ty} := default"));
+        }
         self.block(body)?;
         if func.return_type == TypeTable::UNIT && !ends_in_jump(body) {
             let done = self.returned("()");
@@ -569,23 +590,20 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                     Some(value) => self.value(value)?,
                     None => "()".to_string(),
                 };
-                let text = self.returned(&value);
-                self.line(&text);
+                if self.frames.iter().any(|f| matches!(f, Frame::Loop { .. })) {
+                    self.line(&format!("{RETURNED} := {value}"));
+                    self.jump(Jump::Return, self.frames.len())?;
+                } else {
+                    let text = self.returned(&value);
+                    self.line(&text);
+                }
             }
             TirStmtKind::If {
                 condition,
                 then_block,
                 else_block,
             } => self.if_stmt(condition, then_block, else_block.as_ref())?,
-            TirStmtKind::Loop { body } => {
-                let flag = self.fresh("left");
-                self.line(&format!("let mut {flag} := false"));
-                self.line("for _ in List.range (← Wado.fuel) do");
-                self.frames.push(Frame::Loop { flag: flag.clone() });
-                self.nested(body)?;
-                self.frames.pop();
-                self.line(&format!("if !{flag} then throw .outOfFuel"));
-            }
+            TirStmtKind::Loop { body } => self.loop_stmt(body)?,
             TirStmtKind::LabeledBlock { label, block } => self.labeled(label, block)?,
             TirStmtKind::Break { label, value: None } => {
                 let jump = match label {
@@ -673,6 +691,67 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             self.out
                 .insert_str(start, &format!("{indent}let mut {exit} : Nat := 0\n"));
         }
+        self.dispatch(&exit, pending)
+    }
+
+    /// A loop, as `Wado.loop` over the locals its body writes. The body is a
+    /// `fun` that rebinds them `mut`, and each pass hands them back in a
+    /// `Wado.Step`.
+    fn loop_stmt(&mut self, body: &TirBlock) -> Result<(), LeanError> {
+        let mut carried: Vec<String> = written_outside(body, self.tr.tt)
+            .into_iter()
+            .map(|index| self.locals[index as usize].clone())
+            .collect();
+        if contains_return(body) {
+            carried.push(RETURNED.to_string());
+        }
+        let state = if carried.is_empty() {
+            "()".to_string()
+        } else {
+            format!("({})", carried.join(", "))
+        };
+        let serial = self.fresh("loop");
+        let start = self.out.len();
+        self.indent += 1;
+        for name in &carried {
+            self.line(&format!("let mut {name} := {name}"));
+        }
+        self.frames.push(Frame::Loop {
+            state: state.clone(),
+            pending: Vec::new(),
+        });
+        self.block(body)?;
+        if !ends_in_jump(body) {
+            self.line(&format!("return .next {state}"));
+        }
+        let Some(Frame::Loop { pending, .. }) = self.frames.pop() else {
+            unreachable!("the frame pushed for the loop is on top");
+        };
+        self.indent -= 1;
+        let exit = if pending.is_empty() {
+            "_".to_string()
+        } else {
+            format!("exit_{serial}")
+        };
+        let after = if carried.is_empty() {
+            "_".to_string()
+        } else {
+            format!("state_{serial}")
+        };
+        let indent = "  ".repeat(self.indent);
+        self.out.insert_str(
+            start,
+            &format!("{indent}let ({exit}, {after}) ← Wado.loop {state} fun {state} => do\n"),
+        );
+        if !carried.is_empty() {
+            self.line(&format!("{state} := {after}"));
+        }
+        self.dispatch(&exit, pending)
+    }
+
+    /// After a loop or labeled block, take the jump past it whose code `exit`
+    /// holds.
+    fn dispatch(&mut self, exit: &str, pending: Vec<Jump>) -> Result<(), LeanError> {
         for (code, jump) in pending.into_iter().enumerate() {
             self.line(&format!("if {exit} == {} then", code + 1));
             self.indent += 1;
@@ -685,20 +764,21 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     /// Take `jump` from inside the first `depth` frames.
     fn jump(&mut self, jump: Jump, depth: usize) -> Result<(), LeanError> {
         let Some(top) = depth.checked_sub(1) else {
-            return Err(self.refuse("a jump out of no loop or block"));
+            assert_eq!(
+                jump,
+                Jump::Return,
+                "the checker leaves no `break` or `continue` outside its target"
+            );
+            let text = self.returned(RETURNED);
+            self.line(&text);
+            return Ok(());
         };
-        match &mut self.frames[top] {
-            Frame::Loop { flag } => match jump {
-                Jump::Break => {
-                    let set = format!("{flag} := true");
-                    self.line(&set);
-                    self.line("break");
-                }
-                Jump::Continue => self.line("continue"),
-                Jump::BreakTo(_) => {
-                    return Err(
-                        self.refuse("a `break` to a block outside its loop is not translated yet")
-                    );
+        let text = match &mut self.frames[top] {
+            Frame::Loop { state, pending } => match jump {
+                Jump::Break => format!("return .done 0 {state}"),
+                Jump::Continue => format!("return .next {state}"),
+                Jump::BreakTo(_) | Jump::Return => {
+                    format!("return .done {} {state}", exit_code(pending, jump))
                 }
             },
             Frame::Label {
@@ -706,21 +786,14 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 exit,
                 pending,
             } => {
-                if jump == Jump::BreakTo(name.clone()) {
-                    self.line("break");
-                } else {
-                    let code = if let Some(i) = pending.iter().position(|p| *p == jump) {
-                        i + 1
-                    } else {
-                        pending.push(jump);
-                        pending.len()
-                    };
-                    let set = format!("{exit} := {code}");
+                if jump != Jump::BreakTo(name.clone()) {
+                    let set = format!("{exit} := {}", exit_code(pending, jump));
                     self.line(&set);
-                    self.line("break");
                 }
+                "break".to_string()
             }
-        }
+        };
+        self.line(&text);
         Ok(())
     }
 
@@ -916,7 +989,16 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         Ok(match &expr.kind {
             TirExprKind::IntLiteral { value, .. } => {
                 let ty = self.ty(expr.type_id)?;
-                format!("({value} : {ty})")
+                // A signed literal holds its value sign-extended to 64 bits.
+                let signed = matches!(
+                    self.tr.tt.get(expr.type_id),
+                    ResolvedType::Primitive(p) if p.int_range().is_some_and(|(min, _)| min < 0)
+                );
+                if signed {
+                    format!("({} : {ty})", value.cast_signed())
+                } else {
+                    format!("({value} : {ty})")
+                }
             }
             TirExprKind::BoolLiteral(b) => b.to_string(),
             TirExprKind::Unit => "()".to_string(),
@@ -1147,6 +1229,104 @@ fn mentions(expr: &TirExpr, root: &str, locals: &[String]) -> bool {
     };
     finder.visit_expr(expr);
     finder.found
+}
+
+/// The locals declared outside `body` that it writes, in index order: what a
+/// loop over `body` carries from pass to pass.
+fn written_outside(body: &TirBlock, tt: &TypeTable) -> Vec<u32> {
+    struct Writes<'a> {
+        tt: &'a TypeTable,
+        written: IndexSet<u32>,
+        declared: IndexSet<u32>,
+    }
+    impl Writes<'_> {
+        fn root(&mut self, place: &TirExpr) {
+            match &place.unmoved().kind {
+                TirExprKind::Local { index, .. } => {
+                    self.written.insert(*index);
+                }
+                TirExprKind::FieldAccess { expr, .. } => self.root(expr),
+                _ => {}
+            }
+        }
+    }
+    impl TirRefVisitor for Writes<'_> {
+        fn visit_stmt(&mut self, stmt: &TirStmt) {
+            if let TirStmtKind::Let { local_index, .. } = &stmt.kind {
+                self.declared.insert(*local_index);
+            }
+            self.walk_stmt(stmt);
+        }
+        fn visit_pattern(&mut self, pattern: &TirPattern) {
+            if let TirPattern::Binding { local_index, .. } = pattern {
+                self.declared.insert(*local_index);
+            }
+            self.walk_pattern(pattern);
+        }
+        fn visit_expr(&mut self, expr: &TirExpr) {
+            match &expr.kind {
+                TirExprKind::Assign { target, .. } => self.root(target),
+                TirExprKind::Unary {
+                    op: TirUnaryOp::MutRef,
+                    expr: inner,
+                } => self.root(inner),
+                // A `&mut` parameter passed on, as `lent_place` reads it.
+                TirExprKind::Call { args, .. } => {
+                    for arg in args.iter() {
+                        if matches!(self.tt.get(arg.expr.type_id), ResolvedType::MutRef(_)) {
+                            self.root(&arg.expr);
+                        }
+                    }
+                }
+                _ => {}
+            }
+            self.walk_expr(expr);
+        }
+    }
+    let mut writes = Writes {
+        tt,
+        written: IndexSet::default(),
+        declared: IndexSet::default(),
+    };
+    writes.visit_block(body);
+    let mut outside: Vec<u32> = writes
+        .written
+        .into_iter()
+        .filter(|index| !writes.declared.contains(index))
+        .collect();
+    outside.sort_unstable();
+    outside
+}
+
+/// Whether a `return` stands anywhere in `block`.
+fn contains_return(block: &TirBlock) -> bool {
+    struct Finder(bool);
+    impl TirRefVisitor for Finder {
+        fn visit_stmt(&mut self, stmt: &TirStmt) {
+            self.0 |= matches!(stmt.kind, TirStmtKind::Return { .. });
+            self.walk_stmt(stmt);
+        }
+    }
+    let mut finder = Finder(false);
+    finder.visit_block(block);
+    finder.0
+}
+
+/// Whether a `return` stands inside a loop of `body`.
+fn returns_from_loop(body: &TirBlock) -> bool {
+    struct Finder(bool);
+    impl TirRefVisitor for Finder {
+        fn visit_stmt(&mut self, stmt: &TirStmt) {
+            if let TirStmtKind::Loop { body } = &stmt.kind {
+                self.0 |= contains_return(body);
+            } else {
+                self.walk_stmt(stmt);
+            }
+        }
+    }
+    let mut finder = Finder(false);
+    finder.visit_block(body);
+    finder.0
 }
 
 /// `if condition then a else b`, running `a` or `b` only on its own side. A

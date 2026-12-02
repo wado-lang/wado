@@ -57,6 +57,26 @@ pub fn twice() -> i32 {
 }
 
 #[test]
+fn a_loop_carries_what_it_writes_and_returns_through_its_exit() {
+    let source = r#"
+pub fn find(xs: List<i32>, x: i32) -> i32 {
+    let mut i = 0;
+    while i < xs.len() {
+        if xs[i] == x { return i; }
+        i += 1;
+    }
+    return -1;
+}
+"#;
+    let lean = translate(source, &["find"]).unwrap();
+    assert!(
+        lean.contains("Wado.loop (i, «$returned») fun (i, «$returned») => do"),
+        "{lean}"
+    );
+    assert!(lean.contains("return .done 1 (i, «$returned»)"), "{lean}");
+}
+
+#[test]
 fn a_place_lent_and_read_by_reference_is_refused() {
     let source = r#"
 struct P { x: i32 }
