@@ -77,8 +77,8 @@ indexed element, and a `From` call that collapses. A `for` over an iterator
 becomes a `&mut` of its operand or a call of `into_iter`, then a `next` call each
 turn.
 
-The checks that judge what a body does run after reify but do not read what it
-emits. They read the AST and the facts the walk recorded:
+The checks that judge what a body does never read what reify emits. They read
+the AST and the facts the walk recorded:
 
 | Check                                             | Where                    |
 | ------------------------------------------------- | ------------------------ |
@@ -732,6 +732,10 @@ WADO_TRACE=prelower_reach wado compile -O1 --world core:kiln/generator \
   --log-level debug package-gale/src/generator.wado -o scratchpad/gale.wasm
 ```
 
+The trace gives the counts and the `lower` and `optimize` spans the times. No
+switch skips `prune`: the unpruned arm is the same command on a build whose
+`prelower_reach::before_lower` leaves out its `prune(flat)` call.
+
 A root is a CM export, a `.wasm` asset's export, a compiler item, a per-type
 bridge, a global initializer, or an impl of `Eq`, `Ord` or `ReflectVariant`.
 Those three traits are the ones `lower` dispatches to from a node that names no
@@ -1054,9 +1058,9 @@ arguments.
 ### Reify still resolves names
 
 The completeness rule holds for the facts that exist; what is left is the
-facts that do not. Reify carries `symbols` and `loaded_modules` for 7 reads and
-runs `type_lookup()` at 12 sites, in a phase whose contract is that it resolves
-no names. Its one surviving resolution, `resolve_global_type`, reads a global's
+facts that do not. Reify still reads `symbols` and `loaded_modules` and runs
+`type_lookup()`, as the invariants table counts, in a phase whose contract is
+that it resolves no names. Its one surviving resolution, `resolve_global_type`, reads a global's
 declared type in that global's own module scope.
 
 The reads that remain are also fail-safe where the contract is fail-loud: 55
