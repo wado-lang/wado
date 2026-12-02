@@ -61,8 +61,8 @@ written in, the line the closure starts at relative to that function's start,
 and its column. The lines after it give how often each of the function's
 regions ran, the regions numbered from zero within the function. A region not
 listed never ran. A count keeps only its eight most significant bits, the
-precision of a `bf16`, so a count that moves by less than about 1% leaves the
-profile as it was.
+precision of a `bf16`, so most changes of under 1% to a count leave the profile
+as it was.
 
 Functions of one hash share one set of counts, the sum of what each of them
 ran, as a generic function's instances do. Each module lists such a function

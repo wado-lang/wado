@@ -74,8 +74,8 @@ pub fn to_text(coverage: &Coverage) -> String {
 
 /// `runs` with only its eight most significant bits, bf16's precision. A
 /// profile is committed, and an exact count changes with any edit to the code
-/// its workloads run, where this one changes only when the count moves by
-/// about 1%.
+/// its workloads run, where this one changes only when the count crosses a
+/// step of a 128th to a 256th of itself.
 fn significant(runs: i64) -> i64 {
     assert!(runs > 0, "a profile writes only regions that ran");
     let dropped = runs.ilog2().saturating_sub(7);
