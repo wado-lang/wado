@@ -126,34 +126,33 @@ fn be_i32(v: i32) -> [u8; 4] {
     v.to_be_bytes()
 }
 
+fn run_for_bytes(component: &Component, head: &[u8], data: &[u8]) -> Vec<u8> {
+    let stdin = [head, data].concat();
+    parse_bytes(&run_component(component, &stdin))
+}
+
 fn wado_compress_zlib(data: &[u8], level: i32) -> Vec<u8> {
-    let mut stdin = vec![0u8, level as u8];
-    stdin.extend_from_slice(data);
-    parse_bytes(&run_component(compress_component(), &stdin))
+    run_for_bytes(compress_component(), &[0, level as u8], data)
 }
 
 fn wado_compress_raw(data: &[u8], level: i32) -> Vec<u8> {
-    let mut stdin = vec![1u8, level as u8];
-    stdin.extend_from_slice(data);
-    parse_bytes(&run_component(compress_component(), &stdin))
+    run_for_bytes(compress_component(), &[1, level as u8], data)
 }
 
 fn wado_compress_gzip(data: &[u8], level: i32) -> Vec<u8> {
-    let mut stdin = vec![2u8, level as u8];
-    stdin.extend_from_slice(data);
-    parse_bytes(&run_component(compress_component(), &stdin))
+    run_for_bytes(compress_component(), &[2, level as u8], data)
 }
 
 fn wado_compress_stored(data: &[u8]) -> Vec<u8> {
-    let mut stdin = vec![3u8];
-    stdin.extend_from_slice(data);
-    parse_bytes(&run_component(compress_component(), &stdin))
+    run_for_bytes(compress_component(), &[3], data)
 }
 
 fn wado_compress_with_strategy(data: &[u8], level: i32, strategy: i32) -> Vec<u8> {
-    let mut stdin = vec![4u8, level as u8, strategy as u8];
-    stdin.extend_from_slice(data);
-    parse_bytes(&run_component(compress_component(), &stdin))
+    run_for_bytes(
+        compress_component(),
+        &[4, level as u8, strategy as u8],
+        data,
+    )
 }
 
 fn wado_checksums(data: &[u8]) -> (u32, u32) {
@@ -223,33 +222,23 @@ fn wado_crc32_incremental(data: &[u8], split: i32) -> u32 {
 }
 
 fn wado_deflate_stream_raw(data: &[u8], level: i32) -> Vec<u8> {
-    let mut stdin = vec![13u8, level as u8];
-    stdin.extend_from_slice(data);
-    parse_bytes(&run_component(compress_component(), &stdin))
+    run_for_bytes(compress_component(), &[13, level as u8], data)
 }
 
 fn wado_deflate_stream_gzip(data: &[u8], level: i32) -> Vec<u8> {
-    let mut stdin = vec![14u8, level as u8];
-    stdin.extend_from_slice(data);
-    parse_bytes(&run_component(compress_component(), &stdin))
+    run_for_bytes(compress_component(), &[14, level as u8], data)
 }
 
 fn wado_decompress_zlib(data: &[u8]) -> Vec<u8> {
-    let mut stdin = vec![0u8];
-    stdin.extend_from_slice(data);
-    parse_bytes(&run_component(inflate_component(), &stdin))
+    run_for_bytes(inflate_component(), &[0], data)
 }
 
 fn wado_decompress_raw(data: &[u8]) -> Vec<u8> {
-    let mut stdin = vec![1u8];
-    stdin.extend_from_slice(data);
-    parse_bytes(&run_component(inflate_component(), &stdin))
+    run_for_bytes(inflate_component(), &[1], data)
 }
 
 fn wado_decompress_gzip(data: &[u8]) -> Vec<u8> {
-    let mut stdin = vec![2u8];
-    stdin.extend_from_slice(data);
-    parse_bytes(&run_component(inflate_component(), &stdin))
+    run_for_bytes(inflate_component(), &[2], data)
 }
 
 fn zlib_rs_compress(input: &[u8], level: i32) -> Vec<u8> {
