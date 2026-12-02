@@ -67,6 +67,15 @@ fn unsettled() -> Result<i32, String> {
     return Result::Ok(n);
 }
 
+fn ok_or_none<T>() -> Result<i32, Option<T>> {
+    return Result::Ok(8);
+}
+
+fn partly_unsettled() -> Result<i32, Option<String>> {
+    let n: i32 = ok_or_none()?;
+    return Result::Ok(n);
+}
+
 test "an outer `?` converts the error type the closure returns" {
     assert through_call() matches { Err(e) && e.v == "x" };
     assert through_map_err() matches { Err(e) && e.v == "1" };
@@ -74,4 +83,5 @@ test "an outer `?` converts the error type the closure returns" {
 
 test "an error type nothing settles is the function's own" {
     assert unsettled() matches { Ok(7) };
+    assert partly_unsettled() matches { Ok(8) };
 }

@@ -5771,12 +5771,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             _ => panic!("? return type must be Result<U, F>"),
         };
         drop(tt);
-        // An error type nothing in the operand settled is the function's own,
-        // which `?` then passes through unconverted.
+        // What the operand left open of its error type the function's settles,
+        // so `?` passes it through unconverted where nothing else decided it.
         let mut inner_err_type = self.apply_infer_holes(inner_err_type);
-        if self.tysys.type_table.borrow().is_infer_var(inner_err_type) {
+        if self.type_has_infer_hole(inner_err_type) {
             self.equate(inner_err_type, outer_err_type);
-            inner_err_type = outer_err_type;
+            inner_err_type = self.apply_infer_holes(inner_err_type);
         }
 
         // The `$qm_v` local is allocated for walk-order parity; reify rebuilds
