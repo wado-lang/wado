@@ -1,4 +1,4 @@
-#![internal("../*.wado", "../emit/**", "../../tests/**")]
+#![internal("../*.wado", "../emit/**", "../../tests/**", "../../tools/**")]
 //! The bracket pairs a grammar nests, which a lookahead DFA steps over as one
 //! token. A pair qualifies where the token that opens a group is closed by the
 //! other in the same rule body, and every rule called between takes the two
@@ -25,9 +25,9 @@ internal struct GroupExit {
     /// A predicate or a precedence edge stands between the two tokens, so the
     /// content the group skips may not parse the way every path does.
     pub guarded: bool,
-    /// What lies between may be longer than any fixed lookahead reads: it
-    /// calls a rule or holds a group.
-    deep: bool,
+    /// What lies between may hold another group of the pair, so it may be
+    /// longer than any fixed lookahead reads.
+    nests: bool,
 }
 
 /// The bracket pairs of one ATN.
@@ -45,12 +45,16 @@ impl AtnGroups {
     }
 }
 
-/// The pairs `atn` nests, where some group of the pair may hold more than a
-/// fixed lookahead reads. A token sits in one pair at most: of two that
-/// qualify, the one with the lower opener, then the lower closer, is kept.
+/// No pairs, over `kinds` token kinds.
+internal fn no_atn_groups(kinds: i32) -> AtnGroups {
+    return AtnGroups { closers: List::filled(kinds, -1), exits: HashMap::new() };
+}
+
+/// The pairs `atn` nests, where some group of the pair may hold another. A
+/// token sits in one pair at most: of two that qualify, the one with the lower
+/// opener, then the lower closer, is kept.
 internal fn atn_groups(atn: &Atn) -> AtnGroups {
-    let callers = rule_callers(atn);
-    let guards = rule_guards(atn, &callers);
+    let index = RuleIndex::new(atn);
     let mut closers = List::<i32>::filled(atn.num_tokens, -1);
     let mut paired = List::<bool>::filled(atn.num_tokens, false);
     let mut exits = HashMap::<i32, GroupExit>::new();
@@ -58,8 +62,8 @@ internal fn atn_groups(atn: &Atn) -> AtnGroups {
         if paired[open] || paired[close] {
             continue;
         }
-        let found = PairWalk::new(atn, open, close, &callers, &guards).exits();
-        if !found.values().any(|e| e.deep) {
+        let found = PairWalk::new(atn, open, close, &index).exits(atn, &index);
+        if !found.values().any(|e| e.nests) {
             continue;
         }
         closers[open] = close;
@@ -70,6 +74,63 @@ internal fn atn_groups(atn: &Atn) -> AtnGroups {
         }
     }
     return AtnGroups { closers, exits };
+}
+
+/// What every pair's walk reads of the ATN.
+struct RuleIndex {
+    /// Per rule, the rules that call it.
+    callers: List<List<i32>>,
+    /// Per rule, `rule_guards`.
+    guards: List<bool>,
+    /// Per token kind, the rules with a single-token transition taking it, and
+    /// the states of those transitions.
+    takers: List<List<i32>>,
+    openers: List<List<i32>>,
+    /// The rules with a set, wildcard or negated transition.
+    loose: List<i32>,
+}
+
+impl RuleIndex {
+    fn new(atn: &Atn) -> RuleIndex {
+        let callers = rule_callers(atn);
+        let guards = rule_guards(atn, &callers);
+        let mut takers = List::<List<i32>>::filled(atn.num_tokens, []);
+        let mut openers = List::<List<i32>>::filled(atn.num_tokens, []);
+        let mut loose: List<i32> = [];
+        for let s of 0..<atn.states.len() {
+            let st = &atn.states[s];
+            for let t of &st.transitions {
+                if t.kind == ATN_TR_ATOM {
+                    openers[t.label].push(s);
+                    if !takers[t.label].contains(&st.rule) {
+                        takers[t.label].push(st.rule);
+                    }
+                } else if atn_tr_consumes(t.kind) && !loose.contains(&st.rule) {
+                    loose.push(st.rule);
+                }
+            }
+        }
+        return RuleIndex { callers, guards, takers, openers, loose };
+    }
+
+    /// Per rule, whether it is one of `rules` or calls one, directly or not.
+    fn reaching(&self, rules: &List<i32>) -> List<bool> {
+        let mut reached = List::<bool>::filled(self.callers.len(), false);
+        let mut work: List<i32> = [];
+        for let r of rules {
+            reached[*r] = true;
+            work.push(*r);
+        }
+        while let Some(r) = work.pop() {
+            for let c of &self.callers[r] {
+                if !reached[*c] {
+                    reached[*c] = true;
+                    work.push(*c);
+                }
+            }
+        }
+        return reached;
+    }
 }
 
 /// Per rule, the rules that call it.
@@ -192,12 +253,13 @@ fn body_ends_without(atn: &Atn, from: i32, token: i32) -> bool {
 /// The walks that settle one pair: which rules take its tokens only as matched
 /// pairs, and where each group ends.
 struct PairWalk {
-    atn: Atn,
     open: i32,
     close: i32,
     /// Per rule, whether every derivation of it is balanced in the pair.
     balanced: List<bool>,
     guards: List<bool>,
+    /// Per rule, whether it or a rule it reaches takes the opener.
+    opens: List<bool>,
     done: HashMap<i32, Option<GroupExit>>,
     busy: HashSet<i32>,
 }
@@ -205,29 +267,32 @@ struct PairWalk {
 impl PairWalk {
     /// The walk of pair `[open, close]`, its rules' balance settled: a rule
     /// whose own body takes the pair's tokens unmatched is unbalanced, and so
-    /// is every rule that calls one.
-    fn new(atn: &Atn, open: i32, close: i32, callers: &List<List<i32>>, guards: &List<bool>) -> PairWalk {
+    /// is every rule that calls one. Only a rule that takes a token itself can
+    /// take one unmatched; `takers` lists them per token kind, and `loose` those
+    /// with a set, wildcard or negated transition.
+    fn new(atn: &Atn, open: i32, close: i32, index: &RuleIndex) -> PairWalk {
         let rules = atn.rule_start.len();
         let mut w = PairWalk {
-            atn: *atn,
             open,
             close,
             balanced: List::filled(rules, true),
-            guards: *guards,
+            guards: index.guards,
+            opens: index.reaching(&index.takers[open]),
             done: HashMap::new(),
             busy: HashSet::new(),
         };
+        let mut local = index.takers[open];
+        local.extend(&index.takers[close]);
+        local.extend(&index.loose);
         let mut work: List<i32> = [];
-        for let r of 0..<rules {
-            if w.walk(atn.rule_start[r], false) matches { null } {
+        for let r of local {
+            if w.balanced[r] && w.walk(atn, atn.rule_start[r], false) matches { null } {
+                w.balanced[r] = false;
                 work.push(r);
             }
         }
-        for let r of &work {
-            w.balanced[*r] = false;
-        }
         while let Some(r) = work.pop() {
-            for let c of &callers[r] {
+            for let c of &index.callers[r] {
                 if w.balanced[*c] {
                     w.balanced[*c] = false;
                     work.push(*c);
@@ -239,14 +304,11 @@ impl PairWalk {
     }
 
     /// By state, the groups the pair's opener opens.
-    fn exits(&mut self) -> HashMap<i32, GroupExit> {
+    fn exits(&mut self, atn: &Atn, index: &RuleIndex) -> HashMap<i32, GroupExit> {
         let mut out = HashMap::<i32, GroupExit>::new();
-        for let s of 0..<self.atn.states.len() {
-            let ts = &self.atn.states[s].transitions;
-            if ts.len() == 1 && ts[0].kind == ATN_TR_ATOM && ts[0].label == self.open {
-                if let Some(exit) = self.group(s) {
-                    out[s] = exit;
-                }
+        for let s of &index.openers[self.open] {
+            if let Some(exit) = self.group(atn, *s) {
+                out[*s] = exit;
             }
         }
         return out;
@@ -254,14 +316,14 @@ impl PairWalk {
 
     /// The group state `state`'s opener opens, or `null` where some path
     /// leaves it unclosed or unbalanced.
-    fn group(&mut self, state: i32) -> Option<GroupExit> {
+    fn group(&mut self, atn: &Atn, state: i32) -> Option<GroupExit> {
         if let Some(known) = self.done.get(state) {
             return known;
         }
         if !self.busy.insert(state) {
             return null;
         }
-        let found = self.walk(self.atn.states[state].transitions[0].target, true);
+        let found = self.walk(atn, atn.states[state].transitions[0].target, true);
         self.busy.remove(state);
         let exit = if let Some(g) = found && !g.states.is_empty() { Option::Some(g) } else { null };
         self.done[state] = exit;
@@ -272,39 +334,40 @@ impl PairWalk {
     /// that end it, and otherwise to the rule's end. `null` where a path takes
     /// a token of the pair unmatched, calls an unbalanced rule, or leaves the
     /// group's rule.
-    fn walk(&mut self, from: i32, in_group: bool) -> Option<GroupExit> {
+    fn walk(&mut self, atn: &Atn, from: i32, in_group: bool) -> Option<GroupExit> {
         let mut seen = HashSet::<i32>::new();
         let mut work: List<i32> = [from];
         let mut ends: List<i32> = [];
         let mut guarded = false;
-        let mut deep = false;
+        let mut nests = false;
         while let Some(s) = work.pop() {
             if !seen.insert(s) {
                 continue;
             }
-            if self.atn.states[s].kind == ATN_RULE_STOP {
+            if atn.states[s].kind == ATN_RULE_STOP {
                 if in_group {
                     return null;
                 }
                 continue;
             }
-            for let t of self.atn.states[s].transitions {
+            for let t of &atn.states[s].transitions {
                 if is_predicate(t.kind, t.label) {
                     guarded = true;
                 }
                 if t.kind == ATN_TR_RULE {
-                    if t.target < 0 || !self.balanced[self.atn.states[t.target].rule] {
+                    if t.target < 0 || !self.balanced[atn.states[t.target].rule] {
                         return null;
                     }
-                    guarded = guarded || self.guards[self.atn.states[t.target].rule];
-                    deep = true;
+                    let callee = atn.states[t.target].rule;
+                    guarded = guarded || self.guards[callee];
+                    nests = nests || self.opens[callee];
                     work.push(t.follow);
                 } else if t.kind == ATN_TR_ATOM && t.label == self.open {
-                    let Some(inner) = self.group(s) else {
+                    let Some(inner) = self.group(atn, s) else {
                         return null;
                     };
                     guarded = guarded || inner.guarded;
-                    deep = true;
+                    nests = true;
                     work.extend(&inner.states);
                 } else if t.kind == ATN_TR_ATOM && t.label == self.close {
                     if !in_group {
@@ -313,7 +376,7 @@ impl PairWalk {
                     if !ends.contains(&t.target) {
                         ends.push(t.target);
                     }
-                } else if atn_tr_consumes(t.kind) && t.kind != ATN_TR_ATOM && self.takes_pair(t.kind, t.label) {
+                } else if atn_tr_consumes(t.kind) && t.kind != ATN_TR_ATOM && self.takes_pair(atn, t.kind, t.label) {
                     return null;
                 } else {
                     work.push(t.target);
@@ -321,14 +384,14 @@ impl PairWalk {
             }
         }
         ends.sort();
-        return Option::Some(GroupExit { states: ends, guarded, deep });
+        return Option::Some(GroupExit { states: ends, guarded, nests });
     }
 
     /// Whether a set, wildcard or negated transition may take a token of the
     /// pair.
-    fn takes_pair(&self, kind: i32, label: i32) -> bool {
+    fn takes_pair(&self, atn: &Atn, kind: i32, label: i32) -> bool {
         if kind == ATN_TR_SET {
-            let set = &self.atn.sets[label];
+            let set = &atn.sets[label];
             return set.contains(&self.open) || set.contains(&self.close);
         }
         return true;

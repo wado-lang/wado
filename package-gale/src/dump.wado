@@ -42,12 +42,21 @@ use {
     group_prediction_order,
 } from "./prediction.wado";
 use { build_atn_with, dump_atn } from "./atn.wado";
+use { atn_groups } from "./gir/atn_groups.wado";
 
 /// The `--atn` report: the surface-IR ATN the runtime simulator walks, built
 /// off the lowering the caller already has, over the `num_tokens` kinds
 /// `canonicalize_for_analysis` stamped.
 internal fn render_atn_dump(grammar: &Grammar, lowered: &LoweredGrammar, num_tokens: i32) -> String {
-    return dump_atn(&build_atn_with(grammar, lowered, num_tokens), grammar);
+    let atn = build_atn_with(grammar, lowered, num_tokens);
+    let mut out = dump_atn(&atn, grammar);
+    let groups = atn_groups(&atn);
+    for let open of 0..<groups.closers.len() {
+        if groups.closers[open] >= 0 {
+            out.push_str(`group ${open} .. ${groups.closers[open]}\n`);
+        }
+    }
+    return out;
 }
 
 /// Render the full per-rule dump report for a lowered grammar.
