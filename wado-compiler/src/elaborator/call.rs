@@ -941,7 +941,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let open = self.tysys.type_table.borrow().is_infer_var(expected);
         let checked_against = match &lending {
             Some(_) if open => self.mint_infer_var(),
-            _ => self.context_literal_expected(arg, expected, hints),
+            _ => self.context_expected(arg, expected, hints),
         };
         let resolved = self.resolve_expr(arg, ctx, Some(checked_against));
         if !answers_last(Some(arg)) {

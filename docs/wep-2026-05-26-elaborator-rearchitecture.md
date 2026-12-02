@@ -1058,20 +1058,16 @@ AST inputs and `resolve_global_type` then have no caller left.
 
 ### The same shape is written several times
 
-Each row is a duplicate block of eleven lines or more, found by normalising
-whitespace and comments away and comparing windows across the phase. They
-disagree in the ways copies do.
+Windrow reports the copies: nodes alike up to renamed names and changed
+literals, which disagree in the ways copies do.
 
-| Shape                                                   | Copies | Where                    |
-| ------------------------------------------------------- | ------ | ------------------------ |
-| A `let` pattern bound into the function context         | 2      | `stmt.rs`                |
-| A struct pattern's missing-field check                  | 2      | `stmt.rs`                |
-| An operator call's arguments wrapped by `arg_ref_wraps` | 2      | `reify.rs`               |
-| An impl's associated types resolved and registered      | 2      | `trait_query.rs`         |
-| A `Reflect*` static call's receiver checks              | 2      | `reflect.rs`             |
-| An indexed base's nominal head, for `[]` dispatch       | 2      | `expr.rs`                |
-| A trait impl sought on a newtype, then on its base      | 2      | `trait_query.rs`         |
-| A canonical identifier rebuilt for a qualified case     | 2      | `expr.rs` and `reify.rs` |
+| Run over `wado-compiler/src/elaborator` | Groups | The largest                                              |
+| --------------------------------------- | ------ | -------------------------------------------------------- |
+| Defaults (40 tokens, similarity 0.8)    | 96     |                                                          |
+| `--min-tokens 100`                      | 2      | `coercion.rs:97` and `:149`; `reify.rs:6005` and `:6105` |
+
+Measured with
+`wado run -O2 package-windrow/src/main.wado -- --cache build/windrow [--min-tokens 100] wado-compiler/src/elaborator`.
 
 An impl block's frame (`elaborator.rs`) re-spells `is_real_type_param` inline
 twice, as `is_pack || !has_fn_bound()` behind a `fills_impl_slot` filter.

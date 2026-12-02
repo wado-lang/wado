@@ -848,7 +848,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// What `ret` says of each of `own_vars` its declared type names, as the
-    /// substitution [`Elaborator::context_literal_expected`] applies: the
+    /// substitution [`Elaborator::context_expected`] applies: the
     /// type a call's site expects reaches its arguments first, as a hint.
     pub(super) fn expected_return_hints(
         &self,
@@ -876,7 +876,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `?` converts into the error type the site expects. A typed argument is
     /// checked against `expected` alone, so it still decides what the hint
     /// only suggests.
-    pub(super) fn context_literal_expected(
+    pub(super) fn context_expected(
         &self,
         arg: &Expr,
         expected: TypeId,
