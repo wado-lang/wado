@@ -16,13 +16,11 @@ use std::sync::Arc;
 
 use cranelift_entity::EntityRef;
 
-use crate::hashmap::IndexSet;
 use crate::nir::FuncId;
-use crate::nir_arena::ExprKind;
 use crate::nir_engine::EngineBuffers;
 use crate::nir_package::NirPackage;
-use crate::nir_visitor::reachable_exprs;
 use crate::optimize::field_facts::BindingsMemo;
+use crate::optimize::inline::body_callees;
 use crate::optimize::writes::EngineFacts;
 use crate::parallel::Executor;
 use crate::type_table::TypeTable;
@@ -101,23 +99,9 @@ impl FunctionGate {
     pub fn new(project: &NirPackage, exec: &Arc<Executor>) -> Self {
         let mut neighbours: Vec<Vec<FuncId>> = vec![Vec::new(); project.functions.len()];
         for (i, func) in project.functions.iter().enumerate() {
-            let func = func.borrow();
-            let Some(body) = func.body.as_ref() else {
-                continue;
-            };
-            let callees: IndexSet<FuncId> = reachable_exprs(body)
-                .into_iter()
-                .filter_map(|e| {
-                    if let ExprKind::Call { func_id, .. } = &body.exprs[e].kind {
-                        Some(*func_id)
-                    } else {
-                        None
-                    }
-                })
-                .collect();
-            for callee in callees {
-                neighbours[callee.index()].push(FuncId::new(i));
-                neighbours[i].push(callee);
+            for callee in body_callees(&func.borrow()) {
+                neighbours[callee].push(FuncId::new(i));
+                neighbours[i].push(FuncId::new(callee));
             }
         }
         Self::with_neighbours(neighbours, Arc::clone(exec))
