@@ -245,6 +245,77 @@ test "names that resolve elsewhere keep their spelling" {
     assert find_similar(&trees, 20, 0.9).is_empty();
 }
 
+/// Each name token of `tree` as `name=Class`, in source order.
+fn name_classes(tree: &Tree) -> List<String> {
+    let mut out: List<String> = [];
+    for let mut i = 0; i < tree.len(); i += 1 {
+        if tree.row[i] matches { _::Token } && tree.class[i] matches { _::Name | _::Type | _::Spelled } {
+            out.push(`${tree.source.slice(tree.start[i], tree.end[i])}=${tree.class[i]}`);
+        }
+    }
+    return out;
+}
+
+test "a rust name is local where a function binds it" {
+    let source = "fn f<T: Ord, 'a>(xs: &'a [T], k: K) -> T { let mut best = xs[0]; for x in xs { if None == p(x) { best = T::pick(best, x.v); } } let g = |y| y + k; g(best); Point { v: best }; let Point { v } = best; f(v, k); 'outer: loop { break 'outer; } best }";
+    let classes = name_classes(&tree("a.rs", source));
+    let expected: List<String> = [
+        "f=Name", "T=Name", "Ord=Type", "'a=Name", "xs=Name", "'a=Name", "T=Name", "k=Name", "K=Type", "T=Name",
+        "best=Name", "xs=Name", "x=Name", "xs=Name", "None=Spelled", "p=Spelled", "x=Name", "best=Name", "T=Name",
+        "pick=Spelled", "best=Name", "x=Name", "v=Spelled", "g=Name", "y=Name", "y=Name", "k=Name", "g=Name",
+        "best=Name", "Point=Spelled", "v=Spelled", "best=Name", "Point=Spelled", "v=Name", "best=Name", "f=Spelled",
+        "v=Name", "k=Name", "'outer=Name", "'outer=Name", "best=Name",
+    ];
+    assert classes == expected;
+}
+
+test "a name outside any function keeps its spelling" {
+    let classes = name_classes(&tree("a.rs", "struct S { v: V } static N: M = m;"));
+    let expected: List<String> = ["S=Type", "v=Spelled", "V=Type", "N=Spelled", "M=Type", "m=Spelled"];
+    assert classes == expected;
+}
+
+test "a rust item binds in its initializer and declares a type" {
+    let classes = name_classes(&tree("a.rs", "const C: u8 = { let a = 1; a }; enum E { A }"));
+    let expected: List<String> = ["C=Spelled", "u8=Type", "a=Name", "a=Name", "E=Type", "A=Spelled"];
+    assert classes == expected;
+}
+
+test "a binding in test code binds nothing outside it" {
+    let classes = name_classes(&tree("a.rs", "fn f() { #[cfg(test)] let send = 1; send(); }"));
+    let expected: List<String> = ["f=Name", "send=Spelled"];
+    assert classes == expected;
+}
+
+test "a wado associated type binds its parameters in itself alone" {
+    let source = "impl S { type Out<T> = List<T>; fn get(&self) -> T; }";
+    let classes = name_classes(&read_wado("a.wado", source).unwrap());
+    let expected: List<String> = ["S=Type", "Out=Type", "T=Name", "List=Type", "T=Name", "get=Name", "T=Type"];
+    assert classes == expected;
+}
+
+test "a wado item binds in its initializer and declares a type" {
+    let source = "global G: i32 = |y: i32| y; type M<T> = List<T>; resource R<U> { fn get(&self) -> U; }";
+    let classes = name_classes(&read_wado("a.wado", source).unwrap());
+    let expected: List<String> = [
+        "G=Spelled", "i32=Type", "y=Name", "i32=Type", "y=Name", "M=Type", "T=Name", "List=Type", "T=Name", "R=Type",
+        "U=Name", "get=Name", "U=Name",
+    ];
+    assert classes == expected;
+}
+
+test "a wado name is local where a function binds it" {
+    let source = "fn f<T: Ord>(xs: &List<T>, k: K) -> T { let mut best = xs[0]; for let x of xs { if p(x) { best = T::pick(best, x.v); } } let g = |y: i32| y + k; let { v } = best; out: { break out; } f(xs, k); return Point { v: g(v) }.v; }";
+    let classes = name_classes(&read_wado("a.wado", source).unwrap());
+    let expected: List<String> = [
+        "f=Name", "T=Name", "Ord=Type", "xs=Name", "List=Type", "T=Name", "k=Name", "K=Type", "T=Name", "best=Name",
+        "xs=Name", "x=Name", "xs=Name", "p=Spelled", "x=Name", "best=Name", "T=Name", "pick=Spelled", "best=Name",
+        "x=Name", "v=Spelled", "g=Name", "y=Name", "i32=Type", "y=Name", "k=Name", "v=Name", "best=Name", "out=Name",
+        "out=Name", "f=Spelled", "xs=Name", "k=Name", "Point=Spelled", "v=Spelled", "g=Name", "v=Name", "v=Spelled",
+    ];
+    assert classes == expected;
+}
+
 test "one logic in two syntaxes is alike by the names it calls" {
     let a = "fn f(xs: &[Entry], table: &mut Table) {
     for x in xs {

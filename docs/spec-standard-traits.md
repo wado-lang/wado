@@ -1,7 +1,7 @@
 # Standard Traits
 
 The prelude declares the traits below, and the language gives each a role:
-`for-of` reads `IntoIterator`, `==` and `<` read `Eq` and `Ord`, `a + b` reads
+`for-of` reads `Iterator` and `IntoIterator`, `==` and `<` read `Eq` and `Ord`, `a + b` reads
 `Add`, and `x[i]` reads the indexing traits. How a trait is declared,
 implemented and bounded is in [Traits](./spec-traits.md).
 
@@ -47,21 +47,22 @@ test {
 }
 ```
 
-A copyable iterator is a value like any other. A loop over it, or an adapter
-called on it, takes a copy and leaves the iterator where it was. A `&mut` to an
-iterator is itself an iterator, one that advances what it points to:
+A loop [walks an iterator in place](./spec-control-flow.md#semantics), leaving
+it where the loop stopped. An adapter called on a copyable iterator takes a copy
+and leaves the iterator where it was. A `&mut` to an iterator is itself an
+iterator, one that advances what it points to:
 
 <!-- {"fixture":"iterator_through_mut_reference.wado"} -->
 
 ```wado
-test "a loop over the iterator itself walks a copy" {
-    let mut r = 0..<5;
+test "a loop over the iterator itself advances it" {
+    let mut r = (0..<5).into_iter();
     for let x of r { if x == 1 { break; } }
-    assert r.next() matches { Some(0) };
+    assert r.next() matches { Some(2) };
 }
 
 test "a loop over `&mut it` advances it" {
-    let mut r = 0..<5;
+    let mut r = (0..<5).into_iter();
     for let x of &mut r { if x == 1 { break; } }
     assert r.next() matches { Some(2) };
 }
@@ -81,7 +82,7 @@ fn first_two<I: Iterator<Item = i32> + RefMut>(it: &mut I) -> List<i32> with _ {
 }
 
 test "an adapter called on a `&mut I` advances the caller's iterator" {
-    let mut r = 0..<5;
+    let mut r = (0..<5).into_iter();
     assert first_two(&mut r) == [0, 1];
     assert r.next() matches { Some(2) };
 }
@@ -96,10 +97,13 @@ pub affine trait IntoIterator with _ {
     type Item;
     type Iter: Iterator<Item = Self::Item>;
 
-    /// Creates an iterator from a value.
+    /// Starts a walk over the value, leaving it as it is.
     fn into_iter(&self) -> Self::Iter;
 }
 ```
+
+A collection implements it: reading the collection starts a fresh walk, so it
+can be walked again. An iterator does not, being a walk already under way.
 
 ### FromIterator - Collection Construction
 

@@ -91,8 +91,9 @@ internal enum GroupClass {
 internal fn classify_group(alts: &List<Alternative>) -> GroupClass
     contract alts.len() > 0, "Group with no alts is not a valid lowering input"
 {
-    if alts.len() == 1 {
-        assert alts[0].elements.len() > 0, "Group with empty alt is not a valid lowering input";
+    // A lone alternative with no element, `( )` or one of actions alone, has
+    // nothing to pass through; the General shape matches it and runs them.
+    if alts.len() == 1 && !alts[0].elements.is_empty() {
         if alts[0].elements.len() == 1 {
             return GroupClass::Transparent;
         }
@@ -250,7 +251,7 @@ internal fn all_alts_are_single_token(alts: &List<Alternative>) -> bool {
 /// numbered from 0 in order.
 internal fn case_names_for_rule(alts: &List<Alternative>) -> List<String> {
     if !rule_alts_labeled(alts) {
-        return (0..<alts.len()).map(|i| `Alt${i}`).collect();
+        return (0..<alts.len()).into_iter().map(|i| `Alt${i}`).collect();
     }
     let labels: List<String> = alts.iter_ref().map(|a: &Alternative| a.label.unwrap()).collect();
     let mut names: List<String> = [];

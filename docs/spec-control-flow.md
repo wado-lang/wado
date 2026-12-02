@@ -277,7 +277,9 @@ assert taken == [10, 20];
 
 ## For-Of Loop
 
-`for-of` walks any value whose type implements
+`for-of` walks an
+[iterator](./spec-standard-traits.md#iterator---core-iteration-trait), or any
+value whose type implements
 [`IntoIterator`](./spec-standard-traits.md#iterator-traits):
 
 <!-- {"fixture":"spec_control_flow_loops.wado"} -->
@@ -297,13 +299,14 @@ for let mut item of numbers {
 }
 assert sum == 45 && numbers[0] == 1;
 
-// Custom types that implement IntoIterator also work
-let my_collection = Countdown { n: 3 };
+// An iterator is walked in place, so a `break` leaves it where it stopped
+let mut countdown = Countdown { n: 3 };
 let mut order: List<i32> = [];
-for let x of my_collection {
+for let x of countdown {
     order.push(x);
+    if x == 2 { break; }
 }
-assert order == [3, 2, 1];
+assert order == [3, 2] && countdown.next() == Option::Some(1);
 ```
 
 ### Semantics
@@ -313,20 +316,23 @@ before the first iteration. Each iteration then calls `next()` on the result,
 binds the element to `item` and runs the body. The loop ends when `next()`
 returns `None`.
 
-An operand that is a reference and an
-[iterator](./spec-standard-traits.md#iterator---core-iteration-trait), as a
-`&mut` to one is, is walked as it stands: the loop calls `next()` on it, and
-what it points to is left where the loop stopped. An `IntoIterator` written for
-that reference, or one a newtype it points to inherits, comes first: the loop
-calls its `into_iter()` as for any other operand.
+An operand that is an iterator is walked in place: each iteration calls
+`next()` on the operand itself, so the loop leaves it where it stopped. A
+temporary is walked as it is. A place, such as a variable, a field or an
+element, is advanced where it is, so it must be writable: rooted at a `let mut`
+binding, or reached through a `&mut`. Its subscripts and the reference it is
+reached through are read once, before the first iteration, so a body that
+reassigns them still advances the place the loop started on. A `&mut` to an
+iterator is walked at what it points to. An `IntoIterator`
+written for a reference, or one a newtype it points to inherits, comes first:
+the loop calls its `into_iter()` as for any other operand.
 
 An [affine](./spec-affine.md) operand whose type implements the
 prelude trait `ForOf` is walked through it instead. The loop passes the operand
 by value to `ForOf::start` once, then calls `next()` on the state it returns.
 So the loop owns what it walks: the operand moves into the loop, each element
 moves into the binding, and leaving the loop early drops the elements it did not
-reach. `List<T>` and `Array<T>` implement `ForOf` for an affine `T`, and so
-does every affine `Iterator`, which is its own state. `for let x of &xs` and
+reach. `List<T>` and `Array<T>` implement `ForOf` for an affine `T`. `for let x of &xs` and
 `for let x of &mut xs` walk an affine list by reference and leave it with its
 owner.
 

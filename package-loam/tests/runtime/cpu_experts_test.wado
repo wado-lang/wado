@@ -84,7 +84,7 @@ fn computes_as_decomposed<E: Element>() {
 }
 
 test "the host widens every f16 to the f32 it stands for" {
-    for let first of (0..<65536).step_by(4) {
+    for let first of (0..<65536).into_iter().step_by(4) {
         let lanes: i32x4 = [first, first + 1, first + 2, first + 3];
         let widened = f16_widened(lanes);
         for let lane of 0..<4 {

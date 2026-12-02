@@ -40,3 +40,19 @@ test "a group alternative's predicate selects the branch" {
     assert one.ok(), "clean parse";
     assert one.output == "inout";
 }
+
+test "a group of actions and no element runs them where it stands" {
+    let bare = ga::parse_bare("a b");
+    assert bare.ok(), "clean parse";
+    assert bare.output == "x";
+
+    assert !ga::parse_bare_pred("a b").ok(), "the failed predicate is an error";
+
+    let optional = ga::parse_opt_bare("a b");
+    assert optional.ok(), "clean parse";
+    assert optional.output == "x";
+
+    let skipped = ga::parse_opt_pred("a b");
+    assert skipped.ok(), "a failed predicate skips the optional group";
+    assert skipped.output == "";
+}

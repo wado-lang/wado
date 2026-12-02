@@ -794,6 +794,13 @@ println(`${`${m:?}` == `${m}`}`);
     assert inspected == "true\n", inspected;
 }
 
+test "a group of one empty alternative parses as the jar's tree" {
+    for let body of ["'a' ( ) 'b'", "'a' ( )? 'b'", "'a' ( ( ) ) 'b'"] {
+        let grammar = `grammar G;\nr : ${body} ;\nWS : ' ' -> skip ;\n`;
+        assert parses(grammar, "r", ["a b"]) == "a b => (r a b)\n", body;
+    }
+}
+
 // `(a | a B)` shares `a`, which hides the deciding token. The tournament takes
 // the longest scan, `a B`, and strands the `B` the rule still owes.
 

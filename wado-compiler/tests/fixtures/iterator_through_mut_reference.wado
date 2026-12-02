@@ -2,14 +2,14 @@
 // a loop, an adapter and a generic consumer handed `&mut it` all leave `it`
 // where they stopped. Regression: each walked a copy.
 
-test "a loop over the iterator itself walks a copy" {
-    let mut r = 0..<5;
+test "a loop over the iterator itself advances it" {
+    let mut r = (0..<5).into_iter();
     for let x of r { if x == 1 { break; } }
-    assert r.next() matches { Some(0) };
+    assert r.next() matches { Some(2) };
 }
 
 test "a loop over `&mut it` advances it" {
-    let mut r = 0..<5;
+    let mut r = (0..<5).into_iter();
     for let x of &mut r { if x == 1 { break; } }
     assert r.next() matches { Some(2) };
 }
@@ -24,7 +24,7 @@ fn sum_through_one<I: Iterator<Item = i32> + RefMut>(it: &mut I) -> i32 with _ {
 }
 
 test "a loop over a `&mut I` parameter advances the caller's iterator" {
-    let mut r = 0..<5;
+    let mut r = (0..<5).into_iter();
     assert sum_through_one(&mut r) == 1;
     assert r.next() matches { Some(2) };
 }
@@ -34,7 +34,7 @@ fn first_two<I: Iterator<Item = i32> + RefMut>(it: &mut I) -> List<i32> with _ {
 }
 
 test "an adapter called on a `&mut I` advances the caller's iterator" {
-    let mut r = 0..<5;
+    let mut r = (0..<5).into_iter();
     assert first_two(&mut r) == [0, 1];
     assert r.next() matches { Some(2) };
 }
@@ -45,12 +45,12 @@ fn head<affine I: Iterator<Item = i32>>(it: I) -> Option<i32> with _ {
 }
 
 test "a generic consumer takes `&mut it` as its iterator" {
-    let mut r = 0..<5;
+    let mut r = (0..<5).into_iter();
     assert head(&mut r) matches { Some(0) };
     assert r.next() matches { Some(1) };
 }
 
-fn sum_to_one<affine I: Iterator<Item = i32>>(it: I) -> i32 with _ {
+fn sum_to_one<affine I: Iterator<Item = i32>>(mut it: I) -> i32 with _ {
     let mut sum = 0;
     for let x of it {
         sum += x;
@@ -60,13 +60,13 @@ fn sum_to_one<affine I: Iterator<Item = i32>>(it: I) -> i32 with _ {
 }
 
 test "a generic consumer's loop advances the `&mut it` it was handed" {
-    let mut r = 0..<5;
+    let mut r = (0..<5).into_iter();
     assert sum_to_one(&mut r) == 1;
     assert r.next() matches { Some(2) };
 }
 
 test "a generic consumer's loop walks a copy of an iterator handed by value" {
-    let mut r = 0..<5;
+    let mut r = (0..<5).into_iter();
     assert sum_to_one(r) == 1;
     assert r.next() matches { Some(0) };
 }
@@ -79,7 +79,7 @@ test "a list's iterator is advanced the same way" {
 }
 
 test "an adapter taking a closure reads the reference's item type" {
-    let mut r = 0..<9;
+    let mut r = (0..<9).into_iter();
     let doubled = (&mut r).map(|x| x * 2).take(1).collect();
     assert doubled == [0];
     let even = (&mut r).filter(|x| x % 2 == 0).take(1).collect();
@@ -92,17 +92,17 @@ fn skip_one<I: Iterator<Item = i32> + RefMut>(it: &mut I) -> List<i32> with _ {
 }
 
 test "adapters chain on a reference to a parameter" {
-    let mut r = 0..<9;
+    let mut r = (0..<9).into_iter();
     assert skip_one(&mut r) == [1];
     assert r.next() == Option::Some(2);
 }
 
-fn first_two_of(rr: &mut &mut RangeExclusive<i32>) -> List<i32> {
+fn first_two_of(rr: &mut &mut RangeExclusiveIter<i32>) -> List<i32> {
     return (*rr).take(2).collect();
 }
 
 test "a reference to a reference is dereferenced to the one that iterates" {
-    let mut r = 0..<6;
+    let mut r = (0..<6).into_iter();
     let mut m = &mut r;
     assert first_two_of(&mut m) == [0, 1];
     assert r.next() == Option::Some(2);

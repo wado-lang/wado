@@ -1,0 +1,30 @@
+// The closure in `scaled` changed after the profile was recorded, so its hash
+// no longer matches. The profile names it without its line, as
+// `scaled::{closure}`, and the remark still finds it by that name.
+use { println, Stdout } from "core:cli";
+
+fn scaled(x: i32) -> i32 {
+    let triple = |v: i32| v * 3;
+    return triple(x);
+}
+
+export fn run() with Stdout {
+    println(`${scaled(1)}`);
+}
+
+__DATA__
+{
+  "profile": "testdata/pgo_stale_closure.pgo",
+  "remarks": {
+    "O2": [
+      {
+        "contains": [
+          "remark: the profile has no counts for `scaled::{closure:7}` as it stands, though it measured a function of that name here"
+        ],
+        "count": 1
+      },
+      {"contains": ["remark:"], "count": 1}
+    ]
+  },
+  "stdout": "3\n"
+}

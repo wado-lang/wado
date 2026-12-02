@@ -1003,7 +1003,7 @@ pub fn written_at<affine G: Graph, E: Element, A, B>(
     let count = g.extents_of(at)[0];
     if count == 1 {
         let dims = ScatterDims {
-            update_window_dims: (0..<rank).collect(),
+            update_window_dims: (0..<rank).into_iter().collect(),
             inserted_window_dims: [],
             scatter_dims_to_operand_dims: [axis],
             index_vector_dim: 0,
@@ -1016,7 +1016,7 @@ pub fn written_at<affine G: Graph, E: Element, A, B>(
     let start: G::Tensor<i64, [Slots, One]> = g.reshape(at, [count, 1]);
     let indices: G::Tensor<i64, [Slots, Row]> = g.concatenate(&row_of, &start, 1);
     let dims = ScatterDims {
-        update_window_dims: (0..<rank).filter(|d| d != r).collect(),
+        update_window_dims: (0..<rank).into_iter().filter(|d| d != r).collect(),
         inserted_window_dims: [r],
         scatter_dims_to_operand_dims: [r, axis],
         index_vector_dim: 1,
@@ -1112,7 +1112,7 @@ pub fn strided_gather<affine G: Graph, E: Element, In, Out>(
         let indices = range_i64::<G, Row>(g, &one, count, &scalar(g, step));
         sizes[axis] = 1;
         let dims = GatherDims {
-            offset_dims: (0..<sizes.len()).filter(|d| d != axis).collect(),
+            offset_dims: (0..<sizes.len()).into_iter().filter(|d| d != axis).collect(),
             collapsed_slice_dims: [axis],
             start_index_map: [axis],
             index_vector_dim: 1,
@@ -1134,7 +1134,7 @@ pub fn strided_gather<affine G: Graph, E: Element, In, Out>(
     sizes[r] = 1;
     sizes[axis] = 1;
     let dims = GatherDims {
-        offset_dims: (2..<rank).collect(),
+        offset_dims: (2..<rank).into_iter().collect(),
         collapsed_slice_dims: [
             i32::min(r, axis),
             i32::max(r, axis),
@@ -1693,7 +1693,7 @@ impl Graph for Cpu {
         let x = self.held(x);
         let kept = kept_axes(x.extents.len(), &dims);
         let mut perm = kept;
-        perm.extend(&(0..<x.extents.len()).filter(|i| dims.contains(&i)).collect());
+        perm.extend(&(0..<x.extents.len()).into_iter().filter(|i| dims.contains(&i)).collect());
         let laid: Tensor<E, In> = transposed(x, perm);
         let extents = picked(&x.extents, &kept);
         let rows = element_count(&extents);
@@ -1763,10 +1763,13 @@ impl Graph for Cpu {
         let table_extents = self.extents_of(table);
         let rank = table_extents.len();
         let implicit = dims.index_vector_dim == indices.extents.len();
-        let offset_axes: List<i32> = (0..<rank).filter(|a| !dims.collapsed_slice_dims.contains(&a)).collect();
+        let offset_axes: List<i32> = (0..<rank)
+            .into_iter()
+            .filter(|a| !dims.collapsed_slice_dims.contains(&a))
+            .collect();
         let extents = gathered_extents(&indices.extents, dims);
         let out_rank = extents.len();
-        let batch_at: List<i32> = (0..<out_rank).filter(|d| !dims.offset_dims.contains(&d)).collect();
+        let batch_at: List<i32> = (0..<out_rank).into_iter().filter(|d| !dims.offset_dims.contains(&d)).collect();
         let own = row_major_strides(&table_extents);
         let index_strides = row_major_strides(&indices.extents);
         let vector_stride = if implicit { 0 } else { index_strides[dims.index_vector_dim] };
@@ -1831,9 +1834,16 @@ impl Graph for Cpu {
             self.held(updates),
         ];
         let rank = operand.extents.len();
-        let window_axes: List<i32> = (0..<rank).filter(|a| !dims.inserted_window_dims.contains(&a)).collect();
-        let index_axes: List<i32> = (0..<indices.extents.len()).filter(|i| i != dims.index_vector_dim).collect();
+        let window_axes: List<i32> = (0..<rank)
+            .into_iter()
+            .filter(|a| !dims.inserted_window_dims.contains(&a))
+            .collect();
+        let index_axes: List<i32> = (0..<indices.extents.len())
+            .into_iter()
+            .filter(|i| i != dims.index_vector_dim)
+            .collect();
         let scatter_axes: List<i32> = (0..<updates.extents.len())
+            .into_iter()
             .filter(|d| !dims.update_window_dims.contains(&d))
             .collect();
         let own = row_major_strides(&operand.extents);
@@ -2321,7 +2331,7 @@ internal fn free_axes(rank: i32, batch: &List<i32>, contracting: &List<i32>) -> 
 
 /// The axes of a rank `rank` operand that a reduction over `dims` keeps.
 internal fn kept_axes(rank: i32, dims: &List<i32>) -> List<i32> {
-    return (0..<rank).filter(|i| !dims.contains(&i)).collect();
+    return (0..<rank).into_iter().filter(|i| !dims.contains(&i)).collect();
 }
 
 /// The extents of an elementwise operation over operands of `operands`.
@@ -2385,8 +2395,13 @@ pub fn dot_extents(lhs: &List<i32>, rhs: &List<i32>, dims: &DotDims) -> List<i32
 /// The extents of a `gather` by indices of `indices`: each offset axis a
 /// slice size where `offset_dims` places it, the indices' batch axes between.
 pub fn gathered_extents(indices: &List<i32>, dims: &GatherDims) -> List<i32> {
-    let batch: List<i32> = (0..<indices.len()).filter(|i| i != dims.index_vector_dim).map(|i| indices[i]).collect();
+    let batch: List<i32> = (0..<indices.len())
+        .into_iter()
+        .filter(|i| i != dims.index_vector_dim)
+        .map(|i| indices[i])
+        .collect();
     let offsets: List<i32> = (0..<dims.slice_sizes.len())
+        .into_iter()
         .filter(|a| !dims.collapsed_slice_dims.contains(&a))
         .map(|a| dims.slice_sizes[a])
         .collect();

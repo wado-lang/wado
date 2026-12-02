@@ -5,9 +5,12 @@
 /// What a token's shape keeps of it. A local name and a literal stand for any
 /// other of their class, so two copies that renamed a variable or changed a
 /// constant keep one shape. A `Spelled` name is kept as written: what it names
-/// (a function, a field, a type) is what two copies of one logic share.
+/// (a function, a field) is what two copies of one logic share. A `Type` name
+/// stands for any other type in the shape, since a copy for another type is
+/// one a generic folds, and keeps its spelling for the names measure.
 pub enum TokenClass {
     Name,
+    Type,
     Spelled,
     Literal,
     Fixed,

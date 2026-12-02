@@ -115,6 +115,7 @@ use sroa_variant_return::scalarize_variant_returns;
 use store_load_forward::forward_stores_to_loads;
 use value_copy_demote::demote_value_copies;
 
+use field_facts::BindingsMemo;
 use gate::{FunctionGate, GatedPass};
 use heap_effect::HeapEffectsCache;
 use peephole::InlineSide;
@@ -308,6 +309,7 @@ fn shape_for_wir(
 ) {
     // After the final DCE, which a `HeapEffectsCache` must not outlive.
     let mut heap_effects = HeapEffectsCache::default();
+    let mut bindings = BindingsMemo::default();
     // FieldAccess promotion: scalar fields over stable receivers freeze to
     // operands (born-as-operands), so store-load forwarding / cse become
     // operand reads. Runs after the optimization loop (so the struct shape is
@@ -316,7 +318,7 @@ fn shape_for_wir(
     // two soundness gates (scalar-field + receiver-availability) and the WIR
     // const-local propagation keep it default-safe.
     run_pass("nir/promote_fields", project, profiler, |p| {
-        extract::freeze_pure_arith(p, exec, Some(&mut heap_effects))
+        extract::freeze_pure_arith(p, exec, &mut bindings, Some(&mut heap_effects))
     });
     // Re-run the structural BCE matcher now that `promote_fields` froze
     // invariant bounds (`arr.used`) into constant operands the in-loop
@@ -338,7 +340,7 @@ fn shape_for_wir(
     // checks are versioned, and before `select_lowering`, which
     // reshapes conditions out of matcher form.
     run_pass("nir/loop_version_bce", project, profiler, |p| {
-        loop_version_bce::version_loops(p, descriptors, exec, &mut heap_effects)
+        loop_version_bce::version_loops(p, descriptors, exec, &mut heap_effects, &mut bindings)
     });
     // After every bounds-check eliminator, which read the signed halves.
     run_pass("nir/unsigned_range_check", project, profiler, |p| {
@@ -370,7 +372,7 @@ fn shape_for_wir(
     // root and are simply not emitted. (`FieldAccess` promotion ran above,
     // after SROA.)
     run_pass("nir/freeze_pure_arith", project, profiler, |p| {
-        extract::freeze_pure_arith(p, exec, None)
+        extract::freeze_pure_arith(p, exec, &mut bindings, None)
     });
 }
 

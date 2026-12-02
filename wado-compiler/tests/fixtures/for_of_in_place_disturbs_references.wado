@@ -1,0 +1,27 @@
+// A loop walking an iterator in place calls `next` on it each turn, so a
+// reference into it taken before the loop is refused after, as it is after an
+// explicit `next`.
+affine struct Tok { id: i32 }
+impl Drop for Tok {
+    fn drop(self) {}
+}
+affine struct Toks { tokens: List<Tok> }
+impl Iterator for Toks {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        let Some(t) = self.tokens.pop() else { return null; };
+        return Option::Some(t.id);
+    }
+}
+
+test {
+    let mut it = Toks { tokens: [Tok { id: 1 }, Tok { id: 2 }] };
+    let first = &it.tokens[0];
+    for let _x of it {}
+    assert first.id == 1;
+}
+
+__DATA__
+{
+    "compile_error": ":21:12: analysis error: `first` refers into `it`, which a `&mut` use at 20:19 may have moved out of"
+}

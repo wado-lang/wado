@@ -696,7 +696,10 @@ fn explore_used(
     used: &HashSet<String>,
     forest: &mut SllForest,
 ) -> List<[i32, i32]> {
-    let decisions: List<i32> = (0..<atn.decision_state.len()).filter(|d| used.contains(fn_name(d))).collect();
+    let decisions: List<i32> = (0..<atn.decision_state.len())
+        .into_iter()
+        .filter(|d| used.contains(fn_name(d)))
+        .collect();
     if decisions.is_empty() {
         return [];
     }
@@ -719,6 +722,7 @@ fn gen_atn_decide_fns(w: &mut CodeWriter, ctx: &EmitContext, atn: &Atn, used: &H
     }
     gen_sll_shared_fns(w, &forest, &ctx.vocabulary);
     let lr_decisions: List<i32> = (0..<atn.decision_state.len())
+        .into_iter()
         .filter(|d| used.contains(lr_decide_fn_name(d)))
         .collect();
     if !lr_decisions.is_empty() {

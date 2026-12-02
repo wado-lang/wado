@@ -68,9 +68,10 @@ git commit -m "resolve merge conflicts"
 
 CI applies clippy and format, so a quick sanity check is sufficient.
 
-The one exception is a merge whose only conflict is `benchmark/fuel.json`.
-Regenerate it with `mise run update-baselines`, commit that as the resolution,
-and skip the tests.
+The one exception is a merge whose only conflicts are the baselines
+`mise run update-baselines` writes: `benchmark/fuel.json` and the profiles
+(`pgo/*.pgo`). Regenerate them with it, commit that as the resolution, and skip
+the tests. CI's `test-fuel` still holds the merged tree to the result.
 
 ## Important
 

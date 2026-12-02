@@ -15,7 +15,8 @@ The library holds the Kiln clause that generates the parser from the grammar,
 and installs the base ports around every parse. A consumer imports
 `wado-lang:gale-rust`; a second clause on the grammar in another package is an
 error. `src/verified.wado` holds the other one, under `prediction: "verify"`,
-for `tests/verify_test.wado` and `tools/reduce.wado`; a compilation reaches one
+for `tests/verify_test.wado`, `tools/reduce.wado` and
+`tools/reduce_grammar.wado`; a compilation reaches one
 of the two, never both. The base handlers' logic is shared by
 `src/base_ports.wado`.
 

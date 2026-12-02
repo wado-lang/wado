@@ -22,7 +22,7 @@ impl TokenVocabulary {
         contract 0 <= eof < names.len(), "EOF is one of the kinds"
     {
         let n = names.len();
-        let mut by_rank: List<i32> = (0..<n).collect();
+        let mut by_rank: List<i32> = (0..<n).into_iter().collect();
         by_rank.sort_by(|a: &i32, b: &i32| names[*a].cmp(&names[*b]));
         let mut rank = List::<i32>::filled(n, 0);
         for let pos of 0..<n {

@@ -1523,6 +1523,9 @@ fn count_local_def_use(
 // -----------------------------------------------------------------------
 
 /// Locals bound directly from a candidate call, and the callee they came from.
+/// One already bound at the tuple is left out: a bare read of it wants the
+/// tuple, as where `sroa`'s write-back yields such a temp to a block of that
+/// type, and a rebuilt variant there does not fit.
 fn bound_temps(
     body: &Body,
     candidates: &IndexMap<FuncId, Candidate>,
@@ -1533,8 +1536,9 @@ fn bound_temps(
         .into_iter()
         .filter_map(|site| {
             let local = site.bound_local.filter(|_| site.bindable)?;
+            let cand = candidates.get(&site.callee)?;
             // Required whatever `is_mut` says — see [`settled_locals`].
-            (settled.contains(&local) && candidates.contains_key(&site.callee))
+            (settled.contains(&local) && site.expected != cand.layout.tuple_type)
                 .then_some((local, site.callee))
         })
         .collect()
@@ -2221,12 +2225,10 @@ fn rewrite_call_sites(
                 .map(|(&local, f)| (local, candidates[f].layout.tuple_type))
                 .collect();
             for (&local, &tuple_type) in &tuple_types {
-                if func.locals[local as usize].type_id != tuple_type {
-                    func.locals[local as usize].type_id = tuple_type;
-                    changed = true;
-                }
+                func.locals[local as usize].type_id = tuple_type;
             }
-            changed |= retype_lets(&mut body, &tuple_types);
+            retype_lets(&mut body, &tuple_types);
+            changed = true;
             let names: Vec<String> = func.locals.iter().map(|l| l.name.clone()).collect();
             let root = body.root();
             let bound: IndexMap<u32, Candidate> = bound
@@ -2553,12 +2555,12 @@ fn retype_candidate_calls(body: &mut Body, candidates: &IndexMap<FuncId, Candida
 /// Retype the binding statement and every read of the bound temp. The local's
 /// own entry is retyped by the caller; a `Let` and each `Local` node carry
 /// their own copy.
-fn retype_let(body: &mut Body, local: u32, tuple_type: TypeId) -> bool {
-    retype_lets(body, &IndexMap::from_iter([(local, tuple_type)]))
+fn retype_let(body: &mut Body, local: u32, tuple_type: TypeId) {
+    retype_lets(body, &IndexMap::from_iter([(local, tuple_type)]));
 }
 
 /// [`retype_let`] for several locals in one sweep.
-fn retype_lets(body: &mut Body, tuple_types: &IndexMap<u32, TypeId>) -> bool {
+fn retype_lets(body: &mut Body, tuple_types: &IndexMap<u32, TypeId>) {
     // Read before writing, as `retype_candidate_calls` does.
     let lets: Vec<(StmtId, TypeId)> = body
         .stmts
@@ -2598,7 +2600,6 @@ fn retype_lets(body: &mut Body, tuple_types: &IndexMap<u32, TypeId>) -> bool {
     }
     let retyped: Vec<(u32, TypeId)> = tuple_types.iter().map(|(&l, &t)| (l, t)).collect();
     body.retype_locals(&retyped);
-    !lets.is_empty() || !reads.is_empty()
 }
 
 /// Read-only context for the call-site rewrite over one body.
@@ -2650,9 +2651,11 @@ fn hoist_call_scrutinees(
         let call = scrut
             .as_expr()
             .expect("variant-return SROA: hoist target has a promoted scrutinee");
-        let call_type = body.exprs[call].type_id;
+        let callee = call_callee(body, scrut).expect("collected with a candidate callee");
+        // `bound_temps` leaves a temp bound at the tuple alone.
+        let variant_type = candidates[&callee].variant_type;
 
-        let local_index = NirLocal::push_minted(&mut func.locals, "vr", call_type, false);
+        let local_index = NirLocal::push_minted(&mut func.locals, "vr", variant_type, false);
         let name = func.locals[local_index as usize].name.clone();
 
         // The `Match` moves into a fresh node so the original id can host the
@@ -2664,7 +2667,7 @@ fn hoist_call_scrutinees(
                 index: local_index,
                 name: name.clone(),
             },
-            type_id: call_type,
+            type_id: variant_type,
             span,
         });
         let inner = body.exprs.push(ExprNode {
@@ -2680,7 +2683,7 @@ fn hoist_call_scrutinees(
                 name,
                 local_index,
                 is_mut: false,
-                type_id: call_type,
+                type_id: variant_type,
                 value: Some(Operand::Expr(call)),
                 // A call result is fresh; nothing aliases it.
                 skip_value_copy: true,
@@ -2707,9 +2710,8 @@ fn collect_call_scrutinees(
     rebind: &Rebind,
     out: &mut Vec<ExprId>,
 ) {
-    // The arms have to be rewritable before a binding is minted for them: a
-    // hoist the use-rewrite then declines would leave a tuple-typed temp under
-    // variant patterns. Declining here leaves the site to `rebox_stragglers`.
+    // A hoist the use-rewrite then declines buys nothing: `rebox_stragglers`
+    // takes the site either way, so only arms it lowers are hoisted.
     if let NodeRef::Expr(e) = node
         && let ExprKind::Match { expr: scrut, arms } = &body.exprs[e].kind
         && let Some(cand) = call_callee(body, *scrut).and_then(|f| candidates.get(&f))

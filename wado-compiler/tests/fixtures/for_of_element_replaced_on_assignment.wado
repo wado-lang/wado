@@ -1,0 +1,31 @@
+// An element whose iterator is replaced on assignment cannot be walked in
+// place: a `&mut` to it lasts one call, not the loop's turns.
+variant Once {
+    Ready(i32),
+    Done,
+}
+
+impl Iterator for Once {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        match *self {
+            Ready(v) => {
+                *self = Once::Done;
+                return Option::Some(v);
+            },
+            _::Done => return null,
+        }
+    }
+}
+
+test {
+    let mut all: List<Once> = [Once::Ready(7)];
+    for let _x of all[0] {
+        break;
+    }
+}
+
+__DATA__
+{
+    "compile_error": ":23:19: analysis error: cannot walk an element whose iterator is replaced on assignment"
+}

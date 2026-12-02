@@ -1,0 +1,34 @@
+// A loop advances the iterator it walks, so one reached through a `&` cannot
+// be walked in place.
+struct Steps {
+    n: i32,
+}
+
+impl Iterator for Steps {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        if self.n == 0 {
+            return null;
+        }
+        self.n -= 1;
+        return Option::Some(self.n);
+    }
+}
+
+struct Holder {
+    steps: Steps,
+}
+
+fn walk(h: &Holder) {
+    for let _x of h.steps {
+    }
+}
+
+export fn run() {
+    walk(&Holder { steps: Steps { n: 5 } });
+}
+
+__DATA__
+{
+    "compile_error": ":23:19: analysis error: cannot walk an iterator through an immutable reference: a loop advances the iterator it walks, so reach it through a `&mut`"
+}

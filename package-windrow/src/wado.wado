@@ -3,12 +3,31 @@
 use {
     parse,
     token_kind_name,
+    RK_BINDING_NAME,
     RK_BLOCK,
+    RK_CLOSURE,
+    RK_FIELD_NAME,
+    RK_FUNC_SIG,
+    RK_GENERIC_PARAM,
+    RK_GLOBAL_DECL,
+    RK_IMPL_BLOCK,
+    RK_IMPL_MEMBER,
+    RK_LABELED_BLOCK,
+    RK_METHOD_HEAD,
+    RK_METHOD_SIG,
+    RK_OPERATION,
+    RK_RESOURCE_DECL,
+    RK_STRUCT_DECL,
     RK_TEST_DECL,
+    RK_TRAIT_DECL,
+    RK_TRAIT_MEMBER,
+    RK_TYPE_ALIAS_DECL,
+    RK_TYPE_NAME,
+    RK_TYPE_PATH,
+    RK_VARIANT_DECL,
+    RK_WORLD_ITEM,
     TK_LIT_DOT,
     TK_LIT_COLONCOLON,
-    TK_LPAREN,
-    TK_LIT_fn,
 } from "wado-lang:wado";
 use { Tree, TokenClass } from "./tree.wado";
 use { Language, Grammar, TestMark, read } from "./language.wado";
@@ -23,10 +42,20 @@ global GRAMMAR: Grammar = Grammar {
     class_of,
     marks_test,
     sequence: RK_BLOCK as i32,
-    declares: TK_LIT_fn,
-    member: TK_LIT_DOT,
-    path: TK_LIT_COLONCOLON,
-    calls: [TK_LPAREN],
+    declares: [RK_FUNC_SIG as i32, RK_METHOD_HEAD as i32],
+    binds: [RK_BINDING_NAME as i32, RK_GENERIC_PARAM as i32, RK_LABELED_BLOCK as i32],
+    scopes: [
+        RK_FUNC_SIG as i32, RK_METHOD_SIG as i32, RK_TRAIT_MEMBER as i32, RK_OPERATION as i32, RK_CLOSURE as i32,
+        RK_IMPL_BLOCK as i32, RK_TRAIT_DECL as i32, RK_STRUCT_DECL as i32, RK_VARIANT_DECL as i32,
+        RK_TYPE_ALIAS_DECL as i32, RK_RESOURCE_DECL as i32, RK_GLOBAL_DECL as i32, RK_IMPL_MEMBER as i32,
+        RK_WORLD_ITEM as i32,
+    ],
+    types: [
+        RK_TYPE_PATH as i32, RK_TYPE_NAME as i32, RK_TYPE_ALIAS_DECL as i32, RK_IMPL_MEMBER as i32,
+        RK_TRAIT_MEMBER as i32,
+    ],
+    fields: [RK_FIELD_NAME as i32],
+    qualifiers: [TK_LIT_DOT, TK_LIT_COLONCOLON],
 };
 
 fn class_of(kind: i32) -> TokenClass {

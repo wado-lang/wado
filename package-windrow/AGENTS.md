@@ -13,15 +13,16 @@ Gale parser and hands `read` the first error and the parse's `walk`, whose
 callbacks name no grammar's types where the parse does, since each generated
 parser inlines its own runtime. `read`
 builds a `Tree`, which names no grammar's types, sorting each token into a
-`TokenClass` by the grammar's `Grammar`: it keeps the spelling of a name that
-resolves outside the function (a type, a path, a callee), marks the nodes whose
-children are statements, and leaves test code out.
+`TokenClass` by the grammar's `Grammar`: it reads a type's name, or one an
+enclosing function or closure binds, as any other and keeps the spelling of the
+rest (a field, a callee), marks the nodes whose children are statements, and
+leaves test code out.
 
 `shapes` reads each node's token range and each token as its shape keeps it. A
 `Scanner` takes one tree at a time and keeps only what it gathers from it, so a
 scan holds no tree. It gathers MinHash signatures of every node's set of token
-runs and of its spelled names bottom-up, and of each shortest run of statements
-reaching the minimum size, pairs the nodes banding puts together
+runs and of its spelled and type names bottom-up, and of each shortest run of
+statements reaching the minimum size, pairs the nodes banding puts together
 (locality-sensitive hashing), and joins the pairs alike enough into groups
 whose every two members are. What one tree adds is a `FileUnits`
 (`units.wado`), which `cache.wado` keeps as bytes between scans; a change to
