@@ -709,12 +709,11 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 if jump == Jump::BreakTo(name.clone()) {
                     self.line("break");
                 } else {
-                    let code = match pending.iter().position(|p| *p == jump) {
-                        Some(i) => i + 1,
-                        None => {
-                            pending.push(jump);
-                            pending.len()
-                        }
+                    let code = if let Some(i) = pending.iter().position(|p| *p == jump) {
+                        i + 1
+                    } else {
+                        pending.push(jump);
+                        pending.len()
                     };
                     let set = format!("{exit} := {code}");
                     self.line(&set);

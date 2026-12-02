@@ -152,13 +152,10 @@ pub async fn run(opts: LeanOptions) -> Result<(), CliExit> {
         .lean
         .expect("a compile past monomorphization translated the roots")
         .map_err(CliExit::error)?;
-    match opts.output {
-        Some(file) => {
-            fs::write(&file, text).map_err(|e| CliExit::error(format!("writing '{file}': {e}")))
-        }
-        None => {
-            print!("{text}");
-            Ok(())
-        }
+    if let Some(file) = opts.output {
+        fs::write(&file, text).map_err(|e| CliExit::error(format!("writing '{file}': {e}")))
+    } else {
+        print!("{text}");
+        Ok(())
     }
 }
