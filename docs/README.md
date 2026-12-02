@@ -123,7 +123,7 @@
 - [Normalized IR (NIR) Layer](./wep-2026-05-11-nir.md)
 - [Unused Diagnostics](./wep-2026-05-16-unused-diagnostics.md)
 - [Resource Ownership — Move-Only Resources, Authoritative Cleanup, and Value-Copy Elision](./wep-2026-05-21-resource-ownership.md)
-- [Elaborator Architecture — TypeSystem, Signatures, Annotate, Reify](./wep-2026-05-26-elaborator-rearchitecture.md)
+- [Elaborator Architecture — TypeSystem, Signatures, Annotate, Reify, Checks](./wep-2026-05-26-elaborator-rearchitecture.md)
 - [Constant Object Globalization](./wep-2026-05-31-const-object-globalization.md)
 - [Diagnostic Reason Chains for Type and Trait Errors](./wep-2026-06-02-diagnostic-reason-chains.md)
 - [The Sequence Family — `Array<T>` / `List<T>` / `Slice<T>`](./wep-2026-06-02-sequence-family.md)

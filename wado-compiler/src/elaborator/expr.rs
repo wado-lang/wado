@@ -683,7 +683,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         );
         let expected_type = expected_type.map(|t| self.apply_infer_holes(t));
         let reads = self.tysys.type_table.borrow().effect_vars_read();
-        let type_id = self.resolve_expr_inner(expr, ctx, expected_type);
+        let type_id = if self
+            .annotate_ctx
+            .question_mark_operand
+            .is_some_and(|operand| operand != ast_id)
+        {
+            util::replaced(
+                self,
+                |e| &mut e.annotate_ctx.question_mark_operand,
+                None,
+                |this| this.resolve_expr_inner(expr, ctx, expected_type),
+            )
+            .0
+        } else {
+            self.resolve_expr_inner(expr, ctx, expected_type)
+        };
         if self.tysys.type_table.borrow().effect_vars_read() > reads {
             let closing = RowClosing {
                 span: expr.span(),
@@ -5679,7 +5693,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // generic call whose `T` is only in the Ok/Some payload infers from an
         // LHS annotation (`let v: U = call()?`) without a turbofish.
         let operand_expected = self.question_mark_operand_expected(expected_type, ctx.return_type);
-        let inner_type = self.resolve_expr(&qm.expr, ctx, operand_expected);
+        let inner_type = util::replaced(
+            self,
+            |e| &mut e.annotate_ctx.question_mark_operand,
+            Some(qm.expr.id()),
+            |this| this.resolve_expr(&qm.expr, ctx, operand_expected),
+        )
+        .0;
         let tt = self.tysys.type_table.borrow();
         // The type `?` evaluates to, also what a rejected `?` still types as so
         // that one fault is reported once and not again by every use of it.

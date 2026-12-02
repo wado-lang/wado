@@ -807,6 +807,10 @@ pub(super) struct Scope {
     /// Set while what answers the bounds the types resolved meanwhile owe is
     /// not yet in place. See [`Elaborator::holding_bounds`].
     pub(super) held_bounds: Option<Vec<PendingBounds>>,
+    /// The `?` operand, while it is the expression being resolved. What `?`
+    /// expects of it names the function's error type, which `?` converts
+    /// into rather than requires, so its call hints no closure argument.
+    pub(super) question_mark_operand: Option<ast::AstId>,
 }
 
 impl Scope {
