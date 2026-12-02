@@ -5,11 +5,12 @@
 //
 // Usage: node wado-playground/web/test-node.mjs (after playground-web-build)
 
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { inspect } from "node:util";
 import { CASES, producesExpected, runOptions } from "./test-cases.mjs";
+import { SHIMS } from "./shims/map.js";
 
 const WEB = dirname(fileURLToPath(import.meta.url));
 const proc = globalThis.process;
@@ -70,6 +71,28 @@ for (const [key, bad] of [
     if (!(error instanceof TypeError) || !error.message.includes(key)) throw new Error(`not refused: ${error}`);
     if (!producesExpected(CASES[0], await run(runOptions(CASES[0].src)))) throw new Error("the next run failed");
     return error.message;
+  });
+}
+// The stdlib's bindings are generated from the WIT the host implements, so the
+// functions they import are the ones a shim must serve, under jco's names.
+const camel = (kebab) => kebab.replace(/-(\w)/g, (_, c) => c.toUpperCase());
+for (const [spec, file] of Object.entries(SHIMS)) {
+  const pkg = spec.slice("wasi:".length, -"/*".length);
+  await check(`${file} serves wasi:${pkg}`, async () => {
+    const wanted = {};
+    const dir = join(WEB, "..", "..", "wado-compiler", "lib", "wasi", pkg);
+    for (const name of await readdir(dir)) {
+      const source = await readFile(join(dir, name), "utf8");
+      for (const [, iface, func] of source.matchAll(/#\[cm\("wasi:[a-z]+\/([a-z-]+)@[\d.]+#([a-z0-9-]+)"\)\](?:\s*#\[[^\]]*\])*\s*(?:pub\s+)?(?:async\s+)?fn\b/g)) {
+        (wanted[camel(iface)] ??= []).push(camel(func));
+      }
+    }
+    const shim = await import(pathToFileURL(join(WEB, file)).href);
+    const missing = Object.entries(wanted).flatMap(([iface, funcs]) =>
+      funcs.filter((f) => typeof shim[iface]?.[f] !== "function").map((f) => `${iface}.${f}`),
+    );
+    if (missing.length) throw new Error(`missing ${missing.join(", ")}`);
+    return Object.entries(wanted).map(([iface, funcs]) => `${iface}(${funcs.length})`).join(" ");
   });
 }
 for (const ex of examples) {

@@ -1,30 +1,20 @@
 // Browser WASI P3 clocks shim.
 
+const sleepNanos = (ns) => new Promise((resolve) => setTimeout(resolve, Number(ns / 1000000n)));
+
 export const monotonicClock = {
   now() {
     return BigInt(Math.round(performance.now() * 1e6));
   },
-  resolution() {
+  getResolution() {
     return 1n;
   },
-  subscribeInstant(_when) {
-    return { tag: "ok" };
+  async waitUntil(when) {
+    const left = when - monotonicClock.now();
+    if (left > 0n) await sleepNanos(left);
   },
-  subscribeDuration(_duration) {
-    return { tag: "ok" };
-  },
-};
-
-export const wallClock = {
-  now() {
-    const ms = Date.now();
-    return {
-      seconds: BigInt(Math.floor(ms / 1000)),
-      nanoseconds: (ms % 1000) * 1000000,
-    };
-  },
-  resolution() {
-    return { seconds: 0n, nanoseconds: 1000000 };
+  async waitFor(howLong) {
+    await sleepNanos(howLong);
   },
 };
 
