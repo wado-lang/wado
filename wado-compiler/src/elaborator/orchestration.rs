@@ -2003,9 +2003,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // Iterating `sorted_sources` keeps `result`'s insertion order identical
         // to the single-pass form downstream phases expect.
         let reify_span = logger.span("elaborate/reify");
-        // The snapshot caches every declaration it serves, being built before
-        // any program that could narrow the set; this compile's liveness is
-        // what narrows it. Building a snapshot itself prunes nothing.
         // A `TirFunction` names its declaration, not the AST node liveness is
         // keyed by, so the set is projected once per compile.
         let live_defs: IndexSet<DefId> = state
@@ -2014,6 +2011,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .iter()
             .filter_map(|id| state.tysys.resolutions.defs().of_ast_id(*id))
             .collect();
+        // The snapshot caches every declaration it serves, being built before
+        // any program that could narrow the set; this compile's liveness is
+        // what narrows it. Building a snapshot itself prunes nothing.
         let prune_to =
             (!is_building() && !dependency_snapshot::is_building()).then_some(&live_defs);
         for module_source in &sorted_sources {
