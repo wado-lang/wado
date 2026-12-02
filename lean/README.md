@@ -1,0 +1,102 @@
+# Lean
+
+Lean 4 models of what parts of Wado must do, and proofs about them. The first
+subject is `core:zlib`.
+
+## core:zlib
+
+`core:zlib` started as a port of zlib 1.3.1, and its output no longer matches
+zlib's byte for byte. So "matches zlib" cannot be what makes it correct. Here
+the RFCs are the standard instead:
+
+- Decoding must give the output RFC 1951 assigns to a stream, or refuse a stream
+  that has none.
+- Encoding must give a stream that decodes, by RFC 1951, to the input.
+- Adler-32 and CRC-32 must equal their definitions.
+
+### Files
+
+- `Zlib/Inflate.lean` decodes DEFLATE (RFC 1951). It is written from the RFC
+  text in `wado-compiler/ref/`, and it is meant to be read as the format's
+  meaning. Each loop that consumes input takes as much fuel as there are bits
+  left, so a proof can unfold it.
+- `Zlib/Container.lean` reads the zlib (RFC 1950) and gzip (RFC 1952) wrappers.
+- `Zlib/Checksum.lean` defines Adler-32 and CRC-32.
+- `Zlib/Lz77.lean` models literals and back-references.
+- `Main.lean` is `zlib-oracle`, which judges a corpus against the decoder.
+- `harness/zlib_corpus.wado` writes that corpus with `core:zlib`.
+
+### Running
+
+Install Lean with [elan](https://github.com/leanprover/elan); `lean-toolchain`
+pins the version. Then run:
+
+```sh
+mise run lean-zlib-check [seed] [cases]
+```
+
+The task builds the oracle and has `core:zlib` write a corpus of `cases` random
+inputs. Each input is compressed at a random format, level and strategy, then
+damaged four ways. The oracle checks three things:
+
+- `core:zlib`'s output decodes to its input.
+- `core:zlib`'s verdict on each damaged stream matches the decoder's.
+- `core:zlib`'s checksums match the definitions.
+
+Each disagreement is printed, and its stream is kept beside the corpus.
+
+### What is proved
+
+- `Lz77.expand_of_explains`: tokens whose back-references are genuine expand to
+  the input they explain. A back-reference is genuine when it reaches no further
+  back than the start and copies bytes equal to the ones it replaces. This is
+  the whole correctness argument for an encoder's match finder. The hash chains,
+  lazy matching and levels only change the size of the output.
+- `crc32_eq_spec`: the table-driven CRC-32 the oracle runs equals the bit-at-a-time
+  definition. `bv_decide` proves the step that makes a table possible: the eight
+  bit steps of a byte split into those of its low byte and a shift. Its proof
+  trusts the compiler's evaluation of the SAT certificate checker, which
+  `#print axioms` lists as `_native` axioms.
+
+### Choices the RFCs leave to a decoder
+
+| Case                                                 | Decoder here | `core:zlib` |
+| ---------------------------------------------------- | ------------ | ----------- |
+| An incomplete Huffman code other than one 1-bit code | refuses      | refuses     |
+| `HDIST` of 31 or 32                                  | refuses      | refuses     |
+| Bytes after the zlib trailer                         | ignored      | ignored     |
+| Bytes after a gzip member that do not start another  | ignored      | ignored     |
+| The gzip header CRC                                  | not checked  | not checked |
+
+`Policy` in `Zlib/Inflate.lean` names the first two.
+
+### Speed
+
+`mise run lean-zlib-check 2 1000` on 10.2 MB of input:
+
+| Measure                     | Rate     |
+| --------------------------- | -------- |
+| `core:zlib` deflate, `-O2`  | 30 MB/s  |
+| `core:zlib` inflate, `-O2`  | 227 MB/s |
+| Lean decoder (spec) inflate | 27 MB/s  |
+| Lean Adler-32 and CRC-32    | 145 MB/s |
+
+Two habits slowed the Lean decoder by a factor of three:
+
+- `Nat` `<<<`, `>>>` and `^` go through GMP in the compiled code even on small
+  values. Use `* 2`, or `UInt8`/`UInt32` operations.
+- A `ReaderT`/`StateT`/`Except` stack allocates on every bit read. A faster
+  decoder would be a second one, proved equal to this one, as CRC-32's table is.
+
+### Open work
+
+- [x] Spec decoder for DEFLATE, zlib and gzip; differential oracle and corpus
+- [x] Fix the three container gaps the oracle found in `core:zlib`
+- [x] LZ77 round trip; CRC-32 table equal to its definition
+- [ ] Prove `Huffman.decode` returns the symbol whose canonical code (RFC 1951
+  section 3.2.2) the input starts with
+- [ ] Prove the fuel never runs out, so `outOfFuel` is unreachable
+- [ ] Prove that canonical codes built from lengths of at most 15 decode
+  every code they assign (the encoder side of Huffman)
+- [ ] A fast decoder, proved equal to the spec one
+- [ ] Bring Wado code into Lean: by hand, or by translating a subset of NIR

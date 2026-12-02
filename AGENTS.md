@@ -204,6 +204,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `package-web/` — `wado-lang:web`: the web platform bindings, their browser glue, and `SurfaceDom`, a DOM without a browser engine that serves them under `wado test`, `wado run` and `wado serve`.
 - `package-windrow/` — finds code that repeats one shape across Rust and Wado files, read off Gale's syntax trees: the copies a refactor should fold.
 - `package-cm-catalog/` — a catalog of Wasm Component Model modules for demo and testing purposes.
+- `lean/` — Lean 4 models of what parts of Wado must do, and proofs about them; first `core:zlib`, judged by a decoder written from the RFCs.
 - `vendor/` — reference specs and runtimes, as git submodules; the `vendor-submodules` skill locates and syncs them.
 
 Outside this repository,
