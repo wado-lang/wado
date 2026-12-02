@@ -28,8 +28,9 @@ the RFCs are the standard instead:
 
 ### Running
 
-Install Lean with [elan](https://github.com/leanprover/elan); `lean-toolchain`
-pins the version. Then run:
+`lean/mise.toml` installs Lean, so only work in this directory fetches it.
+`lean-toolchain` names the same version for editors that go through
+[elan](https://github.com/leanprover/elan). Run:
 
 ```sh
 mise run lean-zlib-check [seed] [cases]
