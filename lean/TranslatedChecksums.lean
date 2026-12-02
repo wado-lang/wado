@@ -1,10 +1,10 @@
-import Extracted.Zlib
+import Translated.Zlib
 import Zlib.Checksum
 
 /-!
-# `core:zlib` as `wado lean` translates it
+# `core:zlib`'s checksums as `wado lean` translates them
 
-`mise run extract` writes `Extracted/Zlib.lean` from `core:zlib`'s source, and
+`mise run translate` writes `Translated/Zlib.lean` from `core:zlib`'s source, and
 this file checks the translation against the definitions in `Zlib.Checksum`.
 The checks run inputs through both; a proof that they agree on every input is
 open work.
@@ -12,7 +12,7 @@ open work.
 
 open Translated
 
-namespace Extracted
+namespace TranslatedChecksums
 
 /-- `bytes` as the `List<u8>` a Wado caller passes. -/
 def list (bytes : ByteArray) : «core:prelude/list.wado/List<u8>» :=
@@ -32,4 +32,4 @@ def samples : List ByteArray :=
 #guard samples.all fun b => whole crc32 0 b == some (Zlib.crc32 b)
 #guard samples.all fun b => whole adler32 1 b == some (Zlib.adler32 b)
 
-end Extracted
+end TranslatedChecksums

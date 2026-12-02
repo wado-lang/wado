@@ -1,9 +1,9 @@
-import Extracted.Deflate
+import Translated.Deflate
 
 /-!
 # `core:zlib` as `wado lean` translates it
 
-`mise run extract` writes `Extracted/Deflate.lean` from `harness/zlib_entry.wado`,
+`mise run translate` writes `Translated/Deflate.lean` from `harness/zlib_entry.wado`,
 whose `deflate` and `inflate` reach all of `core:zlib`'s compressor and
 decompressor. These checks run the translations: what `deflate` writes at each
 level, `inflate` reads back; for one sample at level 9, `deflate` writes the
@@ -12,7 +12,7 @@ bytes the Wasm build writes; and `inflate` rejects a stream that is not zlib.
 
 open Translated
 
-namespace ExtractedDeflate
+namespace TranslatedDeflate
 
 abbrev Bytes := «core:prelude/list.wado/List<u8>»
 
@@ -43,4 +43,4 @@ def sample : Bytes := bytes "hello, hello, hello, world"
   | .ok .None => true
   | _ => false)
 
-end ExtractedDeflate
+end TranslatedDeflate

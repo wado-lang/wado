@@ -34,17 +34,17 @@ the RFCs are the standard instead:
   does not give, each citing the sentence of the specification it follows. A
   loop is `Wado.loop`, a structural recursion on the fuel over the locals its
   body writes, so a proof about a loop is an induction.
-- `Extracted.lean` checks `core:zlib`'s checksums, as `wado lean` translates
-  them into `Extracted/Zlib.lean`, against `Zlib/Checksum.lean`.
-- `ExtractedLoops.lean` checks the translation of `harness/loops.wado`, whose
+- `TranslatedChecksums.lean` checks `core:zlib`'s checksums, as `wado lean`
+  translates them into `Translated/Zlib.lean`, against `Zlib/Checksum.lean`.
+- `TranslatedLoops.lean` checks the translation of `harness/loops.wado`, whose
   functions leave loops by `return`, by a `break` past two loops and by
   `continue`, against what its tests assert.
-- `ExtractedDeflate.lean` runs `core:zlib`'s whole compressor and decompressor,
-  as `wado lean` translates `harness/zlib_entry.wado` into
-  `Extracted/Deflate.lean`. What `deflate` writes at each level, `inflate`
+- `TranslatedDeflate.lean` runs `core:zlib`'s whole compressor and
+  decompressor, as `wado lean` translates `harness/zlib_entry.wado` into
+  `Translated/Deflate.lean`. What `deflate` writes at each level, `inflate`
   reads back. For one sample at level 9, the bytes match what the Wasm build
-  writes. Linear memory is
-  a byte array that grows and never reuses what it frees.
+  writes. Linear memory is a byte array that grows and never reuses what it
+  frees.
 
 ### Running
 
@@ -69,14 +69,14 @@ damaged four ways. The oracle checks three things:
 Each disagreement is printed, and its stream is kept beside the corpus.
 
 ```sh
-mise run lean-extract
+mise run lean-translate
 ```
 
 This translates `adler32`, `adler32_combine`, `crc32` and `crc32_combine` from
 `core:zlib`'s source, the functions of `harness/loops.wado`, and `inflate` and
-`deflate` of `harness/zlib_entry.wado`, into `Extracted/`, which `.gitignore`
-keeps out of the repository. It then builds `Extracted.lean`,
-`ExtractedLoops.lean` and `ExtractedDeflate.lean`, whose checks run the
+`deflate` of `harness/zlib_entry.wado`, into `Translated/`, which `.gitignore`
+keeps out of the repository. It then builds `TranslatedChecksums.lean`,
+`TranslatedLoops.lean` and `TranslatedDeflate.lean`, whose checks run the
 translations on the same inputs as the definitions and the Wado tests.
 
 ### What is proved

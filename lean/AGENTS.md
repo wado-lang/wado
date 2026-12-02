@@ -8,7 +8,11 @@ fast the models run.
 - After changing a definition the oracle runs, run
   `mise run lean-zlib-check` and refresh the speed table in the README.
 - After changing `Wado/Prelude.lean` or `wado-compiler/src/lean.rs`, run
-  `mise run lean-extract`. CI runs no Lean.
+  `mise run lean-translate`. CI runs no Lean.
+- What `wado lean` does is called translating. Transpiling would say its output
+  runs in place of the Wasm build; it is a model to prove things about.
+  Extraction, in Lean and Rocq, goes the other way: from proved definitions to
+  code that runs.
 - `lake env lean <file>` reads the `.olean` files `lake build` wrote for the
   modules it imports. Run `lake build` after editing an imported module, or the
   check reports names that are stale or unknown.

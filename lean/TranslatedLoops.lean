@@ -1,19 +1,19 @@
-import Extracted.Loops
+import Translated.Loops
 
 /-!
 # Loops as `wado lean` translates them
 
-`mise run extract` writes `Extracted/Loops.lean` from `harness/loops.wado`,
+`mise run translate` writes `Translated/Loops.lean` from `harness/loops.wado`,
 whose functions leave their loops by `return`, by a `break` past two loops and
 by `continue`. These checks run the translations on the inputs the Wado tests
 use, and expect what those tests assert. The translations define the same
-`core:prelude` functions as `Extracted/Zlib.lean`, so the two are checked in
+`core:prelude` functions as `Translated/Zlib.lean`, so the two are checked in
 separate files.
 -/
 
 open Translated
 
-namespace ExtractedLoops
+namespace TranslatedLoops
 
 def list (xs : List Int32) : «core:prelude/list.wado/List<i32>» :=
   ⟨xs.toArray, Int32.ofNat xs.length⟩
@@ -30,4 +30,4 @@ def run (f : Wado.M α) : Option α := (Wado.run 100 f).toOption
 The kernel unfolds `Wado.loopN` to see it. -/
 example : Wado.run 5 (odd_sum 10) = .error .outOfFuel := rfl
 
-end ExtractedLoops
+end TranslatedLoops
