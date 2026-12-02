@@ -6,12 +6,11 @@
 //!
 //! A change re-dirties the function's callers and callees only for the passes
 //! whose verdict reads its neighbours' bodies ([`READS_NEIGHBOURS`]). Every loop
-//! pass is
-//! optional, the IR being valid without it, so a pass that would have found
-//! more in another neighbour costs optimization quality and never correctness;
-//! measured over the fuel benchmarks, it costs none worth a second sweep of a
-//! large caller. What a rewrite stales is the memos' to notice, by each
-//! function's write count (`super::body_memo`), not the gate's.
+//! pass is optional, the IR being valid without it, so a pass that would have
+//! found more in another neighbour costs optimization quality and never
+//! correctness, and over the fuel benchmarks that cost is less than a second
+//! sweep of every large caller. What a rewrite stales is the memos' to notice,
+//! by each function's write count (`super::body_memo`), not the gate's.
 
 use std::sync::Arc;
 
