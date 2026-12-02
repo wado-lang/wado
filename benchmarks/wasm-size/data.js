@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796212150949,
+  "lastUpdate": 1796213631368,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86077,6 +86077,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/bff058438fdde6384d9a886065ae9d0c2a234cad"
         },
         "date": 1796212150009,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7a0030b9f45894aea2c6195221026f6d94eb8021",
+          "message": "Merge pull request #2865 from wado-lang/ccr-03b568b7-5ikqj6\n\nchore(ci): stop fuel and profile baselines from conflicting in merges",
+          "timestamp": "2026-12-02T20:40:37+09:00",
+          "tree_id": "a6d8afb3718357a2544942c0fd832e0a15d8cb97",
+          "url": "https://github.com/wado-lang/wado/commit/7a0030b9f45894aea2c6195221026f6d94eb8021"
+        },
+        "date": 1796213630509,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
