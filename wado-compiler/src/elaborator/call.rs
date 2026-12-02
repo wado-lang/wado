@@ -745,7 +745,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> TypeId {
         for arg in args {
-            self.resolve_expr(arg, ctx, None);
+            self.resolve_expr(arg, ctx, Some(TypeTable::ERROR));
         }
         TypeTable::ERROR
     }
@@ -2024,6 +2024,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .as_is()
             .and_then(|ident| self.effect_operation_of(ident));
         let effect_op = effect_op.as_ref();
+        // A bare name is answered without its arguments, so an unknown one is
+        // reported before they are, and they are resolved as an unknown
+        // callee's.
+        let bare_callee = if effective_name.contains("::") {
+            None
+        } else {
+            let callee = self.find_callee_function_by_bare_name(ident, effective_name, effect_op)?;
+            if callee.is_none() {
+                self.report_unknown_callee(site, ctx);
+                return ControlFlow::Break(self.resolve_args_without_callee(&call.args, ctx));
+            }
+            callee
+        };
         let mut resolved_args = self.resolve_args_against_signature(
             site,
             callee_kind.callee_site(),
@@ -2031,20 +2044,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             pretyped_args,
             ctx,
         )?;
-        let Some(callee) = self.find_callee_function(site, effect_op, &mut resolved_args, ctx)?
-        else {
-            let _ = self.emit(if ctx.declared(effective_name) {
-                TypeError::OutOfScope {
-                    name: effective_name.to_string(),
-                    span: ident.span,
+        let callee = match bare_callee {
+            Some(callee) => callee,
+            None => match self.find_qualified_callee(site, effect_op, &mut resolved_args, ctx)? {
+                Some(callee) => callee,
+                None => {
+                    self.report_unknown_callee(site, ctx);
+                    return ControlFlow::Break(TypeTable::ERROR);
                 }
-            } else {
-                TypeError::UnknownFunction {
-                    name: effective_name.to_string(),
-                    span: call.span,
-                }
-            });
-            return ControlFlow::Break(TypeTable::ERROR);
+            },
         };
         // Every shape above narrows to this one callee, so asking here asks for
         // all of them: naming an `#[unavailable]` declaration is the whole
@@ -2274,7 +2282,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The function a named call reaches: `Some(CalleeRef)` knows both the
     /// defining module and the name as defined, and `None` reached nothing. A
     /// static method, a flags constant and a conversion answer the call whole.
-    fn find_callee_function(
+    fn report_unknown_callee(&self, site: PathCall<'_>, ctx: &FunctionContext) {
+        let name = site.effective_name.to_string();
+        let _ = self.emit(if ctx.declared(site.effective_name) {
+            TypeError::OutOfScope {
+                name,
+                span: site.ident.span,
+            }
+        } else {
+            TypeError::UnknownFunction {
+                name,
+                span: site.call.span,
+            }
+        });
+    }
+
+    fn find_qualified_callee(
         &mut self,
         site: PathCall<'_>,
         effect_op: Option<&EffectOperation>,
@@ -2288,9 +2311,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             expected_type,
             receivers,
         } = site;
-        let Some((prefix, suffix)) = effective_name.split_once("::") else {
-            return self.find_callee_function_by_bare_name(ident, effective_name, effect_op);
-        };
+        let (prefix, suffix) = effective_name
+            .split_once("::")
+            .expect("a bare callee is answered before its arguments");
         // Builtin functions: resolve through core:builtin module. The
         // prefix names the module directly rather than an import, but it
         // buys no extra reach — a declaration there is visible exactly as

@@ -898,6 +898,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         } = if let Some(info) = method_info {
             info
         } else {
+            // With no method there are no parameters to check the arguments
+            // against, so each is resolved on its own, as an unknown callee's.
             if !reported
                 && !self.report_unmet_impl_bound(receiver, span, |s, def| {
                     s.impl_offers_method(def, method_name, required_trait)
@@ -919,7 +921,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     span,
                 });
             }
-            MethodInfo::undeclared(TypeTable::ERROR)
+            let error = self.resolve_args_without_callee(args_ast, ctx);
+            return MethodCallOutcome::no_dispatch(error);
         };
 
         // An `#[unavailable]` reserves a name, not a signature, so checking the

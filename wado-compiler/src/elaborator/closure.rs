@@ -138,6 +138,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         param: &ast::ClosureParam,
         index: usize,
+        expected_type: Option<TypeId>,
         expected_fn: Option<&ExpectedFn>,
     ) -> TypeId {
         if let Some(ty) = &param.ty {
@@ -162,6 +163,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
             return TypeTable::UNKNOWN;
         }
+        // The argument of a callee already reported: its type is unknowable,
+        // and saying so again is the same fault.
+        if expected_type == Some(TypeTable::ERROR) {
+            return TypeTable::ERROR;
+        }
         let _ = self.emit(TypeError::CannotInferType {
             message: format!(
                 "cannot infer the type of closure parameter `{}`; annotate it",
@@ -169,7 +175,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ),
             span: param.name_span,
         });
-        TypeTable::UNKNOWN
+        TypeTable::ERROR
     }
 
     /// Reject default parameter values on closures. Parser accepts the syntax
@@ -239,7 +245,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .iter()
             .enumerate()
             .map(|(i, p)| {
-                let type_id = self.closure_param_type(p, i, expected_fn.as_ref());
+                let type_id = self.closure_param_type(p, i, expected_type, expected_fn.as_ref());
                 self.bind_local(
                     &mut closure_ctx,
                     p.id,
