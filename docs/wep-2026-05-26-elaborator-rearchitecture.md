@@ -181,6 +181,11 @@ with explicit membership rules:
 - `decls` — module-internal declarations confirmed by elaboration, including
   the per-module digests `Signatures` is assembled from.
 
+A trait's default body is walked once per impl, so one trait node carries a
+fact set per impl. `default_method_facts` holds those beside the four, keyed by
+the impl block and the default method, each a `bindings` and a `types` of its
+own: the impl module's declarations and imports already answer the rest.
+
 Each sub-struct admits a field only when "does this fit the sub-struct's
 responsibility?" has a clear yes/no answer. A field that cannot be placed is a
 design question, not a default into the catch-all.
@@ -390,8 +395,10 @@ Every convergence below was forced by a defect where two of them disagreed:
   Three implementations of this question disagreed, and the
   trait-bound path's copy is what fed the AST re-resolution.
 - Which target arguments are slots — `TypeSystem::is_impl_target_param`.
-- Where a method's own slots start — `MethodSig::method_param_offset`, carried
-  on `MethodInfo` rather than recounted from receiver arguments.
+- Where a method's own slots start — `MethodSig::declaring_slot_count` where a
+  list is split, `declaring_slot_end` where an index is classified. `MethodInfo`
+  carries the method's own slots (`method_type_param_ids`) rather than
+  recounting them from receiver arguments.
 - How a frame is entered — `enter_impl_frame` for a block,
   `enter_impl_method_frame` for a method within it.
 - What a sugar does — reify, the one phase that reads it. See "Checks — read
@@ -451,21 +458,10 @@ a closure.
 
 ### Elaborator — the walker
 
-```rust
-pub struct Elaborator<'a, H: CompilerHost> {
-    tysys: TypeSystem,          // shared handle (+ Signatures)
-    sem: ModuleSemantics,       // owned; driver swaps per module
-    symbols: &'a SymbolTable,
-    logger: &'a Logger<'a, H>,
-    current_module_source: ModuleSource,  // set at entry
-    entry_module_source: ModuleSource,
-    annotate_ctx: Scope,        // guard-managed transient state
-    invocations: Rc<InvocationIndex>,
-    interner: Rc<RefCell<ModuleSourceInterner>>,
-    infer_holes: InferHoleTable,
-    checked_type_param_defaults: IndexMap<DefId, bool>,
-}
-```
+`Elaborator` (`elaborator.rs`) holds the `TypeSystem` handle, the one
+`ModuleSemantics` the driver swaps in per module, the borrowed
+compilation-unit inputs, the `Scope`, and the inference context of the body
+being walked.
 
 - No AST map on the struct. No walker arm reads an AST it does not own; the
   whole module's AST reaches the walker as the `&Module` argument its entry
@@ -493,8 +489,9 @@ pub struct Elaborator<'a, H: CompilerHost> {
 
 ### Reify — mechanical, and the only reader of sugar
 
-`reify_module(&Module, &TypeSystem, &ModuleSemantics) → TirModule`. The walker
-mirrors the AST shape; each visit method looks up the corresponding annotation
+`Reify::new` takes the `TypeSystem` and the module's `ModuleSemantics`, and
+`reify_module(&Module, ModuleSource) → TirModule` walks it. The walker mirrors
+the AST shape; each visit method looks up the corresponding annotation
 on `ModuleSemantics.types` and emits a TIR node. No inference, no name
 resolution, no dispatch decisions. Monomorphic instances created during reify
 intern through `TypeSystem`.
@@ -502,9 +499,15 @@ intern through `TypeSystem`.
 Reify is the one phase that reads sugar, so what it emits is the whole of what
 a body does. It emits every body whose walk logged no error, live or not, and
 "Liveness" below says why the gate moved after the checks. Each body qualifies
-on its own: an error in one function leaves the rest of its module reified. A
-module served from the snapshot is rehydrated, not reified, and rehydration
-still gates on liveness, since no check reads it.
+on its own: an error in one function leaves the rest of its module reified. It
+qualifies when its walk logged no error and every declaration it names
+resolved. Reify reads a missing fact with an `.expect`, so a clean walk that
+names a broken declaration would otherwise panic, and on the language
+service's path a body beside a broken declaration is the common case.
+
+A module served from the snapshot is rehydrated, not reified, and rehydration
+still gates on liveness, since no check reads it. The language service does
+not rehydrate at all: it runs no stage that reads a served module's TIR.
 
 Reify emits each expression attached to a declaration once, in its declaring
 frame, as the walk resolved it there: a parameter default, a field default, a
@@ -533,7 +536,7 @@ Three boundary invariants keep it that way:
 
 - Fail-loud, not fail-safe. Reify does not fall back to recomputation when a
   fact is absent; every decision-bearing read is an `.expect`. Exactly one
-  `resolve_type` call survives: the global read for a snapshot-rehydrated
+  type resolution survives, `resolve_global_type`: the global read for a snapshot-rehydrated
   callee module, whose `ModuleSemantics` legitimately carries no
   `current_module_globals` — a documented exception, not a fallback.
 - Every body fact is read through its `ann_*` accessor, so the walk reify is
@@ -588,8 +591,11 @@ runs, reify costs less than the checks do:
 
 Measured with `wado compile --log-level debug -O0 <entry>`, summing the
 `elaborate/annotate_bodies`, `elaborate/reify` and `effect-check` spans with
-`.claude/skills/profiling-wado-compiler/scripts/analyze_spans.ts`. Reify emits
-live functions only there, so emitting every resolved body costs more.
+`.claude/skills/profiling-wado-compiler/scripts/analyze_spans.ts`. Two things
+move the language service's cost from there in opposite directions. Reify emits
+live functions only there, so emitting every resolved body costs more. The
+span also covers rehydrating the snapshot's modules, which the language service
+skips.
 
 ### Liveness
 
@@ -845,9 +851,9 @@ Each is a grep:
 | Body-fact reads in reify outside `ann_*`         | 0      | 1   |
 | AST-map reads outside reify / decl pass          | 0      | 0   |
 | Whole-module AST scans outside the decl pass     | 0      | 0   |
-| Reify `resolve_type` call sites                  | 1      | 1   |
-| Reify `loaded_modules` / `symbols` reads         | 0      | 9   |
-| Reify `type_lookup()` call sites                 | 0      | 14  |
+| Reify `resolve_global_type` call sites           | 1      | 1   |
+| Reify `loaded_modules` / `symbols` reads         | 0      | 7   |
+| Reify `type_lookup()` call sites                 | 0      | 12  |
 | `TypeLookup { … }` literals                      | 1      | 3   |
 | `TirTypeParam { … }` literals                    | 1      | 3   |
 | `is_real_type_param` re-spelled inline           | 0      | 2   |
@@ -855,16 +861,17 @@ Each is a grep:
 | AST-level type-param substitution helpers        | 0      | 0   |
 | Walk state swapped and restored outside a guard  | 0      | 0   |
 | Scope, label or overlay frames popped by hand    | 0      | 0   |
-| `with_module_perspective_for` call sites         | 1      | 1   |
+| `with_module_perspective_for` call sites         | 2      | 2   |
 | `with_reference_recording_suppressed` call sites | 1      | 1   |
 | Walker signatures taking or returning a TIR node | 0      | 0   |
 | Checks that match a sugar node                   | 0      | 5   |
 
 The perspective and suppression rows are floors, not zeroes, and each is a
-walker frame rather than a query: the perspective swap is the retry a travelled
+walker frame rather than a query. One perspective swap is the retry a travelled
 expression gets when it spells a generic type only its own module imports
-([`wep-2026-04-11-default-arguments.md`](./wep-2026-04-11-default-arguments.md)),
-and the surviving suppression is the argument-classification probe. Every row
+([`wep-2026-04-11-default-arguments.md`](./wep-2026-04-11-default-arguments.md)).
+The other is `in_trait_frame`, which reads a trait where it is written,
+whoever asks. The surviving suppression is the argument-classification probe. Every row
 whose count exceeds its target is on the [roadmap](#roadmap).
 
 ### Trade-offs
@@ -930,9 +937,10 @@ The five readers in "Every check reads the sugar itself" each interpret the
 sugar on their own. Each step below lands on its own, and the `compile_error`
 fixtures pass unchanged after each, positions included.
 
-- [ ] Reify on the language service's path too, and delete `build_tir`.
-- [ ] Reify every body whose walk is clean, live or not, and move the liveness
-  gate to a prune after the checks.
+- [ ] Reify on the language service's path too, without rehydrating the
+  snapshot, and delete `build_tir`.
+- [ ] Reify every body whose walk is clean and whose declarations resolved,
+  live or not, and move the liveness gate to a prune after the checks.
 - [ ] Emit each parameter default, field default and `contract` clause once in
   its declaring frame.
 - [ ] Give each node reify synthesizes for a sugar the span of the source node
@@ -999,35 +1007,8 @@ shadowing assertion compares bare names across modules, calling `core:builtin`'s
 `unreachable` a shadow of `core:rt`'s. It reports the audit's own progress as a
 defect until it compares identities.
 
-`export fn run() {}` carries 1973 functions, 1213 of them bodied, and reaches 23
-from its exports and global initializers. Count them with `grep '^fn '` over
-`wado dump` and it reads 196 instead, because the dump writes `pub fn` for most
-of them.
-
-### A call to an operation with nothing to reach panics at WIR
-
-A `resource` operation has no body, so the `#[cm("...")]` import is the only
-thing a call to it can reach. Declaring one that names no import is accepted —
-11 fixtures and 46 integration cases declare such an operation to give a
-resource a method shape, and never call it — and calling one reaches
-`wir_build` naming a function no module holds, where it panics rather than
-being reported at its span:
-
-```wado
-internal resource Widget {
-    fn poke(&self, n: i32);
-}
-export fn run() with Widget {
-    Widget::poke(&(1 as Widget), 3);
-}
-```
-
-Finishing it means a check over the dispatch a call records, which is the only
-place total over both spellings: `Widget::poke(&w, 3)` records a
-`StaticMethodDispatch` and `w.poke(3)` a `MethodDispatch`, and each carries the
-`method_def` whose parent says the operation is a resource's. `wir_build` cannot
-answer it — it holds names, not declarations — and rejecting the declaration
-instead is the wrong altitude: the corpus writes those declarations on purpose.
+`WADO_TRACE=prelower_reach` on `export fn run() {}` reports 1587 functions
+after monomorphization, 1226 of them bodied, of which the roots reach 335.
 
 ### An argument check is a lookup away from being skipped
 
@@ -1044,7 +1025,7 @@ first.
 Both are closed where they were found. The three static spellings
 (`Type::method`, `Type::<T>::method`, `ns::Type::method`) share one
 `check_static_call_args`, and one lookup answers what a static declares. The
-shape survives elsewhere: 15 sites across 4 files emit
+shape survives elsewhere: 15 sites across 7 files emit
 `ArgumentCountMismatch`, and only one of them is that shared check. The rest
 assemble the callee's parameter list themselves, and nothing in a
 signature says which of the two questions — "what does this name declare" and
@@ -1058,17 +1039,17 @@ arguments.
 ### Reify still resolves names
 
 The completeness rule holds for the facts that exist; what is left is the
-facts that do not. Reify carries `symbols` and `loaded_modules` for 9 reads and
-runs `type_lookup()` at 14 sites, in a phase whose contract is that it resolves
+facts that do not. Reify carries `symbols` and `loaded_modules` for 7 reads and
+runs `type_lookup()` at 12 sites, in a phase whose contract is that it resolves
 no names. Its one surviving resolution, `resolve_global_type`, reads a global's
 declared type in that global's own module scope.
 
-The reads that remain are also fail-safe where the contract is fail-loud: 66
-`unwrap_or*` defaults against 43 `.expect`s. Most are legitimately optional
+The reads that remain are also fail-safe where the contract is fail-loud: 55
+`unwrap_or*` defaults against 69 `.expect`s. Most are legitimately optional
 ("this node has no coercion"), but the ones that are not silently change
-emitted TIR — an unknown field name writes field 0, a malformed literal emits
-`0` — and `unescape_checked` is the model for that group: the body walk already
-rejected the input, so the reify-side read is an `.expect`.
+emitted TIR: an unknown field name writes field 0, and a malformed literal
+emits `0` (`unescape_byte(raw).unwrap_or(0)`). The body walk already rejected
+such input, so the reify-side read is an `.expect`.
 
 Finishing it means one recorded fact per question reify re-asks: the callee's
 shape on a `CallExpr`, the field's index and type on a `FieldAccessExpr`, and
@@ -1092,17 +1073,19 @@ disagree in the ways copies do.
 | A trait impl sought on a newtype, then on its base      | 2      | `trait_query.rs`         |
 | A canonical identifier rebuilt for a qualified case     | 2      | `expr.rs` and `reify.rs` |
 
-`call.rs` re-spells `is_real_type_param` inline twice, each with a no-default
-filter beside it. Everywhere else the projection rule has one source.
+An impl block's frame (`elaborator.rs`) re-spells `is_real_type_param` inline
+twice, as `is_pack || !has_fn_bound()` behind a `fills_impl_slot` filter.
+Everywhere else the projection rule has one source.
 
 Finishing it: each row is a mechanical merge, and none changes what the language
 accepts — the e2e corpus is the verification.
 
 ### The decl pass answers by scan
 
-A module's item list is walked 25 times and the module list iterated 16 times
-between the start of `annotate_modules` and the end of `build_tir_from_state`.
-A module's `use` declarations alone are walked by several of those, once per
+Between the start of `annotate_modules` and the end of `build_tir_from_state`,
+a module's item list and the module list are each walked many times: a `for`
+over `module.items` recurs across the decl pass and its driver. A module's
+`use` declarations alone are walked by several of those, once per
 collector that needs namespace imports and again per iteration of the newtype
 fixpoint. So a new declaration fact defaults to a new scan rather than a place
 in an existing walk.
@@ -1113,7 +1096,8 @@ constructor that the decl pass and `TypeSystem::type_lookup` both call.
 ### The walker still carries the compilation unit
 
 A walker method that reads nothing but `TypeSystem` answers on `TypeSystem`,
-which has 204 methods to the walker's 747. The walker's 186 `&self` methods
+which has 218 methods to the walker's 1221, counting the `fn`s of their
+inherent `impl` blocks under `wado-compiler/src`. The walker's `&self` methods
 read the module's facts or the scope, or emit a diagnostic, so none of them
 moves without a carrier for that state.
 
@@ -1130,9 +1114,10 @@ driver locals or `ElabEnv` fields.
 ### The hole sweep is still a hand list
 
 `infer_hole.rs::sweep_body_facts` enumerates the `BodyFacts` maps that can
-hold a `TypeId` by hand — 16 of the 20 — so a map added to `with_body_facts!`
-sweeps only if someone remembers. The four it omits carry none today; nothing
-in the type system says so.
+hold a `TypeId` by hand, 23 of the 30, so a map added to `with_body_facts!`
+sweeps only if someone remembers. Nothing in the type system says which of the
+seven it omits carry none, and one of them, `from_call_facts`, holds
+`TypeId`s.
 
 Finishing it: a substitution implementation per fact value type and a loop
 generated from the same list, so an omission is a missing impl rather than a
