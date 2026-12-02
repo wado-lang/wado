@@ -360,7 +360,7 @@ fn parse_port_str<S: AsStrSlice>(s: S) -> Result<u16, ParseError>
         if !('0' <= c <= '9') {
             return Result::Err(ParseError::InvalidPort);
         }
-        val = val * 10 + (c as i32 - '0' as i32);
+        val = val * 10 + (c as i32 - b'0');
         if val > PORT_MAX {
             return Result::Err(ParseError::InvalidPort);
         }

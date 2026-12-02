@@ -1,0 +1,25 @@
+# Lean is installed only here, not at the root, so a `mise install` elsewhere
+# does not fetch the toolchain. `lean-toolchain` names the same version for
+# editors that go through elan; change both together.
+
+[settings]
+lockfile = true
+
+[tools]
+lean = "4.36.0"
+
+[tasks.zlib-check]
+description = "Judge core:zlib against the Lean specification decoder and report both sides' speed; args: [seed] [cases]"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+seed="${1:-$(date +%s)}"
+cases="${2:-1000}"
+corpus="../scratchpad/zlib-corpus-$seed.bin"
+lake build zlib-oracle
+mkdir -p ../scratchpad
+echo "seed $seed, $cases cases"
+(cd .. && wado run -O2 --dir . lean/harness/zlib_corpus.wado -- "$seed" "$cases" "scratchpad/zlib-corpus-$seed.bin")
+.lake/build/bin/zlib-oracle "$corpus"
+rm "$corpus"
+"""

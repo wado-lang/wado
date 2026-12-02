@@ -165,11 +165,11 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::wri
 
 type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(64)
 
-type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<opt_sroa_return_match.wado/$tmpl$2d61c17b9d13f6fd,i32>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(65)
+type "functype//core:prelude/numeric.wado/u64::fmt_decimal$sroa[self.value]" = fn(u64, ref null "core:prelude/format.wado//Formatter");  // TypeId(65)
 
 type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<opt_sroa_return_match.wado/$tmpl$2d61c17b9d13f6fd,u64>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(66)
 
-type "functype//core:prelude/numeric.wado/u64::fmt_decimal$sroa[self.value]" = fn(u64, ref null "core:prelude/format.wado//Formatter");  // TypeId(67)
+type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<opt_sroa_return_match.wado/$tmpl$2d61c17b9d13f6fd,i32>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(67)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(68)
 
@@ -953,10 +953,12 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
-fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<opt_sroa_return_match.wado/$tmpl$2d61c17b9d13f6fd,i32>::lit$sroa[self.index]"(self, $mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, $mv$t$s2, $mv$t$r2) {
-    return block -> ref "core:prelude/string.wado//StrSlice" {
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("opt_sroa_return_match.wado/$template_segment$opt_sroa_return_match.wado/$tmpl$2d61c17b9d13f6fd"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, $mv$t$s2, $mv$t$r2, 2 * self)).repr, $mv$t$s0.used);
-    };
+fn "core:prelude/numeric.wado/u64::fmt_decimal$sroa[self.value]"(self, f) {
+    let digit_count: i32;
+    let offset: i32;
+    digit_count = "core:prelude/numeric.wado/count_digits_u64"(self);
+    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_0, digit_count);
+    "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, self, digit_count);
 }
 
 fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<opt_sroa_return_match.wado/$tmpl$2d61c17b9d13f6fd,u64>::lit$sroa[self.index]"(self, $mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, $mv$t$s2, $mv$t$r2) {
@@ -965,12 +967,10 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<opt_sroa_re
     };
 }
 
-fn "core:prelude/numeric.wado/u64::fmt_decimal$sroa[self.value]"(self, f) {
-    let digit_count: i32;
-    let offset: i32;
-    digit_count = "core:prelude/numeric.wado/count_digits_u64"(self);
-    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_0, digit_count);
-    "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, self, digit_count);
+fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<opt_sroa_return_match.wado/$tmpl$2d61c17b9d13f6fd,i32>::lit$sroa[self.index]"(self, $mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, $mv$t$s2, $mv$t$r2) {
+    return block -> ref "core:prelude/string.wado//StrSlice" {
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("opt_sroa_return_match.wado/$template_segment$opt_sroa_return_match.wado/$tmpl$2d61c17b9d13f6fd"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, $mv$t$s2, $mv$t$r2, 2 * self)).repr, $mv$t$s0.used);
+    };
 }
 
 export fn "opt_sroa_return_match.wado/$cm_export__run" as "run"

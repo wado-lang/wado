@@ -19,9 +19,7 @@ use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 
 use super::arena_query::storage_root;
-use super::arena_query::{
-    expr_mentions_local, holds_reference, is_local, reachable_blocks, strip_refs,
-};
+use super::arena_query::{MentionIndex, holds_reference, is_local, reachable_blocks, strip_refs};
 use super::gate::{FunctionGate, GatedPass};
 use crate::ast::Visibility;
 use crate::compiler_trace;
@@ -123,6 +121,7 @@ pub fn demote_value_copies(
                 exact: &exact,
                 provisional: IndexMap::default(),
                 guard_answers: 0,
+                body_mentions: None,
             };
             collect_sites(
                 body,
@@ -500,7 +499,7 @@ fn demote_candidate(
         None => rvalue_is_fresh(body, an.type_table, arg0),
         Some(root) => {
             let clean = is_immutable_ref_param(params, an.type_table, root)
-                || an.arg_local_is_element_clean(body, root);
+                || an.handle_is_element_clean(body, root);
             if !clean {
                 compiler_trace!("demote", "arg root local {} not element-clean — skip", root);
                 return false;
@@ -614,6 +613,9 @@ struct Analyzer<'a> {
     provisional: IndexMap<FuncKey, bool>,
     /// How many answers so far rested on the recursion guard.
     guard_answers: usize,
+    /// The mentions in the one body whose handles are vetted, indexed at the
+    /// first handle.
+    body_mentions: Option<MentionIndex>,
 }
 
 impl Analyzer<'_> {
@@ -695,20 +697,24 @@ impl Analyzer<'_> {
     /// elements immutable: spine-only methods, index/field reads, by-value
     /// or `&` argument passing.
     fn handle_is_element_clean(&mut self, body: &Body, idx: u32) -> bool {
+        let mentions = self
+            .body_mentions
+            .take()
+            .unwrap_or_else(|| MentionIndex::new(body));
+        assert!(
+            mentions.indexes(body),
+            "an analyzer vets the handles of one body"
+        );
         let mut v = ElementClean {
             analyzer: self,
+            mentions: &mentions,
             idx,
             clean: true,
         };
         v.visit_node(body, NodeRef::Block(body.root()));
-        v.clean
-    }
-
-    /// The `arg` of a value-copy: element-clean when it is an immutable-ref
-    /// parameter (the body cannot mutate `*arg` at all) or when every use is
-    /// element-clean.
-    fn arg_local_is_element_clean(&mut self, body: &Body, idx: u32) -> bool {
-        self.handle_is_element_clean(body, idx)
+        let clean = v.clean;
+        self.body_mentions = Some(mentions);
+        clean
     }
 }
 
@@ -717,8 +723,11 @@ impl Analyzer<'_> {
 /// reads, by-value or `&` argument passing). Recurses through every nested
 /// node — including match-arm and destructure patterns — via the arena
 /// `for_each_child` walk; only the storage-sharing shapes are special-cased.
+/// Every verdict of unclean rests on a mention of the handle, so a subtree
+/// mentioning none is skipped.
 struct ElementClean<'a, 'b> {
     analyzer: &'b mut Analyzer<'a>,
+    mentions: &'b MentionIndex,
     idx: u32,
     clean: bool,
 }
@@ -728,7 +737,7 @@ impl ElementClean<'_, '_> {
     /// pattern nodes have no override, so they fall here; expression nodes
     /// dispatch to the override.
     fn visit_node(&mut self, body: &Body, node: NodeRef) {
-        if !self.clean {
+        if !self.clean || !self.mentions.mentions(node, self.idx) {
             return;
         }
         if let NodeRef::Expr(id) = node {
@@ -757,7 +766,7 @@ impl ElementClean<'_, '_> {
     }
 
     fn visit_expr(&mut self, body: &Body, id: ExprId) {
-        if !self.clean {
+        if !self.clean || !self.mentions.mentions(NodeRef::Expr(id), self.idx) {
             return;
         }
         let idx = self.idx;
@@ -803,7 +812,7 @@ impl ElementClean<'_, '_> {
                             self.clean = false;
                             return;
                         }
-                    } else if expr_mentions_local(body, recv_e, idx) {
+                    } else if self.mentions.mentions(NodeRef::Expr(recv_e), idx) {
                         // The handle appears inside the receiver — an element
                         // or field of it (`x[i].method()`, `x.get(i).method()`,
                         // `x.field.method()`). A `&mut self` method there may
@@ -881,7 +890,7 @@ impl ElementClean<'_, '_> {
                 // local, so it cannot escape `idx`.
                 if inner
                     .as_expr()
-                    .is_some_and(|ie| expr_mentions_local(body, ie, idx))
+                    .is_some_and(|ie| self.mentions.mentions(NodeRef::Expr(ie), idx))
                 {
                     self.clean = false;
                 }
@@ -914,7 +923,7 @@ impl ElementClean<'_, '_> {
                 // A write whose target touches `idx` escapes our control.
                 let target = *target;
                 let value = *value;
-                if expr_mentions_local(body, target, idx) {
+                if self.mentions.mentions(NodeRef::Expr(target), idx) {
                     self.clean = false;
                     return;
                 }

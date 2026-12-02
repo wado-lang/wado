@@ -84,6 +84,7 @@ mise run check-deps
 mise run check-unit-graph
 mise run check-rust-paths
 mise run check-spec-examples
+mise run check-gale-runtime
 mise run check-wadopoet-vocabulary
 mise run check-review-filters
 mise run check-minted-names
@@ -159,6 +160,10 @@ trap 'rm -f "${list}"' EXIT
 git ls-files 'docs/spec-*.md' > "${list}"
 tools/dev-bin.sh wado run package-wado/tools/spec_examples.wado -- --paths-from "${list}"
 """
+
+[tasks.check-gale-runtime]
+description = "Fail if Gale's inlined runtime holds a comment, which every generated parser would copy"
+run = "tools/dev-bin.sh wado run package-wado/tools/comment_free.wado -- package-gale/src/runtime/*.wado"
 
 [tasks.check-review-filters]
 description = "Fail if a generated or vendored path is not filtered out of code review"
@@ -1126,6 +1131,10 @@ run = "mise run -C benchmark sieve"
 [tasks.benchmark-zlib]
 description = "Run zlib benchmark"
 run = "mise run -C benchmark zlib"
+
+[tasks.lean-zlib-check]
+description = "Judge core:zlib against the Lean specification decoder and report both sides' speed; args: [seed] [cases]"
+run = "mise run -C lean zlib-check"
 
 [tasks.benchmark-fts]
 description = "Run fts benchmark"

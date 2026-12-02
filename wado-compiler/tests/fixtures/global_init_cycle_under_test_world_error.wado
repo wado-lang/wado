@@ -1,0 +1,22 @@
+// The test world does not root `run`, so the cycle `run` reads went
+// unreported when `wado test` compiled this file, though `wado compile`
+// rejects it.
+
+use { println, Stdout } from "core:cli";
+
+global A: i32 = B + 1;
+global B: i32 = A + 1;
+
+export fn run() with Stdout {
+    println(`${A} ${B}`);
+}
+
+test "runs without reading the cycle" {
+    assert 1 + 1 == 2;
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": "global initializers form a cycle: A, B"
+}

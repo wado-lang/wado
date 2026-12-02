@@ -2360,6 +2360,22 @@ fn plan_slot_temp_sroa(engine: &mut Engine, let_s: StmtId) -> Option<SlotTempSro
     // aggregate left to hand any other — and exactly one `let` may declare it:
     // `clone_block` copies `local_index` verbatim, and a second copy's reads
     // would be rewritten to slot locals only the first copy's exits assign.
+    // A skeleton read that is no projection fails the census, and the use index
+    // finds one without walking the body. Only an attached read counts: the
+    // index keeps reads an edit orphaned, which the walk never reaches.
+    let projects_slot = |read: ExprId| {
+        engine.parent_of(NodeRef::Expr(read)).is_some_and(|p| {
+            matches!(p, NodeRef::Expr(fa) if matches!(&body.exprs[fa].kind,
+                ExprKind::FieldAccess { expr: Operand::Expr(inner), .. } if *inner == read))
+        })
+    };
+    if engine
+        .local_reads(temp_local)
+        .iter()
+        .any(|&read| !projects_slot(read) && engine.is_attached(NodeRef::Expr(read)))
+    {
+        return None;
+    }
     let mut reads = SlotReadCollector::whole_body(temp_local);
     reads.visit_node(body, NodeRef::Block(body.root()));
     assert!(

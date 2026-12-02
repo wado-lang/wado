@@ -36,25 +36,25 @@ struct core:prelude/string.wado//StrSlice {  // TypeId(3)
     mut end: i32,
 }
 
-struct core:prelude/list.wado//List<i32> {  // TypeId(4)
-    mut repr: ref Array<i32>,
-    mut used: i32,
-}
-
-struct core:prelude/list.wado//List<fn()->i32> {  // TypeId(5)
-    mut repr: ref Array<fn()->i32>,
-    mut used: i32,
-}
-
-struct core:prelude/slice.wado//SliceValueIter<fn()->i32> {  // TypeId(6)
+struct core:prelude/slice.wado//SliceValueIter<fn()->i32> {  // TypeId(4)
     mut repr: ref Array<fn()->i32>,
     mut index: i32,
     mut end: i32,
 }
 
-struct core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn mut(fn()->i32)->i32> {  // TypeId(7)
+struct core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn mut(fn()->i32)->i32> {  // TypeId(5)
     mut inner: ref "core:prelude/slice.wado//SliceValueIter<fn()->i32>",
     mut f: ref "canonical//CanonicalClosure_2",
+}
+
+struct core:prelude/list.wado//List<i32> {  // TypeId(6)
+    mut repr: ref Array<i32>,
+    mut used: i32,
+}
+
+struct core:prelude/list.wado//List<fn()->i32> {  // TypeId(7)
+    mut repr: ref Array<fn()->i32>,
+    mut used: i32,
 }
 
 struct closure_capture_for_header_body_write.wado//$Closure_0 {}  // TypeId(8)
@@ -229,17 +229,17 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::push" 
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte" = fn(ref "core:prelude/string.wado//String", u8);  // TypeId(74)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(75)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Inspect::inspect" = fn(ref Array<i32>, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(75)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<closure_capture_for_header_body_write.wado/$tmpl$aa8cca094afee97e,[core:prelude/list.wado/List<fn()->i32>,core:prelude/list.wado/List<i32>]>" = fn(ref "closure_capture_for_header_body_write.wado//$tmpl$aa8cca094afee97e") -> ref "core:prelude/string.wado//String";  // TypeId(76)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>^core:prelude/traits.wado/Inspect::inspect" = fn(ref "core:prelude/list.wado//List<fn()->i32>", ref null "core:prelude/format.wado//Formatter");  // TypeId(76)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow" = fn(ref "core:prelude/list.wado//List<fn()->i32>");  // TypeId(77)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<closure_capture_for_header_body_write.wado/$tmpl$aa8cca094afee97e,[core:prelude/list.wado/List<fn()->i32>,core:prelude/list.wado/List<i32>]>" = fn(ref "closure_capture_for_header_body_write.wado//$tmpl$aa8cca094afee97e") -> ref "core:prelude/string.wado//String";  // TypeId(77)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Inspect::inspect" = fn(ref Array<i32>, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(78)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn mut(fn()->i32)->i32>>with()" = fn(ref "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn mut(fn()->i32)->i32>") -> ref "core:prelude/list.wado//List<i32>";  // TypeId(78)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>^core:prelude/traits.wado/Inspect::inspect" = fn(ref "core:prelude/list.wado//List<fn()->i32>", ref null "core:prelude/format.wado//Formatter");  // TypeId(79)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow" = fn(ref "core:prelude/list.wado//List<fn()->i32>");  // TypeId(79)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn mut(fn()->i32)->i32>>with()" = fn(ref "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn mut(fn()->i32)->i32>") -> ref "core:prelude/list.wado//List<i32>";  // TypeId(80)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(80)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(81)
 
@@ -1855,12 +1855,23 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(s
     builtin::array_set_u8(self.repr, start_6, byte);
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
-    let $load_0: ref Array<i32>;
-    let new_repr: ref Array<i32>;
-    let a: i32;
-    builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>(select i32(a > 4, local.tee a(builtin::array_len(local.tee $load_0(self.repr)) * 2), 4))), 0, $load_0, 0, self.used);
-    self.repr = new_repr;
+fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Inspect::inspect"($mv$self$repr, $mv$self$used, f) {
+    "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$dae[start,marker]"($mv$self$repr, $mv$self$used, f, $inline_core_prelude_format_wado_Formatter__resolved_seq_limit_sroa_self_precision__0: block -> i32 {
+        if local.tee $mv$self$used(f.precision) == -2 {
+            break $inline_core_prelude_format_wado_Formatter__resolved_seq_limit_sroa_self_precision__0: 256;
+        }
+        break $inline_core_prelude_format_wado_Formatter__resolved_seq_limit_sroa_self_precision__0: $mv$self$used;
+    });
+}
+
+fn "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>^core:prelude/traits.wado/Inspect::inspect"(self, f) {
+    let self_2: i32;
+    "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<fn()->i32>$dae[start,marker]"(self.repr, self.used, f, $inline_core_prelude_format_wado_Formatter__resolved_seq_limit_sroa_self_precision__0: block -> i32 {
+        if local.tee self_2(f.precision) == -2 {
+            break $inline_core_prelude_format_wado_Formatter__resolved_seq_limit_sroa_self_precision__0: 256;
+        }
+        break $inline_core_prelude_format_wado_Formatter__resolved_seq_limit_sroa_self_precision__0: self_2;
+    });
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<closure_capture_for_header_body_write.wado/$tmpl$aa8cca094afee97e,[core:prelude/list.wado/List<fn()->i32>,core:prelude/list.wado/List<i32>]>"(t) {
@@ -1885,33 +1896,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<closure_cap
     self_11 = "closure_capture_for_header_body_write.wado/closure_capture_for_header_body_write.wado/$tmpl$aa8cca094afee97e^core:prelude/reflect.wado/ReflectTemplate::tail"(t);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"(out_3, self_11.repr, self_11.start, self_11.end);
     return out_3;
-}
-
-fn "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(self) {
-    let $load_0: ref Array<fn()->i32>;
-    let new_repr: ref Array<fn()->i32>;
-    let a: i32;
-    builtin::array_copy<ref "canonical//CanonicalClosure_0">(local.tee new_repr(builtin::array_new<ref "canonical//CanonicalClosure_0">(select i32(a > 4, local.tee a(builtin::array_len(local.tee $load_0(self.repr)) * 2), 4))), 0, $load_0, 0, self.used);
-    self.repr = new_repr;
-}
-
-fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Inspect::inspect"($mv$self$repr, $mv$self$used, f) {
-    "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$dae[start,marker]"($mv$self$repr, $mv$self$used, f, $inline_core_prelude_format_wado_Formatter__resolved_seq_limit_sroa_self_precision__0: block -> i32 {
-        if local.tee $mv$self$used(f.precision) == -2 {
-            break $inline_core_prelude_format_wado_Formatter__resolved_seq_limit_sroa_self_precision__0: 256;
-        }
-        break $inline_core_prelude_format_wado_Formatter__resolved_seq_limit_sroa_self_precision__0: $mv$self$used;
-    });
-}
-
-fn "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>^core:prelude/traits.wado/Inspect::inspect"(self, f) {
-    let self_2: i32;
-    "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<fn()->i32>$dae[start,marker]"(self.repr, self.used, f, $inline_core_prelude_format_wado_Formatter__resolved_seq_limit_sroa_self_precision__0: block -> i32 {
-        if local.tee self_2(f.precision) == -2 {
-            break $inline_core_prelude_format_wado_Formatter__resolved_seq_limit_sroa_self_precision__0: 256;
-        }
-        break $inline_core_prelude_format_wado_Formatter__resolved_seq_limit_sroa_self_precision__0: self_2;
-    });
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn mut(fn()->i32)->i32>>with()"(iter) {
@@ -1958,6 +1942,22 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wa
         };
     };
     return struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_result_repr_19, used: $sroa_result_used_20 };
+}
+
+fn "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(self) {
+    let $load_0: ref Array<fn()->i32>;
+    let new_repr: ref Array<fn()->i32>;
+    let a: i32;
+    builtin::array_copy<ref "canonical//CanonicalClosure_0">(local.tee new_repr(builtin::array_new<ref "canonical//CanonicalClosure_0">(select i32(a > 4, local.tee a(builtin::array_len(local.tee $load_0(self.repr)) * 2), 4))), 0, $load_0, 0, self.used);
+    self.repr = new_repr;
+}
+
+fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
+    let $load_0: ref Array<i32>;
+    let new_repr: ref Array<i32>;
+    let a: i32;
+    builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>(select i32(a > 4, local.tee a(builtin::array_len(local.tee $load_0(self.repr)) * 2), 4))), 0, $load_0, 0, self.used);
+    self.repr = new_repr;
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(self, is_negative, alt_prefix, digit_count) {

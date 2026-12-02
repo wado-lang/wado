@@ -6,6 +6,13 @@ rest of the specification says. A remark is a milder warning, for code that is
 not yet wrong. This chapter states the warnings and remarks that come from
 lints, the checks the compiler runs on code it accepts.
 
+Whether a diagnostic is reported never depends on the optimization level or on
+what the program's entry points reach. A compilation judges every function and
+global of its entry module, called or not, and what that module reaches.
+`wado test` compiles every file of a package as an entry, so it judges the
+whole package. Where the compiler falls short of this, the shortfall is a known
+gap in [WEP: Diagnostics Judge the Source as Written](./wep-2026-12-02-whole-program-diagnostics.md).
+
 [`#[allow(...)]`](./spec-attributes.md#allow) waives a lint. A lint reports
 only in [the modules of the package](./spec-packages.md#the-modules-of-a-package)
 being compiled, never in the standard library or another package such as a

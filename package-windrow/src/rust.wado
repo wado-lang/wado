@@ -3,6 +3,7 @@
 use {
     parse_rust,
     is_test_attribute,
+    sources,
     token_kind_name,
     RK_INNER_ATTRIBUTE,
     RK_OUTER_ATTRIBUTE,
@@ -34,10 +35,7 @@ use { Language, Grammar, TestMark, read } from "./language.wado";
 
 pub global RUST: Language = Language {
     extensions: [".rs"],
-    grammars: [
-        #include_str("wado-lang:gale-rust/assets/grammar/RustLexer.g4"),
-        #include_str("wado-lang:gale-rust/assets/grammar/RustParser.g4"),
-    ],
+    parser_sources: sources(),
     read: read_rust,
 };
 

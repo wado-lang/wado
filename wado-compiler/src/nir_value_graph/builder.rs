@@ -1980,9 +1980,10 @@ impl<'a> Builder<'a> {
         then_state: &IndexMap<u32, ValueId>,
         else_state: &IndexMap<u32, ValueId>,
     ) {
-        for (&idx, &saved_v) in saved {
-            let then_v = then_state.get(&idx).copied().unwrap_or(saved_v);
-            let else_v = else_state.get(&idx).copied().unwrap_or(saved_v);
+        self.assert_join_point();
+        for (i, (&idx, &saved_v)) in saved.iter().enumerate() {
+            let then_v = arm_value_at(then_state, i, idx);
+            let else_v = arm_value_at(else_state, i, idx);
             let merged = if then_v == else_v {
                 then_v
             } else if let Some(cond) = cond_v {
@@ -1990,8 +1991,17 @@ impl<'a> Builder<'a> {
             } else {
                 self.pool.fresh_opaque()
             };
-            self.set_local_value(idx, merged);
+            if merged != saved_v {
+                self.current_value[i] = merged;
+            }
         }
+    }
+
+    /// A join follows a snapshot or a restore, which leave no invalidation
+    /// fresh and make the next call rebump every escaped local. Setting a local
+    /// there is then only the write, so a merge writes the locals that changed.
+    fn assert_join_point(&self) {
+        assert!(self.fresh_invalidations.is_empty() && self.rebump_all);
     }
 
     /// Merge n arms (Match / Switch). For each pre-branch local: if every
@@ -2002,11 +2012,12 @@ impl<'a> Builder<'a> {
         saved: &IndexMap<u32, ValueId>,
         arm_states: &[IndexMap<u32, ValueId>],
     ) {
-        for (&idx, &saved_v) in saved {
+        self.assert_join_point();
+        for (i, (&idx, &saved_v)) in saved.iter().enumerate() {
             let mut consensus: Option<ValueId> = None;
             let mut diverged = false;
             for arm in arm_states {
-                let arm_v = arm.get(&idx).copied().unwrap_or(saved_v);
+                let arm_v = arm_value_at(arm, i, idx);
                 match consensus {
                     None => consensus = Some(arm_v),
                     Some(c) if c == arm_v => {}
@@ -2021,7 +2032,9 @@ impl<'a> Builder<'a> {
             } else {
                 consensus.unwrap_or(saved_v)
             };
-            self.set_local_value(idx, merged);
+            if merged != saved_v {
+                self.current_value[i] = merged;
+            }
         }
     }
 
@@ -2538,6 +2551,17 @@ impl LoopHeapEffects {
             None => self.reference_writes.set_any(),
         }
     }
+}
+
+/// The value an arm ends with for the pre-branch local `idx` at position `i`.
+/// An arm starts as a copy of the pre-branch state and only appends a key, so
+/// the local sits at the position it held there.
+fn arm_value_at(arm: &IndexMap<u32, ValueId>, i: usize, idx: u32) -> ValueId {
+    let (&key, &v) = arm
+        .get_index(i)
+        .expect("an arm keeps every pre-branch local");
+    assert_eq!(key, idx, "an arm keeps the pre-branch locals in order");
+    v
 }
 
 /// True when `func_id` is a builtin / monomorphized-builtin intrinsic that
