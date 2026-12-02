@@ -55,11 +55,15 @@ Each example's `generate.mjs` writes its model's `generate.json` through
 on the CPU and on its WebGPU provider, which must pick the same tokens.
 
 `package-lock.json` pins the Node runtimes the oracle scripts (`*.mjs`) run, and
-`mise run loam-oracle-deps` installs them.
+`mise run loam-oracle-deps` installs them. The oracles move to `oracle/`, a
+Cargo workspace of its own on the `ort` crate, which downloads onnxruntime when
+it first builds.
 
 `mise run loam-ort-inspect <model.onnx> [--dim name=extent]...` reports what
 onnxruntime makes of a model: the graph transformers that changed it, where each
 node runs, the optimized graph with its inferred shapes, and one profiled run.
+`--dim` binds a symbolic dimension before onnxruntime optimizes, so the graph is
+the one it runs at that extent.
 
 `wado run package-loam/tools/onnx_inventory.wado <model.onnx>` reports what a model asks of
 Loam, from its graph alone: each operator with the attribute values and the
