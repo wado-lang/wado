@@ -1272,7 +1272,7 @@ fn written_outside(body: &TirBlock, tt: &TypeTable) -> Vec<u32> {
                 } => self.root(inner),
                 // A `&mut` parameter passed on, as `lent_place` reads it.
                 TirExprKind::Call { args, .. } => {
-                    for arg in args.iter() {
+                    for arg in args {
                         if matches!(self.tt.get(arg.expr.type_id), ResolvedType::MutRef(_)) {
                             self.root(&arg.expr);
                         }
