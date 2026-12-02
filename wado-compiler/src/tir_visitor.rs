@@ -2,6 +2,7 @@
 //! `TirOptVisitor` to mutate with change tracking. Plus a few shared TIR queries.
 
 use crate::flat_package::FlatPackage;
+use crate::hashmap::IndexSet;
 use crate::tir::{
     FunctionKind, MonomorphInfo, ReturnAbi, TirBlock, TirExpr, TirExprKind, TirFunction, TirGlobal,
     TirLocal, TirPattern, TirStmt, TirStmtKind, TirStruct, TirTypeParam, TirVariantDecl, TypeId,
@@ -1238,6 +1239,22 @@ impl TirRefVisitor for BreakValues<'_> {
             _ => self.walk_expr_in_frame(expr),
         }
     }
+}
+
+/// The locals `expr` reads.
+pub fn mentioned_locals(expr: &TirExpr) -> IndexSet<u32> {
+    struct Reads(IndexSet<u32>);
+    impl TirRefVisitor for Reads {
+        fn visit_expr(&mut self, expr: &TirExpr) {
+            if let TirExprKind::Local { index, .. } = &expr.kind {
+                self.0.insert(*index);
+            }
+            self.walk_expr(expr);
+        }
+    }
+    let mut reads = Reads(IndexSet::default());
+    reads.visit_expr(expr);
+    reads.0
 }
 
 /// Shift every local index a namespace owns — reads, `Let`s and bindings — so

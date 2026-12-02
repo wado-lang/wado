@@ -37,7 +37,7 @@ use crate::tir::{
     TirFunction, TirLiteralPattern, TirMatchArm, TirPattern, TirStmt, TirStmtKind, TirStruct,
     TirUnaryOp, TypeId,
 };
-use crate::tir_visitor::TirRefVisitor;
+use crate::tir_visitor::{TirRefVisitor, mentioned_locals};
 use crate::type_table::TypeTable;
 
 /// Why a function could not be translated.
@@ -1811,16 +1811,17 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
 
     /// Refuse a call one of whose arguments writes a place another copies by
     /// reference: Wado stores the copy back over that write, where the callee
-    /// writes it, and Lean cannot tell where.
+    /// writes it, and Lean cannot tell where. A shared referent is
+    /// [`Self::refuse_replaced_holder`]'s.
     fn refuse_written_reference(&self, args: &[&TirExpr]) -> Result<(), LeanError> {
         for (i, arg) in args.iter().enumerate() {
-            if referent(self.tr.tt, arg.type_id).is_none() {
+            let Some(referent) = referent(self.tr.tt, arg.type_id) else {
                 continue;
-            }
+            };
             let Some(place) = self.referenced_place(arg) else {
                 continue;
             };
-            if self.shared_place(arg).is_some() {
+            if !self.tr.tt.may_replace_on_assign(referent) {
                 self.refuse_replaced_holder(arg, &args[i + 1..], &place)?;
                 continue;
             }
@@ -2663,22 +2664,6 @@ fn stale_reference(func: &TirFunction, body: &TirBlock, tr: &Translator<'_>) -> 
             })
         })
         .map(|holder| holder.local)
-}
-
-/// The locals `expr` reads.
-fn mentioned_locals(expr: &TirExpr) -> IndexSet<u32> {
-    struct Reads(IndexSet<u32>);
-    impl TirRefVisitor for Reads {
-        fn visit_expr(&mut self, expr: &TirExpr) {
-            if let TirExprKind::Local { index, .. } = &expr.kind {
-                self.0.insert(*index);
-            }
-            self.walk_expr(expr);
-        }
-    }
-    let mut reads = Reads(IndexSet::default());
-    reads.visit_expr(expr);
-    reads.0
 }
 
 /// The locals `pattern` binds.

@@ -22,7 +22,7 @@ use crate::tir::{
     BuiltinDeclarations, FunctionRef, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction,
     TirMatchArm, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
 };
-use crate::tir_visitor::{TirRefVisitor, for_each_block_result};
+use crate::tir_visitor::{TirRefVisitor, for_each_block_result, mentioned_locals};
 use crate::type_table::TypeTable;
 use std::rc::Rc;
 
@@ -971,8 +971,7 @@ impl<'a> Analyzer<'a> {
         } else {
             // Resolved like the branch above: a write rooted at the reference
             // and a read rooted at the referent would never meet.
-            let mut roots: IndexSet<u32> = IndexSet::default();
-            collect_local_roots(place, &mut roots);
+            let roots = mentioned_locals(place);
             let recorded = self.mutations.len();
             for r in roots {
                 let path = match self.resolver.binding(r) {
@@ -1157,20 +1156,6 @@ fn holders_of(destinations: &[u32], holds: &[(u32, u32)]) -> IndexSet<u32> {
 /// How far a composed alias path is carried before it widens to its prefix. A
 /// cycle of alias edges would otherwise grow one without end.
 const PATH_DEPTH: usize = 16;
-
-/// Collect every local mentioned anywhere in `expr`.
-fn collect_local_roots(expr: &TirExpr, out: &mut IndexSet<u32>) {
-    struct W<'a>(&'a mut IndexSet<u32>);
-    impl TirRefVisitor for W<'_> {
-        fn visit_expr(&mut self, expr: &TirExpr) {
-            if let TirExprKind::Local { index, .. } = &expr.kind {
-                self.0.insert(*index);
-            }
-            self.walk_expr(expr);
-        }
-    }
-    W(out).visit_expr(expr);
-}
 
 /// Whether `assign` stores a value of an in-place type, so that it writes in
 /// place where a reference holds its storage. A move emptying an affine place
