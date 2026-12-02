@@ -11,9 +11,11 @@
 //! while nothing reaches the place by another path. A `&mut T` parameter is
 //! passed in and handed back: the function returns its result and the final
 //! value of each, and the caller writes those back to the places it lent. A
-//! call that lends one place twice, or lends a place it also reads, is
-//! refused, and so is a `&mut` stored anywhere but a parameter, and
-//! `Shared<T>`.
+//! referent mutated in place is read when the call runs, after the other
+//! arguments, as the callee would see it. Refused are a call that lends one
+//! place twice, or lends a place it also reads; one that copies a referent
+//! replaced on assignment while another argument writes it; a `&mut` stored
+//! anywhere but a parameter; and `Shared<T>`.
 
 use std::fmt::{self, Write as _};
 
@@ -1575,12 +1577,8 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     /// in place. A referent replaced on assignment is copied where the
     /// reference stands.
     fn shared_place(&self, arg: &TirExpr) -> Option<Place> {
-        let (ResolvedType::Ref(referent) | ResolvedType::MutRef(referent)) =
-            self.tr.tt.get(arg.type_id)
-        else {
-            return None;
-        };
-        if self.tr.tt.may_replace_on_assign(*referent) {
+        let referent = referent(self.tr.tt, arg)?;
+        if self.tr.tt.may_replace_on_assign(referent) {
             return None;
         }
         self.referenced_place(arg)
@@ -1618,11 +1616,8 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     /// reference: Wado stores the copy back over that write, where the callee
     /// writes it, and Lean cannot tell where.
     fn refuse_written_reference(&self, args: &[&TirExpr]) -> Result<(), LeanError> {
-        let tt = self.tr.tt;
         for (i, arg) in args.iter().enumerate() {
-            if !matches!(tt.get(arg.type_id), ResolvedType::Ref(_) | ResolvedType::MutRef(_))
-                || self.shared_place(arg).is_some()
-            {
+            if referent(self.tr.tt, arg).is_none() || self.shared_place(arg).is_some() {
                 continue;
             }
             let Some(place) = self.referenced_place(arg) else {
@@ -1677,17 +1672,11 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         if lent.is_empty() {
             return Ok(None);
         }
-        // An argument of any other type is a value, computed before the call.
-        let is_reference = |arg: &TirExpr| {
-            matches!(
-                self.tr.tt.get(arg.type_id),
-                ResolvedType::Ref(_) | ResolvedType::MutRef(_)
-            )
-        };
         for (i, place) in &lent {
+            // An argument of any other type is a value, computed before the call.
             let shared = args.iter().enumerate().any(|(j, arg)| {
                 j != *i
-                    && is_reference(arg)
+                    && referent(self.tr.tt, arg).is_some()
                     && match self.referenced_place(arg) {
                         // Two field paths alias where one leads into the other.
                         Some(other) => {
@@ -1908,19 +1897,10 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         &mut self,
         exprs: impl IntoIterator<Item = &'e TirExpr>,
     ) -> Result<Vec<String>, LeanError> {
-        self.in_order(exprs, Self::expr)
-    }
-
-    /// [`Self::exprs`] with `term` giving each item's term.
-    fn in_order<I>(
-        &mut self,
-        items: impl IntoIterator<Item = I>,
-        mut term: impl FnMut(&mut Self, I) -> Result<String, LeanError>,
-    ) -> Result<Vec<String>, LeanError> {
         let mut terms: Vec<String> = Vec::new();
-        for item in items {
+        for expr in exprs {
             let start = self.out.len();
-            let term = term(self, item)?;
+            let term = self.expr(expr)?;
             if self.out.len() > start {
                 let mut bound = String::new();
                 for earlier in &mut terms {
@@ -2120,6 +2100,14 @@ fn byte_array(bytes: &[u8]) -> String {
     }
 }
 
+/// What `arg` refers to, where it is a reference.
+fn referent(tt: &TypeTable, arg: &TirExpr) -> Option<TypeId> {
+    match tt.get(arg.type_id) {
+        ResolvedType::Ref(referent) | ResolvedType::MutRef(referent) => Some(*referent),
+        _ => None,
+    }
+}
+
 /// The fields that reach element `index` of a tuple of `len`, which Lean nests
 /// to the right: `(a, b, c)` is `(a, (b, c))`.
 fn tuple_path(index: usize, len: usize) -> impl Iterator<Item = String> {
@@ -2214,45 +2202,48 @@ impl<'w, 'a> Writes<'w, 'a> {
 }
 
 impl TirRefVisitor for Writes<'_, '_> {
-        fn visit_stmt(&mut self, stmt: &TirStmt) {
-            if let TirStmtKind::Let { local_index, .. } = &stmt.kind {
-                self.declared.insert(*local_index);
-            }
-            self.walk_stmt(stmt);
+    fn visit_stmt(&mut self, stmt: &TirStmt) {
+        if let TirStmtKind::Let { local_index, .. } = &stmt.kind {
+            self.declared.insert(*local_index);
         }
-        fn visit_pattern(&mut self, pattern: &TirPattern) {
-            if let TirPattern::Binding { local_index, .. } = pattern {
-                self.declared.insert(*local_index);
-            }
-            self.walk_pattern(pattern);
+        self.walk_stmt(stmt);
+    }
+    fn visit_pattern(&mut self, pattern: &TirPattern) {
+        if let TirPattern::Binding { local_index, .. } = pattern {
+            self.declared.insert(*local_index);
         }
-        fn visit_expr(&mut self, expr: &TirExpr) {
-            match &expr.kind {
-                TirExprKind::Assign { target, .. } => self.root(target),
-                // `&mut p`, or a `&mut` parameter passed on, as `lent_place`
-                // reads them. A callee the program lacks is refused where it
-                // is called; until then each `&mut` counts.
-                TirExprKind::Call { func, args, .. } => {
-                    let lent: Vec<usize> = (0..args.len())
-                        .filter(|&i| {
-                            matches!(self.tr.tt.get(args[i].expr.type_id), ResolvedType::MutRef(_))
-                        })
-                        .collect();
-                    // Only a call that lends anything has its callee asked:
-                    // `$contract_clause` has no declaration to ask.
-                    if !lent.is_empty() {
-                        let written = self.tr.mut_params(func).ok();
-                        for i in lent {
-                            if written.as_ref().is_none_or(|w| w.contains(&i)) {
-                                self.root(&args[i].expr);
-                            }
+        self.walk_pattern(pattern);
+    }
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        match &expr.kind {
+            TirExprKind::Assign { target, .. } => self.root(target),
+            // `&mut p`, or a `&mut` parameter passed on, as `lent_place`
+            // reads them. A callee the program lacks is refused where it
+            // is called; until then each `&mut` counts.
+            TirExprKind::Call { func, args, .. } => {
+                let lent: Vec<usize> = (0..args.len())
+                    .filter(|&i| {
+                        matches!(
+                            self.tr.tt.get(args[i].expr.type_id),
+                            ResolvedType::MutRef(_)
+                        )
+                    })
+                    .collect();
+                // Only a call that lends anything has its callee asked:
+                // `$contract_clause` has no declaration to ask.
+                if !lent.is_empty() {
+                    let written = self.tr.mut_params(func).ok();
+                    for i in lent {
+                        if written.as_ref().is_none_or(|w| w.contains(&i)) {
+                            self.root(&args[i].expr);
                         }
                     }
                 }
-                _ => {}
             }
-            self.walk_expr(expr);
+            _ => {}
         }
+        self.walk_expr(expr);
+    }
 }
 
 /// Whether a `return` stands anywhere in `block`.

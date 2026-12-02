@@ -176,7 +176,10 @@ pub fn pick(default: i32, value_1: i32) -> i32 {
 }
 "#;
     let lean = translate(source, &["pick"]).unwrap();
-    assert!(lean.contains("def pick («default$» : Int32) (value_1 : Int32)"), "{lean}");
+    assert!(
+        lean.contains("def pick («default$» : Int32) (value_1 : Int32)"),
+        "{lean}"
+    );
     assert!(lean.contains("let mut «$value_"), "{lean}");
 }
 
