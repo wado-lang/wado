@@ -324,7 +324,7 @@ internal struct RuleHeader {
     /// The kinds the rule matches where its scan is one token test, or `null`.
     pub one_token_kinds: Option<List<i32>>,
     /// The scan gate member the rule sets for its own extent and puts back
-    /// after (`scan_gate::runnable_gate_scope`), where the scan simulates it.
+    /// after (`scan_gate_fields::runnable_gate_scope`), where the scan simulates it.
     pub scan_gate_scope: Option<GateScope> = null,
     /// The rule a rule whose whole body is one bare call to it forwards to, by
     /// snake name; `null` where the rule does anything else.
@@ -1001,7 +1001,7 @@ internal struct RuleCallOp {
     /// The originating surface `RuleRefElement.atn_call_site` id (`-1` if
     /// none). Lets codegen look up this call's exact ATN return state in
     /// `Atn.call_site_returns` and push it so the runtime simulator pops to
-    /// the precise caller continuation (P4.2b). Propagated through every
+    /// the precise caller continuation. Propagated through every
     /// `RuleCallOp`-rebuilding lowering step. -1 for synthesized calls with
     /// no surface origin.
     pub atn_call_site: i32 = -1,

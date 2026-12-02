@@ -4,16 +4,13 @@
 
 use { Grammar, ParserRule } from "./ir.wado";
 use { ActionSource, is_parser_members, is_lexer_members } from "./ir_vocab.wado";
-use { RuleAttrs, rule_attrs_table } from "./rule_attrs.wado";
+use { rule_attrs_table } from "./rule_attrs.wado";
+use { RuleAttrs } from "./gir/rule_attrs.wado";
 use { Diagnostics, DiagnosticKind, DiagnosticOwner, AltBinding } from "./gir/gir.wado";
 use { GenSettings } from "./gen_settings.wado";
 use { HashMap } from "core:collections";
-use {
-    action_language_is_emittable,
-    parser_action_language_is_emittable,
-    translate_action,
-    translate_members,
-} from "./java2wado.wado";
+use { translate_action, translate_members } from "./java2wado.wado";
+use { action_language_is_emittable, parser_action_language_is_emittable } from "./action_stage.wado";
 use { MemberDecls } from "./java2wado/jmembers.wado";
 
 /// Every gate-relevant action body as the translator renders it, by action id.

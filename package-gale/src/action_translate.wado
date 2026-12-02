@@ -4,9 +4,8 @@
 //! cannot emit returns a loud error naming it, so codegen surfaces a diagnostic
 //! rather than emitting invalid code. Shared with java2wado via `resolve_attr_ref`.
 
-use { Element } from "./ir.wado";
 use { AttrDecl } from "./ir_vocab.wado";
-use { RuleAttrs, push_element_action_bodies } from "./rule_attrs.wado";
+use { RuleAttrs } from "./gir/rule_attrs.wado";
 use { resolve_attrs, ResolvedAttr, AttrTarget } from "./attr_resolve.wado";
 use { AltBinding } from "./gir/gir.wado";
 use { find_attr_refs, AttrRef } from "./attr_scan.wado";
@@ -307,13 +306,6 @@ fn ctx_token_accessor(src: &StrSlice, r: &AttrRef) -> Option<String> {
         return null;
     }
     return Option::Some(name);
-}
-
-/// Whether a body running inside `elem` names the binding `base`.
-internal fn element_names_binding<S: AsStrSlice>(elem: &Element, base: S) -> bool {
-    let mut bodies: List<String> = [];
-    push_element_action_bodies(elem, &mut bodies);
-    return bodies.iter_ref().any(|b| body_names_binding(b, &base));
 }
 
 fn body_uses_rule_span<S: AsStrSlice>(body: S, rule: &RuleAttrs, rules: &List<RuleAttrs>) -> bool {

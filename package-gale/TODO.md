@@ -10,43 +10,6 @@ Open work towards full ANTLR4 compatibility and the performance budget it implie
 
 This file lists what is **not yet done** at a behavioral level; find the code via search, not line pointers. Closed work belongs in commit history.
 
-## Phase layering
-
-The generator's phases depend in one direction, and the compiler checks it.
-`codegen` runs them in this order, and each layer imports only the layers
-above it:
-
-| Layer    | Modules                                                                           |
-| -------- | --------------------------------------------------------------------------------- |
-| util     | `ident`, `list_util`, `text`, `cond_text`, `kind_sets`, `g4/scan`, …              |
-| vocab    | `ir_vocab`, the `runtime/` types                                                  |
-| IR       | `ir` (the surface IR, `Grammar`); `gir/` (the GIR)                                |
-| front    | `g4/`                                                                             |
-| analysis | `grammar_analysis`, `prediction`, `scan_gate`, `rule_attrs`, …: reads the surface |
-| lower    | `lower`, `lower_context`, `lexer_lower`, `label_scope`: writes the GIR            |
-| settle   | `atn`, `latn`, `parser_plan`: what emit reads that the GIR leaves out             |
-| emit     | `emit/`                                                                           |
-| driver   | `codegen`, `generate`, `generator`, `gen_source`, `main`, `dump`                  |
-
-The GIR imports util and vocab alone, and emit imports neither the surface IR
-nor analysis: it reads the GIR and what settle produced.
-
-Emit and the GIR each have a directory, and the flat modules they must not
-import carry a module bound (`#![internal(…)]`) admitting `./*.wado` and not
-them. An import the table forbids is then a compile error, and signature reach
-keeps a settled product from carrying a surface type through to emit. A module
-still crossed has no bound yet: its items' signatures carry surface types to
-emit, so a bound admitting the crossing by name would demand the same of every
-type they name. Each step below removes the crossings into its modules and
-bounds them.
-
-- [x] The GIR holds types of its own: `GateScope`, `AltBinding` and `LabelReach` live in `gir`, and the lexer's lowered form is `LexerDecisions` alone, settled from the surface lexer rules.
-- [ ] Emit reads no actions analysis: `emit_context`, `action_gen`, `lexer_emit` and `parser_gen` import `action_translate`; `action_gen` imports `java2wado`; `emit_context` and `action_gen` import `rule_attrs`; and these three, `gate_conditions` and `attr_resolve` take their bounds.
-- [x] Emit reads no grammar analysis but through `EmitContext.analysis`: the token kinds are `gir/token_vocabulary`, FOLLOW is `gir/rule_follow`, the decision partition is `gir/decision_partition`, and a `RuleHeader` carries the rule's nullability, scan consumption and one-token kinds. What still reads `EmitContext.analysis` is the actions and the gates, so it goes with the next two items.
-- [ ] Emit reads no scan analysis: `emit_context`, `parser_gen` and `parser_runtime_gen` import `scan_gate`, and so does `gen_settings`, which emit reads.
-- [ ] `grammar_analysis` takes a bound, so `token_kinds` takes one too: `GrammarAnalysis::new` names `TokenKinds`.
-- [ ] `ir` takes its bound, and `tests/module_graph_test.wado` keeps only the cycle check: the bounds state the two emit bans it holds.
-
 ## Code-health bugs
 
 Add a failing test before fixing.

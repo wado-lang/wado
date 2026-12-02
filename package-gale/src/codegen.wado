@@ -43,7 +43,7 @@ use {
     should_emit_actions,
     stage_lexer_bodies,
     translate_attr_types,
-} from "./java2wado.wado";
+} from "./action_stage.wado";
 use { MemberDecls, member_names, members_present } from "./java2wado/jmembers.wado";
 use {
     lexer_superclass_name,
@@ -65,11 +65,13 @@ use { GenSettings, PredictionMode } from "./gen_settings.wado";
 use { LowerContext } from "./lower_context.wado";
 use { plan_parser } from "./parser_plan.wado";
 use { EmitContext } from "./emit/emit_context.wado";
-use { SCAN_GATE_TYPE, scan_edge_field, scan_gate_fields } from "./scan_gate.wado";
+use { SCAN_GATE_TYPE, scan_edge_field } from "./scan_gate.wado";
+use { scan_gate_fields } from "./scan_gate_fields.wado";
 use { scan_answers_predicates } from "./gate_conditions.wado";
 use { CodeWriter, GlobalSpec, ModuleSpec, StructSpec } from "wado-lang:wadopoet";
 use { lower } from "./lower.wado";
-use { build_atn_with, atn_blob_bytes, Atn, empty_atn } from "./atn.wado";
+use { build_atn_with } from "./atn.wado";
+use { atn_blob_bytes, Atn, empty_atn } from "./gir/atn.wado";
 use { build_latn, grammar_needs_latn, LatnResult } from "./latn.wado";
 use { HashMap, HashSet } from "core:collections";
 use { NoFields, event } from "core:log";
@@ -283,7 +285,17 @@ fn emit_context(lowered: &LoweredGrammar, lctx: LowerContext, atn: &Atn) -> Emit
     let mut analysis = analysis;
     let plan = plan_parser(lowered, &mut analysis, &settings, &marks, atn);
     let rules = lowered.parser_rules.iter_ref().map(|r| *rule_header(r)).collect();
-    return EmitContext::new(rules, analysis, settings, follow, tables, diagnostics, plan, decisions);
+    return EmitContext::new(
+        rules,
+        analysis.vocabulary(),
+        *analysis.actions(),
+        settings,
+        follow,
+        tables,
+        diagnostics,
+        plan,
+        decisions,
+    );
 }
 
 /// What `generate` settles before it writes anything, and `gale dump` reports
