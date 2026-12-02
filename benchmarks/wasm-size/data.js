@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796195143296,
+  "lastUpdate": 1796200377203,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85857,6 +85857,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/3412f38734f5362817bffe2bcde8f70fce39c648"
         },
         "date": 1796195141968,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5d9a81cfb5167650cb7e275be8a1138658f44f58",
+          "message": "Merge pull request #2859 from wado-lang/ccr-03b568b7-5ikqj6\n\nfeat(pgo): round profile counts to bf16 precision, so small count shifts stop conflicting",
+          "timestamp": "2026-12-02T17:11:49+09:00",
+          "tree_id": "86072edee519cc403db1d85c9ad0f38ae832b4f7",
+          "url": "https://github.com/wado-lang/wado/commit/5d9a81cfb5167650cb7e275be8a1138658f44f58"
+        },
+        "date": 1796200376108,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
