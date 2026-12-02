@@ -20,7 +20,8 @@ the RFCs are the standard instead:
   text in `wado-compiler/ref/`, and it is meant to be read as the format's
   meaning. Each loop that consumes input takes as much fuel as there are bits
   left, so a proof can unfold it.
-- `Zlib/Container.lean` reads the zlib (RFC 1950) and gzip (RFC 1952) wrappers.
+- `Zlib/Container.lean` reads the zlib (RFC 1950) and gzip (RFC 1952) wrappers,
+  as `core:zlib`'s `decode` and `decompress` do.
 - `Zlib/Checksum.lean` defines Adler-32 and CRC-32.
 - `Zlib/Lz77.lean` models literals and back-references.
 - `Main.lean` is `zlib-oracle`, which judges a corpus against the decoder.
@@ -41,7 +42,9 @@ inputs. Each input is compressed at a random format, level and strategy, then
 damaged four ways. The oracle checks three things:
 
 - `core:zlib`'s output decodes to its input.
-- `core:zlib`'s verdict on each damaged stream matches the decoder's.
+- What `core:zlib`'s `decompress` and `decode` make of each damaged stream
+  matches the decoder's: the same output and, for `decode`, the same bytes
+  left, or a refusal from both.
 - `core:zlib`'s checksums match the definitions.
 
 Each disagreement is printed, and its stream is kept beside the corpus.
@@ -65,9 +68,10 @@ Each disagreement is printed, and its stream is kept beside the corpus.
 | ---------------------------------------------------- | ------------ | ----------- |
 | An incomplete Huffman code other than one 1-bit code | refuses      | refuses     |
 | `HDIST` of 31 or 32                                  | refuses      | refuses     |
-| Bytes after the zlib trailer                         | ignored      | ignored     |
-| Bytes after a gzip member that do not start another  | ignored      | ignored     |
 | The gzip header CRC                                  | not checked  | not checked |
+
+Bytes after a stream are not a choice either side makes: `decompress` refuses
+them, and `decode` hands them back to the caller.
 
 ### Speed
 
@@ -75,10 +79,10 @@ Each disagreement is printed, and its stream is kept beside the corpus.
 
 | Measure                     | Rate     |
 | --------------------------- | -------- |
-| `core:zlib` deflate, `-O2`  | 30 MB/s  |
-| `core:zlib` inflate, `-O2`  | 227 MB/s |
-| Lean decoder (spec) inflate | 27 MB/s  |
-| Lean Adler-32 and CRC-32    | 145 MB/s |
+| `core:zlib` deflate, `-O2`  | 26 MB/s  |
+| `core:zlib` inflate, `-O2`  | 215 MB/s |
+| Lean decoder (spec) inflate | 25 MB/s  |
+| Lean Adler-32 and CRC-32    | 137 MB/s |
 
 Two habits slowed the Lean decoder by a factor of three:
 

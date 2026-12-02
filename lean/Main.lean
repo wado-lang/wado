@@ -6,9 +6,10 @@ import Zlib
 Judges a corpus `lean/harness/zlib_corpus.wado` wrote against the
 specification in `Zlib`, and reports how fast the specification decoded it.
 
-- What core:zlib compressed must decode, by the specification, to its input.
-- What core:zlib decoded from a damaged stream must be what the specification
-  decodes from it, or both must refuse it.
+- What core:zlib compressed must decompress, by the specification, to its
+  input.
+- What core:zlib's `decompress` and `decode` made of a damaged stream must be
+  what the specification's do, or both must refuse it.
 - core:zlib's checksums must be the specification's.
 
 Every disagreement is printed, and its stream written beside the corpus, as
@@ -32,16 +33,26 @@ def Cursor.bytes (c : Cursor) : ByteArray × Cursor :=
   let (len, c) := c.u32
   (c.data.extract c.pos (c.pos + len), { c with pos := c.pos + len })
 
-def formatName : Nat → String
-  | 0 => "raw"
-  | 1 => "zlib"
-  | _ => "gzip"
+def Cursor.format (c : Cursor) : Format × Cursor :=
+  match c.u8 with
+  | (0, c) => (.raw, c)
+  | (1, c) => (.zlib, c)
+  | (_, c) => (.gzip, c)
 
-def specInflate (format : Nat) (stream : ByteArray) : Except Zlib.Error ByteArray :=
-  match format with
-  | 0 => inflateRaw stream
-  | 1 => inflateZlib stream
-  | _ => inflateGzip stream
+/-- What core:zlib answered: its output and, for `decode`, how many bytes it
+left; or the error it gave, as text. -/
+inductive Answer where
+  | ok (out : ByteArray) (rest : Nat)
+  | err (why : String)
+
+def Cursor.answer (c : Cursor) (withRest : Bool) : Answer × Cursor :=
+  let (status, c) := c.u8
+  let (payload, c) := c.bytes
+  if status != 0 then (.err (String.fromUTF8! payload), c)
+  else if withRest then
+    let (rest, c) := c.u32
+    (.ok payload rest, c)
+  else (.ok payload 0, c)
 
 structure Tally where
   encodes : Nat := 0
@@ -61,52 +72,55 @@ def timed (f : Unit → α) : IO (α × Nat) := do
   let stop ← IO.monoNanosNow
   return (a, stop - start)
 
-def describe : Except Zlib.Error ByteArray → String
-  | .ok out => s!"Ok ({out.size} bytes)"
-  | .error e => s!"Err {repr e}"
-
 def fail (corpus : String) (t : Tally) (what : String) (stream : ByteArray) : IO Tally := do
   let path := s!"{corpus}.{t.failures}.bin"
   IO.FS.writeBinFile path stream
   IO.println s!"FAIL {what} [{path}]"
   return { t with failures := t.failures + 1 }
 
+/-- Judges one of core:zlib's answers against the specification's. -/
+def compare (corpus : String) (t : Tally) (what : String) (stream : ByteArray)
+    (wado : Answer) (spec : Except Zlib.Error (ByteArray × Nat)) : IO Tally :=
+  match wado, spec with
+  | .ok out rest, .ok (specOut, specRest) =>
+    if out == specOut && rest == specRest then pure { t with bothOk := t.bothOk + 1 }
+    else fail corpus t s!"{what}: core:zlib gives {out.size} bytes leaving {rest}, spec {specOut.size} leaving {specRest}" stream
+  | .err _, .error _ => pure { t with bothErr := t.bothErr + 1 }
+  | .ok out rest, .error e =>
+    fail corpus t s!"{what}: core:zlib gives {out.size} bytes leaving {rest}, spec refuses: {repr e}" stream
+  | .err why, .ok (specOut, _) =>
+    fail corpus t s!"{what}: core:zlib refuses ({why}), spec gives {specOut.size} bytes" stream
+
 partial def judge (corpus : String) (c : Cursor) (t : Tally) : IO Tally := do
   if c.pos ≥ c.data.size then return t
   let (tag, c) := c.u8
   match tag with
   | 1 =>
-    let (format, c) := c.u8
+    let (format, c) := c.format
     let (level, c) := c.u8
     let (strategy, c) := c.u8
     let (plain, c) := c.bytes
     let (stream, c) := c.bytes
-    let (got, ns) ← timed fun _ => specInflate format stream
+    let (got, ns) ← timed fun _ => decompress format stream
     let t := { t with encodes := t.encodes + 1, specNanos := t.specNanos + ns,
                       specBytes := t.specBytes + plain.size }
+    let what := s!"{repr format} level {level} strategy {strategy}"
     let t ← match got with
       | .ok out =>
         if out == plain then pure t
-        else fail corpus t s!"{formatName format} level {level} strategy {strategy}: spec decodes {out.size} bytes, input was {plain.size}" stream
-      | .error e =>
-        fail corpus t s!"{formatName format} level {level} strategy {strategy}: spec refuses core:zlib's output: {repr e}" stream
+        else fail corpus t s!"{what}: spec decodes {out.size} bytes, input was {plain.size}" stream
+      | .error e => fail corpus t s!"{what}: spec refuses core:zlib's output: {repr e}" stream
     judge corpus c t
   | 2 =>
-    let (format, c) := c.u8
+    let (format, c) := c.format
     let (stream, c) := c.bytes
-    let (status, c) := c.u8
-    let (payload, c) := c.bytes
-    let spec := specInflate format stream
+    let (wadoDecompress, c) := c.answer false
+    let (wadoDecode, c) := c.answer true
     let t := { t with decodes := t.decodes + 1 }
-    let t ← match status, spec with
-      | 0, .ok out =>
-        if out == payload then pure { t with bothOk := t.bothOk + 1 }
-        else fail corpus t s!"{formatName format}: both decode, to {payload.size} and {out.size} bytes" stream
-      | 1, .error _ => pure { t with bothErr := t.bothErr + 1 }
-      | 0, _ => fail corpus t s!"{formatName format}: core:zlib decodes {payload.size} bytes, spec: {describe spec}" stream
-      | _, _ =>
-        let why := String.fromUTF8! payload
-        fail corpus t s!"{formatName format}: core:zlib refuses ({why}), spec: {describe spec}" stream
+    let t ← compare corpus t s!"{repr format} decompress" stream wadoDecompress
+      ((·, 0) <$> decompress format stream)
+    let t ← compare corpus t s!"{repr format} decode" stream wadoDecode
+      ((fun (out, rest) => (out, rest.size)) <$> decode format stream)
     judge corpus c t
   | 3 =>
     let (data, c) := c.bytes
@@ -131,7 +145,7 @@ def main (args : List String) : IO UInt32 := do
   let rate (bytes nanos : Nat) : String :=
     let mbps := bytes.toFloat / 1e6 / (nanos.toFloat / 1e9)
     s!"{mbps.round.toUInt64} MB/s"
-  IO.println s!"lean: {t.encodes} encodes, {t.decodes} decodes ({t.bothOk} both Ok, {t.bothErr} both Err), {t.checksums} checksums"
-  IO.println s!"lean: spec inflate {rate t.specBytes t.specNanos}, adler32+crc32 {rate t.checksumBytes t.checksumNanos}, whole run {(total.toFloat / 1e9)} s"
+  IO.println s!"lean: {t.encodes} encodes, {t.decodes} damaged streams ({t.bothOk} answers both Ok, {t.bothErr} both Err), {t.checksums} checksums"
+  IO.println s!"lean: spec decompress {rate t.specBytes t.specNanos}, adler32+crc32 {rate t.checksumBytes t.checksumNanos}, whole run {(total.toFloat / 1e9)} s"
   IO.println s!"lean: {t.failures} disagreements"
   return if t.failures == 0 then 0 else 1

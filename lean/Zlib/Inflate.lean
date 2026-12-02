@@ -33,6 +33,7 @@ inductive Error where
   | header (what : String)
   | checksumMismatch
   | sizeMismatch
+  | trailingData
   deriving Repr, BEq, DecidableEq, Inhabited
 
 structure State where
@@ -257,8 +258,5 @@ output and the bit position just past the final block. -/
 def inflateAt (input : ByteArray) (start : Nat) : Except Error (ByteArray × Nat) := do
   let (_, s) ← (blocks (input.size * 8 + 1)).run input |>.run { pos := start * 8, out := .empty }
   return (s.out, s.pos)
-
-def inflateRaw (input : ByteArray) : Except Error ByteArray :=
-  (·.1) <$> inflateAt input 0
 
 end Zlib

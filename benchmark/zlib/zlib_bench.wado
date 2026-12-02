@@ -10,7 +10,7 @@
 
 use { Stdout } from "core:cli";
 use { MonotonicClock } from "wasi:clocks";
-use { zlib_compress, inflate_zlib } from "core:zlib";
+use { Format, compress, decompress } from "core:zlib";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { Benchmark } from "core:benchmark";
@@ -22,8 +22,8 @@ test "smoke" {
         72 as u8, 101 as u8, 108 as u8, 108 as u8, 111 as u8, 44 as u8, 32 as u8, 87 as u8, 111 as u8, 114 as u8,
         108 as u8, 100 as u8, 33 as u8,
     ];
-    let compressed = zlib_compress(&data);
-    let decompressed = inflate_zlib(&compressed).unwrap();
+    let compressed = compress(&data, Format::Zlib);
+    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
     assert decompressed.len() == data.len();
     for let mut i = 0; i < data.len(); i += 1 {
         assert decompressed[i] == data[i];
@@ -33,13 +33,13 @@ test "smoke" {
 #[workload]
 test "workload" {
     let data = #include_bytes("../json_twitter/twitter_sample.json");
-    assert inflate_zlib(&zlib_compress(&data)).unwrap() == data;
+    assert decompress(&compress(&data, Format::Zlib), Format::Zlib).unwrap() == data;
 }
 
 test "fuel" {
     let data = #include_bytes("../json_twitter/twitter.json");
-    let compressed = measure("codec/zlib/compress", || zlib_compress(&data));
-    let decompressed = measure("codec/zlib/decompress", || inflate_zlib(&compressed).unwrap());
+    let compressed = measure("codec/zlib/compress", || compress(&data, Format::Zlib));
+    let decompressed = measure("codec/zlib/decompress", || decompress(&compressed, Format::Zlib).unwrap());
     assert decompressed.len() == data.len();
 }
 
@@ -50,8 +50,8 @@ export fn run() with (Stdout, MonotonicClock, Preopens) {
         input_size: Option::Some(data.len()),
     };
 
-    let compressed = b.run("compress", || zlib_compress(&data));
-    let decompressed = b.run("decompress", || inflate_zlib(&compressed).unwrap());
+    let compressed = b.run("compress", || compress(&data, Format::Zlib));
+    let decompressed = b.run("decompress", || decompress(&compressed, Format::Zlib).unwrap());
 
     b.println(`compressed: ${data.len()} -> ${compressed.len()} bytes`);
     assert decompressed.len() == data.len(), "decompressed size mismatch";

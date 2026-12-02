@@ -19,16 +19,16 @@
 //! - DEFLATE inflate (decompression) with dynamic/fixed Huffman and stored blocks
 //! - DEFLATE deflate (compression) with fixed and dynamic Huffman codes + LZ77
 //! - Compression levels 0-9 with strategy selection
-//! - zlib, gzip, and raw DEFLATE wrappers
-//! - Streaming `DeflateStream` / `InflateStream` API
+//! - zlib, gzip, and raw DEFLATE wrappers, chosen by `Format`
+//! - `DeflateStream`, for input arriving in pieces
 //!
-//! All compression entry points share the same shape: the input buffer is
-//! required, and `level` and `strategy` default to `Z_DEFAULT_COMPRESSION` and
-//! `Z_DEFAULT_STRATEGY` respectively.
+//! Each stream knows where it ends. `decode` reads one and returns the input
+//! after it, for the caller to read on, ignore or refuse; `decompress` asks for
+//! the input to end with it.
 //!
-//! All decompression entry points take a non-negative `max_output`, default
-//! `i32::MAX`. Output that would pass it fails with `ZlibError::OutputExceedsMax`
-//! before it is written, so untrusted input cannot expand without bound.
+//! Both take a non-negative `max_output`, default `i32::MAX`. Output that would
+//! pass it fails with `ZlibError::OutputExceedsMax` before it is written, so
+//! untrusted input cannot expand without bound.
 //!
 
 use { LinearArray } from "core:linear";
@@ -38,23 +38,21 @@ use { i16x8 } from "core:simd";
 test {
     let data: ByteList = b"wado wado wado wado";
 
-    // One call per container format; level and strategy default.
-    let compressed = zlib_compress(&data);  // RFC 1950
-    let smallest = zlib_compress(&data, Z_BEST_COMPRESSION);  // override the level
-    let gz = gzip_compress(&data);  // RFC 1952
-    let raw = deflate_raw(&data);  // no header or trailer
+    // One call for every format; level and strategy default.
+    let gz = compress(&data, Format::Gzip);
+    let smallest = compress(&data, Format::Zlib, Z_BEST_COMPRESSION);
+    assert decompress(&gz, Format::Gzip) matches { Ok(round) && round == data };
+    assert decompress(&smallest, Format::Zlib) matches { Ok(round) && round == data };
 
-    // `uncompress` tells zlib from gzip; the rest name the format they read.
-    assert uncompress(&compressed) matches { Ok(round) && round == data };
-    assert inflate_zlib(&smallest) matches { Ok(round) && round == data };
-    assert inflate_gzip(&gz) matches { Ok(round) && round == data };
-    assert inflate_raw(&raw) matches { Ok(round) && round == data };
+    // A media type names a format.
+    assert Format::from_str("application/gzip") matches { Ok(_::Gzip) };
 
-    // A stream, for input arriving in pieces.
-    let mut stream = DeflateStream::new(Z_DEFAULT_COMPRESSION);
-    stream.update(&(b"wado wado " as ByteList));
-    stream.update(&(b"wado wado" as ByteList));
-    assert uncompress(&stream.finish()) matches { Ok(round) && round == data };
+    // `decode` reads one stream and hands back what follows it.
+    let tail: ByteList = b"tail";
+    let mut framed = compress(&data, Format::Raw);
+    framed.extend(&tail);
+    assert decode(&framed, Format::Raw) matches { Ok(d) && d.output == data && d.rest == tail.as_byte_slice() };
+    assert decompress(&framed, Format::Raw) matches { Err(_::TrailingData) };
 }
 
 /// Error type for zlib/gzip decompression operations.
@@ -75,6 +73,9 @@ pub enum ZlibError {
     /// section 3.2.3, BTYPE=11), an invalid Huffman code, a back-reference past
     /// the start of the output, or a stream that ends before its final block.
     InvalidDeflateData,
+    /// Input continues after the stream, where `decompress` asks for the input
+    /// to end; `decode` returns it instead.
+    TrailingData,
 }
 
 impl Display for ZlibError {
@@ -93,12 +94,59 @@ impl Display for ZlibError {
             _::IsizeMismatch => "uncompressed size does not match the trailer",
             _::OutputExceedsMax => "output exceeds the maximum size",
             _::InvalidDeflateData => "malformed DEFLATE stream",
+            _::TrailingData => "input continues after the stream",
         };
         f.write_str(&message);
     }
 }
 
 impl Error for ZlibError {
+}
+
+/// The container a DEFLATE stream travels in.
+pub enum Format {
+    /// DEFLATE alone (RFC 1951), with no header or checksum.
+    Raw,
+    /// RFC 1950: a two-byte header, DEFLATE, then the Adler-32 of the data.
+    Zlib,
+    /// RFC 1952: a gzip member, with a header, DEFLATE, then the CRC-32 and the
+    /// length of the data.
+    Gzip,
+}
+
+/// A media type that names none of the formats.
+pub struct FormatError {
+    media_type: String,
+}
+
+impl Display for FormatError {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(&`\`${self.media_type}\` is not a zlib or gzip media type`);
+    }
+}
+
+impl Error for FormatError {
+}
+
+impl FromStr for Format {
+    type Err = FormatError;
+
+    /// The format a media type names (RFC 6713), ignoring case and any
+    /// parameters. Raw DEFLATE has no media type.
+    fn from_str<S: AsStrSlice>(s: S) -> Result<Format, FormatError> {
+        let text = s.as_str_slice();
+        let essence = match text.split_once(";") {
+            Some([head, _]) => head.trim_ascii(),
+            null => text.trim_ascii(),
+        };
+        if essence.eq_ignore_ascii_case("application/zlib") {
+            return Ok(Format::Zlib);
+        }
+        if essence.eq_ignore_ascii_case("application/gzip") || essence.eq_ignore_ascii_case("application/x-gzip") {
+            return Ok(Format::Gzip);
+        }
+        return Err(FormatError { media_type: text.to_string() });
+    }
 }
 
 /// Returns the zlib version string.
@@ -1304,27 +1352,82 @@ fn inflate_codes(state: &mut InflateState, input: &LinearArray<u8>, output: &mut
     }
 }
 
-/// Decompresses raw DEFLATE data (no header/checksum), failing with
-/// `ZlibError::OutputExceedsMax` once the output would pass `max_output`.
-pub fn inflate_raw(input: &ByteList, max_output: i32 = i32::MAX) -> Result<ByteList, ZlibError> {
-    let linear = LinearArray::<u8>::of_bytes(input, 0, input.len());
-    let mut output = Output::new(max_output);
-    inflate_raw_ex(&linear, 0, linear.len(), &mut output)?;
-    return Result::Ok(output.to_list());
+/// One stream, decoded, and the input after it.
+pub struct Decoded {
+    pub output: ByteList,
+    /// The input after the stream: a view of it, not a copy.
+    pub rest: ByteSlice,
+    /// The member's header, for `Format::Gzip`.
+    pub header: Option<GzipHeader>,
 }
 
-/// Decompresses zlib-wrapped data (RFC 1950: 2-byte header + DEFLATE + 4-byte Adler-32),
-/// failing with `ZlibError::OutputExceedsMax` once the output would pass `max_output`.
-pub fn inflate_zlib(input: &ByteList, max_output: i32 = i32::MAX) -> Result<ByteList, ZlibError> {
-    // Skip 2-byte zlib header
-    if input.len() < 6 {
+/// Decodes the stream of `format` at the start of `input`, failing with
+/// `ZlibError::OutputExceedsMax` once the output would pass `max_output`. For
+/// `Format::Gzip` the stream is one member. What follows the stream is `rest`,
+/// for the caller to read on, ignore or refuse.
+pub fn decode<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<Decoded, ZlibError> {
+    let bytes = input.as_byte_slice();
+    let linear = LinearArray::from_slice(&bytes);
+    let mut output = Output::new(max_output);
+    let [end, header] = decode_at(bytes, &linear, 0, format, &mut output)?;
+    return Ok(Decoded { output: output.to_list(), rest: bytes.slice(end, bytes.len()), header });
+}
+
+/// Decodes all of `input` as `format`, failing with `ZlibError::TrailingData`
+/// where input is left after it, and with `ZlibError::OutputExceedsMax` once
+/// the output would pass `max_output`. For `Format::Gzip` the input is a series
+/// of members (RFC 1952 section 2.2), their outputs concatenated.
+pub fn decompress<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<ByteList, ZlibError> {
+    let bytes = input.as_byte_slice();
+    let linear = LinearArray::from_slice(&bytes);
+    let mut output = Output::new(max_output);
+    let mut end = decode_at(bytes, &linear, 0, format, &mut output)?.0;
+    while format == Format::Gzip && starts_gzip_member(bytes, end) {
+        end = decode_at(bytes, &linear, end, format, &mut output)?.0;
+    }
+    if end != bytes.len() {
+        builtin::cold_path();
+        return Err(ZlibError::TrailingData);
+    }
+    return Ok(output.to_list());
+}
+
+// One stream of `format` at `start`, onto `output`: where it ends, and for gzip
+// the member's header.
+
+fn decode_at(
+    input: ByteSlice,
+    linear: &LinearArray<u8>,
+    start: i32,
+    format: Format,
+    output: &mut Output,
+) -> Result<[i32, Option<GzipHeader>], ZlibError> {
+    match format {
+        _::Raw => {
+            return Ok([start + inflate_raw_ex(linear, start, linear.len() - start, output)?, null]);
+        },
+        _::Zlib => {
+            return Ok([zlib_at(input, linear, start, output)?, null]);
+        },
+        _::Gzip => {
+            let [header, end] = gzip_member_at(input, linear, start, output)?;
+            return Ok([end, Some(header)]);
+        },
+    }
+}
+
+// A zlib stream (RFC 1950 section 2.2) at `start`, and where it ends.
+
+fn zlib_at(input: ByteSlice, linear: &LinearArray<u8>, start: i32, output: &mut Output) -> Result<i32, ZlibError> {
+    // The 2-byte header and the 4-byte Adler-32 at least.
+    if input.len() - start < 6 {
         builtin::cold_path();
         return Result::Err(ZlibError::DataTooShort);
     }
 
     // Check the 2-byte zlib header (RFC 1950 section 2.2).
-    let cmf = input[0];
-    let flg = input[1];
+    let cmf = input[start];
+    let flg = input[start + 1];
     // FCHECK: CMF and FLG, viewed as a 16-bit big-endian value, must be a
     // multiple of 31 (RFC 1950 section 2.2, FCHECK).
     if (cmf as i32 * 256 + flg as i32) % 31 != 0 {
@@ -1348,11 +1451,9 @@ pub fn inflate_zlib(input: &ByteList, max_output: i32 = i32::MAX) -> Result<Byte
         return Result::Err(ZlibError::PresetDictionaryNotSupported);
     }
 
-    // ADLER32 follows the DEFLATE data, wherever that ends, and bytes after it
-    // are ignored, as bytes after the last gzip member are (RFC 1950 section 2.2).
-    let linear = LinearArray::<u8>::of_bytes(input, 2, input.len() - 2);
-    let mut output = Output::new(max_output);
-    let trailer = 2 + inflate_raw_ex(&linear, 0, linear.len(), &mut output)?;
+    // ADLER32 follows the DEFLATE data, wherever that ends (RFC 1950 section 2.2).
+    let data_start = start + 2;
+    let trailer = data_start + inflate_raw_ex(linear, data_start, linear.len() - data_start, output)?;
     if trailer + 4 > input.len() {
         builtin::cold_path();
         return Result::Err(ZlibError::TruncatedTrailer);
@@ -1360,14 +1461,13 @@ pub fn inflate_zlib(input: &ByteList, max_output: i32 = i32::MAX) -> Result<Byte
 
     // The checksum stores s2 in the high 16 bits, big-endian (RFC 1950 section
     // 2.2, ADLER32).
-    let computed = adler32_linear(adler32_init(), &output.bytes, 0, output.len);
+    let computed = adler32_linear(adler32_init(), &output.bytes, output.start, output.len - output.start);
     let stored = input[trailer] as u32 << 24 | input[trailer + 1] as u32 << 16 | input[trailer + 2] as u32 << 8 | input[trailer + 3] as u32;
     if computed != stored {
         builtin::cold_path();
         return Result::Err(ZlibError::Adler32Mismatch);
     }
-
-    return Result::Ok(output.to_list());
+    return Result::Ok(trailer + 4);
 }
 
 /// Compresses data into raw DEFLATE stored blocks (no actual compression).
@@ -2456,12 +2556,7 @@ fn get_deflate_config(level: i32) -> DeflateConfig {
     }
 }
 
-/// Compresses data as raw DEFLATE (RFC 1951) with no wrapper header or trailer.
-///
-/// `level` is 0-9 (0 = stored, 1 = fastest, 9 = best compression).
-/// `strategy` is one of `Z_DEFAULT_STRATEGY`, `Z_FILTERED`, `Z_HUFFMAN_ONLY`,
-/// `Z_RLE`, or `Z_FIXED`.
-pub fn deflate_raw(input: &ByteList, level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY) -> ByteList {
+fn deflate_raw(input: &ByteList, level: i32, strategy: i32) -> ByteList {
     // Stored blocks read the input as it is.
     if level == 0 {
         return deflate_stored(input);
@@ -2691,15 +2786,7 @@ fn zlib_wrap(deflated: &ByteList, level: i32, checksum: u32) -> ByteList {
     return output;
 }
 
-/// Compresses data in zlib format (RFC 1950).
-///
-/// `level` defaults to `Z_DEFAULT_COMPRESSION` and `strategy` defaults to
-/// `Z_DEFAULT_STRATEGY`.
-pub fn zlib_compress(
-    input: &ByteList,
-    level: i32 = Z_DEFAULT_COMPRESSION,
-    strategy: i32 = Z_DEFAULT_STRATEGY,
-) -> ByteList {
+fn zlib_compress(input: &ByteList, level: i32, strategy: i32) -> ByteList {
     // Stored blocks need no copy, so neither does their checksum.
     if level == 0 {
         let checksum = adler32(adler32_init(), input, 0, input.len());
@@ -2726,7 +2813,7 @@ global GZIP_FRESERVED: u8 = 0xE0;
 // Parse the gzip member header (RFC 1952 section 2.3) at `start`, and the
 // position just past it.
 
-fn gzip_parse_header(input: &ByteList, start: i32) -> Result<[GzipHeader, i32], ZlibError> {
+fn gzip_parse_header(input: ByteSlice, start: i32) -> Result<[GzipHeader, i32], ZlibError> {
     // The fixed header is 10 bytes: ID1, ID2, CM, FLG, MTIME(4), XFL, OS.
     if start + 10 > input.len() {
         builtin::cold_path();
@@ -2755,7 +2842,7 @@ fn gzip_parse_header(input: &ByteList, start: i32) -> Result<[GzipHeader, i32], 
     let mut header = GzipHeader::new();
     header.text = flags & GZIP_FTEXT != 0;
     header.hcrc = flags & GZIP_FHCRC != 0;
-    header.time = u32::from_le_at(input.as_byte_slice(), start + 4);
+    header.time = u32::from_le_at(input, start + 4);
     header.xflags = input[start + 8] as i32;
     header.os = input[start + 9] as i32;
     let mut pos = start + 10;
@@ -2768,7 +2855,7 @@ fn gzip_parse_header(input: &ByteList, start: i32) -> Result<[GzipHeader, i32], 
         let xlen = input[pos] as i32 | input[pos + 1] as i32 << 8;
         pos += 2;
         let extra_end = i32::min(pos + xlen, input.len());
-        header.extra = input[pos..<extra_end].to_list() as ByteList;
+        header.extra = input.slice(pos, extra_end).to_list() as ByteList;
         pos = extra_end;
     }
     if flags & GZIP_FNAME != 0 {
@@ -2795,91 +2882,65 @@ fn gzip_parse_header(input: &ByteList, start: i32) -> Result<[GzipHeader, i32], 
 // non-Latin-1 names. Invalid sequences are replaced with U+FFFD rather than
 // failing the parse, since these fields are best-effort metadata.
 
-fn read_header_string(input: &ByteList, pos: i32) -> [String, i32] {
+fn read_header_string(input: ByteSlice, pos: i32) -> [String, i32] {
     let mut end = pos;
     while end < input.len() && input[end] != 0 {
         end += 1;
     }
     return [
-        String::from_utf8_lossy(input[pos..<end] as ByteSlice),
+        String::from_utf8_lossy(input.slice(pos, end)),
         i32::min(end + 1, input.len()),
     ];
 }
 
-/// Decompresses gzip-wrapped data (RFC 1952), concatenating its members and failing
-/// with `ZlibError::OutputExceedsMax` once their output would pass `max_output`.
-pub fn inflate_gzip(input: &ByteList, max_output: i32 = i32::MAX) -> Result<ByteList, ZlibError> {
-    let linear = LinearArray::<u8>::of_bytes(input, 0, input.len());
-    let mut output = Output::new(max_output);
-    let mut member_start = 0;
+// Whether a gzip member, by its magic number, starts at `start`.
 
-    while member_start < input.len() {
-        // Check for another member
-        if member_start + 2 > input.len() {
-            break;
-        }
-        if input[member_start] != GZIP_MAGIC1 || input[member_start + 1] != GZIP_MAGIC2 {
-            // No more members
-            break;
-        }
-
-        let [_, data_start] = gzip_parse_header(input, member_start)?;
-        if data_start >= input.len() {
-            builtin::cold_path();
-            return Result::Err(ZlibError::HeaderExtendsPastEnd);
-        }
-
-        // A malformed DEFLATE member fails here, before `consumed` locates the trailer.
-        let consumed = inflate_raw_ex(&linear, data_start, input.len() - data_start, &mut output)?;
-        let member_len = output.len - output.start;
-
-        // The gzip trailer (RFC 1952 section 2.3.1) is CRC32 then ISIZE, each a
-        // 4-byte little-endian value, immediately after the DEFLATE member.
-        let trailer_pos = data_start + consumed;
-        if trailer_pos + 8 > input.len() {
-            builtin::cold_path();
-            return Result::Err(ZlibError::TruncatedTrailer);
-        }
-
-        let computed_crc = crc32_over(crc32_init(), &output.bytes, output.start, member_len);
-        if computed_crc != linear.load_at::<u32>(trailer_pos) {
-            builtin::cold_path();
-            return Result::Err(ZlibError::Crc32Mismatch);
-        }
-
-        // ISIZE is the member's size mod 2^32.
-        if linear.load_at::<u32>(trailer_pos + 4) != member_len as u32 {
-            builtin::cold_path();
-            return Result::Err(ZlibError::IsizeMismatch);
-        }
-
-        // Move to next member
-        member_start = trailer_pos + 8;
-    }
-
-    if output.len == 0 && member_start == 0 {
-        builtin::cold_path();
-        return Result::Err(ZlibError::DataTooShort);
-    }
-
-    return Result::Ok(output.to_list());
+fn starts_gzip_member(input: ByteSlice, start: i32) -> bool {
+    return start + 2 <= input.len() && input[start] == GZIP_MAGIC1 && input[start + 1] == GZIP_MAGIC2;
 }
 
-/// Auto-detects the wrapper format (zlib or gzip) and decompresses, failing with
-/// `ZlibError::OutputExceedsMax` once the output would pass `max_output`.
-pub fn uncompress(input: &ByteList, max_output: i32 = i32::MAX) -> Result<ByteList, ZlibError> {
-    if input.len() < 2 {
+// A gzip member (RFC 1952 section 2.3) at `start`: its header, and where it ends.
+
+fn gzip_member_at(
+    input: ByteSlice,
+    linear: &LinearArray<u8>,
+    start: i32,
+    output: &mut Output,
+) -> Result<[GzipHeader, i32], ZlibError> {
+    let [header, data_start] = gzip_parse_header(input, start)?;
+    if data_start >= input.len() {
         builtin::cold_path();
-        return Result::Err(ZlibError::DataTooShort);
+        return Result::Err(ZlibError::HeaderExtendsPastEnd);
     }
-    if input[0] == GZIP_MAGIC1 && input[1] == GZIP_MAGIC2 {
-        return inflate_gzip(input, max_output);
+
+    // A malformed DEFLATE member fails here, before `consumed` locates the trailer.
+    let consumed = inflate_raw_ex(linear, data_start, input.len() - data_start, output)?;
+    let member_len = output.len - output.start;
+
+    // The gzip trailer (RFC 1952 section 2.3.1) is CRC32 then ISIZE, each a
+    // 4-byte little-endian value, immediately after the DEFLATE member.
+    let trailer_pos = data_start + consumed;
+    if trailer_pos + 8 > input.len() {
+        builtin::cold_path();
+        return Result::Err(ZlibError::TruncatedTrailer);
     }
-    return inflate_zlib(input, max_output);
+
+    let computed_crc = crc32_over(crc32_init(), &output.bytes, output.start, member_len);
+    if computed_crc != linear.load_at::<u32>(trailer_pos) {
+        builtin::cold_path();
+        return Result::Err(ZlibError::Crc32Mismatch);
+    }
+
+    // ISIZE is the member's size mod 2^32.
+    if linear.load_at::<u32>(trailer_pos + 4) != member_len as u32 {
+        builtin::cold_path();
+        return Result::Err(ZlibError::IsizeMismatch);
+    }
+    return Result::Ok([header, trailer_pos + 8]);
 }
 
-/// A gzip header (RFC 1952) used by `gzip_compress` to set
-/// optional fields and by `inflate_get_gzip_header` to report them.
+/// A gzip header (RFC 1952): what `compress` writes for `Format::Gzip`, and
+/// what `decode` reads back.
 pub struct GzipHeader {
     text: bool,  // true if probably ASCII text
     time: u32,  // modification time (Unix timestamp)
@@ -2985,13 +3046,38 @@ impl GzipHeader {
     }
 }
 
-/// Compresses data as one gzip member (RFC 1952). `header` sets MTIME, the file
-/// name, the comment and the other optional fields; the default sets none.
-pub fn gzip_compress(
+/// Compresses `input` as one stream of `format`.
+///
+/// `level` is 0-9 (0 = stored, 1 = fastest, 9 = best compression).
+/// `strategy` is one of `Z_DEFAULT_STRATEGY`, `Z_FILTERED`, `Z_HUFFMAN_ONLY`,
+/// `Z_RLE`, or `Z_FIXED`. For `Format::Gzip`, `header` sets MTIME, the file
+/// name, the comment and the other optional fields; the default sets none, and
+/// the other formats have no header to set.
+pub fn compress(
     input: &ByteList,
+    format: Format,
     level: i32 = Z_DEFAULT_COMPRESSION,
     strategy: i32 = Z_DEFAULT_STRATEGY,
     header: &GzipHeader = &GzipHeader::new(),
+) -> ByteList {
+    match format {
+        _::Raw => {
+            return deflate_raw(input, level, strategy);
+        },
+        _::Zlib => {
+            return zlib_compress(input, level, strategy);
+        },
+        _::Gzip => {
+            return gzip_compress(input, level, strategy, header);
+        },
+    }
+}
+
+fn gzip_compress(
+    input: &ByteList,
+    level: i32,
+    strategy: i32,
+    header: &GzipHeader,
 ) -> ByteList {
     let deflated = deflate_raw(input, level, strategy);
     let mut output = ByteList::with_capacity(deflated.len() + 64);
@@ -3064,28 +3150,15 @@ pub fn gzip_compress(
     return output;
 }
 
-/// Parses and returns the gzip header without decompressing the body.
-pub fn inflate_get_gzip_header(input: &ByteList) -> Result<GzipHeader, ZlibError> {
-    let [header, _] = gzip_parse_header(input, 0)?;
-    return Result::Ok(header);
-}
-
-// Format selection for streaming API.
-
-pub global ZLIB_FORMAT: i32 = 0;
-pub global RAW_FORMAT: i32 = 1;
-pub global GZIP_FORMAT: i32 = 2;
-
 /// Streaming deflate compressor.
 ///
 /// Buffer chunks via `update`, then call `finish` once to emit the compressed
 /// output. `compress` is a single-shot variant that compresses one input
-/// without buffering. The output wrapper is selected by `format` (defaults to
-/// `ZLIB_FORMAT`).
+/// without buffering.
 pub struct DeflateStream {
     level: i32,
     strategy: i32,
-    format: i32,
+    format: Format,
     buffer: ByteList,
     finished: bool,
     total_in: i32,
@@ -3094,12 +3167,11 @@ pub struct DeflateStream {
 }
 
 impl DeflateStream {
-    /// Creates a stream emitting `format` (`ZLIB_FORMAT`, `RAW_FORMAT`, or
-    /// `GZIP_FORMAT`).
+    /// Creates a stream emitting `format`.
     pub fn new(
+        format: Format,
         level: i32 = Z_DEFAULT_COMPRESSION,
         strategy: i32 = Z_DEFAULT_STRATEGY,
-        format: i32 = ZLIB_FORMAT,
     ) -> DeflateStream {
         return DeflateStream {
             level,
@@ -3114,8 +3186,7 @@ impl DeflateStream {
     }
 
     /// Attaches a custom gzip header. The header is only emitted when the
-    /// stream's format is `GZIP_FORMAT`; it is ignored for the zlib and raw
-    /// formats.
+    /// stream's format is `Format::Gzip`; the other formats have none.
     pub fn set_header(&mut self, header: &GzipHeader) {
         self.gzip_header = *header;
     }
@@ -3184,7 +3255,7 @@ impl DeflateStream {
         contract !self.is_finished()
     {
         self.finished = true;
-        let result = self.compress_internal(&self.buffer);
+        let result = compress(&self.buffer, self.format, self.level, self.strategy, &self.gzip_header);
         self.total_in += self.buffer.len();
         self.total_out += result.len();
         return result;
@@ -3196,101 +3267,10 @@ impl DeflateStream {
         contract !self.is_finished()
     {
         self.finished = true;
-        let result = self.compress_internal(input);
+        let result = compress(input, self.format, self.level, self.strategy, &self.gzip_header);
         self.total_in += input.len();
         self.total_out += result.len();
         return result;
-    }
-
-    fn compress_internal(&self, input: &ByteList) -> ByteList {
-        if self.format == RAW_FORMAT {
-            return deflate_raw(input, self.level, self.strategy);
-        } else if self.format == GZIP_FORMAT {
-            return gzip_compress(input, self.level, self.strategy, &self.gzip_header);
-        }
-        return zlib_compress(input, self.level, self.strategy);
-    }
-}
-
-/// Streaming inflate decompressor.
-///
-/// Buffer compressed chunks via `update`, then call `finish` once to produce
-/// the decompressed output. `decompress` is a single-shot variant.
-pub struct InflateStream {
-    format: i32,
-    buffer: ByteList,
-    total_in: i32,
-    total_out: i32,
-}
-
-/// Format value that asks an `InflateStream` to auto-detect zlib or gzip
-/// framing from the magic bytes.
-pub global AUTO_FORMAT: i32 = -1;
-
-impl InflateStream {
-    /// Creates a stream for input in `format`
-    /// (`ZLIB_FORMAT`, `RAW_FORMAT`, `GZIP_FORMAT`, or `AUTO_FORMAT`).
-    pub fn new(format: i32 = ZLIB_FORMAT) -> InflateStream {
-        return InflateStream {
-            format,
-            buffer: [],
-            total_in: 0,
-            total_out: 0,
-        };
-    }
-
-    /// Returns the cumulative number of input bytes consumed across all
-    /// `finish` calls.
-    pub fn get_total_in(&self) -> i32 {
-        return self.total_in;
-    }
-
-    /// Returns the cumulative number of output bytes produced across all
-    /// `finish` calls.
-    pub fn get_total_out(&self) -> i32 {
-        return self.total_out;
-    }
-
-    /// Discards buffered input and counters so the stream can be reused.
-    /// `format` is preserved.
-    pub fn reset(&mut self) {
-        self.buffer = [];
-        self.total_in = 0;
-        self.total_out = 0;
-    }
-
-    /// Returns an independent copy of this stream, including buffered input.
-    pub fn copy(&self) -> InflateStream {
-        return *self;
-    }
-
-    /// Appends `chunk` to the buffered compressed input.
-    pub fn update(&mut self, chunk: &ByteList) {
-        self.buffer.extend(chunk);
-    }
-
-    /// Decompresses the buffered input into at most `max_output` bytes and
-    /// clears the buffer. The stream may be reused for further input.
-    pub fn finish(&mut self, max_output: i32 = i32::MAX) -> Result<ByteList, ZlibError> {
-        let result = self.decompress(&self.buffer, max_output)?;
-        self.total_in += self.buffer.len();
-        self.total_out += result.len();
-        self.buffer = [];
-        return Result::Ok(result);
-    }
-
-    /// Decompresses `input` in one shot into at most `max_output` bytes, using
-    /// the stream's `format`. Does not touch the internal buffer.
-    pub fn decompress(&self, input: &ByteList, max_output: i32 = i32::MAX) -> Result<ByteList, ZlibError> {
-        if self.format == RAW_FORMAT {
-            return inflate_raw(input, max_output);
-        } else if self.format == GZIP_FORMAT {
-            return inflate_gzip(input, max_output);
-        } else if self.format == AUTO_FORMAT {
-            return uncompress(input, max_output);
-        }
-        // ZLIB_FORMAT (default)
-        return inflate_zlib(input, max_output);
     }
 }
 

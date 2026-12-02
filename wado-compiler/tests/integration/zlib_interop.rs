@@ -252,24 +252,6 @@ fn wado_inflate_gzip(data: &[u8]) -> Vec<u8> {
     parse_bytes(&run_component(inflate_component(), &stdin))
 }
 
-fn wado_inflate_stream_raw(data: &[u8]) -> Vec<u8> {
-    let mut stdin = vec![3u8];
-    stdin.extend_from_slice(data);
-    parse_bytes(&run_component(inflate_component(), &stdin))
-}
-
-fn wado_inflate_stream_gzip(data: &[u8]) -> Vec<u8> {
-    let mut stdin = vec![4u8];
-    stdin.extend_from_slice(data);
-    parse_bytes(&run_component(inflate_component(), &stdin))
-}
-
-fn wado_inflate_stream_auto(data: &[u8]) -> Vec<u8> {
-    let mut stdin = vec![5u8];
-    stdin.extend_from_slice(data);
-    parse_bytes(&run_component(inflate_component(), &stdin))
-}
-
 fn zlib_rs_compress(input: &[u8], level: i32) -> Vec<u8> {
     let bound = zlib_rs::compress_bound(input.len());
     let mut output = vec![0u8; bound];
@@ -751,7 +733,7 @@ fn wado_deflate_stream_raw_decompressed_by_zlib_rs() {
     let decompressed = zlib_rs_inflate_raw(&compressed);
     assert_eq!(
         decompressed, input,
-        "DeflateStream RAW_FORMAT cross-inflate failed"
+        "DeflateStream Format::Raw cross-inflate failed"
     );
 }
 
@@ -762,51 +744,7 @@ fn wado_deflate_stream_gzip_decompressed_by_zlib_rs() {
     let decompressed = zlib_rs_gzip_decompress(&compressed);
     assert_eq!(
         decompressed, input,
-        "DeflateStream GZIP_FORMAT cross-inflate failed"
-    );
-}
-
-#[test]
-fn wado_inflate_stream_raw_from_zlib_rs() {
-    let input = b"Inflate raw from zlib-rs";
-    let compressed = zlib_rs_deflate_raw(input, 6);
-    let decompressed = wado_inflate_stream_raw(&compressed);
-    assert_eq!(
-        decompressed, input,
-        "InflateStream RAW_FORMAT from zlib-rs failed"
-    );
-}
-
-#[test]
-fn wado_inflate_stream_gzip_from_zlib_rs() {
-    let input = b"Inflate gzip from zlib-rs";
-    let compressed = zlib_rs_gzip_compress(input, 6);
-    let decompressed = wado_inflate_stream_gzip(&compressed);
-    assert_eq!(
-        decompressed, input,
-        "InflateStream GZIP_FORMAT from zlib-rs failed"
-    );
-}
-
-#[test]
-fn wado_inflate_stream_auto_format_zlib() {
-    let input = b"Auto detect zlib";
-    let compressed = zlib_rs_compress(input, 6);
-    let decompressed = wado_inflate_stream_auto(&compressed);
-    assert_eq!(
-        decompressed, input,
-        "InflateStream AUTO_FORMAT with zlib input failed"
-    );
-}
-
-#[test]
-fn wado_inflate_stream_auto_format_gzip() {
-    let input = b"Auto detect gzip";
-    let compressed = zlib_rs_gzip_compress(input, 6);
-    let decompressed = wado_inflate_stream_auto(&compressed);
-    assert_eq!(
-        decompressed, input,
-        "InflateStream AUTO_FORMAT with gzip input failed"
+        "DeflateStream Format::Gzip cross-inflate failed"
     );
 }
 

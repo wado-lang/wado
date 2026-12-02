@@ -8,9 +8,10 @@
 //!
 //! - `1 format level strategy u32:len plain u32:len stream`: core:zlib
 //!   compressed `plain` into `stream`.
-//! - `2 format u32:len stream 0 u32:len out` or `2 format u32:len stream 1
-//!   u32:len error`: what core:zlib decoded from `stream`, or the error it
-//!   returned.
+//! - `2 format u32:len stream answer answer`: what core:zlib's `decompress`,
+//!   then its `decode`, made of `stream`. An answer is `0 u32:len out`, which
+//!   for `decode` is followed by `u32:rest`, the length of what it left; or
+//!   `1 u32:len error`.
 //! - `3 u32:len data u32:adler32 u32:crc32`: core:zlib's checksums of `data`.
 //!
 //! `format` is 0 for raw DEFLATE, 1 for zlib and 2 for gzip.
@@ -25,18 +26,12 @@ use {
     crc32,
     adler32_init,
     crc32_init,
-    deflate_raw,
-    zlib_compress,
-    gzip_compress,
-    inflate_raw,
-    inflate_zlib,
-    inflate_gzip,
+    Format,
+    compress,
+    decode,
+    decompress,
     ZlibError,
 } from "core:zlib";
-
-global RAW: i32 = 0;
-global ZLIB: i32 = 1;
-global GZIP: i32 = 2;
 
 fn push_u32(out: &mut ByteList, n: i32) {
     out.push_le(n as u32);
@@ -47,24 +42,9 @@ fn push_bytes(out: &mut ByteList, bytes: &ByteList) {
     out.extend(bytes);
 }
 
-fn compress(format: i32, plain: &ByteList, level: i32, strategy: i32) -> ByteList {
-    if format == RAW {
-        return deflate_raw(plain, level, strategy);
-    }
-    if format == ZLIB {
-        return zlib_compress(plain, level, strategy);
-    }
-    return gzip_compress(plain, level, strategy);
-}
-
-fn inflate(format: i32, stream: &ByteList) -> Result<ByteList, ZlibError> {
-    if format == RAW {
-        return inflate_raw(stream);
-    }
-    if format == ZLIB {
-        return inflate_zlib(stream);
-    }
-    return inflate_gzip(stream);
+fn push_error(out: &mut ByteList, e: ZlibError) {
+    out.push(1);
+    push_bytes(out, &(`${e:?}`.bytes().collect() as ByteList));
 }
 
 fn random_bytes(rng: &mut Xoshiro256pp, len: i32) -> ByteList {
@@ -133,7 +113,7 @@ fn plain_input(rng: &mut Xoshiro256pp) -> ByteList {
 }
 
 /// `stream` damaged in one of the ways a decoder must survive.
-fn mutate(rng: &mut Xoshiro256pp, format: i32, stream: &ByteList) -> ByteList {
+fn mutate(rng: &mut Xoshiro256pp, format: Format, stream: &ByteList) -> ByteList {
     let mut out = *stream;
     let kind = rng.random_range(0..<7);
     if out.is_empty() || kind == 0 {
@@ -150,14 +130,14 @@ fn mutate(rng: &mut Xoshiro256pp, format: i32, stream: &ByteList) -> ByteList {
         out.extend(&random_bytes(rng, rng.random_range(1..=8)));
     } else if kind == 4 {
         out[rng.random_range(0..<out.len())] = rng.next_u64() as u8;
-    } else if kind == 5 && format == ZLIB && out.len() >= 2 {
+    } else if kind == 5 && format == Format::Zlib && out.len() >= 2 {
         // Any CMF and FLG that pass the FCHECK test.
         let cmf = rng.next_u64() as u8 as i32;
         let flg_high = rng.next_u64() as u8 as i32 & 0xE0;
         let check = (31 - (cmf * 256 + flg_high) % 31) % 31;
         out[0] = cmf as u8;
         out[1] = (flg_high | check) as u8;
-    } else if kind == 5 && format == GZIP && out.len() >= 4 {
+    } else if kind == 5 && format == Format::Gzip && out.len() >= 4 {
         let flag_bit: i32 = rng.random_range(0..<8);
         out[3] = out[3] | (1 << flag_bit) as u8;
     } else if out.len() >= 4 {
@@ -179,22 +159,23 @@ export fn run() with (Stdout, Environment, Preopens, MonotonicClock) {
     let mut inflate_ns: u64 = 0;
     let mut plain_bytes: i64 = 0;
     for let _ of 0..<cases {
-        let format = rng.random_range(0..<3);
+        let format_code = rng.random_range(0..<3);
+        let format = ([Format::Raw, Format::Zlib, Format::Gzip] as List<Format>)[format_code];
         let level = rng.random_range(0..=9);
         let strategy = rng.random_range(0..=4);
         let plain = plain_input(&mut rng);
 
         let start = MonotonicClock::now();
-        let stream = compress(format, &plain, level, strategy);
+        let stream = compress(&plain, format, level, strategy);
         let compressed = MonotonicClock::now();
-        let round = inflate(format, &stream);
+        let round = decompress(&stream, format);
         inflate_ns += (MonotonicClock::now() - compressed) as u64;
         deflate_ns += (compressed - start) as u64;
         plain_bytes += plain.len() as i64;
         assert round matches { Ok(r) && r == plain };
 
         corpus.push(1);
-        corpus.push(format as u8);
+        corpus.push(format_code as u8);
         corpus.push(level as u8);
         corpus.push(strategy as u8);
         push_bytes(&mut corpus, &plain);
@@ -203,17 +184,22 @@ export fn run() with (Stdout, Environment, Preopens, MonotonicClock) {
         for let _ of 0..<4 {
             let damaged = mutate(&mut rng, format, &stream);
             corpus.push(2);
-            corpus.push(format as u8);
+            corpus.push(format_code as u8);
             push_bytes(&mut corpus, &damaged);
-            match inflate(format, &damaged) {
+            match decompress(&damaged, format) {
                 Ok(out) => {
                     corpus.push(0);
                     push_bytes(&mut corpus, &out);
                 },
-                Err(e) => {
-                    corpus.push(1);
-                    push_bytes(&mut corpus, &(`${e:?}`.bytes().collect() as ByteList));
+                Err(e) => push_error(&mut corpus, e),
+            }
+            match decode(&damaged, format) {
+                Ok(d) => {
+                    corpus.push(0);
+                    push_bytes(&mut corpus, &d.output);
+                    push_u32(&mut corpus, d.rest.len());
                 },
+                Err(e) => push_error(&mut corpus, e),
             }
         }
 
