@@ -1,0 +1,37 @@
+// A closure argument's `?` converts into the error type the call's annotation
+// settles, as it does into one a turbofish spells: the expected type reaches
+// the callee's return before its arguments are typed.
+
+struct Wrap {
+    v: String,
+}
+
+impl From<String> for Wrap {
+    fn from(v: String) -> Wrap {
+        return Wrap { v };
+    }
+}
+
+fn fail() -> Result<i32, String> {
+    return Result::Err("x");
+}
+
+fn call<E>(f: fn() -> Result<i32, E>) -> Result<i32, E> {
+    return f();
+}
+
+test "a turbofish settles the closure's error type" {
+    let w = call::<Wrap>(|| {
+        let n = fail()?;
+        return Result::Ok(n);
+    });
+    assert w matches { Err(e) && e.v == "x" };
+}
+
+test "an annotation settles the closure's error type" {
+    let w: Result<i32, Wrap> = call(|| {
+        let n = fail()?;
+        return Result::Ok(n);
+    });
+    assert w matches { Err(e) && e.v == "x" };
+}
