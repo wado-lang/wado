@@ -1000,8 +1000,10 @@ async fn compile_artifact(
     let compile_start = Instant::now();
     let scope = run_cache.scoped();
     // A file with no test runs nothing, so its component would be discarded.
-    // `O0` removes no code, so every diagnostic still lands.
+    // `O0` removes no code, so every diagnostic still lands. The read is
+    // observed, so an edit before the compile's own read is caught as one.
     let untested = std::fs::read_to_string(&path).is_ok_and(|source| {
+        scope.observe(Path::new(&path), None, source.as_bytes());
         !wado_compiler::parse(&source)
             .ast
             .items

@@ -10,7 +10,8 @@ Whether a diagnostic is reported never depends on the optimization level or on
 what the program's entry points reach. A compilation judges every function and
 global of its entry module, called or not, and what that module reaches.
 `wado test` compiles every file of a package as an entry, so it judges the
-whole package.
+whole package. Where the compiler falls short of this, the shortfall is a known
+gap in [WEP: Diagnostics Judge the Source as Written](./wep-2026-12-02-whole-program-diagnostics.md).
 
 [`#[allow(...)]`](./spec-attributes.md#allow) waives a lint. A lint reports
 only in [the modules of the package](./spec-packages.md#the-modules-of-a-package)
@@ -628,10 +629,3 @@ on the module, waives it, as for a component that only ever runs under `wado`.
 - A constant operand is made of literals only. An immutable `global` or an
   associated constant such as `i32::MAX` is not one, even where its value is
   known before the program runs, so `i32::MAX + 1` is not reported.
-- A generic body is judged once per instance the program makes of it, so one
-  never instantiated is judged only as far as its declared bounds allow.
-- Some errors are found only once the program is optimized: a trait bound the
-  earlier checks let through, a `#[cm]` member no import binds, and those about
-  the imports a component plans (`unportable_import`, an import only the test
-  world links, a Kiln generator's forbidden imports). Code the optimizer
-  removes escapes them.
