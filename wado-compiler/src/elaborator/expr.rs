@@ -5632,7 +5632,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `Result<u, F>`. `None` when there is no payload or the return type is not
     /// an Option/Result (a `?`-misuse `resolve_question_mark` reports).
     fn question_mark_operand_expected(
-        &self,
+        &mut self,
         expected_payload: Option<TypeId>,
         return_type: TypeId,
     ) -> Option<TypeId> {
@@ -5654,8 +5654,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return None;
             }
         };
+        // `?` converts any error into the function's, so the operand's own
+        // error type stays open: naming the function's would hand a closure
+        // inside the operand an error type it never returns.
+        let open_err = result_err.map(|_| self.mint_infer_var());
         let mut tt = self.tysys.type_table.borrow_mut();
-        Some(match result_err {
+        Some(match open_err {
             None => tt.make_option(u),
             Some(err) => tt.make_result(u, err),
         })
@@ -5772,6 +5776,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             _ => panic!("? return type must be Result<U, F>"),
         };
         drop(tt);
+        // An error type nothing in the operand settled is the function's own,
+        // which `?` then passes through unconverted.
+        let mut inner_err_type = self.apply_infer_holes(inner_err_type);
+        if self.tysys.type_table.borrow().is_infer_var(inner_err_type) {
+            self.equate(inner_err_type, outer_err_type);
+            inner_err_type = outer_err_type;
+        }
 
         // The `$qm_v` local is allocated for walk-order parity; reify rebuilds
         // the `?` desugar and its own bindings, so the index is not kept here.

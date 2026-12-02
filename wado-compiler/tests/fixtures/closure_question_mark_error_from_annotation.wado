@@ -1,6 +1,8 @@
 // A closure argument's `?` converts into the error type the call's annotation
 // settles, as it does into one a turbofish spells: the expected type reaches
-// the callee's return before its arguments are typed.
+// the callee's return before its arguments are typed. Under an outer `?` the
+// closure's error type is its own, since that `?` converts whatever it is, and
+// only an error type nothing settles is the enclosing function's.
 
 struct Wrap {
     v: String,
@@ -12,12 +14,22 @@ impl From<String> for Wrap {
     }
 }
 
+impl From<i32> for Wrap {
+    fn from(v: i32) -> Wrap {
+        return Wrap { v: `${v}` };
+    }
+}
+
 fn fail() -> Result<i32, String> {
     return Result::Err("x");
 }
 
 fn call<E>(f: fn() -> Result<i32, E>) -> Result<i32, E> {
     return f();
+}
+
+fn ok<E>() -> Result<i32, E> {
+    return Result::Ok(7);
 }
 
 test "a turbofish settles the closure's error type" {
@@ -34,4 +46,32 @@ test "an annotation settles the closure's error type" {
         return Result::Ok(n);
     });
     assert w matches { Err(e) && e.v == "x" };
+}
+
+fn through_call() -> Result<i32, Wrap> {
+    let n: i32 = call(|| {
+        return fail();
+    })?;
+    return Result::Ok(n);
+}
+
+fn through_map_err() -> Result<i32, Wrap> {
+    let n: i32 = fail().map_err(|e| {
+        return e.len();
+    })?;
+    return Result::Ok(n);
+}
+
+fn unsettled() -> Result<i32, String> {
+    let n: i32 = ok()?;
+    return Result::Ok(n);
+}
+
+test "an outer `?` converts the error type the closure returns" {
+    assert through_call() matches { Err(e) && e.v == "x" };
+    assert through_map_err() matches { Err(e) && e.v == "1" };
+}
+
+test "an error type nothing settles is the function's own" {
+    assert unsettled() matches { Ok(7) };
 }

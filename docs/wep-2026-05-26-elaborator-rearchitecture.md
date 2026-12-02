@@ -117,6 +117,12 @@ Reify                      — facts in, TIR out; the only reader of sugar
 Checks                     — TIR in, diagnostics out
 ```
 
+Until
+[the checks read sugar rather than TIR](#the-checks-read-sugar-rather-than-tir),
+the code still differs from this design. The checks read the AST, reify gates
+on liveness and `build_tir`, and `CaptureWritesCollector` decides a closure's
+captures.
+
 ### Phase order
 
 ```
@@ -536,9 +542,10 @@ Three boundary invariants keep it that way:
 
 - Fail-loud, not fail-safe. Reify does not fall back to recomputation when a
   fact is absent; every decision-bearing read is an `.expect`. Exactly one
-  type resolution survives, `resolve_global_type`: the global read for a snapshot-rehydrated
-  callee module, whose `ModuleSemantics` legitimately carries no
-  `current_module_globals` — a documented exception, not a fallback.
+  type resolution survives, `resolve_global_type`: the global read for a
+  snapshot-rehydrated callee module, whose `ModuleSemantics` legitimately
+  carries no `current_module_globals` — a documented exception, not a
+  fallback.
 - Every body fact is read through its `ann_*` accessor, so the walk reify is
   replaying is the walk it reads. A direct `sem.types` read of a `BodyFacts`
   map sees the module's own walk with each tuple `for-of` element's entries
@@ -716,9 +723,9 @@ It walks from the roots and drops every function no root reaches, so `lower`
 never translates it and `optimize` never walks it. On the Gale generator at
 `-O1`, timed against the same compile with `prune` skipped (three runs each):
 
-| Functions after monomorphization | Pruned | `lower` time | `optimize` time |
-| -------------------------------: | -----: | -----------: | --------------: |
-|                            27389 |  13787 |         0.90 |            0.93 |
+| Functions after monomorphization | Pruned | `lower`, pruned / unpruned | `optimize`, pruned / unpruned |
+| -------------------------------: | -----: | -------------------------: | ----------------------------: |
+|                            27389 |  13787 |                       0.90 |                          0.93 |
 
 ```sh
 WADO_TRACE=prelower_reach wado compile -O1 --world core:kiln/generator \
@@ -879,8 +886,8 @@ walker frame rather than a query. One perspective swap is the retry a travelled
 expression gets when it spells a generic type only its own module imports
 ([`wep-2026-04-11-default-arguments.md`](./wep-2026-04-11-default-arguments.md)).
 The other is `in_trait_frame`, which reads a trait where it is written,
-whoever asks. The surviving suppression is the argument-classification probe. Every row
-whose count exceeds its target is on the [roadmap](#roadmap).
+whoever asks. The surviving suppression is the argument-classification probe.
+Every row whose count exceeds its target is on the [roadmap](#roadmap).
 
 ### Trade-offs
 

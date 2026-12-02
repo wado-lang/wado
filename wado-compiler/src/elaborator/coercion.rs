@@ -873,9 +873,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The type `arg` is checked against where it takes its type from context:
     /// `expected` with `hints` substituted, so `[]` for a `T` the site expects
     /// to be `List<i32>` is a `List<i32>`, not the empty tuple, and a closure's
-    /// `?` converts into the error type the site expects. A typed argument is
-    /// checked against `expected` alone, so it still decides what the hint
-    /// only suggests.
+    /// `?` converts into the error type the site expects. Any other argument
+    /// is checked against `expected` alone, so its own type still decides what
+    /// the hint only suggests.
     pub(super) fn context_expected(
         &self,
         arg: &Expr,
