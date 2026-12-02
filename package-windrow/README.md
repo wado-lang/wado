@@ -10,6 +10,17 @@ values the two sets agree on, so two sets that differ can still score 1.
 It reads only the tree, never types or name resolution, so it runs fast and
 works for any language Gale has a grammar for. It reads Rust and Wado.
 
+A name a function or a closure binds, such as a variable, a parameter, a
+generic parameter or a label, stands for any other, since a copy is free to
+rename it. So does a type, since a copy for another type is what a generic
+folds. Every other name is kept as written: a field, a method, a function
+called. Which names are bound is read off where the grammar binds them, and
+which are types off where it puts a type. Some names stand where a binding
+does, so they read as a variable too: a Rust unit variant in a pattern, such as
+`None`, the field `v` a Rust pattern renames in `P { v: w }`, and the `x` a
+Wado struct literal reads in `P { x }`. A Rust macro's metavariable, `$x`,
+keeps its spelling.
+
 ## Usage
 
 ```sh
@@ -101,10 +112,10 @@ counted. At 40 tokens and similarity 0.8:
 
 | Files | Measure       | Deduplications | Feature commits |
 | ----- | ------------- | -------------- | --------------- |
-| Rust  | shape         | 38% of 289     | 15% of 194      |
-| Rust  | shape + names | 44% of 289     | 23% of 194      |
-| Wado  | shape         | 39% of 72      | 12% of 122      |
-| Wado  | shape + names | 43% of 72      | 14% of 122      |
+| Rust  | shape         | 39% of 289     | 14% of 194      |
+| Rust  | shape + names | 45% of 289     | 24% of 194      |
+| Wado  | shape         | 33% of 84      | 17% of 123      |
+| Wado  | shape + names | 37% of 84      | 17% of 123      |
 
 Names find a few more deduplications, and in Rust more chance matches as well,
 so they are not on by default. A match on a feature commit is often a real copy
@@ -155,9 +166,9 @@ shown on that subset as well:
 
 | Detector      | Deduplications | Feature commits | Lists  |
 | ------------- | -------------- | --------------- | ------ |
-| Windrow       | 38% of 289     | 15% of 194      | full   |
+| Windrow       | 39% of 289     | 14% of 194      | full   |
 | jscpd         | 61% of 289     | 43% of 194      | full   |
-| Windrow       | 21% of 56      | 16% of 38       | subset |
+| Windrow       | 23% of 56      | 13% of 38       | subset |
 | jscpd         | 34% of 56      | 42% of 38       | subset |
 | similarity-rs | 77% of 56      | 58% of 38       | subset |
 
