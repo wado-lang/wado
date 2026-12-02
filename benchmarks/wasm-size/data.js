@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796218223442,
+  "lastUpdate": 1796224657808,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86209,6 +86209,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/4ee00d6ba338e2ec9eded893d777a66e9fe6ea3f"
         },
         "date": 1796218222561,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27523,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dd740e844f5bcf81a6d717ef842afef4102b888c",
+          "message": "Merge pull request #2871 from wado-lang/ccr-5c72d3e2-12w5yr\n\nfix(gale-rust): lex a float literal after `..` as a range's bound",
+          "timestamp": "2026-12-02T23:52:31+09:00",
+          "tree_id": "17bb468c76fff8d8a0f98c68bd3dca0f53c89c49",
+          "url": "https://github.com/wado-lang/wado/commit/dd740e844f5bcf81a6d717ef842afef4102b888c"
+        },
+        "date": 1796224656685,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
