@@ -299,10 +299,10 @@ global global:core:prelude/traits.wado::$const_obj_26: ref "core:prelude/string.
 global global:core:prelude/numeric.wado::$const_obj_27: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
 global global:core:prelude/traits.wado::$const_obj_28: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 };
 global global:core:prelude/traits.wado::$const_obj_29: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 101, 114, 105, 97, 108, 105, 122, 101, 69, 114, 114, 111, 114), used: 14 };
-global global:core:serde::$const_obj_38: ref Array<u8> = array.new_fixed<u8>(34, 58);
-global global:core:serde::$const_obj_39: ref Array<u8> = array.new_fixed<u8>(44, 34);
-global global:core:serde::$const_obj_40: ref Array<u8> = array.new_fixed<u8>(114, 105, 103, 104, 116);
-global global:core:serde::$const_obj_42: ref Array<u8> = array.new_fixed<u8>(108, 101, 102, 116);
+global global:core:serde::$const_obj_44: ref Array<u8> = array.new_fixed<u8>(34, 58);
+global global:core:serde::$const_obj_45: ref Array<u8> = array.new_fixed<u8>(44, 34);
+global global:core:serde::$const_obj_46: ref Array<u8> = array.new_fixed<u8>(114, 105, 103, 104, 116);
+global global:core:serde::$const_obj_48: ref Array<u8> = array.new_fixed<u8>(108, 101, 102, 116);
 
 fn "const_object_unhoist_unobserved.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -1698,9 +1698,9 @@ fn "core:serde/const_object_unhoist_unobserved.wado/Pair^core:serde/Serialize::s
     }
     start_29 = s.used;
     s.used = new_used_28;
-    builtin::array_copy<u8>(local.tee $load_4(s.repr), start_29, global:core:serde::$const_obj_42, 0, 4);
+    builtin::array_copy<u8>(local.tee $load_4(s.repr), start_29, global:core:serde::$const_obj_48, 0, 4);
     start_29 = start_29 + 4;
-    builtin::array_copy<u8>($load_4, start_29, global:core:serde::$const_obj_38, 0, 2);
+    builtin::array_copy<u8>($load_4, start_29, global:core:serde::$const_obj_44, 0, 2);
     if @unlikely(local.tee new_used_28(new_used_28 + 1) > builtin::array_len($load_4)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, new_used_28);
@@ -1739,16 +1739,16 @@ fn "core:serde/const_object_unhoist_unobserved.wado/Pair^core:serde/Serialize::s
         }
         start_29 = s.used;
         s.used = new_used_28;
-        builtin::array_copy<u8>(local.tee $load_4(s.repr), start_29, global:core:serde::$const_obj_39, 0, 2);
+        builtin::array_copy<u8>(local.tee $load_4(s.repr), start_29, global:core:serde::$const_obj_45, 0, 2);
         if @unlikely(local.tee new_used_28(new_used_28 + 7) > builtin::array_len($load_4)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, new_used_28);
         }
         start_29 = s.used;
         s.used = new_used_28;
-        builtin::array_copy<u8>(local.tee $load_4(s.repr), start_29, global:core:serde::$const_obj_40, 0, 5);
+        builtin::array_copy<u8>(local.tee $load_4(s.repr), start_29, global:core:serde::$const_obj_46, 0, 5);
         new_used_28 = start_29 + 5;
-        builtin::array_copy<u8>($load_4, new_used_28, global:core:serde::$const_obj_38, 0, 2);
+        builtin::array_copy<u8>($load_4, new_used_28, global:core:serde::$const_obj_44, 0, 2);
         break $inline_core_json_write_plain_key__core_prelude_string_wado_String__spec1_5;
     };
     "core:json/core:json/write_escaped_string<&core:prelude/string.wado/String>"(s, v_151);

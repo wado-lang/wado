@@ -75,7 +75,7 @@ fn eliminate_dead_arguments_round(
 
     // Phase 3: rewrite signatures and call sites. dae is interprocedural and
     // scans all functions, but reports exactly the ones it touched so the gated
-    // passes re-examine only those and their call-graph neighbours.
+    // passes re-examine only those.
     let touched = apply_dae(project, &confirmed, &exec);
     let rewrote = !touched.is_empty();
     debug_assert!(
