@@ -4018,7 +4018,7 @@ fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
     if pos < tokens.len() {
         match tokens[pos] {
             == TK_LIT_SEMI => {
-                let alt = atn_dfa_0(tokens, pos + 1);
+                let alt = atn_dfa_loop_0(tokens, pos + 1, 0);
                 if alt >= 0 { return alt; }
             },
             _ => {},
@@ -4027,19 +4027,27 @@ fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
     return atn_predict_once(&ATN_SIM, 1, atn, tokens, pos, TK_EOF, min_prec);
 }
 
-fn atn_dfa_0(tokens: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_LIT_SEMI => {
-                let alt = atn_dfa_0(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_LIT_k | == TK_LIT_a | == TK_LIT_b => {
-                return 0;
-            },
-            _ => {},
-        };
+fn atn_dfa_loop_0(tokens: &Array<i32>, pos: i32, at_node: i32) -> i32 {
+    let mut pos = pos;
+    let mut at_node = at_node;
+    loop {
+        if at_node == 0 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TK_LIT_SEMI => {
+                        pos = pos + 1;
+                        at_node = 0;
+                        continue;
+                    },
+                    == TK_LIT_k | == TK_LIT_a | == TK_LIT_b => {
+                        return 0;
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        return -1;
     }
-    return -1;
 }
 

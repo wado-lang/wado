@@ -5421,7 +5421,7 @@ fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
                 return 1;
             },
             == TK_SCRIPTLET => {
-                let alt = atn_dfa_1(tokens, pos + 1);
+                let alt = atn_dfa_loop_1(tokens, pos + 1, 1);
                 if alt >= 0 { return alt; }
             },
             == TK_SEA_WS => {
@@ -5455,7 +5455,7 @@ fn atn_decide_2(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
                 return 1;
             },
             == TK_SCRIPTLET => {
-                let alt = atn_dfa_7(tokens, pos + 1);
+                let alt = atn_dfa_loop_3(tokens, pos + 1, 7);
                 if alt >= 0 { return alt; }
             },
             == TK_SEA_WS => {
@@ -5489,7 +5489,7 @@ fn atn_decide_4(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
                 return 1;
             },
             == TK_SCRIPTLET => {
-                let alt = atn_dfa_11(tokens, pos + 1);
+                let alt = atn_dfa_loop_5(tokens, pos + 1, 11);
                 if alt >= 0 { return alt; }
             },
             == TK_SEA_WS => {
@@ -5529,27 +5529,27 @@ fn atn_decide_12(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec
     if pos < tokens.len() {
         match tokens[pos] {
             == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT => {
-                let alt = atn_dfa_23(tokens, pos + 1);
+                let alt = atn_dfa_loop_7(tokens, pos + 1, 23);
                 if alt >= 0 { return alt; }
             },
             == TK_SCRIPTLET => {
-                let alt = atn_dfa_21(tokens, pos + 1);
+                let alt = atn_dfa_loop_6(tokens, pos + 1, 21);
                 if alt >= 0 { return alt; }
             },
             == TK_SEA_WS => {
-                let alt = atn_dfa_22(tokens, pos + 1);
+                let alt = atn_dfa_loop_7(tokens, pos + 1, 22);
                 if alt >= 0 { return alt; }
             },
             == TK_SCRIPT_OPEN => {
-                let alt = atn_dfa_15(tokens, pos + 1);
+                let alt = atn_dfa_loop_6(tokens, pos + 1, 15);
                 if alt >= 0 { return alt; }
             },
             == TK_STYLE_OPEN => {
-                let alt = atn_dfa_16(tokens, pos + 1);
+                let alt = atn_dfa_loop_6(tokens, pos + 1, 16);
                 if alt >= 0 { return alt; }
             },
             == TK_TAG_OPEN => {
-                let alt = atn_dfa_19(tokens, pos + 1);
+                let alt = atn_dfa_loop_6(tokens, pos + 1, 19);
                 if alt >= 0 { return alt; }
             },
             _ => {},
@@ -5610,309 +5610,6 @@ fn atn_decide_17(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec
     return atn_predict_once(&ATN_SIM, 17, atn, tokens, pos, TK_EOF, min_prec);
 }
 
-fn atn_dfa_0(tokens: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT | == TK_SEA_WS => {
-                let alt = atn_dfa_0(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_SCRIPTLET | == TK_SCRIPT_OPEN | == TK_STYLE_OPEN | == TK_TAG_OPEN => {
-                return 0;
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
-fn atn_dfa_1(tokens: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT => {
-                let alt = atn_dfa_0(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_XML | == TK_DTD | == TK_SCRIPTLET | == TK_SCRIPT_OPEN | == TK_STYLE_OPEN | == TK_TAG_OPEN => {
-                return 0;
-            },
-            == TK_SEA_WS => {
-                let alt = atn_dfa_1(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
-fn atn_dfa_6(tokens: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT | == TK_SEA_WS => {
-                let alt = atn_dfa_6(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_SCRIPTLET | == TK_SCRIPT_OPEN | == TK_STYLE_OPEN | == TK_TAG_OPEN => {
-                return 0;
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
-fn atn_dfa_7(tokens: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT => {
-                let alt = atn_dfa_6(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_DTD | == TK_SCRIPTLET | == TK_SCRIPT_OPEN | == TK_STYLE_OPEN | == TK_TAG_OPEN => {
-                return 0;
-            },
-            == TK_SEA_WS => {
-                let alt = atn_dfa_7(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
-fn atn_dfa_10(tokens: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT | == TK_SEA_WS => {
-                let alt = atn_dfa_10(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_SCRIPTLET | == TK_SCRIPT_OPEN | == TK_STYLE_OPEN | == TK_TAG_OPEN => {
-                return 0;
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
-fn atn_dfa_11(tokens: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT => {
-                let alt = atn_dfa_10(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_SCRIPTLET | == TK_SCRIPT_OPEN | == TK_STYLE_OPEN | == TK_TAG_OPEN => {
-                return 0;
-            },
-            == TK_SEA_WS => {
-                let alt = atn_dfa_11(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
-fn atn_dfa_15(tokens: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_SCRIPT_BODY | == TK_SCRIPT_SHORT_BODY => {
-                let alt = atn_dfa_21(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
-fn atn_dfa_16(tokens: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_STYLE_BODY | == TK_STYLE_SHORT_BODY => {
-                let alt = atn_dfa_21(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
-fn atn_dfa_17(tokens: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_TAG_SLASH_CLOSE => {
-                let alt = atn_dfa_21(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_TAG_NAME => {
-                let alt = atn_dfa_17(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
-fn atn_dfa_18(tokens: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_TAG_SLASH_CLOSE => {
-                let alt = atn_dfa_21(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_TAG_NAME => {
-                let alt = atn_dfa_17(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
-fn atn_dfa_19(tokens: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_TAG_NAME => {
-                let alt = atn_dfa_18(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
-fn atn_dfa_20(tokens: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT | == TK_SCRIPTLET => {
-                let alt = atn_dfa_21(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_SEA_WS => {
-                return 1;
-            },
-            == TK_SCRIPT_OPEN => {
-                let alt = atn_dfa_15(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_STYLE_OPEN => {
-                let alt = atn_dfa_16(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_TAG_OPEN => {
-                let alt = atn_dfa_19(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
-fn atn_dfa_21(tokens: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT | == TK_SCRIPTLET => {
-                let alt = atn_dfa_21(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_SEA_WS => {
-                let alt = atn_dfa_20(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_SCRIPT_OPEN => {
-                let alt = atn_dfa_15(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_STYLE_OPEN => {
-                let alt = atn_dfa_16(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_TAG_OPEN => {
-                let alt = atn_dfa_19(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
-fn atn_dfa_22(tokens: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT => {
-                let alt = atn_dfa_23(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_SCRIPTLET => {
-                let alt = atn_dfa_21(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_SEA_WS => {
-                return 1;
-            },
-            == TK_SCRIPT_OPEN => {
-                let alt = atn_dfa_15(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_STYLE_OPEN => {
-                let alt = atn_dfa_16(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_TAG_OPEN => {
-                let alt = atn_dfa_19(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
-fn atn_dfa_23(tokens: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT => {
-                let alt = atn_dfa_23(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_SCRIPTLET => {
-                let alt = atn_dfa_21(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_SEA_WS => {
-                let alt = atn_dfa_22(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_SCRIPT_OPEN => {
-                let alt = atn_dfa_15(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_STYLE_OPEN => {
-                let alt = atn_dfa_16(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            == TK_TAG_OPEN => {
-                let alt = atn_dfa_19(tokens, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
 fn atn_dfa_25(tokens: &Array<i32>, pos: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
@@ -5926,5 +5623,382 @@ fn atn_dfa_25(tokens: &Array<i32>, pos: i32) -> i32 {
         };
     }
     return -1;
+}
+
+fn atn_dfa_loop_0(tokens: &Array<i32>, pos: i32, at_node: i32) -> i32 {
+    let mut pos = pos;
+    let mut at_node = at_node;
+    loop {
+        if at_node == 0 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT | == TK_SEA_WS => {
+                        pos = pos + 1;
+                        at_node = 0;
+                        continue;
+                    },
+                    == TK_SCRIPTLET | == TK_SCRIPT_OPEN | == TK_STYLE_OPEN | == TK_TAG_OPEN => {
+                        return 0;
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        return -1;
+    }
+}
+
+fn atn_dfa_loop_1(tokens: &Array<i32>, pos: i32, at_node: i32) -> i32 {
+    let mut pos = pos;
+    let mut at_node = at_node;
+    loop {
+        if at_node == 1 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT => {
+                        let alt = atn_dfa_loop_0(tokens, pos + 1, 0);
+                        if alt >= 0 { return alt; }
+                    },
+                    == TK_XML | == TK_DTD | == TK_SCRIPTLET | == TK_SCRIPT_OPEN | == TK_STYLE_OPEN | == TK_TAG_OPEN => {
+                        return 0;
+                    },
+                    == TK_SEA_WS => {
+                        pos = pos + 1;
+                        at_node = 1;
+                        continue;
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        return -1;
+    }
+}
+
+fn atn_dfa_loop_2(tokens: &Array<i32>, pos: i32, at_node: i32) -> i32 {
+    let mut pos = pos;
+    let mut at_node = at_node;
+    loop {
+        if at_node == 6 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT | == TK_SEA_WS => {
+                        pos = pos + 1;
+                        at_node = 6;
+                        continue;
+                    },
+                    == TK_SCRIPTLET | == TK_SCRIPT_OPEN | == TK_STYLE_OPEN | == TK_TAG_OPEN => {
+                        return 0;
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        return -1;
+    }
+}
+
+fn atn_dfa_loop_3(tokens: &Array<i32>, pos: i32, at_node: i32) -> i32 {
+    let mut pos = pos;
+    let mut at_node = at_node;
+    loop {
+        if at_node == 7 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT => {
+                        let alt = atn_dfa_loop_2(tokens, pos + 1, 6);
+                        if alt >= 0 { return alt; }
+                    },
+                    == TK_DTD | == TK_SCRIPTLET | == TK_SCRIPT_OPEN | == TK_STYLE_OPEN | == TK_TAG_OPEN => {
+                        return 0;
+                    },
+                    == TK_SEA_WS => {
+                        pos = pos + 1;
+                        at_node = 7;
+                        continue;
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        return -1;
+    }
+}
+
+fn atn_dfa_loop_4(tokens: &Array<i32>, pos: i32, at_node: i32) -> i32 {
+    let mut pos = pos;
+    let mut at_node = at_node;
+    loop {
+        if at_node == 10 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT | == TK_SEA_WS => {
+                        pos = pos + 1;
+                        at_node = 10;
+                        continue;
+                    },
+                    == TK_SCRIPTLET | == TK_SCRIPT_OPEN | == TK_STYLE_OPEN | == TK_TAG_OPEN => {
+                        return 0;
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        return -1;
+    }
+}
+
+fn atn_dfa_loop_5(tokens: &Array<i32>, pos: i32, at_node: i32) -> i32 {
+    let mut pos = pos;
+    let mut at_node = at_node;
+    loop {
+        if at_node == 11 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT => {
+                        let alt = atn_dfa_loop_4(tokens, pos + 1, 10);
+                        if alt >= 0 { return alt; }
+                    },
+                    == TK_SCRIPTLET | == TK_SCRIPT_OPEN | == TK_STYLE_OPEN | == TK_TAG_OPEN => {
+                        return 0;
+                    },
+                    == TK_SEA_WS => {
+                        pos = pos + 1;
+                        at_node = 11;
+                        continue;
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        return -1;
+    }
+}
+
+fn atn_dfa_loop_6(tokens: &Array<i32>, pos: i32, at_node: i32) -> i32 {
+    let mut pos = pos;
+    let mut at_node = at_node;
+    loop {
+        if at_node == 15 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TK_SCRIPT_BODY | == TK_SCRIPT_SHORT_BODY => {
+                        pos = pos + 1;
+                        at_node = 21;
+                        continue;
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        if at_node == 16 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TK_STYLE_BODY | == TK_STYLE_SHORT_BODY => {
+                        pos = pos + 1;
+                        at_node = 21;
+                        continue;
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        if at_node == 17 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TK_TAG_SLASH_CLOSE => {
+                        pos = pos + 1;
+                        at_node = 21;
+                        continue;
+                    },
+                    == TK_TAG_NAME => {
+                        pos = pos + 1;
+                        at_node = 17;
+                        continue;
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        if at_node == 18 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TK_TAG_SLASH_CLOSE => {
+                        pos = pos + 1;
+                        at_node = 21;
+                        continue;
+                    },
+                    == TK_TAG_NAME => {
+                        pos = pos + 1;
+                        at_node = 17;
+                        continue;
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        if at_node == 19 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TK_TAG_NAME => {
+                        pos = pos + 1;
+                        at_node = 18;
+                        continue;
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        if at_node == 20 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT | == TK_SCRIPTLET => {
+                        pos = pos + 1;
+                        at_node = 21;
+                        continue;
+                    },
+                    == TK_SEA_WS => {
+                        return 1;
+                    },
+                    == TK_SCRIPT_OPEN => {
+                        pos = pos + 1;
+                        at_node = 15;
+                        continue;
+                    },
+                    == TK_STYLE_OPEN => {
+                        pos = pos + 1;
+                        at_node = 16;
+                        continue;
+                    },
+                    == TK_TAG_OPEN => {
+                        pos = pos + 1;
+                        at_node = 19;
+                        continue;
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        if at_node == 21 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT | == TK_SCRIPTLET => {
+                        pos = pos + 1;
+                        at_node = 21;
+                        continue;
+                    },
+                    == TK_SEA_WS => {
+                        pos = pos + 1;
+                        at_node = 20;
+                        continue;
+                    },
+                    == TK_SCRIPT_OPEN => {
+                        pos = pos + 1;
+                        at_node = 15;
+                        continue;
+                    },
+                    == TK_STYLE_OPEN => {
+                        pos = pos + 1;
+                        at_node = 16;
+                        continue;
+                    },
+                    == TK_TAG_OPEN => {
+                        pos = pos + 1;
+                        at_node = 19;
+                        continue;
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        return -1;
+    }
+}
+
+fn atn_dfa_loop_7(tokens: &Array<i32>, pos: i32, at_node: i32) -> i32 {
+    let mut pos = pos;
+    let mut at_node = at_node;
+    loop {
+        if at_node == 22 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT => {
+                        pos = pos + 1;
+                        at_node = 23;
+                        continue;
+                    },
+                    == TK_SCRIPTLET => {
+                        let alt = atn_dfa_loop_6(tokens, pos + 1, 21);
+                        if alt >= 0 { return alt; }
+                    },
+                    == TK_SEA_WS => {
+                        return 1;
+                    },
+                    == TK_SCRIPT_OPEN => {
+                        let alt = atn_dfa_loop_6(tokens, pos + 1, 15);
+                        if alt >= 0 { return alt; }
+                    },
+                    == TK_STYLE_OPEN => {
+                        let alt = atn_dfa_loop_6(tokens, pos + 1, 16);
+                        if alt >= 0 { return alt; }
+                    },
+                    == TK_TAG_OPEN => {
+                        let alt = atn_dfa_loop_6(tokens, pos + 1, 19);
+                        if alt >= 0 { return alt; }
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        if at_node == 23 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TK_HTML_COMMENT | == TK_HTML_CONDITIONAL_COMMENT => {
+                        pos = pos + 1;
+                        at_node = 23;
+                        continue;
+                    },
+                    == TK_SCRIPTLET => {
+                        let alt = atn_dfa_loop_6(tokens, pos + 1, 21);
+                        if alt >= 0 { return alt; }
+                    },
+                    == TK_SEA_WS => {
+                        pos = pos + 1;
+                        at_node = 22;
+                        continue;
+                    },
+                    == TK_SCRIPT_OPEN => {
+                        let alt = atn_dfa_loop_6(tokens, pos + 1, 15);
+                        if alt >= 0 { return alt; }
+                    },
+                    == TK_STYLE_OPEN => {
+                        let alt = atn_dfa_loop_6(tokens, pos + 1, 16);
+                        if alt >= 0 { return alt; }
+                    },
+                    == TK_TAG_OPEN => {
+                        let alt = atn_dfa_loop_6(tokens, pos + 1, 19);
+                        if alt >= 0 { return alt; }
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        return -1;
+    }
 }
 
