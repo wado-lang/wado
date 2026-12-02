@@ -15,6 +15,7 @@ use wado_compiler::TestSelection;
 use wado_compiler::ast::TodoMark;
 use wado_compiler::coverage::{CoverageScope, read_from_component};
 use wado_compiler::hashmap::{IndexMap, IndexSet};
+use wado_host::options::OptLevel;
 use wado_lsp::host::discovery::Disk;
 use wado_path_pattern::PathPattern;
 use wasmtime::component::{Component, Linker};
@@ -665,7 +666,9 @@ fn pgo_profiles(runs: &[PackageRun]) -> Result<BTreeSet<PathBuf>, CliExit> {
 /// — is dropped after kiln-cache side-effects have been written.
 struct CompiledArtifact {
     path: String,
-    wasm: Vec<u8>,
+    /// `None` for a file without a `test` block, which runs nothing and so is
+    /// compiled only for what it reports.
+    wasm: Option<Vec<u8>>,
     is_todo_module: bool,
     /// What the compile read, where none of it is untracked.
     reads: Option<Vec<Input>>,
@@ -941,6 +944,11 @@ enum LoadOutcome {
         /// execute stage never reads it.
         cache_reads: Option<Vec<Input>>,
     },
+    /// A file without a test, compiled for what it reports and never loaded.
+    Checked {
+        path: String,
+        cache_reads: Option<Vec<Input>>,
+    },
     LoadFailure(LoadFailure),
 }
 
@@ -991,6 +999,27 @@ async fn compile_artifact(
 ) -> CompileOutcome {
     let compile_start = Instant::now();
     let scope = run_cache.scoped();
+    // A file with no test runs nothing, so its component would be discarded. The
+    // optimizer reports nothing, so `O0` lands every diagnostic.
+    let untested = std::fs::read_to_string(&path).is_ok_and(|source| {
+        !wado_compiler::parse(&source)
+            .ast
+            .items
+            .iter()
+            .any(|item| matches!(item, wado_compiler::ast::Item::Test(_)))
+    });
+    let flags = if untested {
+        Arc::new(CompileFlags {
+            knobs: CompileKnobs {
+                opt_level: OptLevel::O0,
+                ..flags.knobs.clone()
+            },
+            analysis_only: true,
+            ..(*flags).clone()
+        })
+    } else {
+        flags
+    };
     let compile_result =
         compile::try_compile_with_run_cache(&path, &flags, Some(Arc::clone(&scope))).await;
     let compile_duration = compile_start.elapsed();
@@ -1001,7 +1030,7 @@ async fn compile_artifact(
             reporter.on_compile(&path, CompileEvent::Ok, compile_duration);
             CompileOutcome::Compiled(CompiledArtifact {
                 path,
-                wasm: result.wasm,
+                wasm: (!untested).then_some(result.wasm),
                 is_todo_module: result.is_todo_module,
                 reads: scope.reads(),
             })
@@ -1082,9 +1111,13 @@ fn load_module(
     observer: Arc<StageObserver>,
     reporter: &Arc<dyn TestReporter>,
 ) -> LoadOutcome {
+    let wasm = artifact
+        .wasm
+        .as_deref()
+        .expect("a file without a test never reaches wasmtime");
     let load_start = Instant::now();
     let load_result = instantiate_wasmtime(
-        &artifact.wasm,
+        wasm,
         opt_level,
         profile,
         runtime_knobs.clone(),
@@ -1100,7 +1133,7 @@ fn load_module(
             // emits an entry for every test export, so a discovered test
             // export missing here is an internal inconsistency → panic.
             let original_names: wado_compiler::hashmap::IndexMap<String, Option<String>> =
-                wado_compiler::test_names::read_from_component(&artifact.wasm)
+                wado_compiler::test_names::read_from_component(wasm)
                     .unwrap_or_default()
                     .into_iter()
                     .collect();
@@ -1130,7 +1163,7 @@ fn load_module(
             let coverage = coverage_run
                 .filter(|run| run.measures(tests.len()))
                 .and_then(|run| {
-                    let plans = read_from_component(&artifact.wasm)?;
+                    let plans = read_from_component(wasm)?;
                     Some((Arc::clone(run), run.register(&artifact.path, &plans)?))
                 });
             // A file without tests runs nothing, so what it imports cannot
@@ -1348,6 +1381,17 @@ async fn run_load_stage(
             // Each load worker is its own task so its progress is not
             // gated by `buffer_unordered`'s outer poll.
             let task = tokio::spawn(async move {
+                if artifact.wasm.is_none() {
+                    reporter.on_load(
+                        &artifact.path,
+                        LoadEvent::Ok { test_count: 0 },
+                        Duration::ZERO,
+                    );
+                    return LoadOutcome::Checked {
+                        path: artifact.path,
+                        cache_reads: artifact.reads,
+                    };
+                }
                 // `modules` permit caps simultaneously-live wasmtime
                 // `Component`s globally; acquired here so the wait
                 // shows as channel backpressure (small in-flight set
@@ -1403,6 +1447,14 @@ async fn run_load_stage(
                 if loaded_tx.send(module).await.is_ok() {
                     observer.record_output();
                 }
+            }
+            LoadOutcome::Checked { path, cache_reads } => {
+                tally.ok += 1;
+                tally.skip += 1;
+                if let Some(reads) = cache_reads {
+                    tally.cacheable.push((path, reads, 0));
+                }
+                observer.record_output();
             }
             LoadOutcome::LoadFailure(f) => {
                 if lfail_tx.send(f).await.is_ok() {
