@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796186390553,
+  "lastUpdate": 1796191672132,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85725,6 +85725,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/be4151e59cf36401195638bc8375310373c0afe9"
         },
         "date": 1796186389136,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "126f27333ee9902584726676ba47a8e2f7e2c73c",
+          "message": "Merge pull request #2858 from wado-lang/ccr-5c72d3e2-12w5yr\n\nfeat(loam): run the onnxruntime oracles from Rust, dropping onnx-proto",
+          "timestamp": "2026-12-02T14:25:24+09:00",
+          "tree_id": "76b9d16f39ee3fc9ceba8fe848d136981250251a",
+          "url": "https://github.com/wado-lang/wado/commit/126f27333ee9902584726676ba47a8e2f7e2c73c"
+        },
+        "date": 1796191670848,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
