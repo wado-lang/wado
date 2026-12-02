@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796178383405,
+  "lastUpdate": 1796181101648,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85593,6 +85593,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/26ef17a04f1c211a123f17674e809f5fd73d8af4"
         },
         "date": 1796178382528,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7e99770469e4642e04f36898e13d3af5cb68a474",
+          "message": "Merge pull request #2854 from wado-lang/ccr-5c72d3e2-12w5yr\n\nchore(npm): follow the newest release of every dependency",
+          "timestamp": "2026-12-02T11:41:33+09:00",
+          "tree_id": "191afed31024fe1418798679d4c93ba729606585",
+          "url": "https://github.com/wado-lang/wado/commit/7e99770469e4642e04f36898e13d3af5cb68a474"
+        },
+        "date": 1796181100644,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
