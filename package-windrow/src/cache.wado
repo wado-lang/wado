@@ -1,8 +1,8 @@
 //! The units each file adds to a scan, kept between scans under a directory.
 //! An entry is named by the digest of the file's language and content, under a
-//! directory named by the digest of the scanner's fingerprint and the grammars
-//! the trees were parsed with, so neither a changed file, a changed option nor
-//! a changed grammar reads a stale entry. An entry is written once and
+//! directory named by the digest of the scanner's fingerprint and the sources
+//! deciding the trees, so neither a changed file, a changed option nor a
+//! changed parser reads a stale entry. An entry is written once and
 //! replaced whole, so scans running at once share the directory: one that
 //! trims it removes entries the other reads again on its next scan.
 
@@ -35,14 +35,14 @@ struct Stored {
 }
 
 impl Cache {
-    /// The entries a scan by `scanner` of trees parsed with `grammars` reads
+    /// The entries a scan by `scanner` of trees `parser_sources` decide reads
     /// and writes under `root`.
-    pub fn of(root: &String, scanner: &Scanner, grammars: &List<String>) -> Result<Cache, FsError> with Preopens {
+    pub fn of(root: &String, scanner: &Scanner, parser_sources: &List<String>) -> Result<Cache, FsError> with Preopens {
         let mut key = Sha256::new();
         key.update(&scanner.fingerprint());
-        for let grammar of grammars {
+        for let source of parser_sources {
             key.update(&b"\x00");
-            key.update(grammar);
+            key.update(source);
         }
         let dir = fs::join(root, &key.finalize().to_hex());
         fs::create_dir_all(&dir)?;

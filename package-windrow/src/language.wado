@@ -5,10 +5,11 @@ use { HashSet } from "core:collections";
 use { Tree, TokenClass } from "./tree.wado";
 
 /// A language Windrow reads: the extensions its files end in, the text of the
-/// grammars its trees are parsed with, and the reader of a file into a tree.
+/// sources that decide its trees (the grammars, and any base class their
+/// predicates call), and the reader of a file into a tree.
 pub struct Language {
     pub extensions: List<String>,
-    pub grammars: List<String>,
+    pub parser_sources: List<String>,
     pub read: fn(String, String) -> Result<Tree, String>,
 }
 

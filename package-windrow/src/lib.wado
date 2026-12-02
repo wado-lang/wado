@@ -22,11 +22,11 @@ pub fn is_source(path: &String) -> bool {
     return language_of(path) matches { Some(_) };
 }
 
-/// The text of every grammar a tree may be parsed with.
-pub fn grammars() -> List<String> {
+/// The text of every source that decides the trees a scan reads.
+pub fn parser_sources() -> List<String> {
     let mut out: List<String> = [];
     for let language of &LANGUAGES {
-        out.extend(&language.grammars);
+        out.extend(&language.parser_sources);
     }
     return out;
 }
