@@ -12,7 +12,9 @@ fast the models run.
   check reports names that are stale or unknown.
 - A table transcribed from an RFC gets a theorem that restates what the RFC
   says of it, as `lengthRows_cover` and `fixed_lit_codes` do, so a
-  transcription the RFC disagrees with fails to build.
+  transcription the RFC disagrees with fails to build. The theorem names the
+  definition the decoder reads, not a copy, and pins every entry: coverage
+  alone let two rows trade ranges.
 - Run `#print axioms` on each new theorem. `bv_decide` adds `_native` axioms,
   which trust the compiled certificate checker. Say so where the README lists
   the theorem.

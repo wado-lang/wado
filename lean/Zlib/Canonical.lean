@@ -339,7 +339,8 @@ theorem fixed_lit_codes : (List.range 288).all (fun v => code fixedLitLengths.to
 
 /-- "Distance codes 0-31 are represented by (fixed-length) 5-bit codes": code
 `d` is `d` in five bits. -/
-theorem fixed_dist_codes : (List.range 32).all (fun d => code (Array.replicate 32 5) d == d) := by
+theorem fixed_dist_codes : fixedDistLengths.length = 32 ∧
+    (List.range 32).all (fun d => fixedDistLengths.toArray[d]! == 5 && code fixedDistLengths.toArray d == d) := by
   decide +kernel
 
 end Zlib.Canonical

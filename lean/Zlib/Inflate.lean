@@ -202,6 +202,14 @@ theorem distanceRows_cover : distanceRows.length = 30 ∧ (distanceRows.head?.ma
 /-- Every distance code's extra bits reach exactly its distances. -/
 theorem distanceRows_tight : distanceRows.all Row.tight := by decide
 
+/-- The Extra Bits columns, stated by their pattern rather than row by row:
+codes 257 to 264 take none, each later group of four takes one more, and 285
+takes none; distance codes 0 to 3 take none, and each later pair one more. With
+the cover and tightness theorems, this fixes every row. -/
+theorem rows_extra :
+    lengthRows.zipIdx.all (fun (r, i) => r.extra == if i < 8 || i == 28 then 0 else (i - 4) / 4) ∧
+    distanceRows.zipIdx.all (fun (r, d) => r.extra == if d < 4 then 0 else d / 2 - 1) := by decide
+
 /-- Every length code's extra bits reach exactly its lengths except code 284's:
 its five extra bits reach 32 values for the 31 lengths 227 to 257, and the 32nd,
 258, belongs to code 285. -/
@@ -273,7 +281,9 @@ but never occur. -/
 def fixedLit : Huffman := Huffman.ofLengths fixedLitLengths.toArray
 
 /-- "Distance codes 0-31 are represented by (fixed-length) 5-bit codes." -/
-def fixedDist : Huffman := Huffman.ofLengths (Array.replicate 32 5)
+def fixedDistLengths : List Nat := List.replicate 32 5
+
+def fixedDist : Huffman := Huffman.ofLengths fixedDistLengths.toArray
 
 /-- The order code length code lengths arrive in (section 3.2.7). -/
 def codeLengthOrder : Array Nat :=

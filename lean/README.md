@@ -58,9 +58,11 @@ Each disagreement is printed, and its stream is kept beside the corpus.
   the tables of section 3.2.5 cover lengths 3 to 258 and distances 1 to 32768,
   each once. `lengthRows_tight` and `distanceRows_tight`: every code's extra
   bits reach exactly its values, except length code 284's, whose 32nd value is
-  no length. `Canonical.rfc_example` and `Canonical.fixed_lit_codes`: the code
-  assignment reproduces the example of section 3.2.2 and the Codes column of
-  section 3.2.6. These use no axioms beyond `propext`.
+  no length. `rows_extra`: the Extra Bits columns follow their pattern, which
+  with the two above fixes every row. `Canonical.rfc_example`,
+  `Canonical.fixed_lit_codes` and `Canonical.fixed_dist_codes`: the code
+  assignment reproduces the example of section 3.2.2, and the decoder's fixed
+  codes are those section 3.2.6 lists. These use no axioms beyond `propext`.
 - `Lz77.expand_of_explains`: tokens whose back-references are genuine expand to
   the input they explain. A back-reference is genuine when it reaches no further
   back than the start and copies bytes equal to the ones it replaces. This is
