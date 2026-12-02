@@ -440,7 +440,7 @@ pub struct DumpResult {
     pub inline_decisions_text: Option<String>,
     /// `options.lean_roots` and what they call, as Lean; `None` where it
     /// named none.
-    pub lean: Option<Result<String, lean::LeanError>>,
+    pub lean: Option<Result<String, lean::LeanErrors>>,
     /// Optimized NIR package — the post-`optimize` body IR consumed by
     /// `wir_build` and `codegen`. See WEP `wep-2026-05-11-nir.md`.
     pub optimized_package: Option<nir_package::NirPackage>,
@@ -1956,7 +1956,7 @@ struct DumpViews {
     monomorphized_tir_text: Option<String>,
     lowered_nir_text: Option<String>,
     inline_decisions_text: Option<String>,
-    lean: Option<Result<String, lean::LeanError>>,
+    lean: Option<Result<String, lean::LeanErrors>>,
 }
 
 /// Run the pipeline from a loaded program through optimized WIR: the program

@@ -9,13 +9,14 @@ lockfile = true
 lean = "4.36.0"
 
 [tasks.extract]
-description = "Translate core:zlib's checksums and harness/loops.wado with `wado lean` and check the translations in Lean"
+description = "Translate core:zlib's checksums, its inflate and deflate, and harness/loops.wado with `wado lean`, and check and run the translations in Lean"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p Extracted
 (cd .. && wado lean wado-compiler/lib/core/zlib.wado adler32 adler32_combine crc32 crc32_combine -o lean/Extracted/Zlib.lean)
 (cd .. && wado lean lean/harness/loops.wado find factor odd_sum -o lean/Extracted/Loops.lean)
+(cd .. && wado lean lean/harness/zlib_entry.wado inflate deflate -o lean/Extracted/Deflate.lean)
 lake build Extracted
 """
 

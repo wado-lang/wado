@@ -39,6 +39,11 @@ the RFCs are the standard instead:
 - `ExtractedLoops.lean` checks the translation of `harness/loops.wado`, whose
   functions leave loops by `return`, by a `break` past two loops and by
   `continue`, against what its tests assert.
+- `ExtractedDeflate.lean` runs `core:zlib`'s whole compressor and decompressor,
+  as `wado lean` translates `harness/zlib_entry.wado` into
+  `Extracted/Deflate.lean`. What `deflate` writes at each level, `inflate`
+  reads back, and the bytes match what the Wasm build writes. Linear memory is
+  a byte array that grows and never reuses what it frees.
 
 ### Running
 
@@ -67,10 +72,11 @@ mise run lean-extract
 ```
 
 This translates `adler32`, `adler32_combine`, `crc32` and `crc32_combine` from
-`core:zlib`'s source, and the functions of `harness/loops.wado`, into
-`Extracted/`, which `.gitignore` keeps out of the repository. It then builds
-`Extracted.lean` and `ExtractedLoops.lean`, whose checks run the translations
-on the same inputs as the definitions and the Wado tests.
+`core:zlib`'s source, the functions of `harness/loops.wado`, and `inflate` and
+`deflate` of `harness/zlib_entry.wado`, into `Extracted/`, which `.gitignore`
+keeps out of the repository. It then builds `Extracted.lean`,
+`ExtractedLoops.lean` and `ExtractedDeflate.lean`, whose checks run the
+translations on the same inputs as the definitions and the Wado tests.
 
 ### What is proved
 
@@ -147,5 +153,7 @@ the Lean decoder by a factor of three.
 - [ ] A fast decoder, proved equal to the spec one
 - [x] Translate Wado into Lean: `wado lean`, over monomorphized TIR
 - [ ] Prove the translated checksums equal their definitions on every input
-- [ ] Translate variants, `match`, recursion and `LinearArray`, which
-  `inflate` needs
+- [x] Translate variants, `match`, `LinearArray` and SIMD, and run the
+  translated `inflate` and `deflate`
+- [ ] Translate recursion
+- [ ] Prove the translated `inflate` inverts the translated `deflate`

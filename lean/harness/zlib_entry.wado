@@ -1,0 +1,24 @@
+//! Monomorphic entry points into `core:zlib` for `wado lean`, which translates
+//! only functions with no type parameters.
+
+use { compress, decompress, Format } from "core:zlib";
+
+/// `input` as a zlib stream at `level`.
+pub fn deflate(input: &ByteList, level: i32) -> ByteList {
+    return compress(input, Format::Zlib, level);
+}
+
+/// The bytes the zlib stream `input` holds, or `None` where it holds none.
+pub fn inflate(input: &ByteList) -> Option<ByteList> {
+    return match decompress(input, Format::Zlib) {
+        Ok(bytes) => Some(bytes),
+        Err(_) => null,
+    };
+}
+
+test {
+    let input: ByteList = b"hello, hello, hello, world";
+    for let level of 0..=9 {
+        assert inflate(&deflate(&input, level)) == Some(input);
+    }
+}

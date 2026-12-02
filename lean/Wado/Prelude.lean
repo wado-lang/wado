@@ -21,21 +21,35 @@ inductive Trap where
   | outOfBounds
   /-- An `assert`, or a `contract` clause, whose condition is false. -/
   | assertFailed
+  /-- A call to `panic`. -/
+  | panic
   /-- A loop ran more iterations than the fuel the caller gave. -/
   | outOfFuel
+  /-- A path the compiler proved unreachable was reached: the payload of a
+  case the value does not hold. -/
+  | unreachable
   deriving Repr, DecidableEq
 
-/-- A translated function reads the fuel each of its loops may spend, and
-either returns or traps. The fuel stands in for termination: a loop that has
-not left after that many iterations traps with `outOfFuel`, so every
-translation is a total Lean function a proof can unfold. -/
-abbrev M := ReaderT Nat (Except Trap)
+/-- Wasm linear memory: the bytes from address 0. It grows as `realloc`
+allocates, and never gives an allocation back, so no two allocations a
+translation makes overlap. -/
+structure Mem where
+  bytes : ByteArray
+
+instance : Inhabited Mem := ⟨⟨ByteArray.empty⟩⟩
+
+/-- A translated function reads the fuel each of its loops may spend, reads
+and writes linear memory, and either returns or traps. The fuel stands in for
+termination: a loop that has not left after that many iterations traps with
+`outOfFuel`, so every translation is a total Lean function a proof can
+unfold. -/
+abbrev M := StateT Mem (ReaderT Nat (Except Trap))
 
 /-- How many iterations a loop may run. -/
 def fuel : M Nat := read
 
-/-- Run `f` with `n` as the fuel of every loop it enters. -/
-def run (n : Nat) (f : M α) : Except Trap α := f n
+/-- Run `f` from empty memory, with `n` as the fuel of every loop it enters. -/
+def run (n : Nat) (f : M α) : Except Trap α := (f.run' default) n
 
 /-! ## Loops -/
 
@@ -130,37 +144,251 @@ width at every width", as Lean's `<<<` and `>>>` take it, and "`>>` is
 arithmetic on a signed integer and logical on an unsigned one", as Lean's
 `>>>` is on `IntN` and `UIntN`. -/
 
-/-! ## `core:builtin` -/
+/-! ## Bits
+
+A type whose every bit pattern of its width is a value, as `AnyBits` is: what
+linear memory holds, read and written little-endian. -/
+
+/-- A Wasm `v128`, and every SIMD newtype over it (`i32x4`, `i16x8`, …). -/
+structure V128 where
+  bits : BitVec 128
+  deriving Inhabited, BEq
+
+class Bits (α : Type) where
+  /-- Bytes in linear memory. -/
+  width : Nat
+  toNat : α → Nat
+  /-- The value of the low `8 * width` bits of a number. -/
+  ofNat : Nat → α
+
+instance : Bits UInt8 := ⟨1, UInt8.toNat, UInt8.ofNat⟩
+instance : Bits UInt16 := ⟨2, UInt16.toNat, UInt16.ofNat⟩
+instance : Bits UInt32 := ⟨4, UInt32.toNat, UInt32.ofNat⟩
+instance : Bits UInt64 := ⟨8, UInt64.toNat, UInt64.ofNat⟩
+instance : Bits Int8 := ⟨1, fun x => x.toBitVec.toNat, fun n => Int8.ofBitVec (BitVec.ofNat 8 n)⟩
+instance : Bits Int16 := ⟨2, fun x => x.toBitVec.toNat, fun n => Int16.ofBitVec (BitVec.ofNat 16 n)⟩
+instance : Bits Int32 := ⟨4, fun x => x.toBitVec.toNat, fun n => Int32.ofBitVec (BitVec.ofNat 32 n)⟩
+instance : Bits Int64 := ⟨8, fun x => x.toBitVec.toNat, fun n => Int64.ofBitVec (BitVec.ofNat 64 n)⟩
+instance : Bits V128 := ⟨16, fun x => x.bits.toNat, fun n => ⟨BitVec.ofNat 128 n⟩⟩
+
+/-- An `i32` read as an address: Wasm reads it unsigned. -/
+def address (a : Int32) : Nat := a.toBitVec.toNat
+
+/-! ## SIMD lanes
+
+`v128` lane `i` of width `w` is bits `w * i` to `w * (i + 1)`, as the Wasm
+SIMD proposal numbers lanes from the least significant. -/
+
+namespace V128
+
+def lane (w : Nat) (v : V128) (i : Nat) : Nat := (v.bits.toNat >>> (w * i)) % 2 ^ w
+
+/-- Lane `i` of width `w`, as a signed number. -/
+def slane (w : Nat) (v : V128) (i : Nat) : Int :=
+  let x := v.lane w i
+  if x < 2 ^ (w - 1) then x else (x : Int) - 2 ^ w
+
+/-- The vector whose lane `i` of width `w` is `f i`, each taken modulo `2 ^ w`. -/
+def ofLanes (w : Nat) (f : Nat → Int) : V128 :=
+  ⟨BitVec.ofNat 128 ((List.range (128 / w)).foldl
+    (fun acc i => acc + (f i % 2 ^ w).toNat * 2 ^ (w * i)) 0)⟩
+
+end V128
+
+/-! ## `core:builtin`
+
+`builtin::f::<T, U>(args…)` is `Wado.Builtin.f (α := T) (β := U) args…`, the
+type parameters `core:builtin` declares implicit here and named `α`, `β` in
+its order, so a call that spells none lets Lean infer them. One that takes its
+first argument `&mut` answers what it leaves there. -/
+
+namespace Builtin
+
+open V128 in
+section
 
 /-- `builtin::array_get_value(&a, i)`: element `i`, trapping outside the
 array as Wasm's `array.get` does. -/
-def arrayGet (a : Array α) (i : Int32) : M α :=
+def array_get_value {α : Type} (a : Array α) (i : Int32) : M α :=
   match a[i.toInt.toNat]? with
   | some x => if i < 0 then throw .outOfBounds else pure x
   | none => throw .outOfBounds
 
-/-- `builtin::array_len(&a)`. -/
-def arrayLen (a : Array α) : Int32 := Int32.ofNat a.size
+def array_get_value_u8 (a : Array UInt8) (i : Int32) : M UInt8 := array_get_value a i
+
+def array_len {α : Type} (a : Array α) : M Int32 := pure (Int32.ofNat a.size)
 
 /-- `builtin::array_new::<T>(n)`: `n` elements of `T`'s default, as Wasm's
 `array.new_default` makes them. Wasm reads the length unsigned, so a negative
 one asks for more than any host gives. -/
-def arrayNew [Inhabited α] (n : Int32) : M (Array α) :=
+def array_new {α : Type} [Inhabited α] (n : Int32) : M (Array α) :=
   if n < 0 then throw .outOfBounds else pure (Array.replicate n.toInt.toNat default)
 
 /-- `builtin::array_set(&mut a, i, v)`: `a` with element `i` replaced, trapping
 outside the array as Wasm's `array.set` does. -/
-def arraySet (a : Array α) (i : Int32) (v : α) : M (Array α) :=
+def array_set {α : Type} (a : Array α) (i : Int32) (v : α) : M (Array α) :=
   if 0 ≤ i ∧ i.toInt.toNat < a.size then pure (a.set! i.toInt.toNat v) else throw .outOfBounds
+
+def array_set_u8 (a : Array UInt8) (i : Int32) (v : UInt8) : M (Array UInt8) :=
+  array_set a i v
+
+/-- Whether `[at, at + n)` lies in an array of `size`: Wasm's bounds test for
+`array.fill` and `array.copy`. -/
+def inside (size : Nat) (at_ n : Int32) : Bool :=
+  0 ≤ at_.toInt && 0 ≤ n.toInt && at_.toInt + n.toInt ≤ size
 
 /-- `builtin::array_fill(&mut a, offset, v, n)`: `a` with elements `offset` to
 `offset + n` replaced, trapping where that range leaves the array as Wasm's
 `array.fill` does. -/
-def arrayFill (a : Array α) (offset : Int32) (v : α) (n : Int32) : M (Array α) :=
-  let start := offset.toInt
-  let stop := start + n.toInt
-  if 0 ≤ start ∧ 0 ≤ n.toInt ∧ stop ≤ a.size then
-    pure ((List.range n.toInt.toNat).foldl (fun acc k => acc.set! (start.toNat + k) v) a)
+def array_fill {α : Type} (a : Array α) (offset : Int32) (v : α) (n : Int32) : M (Array α) :=
+  if inside a.size offset n then
+    pure ((List.range n.toInt.toNat).foldl (fun acc k => acc.set! (offset.toInt.toNat + k) v) a)
   else throw .outOfBounds
+
+/-- `builtin::array_copy(&mut dst, d, &src, s, n)`: `dst` with elements `d` to
+`d + n` replaced by `src`'s from `s`, read before any is written, trapping as
+Wasm's `array.copy` does where either range leaves its array. -/
+def array_copy {α : Type} (dst : Array α) (d : Int32) (src : Array α) (s n : Int32) :
+    M (Array α) :=
+  if inside dst.size d n && inside src.size s n then
+    pure ((List.range n.toInt.toNat).foldl
+      (fun acc k => (src[s.toInt.toNat + k]?).elim acc (acc.set! (d.toInt.toNat + k))) dst)
+  else throw .outOfBounds
+
+/-- `builtin::array_move`: `array_copy` for elements that move. A moved-from
+slot is never read again, so leaving it holding its value is the same. -/
+def array_move {α : Type} (dst : Array α) (d : Int32) (src : Array α) (s n : Int32) :
+    M (Array α) :=
+  array_copy dst d src s n
+
+/-- `builtin::select(c, a, b)`: both operands are evaluated, as Wasm's
+`select` takes them. -/
+def select {α : Type} (c : Bool) (a b : α) : M α := pure (if c then a else b)
+
+def cold_path : M Unit := pure ()
+
+/-- `builtin::i32_as_char(v)`: a `char` is its scalar value, which the caller
+has checked `v` is. -/
+def i32_as_char (v : Int32) : M UInt32 := pure v.toUInt32
+
+/-- `builtin::is_moved(v)`: whether `v`'s slot was moved out of, which only
+guards a drop. A drop here only gives memory back, and `Mem` never reuses it,
+so dropping a value twice or not at all changes nothing a translation can
+observe, and every slot may read as still holding its value. -/
+def is_moved {α : Type} (_ : α) : M Bool := pure false
+
+/-! ### Linear memory -/
+
+def size_of {α : Type} [Bits α] : M Int32 := pure (Int32.ofNat (Bits.width α))
+
+/-- `builtin::realloc(old, old_size, align, new_size)`: the canonical ABI's
+`realloc`. A new block is appended, aligned, after all memory so far, and
+starts with the old block's bytes; a size of 0 gives a block back, which `Mem`
+never reuses. Address 0 is never a block's, so it stays the null pointer. -/
+def realloc (old oldSize align newSize : Int32) : M Int32 := do
+  if newSize == 0 then return 0
+  let mem ← get
+  let align := max (address align) 1
+  let start := (max mem.bytes.size 1 + align - 1) / align * align
+  let grown := mem.bytes ++ ⟨Array.replicate (start + address newSize - mem.bytes.size) 0⟩
+  let kept := min (address oldSize) (address newSize)
+  set (⟨mem.bytes.copySlice (address old) grown start kept⟩ : Mem)
+  return Int32.ofNat start
+
+/-- Trap unless `[a, a + n)` lies in memory, as a Wasm access past its end
+does. -/
+def inMemory (a n : Nat) : M Unit := do
+  if a + n > (← get).bytes.size then throw .outOfBounds
+
+/-- `builtin::load::<T>(addr)`: the `T` whose bytes start at `addr`,
+little-endian. -/
+def load {α : Type} [Bits α] (addr : Int32) : M α := do
+  let a := address addr
+  inMemory a (Bits.width α)
+  let bytes := (← get).bytes
+  return Bits.ofNat ((List.range (Bits.width α)).foldr (fun k acc => acc * 256 + bytes[a + k]!.toNat) 0)
+
+/-- `builtin::store::<T>(addr, v)`: `v`'s bytes from `addr`, little-endian. -/
+def store {α : Type} [Bits α] (addr : Int32) (v : α) : M Unit := do
+  let a := address addr
+  inMemory a (Bits.width α)
+  let n := Bits.toNat v
+  modify fun mem => ⟨(List.range (Bits.width α)).foldl
+    (fun bytes k => bytes.set! (a + k) (UInt8.ofNat (n / 256 ^ k))) mem.bytes⟩
+
+def i32_load (addr : Int32) : M Int32 := load addr
+def i64_load (addr : Int32) : M Int64 := load addr
+def i32_load8_u (addr : Int32) : M UInt8 := load addr
+def i64_store (addr : Int32) (v : Int64) : M Unit := store addr v
+def i32_store8 (addr : Int32) (v : UInt8) : M Unit := store addr v
+def v128_load (addr : Int32) : M V128 := load addr
+def v128_store (addr : Int32) (v : V128) : M Unit := store addr v
+
+/-- `builtin::memory_copy(dst, src, n)`: as Wasm's `memory.copy`, the ranges
+may overlap, and the bytes are read before any is written. -/
+def memory_copy (dst src n : Int32) : M Unit := do
+  inMemory (address dst) (address n)
+  inMemory (address src) (address n)
+  modify fun mem => ⟨mem.bytes.copySlice (address src) mem.bytes (address dst) (address n)⟩
+
+/-- `builtin::memory_fill(dst, v, n)`, as Wasm's `memory.fill`. -/
+def memory_fill (dst : Int32) (v : UInt8) (n : Int32) : M Unit := do
+  inMemory (address dst) (address n)
+  modify fun mem => ⟨(List.range (address n)).foldl
+    (fun bytes k => bytes.set! (address dst + k) v) mem.bytes⟩
+
+/-! ### Bits of integers -/
+
+def i32_ctz (x : Int32) : M Int32 :=
+  let n := x.toBitVec.toNat
+  pure (Int32.ofNat (((List.range 32).find? fun k => n / 2 ^ k % 2 == 1).getD 32))
+
+def i32_clz (x : Int32) : M Int32 :=
+  let n := x.toBitVec.toNat
+  pure (Int32.ofNat (((List.range 32).find? fun k => n / 2 ^ (31 - k) % 2 == 1).getD 32))
+
+/-! ### SIMD -/
+
+def i8x16_splat (a : Int32) : M V128 := pure (ofLanes 8 fun _ => a.toInt)
+
+def i32x4_splat (a : Int32) : M V128 := pure (ofLanes 32 fun _ => a.toInt)
+
+def i16x8_splat (a : Int32) : M V128 := pure (ofLanes 16 fun _ => a.toInt)
+
+def i8x16_replace_lane (lane : Int32) (v : V128) (x : Int32) : M V128 :=
+  pure (ofLanes 8 fun i => if i == address lane then x.toInt else v.lane 8 i)
+
+def i16x8_replace_lane (lane : Int32) (v : V128) (x : Int32) : M V128 :=
+  pure (ofLanes 16 fun i => if i == address lane then x.toInt else v.lane 16 i)
+
+def i32x4_extract_lane (lane : Int32) (v : V128) : M Int32 :=
+  pure (Int32.ofInt (v.slane 32 (address lane)))
+
+def i32x4_add (a b : V128) : M V128 := pure (ofLanes 32 fun i => a.lane 32 i + b.lane 32 i)
+
+def i8x16_eq (a b : V128) : M V128 :=
+  pure (ofLanes 8 fun i => if a.lane 8 i == b.lane 8 i then 0xFF else 0)
+
+/-- The top bit of each `i8` lane, lane `i` as bit `i`. -/
+def i8x16_bitmask (a : V128) : M Int32 :=
+  pure (Int32.ofNat ((List.range 16).foldl (fun acc i => acc + a.lane 8 i / 128 * 2 ^ i) 0))
+
+def i16x8_extend_low_i8x16_u (a : V128) : M V128 := pure (ofLanes 16 fun i => a.lane 8 i)
+
+def i16x8_extend_high_i8x16_u (a : V128) : M V128 := pure (ofLanes 16 fun i => a.lane 8 (i + 8))
+
+def i16x8_extadd_pairwise_i8x16_u (a : V128) : M V128 :=
+  pure (ofLanes 16 fun i => a.lane 8 (2 * i) + a.lane 8 (2 * i + 1))
+
+def i32x4_extadd_pairwise_i16x8_u (a : V128) : M V128 :=
+  pure (ofLanes 32 fun i => a.lane 16 (2 * i) + a.lane 16 (2 * i + 1))
+
+def i32x4_dot_i16x8_s (a b : V128) : M V128 :=
+  pure (ofLanes 32 fun i =>
+    a.slane 16 (2 * i) * b.slane 16 (2 * i) + a.slane 16 (2 * i + 1) * b.slane 16 (2 * i + 1))
+
+end
+
+end Builtin
 
 end Wado

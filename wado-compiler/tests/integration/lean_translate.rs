@@ -6,6 +6,7 @@
 use crate::common::{block_on, in_memory_host};
 use wado_compiler::{CompilerOptions, dump_with_options, lean::LeanError};
 
+/// The translation, or the first function it refused.
 fn translate(source: &str, roots: &[&str]) -> Result<String, LeanError> {
     let host = in_memory_host(&[]);
     let options = CompilerOptions {
@@ -23,6 +24,7 @@ fn translate(source: &str, roots: &[&str]) -> Result<String, LeanError> {
     .expect("the source compiles")
     .lean
     .expect("roots were named")
+    .map_err(|errors| errors.0[0].clone())
 }
 
 #[test]
@@ -74,6 +76,36 @@ pub fn find(xs: List<i32>, x: i32) -> i32 {
         "{lean}"
     );
     assert!(lean.contains("return .done 1 (i, «$returned»)"), "{lean}");
+}
+
+#[test]
+fn a_loop_only_a_return_leaves_ends_in_a_trap() {
+    let source = r#"
+pub fn first_even(xs: List<i32>) -> i32 {
+    let mut i = 0;
+    loop {
+        if xs[i] % 2 == 0 { return xs[i]; }
+        i += 1;
+    }
+}
+"#;
+    let lean = translate(source, &["first_even"]).unwrap();
+    assert!(lean.contains("throw .unreachable"), "{lean}");
+}
+
+#[test]
+fn a_unit_payload_binds_unit() {
+    let source = r#"
+fn check(n: i32) -> Result<(), i32> { if n < 0 { return Err(n); } return Ok(()); }
+pub fn sign(n: i32) -> i32 {
+    return match check(n) {
+        Ok(v) => 1,
+        Err(_) => -1,
+    };
+}
+"#;
+    let lean = translate(source, &["sign"]).unwrap();
+    assert!(lean.contains("let v : Unit := ()"), "{lean}");
 }
 
 #[test]
