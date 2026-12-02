@@ -163,7 +163,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
             return TypeTable::ERROR;
         }
-        // An argument of a callee already reported unknown.
+        // What was expected is already reported, an unknown callee's argument
+        // or an unresolved annotation.
         if expected_type == Some(TypeTable::ERROR) {
             return TypeTable::ERROR;
         }
