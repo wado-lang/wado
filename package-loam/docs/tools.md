@@ -54,13 +54,12 @@ which downloads onnxruntime when it first builds. Its build of onnxruntime
 rounds a few results a bit apart from Microsoft's of the same version, so a
 case's expectations may move by a bit when onnxruntime or the crate moves.
 
-Each example's `generate.mjs` writes its model's `generate.json` through
-`tools/greedy.mjs`: the tokens onnxruntime picks greedily, and its time a token
-on the CPU and on its WebGPU provider, which must pick the same tokens.
-
-`package-lock.json` pins the Node runtimes the remaining oracle scripts
-(`*.mjs`) run, and `mise run loam-oracle-deps` installs them; they move to
-`oracle/` too.
+`mise run loam-oracle-generate <example>` writes the example's
+`generate.json`: the tokens onnxruntime picks greedily, and its time a token on
+the CPU and on its WebGPU provider, which must pick the same tokens.
+`mise run loam-oracle-tokenize <example>` writes its `tokenize.json` with the
+`tokenizers` crate, and `mise run loam-oracle-tiny-gpt2` the expectations of
+`tests/models/tiny-gpt2/`.
 
 `mise run loam-ort-inspect <model.onnx> [--dim name=extent]...` reports what
 onnxruntime makes of a model: the graph transformers that changed it, where each

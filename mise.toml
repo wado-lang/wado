@@ -9,7 +9,7 @@ min_version = "2026.11.12"
 #
 # Node 26 (V8 14.6) ships stable JSPI, so `WebAssembly.Suspending` works.
 node = "26"
-# Node 26 bundles npm 11, and package-loam/package.json requires 12.
+# Node 26 bundles npm 11, and the package.json files require 12.
 npm = "12"
 
 [settings]
@@ -806,9 +806,27 @@ run = "tools/sync-vendor.sh"
 description = "Copy onnx.proto and the ONNX test data Loam's tests name out of the vendor/onnx submodule"
 run = "tools/sync-onnx-data.sh"
 
-[tasks.loam-oracle-deps]
-description = "Install the pinned Node runtimes Loam runs as oracles (package-loam/package.json)"
-run = "cd package-loam && npm ci"
+[tasks.loam-oracle-generate]
+description = "Rewrite a Loam example's generate.json: the tokens onnxruntime picks greedily on the CPU and on WebGPU"
+run = """
+#!/usr/bin/env bash
+set -e -o pipefail
+: "${1:?Usage: mise run loam-oracle-generate <example> [generate_X.json]...}"
+cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --features webgpu --bin generate -- "$@"
+"""
+
+[tasks.loam-oracle-tokenize]
+description = "Rewrite a Loam example's tokenize.json: the ids Hugging Face's tokenizer gives each of its texts"
+run = """
+#!/usr/bin/env bash
+set -e -o pipefail
+: "${1:?Usage: mise run loam-oracle-tokenize <example>}"
+cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin tokenize -- "$1"
+"""
+
+[tasks.loam-oracle-tiny-gpt2]
+description = "Rewrite tiny-gpt2's test data sets and generate.json from onnxruntime and its tokenizer"
+run = "cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin tiny_gpt2"
 
 [tasks.loam-ort-inspect]
 description = "Report what onnxruntime makes of a model: the transformers that changed it, placements, the optimized graph, and a profiled run"
