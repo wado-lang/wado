@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796193279731,
+  "lastUpdate": 1796195143296,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85813,6 +85813,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/024bee5178f108bfc1ceb8b47b99b013a14b4510"
         },
         "date": 1796193279225,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3412f38734f5362817bffe2bcde8f70fce39c648",
+          "message": "Merge pull request #2861 from wado-lang/ccr-20bd15ab-gale-actions\n\nrefactor(gale): the compiler holds the generator's phases to one direction",
+          "timestamp": "2026-12-02T15:46:04+09:00",
+          "tree_id": "b6bf068ea7fc198cbcef8962f507bed7fa47a9f1",
+          "url": "https://github.com/wado-lang/wado/commit/3412f38734f5362817bffe2bcde8f70fce39c648"
+        },
+        "date": 1796195141968,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
