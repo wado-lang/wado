@@ -5628,9 +5628,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Reconstruct the operand's expected type for `?` from the `?`-stripped
-    /// expected payload `u` and the function's return type: `Option<u>` or
-    /// `Result<u, F>`. `None` when there is no payload or the return type is not
-    /// an Option/Result (a `?`-misuse `resolve_question_mark` reports).
+    /// expected payload `u` and the function's return type: `Option<u>`, or
+    /// `Result<u, ?E>` with `?E` open, since `?` converts any error into the
+    /// function's and naming the function's would hand a closure inside the
+    /// operand an error type it never returns. `None` when there is no payload
+    /// or the return type is not an Option/Result (a `?`-misuse
+    /// `resolve_question_mark` reports).
     fn question_mark_operand_expected(
         &mut self,
         expected_payload: Option<TypeId>,
@@ -5640,29 +5643,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if u == TypeTable::UNKNOWN || u == TypeTable::ERROR {
             return None;
         }
-        // `None` error slot => Option wrapper; `Some(err)` => Result<_, err>.
-        let result_err = {
+        let returns_option = {
             let tt = self.tysys.type_table.borrow();
             if tt.as_option(return_type).is_some() {
-                None
-            } else if let ResolvedType::Variant { type_args, .. } = tt.get(return_type)
-                && tt.is_result(return_type)
-                && type_args.len() == 2
-            {
-                Some(type_args[1])
+                true
+            } else if tt.is_result(return_type) {
+                false
             } else {
                 return None;
             }
         };
-        // `?` converts any error into the function's, so the operand's own
-        // error type stays open: naming the function's would hand a closure
-        // inside the operand an error type it never returns.
-        let open_err = result_err.map(|_| self.mint_infer_var());
-        let mut tt = self.tysys.type_table.borrow_mut();
-        Some(match open_err {
-            None => tt.make_option(u),
-            Some(err) => tt.make_result(u, err),
-        })
+        if returns_option {
+            return Some(self.tysys.type_table.borrow_mut().make_option(u));
+        }
+        let open_err = self.mint_infer_var();
+        Some(self.tysys.type_table.borrow_mut().make_result(u, open_err))
     }
 
     /// Resolve the postfix `?`, desugaring `expr?` into a match that unwraps the
