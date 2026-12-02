@@ -2390,11 +2390,7 @@ fn retain_rewritable_locals(
     let mut promoted: IndexSet<u32> = IndexSet::default();
     let of = |op: Operand| temp_local(body, op, candidates);
     body.for_each_reachable_node(|node| {
-        body.for_each_operand(node, |op| {
-            if let Some(v) = op.as_value() {
-                body.values.collect_opaque_locals(v, &mut promoted);
-            }
-        });
+        arena_query::promoted_reads_at(body, node, &mut promoted);
         match node {
             NodeRef::Stmt(s) => {
                 if let StmtKind::Let {

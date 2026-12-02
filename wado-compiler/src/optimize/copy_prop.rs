@@ -21,7 +21,9 @@ use crate::nir_value_graph::ValueId;
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 
-use super::arena_query::{MutRefAliases, RootMutation, for_each_mutated_root, operand_read_locals};
+use super::arena_query::{
+    MutRefAliases, RootMutation, for_each_mutated_root, operand_read_locals, promoted_reads_at,
+};
 use super::gate::{FunctionGate, GatedPass};
 use super::value_copy::mutation::MutationOracle;
 use crate::optimize::arena_query::{
@@ -346,11 +348,7 @@ fn scan_node(
         return;
     }
     let mut promoted: IndexSet<u32> = IndexSet::default();
-    body.for_each_operand(node, |op| {
-        if let Some(v) = op.as_value() {
-            body.values.collect_opaque_locals(v, &mut promoted);
-        }
-    });
+    promoted_reads_at(body, node, &mut promoted);
     let record_read = |scans: &mut IndexMap<BlockId, BlockScan>, index: u32| {
         for &(b, i) in frames.iter() {
             let scan = scans.get_mut(&b).expect("enclosing block was scanned");

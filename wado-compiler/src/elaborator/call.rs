@@ -9,11 +9,11 @@ use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
 use crate::name::{FqTraitName, RefKind, display_generic_name, unalias_namespace_member};
 use crate::resolve::Resolution;
-use crate::tir::{EffectRows, FunctionRef, InferVarId, ResolvedType, TypeId, TypeParamId};
+use crate::tir::{EffectRows, FunctionRef, ResolvedType, TypeId, TypeParamId};
 use crate::type_table::TypeTable;
 
 use super::callee::CalleeRef;
-use super::coercion::{ExpectedReturn, PendingLiterals, answers_last};
+use super::coercion::{ExpectedReturn, PendingLiterals, ReturnHints, answers_last};
 use super::expr::BareCase;
 use super::infer::unify;
 use super::infer_hole::{BoundRows, uninferable_type_param};
@@ -914,7 +914,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         param: Option<TypeId>,
         inst: Option<&Instantiated>,
-        hints: &IndexMap<InferVarId, TypeId>,
+        hints: &ReturnHints,
     ) -> TypeId {
         let Some(param) = param else {
             return self.resolve_expr(arg, ctx, None);
@@ -941,7 +941,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let open = self.tysys.type_table.borrow().is_infer_var(expected);
         let checked_against = match &lending {
             Some(_) if open => self.mint_infer_var(),
-            _ => self.context_literal_expected(arg, expected, hints),
+            _ => self.context_expected(arg, expected, hints),
         };
         let resolved = self.resolve_expr(arg, ctx, Some(checked_against));
         if !answers_last(Some(arg)) {

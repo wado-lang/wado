@@ -1,5 +1,5 @@
-// The Java twin of `impl RustLexerBase for RustBase` in
-// package-gale-rust/src/lib.wado, so `antlr4_oracle.wado --super`
+// The Java twin of the lexer predicates in
+// package-gale-rust/src/base_ports.wado, so `antlr4_oracle.wado --super`
 // runs ANTLR4 against the base class Gale runs against. Edit both or neither.
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.Lexer;
@@ -14,7 +14,7 @@ public abstract class RustLexerBase extends Lexer {
     }
 
     public boolean FloatLiteralPossible() {
-        return _input.LA(-1) != '.';
+        return _input.LA(-1) != '.' || _input.LA(-2) == '.';
     }
 
     public boolean FloatDotPossible() {

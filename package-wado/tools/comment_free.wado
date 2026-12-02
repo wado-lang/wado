@@ -1,0 +1,56 @@
+//! Fails on any comment in the files it is given, as the `Wado.g4` lexer finds
+//! one, so a string holding `//` is not one. Gale inlines `src/runtime/` into
+//! every generated parser, where a comment would be copied hundreds of times.
+
+use { parse, TK_BLOCK_COMMENT, TK_LINE_COMMENT } from "../src/lib.wado";
+use { collect_paths } from "wado-lang:gale";
+use { args, eprintln, exit, Stderr, Environment, Exit } from "core:cli";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+
+/// The 1-based line of each comment in `source`.
+pub fn comment_lines(source: &String) -> List<i32> {
+    let tokens = &parse(source).tokens;
+    let mut lines: List<i32> = [];
+    for let i of 0..<tokens.len() {
+        for let t of tokens.trivia_lo_at(i)..<tokens.trivia_hi_at(i) {
+            let kind = tokens.trivia_kind_at(t);
+            if kind == TK_LINE_COMMENT || kind == TK_BLOCK_COMMENT {
+                lines.push(line_at(source, tokens.trivia_start_at(t)));
+            }
+        }
+    }
+    return lines;
+}
+
+fn line_at(source: &String, offset: i32) -> i32 {
+    let mut line = 1;
+    for let b of source.substr_bytes(0, offset).bytes() {
+        if b == b'\n' {
+            line += 1;
+        }
+    }
+    return line;
+}
+
+export fn run() with (Stderr, Environment, Preopens, Exit) {
+    let mut found = 0;
+    for let path of collect_paths(&args(), ".wado", []) {
+        let source = fs::read_to_string(&path).unwrap();
+        for let line of comment_lines(&source) {
+            eprintln(`${path}:${line}: a comment`);
+            found += 1;
+        }
+    }
+    if found > 0 {
+        exit(1);
+    }
+}
+
+test "a comment is found on its line, wherever on the line it starts" {
+    assert comment_lines(&"let a = 1;\nlet b = 2; // why\n/* note */ let c = 3;\n") == [2, 3];
+}
+
+test "a comment marker inside a string is not a comment" {
+    assert comment_lines(&"let u = \"https://x\";\nlet v = `/* ${u} */`;\n") == [];
+}

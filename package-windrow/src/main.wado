@@ -4,7 +4,7 @@
 //! and keeps the groups with a member on a line it adds. `--cache` keeps what
 //! each file adds under `DIR`, so a later scan parses only the files changed.
 
-use { is_source, read_source, grammars, Scanner, Measure, AddedLines } from "./lib.wado";
+use { is_source, read_source, parser_sources, Scanner, Measure, AddedLines } from "./lib.wado";
 use { left_out_among } from "./left_out.wado";
 use { Cache, Entry, LIMIT } from "./cache.wado";
 use { args, exit, println, eprintln, read_stdin, Stdin, Stdout, Stderr, Environment, Exit } from "core:cli";
@@ -142,7 +142,7 @@ export fn run() with (Stdout, Stderr, Stdin, Environment, Exit, Preopens, Proces
         },
     };
     let mut scanner = Scanner::new(min_tokens, measure);
-    let mut cache = cache.map(|dir| Cache::of(&dir, &scanner, &grammars()).expect(
+    let mut cache = cache.map(|dir| Cache::of(&dir, &scanner, &parser_sources()).expect(
         "--cache takes a directory it can create",
     ));
     let mut paths_read: List<String> = [];

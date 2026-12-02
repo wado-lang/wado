@@ -27,15 +27,15 @@ struct wasi:http/types.wado//FieldSizePayload {  // TypeId(4)
     mut field_size: ref "core:prelude/option.wado//Option<u32>",
 }
 
-struct core:prelude/list.wado//List<u8> {  // TypeId(5)
-    mut repr: ref Array<u8>,
+struct core:prelude/list.wado//List<[core:prelude/string.wado/String,core:prelude/list.wado/List<u8>]> {  // TypeId(5)
+    mut repr: ref "Array<[core:prelude/string.wado/String,core:prelude/list.wado/List<u8>]>",
     mut used: i32,
 }
 
 struct core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>> {}  // TypeId(6)
 
-struct core:prelude/list.wado//List<[wasi:http/types.wado/FieldName,wasi:http/types.wado/FieldValue]> {  // TypeId(7)
-    mut repr: ref "Array<[core:prelude/string.wado/String,core:prelude/list.wado/List<u8>]>",
+struct core:prelude/list.wado//List<u8> {  // TypeId(7)
+    mut repr: ref Array<u8>,
     mut used: i32,
 }
 
@@ -315,7 +315,7 @@ type "functype//http_drop_result_ref_method.wado/$cm_export__handle" = fn(i32); 
 
 type "functype//http_drop_result_ref_method.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>" = fn(i32, ref null "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>") -> ref null "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>";  // TypeId(64)
 
-type "functype//http_drop_result_ref_method.wado/$cm_binding__wasi:http/types@0.3.0#[static]fields.from-list$spec0" = fn(ref "core:prelude/list.wado//List<[wasi:http/types.wado/FieldName,wasi:http/types.wado/FieldValue]>") -> ref null "core:prelude/option.wado//Result<wasi:http/types.wado/Fields,wasi:http/types.wado/HeaderError>";  // TypeId(65)
+type "functype//http_drop_result_ref_method.wado/$cm_binding__wasi:http/types@0.3.0#[static]fields.from-list$spec0" = fn(ref "core:prelude/list.wado//List<[core:prelude/string.wado/String,core:prelude/list.wado/List<u8>]>") -> ref null "core:prelude/option.wado//Result<wasi:http/types.wado/Fields,wasi:http/types.wado/HeaderError>";  // TypeId(65)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(66)
 
@@ -394,7 +394,7 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 global global:http_drop_result_ref_method.wado::$const_obj_0: ref "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>" = struct.new "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok" { discriminant: 0, payload_0: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>" { value: struct.new "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>" { 0 } } };
-global global:http_drop_result_ref_method.wado::$const_obj_1: ref "core:prelude/list.wado//List<[wasi:http/types.wado/FieldName,wasi:http/types.wado/FieldValue]>" = struct.new "core:prelude/list.wado//List<[wasi:http/types.wado/FieldName,wasi:http/types.wado/FieldValue]>" { repr: array.new_fixed<ref "tuple//[core:prelude/string.wado/String, core:prelude/list.wado/List<u8>]">(struct.new "tuple//[core:prelude/string.wado/String, core:prelude/list.wado/List<u8>]" { 0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120, 45, 112, 114, 111, 98, 101), used: 7 }, 1: struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(118), used: 1 } }), used: 1 };
+global global:http_drop_result_ref_method.wado::$const_obj_1: ref "core:prelude/list.wado//List<[core:prelude/string.wado/String,core:prelude/list.wado/List<u8>]>" = struct.new "core:prelude/list.wado//List<[core:prelude/string.wado/String,core:prelude/list.wado/List<u8>]>" { repr: array.new_fixed<ref "tuple//[core:prelude/string.wado/String, core:prelude/list.wado/List<u8>]">(struct.new "tuple//[core:prelude/string.wado/String, core:prelude/list.wado/List<u8>]" { 0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120, 45, 112, 114, 111, 98, 101), used: 7 }, 1: struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(118), used: 1 } }), used: 1 };
 global global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" { 0 };
 global global:core:builtin::$unit_case$wasi:http/types.wado//HeaderError$0: ref "wasi:http/types.wado//HeaderError" = struct.new "wasi:http/types.wado//HeaderError" { 0 };
 global global:core:builtin::$unit_case$wasi:http/types.wado//HeaderError$1: ref "wasi:http/types.wado//HeaderError" = struct.new "wasi:http/types.wado//HeaderError" { 1 };

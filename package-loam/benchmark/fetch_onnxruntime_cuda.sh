@@ -2,8 +2,8 @@
 # Downloads Microsoft's onnxruntime release built for CUDA 13, unmodified, and
 # the CUDA libraries its CUDA provider loads, from NVIDIA's redistributables.
 # Prints the directory they unpacked to, its `lib` holding them all, or nothing
-# on a host with no NVIDIA driver or no release. The version is the one
-# onnxruntime-node pins in package-loam/package-lock.json, which Loam's
+# on a host with no NVIDIA driver or no release. The version is the one the
+# `ort` crate of package-loam/oracle/Cargo.lock downloads, which Loam's
 # oracles run; CUDA's is the newest the driver this was measured on runs.
 # Cached under ~/.cache/loam.
 set -euo pipefail

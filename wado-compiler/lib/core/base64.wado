@@ -219,18 +219,18 @@ test "the decode tables spell out the alphabets they accept" {
     let by_rule = |lenient: bool| {
         let mut table = ByteList::filled(256, 255);
         for let mut i = 0; i < 26; i += 1 {
-            table['A' as i32 + i] = i as u8;
-            table['a' as i32 + i] = (26 + i) as u8;
+            table[b'A' + i] = i as u8;
+            table[b'a' + i] = (26 + i) as u8;
         }
         for let mut i = 0; i < 10; i += 1 {
-            table['0' as i32 + i] = (52 + i) as u8;
+            table[b'0' + i] = (52 + i) as u8;
         }
-        table['-' as i32] = 62;
-        table['_' as i32] = 63;
+        table[b'-'] = 62;
+        table[b'_'] = 63;
         if lenient {
-            table['+' as i32] = 62;
-            table['/' as i32] = 63;
-            table['=' as i32] = 254;
+            table[b'+'] = 62;
+            table[b'/'] = 63;
+            table[b'='] = 254;
         }
         return table;
     };

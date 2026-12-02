@@ -11,6 +11,7 @@ use { gen_token_names_global } from "./lexer_emit.wado";
 use { LexerTokenTable } from "../gir/lexer_gir.wado";
 use { Rule, RuleHeader, rule_header } from "../gir/gir.wado";
 use { CodeWriter, EnumSpec, FnSpec, GlobalSpec, ImplSpec, Vis } from "wado-lang:wadopoet";
+use { formatter, reader } from "./gen_util.wado";
 use { to_pascal_case, escape_case, rule_kind_const } from "../ident.wado";
 
 /// Emit the per-rule `RK_<RULE>` node-kind constants and the `RULE_NAMES`
@@ -40,13 +41,13 @@ internal fn gen_node_kinds(w: &mut CodeWriter, rules: &List<Rule>) {
     // scope, so `{k}` prints the rule name and `{k:?}` prints
     // `name(id)`. `K_ERROR` renders as `<error>`.
     ImplSpec::new_trait("Display", "NodeKind").emit(w, |w| {
-        FnSpec::new("fmt").set_receiver("&self").add_param({ name: "f", type: "&mut Formatter" }).emit(w, |w| {
+        formatter("fmt").emit(w, |w| {
             w.line("f.write_str(node_name(&RULE_NAMES, *self));");
         });
     });
     w.blank();
     ImplSpec::new_trait("Inspect", "NodeKind").emit(w, |w| {
-        FnSpec::new("inspect").set_receiver("&self").add_param({ name: "f", type: "&mut Formatter" }).emit(w, |w| {
+        formatter("inspect").emit(w, |w| {
             // Reuse Display for the name, then append the numeric id.
             w.line("self.fmt(f);");
             w.line("f.write_str(`(${*self as i32})`);");
@@ -95,20 +96,18 @@ fn gen_one_alt_enum(w: &mut CodeWriter, rule: &RuleHeader) {
     w.blank();
 
     ImplSpec::new("CstStore").emit(w, |w| {
-        FnSpec::new(`${rule.snake_name}_alt`, Vis::Pub)
-            .set_receiver("&self")
-            .add_param({ name: "node", type: "i32" })
-            .set_return_type(`Option<${enum_name}>`)
-            .emit(w, |w| {
-                w.begin("return match self.alt(node)");
-                for let mut i = 0; i < rule.alt_labels.len(); i += 1 {
-                    if let Some(label) = &rule.alt_labels[i] {
-                        w.line(`${i} => Option::Some(${enum_name}::${escape_case(label)}),`);
-                    }
+        reader(`${rule.snake_name}_alt`, [
+            { name: "node", type: "i32" },
+        ], `Option<${enum_name}>`, Vis::Pub).emit(w, |w| {
+            w.begin("return match self.alt(node)");
+            for let mut i = 0; i < rule.alt_labels.len(); i += 1 {
+                if let Some(label) = &rule.alt_labels[i] {
+                    w.line(`${i} => Option::Some(${enum_name}::${escape_case(label)}),`);
                 }
-                w.line("_ => null,");
-                w.end_with(";");
-            });
+            }
+            w.line("_ => null,");
+            w.end_with(";");
+        });
     });
     w.blank();
 }

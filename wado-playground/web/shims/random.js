@@ -24,5 +24,5 @@ export const insecure = {
 };
 
 export const insecureSeed = {
-  insecureSeed() { return [u64(), u64()]; },
+  getInsecureSeed() { return [u64(), u64()]; },
 };

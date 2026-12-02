@@ -1,7 +1,57 @@
 //! The onnxruntime oracles Loam is checked against. Loam runs onnxruntime as
 //! a black box and never reads its code.
 
+pub mod edit;
+pub mod greedy;
 pub mod model;
+
+#[derive(serde::Serialize)]
+pub struct Tokenized {
+    pub text: String,
+    pub ids: Vec<u32>,
+}
+
+/// What a `tokenize.json` holds.
+#[derive(serde::Serialize)]
+pub struct Tokenize {
+    pub tokenize: Vec<Tokenized>,
+}
+
+/// The ids the tokenizer at `path` gives each of `texts`, its special tokens
+/// added where `specials`.
+///
+/// # Panics
+///
+/// Where the tokenizer cannot be read or cannot encode a text.
+#[must_use]
+pub fn tokenized(path: &std::path::Path, specials: bool, texts: &[&str]) -> Tokenize {
+    let tokenizer = tokenizers::Tokenizer::from_file(path)
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let tokenize = texts
+        .iter()
+        .map(|text| Tokenized {
+            text: (*text).to_string(),
+            ids: tokenizer
+                .encode(*text, specials)
+                .expect("the tokenizer must encode the text")
+                .get_ids()
+                .to_vec(),
+        })
+        .collect();
+    Tokenize { tokenize }
+}
+
+/// `value` as `JSON.stringify(value, null, 2)` writes it, and a newline, which
+/// the expectations written before the oracles moved here hold.
+///
+/// # Panics
+///
+/// Where `path` cannot be written.
+pub fn write_json(path: &std::path::Path, value: &impl serde::Serialize) {
+    let mut json = serde_json::to_string_pretty(value).expect("the value must serialize");
+    json.push('\n');
+    std::fs::write(path, json).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+}
 
 /// The onnxruntime environment every oracle's sessions run in.
 ///
@@ -26,7 +76,7 @@ pub fn js_number(x: f64) -> String {
     if x == 0.0 {
         return "0".to_string();
     }
-    if 1e-6 <= x.abs() && x.abs() < 1e21 {
+    if (1e-6..1e21).contains(&x.abs()) {
         return format!("{x}");
     }
     let spelled = format!("{x:e}");

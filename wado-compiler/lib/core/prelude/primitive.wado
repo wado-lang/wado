@@ -184,26 +184,26 @@ impl char {
         // Branchless: `c - 'a'` wraps for `c < 'a'`, so a single unsigned
         // compare covers both bounds — no short-circuit `&&` control-flow
         // diamond (fewer Wasm instructions in `to_ascii_*` and their callers).
-        return (*self as u32 - 'a' as u32) < 26;
+        return *self as u32 - b'a' < 26;
     }
 
     /// Returns true if the character is an ASCII uppercase letter: A-Z.
     pub fn is_ascii_uppercase(&self) -> bool {
-        return (*self as u32 - 'A' as u32) < 26;
+        return *self as u32 - b'A' < 26;
     }
 
     /// Converts an ASCII uppercase letter to lowercase. Non-ASCII and
     /// non-uppercase characters are returned unchanged.
     pub fn to_ascii_lowercase(&self) -> char {
         let c = *self as u32;
-        return unchecked char::from_u32(c | self.is_ascii_uppercase() as u32 * ('A' as u32 ^ 'a' as u32));
+        return unchecked char::from_u32(c | self.is_ascii_uppercase() as u32 * (b'A' ^ b'a'));
     }
 
     /// Converts an ASCII lowercase letter to uppercase. Non-ASCII and
     /// non-lowercase characters are returned unchanged.
     pub fn to_ascii_uppercase(&self) -> char {
         let c = *self as u32;
-        return unchecked char::from_u32(c ^ self.is_ascii_lowercase() as u32 * ('A' as u32 ^ 'a' as u32));
+        return unchecked char::from_u32(c ^ self.is_ascii_lowercase() as u32 * (b'A' ^ b'a'));
     }
 
     /// Checks that two characters are an ASCII case-insensitive match.
@@ -213,7 +213,7 @@ impl char {
 
     /// Returns true if the character is an ASCII digit: 0-9.
     pub fn is_ascii_digit(&self) -> bool {
-        return (*self as u32 - '0' as u32) < 10;
+        return *self as u32 - b'0' < 10;
     }
 
     /// Returns true if the character is an ASCII letter: a-z or A-Z.
@@ -238,13 +238,13 @@ impl char {
     {
         let c = *self;
         if c.is_ascii_digit() {
-            return c as i32 - '0' as i32;
+            return c as i32 - b'0';
         }
         if 'a' <= c <= 'f' {
-            return c as i32 - 'a' as i32 + 10;
+            return c as i32 - b'a' + 10;
         }
         if 'A' <= c <= 'F' {
-            return c as i32 - 'A' as i32 + 10;
+            return c as i32 - b'A' + 10;
         }
         unreachable();
     }

@@ -14,6 +14,11 @@ The Wado compiler crate. The standard library under `lib/` has its own
 - An `assert!` states an invariant the compiler establishes for itself. What a
   source file can violate is a `Diagnostic`: a panic on user input is a crash,
   whatever it asserts.
+- A diagnostic judges the source as written. Whether one is reported never
+  depends on what reaches the code or on the optimization level. A compile
+  judges all of its entry module and what that reaches; `wado test`, entering
+  every file, judges the package. A remark is not a diagnostic: it hints at
+  what the optimizer did, not at whether the program is correct.
 - A phase error words itself once, in its `Diagnostic`. It carries no `Display`:
   nothing in the crate can print one, and a second wording drifts from the one
   the user reads. `Display` is for an error the CLI prints itself

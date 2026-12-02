@@ -29,7 +29,7 @@ interpretation. Every such grammar is listed under
 Where accepting a construct would require inventing behavior — the result is
 ambiguous, or context-defined with no single forced answer — Gale rejects
 loudly instead of guessing. The canonical statement of this rule is the
-"Compatibility Principle" in [`AGENTS.md`](../AGENTS.md).
+[Compatibility](../AGENTS.md#compatibility) section of `AGENTS.md`.
 
 The contract binds **capability**, not byte-for-byte output. Parse
 trees, token streams, and semantics must match ANTLR4; an incidental
@@ -1477,8 +1477,8 @@ mise run extract-gale-descriptors ParserExec LeftRecursion
 The task runs `tools/extract_antlr4_descriptors.wado` from the
 repository root, with the Java the jar needs. Generated `.g4` and
 `.wado` files go directly under `package-gale/tests/`. The Stage B′
-phase reaches `java` through `[process] read` in the user config (or
-`--process-read`). A JDK is required: a driver file holds every stage's
+phase spawns `java`, which a JDK outside `/usr` reaches as
+[`testing.md`](./testing.md#oracle-pinned-grammars) says. A JDK is required: a driver file holds every stage's
 claims on its grammars, so it cannot be written without the Stage B′ ones.
 Without one the task fails before writing anything.
 
@@ -1565,7 +1565,7 @@ diagnostic environment variables (`WADO_TRACE`,
 
 ## See Also
 
-- [`AGENTS.md`](../AGENTS.md) — the rules for every change: compatibility principle, license hygiene, codegen, inlined runtime, tests.
+- [`AGENTS.md`](../AGENTS.md) — the rules for every change: compatibility, license hygiene, codegen, tests.
 - [`dead-ends.md`](./dead-ends.md) — the prediction, predicate and lexer approaches that failed.
 - [`TODO.md`](../TODO.md) — open compatibility / performance work.
 - [`design.md`](./design.md) — Gale's overall design.

@@ -13,8 +13,8 @@ under the MIT License as its model card states. It is renamed as `../model.onnx`
 is. The graph carries its weights, so it runs from `Params::embedded`.
 
 The repository ships no expected outputs, so the `test_data_set_<n>/`
-directories are onnxruntime's. `oracle.mjs` writes them with onnxruntime-node
-1.30.0. The first is the prompt, run without a past against an empty cache.
+directories are onnxruntime's, which `mise run loam-oracle-tiny-gpt2` writes.
+The first is the prompt, run without a past against an empty cache.
 Each after it is one step against the cache the run before it left. Each holds
 the tokens fed and the logits computed for them.
 

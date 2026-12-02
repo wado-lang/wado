@@ -1887,8 +1887,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
         // Phase 1b — `annotate_bodies`: run the body walk over every user
         // module to populate `ModuleSemantics`; reify (Phase 2, below) is the
-        // sole TIR source. Liveness
-        // runs between the two phases so reify can gate on it.
+        // sole TIR source. Liveness runs between the two phases so reify can
+        // gate on it.
+        let annotate_bodies_span = logger.span("elaborate/annotate_bodies");
         for module_source in &sorted_sources {
             if !walks_bodies_of(module_source) {
                 continue;
@@ -1917,6 +1918,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 reify_eligible.insert(module_source.clone());
             }
         }
+        drop(annotate_bodies_span);
         let data = Rc::make_mut(&mut state.tysys.data);
         for sem in state.module_semantics.values() {
             data.publish(&sem.decls.local, &sem.decls.fn_local_defs);
@@ -2004,6 +2006,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // Iterating `sorted_sources` keeps `result`'s insertion order identical
         // to the single-pass form downstream phases expect.
         if build_tir {
+            let _reify_span = logger.span("elaborate/reify");
             // The snapshot caches every declaration it serves, being built before
             // any program that could narrow the set; this compile's liveness is
             // what narrows it. Building a snapshot itself gates on nothing.

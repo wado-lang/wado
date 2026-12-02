@@ -1,0 +1,28 @@
+// A write through a detached `&mut` is refused whether or not anything calls
+// the function holding it.
+
+variant Shape {
+    Circle(i32),
+    Dot,
+}
+
+struct Holder {
+    shape: Shape,
+    count: i32,
+}
+
+fn uncalled(holders: &mut List<Holder>) {
+    for let { shape, .. } of holders {
+        *shape = Shape::Dot;
+    }
+}
+
+test "never calls the function holding the write" {
+    assert 1 + 1 == 2;
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": "is a detached copy, so a whole-value write through it would be lost"
+}

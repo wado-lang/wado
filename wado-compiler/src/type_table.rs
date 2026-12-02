@@ -251,6 +251,12 @@ impl TypeTable {
     pub const UNKNOWN: TypeId = TypeId(17);
     pub const ERROR: TypeId = TypeId(18);
 
+    /// How many ids the table has handed out; every `TypeId` is below it.
+    #[must_use]
+    pub fn id_bound(&self) -> usize {
+        self.types.next_id().0 as usize
+    }
+
     /// The well-known id `prim` interns to. [`Self::new`] asserts each one
     /// against what it actually interns, so neither can drift.
     #[must_use]

@@ -8,7 +8,7 @@ Windrow finds code that repeats one shape, read off a Gale grammar's tree. The
 ## Architecture
 
 Each language is one entry of `LANGUAGES` (`src/lib.wado`): the extensions of
-its files, its grammars' text, and its reader. A reader parses a file with its
+its files, the text of what decides its trees, and its reader. A reader parses a file with its
 Gale parser and hands `read` the first error and the parse's `walk`, whose
 callbacks name no grammar's types where the parse does, since each generated
 parser inlines its own runtime. `read`
