@@ -11,11 +11,8 @@ internal fn reader<S: AsStrSlice, R: AsStrSlice>(
     ret: R,
     vis: Vis = Vis::Private,
 ) -> FnSpec {
-    let mut f = FnSpec::new(name, vis);
-    f.set_receiver("&self").set_return_type(ret);
-    for let p of params {
-        f.add_param(p);
-    }
+    let mut f = method(name, "&self", params, vis);
+    f.set_return_type(ret);
     return f;
 }
 
@@ -29,8 +26,12 @@ internal fn formatter<S: AsStrSlice>(name: S) -> FnSpec {
 
 /// A method writing `self`: `params` after `&mut self`.
 internal fn mutator<S: AsStrSlice>(name: S, params: List<ParamSpec>, vis: Vis = Vis::Private) -> FnSpec {
+    return method(name, "&mut self", params, vis);
+}
+
+fn method<S: AsStrSlice>(name: S, receiver: String, params: List<ParamSpec>, vis: Vis) -> FnSpec {
     let mut f = FnSpec::new(name, vis);
-    f.set_receiver("&mut self");
+    f.set_receiver(receiver);
     for let p of params {
         f.add_param(p);
     }
