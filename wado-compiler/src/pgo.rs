@@ -64,12 +64,22 @@ pub fn to_text(coverage: &Coverage) -> String {
             );
             for (index, &runs) in summed[&function.hash].iter().enumerate() {
                 if runs > 0 {
-                    let _ = writeln!(out, "{index} {runs}");
+                    let _ = writeln!(out, "{index} {}", significant(runs));
                 }
             }
         }
     }
     out
+}
+
+/// `runs` with only its eight most significant bits, bf16's precision. A
+/// profile is committed, and an exact count changes with any edit to the code
+/// its workloads run, where this one changes only when the count crosses a
+/// step of a 128th to a 256th of itself.
+fn significant(runs: i64) -> i64 {
+    assert!(runs > 0, "a profile writes only regions that ran");
+    let dropped = runs.ilog2().saturating_sub(7);
+    runs >> dropped << dropped
 }
 
 /// A profile read back: the counts of each function by its hash, which is all
@@ -770,7 +780,11 @@ mod tests {
             .register(&vec![(plan, 0)], |_| "src/a.wado".to_string())
             .expect("one plan");
         coverage.record(&registered, &BTreeMap::from([(0, 3)]), None);
-        coverage.record(&registered, &BTreeMap::from([(0, 2), (1, 2)]), None);
+        coverage.record(
+            &registered,
+            &BTreeMap::from([(0, 2), (1, 2), (2, 301)]),
+            None,
+        );
         coverage
     }
 
@@ -783,8 +797,27 @@ mod tests {
              fn 00000000000000ab f\n\
              0 5\n\
              1 2\n\
-             fn 00000000000000cd g::{closure}\n"
+             fn 00000000000000cd g::{closure}\n\
+             0 300\n"
         );
+    }
+
+    #[test]
+    fn a_profile_rounds_each_count_to_eight_significant_bits() {
+        let cases = [
+            (1, 1),
+            (255, 255),
+            (256, 256),
+            (257, 256),
+            (258, 258),
+            (259, 258),
+            (9341, 9280),
+            (11_934_174, 11_927_552),
+            (i64::MAX, 255 << 55),
+        ];
+        for (runs, written) in cases {
+            assert_eq!(significant(runs), written, "{runs}");
+        }
     }
 
     #[test]
@@ -794,7 +827,7 @@ mod tests {
             profile.counts,
             BTreeMap::from([
                 (0xab, BTreeMap::from([(0, 5), (1, 2)])),
-                (0xcd, BTreeMap::new()),
+                (0xcd, BTreeMap::from([(0, 300)])),
             ])
         );
     }

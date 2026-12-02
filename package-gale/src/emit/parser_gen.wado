@@ -1,11 +1,11 @@
+#![internal("./*.wado", "../codegen.wado", "../lexer_dump.wado", "../../tests/**", "../../tools/**")]
 //! Parser rule-body emit: recursive descent, static scan, multi-alt
 //! dispatch, and the LR climb, per rule of a `LoweredGrammar`.
 //! Not here: scaffolding (`parser_runtime_gen`), actions (`action_gen`),
 //! token-set tables (`kind_set_gen`), naming leaves (`ir_shape`, `ident`).
 
-use { RepeatKind, AltAction, ActionSource } from "./ir_vocab.wado";
-use { general_group_field_name, gen_visibility_comment } from "./ir_shape.wado";
-use { dedup_append_arr, push_unique } from "./list_util.wado";
+use { RepeatKind, AltAction, ActionSource } from "../ir_vocab.wado";
+use { dedup_append_arr, push_unique } from "../list_util.wado";
 use {
     follow_sep,
     follow_pushed,
@@ -14,13 +14,22 @@ use {
     follow_query,
     lr_cont_forward,
     open_chain_arm,
+    gen_visibility_comment,
 } from "./gen_util.wado";
-use { negate_cond, and_operand } from "./cond_text.wado";
-use { bits_set, bits_test, sets_overlap, subtract_sets, union_kind_arrays } from "./kind_sets.wado";
-use { PARSER_HANDLE, DISPATCH_KIND_LOCAL, FOLLOW_PARAM, VALS_LOCAL, dedup_name, rule_kind_const } from "./ident.wado";
-use { GateScope, SCAN_GATE_HANDLE, SCAN_GATE_TYPE } from "./scan_gate.wado";
+use { negate_cond, and_operand } from "../cond_text.wado";
+use { bits_set, bits_test, sets_overlap, subtract_sets, union_kind_arrays } from "../kind_sets.wado";
+use {
+    PARSER_HANDLE,
+    DISPATCH_KIND_LOCAL,
+    FOLLOW_PARAM,
+    VALS_LOCAL,
+    dedup_name,
+    general_group_field_name,
+    rule_kind_const,
+} from "../ident.wado";
+use { SCAN_GATE_HANDLE, SCAN_GATE_TYPE } from "../scan_gate.wado";
 use { ATN_HANDLE, ATN_PREDICTOR_TYPE, EmitContext, SCAN_MEMO_HANDLE, scan_fn_name } from "./emit_context.wado";
-use { MetPredicate } from "./gate_conditions.wado";
+use { MetPredicate } from "../predicate_render.wado";
 use { CallForm, CallStmt, CodeWriter, FnSpec, GlobalSpec, wado } from "wado-lang:wadopoet";
 use { HashMap } from "core:collections";
 use {
@@ -33,7 +42,7 @@ use {
     is_decision_fallback,
     scan_decision_branches,
     sort_by_match_rank,
-} from "./alt_grouping.wado";
+} from "../gir/decision_partition.wado";
 use {
     Admits,
     admits_enumerated,
@@ -77,7 +86,10 @@ use {
     RuleHeader,
     RulePrediction,
     rule_alt_scan_body,
-} from "./gir.wado";
+    AltBinding,
+    LabelReach,
+    GateScope,
+} from "../gir/gir.wado";
 
 use {
     RULE_START_TOK_LOCAL,
@@ -86,7 +98,7 @@ use {
     rule_node_ref,
     rule_span_lo_ref,
     rule_span_hi_ref,
-} from "./action_translate.wado";
+} from "../action_translate.wado";
 
 use {
     add_arg_params,
@@ -134,9 +146,9 @@ use {
     gen_trace_helpers,
     syncs_on,
 } from "./parser_runtime_gen.wado";
-use { gen_parser_super_interface } from "./superclass_emit.wado";
-use { MemberDecls } from "./java2wado/jmembers.wado";
-use { AltBinding, LabelReach, unmatched_bindings } from "./attr_resolve.wado";
+use { gen_parser_super_interface } from "../superclass_emit.wado";
+use { MemberDecls } from "../java2wado/jmembers.wado";
+use { unmatched_bindings } from "../attr_resolve.wado";
 use {
     NO_KINDS,
     build_lookahead_condition,
@@ -149,7 +161,7 @@ use {
     expect_set_call,
     kind_bitset_words,
 } from "./kind_set_gen.wado";
-use { non_greedy_static_undecided } from "./kind_sets.wado";
+use { non_greedy_static_undecided } from "../kind_sets.wado";
 use {
     ATN_SHADOW,
     ATN_VERIFIED,
@@ -585,7 +597,7 @@ fn scan_body_can_match_empty(elements: &List<ScanElement>, ctx: &mut EmitContext
 fn scan_element_can_match_empty(se: &ScanElement, ctx: &mut EmitContext) -> bool {
     return match se {
         Token(_) | _::Wildcard | Excluded(_) => false,
-        RuleCall(rc) => !ctx.analysis.scan_callee_consumes(&rc.target_snake),
+        RuleCall(rc) => !ctx.rule_of_snake(&rc.target_snake).scan_consumes,
         Repeat(re) => if let _::Plus = re.kind {
             scan_element_can_match_empty(&re.body, ctx);
         } else {
@@ -663,9 +675,7 @@ fn gen_scan_function_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rul
                 // gate reads as a viable iteration (SQLite's `( ';'+ sql_stmt )*`
                 // entering on a trailing `';'`). Leniency inside the body is kept:
                 // only the whole-rule result is checked.
-                let mut nullable_visiting: List<String> = [];
-                let non_nullable = !ctx.analysis.rule_is_nullable(&header.name, &mut nullable_visiting)
-                    && scan_body_can_match_empty(&scan_body.elements, ctx);
+                let non_nullable = !header.nullable && scan_body_can_match_empty(&scan_body.elements, ctx);
                 if non_nullable {
                     w.line("let scan_start = pos;");
                 }
@@ -1854,7 +1864,7 @@ fn gen_scan_rule_call(w: &mut CodeWriter, rc: &ScanRuleCallElement, ctx: &mut Em
 fn excluded_token_check(kinds: &List<i32>, ctx: &EmitContext) -> String {
     let mut parts: List<String> = [];
     for let k of kinds {
-        parts.push(`tokens[pos] == ${ctx.analysis.token_name(*k)}`);
+        parts.push(`tokens[pos] == ${ctx.vocabulary.token_name(*k)}`);
     }
     return parts.join(" || ");
 }
@@ -2514,7 +2524,7 @@ fn scan_group_token_kinds(ge: &ScanGroupElement, ctx: &EmitContext) -> Option<Li
 /// Whether `known` proves `tokens[pos]` is in bounds and one of `kinds`. An EOF
 /// kind also stands for running off the end, so it proves no bound.
 fn known_within(known: &List<List<i32>>, kinds: &List<i32>, ctx: &EmitContext) -> bool {
-    return !known.is_empty() && !known[0].contains(&ctx.analysis.eof_kind_id()) && proves(&known[0], kinds);
+    return !known.is_empty() && !known[0].contains(&ctx.vocabulary.eof_kind_id()) && proves(&known[0], kinds);
 }
 
 /// The step past a token matched out of `kinds`. Where the grammar writes an EOF
@@ -2523,7 +2533,7 @@ fn known_within(known: &List<List<i32>>, kinds: &List<i32>, ctx: &EmitContext) -
 /// tie, and the jar takes the first. Where none follows (a start rule),
 /// matching EOF is what the competitor cannot do, and it counts.
 fn scan_advance(kinds: &List<i32>, ctx: &mut EmitContext) -> String {
-    if !kinds.contains(&ctx.analysis.eof_kind_id()) || !ctx.current_rule_precedes_eof_token() {
+    if !kinds.contains(&ctx.vocabulary.eof_kind_id()) || !ctx.current_rule_precedes_eof_token() {
         return "pos += 1;";
     }
     if kinds.len() == 1 {
@@ -2844,7 +2854,7 @@ fn gen_scan_op_elements_in_block<S: AsStrSlice>(
 
 fn gen_parse_fn(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext) {
     let header = rule_header(lowered_rule);
-    ctx.enter_rule(ctx.analysis.rule_index_of(&header.name));
+    ctx.enter_rule(ctx.rule_index_named(&header.name));
     // The canonical name every other rule (and the public input entry)
     // calls. We emit the rule body under `<canonical>__inner` and wrap it
     // with a thin entry that records the rule on the rule stack when its
@@ -3525,12 +3535,12 @@ fn gen_decision_sync<S: AsStrSlice>(
     if !proven.is_empty() && proves(proven, &ids) {
         return;
     }
-    let open = ctx.analysis.holds_every_kind(&ids);
+    let open = ctx.vocabulary.holds_every_kind(&ids);
     let set = ctx.sync_set(ids);
     let bits = ctx.sync_bits_ref(set);
     let mut syncs = syncs_on(ctx.settings.emit_fragment_recovery(), "p", bits, PEEK_KIND);
     if open {
-        syncs = `(${syncs} || ${PEEK_KIND} >= ${ctx.analysis.token_kind_count()})`;
+        syncs = `(${syncs} || ${PEEK_KIND} >= ${ctx.vocabulary.token_kind_count()})`;
     }
     w.line(
         `if !${syncs} { builtin::cold_path(); p.${method}(&${bits}, &${ctx.sync_list_ref(
@@ -3721,7 +3731,7 @@ fn gen_op_leaf(
 fn expect_call(kind: i32, leaf_site: i32, ctx: &mut EmitContext) -> String {
     let [follow, ends] = ctx.plan.leaf_follow(leaf_site);
     assert ends || !follow.is_empty(), "a terminal the rule cannot end after has a successor";
-    return `p.expect(${ctx.analysis.token_name(kind)}, &${ctx.sync_bits_ref(ctx.sync_set(follow))}, ${ends})`;
+    return `p.expect(${ctx.vocabulary.token_name(kind)}, &${ctx.sync_bits_ref(ctx.sync_set(follow))}, ${ends})`;
 }
 
 // === GIR-op body emission ===
@@ -4766,15 +4776,13 @@ fn prequel_expected_names<S: AsStrSlice>(rule_name: S, at_entry: bool, ctx: &mut
     }
     let follow = ctx.follow.exact_kinds(rule_name);
     if !at_entry {
-        return ctx.analysis.render_expected(&follow);
+        return ctx.vocabulary.render_expected(&follow);
     }
-    let mut visiting: List<String> = [];
-    let first = ctx.analysis.first_of_rule(rule_name, &mut visiting);
-    let mut nv: List<String> = [];
-    if ctx.analysis.rule_is_nullable(rule_name, &mut nv) {
-        return ctx.analysis.render_expected(&union_kind_arrays(&first, &follow));
+    let rule = ctx.rule_named(rule_name);
+    if rule.nullable {
+        return ctx.vocabulary.render_expected(&union_kind_arrays(&rule.first, &follow));
     }
-    return ctx.analysis.render_expected(&first);
+    return ctx.vocabulary.render_expected(&rule.first);
 }
 
 /// Whether any branch carries an alt-initial predicate the dispatch gates on.

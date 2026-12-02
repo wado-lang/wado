@@ -34,22 +34,25 @@
 //! Shared with the surface IR through `ir_vocab.wado`: `Visibility`,
 //! `GrammarOption`, `NamedAction`, `RepeatKind` and the action fragments.
 //! These are pure markers or unmodified passthrough data; duplicating them
-//! would invite drift without semantic benefit. `LexerRule` is the one surface
-//! type held, in a field only lowering reads.
+//! would invite drift without semantic benefit. The lexer's lowered form is
+//! `LexerDecisions` (`lexer_gir.wado`), settled from the surface lexer rules.
 
 use { Level } from "core:log";
-use { LexerRule } from "./ir.wado";
-use { Visibility, GrammarOption, NamedAction, RepeatKind, ActionSource, AltAction } from "./ir_vocab.wado";
-use { AltBinding } from "./attr_resolve.wado";
-use { GateScope } from "./scan_gate.wado";
-use { sets_overlap } from "./kind_sets.wado";
+use { Visibility, GrammarOption, NamedAction, RepeatKind, ActionSource, AltAction } from "../ir_vocab.wado";
+use { sets_overlap } from "../kind_sets.wado";
+
+/// Shared lookahead ceiling `k` for static prediction, and so the depth of
+/// every lookahead table a decision carries. In `build_prediction` it counts
+/// *branching* decisions (`Dispatch` levels), not raw tokens; exceeding it
+/// yields `AmbiguityReason::MaxDepth`. The scan builders and
+/// `find_needed_depth` use the same `k` as their lookahead depth.
+internal global MAX_LOOKAHEAD_DEPTH: i32 = 5;
 
 // ==========================================================================
 // Top-level
 // ==========================================================================
 
-/// The complete lowered grammar every emitter reads. The lexer rules are still
-/// the surface `LexerRule`s.
+/// The lowered grammar the parser emitters read.
 ///
 /// Construction is the responsibility of `lower(Grammar)`; consumers
 /// treat all fields as read-only. The struct is plain data so a
@@ -73,23 +76,6 @@ internal struct LoweredGrammar {
     /// empty.
     pub lexer_superclass: String,
     pub parser_superclass: String,
-    /// Lexer rules in source order, `tokens { }` entries included
-    /// (`is_virtual`). Lexer lowering settles them into the plans the lexer
-    /// emit reads, so no emitter reads them.
-    internal("./lower.wado", "./lexer_lower.wado", "./lexer_dump.wado", "../tests/**") lexer_rules: List<LexerRule>,
-    /// Whether the lexer runs `{ ... }` action bodies at all
-    /// (`lexer_grammar_executes_actions`).
-    pub lexer_executes_actions: bool,
-    /// Mode names indexed by `LexerRule.mode` / `set_mode` /
-    /// `push_mode`. Index 0 is always `DEFAULT_MODE`.
-    pub mode_names: List<String>,
-    /// Channel registry from `channels { }` blocks plus the
-    /// implicit defaults. Carried for lexer emission.
-    pub channels: List<String>,
-    /// Literal tokens (`'foo'` occurrences in parser rules) collected
-    /// and assigned `LIT_<id>` constants. Computed once during
-    /// lowering and reused by both lexer and parser emission.
-    pub lit_tokens: List<LitToken>,
     /// Lowered parser rules in source order. `parser_rules[0]` is the
     /// start rule (per ANTLR4 convention) and seeds `gen_parse_entry`.
     pub parser_rules: List<Rule>,
@@ -104,12 +90,6 @@ internal struct LoweredGrammar {
     /// `diagnostic_level` gives its kind. In the order lowering raised
     /// them, deduped on `(owner, message)`.
     pub diagnostics: List<Diagnostic>,
-}
-
-/// A parser literal (`'foo'`) and the `TK_LIT_*` constant it mints.
-internal struct LitToken {
-    pub text: String,
-    pub const_name: String,
 }
 
 /// A prediction-strategy diagnostic attached to a single decision site.
@@ -337,8 +317,14 @@ internal struct RuleHeader {
     pub single_token_alts: Option<List<i32>> = null,
     /// What the rule can start with: the union of its alternatives' first sets.
     pub first: List<i32> = [],
+    /// Whether the rule can match without consuming a token.
+    pub nullable: bool,
+    /// Whether the rule's scan consumes a token whenever it matches.
+    pub scan_consumes: bool,
+    /// The kinds the rule matches where its scan is one token test, or `null`.
+    pub one_token_kinds: Option<List<i32>>,
     /// The scan gate member the rule sets for its own extent and puts back
-    /// after (`scan_gate::runnable_gate_scope`), where the scan simulates it.
+    /// after (`scan_gate_fields::runnable_gate_scope`), where the scan simulates it.
     pub scan_gate_scope: Option<GateScope> = null,
     /// The rule a rule whose whole body is one bare call to it forwards to, by
     /// snake name; `null` where the rule does anything else.
@@ -776,9 +762,64 @@ internal fn alt_class_first_set(c: &AltClass) -> List<i32> {
     };
 }
 
+/// A rule that sets a gate field for its own extent and puts it back after.
+///
+/// ANTLR4 spells it `locals` + `@init` / `@after`. A members field alone
+/// cannot express the restore, because the value to restore to is per
+/// invocation.
+///
+/// The pair has to be exactly `@init { $L = <field>; <field> = <int>; }` and
+/// `@after { <field> = $L; }`: a scan runs it by saving into a local of its own
+/// and putting it back, which is the same thing the parse does with `vals`.
+internal struct GateScope {
+    pub field: String,
+    pub value: i32,
+}
+
 // ==========================================================================
 // Body and elements
 // ==========================================================================
+
+/// One binding an alternative made: the post-dedup local a `$ref` resolves to,
+/// plus what it was bound from. Built after dedup, so `e_2` and a same-named
+/// label over two rules both reach the real local.
+internal struct AltBinding {
+    pub is_token: bool,
+    /// Pre-dedup base name — the label, or the element's own name.
+    pub base: String,
+    /// The local the emit bound, `base` with any dedup suffix.
+    pub field: String,
+    /// The referenced rule's name for a rule call, empty for the token ops:
+    /// which rule a label names is the only ambiguity kind cannot settle.
+    pub ref_name: String = "",
+    pub reach: LabelReach = LabelReach::Bound,
+    /// For a shared rule call, the name its `.text` / `.ctx` captures are kept
+    /// under; `field` may have been renamed apart from another label's.
+    pub capture: String = "",
+}
+
+impl AltBinding {
+    /// Whether this binds the label a reference of that kind and base names.
+    pub fn binds<S: AsStrSlice>(&self, is_token: bool, base: S) -> bool {
+        return self.is_token == is_token && self.base == base.as_str_slice();
+    }
+}
+
+/// What a body finds where it reads a label. ANTLR4 keeps one in a field of
+/// the rule's context, which holds the last binding and is `null` before the
+/// first.
+internal enum LabelReach {
+    /// A local bound once, ahead of every body that reads it.
+    Bound,
+    /// A local declared where the alternative starts, which every binding of
+    /// the label assigns: `-1` for a token and `null` for a rule call until one
+    /// matches. A label is shared where it is bound inside a group, an optional
+    /// or a loop, more than once, or after a body reads it, prediction's own
+    /// reads included.
+    Shared,
+    /// Nothing yet: the rule's own decision runs before any alternative binds.
+    Unmatched,
+}
 
 /// One alt body — the lowered form of a surface `Alternative`.
 ///
@@ -960,7 +1001,7 @@ internal struct RuleCallOp {
     /// The originating surface `RuleRefElement.atn_call_site` id (`-1` if
     /// none). Lets codegen look up this call's exact ATN return state in
     /// `Atn.call_site_returns` and push it so the runtime simulator pops to
-    /// the precise caller continuation (P4.2b). Propagated through every
+    /// the precise caller continuation. Propagated through every
     /// `RuleCallOp`-rebuilding lowering step. -1 for synthesized calls with
     /// no surface origin.
     pub atn_call_site: i32 = -1,

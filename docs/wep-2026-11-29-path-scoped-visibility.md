@@ -164,12 +164,11 @@ checks it.
    runtime is `internal`. `lower.wado`, `lexer_lower.wado`, `codegen.wado` and
    `gen_source.wado` are bounded to their callers, so emit cannot call into
    lowering. `LoweredGrammar`'s lexer rules are scoped to lowering, and
-   `highlight_gen` reads the token table instead. Still open: the module bound
-   on the surface IR (`Grammar`, the rules, the elements), and with it deleting
-   the emit tests in `tests/module_graph_test.wado`, which the bound would
-   state. Under the signature rule, that bound reaches every item that names a
-   surface type: about 200 items in 27 modules, several of which emit imports
-   from.
+   `highlight_gen` reads the token table instead. The surface IR (`Grammar`,
+   the rules, the elements) is bounded to the flat modules and the front end,
+   so emit cannot import it. A bound states who may import a module, not what
+   an importer reaches through others, so `tests/module_graph_test.wado` keeps
+   one emit test: nothing emit imports may lead to the surface IR.
 
 ## Known gaps
 

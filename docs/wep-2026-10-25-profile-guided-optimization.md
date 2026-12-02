@@ -172,6 +172,14 @@ in every profile that listed the module. Two branches editing one module then
 conflicted on those lines in each profile. A closure's name leaves out its line
 too: `parse::{closure}`, where coverage writes `parse::{closure:12}`.
 
+A count keeps only its eight most significant bits, a `bf16`'s precision, for
+the same reason. An edit to any code a workload runs moves the exact counts of
+hot shared functions such as `Array::index_value` by a fraction of a percent, so
+two branches each rewrote those counts and conflicted. Under the rounded counts
+every benchmark compiled to the same bytes as under the exact ones. Two
+significant decimal digits did not: `zlib_bench` and `gale_gen` compiled
+differently.
+
 ### A compile finds a function's counts by its hash alone
 
 A compile matches a function to its counts by the hash and nothing else. The

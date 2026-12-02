@@ -1,15 +1,16 @@
+#![internal("./*.wado", "./emit/**", "../tests/**", "../tools/**")]
 //! What the generated parser is made of, decided once lowering and the ATN are
 //! done and read by every emit site after: which machinery it carries (FOLLOW
 //! slots, the ATN simulator, the scan memo), the ATN's decision tables, the
 //! recovery sets, and what each rule's actions read off its calls.
 
-use { LabelCapture, LoweredGrammar, Op, Rule, rule_header } from "./gir.wado";
-use { RuleAttrs } from "./rule_attrs.wado";
+use { LabelCapture, LoweredGrammar, Op, Rule, rule_header } from "./gir/gir.wado";
+use { RuleAttrs } from "./gir/rule_attrs.wado";
 use { GrammarAnalysis, close_over_callers } from "./grammar_analysis.wado";
 use { GenSettings } from "./gen_settings.wado";
 use { push_unique } from "./list_util.wado";
 use { LowerMarks } from "./lower_context.wado";
-use { Atn, lr_loop_entry_decision, rule_body_decision } from "./atn.wado";
+use { Atn, lr_loop_entry_decision, rule_body_decision } from "./gir/atn.wado";
 use { RecoverySets, empty_recovery_sets, recovery_sets } from "./recovery_sets.wado";
 use { action_reads_rule_member, rule_binding_reads } from "./action_translate.wado";
 use { HashMap, HashSet } from "core:collections";
@@ -100,7 +101,7 @@ internal struct ParserPlan {
 /// for the parse. A prediction reads the caller stack too, which no key here
 /// holds: the walk hides it, and an answer that needed it is not kept. The
 /// left-recursion loop's caller check reports the callers it reads the same way.
-internal fn plan_parser(
+internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
     lowered: &LoweredGrammar,
     analysis: &mut GrammarAnalysis,
     settings: &GenSettings,
@@ -126,7 +127,7 @@ internal fn plan_parser(
     }
     let mut binding_reads: List<Option<List<String>>> = [];
     if settings.emit_actions {
-        let attrs = analysis.rule_attrs();
+        let attrs = analysis.actions().rule_attrs();
         binding_reads = attrs.iter_ref().map(|r| rule_binding_reads(r, attrs)).collect();
     }
     return ParserPlan {
@@ -145,7 +146,8 @@ internal fn plan_parser(
         scan_memo: rescanned.contains(&true) || any_lr,
         lr_frames: lowered.parser_rules.iter_ref().any(|r| r matches { LeftRecursive(l) && l.mid_operand_gated() }),
         rescanned,
-        speculates: !settings.emit_actions || analysis.rule_attrs().iter_ref().all(|r| r.action_bodies.is_empty()),
+        speculates: !settings.emit_actions
+            || analysis.actions().rule_attrs().iter_ref().all(|r| r.action_bodies.is_empty()),
         lr_loop_entry_decisions: lr_decs,
         atn_rule_body_decisions: body_decs,
         atn_call_site_returns: if needs_atn { atn.call_site_returns } else { [] },
@@ -154,7 +156,7 @@ internal fn plan_parser(
         // simulator's grammars also embed it.
         recovery: recovery_sets(atn, analysis.eof_kind_id()),
         rule_captures: if settings.emit_actions {
-            rule_captures_of(analysis.rule_attrs(), lowered);
+            rule_captures_of(analysis.actions().rule_attrs(), lowered);
         } else {
             HashMap::new();
         },

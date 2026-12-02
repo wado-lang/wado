@@ -10,39 +10,6 @@ Open work towards full ANTLR4 compatibility and the performance budget it implie
 
 This file lists what is **not yet done** at a behavioral level; find the code via search, not line pointers. Closed work belongs in commit history.
 
-## Phase layering
-
-The generator's phases depend in one direction, and the compiler checks it.
-`codegen` runs them in this order, and each layer imports only the layers
-above it:
-
-| Layer    | Modules                                                                          |
-| -------- | -------------------------------------------------------------------------------- |
-| util     | `ident`, `list_util`, `text`, `gen_util`, `cond_text`, `g4/scan`                 |
-| vocab    | `ir_vocab`, the `runtime/` types                                                 |
-| IR       | `ir` (the surface IR, `Grammar`); `gir` and `lexer_gir` (the GIR)                |
-| front    | `g4/`                                                                            |
-| analysis | `grammar_analysis`, `prediction`, `kind_sets`, `scan_gate`, …: reads the surface |
-| lower    | `lower`, `lower_context`, `lexer_lower`, `label_scope`: writes the GIR           |
-| settle   | `atn`, `latn`, `parser_plan`: what emit reads that the GIR leaves out            |
-| emit     | `emit_context`, `parser_gen`, `lexer_emit`, `*_gen`, …                           |
-| driver   | `codegen`, `generate`, `generator`, `gen_source`, `main`, `dump`                 |
-
-The GIR imports util and vocab alone, and emit imports neither the surface IR
-nor analysis: it reads the GIR and what settle produced.
-
-`src/` holds one directory per layer, and each module carries a module bound
-(`#![internal(…)]`) naming the layers that may import it. An import the table
-forbids is then a compile error, and signature reach keeps a settled product
-from carrying a surface type through to emit.
-
-- [ ] One directory per layer, each module bounded. A crossing not yet removed is admitted by name in the bound it crosses, so the bounds list what is left.
-- [ ] The GIR holds types of its own: `gir` carries the surface `LexerRule`, `scan_gate`'s `GateScope` and `attr_resolve`'s `AltBinding`.
-- [ ] `emit_context` holds no `GrammarAnalysis` or `RuleFollow`: settle hands emit the per-rule facts it reads.
-- [ ] `parser_gen` calls no analysis or lowering: `alt_grouping`, `gate_conditions` and `scan_gate` settle before emit.
-- [ ] `action_gen` and `kind_set_gen` read no analysis: `rule_attrs`, `gate_conditions`, `readings` and `prediction` settle before emit.
-- [ ] No bound admits a crossing, and `tests/module_graph_test.wado` keeps only the cycle check: the bounds state the two emit bans it holds.
-
 ## Code-health bugs
 
 Add a failing test before fixing.

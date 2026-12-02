@@ -53,15 +53,18 @@ use {
     alt_classes,
     alt_classes_of,
     alt_match_rank,
+    sort_group_by_element_count,
+} from "./alt_grouping.wado";
+use {
     compute_overlap_groups,
     compute_overlap_groups_of,
     decision_partition,
     identity_slots,
-    sort_group_by_element_count,
-} from "./alt_grouping.wado";
-use { GateScope, gate_assignment, runnable_gate_scope } from "./scan_gate.wado";
+} from "./gir/decision_partition.wado";
+use { gate_assignment } from "./scan_gate.wado";
+use { runnable_gate_scope } from "./scan_gate_fields.wado";
 use { after_labels } from "./label_scope.wado";
-use { rule_type_name, literal_field_name, dedup_name } from "./ident.wado";
+use { rule_type_name, literal_field_name, dedup_name, general_group_field_name } from "./ident.wado";
 use {
     not_element_field_name,
     case_names_for_rule,
@@ -74,7 +77,6 @@ use {
     group_field_base_name,
     group_case_name,
     general_group_type_name,
-    general_group_field_name,
     general_group_alt_struct_name,
     is_storable_group,
     all_alts_are_single_token,
@@ -82,7 +84,6 @@ use {
 } from "./ir_shape.wado";
 use { dedup_append_arr, push_unique } from "./list_util.wado";
 use { non_greedy_static_undecided, sets_overlap, union_kind_arrays } from "./kind_sets.wado";
-use { lexer_grammar_executes_actions } from "./lexer_lower.wado";
 use { LowerContext, LowerMarks } from "./lower_context.wado";
 use { GrammarAnalysis, close_over_callers, elements_from, is_nullable } from "./grammar_analysis.wado";
 use { GenSettings } from "./gen_settings.wado";
@@ -101,7 +102,6 @@ use {
     SimpleRule,
     MultiAltRule,
     LeftRecursiveRule,
-    LitToken,
     LrAlt,
     LrCont,
     LrContRest,
@@ -167,12 +167,13 @@ use {
     RuleDispatchNode,
     RuleBranchNode,
     RuleAmbiguousNode,
-} from "./gir.wado";
+    GateScope,
+    MAX_LOOKAHEAD_DEPTH,
+} from "./gir/gir.wado";
 use {
     PredictionNode,
     PredictionDispatch,
     ConsumeNode,
-    MAX_LOOKAHEAD_DEPTH,
     build_group_prediction_tree,
     prediction_collect_all_indices,
 } from "./prediction.wado";
@@ -322,16 +323,13 @@ fn compute_gate_caller_follow(ctx: &mut LowerContext, elements: &List<Element>, 
     return ctx.analysis.tail_is_nullable_deep(elements, i + 1);
 }
 
-/// Lower a `Grammar` to `LoweredGrammar`, the only grammar input emit reads.
-///
-/// `lit_tokens` are `TokenKinds.lit_tokens`, so the literals lowering names
-/// are the ones the token table numbered.
+/// Lower a `Grammar` to `LoweredGrammar`, the only grammar input the parser emit reads.
 ///
 /// `ctx`'s analysis, tables and diagnostics pass on to emit (real codegen
 /// builds its own); callers that don't need them (e.g. `lower_test.wado`
 /// smoke tests) omit it and lowering builds a fresh one from the grammar. The
 /// body comment explains what passing them on buys.
-internal fn lower(grammar: &Grammar, lit_tokens: &List<LitToken>, ctx: &mut LowerContext = &mut LowerContext::new(
+internal fn lower(grammar: &Grammar, ctx: &mut LowerContext = &mut LowerContext::new(
     GrammarAnalysis::new(&grammar.parser_rules),
     GenSettings {},
 )) -> LoweredGrammar {
@@ -353,11 +351,6 @@ internal fn lower(grammar: &Grammar, lit_tokens: &List<LitToken>, ctx: &mut Lowe
         named_actions: grammar.named_actions,
         lexer_superclass: grammar.lexer_superclass,
         parser_superclass: grammar.parser_superclass,
-        lexer_rules: grammar.lexer_rules,
-        lexer_executes_actions: lexer_grammar_executes_actions(grammar),
-        mode_names: grammar.mode_names,
-        channels: grammar.channels,
-        lit_tokens: *lit_tokens,
         parser_rules,
         diagnostics: ctx.diagnostics.to_list(),
     };
@@ -2899,6 +2892,9 @@ fn lower_header(rule: &ParserRule, ctx: &mut LowerContext) -> RuleHeader {
             null;
         },
         first,
+        nullable: ctx.analysis.rule_is_nullable(&rule.name, &mut []),
+        scan_consumes: ctx.analysis.scan_callee_consumes(&rule.snake_name),
+        one_token_kinds: ctx.analysis.one_token_kinds(rule),
         scan_gate_scope: scan_gate_scope(rule, &ctx.settings),
         forwards_to: forwarding_target(rule),
         after_labels: after_labels(rule),

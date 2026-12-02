@@ -1,17 +1,18 @@
+#![internal("./*.wado", "../codegen.wado", "../lexer_dump.wado", "../../tests/**", "../../tools/**")]
 //! The scaffolding every generated parser carries whatever the grammar:
 //! the `Parser` struct and its recognizer API, the `parse` entries, trace,
 //! fragment recovery. Varies over the feature switches and `@members`,
 //! never over rules. Sibling of `src/runtime/*.wado`, a builder because
 //! the switches select which fields and methods exist.
 
-use { DiagnosticKind, DiagnosticOwner, LoweredGrammar, Rule, rule_header } from "./gir.wado";
+use { DiagnosticKind, DiagnosticOwner, LoweredGrammar, Rule, rule_header } from "../gir/gir.wado";
 use { ATN_HANDLE, ATN_PREDICTOR_TYPE, EmitContext, SCAN_MEMO_HANDLE } from "./emit_context.wado";
 use { kind_bitset_words } from "./kind_set_gen.wado";
-use { follow_site_name } from "./table_registry.wado";
+use { follow_site_name } from "../table_registry.wado";
 use { CodeWriter, FnSpec, GlobalSpec, ImplSpec, ParamSpec, StructSpec, Vis } from "wado-lang:wadopoet";
 use { add_parser_super_effect, entry_emits_vals } from "./action_gen.wado";
-use { MemberDecls } from "./java2wado/jmembers.wado";
-use { SCAN_GATE_FIELD, SCAN_GATE_TYPE } from "./scan_gate.wado";
+use { MemberDecls } from "../java2wado/jmembers.wado";
+use { SCAN_GATE_FIELD, SCAN_GATE_TYPE } from "../scan_gate.wado";
 use {
     ATN_VERIFY_BEGIN,
     ATN_VERIFY_END,

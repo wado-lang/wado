@@ -1,0 +1,107 @@
+//! What an action body can name in one parser rule, settled from the surface
+//! rule once, so the translator and the action emit never walk it.
+
+use { AltAction, AttrDecl } from "../ir_vocab.wado";
+use { HashMap } from "core:collections";
+
+/// What action translation and predicate rendering read of the whole grammar:
+/// each parser rule's attributes, and which predicates share a `pred_<id>` fn.
+internal struct ActionFacts {
+    /// By rule index.
+    rules: List<RuleAttrs>,
+    index_by_name: HashMap<String, i32>,
+    /// By action id, the id of the grammar's first predicate with the same
+    /// text: the `pred_<id>` fn every copy of that body calls, where it has one.
+    predicate_fn_owners: HashMap<i32, i32>,
+    /// The first predicate of each distinct text, in grammar order: the
+    /// candidates for a `pred_<id>` fn.
+    predicate_owners: List<AltAction>,
+}
+
+impl ActionFacts {
+    pub fn new(
+        rules: List<RuleAttrs>,
+        predicate_fn_owners: HashMap<i32, i32>,
+        predicate_owners: List<AltAction>,
+    ) -> ActionFacts {
+        let mut index_by_name = HashMap::<String, i32>::new();
+        for let i of 0..<rules.len() {
+            index_by_name[rules[i].name] = i;
+        }
+        return ActionFacts { rules, index_by_name, predicate_fn_owners, predicate_owners };
+    }
+
+    /// Each parser rule as its action bodies see it, by rule index. Attribute
+    /// resolution validates a cross-rule member against the referenced rule's.
+    pub fn rule_attrs(&self) -> &List<RuleAttrs> {
+        return &self.rules;
+    }
+
+    pub fn find_rule_attrs<S: AsStrSlice>(&self, name: S) -> Option<&RuleAttrs> {
+        return self.index_by_name.get_str(name).map(|i| &self.rules[i]);
+    }
+
+    /// The id naming the `pred_<id>` fn that predicate `id` calls: the first
+    /// predicate in the grammar with the same text.
+    pub fn predicate_fn_id(&self, id: i32) -> i32 {
+        return self.predicate_fn_owners.get(id).expect("a gated predicate is one of the grammar's");
+    }
+
+    /// The first predicate of each distinct text, in grammar order.
+    pub fn predicate_owners(&self) -> &List<AltAction> {
+        return &self.predicate_owners;
+    }
+}
+
+/// One parser rule as its action bodies see it.
+internal struct RuleAttrs {
+    pub name: String,
+    pub args: List<AttrDecl> = [],
+    pub returns_decls: List<AttrDecl> = [],
+    pub locals_decls: List<AttrDecl> = [],
+    pub left_recursive: bool = false,
+    pub env: AttrEnv = AttrEnv {},
+    /// Every action and predicate body running in the rule's own frame: its
+    /// prequels', its alternatives', and those of the groups nested in them.
+    pub action_bodies: List<String> = [],
+    /// The id of every action and predicate the rule holds, prequels first.
+    pub action_ids: List<i32> = [],
+    pub alt_tokens: List<AltTokens> = [],
+}
+
+/// One alternative as `$ctx`'s token accessors see it.
+internal struct AltTokens {
+    pub label: Option<String>,
+    /// How often each token can occur in one match, where a loop's body counts
+    /// as twice: more than once is all the accessor's shape asks.
+    pub counts: HashMap<String, i32>,
+}
+
+impl AltTokens {
+    pub fn count(&self, name: &String) -> i32 {
+        return self.counts.get_str(name).unwrap_or(0);
+    }
+}
+
+internal struct LabelInfo {
+    internal name: String,
+    internal list: bool,
+    internal is_token: bool,
+    /// The referenced element's name: the rule name for a rule label (for member
+    /// validation against its `returns`) or the token name for a token label
+    /// (for the by-name alias). Empty when neither applies.
+    internal ref_name: String,
+}
+
+/// The attribute environment of one parser rule: the names it defines.
+internal struct AttrEnv {
+    internal labels: List<LabelInfo> = [],
+    internal attrs: List<String> = [],
+    internal token_refs: List<String> = [],
+    internal rule_refs: List<String> = [],
+    /// `underlying_name → label` aliases: a labeled ref (`q=e`, `x=ID`) is also
+    /// reachable by the referenced element's name (`$e`, `$ID`), resolving to the
+    /// label's storage. Registered only when that name has a single labeled
+    /// occurrence and no unlabeled one, matching ANTLR erroring on ambiguity.
+    internal label_aliases: List<[String, String]> = [],
+}
