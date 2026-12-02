@@ -4552,10 +4552,12 @@ fn lower_repeat_exit_stamps<S: AsStrSlice>(
         ctx.mark_asks_simulator("a repeat whose body and continuation can start on one token");
     }
     let [exit, after_iteration] = repeat_continuations(kind, gate_caller_follow, alt_elements, index, outer_suffix, ctx);
+    // Inside a group the continuation runs on past the group's alternative.
+    let continuation_elements = follow_elements_of(alt_elements, outer_suffix);
     let mut static_scan = || lower_continuation_scan(
         non_greedy,
         kind,
-        alt_elements,
+        &continuation_elements,
         index,
         ctx,
         reaches_rule_tail,
@@ -4570,8 +4572,7 @@ fn lower_repeat_exit_stamps<S: AsStrSlice>(
             non_greedy,
             kind,
             body_admits,
-            caller_follow_first,
-            alt_elements,
+            &continuation_elements,
             index,
             ctx,
         ),
@@ -4687,15 +4688,15 @@ fn optional_continuation_contested(
     non_greedy: bool,
     kind: RepeatKind,
     body: &Admits,
-    follow: &List<i32>,
-    alt_elements: &List<Element>,
+    continuation_elements: &List<Element>,
     index: i32,
     ctx: &mut LowerContext,
 ) -> bool {
     if non_greedy || !kind matches { _::Optional } || admits_is_untestable(body) {
         return false;
     }
-    return ctx.analysis.elements_reach_open_end(alt_elements, index + 1) || admits_overlap(body, follow);
+    return ctx.analysis.elements_reach_open_end(continuation_elements, index + 1)
+        || admits_overlap(body, &ctx.analysis.first_of_elements_from(continuation_elements, index + 1));
 }
 
 /// True iff `elem` is a list-label (`+=`). Used by

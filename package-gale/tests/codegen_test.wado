@@ -2571,6 +2571,23 @@ test "a tail optional whose follow also matches enters while entering stays viab
     assert got == "(a b c) => (s ( (e a) b (e c) ))\n(a b c d) => (s ( (e a (e b)) c (e d) ))\n(a b c d e) => (s ( (e a (e b (e c))) d (e e) ))\n";
 }
 
+global RULE_OPTIONAL_BEFORE_ITS_FOLLOW_G4: String = "
+grammar T;
+s : d+ EOF ;
+d : 'late'? ('final' t? | 'var') i ('=' ID)? ';' ;
+t : ID ;
+i : ID ;
+ID : [a-z]+ ;
+WS : ' ' -> skip ;
+";
+
+test "a rule optional whose follow starts alike skips where only the follow matches" {
+    // Dart's `final x = 1;` in a class body: `x` scans as a type, but only the
+    // declared name can be followed by `=`.
+    let got = parses(RULE_OPTIONAL_BEFORE_ITS_FOLLOW_G4, "s", ["final x = y;", "final a b;", "late final a b = c; var d;"]);
+    assert got == "final x = y; => (s (d final (i x) = y ;))\nfinal a b; => (s (d final (t a) (i b) ;))\nlate final a b = c; var d; => (s (d late final (t a) (i b) = c ;) (d var (i d) ;))\n";
+}
+
 global LOOP_BODY_CALL_G4: String = "
 grammar T;
 s : '{' cs? ('default' ':' cs?)? '}' ;
