@@ -2,16 +2,7 @@
 //! one, so a string holding `//` is not one. Gale inlines `src/runtime/` into
 //! every generated parser, where a comment would be copied hundreds of times.
 
-use wado from "../assets/grammar/Wado.g4"
-    with {
-        generator: {
-            module: "wado-lang:gale",
-            options: {
-                fragment_entries: ["statement"],
-                prediction: "longest",
-            },
-        },
-    };
+use { parse, TK_BLOCK_COMMENT, TK_LINE_COMMENT } from "../src/lib.wado";
 use { collect_paths } from "wado-lang:gale";
 use { args, eprintln, exit, Stderr, Environment, Exit } from "core:cli";
 use fs from "core:fs";
@@ -19,12 +10,12 @@ use { Preopens } from "core:fs";
 
 /// The 1-based line of each comment in `source`.
 pub fn comment_lines(source: &String) -> List<i32> {
-    let tokens = &wado::parse(source).tokens;
+    let tokens = &parse(source).tokens;
     let mut lines: List<i32> = [];
     for let i of 0..<tokens.len() {
         for let t of tokens.trivia_lo_at(i)..<tokens.trivia_hi_at(i) {
             let kind = tokens.trivia_kind_at(t);
-            if kind == wado::TK_LINE_COMMENT || kind == wado::TK_BLOCK_COMMENT {
+            if kind == TK_LINE_COMMENT || kind == TK_BLOCK_COMMENT {
                 lines.push(line_at(source, tokens.trivia_start_at(t)));
             }
         }
