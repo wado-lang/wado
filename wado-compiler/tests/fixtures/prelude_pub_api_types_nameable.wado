@@ -3,31 +3,31 @@
 // These seven were `internal`: callable, but impossible to write down.
 use { println, Stdout } from "core:cli";
 
-fn count_parts(it: StrSplitIter) -> i32 {
+fn count_parts(mut it: StrSplitIter) -> i32 {
     let mut n = 0;
     for let p of it { n += 1; }
     return n;
 }
 
-fn count_first_parts(it: StrSplitNIter) -> i32 {
+fn count_first_parts(mut it: StrSplitNIter) -> i32 {
     let mut n = 0;
     for let p of it { n += 1; }
     return n;
 }
 
-fn count_words(it: StrSplitWhitespaceIter) -> i32 {
+fn count_words(mut it: StrSplitWhitespaceIter) -> i32 {
     let mut n = 0;
     for let w of it { n += 1; }
     return n;
 }
 
-fn count_lines(it: StrLinesIter) -> i32 {
+fn count_lines(mut it: StrLinesIter) -> i32 {
     let mut n = 0;
     for let l of it { n += 1; }
     return n;
 }
 
-fn first_index(it: StrCharIndicesIter) -> i32 {
+fn first_index(mut it: StrCharIndicesIter) -> i32 {
     for let [i, c] of it { return i; }
     return -1;
 }
@@ -36,7 +36,7 @@ struct Cell {
     n: i32,
 }
 
-fn bump_all(it: SliceRefMutIter<Cell>) {
+fn bump_all(mut it: SliceRefMutIter<Cell>) {
     for let c of it { c.n += 1; }
 }
 

@@ -1,0 +1,740 @@
+#![internal("./*.wado", "../codegen.wado", "../lexer_dump.wado", "../../tests/**", "../../tools/**")]
+//! What parser emit reads and where it stands. It reads what earlier phases
+//! settled: the token vocabulary, the action facts, the settings, the rules'
+//! FOLLOW and the parser plan. It records the tables its text names and the
+//! diagnostics it raises. Where the walk stands is the `EmitCursor`.
+
+use { AltAction } from "../ir_vocab.wado";
+use { Admits, AltBinding, Diagnostics, RuleHeader, admits_or_everything } from "../gir/gir.wado";
+use { TokenVocabulary } from "../gir/token_vocabulary.wado";
+use { GenSettings } from "../gen_settings.wado";
+use { RuleFollow } from "../gir/rule_follow.wado";
+use { TableRegistry, follow_site_name, sync_bits_name, sync_list_name } from "../table_registry.wado";
+use { constant_patterns } from "./gen_util.wado";
+use { ParserPlan } from "../parser_plan.wado";
+use {
+    DecisionPredicates,
+    PredicateSite,
+    actions_have_gate,
+    GateCond,
+    gate_condition_for,
+} from "../predicate_render.wado";
+use { unmatched_bindings } from "../attr_resolve.wado";
+use { rule_returns_vals } from "../action_translate.wado";
+use { ActionFacts, RuleAttrs } from "../gir/rule_attrs.wado";
+use { SCAN_GATE_HANDLE, SCAN_GATE_FIELD, SCAN_GATE_TYPE } from "../scan_gate.wado";
+use { PARSER_HANDLE } from "../ident.wado";
+use { push_unique } from "../list_util.wado";
+use { sets_overlap } from "../kind_sets.wado";
+use { HashMap, HashSet } from "core:collections";
+use { CodeWriter, FnSpec, IdGen } from "wado-lang:wadopoet";
+
+/// The parser's ATN predictor (`AtnPredictor`): its field, and the name of the
+/// `&mut` parameter a scan function takes it through.
+internal global ATN_HANDLE: String = "atn";
+internal global ATN_PREDICTOR_TYPE: String = "AtnPredictor";
+
+/// The parser's scan memo (`ScanMemo`): its field, and the name of the `&mut`
+/// parameter a scan function takes it through.
+internal global SCAN_MEMO_HANDLE: String = "memo";
+
+/// `scan_<snake>`, the name of the rule `snake`'s scan function where it is
+/// defined. A call takes the name from `EmitContext::scan_fn_of`.
+internal fn scan_fn_name<S: AsStrSlice>(snake: S) -> String {
+    return `scan_${snake}`;
+}
+
+/// Where the emit walk stands, and what it has emitted so far.
+internal struct EmitCursor {
+    /// Index of the parser rule being emitted, or -1 outside a rule body.
+    current_rule_index: i32 = -1,
+    /// Whether the code being emitted is a scan function's, which reaches the
+    /// gate through its parameter rather than through the parser.
+    in_scan_fn: bool = false,
+    /// While a left-recursive rule is emitted, the kinds its suffixes start
+    /// with: what continues an alternative's tail besides the rule's `follow`.
+    lr_continuation: List<i32> = [],
+    /// Set while the atom of a rule whose mid operands are gated emits.
+    lr_cont_in_atom: bool = false,
+    /// Whether the group body being emitted has alternatives to choose between,
+    /// or null outside every group — an alt-initial predicate selects only there.
+    alt_choice: Option<bool> = null,
+    /// Actual post-dedup bindings for the alternative currently being emitted.
+    /// The action translator maps a `$ref` to its real local (`e_2`) instead of
+    /// re-deriving `binding_name`, which diverges when a token / rule field-name
+    /// collision deduped the reference.
+    alt_bindings: List<AltBinding> = [],
+    /// The rendered expected-token set at the action site being emitted, or
+    /// empty where codegen cannot answer — a body reading it there is reported.
+    expected_names: String = "",
+    /// The block a finished alternative leaves by, where the rule's `@after`
+    /// follows it; a finished alternative returns where this is `null`.
+    alt_exit_label: Option<String> = null,
+    /// Per function being emitted, innermost last, the top-level names its text
+    /// references, which it `note`s at its end for `CodeWriter::prune`.
+    ref_frames: List<HashSet<String>> = [],
+    /// Names referenced outside any function frame.
+    root_refs: HashSet<String> = HashSet::new(),
+    /// The ids that keep the labels and locals a scan mints (`sg_<n>`,
+    /// `cont_done_<n>`) apart, fresh per generation so they do not depend on
+    /// run order.
+    scan_ids: IdGen = IdGen::new(),
+    /// Per rule index, whether emitted code calls one of the rule's scan
+    /// functions; `scan_queue` holds the called rules not yet emitted.
+    scan_called: List<bool> = [],
+    scan_queue: List<i32> = [],
+    /// The emitted scan function covering one alternative, by
+    /// `[rule index, surface alt index]`: one function serves the scan and the parse.
+    alt_scan_fns: HashMap<[i32, i32], String> = HashMap::new(),
+    /// `action_id`s codegen has handled (emitted, or already raised a loud
+    /// diagnostic for). A post-emit sweep warns for any stamped parser action
+    /// left unhandled, so an action on a not-yet-supported code path (nested
+    /// group, LR suffix, single-token multi-alt, multi-alt prequel) surfaces
+    /// loudly instead of vanishing silently.
+    action_seen: List<i32> = [],
+    /// `action_id`s of alt-initial predicates resolved at the dispatch by
+    /// prediction-time gating; their in-body emit is suppressed.
+    predicate_gated: List<i32> = [],
+}
+
+impl EmitCursor {
+    /// Outside every rule, nothing emitted yet, for `rule_count` rules.
+    pub fn new(rule_count: i32) -> EmitCursor {
+        return EmitCursor { scan_called: List::<bool>::filled(rule_count, false) };
+    }
+
+    /// Make rule `idx` the one being emitted. Set by `gen_parser` and the scan
+    /// emit loop before each body walk.
+    pub fn set_current_rule_index(&mut self, idx: i32) {
+        self.current_rule_index = idx;
+    }
+
+    /// Whether a rule is being emitted.
+    pub fn has_current_rule(&self) -> bool {
+        return self.current_rule_index >= 0;
+    }
+
+    /// The index of the rule being emitted.
+    pub fn current_rule_index(&self) -> i32
+        contract self.has_current_rule(), "the parse and scan emit loops make each rule current before walking its body"
+    {
+        return self.current_rule_index;
+    }
+
+    /// Whether the code being emitted is a scan function's.
+    pub fn in_scan_fn(&self) -> bool {
+        return self.in_scan_fn;
+    }
+
+    /// Enter or leave a scan function's body; returns the previous setting.
+    pub fn set_in_scan_fn(&mut self, on: bool) -> bool {
+        let was = self.in_scan_fn;
+        self.in_scan_fn = on;
+        return was;
+    }
+
+    /// The kinds the current left-recursive rule's suffixes start with, or `[]`.
+    pub fn lr_continuation(&self) -> &List<i32> {
+        return &self.lr_continuation;
+    }
+
+    /// Enter a left-recursive rule with its suffixes' first kinds, or leave it with `[]`.
+    pub fn set_lr_continuation(&mut self, kinds: List<i32>) {
+        self.lr_continuation = kinds;
+    }
+
+    /// Enter the atom of a left-recursive rule, or leave it, answering whether
+    /// the atom was already being emitted. Where the rule gates a mid operand,
+    /// the atom's trailing operand ends the invocation as a suffix's does and
+    /// owes the same continuation, so the atom and the helpers it calls take
+    /// and pass on `lr_cont`.
+    pub fn set_lr_cont_in_atom(&mut self, on: bool) -> bool {
+        let was = self.lr_cont_in_atom;
+        self.lr_cont_in_atom = on;
+        return was;
+    }
+
+    /// Whether the functions now emitting take `lr_cont` (`set_lr_cont_in_atom`).
+    pub fn lr_cont_in_atom(&self) -> bool {
+        return self.lr_cont_in_atom;
+    }
+
+    /// Enter a group's body, saying whether the group has alternatives to choose
+    /// between; returns the enclosing answer to restore on the way out.
+    pub fn enter_group_body(&mut self, multi_alt: bool) -> Option<bool> {
+        let outer = self.alt_choice;
+        self.alt_choice = Option::Some(multi_alt);
+        return outer;
+    }
+
+    /// Leave a group's body, restoring what `enter_group_body` returned.
+    pub fn leave_group_body(&mut self, outer: Option<bool>) {
+        self.alt_choice = outer;
+    }
+
+    /// Whether the body being emitted is one alternative of a choice. Unset
+    /// outside every group, where the rule's own alternative count answers.
+    pub fn in_alt_choice(&self) -> Option<bool> {
+        return self.alt_choice;
+    }
+
+    /// Set the actual bindings for the alternative whose actions are about to be
+    /// emitted, so the translator resolves `$ref` to its real (post-dedup) local.
+    pub fn set_alt_bindings(&mut self, bindings: List<AltBinding>) {
+        self.alt_bindings = bindings;
+    }
+
+    /// The bindings of the alternative whose actions are being emitted.
+    pub fn alt_bindings(&self) -> &List<AltBinding> {
+        return &self.alt_bindings;
+    }
+
+    /// The alternative's shared local for a label, where it has one.
+    pub fn shared_label<S: AsStrSlice>(&self, is_token: bool, base: S) -> Option<&AltBinding> {
+        return self.alt_bindings.iter_ref().find(|b| b.reach matches { _::Shared } && b.binds(is_token, &base));
+    }
+
+    /// The rendered expected-token set the action about to be emitted would see.
+    /// Set around a site codegen can answer for, cleared everywhere else.
+    pub fn set_expected_names<S: AsStrSlice>(&mut self, rendered: S) {
+        self.expected_names = rendered.to_string();
+    }
+
+    /// The rendered expected-token set at the action site, or empty.
+    pub fn expected_names(&self) -> &String {
+        return &self.expected_names;
+    }
+
+    /// Set the block a finished alternative breaks out of, or `null` to return.
+    pub fn set_alt_exit_label(&mut self, label: Option<String>) {
+        self.alt_exit_label = label;
+    }
+
+    /// The block a finished alternative breaks out of, or `null` where it returns.
+    pub fn alt_exit_label(&self) -> Option<String> {
+        return self.alt_exit_label;
+    }
+
+    /// Open the reference frame of a function about to be emitted: what
+    /// `note_ref` records until `end_ref_frame` is that function's.
+    pub fn begin_ref_frame(&mut self) {
+        self.ref_frames.push(HashSet::new());
+    }
+
+    /// Close the innermost reference frame, handing back what it recorded.
+    pub fn end_ref_frame(&mut self) -> HashSet<String> {
+        return self.ref_frames.pop().unwrap();
+    }
+
+    /// What was referenced outside every function frame.
+    pub fn take_root_refs(&mut self) -> HashSet<String> {
+        let refs = self.root_refs;
+        self.root_refs = HashSet::new();
+        return refs;
+    }
+
+    /// Record that the text being built references the top-level `name`.
+    pub fn note_ref(&mut self, name: &String) {
+        let n = self.ref_frames.len();
+        if n == 0 {
+            self.root_refs.insert(*name);
+        } else {
+            self.ref_frames[n - 1].insert(*name);
+        }
+    }
+
+    fn noted(&mut self, name: String) -> String {
+        self.note_ref(&name);
+        return name;
+    }
+
+    /// The text of `cond`, the fn it calls recorded as `note_ref` records one.
+    pub fn take_cond(&mut self, cond: GateCond) -> String {
+        return cond.text_noting(|name| self.note_ref(name));
+    }
+
+    pub fn next_scan_id(&mut self) -> i32 {
+        return self.scan_ids.next();
+    }
+
+    /// Record that emitted code calls rule `rule`'s scan functions.
+    fn call_scan(&mut self, rule: i32) {
+        if !self.scan_called[rule] {
+            self.scan_called[rule] = true;
+            self.scan_queue.push(rule);
+        }
+    }
+
+    /// The next rule whose scan functions are called and not yet emitted.
+    pub fn next_called_scan(&mut self) -> Option<i32> {
+        return self.scan_queue.pop();
+    }
+
+    /// Record `name` as the scan function covering alternative `alt` of the
+    /// rule being emitted.
+    pub fn record_alt_scan_fn<S: AsStrSlice>(&mut self, alt: i32, name: S) {
+        let key = [self.current_rule_index(), alt];
+        assert !self.alt_scan_fns.contains_key(key);
+        self.alt_scan_fns[key] = name.to_string();
+    }
+
+    /// The scan function covering alternative `alt` of the rule being emitted.
+    pub fn alt_scan_fn(&self, alt: i32) -> Option<String> {
+        return self.alt_scan_fns.get([self.current_rule_index(), alt]);
+    }
+
+    /// Record that codegen handled this action id (emitted or diagnosed).
+    pub fn mark_action_seen(&mut self, id: i32) {
+        self.action_seen.push(id);
+    }
+
+    /// Whether an action id was handled by codegen.
+    pub fn action_was_seen(&self, id: i32) -> bool {
+        return self.action_seen.contains(&id);
+    }
+
+    /// Record that the dispatch resolves predicate `id`, so its body skips it.
+    pub fn mark_predicate_gated(&mut self, id: i32) {
+        push_unique(&mut self.predicate_gated, id);
+    }
+
+    /// Whether the dispatch resolves predicate `id`.
+    pub fn is_predicate_gated(&self, id: i32) -> bool {
+        return self.predicate_gated.contains(&id);
+    }
+}
+
+/// The context parser emit threads through its walk.
+internal struct EmitContext {
+    /// Each parser rule's header, by rule index.
+    rules: List<RuleHeader>,
+    /// Rule indices by name and by snake name.
+    index_by_name: HashMap<String, i32>,
+    index_by_snake: HashMap<String, i32>,
+    pub vocabulary: TokenVocabulary,
+    pub actions: ActionFacts,
+    pub settings: GenSettings,
+    pub follow: RuleFollow,
+    pub tables: TableRegistry,
+    pub diagnostics: Diagnostics,
+    pub plan: ParserPlan,
+    pub decisions: DecisionPredicates,
+    pub cursor: EmitCursor,
+    /// The `_kind_set_<id>` helpers the checks so far name, each defined once.
+    kind_set_fns: CodeWriter,
+    kind_set_fns_taken: bool = false,
+}
+
+impl EmitContext {
+    /// Emit over what the earlier phases settled, with the cursor outside every rule.
+    pub fn new(
+        rules: List<RuleHeader>,
+        vocabulary: TokenVocabulary,
+        actions: ActionFacts,
+        settings: GenSettings,
+        follow: RuleFollow,
+        tables: TableRegistry,
+        diagnostics: Diagnostics,
+        plan: ParserPlan,
+        decisions: DecisionPredicates,
+    ) -> EmitContext
+        contract rules.len() == actions.rule_attrs().len(), "every parser rule has a header"
+    {
+        let cursor = EmitCursor::new(rules.len());
+        let mut index_by_name = HashMap::<String, i32>::new();
+        let mut index_by_snake = HashMap::<String, i32>::new();
+        for let i of 0..<rules.len() {
+            index_by_name[rules[i].name] = i;
+            index_by_snake[rules[i].snake_name] = i;
+        }
+        return EmitContext {
+            rules,
+            index_by_name,
+            index_by_snake,
+            vocabulary,
+            actions,
+            settings,
+            follow,
+            tables,
+            diagnostics,
+            plan,
+            decisions,
+            cursor,
+            kind_set_fns: CodeWriter::with_capacity(0),
+        };
+    }
+
+    /// The rule being emitted.
+    pub fn current_rule(&self) -> &RuleHeader {
+        return &self.rules[self.cursor.current_rule_index()];
+    }
+
+    /// The index of the parser rule `name`.
+    pub fn rule_index_named<S: AsStrSlice>(&self, name: S) -> i32 {
+        return self.index_by_name.get_str(name).expect("a parser rule by that name");
+    }
+
+    /// The header of the parser rule `name`.
+    pub fn rule_named<S: AsStrSlice>(&self, name: S) -> &RuleHeader {
+        return &self.rules[self.rule_index_named(name)];
+    }
+
+    fn snake_index<S: AsStrSlice>(&self, snake: S) -> i32 {
+        return self.index_by_snake.get_str(snake).expect("a parser rule by that snake name");
+    }
+
+    /// The header of the parser rule whose snake name is `snake`.
+    pub fn rule_of_snake<S: AsStrSlice>(&self, snake: S) -> &RuleHeader {
+        return &self.rules[self.snake_index(snake)];
+    }
+
+    /// `current_rule` as its action bodies see it.
+    pub fn current_rule_attrs(&self) -> &RuleAttrs {
+        return &self.actions.rule_attrs()[self.cursor.current_rule_index()];
+    }
+
+    /// The name of `current_rule`, which diagnostics raised from inside a rule
+    /// use as their structured owner.
+    pub fn current_rule_name(&self) -> String {
+        return self.current_rule().name;
+    }
+
+    /// The declaration side of `ParserPlan::rule_reads_follow`, answered off the
+    /// same set so a rule cannot declare what its callers do not pass.
+    pub fn current_rule_reads_follow(&self) -> bool {
+        return self.plan.rule_reads_follow(&self.current_rule().snake_name);
+    }
+
+    /// Whether the functions the current rule's body is emitted into, beside a
+    /// left-recursive rule's walker, take the invocation's `min_prec`: a
+    /// prediction anywhere in the rule may read it (`atn_prec_arg`), and only a
+    /// left-recursive rule has one to read. Asked at every declaration and every
+    /// call site.
+    pub fn helpers_take_prec(&self) -> bool {
+        let idx = self.cursor.current_rule_index();
+        return self.plan.rule_consults_simulator(idx) && self.plan.lr_loop_entry_decision(idx) >= 0;
+    }
+
+    /// Whether the current rule makes a decision the simulator decides.
+    pub fn current_rule_asks_simulator(&self) -> bool {
+        return self.plan.rule_asks_simulator(self.cursor.current_rule_index());
+    }
+
+    /// Whether an `EOF` the grammar writes may follow the current rule.
+    pub fn current_rule_precedes_eof_token(&self) -> bool {
+        return self.follow.precedes_eof_token(&self.current_rule().name);
+    }
+
+    /// Whether a call to the rule `snake` can reach a decision the simulator
+    /// decides, so the scan pushes the return state the prediction reads.
+    pub fn scan_reaches_simulator<S: AsStrSlice>(&self, snake: S) -> bool {
+        return self.plan.rule_reaches_simulator(self.snake_index(snake));
+    }
+
+    /// Whether the simulator decides the current rule's body decision, so an
+    /// `Ambiguous` node of its tree is a runtime-ATN prediction.
+    pub fn ambiguous_routes_via_atn(&self) -> bool {
+        return self.settings.prediction.asks_simulator()
+            && self.plan.needs_atn
+            && self.plan.atn_rule_body_decision(self.cursor.current_rule_index()) >= 0;
+    }
+
+    /// Whether a `*` / `+` at decision `site` may exit on a token in `kinds`,
+    /// inside its rule or past its end. True where either is unknown.
+    pub fn loop_exit_admits_any(&self, site: i32, kinds: &List<i32>) -> bool {
+        let exits = &self.plan.recovery_sets().decision_exit;
+        if site < 0 || site >= exits.len() {
+            return true;
+        }
+        let Some(exit) = &exits[site] else {
+            return true;
+        };
+        if sets_overlap(&exit.kinds, kinds) {
+            return true;
+        }
+        return exit.reaches_end && self.follow.caller_may_continue_on(&self.rules[exit.rule].name, kinds);
+    }
+
+    /// Where an alternative of the rule being emitted renders its predicates.
+    pub fn predicate_site(&self) -> PredicateSite {
+        return PredicateSite {
+            rule_index: self.cursor.current_rule_index(),
+            vals_in_scope: self.current_rule_emits_vals(),
+            bindings: self.cursor.alt_bindings,
+        };
+    }
+
+    /// `predicate_render::gate_condition_for` at the alternative being emitted.
+    pub fn gate_condition(&self, a: &AltAction, handle: &String = &PARSER_HANDLE) -> Option<GateCond> {
+        return gate_condition_for(a, &self.settings, &self.actions, &self.predicate_site(), handle);
+    }
+
+    /// `predicate_render::actions_have_gate` for an alternative of the rule being emitted.
+    pub fn alt_has_gate(&self, actions: &List<AltAction>) -> bool {
+        return actions_have_gate(actions, &self.settings, &self.actions, &self.predicate_site());
+    }
+
+    /// Whether `rule` gets a value channel emitted: action execution is on and the
+    /// rule either declares args / `returns` / `locals` or captures a labeled call
+    /// for an action to read. The single source of truth for the `vals` struct,
+    /// local, return type, and `$v` substitution.
+    pub fn rule_emits_vals(&self, rule: &RuleAttrs) -> bool {
+        return self.settings.emit_actions
+            && (rule_returns_vals(rule) || !self.plan.rule_captures(&rule.name).is_empty());
+    }
+
+    /// `rule_emits_vals` for the rule being emitted.
+    pub fn current_rule_emits_vals(&self) -> bool {
+        return self.rule_emits_vals(self.current_rule_attrs());
+    }
+
+    /// Whether the rule being emitted captures `field`'s token range / builder
+    /// row — the gate on emitting the capture and on resolving a reference.
+    pub fn captures_span<S: AsStrSlice>(&self, field: S) -> bool {
+        return self.plan.rule_captures(&self.current_rule().name).spans.contains_str(field);
+    }
+
+    /// Whether the rule being emitted captures `field`'s node.
+    pub fn captures_node<S: AsStrSlice>(&self, field: S) -> bool {
+        return self.plan.rule_captures(&self.current_rule().name).nodes.contains_str(field);
+    }
+
+    /// Make rule `idx` the one being emitted, ahead of every alternative: its
+    /// decision finds each label unmatched.
+    pub fn enter_rule(&mut self, idx: i32) {
+        self.cursor.set_current_rule_index(idx);
+        if self.settings.emit_actions {
+            self.cursor.set_alt_bindings(unmatched_bindings(&self.actions.rule_attrs()[idx]));
+        }
+    }
+
+    /// Whether an action of the rule being emitted reads the binding `base`.
+    pub fn reads_binding<S: AsStrSlice>(&self, base: S) -> bool {
+        return self.plan.reads_binding(self.cursor.current_rule_index(), base);
+    }
+
+    /// `scan_<snake>`, the name of a scan function rule `snake` defines, for
+    /// a call: the call is what has the rule's scan functions emitted.
+    pub fn scan_fn_of<S: AsStrSlice>(&mut self, snake: S) -> String {
+        self.cursor.call_scan(self.snake_index(snake));
+        return self.cursor.noted(scan_fn_name(snake));
+    }
+
+    /// The rule whose scan a scan call to `snake` can call instead: past every
+    /// rule that only forwards to another, with nothing a call site passes.
+    pub fn scan_alias<S: AsStrSlice>(&self, snake: S) -> String {
+        let mut cur = snake.to_string();
+        let mut seen: List<String> = [];
+        while !seen.contains(&cur) {
+            seen.push(cur);
+            let Some(next) = self.scan_forward_target(&cur) else {
+                break;
+            };
+            cur = next;
+        }
+        return cur;
+    }
+
+    fn scan_forward_target(&self, snake: &String) -> Option<String> {
+        if self.scan_reaches_simulator(snake) || self.plan.rule_reads_follow(snake) {
+            return null;
+        }
+        let Some(target) = &self.rule_of_snake(snake).forwards_to else {
+            return null;
+        };
+        if self.plan.rule_reads_follow(target) || self.plan.rule_takes_min_prec_arg(target) {
+            return null;
+        }
+        return Option::Some(*target);
+    }
+
+    /// The kinds a rule matches when its scan is one token test, or `null`.
+    pub fn one_token_rule<S: AsStrSlice>(&self, snake: S) -> Option<List<i32>> {
+        return self.rule_of_snake(self.scan_alias(snake)).one_token_kinds;
+    }
+
+    /// The scan gate as a place: the parameter's target inside a scan
+    /// function, the parser's field anywhere else.
+    pub fn scan_gate_place(&self) -> String {
+        if self.cursor.in_scan_fn() {
+            return `*${SCAN_GATE_HANDLE}`;
+        }
+        return self.scan_gate_path();
+    }
+
+    fn scan_gate_path(&self) -> String {
+        return self.state_path(SCAN_GATE_HANDLE, SCAN_GATE_FIELD);
+    }
+
+    /// `place.field` of the scan gate.
+    pub fn scan_gate_member<S: AsStrSlice>(&self, field: S) -> String {
+        return `${self.scan_gate_path()}.${field}`;
+    }
+
+    /// A condition rendered against the parameter (`scan_gate_condition`),
+    /// pointed at the gate as this code reaches it.
+    pub fn scan_gate_cond<S: AsStrSlice>(&self, cond: S) -> String {
+        return cond.replace(`${SCAN_GATE_HANDLE}.`, `${self.scan_gate_path()}.`);
+    }
+
+    /// The caller stack pushed and predicted with, as this code reaches it. A
+    /// scan refers to the parser's, so one launched mid-parse has full context.
+    pub fn atn_stack_place(&self) -> String {
+        return `${self.atn_path()}.stack`;
+    }
+
+    /// The ATN predictor as a place.
+    pub fn atn_path(&self) -> String {
+        return self.state_path(ATN_HANDLE, ATN_HANDLE);
+    }
+
+    /// The ATN predictor as an argument.
+    pub fn atn_arg(&self) -> String {
+        return self.state_arg(ATN_HANDLE, ATN_HANDLE);
+    }
+
+    /// Parser state a scan refers to, as a place: the scan's parameter `handle`,
+    /// or the parser's `field` anywhere else.
+    fn state_path<S: AsStrSlice, S1: AsStrSlice>(&self, handle: S, field: S1) -> String {
+        if self.cursor.in_scan_fn() {
+            return handle.to_string();
+        }
+        return `${PARSER_HANDLE}.${field}`;
+    }
+
+    /// Parser state a scan refers to, as an argument: the scan's reference
+    /// passed on, or a fresh `&mut` of the parser's field.
+    fn state_arg<S: AsStrSlice, S1: AsStrSlice>(&self, handle: S, field: S1) -> String {
+        let path = self.state_path(handle, field);
+        return if self.cursor.in_scan_fn() { path } else { `&mut ${path}` };
+    }
+
+    /// The trailing arguments of a scan call for the parser state it refers to:
+    /// the gate, the ATN state, then the memo. Empty where the scan refers to
+    /// none of them.
+    pub fn scan_state_args(&self) -> List<String> {
+        let mut args: List<String> = [];
+        if self.settings.emit_scan_gate() {
+            args.push(self.state_arg(SCAN_GATE_HANDLE, SCAN_GATE_FIELD));
+        }
+        if self.plan.needs_atn {
+            args.push(self.atn_arg());
+        }
+        if self.plan.scan_memo {
+            args.push(self.state_arg(SCAN_MEMO_HANDLE, SCAN_MEMO_HANDLE));
+        }
+        return args;
+    }
+
+    /// The memo's type: keyed on the gate where the scan simulates one.
+    pub fn scan_memo_type(&self) -> String {
+        return `ScanMemo<${if self.settings.emit_scan_gate() { SCAN_GATE_TYPE } else { "()" }}>`;
+    }
+
+    /// Intern a recovery sync set (a leaf's FIRST-of-rest) given as kind ids.
+    /// Returns the `SYNC_<id>` global's id, or `null` for an empty set.
+    pub fn sync_set(&mut self, ids: List<i32>) -> Option<i32> {
+        return self.tables.intern_sync_set(self.vocabulary.canonical_ids(&ids));
+    }
+
+    /// `SYNC_<id>`, the set as the bits a membership test reads, or
+    /// `EMPTY_SYNC`.
+    pub fn sync_bits_ref(&mut self, set: Option<i32>) -> String {
+        let Some(id) = set else {
+            return String::from("EMPTY_SYNC");
+        };
+        return self.cursor.noted(sync_bits_name(id));
+    }
+
+    /// `EXPECTED_<id>`, the set as the kind list a diagnostic names, or
+    /// `NO_EXPECTED`.
+    pub fn sync_list_ref(&mut self, set: Option<i32>) -> String {
+        let Some(id) = set else {
+            return String::from("NO_EXPECTED");
+        };
+        return self.cursor.noted(sync_list_name(id));
+    }
+
+    /// The global naming continuation site `id`.
+    pub fn follow_site_ref(&mut self, id: i32) -> String {
+        return self.cursor.noted(follow_site_name(id));
+    }
+
+    /// Render a token-set membership check on `expr`.
+    ///
+    ///   - 1 token  → `<expr> == TK_X` (no `matches` overhead).
+    ///   - ≥2 tokens → `_kind_set_<id>(<expr>)` after interning.
+    ///
+    /// Multi-element sets always go through the helper indirection so
+    /// duplicate sets across the grammar share a single function body
+    /// in the generated wasm.
+    ///
+    /// An empty set is not a condition: which of the two it means is `Admits`'s
+    /// to say at the site that knows, so pass a real set here.
+    pub fn kind_check_str<S: AsStrSlice>(&mut self, tokens: &List<i32>, expr: S) -> String
+        contract !tokens.is_empty(), "an empty token set is not a condition; say what it admits with `Admits`"
+    {
+        if tokens.len() == 1 {
+            return `${expr} == ${self.vocabulary.token_name(tokens[0])}`;
+        }
+        return `${self.kind_set_fn(tokens)}(${expr})`;
+    }
+
+    /// Render the negation of a token-set membership check —
+    /// `!_kind_set_<id>(<expr>)` for ≥2 tokens, else
+    /// `<expr> != TK_X`. Used by non-greedy emit sites.
+    pub fn kind_negate_check_str<S: AsStrSlice>(&mut self, tokens: &List<i32>, expr: S) -> String
+        contract !tokens.is_empty(), "an empty exclusion set is not a condition; say what it admits with `Admits`"
+    {
+        if tokens.len() == 1 {
+            return `${expr} != ${self.vocabulary.token_name(tokens[0])}`;
+        }
+        return `!${self.kind_set_fn(tokens)}(${expr})`;
+    }
+
+    /// The helper testing membership of `tokens`, one per set whatever the
+    /// order or duplicates of its tokens.
+    fn kind_set_fn(&mut self, tokens: &List<i32>) -> String
+        contract !self.kind_set_fns_taken, "a kind-set helper defined after take_kind_set_fns is never placed"
+    {
+        let canonical = self.vocabulary.canonical_ids(tokens);
+        let vocabulary = &self.vocabulary;
+        let helper = self.kind_set_fns.intern_fn(`${canonical:?}`, "_kind_set_", |w, name| {
+            let mut f = FnSpec::new(name);
+            f.add_param({ name: "k", type: "i32" });
+            f.set_return_type("bool");
+            f.set_prunable();
+            f.emit(w, |w| w.line(`return k matches { ${constant_patterns(&vocabulary.token_names_of(&canonical))} };`));
+            w.blank();
+        });
+        return self.cursor.noted(helper);
+    }
+
+    /// The kind-set helpers, for the parser to place before it prunes. No check
+    /// may name a new one after.
+    pub fn take_kind_set_fns(&mut self) -> CodeWriter {
+        self.kind_set_fns_taken = true;
+        self.kind_set_fns.write_interned();
+        return builtin::replace(&mut self.kind_set_fns, CodeWriter::with_capacity(0));
+    }
+
+    /// Render a guard: enter, or go round again, while the lookahead is in
+    /// `first_set`. Its own entry point because a guard has one reading of an
+    /// absent first set — nothing excludes it — where callers differ.
+    pub fn first_check_str(&mut self, first_set: &List<i32>) -> String {
+        return self.admits_first_check_str(&admits_or_everything(first_set));
+    }
+
+    /// Render what an `Admits` admits, as a condition on `expr`.
+    pub fn admits_check_str<S: AsStrSlice>(&mut self, admits: &Admits, expr: S) -> String {
+        return match admits {
+            Everything(_) | _::Untestable => "true",
+            Kinds(kinds) => self.kind_check_str(kinds, expr),
+        };
+    }
+
+    /// Sugar for `admits_check_str` against `p.peek_kind()`.
+    pub fn admits_first_check_str(&mut self, admits: &Admits) -> String {
+        return self.admits_check_str(admits, "p.peek_kind()");
+    }
+}

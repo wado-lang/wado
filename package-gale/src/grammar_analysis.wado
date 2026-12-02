@@ -1,8 +1,9 @@
+#![internal("./*.wado", "../tests/**", "../tools/**")]
 //! What a grammar's parser rules derive, independent of any phase that reads
 //! it: FIRST, nullability, scannability and the other structural queries, the
 //! token-kind table they are spelled in, and the memo caches that make them
-//! cheap. Lowering, prediction and emit all ask the same `GrammarAnalysis`, so
-//! the caches are paid once per grammar.
+//! cheap. Lowering, prediction and the parser plan all ask the same
+//! `GrammarAnalysis`, so the caches are paid once per grammar.
 
 use {
     ParserRule,
@@ -10,16 +11,16 @@ use {
     Element,
     GroupElement,
     RepeatElement,
-    push_alt_actions,
     compute_scan_cyclic,
     edges_reach_self,
     peel_labels,
 } from "./ir.wado";
 use { RepeatKind, AltAction } from "./ir_vocab.wado";
 use { is_single_alt_group, single_alt_group_type_name, all_alts_are_single_token } from "./ir_shape.wado";
-use { dedup_append_arr, push_unique } from "./list_util.wado";
+use { dedup_append_arr, index_of_str, push_unique } from "./list_util.wado";
 use { TokenKinds } from "./token_kinds.wado";
-use { append_ids, bits_ids, bits_set } from "./kind_sets.wado";
+use { append_ids } from "./kind_sets.wado";
+use { TokenVocabulary } from "./gir/token_vocabulary.wado";
 use { HashMap } from "core:collections";
 use {
     Reading,
@@ -31,14 +32,14 @@ use {
     reading_then,
 } from "./readings.wado";
 use { alt_is_left_recursive } from "./lr_util.wado";
-use { RuleAttrs, rule_attrs_table } from "./rule_attrs.wado";
+use { action_facts } from "./rule_attrs.wado";
+use { ActionFacts } from "./gir/rule_attrs.wado";
 
 /// The structural queries over a grammar's parser rules, with their memo
 /// caches and the token-kind table their answers are spelled in.
 internal struct GrammarAnalysis {
     parser_rules: List<ParserRule>,
-    /// Parallel to `parser_rules`.
-    rule_attrs: List<RuleAttrs>,
+    actions: ActionFacts,
     /// Per-rule flag (parallel to `parser_rules`): true when the rule's scan can
     /// re-enter itself at the same input position (`compute_scan_cyclic`). Its
     /// mandatory groups are emitted strict to break that zero-consumption cycle.
@@ -52,12 +53,6 @@ internal struct GrammarAnalysis {
     /// and `intern` assigns ids lazily.
     token_kinds: TokenKinds,
     eof_kind: i32,
-    /// `kind_rank[id]` is the lexicographic rank of `token_kinds.names[id]`,
-    /// rebuilt lazily whenever the table has grown. Kind-set canonicalisation
-    /// orders ids by rank, i.e. by token name.
-    kind_rank: List<i32>,
-    /// The inverse of `kind_rank`: the id at each rank.
-    kind_by_rank: List<i32>,
     /// Vocabulary display names by kind id (`LexerTokenKind.display`), the names an
     /// expected-token set renders through.
     vocab_names: List<String>,
@@ -77,12 +72,6 @@ internal struct GrammarAnalysis {
     /// Maps single-alt group type name → the rule name that first defines it.
     /// Used to resolve general group type names inside shared single-alt groups.
     single_alt_owner: HashMap<String, String>,
-    /// By snake name, the kinds of each rule whose scan is one token test.
-    one_token_rules: HashMap<String, List<i32>>,
-    predicate_fn_owners: HashMap<i32, i32>,
-    /// The first predicate of each distinct text, in grammar order: the
-    /// candidates for a `pred_<id>` fn, which `predicate_is_fn` picks from.
-    predicate_owners: List<AltAction>,
     left_edges: Option<RuleLeftEdges> = null,
 }
 
@@ -93,36 +82,6 @@ internal struct RuleLeftEdges {
     pub empties_freely: List<bool>,
     /// The predicates at its left edge, each beside the rule it sits in.
     pub predicates: List<List<[AltAction, i32]>>,
-}
-
-/// By action id, the id of the grammar's first predicate with the same text:
-/// the `pred_<id>` fn every copy of that body calls, where it has one. Beside
-/// it, those first predicates themselves, in grammar order.
-fn predicate_fn_owners(parser_rules: &List<ParserRule>) -> [HashMap<i32, i32>, List<AltAction>] {
-    let mut actions: List<&AltAction> = [];
-    for let rule of parser_rules {
-        for let alt of &rule.alternatives {
-            push_alt_actions(alt, &mut actions);
-        }
-    }
-    let mut by_text = HashMap::<String, i32>::new();
-    let mut owner_of = HashMap::<i32, i32>::new();
-    let mut owners: List<AltAction> = [];
-    for let a of &actions {
-        if a.kind matches { _::Predicate } {
-            let id = a.source.action_id;
-            let owner = by_text.get_or_insert(a.source.text.trim().to_string(), id);
-            if owner == id {
-                owners.push(**a);
-            }
-            owner_of[id] = owner;
-        }
-    }
-    return [owner_of, owners];
-}
-
-fn is_one_token_rule(rule: &ParserRule) -> bool {
-    return all_alts_are_single_token(&rule.alternatives) && rule.alternatives.iter_ref().all(|a| a.actions.is_empty());
 }
 
 impl GrammarAnalysis {
@@ -142,17 +101,14 @@ impl GrammarAnalysis {
         // test-path table built without one.
         let mut token_kinds = token_kinds;
         let eof_kind = token_kinds.intern("TK_EOF");
-        let [owner_of, owners] = predicate_fn_owners(parser_rules);
-        let mut analysis = GrammarAnalysis {
+        return GrammarAnalysis {
             parser_rules: *parser_rules,
-            rule_attrs: rule_attrs_table(parser_rules),
+            actions: action_facts(parser_rules),
             scan_cyclic: compute_scan_cyclic(parser_rules),
             rule_index,
             snake_index,
             token_kinds,
             eof_kind,
-            kind_rank: [],
-            kind_by_rank: [],
             vocab_names,
             first_cache: none_cache(rule_count),
             single_token_cache: none_cache(rule_count),
@@ -162,16 +118,7 @@ impl GrammarAnalysis {
             tail_greedy_cache: none_cache(rule_count),
             readings_cache: HashMap::new(),
             single_alt_owner: build_single_alt_owner_map(parser_rules),
-            one_token_rules: HashMap::new(),
-            predicate_fn_owners: owner_of,
-            predicate_owners: owners,
         };
-        for let rule of parser_rules {
-            if is_one_token_rule(rule) {
-                analysis.one_token_rules[rule.snake_name] = analysis.single_token_kinds(&rule.alternatives);
-            }
-        }
-        return analysis;
     }
 
     /// The distinct kinds of `alts`, each one terminal, in first-seen order.
@@ -187,14 +134,8 @@ impl GrammarAnalysis {
         return &self.parser_rules;
     }
 
-    /// Each parser rule as its action bodies see it, by rule index. Attribute
-    /// resolution validates a cross-rule member against the referenced rule's.
-    pub fn rule_attrs(&self) -> &List<RuleAttrs> {
-        return &self.rule_attrs;
-    }
-
-    pub fn find_rule_attrs<S: AsStrSlice>(&self, name: S) -> Option<&RuleAttrs> {
-        return self.rule_index.get_str(name).map(|i| &self.rule_attrs[i]);
+    pub fn actions(&self) -> &ActionFacts {
+        return &self.actions;
     }
 
     pub fn left_edges(&self) -> &Option<RuleLeftEdges> {
@@ -230,20 +171,13 @@ impl GrammarAnalysis {
         return null;
     }
 
-    /// The id naming the `pred_<id>` fn that predicate `id` calls: the first
-    /// predicate in the grammar with the same text.
-    pub fn predicate_fn_id(&self, id: i32) -> i32 {
-        return self.predicate_fn_owners.get(id).expect("a gated predicate is one of the grammar's");
-    }
-
-    /// The first predicate of each distinct text, in grammar order.
-    pub fn predicate_owners(&self) -> &List<AltAction> {
-        return &self.predicate_owners;
-    }
-
-    /// The kinds a rule matches when its scan is one token test, or `null`.
-    pub fn one_token_rule<S: AsStrSlice>(&self, snake: S) -> Option<List<i32>> {
-        return self.one_token_rules.get_str(snake);
+    /// The kinds `rule` matches when its scan is one token test, or `null`.
+    pub fn one_token_kinds(&mut self, rule: &ParserRule) -> Option<List<i32>> {
+        if !all_alts_are_single_token(&rule.alternatives)
+            || rule.alternatives.iter_ref().any(|a| !a.actions.is_empty()) {
+            return null;
+        }
+        return Option::Some(self.single_token_kinds(&rule.alternatives));
     }
 
     /// True when rule `idx`'s scan can re-enter itself at the same input
@@ -313,35 +247,9 @@ impl GrammarAnalysis {
         return rescanned;
     }
 
-    /// ANTLR4's `getExpectedTokens().toString(getVocabulary())` for `kinds`: the
-    /// display names in kind order, braced unless the set holds one.
-    pub fn render_expected(&mut self, kinds: &List<i32>) -> String {
-        if self.vocab_names.is_empty() {
-            return String::new();
-        }
-        // EOF is type -1 upstream, so it renders `<EOF>` before every real kind.
-        let eof = self.eof_kind_id();
-        let mut ids: List<i32> = [];
-        let mut names: List<String> = [];
-        for let id of kinds {
-            if *id == eof {
-                names = ["<EOF>"];
-            } else if *id < self.vocab_names.len() {
-                push_unique(&mut ids, *id);
-            }
-        }
-        for let id of &ids.sorted() {
-            names.push(self.vocab_names[*id]);
-        }
-        // ANTLR4 never reaches a state whose expected set is empty, so nothing
-        // here is not the set `{}` — it is codegen having no answer to give.
-        if names.is_empty() {
-            return String::new();
-        }
-        if names.len() == 1 {
-            return names[0];
-        }
-        return `{${names.join(", ")}}`;
+    /// The token table as it stands, settled for emit.
+    pub fn vocabulary(&self) -> TokenVocabulary {
+        return TokenVocabulary::new(self.token_kinds.names, self.vocab_names, self.eof_kind);
     }
 
     /// Kind id of the EOF terminal (`TK_EOF`).
@@ -371,12 +279,6 @@ impl GrammarAnalysis {
     /// The `TK_*` names of `ids`, in order: what generated code and reports spell.
     pub fn token_names_of(&self, ids: &List<i32>) -> List<String> {
         return self.token_kinds.names_of(ids);
-    }
-
-    /// Whether `ids` holds every kind but EOF, as a wildcard or `~X` adds, and
-    /// so the kinds past the grammar's too.
-    pub fn holds_every_kind(&self, ids: &List<i32>) -> bool {
-        return ids.iter_ref().filter(|id| *id != self.eof_kind).count() == self.token_kind_count() - 1;
     }
 
     pub fn token_kind_count(&self) -> i32 {
@@ -409,53 +311,12 @@ impl GrammarAnalysis {
             [];
         };
         let eof = self.eof_kind;
-        return (0..<self.token_kind_count()).filter(|k| k != eof && !excluded.contains(&k)).collect();
+        return (0..<self.token_kind_count()).into_iter().filter(|k| k != eof && !excluded.contains(&k)).collect();
     }
 
     /// The `TK_*` name of kind `id`.
     pub fn token_name(&self, id: i32) -> String {
         return self.token_kinds.name_of(id);
-    }
-
-    /// Canonical form of a kind set: sorted by token name (rank order) and
-    /// deduplicated. Two `matches { ... }` checks over equal sets (regardless
-    /// of order or repeated elements) collapse to the same canonical form and
-    /// therefore the same interned table.
-    pub fn canonical_ids(&mut self, ids: List<i32>) -> List<i32> {
-        self.ensure_kind_rank();
-        let mut ranks: List<u64> = [];
-        for let id of &ids {
-            bits_set(&mut ranks, self.kind_rank[*id]);
-        }
-        let mut out: List<i32> = [];
-        for let rank of bits_ids(&ranks) {
-            out.push(self.kind_by_rank[rank]);
-        }
-        return out;
-    }
-
-    /// Rebuild `kind_rank` when the token table has grown (lazy interns on
-    /// the test path; a no-op on the production path after the first call).
-    fn ensure_kind_rank(&mut self) {
-        let n = self.token_kinds.len();
-        if self.kind_rank.len() == n {
-            return;
-        }
-        let mut order: List<i32> = [];
-        for let mut id = 0; id < n; id += 1 {
-            order.push(id);
-        }
-        let names = &self.token_kinds.names;
-        order.sort_by(|a: &i32, b: &i32| names[*a].cmp(&names[*b]));
-        let mut rank: List<i32> = [];
-        for let mut id = 0; id < n; id += 1 {
-            rank.push(0);
-        }
-        for let mut pos = 0; pos < n; pos += 1 {
-            rank[order[pos]] = pos;
-        }
-        self.kind_rank = rank;
-        self.kind_by_rank = order;
     }
 
     pub fn first_of_rule<S: AsStrSlice>(&mut self, name: S, visiting: &mut List<String>) -> List<i32> {
@@ -481,11 +342,7 @@ impl GrammarAnalysis {
             }
         }
 
-        let on_stack = visiting_index(visiting, name);
-        if on_stack >= 0 {
-            if on_stack < *min_cycle {
-                *min_cycle = on_stack;
-            }
+        if closes_cycle(visiting, name, min_cycle) {
             return [];
         }
 
@@ -506,12 +363,8 @@ impl GrammarAnalysis {
 
         remove_from_visiting(visiting, name);
 
-        if local_min >= p {
-            if rid >= 0 {
-                self.first_cache[rid] = Option::Some(result);
-            }
-        } else if local_min < *min_cycle {
-            *min_cycle = local_min;
+        if scc_closed(local_min, p, min_cycle) && rid >= 0 {
+            self.first_cache[rid] = Option::Some(result);
         }
 
         return result;
@@ -641,7 +494,7 @@ impl GrammarAnalysis {
             }
         }
         let mut queued = List::<bool>::filled(rule_count, true);
-        let mut pending: List<i32> = (0..<rule_count).collect();
+        let mut pending: List<i32> = (0..<rule_count).into_iter().collect();
         while let Some(caller) = pending.pop() {
             queued[caller] = false;
             let tail = entry[caller];
@@ -1018,7 +871,7 @@ impl GrammarAnalysis {
             // Deep first-set: accumulate across deeply-nullable elements so the
             // set covers every token that can legitimately appear at this offset
             // when the alt matches.
-            let first = self.deep_first_of_elements_from(elements, cursor);
+            let first = self.first_of_elements_from(elements, cursor);
             if first.len() == 0 {
                 break;
             }
@@ -1031,23 +884,6 @@ impl GrammarAnalysis {
                 break;
             }
             cursor += 1;
-        }
-        return result;
-    }
-
-    /// Like `first_of_elements_from` but uses deep nullability so it correctly
-    /// flows through `RuleRef`s whose underlying rule matches zero tokens.
-    pub fn deep_first_of_elements_from(&mut self, elements: &List<Element>, start: i32) -> List<i32> {
-        let mut result: List<i32> = [];
-        let mut seen: List<u64> = [];
-        for let mut i = start; i < elements.len(); i += 1 {
-            let mut fv: List<String> = [];
-            let elem_first = self.first_of_element(&elements[i], &mut fv);
-            append_ids(&mut result, &mut seen, &elem_first);
-            let mut nv: List<String> = [];
-            if !self.element_is_nullable_deep(&elements[i], &mut nv) {
-                break;
-            }
         }
         return result;
     }
@@ -1121,11 +957,7 @@ impl GrammarAnalysis {
             }
         }
 
-        let on_stack = visiting_index(visiting, name);
-        if on_stack >= 0 {
-            if on_stack < *min_cycle {
-                *min_cycle = on_stack;
-            }
+        if closes_cycle(visiting, name, min_cycle) {
             return false;
         }
 
@@ -1153,12 +985,8 @@ impl GrammarAnalysis {
 
         remove_from_visiting(visiting, name);
 
-        if local_min >= p {
-            if rid >= 0 {
-                self.nullable_cache[rid] = Option::Some(result);
-            }
-        } else if local_min < *min_cycle {
-            *min_cycle = local_min;
+        if scc_closed(local_min, p, min_cycle) && rid >= 0 {
+            self.nullable_cache[rid] = Option::Some(result);
         }
 
         return result;
@@ -1244,11 +1072,7 @@ impl GrammarAnalysis {
             }
         }
 
-        let on_stack = visiting_index(visiting, name);
-        if on_stack >= 0 {
-            if on_stack < *min_cycle {
-                *min_cycle = on_stack;
-            }
+        if closes_cycle(visiting, name, min_cycle) {
             return false;
         }
 
@@ -1269,12 +1093,8 @@ impl GrammarAnalysis {
 
         remove_from_visiting(visiting, name);
 
-        if local_min >= p {
-            if rid >= 0 {
-                self.open_end_cache[rid] = Option::Some(result);
-            }
-        } else if local_min < *min_cycle {
-            *min_cycle = local_min;
+        if scc_closed(local_min, p, min_cycle) && rid >= 0 {
+            self.open_end_cache[rid] = Option::Some(result);
         }
 
         return result;
@@ -1408,11 +1228,7 @@ impl GrammarAnalysis {
             }
         }
 
-        let on_stack = visiting_index(visiting, name);
-        if on_stack >= 0 {
-            if on_stack < *min_cycle {
-                *min_cycle = on_stack;
-            }
+        if closes_cycle(visiting, name, min_cycle) {
             return false;
         }
 
@@ -1458,12 +1274,8 @@ impl GrammarAnalysis {
 
         remove_from_visiting(visiting, name);
 
-        if local_min >= p {
-            if rid >= 0 {
-                self.single_token_cache[rid] = Option::Some(result);
-            }
-        } else if local_min < *min_cycle {
-            *min_cycle = local_min;
+        if scc_closed(local_min, p, min_cycle) && rid >= 0 {
+            self.single_token_cache[rid] = Option::Some(result);
         }
 
         return result;
@@ -1495,13 +1307,9 @@ impl GrammarAnalysis {
             }
         }
 
-        let on_stack = visiting_index(visiting, name);
-        if on_stack >= 0 {
-            // Cycle back to an on-stack rule: assume scannable (the analysis's
-            // optimistic fixpoint) and record how shallow the cycle reached.
-            if on_stack < *min_cycle {
-                *min_cycle = on_stack;
-            }
+        // A cycle back to an on-stack rule is assumed scannable: the analysis's
+        // optimistic fixpoint.
+        if closes_cycle(visiting, name, min_cycle) {
             return true;
         }
 
@@ -1529,12 +1337,8 @@ impl GrammarAnalysis {
         // optimistically `true`), and a `true` is final once its whole SCC
         // closed at or below this frame (`local_min >= p`). Otherwise the value
         // is provisional — propagate the escaping cycle depth to the caller.
-        if !result || local_min >= p {
-            if rid >= 0 {
-                self.scannable_cache[rid] = Option::Some(result);
-            }
-        } else if local_min < *min_cycle {
-            *min_cycle = local_min;
+        if (!result || scc_closed(local_min, p, min_cycle)) && rid >= 0 {
+            self.scannable_cache[rid] = Option::Some(result);
         }
 
         return result;
@@ -1670,11 +1474,7 @@ impl GrammarAnalysis {
             }
         }
 
-        let on_stack = visiting_index(visiting, name);
-        if on_stack >= 0 {
-            if on_stack < *min_cycle {
-                *min_cycle = on_stack;
-            }
+        if closes_cycle(visiting, name, min_cycle) {
             return [];
         }
 
@@ -1693,12 +1493,8 @@ impl GrammarAnalysis {
 
         remove_from_visiting(visiting, name);
 
-        if local_min >= p {
-            if rid >= 0 {
-                self.tail_greedy_cache[rid] = Option::Some(result);
-            }
-        } else if local_min < *min_cycle {
-            *min_cycle = local_min;
+        if scc_closed(local_min, p, min_cycle) && rid >= 0 {
+            self.tail_greedy_cache[rid] = Option::Some(result);
         }
 
         return result;
@@ -1869,7 +1665,7 @@ fn entry_ends_input(sites: &List<EntrySite>, sites_of_caller: &List<List<i32>>) 
             }
         }
     }
-    return (0..<rule_count).map(|ri| !called[ri] || !reached[ri]).collect();
+    return (0..<rule_count).into_iter().map(|ri| !called[ri] || !reached[ri]).collect();
 }
 
 global READINGS_MAX_BUDGET: i32 = 16;
@@ -1902,15 +1698,26 @@ fn none_cache<T>(n: i32) -> List<Option<T>> {
     return List::<Option<T>>::filled(n, null);
 }
 
-/// Index of `name` in the visiting stack, or -1. Used by the scannability
-/// analysis to record how shallow a cycle reaches (see `is_rule_scannable_at`).
-fn visiting_index<S: AsStrSlice>(visiting: &List<String>, name: S) -> i32 {
-    for let mut i = 0; i < visiting.len(); i += 1 {
-        if visiting[i] == name.as_str_slice() {
-            return i;
-        }
+/// Whether `name` is on the `visiting` stack, lowering `min_cycle` to how
+/// shallow the cycle back to it reaches.
+fn closes_cycle<S: AsStrSlice>(visiting: &List<String>, name: S, min_cycle: &mut i32) -> bool {
+    let on_stack = index_of_str(visiting, name);
+    if on_stack < 0 {
+        return false;
     }
-    return -1;
+    *min_cycle = i32::min(*min_cycle, on_stack);
+    return true;
+}
+
+/// Whether the SCC of the rule entered at stack depth `frame` closed there, so
+/// its value is final. Otherwise the shallowest cycle depth, `local_min`,
+/// escapes to the caller through `min_cycle`.
+fn scc_closed(local_min: i32, frame: i32, min_cycle: &mut i32) -> bool {
+    if local_min >= frame {
+        return true;
+    }
+    *min_cycle = i32::min(*min_cycle, local_min);
+    return false;
 }
 
 /// `marked` closed over callers: a rule is marked once a rule `callees` lists

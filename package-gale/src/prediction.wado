@@ -1,3 +1,4 @@
+#![internal("./*.wado", "../tests/**", "../tools/**")]
 //! Static lookahead simulator and prediction tree.
 //!
 //! This module is the analysis half of multi-alternative dispatch: it
@@ -19,6 +20,7 @@ use { sort_group_by_specificity } from "./alt_grouping.wado";
 use { all_alts_are_single_token } from "./ir_shape.wado";
 use { dedup_append_arr, push_unique } from "./list_util.wado";
 use { HashSet } from "core:collections";
+use { MAX_LOOKAHEAD_DEPTH } from "./gir/gir.wado";
 
 internal variant PredictionNode {
     Leaf(i32),
@@ -117,13 +119,6 @@ fn collect_config_first_tokens(
         config_firsts.push(first);
     }
 }
-
-/// Shared lookahead ceiling `k` for static prediction. In
-/// `build_prediction` it counts *branching* decisions (`Dispatch`
-/// levels), not raw tokens; exceeding it yields
-/// `AmbiguityReason::MaxDepth`. The scan builders and `find_needed_depth`
-/// use the same `k` as their lookahead depth.
-internal global MAX_LOOKAHEAD_DEPTH: i32 = 5;
 
 /// Config-set explosion guard: above this many live SLL configs the
 /// predictor bails to `AmbiguityReason::ConfigExplosion` (codegen then

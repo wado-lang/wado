@@ -683,7 +683,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         );
         let expected_type = expected_type.map(|t| self.apply_infer_holes(t));
         let reads = self.tysys.type_table.borrow().effect_vars_read();
-        let type_id = self.resolve_expr_inner(expr, ctx, expected_type);
+        let type_id = if self
+            .annotate_ctx
+            .question_mark_operand
+            .is_some_and(|operand| operand != ast_id)
+        {
+            util::replaced(
+                self,
+                |e| &mut e.annotate_ctx.question_mark_operand,
+                None,
+                |this| this.resolve_expr_inner(expr, ctx, expected_type),
+            )
+            .0
+        } else {
+            self.resolve_expr_inner(expr, ctx, expected_type)
+        };
         if self.tysys.type_table.borrow().effect_vars_read() > reads {
             let closing = RowClosing {
                 span: expr.span(),
@@ -2434,6 +2448,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .and_then(|(i, _)| i.index_type)
                 });
             let index_type = self.resolve_expr(&index.index, ctx, expected_key);
+            if index_type == TypeTable::ERROR {
+                return TypeTable::ERROR;
+            }
 
             // Reject &T/&mut T used as index expression (would ICE in codegen)
             if let Some(expected) = self.tysys.pointee_of(index_type) {
@@ -2513,6 +2530,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 span,
             });
         }
+    }
+
+    /// The element `&mut index` reaches, through `IndexRefMut`.
+    pub(super) fn resolve_mut_ref_element(
+        &mut self,
+        index: &ast::IndexExpr,
+        ctx: &mut FunctionContext,
+    ) -> TypeId {
+        let type_id = self.resolve_index_access(index, ctx, IndexAccess::Mutable);
+        if !ctx.scoped_subscripts.contains(&index.id) {
+            self.refuse_unscoped_element(index);
+        }
+        type_id
     }
 
     /// Refuse `&mut index` where it outlives a call: its element is a copy the
@@ -5663,7 +5693,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // generic call whose `T` is only in the Ok/Some payload infers from an
         // LHS annotation (`let v: U = call()?`) without a turbofish.
         let operand_expected = self.question_mark_operand_expected(expected_type, ctx.return_type);
-        let inner_type = self.resolve_expr(&qm.expr, ctx, operand_expected);
+        let inner_type = util::replaced(
+            self,
+            |e| &mut e.annotate_ctx.question_mark_operand,
+            Some(qm.expr.id()),
+            |this| this.resolve_expr(&qm.expr, ctx, operand_expected),
+        )
+        .0;
         let tt = self.tysys.type_table.borrow();
         // The type `?` evaluates to, also what a rejected `?` still types as so
         // that one fault is reported once and not again by every use of it.
@@ -6388,6 +6424,12 @@ impl AstVisitor<'_> for CaptureWritesCollector {
                 if let Some(eb) = &s.else_block {
                     self.visit_block(eb);
                 }
+            }
+            // A loop calls `next` on its operand, as a method call does on its
+            // receiver.
+            ast::Stmt::ForOf(s) => {
+                self.record_mut_ref(&s.iterable);
+                self.scoped(|c| ast::walk_stmt(c, stmt));
             }
             // Every other statement's bindings — a `for` init, a `for-of`
             // pattern, a `while let` — reach no further than the statement.

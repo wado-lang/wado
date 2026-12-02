@@ -3222,6 +3222,90 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecke
     return builtin::array_get_value<u8>($mv$self$repr, $mv$self$start);
 }
 
+<<<<<<< HEAD
+||||||| e61eaa35f8e
+fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>::member_at$sroa[self.members]"($mv$self$repr, $mv$self$used, handle) {
+    let at: i32;
+    let ref_val: ref null "core:prelude/async.wado//FutureReadCopy<f64>";
+    let buffer: ref null "core:prelude/async.wado//CopyBuffer";
+    let $sroa_$iter_0_index_22: i32;
+    at = 0;
+    $sroa_$iter_0_index_22 = 0;
+    b427: block {
+        l428: loop {
+            break_if b427 $sroa_$iter_0_index_22 >= $mv$self$used;
+            ref_val = builtin::array_get_value<ref null "core:prelude/async.wado//FutureReadCopy<f64>">($mv$self$repr, $sroa_$iter_0_index_22);
+            $sroa_$iter_0_index_22 = $sroa_$iter_0_index_22 + 1;
+            let $match_scrut_0: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>";
+            buffer = (if @likely(ref.test "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"(local.tee $match_scrut_0(ref_val.read.value))) -> ref null "core:prelude/async.wado//CopyBuffer" {
+                ref.cast "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"($match_scrut_0).payload_0.1;
+            } else {
+                cold_path;
+                "core:rt/unreachable"();
+                unreachable;
+            });
+            let $mv$$vr_7$0: i32;
+            let $mv$$vr_7$1: ref null "core:prelude/async.wado//ResourceId";
+            let $mv$$vr_7$2: ref null "core:prelude/async.wado//ReadyEvent";
+            multivalue_bind [$mv$$vr_7$0, $mv$$vr_7$1, $mv$$vr_7$2] = "core:prelude/async.wado/core:prelude/async.wado/CopyBuffer::wait_on$sroa[return]"(buffer.handle, buffer.packed);
+            if (if $mv$$vr_7$0 == 0 -> bool {
+                $mv$$vr_7$1.handle == handle;
+            } else {
+                0;
+            }) {
+                return at;
+            }
+            at = at + 1;
+            continue l428;
+        };
+    };
+    cold_path;
+    "core:rt/unreachable"();
+    unreachable;
+}
+
+=======
+fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>::member_at$sroa[self.members]"($mv$self$repr, $mv$self$used, handle) {
+    let at: i32;
+    let ref_val: ref null "core:prelude/async.wado//FutureReadCopy<f64>";
+    let buffer: ref null "core:prelude/async.wado//CopyBuffer";
+    let $sroa_$iter_0_index_20: i32;
+    at = 0;
+    $sroa_$iter_0_index_20 = 0;
+    b427: block {
+        l428: loop {
+            break_if b427 $sroa_$iter_0_index_20 >= $mv$self$used;
+            ref_val = builtin::array_get_value<ref null "core:prelude/async.wado//FutureReadCopy<f64>">($mv$self$repr, $sroa_$iter_0_index_20);
+            $sroa_$iter_0_index_20 = $sroa_$iter_0_index_20 + 1;
+            let $match_scrut_0: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>";
+            buffer = (if @likely(ref.test "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"(local.tee $match_scrut_0(ref_val.read.value))) -> ref null "core:prelude/async.wado//CopyBuffer" {
+                ref.cast "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"($match_scrut_0).payload_0.1;
+            } else {
+                cold_path;
+                "core:rt/unreachable"();
+                unreachable;
+            });
+            let $mv$$vr_7$0: i32;
+            let $mv$$vr_7$1: ref null "core:prelude/async.wado//ResourceId";
+            let $mv$$vr_7$2: ref null "core:prelude/async.wado//ReadyEvent";
+            multivalue_bind [$mv$$vr_7$0, $mv$$vr_7$1, $mv$$vr_7$2] = "core:prelude/async.wado/core:prelude/async.wado/CopyBuffer::wait_on$sroa[return]"(buffer.handle, buffer.packed);
+            if (if $mv$$vr_7$0 == 0 -> bool {
+                $mv$$vr_7$1.handle == handle;
+            } else {
+                0;
+            }) {
+                return at;
+            }
+            at = at + 1;
+            continue l428;
+        };
+    };
+    cold_path;
+    "core:rt/unreachable"();
+    unreachable;
+}
+
+>>>>>>> origin/main
 fn "core:prelude/traits.wado/core:prelude/async.wado/ReadyEvent^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
     let self_12: ref "core:prelude/string.wado//String";
     let new_used_24: i32;

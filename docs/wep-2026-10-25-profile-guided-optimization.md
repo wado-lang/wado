@@ -158,13 +158,27 @@ fetched to.
 Under each module the profile lists each function that holds a measured region,
 with:
 
-- its name and its line, for a reader;
+- its name, for a reader;
 - the hash of its source text and its region plan;
 - the count of each of its regions, numbered from zero within the function.
 
 Coverage numbers regions across the whole program, so editing one function
 would move every later function's numbers. Numbering within the function keeps
 an edit to one from reaching the counts of another.
+
+A function's line is left out for the same reason. Profiles are committed, and
+an edit above a function moves its line, so every later function's line changed
+in every profile that listed the module. Two branches editing one module then
+conflicted on those lines in each profile. A closure's name leaves out its line
+too: `parse::{closure}`, where coverage writes `parse::{closure:12}`.
+
+A count keeps only its eight most significant bits, a `bf16`'s precision, for
+the same reason. An edit to any code a workload runs moves the exact counts of
+hot shared functions such as `Array::index_value` by a fraction of a percent, so
+two branches each rewrote those counts and conflicted. Under the rounded counts
+every benchmark compiled to the same bytes as under the exact ones. Two
+significant decimal digits did not: `zlib_bench` and `gale_gen` compiled
+differently.
 
 ### A compile finds a function's counts by its hash alone
 

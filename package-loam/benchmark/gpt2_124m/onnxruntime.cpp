@@ -1,7 +1,7 @@
 // GPT-2 (124M) on onnxruntime's CUDA provider, through its own C++ API,
 // against Microsoft's release as shipped (../fetch_onnxruntime_cuda.sh): the
 // program generate.wado times. The argument is the path of the graph
-// ../tools/picking.mjs writes.
+// the oracle's `picking` writes.
 //
 //   mise run gpt2-124m   # builds and runs it
 

@@ -136,13 +136,14 @@ test "for-of" {
     }
     assert sum == 45 && numbers[0] == 1;
 
-    // Custom types that implement IntoIterator also work
-    let my_collection = Countdown { n: 3 };
+    // An iterator is walked in place, so a `break` leaves it where it stopped
+    let mut countdown = Countdown { n: 3 };
     let mut order: List<i32> = [];
-    for let x of my_collection {
+    for let x of countdown {
         order.push(x);
+        if x == 2 { break; }
     }
-    assert order == [3, 2, 1];
+    assert order == [3, 2] && countdown.next() == Option::Some(1);
 }
 
 test "tuple for-of" {

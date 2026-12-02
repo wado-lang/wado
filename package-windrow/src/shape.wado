@@ -6,30 +6,37 @@ use { Tree } from "./tree.wado";
 
 /// Per row of a tree, read only at its `Open` rows: how many tokens the node
 /// spans, the index of its first token, its parent's row (-1 at a root), and
-/// its `Close` row. `word` holds each token, in order, as its shape keeps it.
+/// its `Close` row. `word` holds each token, in order, as its shape keeps it,
+/// and `name` its spelling where the names measure counts it, else `NO_NAME`.
 pub struct Shapes {
     pub tokens: List<i32>,
     pub first: List<i32>,
     pub parent: List<i32>,
     pub close: List<i32>,
     pub word: List<u64>,
+    pub name: List<u64>,
 }
 
+pub global NO_NAME: u64 = 0;
 global SPELLED: u64 = 1 << 63;
 
 fn word_of(tree: &Tree, row: i32) -> u64 {
     let kind = tree.kind[row] as u32 as u64;
     return match tree.class[row] {
         _::Name => 1 << 32,
+        _::Type => 4 << 32,
         _::Literal => 2 << 32 | kind,
         _::Fixed => 3 << 32 | kind,
-        _::Spelled => spelling_hash(&tree.source, tree.start[row], tree.end[row]) | SPELLED,
+        _::Spelled => spelling_of(tree, row),
     };
 }
 
-/// Whether a word keeps its token's spelling.
-pub fn is_spelled(word: u64) -> bool {
-    return word & SPELLED != 0;
+fn name_of(tree: &Tree, row: i32) -> u64 {
+    return if tree.class[row] matches { _::Spelled | _::Type } { spelling_of(tree, row) } else { NO_NAME };
+}
+
+fn spelling_of(tree: &Tree, row: i32) -> u64 {
+    return spelling_hash(&tree.source, tree.start[row], tree.end[row]) | SPELLED;
 }
 
 fn spelling_hash(source: &String, start: i32, end: i32) -> u64 {
@@ -48,6 +55,7 @@ pub fn shapes(tree: &Tree) -> Shapes {
         parent: List::filled(n, -1),
         close: List::filled(n, -1),
         word: [],
+        name: [],
     };
     let mut open: List<i32> = [];
     for let mut i = 0; i < n; i += 1 {
@@ -59,7 +67,10 @@ pub fn shapes(tree: &Tree) -> Shapes {
                 out.first[i] = out.word.len();
                 open.push(i);
             },
-            _::Token => out.word.push(word_of(tree, i)),
+            _::Token => {
+                out.word.push(word_of(tree, i));
+                out.name.push(name_of(tree, i));
+            },
             _::Close => {
                 let node = open.pop().unwrap();
                 out.close[node] = i;

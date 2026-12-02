@@ -53,12 +53,11 @@ program (`tools/fetch-pjrt-plugin.sh` prints its path):
 are all halves. It continues each prompt `generate_fp16.json` records, and says
 whether it picks the tokens onnxruntime picks, and how far the logits it picks
 the first from are from onnxruntime's. It reads onnxruntime's logits from
-`build/logits_fp16.bin`, which `generate.mjs` writes. A file runs it on each
-device:
+`build/logits_fp16.bin`, which `mise run loam-oracle-generate` writes. A file
+runs it on each device:
 
-    mise run loam-oracle-deps
+    mise run loam-oracle-generate gemma3-270m
     cd package-loam/example/gemma3-270m
-    node generate.mjs
     wado run --collector drc fp16_cpu.wado
     wado run-webgpu fp16_webgpu.wado
     wado run-pjrt fp16_pjrt.wado
@@ -67,7 +66,7 @@ device:
 without `shader-f16` does. What each prints is in
 [Half Element Types](../../design.md#half-element-types).
 
-`generate.mjs` writes `generate_fp16.json` beside `generate.json`, and the
+The oracle writes `generate_fp16.json` beside `generate.json`, and the
 logits into `build/logits_fp16.bin`. It also times onnxruntime's WebGPU
 provider, so it needs a WebGPU device.
 
@@ -78,7 +77,7 @@ provider, so it needs a WebGPU device.
 Each device keeps those weights packed. It checks its tokens and logits as
 `fp16.wado` does, against `generate_q4.json` and `build/logits_q4.bin`:
 
-    node generate.mjs generate_q4.json
+    mise run loam-oracle-generate gemma3-270m generate_q4.json
     wado run --collector drc q4_cpu.wado
     wado run-webgpu q4_webgpu.wado
     wado run-pjrt q4_pjrt.wado
@@ -89,7 +88,7 @@ Each device keeps those weights packed. It checks its tokens and logits as
 with half scales, and every computed float a half, as in `fp16`. It checks
 against `generate_q4f16.json` and `build/logits_q4f16.bin`:
 
-    node generate.mjs generate_q4f16.json
+    mise run loam-oracle-generate gemma3-270m generate_q4f16.json
     wado run --collector drc q4f16_cpu.wado
     wado run-webgpu q4f16_webgpu.wado
     wado run-pjrt q4f16_pjrt.wado
@@ -111,21 +110,19 @@ each, and the build reads none of that file. `Params::load` reads the weights
 from it at run time, a weight at a time, through a `FileSource` over `build/`.
 A program reaches no file the build read, so `fetch.sh`
 downloads the data file into `build/`, which Git ignores, with the model and
-the tokenizer files the oracle scripts read.
+the tokenizer the oracles read.
 
 `wado test` skips this directory, since building the model downloads it. Name
 a test file to run it once `fetch.sh` has.
 
 - `tokenize.json` is the oracle for the tokenizer: the ids Hugging Face's
-  tokenizer gives each of a set of texts. `tokenize.mjs` writes it with
-  `@huggingface/tokenizers`, reading `build/tokenizer.json` and
-  `build/tokenizer_config.json`. `tokenizer_test.wado` checks Loam's against
-  it.
+  tokenizer gives each of a set of texts. `mise run loam-oracle-tokenize gemma3-270m` writes it with the `tokenizers` crate, reading
+  `build/tokenizer.json`. `tokenizer_test.wado` checks Loam's against it.
 - `generate.json` is the oracle for the model: the tokens onnxruntime picks
   greedily after each prompt, up to the first `<eos>` or `<end_of_turn>`, and
   its time per token on the CPU and on WebGPU, which must pick the same tokens.
-  `generate.mjs` writes it, running
-  `build/model.onnx` with `onnxruntime-node` and feeding each step the attention
+  `mise run loam-oracle-generate gemma3-270m` writes it, running
+  `build/model.onnx` with onnxruntime and feeding each step the attention
   cache, as `model.wado` does. `generate_test.wado` checks Loam's tokens
   against it:
 

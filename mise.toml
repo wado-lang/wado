@@ -9,7 +9,7 @@ min_version = "2026.11.12"
 #
 # Node 26 (V8 14.6) ships stable JSPI, so `WebAssembly.Suspending` works.
 node = "26"
-# Node 26 bundles npm 11, and package-loam/package.json requires 12.
+# Node 26 bundles npm 11, and the package.json files require 12.
 npm = "12"
 
 [settings]
@@ -26,7 +26,16 @@ run = """
 #!/usr/bin/env bash
 set -xe -o pipefail
 mise install
+mise run setup-git
 """
+
+# `.gitattributes` names this driver for the files CI's tidy job records again,
+# so a merge takes the other side's copy rather than stopping on a conflict that
+# only recording again resolves. Git keeps a driver in its config, not in the
+# tree, and merges with conflict markers where none is configured.
+[tasks.setup-git]
+description = "Configure the git merge driver the regenerated baselines use"
+run = "git config merge.regenerated.driver 'cp %B %A'"
 
 [tasks.on-task-done]
 description = "Format, clippy-fix, update golden fixtures, regenerate stdlib docs, and test"
@@ -435,6 +444,16 @@ run = """
 set -xe -o pipefail
 mise run test-stdlib O2 --coverage=lcov,baseline --coverage-include=stdlib
 cp build/coverage/baseline.json tools/stdlib-coverage.json
+mise run update-fuel
+"""
+
+# Split from the coverage baseline, which a change answers for: these only
+# record what the code does, so CI's tidy job runs this on every pull request.
+[tasks.update-fuel]
+description = "Record the benchmarks' profiles (pgo/*.pgo) again, then rewrite benchmark/fuel.json"
+run = """
+#!/usr/bin/env bash
+set -xe -o pipefail
 tools/dev-bin.sh wado test --pgo benchmark package-gale-highlight-html
 ./tools/exclusive.sh test-fuel node benchmark/fuel.ts write
 """
@@ -806,19 +825,44 @@ run = "tools/sync-vendor.sh"
 description = "Copy onnx.proto and the ONNX test data Loam's tests name out of the vendor/onnx submodule"
 run = "tools/sync-onnx-data.sh"
 
-[tasks.loam-oracle-deps]
-description = "Install the pinned Node runtimes Loam runs as oracles (package-loam/package.json)"
-run = "cd package-loam && npm ci"
+[tasks.loam-oracle-generate]
+description = "Rewrite a Loam example's generate.json: the tokens onnxruntime picks greedily on the CPU and on WebGPU"
+run = """
+#!/usr/bin/env bash
+set -e -o pipefail
+: "${1:?Usage: mise run loam-oracle-generate <example> [generate_X.json]...}"
+cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --features webgpu --bin generate -- "$@"
+"""
+
+[tasks.loam-oracle-tokenize]
+description = "Rewrite a Loam example's tokenize.json: the ids Hugging Face's tokenizer gives each of its texts"
+run = """
+#!/usr/bin/env bash
+set -e -o pipefail
+: "${1:?Usage: mise run loam-oracle-tokenize <example>}"
+cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin tokenize -- "$1"
+"""
+
+[tasks.loam-oracle-tiny-gpt2]
+description = "Rewrite tiny-gpt2's test data sets and generate.json from onnxruntime and its tokenizer"
+run = "cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin tiny_gpt2"
 
 [tasks.loam-ort-inspect]
 description = "Report what onnxruntime makes of a model: the transformers that changed it, placements, the optimized graph, and a profiled run"
-depends = ["loam-oracle-deps"]
 run = """
 #!/usr/bin/env bash
 set -e -o pipefail
 : "${1:?Usage: mise run loam-ort-inspect <model.onnx> [--dim name=extent]... [--out dir]}"
-node package-loam/tools/ort_inspect.mjs "$@"
+cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin ort_inspect -- "$@"
 """
+
+[tasks.loam-oracle-operators]
+description = "Rewrite Loam's operator conformance cases and what onnxruntime computes from them"
+run = "cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin operators -- package-loam/tests/conformance"
+
+[tasks.loam-oracle-semantics]
+description = "Rewrite Loam's shape-semantics conformance cases and what onnxruntime computes from them"
+run = "cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin semantics -- package-loam/tests/conformance"
 
 [tasks.sync-proto-corpus]
 description = "Copy the .proto files Grog's tests name out of the vendor/protobuf and vendor/onnx submodules"
@@ -1282,7 +1326,8 @@ OUT="${OUT:-$WEB/wado-playground-web.tar.gz}"
 VERSION="${WADO_PLAYGROUND_VERSION:-$(git rev-parse --short HEAD)}"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
-# Keep this file set in sync with the site's `playground-runtime` mise task.
+# The site stages a local runtime from this tarball as well, so this is the only
+# list of the runtime's files.
 # wado-playground.wasm bundles the LSP engine, so there is no separate LSP wasm.
 cp "$WEB"/playground.js "$WEB"/run-options.js "$WEB"/runner.js "$WEB"/runner-worker.js "$WEB"/lsp-worker.js "$WEB"/lsp-client.js \\
    "$WEB"/wado-playground.wasm "$WEB"/examples.json "$STAGE/"

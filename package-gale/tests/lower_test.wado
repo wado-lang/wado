@@ -16,7 +16,7 @@ use {
     GroupElement,
 } from "../src/ir.wado";
 use { GrammarOption, OptionValue, RepeatKind, Visibility, prediction_guards } from "../src/ir_vocab.wado";
-use { collect_literal_tokens, lexer_token_table, lit_name } from "../src/token_kinds.wado";
+use { LitToken, collect_literal_tokens, lexer_token_table, lit_name } from "../src/token_kinds.wado";
 use { lower } from "../src/lower.wado";
 use { LowerContext } from "../src/lower_context.wado";
 use { GrammarAnalysis } from "../src/grammar_analysis.wado";
@@ -39,13 +39,13 @@ use {
     alt_class_first_set,
     AltClass,
     RulePrediction,
-} from "../src/gir.wado";
+} from "../src/gir/gir.wado";
 
 /// Lowers `g` without literal tokens, with the analysis whose table names the
 /// kinds the lowering minted.
 fn lower_keeping_kinds(g: &Grammar) -> [LoweredGrammar, GrammarAnalysis] {
     let mut ctx = LowerContext::new(GrammarAnalysis::new(&g.parser_rules), GenSettings {});
-    let lowered = lower(g, &[], &mut ctx);
+    let lowered = lower(g, &mut ctx);
     return [lowered, ctx.analysis];
 }
 
@@ -56,12 +56,11 @@ fn first_names(an: &GrammarAnalysis, class: &AltClass) -> List<String> {
 test "lower passes through grammar metadata" {
     let mut g = empty_grammar("JSON");
     g.source_files = ["JSON.g4"];
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     assert lowered.name == "JSON";
     assert lowered.source_files.len() == 1;
     assert lowered.source_files[0] == "JSON.g4";
     assert lowered.parser_rules.is_empty();
-    assert lowered.mode_names.len() == 1;
 }
 
 test "lower simple rule with single TokenRef" {
@@ -134,7 +133,7 @@ test "lower simple rule with RuleRef" {
         ParserRule::new("expr", Visibility::Default, [], [alt([Element::TokenRef(TokenRefElement::new("INT"))])]),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let RuleCall(r) = &s.body.ops[0] {
             assert r.target_name == "expr";
@@ -160,7 +159,7 @@ test "lower simple rule with Wildcard" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Wildcard(w) = &s.body.ops[0] {
             assert w.field == "wildcard";
@@ -256,7 +255,7 @@ test "lower dedupes same-name fields" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         assert s.body.ops.len() == 2;
         if let Token(t) = &s.body.ops[0] {
@@ -332,7 +331,7 @@ test "lower multi-alt rule with labeled alts uses label as case name" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let MultiAlt(m) = &lowered.parser_rules[0] {
         // When all alts are labeled, `case_names_for_rule` uses the
         // labels directly (positional `Alt0`/`Alt1` only fires for
@@ -414,7 +413,7 @@ test "lower transparent Group dedupes against surrounding scope" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Token(t) = &s.body.ops[0] {
             assert t.field == "int";
@@ -461,7 +460,7 @@ test "lower single-alt Group with two leaves produces SingleAlt shape" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         assert s.body.ops.len() == 1;
         if let Group(go) = &s.body.ops[0] {
@@ -513,7 +512,7 @@ test "lower single-alt Group uses fresh name table for inner ops" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Token(t) = &s.body.ops[0] {
             assert t.field == "id";
@@ -575,7 +574,7 @@ test "lower single-alt Group field name dedupes against outer scope" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Group(go) = &s.body.ops[1] {
             if let SingleAlt(sa) = &go.shape {
@@ -656,7 +655,7 @@ test "lower token-only Group accepts Literal alts" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Group(go) = &s.body.ops[0] {
             if let TokenOnly(to) = &go.shape {
@@ -705,7 +704,7 @@ test "lower token-only Group field dedupes against outer scope" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Group(go) = &s.body.ops[1] {
             if let TokenOnly(to) = &go.shape {
@@ -828,7 +827,7 @@ test "lower SimpleCst Group field dedupes against outer scope" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Group(go) = &s.body.ops[1] {
             if let SimpleCst(scst) = &go.shape {
@@ -950,7 +949,7 @@ test "lower General Group group_index is per-rule cumulative" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         assert s.body.ops.len() == 2;
         if let Group(go0) = &s.body.ops[0] {
@@ -1006,7 +1005,7 @@ test "lower Repeat with nested SingleAlt Group inner" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Repeat(rep) = &s.body.ops[0] {
             if let Group(go) = &rep.body {
@@ -1055,7 +1054,7 @@ test "lower SingleAlt Group containing nested Group" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Group(outer) = &s.body.ops[0] {
             if let SingleAlt(_) = &outer.shape {
@@ -1108,7 +1107,7 @@ test "lower Transparent Group wrapping Repeat" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Group(go) = &s.body.ops[0] {
             if let _::Transparent = &go.shape {
@@ -1251,7 +1250,7 @@ test "lower greedy Plus Repeat with RuleRef inner" {
         ParserRule::new("expr", Visibility::Default, [], [alt([Element::TokenRef(TokenRefElement::new("INT"))])]),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Repeat(r) = &s.body.ops[0] {
             if let _::Plus = r.kind {
@@ -1470,7 +1469,7 @@ test "lower Label dedupes against surrounding alt names" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Token(t) = &s.body.ops[0] {
             assert t.field == "lhs";
@@ -1506,7 +1505,7 @@ test "lower carries every leaf op in order" {
         int_expr_rule(),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         assert s.body.ops.len() == 4;
         if let Token(_) = &s.body.ops[0] {
@@ -1559,7 +1558,7 @@ test "lower enumerates leaf field decls with span and Plain kinds" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         assert s.body.fields.len() == 4;
         assert s.body.fields[0].name == "span";
@@ -1610,7 +1609,7 @@ test "lower enumerates Repeat field decls with List/Optional kinds" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         // [span, int_list, int]
         assert s.body.fields.len() == 3;
@@ -1665,7 +1664,7 @@ test "lower SingleAlt Group body enumerates list-label inner as List field" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         // Repeat is ops[1]; its body is the SingleAlt Group.
         if let Repeat(rep) = &s.body.ops[1] {
@@ -1728,7 +1727,7 @@ test "lower SingleAlt Group body enumerates inner FieldDecls without span" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Group(go) = &s.body.ops[0] {
             if let SingleAlt(_) = &go.shape {
@@ -1795,7 +1794,7 @@ test "lower General Group inner alts enumerate per-alt FieldDecls without span" 
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Group(go) = &s.body.ops[0] {
             if let General(_) = &go.shape {
@@ -1850,7 +1849,7 @@ test "lower Repeat field name dedupes against outer scope" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         // [span, int_list (label), int_list_2 (Repeat dedup)]
         assert s.body.fields.len() == 3;
@@ -1911,7 +1910,7 @@ test "lower Group field decls match shape's outer field/type" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         // [span, k_a_or_k_b: Token, stmt_or_expr: Option<StmtOrExprGroup>, a_b: ABItem]
         // Standalone SimpleCst groups surface as `Option<>` to match
@@ -1956,7 +1955,7 @@ test "lower LR rule splits atom and lr_alts and assigns precedence" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let LeftRecursive(l) = &lowered.parser_rules[0] {
         assert l.header.name == "expr";
         // Atom: only the non-LR alt (alt_index 0).
@@ -2019,7 +2018,7 @@ test "lower LR rule respects right-associative conflict_min" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let LeftRecursive(l) = &lowered.parser_rules[0] {
         assert l.lr_alts.len() == 1;
         assert l.lr_alts[0].right_associative;
@@ -2050,7 +2049,7 @@ test "lower LR rule with no trailing self-ref records last_self_ref_idx -1" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let LeftRecursive(l) = &lowered.parser_rules[0] {
         assert l.lr_alts.len() == 1;
         assert l.lr_alts[0].last_self_ref_idx == -1;
@@ -2294,7 +2293,7 @@ test "lower multi-alt rule with overlapping first sets groups them" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let MultiAlt(m) = &lowered.parser_rules[0] {
         assert m.decision.groups == [
             [0, 1],
@@ -2309,7 +2308,7 @@ test "lower multi-alt rule with overlapping first sets groups them" {
 fn lowered_under<S: AsStrSlice>(src: S, prediction: PredictionMode) -> LoweredGrammar {
     let g = parse_grammar(src);
     let mut ctx = LowerContext::new(GrammarAnalysis::new(&g.parser_rules), GenSettings { prediction });
-    return lower(&g, &[], &mut ctx);
+    return lower(&g, &mut ctx);
 }
 
 test "lower raises no tournament warning where a later token decides" {
@@ -2361,7 +2360,7 @@ test "lower raises no diagnostics for disjoint alts" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     assert lowered.diagnostics.is_empty(), "expected no diagnostics";
 }
 
@@ -2371,8 +2370,7 @@ test "lower warns when an optional falls back to a scan guard" {
     // scannable, so lowering gates entry on speculatively scanning the body.
     let mut g = parse("grammar S;\nr : (b c)? Z ;\nb : X ;\nc : Y ;\nX : 'x' ;\nY : 'y' ;\nZ : 'z' ;\n").unwrap();
     assign_atn_call_sites(&mut g);
-    let lit = collect_literal_tokens(&g.parser_rules);
-    let lowered = lower(&g, &lit);
+    let lowered = lower(&g);
 
     let mut found = 0;
     for let d of &lowered.diagnostics {
@@ -2390,8 +2388,7 @@ test "lower raises no scan-guard warning for a token-led optional" {
     // optional never reaches the scan guard.
     let mut g = parse("grammar S;\nr : (X Y)? Z ;\nX : 'x' ;\nY : 'y' ;\nZ : 'z' ;\n").unwrap();
     assign_atn_call_sites(&mut g);
-    let lit = collect_literal_tokens(&g.parser_rules);
-    let lowered = lower(&g, &lit);
+    let lowered = lower(&g);
 
     for let d of &lowered.diagnostics {
         assert !d.kind matches { _::OptionalScanGuardFallback };
@@ -2422,7 +2419,7 @@ test "lower ranks a tournament's longer alt first" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let MultiAlt(m) = &lowered.parser_rules[0] {
         // alt 0 has 3 elements, alt 1 has 2; alt 0 sorts first.
         assert first_tournament(&m.decision.trees[0].unwrap()) == [0, 1] as List<i32>;
@@ -2460,7 +2457,7 @@ test "lower: RuleCall before a token pushes its site; callee tail Repeat gates" 
         ]),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     // No variant bodies are ever produced now.
     // `r`'s `a` call carries the local suffix ahead of whatever `r` was called
     // with.
@@ -2502,7 +2499,7 @@ test "lower: RuleCall at the rule tail forwards the runtime follow" {
         ]),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let RuleCall(rc) = &s.body.ops[0] {
             assert rc.follow_arg matches { _::Forward }, "expected Forward FollowArg at a tail call";
@@ -2569,8 +2566,7 @@ test "lower drops the empty shape from a scan-side optional lookahead" {
     // decide what a signature-less shape means.
     let mut g = parse("grammar S;\nr : (X? Y?)? Z ;\nX : 'x' ;\nY : 'y' ;\nZ : 'z' ;\n").unwrap();
     assign_atn_call_sites(&mut g);
-    let lit = collect_literal_tokens(&g.parser_rules);
-    let lowered = lower(&g, &lit);
+    let lowered = lower(&g);
 
     let scan_elem = if let Simple(s) = &lowered.parser_rules[0] {
         &s.scan_body.elements[0];
@@ -2611,7 +2607,7 @@ test "lower Optional Repeat with single-token inner stays Plain" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Repeat(rep) = &s.body.ops[0] {
             if let _::Plain = &rep.strategy {
@@ -2663,7 +2659,7 @@ test "lower Optional Repeat over RuleRef-led Group inner uses OptionalScanGuard"
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Repeat(rep) = &s.body.ops[0] {
             if let _::OptionalScanGuard = &rep.strategy {
@@ -2707,8 +2703,7 @@ test "canonicalizing collapses nested optionals through a bare wrapper" {
         canonicalize_empty_alt_groups(&mut g);
         assert_canonical_shape(&g);
         assign_atn_call_sites(&mut g);
-        let lit = collect_literal_tokens(&g.parser_rules);
-        let lowered = lower(&g, &lit);
+        let lowered = lower(&g);
 
         if let Simple(s) = &lowered.parser_rules[0] {
             if let Repeat(rep) = &s.body.ops[0] {
@@ -2729,8 +2724,7 @@ test "lower Optional Repeat over a token-only Group inner stays Plain" {
     // with a single kind check.
     let mut g = parse("grammar S;\nr : (X | Y | Z)? W ;\nX : 'x' ;\nY : 'y' ;\nZ : 'z' ;\nW : 'w' ;\n").unwrap();
     assign_atn_call_sites(&mut g);
-    let lit = collect_literal_tokens(&g.parser_rules);
-    let lowered = lower(&g, &lit);
+    let lowered = lower(&g);
 
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Repeat(rep) = &s.body.ops[0] {
@@ -2752,8 +2746,7 @@ test "lower Optional Repeat over a token-only Group containing EOF keeps the sca
     // answer and the guard has to stay.
     let mut g = parse("grammar S;\nr : (X | EOF)? ;\nX : 'x' ;\n").unwrap();
     assign_atn_call_sites(&mut g);
-    let lit = collect_literal_tokens(&g.parser_rules);
-    let lowered = lower(&g, &lit);
+    let lowered = lower(&g);
 
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Repeat(rep) = &s.body.ops[0] {
@@ -2797,7 +2790,7 @@ test "lower Optional Repeat with many optionals does not enumerate 2^n shapes" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Repeat(rep) = &s.body.ops[0] {
             if let OptionalShapeLookahead(_) = &rep.strategy {
@@ -2849,7 +2842,7 @@ test "lower Repeat over General Group inner uses speculative group_counter id" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Repeat(rep) = &s.body.ops[0] {
             // Outer field uses speculative counter id 0.
@@ -2900,7 +2893,7 @@ test "lower Repeat with list-label inner uses label name as outer field" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Repeat(rep) = &s.body.ops[0] {
             // The Repeat's outer field is `names`, not `id_list`.
@@ -2928,7 +2921,7 @@ test "lower Transparent Group does not contribute a CST field" {
         ),
     ];
 
-    let lowered = lower(&g, &[]);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         // [span] — the Transparent group does not surface a field.
         assert s.body.fields.len() == 1, "expected 1 field (span only)";
@@ -2955,8 +2948,7 @@ fn rule_call_site(op: &Op) -> i32 {
 test "atn_call_site threads from surface RuleRef to lowered RuleCallOp" {
     let mut g = parse("grammar S;\na : b c ;\nb : 'x' ;\nc : 'y' ;\n").unwrap();
     assign_atn_call_sites(&mut g);
-    let lit = collect_literal_tokens(&g.parser_rules);
-    let lowered = lower(&g, &lit);
+    let lowered = lower(&g);
     // `a : b c` lowers to Simple with two top-level RuleCalls; the
     // depth-first call-site numbering gives a->b = 0, a->c = 1.
     if let Simple(s) = &lowered.parser_rules[0] {
@@ -2975,8 +2967,7 @@ test "a wildcard alt shares the group's branch with every other" {
     // belongs to the scan tournament.
     let mut g = parse("grammar S;\na : (assign | .) EOF ;\nassign : ID '=' ID ;\nID : [a-z]+ ;\n").unwrap();
     assign_atn_call_sites(&mut g);
-    let lit = collect_literal_tokens(&g.parser_rules);
-    let lowered = lower(&g, &lit);
+    let lowered = lower(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Group(go) = &s.body.ops[0] {
             // Open-ended, the wildcard alt shares a branch with every other.
@@ -2992,8 +2983,7 @@ test "a wildcard alt shares the group's branch with every other" {
 test "a prefix alt's scan operand climbs from the parse operand's precedence" {
     let mut g = parse("grammar S;\ne : e '*' e | '-' e | e '+' e | INT ;\nINT : [0-9]+ ;\n").unwrap();
     assign_atn_call_sites(&mut g);
-    let lit = collect_literal_tokens(&g.parser_rules);
-    let lowered = lower(&g, &lit);
+    let lowered = lower(&g);
     let LeftRecursive(l) = &lowered.parser_rules[0] else {
         panic("rule e should lower to LeftRecursive");
     };
@@ -3019,9 +3009,9 @@ test "a prefix alt's scan operand climbs from the parse operand's precedence" {
 
 use { count_occurrences } from "./support/text.wado";
 use { parse_grammar, lexer_dump, stamp_and_lower } from "./support/fixtures.wado";
-use { gen_token_constants, gen_lexer } from "../src/lexer_emit.wado";
+use { gen_token_constants, gen_lexer } from "../src/emit/lexer_emit.wado";
 use { settle_lexer, lexer_mode_attr_use, compute_elem_first_chars } from "../src/lexer_lower.wado";
-use { lexer_try_fn_name } from "../src/lexer_gir.wado";
+use { lexer_try_fn_name } from "../src/gir/lexer_gir.wado";
 use { CodeWriter } from "wado-lang:wadopoet";
 use { MemberDecls, MemberField, MemberMethod } from "../src/java2wado/jmembers.wado";
 use { SuperOp } from "../src/superclass_emit.wado";
@@ -3139,9 +3129,9 @@ fn lexer_source<S: AsStrSlice>(src: S) -> String {
     let methods: List<MemberMethod> = [];
     let members = MemberDecls { fields, methods };
     let no_ops: List<SuperOp> = [];
-    let lowered = lower(&g, &[]);
-    let tokens = lexer_token_table(&lowered.lexer_rules, &lowered.lit_tokens);
-    let lexer = settle_lexer(&lowered, HashMap::new(), &members, "", &no_ops, &lexer_mode_attr_use(&g), tokens);
+    let no_lits: List<LitToken> = [];
+    let tokens = lexer_token_table(&g.lexer_rules, &no_lits);
+    let lexer = settle_lexer(&g, &no_lits, HashMap::new(), &members, "", &no_ops, &lexer_mode_attr_use(&g), tokens);
     gen_lexer(&mut w, &lexer, &members, false, "", &no_ops);
     return w.to_string();
 }
@@ -3994,9 +3984,9 @@ WS : [ \\t\\r\\n]+ -> skip ;");
 // ===========================================================================
 
 use { alias_parser_literals } from "../src/ir.wado";
-use { gen_highlight } from "../src/highlight_gen.wado";
+use { gen_highlight } from "../src/emit/highlight_gen.wado";
 use { parse_highlight_query } from "../src/highlight_query.wado";
-use { Diagnostic, Diagnostics, LitToken } from "../src/gir.wado";
+use { Diagnostic, Diagnostics } from "../src/gir/gir.wado";
 
 /// The generated text and the diagnostics one query run produced.
 fn highlight_run<S: AsStrSlice, S1: AsStrSlice>(input: S, query_src: S1) -> [String, List<Diagnostic>] {
@@ -4007,7 +3997,7 @@ fn highlight_run<S: AsStrSlice, S1: AsStrSlice>(input: S, query_src: S1) -> [Str
     let query = parse_highlight_query(&query_src).unwrap();
     let mut diagnostics = Diagnostics {};
     let mut w = CodeWriter::new();
-    let tokens = lexer_token_table(&lowered.lexer_rules, &lowered.lit_tokens);
+    let tokens = lexer_token_table(&g.lexer_rules, &collect_literal_tokens(&g.parser_rules));
     gen_highlight(&mut w, &lowered, &tokens, &query, &GenSettings {}, &mut diagnostics);
     return [
         w.to_string(),
@@ -4319,7 +4309,7 @@ B : 'b' ;
 // closing tests).
 // ===========================================================================
 
-use { atn_blob_bytes, Atn } from "../src/atn.wado";
+use { atn_blob_bytes, Atn } from "../src/gir/atn.wado";
 use { build_atn, NON_GREEDY_G4, GREEDY_G4, LR_G4 } from "./support/fixtures.wado";
 use { TokenKinds } from "../src/token_kinds.wado";
 use {
@@ -5073,17 +5063,11 @@ test "atn_decode: a nullable atom LR rule carries the operator in its FIRST" {
 // java2wado: the Java action, predicate and `@members` translator.
 // ===========================================================================
 
-use {
-    translate_action,
-    translate_predicate,
-    translate_members,
-    stage_lexer_bodies,
-    translate_attr_types,
-    should_emit_actions,
-} from "../src/java2wado.wado";
+use { translate_action, translate_predicate, translate_members } from "../src/java2wado.wado";
+use { stage_lexer_bodies, translate_attr_types, should_emit_actions } from "../src/action_stage.wado";
 use { grammar_has_superclass } from "../src/superclass.wado";
 use { ActionLanguage } from "../src/ir_vocab.wado";
-use { AltBinding } from "../src/attr_resolve.wado";
+use { AltBinding } from "../src/gir/gir.wado";
 use { rule_attrs_table } from "../src/rule_attrs.wado";
 use { MemberNames, member_names } from "../src/java2wado/jmembers.wado";
 
@@ -6069,7 +6053,7 @@ r : ( {p}? 'a' | 'c' ( 'b' | ) )* 'x' ;
     assert decisions.at_site(nested.atn_decision).len() == 1;
 }
 
-use { SllDfa, SllNode, SllEdge, SllForest } from "../src/atn_sll.wado";
+use { SllDfa, SllNode, SllEdge, SllForest } from "../src/emit/atn_sll.wado";
 
 fn edge(tokens: List<i32>, to: i32) -> SllEdge {
     return SllEdge { tokens, to };
@@ -6137,7 +6121,7 @@ test "a lookahead DFA's branches at different depths that decide alike merge" {
 test "lookahead DFA branches apart only in a long edge's last token stay apart" {
     let kinds = 400;
     let branch_to_alt = |last: i32| {
-        let mut tokens: List<i32> = (0..<300).collect();
+        let mut tokens: List<i32> = (0..<300).into_iter().collect();
         tokens.push(last);
         return SllDfa {
             nodes: [

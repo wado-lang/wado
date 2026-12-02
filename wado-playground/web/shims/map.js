@@ -1,7 +1,7 @@
 // The WASI interfaces the browser backs, each with the module that serves it,
 // relative to web/. jco leaves every other import unresolved, which a blob
 // module cannot load.
-const SHIMS = {
+export const SHIMS = {
   "wasi:cli/*": "vendor/preview3-shim/cli.js",
   "wasi:filesystem/*": "vendor/preview3-shim/filesystem.js",
   "wasi:random/*": "shims/random.js",

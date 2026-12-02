@@ -1,4 +1,4 @@
-#![internal("./codegen.wado", "./lower.wado", "./latn.wado", "../tests/**")]
+#![internal("./codegen.wado", "./latn.wado", "../tests/**")]
 //! Lexer lowering: settles every lexer emit decision (the routes, the matcher
 //! plans) from the surface `LexerRule`s, so the lexer emit reads only
 //! `lexer_gir.wado`. The token table comes from `token_kinds`.
@@ -13,7 +13,7 @@ use {
     grammar_case_insensitive,
 } from "./ir.wado";
 use { RepeatKind, CharClass, CharRange, AltAction, ActionKind, NO_MODE } from "./ir_vocab.wado";
-use { LitToken, LoweredGrammar } from "./gir.wado";
+use { LitToken } from "./token_kinds.wado";
 use {
     LexerAltsEmit,
     LexerRepeatEmit,
@@ -59,9 +59,9 @@ use {
     LexerKeywordRoute,
     LexerLiteralRoute,
     lit_try_fn_name,
-} from "./lexer_gir.wado";
+} from "./gir/lexer_gir.wado";
 use { fold_range_ci, folded_class, folded_char_class, folds_beyond_itself } from "./char_fold.wado";
-use { dedup_append_arr, push_unique } from "./list_util.wado";
+use { dedup_append_arr, index_of_str, push_unique } from "./list_util.wado";
 use { SuperOp } from "./superclass_emit.wado";
 use {
     lexer_rule_match_calls_super,
@@ -72,7 +72,7 @@ use {
 } from "./superclass.wado";
 use { MemberDecls, MemberMethod, members_present } from "./java2wado/jmembers.wado";
 use { calls_method } from "./g4/scan.wado";
-use { action_language_is_emittable } from "./java2wado.wado";
+use { action_language_is_emittable } from "./action_stage.wado";
 use { clip_to_scalars, complement_code_points, scalar_count, SCALAR_COUNT } from "./g4/unicode.wado";
 use { is_ident_char } from "./text.wado";
 use { ModeAttrUse, body_mode_attr_use, LEXER_MODE_READER } from "./action_translate.wado";
@@ -83,7 +83,8 @@ fn class_holds(cc: &CharClass, c: char) -> bool {
 }
 
 internal fn settle_lexer<S: AsStrSlice>(
-    grammar: &LoweredGrammar,
+    grammar: &Grammar,
+    lit_tokens: &List<LitToken>,
     atn_class: HashMap<String, i32>,
     members: &MemberDecls,
     sc_name: S,
@@ -92,27 +93,21 @@ internal fn settle_lexer<S: AsStrSlice>(
     tokens: LexerTokenTable,
 ) -> LexerDecisions {
     let grammar_ci = grammar_case_insensitive(&grammar.options);
+    let executes_actions = lexer_grammar_executes_actions(grammar);
     let keywords = collect_keyword_rules(&grammar.lexer_rules);
-    let act_rule_names = executed_action_rule_names(&grammar.lexer_rules, grammar.lexer_executes_actions);
-    let routes = lexer_rule_routes(
-        &grammar.lexer_rules,
-        &keywords,
-        &grammar.lit_tokens,
-        grammar_ci,
-        &atn_class,
-        &act_rule_names,
-    );
+    let act_rule_names = executed_action_rule_names(&grammar.lexer_rules, executes_actions);
+    let routes = lexer_rule_routes(&grammar.lexer_rules, &keywords, lit_tokens, grammar_ci, &atn_class, &act_rule_names);
     check_lexer_calls_resolve(&grammar.lexer_rules, &routes, &atn_class, &act_rule_names);
     let plans = lexer_matcher_plans(&grammar.lexer_rules, &routes, &atn_class, &act_rule_names, sc_name);
     let surface = lexer_surface(!act_rule_names.is_empty(), &grammar.mode_names, members, sc_ops, mode_use);
-    let tokenize = lexer_tokenize_plan(grammar, &routes, &keywords, &act_rule_names, grammar_ci);
+    let tokenize = lexer_tokenize_plan(grammar, lit_tokens, &routes, &keywords, &act_rule_names, grammar_ci);
     return LexerDecisions {
         grammar_ci,
         keywords,
-        emits_actions: grammar.lexer_executes_actions || !sc_name.is_empty(),
+        emits_actions: executes_actions || !sc_name.is_empty(),
         routes,
         plans,
-        literals: grammar.lit_tokens
+        literals: lit_tokens
             .iter_ref()
             .map(|lit| LexerLiteralFn {
                 fn_name: lit_try_fn_name(&lit.const_name),
@@ -318,9 +313,11 @@ fn lexer_alt_offers_whole(alt: &LexerAlternative, name: &String) -> bool {
             .any(|a| a.elements.len() == 1 && a.elements[0] matches { RuleRef(n) && n == *name }),
         _ => false,
     };
-    let rest_optional = (1..<alt.elements.len()).all(
-        |i| alt.elements[i] matches { Repeat(r) && r.kind matches { _::Optional | _::Star } },
-    );
+    let rest_optional = (1..<alt.elements.len())
+        .into_iter()
+        .all(
+            |i| alt.elements[i] matches { Repeat(r) && r.kind matches { _::Optional | _::Star } },
+        );
     return offers && rest_optional;
 }
 
@@ -2454,9 +2451,11 @@ fn keyword_elem_ends(
                 .iter_ref()
                 .filter(
                     |p| *p + classes.len() <= len
-                        && (0..<classes.len()).all(
-                            |i| keyword_chars_admitted(kw, *p + i, reading, |c| class_holds(&classes[i], c)),
-                        ),
+                        && (0..<classes.len())
+                            .into_iter()
+                            .all(
+                                |i| keyword_chars_admitted(kw, *p + i, reading, |c| class_holds(&classes[i], c)),
+                            ),
                 )
                 .map(|p| *p + classes.len())
                 .collect();
@@ -2547,7 +2546,7 @@ fn unread_keyword_ends(kw: &KeywordInfo, reading: KeywordReading, starts: &List<
     let mut out: List<i32> = [];
     if reading matches { _::Possible } {
         for let p of starts {
-            dedup_append_arr(&mut out, &(*p..=kw.text.len()).collect());
+            dedup_append_arr(&mut out, &(*p..=kw.text.len()).into_iter().collect());
         }
     }
     return out;
@@ -2759,6 +2758,7 @@ fn lexer_rule_total_on_first_char(rule: &LexerRule, all_rules: &List<LexerRule>)
 fn branch_catch_all_calls(calls: &List<TryCall>, members: &List<i32>) -> List<i32> {
     let last_resort = last_resort_calls(calls);
     return (0..<calls.len())
+        .into_iter()
         .filter(
             |c| calls[c].is_catch_all
                 && !last_resort.contains(&c)
@@ -3198,7 +3198,7 @@ fn build_mode_try_calls(
     for let mut i = 0; i < lexer_rules.len(); i += 1 {
         let rule = &lexer_rules[i];
         if rule.mode == mode && routes[i].is_dispatched() {
-            calls.push(build_rule_try_call(rule, lexer_rules, index_of_name(act_rule_names, &rule.name)));
+            calls.push(build_rule_try_call(rule, lexer_rules, index_of_str(act_rule_names, &rule.name)));
         }
     }
     return calls;
@@ -3299,20 +3299,10 @@ fn second_char_admits(call: &TryCall, at: i32) -> bool {
     return s.may_end || s.ranges.iter_ref().any(|r| r.0 <= at && at <= r.1);
 }
 
-/// Index of `name` in `names`, or -1. Small linear scan — the executed-action
-/// rule list is short.
-fn index_of_name<S: AsStrSlice>(names: &List<String>, name: S) -> i32 {
-    for let mut i = 0; i < names.len(); i += 1 {
-        if names[i] == name.as_str_slice() {
-            return i;
-        }
-    }
-    return -1;
-}
-
 /// Plan `tokenize`: each mode's dispatch, and the commit machinery it carries.
 fn lexer_tokenize_plan(
-    grammar: &LoweredGrammar,
+    grammar: &Grammar,
+    lit_tokens: &List<LitToken>,
     routes: &List<LexerRuleRoute>,
     keywords: &List<KeywordInfo>,
     act_rule_names: &List<String>,
@@ -3338,7 +3328,7 @@ fn lexer_tokenize_plan(
                 build_mode_try_calls(
                     mi,
                     lexer_rules,
-                    &grammar.lit_tokens,
+                    lit_tokens,
                     routes,
                     grammar_ci,
                     act_rule_names,

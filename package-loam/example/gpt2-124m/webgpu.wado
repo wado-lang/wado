@@ -33,8 +33,8 @@ use {
 use { Backend, Cpu, FileSource, WebGpuBackend } from "wado-lang:loam";
 use { Model, Tokenizer } from "./model.wado";
 
-/// One prompt and the tokens onnxruntime picks after it, as `generate.mjs`
-/// writes them.
+/// One prompt and the tokens onnxruntime picks after it, as
+/// `mise run loam-oracle-generate` writes them.
 struct Generated {
     prompt: String,
     ids: List<i32>,
@@ -67,7 +67,7 @@ fn continued<affine Bk: Backend>(model: &mut Model<Bk>, all: &mut List<i32>, ste
 export fn run() with (Stdout, Stderr, Preopens, MonotonicClock, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
     let weights = FileSource { dir: "." };
     let Ok(text) = fs::read_to_string("generate.json") else {
-        eprintln("generate.json is missing; run generate.mjs");
+        eprintln("generate.json is missing; run mise run loam-oracle-generate gpt2-124m");
         return;
     };
     let oracle = from_string::<Oracle>(&text).unwrap();

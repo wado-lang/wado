@@ -436,8 +436,8 @@ fn sources(w: &Workspace, diff: &String) -> HashMap<String, String> with Preopen
 /// left out. The first `READ_TWICE` are placed twice.
 fn batches(ranked: &List<Unit>, most: i32) -> List<List<Unit>> {
     let twice = i32::min(READ_TWICE, ranked.len());
-    let mut order: List<i32> = (0..<twice).collect();
-    order.extend(&(0..<ranked.len()).collect());
+    let mut order: List<i32> = (0..<twice).into_iter().collect();
+    order.extend(&(0..<ranked.len()).into_iter().collect());
     let mut held: List<List<i32>> = [];
     let mut sizes: List<i32> = [];
     for let k of order {

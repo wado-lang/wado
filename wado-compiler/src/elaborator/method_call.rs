@@ -919,7 +919,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     span,
                 });
             }
-            MethodInfo::undeclared(TypeTable::ERROR)
+            let error = self.resolve_args_without_callee(args_ast, ctx);
+            return MethodCallOutcome::no_dispatch(error);
         };
 
         // An `#[unavailable]` reserves a name, not a signature, so checking the

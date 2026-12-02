@@ -380,7 +380,7 @@ struct Renamed {
 /// Whether the bind group cached under `key`, as `group_key` spells one, binds
 /// a buffer whose `id` is among `ids`.
 fn binds_any(key: &List<i32>, ids: &HashSet<i32>) -> bool {
-    for let at of (1..<key.len()).step_by(3) {
+    for let at of (1..<key.len()).into_iter().step_by(3) {
         if ids.contains(key[at]) {
             return true;
         }
@@ -2674,7 +2674,9 @@ impl WebGpuBackend {
     ) -> Option<[DeviceTensor, DeviceTensor, DeviceTensor]> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder)
         contract pasts.len() == q.extents[0] && reaches.len() == q.extents[0]
         contract q.extents[0] > 0, "a batch holds a row"
-        contract (0..<pasts.len()).all(|b| 0 <= pasts[b] <= past_k.extents[2] && reaches[b] <= pasts[b] + q.extents[1])
+        contract (0..<pasts.len())
+            .into_iter()
+            .all(|b| 0 <= pasts[b] <= past_k.extents[2] && reaches[b] <= pasts[b] + q.extents[1])
     {
         let [batch, s, d] = [q.extents[0], q.extents[1], past_k.extents[3]];
         let [heads, kv] = [options.heads, options.kv_heads];

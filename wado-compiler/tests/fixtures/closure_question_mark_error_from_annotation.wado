@@ -1,0 +1,120 @@
+// A closure argument's `?` converts into the error type the call's annotation
+// settles, as it does into one a turbofish spells: the expected type reaches
+// the callee's return before its arguments are typed. Under an outer `?` the
+// closure's error type is its own, since that `?` converts whatever it is,
+// while a literal or an unsettled error type still takes the enclosing
+// function's.
+
+struct Wrap {
+    v: String,
+}
+
+impl From<String> for Wrap {
+    fn from(v: String) -> Wrap {
+        return Wrap { v };
+    }
+}
+
+impl From<i32> for Wrap {
+    fn from(v: i32) -> Wrap {
+        return Wrap { v: `${v}` };
+    }
+}
+
+fn fail() -> Result<i32, String> {
+    return Result::Err("x");
+}
+
+fn call<E>(f: fn() -> Result<i32, E>) -> Result<i32, E> {
+    return f();
+}
+
+fn ok<E>() -> Result<i32, E> {
+    return Result::Ok(7);
+}
+
+test "a turbofish settles the closure's error type" {
+    let w = call::<Wrap>(|| {
+        let n = fail()?;
+        return Result::Ok(n);
+    });
+    assert w matches { Err(e) && e.v == "x" };
+}
+
+test "an annotation settles the closure's error type" {
+    let w: Result<i32, Wrap> = call(|| {
+        let n = fail()?;
+        return Result::Ok(n);
+    });
+    assert w matches { Err(e) && e.v == "x" };
+}
+
+fn through_call() -> Result<i32, Wrap> {
+    let n: i32 = call(|| {
+        return fail();
+    })?;
+    return Result::Ok(n);
+}
+
+fn through_map_err() -> Result<i32, Wrap> {
+    let n: i32 = fail().map_err(|e| {
+        return e.len();
+    })?;
+    return Result::Ok(n);
+}
+
+fn annotated_inside_operand() -> Result<i32, Wrap> {
+    let n: i32 = call(|| {
+        let r: Result<i32, Wrap> = call(|| {
+            let x = fail()?;
+            return Result::Ok(x);
+        });
+        return r;
+    })?;
+    return Result::Ok(n);
+}
+
+fn annotated_in_branch_operand(flag: bool) -> Result<i32, Wrap> {
+    let n: i32 = if flag {
+        let r: Result<i32, Wrap> = call(|| {
+            let x = fail()?;
+            return Result::Ok(x);
+        });
+        r
+    } else {
+        Result::Ok(0)
+    }?;
+    return Result::Ok(n);
+}
+
+fn unsettled() -> Result<i32, String> {
+    let n: i32 = ok()?;
+    return Result::Ok(n);
+}
+
+fn ok_or_none<T>() -> Result<i32, Option<T>> {
+    return Result::Ok(8);
+}
+
+fn partly_unsettled() -> Result<i32, Option<String>> {
+    let n: i32 = ok_or_none()?;
+    return Result::Ok(n);
+}
+
+fn literal_error() -> Result<i32, Wrap> {
+    let n: i32 = Result::Err({ v: "lit" })?;
+    return Result::Ok(n);
+}
+
+test "an outer `?` converts the error type the closure returns" {
+    assert through_call() matches { Err(e) && e.v == "x" };
+    assert through_map_err() matches { Err(e) && e.v == "1" };
+    assert annotated_inside_operand() matches { Err(e) && e.v == "x" };
+    assert annotated_in_branch_operand(true) matches { Err(e) && e.v == "x" };
+}
+
+test "an error type nothing settles is the function's own" {
+    assert unsettled() matches { Ok(7) };
+    assert partly_unsettled() matches { Ok(8) };
+    assert literal_error() matches { Err(e) && e.v == "lit" };
+}

@@ -8,9 +8,10 @@
 //! and the fragment span the substitution engine later rewrites. An
 //! unresolvable reference is a loud error, never a silent passthrough.
 
-use { AttrEnv, LabelInfo, RuleAttrs } from "./rule_attrs.wado";
+use { AttrEnv, LabelInfo, RuleAttrs } from "./gir/rule_attrs.wado";
 use { AttrRef, find_attr_refs } from "./attr_scan.wado";
 use { to_snake_case, escape_ident } from "./ident.wado";
+use { AltBinding, LabelReach } from "./gir/gir.wado";
 
 /// What a `$name` reference resolves to. Determines how the substitution
 /// engine rewrites it (value-channel field, context-API call, ...).
@@ -45,47 +46,6 @@ internal struct ResolvedAttr {
     pub rule_name: String = "",
     pub start: i32,
     pub end: i32,
-}
-
-/// One binding an alternative made: the post-dedup local a `$ref` resolves to,
-/// plus what it was bound from. Built after dedup, so `e_2` and a same-named
-/// label over two rules both reach the real local.
-internal struct AltBinding {
-    pub is_token: bool,
-    /// Pre-dedup base name — the label, or the element's own name.
-    pub base: String,
-    /// The local the emit bound, `base` with any dedup suffix.
-    pub field: String,
-    /// The referenced rule's name for a rule call, empty for the token ops:
-    /// which rule a label names is the only ambiguity kind cannot settle.
-    pub ref_name: String = "",
-    pub reach: LabelReach = LabelReach::Bound,
-    /// For a shared rule call, the name its `.text` / `.ctx` captures are kept
-    /// under; `field` may have been renamed apart from another label's.
-    pub capture: String = "",
-}
-
-impl AltBinding {
-    /// Whether this binds the label a reference of that kind and base names.
-    pub fn binds<S: AsStrSlice>(&self, is_token: bool, base: S) -> bool {
-        return self.is_token == is_token && self.base == base.as_str_slice();
-    }
-}
-
-/// What a body finds where it reads a label. ANTLR4 keeps one in a field of
-/// the rule's context, which holds the last binding and is `null` before the
-/// first.
-internal enum LabelReach {
-    /// A local bound once, ahead of every body that reads it.
-    Bound,
-    /// A local declared where the alternative starts, which every binding of
-    /// the label assigns: `-1` for a token and `null` for a rule call until one
-    /// matches. A label is shared where it is bound inside a group, an optional
-    /// or a loop, more than once, or after a body reads it, prediction's own
-    /// reads included.
-    Shared,
-    /// Nothing yet: the rule's own decision runs before any alternative binds.
-    Unmatched,
 }
 
 /// Every label and element reference of `rule`, as a decision ahead of its

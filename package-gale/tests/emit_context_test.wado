@@ -1,21 +1,33 @@
 use { ParserRule } from "../src/ir.wado";
-use { EmitContext } from "../src/emit_context.wado";
+use { EmitContext } from "../src/emit/emit_context.wado";
 use { GrammarAnalysis } from "../src/grammar_analysis.wado";
+use { TokenKinds } from "../src/token_kinds.wado";
 use { GenSettings } from "../src/gen_settings.wado";
-use { RuleFollow } from "../src/follow_env.wado";
+use { RuleFollow } from "../src/gir/rule_follow.wado";
 use { TableRegistry } from "../src/table_registry.wado";
 use { ParserPlan } from "../src/parser_plan.wado";
-use { GateCond, decision_predicates } from "../src/gate_conditions.wado";
-use { Diagnostics, admits_is_untestable, admits_or_everything, admits_or_untestable } from "../src/gir.wado";
+use { decision_predicates } from "../src/gate_conditions.wado";
+use { GateCond } from "../src/predicate_render.wado";
+use { Diagnostics, admits_is_untestable, admits_or_everything, admits_or_untestable } from "../src/gir/gir.wado";
 use { readings_of_position } from "../src/readings.wado";
+
+/// The kinds these tests name, complete before emit as a real grammar's are.
+fn test_kinds() -> TokenKinds {
+    let mut kinds = TokenKinds::empty();
+    for let name of ["TK_A", "TK_B", "TK_BAR", "TK_C", "TK_D", "TK_FOO", "TK_X", "TK_Y"] {
+        kinds.intern(name);
+    }
+    return kinds;
+}
 
 fn mk_ctx() -> EmitContext {
     let rules: List<ParserRule> = [];
-    let mut analysis = GrammarAnalysis::new(&rules);
+    let mut analysis = GrammarAnalysis::new(&rules, test_kinds());
     let decisions = decision_predicates(&GenSettings {}, &mut analysis);
     return EmitContext::new(
         [],
-        analysis,
+        analysis.vocabulary(),
+        *analysis.actions(),
         GenSettings {},
         RuleFollow::unknown(),
         TableRegistry::new(),
@@ -25,13 +37,14 @@ fn mk_ctx() -> EmitContext {
     );
 }
 
-fn ids(ctx: &mut EmitContext, names: List<String>) -> List<i32> {
-    return ctx.analysis.token_ids_of(&names);
+fn ids(names: List<String>) -> List<i32> {
+    let kinds = test_kinds();
+    return names.iter_ref().map(|n| kinds.id_of(n)).collect();
 }
 
 /// The id a site reading one `kind` interns as.
 fn intern_site(ctx: &mut EmitContext, kind: String) -> i32 {
-    return ctx.tables.intern_follow_site(readings_of_position(&ids(ctx, [kind]), 4));
+    return ctx.tables.intern_follow_site(readings_of_position(&ids([kind]), 4));
 }
 
 test "an empty set is not a condition until the site says what it admits" {
@@ -51,7 +64,7 @@ test "an empty set is not a condition until the site says what it admits" {
 
 test "a non-empty set renders the same either way" {
     let mut ctx = mk_ctx();
-    let toks = ids(&mut ctx, ["TK_FOO"]);
+    let toks = ids(["TK_FOO"]);
     let narrows = ctx.admits_check_str(&admits_or_everything(&toks), "k");
     let selects = ctx.admits_check_str(&admits_or_untestable(&toks), "k");
     assert narrows == "k == TK_FOO", "expected \"k == TK_FOO\"";
@@ -65,7 +78,7 @@ fn kind_set_fns_text(ctx: &mut EmitContext) -> String {
 
 test "kind_check_str: single token uses '==' not 'matches'" {
     let mut ctx = mk_ctx();
-    let toks = ids(&mut ctx, ["TK_FOO"]);
+    let toks = ids(["TK_FOO"]);
     let s = ctx.kind_check_str(&toks, "kind");
     assert s == "kind == TK_FOO", "expected \"kind == TK_FOO\"";
     assert kind_set_fns_text(&mut ctx) == "", "a single-token check defines no helper";
@@ -73,7 +86,7 @@ test "kind_check_str: single token uses '==' not 'matches'" {
 
 test "kind_check_str: multi-token uses helper call" {
     let mut ctx = mk_ctx();
-    let toks = ids(&mut ctx, ["TK_FOO", "TK_BAR"]);
+    let toks = ids(["TK_FOO", "TK_BAR"]);
     let s = ctx.kind_check_str(&toks, "k");
     assert s == "_kind_set_0(k)", "expected helper call";
     assert kind_set_fns_text(&mut ctx).contains("fn _kind_set_0(k: i32) -> bool {");
@@ -81,8 +94,8 @@ test "kind_check_str: multi-token uses helper call" {
 
 test "a kind set names one helper, in first-seen order" {
     let mut ctx = mk_ctx();
-    let ab = ids(&mut ctx, ["TK_A", "TK_B"]);
-    let cd = ids(&mut ctx, ["TK_C", "TK_D"]);
+    let ab = ids(["TK_A", "TK_B"]);
+    let cd = ids(["TK_C", "TK_D"]);
     assert ctx.kind_check_str(&ab, "k") == "_kind_set_0(k)";
     assert ctx.kind_check_str(&cd, "k") == "_kind_set_1(k)";
     assert ctx.kind_check_str(&ab, "k") == "_kind_set_0(k)";
@@ -93,8 +106,8 @@ test "a kind set names one helper, in first-seen order" {
 
 test "a kind set's order and duplicates do not make another helper" {
     let mut ctx = mk_ctx();
-    let abc = ids(&mut ctx, ["TK_A", "TK_B", "TK_C"]);
-    let cab = ids(&mut ctx, ["TK_C", "TK_A", "TK_B", "TK_A"]);
+    let abc = ids(["TK_A", "TK_B", "TK_C"]);
+    let cab = ids(["TK_C", "TK_A", "TK_B", "TK_A"]);
     assert ctx.kind_check_str(&abc, "k") == ctx.kind_check_str(&cab, "k");
     assert !kind_set_fns_text(&mut ctx).contains("_kind_set_1");
 }
@@ -102,14 +115,14 @@ test "a kind set's order and duplicates do not make another helper" {
 #[expect_trap]
 test "a kind-set check after the helpers are taken traps, as its helper would never be placed" {
     let mut ctx = mk_ctx();
-    let toks = ids(&mut ctx, ["TK_A", "TK_B"]);
+    let toks = ids(["TK_A", "TK_B"]);
     ctx.take_kind_set_fns();
     ctx.kind_check_str(&toks, "k");
 }
 
 test "a kind-set helper matches its tokens sorted by name" {
     let mut ctx = mk_ctx();
-    let unsorted = ids(&mut ctx, ["TK_C", "TK_A", "TK_B"]);
+    let unsorted = ids(["TK_C", "TK_A", "TK_B"]);
     ctx.kind_check_str(&unsorted, "k");
     assert kind_set_fns_text(&mut ctx).contains("return k matches { == TK_A | == TK_B | == TK_C };");
 }
@@ -146,7 +159,7 @@ test "a condition calling a parser fn has no scan text" {
 
 test "kind_negate_check_str: single token uses '!='" {
     let mut ctx = mk_ctx();
-    let toks = ids(&mut ctx, ["TK_FOO"]);
+    let toks = ids(["TK_FOO"]);
     let s = ctx.kind_negate_check_str(&toks, "k");
     assert s == "k != TK_FOO", "expected \"k != TK_FOO\"";
     assert kind_set_fns_text(&mut ctx) == "";
@@ -154,7 +167,7 @@ test "kind_negate_check_str: single token uses '!='" {
 
 test "kind_negate_check_str: multi-token uses negated helper" {
     let mut ctx = mk_ctx();
-    let toks = ids(&mut ctx, ["TK_A", "TK_B"]);
+    let toks = ids(["TK_A", "TK_B"]);
     let s = ctx.kind_negate_check_str(&toks, "k");
     assert s == "!_kind_set_0(k)", "expected negated helper";
     assert kind_set_fns_text(&mut ctx).contains("fn _kind_set_0(k: i32) -> bool {");
@@ -162,7 +175,7 @@ test "kind_negate_check_str: multi-token uses negated helper" {
 
 test "kind_negate_check_str: shares ids with kind_check_str" {
     let mut ctx = mk_ctx();
-    let toks = ids(&mut ctx, ["TK_A", "TK_B"]);
+    let toks = ids(["TK_A", "TK_B"]);
     let pos = ctx.kind_check_str(&toks, "k");
     let neg = ctx.kind_negate_check_str(&toks, "k");
     // Both reference the same helper id, just with/without the leading `!`.

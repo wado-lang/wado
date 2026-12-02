@@ -1,3 +1,4 @@
+#![internal("./*.wado", "../tests/**", "../tools/**")]
 //! Lexer ATN builder — the codegen-side NFA for ATN-class lexer rules.
 //!
 //! The runtime lexer simulator (`runtime/latn.wado`) walks this NFA over
@@ -6,7 +7,7 @@
 //! recurses into itself (nested comments, `CMT : '/*' (CMT | .)+? '*' '/'`).
 //!
 //! Reuses the `Atn` / `AtnState` / `AtnTransition` structs and the
-//! `atn_blob_bytes` blob format from `atn.wado` (the runtime decodes both
+//! `atn_blob_bytes` blob format from `gir/atn.wado` (the runtime decodes both
 //! the parser and lexer blobs with the same `atn_decode`). The only
 //! difference is the alphabet: lexer atoms are Unicode scalar *ranges*
 //! carried in `ATN_TR_ATOM` as `label` = low, `follow` = high (the parser
@@ -19,7 +20,7 @@
 
 use { Grammar, LexerRule, LexerAlternative, LexerElement, find_lexer_rule } from "./ir.wado";
 use { CharClass, CharRange, RepeatKind } from "./ir_vocab.wado";
-use { Atn, AtnState, AtnTransition } from "./atn.wado";
+use { Atn, AtnState, AtnTransition } from "./gir/atn.wado";
 use { complement_code_points, CODE_POINT_MAX } from "./g4/unicode.wado";
 use { fold_range_ci } from "./char_fold.wado";
 use {

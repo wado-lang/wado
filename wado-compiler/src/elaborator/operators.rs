@@ -1050,13 +1050,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // subscript resolves through `IndexRefMut` and carries the mutability in
         // the accessor's signature rather than upgrading a `&` reference.
         let expr_type = match (&unary.op, &unary.expr) {
-            (UnaryOp::MutRef, ast::Expr::Index(index)) => {
-                let type_id = self.resolve_index_access(index, ctx, IndexAccess::Mutable);
-                if !ctx.scoped_subscripts.contains(&index.id) {
-                    self.refuse_unscoped_element(index);
-                }
-                type_id
-            }
+            (UnaryOp::MutRef, ast::Expr::Index(index)) => self.resolve_mut_ref_element(index, ctx),
             (UnaryOp::Ref, ast::Expr::Index(index)) => {
                 self.resolve_index_access(index, ctx, IndexAccess::Shared)
             }

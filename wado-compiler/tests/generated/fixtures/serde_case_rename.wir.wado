@@ -586,11 +586,11 @@ type "functype//core:json/core:json/from_bytes<serde_case_rename.wado/Color,core
 
 type "functype//core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/bytes.wado/ByteSlice>$sroa[return]$dae[max_depth]$spec3$sroa[input.repr]" = fn(ref Array<u8>) -> [i32, ref null "serde_case_rename.wado//Command", ref null "core:serde//DeserializeError"];  // TypeId(165)
 
-type "functype//core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/bytes.wado/ByteSlice>$sroa[return]$dae[max_depth]$spec0$sroa[input.repr]" = fn(ref Array<u8>) -> [i32, ref null "serde_case_rename.wado//Command", ref null "core:serde//DeserializeError"];  // TypeId(166)
+type "functype//core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/bytes.wado/ByteSlice>$sroa[return]$dae[max_depth]$spec2$sroa[input.repr]" = fn(ref Array<u8>) -> [i32, ref null "serde_case_rename.wado//Command", ref null "core:serde//DeserializeError"];  // TypeId(166)
 
-type "functype//core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/bytes.wado/ByteSlice>$sroa[return]$dae[max_depth]$spec2$sroa[input.repr]" = fn(ref Array<u8>) -> [i32, ref null "serde_case_rename.wado//Command", ref null "core:serde//DeserializeError"];  // TypeId(167)
+type "functype//core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/bytes.wado/ByteSlice>$sroa[return]$dae[max_depth]$spec1$sroa[input.repr]" = fn(ref Array<u8>) -> [i32, ref null "serde_case_rename.wado//Command", ref null "core:serde//DeserializeError"];  // TypeId(167)
 
-type "functype//core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/bytes.wado/ByteSlice>$sroa[return]$dae[max_depth]$spec1$sroa[input.repr]" = fn(ref Array<u8>) -> [i32, ref null "serde_case_rename.wado//Command", ref null "core:serde//DeserializeError"];  // TypeId(168)
+type "functype//core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/bytes.wado/ByteSlice>$sroa[return]$dae[max_depth]$spec0$sroa[input.repr]" = fn(ref Array<u8>) -> [i32, ref null "serde_case_rename.wado//Command", ref null "core:serde//DeserializeError"];  // TypeId(168)
 
 type "functype//core:json/core:json/JsonDeserializer::peek_after_whitespace" = fn(ref "core:json//JsonDeserializer") -> i32;  // TypeId(169)
 
@@ -1288,8 +1288,8 @@ fn "core:json/integral_digits$sroa[return]"($mv$n$neg, $mv$n$int_digits, $mv$n$e
     let significant: i64;
     let k: i64;
     let start_33: i32;
-    let $licm_arith_126: i64;
-    let $cse_128: bool;
+    let $licm_arith_127: i64;
+    let $cse_129: bool;
     let $licm_repr_168: ref Array<u8>;
     mantissa_len = builtin::i64_extend_i32_s(($mv$n$mantissa_end - $mv$n$mantissa_start) - (($mv$n$mantissa_end - $mv$n$mantissa_start) > $mv$n$int_digits));
     $mv$n$exp = $mv$n$exp - (mantissa_len - builtin::i64_extend_i32_s($mv$n$int_digits));
@@ -1297,35 +1297,35 @@ fn "core:json/integral_digits$sroa[return]"($mv$n$neg, $mv$n$int_digits, $mv$n$e
     digits = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     significant = 0_i64;
     k = 0_i64;
-    $licm_arith_126 = builtin::i64_extend_i32_s($mv$n$int_digits);
+    $licm_arith_127 = builtin::i64_extend_i32_s($mv$n$int_digits);
     $mv$n$mantissa_end = local.tee $mv$n$int_digits($mv$input$end - $mv$input$start) & (($mv$n$int_digits >> 31) ^ -1);
     $licm_repr_168 = digits.repr;
     b54: block {
         l55: loop {
             break_if b54 k >= mantissa_len;
-            if @unlikely(local.tee $mv$input$end(($mv$n$mantissa_start + builtin::i32_wrap_i64(k)) + (k >= $licm_arith_126)) >=u $mv$n$mantissa_end) {
+            if @unlikely(local.tee $mv$input$end(($mv$n$mantissa_start + builtin::i32_wrap_i64(k)) + (k >= $licm_arith_127)) >=u $mv$n$mantissa_end) {
                 cold_path;
                 "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($mv$input$end, $mv$n$int_digits, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1145"), used: 14 });
                 unreachable;
             }
-            $cse_128 = local.tee $mv$input$end(builtin::array_get_value<u8>($mv$input$repr, $mv$input$start + $mv$input$end)) != 48;
+            $cse_129 = local.tee $mv$input$end(builtin::array_get_value<u8>($mv$input$repr, $mv$input$start + $mv$input$end)) != 48;
             if k >= kept {
-                if @unlikely($cse_128) {
+                if @unlikely($cse_129) {
                     cold_path;
                     return 1, ref.null none, struct.new "core:serde//DeserializeError" { kind: 0, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("expected integer, got float"), used: 27 }, offset: start, path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
                 }
-            } else if select i32(significant > 0_i64, 1, $cse_128) {
+            } else if select i32(significant > 0_i64, 1, $cse_129) {
                 if select i32(significant == 0_i64, $mv$n$neg, 0) {
-                    if @unlikely(local.tee $cse_128(digits.used + 1) > builtin::array_len($licm_repr_168)) {
+                    if @unlikely(local.tee $cse_129(digits.used + 1) > builtin::array_len($licm_repr_168)) {
                         cold_path;
-                        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(digits, $cse_128);
+                        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(digits, $cse_129);
                         $licm_repr_168 = digits.repr;
                     }
                     start_33 = digits.used;
-                    digits.used = $cse_128;
-                    if @unlikely(start_33 >=u $cse_128) {
+                    digits.used = $cse_129;
+                    if @unlikely(start_33 >=u $cse_129) {
                         cold_path;
-                        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_33, $cse_128, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
+                        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_33, $cse_129, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
                         unreachable;
                     }
                     builtin::array_set_u8($licm_repr_168, start_33, 45);
@@ -1333,46 +1333,46 @@ fn "core:json/integral_digits$sroa[return]"($mv$n$neg, $mv$n$int_digits, $mv$n$e
                 $inline_core_prelude_string_wado_String__push_10: block {
                     if $mv$input$end <u 128 {
                         $mv$input$end = $mv$input$end & 255;
-                        if @unlikely(local.tee $cse_128(digits.used + 1) > builtin::array_len($licm_repr_168)) {
+                        if @unlikely(local.tee $cse_129(digits.used + 1) > builtin::array_len($licm_repr_168)) {
                             cold_path;
-                            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(digits, $cse_128);
+                            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(digits, $cse_129);
                             $licm_repr_168 = digits.repr;
                         }
                         start_33 = digits.used;
-                        digits.used = $cse_128;
-                        if @unlikely(start_33 >=u $cse_128) {
+                        digits.used = $cse_129;
+                        if @unlikely(start_33 >=u $cse_129) {
                             cold_path;
-                            "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_33, $cse_128, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
+                            "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_33, $cse_129, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
                             unreachable;
                         }
                         builtin::array_set_u8($licm_repr_168, start_33, $mv$input$end);
                         break $inline_core_prelude_string_wado_String__push_10;
                     }
-                    if @unlikely((local.tee $cse_128(digits.used) + 4) > builtin::array_len($licm_repr_168)) {
+                    if @unlikely((local.tee $cse_129(digits.used) + 4) > builtin::array_len($licm_repr_168)) {
                         cold_path;
-                        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(digits, $cse_128 + 4);
+                        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(digits, $cse_129 + 4);
                         $licm_repr_168 = digits.repr;
                     }
-                    digits.used = local.tee $cse_128(digits.used) + $inline_encode_char_1: block -> i32 {
+                    digits.used = local.tee $cse_129(digits.used) + $inline_encode_char_1: block -> i32 {
                         if $mv$input$end <u 128 {
-                            builtin::array_set_u8($licm_repr_168, $cse_128, $mv$input$end);
+                            builtin::array_set_u8($licm_repr_168, $cse_129, $mv$input$end);
                             break $inline_encode_char_1: 1;
                         }
                         if $mv$input$end <u 2048 {
-                            builtin::array_set_u8($licm_repr_168, $cse_128, 192 | ($mv$input$end >>u 6));
-                            builtin::array_set_u8($licm_repr_168, $cse_128 + 1, 128 | ($mv$input$end & 63));
+                            builtin::array_set_u8($licm_repr_168, $cse_129, 192 | ($mv$input$end >>u 6));
+                            builtin::array_set_u8($licm_repr_168, $cse_129 + 1, 128 | ($mv$input$end & 63));
                             break $inline_encode_char_1: 2;
                         }
                         if $mv$input$end <u 65536 {
-                            builtin::array_set_u8($licm_repr_168, $cse_128, 224 | ($mv$input$end >>u 12));
-                            builtin::array_set_u8($licm_repr_168, $cse_128 + 1, 128 | (($mv$input$end >>u 6) & 63));
-                            builtin::array_set_u8($licm_repr_168, $cse_128 + 2, 128 | ($mv$input$end & 63));
+                            builtin::array_set_u8($licm_repr_168, $cse_129, 224 | ($mv$input$end >>u 12));
+                            builtin::array_set_u8($licm_repr_168, $cse_129 + 1, 128 | (($mv$input$end >>u 6) & 63));
+                            builtin::array_set_u8($licm_repr_168, $cse_129 + 2, 128 | ($mv$input$end & 63));
                             break $inline_encode_char_1: 3;
                         }
-                        builtin::array_set_u8($licm_repr_168, $cse_128, 240 | ($mv$input$end >>u 18));
-                        builtin::array_set_u8($licm_repr_168, $cse_128 + 1, 128 | (($mv$input$end >>u 12) & 63));
-                        builtin::array_set_u8($licm_repr_168, $cse_128 + 2, 128 | (($mv$input$end >>u 6) & 63));
-                        builtin::array_set_u8($licm_repr_168, $cse_128 + 3, 128 | ($mv$input$end & 63));
+                        builtin::array_set_u8($licm_repr_168, $cse_129, 240 | ($mv$input$end >>u 18));
+                        builtin::array_set_u8($licm_repr_168, $cse_129 + 1, 128 | (($mv$input$end >>u 12) & 63));
+                        builtin::array_set_u8($licm_repr_168, $cse_129 + 2, 128 | (($mv$input$end >>u 6) & 63));
+                        builtin::array_set_u8($licm_repr_168, $cse_129 + 3, 128 | ($mv$input$end & 63));
                         break $inline_encode_char_1: 4;
                     };
                 };
@@ -1390,13 +1390,13 @@ fn "core:json/integral_digits$sroa[return]"($mv$n$neg, $mv$n$int_digits, $mv$n$e
             cold_path;
             return 1, ref.null none, "core:json/integer_range_error"(type_name, start);
         }
-        $mv$n$neg = builtin::i32_wrap_i64($mv$n$exp);
-        $mv$n$int_digits = 0;
+        $mv$n$neg = 0;
+        $mv$n$int_digits = builtin::i32_wrap_i64($mv$n$exp);
         $mv$input$repr = digits.repr;
         b73: block {
             l74: loop {
-                break_if b73 $mv$n$int_digits >= $mv$n$neg;
-                $mv$n$int_digits = $mv$n$int_digits + 1;
+                break_if b73 $mv$n$neg >= $mv$n$int_digits;
+                $mv$n$neg = $mv$n$neg + 1;
                 if @unlikely(local.tee $mv$n$mantissa_start(digits.used + 1) > builtin::array_len($mv$input$repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(digits, $mv$n$mantissa_start);
@@ -4195,7 +4195,7 @@ fn "core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/b
     return 0, v_4, ref.null none;
 }
 
-fn "core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/bytes.wado/ByteSlice>$sroa[return]$dae[max_depth]$spec0$sroa[input.repr]"(input) {
+fn "core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/bytes.wado/ByteSlice>$sroa[return]$dae[max_depth]$spec2$sroa[input.repr]"(input) {
     let de: ref "core:json//JsonDeserializer";
     let v_4: ref "serde_case_rename.wado//Command";
     let $qm_e_31: ref "core:serde//DeserializeError";
@@ -4207,7 +4207,7 @@ fn "core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/b
     let $licm_repr_277: ref Array<u8>;
     let va_291: ref "core:prelude/string.wado//String";
     let $sroa_$qm_v_2_335: ref null "core:prelude/string.wado//String";
-    de = struct.new "core:json//JsonDeserializer" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: input, start: 0, end: 16 }, pos: 0, depth: 0, max_depth: 100, first_entry: 0, scratch: struct.new "core:json//ScannedNumber" { neg: 0, digits: 0_i64, int_digits: 0, exp: 0_i64, has_frac_or_exp: 0, mantissa_start: 0, mantissa_end: 0 } };
+    de = struct.new "core:json//JsonDeserializer" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: input, start: 0, end: 8 }, pos: 0, depth: 0, max_depth: 100, first_entry: 0, scratch: struct.new "core:json//ScannedNumber" { neg: 0, digits: 0_i64, int_digits: 0, exp: 0_i64, has_frac_or_exp: 0, mantissa_start: 0, mantissa_end: 0 } };
     v_4 = $fused_$inline_serde_case_rename_wado_Command_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__0: block -> ref "serde_case_rename.wado//Command" {
         $sroa_$sroa_members_2_263_wire_override_274 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(114, 109), used: 2 };
         $vr_120 = "core:json/core:json/JsonDeserializer^core:serde/Deserializer::begin_variant<&core:prelude/string.wado/String>$sroa[return]$dae[type_name,num_cases]"(de);
@@ -4472,7 +4472,7 @@ fn "core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/b
     return 0, v_4, ref.null none;
 }
 
-fn "core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/bytes.wado/ByteSlice>$sroa[return]$dae[max_depth]$spec2$sroa[input.repr]"(input) {
+fn "core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/bytes.wado/ByteSlice>$sroa[return]$dae[max_depth]$spec1$sroa[input.repr]"(input) {
     let de: ref "core:json//JsonDeserializer";
     let v_4: ref "serde_case_rename.wado//Command";
     let $qm_e_31: ref "core:serde//DeserializeError";
@@ -4484,7 +4484,7 @@ fn "core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/b
     let $licm_repr_277: ref Array<u8>;
     let va_291: ref "core:prelude/string.wado//String";
     let $sroa_$qm_v_2_335: ref null "core:prelude/string.wado//String";
-    de = struct.new "core:json//JsonDeserializer" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: input, start: 0, end: 8 }, pos: 0, depth: 0, max_depth: 100, first_entry: 0, scratch: struct.new "core:json//ScannedNumber" { neg: 0, digits: 0_i64, int_digits: 0, exp: 0_i64, has_frac_or_exp: 0, mantissa_start: 0, mantissa_end: 0 } };
+    de = struct.new "core:json//JsonDeserializer" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: input, start: 0, end: 6 }, pos: 0, depth: 0, max_depth: 100, first_entry: 0, scratch: struct.new "core:json//ScannedNumber" { neg: 0, digits: 0_i64, int_digits: 0, exp: 0_i64, has_frac_or_exp: 0, mantissa_start: 0, mantissa_end: 0 } };
     v_4 = $fused_$inline_serde_case_rename_wado_Command_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__0: block -> ref "serde_case_rename.wado//Command" {
         $sroa_$sroa_members_2_263_wire_override_274 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(114, 109), used: 2 };
         $vr_120 = "core:json/core:json/JsonDeserializer^core:serde/Deserializer::begin_variant<&core:prelude/string.wado/String>$sroa[return]$dae[type_name,num_cases]"(de);
@@ -4749,7 +4749,7 @@ fn "core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/b
     return 0, v_4, ref.null none;
 }
 
-fn "core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/bytes.wado/ByteSlice>$sroa[return]$dae[max_depth]$spec1$sroa[input.repr]"(input) {
+fn "core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/bytes.wado/ByteSlice>$sroa[return]$dae[max_depth]$spec0$sroa[input.repr]"(input) {
     let de: ref "core:json//JsonDeserializer";
     let v_4: ref "serde_case_rename.wado//Command";
     let $qm_e_31: ref "core:serde//DeserializeError";
@@ -4761,7 +4761,7 @@ fn "core:json/core:json/from_bytes<serde_case_rename.wado/Command,core:prelude/b
     let $licm_repr_277: ref Array<u8>;
     let va_291: ref "core:prelude/string.wado//String";
     let $sroa_$qm_v_2_335: ref null "core:prelude/string.wado//String";
-    de = struct.new "core:json//JsonDeserializer" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: input, start: 0, end: 6 }, pos: 0, depth: 0, max_depth: 100, first_entry: 0, scratch: struct.new "core:json//ScannedNumber" { neg: 0, digits: 0_i64, int_digits: 0, exp: 0_i64, has_frac_or_exp: 0, mantissa_start: 0, mantissa_end: 0 } };
+    de = struct.new "core:json//JsonDeserializer" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: input, start: 0, end: 16 }, pos: 0, depth: 0, max_depth: 100, first_entry: 0, scratch: struct.new "core:json//ScannedNumber" { neg: 0, digits: 0_i64, int_digits: 0, exp: 0_i64, has_frac_or_exp: 0, mantissa_start: 0, mantissa_end: 0 } };
     v_4 = $fused_$inline_serde_case_rename_wado_Command_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__0: block -> ref "serde_case_rename.wado//Command" {
         $sroa_$sroa_members_2_263_wire_override_274 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(114, 109), used: 2 };
         $vr_120 = "core:json/core:json/JsonDeserializer^core:serde/Deserializer::begin_variant<&core:prelude/string.wado/String>$sroa[return]$dae[type_name,num_cases]"(de);

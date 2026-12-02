@@ -1,0 +1,33 @@
+//! Every committed Kiln record names a grammar that is still there. `wado test`
+//! rewrites the record of each import it compiles and nothing removes one, so
+//! a grammar moved or deleted leaves its record behind.
+
+use fs from "core:fs";
+use { from_string } from "core:json";
+
+struct RecordPrimary {
+    path: String,
+}
+
+struct Record {
+    primary: RecordPrimary,
+}
+
+test "every Kiln record names a grammar that exists" {
+    let mut records = 0;
+    let mut orphans: List<String> = [];
+    for let entry of fs::walk_dir("tests/generated").unwrap() {
+        let path = entry.unwrap().path;
+        if !path.ends_with(".kiln.json") {
+            continue;
+        }
+        records += 1;
+        let record = from_string::<Record>(fs::read_to_string(&path).unwrap()).unwrap();
+        if !fs::exists(&record.primary.path) {
+            orphans.push(path);
+        }
+    }
+    assert records > 100;
+    orphans.sort();
+    assert orphans.is_empty(), orphans.join("\n");
+}

@@ -1,3 +1,23 @@
+/// The index of the first of `items` equal to `text`, or -1.
+internal fn index_of_str<S: AsStrSlice>(items: &List<String>, text: S) -> i32 {
+    for let mut i = 0; i < items.len(); i += 1 {
+        if items[i] == text.as_str_slice() {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/// The index of `text` in `items`, appended first if absent.
+internal fn intern_str<S: AsStrSlice>(items: &mut List<String>, text: S) -> i32 {
+    let i = index_of_str(items, text.as_str_slice());
+    if i >= 0 {
+        return i;
+    }
+    items.push(text.to_string());
+    return items.len() - 1;
+}
+
 internal fn push_unique<T: Eq>(arr: &mut List<T>, item: T) {
     if !arr.contains(&item) {
         arr.push(item);

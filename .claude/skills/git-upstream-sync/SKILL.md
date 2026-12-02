@@ -6,8 +6,7 @@ description: The only way to merge origin/main into a branch, conflicts or not. 
 # Overview
 
 Merge origin/main into the current branch. Follow every step whether or not the
-merge conflicts: a clean merge still ends with the sanity check, except as step
-4 says.
+merge conflicts: a clean merge still ends with the sanity check.
 
 ## Procedure
 
@@ -19,6 +18,7 @@ then start again here, so `origin/main` is merged too. Then move the checked-out
 merge recorded, so the next `git add -A` does not stage a stale checkout.
 
 ```sh
+mise run setup-git   # the merge driver the recorded baselines use
 b=$(git branch --show-current)
 if git ls-remote --exit-code --heads origin "$b" > /dev/null; then
   git pull --no-rebase origin "$b" || exit 1   # a conflict stops here
@@ -68,9 +68,10 @@ git commit -m "resolve merge conflicts"
 
 CI applies clippy and format, so a quick sanity check is sufficient.
 
-The one exception is a merge whose only conflict is `benchmark/fuel.json`.
-Regenerate it with `mise run update-baselines`, commit that as the resolution,
-and skip the tests.
+A merge takes the other side's copy of `benchmark/fuel.json` and the profiles
+(`pgo/*.pgo`), and CI's `tidy` job records them again for the merged code.
+Leave them to it. Git asks no driver when one side deletes a profile the other
+changed: resolve that by running `mise run update-fuel`, as any generated file.
 
 ## Important
 

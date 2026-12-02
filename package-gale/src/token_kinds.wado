@@ -1,3 +1,4 @@
+#![internal("./*.wado", "../tests/**", "../tools/**")]
 //! Canonical token-kind table and the pass that stamps each terminal element
 //! with its dense kind id.
 //!
@@ -20,8 +21,7 @@ use {
     ParserRule,
     lexer_alias_text,
 } from "./ir.wado";
-use { LitToken } from "./gir.wado";
-use { LexerTokenTable, LexerTokenKind } from "./lexer_gir.wado";
+use { LexerTokenTable, LexerTokenKind } from "./gir/lexer_gir.wado";
 use { literal_const_name } from "./ident.wado";
 use { push_unique } from "./list_util.wado";
 use { wado } from "wado-lang:wadopoet";
@@ -42,6 +42,12 @@ impl Display for LitName {
     pub fn fmt(&self, f: &mut Formatter) {
         f.write_str(wado`'${*self as String}'`);
     }
+}
+
+/// A parser literal (`'foo'`) and the `TK_LIT_*` constant it mints.
+internal struct LitToken {
+    pub text: String,
+    pub const_name: String,
 }
 
 internal fn collect_literal_tokens(parser_rules: &List<ParserRule>) -> List<LitToken> {

@@ -1961,7 +1961,9 @@ fn mixture(
             return Result::Err(refusal(node, `operand ${index} is absent, which only a weight without scales leaves`));
         }
     }
-    for let index of (QMOE_GATED..<node.inputs.len()).filter(|i| i != QMOE_UP_ZERO_POINTS && i != QMOE_DOWN_ZERO_POINTS) {
+    for let index of (QMOE_GATED..<node.inputs.len())
+        .into_iter()
+        .filter(|i| i != QMOE_UP_ZERO_POINTS && i != QMOE_DOWN_ZERO_POINTS) {
         if node.has_operand(index) {
             return Result::Err(
                 refusal(
@@ -2033,7 +2035,7 @@ fn mixture(
 /// packing makes it.
 fn laid_out(node: &Node, shapes: &HashMap<String, Shape>, index: i32, extents: List<i32>) -> Result<(), InferError> {
     let own = operand_at(node, shapes, index).extents();
-    if own.len() == extents.len() && (0..<own.len()).all(|i| own[i].agrees(&Extent::Static(extents[i]))) {
+    if own.len() == extents.len() && (0..<own.len()).into_iter().all(|i| own[i].agrees(&Extent::Static(extents[i]))) {
         return Result::Ok(());
     }
     let written: List<String> = own.into_iter().map(|e| `${e}`).collect();

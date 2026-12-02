@@ -15,7 +15,9 @@ updates:
         patterns:
           - "*"
   - package-ecosystem: "cargo"
-    directory: "/"
+    directories:
+      - "/"
+      - "/package-loam/oracle"
     schedule:
       interval: "monthly"
     # Only update within the version constraints declared in Cargo.toml, never
@@ -26,5 +28,22 @@ updates:
       default-days: 7
     groups:
       cargo:
+        patterns:
+          - "*"
+  - package-ecosystem: "npm"
+    # A package.json names each dependency by dist-tag, so an update moves only
+    # the lockfile. A directory without a package-lock.json has nothing to move.
+    directories:
+      - "/cloudflare-worker"
+      - "/tools/jco"
+      - "/tools/webidl"
+      - "/wado-vscode"
+    schedule:
+      interval: "monthly"
+    versioning-strategy: "lockfile-only"
+    cooldown:
+      default-days: 7
+    groups:
+      npm:
         patterns:
           - "*"

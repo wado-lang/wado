@@ -131,7 +131,7 @@ fn runs_of(shape: &ExpertShape, slots: i32) -> Result<List<LayerRun>, LoadError>
         );
     }
     let own = |first: i32, count: i32| -> List<LayerRun> {
-        return (first..<first + count).map(|l| LayerRun { first: l, count: 1, slots: experts }).collect();
+        return (first..<first + count).into_iter().map(|l| LayerRun { first: l, count: 1, slots: experts }).collect();
     };
     if slots >= layers * experts {
         return Result::Ok(own(0, layers));
@@ -543,7 +543,7 @@ impl HeldExperts {
                     pools.push(g.pool(w.kind, extents));
                 }
                 if !run.shared() {
-                    let experts: List<i32> = (0..<layout.experts).collect();
+                    let experts: List<i32> = (0..<layout.experts).into_iter().collect();
                     written(g, source, &layout.layers[run.first], &experts, &experts, &mut pools);
                 } else if let Some(host) = g.experts_on_host(&layout.quantized, &pools[0]) {
                     for let layer of run.first..<run.first + run.count {

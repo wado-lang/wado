@@ -1,0 +1,164 @@
+#![internal("./*.wado", "../codegen.wado", "../lexer_dump.wado", "../../tests/**", "../../tools/**")]
+//! The generated lexer's char and byte tests, shared by every lexer emit.
+
+use { CharClass, CharRange } from "../ir_vocab.wado";
+use { folds_beyond_itself } from "../char_fold.wado";
+use { CodeWriter, FnSpec, char_range_pat } from "wado-lang:wadopoet";
+use icu from "core:icu";
+use { GeneralCategoryGroup } from "core:icu";
+
+/// One char step: fail unless the char at the cursor is in `cc`, then move past
+/// it. A positive class of ASCII ranges is tested on the byte alone and moves
+/// one byte, since no byte of a multi-byte UTF-8 char is ASCII.
+internal fn gen_char_class<S: AsStrSlice>(w: &mut CodeWriter, cc: &CharClass, fail_action: S) {
+    w.line(`if pos >= src.len() { ${fail_action}; }`);
+    let cond = char_class_disjunction(w, cc);
+    if cc.negated {
+        w.line(`if ${cond} { ${fail_action}; }`);
+    } else {
+        w.line(`if !${cond} { ${fail_action}; }`);
+    }
+    if !cc.negated && ranges_are_ascii(&cc.ranges) {
+        w.line("pos += 1;");
+    } else {
+        w.line("pos = src.ceil_char_boundary(pos + 1);");
+    }
+}
+
+fn ranges_are_ascii(ranges: &List<CharRange>) -> bool {
+    return ranges.iter_ref().all(|r| (r.end as u32) < 0x80);
+}
+
+/// The expression reading the byte at `base + offset`.
+internal fn src_byte<S: AsStrSlice>(base: S, offset: i32) -> String {
+    return if offset == 0 { `unchecked src.byte_at(${base})` } else { `unchecked src.byte_at(${base} + ${offset})` };
+}
+
+/// A byte or byte-range pattern for generated source.
+fn byte_pat(start: u32, end: u32) -> String {
+    if start == end {
+        return byte_lit(start);
+    }
+    return `${byte_lit(start)}..=${byte_lit(end)}`;
+}
+
+internal fn byte_lit(b: u32) -> String {
+    if b == 0x27 || b == 0x5C {
+        return `b'\\${b as u8 as char}'`;
+    }
+    if 0x20 <= b <= 0x7E {
+        return `b'${b as u8 as char}'`;
+    }
+    return `b'\\x${b:02x}'`;
+}
+
+/// The tests that fail unless the UTF-8 bytes of `c` sit at `base + offset`,
+/// ASCII letters folded under `ci`. The caller has checked the bytes are there.
+internal fn literal_char_mismatches<S: AsStrSlice>(base: S, offset: i32, c: char, ci: bool) -> List<String> {
+    let code = c as u32;
+    if code < 0x80 {
+        let lower = c.to_ascii_lowercase();
+        let upper = c.to_ascii_uppercase();
+        let read = src_byte(base, offset);
+        if ci && lower != upper {
+            return [`!(${read} matches { ${byte_lit(lower as u32)} | ${byte_lit(upper as u32)} })`];
+        }
+        return [`${read} != ${byte_lit(code)}`];
+    }
+    assert !folds_beyond_itself(c, ci), "a char matching another of its own length or not is stepped as a class";
+    let encoded = String::from(c);
+    let mut out: List<String> = [];
+    for let mut i = 0; i < encoded.len(); i += 1 {
+        out.push(`${src_byte(base, offset + i)} != ${byte_lit(unchecked encoded.byte_at(i) as u32)}`);
+    }
+    return out;
+}
+
+/// A class with more ranges than this is tested by a function defined once,
+/// rather than spelled out at every site: `\p{L}` alone is hundreds.
+global SHARED_CHAR_SET_MIN_RANGES: i32 = 16;
+
+/// Whether the char at `pos` is in `cc`'s ranges, as an operand `!` applies to:
+/// a `matches` on the byte when every range is ASCII (a multi-byte char's lead
+/// byte is in none of them), on the decoded char otherwise, or a call to the
+/// shared function testing a large class.
+fn char_class_disjunction(w: &mut CodeWriter, cc: &CharClass) -> String {
+    if cc.ranges.len() == 0 {
+        return "false";
+    }
+    if ranges_are_ascii(&cc.ranges) {
+        let pattern = cc.ranges.iter_ref().map(|r| byte_pat(r.start as u32, r.end as u32)).collect().join(" | ");
+        return `(${src_byte("pos", 0)} matches { ${pattern} })`;
+    }
+    let pattern = || cc.ranges.iter_ref().map(|r| char_pat(r.start, r.end)).collect().join(" | ");
+    if cc.ranges.len() <= SHARED_CHAR_SET_MIN_RANGES {
+        return `(char_at(src, pos) matches { ${pattern()} })`;
+    }
+    let key = cc.ranges.iter_ref().map(|r| `${r.start as u32:x}-${r.end as u32:x}`).collect().join(",");
+    let name = w.intern_fn(&key, "in_char_set_", |w, name| {
+        FnSpec::new(name).add_param({ name: "c", type: "char" }).set_return_type("bool").emit(w, |w| {
+            w.line(`return c matches { ${pattern()} };`);
+        });
+        w.blank();
+    });
+    return `${name}(char_at(src, pos))`;
+}
+
+/// A char or range pattern for generated source, escaping any char past ASCII
+/// that prints as nothing on its own.
+internal fn char_pat(start: char, end: char) -> String {
+    if start == end {
+        return quoted_char(start);
+    }
+    return `${quoted_char(start)}..=${quoted_char(end)}`;
+}
+
+/// The code points whose chars print as nothing on their own (the
+/// `General_Category` groups `Z`, `M` and `C`), as ascending, disjoint ranges:
+/// `starts[i]..=ends[i]`. Asked of ICU once, since a generation quotes
+/// thousands of chars.
+struct UnprintedChars {
+    starts: List<u32>,
+    ends: List<u32>,
+}
+
+global UNPRINTED_CHARS: UnprintedChars = unprinted_chars();
+
+fn unprinted_chars() -> UnprintedChars {
+    let mut ranges: List<[u32, u32]> = [];
+    for let group of [GeneralCategoryGroup::Separator, GeneralCategoryGroup::Mark, GeneralCategoryGroup::Other] {
+        for let r of icu::ranges(group) {
+            ranges.push(r);
+        }
+    }
+    ranges.sort_by(|a: &[u32, u32], b: &[u32, u32]| a.0.cmp(&b.0));
+    let mut out = UnprintedChars { starts: [], ends: [] };
+    for let [start, end] of ranges {
+        out.starts.push(start);
+        out.ends.push(end);
+    }
+    return out;
+}
+
+fn is_unprinted(code: u32) -> bool {
+    let set = &UNPRINTED_CHARS;
+    let mut lo = 0;
+    let mut hi = set.starts.len();
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if set.starts[mid] <= code {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return lo > 0 && code <= set.ends[lo - 1];
+}
+
+fn quoted_char(c: char) -> String {
+    let code = c as u32;
+    if code > 0x7F && is_unprinted(code) {
+        return `'\\u{${code:x}}'`;
+    }
+    return `${char_range_pat(c..=c)}`;
+}

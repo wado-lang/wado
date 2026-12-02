@@ -683,14 +683,15 @@ cursor's drop drops the list, and the list drops the slots that are not null.
 
 `next` is the state's own method rather than a member of the trait, so that
 `ListCursor<T>` need not implement `Iterator`, whose `Item` is copyable, with
-an affine `Item`. `Array<T>` walks through a `ListCursor<T>` as well, and an
-affine iterator through `impl<affine I: Iterator> ForOf for I`, as its own
-state. No blanket impl over `IntoIterator` exists. It would only forward to
+an affine `Item`. `Array<T>` walks through a `ListCursor<T>` as well. An
+iterator, affine or not, takes neither trait: the loop walks it in place, a
+temporary as it is and a place where it stands, which is why such a place is
+`let mut`. No blanket impl over `IntoIterator` exists. It would only forward to
 `into_iter`, and resolving through it leaves the item type of a generic
 iterator as an unnormalized projection.
 
-A copyable operand, or one whose type does not implement `ForOf`, walks its
-`IntoIterator` as before. Moving a copyable list into the loop costs a copy of
+Any other copyable operand, or one whose type does not implement `ForOf`, walks
+its `IntoIterator` as before. Moving a copyable list into the loop costs a copy of
 any list the program reads after the loop:
 [value-copy elision](./wep-2026-05-21-resource-ownership.md#value-copy-elision-the-second-client)
 does not share a parameter the callee stores into the value it returns, here
@@ -988,9 +989,9 @@ declares the destructor's effects is withdrawn: a drop's effects are benign.
 - [x] `Future::read(self)` and `FutureWritable::write(self, value)`. A fixture
   pins a second read as a use after move.
 - [x] `ForOf`: `for-of` passes an affine operand by value to `ForOf::start`,
-  with `List`'s and `Array`'s impls over `ListCursor<T>` and an affine
-  iterator as its own state, and walks any other through `IntoIterator`. The
-  move check consumes the operand and refuses `*r`. Fixtures pin a list
+  with `List`'s and `Array`'s impls over `ListCursor<T>`, walks an iterator in
+  place, and walks any other through `IntoIterator`. The move check consumes
+  the operand but an iterator in a place, and refuses `*r`. Fixtures pin a list
   consumed with an early `break`, an affine iterator through adapters, the use
   after the move, `*r`, and a copyable list read after the loop with no
   `$value_copy$` in the output.

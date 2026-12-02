@@ -83,7 +83,7 @@ test "a & of a &mut parameter reads through it" {
 }
 
 test "a by-value self lends a &mut receiver" {
-    let mut r = 0..<6;
+    let mut r = (0..<6).into_iter();
     let it = &mut r;
     assert it.take(2).collect() == [0, 1];
     assert it.next() == Option::Some(2);

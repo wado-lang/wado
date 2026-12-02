@@ -1,8 +1,9 @@
+#![internal("./*.wado", "./g4/**", "../tests/**", "../tools/**")]
 use { Span } from "./runtime/lex.wado";
 use { ParseError } from "./g4/parse_error.wado";
 use { escape_ident, to_snake_case, to_lower, to_pascal_case, literal_const_name } from "./ident.wado";
 use { HashMap } from "core:collections";
-use { dedup_append_arr, push_unique } from "./list_util.wado";
+use { dedup_append_arr, index_of_str, intern_str, push_unique } from "./list_util.wado";
 use {
     ActionLanguage,
     ActionSource,
@@ -927,9 +928,8 @@ internal struct RuleRefElement {
     /// through `generate()` (before lowering / `build_atn_with`). It is the stable
     /// key that ties this surface call site to its ATN return state: the same
     /// id is read by `build_atn_with` (which records `call_site -> return_state` in
-    /// `Atn.call_site_returns`) and, in P4.2b, threaded onto the GIR
-    /// `RuleCallOp` so codegen can push the exact return state. -1 until
-    /// assigned. (Foundation for the full-context LR loop-entry predictor.)
+    /// `Atn.call_site_returns`) and threaded onto the GIR `RuleCallOp` so
+    /// codegen can push the exact return state. -1 until assigned.
     pub atn_call_site: i32 = -1,
     /// Call-site argument list `rule[expr, ...]` (`a[$i]`, `e[4]`) as raw
     /// host text. Retained for the action pipeline; `null` when absent.
@@ -1552,7 +1552,7 @@ internal fn find_lexer_rule<S: AsStrSlice>(all_rules: &List<LexerRule>, name: S)
 fn rebase_lexer_rules(g: &Grammar, modes: &mut List<String>, channels: &mut List<String>) -> List<LexerRule> {
     let mut mode_remap: List<i32> = [];
     for let mn of &g.mode_names {
-        mode_remap.push(find_or_add_mode(modes, mn));
+        mode_remap.push(intern_str(modes, mn));
     }
     let mut chan_remap: List<i32> = [];
     for let cn of &g.channels {
@@ -1582,26 +1582,10 @@ fn rebase_lexer_rules(g: &Grammar, modes: &mut List<String>, channels: &mut List
     return out;
 }
 
-fn find_or_add_mode<S: AsStrSlice>(modes: &mut List<String>, name: S) -> i32 {
-    for let mut i = 0; i < modes.len(); i += 1 {
-        if modes[i] == name.as_str_slice() {
-            return i;
-        }
-    }
-    modes.push(name.to_string());
-    return modes.len() - 1;
-}
-
 /// Allocate a channel id for `name`. User channel ids start at 2
 /// (0=DEFAULT, 1=HIDDEN are predefined by ANTLR4).
 fn find_or_add_channel<S: AsStrSlice>(channels: &mut List<String>, name: S) -> i32 {
-    for let mut i = 0; i < channels.len(); i += 1 {
-        if channels[i] == name.as_str_slice() {
-            return i + 2;
-        }
-    }
-    channels.push(name.to_string());
-    return channels.len() - 1 + 2;
+    return intern_str(channels, name) + 2;
 }
 
 /// Walk every parser rule in `grammar` and fill any `snake_name` / `field_name`
@@ -1685,7 +1669,7 @@ internal fn alias_parser_literals(grammar: &mut Grammar) {
     for let rule of &grammar.lexer_rules {
         if let Some(t) = lexer_alias_text(rule) {
             // First rule wins; a later duplicate is already unreachable.
-            if index_of_text(&texts, &t) < 0 {
+            if !texts.contains_str(&t) {
                 texts.push(t);
                 names.push(rule.name);
             }
@@ -1698,15 +1682,6 @@ internal fn alias_parser_literals(grammar: &mut Grammar) {
         let aliased = alias_alternatives(&grammar.parser_rules[ri].alternatives, &texts, &names);
         grammar.parser_rules[ri].alternatives = aliased;
     }
-}
-
-fn index_of_text<S: AsStrSlice>(texts: &List<String>, text: S) -> i32 {
-    for let mut i = 0; i < texts.len(); i += 1 {
-        if texts[i] == text.as_str_slice() {
-            return i;
-        }
-    }
-    return -1;
 }
 
 fn alias_alternatives(alts: &List<Alternative>, texts: &List<String>, names: &List<String>) -> List<Alternative> {
@@ -1724,7 +1699,7 @@ fn alias_alternatives(alts: &List<Alternative>, texts: &List<String>, names: &Li
 fn alias_element(elem: &Element, texts: &List<String>, names: &List<String>) -> Element {
     return match *elem {
         Literal(l) => {
-            let i = index_of_text(texts, &l.text);
+            let i = index_of_str(texts, &l.text);
             if i < 0 {
                 *elem;
             } else {
