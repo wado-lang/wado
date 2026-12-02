@@ -67,7 +67,7 @@ jobs:
         with:
           submodules: false
 
-      # `--all-targets` builds every test binary, and path parity pins target/
+      # Building every test binary needs room, and path parity pins target/
       # to the root filesystem. Dropping the preinstalled SDKs buys the headroom.
       - name: Free disk space
         run: |
@@ -90,7 +90,9 @@ jobs:
           # Disjoint artifact sets, none derived from another. See the
           # configuration note above before trimming this list.
           cargo check --workspace --locked
-          cargo build --workspace --locked --all-targets
+          # What `cargo test --workspace` builds. Not `--all-targets`: it
+          # ignores `test = false`, and wado-runtime's lib test cannot link.
+          cargo test --workspace --locked --no-run
           cargo check -p wado-compiler --locked
           cargo check -p wado-lsp --locked
           cargo check -p wado-manifest --locked
