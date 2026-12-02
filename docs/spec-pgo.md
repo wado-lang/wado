@@ -60,7 +60,10 @@ declared in. For a closure, it is the hash of the function the closure is
 written in, the line the closure starts at relative to that function's start,
 and its column. The lines after it give how often each of the function's
 regions ran, the regions numbered from zero within the function. A region not
-listed never ran.
+listed never ran. A count keeps only its eight most significant bits, the
+precision of a `bf16`: one below 256 is exact, and a larger one is rounded down
+to a step of a 128th to a 256th of itself. A count that moves within its step
+leaves the profile as it was.
 
 Functions of one hash share one set of counts, the sum of what each of them
 ran, as a generic function's instances do. Each module lists such a function
@@ -89,7 +92,9 @@ no count depends on what a profile marks.
 ### Rarity
 
 A compile applying a profile judges each region of a function the workloads
-entered, and whose hash matches, on two questions:
+entered, and whose hash matches, on two questions. Both read the counts the
+profile records, rounded as above: a region recorded as 11 runs inside one
+recorded as 1096 is above 1%, though the exact runs were 11 of 1101.
 
 - Is it unlikely? A region is unlikely when it ran at most `100 - n` percent of
   the times the code around it ran, where `n` is
