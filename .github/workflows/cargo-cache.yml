@@ -83,6 +83,11 @@ jobs:
           # under /root (0700); make /root traversable so it can.
           sudo chmod o+x /root
 
+      # mise.toml's Node, which runs tools/prebuilt.ts as TypeScript.
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 26
+
       - name: Build every configuration the dev loop uses
         working-directory: /home/user/wado
         run: |
@@ -90,9 +95,10 @@ jobs:
           # Disjoint artifact sets, none derived from another. See the
           # configuration note above before trimming this list.
           cargo check --workspace --locked
-          # What `cargo test --workspace` builds. Not `--all-targets`: it
-          # ignores `test = false`, and wado-runtime's lib test cannot link.
-          cargo test --workspace --locked --no-run
+          # The build a session starts from, as `check-unit-graph` holds it.
+          # Not `--all-targets`: it ignores `test = false`, and wado-runtime's
+          # lib test cannot link.
+          node tools/prebuilt.ts build test
           cargo check -p wado-compiler --locked
           cargo check -p wado-lsp --locked
           cargo check -p wado-manifest --locked
