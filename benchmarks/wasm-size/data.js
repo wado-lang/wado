@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796206399863,
+  "lastUpdate": 1796212150949,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86033,6 +86033,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/914eab6bac5c3515808a6295df51be3069293ec1"
         },
         "date": 1796206399283,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bff058438fdde6384d9a886065ae9d0c2a234cad",
+          "message": "Merge pull request #2867 from wado-lang/ccr-5c72d3e2-12w5yr\n\nchore(loam): run every oracle from Rust, and drop npm from package-loam",
+          "timestamp": "2026-12-02T20:34:01+09:00",
+          "tree_id": "70120f77cf304931dcbc10107c363cb74dcfb05a",
+          "url": "https://github.com/wado-lang/wado/commit/bff058438fdde6384d9a886065ae9d0c2a234cad"
+        },
+        "date": 1796212150009,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
