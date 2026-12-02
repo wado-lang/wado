@@ -1,0 +1,15 @@
+// An unknown method or function is one fault: the closure passed to it has no
+// expected type to take its parameter's from, and nothing in its body reports
+// that.
+export fn run() {
+    let xs: List<i32> = [1, 2];
+    let _ = (0..<xs.len()).any(|at| xs[at] > 0);
+    let _ = no_such_fn(|at| xs[at] > 0);
+}
+
+__DATA__
+{
+    "compile_error": "no method 'any' found on type 'RangeExclusive<i32>'",
+    "compile_errors_contains": ["unknown function 'no_such_fn'"],
+    "compile_errors_not_contains": ["cannot infer", "IndexValue"]
+}
