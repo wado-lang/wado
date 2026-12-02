@@ -714,11 +714,11 @@ never pass through `Semantics`. It retires only from diagnostic emission.
 question again over the monomorphized TIR, which holds a different population.
 It walks from the roots and drops every function no root reaches, so `lower`
 never translates it and `optimize` never walks it. On the Gale generator at
-`-O1`, against the same compile with `prune` skipped (three runs each):
+`-O1`, timed against the same compile with `prune` skipped (three runs each):
 
-| Functions after monomorphization | Pruned | `lower` time, pruned / not | `optimize` time, pruned / not |
-| -------------------------------: | -----: | -------------------------: | ----------------------------: |
-|                            27389 |  13787 |                       0.90 |                          0.93 |
+| Functions after monomorphization | Pruned | `lower` time | `optimize` time |
+| -------------------------------: | -----: | -----------: | --------------: |
+|                            27389 |  13787 |         0.90 |            0.93 |
 
 ```sh
 WADO_TRACE=prelower_reach wado compile -O1 --world core:kiln/generator \
@@ -742,8 +742,8 @@ because `Inspect` alone is derived for every type and reaches most functions.
 
 Enumerating the minters is not a fix for the class, since the next one added
 breaks it again. The net goes in `Interner::resolve`, where every minted call
-lands: a debug build asserts there that it never stubs a name the prune dropped, and
-the panic names the callee and what `is_root` owes it. A new minter then fails
+lands: a debug build asserts there that it never stubs a name the prune
+dropped, and the panic names the callee and what `is_root` owes it. A new minter then fails
 in CI on the first fixture that exercises it, rather than surfacing as an
 unresolved call at WIR build.
 
@@ -752,9 +752,10 @@ The two checks answer different questions and both are needed.
 reached, which is how to size a root set. Comparing the output bytes of every
 fixture compiled both ways is the correctness check: no fixture may differ, or
 fail in one arm alone. Some fixtures fail to compile under `--world test` either
-way, so compare the arms rather than count failures. A larger program can still differ in the serial of a `$Closure_N` name. `lower`
-hands those out in translation order, so a smaller population renumbers them;
-the code around them is the same.
+way, so compare the arms rather than count failures. A larger program can still
+differ in the serial of a `$Closure_N` name. `lower` hands those out in
+translation order, so a smaller population renumbers them; the code around them
+is the same.
 
 ### Naming
 
