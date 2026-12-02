@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796213631368,
+  "lastUpdate": 1796215556074,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86121,6 +86121,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7a0030b9f45894aea2c6195221026f6d94eb8021"
         },
         "date": 1796213630509,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4aeaaca79f952524e3b58e0493ce356fc527d712",
+          "message": "Merge pull request #2869 from wado-lang/gfx/determined-pascal-4k2539\n\nfix(playground): serve WASI 0.3's clocks and random, checked against the bindings",
+          "timestamp": "2026-12-02T21:19:49+09:00",
+          "tree_id": "fc3d7df62941482794298d71c29e63c4f5dde0f5",
+          "url": "https://github.com/wado-lang/wado/commit/4aeaaca79f952524e3b58e0493ce356fc527d712"
+        },
+        "date": 1796215554935,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
