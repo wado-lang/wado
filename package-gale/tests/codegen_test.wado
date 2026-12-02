@@ -8309,6 +8309,7 @@ test "a shape optional enters where its caller's continuation still parses after
 
 // Only the token after the chain tells the alternatives apart, however long the
 // chain is, so the lookahead DFA loops over it. Trees from the jar.
+
 test "a decision a chain of any length leads to parses through a looping DFA" {
     let g4 = "grammar Chain;
 s : ID (DOT ID)* X | ID (DOT ID)* Y ;
@@ -8336,6 +8337,7 @@ println(`${r.ok()} ${r.tokens.len()}`);
 // The arguments may run longer than any fixed lookahead, so only stepping over
 // the group they sit in reaches the `x` or `y` that decides. Trees from the
 // jar; an unbalanced input is rejected either way.
+
 test "a decision past a group of any length parses through the group edge" {
     let g4 = "grammar Args;
 s : ID args X | ID args Y ;

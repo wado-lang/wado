@@ -110,15 +110,9 @@ internal fn parse_java_stmts(tokens: &List<JToken>) -> Result<List<JStmt>, Strin
 fn parse_stmt(tokens: &List<JToken>, pos: &mut i32) -> Result<JStmt, String> {
     if ident_at(tokens, *pos) matches { Some("if") } {
         *pos += 1;
-        if !punct_is(tokens, *pos, "(") {
-            return Result::Err("java2wado: expected '(' after 'if'");
-        }
-        *pos += 1;
+        expect_punct(tokens, pos, "(", "java2wado: expected '(' after 'if'")?;
         let cond = parse_or(tokens, pos)?;
-        if !punct_is(tokens, *pos, ")") {
-            return Result::Err("java2wado: expected ')' after an if condition");
-        }
-        *pos += 1;
+        expect_punct(tokens, pos, ")", "java2wado: expected ')' after an if condition")?;
         let then = parse_branch(tokens, pos)?;
         let mut els: List<JStmt> = [];
         if ident_at(tokens, *pos) matches { Some("else") } {
@@ -233,10 +227,7 @@ internal fn parse_java_type(tokens: &List<JToken>, pos: &mut i32) -> Result<Stri
             out.push_str(&parse_java_type(tokens, pos)?);
         }
     }
-    if !punct_is(tokens, *pos, ">") {
-        return Result::Err("java2wado: expected '>' closing a type's arguments");
-    }
-    *pos += 1;
+    expect_punct(tokens, pos, ">", "java2wado: expected '>' closing a type's arguments")?;
     out.push('>');
     return Result::Ok(out);
 }
@@ -304,8 +295,18 @@ fn expect_semi(tokens: &List<JToken>, pos: &mut i32) -> Result<(), String> {
     if step_assign_op(tokens, *pos) matches { Some(_) } {
         return Result::Err(STEP_ONLY_AS_STATEMENT);
     }
-    if !punct_is(tokens, *pos, ";") {
-        return Result::Err("java2wado: expected ';'");
+    return expect_punct(tokens, pos, ";", "java2wado: expected ';'");
+}
+
+/// Step over `punct`, or fail with `message` where another token stands.
+internal fn expect_punct<S: AsStrSlice, S1: AsStrSlice>(
+    tokens: &List<JToken>,
+    pos: &mut i32,
+    punct: S,
+    message: S1,
+) -> Result<(), String> {
+    if !punct_is(tokens, *pos, punct) {
+        return Result::Err(message.to_string());
     }
     *pos += 1;
     return Result::Ok(());
@@ -476,10 +477,7 @@ fn parse_atom(tokens: &List<JToken>, pos: &mut i32) -> Result<JExpr, String> {
                 } else {
                     *pos += 1;
                     let inner = parse_or(tokens, pos)?;
-                    if !punct_is(tokens, *pos, ")") {
-                        return Result::Err("java2wado: expected ')'");
-                    }
-                    *pos += 1;
+                    expect_punct(tokens, pos, ")", "java2wado: expected ')'")?;
                     Result::Ok(JExpr::Paren(JParen { inner }));
                 }
             } else if step_assign_op(tokens, *pos) matches { Some(_) } {

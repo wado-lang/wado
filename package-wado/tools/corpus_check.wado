@@ -8,38 +8,23 @@
 //! path per line — the only form that survives a path containing a space.
 
 use { parse } from "../src/lib.wado";
-use { collect_paths, line_of } from "wado-lang:gale";
-use { args, println, eprintln, Stdout, Stderr, Environment } from "core:cli";
-use fs from "core:fs";
+use { check_corpus, collect_paths, CheckedFile } from "wado-lang:gale";
+use { args, Stdout, Stderr, Environment } from "core:cli";
 use { Preopens } from "core:fs";
 
 export fn run() with (Stdout, Stderr, Environment, Preopens) {
-    let paths = collect_paths(&args(), ".wado", []);
-
-    let mut bad = 0;
-    for let arg of &paths {
-        let src = match fs::read_to_string(arg) {
-            Ok(s) => s,
-            Err(e) => {
-                eprintln(`error: ${e}`);
-                bad += 1;
-                println(`ng\t${*arg}\t0\t0\tunreadable\t`);
-                continue;
-            },
+    check_corpus(&collect_paths(&args(), ".wado", []), |src| {
+        let result = parse(src);
+        let Some(d) = result.diagnostics.first() else {
+            return CheckedFile {};
         };
-        let result = parse(&src);
-        if result.diagnostics.len() == 0 {
-            println(`ok\t${*arg}`);
-        } else {
-            bad += 1;
-            let d = result.diagnostics[0];
-            let line = line_of(&src, d.span.start);
-            println(
-                `ng\t${*arg}\t${result.diagnostics.len()}\t${line}\t${d.message}\t${snippet(&src, d.span.start)}`,
-            );
-        }
-    }
-    eprintln(`summary: ${paths.len()} files, ${bad} with diagnostics`);
+        return CheckedFile {
+            diagnostics: result.diagnostics.len(),
+            at: d.span.start,
+            message: d.message,
+            detail: snippet(src, d.span.start),
+        };
+    });
 }
 
 /// The source line containing byte offset `at`, trimmed.

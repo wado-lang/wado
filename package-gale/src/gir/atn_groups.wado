@@ -35,7 +35,10 @@ impl AtnGroups {
 
 /// No pairs, over `kinds` token kinds.
 internal fn no_atn_groups(kinds: i32) -> AtnGroups {
-    return AtnGroups { closers: List::filled(kinds, -1), exits: HashMap::new() };
+    return AtnGroups {
+        closers: List::filled(kinds, -1),
+        exits: HashMap::new(),
+    };
 }
 
 /// The pairs `atn` nests, where some group of the pair may hold another. A
@@ -282,7 +285,11 @@ impl PairWalk {
         }
         let found = self.walk(atn, atn.states[state].transitions[0].target, true);
         self.busy.remove(state);
-        let exit = if let Some(g) = found && !g.states.is_empty() { Option::Some(g) } else { null };
+        let exit = if let Some(g) = found && !g.states.is_empty() {
+            Option::Some(g);
+        } else {
+            null;
+        };
         self.done[state] = exit;
         return exit;
     }

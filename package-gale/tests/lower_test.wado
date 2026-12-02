@@ -6169,6 +6169,7 @@ use { atn_groups, no_atn_groups } from "../src/gir/atn_groups.wado";
 
 // Kinds: ID 0, L 1, R 2, C 3, S 4, LT 5, GT 6. `LT` closes nothing in `e`, so
 // only `t`'s angle brackets nest.
+
 global PAIRED_G4: String = "
 grammar T;
 s : e S ;
@@ -6220,8 +6221,12 @@ fn dfa_pick(dfa: &SllDfa, tokens: List<i32>, closers: &List<i32> = &[]) -> i32 {
     let mut at = 0;
     loop {
         match &dfa.nodes[node] {
-            Alt(a) => return *a,
-            _::Ask => return -1,
+            Alt(a) => {
+                return *a;
+            },
+            _::Ask => {
+                return -1;
+            },
             Branch(edges) => {
                 if at >= tokens.len() {
                     return -1;
@@ -6257,10 +6262,13 @@ fn dfa_pick(dfa: &SllDfa, tokens: List<i32>, closers: &List<i32> = &[]) -> i32 {
 
 // Kinds: ID 0, L 1, R 2, C 3, X 4, Y 5, EOF 6. The arguments may run longer
 // than any fixed lookahead, so only stepping over them reaches `X` or `Y`.
+
 test "a lookahead DFA steps over a group to the token after it" {
-    let atn = build_atn(&parse(
-        "grammar T;\ns : ID args X | ID args Y ;\nargs : L (e (C e)*)? R ;\ne : ID | ID args | L e R ;\nID : [a-w]+ ;\nL : '(' ;\nR : ')' ;\nC : ',' ;\nX : 'x' ;\nY : 'y' ;\n",
-    ).unwrap());
+    let atn = build_atn(
+        &parse(
+            "grammar T;\ns : ID args X | ID args Y ;\nargs : L (e (C e)*)? R ;\ne : ID | ID args | L e R ;\nID : [a-w]+ ;\nL : '(' ;\nR : ')' ;\nC : ',' ;\nX : 'x' ;\nY : 'y' ;\n",
+        ).unwrap(),
+    );
     let groups = atn_groups(&atn);
     let dfa = SllExplorer::new(&atn, 6, false, &groups).explore(rule_block_decision(&atn, 0));
     let closers = groups.closers;
@@ -6273,8 +6281,11 @@ test "a lookahead DFA steps over a group to the token after it" {
 
 // Kinds: ID 0, DOT 1, X 2, Y 3, EOF 4. Only the token after the chain tells the
 // alternatives apart, however long the chain is.
+
 test "a lookahead DFA loops where a chain repeats" {
-    let atn = build_atn(&parse("grammar T;\ns : ID (DOT ID)* X | ID (DOT ID)* Y ;\nID : [a-z]+ ;\nDOT : '.' ;\nX : 'x' ;\nY : 'y' ;\n").unwrap());
+    let atn = build_atn(&parse(
+        "grammar T;\ns : ID (DOT ID)* X | ID (DOT ID)* Y ;\nID : [a-z]+ ;\nDOT : '.' ;\nX : 'x' ;\nY : 'y' ;\n",
+    ).unwrap());
     let dfa = SllExplorer::new(&atn, 4, false, &no_atn_groups(atn.num_tokens)).explore(rule_block_decision(&atn, 0));
     assert dfa_pick(&dfa, [0, 2]) == 0;
     assert dfa_pick(&dfa, [0, 1, 0, 1, 0, 1, 0, 1, 0, 3]) == 1;
@@ -6284,8 +6295,11 @@ test "a lookahead DFA loops where a chain repeats" {
 // Kinds: ID 0, L 1, R 2, X 3, EOF 4. Past the group the two alternatives stand
 // at one place, but only what the group holds tells which one does: empty, the
 // first; an `e`, the second. The lower one does not cover the other there.
+
 test "a lookahead DFA does not settle on an alternative only the group's content tells apart" {
-    let atn = build_atn(&parse("grammar T;\ns : L R X | L e R X ;\ne : ID | L e R ;\nID : [a-w]+ ;\nL : '(' ;\nR : ')' ;\nX : 'x' ;\n").unwrap());
+    let atn = build_atn(&parse(
+        "grammar T;\ns : L R X | L e R X ;\ne : ID | L e R ;\nID : [a-w]+ ;\nL : '(' ;\nR : ')' ;\nX : 'x' ;\n",
+    ).unwrap());
     let groups = atn_groups(&atn);
     assert groups.closers[1] == 2;
     let dfa = SllExplorer::new(&atn, 4, false, &groups).explore(rule_block_decision(&atn, 0));

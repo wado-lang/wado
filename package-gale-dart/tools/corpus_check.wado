@@ -3,34 +3,21 @@
 //! open relative to the first preopen, so run it from the repository root.
 
 use { parse } from "../src/lib.wado";
-use { collect_paths, line_of } from "wado-lang:gale";
-use { args, println, eprintln, Stdout, Stderr, Environment } from "core:cli";
-use fs from "core:fs";
+use { check_corpus, collect_paths, CheckedFile } from "wado-lang:gale";
+use { args, Stdout, Stderr, Environment } from "core:cli";
 use { Preopens } from "core:fs";
 
 export fn run() with (Stdout, Stderr, Environment, Preopens) {
-    let paths = collect_paths(&args(), ".dart", []);
-    let mut bad = 0;
-    for let path of &paths {
-        let source = match fs::read_to_string(path) {
-            Ok(s) => s,
-            Err(e) => {
-                eprintln(`error: ${e}`);
-                bad += 1;
-                println(`ng\t${*path}\t0\t0\tunreadable\t`);
-                continue;
-            },
+    check_corpus(&collect_paths(&args(), ".dart", []), |source| {
+        let result = parse(source);
+        let Some(first) = result.diagnostics.first() else {
+            return CheckedFile {};
         };
-        let result = parse(&source);
-        if result.diagnostics.is_empty() {
-            println(`ok\t${*path}`);
-        } else {
-            bad += 1;
-            let first = result.diagnostics[0];
-            println(
-                `ng\t${*path}\t${result.diagnostics.len()}\t${line_of(&source, first.span.start)}\t${first.message}\t${first.rule_path()}`,
-            );
-        }
-    }
-    eprintln(`summary: ${paths.len()} files, ${bad} with diagnostics`);
+        return CheckedFile {
+            diagnostics: result.diagnostics.len(),
+            at: first.span.start,
+            message: first.message,
+            detail: first.rule_path(),
+        };
+    });
 }

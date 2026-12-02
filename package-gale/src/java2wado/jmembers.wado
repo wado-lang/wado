@@ -5,7 +5,16 @@
 use { RuleAttrs } from "../gir/rule_attrs.wado";
 use { JToken } from "./jlexer.wado";
 use { tokenize_java } from "./jlexer.wado";
-use { parse_java_stmts, parse_java_expr, parse_java_type, punct_is, ident_at, JExpr, JStmt } from "./jparser.wado";
+use {
+    parse_java_stmts,
+    parse_java_expr,
+    parse_java_type,
+    expect_punct,
+    punct_is,
+    ident_at,
+    JExpr,
+    JStmt,
+} from "./jparser.wado";
 use {
     emit_java_stmts,
     emit_expr,
@@ -402,10 +411,7 @@ fn parse_field<S: AsStrSlice, S1: AsStrSlice>(
             `java2wado: @members: field '${name}' needs an initializer: Java's default for a ${ty_java} is null`,
         );
     };
-    if !punct_is(tokens, *pos, ";") {
-        return Result::Err(`java2wado: @members: expected ';' after field '${name}'`);
-    }
-    *pos += 1;
+    expect_punct(tokens, pos, ";", `java2wado: @members: expected ';' after field '${name}'`)?;
     // snake_cased at the declaration, as a method name is: every read of it —
     // `this.nestLevel` and the bare `nestLevel` alike — resolves through
     // `to_snake_case`, so the field must be spelled the same way.
@@ -417,19 +423,16 @@ fn parse_field<S: AsStrSlice, S1: AsStrSlice>(
 /// the subset does not model.
 fn deque_field_init<S: AsStrSlice>(tokens: &List<JToken>, pos: &mut i32, name: S) -> Result<String, String> {
     let refused = `java2wado: @members: deque field '${name}' must be initialized with an empty 'new ArrayDeque<>()'`;
-    if !punct_is(tokens, *pos, "=") {
-        return Result::Err(refused);
-    }
-    *pos += 1;
+    expect_punct(tokens, pos, "=", &refused)?;
     let slice = collect_until_semi(tokens, pos);
     let is_empty_deque = match parse_java_expr(&slice)? {
         New(n) => n.args.is_empty() && deque_type_args(&n.ty) matches { Some(_) },
         _ => false,
     };
-    if !is_empty_deque || !punct_is(tokens, *pos, ";") {
+    if !is_empty_deque {
         return Result::Err(refused);
     }
-    *pos += 1;
+    expect_punct(tokens, pos, ";", &refused)?;
     return Result::Ok("[]");
 }
 

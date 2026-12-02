@@ -200,7 +200,7 @@ fn relabeled(configs: List<i64>) -> [List<i64>, i32] {
             let c = config_of(*key);
             let b = c.stack % SLL_BOTTOMS;
             let stack = if b == SLL_NO_CALLER { c.stack } else { c.stack - b + label[b] };
-            return place_key(c.state, c.pr, stack) * ALT_BITS + (*key % ALT_BITS);
+            return place_key(c.state, c.pr, stack) * ALT_BITS + *key % ALT_BITS;
         })
         .collect();
     out.sort();
@@ -694,7 +694,9 @@ impl SllExplorer {
                 if t.label < closers.len() && closers[t.label] >= 0 {
                     if let Some(exit) = self.groups.exits.get(c.state) {
                         for let s of &exit.states {
-                            moved[t.label].push(place_key(*s, c.pr, c.stack) * ALT_BITS + (c.alt as i64 | SKIPPED as i64));
+                            moved[t.label].push(
+                                place_key(*s, c.pr, c.stack) * ALT_BITS + (c.alt as i64 | SKIPPED as i64),
+                            );
                         }
                     } else {
                         refused[t.label] = true;
@@ -1005,7 +1007,11 @@ fn add_edge(edges: &mut List<SllEdge>, token: i32, to: i32, group: bool) {
             return;
         }
     }
-    edges.push(SllEdge { tokens: [token], to, group });
+    edges.push(SllEdge {
+        tokens: [token],
+        to,
+        group,
+    });
 }
 
 /// The DFA with every node that cannot reach an alternative turned into
@@ -1037,7 +1043,11 @@ fn prune_asking(nodes: List<SllNode>) -> List<SllNode> {
             let mut kept: List<SllEdge> = [];
             for let e of edges {
                 if decides[e.to] {
-                    let to = if let Alt(a) = &nodes[e.to] { node_of_alt[*a] } else { e.to };
+                    let to = if let Alt(a) = &nodes[e.to] {
+                        node_of_alt[*a];
+                    } else {
+                        e.to;
+                    };
                     for let t of &e.tokens {
                         add_edge(&mut kept, *t, to, e.group);
                     }
@@ -1180,13 +1190,15 @@ fn loops_of(nodes: &List<SllNode>) -> [List<i32>, i32] {
         if index[root] >= 0 {
             continue;
         }
-        index[root] = next;
-        low[root] = next;
-        next += 1;
-        stack.push(root);
-        on_stack[root] = true;
         calls.push([root, 0]);
         while let Some([v, i]) = calls.last() {
+            if index[v] < 0 {
+                index[v] = next;
+                low[v] = next;
+                next += 1;
+                stack.push(v);
+                on_stack[v] = true;
+            }
             if i < targets[v].len() {
                 calls[calls.len() - 1] = [v, i + 1];
                 let w = targets[v][i];
@@ -1194,11 +1206,6 @@ fn loops_of(nodes: &List<SllNode>) -> [List<i32>, i32] {
                     self_edge[v] = true;
                 }
                 if index[w] < 0 {
-                    index[w] = next;
-                    low[w] = next;
-                    next += 1;
-                    stack.push(w);
-                    on_stack[w] = true;
                     calls.push([w, 0]);
                 } else if on_stack[w] {
                     low[v] = i32::min(low[v], index[w]);
@@ -1720,7 +1727,11 @@ fn gen_sll_branch(
     // wildcard may take it where the widest edge does not.
     let asking = asking_tokens(all, forest.kinds);
     let widest = (0..<edges.len()).into_iter().max_by_key(|i| edges[i].tokens.len());
-    let fallback = if let Some(i) = widest && edges[i].tokens.len() > asking.len() { i } else { -1 };
+    let fallback = if let Some(i) = widest && edges[i].tokens.len() > asking.len() {
+        i;
+    } else {
+        -1;
+    };
     let known_kind = if fallback < 0 { "" } else { ` && tokens[${at}] < ${forest.kinds}` };
     w.begin(`if ${at} < tokens.len()${known_kind}`);
     w.begin(`match tokens[${at}]`);

@@ -441,13 +441,13 @@ nearly every statement. Two changes let the explorer settle them statically:
 `.dart` files of `flutter/samples` three times, the trees
 hashed and compared with the generator before the change:
 
-| Dart parser          | before |  after |
-| -------------------- | -----: | -----: |
-| first pass           | 10.8 s |  6.9 s |
-| later passes         |  9.7 s |  1.6 s |
-| source               | 3.2 MB | 4.9 MB |
-| Wasm at `-O2`        | 1.6 MB | 2.1 MB |
-| trees that differ    |        |      0 |
+| Dart parser       | before |  after |
+| ----------------- | -----: | -----: |
+| first pass        | 10.8 s |  6.0 s |
+| later passes      |  9.7 s |  1.4 s |
+| source            | 3.2 MB | 4.9 MB |
+| Wasm at `-O2`     | 1.6 MB | 2.1 MB |
+| trees that differ |        |      0 |
 
 Raising `SLL_MAX_DEPTH` from 4 to 6 took the later passes to 1.67 s from 1.90 s
 at the time, for 8.1 MB of source and 2.9 MB of Wasm, so it stays at 4.
