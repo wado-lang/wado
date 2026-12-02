@@ -1289,8 +1289,9 @@ OUT="${OUT:-$WEB/wado-playground-web.tar.gz}"
 VERSION="${WADO_PLAYGROUND_VERSION:-$(git rev-parse --short HEAD)}"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
-# The site unpacks this tarball for a local runtime too, so this is the one file
-# set. wado-playground.wasm bundles the LSP engine, so there is no separate LSP wasm.
+# The site stages a local runtime from this tarball as well, so this is the only
+# list of the runtime's files.
+# wado-playground.wasm bundles the LSP engine, so there is no separate LSP wasm.
 cp "$WEB"/playground.js "$WEB"/run-options.js "$WEB"/runner.js "$WEB"/runner-worker.js "$WEB"/lsp-worker.js "$WEB"/lsp-client.js \\
    "$WEB"/wado-playground.wasm "$WEB"/examples.json "$STAGE/"
 cp -r "$WEB"/vendor "$WEB"/shims "$STAGE/"
