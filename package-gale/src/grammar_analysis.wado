@@ -17,7 +17,7 @@ use {
 } from "./ir.wado";
 use { RepeatKind, AltAction } from "./ir_vocab.wado";
 use { is_single_alt_group, single_alt_group_type_name, all_alts_are_single_token } from "./ir_shape.wado";
-use { dedup_append_arr, push_unique } from "./list_util.wado";
+use { dedup_append_arr, index_of_str, push_unique } from "./list_util.wado";
 use { TokenKinds } from "./token_kinds.wado";
 use { append_ids } from "./kind_sets.wado";
 use { TokenVocabulary } from "./gir/token_vocabulary.wado";
@@ -342,7 +342,7 @@ impl GrammarAnalysis {
             }
         }
 
-        let on_stack = visiting_index(visiting, name);
+        let on_stack = index_of_str(visiting, name);
         if on_stack >= 0 {
             if on_stack < *min_cycle {
                 *min_cycle = on_stack;
@@ -879,7 +879,7 @@ impl GrammarAnalysis {
             // Deep first-set: accumulate across deeply-nullable elements so the
             // set covers every token that can legitimately appear at this offset
             // when the alt matches.
-            let first = self.deep_first_of_elements_from(elements, cursor);
+            let first = self.first_of_elements_from(elements, cursor);
             if first.len() == 0 {
                 break;
             }
@@ -892,23 +892,6 @@ impl GrammarAnalysis {
                 break;
             }
             cursor += 1;
-        }
-        return result;
-    }
-
-    /// Like `first_of_elements_from` but uses deep nullability so it correctly
-    /// flows through `RuleRef`s whose underlying rule matches zero tokens.
-    pub fn deep_first_of_elements_from(&mut self, elements: &List<Element>, start: i32) -> List<i32> {
-        let mut result: List<i32> = [];
-        let mut seen: List<u64> = [];
-        for let mut i = start; i < elements.len(); i += 1 {
-            let mut fv: List<String> = [];
-            let elem_first = self.first_of_element(&elements[i], &mut fv);
-            append_ids(&mut result, &mut seen, &elem_first);
-            let mut nv: List<String> = [];
-            if !self.element_is_nullable_deep(&elements[i], &mut nv) {
-                break;
-            }
         }
         return result;
     }
@@ -982,7 +965,7 @@ impl GrammarAnalysis {
             }
         }
 
-        let on_stack = visiting_index(visiting, name);
+        let on_stack = index_of_str(visiting, name);
         if on_stack >= 0 {
             if on_stack < *min_cycle {
                 *min_cycle = on_stack;
@@ -1105,7 +1088,7 @@ impl GrammarAnalysis {
             }
         }
 
-        let on_stack = visiting_index(visiting, name);
+        let on_stack = index_of_str(visiting, name);
         if on_stack >= 0 {
             if on_stack < *min_cycle {
                 *min_cycle = on_stack;
@@ -1269,7 +1252,7 @@ impl GrammarAnalysis {
             }
         }
 
-        let on_stack = visiting_index(visiting, name);
+        let on_stack = index_of_str(visiting, name);
         if on_stack >= 0 {
             if on_stack < *min_cycle {
                 *min_cycle = on_stack;
@@ -1356,7 +1339,7 @@ impl GrammarAnalysis {
             }
         }
 
-        let on_stack = visiting_index(visiting, name);
+        let on_stack = index_of_str(visiting, name);
         if on_stack >= 0 {
             // Cycle back to an on-stack rule: assume scannable (the analysis's
             // optimistic fixpoint) and record how shallow the cycle reached.
@@ -1531,7 +1514,7 @@ impl GrammarAnalysis {
             }
         }
 
-        let on_stack = visiting_index(visiting, name);
+        let on_stack = index_of_str(visiting, name);
         if on_stack >= 0 {
             if on_stack < *min_cycle {
                 *min_cycle = on_stack;
@@ -1761,17 +1744,6 @@ internal fn is_nullable(elem: &Element) -> bool {
 /// Dense `null`-initialised memo cache of length `n`, indexed by rule id.
 fn none_cache<T>(n: i32) -> List<Option<T>> {
     return List::<Option<T>>::filled(n, null);
-}
-
-/// Index of `name` in the visiting stack, or -1. Used by the scannability
-/// analysis to record how shallow a cycle reaches (see `is_rule_scannable_at`).
-fn visiting_index<S: AsStrSlice>(visiting: &List<String>, name: S) -> i32 {
-    for let mut i = 0; i < visiting.len(); i += 1 {
-        if visiting[i] == name.as_str_slice() {
-            return i;
-        }
-    }
-    return -1;
 }
 
 /// `marked` closed over callers: a rule is marked once a rule `callees` lists

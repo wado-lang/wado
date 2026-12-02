@@ -61,7 +61,7 @@ use {
     lit_try_fn_name,
 } from "./gir/lexer_gir.wado";
 use { fold_range_ci, folded_class, folded_char_class, folds_beyond_itself } from "./char_fold.wado";
-use { dedup_append_arr, push_unique } from "./list_util.wado";
+use { dedup_append_arr, index_of_str, push_unique } from "./list_util.wado";
 use { SuperOp } from "./superclass_emit.wado";
 use {
     lexer_rule_match_calls_super,
@@ -3193,7 +3193,7 @@ fn build_mode_try_calls(
     for let mut i = 0; i < lexer_rules.len(); i += 1 {
         let rule = &lexer_rules[i];
         if rule.mode == mode && routes[i].is_dispatched() {
-            calls.push(build_rule_try_call(rule, lexer_rules, index_of_name(act_rule_names, &rule.name)));
+            calls.push(build_rule_try_call(rule, lexer_rules, index_of_str(act_rule_names, &rule.name)));
         }
     }
     return calls;
@@ -3292,17 +3292,6 @@ fn second_char_admits(call: &TryCall, at: i32) -> bool {
         return true;
     };
     return s.may_end || s.ranges.iter_ref().any(|r| r.0 <= at && at <= r.1);
-}
-
-/// Index of `name` in `names`, or -1. Small linear scan — the executed-action
-/// rule list is short.
-fn index_of_name<S: AsStrSlice>(names: &List<String>, name: S) -> i32 {
-    for let mut i = 0; i < names.len(); i += 1 {
-        if names[i] == name.as_str_slice() {
-            return i;
-        }
-    }
-    return -1;
 }
 
 /// Plan `tokenize`: each mode's dispatch, and the commit machinery it carries.

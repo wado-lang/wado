@@ -1,3 +1,13 @@
+/// The index of the first of `items` equal to `text`, or -1.
+internal fn index_of_str<S: AsStrSlice>(items: &List<String>, text: S) -> i32 {
+    for let mut i = 0; i < items.len(); i += 1 {
+        if items[i] == text.as_str_slice() {
+            return i;
+        }
+    }
+    return -1;
+}
+
 internal fn push_unique<T: Eq>(arr: &mut List<T>, item: T) {
     if !arr.contains(&item) {
         arr.push(item);
