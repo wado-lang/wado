@@ -161,10 +161,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 found: format!("a closure of {} or more parameters", index + 1),
                 span: param.name_span,
             });
-            return TypeTable::UNKNOWN;
+            return TypeTable::ERROR;
         }
-        // The argument of a callee already reported: its type is unknowable,
-        // and saying so again is the same fault.
+        // An argument of a callee already reported unknown.
         if expected_type == Some(TypeTable::ERROR) {
             return TypeTable::ERROR;
         }

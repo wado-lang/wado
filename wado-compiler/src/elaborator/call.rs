@@ -2030,7 +2030,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let bare_callee = if effective_name.contains("::") {
             None
         } else {
-            let callee = self.find_callee_function_by_bare_name(ident, effective_name, effect_op)?;
+            let callee =
+                self.find_callee_function_by_bare_name(ident, effective_name, effect_op)?;
             if callee.is_none() {
                 self.report_unknown_callee(site, ctx);
                 return ControlFlow::Break(self.resolve_args_without_callee(&call.args, ctx));
@@ -2279,9 +2280,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         })
     }
 
-    /// The function a named call reaches: `Some(CalleeRef)` knows both the
-    /// defining module and the name as defined, and `None` reached nothing. A
-    /// static method, a flags constant and a conversion answer the call whole.
     fn report_unknown_callee(&self, site: PathCall<'_>, ctx: &FunctionContext) {
         let name = site.effective_name.to_string();
         let _ = self.emit(if ctx.declared(site.effective_name) {
@@ -2297,6 +2295,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         });
     }
 
+    /// The function a qualified call reaches: `Some(CalleeRef)` knows both the
+    /// defining module and the name as defined, and `None` reached nothing. A
+    /// static method, a flags constant and a conversion answer the call whole.
     fn find_qualified_callee(
         &mut self,
         site: PathCall<'_>,
