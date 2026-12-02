@@ -830,41 +830,30 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let hints = self.expected_return_hints(own_vars, ret);
         self.chain_expected_return(own_vars, ret);
         let collection = PendingLiterals::of_call(own_vars);
-        // The arguments are no `?`'s operand, whatever this call is: a call
-        // nested in one expects only what its own site says.
-        let ((mut resolved, pending), _) = util::replaced(
-            self,
-            |e| &mut e.annotate_ctx.question_mark_operand_expected,
-            None,
-            |this| {
-                this.collecting_pending_literals(collection, |this| {
-                    let mut resolved: Vec<Option<TypeId>> = vec![None; args.len()];
-                    let mut deferred: Vec<usize> = Vec::new();
-                    for (i, arg) in args.iter().enumerate() {
-                        let param = param_types.get(i).copied();
-                        if matches!(arg, ast::Expr::Closure(_)) && this.param_still_open(param) {
-                            deferred.push(i);
-                            continue;
-                        }
-                        resolved[i] =
-                            Some(this.resolve_arg_against_param(arg, ctx, param, inst, &hints));
-                    }
-                    if let Some(inst) = inst {
-                        this.link_slots(inst);
-                    }
-                    for i in deferred {
-                        let param = param_types.get(i).copied();
-                        resolved[i] = Some(
-                            this.resolve_arg_against_param(&args[i], ctx, param, inst, &hints),
-                        );
-                    }
-                    resolved
-                        .into_iter()
-                        .map(|r| r.expect("every argument is resolved in one of the two passes"))
-                        .collect::<Vec<TypeId>>()
-                })
-            },
-        );
+        let (mut resolved, pending) = self.collecting_pending_literals(collection, |this| {
+            let mut resolved: Vec<Option<TypeId>> = vec![None; args.len()];
+            let mut deferred: Vec<usize> = Vec::new();
+            for (i, arg) in args.iter().enumerate() {
+                let param = param_types.get(i).copied();
+                if matches!(arg, ast::Expr::Closure(_)) && this.param_still_open(param) {
+                    deferred.push(i);
+                    continue;
+                }
+                resolved[i] = Some(this.resolve_arg_against_param(arg, ctx, param, inst, &hints));
+            }
+            if let Some(inst) = inst {
+                this.link_slots(inst);
+            }
+            for i in deferred {
+                let param = param_types.get(i).copied();
+                resolved[i] =
+                    Some(this.resolve_arg_against_param(&args[i], ctx, param, inst, &hints));
+            }
+            resolved
+                .into_iter()
+                .map(|r| r.expect("every argument is resolved in one of the two passes"))
+                .collect::<Vec<TypeId>>()
+        });
         let settled = self.settle_pending_literals(pending, args, inst, ret, ctx);
         // A `null` answers last, as a literal does.
         if let Some(ret) = ret {

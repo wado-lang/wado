@@ -74,6 +74,19 @@ fn annotated_inside_operand() -> Result<i32, Wrap> {
     return Result::Ok(n);
 }
 
+fn annotated_in_branch_operand(flag: bool) -> Result<i32, Wrap> {
+    let n: i32 = if flag {
+        let r: Result<i32, Wrap> = call(|| {
+            let x = fail()?;
+            return Result::Ok(x);
+        });
+        r
+    } else {
+        Result::Ok(0)
+    }?;
+    return Result::Ok(n);
+}
+
 fn unsettled() -> Result<i32, String> {
     let n: i32 = ok()?;
     return Result::Ok(n);
@@ -97,6 +110,7 @@ test "an outer `?` converts the error type the closure returns" {
     assert through_call() matches { Err(e) && e.v == "x" };
     assert through_map_err() matches { Err(e) && e.v == "1" };
     assert annotated_inside_operand() matches { Err(e) && e.v == "x" };
+    assert annotated_in_branch_operand(true) matches { Err(e) && e.v == "x" };
 }
 
 test "an error type nothing settles is the function's own" {

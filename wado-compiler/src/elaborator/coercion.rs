@@ -879,7 +879,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         );
         ReturnHints {
             vars,
-            reach_closures: self.annotate_ctx.question_mark_operand_expected != Some(ret.expected),
+            reach_closures: self.annotate_ctx.question_mark_operand.is_none(),
         }
     }
 
