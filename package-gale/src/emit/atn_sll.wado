@@ -1061,6 +1061,11 @@ internal struct SllForest {
     /// Per node, how many places read it: an edge, or a decision it starts.
     readers: List<i32>,
     id_of: HashMap<SllNode, i32>,
+    /// Per node, the loop it lies on, or -1. A loop's nodes are emitted as one
+    /// function that steps from node to node in place, so a chain of any
+    /// length takes one call.
+    loop_of: List<i32>,
+    loops: i32,
     /// The parser has bracket pairs, so every function a DFA is emitted as
     /// takes `ends`, where each opener's group ends, and a group edge reads it.
     grouped: bool,
@@ -1068,7 +1073,7 @@ internal struct SllForest {
 
 impl SllForest {
     pub fn new(kinds: i32, grouped: bool = false) -> SllForest {
-        return SllForest { nodes: [], kinds, readers: [], id_of: HashMap::new(), grouped };
+        return SllForest { nodes: [], kinds, readers: [], id_of: HashMap::new(), loop_of: [], loops: 0, grouped };
     }
 
     /// The arguments a function this forest emits takes, reading from `pos`.
@@ -1091,21 +1096,24 @@ impl SllForest {
     }
 
     /// Add `dfa`, and return the node its start is. A node on a loop is kept
-    /// as it is, not merged with another, and is emitted as a function.
+    /// as it is, not merged with another.
     pub fn add(&mut self, dfa: &SllDfa) -> i32 {
         assert dfa.kinds == self.kinds;
         let mut node_of = List::<i32>::filled(dfa.nodes.len(), -1);
         let order = successors_first(&dfa.nodes);
-        let looped = looped_nodes(&dfa.nodes);
+        let [loop_of, loops] = loops_of(&dfa.nodes);
+        let looped = loop_of.iter_ref().map(|l| *l >= 0).collect();
         for let n of &order {
             if looped[*n] {
                 node_of[*n] = self.nodes.len();
                 self.nodes.push(SllNode::Ask);
-                // One more than its readers, so the loop's own edge makes it
-                // `shared`, a function the loop calls.
+                // One more than its readers, so it is `shared`: read through
+                // its loop's function, never inlined.
                 self.readers.push(1);
+                self.loop_of.push(self.loops + loop_of[*n]);
             }
         }
+        self.loops += loops;
         for let n of order {
             let node = if let Branch(edges) = &dfa.nodes[n] {
                 SllNode::Branch(redirected(edges, &|to: i32| node_of[to]));
@@ -1123,6 +1131,7 @@ impl SllForest {
                 self.count_readers(&node);
                 self.nodes.push(node);
                 self.readers.push(0);
+                self.loop_of.push(-1);
                 self.id_of[node] = self.nodes.len() - 1;
                 self.nodes.len() - 1;
             };
@@ -1143,9 +1152,10 @@ impl SllForest {
     }
 }
 
-/// Per node, whether it lies on a loop: in a strongly connected component of
-/// more than one node, or with an edge to itself (Tarjan's algorithm).
-fn looped_nodes(nodes: &List<SllNode>) -> List<bool> {
+/// Per node, the loop it lies on, or -1, and how many loops there are. A loop
+/// is a strongly connected component of more than one node, or a node with an
+/// edge to itself (Tarjan's algorithm).
+fn loops_of(nodes: &List<SllNode>) -> [List<i32>, i32] {
     let count = nodes.len();
     let mut targets: List<List<i32>> = [];
     for let n of nodes {
@@ -1160,7 +1170,9 @@ fn looped_nodes(nodes: &List<SllNode>) -> List<bool> {
     let mut index = List::<i32>::filled(count, -1);
     let mut low = List::<i32>::filled(count, 0);
     let mut on_stack = List::<bool>::filled(count, false);
-    let mut looped = List::<bool>::filled(count, false);
+    let mut self_edge = List::<bool>::filled(count, false);
+    let mut loop_of = List::<i32>::filled(count, -1);
+    let mut loops = 0;
     let mut stack: List<i32> = [];
     let mut calls: List<[i32, i32]> = [];
     let mut next = 0;
@@ -1179,7 +1191,7 @@ fn looped_nodes(nodes: &List<SllNode>) -> List<bool> {
                 calls[calls.len() - 1] = [v, i + 1];
                 let w = targets[v][i];
                 if w == v {
-                    looped[v] = true;
+                    self_edge[v] = true;
                 }
                 if index[w] < 0 {
                     index[w] = next;
@@ -1207,15 +1219,16 @@ fn looped_nodes(nodes: &List<SllNode>) -> List<bool> {
                         break;
                     }
                 }
-                if members.len() > 1 {
+                if members.len() > 1 || self_edge[v] {
                     for let m of members {
-                        looped[m] = true;
+                        loop_of[m] = loops;
                     }
+                    loops += 1;
                 }
             }
         }
     }
-    return looped;
+    return [loop_of, loops];
 }
 
 /// The nodes reached from node 0, each after every node its edges lead to.
@@ -1342,7 +1355,7 @@ internal fn gen_sll_decide_fn(
         if forest.grouped {
             w.line("let ends = &atn.group_ends;");
         }
-        gen_sll_node(w, forest, start, 0, vocabulary);
+        gen_sll_node(w, forest, start, 0, -1, vocabulary);
         w.line(`return atn_predict_once(&ATN_SIM, ${decision}, atn, tokens, pos, TK_EOF, min_prec);`);
     });
     w.blank();
@@ -1360,30 +1373,56 @@ internal fn gen_sll_gated_fn(
     let mut f = FnSpec::new(sll_gated_fn_name(decision));
     forest.add_params(&mut f);
     f.set_return_type("i32").emit(w, |w| {
-        gen_sll_node(w, forest, start, 0, vocabulary);
+        gen_sll_node(w, forest, start, 0, -1, vocabulary);
         w.line("return -1;");
     });
     w.blank();
 }
 
 /// Emit each branch `forest` reaches from more than one place as a function
-/// returning the alternative it decides, or -1 where it asks.
+/// returning the alternative it decides, or -1 where it asks, and each loop as
+/// one function that starts at the node it is given.
 internal fn gen_sll_shared_fns(w: &mut CodeWriter, forest: &SllForest, vocabulary: &TokenVocabulary) {
     for let n of 0..<forest.nodes.len() {
-        if forest.shared(n) {
+        if forest.shared(n) && forest.loop_of[n] < 0 {
             let mut f = FnSpec::new(sll_node_fn_name(n));
             forest.add_params(&mut f);
             f.set_return_type("i32").emit(w, |w| {
-                gen_sll_branch(w, forest, n, 0, vocabulary);
+                gen_sll_branch(w, forest, n, 0, -1, vocabulary);
                 w.line("return -1;");
             });
             w.blank();
         }
     }
+    for let l of 0..<forest.loops {
+        let mut f = FnSpec::new(sll_loop_fn_name(l));
+        forest.add_params(&mut f);
+        f.add_param({ name: "at_node", type: "i32" });
+        f.set_return_type("i32").emit(w, |w| {
+            w.line("let mut pos = pos;");
+            w.line("let mut at_node = at_node;");
+            w.begin("loop");
+            for let n of 0..<forest.nodes.len() {
+                if forest.loop_of[n] == l {
+                    w.begin(`if at_node == ${n}`);
+                    gen_sll_branch(w, forest, n, 0, l, vocabulary);
+                    w.line("return -1;");
+                    w.end();
+                }
+            }
+            w.line("return -1;");
+            w.end();
+        });
+        w.blank();
+    }
 }
 
 fn sll_node_fn_name(node: i32) -> String {
     return `atn_dfa_${node}`;
+}
+
+fn sll_loop_fn_name(l: i32) -> String {
+    return `atn_dfa_loop_${l}`;
 }
 
 /// The call `atn_verified_against(decision, …, answer)` that checks `answer`,
@@ -1610,26 +1649,47 @@ fn asking_tokens(edges: &List<SllEdge>, kinds: i32) -> List<i32> {
     return (0..<kinds).into_iter().filter(|k| !named[k]).collect();
 }
 
-/// `node`, reading the token `depth` past `pos`.
-fn gen_sll_node(w: &mut CodeWriter, forest: &SllForest, node: i32, depth: i32, vocabulary: &TokenVocabulary) {
+/// `node`, reading the token `depth` past `pos`, in the function of loop
+/// `within`, or outside any where it is -1.
+fn gen_sll_node(
+    w: &mut CodeWriter,
+    forest: &SllForest,
+    node: i32,
+    depth: i32,
+    within: i32,
+    vocabulary: &TokenVocabulary,
+) {
     match &forest.nodes[node] {
         Alt(a) => w.line(`return ${*a};`),
         _::Ask => {
         },
         Branch(_) => {
             if forest.shared(node) {
-                gen_sll_call(w, forest, node, token_pos(depth));
+                gen_sll_call(w, forest, node, token_pos(depth), within);
             } else {
-                gen_sll_branch(w, forest, node, depth, vocabulary);
+                gen_sll_branch(w, forest, node, depth, within, vocabulary);
             }
         },
     }
 }
 
-/// The call of shared node `node` reading from `pos`, and the return of the
-/// alternative it settles.
-fn gen_sll_call<S: AsStrSlice>(w: &mut CodeWriter, forest: &SllForest, node: i32, pos: S) {
-    w.line(`let alt = ${sll_node_fn_name(node)}(${forest.args(pos)});`);
+/// The read of shared node `node` from `pos`, and the return of the
+/// alternative it settles. Inside the function of `node`'s own loop, it steps
+/// there in place.
+fn gen_sll_call<S: AsStrSlice>(w: &mut CodeWriter, forest: &SllForest, node: i32, pos: S, within: i32) {
+    let l = forest.loop_of[node];
+    if l >= 0 && l == within {
+        w.line(`pos = ${pos};`);
+        w.line(`at_node = ${node};`);
+        w.line("continue;");
+        return;
+    }
+    let call = if l >= 0 {
+        `${sll_loop_fn_name(l)}(${forest.args(pos)}, ${node})`;
+    } else {
+        `${sll_node_fn_name(node)}(${forest.args(pos)})`;
+    };
+    w.line(`let alt = ${call};`);
     w.line("if alt >= 0 { return alt; }");
 }
 
@@ -1637,10 +1697,17 @@ fn token_pos(depth: i32) -> String {
     return if depth == 0 { "pos" } else { `pos + ${depth}` };
 }
 
-/// The match branch `node` reads the token `depth` past `pos` in. An opener
-/// whose group `ends` closes takes the group edge; one left open, as on input
-/// the grammar rejects, reads on one token at a time.
-fn gen_sll_branch(w: &mut CodeWriter, forest: &SllForest, node: i32, depth: i32, vocabulary: &TokenVocabulary) {
+/// The match branch `node` reads the token `depth` past `pos` in, inside the
+/// function of loop `within`. An opener whose group `ends` closes takes the
+/// group edge; one left open, as on input the grammar rejects, asks.
+fn gen_sll_branch(
+    w: &mut CodeWriter,
+    forest: &SllForest,
+    node: i32,
+    depth: i32,
+    within: i32,
+    vocabulary: &TokenVocabulary,
+) {
     let Branch(all) = &forest.nodes[node] else {
         unreachable();
     };
@@ -1662,7 +1729,7 @@ fn gen_sll_branch(w: &mut CodeWriter, forest: &SllForest, node: i32, depth: i32,
         w.begin(`if ends[${at}] >= 0`);
         match &forest.nodes[g.to] {
             Alt(a) => w.line(`return ${*a};`),
-            _ => gen_sll_call(w, forest, g.to, `ends[${at}] + 1`),
+            _ => gen_sll_call(w, forest, g.to, `ends[${at}] + 1`, within),
         }
         w.end();
         w.end_with(",");
@@ -1670,7 +1737,7 @@ fn gen_sll_branch(w: &mut CodeWriter, forest: &SllForest, node: i32, depth: i32,
     for let mut i = 0; i < edges.len(); i += 1 {
         if i != fallback {
             w.begin(`${constant_patterns(&vocabulary.token_names_of(&edges[i].tokens))} =>`);
-            gen_sll_node(w, forest, edges[i].to, depth + 1, vocabulary);
+            gen_sll_node(w, forest, edges[i].to, depth + 1, within, vocabulary);
             w.end_with(",");
         }
     }
@@ -1681,7 +1748,7 @@ fn gen_sll_branch(w: &mut CodeWriter, forest: &SllForest, node: i32, depth: i32,
             w.line(`${constant_patterns(&vocabulary.token_names_of(&asking))} => {},`);
         }
         w.begin("_ =>");
-        gen_sll_node(w, forest, edges[fallback].to, depth + 1, vocabulary);
+        gen_sll_node(w, forest, edges[fallback].to, depth + 1, within, vocabulary);
         w.end_with(",");
     }
     w.end_with(";");

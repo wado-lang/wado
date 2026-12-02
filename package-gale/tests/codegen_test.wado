@@ -8322,6 +8322,15 @@ WS : ' ' -> skip ;
     let want = "a x => (s a x)\na.b.c.d.e.f y => (s a . b . c . d . e . f y)\n";
     assert parses(g4, "s", inputs) == want;
     assert parses(g4, "s", inputs, &GenerateOptions { prediction: PredictionMode::Verify }) == want;
+    // Each turn of the loop reads on in the same call, so no chain is too
+    // long for the stack.
+    let body = "let mut long = \"a\";
+for let _ of 0..<300000 { long.push_str(\".b\"); }
+long.push_str(\" y\");
+let r = parse_s(&long);
+println(`${r.ok()} ${r.tokens.len()}`);
+";
+    assert run_beside(gen_source(g4), body).stdout == "true 600003\n";
 }
 
 // The arguments may run longer than any fixed lookahead, so only stepping over
