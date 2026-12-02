@@ -39,9 +39,9 @@ def formatName : Nat → String
 
 def specInflate (format : Nat) (stream : ByteArray) : Except Zlib.Error ByteArray :=
   match format with
-  | 0 => inflateRaw {} stream
-  | 1 => inflateZlib {} stream
-  | _ => inflateGzip {} stream
+  | 0 => inflateRaw stream
+  | 1 => inflateZlib stream
+  | _ => inflateGzip stream
 
 structure Tally where
   encodes : Nat := 0

@@ -7,7 +7,9 @@ denotes, or that it denotes none. It favours being plainly the RFC over being
 fast, and the loops that consume input take fuel equal to the bits left, so
 each one is a structural recursion a proof can unfold.
 
-Where the RFC leaves a choice to the decoder, `Policy` names it.
+Where the RFC leaves a choice to the decoder, the decoder refuses: an
+incomplete code other than the single one-bit code section 3.2.7 names, and
+`HDIST` past 30, which the header admits but no valid data needs.
 -/
 
 namespace Zlib
@@ -32,17 +34,6 @@ inductive Error where
   | checksumMismatch
   | sizeMismatch
   deriving Repr, BEq, DecidableEq, Inhabited
-
-/-- The decoder's choices where RFC 1951 is silent or loose. -/
-structure Policy where
-  /-- Accept a code whose lengths leave some bit strings unassigned. RFC 1951
-  allows a single distance code of one bit (section 3.2.7); this widens that
-  to every incomplete code. -/
-  allowIncomplete : Bool := false
-  /-- Accept `HDIST` of 31 or 32. The header admits them (section 3.2.7), but
-  distance codes 30 and 31 never occur in valid data. -/
-  allowHdistPast30 : Bool := false
-  deriving Repr, Inhabited
 
 structure State where
   pos : Nat
@@ -105,12 +96,11 @@ def Huffman.used (h : Huffman) : Nat := h.symbol.size
 /-- Checks the lengths describe a prefix code. A complete code is always
 accepted; RFC 1951 itself names one incomplete code, a single code of one bit
 (section 3.2.7), which `singleBitAllowed` admits. -/
-def Huffman.check (p : Policy) (h : Huffman) (singleBitAllowed : Bool) : Except Error Unit :=
+def Huffman.check (h : Huffman) (singleBitAllowed : Bool) : Dec Unit := do
   let left := h.left
-  if left < 0 then .error .oversubscribedCode
-  else if left == 0 || p.allowIncomplete then .ok ()
-  else if singleBitAllowed && h.used == 1 && h.count[1]! == 1 then .ok ()
-  else .error .incompleteCode
+  if left < 0 then throw .oversubscribedCode
+  unless left == 0 || singleBitAllowed && h.used == 1 && h.count[1]! == 1 do
+    throw .incompleteCode
 
 /-- Reads one code, most significant bit first (section 3.1.1), and returns its
 symbol. Codes of one length are consecutive from the first code of that
@@ -153,6 +143,7 @@ def copyBack (dist len : Nat) : Dec Unit := do
   let s ← get
   if dist == 0 || dist > s.out.size then throw .distanceTooFar
   let mut out := s.out
+  -- Drops the state's reference, so the pushes below write in place.
   set { s with out := ByteArray.empty }
   for _ in [0:len] do
     out := out.push out[out.size - dist]!
@@ -204,11 +195,6 @@ def fixedDist : Huffman := Huffman.ofLengths (Array.replicate 30 5 ++ #[5, 5])
 def codeLengthOrder : Array Nat :=
   #[16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
 
-def liftExcept (e : Except Error α) : Dec α :=
-  match e with
-  | .ok a => pure a
-  | .error err => throw err
-
 /-- Reads `total` code lengths with the code length code (section 3.2.7). -/
 def readLengths (cl : Huffman) (total : Nat) : Nat → Array Nat → Dec (Array Nat)
   | 0, _ => throw .outOfFuel
@@ -229,30 +215,30 @@ def readLengths (cl : Huffman) (total : Nat) : Nat → Array Nat → Dec (Array 
     if acc.size > total then throw .codeLengthsOverrun
     readLengths cl total fuel acc
 
-def dynamicTables (p : Policy) : Dec (Huffman × Huffman) := do
+def dynamicTables : Dec (Huffman × Huffman) := do
   let hlit := (← bits 5) + 257
   let hdist := (← bits 5) + 1
   let hclen := (← bits 4) + 4
   if hlit > 286 then throw .tooManyLengthCodes
-  if hdist > 30 && !p.allowHdistPast30 then throw .tooManyDistanceCodes
+  if hdist > 30 then throw .tooManyDistanceCodes
   let mut clLengths := Array.replicate 19 0
   for i in [0:hclen] do
     clLengths := clLengths.set! codeLengthOrder[i]! (← bits 3)
   let cl := Huffman.ofLengths clLengths
-  liftExcept (cl.check p false)
+  cl.check false
   let lengths ← readLengths cl (hlit + hdist) ((← bitsLeft) + 1) #[]
   let litLengths := lengths.extract 0 hlit
   if litLengths[256]! == 0 then throw .missingEndOfBlock
   let lit := Huffman.ofLengths litLengths
   let dist := Huffman.ofLengths (lengths.extract hlit (hlit + hdist))
-  liftExcept (lit.check p true)
+  lit.check true
   -- A distance code with no lengths at all means the block is all literals
   -- (section 3.2.7); any distance symbol it meets is an invalid code.
-  if dist.used != 0 then liftExcept (dist.check p true)
+  if dist.used != 0 then dist.check true
   return (lit, dist)
 
 /-- Blocks up to and including the one with `BFINAL` set (section 3.2.3). -/
-def blocks (p : Policy) : Nat → Dec Unit
+def blocks : Nat → Dec Unit
   | 0 => throw .outOfFuel
   | fuel + 1 => do
     let final ← bit
@@ -261,18 +247,18 @@ def blocks (p : Policy) : Nat → Dec Unit
     | 0 => stored
     | 1 => codes fixedLit fixedDist ((← bitsLeft) + 1)
     | 2 => do
-      let (lit, dist) ← dynamicTables p
+      let (lit, dist) ← dynamicTables
       codes lit dist ((← bitsLeft) + 1)
     | _ => throw .reservedBlockType
-    if final == 0 then blocks p fuel
+    if final == 0 then blocks fuel
 
 /-- Decodes a raw DEFLATE stream starting at byte `start`, returning the
 output and the bit position just past the final block. -/
-def inflateAt (p : Policy) (input : ByteArray) (start : Nat) : Except Error (ByteArray × Nat) := do
-  let (_, s) ← (blocks p (input.size * 8 + 1)).run input |>.run { pos := start * 8, out := .empty }
+def inflateAt (input : ByteArray) (start : Nat) : Except Error (ByteArray × Nat) := do
+  let (_, s) ← (blocks (input.size * 8 + 1)).run input |>.run { pos := start * 8, out := .empty }
   return (s.out, s.pos)
 
-def inflateRaw (p : Policy := {}) (input : ByteArray) : Except Error ByteArray :=
-  (·.1) <$> inflateAt p input 0
+def inflateRaw (input : ByteArray) : Except Error ByteArray :=
+  (·.1) <$> inflateAt input 0
 
 end Zlib

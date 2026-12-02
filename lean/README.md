@@ -68,8 +68,6 @@ Each disagreement is printed, and its stream is kept beside the corpus.
 | Bytes after a gzip member that do not start another  | ignored      | ignored     |
 | The gzip header CRC                                  | not checked  | not checked |
 
-`Policy` in `Zlib/Inflate.lean` names the first two.
-
 ### Speed
 
 `mise run lean-zlib-check 2 1000` on 10.2 MB of input:

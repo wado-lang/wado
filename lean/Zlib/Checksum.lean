@@ -24,15 +24,14 @@ def adler32 (data : ByteArray) : UInt32 :=
 def crcBit (c : UInt32) : UInt32 :=
   if c &&& 1 == 1 then (0xEDB88320 : UInt32) ^^^ (c >>> 1) else c >>> 1
 
-def crcByteSpec (c : UInt32) (b : UInt8) : UInt32 :=
-  (List.range 8).foldl (init := c ^^^ b.toUInt32) fun c _ => crcBit c
+def crcBit8 (c : UInt32) : UInt32 :=
+  crcBit (crcBit (crcBit (crcBit (crcBit (crcBit (crcBit (crcBit c)))))))
+
+def crcByteSpec (c : UInt32) (b : UInt8) : UInt32 := crcBit8 (c ^^^ b.toUInt32)
 
 /-- The CRC preset and inverted with all ones, one bit at a time. -/
 def crc32Spec (data : ByteArray) : UInt32 :=
   data.foldl (init := (0xFFFFFFFF : UInt32)) crcByteSpec ^^^ 0xFFFFFFFF
-
-def crcBit8 (c : UInt32) : UInt32 :=
-  crcBit (crcBit (crcBit (crcBit (crcBit (crcBit (crcBit (crcBit c)))))))
 
 /-- `f` at `0` to `n - 1`. A table is stated through this, for an `n` that is a
 variable, because a proof that sees `Array.ofFn` at a literal size tries to
@@ -65,7 +64,7 @@ theorem crcByte_eq_spec (c : UInt32) (b : UInt8) : crcByte c b = crcByteSpec c b
   have hlow : (c ^^^ b.toUInt32) >>> 8 = c >>> 8 := by bv_decide
   have hround : ∀ x : UInt32, x.toNat.toUInt32 = x := fun _ => UInt32.ofNat_toNat
   rw [crcByte, crcTable, tabulate_getElem! _ _ _ hidx, hround, ← hlow, ← crcBit8_split]
-  simp [crcByteSpec, crcBit8, List.range, List.range.loop]
+  rfl
 
 theorem crc32_eq_spec (data : ByteArray) : crc32 data = crc32Spec data := by
   have : crcByte = crcByteSpec := by funext c b; exact crcByte_eq_spec c b
