@@ -1072,6 +1072,14 @@ pub fn minted_name(what: &str, serial: impl fmt::Display) -> String {
     format!("{INTERNAL_PREFIX}{what}_{serial}")
 }
 
+/// A source binding `name` told apart from others of its spelling by `serial`.
+/// It starts as the source name does, so no [`minted_name`] spells it, and the
+/// `$` keeps every source name from spelling it.
+#[must_use]
+pub fn disambiguated_name(name: &str, serial: impl fmt::Display) -> String {
+    format!("{name}{INTERNAL_PREFIX}{serial}")
+}
+
 /// `what` narrowed by `sub` (a field name, say), for [`minted_name`].
 #[must_use]
 pub fn minted_what(what: &str, sub: impl fmt::Display) -> String {

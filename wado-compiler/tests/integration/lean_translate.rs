@@ -184,6 +184,65 @@ pub fn pick(default: i32, value_1: i32) -> i32 {
 }
 
 #[test]
+fn a_renamed_local_and_a_minted_name_never_meet() {
+    let source = r#"
+pub fn pick(x: i32) -> i32 {
+    let value = 10;
+    #[allow(shadowed_name)]
+    let y = if x > 0 { let value = 20; value } else { 30 };
+    return value + y;
+}
+"#;
+    let lean = translate(source, &["pick"]).unwrap();
+    assert!(lean.contains("let «value$"), "{lean}");
+    assert!(lean.contains("let mut «$value_"), "{lean}");
+}
+
+#[test]
+fn a_reference_held_while_its_place_is_written_is_refused() {
+    let source = r#"
+struct P { x: i32 }
+pub fn later() -> i32 { let mut p = P { x: 1 }; let r = &p; p.x = 2; return r.x; }
+"#;
+    let error = translate(source, &["later"]).unwrap_err();
+    assert!(error.message.contains("`r` holds a `&`"), "{error}");
+}
+
+#[test]
+fn a_reference_is_held_past_writes_before_it_and_to_other_fields() {
+    let source = r#"
+struct P { x: List<i32>, n: i32 }
+pub fn later() -> i32 {
+    let mut p = P { x: [1], n: 0 };
+    p.x.push(2);
+    let r = &p.x;
+    p.n = 3;
+    return r.len() + p.n;
+}
+"#;
+    translate(source, &["later"]).unwrap();
+}
+
+#[test]
+fn a_guard_runs_only_where_its_pattern_holds() {
+    let source = "pub fn pick(n: i32) -> i32 { return match n { 1 && 1 / n == 1 => 1, _ => 2 }; }\n";
+    let lean = translate(source, &["pick"]).unwrap();
+    let test = lean.find("== 0 && («$scrutinee").expect(&lean);
+    let guard = lean.find("Wado.WDiv.div").expect(&lean);
+    assert!(test < guard, "{lean}");
+}
+
+#[test]
+fn a_global_whose_initializer_reaches_memory_is_refused() {
+    let source = r#"
+global ADDR: i32 = builtin::realloc(0, 0, 1, 1);
+pub fn addr() -> i32 { return ADDR; }
+"#;
+    let error = translate(source, &["addr"]).unwrap_err();
+    assert!(error.message.contains("linear memory"), "{error}");
+}
+
+#[test]
 fn a_type_that_holds_itself_is_refused() {
     let source = r#"
 pub struct Node { pub value: i32, pub next: Option<Node> }

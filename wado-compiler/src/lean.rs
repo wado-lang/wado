@@ -14,8 +14,9 @@
 //! referent mutated in place is read when the call runs, after the other
 //! arguments, as the callee would see it. Refused are a call that lends one
 //! place twice, or lends a place it also reads; one that copies a referent
-//! replaced on assignment while another argument writes it; a `&mut` stored
-//! anywhere but a parameter; and `Shared<T>`.
+//! replaced on assignment while another argument writes it; a binding that
+//! holds a `&` to a place the body writes after it; a `&mut` stored anywhere
+//! but a parameter; and `Shared<T>`.
 
 use std::fmt::{self, Write as _};
 
@@ -24,7 +25,7 @@ use crate::divergence::tir_breaks_to;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
-use crate::name::{FreeFunctionName, global_init_function, minted_name};
+use crate::name::{FreeFunctionName, disambiguated_name, global_init_function, minted_name};
 use crate::prelower_reach::function_key;
 use crate::primitive::PrimitiveType;
 use crate::tir::{
@@ -98,6 +99,7 @@ pub fn translate(flat: &FlatPackage, roots: &[String]) -> Result<String, LeanErr
         visiting: IndexSet::default(),
         types: IndexSet::default(),
         declaring: IndexSet::default(),
+        touching_memory: IndexSet::default(),
         defs: String::new(),
         type_defs: String::new(),
         refused: Vec::new(),
@@ -142,6 +144,8 @@ struct Translator<'a> {
     types: IndexSet<TypeId>,
     /// Types being declared, to refuse one that holds itself.
     declaring: IndexSet<TypeId>,
+    /// Translated functions that reach linear memory.
+    touching_memory: IndexSet<FreeFunctionName>,
     defs: String,
     type_defs: String,
     refused: Vec<LeanError>,
@@ -191,7 +195,8 @@ impl<'a> Translator<'a> {
 
     /// Translate the global `name` of `module`, and answer its Lean name. An
     /// immutable global holds what its initializer computes, so it is that
-    /// computation: Lean runs it at each read, and gets the same value.
+    /// computation: Lean runs it at each read, and gets the same value where
+    /// it reaches no linear memory. One that does is refused.
     fn global(
         &mut self,
         module: &ModuleSource,
@@ -218,19 +223,29 @@ impl<'a> Translator<'a> {
             });
         }
         let ty = self.ty(global.ty, reader)?;
-        let body = match &global.init {
+        let (body, touches_memory) = match &global.init {
             GlobalInit::Direct(value) => {
                 let mut w = FunctionWriter::bare(self, reader.to_string());
                 let value = w.expr(value)?;
-                format!("do return {value}")
+                (format!("do return {value}"), w.touches_memory)
             }
             GlobalInit::Deferred(_) => {
                 let init =
                     FreeFunctionName::from_module_source(module, &global_init_function(name));
                 self.function(&init);
-                self.lean_name(&init)
+                let touches_memory = self.touching_memory.contains(&init);
+                (self.lean_name(&init), touches_memory)
             }
         };
+        if touches_memory {
+            return Err(LeanError {
+                function: reader.to_string(),
+                message: format!(
+                    "it reads `{name}`, whose initializer reaches linear memory, and only one \
+                     that does not is translated"
+                ),
+            });
+        }
         writeln!(self.defs, "def {lean} : Wado.M {ty} := {body}\n").unwrap();
         self.done.insert(key);
         Ok(lean)
@@ -317,6 +332,47 @@ impl<'a> Translator<'a> {
                 Ok(name)
             }
             _ => Err(refuse("the type")),
+        }
+    }
+
+    /// Whether a value of `id` holds a `&` to a place of a type mutated in
+    /// place, as `Slice<T>` holds its array: Lean holds the value that place
+    /// had when the reference was made.
+    fn holds_shared_reference(&self, id: TypeId) -> bool {
+        let mut seen = IndexSet::default();
+        self.holds_shared_reference_in(id, &mut seen)
+    }
+
+    fn holds_shared_reference_in(&self, id: TypeId, seen: &mut IndexSet<TypeId>) -> bool {
+        if !seen.insert(id) {
+            return false;
+        }
+        match self.tt.get(id) {
+            ResolvedType::Ref(referent) => !self.tt.may_replace_on_assign(*referent),
+            ResolvedType::BuiltinArray(elem) => self.holds_shared_reference_in(*elem, seen),
+            ResolvedType::Tuple(elems) => elems
+                .clone()
+                .into_iter()
+                .any(|elem| self.holds_shared_reference_in(elem, seen)),
+            ResolvedType::Struct { def, type_args } => self
+                .flat
+                .structs
+                .iter()
+                .find(|s| s.represents(*def, type_args))
+                .is_some_and(|decl| {
+                    decl.fields
+                        .iter()
+                        .any(|field| self.holds_shared_reference_in(field.type_id, seen))
+                }),
+            ResolvedType::Variant { def, type_args } => self
+                .tt
+                .variant_instance_payloads(*def, type_args)
+                .is_some_and(|payloads| {
+                    payloads
+                        .into_iter()
+                        .any(|payload| self.holds_shared_reference_in(payload, seen))
+                }),
+            _ => false,
         }
     }
 
@@ -459,6 +515,24 @@ const LEAN_KEYWORDS: &[&str] = &[
     "Type",
 ];
 
+/// The builtins `Wado.Prelude` defines over `Mem`, which give another answer
+/// once memory changes, so a global whose initializer reaches one cannot be
+/// run at each read.
+const MEMORY_BUILTINS: &[&str] = &[
+    "i32_load",
+    "i32_load8_u",
+    "i32_store8",
+    "i64_load",
+    "i64_store",
+    "load",
+    "memory_copy",
+    "memory_fill",
+    "realloc",
+    "store",
+    "v128_load",
+    "v128_store",
+];
+
 /// The names the translation reads from Lean and the prelude, which a Wado name
 /// of the same spelling would shadow.
 const LEAN_NAMES_READ: &[&str] = &[
@@ -475,7 +549,7 @@ fn ident(name: &str) -> String {
         "`translate` refuses a module path that holds a guillemet, and no identifier can"
     );
     if LEAN_NAMES_READ.contains(&name) {
-        return format!("«{name}$»");
+        return format!("«{}»", disambiguated_name(name, ""));
     }
     let plain = name
         .chars()
@@ -604,6 +678,8 @@ struct FunctionWriter<'t, 'a> {
     /// The locals the body writes, which Lean declares `mut` whatever Wado
     /// does: moving a value out writes its slot.
     written: IndexSet<u32>,
+    /// Whether what it writes reads or writes linear memory.
+    touches_memory: bool,
 }
 
 impl<'t, 'a> FunctionWriter<'t, 'a> {
@@ -620,7 +696,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 if seen[local.name.as_str()] == 1 {
                     ident(&local.name)
                 } else {
-                    ident(&minted_name(&local.name, i))
+                    ident(&disambiguated_name(&local.name, i))
                 }
             })
             .collect();
@@ -650,6 +726,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             frames: Vec::new(),
             serial: 0,
             written: IndexSet::default(),
+            touches_memory: false,
         }
     }
 
@@ -712,6 +789,12 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 self.line(&format!("let mut {name} := {name}"));
             }
         }
+        if let Some(index) = stale_reference(func, body, self.tr) {
+            return Err(self.refuse(format!(
+                "`{}` holds a `&` to a place the body writes",
+                func.locals[index as usize].name
+            )));
+        }
         if returns_from_loop(body) {
             let ty = self.ty(func.return_type)?;
             self.line(&format!("let mut {RETURNED} : {ty} := default"));
@@ -720,6 +803,9 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         if func.return_type == TypeTable::UNIT && !ends_in_jump(body) {
             let done = self.returned("()");
             self.line(&done);
+        }
+        if self.touches_memory {
+            self.tr.touching_memory.insert(key);
         }
         Ok(format!("{head}{}\n", self.out))
     }
@@ -1291,9 +1377,17 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         let value = self.expr(scrutinee)?;
         let bound = self.fresh("scrutinee");
         self.line(&format!("let {bound} := {value}"));
+        // A guard is an action, which Lean would lift out of the chain to run
+        // ahead of every test, so the arm is chosen first: each guard runs
+        // only where its arm's test holds and no arm before it was chosen.
+        let chosen = arms.iter().any(|arm| arm.guard.is_some()).then(|| {
+            let chosen = self.fresh("arm");
+            self.line(&format!("let mut {chosen} : Nat := 0"));
+            chosen
+        });
         let mut lean_arms = Vec::new();
         let mut exhaustive = false;
-        for arm in arms {
+        for (number, arm) in (1..).zip(arms) {
             let mut names = Vec::new();
             let mut test = self.test(&arm.pattern, &bound, ty, &mut names)?;
             for index in &names {
@@ -1301,16 +1395,17 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 let keyword = self.binder(*index);
                 self.line(&format!("{keyword} {name} := {bound}"));
             }
-            if let Some(guard) = &arm.guard {
-                let (body, guard) = self.capture(|w| w.expr(guard))?;
-                if !body.is_empty() {
-                    return Err(self.refuse("a guard that runs statements is not translated yet"));
+            if let Some(chosen) = &chosen {
+                self.line(&format!("if {chosen} == 0 && {test} then"));
+                self.indent += 1;
+                if let Some(guard) = &arm.guard {
+                    let guard = self.expr(guard)?;
+                    self.line(&format!("if {guard} then"));
+                    self.indent += 1;
                 }
-                test = if test == "true" {
-                    guard
-                } else {
-                    format!("({test} && {guard})")
-                };
+                self.line(&format!("{chosen} := {number}"));
+                self.indent -= if arm.guard.is_some() { 2 } else { 1 };
+                test = format!("{chosen} == {number}");
             }
             let (body, value) = self.capture(|w| w.branch_value(&arm.body))?;
             let head = match (lean_arms.is_empty(), test.as_str()) {
@@ -1577,7 +1672,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     /// in place. A referent replaced on assignment is copied where the
     /// reference stands.
     fn shared_place(&self, arg: &TirExpr) -> Option<Place> {
-        let referent = referent(self.tr.tt, arg)?;
+        let referent = referent(self.tr.tt, arg.type_id)?;
         if self.tr.tt.may_replace_on_assign(referent) {
             return None;
         }
@@ -1617,7 +1712,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     /// writes it, and Lean cannot tell where.
     fn refuse_written_reference(&self, args: &[&TirExpr]) -> Result<(), LeanError> {
         for (i, arg) in args.iter().enumerate() {
-            if referent(self.tr.tt, arg).is_none() || self.shared_place(arg).is_some() {
+            if referent(self.tr.tt, arg.type_id).is_none() || self.shared_place(arg).is_some() {
                 continue;
             }
             let Some(place) = self.referenced_place(arg) else {
@@ -1676,7 +1771,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             // An argument of any other type is a value, computed before the call.
             let shared = args.iter().enumerate().any(|(j, arg)| {
                 j != *i
-                    && referent(self.tr.tt, arg).is_some()
+                    && referent(self.tr.tt, arg.type_id).is_some()
                     && match self.referenced_place(arg) {
                         // Two field paths alias where one leads into the other.
                         Some(other) => {
@@ -1684,7 +1779,9 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                                 && (other.fields.starts_with(&place.fields)
                                     || place.fields.starts_with(&other.fields))
                         }
-                        None => mentions(arg, &place.root, &self.locals),
+                        None => mentioned_locals(arg)
+                            .iter()
+                            .any(|&index| self.locals[index as usize] == place.root),
                     }
             });
             if shared {
@@ -2026,6 +2123,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             type_args.len() <= 2,
             "no builtin takes more type parameters than the prelude names"
         );
+        self.touches_memory |= MEMORY_BUILTINS.contains(&name);
         let mut parts = vec![format!("Wado.Builtin.{name}")];
         for (ty, binder) in type_args.iter().zip(["α", "β"]) {
             parts.push(format!("({binder} := {})", self.ty(*ty)?));
@@ -2070,6 +2168,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     fn callee(&mut self, func: &FunctionRef) -> String {
         let key = FreeFunctionName::from_module_source(&func.module_source, &func.name);
         self.tr.function(&key);
+        self.touches_memory |= self.tr.touching_memory.contains(&key);
         self.tr.lean_name(&key)
     }
 }
@@ -2100,9 +2199,9 @@ fn byte_array(bytes: &[u8]) -> String {
     }
 }
 
-/// What `arg` refers to, where it is a reference.
-fn referent(tt: &TypeTable, arg: &TirExpr) -> Option<TypeId> {
-    match tt.get(arg.type_id) {
+/// What a value of `ty` refers to, where it is a reference.
+fn referent(tt: &TypeTable, ty: TypeId) -> Option<TypeId> {
+    match tt.get(ty) {
         ResolvedType::Ref(referent) | ResolvedType::MutRef(referent) => Some(*referent),
         _ => None,
     }
@@ -2123,29 +2222,6 @@ fn tuple_field(tuple: &str, index: usize, len: usize) -> String {
     .read()
 }
 
-/// Whether `expr` reads the local whose Lean name is `root`.
-fn mentions(expr: &TirExpr, root: &str, locals: &[String]) -> bool {
-    struct Finder<'a> {
-        root: &'a str,
-        locals: &'a [String],
-        found: bool,
-    }
-    impl TirRefVisitor for Finder<'_> {
-        fn visit_expr(&mut self, expr: &TirExpr) {
-            if let TirExprKind::Local { index, .. } = &expr.kind {
-                self.found |= self.locals[*index as usize] == self.root;
-            }
-            self.walk_expr(expr);
-        }
-    }
-    let mut finder = Finder {
-        root,
-        locals,
-        found: false,
-    };
-    finder.visit_expr(expr);
-    finder.found
-}
 
 /// The locals declared outside `body` that it writes, in index order: what a
 /// loop over `body` carries from pass to pass.
@@ -2189,14 +2265,8 @@ impl<'w, 'a> Writes<'w, 'a> {
     }
 
     fn root(&mut self, place: &TirExpr) {
-        match &place.unmoved().kind {
-            TirExprKind::Local { index, .. } => {
-                self.written.insert(*index);
-            }
-            TirExprKind::FieldAccess { expr, .. }
-            | TirExprKind::Unary { expr, .. }
-            | TirExprKind::Cast { expr, .. } => self.root(expr),
-            _ => {}
+        if let Some((index, _)) = place_path(place) {
+            self.written.insert(index);
         }
     }
 }
@@ -2244,6 +2314,224 @@ impl TirRefVisitor for Writes<'_, '_> {
         }
         self.walk_expr(expr);
     }
+}
+
+/// A local and the field path from it to a place.
+type Path = (u32, Vec<String>);
+
+/// The place `expr` names: a local, or a field path into one, through the
+/// references and casts that leave the place as it is.
+fn place_path(expr: &TirExpr) -> Option<Path> {
+    match &expr.unmoved().kind {
+        TirExprKind::Local { index, .. } => Some((*index, Vec::new())),
+        TirExprKind::FieldAccess {
+            expr, field_name, ..
+        } => {
+            let mut path = place_path(expr)?;
+            path.1.push(field_name.clone());
+            Some(path)
+        }
+        TirExprKind::Unary { expr, .. } | TirExprKind::Cast { expr, .. } => place_path(expr),
+        _ => None,
+    }
+}
+
+/// Whether two places overlap: one leads into the other.
+fn overlaps(a: &Path, b: &Path) -> bool {
+    a.0 == b.0 && (a.1.starts_with(&b.1) || b.1.starts_with(&a.1))
+}
+
+/// A binding of `func` that holds a `&` to a place the body writes after it,
+/// where that place is of a type mutated in place: Wado's reference sees the
+/// write, and the value Lean holds for it does not. A write inside the
+/// binding's own loop counts as after it. A `&` of a type replaced on
+/// assignment is a copy in Wado too, and a parameter's referent is the
+/// caller's, which no other path in the body reaches.
+fn stale_reference(func: &TirFunction, body: &TirBlock, tr: &Translator<'_>) -> Option<u32> {
+    struct Holder {
+        local: u32,
+        at: usize,
+        /// The innermost loop around the binding, by index into `loops`.
+        within: Option<usize>,
+        reaches: Vec<Path>,
+    }
+    struct Events<'w, 'a> {
+        func: &'w TirFunction,
+        tr: &'w Translator<'a>,
+        at: usize,
+        /// Each loop's first and last position.
+        loops: Vec<(usize, usize)>,
+        open_loops: Vec<usize>,
+        holders: Vec<Holder>,
+        writes: Vec<(usize, Path)>,
+    }
+    impl Events<'_, '_> {
+        fn is_param(&self, index: u32) -> bool {
+            self.func.params.iter().any(|p| p.local_index == index)
+        }
+        fn holds_shared(&self, index: u32) -> bool {
+            !self.is_param(index)
+                && self
+                    .tr
+                    .holds_shared_reference(self.func.locals[index as usize].type_id)
+        }
+        /// The places `source` reaches: the one it names, or else every local
+        /// it reads of a type mutated in place, and every reference parameter.
+        /// A reference local it reads had its own source checked.
+        fn reaches(&self, source: &TirExpr) -> Vec<Path> {
+            if let Some(path) = place_path(source) {
+                return vec![path];
+            }
+            let tt = self.tr.tt;
+            mentioned_locals(source)
+                .into_iter()
+                .filter(|&index| {
+                    let ty = self.func.locals[index as usize].type_id;
+                    match referent(tt, ty) {
+                        Some(_) => self.is_param(index),
+                        None => !tt.may_replace_on_assign(ty),
+                    }
+                })
+                .map(|index| (index, Vec::new()))
+                .collect()
+        }
+        fn hold(&mut self, local: u32, source: &TirExpr) {
+            if self.holds_shared(local) {
+                let reaches = self.reaches(source);
+                self.holders.push(Holder {
+                    local,
+                    at: self.at,
+                    within: self.open_loops.last().copied(),
+                    reaches,
+                });
+            }
+        }
+        fn write(&mut self, place: &TirExpr) {
+            if let Some(path) = place_path(place) {
+                self.writes.push((self.at, path));
+            }
+        }
+    }
+    impl TirRefVisitor for Events<'_, '_> {
+        fn visit_stmt(&mut self, stmt: &TirStmt) {
+            self.at += 1;
+            match &stmt.kind {
+                TirStmtKind::Let {
+                    local_index,
+                    value: Some(value),
+                    ..
+                } => self.hold(*local_index, value),
+                TirStmtKind::LetDestructure { pattern, value } => {
+                    for index in pattern_bindings(pattern) {
+                        self.hold(index, value);
+                    }
+                }
+                TirStmtKind::Loop { .. } => {
+                    self.open_loops.push(self.loops.len());
+                    self.loops.push((self.at, self.at));
+                    self.walk_stmt(stmt);
+                    let open = self.open_loops.pop().expect("the loop pushed above");
+                    self.loops[open].1 = self.at;
+                    return;
+                }
+                _ => {}
+            }
+            self.walk_stmt(stmt);
+        }
+        fn visit_expr(&mut self, expr: &TirExpr) {
+            self.at += 1;
+            match &expr.kind {
+                TirExprKind::Assign { target, value } => {
+                    if let TirExprKind::Local { index, .. } = &target.kind {
+                        self.hold(*index, value);
+                    }
+                    self.write(target);
+                }
+                TirExprKind::Match {
+                    expr: scrutinee,
+                    arms,
+                } => {
+                    for arm in arms {
+                        for index in pattern_bindings(&arm.pattern) {
+                            self.hold(index, scrutinee);
+                        }
+                    }
+                }
+                TirExprKind::Call { func, args, .. } if args.iter().any(|a| referent(self.tr.tt, a.expr.type_id).is_some()) => {
+                    // A callee the program lacks is refused where it is
+                    // called; until then each reference counts as written.
+                    let written = self.tr.mut_params(func).ok();
+                    for (i, arg) in args.iter().enumerate() {
+                        if matches!(self.tr.tt.get(arg.expr.type_id), ResolvedType::MutRef(_))
+                            && written.as_ref().is_none_or(|w| w.contains(&i))
+                        {
+                            self.write(&arg.expr);
+                        }
+                    }
+                }
+                _ => {}
+            }
+            self.walk_expr(expr);
+        }
+    }
+    let mut events = Events {
+        func,
+        tr,
+        at: 0,
+        loops: Vec::new(),
+        open_loops: Vec::new(),
+        holders: Vec::new(),
+        writes: Vec::new(),
+    };
+    events.visit_block(body);
+    let after = |holder: &Holder, at: usize| {
+        at > holder.at
+            || holder.within.is_some_and(|l| {
+                let (first, last) = events.loops[l];
+                (first..=last).contains(&at)
+            })
+    };
+    events
+        .holders
+        .iter()
+        .find(|holder| {
+            events.writes.iter().any(|(at, written)| {
+                after(holder, *at) && holder.reaches.iter().any(|reached| overlaps(reached, written))
+            })
+        })
+        .map(|holder| holder.local)
+}
+
+/// The locals `expr` reads.
+fn mentioned_locals(expr: &TirExpr) -> IndexSet<u32> {
+    struct Reads(IndexSet<u32>);
+    impl TirRefVisitor for Reads {
+        fn visit_expr(&mut self, expr: &TirExpr) {
+            if let TirExprKind::Local { index, .. } = &expr.kind {
+                self.0.insert(*index);
+            }
+            self.walk_expr(expr);
+        }
+    }
+    let mut reads = Reads(IndexSet::default());
+    reads.visit_expr(expr);
+    reads.0
+}
+
+/// The locals `pattern` binds.
+fn pattern_bindings(pattern: &TirPattern) -> IndexSet<u32> {
+    struct Bindings(IndexSet<u32>);
+    impl TirRefVisitor for Bindings {
+        fn visit_pattern(&mut self, pattern: &TirPattern) {
+            if let TirPattern::Binding { local_index, .. } = pattern {
+                self.0.insert(*local_index);
+            }
+            self.walk_pattern(pattern);
+        }
+    }
+    let mut bindings = Bindings(IndexSet::default());
+    bindings.visit_pattern(pattern);
+    bindings.0
 }
 
 /// Whether a `return` stands anywhere in `block`.
