@@ -1213,18 +1213,6 @@ impl Keys {
             Keys::Set(mine) => mine.meets(set),
         }
     }
-
-    /// Whether some key is in `self`, `a` and `b` alike.
-    fn meets_both(&self, a: &ObjectTypes, b: &ObjectTypes) -> bool {
-        match self {
-            Keys::One(k) => a.contains(*k) && b.contains(*k),
-            Keys::Set(mine) => {
-                let mut both = ObjectTypes::default();
-                both.union_meet(a, b);
-                mine.meets(&both)
-            }
-        }
-    }
 }
 
 /// One read or write of an object: where it happens, through which operand,
@@ -1458,7 +1446,7 @@ pub(super) struct HeapFrame {
     /// Accesses to classify once every class is final.
     accesses: Vec<AccessSite>,
     /// What the calls may write, gathered once for every query that asks.
-    call_writes: OnceLock<CallWrites>,
+    call_writes: OnceLock<CallAccess>,
     calls: Vec<ExprId>,
     /// Each call's result node and its span of `call_args`, in `calls` order.
     call_nodes: Vec<(OperandNode, Range<usize>)>,
@@ -2445,48 +2433,61 @@ impl HeapFrame {
         reach: Option<&Reach>,
         answered: &impl Fn(Operand) -> bool,
     ) -> bool {
+        let mut access = CallAccess::default();
+        self.add_call_access(effects, body, call, effect, &mut access);
+        access.may(&self.classes, keys, reach, answered)
+    }
+
+    /// Add what `call` may `effect` to `out`, as far as no query decides it.
+    fn add_call_access(
+        &self,
+        effects: &HeapEffects,
+        body: &Body,
+        call: ExprId,
+        effect: Effect,
+        out: &mut CallAccess,
+    ) {
         if effect == Effect::Write && !effects.returns(body, call) {
-            return false;
+            return;
         }
-        let h_escapes = reach.is_none_or(|r| r.foreign || r.anything);
         let (target, args) = call_parts(effects, body, call);
-        if h_escapes && keys.meets(&target.elsewhere(effect)) {
-            return true;
-        }
-        args.iter().enumerate().any(|(j, &a)| {
-            if answered(a) {
-                return false;
-            }
-            let n = match self.lookup(effects, body, a) {
-                OperandNode::None => return false,
+        out.elsewhere.union(&target.elsewhere(effect));
+        for (j, &arg) in args.iter().enumerate() {
+            let node = match self.lookup(effects, body, arg) {
+                OperandNode::None => continue,
                 OperandNode::Unknown => None,
                 OperandNode::Node(n) => Some(n),
             };
-            let met = |depth: usize, below: bool| {
-                n.is_none_or(|n| {
-                    self.classes
-                        .levels(n, depth, below)
-                        .into_iter()
-                        .any(|level| meets(&self.classes, reach, level))
-                })
+            let mut push = |keys: ObjectTypes, depth: usize, below: bool| {
+                if !keys.is_empty() {
+                    out.through_args.push(ArgAccess {
+                        arg,
+                        keys,
+                        levels: node.map(|n| self.classes.levels(n, depth, below)),
+                    });
+                }
             };
-            let ty = body.operand_type(a);
+            let ty = body.operand_type(arg);
             match target {
                 Target::Summary(t) => {
                     let reached = effects.reach(ty);
-                    t.access(effect).depths(j).any(|(depth, types)| {
-                        keys.meets_both(types, &reached) && met(depth, depth == DEEPEST)
-                    })
+                    for (depth, types) in t.access(effect).depths(j) {
+                        let mut both = ObjectTypes::default();
+                        both.union_meet(types, &reached);
+                        push(both, depth, depth == DEEPEST);
+                    }
                 }
                 Target::Builtin(declaration) => {
-                    let (touched, deep) = builtin_touches(effects, declaration, ty);
-                    (effect == Effect::Read || declaration.mut_params.contains(&j))
-                        && keys.meets(&touched)
-                        && met(0, deep)
+                    if effect == Effect::Read || declaration.mut_params.contains(&j) {
+                        let (touched, deep) = builtin_touches(effects, declaration, ty);
+                        push(ObjectTypes::clone(&touched), 0, deep);
+                    }
                 }
-                Target::Opaque { .. } => keys.meets(&effects.reach(ty)) && met(0, true),
+                Target::Opaque { .. } => {
+                    push(ObjectTypes::clone(&effects.reach(ty)), 0, true);
+                }
             }
-        })
+        }
     }
 
     /// Whether a store, or a call through an argument `answered` rejects, may
@@ -2674,74 +2675,18 @@ impl HeapFrame {
         reach: Option<&Reach>,
         answered: &impl Fn(Operand) -> bool,
     ) -> bool {
-        let calls = self
-            .call_writes
-            .get_or_init(|| self.gather_call_writes(effects, body));
-        let h_escapes = reach.is_none_or(|r| r.foreign || r.anything);
+        let calls = self.call_writes.get_or_init(|| {
+            let mut out = CallAccess::default();
+            for &call in &self.calls {
+                self.add_call_access(effects, body, call, Effect::Write, &mut out);
+            }
+            out
+        });
         self.accesses.iter().any(|a| {
             a.effect == Effect::Write
                 && a.keys.meets(keys)
                 && meets(&self.classes, reach, Level::Class(a.node))
-        }) || (h_escapes && keys.meets(&calls.elsewhere))
-            || calls.through_args.iter().any(|w| {
-                !answered(w.arg)
-                    && keys.meets(&w.keys)
-                    && w.levels.as_ref().is_none_or(|levels| {
-                        levels
-                            .iter()
-                            .any(|&level| meets(&self.classes, reach, level))
-                    })
-            })
-    }
-
-    /// [`Self::call_may_keys`] for a write, over every call, with the parts
-    /// that do not depend on the query worked out once.
-    fn gather_call_writes(&self, effects: &HeapEffects, body: &Body) -> CallWrites {
-        let mut out = CallWrites::default();
-        for &call in &self.calls {
-            if !effects.returns(body, call) {
-                continue;
-            }
-            let (target, args) = call_parts(effects, body, call);
-            out.elsewhere.union(&target.elsewhere(Effect::Write));
-            for (j, &arg) in args.iter().enumerate() {
-                let node = match self.lookup(effects, body, arg) {
-                    OperandNode::None => continue,
-                    OperandNode::Unknown => None,
-                    OperandNode::Node(n) => Some(n),
-                };
-                let mut push = |keys: ObjectTypes, depth: usize, below: bool| {
-                    if !keys.is_empty() {
-                        out.through_args.push(ArgWrite {
-                            arg,
-                            keys,
-                            levels: node.map(|n| self.classes.levels(n, depth, below)),
-                        });
-                    }
-                };
-                let ty = body.operand_type(arg);
-                match target {
-                    Target::Summary(t) => {
-                        let reached = effects.reach(ty);
-                        for (depth, types) in t.writes.depths(j) {
-                            let mut both = ObjectTypes::default();
-                            both.union_meet(types, &reached);
-                            push(both, depth, depth == DEEPEST);
-                        }
-                    }
-                    Target::Builtin(declaration) => {
-                        if declaration.mut_params.contains(&j) {
-                            let (touched, deep) = builtin_touches(effects, declaration, ty);
-                            push(ObjectTypes::clone(&touched), 0, deep);
-                        }
-                    }
-                    Target::Opaque { .. } => {
-                        push(ObjectTypes::clone(&effects.reach(ty)), 0, true);
-                    }
-                }
-            }
-        }
-        out
+        }) || calls.may(&self.classes, &Keys::Set(Arc::clone(keys)), reach, answered)
     }
 
     /// Whether objects `local` holds, once it also holds what `other` holds,
@@ -2810,20 +2755,42 @@ impl HeapFrame {
 /// See [`HeapFrame::written_holders`].
 pub(super) struct WrittenHolders(Vec<u32>);
 
-/// See [`HeapFrame::gather_call_writes`].
+/// What some calls may read or write, as [`HeapFrame::add_call_access`] adds it.
 #[derive(Default)]
-struct CallWrites {
-    /// What the calls may write among objects held elsewhere.
+struct CallAccess {
+    /// The object types they may access among objects held elsewhere.
     elsewhere: ObjectTypes,
-    through_args: Vec<ArgWrite>,
+    through_args: Vec<ArgAccess>,
 }
 
-/// The object types a call may write through argument `arg`, at `levels`
+/// The object types a call may access through argument `arg`, at `levels`
 /// (`None`: wherever, its node unknown).
-struct ArgWrite {
+struct ArgAccess {
     arg: Operand,
     keys: ObjectTypes,
     levels: Option<Vec<Level>>,
+}
+
+impl CallAccess {
+    /// Whether the calls may access a `keys` object `reach` covers, other
+    /// than through an argument `answered` accepts.
+    fn may(
+        &self,
+        classes: &Classes,
+        keys: &Keys,
+        reach: Option<&Reach>,
+        answered: &impl Fn(Operand) -> bool,
+    ) -> bool {
+        let h_escapes = reach.is_none_or(|r| r.foreign || r.anything);
+        (h_escapes && keys.meets(&self.elsewhere))
+            || self.through_args.iter().any(|w| {
+                !answered(w.arg)
+                    && keys.meets(&w.keys)
+                    && w.levels.as_ref().is_none_or(|levels| {
+                        levels.iter().any(|&level| meets(classes, reach, level))
+                    })
+            })
+    }
 }
 
 /// The classes one class's objects are in or reach.

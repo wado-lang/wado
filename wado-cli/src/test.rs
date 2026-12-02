@@ -999,8 +999,8 @@ async fn compile_artifact(
 ) -> CompileOutcome {
     let compile_start = Instant::now();
     let scope = run_cache.scoped();
-    // A file with no test runs nothing, so its component would be discarded. The
-    // optimizer reports nothing, so `O0` lands every diagnostic.
+    // A file with no test runs nothing, so its component would be discarded.
+    // `O0` removes no code, so every diagnostic still lands.
     let untested = std::fs::read_to_string(&path).is_ok_and(|source| {
         !wado_compiler::parse(&source)
             .ast

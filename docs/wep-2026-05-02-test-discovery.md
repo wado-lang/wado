@@ -95,11 +95,11 @@ source-order test schedule.
 
 ### Files without test blocks
 
-Parsed and compiled for validation, at `-O0`: the optimizer reports nothing,
-so every diagnostic still lands. The component is discarded, never loaded or
-executed. A compile failure in such a file fails the `wado test` invocation (non-zero
-exit) and is reported on the compile axis of the summary, separate from
-test pass/fail.
+Parsed and compiled for validation, at `-O0`: the optimizer removes no code
+there, so every diagnostic still lands. The component is discarded, never
+loaded or executed. A compile failure in such a file fails the `wado test`
+invocation (non-zero exit) and is reported on the compile axis of the summary,
+separate from test pass/fail.
 
 ### Reporting
 
