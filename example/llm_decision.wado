@@ -72,7 +72,7 @@ impl Display for Answer {
     fn fmt(&self, f: &mut Formatter) {
         match self {
             Choice(a) => {
-                let p = a.probabilities.map(|p| p.get(a.choice).unwrap());
+                let p = a.probabilities.map(|all| all.get(a.choice).unwrap());
                 f.write_str(`${a.choice}${note("probability", p)}`);
             },
             Score(a) => f.write_str(`${a.score:.2}${note("confidence", a.confidence)}`),
