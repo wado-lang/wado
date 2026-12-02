@@ -19,9 +19,9 @@ internal fn reader<S: AsStrSlice, R: AsStrSlice>(
 /// A formatting trait's method (`Display::fmt`, `Inspect::inspect`), writing
 /// `self` to `f`.
 internal fn formatter<S: AsStrSlice>(name: S) -> FnSpec {
-    let mut f = FnSpec::new(name);
-    f.set_receiver("&self").add_param({ name: "f", type: "&mut Formatter" });
-    return f;
+    return method(name, "&self", [
+        { name: "f", type: "&mut Formatter" },
+    ], Vis::Private);
 }
 
 /// A method writing `self`: `params` after `&mut self`.
