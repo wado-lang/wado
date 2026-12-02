@@ -1,7 +1,8 @@
 # Gale Development Guide
 
-Gale is a Wado-native ANTLR4-compatible parser generator. The rules below hold
-for every change; the rest lives in companion docs:
+Gale is a Wado-native ANTLR4-compatible parser generator. The
+`wado-package-standard` skill says where each kind of file goes. The rules
+below hold for every change; the rest lives in companion docs:
 
 - [`docs/design.md`](./docs/design.md) — the goals, and the phase layers each module belongs to.
 - [`docs/antlr4-compatibility.md`](./docs/antlr4-compatibility.md) — the compatibility contract, prediction / codegen design, soundness invariants, the descriptor pipeline with its setup (the ANTLR4 submodule, a JDK), and triage.
