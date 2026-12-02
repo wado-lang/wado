@@ -148,9 +148,10 @@ pub async fn run(opts: LeanOptions) -> Result<(), CliExit> {
     let result = wado_compiler::dump_with_options(&source, &host, Some(&opts.input), options, None)
         .await
         .map_err(|_bail| CliExit::silent_failure(1))?;
+    // A compile that stopped before monomorphization has reported why.
     let text = result
         .lean
-        .expect("a compile past monomorphization translated the roots")
+        .ok_or(CliExit::silent_failure(1))?
         .map_err(CliExit::error)?;
     if let Some(file) = opts.output {
         fs::write(&file, text).map_err(|e| CliExit::error(format!("writing '{file}': {e}")))

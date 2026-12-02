@@ -124,6 +124,73 @@ pub fn twice() {
 }
 
 #[test]
+fn a_place_lent_and_written_by_another_argument_is_refused() {
+    let source = r#"
+fn bump(v: &mut i32) -> i32 { *v += 1; return *v; }
+fn scale(v: &mut i32, x: i32) -> i32 { return *v * 10 + x; }
+pub fn twice() -> i32 {
+    let mut v = 0;
+    #[allow(lost_write)]
+    let r = scale(&mut v, bump(&mut v));
+    return r;
+}
+"#;
+    let error = translate(source, &["twice"]).unwrap_err();
+    assert!(error.message.contains("lends `v`"), "{error}");
+}
+
+#[test]
+fn a_shared_place_is_read_when_the_call_runs() {
+    let source = r#"
+struct S { xs: List<i32>, n: i32 }
+fn grow(s: &mut S) -> i32 { s.n += 1; return 5; }
+fn put(xs: &mut List<i32>, v: i32) { xs.push(v); }
+pub fn twice() -> i32 {
+    let mut s = S { xs: [], n: 0 };
+    put(&mut s.xs, grow(&mut s));
+    return s.n;
+}
+"#;
+    let lean = translate(source, &["twice"]).unwrap();
+    let grow = lean.find("← grow s").expect(&lean);
+    let put = lean.find("← put s.xs").expect(&lean);
+    assert!(grow < put, "{lean}");
+}
+
+#[test]
+fn a_tuple_element_is_written_through_the_pairs_lean_nests() {
+    let source = "pub fn first() -> i32 { let mut t = [1, 2, 3]; t.1 = 5; return t.1; }\n";
+    let lean = translate(source, &["first"]).unwrap();
+    assert!(
+        lean.contains("t := { t with snd := { t.snd with fst := (5 : Int32) } }"),
+        "{lean}"
+    );
+}
+
+#[test]
+fn a_name_the_translation_reads_is_never_a_local() {
+    let source = r#"
+pub fn pick(default: i32, value_1: i32) -> i32 {
+    let x = match default { 0 => value_1, _ => 2 };
+    return x;
+}
+"#;
+    let lean = translate(source, &["pick"]).unwrap();
+    assert!(lean.contains("def pick («default$» : Int32) (value_1 : Int32)"), "{lean}");
+    assert!(lean.contains("let mut «$value_"), "{lean}");
+}
+
+#[test]
+fn a_type_that_holds_itself_is_refused() {
+    let source = r#"
+pub struct Node { pub value: i32, pub next: Option<Node> }
+pub fn head(n: Node) -> i32 { return n.value; }
+"#;
+    let error = translate(source, &["head"]).unwrap_err();
+    assert!(error.message.contains("holds itself"), "{error}");
+}
+
+#[test]
 fn recursion_is_refused() {
     let source = "pub fn down(n: i32) -> i32 { if n == 0 { return 0; } return down(n - 1); }\n";
     let error = translate(source, &["down"]).unwrap_err();
