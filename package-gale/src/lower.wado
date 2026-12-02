@@ -2565,7 +2565,16 @@ fn lower_alt_scan_element(
     );
     if se matches { Repeat(_) | OptionalLookahead(_) } {
         let basic_follow = ctx.analysis.first_of_elements_from(alt_elements, i + 1);
-        se = rebind_scan_repeat_caller_follow(se, basic_follow, alt_elements, i, ctx, reaches_rule_tail, rule_name);
+        se = rebind_scan_repeat_caller_follow(
+            se,
+            basic_follow,
+            alt_elements,
+            i,
+            ctx,
+            reaches_rule_tail,
+            rule_name,
+            outer_suffix,
+        );
     }
     return se;
 }
@@ -4553,7 +4562,13 @@ fn lower_repeat_exit_stamps<S: AsStrSlice>(
     }
     let [exit, after_iteration] = repeat_continuations(kind, gate_caller_follow, alt_elements, index, outer_suffix, ctx);
     // Inside a group the continuation runs on past the group's alternative.
-    let continuation_elements = follow_elements_of(alt_elements, outer_suffix);
+    // Within a continuation scan it stops at the group: a loop's body suffix
+    // holds the loop again, so following it would never end.
+    let continuation_elements = if ctx.lowering_continuation {
+        *alt_elements
+    } else {
+        follow_elements_of(alt_elements, outer_suffix)
+    };
     let mut static_scan = || lower_continuation_scan(
         non_greedy,
         kind,
@@ -4671,7 +4686,11 @@ fn lower_continuation_scan<S: AsStrSlice>(
     if !wants_scan || !reaches_rule_tail && ctx.analysis.tail_is_nullable_deep(alt_elements, index + 1) {
         return ContinuationScan {};
     }
-    let Some(elements) = lower_scan_continuation_elements(alt_elements, index, ctx) else {
+    let enclosing = ctx.lowering_continuation;
+    ctx.lowering_continuation = true;
+    let lowered = lower_scan_continuation_elements(alt_elements, index, ctx);
+    ctx.lowering_continuation = enclosing;
+    let Some(elements) = lowered else {
         return ContinuationScan {};
     };
     if !reaches_rule_tail {

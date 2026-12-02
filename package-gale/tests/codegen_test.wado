@@ -2588,6 +2588,22 @@ test "a rule optional whose follow starts alike skips where only the follow matc
     assert got == "final x = y; => (s (d final (i x) = y ;))\nfinal a b; => (s (d final (t a) (i b) ;))\nlate final a b = c; var d; => (s (d late final (t a) (i b) = c ;) (d var (i d) ;))\n";
 }
 
+global SCANNED_RULE_OPTIONAL_BEFORE_ITS_FOLLOW_G4: String = "
+grammar T;
+s : d+ 'end' | d+ 'stop' ;
+d : ('final' t? | 'var') i ('=' ID)? ';' ;
+t : ID ;
+i : ID ;
+ID : [a-z]+ ;
+WS : ' ' -> skip ;
+";
+
+test "a scanned rule optional whose follow starts alike agrees with the simulator" {
+    let verify = GenerateOptions { prediction: PredictionMode::Verify };
+    let got = parses(SCANNED_RULE_OPTIONAL_BEFORE_ITS_FOLLOW_G4, "s", ["final x = y; stop", "final a b; end"], &verify);
+    assert got == "final x = y; stop => (s (d final (i x) = y ;) stop)\nfinal a b; end => (s (d final (t a) (i b) ;) end)\n";
+}
+
 global LOOP_BODY_CALL_G4: String = "
 grammar T;
 s : '{' cs? ('default' ':' cs?)? '}' ;
