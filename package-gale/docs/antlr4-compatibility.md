@@ -29,7 +29,7 @@ interpretation. Every such grammar is listed under
 Where accepting a construct would require inventing behavior — the result is
 ambiguous, or context-defined with no single forced answer — Gale rejects
 loudly instead of guessing. The canonical statement of this rule is the
-"Compatibility" in [`AGENTS.md`](../AGENTS.md#compatibility).
+[Compatibility](../AGENTS.md#compatibility) section of `AGENTS.md`.
 
 The contract binds **capability**, not byte-for-byte output. Parse
 trees, token streams, and semantics must match ANTLR4; an incidental
@@ -1560,7 +1560,7 @@ diagnostic environment variables (`WADO_TRACE`,
 
 ## See Also
 
-- [`AGENTS.md`](../AGENTS.md) — the rules for every change: compatibility principle, license hygiene, codegen, inlined runtime, tests.
+- [`AGENTS.md`](../AGENTS.md) — the rules for every change: compatibility, license hygiene, codegen, tests.
 - [`dead-ends.md`](./dead-ends.md) — the prediction, predicate and lexer approaches that failed.
 - [`TODO.md`](../TODO.md) — open compatibility / performance work.
 - [`design.md`](./design.md) — Gale's overall design.

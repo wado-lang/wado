@@ -21,10 +21,11 @@ for every change; the rest lives in companion docs:
 Gale accepts every well-formed grammar upstream `antlr4` accepts; a real-world
 `.g4` that ANTLR4 accepts but Gale rejects is a Gale bug. The one exception is
 `import Foo = Bar;` (claim (a) in [`docs/antlr4-compatibility.md`](./docs/antlr4-compatibility.md)).
-The published jar is the oracle: where a test and the jar disagree, the test is
-wrong.
+The published jar is the oracle, and a test that disagrees with it is wrong. The
+exception is a bug in ANTLR4 itself, which Gale does not reproduce: the test
+pins the corrected answer and says why, by an upstream report or the jar
+contradicting itself.
 
-- A bug in ANTLR4 itself is not reproduced: a test pins the corrected answer and says why, by an upstream report or the jar contradicting itself.
 - Parse trees, tokens, and semantics must match; a rendering difference that carries no structure may diverge (e.g. the `<EOF>` marker in `toStringTree()`).
 - Gale may accept a grammar ANTLR4 rejects only when Gale's language model fixes its meaning, and rejects loudly where accepting would mean guessing. Each such grammar is listed, with its meaning confirmed against the jar, under "Grammars Gale accepts and ANTLR4 rejects" in [`docs/antlr4-compatibility.md`](./docs/antlr4-compatibility.md).
 
@@ -45,8 +46,8 @@ wrong.
 ## Tests
 
 `wado test package-gale` and `wado test package-gale-rust` are the whole check
-for Gale work. `mise run test-wado` leaves out the first; CI runs it as
-`test-gale-o2`, which also catches what a compiler change miscompiles.
+for Gale work. `mise run test-wado` leaves out `package-gale`, which CI runs as
+`test-gale-o2`; that run also catches what a compiler change miscompiles.
 
 - Pass the package directory, never a glob: the descriptor corpus sits one directory deeper (`tests/antlr4-compat/drivers/<Category>/`), and a glob that misses it passes.
 - A test of anything that imports `codegen.wado` belongs in `tests/codegen_test.wado`, and one of a pass below it in `tests/lower_test.wado`. Each test file compiles the part of the generator it reaches, so the two files pay for it once each. Nothing enforces this; a slow compile in `wado test` output shows the breach.

@@ -890,8 +890,9 @@ fn gen_runtime_fragment<S: AsStrSlice>(rt: &mut InlinedRuntime, src: S) {
             continue;
         }
         after_attr = false;
-        assert !line.trim_start().starts_with("//"), "a runtime fragment carries no comment: it would land in every generated parser";
-        if !in_use && !line.trim_start().starts_with("use ") {
+        let code = line.trim_start();
+        assert !code.starts_with("//"), "a runtime fragment carries no comment: it would land in every generated parser";
+        if !in_use && !code.starts_with("use ") {
             rt.code.raw(&line);
             rt.code.raw("\n");
             continue;
