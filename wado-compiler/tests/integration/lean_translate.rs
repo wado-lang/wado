@@ -225,7 +225,8 @@ pub fn later() -> i32 {
 
 #[test]
 fn a_guard_runs_only_where_its_pattern_holds() {
-    let source = "pub fn pick(n: i32) -> i32 { return match n { 1 && 1 / n == 1 => 1, _ => 2 }; }\n";
+    let source =
+        "pub fn pick(n: i32) -> i32 { return match n { 1 && 1 / n == 1 => 1, _ => 2 }; }\n";
     let lean = translate(source, &["pick"]).unwrap();
     let test = lean.find("== 0 && («$scrutinee").expect(&lean);
     let guard = lean.find("Wado.WDiv.div").expect(&lean);

@@ -2222,7 +2222,6 @@ fn tuple_field(tuple: &str, index: usize, len: usize) -> String {
     .read()
 }
 
-
 /// The locals declared outside `body` that it writes, in index order: what a
 /// loop over `body` carries from pass to pass.
 fn written_outside(body: &TirBlock, tr: &Translator<'_>) -> Vec<u32> {
@@ -2237,59 +2236,171 @@ fn written_outside(body: &TirBlock, tr: &Translator<'_>) -> Vec<u32> {
 
 /// The locals `body` writes, and those it declares.
 fn writes(body: &TirBlock, tr: &Translator<'_>) -> (IndexSet<u32>, IndexSet<u32>) {
-    let mut writes = Writes::new(tr);
-    writes.visit_block(body);
-    (writes.written, writes.declared)
+    let mut events = Events::new(tr, None);
+    events.visit_block(body);
+    (events.written_roots(), events.declared)
 }
 
 /// The locals evaluating `expr` writes.
 fn writes_in(expr: &TirExpr, tr: &Translator<'_>) -> IndexSet<u32> {
-    let mut writes = Writes::new(tr);
-    writes.visit_expr(expr);
-    writes.written
+    let mut events = Events::new(tr, None);
+    events.visit_expr(expr);
+    events.written_roots()
 }
 
-struct Writes<'w, 'a> {
+/// A binding that holds a reference, where [`stale_reference`] asks.
+struct Holder {
+    local: u32,
+    at: usize,
+    /// The innermost loop around the binding, by index into `Events::loops`.
+    within: Option<usize>,
+    reaches: Vec<Path>,
+}
+
+/// What a body does to its places, in the order it does it: the places it
+/// writes, the locals it declares, and, given the function, the bindings that
+/// hold a reference to a place of a type mutated in place.
+struct Events<'w, 'a> {
     tr: &'w Translator<'a>,
-    written: IndexSet<u32>,
+    func: Option<&'w TirFunction>,
+    at: usize,
+    /// Each loop's first and last position.
+    loops: Vec<(usize, usize)>,
+    open_loops: Vec<usize>,
+    writes: Vec<(usize, Path)>,
     declared: IndexSet<u32>,
+    holders: Vec<Holder>,
 }
 
-impl<'w, 'a> Writes<'w, 'a> {
-    fn new(tr: &'w Translator<'a>) -> Self {
+impl<'w, 'a> Events<'w, 'a> {
+    fn new(tr: &'w Translator<'a>, func: Option<&'w TirFunction>) -> Self {
         Self {
             tr,
-            written: IndexSet::default(),
+            func,
+            at: 0,
+            loops: Vec::new(),
+            open_loops: Vec::new(),
+            writes: Vec::new(),
             declared: IndexSet::default(),
+            holders: Vec::new(),
         }
     }
 
-    fn root(&mut self, place: &TirExpr) {
-        if let Some((index, _)) = place_path(place) {
-            self.written.insert(index);
+    fn written_roots(&self) -> IndexSet<u32> {
+        self.writes.iter().map(|(_, (root, _))| *root).collect()
+    }
+
+    fn write(&mut self, place: &TirExpr) {
+        if let Some(path) = place_path(place) {
+            self.writes.push((self.at, path));
         }
+    }
+
+    fn is_param(func: &TirFunction, index: u32) -> bool {
+        func.params.iter().any(|p| p.local_index == index)
+    }
+
+    /// Record `local` as a holder where it holds a reference to a place of a
+    /// type mutated in place, with the places `source` reaches: the one it
+    /// names, or else every local it reads of a type mutated in place, and
+    /// every reference parameter. A reference local it reads had its own
+    /// source recorded.
+    fn hold(&mut self, local: u32, source: &TirExpr) {
+        let Some(func) = self.func else {
+            return;
+        };
+        let tt = self.tr.tt;
+        if Self::is_param(func, local)
+            || !self
+                .tr
+                .holds_shared_reference(func.locals[local as usize].type_id)
+        {
+            return;
+        }
+        let reaches = match place_path(source) {
+            Some(path) => vec![path],
+            None => mentioned_locals(source)
+                .into_iter()
+                .filter(|&index| {
+                    let ty = func.locals[index as usize].type_id;
+                    match referent(tt, ty) {
+                        Some(_) => Self::is_param(func, index),
+                        None => !tt.may_replace_on_assign(ty),
+                    }
+                })
+                .map(|index| (index, Vec::new()))
+                .collect(),
+        };
+        self.holders.push(Holder {
+            local,
+            at: self.at,
+            within: self.open_loops.last().copied(),
+            reaches,
+        });
     }
 }
 
-impl TirRefVisitor for Writes<'_, '_> {
+impl TirRefVisitor for Events<'_, '_> {
     fn visit_stmt(&mut self, stmt: &TirStmt) {
-        if let TirStmtKind::Let { local_index, .. } = &stmt.kind {
-            self.declared.insert(*local_index);
+        self.at += 1;
+        match &stmt.kind {
+            TirStmtKind::Let {
+                local_index, value, ..
+            } => {
+                self.declared.insert(*local_index);
+                if let Some(value) = value {
+                    self.hold(*local_index, value);
+                }
+            }
+            TirStmtKind::LetDestructure { pattern, value } => {
+                for index in pattern_bindings(pattern) {
+                    self.hold(index, value);
+                }
+            }
+            TirStmtKind::Loop { .. } => {
+                self.open_loops.push(self.loops.len());
+                self.loops.push((self.at, self.at));
+                self.walk_stmt(stmt);
+                let open = self.open_loops.pop().expect("the loop pushed above");
+                self.loops[open].1 = self.at;
+                return;
+            }
+            _ => {}
         }
         self.walk_stmt(stmt);
     }
+
     fn visit_pattern(&mut self, pattern: &TirPattern) {
         if let TirPattern::Binding { local_index, .. } = pattern {
             self.declared.insert(*local_index);
         }
         self.walk_pattern(pattern);
     }
+
     fn visit_expr(&mut self, expr: &TirExpr) {
+        self.at += 1;
         match &expr.kind {
-            TirExprKind::Assign { target, .. } => self.root(target),
+            TirExprKind::Assign { target, value } => {
+                if let TirExprKind::Local { index, .. } = &target.kind {
+                    self.hold(*index, value);
+                }
+                self.write(target);
+            }
+            TirExprKind::Match {
+                expr: scrutinee,
+                arms,
+            } => {
+                for arm in arms {
+                    for index in pattern_bindings(&arm.pattern) {
+                        self.hold(index, scrutinee);
+                    }
+                }
+            }
             // `&mut p`, or a `&mut` parameter passed on, as `lent_place`
-            // reads them. A callee the program lacks is refused where it
-            // is called; until then each `&mut` counts.
+            // reads them. Only a call that lends anything has its callee
+            // asked, since `$contract_clause` has no declaration to ask. A
+            // callee the program lacks is refused where it is called; until
+            // then each `&mut` counts.
             TirExprKind::Call { func, args, .. } => {
                 let lent: Vec<usize> = (0..args.len())
                     .filter(|&i| {
@@ -2299,13 +2410,11 @@ impl TirRefVisitor for Writes<'_, '_> {
                         )
                     })
                     .collect();
-                // Only a call that lends anything has its callee asked:
-                // `$contract_clause` has no declaration to ask.
                 if !lent.is_empty() {
                     let written = self.tr.mut_params(func).ok();
                     for i in lent {
                         if written.as_ref().is_none_or(|w| w.contains(&i)) {
-                            self.root(&args[i].expr);
+                            self.write(&args[i].expr);
                         }
                     }
                 }
@@ -2348,141 +2457,7 @@ fn overlaps(a: &Path, b: &Path) -> bool {
 /// assignment is a copy in Wado too, and a parameter's referent is the
 /// caller's, which no other path in the body reaches.
 fn stale_reference(func: &TirFunction, body: &TirBlock, tr: &Translator<'_>) -> Option<u32> {
-    struct Holder {
-        local: u32,
-        at: usize,
-        /// The innermost loop around the binding, by index into `loops`.
-        within: Option<usize>,
-        reaches: Vec<Path>,
-    }
-    struct Events<'w, 'a> {
-        func: &'w TirFunction,
-        tr: &'w Translator<'a>,
-        at: usize,
-        /// Each loop's first and last position.
-        loops: Vec<(usize, usize)>,
-        open_loops: Vec<usize>,
-        holders: Vec<Holder>,
-        writes: Vec<(usize, Path)>,
-    }
-    impl Events<'_, '_> {
-        fn is_param(&self, index: u32) -> bool {
-            self.func.params.iter().any(|p| p.local_index == index)
-        }
-        fn holds_shared(&self, index: u32) -> bool {
-            !self.is_param(index)
-                && self
-                    .tr
-                    .holds_shared_reference(self.func.locals[index as usize].type_id)
-        }
-        /// The places `source` reaches: the one it names, or else every local
-        /// it reads of a type mutated in place, and every reference parameter.
-        /// A reference local it reads had its own source checked.
-        fn reaches(&self, source: &TirExpr) -> Vec<Path> {
-            if let Some(path) = place_path(source) {
-                return vec![path];
-            }
-            let tt = self.tr.tt;
-            mentioned_locals(source)
-                .into_iter()
-                .filter(|&index| {
-                    let ty = self.func.locals[index as usize].type_id;
-                    match referent(tt, ty) {
-                        Some(_) => self.is_param(index),
-                        None => !tt.may_replace_on_assign(ty),
-                    }
-                })
-                .map(|index| (index, Vec::new()))
-                .collect()
-        }
-        fn hold(&mut self, local: u32, source: &TirExpr) {
-            if self.holds_shared(local) {
-                let reaches = self.reaches(source);
-                self.holders.push(Holder {
-                    local,
-                    at: self.at,
-                    within: self.open_loops.last().copied(),
-                    reaches,
-                });
-            }
-        }
-        fn write(&mut self, place: &TirExpr) {
-            if let Some(path) = place_path(place) {
-                self.writes.push((self.at, path));
-            }
-        }
-    }
-    impl TirRefVisitor for Events<'_, '_> {
-        fn visit_stmt(&mut self, stmt: &TirStmt) {
-            self.at += 1;
-            match &stmt.kind {
-                TirStmtKind::Let {
-                    local_index,
-                    value: Some(value),
-                    ..
-                } => self.hold(*local_index, value),
-                TirStmtKind::LetDestructure { pattern, value } => {
-                    for index in pattern_bindings(pattern) {
-                        self.hold(index, value);
-                    }
-                }
-                TirStmtKind::Loop { .. } => {
-                    self.open_loops.push(self.loops.len());
-                    self.loops.push((self.at, self.at));
-                    self.walk_stmt(stmt);
-                    let open = self.open_loops.pop().expect("the loop pushed above");
-                    self.loops[open].1 = self.at;
-                    return;
-                }
-                _ => {}
-            }
-            self.walk_stmt(stmt);
-        }
-        fn visit_expr(&mut self, expr: &TirExpr) {
-            self.at += 1;
-            match &expr.kind {
-                TirExprKind::Assign { target, value } => {
-                    if let TirExprKind::Local { index, .. } = &target.kind {
-                        self.hold(*index, value);
-                    }
-                    self.write(target);
-                }
-                TirExprKind::Match {
-                    expr: scrutinee,
-                    arms,
-                } => {
-                    for arm in arms {
-                        for index in pattern_bindings(&arm.pattern) {
-                            self.hold(index, scrutinee);
-                        }
-                    }
-                }
-                TirExprKind::Call { func, args, .. } if args.iter().any(|a| referent(self.tr.tt, a.expr.type_id).is_some()) => {
-                    // A callee the program lacks is refused where it is
-                    // called; until then each reference counts as written.
-                    let written = self.tr.mut_params(func).ok();
-                    for (i, arg) in args.iter().enumerate() {
-                        if matches!(self.tr.tt.get(arg.expr.type_id), ResolvedType::MutRef(_))
-                            && written.as_ref().is_none_or(|w| w.contains(&i))
-                        {
-                            self.write(&arg.expr);
-                        }
-                    }
-                }
-                _ => {}
-            }
-            self.walk_expr(expr);
-        }
-    }
-    let mut events = Events {
-        func,
-        tr,
-        at: 0,
-        loops: Vec::new(),
-        open_loops: Vec::new(),
-        holders: Vec::new(),
-        writes: Vec::new(),
-    };
+    let mut events = Events::new(tr, Some(func));
     events.visit_block(body);
     let after = |holder: &Holder, at: usize| {
         at > holder.at
@@ -2496,7 +2471,11 @@ fn stale_reference(func: &TirFunction, body: &TirBlock, tr: &Translator<'_>) -> 
         .iter()
         .find(|holder| {
             events.writes.iter().any(|(at, written)| {
-                after(holder, *at) && holder.reaches.iter().any(|reached| overlaps(reached, written))
+                after(holder, *at)
+                    && holder
+                        .reaches
+                        .iter()
+                        .any(|reached| overlaps(reached, written))
             })
         })
         .map(|holder| holder.local)
