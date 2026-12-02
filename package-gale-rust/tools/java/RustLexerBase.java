@@ -14,7 +14,7 @@ public abstract class RustLexerBase extends Lexer {
     }
 
     public boolean FloatLiteralPossible() {
-        return _input.LA(-1) != '.';
+        return _input.LA(-1) != '.' || _input.LA(-2) == '.';
     }
 
     public boolean FloatDotPossible() {

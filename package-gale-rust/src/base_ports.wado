@@ -9,8 +9,10 @@ internal fn sof(prev: i32) -> bool {
     return prev == -1;
 }
 
-internal fn float_literal_possible(prev: i32) -> bool {
-    return prev != '.' as i32;
+/// A float after one `.` is a tuple index (`t.0.1`); after `..` it bounds a
+/// range.
+internal fn float_literal_possible(before_prev: i32, prev: i32) -> bool {
+    return prev != '.' as i32 || before_prev == '.' as i32;
 }
 
 internal fn float_dot_possible(next: i32) -> bool {
