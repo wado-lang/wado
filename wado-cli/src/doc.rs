@@ -301,7 +301,7 @@ async fn analyze(
     filename: &str,
     invocations: InvocationIndex,
 ) -> Result<Semantics, CliExit> {
-    let sem = semantics_for_world(source, host, Some(filename), None, invocations, false).await;
+    let sem = semantics_for_world(source, host, Some(filename), None, invocations).await;
     if host.has_errors() {
         return Err(CliExit::silent_failure(1));
     }
@@ -715,7 +715,6 @@ mod format_contract_tests {
             Some("./demo.wado"),
             None,
             InvocationIndex::new(),
-            false,
         ));
         assert!(
             !host.has_errors(),

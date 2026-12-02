@@ -95,10 +95,9 @@ old meaning. The place classification was found twice, then the capture
 prepass, as a compiler crash. Last was the move check, which admitted a
 dangling reference.
 
-The checks read the AST for three reasons. The language service builds
-`Semantics` with `build_tir` off, so it has no TIR. Reify emits only live
-functions, so a check over TIR would miss a dead function's error. And reify
-marks moves from the modes, so the modes must exist before reify runs.
+The checks read the AST for two reasons. Reify emits only live functions, so a
+check over TIR would miss a dead function's error. And reify marks moves from
+the modes, so the modes must exist before reify runs.
 
 Two neighbours are not of this kind. `stale_reference` already reads TIR, after
 monomorphization, since it judges each instance. `unused_variables` reads
@@ -120,8 +119,7 @@ Checks                     — TIR in, diagnostics out
 Until
 [the checks read sugar rather than TIR](#the-checks-read-sugar-rather-than-tir),
 the code still differs from this design. The checks read the AST, reify gates
-on liveness and `build_tir`, and `CaptureWritesCollector` decides a closure's
-captures.
+on liveness, and `CaptureWritesCollector` decides a closure's captures.
 
 ### Phase order
 
@@ -146,7 +144,7 @@ monomorphize → lower → optimize → codegen
 ```
 
 The language service runs through `checks` and stops there. The batch path
-runs on into the downstream pipeline. Both build TIR, so `build_tir` goes.
+runs on into the downstream pipeline. Both build TIR.
 
 ### TypeSystem — the pipeline-wide type knowledge
 
@@ -956,8 +954,7 @@ The five readers in "Every check reads the sugar itself" each interpret the
 sugar on their own. Each step below lands on its own, and the `compile_error`
 fixtures pass unchanged after each, positions included.
 
-- [ ] Reify on the language service's path too, without rehydrating the
-  snapshot, and delete `build_tir`.
+- [x] Reify on the language service's path too, and delete `build_tir`.
 - [ ] Reify every body whose walk is clean and whose declarations resolved,
   live or not, and move the liveness gate to a prune after the checks.
 - [ ] Emit each parameter default, field default and `contract` clause once in

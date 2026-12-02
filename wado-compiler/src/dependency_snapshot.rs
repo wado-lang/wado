@@ -173,7 +173,6 @@ async fn build(load: &LoadResult, host: &ErasedHost<'_>, key: &Key) -> Option<Se
     let semantics = semantics_with_logger(
         loaded,
         &logger,
-        true,
         None,
         None,
         &LivenessScope::Compilation,

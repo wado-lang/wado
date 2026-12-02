@@ -865,7 +865,6 @@ async fn package_unused_diagnostics_body(
     let sem = semantics::semantics_with_logger(
         load,
         &logger,
-        false,
         None,
         None,
         &scope,
@@ -2017,7 +2016,6 @@ fn build_after_load<H: CompilerHost>(
     let mut sem = semantics::semantics_with_logger(
         load_result,
         logger,
-        true,
         options.coverage,
         options
             .profile

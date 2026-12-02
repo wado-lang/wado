@@ -187,7 +187,6 @@ fn build_snapshot(coverage: Option<CoverageScope>, profile: Option<Applied<'_>>)
     let sem = semantics_with_logger(
         load_result,
         &logger,
-        true,
         coverage,
         profile,
         &LivenessScope::Compilation,
