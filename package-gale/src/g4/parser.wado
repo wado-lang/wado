@@ -57,7 +57,7 @@ use {
     INVALID_ESCAPE,
 } from "./lexer.wado";
 use { char_at } from "../runtime/lex.wado";
-use { push_unique } from "../list_util.wado";
+use { intern_str, push_unique } from "../list_util.wado";
 use { rule_alts_labeled } from "../ir_shape.wado";
 use { find_attr_refs } from "../attr_scan.wado";
 use { scan_balanced, split_top_level_commas, ident_start, is_rule_name_upper, skip_ws } from "./scan.wado";
@@ -363,7 +363,7 @@ impl G4Parser {
                 }
                 self.advance();
                 let mode_name_tok = self.expect(G4Token::Identifier)?;
-                current_mode = intern_mode(&mut mode_names, &mode_name_tok.text);
+                current_mode = intern_str(&mut mode_names, &mode_name_tok.text);
                 self.expect(G4Token::Semicolon)?;
                 continue;
             }
@@ -1373,14 +1373,14 @@ impl G4Parser {
                 },
                 "pushMode" => {
                     let mode_name = self.parse_lexer_command_arg("pushMode", false)?;
-                    actions.push_mode = intern_mode(mode_names, &mode_name);
+                    actions.push_mode = intern_str(mode_names, &mode_name);
                 },
                 "popMode" => {
                     actions.pop_mode = true;
                 },
                 "mode" => {
                     let mode_name = self.parse_lexer_command_arg("mode", false)?;
-                    actions.set_mode = intern_mode(mode_names, &mode_name);
+                    actions.set_mode = intern_str(mode_names, &mode_name);
                 },
                 "channel" => {
                     self.expect(G4Token::LParen)?;
@@ -1686,16 +1686,6 @@ fn scalar_char_range(lo: i32, hi: i32) -> LexerElement {
         return LexerElement::CharRange([ranges[0].start, ranges[0].end]);
     }
     return LexerElement::CharClass(CharClass { ranges, negated: false });
-}
-
-fn intern_mode(mode_names: &mut List<String>, name: &String) -> i32 {
-    for let mut i = 0; i < mode_names.len(); i += 1 {
-        if mode_names[i] == name.as_str_slice() {
-            return i;
-        }
-    }
-    mode_names.push(name.to_string());
-    return mode_names.len() - 1;
 }
 
 fn action_language_from_options(options: &List<GrammarOption>) -> ActionLanguage {

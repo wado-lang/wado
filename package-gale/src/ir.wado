@@ -3,7 +3,7 @@ use { Span } from "./runtime/lex.wado";
 use { ParseError } from "./g4/parse_error.wado";
 use { escape_ident, to_snake_case, to_lower, to_pascal_case, literal_const_name } from "./ident.wado";
 use { HashMap } from "core:collections";
-use { dedup_append_arr, index_of_str, push_unique } from "./list_util.wado";
+use { dedup_append_arr, index_of_str, intern_str, push_unique } from "./list_util.wado";
 use {
     ActionLanguage,
     ActionSource,
@@ -1553,7 +1553,7 @@ internal fn find_lexer_rule<S: AsStrSlice>(all_rules: &List<LexerRule>, name: S)
 fn rebase_lexer_rules(g: &Grammar, modes: &mut List<String>, channels: &mut List<String>) -> List<LexerRule> {
     let mut mode_remap: List<i32> = [];
     for let mn of &g.mode_names {
-        mode_remap.push(find_or_add_mode(modes, mn));
+        mode_remap.push(intern_str(modes, mn));
     }
     let mut chan_remap: List<i32> = [];
     for let cn of &g.channels {
@@ -1583,26 +1583,10 @@ fn rebase_lexer_rules(g: &Grammar, modes: &mut List<String>, channels: &mut List
     return out;
 }
 
-fn find_or_add_mode<S: AsStrSlice>(modes: &mut List<String>, name: S) -> i32 {
-    for let mut i = 0; i < modes.len(); i += 1 {
-        if modes[i] == name.as_str_slice() {
-            return i;
-        }
-    }
-    modes.push(name.to_string());
-    return modes.len() - 1;
-}
-
 /// Allocate a channel id for `name`. User channel ids start at 2
 /// (0=DEFAULT, 1=HIDDEN are predefined by ANTLR4).
 fn find_or_add_channel<S: AsStrSlice>(channels: &mut List<String>, name: S) -> i32 {
-    for let mut i = 0; i < channels.len(); i += 1 {
-        if channels[i] == name.as_str_slice() {
-            return i + 2;
-        }
-    }
-    channels.push(name.to_string());
-    return channels.len() - 1 + 2;
+    return intern_str(channels, name) + 2;
 }
 
 /// Walk every parser rule in `grammar` and fill any `snake_name` / `field_name`
