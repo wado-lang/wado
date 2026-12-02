@@ -1,8 +1,41 @@
 #![internal("./*.wado", "../codegen.wado", "../lexer_dump.wado", "../../tests/**", "../../tools/**")]
 use { FOLLOW_PARAM } from "../ident.wado";
 use { Visibility } from "../ir_vocab.wado";
-use { CodeWriter } from "wado-lang:wadopoet";
+use { CodeWriter, FnSpec, ParamSpec, Vis } from "wado-lang:wadopoet";
 use { FOLLOW_LINK_ID } from "../runtime/follow.wado";
+
+/// A method reading `self`: `params` after `&self`, returning `ret`.
+internal fn reader<S: AsStrSlice, R: AsStrSlice>(
+    name: S,
+    params: List<ParamSpec>,
+    ret: R,
+    vis: Vis = Vis::Private,
+) -> FnSpec {
+    let mut f = FnSpec::new(name, vis);
+    f.set_receiver("&self").set_return_type(ret);
+    for let p of params {
+        f.add_param(p);
+    }
+    return f;
+}
+
+/// A formatting trait's method (`Display::fmt`, `Inspect::inspect`), writing
+/// `self` to `f`.
+internal fn formatter<S: AsStrSlice>(name: S) -> FnSpec {
+    let mut f = FnSpec::new(name);
+    f.set_receiver("&self").add_param({ name: "f", type: "&mut Formatter" });
+    return f;
+}
+
+/// A method writing `self`: `params` after `&mut self`.
+internal fn mutator<S: AsStrSlice>(name: S, params: List<ParamSpec>, vis: Vis = Vis::Private) -> FnSpec {
+    let mut f = FnSpec::new(name, vis);
+    f.set_receiver("&mut self");
+    for let p of params {
+        f.add_param(p);
+    }
+    return f;
+}
 
 /// Emit a `// rule visibility: <name> (ignored by codegen, matches ANTLR4)`
 /// comment for a rule whose .g4 source carried a `public` / `private` /

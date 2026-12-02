@@ -19,12 +19,12 @@ use {
 } from "../gir/lexer_gir.wado";
 use { char_pat, src_byte, byte_lit, literal_char_mismatches } from "./lexer_char_emit.wado";
 use { gen_lexer_match_fns, gen_lexer_apply_fns, gen_lexer_leaf, apply_fn_name } from "./lexer_matcher_gen.wado";
-use { constant_patterns, open_chain_arm } from "./gen_util.wado";
+use { constant_patterns, mutator, open_chain_arm, reader } from "./gen_util.wado";
 use { dedup_append_arr } from "../list_util.wado";
 use { SuperOp, gen_super_interface, super_emit_hook_expr } from "../superclass_emit.wado";
 use { MemberDecls } from "../java2wado/jmembers.wado";
 use { LEXER_MODE_FIELD, LEXER_MODE_READER, LEXER_SET_MODE_FIELD } from "../action_translate.wado";
-use { CodeWriter, StructSpec, ImplSpec, FnSpec, GlobalSpec, Vis, wado } from "wado-lang:wadopoet";
+use { CodeWriter, StructSpec, ImplSpec, FnSpec, GlobalSpec, ParamSpec, Vis, wado } from "wado-lang:wadopoet";
 
 internal fn gen_lexer<S: AsStrSlice>(
     w: &mut CodeWriter,
@@ -84,13 +84,10 @@ fn gen_lexer_struct(w: &mut CodeWriter, members: &MemberDecls, surface: &LexerSu
     f.add_generic("S: AsStrSlice");
     f.add_param({ name: "input", type: "S" });
     f.set_return_type("Lexer");
-    let mut f2 = FnSpec::new("at_end");
-    f2.set_receiver("&self");
-    f2.set_return_type("bool");
     ImplSpec::new("Lexer").emit(w, |w| {
         f.emit(w, |w| w.line("return Lexer { src: input.as_str_slice(), pos: 0 };"));
         w.blank();
-        f2.emit(w, |w| w.line("return self.pos >= self.src.len();"));
+        reader("at_end", [], "bool").emit(w, |w| w.line("return self.pos >= self.src.len();"));
 
         if surface.commit_latches {
             gen_lexer_action_methods(w, surface, vis);
@@ -110,10 +107,9 @@ fn gen_lexer_struct(w: &mut CodeWriter, members: &MemberDecls, surface: &LexerSu
 /// `reset_actions`: the sink is the whole run's output, not one token's.
 fn gen_lexer_emit_fn(w: &mut CodeWriter, vis: Vis) {
     w.blank();
-    let mut fe = FnSpec::new("emit", vis);
-    fe.set_receiver("&mut self");
-    fe.add_param({ name: "s", type: "String" });
-    fe.emit(w, |w| w.line("self.act_output.push_str(&s);"));
+    mutator("emit", [
+        { name: "s", type: "String" },
+    ], vis).emit(w, |w| w.line("self.act_output.push_str(&s);"));
 }
 
 fn gen_lexer_action_methods(w: &mut CodeWriter, surface: &LexerSurface, vis: Vis) {
@@ -123,10 +119,10 @@ fn gen_lexer_action_methods(w: &mut CodeWriter, surface: &LexerSurface, vis: Vis
     // The type / channel latches are seeded with what the tournament decided, so
     // an action reading `$type` sees the token's current type as ANTLR's would,
     // and one that writes neither leaves the outcome unchanged.
-    let mut fr = FnSpec::new("reset_actions");
-    fr.set_receiver("&mut self");
-    fr.add_param({ name: "kind", type: "i32" });
-    fr.add_param({ name: "channel", type: "i32" });
+    let mut fr = mutator("reset_actions", [
+        { name: "kind", type: "i32" },
+        { name: "channel", type: "i32" },
+    ]);
     if surface.mode_commands {
         fr.add_param({ name: "depth", type: "i32" });
         if surface.current_mode {
@@ -177,10 +173,10 @@ fn gen_lexer_action_methods(w: &mut CodeWriter, surface: &LexerSurface, vis: Vis
 /// field instead, so a read after it fails loudly rather than answering the mode
 /// just left.
 fn gen_lexer_mode_commands(w: &mut CodeWriter, vis: Vis, surface: &LexerSurface) {
-    let mut fp = FnSpec::new("push_mode", vis);
-    fp.set_receiver("&mut self");
-    fp.add_param({ name: "m", type: "i32" });
-    fp.emit(w, |w| {
+    let mode: List<ParamSpec> = [
+        { name: "m", type: "i32" },
+    ];
+    mutator("push_mode", mode, vis).emit(w, |w| {
         gen_one_mode_command_assert(w);
         w.line("self.act_push_mode = m;");
         w.line("self.act_mode_depth += 1;");
@@ -188,9 +184,7 @@ fn gen_lexer_mode_commands(w: &mut CodeWriter, vis: Vis, surface: &LexerSurface)
     });
     w.blank();
 
-    let mut fo = FnSpec::new("pop_mode", vis);
-    fo.set_receiver("&mut self");
-    fo.emit(w, |w| {
+    mutator("pop_mode", [], vis).emit(w, |w| {
         gen_one_mode_command_assert(w);
         w.line("self.act_pop_mode = true;");
         w.line("self.act_mode_depth -= 1;");
@@ -198,10 +192,7 @@ fn gen_lexer_mode_commands(w: &mut CodeWriter, vis: Vis, surface: &LexerSurface)
     });
     w.blank();
 
-    let mut fs = FnSpec::new("set_mode", vis);
-    fs.set_receiver("&mut self");
-    fs.add_param({ name: "m", type: "i32" });
-    fs.emit(w, |w| {
+    mutator("set_mode", mode, vis).emit(w, |w| {
         gen_one_mode_command_assert(w);
         w.line(`self.${LEXER_SET_MODE_FIELD} = m;`);
     });
@@ -227,10 +218,7 @@ fn gen_current_mode_write<S: AsStrSlice>(w: &mut CodeWriter, surface: &LexerSurf
 /// `X`. The assert covers the one mode the `Lexer` cannot name — `pop_mode`'s
 /// restore target.
 fn gen_current_mode_reader(w: &mut CodeWriter, vis: Vis) {
-    let mut f = FnSpec::new(&LEXER_MODE_READER, vis);
-    f.set_receiver("&self");
-    f.set_return_type("i32");
-    f.emit(w, |w| {
+    reader(&LEXER_MODE_READER, [], "i32", vis).emit(w, |w| {
         w.line(`if self.${LEXER_SET_MODE_FIELD} >= 0 { return self.${LEXER_SET_MODE_FIELD}; }`);
         w.line(
             `assert self.${LEXER_MODE_FIELD} >= 0, "\$mode after pop_mode reads a mode only the mode stack holds";`,
@@ -246,10 +234,7 @@ fn gen_one_mode_command_assert(w: &mut CodeWriter) {
 }
 
 fn lexer_reader<S: AsStrSlice, S1: AsStrSlice>(w: &mut CodeWriter, name: S, field: S1, vis: Vis) {
-    let mut f = FnSpec::new(name, vis);
-    f.set_receiver("&self");
-    f.set_return_type("i32");
-    f.emit(w, |w| w.line(`return self.${field};`));
+    reader(name, [], "i32", vis).emit(w, |w| w.line(`return self.${field};`));
 }
 
 fn lexer_setter<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
@@ -259,16 +244,13 @@ fn lexer_setter<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     field: S2,
     vis: Vis,
 ) {
-    let mut f = FnSpec::new(name, vis);
-    f.set_receiver("&mut self");
-    f.add_param({ name: arg.to_string(), type: "i32" });
-    f.emit(w, |w| w.line(`self.${field} = ${arg};`));
+    mutator(name, [
+        { name: arg.to_string(), type: "i32" },
+    ], vis).emit(w, |w| w.line(`self.${field} = ${arg};`));
 }
 
 fn lexer_flag<S: AsStrSlice, S1: AsStrSlice>(w: &mut CodeWriter, name: S, field: S1, vis: Vis) {
-    let mut f = FnSpec::new(name, vis);
-    f.set_receiver("&mut self");
-    f.emit(w, |w| w.line(`self.${field} = true;`));
+    mutator(name, [], vis).emit(w, |w| w.line(`self.${field} = true;`));
 }
 
 /// Emit a `MODE_<NAME>` constant per lexer mode so a `language = Wado` action
