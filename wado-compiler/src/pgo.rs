@@ -975,10 +975,7 @@ mod tests {
             ("wado-pgo 3\nmodule a\nfn ab f\n", 3),
             ("wado-pgo 3\nmodule a\nfn 00000000000000ab\n", 3),
             ("wado-pgo 3\nmodule a\nfn 00000000000000ab f\n0 0\n", 4),
-            (
-                "wado-pgo 3\nmodule a\nfn 00000000000000ab f\n0 1\n0 2\n",
-                5,
-            ),
+            ("wado-pgo 3\nmodule a\nfn 00000000000000ab f\n0 1\n0 2\n", 5),
             ("wado-pgo 3\nmodule a\nmodule a\n", 3),
             (
                 "wado-pgo 3\nmodule a\nfn 00000000000000ab f\n0 1\n\
