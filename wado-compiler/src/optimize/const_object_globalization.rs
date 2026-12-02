@@ -739,7 +739,7 @@ fn is_closed_const_aggregate(
     siblings: &SiblingConsts,
 ) -> bool {
     gate.is_reference_type(body.exprs[expr].type_id)
-        && is_globalizable_const(body, expr, gate, &mut siblings.set.clone())
+        && is_closed_const_over(body, Operand::Expr(expr), gate, &siblings.set)
 }
 
 /// The arguments of a call to `func_id` that qualify.
@@ -992,7 +992,7 @@ fn let_stmt_qualifies(
     if references_one_binding(body, value) {
         return decline("initializer only references another binding");
     }
-    if !is_globalizable_const_operand(body, value, gate, &mut siblings.set.clone()) {
+    if !is_closed_const_over(body, value, gate, &siblings.set) {
         return decline("initializer is not a closed constant");
     }
     if let Some(why) = readonly_body_violation(body, aliases, local_index, gate) {
@@ -1219,7 +1219,7 @@ fn sibling_const_locals(
                 && !mutated.contains(local_index)
                 && !sc.set.contains(local_index)
                 && gate.is_reference_type(*type_id)
-                && is_globalizable_const_operand(body, *value, gate, &mut sc.set.clone())
+                && is_closed_const_over(body, *value, gate, &sc.set)
             {
                 sc.set.insert(*local_index);
                 sc.defs.insert(*local_index, *value);
@@ -1346,11 +1346,33 @@ fn count_reads_of(body: &Body, node: NodeRef, wanted: &IndexSet<u32>) -> IndexMa
     counts
 }
 
+/// Whether `op` is a closed constant, the locals in `consts` counting as ones.
+fn is_closed_const_over(body: &Body, op: Operand, gate: &Gate<'_>, consts: &IndexSet<u32>) -> bool {
+    let mut bound = Bound {
+        consts,
+        bound_here: IndexSet::default(),
+    };
+    is_globalizable_const_operand(body, op, gate, &mut bound)
+}
+
+/// The locals that hold a closed constant: the ones known beforehand, and the
+/// ones the walk binds itself, kept apart so a question does not copy the first.
+struct Bound<'a> {
+    consts: &'a IndexSet<u32>,
+    bound_here: IndexSet<u32>,
+}
+
+impl Bound<'_> {
+    fn contains(&self, local: &u32) -> bool {
+        self.bound_here.contains(local) || self.consts.contains(local)
+    }
+}
+
 fn is_globalizable_const_operand(
     body: &Body,
     op: Operand,
     gate: &Gate<'_>,
-    bound: &mut IndexSet<u32>,
+    bound: &mut Bound<'_>,
 ) -> bool {
     match op {
         // A promoted operand is a closed constant only if its value graph node is
@@ -1369,7 +1391,7 @@ fn is_globalizable_const(
     body: &Body,
     expr: ExprId,
     gate: &Gate<'_>,
-    bound: &mut IndexSet<u32>,
+    bound: &mut Bound<'_>,
 ) -> bool {
     match &body.exprs[expr].kind {
         ExprKind::EnumConstruct { .. } => true,
@@ -1423,7 +1445,7 @@ fn is_globalizable_const(
     }
 }
 
-fn block_is_const(body: &Body, block: BlockId, gate: &Gate<'_>, bound: &mut IndexSet<u32>) -> bool {
+fn block_is_const(body: &Body, block: BlockId, gate: &Gate<'_>, bound: &mut Bound<'_>) -> bool {
     let stmts = &body.blocks[block].stmts;
     let Some((last, init)) = stmts.split_last() else {
         return false;
@@ -1442,7 +1464,7 @@ fn block_is_const(body: &Body, block: BlockId, gate: &Gate<'_>, bound: &mut Inde
         if !is_globalizable_const_operand(body, value, gate, bound) {
             return false;
         }
-        bound.insert(local_index);
+        bound.bound_here.insert(local_index);
     }
     match &body.stmts[last].kind {
         StmtKind::Expr(e) => e
