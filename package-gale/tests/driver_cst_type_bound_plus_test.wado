@@ -1,0 +1,32 @@
+//! A `+` bound list that may end the type nested in a bound's return type, or
+//! the bounds of the item around it. Under `verify` the parser builds exact's
+//! tree, which the published ANTLR4 jar gives too (`tools/antlr4_oracle.wado`),
+//! and reports where the tournament picks otherwise.
+
+use tbp from "./grammars/type_bound_plus.g4"
+    with {
+        generator: {
+            module: "../src/generator.wado",
+            options: { prediction: "verify" },
+            output_dir: "./generated/cst_type_bound_plus",
+        },
+    };
+
+global INPUT: String = "fn f() where T: , F: G() -> H +";
+
+test "a `+` after a nested return type ends the outer bounds" {
+    let result = match tbp::parse(INPUT) {
+        Ok(r) => r,
+        Err(m) => m.parse,
+    };
+    assert result.ok();
+    let tree = tbp::to_string_tree(&result);
+    assert tree == "(function_ fn f ( ) where (item (type_ (noBounds (bound T))) :) , (item (type_ (noBounds (bound F))) : (bounds (bound G ( ) -> (type_ (noBounds (bound H)))) +)))", tree;
+}
+
+#[TODO]
+test "the tournament agrees with the simulator on a `+` after a nested return type" {
+    if let Err(m) = tbp::parse(INPUT) {
+        panic(`${m}`);
+    }
+}
