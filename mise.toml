@@ -26,7 +26,16 @@ run = """
 #!/usr/bin/env bash
 set -xe -o pipefail
 mise install
+mise run setup-git
 """
+
+# `.gitattributes` names this driver for the files CI's tidy job records again,
+# so a merge takes the other side's copy rather than stopping on a conflict that
+# only recording again resolves. Git keeps a driver in its config, not in the
+# tree, and merges with conflict markers where none is configured.
+[tasks.setup-git]
+description = "Configure the git merge driver the regenerated baselines use"
+run = "git config merge.regenerated.driver 'cp %B %A'"
 
 [tasks.on-task-done]
 description = "Format, clippy-fix, update golden fixtures, regenerate stdlib docs, and test"
@@ -435,6 +444,16 @@ run = """
 set -xe -o pipefail
 mise run test-stdlib O2 --coverage=lcov,baseline --coverage-include=stdlib
 cp build/coverage/baseline.json tools/stdlib-coverage.json
+mise run update-fuel
+"""
+
+# Unlike the coverage baseline, these only record what the code does, so CI's
+# tidy job rewrites them on every pull request.
+[tasks.update-fuel]
+description = "Record the benchmarks' profiles (pgo/*.pgo) again, then rewrite benchmark/fuel.json"
+run = """
+#!/usr/bin/env bash
+set -xe -o pipefail
 tools/dev-bin.sh wado test --pgo benchmark package-gale-highlight-html
 ./tools/exclusive.sh test-fuel node benchmark/fuel.ts write
 """
