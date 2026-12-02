@@ -41,7 +41,7 @@ contradicting itself.
 - Keep generated code byte-identical for grammars that do not use a feature (actions, FOLLOW gates, ATN, `trace`): gate every emit site on the feature.
 - Keep the ATN off any shape the static path is proven to lex or predict as the jar does, by a proof rather than inputs where the two agree: an ATN-class rule inlines about a thousand lines of runtime. A change to what routes to the ATN, or to a static prediction trigger, runs the shapes it newly includes and newly excludes through `mise run oracle-gale <grammar.g4> <start_rule> < input` (`--tokens` for the lexer) before it is reported.
 - A new lexer strategy is a new plan node in `gir/lexer_gir.wado`, never a branch in one consumer: `settle_lexer` settles the routes and plans once into `LexerDecisions`, which the emit and `gale dump --lexer` both read.
-- Every byte of `src/runtime/` lands in every generated parser, so only what that parser uses goes there. A string-level test helper lives in `tests/support/`, and a type only the generator needs outside `src/runtime/`, as the `.g4` lexer's `Token` does.
+- Every byte of `src/runtime/` lands in every generated parser, so only what that parser uses goes there, and no comment (`mise run check-gale-runtime`). A string-level test helper lives in `tests/support/`, and a type only the generator needs outside `src/runtime/`, as the `.g4` lexer's `Token` does.
 
 ## Tests
 

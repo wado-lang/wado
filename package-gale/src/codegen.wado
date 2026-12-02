@@ -890,7 +890,6 @@ fn gen_runtime_fragment<S: AsStrSlice>(rt: &mut InlinedRuntime, src: S) {
             continue;
         }
         after_attr = false;
-        assert !line.contains("//") && !line.contains("/*"), "a runtime fragment holds no `//` or `/*`: a comment would land in every generated parser";
         if !in_use && !line.trim_start().starts_with("use ") {
             rt.code.raw(&line);
             rt.code.raw("\n");
