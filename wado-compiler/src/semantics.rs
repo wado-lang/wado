@@ -2405,20 +2405,28 @@ mod tests {
     /// function, so no kept function calls one that was pruned.
     #[test]
     fn a_dead_function_is_pruned_with_its_unchecked_twin() {
-        let host = InMemoryCompilerHost::new();
-        let sem = block_on(semantics(
+        // The entry module is emitted whole, so the dead function lives in
+        // another.
+        let host = InMemoryCompilerHost::with_files(&[(
+            "./lib.wado",
             "fn helper(n: i32) -> i32 { return n; }
              fn dead(n: i32) -> i32 contract n > 0 { return helper(n); }
-             export fn run() {}",
+             pub fn live() {}",
+        )]);
+        let sem = block_on(semantics(
+            r#"use { live } from "./lib.wado";
+               export fn run() { live(); }"#,
             &host,
             Some("entry.wado"),
         ));
-        assert!(sem.is_complete());
-        let kept: Vec<String> = sem.tir_modules[&sem.entry_module_source]
-            .functions
-            .iter()
+        assert!(sem.is_complete(), "{:?}", host.diagnostics());
+        let (_, lib) = (sem.tir_modules.iter())
+            .find(|(source, _)| source.to_string().ends_with("lib.wado"))
+            .expect("the entry imports lib.wado");
+        let kept: Vec<String> = (lib.functions.iter())
             .map(|f| f.borrow().name.clone())
             .collect();
+        assert!(kept.iter().any(|name| name.contains("live")), "kept {kept:?}");
         assert!(
             !kept.iter().any(|name| name.contains("dead")),
             "kept {kept:?}"
