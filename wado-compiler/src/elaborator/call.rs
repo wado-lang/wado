@@ -2024,19 +2024,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .as_is()
             .and_then(|ident| self.effect_operation_of(ident));
         let effect_op = effect_op.as_ref();
-        // A bare name is answered without its arguments, so an unknown one is
-        // reported before they are, and they are resolved as an unknown
-        // callee's.
+        // A bare name is answered without its arguments, so a callee reported
+        // unknown or unusable is reported before they are, and they are
+        // resolved as an unknown callee's.
         let bare_callee = if effective_name.contains("::") {
             None
         } else {
-            let callee =
-                self.find_callee_function_by_bare_name(ident, effective_name, effect_op)?;
-            if callee.is_none() {
-                self.report_unknown_callee(site, ctx);
-                return ControlFlow::Break(self.resolve_args_without_callee(&call.args, ctx));
+            match self.find_callee_function_by_bare_name(ident, effective_name, effect_op) {
+                ControlFlow::Continue(Some(callee)) => Some(callee),
+                ControlFlow::Continue(None) => {
+                    self.report_unknown_callee(site, ctx);
+                    return ControlFlow::Break(self.resolve_args_without_callee(&call.args, ctx));
+                }
+                ControlFlow::Break(_) => {
+                    return ControlFlow::Break(self.resolve_args_without_callee(&call.args, ctx));
+                }
             }
-            callee
         };
         let mut resolved_args = self.resolve_args_against_signature(
             site,
