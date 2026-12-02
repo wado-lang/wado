@@ -175,8 +175,14 @@ test "merge HTML grammars" {
     assert merged.parser_rules.len() > 5;
 }
 
+test "parse type_bound_plus.g4" {
+    let g = parse(#include_str("../grammars/type_bound_plus.g4")).unwrap();
+    assert g.name == "TypeBoundPlus";
+    assert g.parser_rules.len() == 7;
+}
+
 test "parse ANTLRv4Lexer.g4" {
-    let input = #include_str("../grammars/ANTLRv4Lexer.g4");
+    let input = #include_str("../../assets/grammar/ANTLRv4Lexer.g4");
     let result = parse(input);
     if let Err(e) = result {
         panic(`parse failed: ${e.message} at ${e.span.start}..${e.span.end}`);
@@ -188,7 +194,7 @@ test "parse ANTLRv4Lexer.g4" {
 }
 
 test "parse ANTLRv4Parser.g4" {
-    let input = #include_str("../grammars/ANTLRv4Parser.g4");
+    let input = #include_str("../../assets/grammar/ANTLRv4Parser.g4");
     let result = parse(input);
     if let Err(e) = result {
         panic(`parse failed: ${e.message} at ${e.span.start}..${e.span.end}`);
@@ -292,8 +298,8 @@ test "parse TypeScriptParser.g4" {
 
 #[timeout(seconds = 30)]
 test "merge ANTLR4 grammars" {
-    let lexer_g = parse(#include_str("../grammars/ANTLRv4Lexer.g4")).unwrap();
-    let parser_g = parse(#include_str("../grammars/ANTLRv4Parser.g4")).unwrap();
+    let lexer_g = parse(#include_str("../../assets/grammar/ANTLRv4Lexer.g4")).unwrap();
+    let parser_g = parse(#include_str("../../assets/grammar/ANTLRv4Parser.g4")).unwrap();
     let merged = merge_grammars([lexer_g, parser_g]);
     assert merged.name == "ANTLRv4";
     assert merged.lexer_rules.len() > 10;

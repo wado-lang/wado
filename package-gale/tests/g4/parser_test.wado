@@ -68,6 +68,11 @@ value : STRING | NUMBER | 'true' | 'false' ;";
     }
 }
 
+test "an empty group keeps a labelled block from being a set" {
+    // The jar: error(130) label x assigned to a block which is not a set.
+    assert parse("grammar Test;\nr : x=(A () | B) ;") matches { Err(_) };
+}
+
 test "parser rule with labels" {
     let input = "grammar Test;
 value : STRING # Str | NUMBER # Num ;";
