@@ -1,10 +1,11 @@
 //! The Rust grammar's base classes, ported from Java as `tools/java/` holds
 //! them, over plain values. Every Kiln clause on the grammar installs a base
 //! over these, so a clause under other options agrees with the library's.
+//!
+//! The lexer base's predicates take the characters before the match
+//! (`before_prev`, then `prev`) or after it (`next`), -1 past either end, and
+//! read nothing else.
 
-/// The lexer base's predicates, on the character before the match (`prev`) or
-/// after it (`next`), -1 past either end. Stateless: they read only the match
-/// window.
 internal fn sof(prev: i32) -> bool {
     return prev == -1;
 }

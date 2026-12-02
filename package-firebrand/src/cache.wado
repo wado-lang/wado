@@ -8,6 +8,7 @@ use { Preopens } from "core:fs";
 use { HashMap, HashSet } from "core:collections";
 use json from "core:json";
 use { sha256 } from "core:digest";
+use { sources as rust_sources } from "wado-lang:gale-rust";
 use { Decl } from "./decl.wado";
 
 struct Entry {
@@ -34,10 +35,9 @@ fn extractor() -> String {
     text.push_str(#include_str("./decl.wado"));
     text.push_str(#include_str("./rust.wado"));
     text.push_str(#include_str("./wado.wado"));
-    text.push_str(#include_str("../../package-gale-rust/src/lib.wado"));
-    text.push_str(#include_str("../../package-gale-rust/src/test_attribute.wado"));
-    text.push_str(#include_str("../../package-gale-rust/assets/grammar/RustLexer.g4"));
-    text.push_str(#include_str("../../package-gale-rust/assets/grammar/RustParser.g4"));
+    for let source of rust_sources() {
+        text.push_str(&source);
+    }
     text.push_str(#include_str("../../package-wado/assets/grammar/Wado.g4"));
     let mut hex = "";
     for let b of sha256(&text) {

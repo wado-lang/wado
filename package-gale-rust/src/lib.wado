@@ -92,6 +92,15 @@ pub fn with_rust_bases<T>(recognize: fn() -> T with (RustLexerBase, RustParserBa
     };
 }
 
+/// The text of every source that decides what this package answers, for a
+/// cache to key on: an entry is stale once any of them changes.
+pub fn sources() -> List<String> {
+    return [
+        #include_str("../assets/grammar/RustLexer.g4"), #include_str("../assets/grammar/RustParser.g4"),
+        #include_str("./base_ports.wado"), #include_str("./lib.wado"), #include_str("./test_attribute.wado"),
+    ];
+}
+
 /// Parses a whole Rust source file.
 pub fn parse_rust<S: AsStrSlice>(source: S) -> rust::ParseResult {
     return with_rust_bases(|| rust::parse(source));
