@@ -81,7 +81,10 @@ pub fn check_init_order(flat: &FlatPackage, errors: &dyn ErrorSink) -> Result<()
     if sites.is_empty() {
         return Ok(());
     }
-    init_order(&sites, &global_refs_by_function(&flat.functions))
+    let roots = sites
+        .iter()
+        .flat_map(|site| site.refs.callees.iter().cloned());
+    init_order(&sites, &global_refs_by_function(&flat.functions, roots))
         .map(|_| ())
         .map_err(|refusal| {
             let (module_source, diagnostic) = *refusal;
@@ -159,7 +162,15 @@ pub fn extract(flat: &mut FlatPackage) {
         .map(|(i, global)| ((&global.module_source, global.name.as_str()), i))
         .collect();
     inits.sort_by_key(|init| declared[&(&init.module_source, init.global.as_str())]);
-    let refs = global_refs_by_function(&flat.functions);
+    let every_function: Vec<FunctionId> = flat
+        .functions
+        .iter()
+        .map(|func_rc| {
+            let func = func_rc.borrow();
+            FunctionId::free(&func.module_source, &func.name)
+        })
+        .collect();
+    let refs = global_refs_by_function(&flat.functions, every_function);
     for (module_source, global) in refs.values().flatten() {
         assert!(
             !flat.pruned.contains(&FunctionId::free(
@@ -318,21 +329,38 @@ impl TirRefVisitor for BodyRefs {
 /// names alone leaves such a global still holding its placeholder when the
 /// caller runs. Computed as a least fixpoint, so a recursive cycle contributes
 /// each member's own references and terminates.
+/// Only the functions `roots` reach are walked, and only they are keys.
 fn global_refs_by_function(
     functions: &[Rc<RefCell<TirFunction>>],
+    roots: impl IntoIterator<Item = FunctionId>,
 ) -> IndexMap<FunctionId, IndexSet<GlobalKey>> {
-    let mut refs: IndexMap<FunctionId, IndexSet<GlobalKey>> = IndexMap::default();
-    let mut callees: IndexMap<FunctionId, IndexSet<FunctionId>> = IndexMap::default();
+    let mut by_id: IndexMap<FunctionId, Vec<&Rc<RefCell<TirFunction>>>> = IndexMap::default();
     for func_rc in functions {
         let func = func_rc.borrow();
-        let Some(body) = func.body.as_ref() else {
+        by_id
+            .entry(FunctionId::free(&func.module_source, &func.name))
+            .or_default()
+            .push(func_rc);
+    }
+    let mut refs: IndexMap<FunctionId, IndexSet<GlobalKey>> = IndexMap::default();
+    let mut callees: IndexMap<FunctionId, IndexSet<FunctionId>> = IndexMap::default();
+    let mut visited: IndexSet<FunctionId> = IndexSet::default();
+    let mut work: Vec<FunctionId> = roots.into_iter().collect();
+    while let Some(key) = work.pop() {
+        if !visited.insert(key.clone()) {
             continue;
-        };
-        let mut scan = BodyRefs::default();
-        scan.visit_block(body);
-        let key = FunctionId::free(&func.module_source, &func.name);
-        refs.entry(key.clone()).or_default().extend(scan.globals);
-        callees.entry(key).or_default().extend(scan.callees);
+        }
+        for func_rc in by_id.get(&key).into_iter().flatten() {
+            let func = func_rc.borrow();
+            let Some(body) = func.body.as_ref() else {
+                continue;
+            };
+            let mut scan = BodyRefs::default();
+            scan.visit_block(body);
+            work.extend(scan.callees.iter().cloned());
+            refs.entry(key.clone()).or_default().extend(scan.globals);
+            callees.entry(key.clone()).or_default().extend(scan.callees);
+        }
     }
 
     loop {
