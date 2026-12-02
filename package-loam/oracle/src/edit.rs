@@ -9,7 +9,7 @@ use std::time::SystemTime;
 use prost::Message;
 
 use crate::model::{Attr, INT64, Node, node, node_proto, value_info};
-use crate::onnx::{GraphProto, ModelProto, NodeProto};
+use crate::onnx::{GraphProto, ModelProto, NodeProto, OperatorSetIdProto};
 
 fn modified(path: &Path) -> SystemTime {
     std::fs::metadata(path)
@@ -145,7 +145,7 @@ fn default_opset(model: &ModelProto) -> i64 {
         .opset_import
         .iter()
         .find(|o| matches!(o.domain(), "" | "ai.onnx"))
-        .map(crate::onnx::OperatorSetIdProto::version)
+        .map(OperatorSetIdProto::version)
         .expect("the model must import the default operator set")
 }
 

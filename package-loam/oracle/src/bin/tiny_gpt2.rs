@@ -16,7 +16,7 @@
 
 use std::path::{Path, PathBuf};
 
-use loam_oracle::greedy::{Provider, opened, pick};
+use loam_oracle::greedy::{self, Provider, opened, pick};
 use loam_oracle::model::{FLOAT, INT64, tensor_proto};
 use loam_oracle::{Tokenized, onnxruntime, tokenized, write_json};
 use ort::environment::Environment;
@@ -37,7 +37,7 @@ fn session(environment: &Environment, model: &Path) -> Session {
 }
 
 fn int64(values: &[i64]) -> DynValue {
-    loam_oracle::greedy::int64(values.to_vec())
+    greedy::int64(values.to_vec())
 }
 
 fn ones(n: usize) -> DynValue {

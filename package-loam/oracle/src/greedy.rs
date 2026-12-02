@@ -12,6 +12,9 @@ use ort::session::Session;
 use ort::value::{DynValue, Tensor, TensorElementType};
 use serde::Serialize;
 
+use crate::edit::exact;
+use crate::write_json;
+
 pub const STEPS: usize = 32;
 
 /// How to feed an example's exported decoder.
@@ -404,7 +407,7 @@ pub fn recorded_ids(name: &str, prompt: &str) -> Vec<i64> {
 /// after each prompt, from the prompt ids `tokenize.json` records, and how long
 /// a token after the prompt's first took on the CPU and on WebGPU. Both
 /// providers must pick the same tokens, each running the model as
-/// [`crate::edit::exact`] writes it.
+/// [`exact`] writes it.
 ///
 /// # Panics
 ///
@@ -413,7 +416,7 @@ pub fn write_generated(environment: &Environment, g: &Generate) {
     let dir = example(g.example);
     let decoder = decoder(g.example, g.export);
     let ids = |prompt: &str| recorded_ids(g.example, prompt);
-    let model = crate::edit::exact(&decoder.model);
+    let model = exact(&decoder.model);
     let run = |provider: Provider| -> Vec<Continued> {
         let mut session = opened(environment, &model, provider);
         g.prompts
@@ -454,7 +457,7 @@ pub fn write_generated(environment: &Environment, g: &Generate) {
             }
         })
         .collect();
-    crate::write_json(&dir.join(g.name), &GenerateJson { generate: &replies });
+    write_json(&dir.join(g.name), &GenerateJson { generate: &replies });
     if let Some(logits) = g.logits {
         let bytes: Vec<u8> = cpu
             .iter()
