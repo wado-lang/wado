@@ -116,8 +116,7 @@ the tokenizer the oracles read.
 a test file to run it once `fetch.sh` has.
 
 - `tokenize.json` is the oracle for the tokenizer: the ids Hugging Face's
-  tokenizer gives each of a set of texts. `mise run loam-oracle-tokenize
-  gemma3-270m` writes it with the `tokenizers` crate, reading
+  tokenizer gives each of a set of texts. `mise run loam-oracle-tokenize gemma3-270m` writes it with the `tokenizers` crate, reading
   `build/tokenizer.json`. `tokenizer_test.wado` checks Loam's against it.
 - `generate.json` is the oracle for the model: the tokens onnxruntime picks
   greedily after each prompt, up to the first `<eos>` or `<end_of_turn>`, and

@@ -36,8 +36,7 @@ from that commit:
   `8414cab924d8b9b33013f0d221c5862f365ee9be39c5c2bfae8a5a9e970478a6`). Loam
   generates `Tokenizer` from it.
 - `tokenize.json` is the oracle for the tokenizer: the ids Hugging Face's
-  tokenizer gives each of a set of texts. `mise run loam-oracle-tokenize
-  gpt2-124m` writes it with the `tokenizers` crate, reading `tokenizer.json`.
+  tokenizer gives each of a set of texts. `mise run loam-oracle-tokenize gpt2-124m` writes it with the `tokenizers` crate, reading `tokenizer.json`.
 - `generate.json` is the oracle for the model: the tokens onnxruntime picks
   greedily after a prompt, and its time per token on the CPU and on WebGPU,
   which must pick the same tokens. `mise run loam-oracle-generate gpt2-124m`

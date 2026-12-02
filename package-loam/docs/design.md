@@ -253,9 +253,9 @@ Vulkan and on XLA's CPU plugin. Every row picks onnxruntime's tokens.
 onnxruntime's greedy pick leads the next logit by as little as this, over every
 step of every prompt, so a deviation above can exceed a pick's lead:
 
-| Run                                          | Smallest lead |
-| -------------------------------------------- | ------------- |
-| `mise run loam-oracle-generate gemma3-270m`  | 0.03125       |
+| Run                                         | Smallest lead |
+| ------------------------------------------- | ------------- |
+| `mise run loam-oracle-generate gemma3-270m` | 0.03125       |
 
 ## Quantized Weights
 
