@@ -253,9 +253,9 @@ Vulkan and on XLA's CPU plugin. Every row picks onnxruntime's tokens.
 onnxruntime's greedy pick leads the next logit by as little as this, over every
 step of every prompt, so a deviation above can exceed a pick's lead:
 
-| Run, in `example/gemma3-270m/` | Smallest lead |
-| ------------------------------ | ------------- |
-| `node generate.mjs`            | 0.03125       |
+| Run                                         | Smallest lead |
+| ------------------------------------------- | ------------- |
+| `mise run loam-oracle-generate gemma3-270m` | 0.03125       |
 
 ## Quantized Weights
 
@@ -274,8 +274,8 @@ from the end, gives a row of zeros, which onnxruntime gives as well.
 
 A product is as exact as its input's float, whatever `MatMulNBits`'s
 `accuracy_level` permits. At level 4 onnxruntime's CPU quantizes the input to
-int8, so the oracle runs a model without the attribute, as `tools/exact.mjs`
-writes it.
+int8, so the oracle runs a model without the attribute, as `exact` in
+`oracle/src/edit.rs` writes it.
 
 No device unpacks a weight when it loads.
 
@@ -311,10 +311,10 @@ onnxruntime's as the fp16 export's. Every row picks onnxruntime's tokens.
 onnxruntime's greedy pick leads the next logit by as little as this, over every
 step of every prompt:
 
-| Run, in `example/gemma3-270m/`          | Smallest lead |
-| --------------------------------------- | ------------- |
-| `node generate.mjs generate_q4.json`    | 0.290         |
-| `node generate.mjs generate_q4f16.json` | 0.141         |
+| Run, `mise run loam-oracle-generate gemma3-270m` | Smallest lead |
+| ------------------------------------------------ | ------------- |
+| `generate_q4.json`                               | 0.290         |
+| `generate_q4f16.json`                            | 0.141         |
 
 ### Mixture of Experts
 

@@ -1,7 +1,7 @@
 // What the onnxruntime CUDA arms share: a decoder continued greedily, each step
 // feeding the new tokens and the attention cache of the rest, as each
-// example's generate.mjs does through tools/greedy.mjs. The graph is the one
-// tools/picking.mjs writes, which picks the next token itself.
+// oracle's `generate` does (../oracle/src/greedy.rs). The graph is the one the
+// oracle's `picking` writes, which picks the next token itself.
 #pragma once
 
 #include <onnxruntime_cxx_api.h>

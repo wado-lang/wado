@@ -8,8 +8,8 @@ use { from_string } from "core:json";
 use { LinearArray } from "core:linear";
 use { Element } from "wado-lang:loam";
 
-/// One prompt and the tokens onnxruntime picks after it, as `generate.mjs`
-/// writes them.
+/// One prompt and the tokens onnxruntime picks after it, as
+/// `mise run loam-oracle-generate` writes them.
 pub struct Generated {
     pub prompt: String,
     pub ids: List<i32>,
@@ -21,13 +21,13 @@ struct Oracle {
 }
 
 /// The prompts `json` records, and the logits onnxruntime picks each one's
-/// first token from, which `generate.mjs` writes into `logits`.
+/// first token from, which `mise run loam-oracle-generate` writes into `logits`.
 pub fn recorded(json: String, logits: String) -> Option<[List<Generated>, LinearArray<f32>]> with (Stderr, Preopens) {
     let [Ok(text), Ok(bytes)] = [
         fs::read_to_string(&json),
         fs::read_linear(&logits),
     ] else {
-        eprintln(`${json} or ${logits} is missing; run generate.mjs`);
+        eprintln(`${json} or ${logits} is missing; run mise run loam-oracle-generate`);
         return null;
     };
     return Option::Some([

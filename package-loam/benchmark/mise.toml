@@ -6,8 +6,8 @@
 # file its weights load from, and the model onnxruntime runs. onnxruntime and
 # llama.cpp are their own releases, which `fetch_onnxruntime_cuda.sh` (with the
 # CUDA libraries its CUDA provider loads) and `fetch_llama_cpp.sh` download on
-# first use. The WebGPU arm of onnxruntime is onnxruntime-node, which
-# `mise run loam-oracle-deps` installs.
+# first use. The WebGPU arm of onnxruntime is the oracle's `onnxruntime_webgpu`,
+# and the CUDA arms run the graph its `picking` writes (`../oracle/`).
 #
 # `WADO_BIN` and `WADO_BENCH_FLAGS` mean what they do in `benchmark/`, and Loam's
 # arms pass `--no-spectre-mitigation` as `benchmark/`'s do.
@@ -85,7 +85,7 @@ fi
 wado_exe="${WADO_BIN:-$(cd ../.. && pwd)/target/debug/wado}"
 
 if [ -x build/onnxruntime_gpt2_124m ]; then
-    graph=$(node ../tools/picking.mjs $model decoder topk)
+    graph=$(cargo run --quiet --manifest-path ../oracle/Cargo.toml --bin picking -- gpt2-124m decoder_model_merged topk)
     echo "=== onnxruntime (CUDA) ==="
     build/onnxruntime_gpt2_124m "$graph"
 fi
@@ -113,7 +113,7 @@ fi
 wado_exe="${WADO_BIN:-$(cd ../.. && pwd)/target/debug/wado}"
 
 if [ -x build/onnxruntime_gemma3_270m ]; then
-    graph=$(node ../tools/picking.mjs $model decoder topk)
+    graph=$(cargo run --quiet --manifest-path ../oracle/Cargo.toml --bin picking -- gemma3-270m model topk)
     echo "=== onnxruntime (CUDA) ==="
     build/onnxruntime_gemma3_270m "$graph"
 fi
@@ -146,8 +146,8 @@ if [ ! -f $model/build/model_q4.onnx_data ] || [ ! -f $model/build/model_q4f16.o
 fi
 wado_exe="${WADO_BIN:-$(cd ../.. && pwd)/target/debug/wado}"
 
-./onnxruntime_webgpu.sh $model decoderQ4
-./onnxruntime_webgpu.sh $model decoderQ4f16
+./onnxruntime_webgpu.sh $model model_q4
+./onnxruntime_webgpu.sh $model model_q4f16
 
 for export in q4 q4f16; do
     echo "=== Loam (WebGPU $export decode) ==="

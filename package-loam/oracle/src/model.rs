@@ -154,7 +154,8 @@ fn attribute(name: &str, value: &Attr) -> AttributeProto {
     a
 }
 
-fn node_proto(n: &Node) -> NodeProto {
+#[must_use]
+pub fn node_proto(n: &Node) -> NodeProto {
     let (domain, op) = match n.op.rsplit_once('.') {
         Some((domain, op)) => (Some(domain.to_string()), op),
         None => (None, n.op.as_str()),
