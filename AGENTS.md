@@ -114,6 +114,7 @@ mise run format          # format Rust, Markdown, and Wado files
 - A CI-only timeout in a test that reads `wasi:clocks`, once it passes on the merged tree, is the runner's slowness, not the branch.
 - Run `/code-review-response` to answer any review finding, whoever the reviewer is and however it reaches you. A finding arriving as a pull request event is one, and handling it straight from the event skips every step the skill ends with.
 - Another implementation's code is never a source: its license does not reach this repository, and code written after reading it is a derivative. A rule comes from the specification; an implementation may be run as a black-box oracle. A package's `AGENTS.md` lists what it may read.
+- Write a rule from the specification's text, read for the change, never from memory: memory carries an implementation's habits into the rule. Quote the sentence the rule follows, and transcribe a table as the specification prints it. A DEFLATE length table written from memory in zlib's base-plus-extra form lost the upper bound of code 284, and an implementation and the model meant to judge it accepted the same invalid stream.
 - Write a script or a tool in Wado and run it with `wado run`. An oracle, or a checker that only judges what a generator emitted (a Lean proof checker, say), may be in another language.
 - Do not commit a binary: its diff is unreadable. Where a text form means the same, commit that instead (`.wat` for `.wasm`, `.onnxtext` for `.onnx`).
 

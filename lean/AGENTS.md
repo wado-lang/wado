@@ -10,12 +10,9 @@ fast the models run.
 - `lake env lean <file>` reads the `.olean` files `lake build` wrote for the
   modules it imports. Run `lake build` after editing an imported module, or the
   check reports names that are stale or unknown.
-- A specification is written from the RFC text, never from memory of an
-  implementation: quote the sentence each rule follows, and transcribe a table
-  as the RFC prints it, with a theorem that restates what the RFC says of it.
-  A table copied in zlib's base-plus-extra form lost the upper bound of length
-  code 284, and core:zlib and the specification accepted the same invalid
-  stream.
+- A table transcribed from an RFC gets a theorem that restates what the RFC
+  says of it, as `lengthRows_cover` and `fixed_lit_codes` do, so a
+  transcription the RFC disagrees with fails to build.
 - Run `#print axioms` on each new theorem. `bv_decide` adds `_native` axioms,
   which trust the compiled certificate checker. Say so where the README lists
   the theorem.
