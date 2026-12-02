@@ -1899,6 +1899,80 @@ B : 'b' ;
     assert got == "a => A:a\n";
 }
 
+// Dart skips whitespace by `{ skip(); }` rather than `-> skip`. The tokens are
+// the jar's; `c` goes to the hidden channel, which the stream leaves out.
+
+test "a Java lexer action issues lexer commands" {
+    let input = "lexer grammar L;
+@lexer::members {
+void hide() { setChannel(1); }
+}
+A : 'a' ;
+B : 'b' { more(); } ;
+C : 'c' { hide(); } ;
+WS : ' '+ { skip(); } ;";
+    assert lexes(input, ["a ba c"]) == "a ba c => A:a A:ba\n";
+}
+
+// Dart's lexer keeps a stack of what each unmatched `{` opened, so a `}` knows
+// whether it returns into a string. The tokens are the jar's.
+
+test "a Java member keeps a stack in an ArrayDeque" {
+    let input = "lexer grammar L;
+@lexer::members {
+static final int NORMAL = 1;
+static final int IN_STRING = 2;
+java.util.ArrayDeque<Integer> levels = new java.util.ArrayDeque<>();
+boolean at(int level) {
+    if (levels.isEmpty()) return false;
+    return levels.peek() == level;
+}
+void enter(int level) { levels.push(level); }
+void leave() { if (!levels.isEmpty()) { levels.pop(); } }
+}
+STR_BEGIN : '\"' ~[\"$]* '${' { enter(IN_STRING); } ;
+STR_END : { at(IN_STRING) }? { leave(); } '}' ~[\"$]* '\"' ;
+LBRACE : '{' { enter(NORMAL); } ;
+RBRACE : { at(NORMAL) }? { leave(); } '}' ;
+ID : [a-z]+ ;
+WS : ' ' -> skip ;";
+    let got = lexes(input, ["\"a${ b { c } }d\"", "{ \"x${y}\" }"]);
+    assert got == "\"a${ b { c } }d\" => STR_BEGIN:\"a${ ID:b LBRACE:{ ID:c RBRACE:} STR_END:}d\"\n{ \"x${y}\" } => LBRACE:{ STR_BEGIN:\"x${ ID:y STR_END:}\" RBRACE:}\n";
+}
+
+// Dart's parser keeps a stack of whether each enclosing function is async,
+// which decides whether `await` is a name. The trees are the jar's.
+
+test "a Java parser member branches on a stack's top" {
+    let g4 = "grammar P;
+@parser::members {
+java.util.ArrayDeque<Boolean> asyncs = new java.util.ArrayDeque<>();
+boolean awaitIsName() {
+    int k = _input.LA(1);
+    if (k == AWAIT) {
+        return asyncs.isEmpty() || !asyncs.peek();
+    } else {
+        return false;
+    }
+}
+}
+s : f* EOF ;
+f : ASYNC { asyncs.push(true); } b { asyncs.pop(); }
+  | { asyncs.push(false); } b { asyncs.pop(); }
+  | x
+  ;
+b : '{' (f | x)* '}' ;
+x : n | AWAIT ;
+n : ID | {awaitIsName()}? AWAIT ;
+ASYNC : 'async' ;
+AWAIT : 'await' ;
+ID : [a-z]+ ;
+WS : ' ' -> skip ;
+";
+    let got = parses(g4, "s", ["await", "async { await }", "{ await async { await } await }"]);
+    assert got == "await => (s (f (x (n await))))\nasync { await } => (s (f async (b { (f (x await)) })))\n{ await async { await } await } => (s (f (b { (f (x (n await))) (f async (b { (f (x await)) })) (f (x (n await))) })))\n";
+}
+
 test "a first-char dispatch whose arms claim every char compiles without a `_` arm" {
     let input = "lexer grammar Test;
 A : 'a' ;
@@ -2584,7 +2658,9 @@ WS : ' ' -> skip ;
 test "a rule optional whose follow starts alike skips where only the follow matches" {
     // Dart's `final x = 1;` in a class body: `x` scans as a type, but only the
     // declared name can be followed by `=`.
-    let got = parses(RULE_OPTIONAL_BEFORE_ITS_FOLLOW_G4, "s", ["final x = y;", "final a b;", "late final a b = c; var d;"]);
+    let got = parses(RULE_OPTIONAL_BEFORE_ITS_FOLLOW_G4, "s", [
+        "final x = y;", "final a b;", "late final a b = c; var d;",
+    ]);
     assert got == "final x = y; => (s (d final (i x) = y ;))\nfinal a b; => (s (d final (t a) (i b) ;))\nlate final a b = c; var d; => (s (d late final (t a) (i b) = c ;) (d var (i d) ;))\n";
 }
 

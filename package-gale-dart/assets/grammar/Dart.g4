@@ -5,9 +5,7 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-// Local changes to the vendored grammar are marked `// LOCAL:`. Upstream's
-// actions and members are Dart, which Gale does not run, so each is restated
-// in Wado: a lexer member is reached through `lx`, a parser member through `p`.
+// Local changes to the vendored grammar are marked `// LOCAL:`.
 
 // CHANGES:
 //
@@ -204,46 +202,113 @@
 
 grammar Dart;
 
-// LOCAL: the actions below are Wado.
-options { language = Wado; }
-
-// LOCAL: upstream's `_braceLevels` stack and its accessors, in Wado. The top
-// of `brace_levels` says what the most recent unmatched '{' opened: 1 a plain
-// block, 2 `'...${`, 3 `"...${`, 4 `'''...${`, 5 `"""...${`. The lexer reads
-// it to tell where an interpolation's '}' returns into a string.
+// LOCAL: both member blocks are restated in Java, which Gale translates and the
+// ANTLR4 jar compiles; upstream's are Dart. The rule actions calling them are
+// upstream's, valid in both languages.
 @lexer::members {
-    brace_levels: List<i32> = [],
+static final int _BRACE_NORMAL = 1;
+static final int _BRACE_SINGLE = 2;
+static final int _BRACE_DOUBLE = 3;
+static final int _BRACE_THREE_SINGLE = 4;
+static final int _BRACE_THREE_DOUBLE = 5;
 
-    fn current_brace_level(&self, level: i32) -> bool {
-        return self.brace_levels.last() matches { Some(top) && top == level };
-    }
+// Enable the parser to handle string interpolations via brace matching.
+// The top of the `_braceLevels` stack describes the most recent unmatched
+// '{'. This is needed in order to enable/disable certain lexer rules.
+//
+//   NORMAL: Most recent unmatched '{' was not string literal related.
+//   SINGLE: Most recent unmatched '{' was `'...${`.
+//   DOUBLE: Most recent unmatched '{' was `"...${`.
+//   THREE_SINGLE: Most recent unmatched '{' was `'''...${`.
+//   THREE_DOUBLE: Most recent unmatched '{' was `"""...${`.
+//
+// Access via functions below.
+java.util.ArrayDeque<Integer> _braceLevels = new java.util.ArrayDeque<>();
 
-    fn enter_brace(&mut self, level: i32) {
-        self.brace_levels.push(level);
-    }
-
-    fn exit_brace(&mut self) {
-        self.brace_levels.pop();
-    }
+// Whether we are currently in a string literal context, and which one.
+boolean _currentBraceLevel(int braceLevel) {
+  if (_braceLevels.isEmpty()) return false;
+  return _braceLevels.peek() == braceLevel;
 }
 
-// LOCAL: upstream's `_asyncEtcAreKeywords` stack, in Wado: whether `await`
-// and `yield` are keywords in the innermost function body.
+boolean _currentBraceLevelNormal() {
+  return _currentBraceLevel(_BRACE_NORMAL);
+}
+
+boolean _currentBraceLevelSingleQuote() {
+  return _currentBraceLevel(_BRACE_SINGLE);
+}
+
+boolean _currentBraceLevelDoubleQuote() {
+  return _currentBraceLevel(_BRACE_DOUBLE);
+}
+
+boolean _currentBraceLevelThreeSingleQuotes() {
+  return _currentBraceLevel(_BRACE_THREE_SINGLE);
+}
+
+boolean _currentBraceLevelThreeDoubleQuotes() {
+  return _currentBraceLevel(_BRACE_THREE_DOUBLE);
+}
+
+// Use this to indicate that we are now entering a specific '{...}'.
+// Call it after accepting the '{'.
+void _enterBrace() {
+  _braceLevels.push(_BRACE_NORMAL);
+}
+
+void _enterBraceSingleQuote() {
+  _braceLevels.push(_BRACE_SINGLE);
+}
+
+void _enterBraceDoubleQuote() {
+  _braceLevels.push(_BRACE_DOUBLE);
+}
+
+void _enterBraceThreeSingleQuotes() {
+  _braceLevels.push(_BRACE_THREE_SINGLE);
+}
+
+void _enterBraceThreeDoubleQuotes() {
+  _braceLevels.push(_BRACE_THREE_DOUBLE);
+}
+
+// Use this to indicate that we are now exiting a specific '{...}',
+// no matter which kind. Call it before accepting the '}'.
+void _exitBrace() {
+  // We might raise a parse error here if the stack is empty, but the
+  // parsing rules should ensure that we get a parse error anyway, and
+  // it is not a big problem for the spec parser even if it misinterprets
+  // the brace structure of some programs with syntax errors.
+  if (!_braceLevels.isEmpty()) _braceLevels.pop();
+}
+}
+
 @parser::members {
-    async_etc_are_keywords: List<bool> = [false],
+// Enable the parser to treat AWAIT/YIELD as keywords in the body of an
+// `async`, `async*`, or `sync*` function. Access via methods below. An empty
+// stack stands for upstream's initial `false`.
+java.util.ArrayDeque<Boolean> _asyncEtcAreKeywords = new java.util.ArrayDeque<>();
 
-    fn start_function(&mut self, is_async: bool) {
-        self.async_etc_are_keywords.push(is_async);
-    }
+// Use this to indicate that we are now entering an `async`, `async*`,
+// or `sync*` function.
+void _startAsyncFunction() { _asyncEtcAreKeywords.push(true); }
 
-    fn end_function(&mut self) {
-        self.async_etc_are_keywords.pop();
-    }
+// Use this to indicate that we are now entering a function which is
+// neither `async`, `async*`, nor `sync*`.
+void _startNonAsyncFunction() { _asyncEtcAreKeywords.push(false); }
 
-    fn async_etc_predicate(&self) -> bool {
-        let kind = self.la(1);
-        return (kind == TK_AWAIT || kind == TK_YIELD) && !self.async_etc_are_keywords.last().unwrap();
-    }
+// Use this to indicate that we are now leaving any funciton.
+void _endFunction() { _asyncEtcAreKeywords.pop(); }
+
+// Whether we can recognize AWAIT/YIELD as an identifier/typeIdentifier.
+boolean _asyncEtcPredicate() {
+  int tokenId = _input.LA(1);
+  if (tokenId == AWAIT || tokenId == YIELD) {
+    return _asyncEtcAreKeywords.isEmpty() || !_asyncEtcAreKeywords.peek();
+  }
+  return false;
+}
 }
 
 // ---------------------------------------- Grammar rules.
@@ -323,12 +388,12 @@ functionSignature
     ;
 
 functionBody
-    :    '=>' { p.start_function(false); } expression { p.end_function(); } ';'
-    |    { p.start_function(false); } block { p.end_function(); }
+    :    '=>' { _startNonAsyncFunction(); } expression { _endFunction(); } ';'
+    |    { _startNonAsyncFunction(); } block { _endFunction(); }
     |    ASYNC '=>'
-         { p.start_function(true); } expression { p.end_function(); } ';'
+         { _startAsyncFunction(); } expression { _endFunction(); } ';'
     |    (ASYNC | ASYNC '*' | SYNC '*')
-         { p.start_function(true); } block { p.end_function(); }
+         { _startAsyncFunction(); } block { _endFunction(); }
     ;
 
 block
@@ -891,8 +956,8 @@ functionExpression
     ;
 
 functionExpressionBody
-    :    '=>' { p.start_function(false); } expression { p.end_function(); }
-    |    ASYNC '=>' { p.start_function(true); } expression { p.end_function(); }
+    :    '=>' { _startNonAsyncFunction(); } expression { _endFunction(); }
+    |    ASYNC '=>' { _startAsyncFunction(); } expression { _endFunction(); }
     ;
 
 functionExpressionWithoutCascade
@@ -900,10 +965,10 @@ functionExpressionWithoutCascade
     ;
 
 functionExpressionWithoutCascadeBody
-    :    '=>' { p.start_function(false); }
-         expressionWithoutCascade { p.end_function(); }
-    |    ASYNC '=>' { p.start_function(true); }
-         expressionWithoutCascade { p.end_function(); }
+    :    '=>' { _startNonAsyncFunction(); }
+         expressionWithoutCascade { _endFunction(); }
+    |    ASYNC '=>' { _startAsyncFunction(); }
+         expressionWithoutCascade { _endFunction(); }
     ;
 
 functionPrimary
@@ -911,9 +976,9 @@ functionPrimary
     ;
 
 functionPrimaryBody
-    :    { p.start_function(false); } block { p.end_function(); }
+    :    { _startNonAsyncFunction(); } block { _endFunction(); }
     |    (ASYNC | ASYNC '*' | SYNC '*')
-         { p.start_function(true); } block { p.end_function(); }
+         { _startAsyncFunction(); } block { _endFunction(); }
     ;
 
 thisExpression
@@ -1159,7 +1224,7 @@ identifier
     :    IDENTIFIER
     |    builtInIdentifier
     |    otherIdentifier
-    |    { p.async_etc_predicate() }? (AWAIT|YIELD)
+    |    { _asyncEtcPredicate() }? (AWAIT|YIELD)
     ;
 
 qualifiedName
@@ -1171,7 +1236,7 @@ typeIdentifierNotType
     :    IDENTIFIER
     |    DYNAMIC // Built-in identifier that can be used as a type.
     |    otherIdentifierNotType // Occur in grammar rules, are not built-in.
-    |    { p.async_etc_predicate() }? (AWAIT|YIELD)
+    |    { _asyncEtcPredicate() }? (AWAIT|YIELD)
     ;
 
 typeIdentifier
@@ -2200,18 +2265,18 @@ SINGLE_LINE_STRING_SQ_BEGIN_END
     ;
 
 SINGLE_LINE_STRING_SQ_BEGIN_MID
-    :    '\'' STRING_CONTENT_SQ* '${' { lx.enter_brace(2); }
+    :    '\'' STRING_CONTENT_SQ* '${' { _enterBraceSingleQuote(); }
     ;
 
 SINGLE_LINE_STRING_SQ_MID_MID
-    :    { lx.current_brace_level(2) }?
-         { lx.exit_brace(); } '}' STRING_CONTENT_SQ* '${'
-         { lx.enter_brace(2); }
+    :    { _currentBraceLevelSingleQuote() }?
+         { _exitBrace(); } '}' STRING_CONTENT_SQ* '${'
+         { _enterBraceSingleQuote(); }
     ;
 
 SINGLE_LINE_STRING_SQ_MID_END
-    :    { lx.current_brace_level(2) }?
-         { lx.exit_brace(); } '}' STRING_CONTENT_SQ* '\''
+    :    { _currentBraceLevelSingleQuote() }?
+         { _exitBrace(); } '}' STRING_CONTENT_SQ* '\''
     ;
 
 fragment
@@ -2225,18 +2290,18 @@ SINGLE_LINE_STRING_DQ_BEGIN_END
     ;
 
 SINGLE_LINE_STRING_DQ_BEGIN_MID
-    :    '"' STRING_CONTENT_DQ* '${' { lx.enter_brace(3); }
+    :    '"' STRING_CONTENT_DQ* '${' { _enterBraceDoubleQuote(); }
     ;
 
 SINGLE_LINE_STRING_DQ_MID_MID
-    :    { lx.current_brace_level(3) }?
-         { lx.exit_brace(); } '}' STRING_CONTENT_DQ* '${'
-         { lx.enter_brace(3); }
+    :    { _currentBraceLevelDoubleQuote() }?
+         { _exitBrace(); } '}' STRING_CONTENT_DQ* '${'
+         { _enterBraceDoubleQuote(); }
     ;
 
 SINGLE_LINE_STRING_DQ_MID_END
-    :    { lx.current_brace_level(3) }?
-         { lx.exit_brace(); } '}' STRING_CONTENT_DQ* '"'
+    :    { _currentBraceLevelDoubleQuote() }?
+         { _exitBrace(); } '}' STRING_CONTENT_DQ* '"'
     ;
 
 fragment
@@ -2262,18 +2327,18 @@ MULTI_LINE_STRING_SQ_BEGIN_END
 
 MULTI_LINE_STRING_SQ_BEGIN_MID
     :    '\'\'\'' STRING_CONTENT_TSQ* QUOTES_SQ '${'
-         { lx.enter_brace(4); }
+         { _enterBraceThreeSingleQuotes(); }
     ;
 
 MULTI_LINE_STRING_SQ_MID_MID
-    :    { lx.current_brace_level(4) }?
-         { lx.exit_brace(); } '}' STRING_CONTENT_TSQ* QUOTES_SQ '${'
-         { lx.enter_brace(4); }
+    :    { _currentBraceLevelThreeSingleQuotes() }?
+         { _exitBrace(); } '}' STRING_CONTENT_TSQ* QUOTES_SQ '${'
+         { _enterBraceThreeSingleQuotes(); }
     ;
 
 MULTI_LINE_STRING_SQ_MID_END
-    :    { lx.current_brace_level(4) }?
-         { lx.exit_brace(); } '}' STRING_CONTENT_TSQ* '\'\'\''
+    :    { _currentBraceLevelThreeSingleQuotes() }?
+         { _exitBrace(); } '}' STRING_CONTENT_TSQ* '\'\'\''
     ;
 
 fragment
@@ -2298,26 +2363,26 @@ MULTI_LINE_STRING_DQ_BEGIN_END
 
 MULTI_LINE_STRING_DQ_BEGIN_MID
     :    '"""' STRING_CONTENT_TDQ* QUOTES_DQ '${'
-         { lx.enter_brace(5); }
+         { _enterBraceThreeDoubleQuotes(); }
     ;
 
 MULTI_LINE_STRING_DQ_MID_MID
-    :    { lx.current_brace_level(5) }?
-         { lx.exit_brace(); } '}' STRING_CONTENT_TDQ* QUOTES_DQ '${'
-         { lx.enter_brace(5); }
+    :    { _currentBraceLevelThreeDoubleQuotes() }?
+         { _exitBrace(); } '}' STRING_CONTENT_TDQ* QUOTES_DQ '${'
+         { _enterBraceThreeDoubleQuotes(); }
     ;
 
 MULTI_LINE_STRING_DQ_MID_END
-    :    { lx.current_brace_level(5) }?
-         { lx.exit_brace(); } '}' STRING_CONTENT_TDQ* '"""'
+    :    { _currentBraceLevelThreeDoubleQuotes() }?
+         { _exitBrace(); } '}' STRING_CONTENT_TDQ* '"""'
     ;
 
 LBRACE
-    :    '{' { lx.enter_brace(1); }
+    :    '{' { _enterBrace(); }
     ;
 
 RBRACE
-    :    { lx.current_brace_level(1) }? { lx.exit_brace(); } '}'
+    :    { _currentBraceLevelNormal() }? { _exitBrace(); } '}'
     ;
 
 fragment
@@ -2359,12 +2424,12 @@ IDENTIFIER
 
 SINGLE_LINE_COMMENT
     :    '//' (~('\r' | '\n'))* NEWLINE?
-         { lx.skip(); }
+         { skip(); }
     ;
 
 MULTI_LINE_COMMENT
     :    '/*' (MULTI_LINE_COMMENT | .)*? '*/'
-         { lx.skip(); }
+         { skip(); }
     ;
 
 fragment
@@ -2378,5 +2443,5 @@ FEFF
 
 WS
     :    (' ' | '\t' | '\r' | '\n')+
-         { lx.skip(); }
+         { skip(); }
     ;

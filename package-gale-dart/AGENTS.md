@@ -13,10 +13,12 @@ another package is an error. `src/verified.wado` holds the other one, under
 `prediction: "verify"`, for `tests/verify_test.wado`; a compilation reaches
 one of the two, never both.
 
-The grammar's actions are written in Wado, restating upstream's Dart members:
-the lexer's brace-level stack that ends an interpolation, and the parser's
-stack of whether `await` and `yield` are keywords. Every change from upstream
-is marked `LOCAL:`, with the reason.
+The grammar's rule actions are upstream's. Its member blocks restate
+upstream's Dart in Java, which Gale translates and the ANTLR4 jar compiles, so
+the jar runs the shipped grammar as the oracle: the lexer's brace-level stack
+that ends an interpolation, and the parser's stack of whether `await` and
+`yield` are keywords. Every change from upstream is marked `LOCAL:`, with the
+reason.
 
 ## Running tests
 

@@ -5,8 +5,18 @@
 use { RuleAttrs } from "../gir/rule_attrs.wado";
 use { JToken } from "./jlexer.wado";
 use { tokenize_java } from "./jlexer.wado";
-use { parse_java_stmts, parse_java_expr, punct_is, ident_at, JExpr, JStmt } from "./jparser.wado";
-use { emit_java_stmts, emit_expr, map_java_type, with_locals, name_is, JEnv } from "./jemit.wado";
+use { parse_java_stmts, parse_java_expr, parse_java_type, punct_is, ident_at, JExpr, JStmt } from "./jparser.wado";
+use {
+    emit_java_stmts,
+    emit_expr,
+    map_java_type,
+    map_java_deque_type,
+    deque_type_args,
+    lexer_command,
+    with_locals,
+    name_is,
+    JEnv,
+} from "./jemit.wado";
 internal use { MemberNames } from "./jemit.wado";
 use { to_snake_case, escape_ident } from "../ident.wado";
 use { AltBinding } from "../gir/gir.wado";
@@ -16,6 +26,8 @@ internal struct MemberField {
     pub name: String,
     pub ty: String,
     pub init: String,
+    /// Holds a `java.util.ArrayDeque`, reached only through its methods.
+    pub deque: bool = false,
 }
 
 /// One method a `@members` block contributes: its snake_cased name, whether it
@@ -48,7 +60,7 @@ internal fn member_names(members: &MemberDecls) -> MemberNames {
         out.add_method(&m.name, m.mutates, m.returns == "String");
     }
     for let f of &members.fields {
-        out.add_field(&f.name, f.ty == "String");
+        out.add_field(&f.name, f.ty == "String", f.deque);
     }
     return out;
 }
@@ -90,8 +102,7 @@ internal fn translate_java_members<S: AsStrSlice, S1: AsStrSlice>(
         if pos >= tokens.len() {
             break;
         }
-        let ty = member_ident(&tokens, pos, "type")?;
-        pos += 1;
+        let ty = parse_java_type(&tokens, &mut pos)?;
         let name = member_ident(&tokens, pos, "name")?;
         pos += 1;
         if punct_is(&tokens, pos, "(") {
@@ -100,7 +111,13 @@ internal fn translate_java_members<S: AsStrSlice, S1: AsStrSlice>(
             fields.push(parse_field(&tokens, &mut pos, &name, &ty, &env)?);
         }
     }
-    let mut_methods = mutating_methods(&parsed);
+    let mut deques: List<String> = [];
+    for let f of &fields {
+        if f.deque {
+            deques.push(f.name);
+        }
+    }
+    let mut_methods = mutating_methods(&parsed, deques);
     let mut methods: List<MemberMethod> = [];
     for let m of &parsed {
         let dummy = RuleAttrs { name: "" };
@@ -123,27 +140,38 @@ internal fn translate_java_members<S: AsStrSlice, S1: AsStrSlice>(
     return Result::Ok(MemberDecls { fields, methods });
 }
 
-/// The methods that write through the recognizer: one assigning a field, or
-/// calling a method that does. Iterated to a fixed point, so a read-only method
-/// keeps `&self` however deep its call chain.
-fn mutating_methods(ms: &List<ParsedMethod>) -> List<String> {
-    let mut out: List<String> = [];
+/// What a call may write through: the member methods known to write so far,
+/// and the deque fields, snake_cased. `declared` names every member method,
+/// which a lexer command of the same name gives way to.
+struct Writers {
+    methods: List<String>,
+    deques: List<String>,
+    declared: List<String>,
+}
+
+/// The methods that write through the recognizer: one assigning a field,
+/// pushing onto or popping a deque field, or calling a method that does.
+/// Iterated to a fixed point, so a read-only method keeps `&self` however deep
+/// its call chain.
+fn mutating_methods(ms: &List<ParsedMethod>, deques: List<String>) -> List<String> {
+    let declared = ms.iter_ref().map(|m: &ParsedMethod| to_snake_case(&m.name)).collect();
+    let mut writers = Writers { methods: [], deques, declared };
     let mut changed = true;
     while changed {
         changed = false;
         for let m of ms {
             let name = to_snake_case(&m.name);
-            if out.contains(&name) {
+            if writers.methods.contains(&name) {
                 continue;
             }
             let mut scope = param_names(&m.params);
-            if stmts_mutate(&m.stmts, &mut scope, &out) {
-                out.push(name);
+            if stmts_mutate(&m.stmts, &mut scope, &writers) {
+                writers.methods.push(name);
                 changed = true;
             }
         }
     }
-    return out;
+    return writers.methods;
 }
 
 fn param_names(params: &List<[String, String]>) -> List<String> {
@@ -157,36 +185,46 @@ fn param_names(params: &List<[String, String]>) -> List<String> {
 /// Whether these statements write a field or call a known-mutating method.
 /// `scope` grows with each local the list declares, so an assignment to one is
 /// not a field write.
-fn stmts_mutate(stmts: &List<JStmt>, scope: &mut List<String>, mutators: &List<String>) -> bool {
+fn stmts_mutate(stmts: &List<JStmt>, scope: &mut List<String>, writers: &Writers) -> bool {
     for let s of stmts {
         match s {
             Assign(a) => {
-                if assigns_field(&a.target, scope) || expr_mutates(&a.value, scope, mutators) {
+                if assigns_field(&a.target, scope) || expr_mutates(&a.value, scope, writers) {
                     return true;
                 }
             },
             Local(l) => {
                 if let Some(e) = &l.init {
-                    if expr_mutates(e, scope, mutators) {
+                    if expr_mutates(e, scope, writers) {
                         return true;
                     }
                 }
                 scope.push(l.name);
             },
             Expr(e) => {
-                if expr_mutates(e, scope, mutators) {
+                if expr_mutates(e, scope, writers) {
                     return true;
                 }
             },
             Return(v) => {
                 if let Some(e) = v {
-                    if expr_mutates(e, scope, mutators) {
+                    if expr_mutates(e, scope, writers) {
                         return true;
                     }
                 }
             },
             Assert(a) => {
-                if expr_mutates(&a.cond, scope, mutators) {
+                if expr_mutates(&a.cond, scope, writers) {
+                    return true;
+                }
+            },
+            If(i) => {
+                // A branch's locals end with it.
+                let mut then_scope = *scope;
+                let mut els_scope = *scope;
+                if expr_mutates(&i.cond, scope, writers)
+                    || stmts_mutate(&i.then, &mut then_scope, writers)
+                    || stmts_mutate(&i.els, &mut els_scope, writers) {
                     return true;
                 }
             },
@@ -205,36 +243,58 @@ fn assigns_field(target: &JExpr, scope: &List<String>) -> bool {
     };
 }
 
-fn expr_mutates(e: &JExpr, scope: &List<String>, mutators: &List<String>) -> bool {
+fn expr_mutates(e: &JExpr, scope: &List<String>, writers: &Writers) -> bool {
     return match e {
         Call(c) => {
             // `System.out.print` appends to the recognizer's output sink, which
             // is a write like any field's.
-            if is_print_call(&c.callee) || mutators.contains(&to_snake_case(&call_method_name(&c.callee))) {
+            let method = call_method_name(&c.callee);
+            if is_print_call(&c.callee)
+                || writers.methods.contains(&to_snake_case(&method))
+                || lexer_command(&method) matches { Some(_) } && !writers.declared.contains(&to_snake_case(&method))
+                || writes_deque(&c.callee, scope, writers) {
                 return true;
             }
             // The callee too: `this.bump().toString()` hides the write one
             // receiver down.
-            if expr_mutates(&c.callee, scope, mutators) {
+            if expr_mutates(&c.callee, scope, writers) {
                 return true;
             }
-            for let a of &c.args {
-                if expr_mutates(a, scope, mutators) {
-                    return true;
-                }
-            }
-            false;
+            args_mutate(&c.args, scope, writers);
         },
         Unary(u) => {
             assert u.op == "!" || u.op == "-", "parse_unary forms only `!` and `-`, and neither writes its operand";
-            expr_mutates(&u.operand, scope, mutators);
+            expr_mutates(&u.operand, scope, writers);
         },
-        Member(m) => expr_mutates(&m.recv, scope, mutators),
-        Cast(c) => expr_mutates(&c.operand, scope, mutators),
-        Binary(b) => expr_mutates(&b.lhs, scope, mutators) || expr_mutates(&b.rhs, scope, mutators),
-        Paren(p) => expr_mutates(&p.inner, scope, mutators),
+        Member(m) => expr_mutates(&m.recv, scope, writers),
+        Cast(c) => expr_mutates(&c.operand, scope, writers),
+        Binary(b) => expr_mutates(&b.lhs, scope, writers) || expr_mutates(&b.rhs, scope, writers),
+        Paren(p) => expr_mutates(&p.inner, scope, writers),
+        New(n) => args_mutate(&n.args, scope, writers),
         Int(_) | Char(_) | Str(_) | Bool(_) | Attr(_) | Name(_) => false,
     };
+}
+
+fn args_mutate(args: &List<JExpr>, scope: &List<String>, writers: &Writers) -> bool {
+    return args.iter_ref().any(|a| expr_mutates(a, scope, writers));
+}
+
+/// Whether the callee is `push` or `pop` on a deque field, bare or through `this.`.
+fn writes_deque(callee: &JExpr, scope: &List<String>, writers: &Writers) -> bool {
+    let Member(m) = callee else {
+        return false;
+    };
+    if m.name != "push" && m.name != "pop" {
+        return false;
+    }
+    let field = match &m.recv {
+        Name(n) && !scope.contains(n) => to_snake_case(n),
+        Member(r) && name_is(&r.recv, "this") => to_snake_case(&r.name),
+        _ => {
+            return false;
+        },
+    };
+    return writers.deques.contains(&field);
 }
 
 /// Whether the callee is a qualified `print` / `println` — the sink write. A
@@ -265,16 +325,13 @@ fn scan_member_names(tokens: &List<JToken>) -> MemberNames {
     let mut pos = 0;
     while pos < tokens.len() {
         skip_modifiers(tokens, &mut pos);
-        if pos + 1 >= tokens.len() {
-            break;
-        }
-        let Some(ty) = ident_at(tokens, pos) else {
+        let Ok(ty) = parse_java_type(tokens, &mut pos) else {
             break;
         };
-        let Some(name) = ident_at(tokens, pos + 1) else {
+        let Some(name) = ident_at(tokens, pos) else {
             break;
         };
-        pos += 2;
+        pos += 1;
         if punct_is(tokens, pos, "(") {
             // Which methods write is a fixed point over the bodies this scan
             // precedes; a member body holds a writable handle, so none asks.
@@ -289,7 +346,7 @@ fn scan_member_names(tokens: &List<JToken>) -> MemberNames {
             }
             pos = close.unwrap() + 1;
         } else {
-            out.add_field(to_snake_case(&name), ty == "String");
+            out.add_field(to_snake_case(&name), ty == "String", map_java_deque_type(&ty) matches { Some(_) });
             while pos < tokens.len() && !punct_is(tokens, pos, ";") {
                 pos += 1;
             }
@@ -323,6 +380,10 @@ fn parse_field<S: AsStrSlice, S1: AsStrSlice>(
     ty_java: S1,
     env: &JEnv,
 ) -> Result<MemberField, String> {
+    if let Some(ty) = map_java_deque_type(&ty_java) {
+        let init = deque_field_init(tokens, pos, &name)?;
+        return Result::Ok(MemberField { name: to_snake_case(name), ty, init, deque: true });
+    }
     let ty = match map_java_type(ty_java) {
         Some(t) => t,
         null => {
@@ -349,6 +410,27 @@ fn parse_field<S: AsStrSlice, S1: AsStrSlice>(
     // `this.nestLevel` and the bare `nestLevel` alike — resolves through
     // `to_snake_case`, so the field must be spelled the same way.
     return Result::Ok(MemberField { name: to_snake_case(name), ty, init });
+}
+
+/// A deque field's initializer, `= new ArrayDeque<>();`, as the empty list.
+/// Without one Java's default is `null`; with arguments it copies a collection
+/// the subset does not model.
+fn deque_field_init<S: AsStrSlice>(tokens: &List<JToken>, pos: &mut i32, name: S) -> Result<String, String> {
+    let refused = `java2wado: @members: deque field '${name}' must be initialized with an empty 'new ArrayDeque<>()'`;
+    if !punct_is(tokens, *pos, "=") {
+        return Result::Err(refused);
+    }
+    *pos += 1;
+    let slice = collect_until_semi(tokens, pos);
+    let is_empty_deque = match parse_java_expr(&slice)? {
+        New(n) => n.args.is_empty() && deque_type_args(&n.ty) matches { Some(_) },
+        _ => false,
+    };
+    if !is_empty_deque || !punct_is(tokens, *pos, ";") {
+        return Result::Err(refused);
+    }
+    *pos += 1;
+    return Result::Ok("[]");
 }
 
 fn parse_method<S: AsStrSlice, S1: AsStrSlice>(

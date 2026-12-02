@@ -5071,6 +5071,7 @@ use { ActionLanguage } from "../src/ir_vocab.wado";
 use { AltBinding } from "../src/gir/gir.wado";
 use { rule_attrs_table } from "../src/rule_attrs.wado";
 use { MemberNames, member_names } from "../src/java2wado/jmembers.wado";
+use { JEnv, translate_java_lexer_expr } from "../src/java2wado/jemit.wado";
 
 global NO_BINDINGS: List<AltBinding> = [];
 global NO_MEMBERS: MemberNames = MemberNames {};
@@ -5980,6 +5981,34 @@ test "java members: a String field without an initializer is refused" {
     let lang = ActionLanguage::Java;
     let res = translate_members(&lang, "String name;", "T");
     assert res matches { Err(_) }, "a String field needs an initializer";
+}
+
+test "java members: a deque field is reached only as a stack" {
+    // Java shares a deque by reference and a Wado list read as a value is a
+    // copy, so the field is reachable only through the stack methods.
+    let lang = ActionLanguage::Java;
+    let decl = "java.util.ArrayDeque<Integer> xs = new java.util.ArrayDeque<>();";
+    let refused: List<String> = [
+        "java.util.ArrayDeque<Integer> xs;", "java.util.ArrayDeque<Integer> xs = new java.util.ArrayDeque<>(ys);",
+        "java.util.ArrayDeque<Long> xs = new java.util.ArrayDeque<>();", `${decl} int first() { return xs.getFirst(); }`,
+        `${decl} boolean same() { return xs == xs; }`, `${decl} void reset() { xs = new java.util.ArrayDeque<>(); }`,
+    ];
+    for let body of refused {
+        assert translate_members(&lang, &body, "T") matches { Err(_) }, body;
+    }
+    let m = translate_members(&lang, `${decl} void add(int v) { xs.push(v); } int top() { return xs.peek(); }`, "T").unwrap();
+    let mutates: List<bool> = m.methods.iter_ref().map(|f: &MemberMethod| f.mutates).collect();
+    assert mutates == [true, false];
+}
+
+test "java: a lexer predicate may not write a deque" {
+    let lang = ActionLanguage::Java;
+    let members = member_names(
+        &translate_members(&lang, "java.util.ArrayDeque<Integer> xs = new java.util.ArrayDeque<>();", "T", true).unwrap(),
+    );
+    let env = JEnv { this_bind: "lx", grammar: "T", members, lexer: true };
+    assert translate_java_lexer_expr("xs.isEmpty()", &env) == Result::Ok("lx.xs.is_empty()");
+    assert translate_java_lexer_expr("xs.pop() == 1", &env) matches { Err(_) };
 }
 
 test "java: `+` with a String-typed operand concatenates" {

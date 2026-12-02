@@ -4587,9 +4587,9 @@ fn lower_repeat_exit_stamps<S: AsStrSlice>(
     // Within a continuation scan it stops at the group: a loop's body suffix
     // holds the loop again, so following it would never end.
     let continuation_elements = if ctx.lowering_continuation {
-        *alt_elements
+        *alt_elements;
     } else {
-        follow_elements_of(alt_elements, outer_suffix)
+        follow_elements_of(alt_elements, outer_suffix);
     };
     let mut static_scan = || lower_continuation_scan(
         non_greedy,
