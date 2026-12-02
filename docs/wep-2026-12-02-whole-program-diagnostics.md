@@ -23,8 +23,9 @@ still reports it, and the sub-passes of lowering that can refuse a program run
 ahead of the prune.
 
 `wado test` enters every file of a package, so it judges the package. A file
-without a `test` block runs nothing, so it is compiled at `-O0`, where the
-optimizer removes no code, and its component is discarded.
+without a `test` block runs nothing, so it is compiled at `-O0` and its
+component is discarded. The optimizer then removes only dead items, the least
+any level removes, so the level costs no diagnostic.
 
 ## Known gaps
 
