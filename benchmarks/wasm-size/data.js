@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796181101648,
+  "lastUpdate": 1796182493746,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85637,6 +85637,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7e99770469e4642e04f36898e13d3af5cb68a474"
         },
         "date": 1796181100644,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4ae87b94e0bf2773493be4fd846c59a8b3b53539",
+          "message": "Merge pull request #2852 from wado-lang/ccr-f0010f7e-dmdgyw\n\nfeat(windrow): tell local and type names by where the grammar puts them",
+          "timestamp": "2026-12-02T12:07:52+09:00",
+          "tree_id": "b63b87ebed54e7d28e190b4ac7a405a61d0b7ef8",
+          "url": "https://github.com/wado-lang/wado/commit/4ae87b94e0bf2773493be4fd846c59a8b3b53539"
+        },
+        "date": 1796182493225,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
