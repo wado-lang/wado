@@ -819,6 +819,14 @@ set -e -o pipefail
 cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin ort_inspect -- "$@"
 """
 
+[tasks.loam-oracle-operators]
+description = "Rewrite Loam's operator conformance cases and what onnxruntime computes from them"
+run = "cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin operators -- package-loam/tests/conformance"
+
+[tasks.loam-oracle-semantics]
+description = "Rewrite Loam's shape-semantics conformance cases and what onnxruntime computes from them"
+run = "cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin semantics -- package-loam/tests/conformance"
+
 [tasks.sync-proto-corpus]
 description = "Copy the .proto files Grog's tests name out of the vendor/protobuf and vendor/onnx submodules"
 run = "tools/sync-proto-corpus.sh"
