@@ -701,6 +701,10 @@ impl Analyzer<'_> {
             .body_mentions
             .take()
             .unwrap_or_else(|| MentionIndex::new(body));
+        assert!(
+            mentions.indexes(body),
+            "an analyzer vets the handles of one body"
+        );
         let mut v = ElementClean {
             analyzer: self,
             mentions: &mentions,

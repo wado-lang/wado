@@ -494,6 +494,8 @@ pub(super) fn mentions_local_except(
 /// [`expr_mentions_local`] for every subtree of a body and every local, at the
 /// cost of one walk: a body asked about many locals is not walked per local.
 pub(super) struct MentionIndex {
+    /// The address of the indexed body: the spans name its nodes only.
+    body: usize,
     /// Each node's subtree as a range of pre-order positions.
     span: IndexMap<NodeRef, (u32, u32)>,
     /// Per local, the ascending positions of the nodes that mention it themselves.
@@ -503,6 +505,7 @@ pub(super) struct MentionIndex {
 impl MentionIndex {
     pub(super) fn new(body: &Body) -> Self {
         let mut index = Self {
+            body: std::ptr::from_ref(body).addr(),
             span: IndexMap::default(),
             at: IndexMap::default(),
         };
@@ -529,6 +532,10 @@ impl MentionIndex {
             self.enter(body, c, next);
         }
         self.span.insert(node, (start, *next));
+    }
+
+    pub(super) fn indexes(&self, body: &Body) -> bool {
+        self.body == std::ptr::from_ref(body).addr()
     }
 
     /// Whether `idx` appears anywhere under `node`, a node of the indexed body.

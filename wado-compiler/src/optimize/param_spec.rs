@@ -1340,7 +1340,7 @@ struct Site {
 fn binds_hot_field(
     body: &Body,
     cold: &IndexSet<ExprId>,
-    lets: &LetValues,
+    lets: &mut Option<LetValues>,
     signatures: &Signatures,
     site: &Site,
 ) -> bool {
@@ -1361,7 +1361,10 @@ fn binds_hot_field(
             .expect("a bound parameter has an argument")
             .expr;
         !match argument_local(body, arg) {
-            Some((local, _)) => built_in_cold_run(body, cold, lets, local),
+            Some((local, _)) => {
+                let lets = lets.get_or_insert_with(|| let_values(body));
+                built_in_cold_run(body, cold, lets, local)
+            }
             None => is_cold_literal(body, cold, arg),
         }
     })
@@ -1825,9 +1828,8 @@ fn collect_sites(
             site.diverges = types.is_never(body.exprs[site.call].type_id);
             site.cold = scan.cold_calls.contains(&site.call) || site.diverges;
             if site.cold {
-                let lets = lets.get_or_insert_with(|| let_values(body));
                 site.binds_hot_field =
-                    binds_hot_field(body, &scan.cold_calls, lets, signatures, site);
+                    binds_hot_field(body, &scan.cold_calls, &mut lets, signatures, site);
             }
         }
         (!sites.is_empty()).then_some((index, sites))
