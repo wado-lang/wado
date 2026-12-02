@@ -38,6 +38,9 @@ struct LazyInit {
     frame: LocalFrame,
 }
 
+/// The error refusing an order, with the module it belongs to.
+type Refusal = Box<(ModuleSource, Diagnostic)>;
+
 /// One initializer as the dependency sort reads it.
 struct InitSite {
     global: String,
@@ -80,7 +83,10 @@ pub fn check_init_order(flat: &FlatPackage, errors: &dyn ErrorSink) -> Result<()
     }
     init_order(&sites, &global_refs_by_function(&flat.functions))
         .map(|_| ())
-        .map_err(|(module_source, diagnostic)| errors.fatal_in(&module_source, diagnostic))
+        .map_err(|refusal| {
+            let (module_source, diagnostic) = *refusal;
+            errors.fatal_in(&module_source, diagnostic)
+        })
 }
 
 /// The value a `$init$` function returns, as a block ending in it where a pass
@@ -209,10 +215,10 @@ pub fn extract(flat: &mut FlatPackage) {
 fn init_order(
     sites: &[InitSite],
     refs_by_function: &IndexMap<FunctionId, IndexSet<GlobalKey>>,
-) -> Result<(Vec<usize>, Vec<ModuleSource>), (ModuleSource, Diagnostic)> {
+) -> Result<(Vec<usize>, Vec<ModuleSource>), Refusal> {
     let deps = init_dependencies(sites, refs_by_function);
-    let order = topological_order(&deps)
-        .map_err(|in_degree| init_cycle(sites, &deps, &in_degree))?;
+    let order =
+        topological_order(&deps).map_err(|in_degree| init_cycle(sites, &deps, &in_degree))?;
     Ok((order, module_order(sites, &deps)?))
 }
 
@@ -411,15 +417,11 @@ fn topological_order(deps: &[IndexSet<usize>]) -> Result<Vec<usize>, Vec<usize>>
     Ok(sorted)
 }
 
-fn init_cycle(
-    sites: &[InitSite],
-    deps: &[IndexSet<usize>],
-    in_degree: &[usize],
-) -> (ModuleSource, Diagnostic) {
+fn init_cycle(sites: &[InitSite], deps: &[IndexSet<usize>], in_degree: &[usize]) -> Refusal {
     let cycle = blocking_cycle(deps, in_degree);
     let names: Vec<&str> = cycle.iter().map(|&i| sites[i].global.as_str()).collect();
     let first = &sites[cycle[0]];
-    (
+    Box::new((
         first.module_source.clone(),
         Diagnostic {
             severity: Severity::Error,
@@ -438,7 +440,7 @@ fn init_cycle(
             },
             span: Some(DiagnosticSpan::from_span(&first.span, None)),
         },
-    )
+    ))
 }
 
 /// One cycle among the nodes the sort left unplaced, in dependency order,
@@ -476,7 +478,7 @@ fn blocking_cycle(deps: &[IndexSet<usize>], in_degree: &[usize]) -> Vec<usize> {
 fn module_order(
     sites: &[InitSite],
     deps: &[IndexSet<usize>],
-) -> Result<Vec<ModuleSource>, (ModuleSource, Diagnostic)> {
+) -> Result<Vec<ModuleSource>, Refusal> {
     let modules: IndexSet<&ModuleSource> = sites.iter().map(|site| &site.module_source).collect();
     let module_of = |i: usize| -> usize {
         modules
@@ -509,7 +511,7 @@ fn module_order(
                 .into_iter()
                 .map(|(i, dep)| format!("`{}` needs `{}`", sites[i].global, sites[dep].global))
                 .collect();
-            Err((
+            Err(Box::new((
                 first.module_source.clone(),
                 Diagnostic {
                     severity: Severity::Error,
@@ -522,7 +524,7 @@ fn module_order(
                     ),
                     span: Some(DiagnosticSpan::from_span(&first.span, None)),
                 },
-            ))
+            )))
         }
     }
 }

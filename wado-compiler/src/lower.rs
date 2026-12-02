@@ -29,7 +29,9 @@ pub fn check(
 ) -> Result<(), Bail> {
     // Ahead of the write-backs, which bind the locals a copied clause brings.
     contract_checks::lower(flat);
-    in_span(profiler, "lower/check", || plan::check(flat, errors, profiler))
+    in_span(profiler, "lower/check", || {
+        plan::check(flat, errors, profiler)
+    })
 }
 
 /// Lower a [`FlatPackage`] that [`check`] passed and return a [`NirPackage`].

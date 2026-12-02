@@ -73,11 +73,7 @@ pub fn check(
     })
 }
 
-pub fn plan(
-    flat: &mut FlatPackage,
-    profiler: &dyn SpanEmitter,
-    exec: &Executor,
-) -> LowerPlan {
+pub fn plan(flat: &mut FlatPackage, profiler: &dyn SpanEmitter, exec: &Executor) -> LowerPlan {
     in_span(profiler, "lower/globals", || globals::extract(flat));
     // The pre-lifting analyses share one graph: what follows rewrites bodies but
     // adds no function, so the callee sets do not move until closure lifting.
