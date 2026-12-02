@@ -60,7 +60,9 @@ declared in. For a closure, it is the hash of the function the closure is
 written in, the line the closure starts at relative to that function's start,
 and its column. The lines after it give how often each of the function's
 regions ran, the regions numbered from zero within the function. A region not
-listed never ran.
+listed never ran. A count keeps only its eight most significant bits, the
+precision of a `bf16`, so a count that moves by less than about 1% leaves the
+profile as it was.
 
 Functions of one hash share one set of counts, the sum of what each of them
 ran, as a generic function's instances do. Each module lists such a function

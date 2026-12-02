@@ -64,12 +64,22 @@ pub fn to_text(coverage: &Coverage) -> String {
             );
             for (index, &runs) in summed[&function.hash].iter().enumerate() {
                 if runs > 0 {
-                    let _ = writeln!(out, "{index} {runs}");
+                    let _ = writeln!(out, "{index} {}", significant(runs));
                 }
             }
         }
     }
     out
+}
+
+/// `runs` with only its eight most significant bits, bf16's precision. A
+/// profile is committed, and an exact count changes with any edit to the code
+/// its workloads run, where this one changes only when the count moves by
+/// about 1%. Rarity's thresholds are coarser than that.
+fn significant(runs: i64) -> i64 {
+    assert!(runs > 0, "a profile writes only regions that ran");
+    let dropped = (64 - runs.leading_zeros()).saturating_sub(8);
+    runs >> dropped << dropped
 }
 
 /// A profile read back: the counts of each function by its hash, which is all
@@ -785,6 +795,24 @@ mod tests {
              1 2\n\
              fn 00000000000000cd g::{closure}\n"
         );
+    }
+
+    #[test]
+    fn a_profile_rounds_each_count_to_eight_significant_bits() {
+        let cases = [
+            (1, 1),
+            (255, 255),
+            (256, 256),
+            (257, 256),
+            (258, 258),
+            (259, 258),
+            (9341, 9280),
+            (11_934_174, 11_927_552),
+            (i64::MAX, 255 << 55),
+        ];
+        for (runs, written) in cases {
+            assert_eq!(significant(runs), written, "{runs}");
+        }
     }
 
     #[test]
