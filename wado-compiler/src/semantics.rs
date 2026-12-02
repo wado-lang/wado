@@ -2401,6 +2401,30 @@ mod tests {
         assert_eq!(markers["traps_after_a_loop"], ["cold_path"; 2]);
     }
 
+    /// The prune after reify drops a function's `unchecked` twin with the
+    /// function, so no kept function calls one that was pruned.
+    #[test]
+    fn a_dead_function_is_pruned_with_its_unchecked_twin() {
+        let host = InMemoryCompilerHost::new();
+        let sem = block_on(semantics(
+            "fn helper(n: i32) -> i32 { return n; }
+             fn dead(n: i32) -> i32 contract n > 0 { return helper(n); }
+             export fn run() {}",
+            &host,
+            Some("entry.wado"),
+        ));
+        assert!(sem.is_complete());
+        let kept: Vec<String> = sem.tir_modules[&sem.entry_module_source]
+            .functions
+            .iter()
+            .map(|f| f.borrow().name.clone())
+            .collect();
+        assert!(
+            !kept.iter().any(|name| name.contains("dead")),
+            "kept {kept:?}"
+        );
+    }
+
     /// What an `iter_*` yields is what a point lookup answers, so the entry a
     /// node's other walk recorded is not handed out.
     #[test]

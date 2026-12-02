@@ -33,7 +33,7 @@ use crate::pgo::{Applied, Profile, Reading};
 use crate::resolve::Resolutions;
 use crate::semantics::{Semantics, semantics_with_logger};
 use crate::stdlib;
-use crate::tir::{TirFunction, TirModule};
+use crate::tir::{FunctionKind, TirFunction, TirModule};
 use crate::type_table::TypeTable;
 
 thread_local! {
@@ -310,12 +310,17 @@ pub(crate) fn rehydrate_tir_module(
 }
 
 /// Whether the program keeps `f`, given the declarations liveness reached.
-/// A synthesized function declares nothing, so nothing in the graph can name
-/// it and it is never dropped. Nor is a declaration stating its facts: the
-/// call naming it may be one synthesis mints later, and link snapshots it.
+/// An `unchecked` twin goes with the function it was split from. Any other
+/// synthesized function declares nothing, so nothing in the graph can name it
+/// and it is never dropped. Nor is a declaration stating its facts: the call
+/// naming it may be one synthesis mints later, and link snapshots it.
 pub(crate) fn kept_by(live: &IndexSet<DefId>, f: &TirFunction) -> bool {
-    f.def_id
-        .is_none_or(|def| f.declared.is_some() || live.contains(&def))
+    let declaration = if let FunctionKind::UncheckedTwin { of } = f.kind {
+        Some(of)
+    } else {
+        f.def_id
+    };
+    declaration.is_none_or(|def| f.declared.is_some() || live.contains(&def))
 }
 
 fn clone_fn_rc(

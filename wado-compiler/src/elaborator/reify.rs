@@ -1073,7 +1073,7 @@ impl<'a> Reify<'a> {
                     }
                 }
                 Item::Global(global_decl) => {
-                    // Globals are not gated: a global initializer can trap or
+                    // Globals are not pruned: a global initializer can trap or
                     // perform effects at module-init time (`global _X = panic(…)`
                     // must still trap even if `_X` is never read), and purity
                     // analysis cannot see divergence through ambient `panic`.
@@ -1103,8 +1103,9 @@ impl<'a> Reify<'a> {
                     tir_module.add_effect(self.reify_effect_decl(effect_decl));
                     // An operation's default body is an ordinary function under
                     // a synthesized name; the dispatch wrapper's no-handler
-                    // branch calls it. Never dead-item-filtered: the only call
-                    // to it is synthesized after liveness ran.
+                    // branch calls it. The only call to it is synthesized after
+                    // liveness ran, so `liveness::seed_operations` roots it and
+                    // the prune after reify keeps it.
                     for method in default_impl_methods(&effect_decl.name, &effect_decl.methods) {
                         tir_module.add_function(self.reify_function(&method));
                     }

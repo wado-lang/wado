@@ -18,8 +18,8 @@ fn violations(source: &str) -> Vec<String> {
 
 #[test]
 fn free_call_missing_effect_is_reported_even_in_dead_function() {
-    // `bad` is never called, so reify gating would drop it — but the effect
-    // violation must still surface from `Semantics`.
+    // `bad` is never called, so the prune after reify drops it — but the
+    // effect violation must still surface from `Semantics`.
     let source = r#"
 use { println, Stdout } from "core:cli";
 

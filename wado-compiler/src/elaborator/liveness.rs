@@ -112,7 +112,7 @@ impl LivenessScope {
 /// `world_export_names` holds every export name across all registered worlds; a
 /// function whose name matches is a potential world entry point and is seeded
 /// as a root, so a misdeclared entry (`fn run()` without `export`) survives
-/// reify gating and still reaches the world-conformance check.
+/// the prune after reify and still reaches the world-conformance check.
 pub(crate) fn compute(
     modules: &IndexMap<ModuleSource, Module>,
     references: &References<'_>,
@@ -389,8 +389,8 @@ struct Graph {
     export_seeds: Vec<AstId>,
     /// `test` block roots — seeds of the `T` closure.
     test_seeds: Vec<AstId>,
-    /// Roots that survive into the emitted program — seeds of the set reify
-    /// gates on. Neither a subset nor a superset of [`Self::export_seeds`]: a
+    /// Roots that survive into the emitted program — seeds of the set the
+    /// reified TIR is pruned to. Neither a subset nor a superset of [`Self::export_seeds`]: a
     /// method enters only when called, an unread private global enters anyway.
     emit_seeds: Vec<AstId>,
     /// User-authored free functions / globals eligible for dead reporting,

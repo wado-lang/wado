@@ -576,7 +576,7 @@ pub(crate) struct AnnotateState {
     pub(super) effect_decls: Option<Rc<OwnedEffectData>>,
     /// Source-level liveness computed between `annotate_bodies` and `reify`
     /// in [`Self::build_tir_from_state`]. Empty until that runs; consumed by
-    /// reify item gating and the unused-diagnostics emitter.
+    /// the prune after reify and the unused-diagnostics emitter.
     pub(crate) liveness: Liveness,
     /// The coverage plan reify instruments with, planned in
     /// [`Self::build_tir_from_state`] once the bodies' callees resolve.
@@ -2003,19 +2003,21 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // Iterating `sorted_sources` keeps `result`'s insertion order identical
         // to the single-pass form downstream phases expect.
         let reify_span = logger.span("elaborate/reify");
-        // A `TirFunction` names its declaration, not the AST node liveness is
-        // keyed by, so the set is projected once per compile.
-        let live_defs: IndexSet<DefId> = state
-            .liveness
-            .emit_live
-            .iter()
-            .filter_map(|id| state.tysys.resolutions.defs().of_ast_id(*id))
-            .collect();
         // The snapshot caches every declaration it serves, being built before
         // any program that could narrow the set; this compile's liveness is
-        // what narrows it. Building a snapshot itself prunes nothing.
-        let prune_to =
-            (!is_building() && !dependency_snapshot::is_building()).then_some(&live_defs);
+        // what narrows it. Building a snapshot itself prunes nothing. A
+        // `TirFunction` names its declaration, not the AST node liveness is
+        // keyed by, so the set is projected once per compile.
+        let live_defs: Option<IndexSet<DefId>> =
+            (!is_building() && !dependency_snapshot::is_building()).then(|| {
+                state
+                    .liveness
+                    .emit_live
+                    .iter()
+                    .filter_map(|id| state.tysys.resolutions.defs().of_ast_id(*id))
+                    .collect()
+            });
+        let prune_to = live_defs.as_ref();
         for module_source in &sorted_sources {
             if is_snapshot_hit(snapshot, module_source) {
                 let snap_module = snapshot
