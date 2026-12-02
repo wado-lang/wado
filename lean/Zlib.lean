@@ -2,3 +2,4 @@ import Zlib.Inflate
 import Zlib.Checksum
 import Zlib.Container
 import Zlib.Lz77
+import Zlib.Canonical

@@ -22,6 +22,8 @@ the RFCs are the standard instead:
   left, so a proof can unfold it.
 - `Zlib/Container.lean` reads the zlib (RFC 1950) and gzip (RFC 1952) wrappers,
   as `core:zlib`'s `decode` and `decompress` do.
+- `Zlib/Canonical.lean` assigns Huffman codes by RFC 1951 section 3.2.2,
+  apart from the decoder, and proves the decoder reads exactly those codes.
 - `Zlib/Checksum.lean` defines Adler-32 and CRC-32.
 - `Zlib/Lz77.lean` models literals and back-references.
 - `Main.lean` is `zlib-oracle`, which judges a corpus against the decoder.
@@ -56,6 +58,11 @@ Each disagreement is printed, and its stream is kept beside the corpus.
   back than the start and copies bytes equal to the ones it replaces. This is
   the whole correctness argument for an encoder's match finder. The hash chains,
   lazy matching and levels only change the size of the output.
+- `Canonical.decode_canonical` and `Canonical.decode_sound`: `Huffman.decode`
+  reads the codes of section 3.2.2. On input that starts with a symbol's code,
+  it returns that symbol and consumes the code's bits. Every symbol it returns
+  is one whose code the input started with, and it consumed exactly that code.
+  The proofs use only Lean's standard axioms.
 - `crc32_eq_spec`: the table-driven CRC-32 the oracle runs equals the bit-at-a-time
   definition. `bv_decide` proves the step that makes a table possible: the eight
   bit steps of a byte split into those of its low byte and a shift. Its proof
@@ -96,10 +103,11 @@ Two habits slowed the Lean decoder by a factor of three:
 - [x] Spec decoder for DEFLATE, zlib and gzip; differential oracle and corpus
 - [x] Fix the three container gaps the oracle found in `core:zlib`
 - [x] LZ77 round trip; CRC-32 table equal to its definition
-- [ ] Prove `Huffman.decode` returns the symbol whose canonical code (RFC 1951
+- [x] Prove `Huffman.decode` returns the symbol whose canonical code (RFC 1951
   section 3.2.2) the input starts with
 - [ ] Prove the fuel never runs out, so `outOfFuel` is unreachable
-- [ ] Prove that canonical codes built from lengths of at most 15 decode
-  every code they assign (the encoder side of Huffman)
+- [ ] Prove that lengths `Huffman.check` accepts give every symbol a code that
+  fits in its length, so `decode_canonical` covers every symbol (the encoder
+  side of Huffman)
 - [ ] A fast decoder, proved equal to the spec one
 - [ ] Bring Wado code into Lean: by hand, or by translating a subset of NIR

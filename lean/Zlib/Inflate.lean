@@ -79,12 +79,14 @@ structure Huffman where
   symbol : Array Nat
   deriving Repr, Inhabited
 
+/-- The symbols whose code is `l` bits long, in increasing order. -/
+def withLength (lengths : Array Nat) (l : Nat) : List Nat :=
+  (List.range lengths.size).filter (lengths[·]! == l)
+
+/-- A length of 0 means the symbol has no code (section 3.2.7). -/
 def Huffman.ofLengths (lengths : Array Nat) : Huffman :=
-  let count := lengths.foldl (fun c l => c.modify l (· + 1)) (Array.replicate (maxBits + 1) 0)
-  let symbol := (List.range maxBits).foldl (init := #[]) fun acc l =>
-    (List.range lengths.size).foldl (init := acc) fun acc s =>
-      if lengths[s]! == l + 1 then acc.push s else acc
-  { count := count.set! 0 0, symbol }
+  { count := (List.range (maxBits + 1)).map (fun l => if l = 0 then 0 else (withLength lengths l).length) |>.toArray,
+    symbol := (List.range maxBits).flatMap (fun l => withLength lengths (l + 1)) |>.toArray }
 
 /-- How many bit strings of length `maxBits` no code is a prefix of, as a
 negative number when the lengths ask for more codes than exist. -/
