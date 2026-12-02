@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796182493746,
+  "lastUpdate": 1796186390553,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85681,6 +85681,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/4ae87b94e0bf2773493be4fd846c59a8b3b53539"
         },
         "date": 1796182493225,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "be4151e59cf36401195638bc8375310373c0afe9",
+          "message": "Merge pull request #2851 from wado-lang/ccr-20bd15ab-gale-emit-analysis\n\nrefactor(gale): emit and the GIR read only settled data, in directories of their own",
+          "timestamp": "2026-12-02T13:19:18+09:00",
+          "tree_id": "14acaa5d0e63b1e567c3ce1a6bf933c766a83e77",
+          "url": "https://github.com/wado-lang/wado/commit/be4151e59cf36401195638bc8375310373c0afe9"
+        },
+        "date": 1796186389136,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
