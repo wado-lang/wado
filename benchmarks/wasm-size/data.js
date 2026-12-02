@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796172628111,
+  "lastUpdate": 1796178383405,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -85549,6 +85549,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/aead4b1dd646a2a08be8405dc2ae33d85f0b60a3"
         },
         "date": 1796172627489,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26089,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "26ef17a04f1c211a123f17674e809f5fd73d8af4",
+          "message": "Merge pull request #2855 from wado-lang/ccr-03b568b7-5ikqj6\n\nfeat(pgo): profiles hold no source lines, so edits above a function stop conflicting",
+          "timestamp": "2026-12-02T11:09:59+09:00",
+          "tree_id": "8ce280c949abd6274c906c87936721007af89377",
+          "url": "https://github.com/wado-lang/wado/commit/26ef17a04f1c211a123f17674e809f5fd73d8af4"
+        },
+        "date": 1796178382528,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
