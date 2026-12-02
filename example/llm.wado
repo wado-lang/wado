@@ -15,8 +15,7 @@
 //   wado run -D JEV_MODEL=typesafe/jev-1.14 example/llm.wado
 
 use { println, env, Stdout, Stderr, Environment } from "core:cli";
-use { Client } from "wasi:http";
-use { Method } from "wasi:http";
+use { Client, Method } from "wasi:http";
 use { to_bytes } from "core:json";
 use { HttpClient } from "core:http_client";
 use { HashMap } from "core:collections";
@@ -128,6 +127,9 @@ export fn run() with (Stdout, Stderr, Environment, Client) {
     let answers = parsed.answers;
     println(`model: ${parsed.model}`);
     println(`department: ${answers.department.choice} (confidence ${answers.department.confidence:.2})`);
-    println(`frustration: ${answers.frustration.score:.2} of 0..=2 (confidence ${answers.frustration.confidence:.2})`);
+    let top_level = request.questions.frustration.criteria.len() - 1;
+    println(
+        `frustration: ${answers.frustration.score:.2} of 0..=${top_level} (confidence ${answers.frustration.confidence:.2})`,
+    );
     println(`is_urgent: ${answers.is_urgent.noul:.2}`);
 }
