@@ -155,10 +155,6 @@ jobs:
 
       - run: node tools/prebuilt.ts build test
       - run: cargo test --locked --workspace -- --skip fixture_test_
-      # It builds `wado` again with the runtime embedded: the handed-off build
-      # leaves only `wado-cli` to compile.
-      - if: needs.build-wado.outputs.exe == 'true'
-        run: mise run test-exe
       # The plugins are fetched from GitHub and PyPI, whose outages should not
       # fail a change that has nothing to do with them.
       - uses: actions/cache@v6
@@ -174,6 +170,11 @@ jobs:
       # tidy's `clippy-fix` applies what clippy can fix but fails on nothing, so
       # a lint with no automatic fix reaches main unless this step fails on it.
       - run: mise run clippy
+      # It builds `wado` again with the runtime embedded: the handed-off build
+      # leaves only `wado-cli` to compile. Last, since a step that runs `wado`
+      # after it would build it once more without.
+      - if: needs.build-wado.outputs.exe == 'true'
+        run: mise run test-exe
 
   # One job per optimization level: the e2e fixtures, then the stdlib, both
   # compiled at that level. An optimizer bug reachable from `core:*` shows at
