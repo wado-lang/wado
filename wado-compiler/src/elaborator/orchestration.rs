@@ -1966,17 +1966,19 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // in any module. Nothing checked a module reify leaves out for those
         // copies, so a declaration copying its text leaves its own module out
         // too, and a body copying it is faulted.
-        let left_out_by = |reify_eligible: &IndexSet<ModuleSource>| -> IndexSet<AstIdSpace> {
+        let left_out_by = |reify_eligible: &IndexSet<ModuleSource>| -> Vec<ModuleSource> {
             (sorted_sources.iter())
                 .filter(|source| walks_bodies_of(source) && !reify_eligible.contains(*source))
-                .map(|source| modules[source].ast_id_space())
+                .cloned()
                 .collect()
         };
         let copies_from = |left_out: &IndexSet<AstIdSpace>, copied: &IndexSet<AstIdSpace>| {
             copied.iter().any(|space| left_out.contains(space))
         };
         let left_out = loop {
-            let left_out = left_out_by(&reify_eligible);
+            let left_out: IndexSet<AstIdSpace> = (left_out_by(&reify_eligible).iter())
+                .map(|source| modules[source].ast_id_space())
+                .collect();
             let before = reify_eligible.len();
             reify_eligible.retain(|source| {
                 !(state.module_semantics[source].copied_defaults.get(&None))
@@ -1986,12 +1988,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 break left_out;
             }
         };
-        for module_source in &sorted_sources {
-            if walks_bodies_of(module_source) && !reify_eligible.contains(module_source) {
-                Self::owned_semantics(state, module_source)
-                    .faulted_bodies
-                    .extend(BodyKey::trait_defaults(&modules[module_source]));
-            }
+        for module_source in left_out_by(&reify_eligible) {
+            Self::owned_semantics(state, &module_source)
+                .faulted_bodies
+                .extend(BodyKey::trait_defaults(&modules[&module_source]));
         }
         for module_source in &reify_eligible {
             let sem = Self::owned_semantics(state, module_source);
