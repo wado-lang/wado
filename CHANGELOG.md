@@ -1,5 +1,23 @@
 # Changelog
 
+## [v0.0.44](https://github.com/wado-lang/wado/compare/v0.0.43...v0.0.44) - 2026-12-03
+
+- refactor(elaborator): reify every clean body on every path, then prune to the live set by @gfx in https://github.com/wado-lang/wado/pull/2875
+- fix(ci): publish the shared cargo caches again by @gfx in https://github.com/wado-lang/wado/pull/2878
+- feat(example): call decision models such as Jev, with a skill on using them by @gfx in https://github.com/wado-lang/wado/pull/2879
+- fix: correct the email address in LICENSE by @gfx in https://github.com/wado-lang/wado/pull/2880
+- perf(compiler): revisit a changed function's neighbours only for the passes that read them by @gfx in https://github.com/wado-lang/wado/pull/2876
+- refactor(elaborator): keep a module's clean bodies in reify when one body fails by @gfx in https://github.com/wado-lang/wado/pull/2882
+- feat(lean): translate Wado into Lean and run core:zlib there by @gfx in https://github.com/wado-lang/wado/pull/2874
+- feat(windrow): read Dart, on a Gale parser whose lookahead DFAs loop and skip bracket groups by @gfx in https://github.com/wado-lang/wado/pull/2877
+- perf(compiler): lower Gemma 3 27% faster by @gfx in https://github.com/wado-lang/wado/pull/2883
+- fix(ci): tidy a fork pull request's own head by @gfx in https://github.com/wado-lang/wado/pull/2884
+- fix(allocator): keep a block's contents when realloc moves it by @gfx in https://github.com/wado-lang/wado/pull/2887
+- feat(exe): the release wado links native executables with nothing else installed by @gfx in https://github.com/wado-lang/wado/pull/2886
+- feat(lean): run the translated core:allocator on Wasm linear memory by @gfx in https://github.com/wado-lang/wado/pull/2885
+- feat(cli)!: link native executables with `wado exe`, named after the program by @gfx in https://github.com/wado-lang/wado/pull/2888
+- docs(skills): take stock of a guarantee when reviews keep finding cases by @gfx in https://github.com/wado-lang/wado/pull/2889
+
 ## [v0.0.43](https://github.com/wado-lang/wado/compare/v0.0.42...v0.0.43) - 2026-12-02
 
 - feat(gale): reduce a verify divergence's grammar, not only its input by @gfx in https://github.com/wado-lang/wado/pull/2847
