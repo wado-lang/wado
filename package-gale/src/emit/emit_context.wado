@@ -32,6 +32,9 @@ use { CodeWriter, FnSpec, IdGen } from "wado-lang:wadopoet";
 /// The parser's ATN predictor (`AtnPredictor`): its field, and the name of the
 /// `&mut` parameter a scan function takes it through.
 internal global ATN_HANDLE: String = "atn";
+
+/// Where each bracket group's opener closes (`atn_group_ends`): its field, and
+/// the name of the parameter a scan function takes it through.
 internal global GROUP_ENDS_HANDLE: String = "group_ends";
 internal global ATN_PREDICTOR_TYPE: String = "AtnPredictor";
 
@@ -595,9 +598,18 @@ impl EmitContext {
     }
 
     /// Where each bracket group's opener closes, as an argument.
-    pub fn group_ends_arg(&self) -> String {
+    fn group_ends_arg(&self) -> String {
         let path = self.state_path(GROUP_ENDS_HANDLE, GROUP_ENDS_HANDLE);
         return if self.cursor.in_scan_fn() { path } else { `&${path}` };
+    }
+
+    /// What a lookahead DFA reads from `tokens` at `pos`, as its arguments: the
+    /// group table goes between them where the grammar pairs brackets.
+    pub fn dfa_args<S: AsStrSlice, S1: AsStrSlice>(&self, tokens: S, pos: S1) -> String {
+        if self.plan.atn_groups.is_empty() {
+            return `${tokens}, ${pos}`;
+        }
+        return `${tokens}, ${self.group_ends_arg()}, ${pos}`;
     }
 
     /// Parser state a scan refers to, as a place: the scan's parameter `handle`,
