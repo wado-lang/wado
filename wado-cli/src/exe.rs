@@ -494,9 +494,8 @@ mod tests {
     #[test]
     fn an_executable_never_replaces_a_directory() {
         let tmp = tempfile::tempdir().unwrap();
-        let package = package_in(tmp.path(), "app");
-        if std::env::consts::EXE_SUFFIX.is_empty() {
-            assert!(default_output(&package, tmp.path()).is_err());
-        }
+        let package = package_in(tmp.path(), "pkg");
+        std::fs::create_dir(tmp.path().join(exe("app"))).unwrap();
+        assert!(default_output(&package, tmp.path()).is_err());
     }
 }
