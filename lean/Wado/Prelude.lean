@@ -30,6 +30,9 @@ inductive Trap where
   | panic
   /-- An allocation past the 2^32 bytes a 32-bit memory addresses. -/
   | outOfMemory
+  /-- A block given back that is not live: given back already, or never
+  handed out. -/
+  | invalidFree
   /-- A loop ran more iterations than the fuel the caller gave. -/
   | outOfFuel
   /-- A path the compiler proved unreachable was reached: the payload of a
@@ -38,12 +41,14 @@ inductive Trap where
   deriving Repr, DecidableEq
 
 /-- Wasm linear memory: the bytes from address 0. It grows as `realloc`
-allocates, and never gives an allocation back, so no two allocations a
+allocates, and never reuses a block given back, so no two allocations a
 translation makes overlap. -/
 structure Mem where
   bytes : ByteArray
+  /-- The blocks handed out and not yet given back, by start address. -/
+  live : List Nat
 
-instance : Inhabited Mem := ⟨⟨ByteArray.empty⟩⟩
+instance : Inhabited Mem := ⟨⟨ByteArray.empty, []⟩⟩
 
 /-- A translated function reads the fuel each of its loops may spend, reads
 and writes linear memory, and either returns or traps. The fuel stands in for
@@ -298,9 +303,10 @@ has checked `v` is. -/
 def i32_as_char (v : Int32) : M UInt32 := pure v.toUInt32
 
 /-- `builtin::is_moved(v)`: whether `v`'s slot was moved out of, which only
-guards a drop. A drop here only gives memory back, and `Mem` never reuses it,
-so dropping a value twice or not at all changes nothing a translation can
-observe, and every slot may read as still holding its value. -/
+guards a drop. Every slot reads as still holding its value. A value dropped
+again after a move gives its block back twice, and the model traps with
+`invalidFree` where Wasm does not; it traps no less than Wasm does, so a proof
+that nothing traps covers both. -/
 def is_moved {α : Type} (_ : α) : M Bool := pure false
 
 /-! ### Linear memory -/
@@ -310,18 +316,25 @@ def size_of {α : Type} [Bits α] : M Int32 := pure (Int32.ofNat (Bits.width α)
 /-- `builtin::realloc(old, old_size, align, new_size)`: the canonical ABI's
 `realloc`. A new block is appended, aligned, after all memory so far, and
 starts with the old block's bytes; a size of 0 gives a block back, which `Mem`
-never reuses. Address 0 is never a block's, so it stays the null pointer. A
-block that would end past 2^32 bytes traps, as a 32-bit memory cannot grow
-there. -/
+never reuses. Either way an `old` block other than 0 is given back, and one
+that is not live traps, as both allocators trap on a double free. The debug
+allocator keeps the old block of a grow live, and the model traps on freeing
+it, so the model traps no less than either allocator. Address 0 is never a block's, so it stays the null pointer. A block that
+would end past 2^32 bytes traps, as a 32-bit memory cannot grow there. -/
 def realloc (old oldSize align newSize : Int32) : M Int32 := do
-  if newSize == 0 then return 0
   let mem ← get
+  let live ← if old == 0 then pure mem.live
+    else if mem.live.contains (address old) then pure (mem.live.erase (address old))
+    else throw .invalidFree
+  if newSize == 0 then
+    set { mem with live }
+    return 0
   let align := max (address align) 1
   let start := (max mem.bytes.size 1 + align - 1) / align * align
   if start + address newSize > 2 ^ 32 then throw .outOfMemory
   let grown := mem.bytes ++ ⟨Array.replicate (start + address newSize - mem.bytes.size) 0⟩
   let kept := min (address oldSize) (address newSize)
-  set (⟨mem.bytes.copySlice (address old) grown start kept⟩ : Mem)
+  set ({ bytes := mem.bytes.copySlice (address old) grown start kept, live := start :: live } : Mem)
   return Int32.ofNat start
 
 /-- Trap unless `[a, a + n)` lies in memory, as a Wasm access past its end
@@ -342,8 +355,8 @@ def store {α : Type} [Bits α] (addr : Int32) (v : α) : M Unit := do
   let a := address addr
   inMemory a (Bits.width α)
   let n := Bits.toNat v
-  modify fun mem => ⟨(List.range (Bits.width α)).foldl
-    (fun bytes k => bytes.set! (a + k) (UInt8.ofNat (n / 256 ^ k))) mem.bytes⟩
+  modify fun mem => { mem with bytes := ((List.range (Bits.width α)).foldl
+    (fun bytes k => bytes.set! (a + k) (UInt8.ofNat (n / 256 ^ k))) mem.bytes) }
 
 def i32_load (addr : Int32) : M Int32 := load addr
 def i64_load (addr : Int32) : M Int64 := load addr
@@ -358,13 +371,14 @@ may overlap, and the bytes are read before any is written. -/
 def memory_copy (dst src n : Int32) : M Unit := do
   inMemory (address dst) (address n)
   inMemory (address src) (address n)
-  modify fun mem => ⟨mem.bytes.copySlice (address src) mem.bytes (address dst) (address n)⟩
+  modify fun mem =>
+    { mem with bytes := mem.bytes.copySlice (address src) mem.bytes (address dst) (address n) }
 
 /-- `builtin::memory_fill(dst, v, n)`, as Wasm's `memory.fill`. -/
 def memory_fill (dst : Int32) (v : UInt8) (n : Int32) : M Unit := do
   inMemory (address dst) (address n)
-  modify fun mem => ⟨(List.range (address n)).foldl
-    (fun bytes k => bytes.set! (address dst + k) v) mem.bytes⟩
+  modify fun mem => { mem with bytes := ((List.range (address n)).foldl
+    (fun bytes k => bytes.set! (address dst + k) v) mem.bytes) }
 
 /-! ### Bits of integers -/
 

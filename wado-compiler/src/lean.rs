@@ -2453,7 +2453,8 @@ fn writes_in(expr: &TirExpr, tr: &Translator<'_>) -> IndexSet<u32> {
 struct Holder {
     local: u32,
     at: usize,
-    /// The innermost loop around the binding, by index into `Events::loops`.
+    /// The outermost loop around the binding, by index into `Events::loops`:
+    /// the reference can live into any later pass of it.
     within: Option<usize>,
     reaches: Vec<Path>,
 }
@@ -2546,7 +2547,7 @@ impl<'w, 'a> Events<'w, 'a> {
         self.holders.push(Holder {
             local,
             at: self.at,
-            within: self.open_loops.last().copied(),
+            within: self.open_loops.first().copied(),
             reaches: reached(func, self.tr.tt, source),
         });
     }
@@ -2739,8 +2740,8 @@ fn overlaps(a: &Path, b: &Path) -> bool {
 
 /// A local of `func` given a `&` to a place the body writes after it, where
 /// that place is of a type mutated in place: Wado's reference sees the write,
-/// and the value Lean holds for it does not. A write inside the loop the `&`
-/// was given in counts as after it. A `&` of a type replaced on
+/// and the value Lean holds for it does not. A write inside any loop around
+/// where the `&` was given counts as after it. A `&` of a type replaced on
 /// assignment is a copy in Wado too, and a parameter's referent is the
 /// caller's, which no other path in the body reaches.
 fn stale_reference(func: &TirFunction, body: &TirBlock, tr: &Translator<'_>) -> Option<u32> {

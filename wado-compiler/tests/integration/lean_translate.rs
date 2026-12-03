@@ -268,6 +268,28 @@ pub fn run() -> i32 {
 }
 
 #[test]
+fn a_reference_given_in_an_inner_loop_is_refused_once_the_outer_loop_writes() {
+    let source = r#"
+struct P { x: i32 }
+pub fn run() -> i32 {
+    let q = P { x: 0 };
+    let mut p = P { x: 0 };
+    let mut r = &q;
+    let mut i = 0;
+    loop {
+        p.x = i;
+        if i == 1 { break; }
+        loop { r = &p; break; }
+        i += 1;
+    }
+    return r.x;
+}
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`r`"), "{error}");
+}
+
+#[test]
 fn a_returned_reference_a_later_argument_writes_is_refused() {
     let source = r#"
 struct P { x: i32 }

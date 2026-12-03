@@ -44,7 +44,16 @@ pub fn written(x: i32) -> i32 {
     return builtin::array_get_value(&cells, 0).x;
 }
 
+/// Gives back the block it takes `n` times: more than once is a double free.
+pub fn free(n: i32) {
+    let block = builtin::realloc(0, 0, 4, 64);
+    for let _ of 0..<n {
+        builtin::realloc(block, 64, 4, 0);
+    }
+}
+
 test {
+    free(1);
     assert written(7) == 7;
     assert wrap(1) matches { Ok(_) };
     assert pick(1, 1) == 1;
@@ -64,6 +73,11 @@ test "a unit payload that traps traps" {
 #[expect_trap]
 test "a slot nothing was written to traps when read" {
     unset(0);
+}
+
+#[expect_trap]
+test "a block given back twice traps" {
+    free(2);
 }
 
 #[expect_trap]
