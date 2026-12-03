@@ -474,14 +474,19 @@ fn a_tuple_element_is_written_through_the_pairs_lean_nests() {
 #[test]
 fn a_name_the_translation_reads_is_never_a_local() {
     let source = r#"
-pub fn pick(default: i32, value_1: i32) -> i32 {
+struct P { x: i32 }
+#[allow(shadowed_name)]
+pub fn pick(default: i32, value_1: i32, some: i32, Option: i32) -> i32 {
     let x = match default { 0 => value_1, _ => 2 };
-    return x;
+    let ps: List<P> = [P { x: some }];
+    return x + ps.len() + Option;
 }
 "#;
     let lean = translate(source, &["pick"]).unwrap();
     assert!(
-        lean.contains("def pick («default$» : Int32) (value_1 : Int32)"),
+        lean.contains(
+            "def pick («default$» : Int32) (value_1 : Int32) («some$» : Int32) («Option$» : Int32)"
+        ),
         "{lean}"
     );
     assert!(lean.contains("let mut «$value_"), "{lean}");

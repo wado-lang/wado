@@ -659,8 +659,9 @@ const MEMORY_BUILTINS: &[&str] = &[
 /// The names the translation reads from Lean and the prelude, which a Wado name
 /// of the same spelling would shadow.
 const LEAN_NAMES_READ: &[&str] = &[
-    "Array", "Bool", "Int16", "Int32", "Int64", "Int8", "Nat", "UInt16", "UInt32", "UInt64",
-    "UInt8", "Unit", "Wado", "decide", "default", "false", "pure", "throw", "true",
+    "Array", "Bool", "Int16", "Int32", "Int64", "Int8", "Nat", "Option", "UInt16", "UInt32",
+    "UInt64", "UInt8", "Unit", "Wado", "decide", "default", "false", "pure", "some", "throw",
+    "true",
 ];
 
 /// `name` as a Lean identifier: as it is where Lean reads it so, and in
