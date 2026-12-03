@@ -310,6 +310,9 @@ pub fn redirect(mut a: &mut P, b: &mut P) { a = b; a.x = 2; }
 "#;
     let error = translate(source, &["redirect"]).unwrap_err();
     assert!(error.message.contains("`a`"), "{error}");
+    let through_deref = source.replace("a = b;", "*(&mut a) = b;");
+    let error = translate(&through_deref, &["redirect"]).unwrap_err();
+    assert!(error.message.contains("`a`"), "{error}");
 }
 
 #[test]

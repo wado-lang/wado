@@ -1286,9 +1286,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 };
                 // The translation writes a `&mut` back to the place it was
                 // given, so it cannot follow one pointed elsewhere.
-                if matches!(target.unmoved().kind, TirExprKind::Local { .. })
-                    && matches!(self.tr.tt.get(target.type_id), ResolvedType::MutRef(_))
-                {
+                if matches!(self.tr.tt.get(target.type_id), ResolvedType::MutRef(_)) {
                     return Err(self.refuse(format!(
                         "`{}`, a `&mut`, is given another place",
                         place.read()
@@ -2178,16 +2176,19 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                     return Ok(format!("(default : {ty})"));
                 };
                 // A variant other than `Option` is emptied only by a move.
+                if self.tr.tt.as_option(expr.type_id).is_none() {
+                    return Err(self
+                        .tr
+                        .untranslated("a move out of", expr.type_id, &self.name));
+                }
                 let none = self
                     .tr
                     .tt
                     .variant_template_cases(*def)
-                    .and_then(|cases| cases.iter().position(|(name, _, _)| name == "None"));
-                let Some(none) = none else {
-                    return Err(self
-                        .tr
-                        .untranslated("a move out of", expr.type_id, &self.name));
-                };
+                    .expect("`Option` has cases")
+                    .iter()
+                    .position(|(name, _, _)| name == "None")
+                    .expect("`Option` has `None`");
                 self.case(expr.type_id, u32::try_from(none).unwrap())?
             }
             TirExprKind::VariantTest {

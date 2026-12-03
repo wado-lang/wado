@@ -98,12 +98,18 @@ impl Drop for Tok {
 fn take(_t: Tok) {
 }
 
+/// Moves a token into a call; the token's scope ends here, where a second
+/// drop would run.
+fn give(at: i32) {
+    let t = Tok { at };
+    take(t);
+}
+
 /// The drops of a token moved into a call: one, by the callee.
 pub fn drops() -> u8 {
     let at = builtin::realloc(0, 0, 1, 1);
     builtin::store::<u8>(at, 0);
-    let t = Tok { at };
-    take(t);
+    give(at);
     return builtin::load::<u8>(at);
 }
 
