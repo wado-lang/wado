@@ -63,12 +63,15 @@ impl BodyKey {
     /// The default bodies `module`'s traits declare, which each impl of the
     /// trait inherits.
     pub(crate) fn trait_defaults(module: &Module) -> impl Iterator<Item = BodyKey> {
-        module.items.iter().flat_map(|item| match item {
-            Item::Trait(decl) => decl.methods.as_slice(),
-            _ => &[],
-        })
-        .filter(|method| method.body.is_some())
-        .map(|method| BodyKey::Own(method.id))
+        module
+            .items
+            .iter()
+            .flat_map(|item| match item {
+                Item::Trait(decl) => decl.methods.as_slice(),
+                _ => &[],
+            })
+            .filter(|method| method.body.is_some())
+            .map(|method| BodyKey::Own(method.id))
     }
 }
 
