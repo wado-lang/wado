@@ -2426,7 +2426,10 @@ mod tests {
         let kept: Vec<String> = (lib.functions.iter())
             .map(|f| f.borrow().name.clone())
             .collect();
-        assert!(kept.iter().any(|name| name.contains("live")), "kept {kept:?}");
+        assert!(
+            kept.iter().any(|name| name.contains("live")),
+            "kept {kept:?}"
+        );
         assert!(
             !kept.iter().any(|name| name.contains("dead")),
             "kept {kept:?}"
