@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796263776249,
+  "lastUpdate": 1796266529551,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86473,6 +86473,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/3434f11eb2dfd7b160a895a83098d84de9c7cefa"
         },
         "date": 1796263775044,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27523,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7672cc60895fecba94f7d4a9c744a68527be3ad1",
+          "message": "Merge pull request #2878 from wado-lang/ccr-157c158a-wn0wun\n\nfix(ci): publish the shared cargo caches again",
+          "timestamp": "2026-12-03T11:17:42+09:00",
+          "tree_id": "fa8fed10bd4d8edc5a13b0e53f9ba09007f52da5",
+          "url": "https://github.com/wado-lang/wado/commit/7672cc60895fecba94f7d4a9c744a68527be3ad1"
+        },
+        "date": 1796266528600,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
