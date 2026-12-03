@@ -13,12 +13,11 @@ staging.
 Loam's `WebGpuBackend` writes the experts its pools lack into slots, and on
 gpt-oss-20b those writes take most of a token's time
 ([Measured on gpt-oss-20b](../package-loam/docs/cpu-experts.md#measured-on-gpt-oss-20b)).
-Each write copies the bytes three times: out of the guest's `LinearArray64`
-into a `LinearArray`, into the `Vec` wasmtime lifts `write-buffer-with-copy`'s
-`list<u8>` into, and into wgpu's staging. `memmove` takes about half the host's
-time ([To measure](../package-loam/docs/cpu-experts.md#to-measure)). Writing
-from the file also drops the guest's copy of every shared expert, which takes
-most of the process's memory and much of its load time.
+Each write copies the bytes twice: out of the guest's `LinearArray64` into a
+`LinearArray`, and into wgpu's staging
+([Where a write's host time goes](../package-loam/docs/cpu-experts.md#where-a-writes-host-time-goes)). Writing from
+the file also drops the guest's copy of every shared expert, which takes most
+of the process's memory and much of its load time.
 
 What it costs:
 

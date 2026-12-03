@@ -71,7 +71,7 @@ The benchmark's 32 tokens, with the GPU's pools at 5 GB:
 | --------------------------------------------------------------------- | -------------- |
 | Written into a slot from the files                                    | 1.59 tokens/s  |
 | Computed on one guest core, as `cpu_experts.wado` does                | 5.69 tokens/s  |
-| Written from host memory, at most 2 a layer a step, the rest computed | 8.87 tokens/s  |
+| Written from host memory, at most 2 a layer a step, the rest computed | 8.98 tokens/s  |
 | Not written, nor computed (the bound the pass sets)                   | 24.28 tokens/s |
 
 ```sh
@@ -168,13 +168,32 @@ The recommendation is A first. It needs no host change, and its measurements
 
 - The round trip of one host step on `wado run-webgpu`: a download of the
   picks and the rows, then an upload of the outputs.
-- How much of a write's host time each of its three copies takes. A write
-  from host memory copies the bytes three times: out of the `LinearArray64`,
-  across the component boundary into the host's own buffer, and into wgpu's
-  staging. Over the 32 timed tokens, the host's thread was busy 80% of the
-  wall time, and `memmove` took 47.5% of that:
 
-  ```sh
-  perf record -k CLOCK_MONOTONIC -g -F 999 -- wado run-webgpu -O2 \
-      --no-spectre-mitigation --dir . profile.wado -- 5000000000 32
-  ```
+## Where a write's host time goes
+
+A write from host memory copied the bytes three times: out of the
+`LinearArray64` into a `LinearArray`, into the `Vec` wasmtime lifted
+`write-buffer-with-copy`'s `list<u8>` into, and into wgpu's staging. Of the
+host's samples over the 32 timed tokens:
+
+| What                                                       | Share |
+| ---------------------------------------------------------- | ----: |
+| `memmove`                                                  |   47% |
+| of which in wgpu's `Queue::write_buffer`, into staging     |   19% |
+| of which unattributed, the copy out of the `LinearArray64` |   28% |
+| `linear_lift_list_from_memory`, into the `Vec`             |    7% |
+
+The host's `write-buffer-with-copy` now reads the guest's bytes in place, so a
+write copies them twice. `profile.wado`'s 32 tokens took 3.38 s rather than
+3.67 s. A slot written costs about what computing it does, so what remains is
+in how many are written, not in how.
+
+```sh
+(cd package-loam/example/gpt-oss-20b && perf record -k CLOCK_MONOTONIC \
+    --call-graph dwarf,8192 -F 199 -- wado run-webgpu --profile=perfmap -O2 \
+    --no-spectre-mitigation --dir . profile.wado -- 5000000000 32)
+```
+
+The run goes on past the timed tokens, into a profiled pass and the write
+benchmark, so `perf report --time` keeps only the timed window. JIT frames carry
+no unwind tables, so a guest's `memory.copy` reaches `memmove` with no caller.
