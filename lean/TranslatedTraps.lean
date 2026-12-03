@@ -10,10 +10,12 @@ written to, a block given back twice or with its allocator's record
 overwritten, and a byte of linear memory read before it was written or after
 its block was given back. A value moved into a call is dropped there alone.
 These checks run the translations, over the freelist allocator, and expect the
-trap, or its absence, that the Wado tests assert. `missized` is the exception:
-the freelist allocator reads a block's size from its own record, so the block
-after it keeps what it holds, and the Wado test runs under the debug allocator,
-which fills the size it is told.
+trap, or its absence, that the Wado tests assert, with two kinds of exception.
+`grown`, `freed` and `overread` read a byte the program did not write, which
+Wasm reads and the model traps on, so no Wado test states them. `missized`
+answers: the freelist allocator reads a block's size from its own record, so
+the block after it keeps what it holds, and the Wado test runs under the debug
+allocator, which fills the size it is told.
 -/
 
 open Translated
@@ -43,7 +45,10 @@ def answer (f : Wado.M α) : Option α := (Wado.run 100 f).toOption
 #guard trap (free 2) == some .unreachable
 #guard trap grown == some .uninitialized
 #guard trap freed == some .uninitialized
-#guard trap overread == some .uninitialized#guard trap scribbled == some .unreachable
+#guard trap overread == some .uninitialized
+#guard trap scribbled == some .unreachable
+#guard trap (nested 0) == some .panic
+#guard trap (nested 1) == some .unreachable
 #guard answer missized == some 9
 #guard answer kept == some 7
 #guard answer drops == some 1

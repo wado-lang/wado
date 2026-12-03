@@ -693,6 +693,20 @@ pub fn flip() -> bool { on = !on; return on; }
 }
 
 #[test]
+fn a_global_written_and_never_read_needs_no_initializer() {
+    let source = r#"
+fn seed() -> i32 { return builtin::realloc(0, 0, 1, 4); }
+global mut g: i32 = seed();
+pub fn set() { g = 1; }
+"#;
+    let lean = translate(source, &["set"]).unwrap();
+    assert!(
+        lean.contains("Wado.global_set (α := Int32) \"entry.wado/g\" (1 : Int32)"),
+        "{lean}"
+    );
+}
+
+#[test]
 fn a_builtin_the_prelude_lacks_is_refused() {
     let source = "pub fn bits(x: i32) -> i32 { return i32::popcnt(x); }\n";
     let error = translate(source, &["bits"]).unwrap_err();

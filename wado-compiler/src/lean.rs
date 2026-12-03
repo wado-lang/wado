@@ -36,8 +36,8 @@ use crate::prelower_reach::function_key;
 use crate::primitive::PrimitiveType;
 use crate::tir::{
     FunctionRef, GlobalInit, ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind,
-    TirFunction, TirLiteralPattern, TirMatchArm, TirPattern, TirStmt, TirStmtKind, TirStruct,
-    TirUnaryOp, TypeId,
+    TirFunction, TirGlobal, TirLiteralPattern, TirMatchArm, TirPattern, TirStmt, TirStmtKind,
+    TirStruct, TirUnaryOp, TypeId,
 };
 use crate::tir_visitor::{TirRefVisitor, mentioned_locals};
 use crate::type_table::TypeTable;
@@ -205,6 +205,29 @@ impl<'a> Translator<'a> {
         }
     }
 
+    fn declared_global(&self, module: &ModuleSource, name: &str) -> &'a TirGlobal {
+        self.flat
+            .globals
+            .iter()
+            .find(|g| &g.module_source == module && g.name == name)
+            .expect("a global a body reaches is declared")
+    }
+
+    /// The Lean type of the mutable global `name` of `module`, which `writer`
+    /// writes. A write needs no initializer: Wasm runs one only for a read.
+    fn written_global(
+        &mut self,
+        module: &ModuleSource,
+        name: &str,
+        writer: &str,
+    ) -> Result<String, LeanError> {
+        let global = self.declared_global(module, name);
+        if !self.tt.is_integer(global.ty) {
+            return Err(self.untranslated("a mutable global of", global.ty, writer));
+        }
+        self.ty(global.ty, writer)
+    }
+
     /// Translate the global `name` of `module`, and answer how to read it and
     /// whether it is mutable. An immutable global holds what its initializer
     /// computes, so it is that computation: Lean runs it at each read, and
@@ -219,12 +242,7 @@ impl<'a> Translator<'a> {
     ) -> Result<(String, bool), LeanError> {
         let key = FreeFunctionName::from_module_source(module, name);
         let lean = self.lean_name(&key);
-        let global = self
-            .flat
-            .globals
-            .iter()
-            .find(|g| &g.module_source == module && g.name == name)
-            .expect("a global a body reads is declared");
+        let global = self.declared_global(module, name);
         let mutable = global.wado_mutable;
         let read = if mutable {
             format!("(Wado.global_get {} {lean})", global_key(module, name))
@@ -1302,9 +1320,9 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 name,
                 value,
             } => {
-                self.global(module_source, name)?;
+                let ty = self.tr.written_global(module_source, name, &self.name)?;
+                self.touches_memory = true;
                 let key = global_key(module_source, name);
-                let ty = self.ty(value.type_id)?;
                 let value = self.expr(value)?;
                 self.line(&format!("Wado.global_set (α := {ty}) {key} {value}"));
             }
@@ -2435,7 +2453,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         args: &[&TirExpr],
     ) -> Result<String, LeanError> {
         if let Some(trap) = self.trap_of(func) {
-            return Ok(format!("(← (throw .{trap} : Wado.M Unit))"));
+            return Ok(format!("(← throw .{trap})"));
         }
         let values = self.call_values(args, &[])?;
         if let Some(builtin) = func.intrinsic() {

@@ -70,6 +70,18 @@ pub fn freed() -> u8 {
     return builtin::load::<u8>(block);
 }
 
+fn same(x: i32) -> i32 {
+    return x;
+}
+
+/// Traps where an operator or a call takes the trap's value.
+pub fn nested(x: i32) -> i32 {
+    if x == 0 {
+        return x + panic("operand");
+    }
+    return same(unreachable());
+}
+
 /// The byte past a block written in full. Wasm reads what the allocator keeps
 /// there, if anything; the model traps.
 pub fn overread() -> u8 {
@@ -170,6 +182,16 @@ test "a block whose allocator record was overwritten traps when given back" {
 #[expect_trap]
 test "the debug allocator traps on a block given back under another size" {
     missized();
+}
+
+#[expect_trap]
+test "a panic an operator takes traps" {
+    nested(0);
+}
+
+#[expect_trap]
+test "an unreachable a call takes traps" {
+    nested(1);
 }
 
 #[expect_trap]

@@ -50,7 +50,9 @@ mutable globals. -/
 structure Mem where
   bytes : ByteArray
   /-- 1 at each byte the program wrote and has not given back since; 0
-  elsewhere, as at a byte only the allocator wrote. -/
+  elsewhere, as at a byte only the allocator wrote. A block handed out or
+  given back is the bytes asked for, so a byte the program wrote in the slack
+  an allocator rounds a block up by stays 1. -/
   written : ByteArray
   /-- Each block `realloc` handed out and not given back: its address and the
   bytes asked for. -/
