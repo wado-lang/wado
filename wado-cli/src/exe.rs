@@ -9,9 +9,12 @@ use object::write::{Object, StandardSection, Symbol, SymbolSection};
 use object::{
     Architecture, BinaryFormat, Endianness, SectionKind, SymbolFlags, SymbolKind, SymbolScope,
 };
+use wado_host::atomic_write::write_atomic;
 use wado_host::exe::{COMPONENT_LEN_SYMBOL, COMPONENT_SYMBOL, precompile_config};
 use wado_host::options::CliExit;
 use wasmtime::{Engine, OptLevel};
+
+use crate::cache::user_cache_dir;
 
 /// The hosts `--exe` links on.
 const SUPPORTED: bool = cfg!(any(
@@ -38,14 +41,38 @@ const MUSL_STARTUP: [&str; 3] = ["crt1.o", "crti.o", "crtbegin.o"];
 /// musl's objects after the rest.
 const MUSL_SHUTDOWN: [&str; 2] = ["crtend.o", "crtn.o"];
 
-/// Where the runtime library and the files it links with lie. The release
-/// `wado` will carry them; until then `WADO_RUNTIME_DIR` names a directory
+/// The runtime directory a release `wado` carries, which `build.rs` embeds.
+mod embedded {
+    include!(concat!(env!("OUT_DIR"), "/exe_runtime.rs"));
+}
+
+/// Where the runtime library and the files it links with lie: a directory
 /// holding the library, its [`NATIVE_LIBS`], and on Linux musl's objects and
-/// the archives that list names.
+/// the archives that list names. `WADO_RUNTIME_DIR` names one; otherwise the
+/// embedded one is written once into the user cache, keyed by its content.
 fn runtime_dir() -> Result<PathBuf, CliExit> {
-    std::env::var_os("WADO_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .ok_or_else(|| CliExit::error("set WADO_RUNTIME_DIR to the runtime library's directory"))
+    if let Some(dir) = std::env::var_os("WADO_RUNTIME_DIR") {
+        return Ok(PathBuf::from(dir));
+    }
+    if embedded::FILES.is_empty() {
+        return Err(CliExit::error(
+            "this `wado` carries no runtime library: set WADO_RUNTIME_DIR to the runtime library's directory",
+        ));
+    }
+    let dir = user_cache_dir()
+        .ok_or_else(|| {
+            CliExit::error("no cache directory to write the runtime library into: set HOME")
+        })?
+        .join("exe-runtime")
+        .join(embedded::DIGEST);
+    for (name, bytes) in embedded::FILES {
+        let path = dir.join(name);
+        if !path.is_file() {
+            write_atomic(&path, bytes)
+                .map_err(|e| CliExit::error(format!("writing {}: {e}", path.display())))?;
+        }
+    }
+    Ok(dir)
 }
 
 #[cfg(not(windows))]

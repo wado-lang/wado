@@ -82,7 +82,7 @@ jobs:
           fi
           # `tools/test-exe.sh` builds the runtime on four runners, so it runs
           # only for a change to what an executable is linked from.
-          if grep -qE '^(wado-runtime/|wado-host/|wado-cli/(Cargo\.toml|src/(exe|build)\.rs)$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|tools/(test-exe|dev-bin)\.sh$|example/hello\.wado$|\.github/workflows/ci\.yml$)' <<< "$files"; then
+          if grep -qE '^(wado-runtime/|wado-host/|wado-cli/(Cargo\.toml|build\.rs|src/(exe|build)\.rs)$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|tools/(test-exe|build-exe-runtime)\.sh$|\.github/workflows/release\.yml$|example/hello\.wado$|\.github/workflows/ci\.yml$)' <<< "$files"; then
             echo "exe=true" >> "$GITHUB_OUTPUT"
           else
             echo "exe=false" >> "$GITHUB_OUTPUT"
@@ -155,6 +155,10 @@ jobs:
 
       - run: node tools/prebuilt.ts build test
       - run: cargo test --locked --workspace -- --skip fixture_test_
+      # It builds `wado` again with the runtime embedded: the handed-off build
+      # leaves only `wado-cli` to compile.
+      - if: needs.build-wado.outputs.exe == 'true'
+        run: mise run test-exe
       # The plugins are fetched from GitHub and PyPI, whose outages should not
       # fail a change that has nothing to do with them.
       - uses: actions/cache@v6
@@ -217,11 +221,6 @@ jobs:
 
       # Tier 1 is an optimizer fold, so these run at every level like the stdlib.
       - run: mise run test-log-levels "$LEVEL"
-
-      # The shortest level carries it, off the critical path: it already holds
-      # `wado`, and needs only the runtime built for musl.
-      - if: matrix.level == 'O0' && needs.build-wado.outputs.exe == 'true'
-        run: mise run test-exe
 
       # The playground on Node, carried by O0 for the same reason. It builds the
       # wasm32 compiler without the Rust cache on purpose: the shared cache
