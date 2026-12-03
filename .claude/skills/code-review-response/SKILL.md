@@ -80,6 +80,15 @@ findings earlier rounds on this branch raised in the same function or type, and
 put that list in the class report. A non-empty list is non-convergence, however
 the classes are named; naming each by its symptom is how a repeat hides.
 
+A finding you skipped counts when it returns. The reason you gave did not reach
+the reader, so the claim it guards is wider than the code keeps: narrow the
+claim or close the gap.
+
+Non-convergence has two shapes: a second implementation, and a guarantee whose
+conditions were never listed, where each review finds one more case it does not
+cover. For the second, do not add the case. List every condition the guarantee
+rests on, from a primary source, and state them all at once.
+
 On non-convergence, ask what that unit computes. If something else in the
 codebase already answers it (the compiler's own checker, a resolver, a shared
 helper), the unit is a second implementation, and each finding is one rule it
@@ -103,8 +112,14 @@ were not found, or most of the findings are not worth acting on.
 
 A review samples; it does not say how many instances remain. While new findings
 keep coming, stop waiting for the next review and take stock of the whole
-change that admitted them, mechanically: every line the diff removed, say,
-checked one by one. Review again once that stock is empty.
+change that admitted them, mechanically:
+
+1. Write the invariant or the guarantee down in one sentence.
+2. List every definition that reads or writes the state it is about.
+3. Check each against the invariant and against the primary source, and record
+   the result for each.
+
+Fix only what the list turns up, then review once.
 
 ## Tests are held to a higher bar
 
