@@ -42,10 +42,22 @@ pub fn odd_sum(n: i32) -> i32 {
     return sum;
 }
 
+/// `n` where `n` is even, else -1: a way out of a `match` through a nested
+/// pattern.
+pub fn even(n: i32) -> i32 {
+    let o: Option<Option<i32>> = if n % 2 == 0 { Some(Some(n)) } else { Some(null) };
+    return match o {
+        Some(Some(m)) => m,
+        _ => -1,
+    };
+}
+
 test {
     assert find([3, 1, 4], 4) == 2;
     assert find([3, 1, 4], 5) == -1;
     assert factor(35) == [5, 7];
     assert factor(13) == [0, 0];
     assert odd_sum(10) == 25;
+    assert even(4) == 4;
+    assert even(3) == -1;
 }

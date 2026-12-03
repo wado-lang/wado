@@ -320,19 +320,27 @@ def is_moved {α : Type} (_ : α) : M Bool := pure false
 
 def size_of {α : Type} [Bits α] : M Int32 := pure (Int32.ofNat (Bits.width α))
 
+/-- `[a, a + n)` marked written (1) or unwritten (0). -/
+private def mark (flag : UInt8) (written : ByteArray) (a n : Nat) : ByteArray :=
+  (List.range n).foldl (fun w k => w.set! (a + k) flag) written
+
 /-- `builtin::realloc(old, old_size, align, new_size)`, as both of Wado's
 allocators do it. A size of 0 gives `old` back, unless it is 0, and one that
-is not live traps, as both trap on a double free. Any other size hands out a
+is not live traps, as both trap on a double free. Its bytes become unwritten,
+so a read after the free traps `uninitialized` where Wasm reads what the debug
+allocator's poisoning or a later block left there. Any other size hands out a
 new block, appended, aligned, after all memory so far, with no byte written:
 neither allocator copies `old` into it or gives `old` back. `Mem` never reuses
 a block. Address 0 is never a block's, so it stays the null pointer. A block
 that would end past 2^32 bytes traps, as a 32-bit memory cannot grow there. -/
-def realloc (old _oldSize align newSize : Int32) : M Int32 := do
+def realloc (old oldSize align newSize : Int32) : M Int32 := do
   let mem ← get
   if newSize == 0 then
     if old != 0 then
       unless mem.live.contains (address old) do throw .invalidFree
-      set { mem with live := mem.live.erase (address old) }
+      set { mem with
+        written := mark 0 mem.written (address old) (address oldSize)
+        live := mem.live.erase (address old) }
     return 0
   let align := max (address align) 1
   let start := (max mem.bytes.size 1 + align - 1) / align * align
@@ -345,10 +353,6 @@ def realloc (old _oldSize align newSize : Int32) : M Int32 := do
 does. -/
 private def inMemory (a n : Nat) : M Unit := do
   if a + n > (← get).bytes.size then throw .outOfBounds
-
-/-- `[a, a + n)` marked written. -/
-private def markWritten (written : ByteArray) (a n : Nat) : ByteArray :=
-  (List.range n).foldl (fun w k => w.set! (a + k) 1) written
 
 /-- `builtin::load::<T>(addr)`: the `T` whose bytes start at `addr`,
 little-endian. A byte not written since its block was handed out traps with
@@ -370,7 +374,7 @@ def store {α : Type} [Bits α] (addr : Int32) (v : α) : M Unit := do
   modify fun mem => { mem with
     bytes := (List.range (Bits.width α)).foldl
       (fun bytes k => bytes.set! (a + k) (UInt8.ofNat (n / 256 ^ k))) mem.bytes
-    written := markWritten mem.written a (Bits.width α) }
+    written := mark 1 mem.written a (Bits.width α) }
 
 def i32_load (addr : Int32) : M Int32 := load addr
 def i64_load (addr : Int32) : M Int64 := load addr
@@ -395,7 +399,7 @@ def memory_fill (dst : Int32) (v : UInt8) (n : Int32) : M Unit := do
   inMemory a (address n)
   modify fun mem => { mem with
     bytes := (List.range (address n)).foldl (fun bytes k => bytes.set! (a + k) v) mem.bytes
-    written := markWritten mem.written a (address n) }
+    written := mark 1 mem.written a (address n) }
 
 /-! ### Bits of integers -/
 

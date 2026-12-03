@@ -61,6 +61,15 @@ pub fn grown() -> u8 {
     return builtin::load::<u8>(bigger);
 }
 
+/// The byte written to a block, read after the block is given back. Wasm reads
+/// whatever the allocator left there; the model traps.
+pub fn freed() -> u8 {
+    let block = builtin::realloc(0, 0, 1, 1);
+    builtin::store::<u8>(block, 7);
+    builtin::realloc(block, 1, 1, 0);
+    return builtin::load::<u8>(block);
+}
+
 /// The byte written to a fresh block.
 pub fn kept() -> u8 {
     let block = builtin::realloc(0, 0, 1, 1);
