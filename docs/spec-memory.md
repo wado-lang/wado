@@ -682,7 +682,9 @@ A Wado program calls it under the same rules:
   block it returns in its place holds the bytes the two sizes share, as the
   canonical ABI expects when it grows a string it transcodes.
 - With `new_size` 0, it returns 0.
-- Giving back a block twice traps.
+- A program must not give back a block twice, or give back an address it was
+  not handed. What a call that does so does is unspecified: it may trap, or
+  leave the allocator broken.
 
 The address it returns is unspecified, and so is what a block holds where the
 rules above say nothing: past what it kept, or once it is given back. The world

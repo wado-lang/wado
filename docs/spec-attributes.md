@@ -492,7 +492,7 @@ reads it.
 
 ### `#[allocator("name")]`
 
-Marks a function in a `wasm_module` as the `realloc` implementation named `name`. The world selects which one the component uses: `debug` for the test world and `freelist` for every other. `debug` never reuses freed memory, fills it with `0xFF`, and traps on a double free as `freelist` does.
+Marks a function in a `wasm_module` as the `realloc` implementation named `name`. The world selects which one the component uses: `debug` for the test world and `freelist` for every other. `debug` never reuses freed memory, fills it with `0xFF`, and traps on every double free, which `freelist` catches only until the memory is handed out again.
 
 <!-- {"source":"wado-compiler/lib/core/allocator.wado"} -->
 
