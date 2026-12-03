@@ -139,9 +139,9 @@ pub fn read(
                 return;
             }
             let binding = held_by(&grammar.binds)
-                || grammar.binds_within.iter_ref().any(|pair| {
-                    return held_by(&[pair.0]) && open.iter_ref().any(|n| node_kinds[*n] == pair.1);
-                });
+                || grammar.binds_within
+                    .iter_ref()
+                    .any(|pair| held_by(&[pair.0]) && open.iter_ref().any(|n| node_kinds[*n] == pair.1));
             if !binding || open.iter_ref().any(|n| test_code[*n]) {
                 roles.push(Role::Reference);
                 return;
