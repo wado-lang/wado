@@ -24,6 +24,7 @@ use {
     RK_FUNCTION_PRIMARY,
     RK_FUNCTION_SIGNATURE,
     RK_FUNCTION_TYPE,
+    RK_FUNCTION_TYPE_TAILS,
     RK_GETTER_SIGNATURE,
     RK_IDENTIFIER,
     RK_INITIALIZED_IDENTIFIER,
@@ -96,6 +97,8 @@ global GRAMMAR: Grammar = Grammar {
         RK_MIXIN_DECLARATION as i32, RK_EXTENSION_DECLARATION as i32, RK_EXTENSION_TYPE_DECLARATION as i32,
         RK_ENUM_TYPE as i32, RK_TYPE_ALIAS as i32,
     ],
+    // In `A Function<X>(X) Function(B)`, `X` reaches `A` and its own tail, not `B`.
+    scope_ends: [RK_FUNCTION_TYPE_TAILS as i32],
     // `functionPrefix` holds the name a `typedef int F(int x);` declares.
     types: [RK_TYPE_NAME as i32, RK_TYPE_WITH_PARAMETERS as i32, RK_FUNCTION_PREFIX as i32],
     // A named argument's `label` is held by `argument`, and a one-field record's

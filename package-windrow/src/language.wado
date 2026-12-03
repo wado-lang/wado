@@ -1,7 +1,7 @@
 //! What a language adapter tells the rest about its language, and the reading
 //! of its parser's result into a `Tree` that follows from it.
 
-use { HashSet } from "core:collections";
+use { HashMap } from "core:collections";
 use { Tree, TokenClass } from "./tree.wado";
 
 /// A language Windrow reads: the extensions its files end in, the text of the
@@ -37,7 +37,10 @@ pub enum TestMark {
 /// second kind with that kind, for a pattern that elsewhere names a constant.
 /// A binding is in scope throughout the nearest `scopes` node enclosing its
 /// binder, so a function-typed parameter binds its own name in the enclosing
-/// function and its parameters' names in itself. `types` are the node kinds
+/// function and its parameters' names in itself. Within a `scope_ends` node
+/// between the two, the scope ends with that node's child holding the binder:
+/// a later child is a type the earlier ones are returned from, where the
+/// binding does not reach. `types` are the node kinds
 /// whose name is a type's. `fields` are the node kinds whose name is a
 /// field's, and `qualifiers` the tokens after which a name is a member of what
 /// precedes it, or in a type, never a local one.
@@ -50,6 +53,7 @@ pub struct Grammar {
     pub binds: List<i32>,
     pub binds_within: List<[i32, i32]>,
     pub scopes: List<i32>,
+    pub scope_ends: List<i32> = [],
     pub types: List<i32>,
     pub fields: List<i32>,
     pub qualifiers: List<i32>,
@@ -90,8 +94,10 @@ pub fn read(
     };
     let mut test_code: List<bool> = [];
     let mut node_kinds: List<i32> = [];
+    let mut node_ends: List<i32> = [];
     let mut scope_of: List<i32> = [];
-    let mut bound: List<HashSet<String>> = [];
+    // Each scope's bound names, each with the byte offset its binding reaches.
+    let mut bound: List<HashMap<String, i32>> = [];
     let mut roles: List<Role> = [];
     let mut open: List<i32> = [];
     let mut previous = -1;
@@ -100,6 +106,7 @@ pub fn read(
             let node = test_code.len();
             test_code.push(false);
             node_kinds.push(kind);
+            node_ends.push(end);
             scope_of.push(-1);
             match (grammar.marks_test)(kind, source.slice(start, end)) {
                 _::None => {
@@ -170,9 +177,16 @@ pub fn read(
             let scope = open[at];
             if scope_of[scope] < 0 {
                 scope_of[scope] = bound.len();
-                bound.push(HashSet::new());
+                bound.push(HashMap::new());
             }
-            bound[scope_of[scope]].insert(source.substr_bytes(start, end));
+            let mut reach = i32::MAX;
+            for let k of at + 1..<binder {
+                if grammar.scope_ends.contains(&node_kinds[open[k]]) {
+                    reach = node_ends[open[k + 1]];
+                    break;
+                }
+            }
+            bound[scope_of[scope]].update(source.substr_bytes(start, end), reach, |r| *r = i32::max(*r, reach));
             roles.push(Role::Binding);
         },
     );
@@ -184,7 +198,7 @@ pub fn read(
     let mut in_scope: List<[i32, i32]> = [];
     let is_bound = |start: i32, end: i32| {
         let name = tree.source.as_str_slice().slice(start, end);
-        return in_scope.iter_ref().any(|s| bound[s.1].contains_str(name));
+        return in_scope.iter_ref().any(|s| bound[s.1].get_str(name) matches { Some(reach) && start < reach });
     };
     walk(
         |kind, start, end| {
