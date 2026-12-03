@@ -1586,25 +1586,25 @@ fn scan_e_lr_2(tokens: &Array<i32>, pos: i32, memo: &mut ScanMemo<()>) -> i32 {
     pos += 1;
     if pos < tokens.len() && tokens[pos] == TK_ID {
         let sp = pos;
-        sg_1_done: {
-            sg_1: {
+        sg_0_done: {
+            sg_0: {
                 pos = scan_e(tokens, pos, memo, 0);
-                if pos < 0 { break sg_1; }
+                if pos < 0 { break sg_0; }
                 while pos < tokens.len() && tokens[pos] == TK_LIT_COMMA {
                     let sp = pos;
-                    sg_2_done: {
-                        sg_2: {
+                    sg_1_done: {
+                        sg_1: {
                             pos += 1;
                             pos = scan_e(tokens, pos, memo, 0);
-                            if pos < 0 { break sg_2; }
-                            break sg_2_done;
+                            if pos < 0 { break sg_1; }
+                            break sg_1_done;
                         }
                         pos = -1;
                     }
                     if pos < 0 { pos = sp; break; }
                     if pos == sp { break; }
                 }
-                break sg_1_done;
+                break sg_0_done;
             }
             pos = -1;
         }
@@ -1711,29 +1711,7 @@ fn _parse_e__inner(p: &mut Parser, min_prec: i32 = 0) {
                 p.b.start_node_at(_cp, RK_E, _start);
                 p.take();
                 if !SYNC_1.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_1, &EXPECTED_1); }
-                let mut opt_scan_pos: i32 = -1;
-                opt_scan: {
-                    let tokens = &p.kinds;
-                    let mut pos: i32 = p.pos;
-                    pos = scan_e(tokens, pos, &mut p.memo, 0);
-                    if pos < 0 { break opt_scan; }
-                    while pos < tokens.len() && tokens[pos] == TK_LIT_COMMA {
-                        let sp = pos;
-                        sg_0_done: {
-                            sg_0: {
-                                pos += 1;
-                                pos = scan_e(tokens, pos, &mut p.memo, 0);
-                                if pos < 0 { break sg_0; }
-                                break sg_0_done;
-                            }
-                            pos = -1;
-                        }
-                        if pos < 0 { pos = sp; break; }
-                        if pos == sp { break; }
-                    }
-                    opt_scan_pos = pos;
-                }
-                if opt_scan_pos >= 0 {
+                if p.peek_kind() == TK_ID {
                     p.site = 4;
                     _parse_e(p);
                     if !SYNC_2.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_2, &EXPECTED_2); }

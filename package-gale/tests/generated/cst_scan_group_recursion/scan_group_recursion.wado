@@ -4099,25 +4099,14 @@ fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
                 if alt >= 0 { return alt; }
             },
             == TK_PIPEPIPE => {
-                if pos + 1 < tokens.len() {
-                    match tokens[pos + 1] {
-                        == TK_INT => {
-                            let alt = atn_dfa_2(tokens, pos + 2);
-                            if alt >= 0 { return alt; }
-                        },
-                        == TK_PIPEPIPE => {
-                            let alt = atn_dfa_3(tokens, pos + 2);
-                            if alt >= 0 { return alt; }
-                        },
-                        _ => {},
-                    };
-                }
+                let alt = atn_dfa_7(tokens, pos + 1);
+                if alt >= 0 { return alt; }
             },
             == TK_PIPE => {
                 if pos + 1 < tokens.len() {
                     match tokens[pos + 1] {
                         == TK_PIPE => {
-                            let alt = atn_dfa_3(tokens, pos + 2);
+                            let alt = atn_dfa_7(tokens, pos + 2);
                             if alt >= 0 { return alt; }
                         },
                         _ => {},
@@ -4151,6 +4140,62 @@ fn atn_dfa_3(tokens: &Array<i32>, pos: i32) -> i32 {
             == TK_INT => {
                 let alt = atn_dfa_2(tokens, pos + 1);
                 if alt >= 0 { return alt; }
+            },
+            _ => {},
+        };
+    }
+    return -1;
+}
+
+fn atn_dfa_5(tokens: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_INT => {
+                let alt = atn_dfa_2(tokens, pos + 1);
+                if alt >= 0 { return alt; }
+            },
+            == TK_PIPEPIPE => {
+                let alt = atn_dfa_3(tokens, pos + 1);
+                if alt >= 0 { return alt; }
+            },
+            == TK_PIPE => {
+                if pos + 1 < tokens.len() {
+                    match tokens[pos + 1] {
+                        == TK_PIPE => {
+                            let alt = atn_dfa_3(tokens, pos + 2);
+                            if alt >= 0 { return alt; }
+                        },
+                        _ => {},
+                    };
+                }
+            },
+            _ => {},
+        };
+    }
+    return -1;
+}
+
+fn atn_dfa_7(tokens: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_INT => {
+                let alt = atn_dfa_2(tokens, pos + 1);
+                if alt >= 0 { return alt; }
+            },
+            == TK_PIPEPIPE => {
+                let alt = atn_dfa_5(tokens, pos + 1);
+                if alt >= 0 { return alt; }
+            },
+            == TK_PIPE => {
+                if pos + 1 < tokens.len() {
+                    match tokens[pos + 1] {
+                        == TK_PIPE => {
+                            let alt = atn_dfa_5(tokens, pos + 2);
+                            if alt >= 0 { return alt; }
+                        },
+                        _ => {},
+                    };
+                }
             },
             _ => {},
         };

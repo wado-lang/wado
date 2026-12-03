@@ -4083,47 +4083,39 @@ fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
     if pos < tokens.len() {
         match tokens[pos] {
             == TK_LIT_a => {
-                if pos + 1 < tokens.len() {
-                    match tokens[pos + 1] {
-                        == TK_LIT_a => {
-                            if pos + 2 < tokens.len() {
-                                match tokens[pos + 2] {
-                                    == TK_LIT_a => {
-                                        if pos + 3 < tokens.len() {
-                                            match tokens[pos + 3] {
-                                                == TK_LIT_b => {
-                                                    return 0;
-                                                },
-                                                == TK_LIT_c => {
-                                                    return 1;
-                                                },
-                                                _ => {},
-                                            };
-                                        }
-                                    },
-                                    == TK_LIT_b => {
-                                        return 0;
-                                    },
-                                    == TK_LIT_c => {
-                                        return 1;
-                                    },
-                                    _ => {},
-                                };
-                            }
-                        },
-                        == TK_LIT_b => {
-                            return 0;
-                        },
-                        == TK_LIT_c => {
-                            return 1;
-                        },
-                        _ => {},
-                    };
-                }
+                let alt = atn_dfa_loop_0(tokens, pos + 1, 0);
+                if alt >= 0 { return alt; }
             },
             _ => {},
         };
     }
     return atn_predict_once(&ATN_SIM, 0, atn, tokens, pos, TK_EOF, min_prec);
+}
+
+fn atn_dfa_loop_0(tokens: &Array<i32>, pos: i32, at_node: i32) -> i32 {
+    let mut pos = pos;
+    let mut at_node = at_node;
+    loop {
+        if at_node == 0 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TK_LIT_a => {
+                        pos = pos + 1;
+                        at_node = 0;
+                        continue;
+                    },
+                    == TK_LIT_b => {
+                        return 0;
+                    },
+                    == TK_LIT_c => {
+                        return 1;
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        return -1;
+    }
 }
 

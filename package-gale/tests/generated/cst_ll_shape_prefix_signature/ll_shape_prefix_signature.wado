@@ -3978,15 +3978,6 @@ impl Parser {
     }
 }
 
-fn scan_m(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor) -> i32 {
-    let mut pos = pos;
-    if pos >= tokens.len() || tokens[pos] != TK_LIT_AT { return -1; }
-    pos += 1;
-    if pos >= tokens.len() || tokens[pos] != TK_LIT_BANG { return -1; }
-    pos += 1;
-    return pos;
-}
-
 fn _parse_prog__inner(p: &mut Parser) {
     p.site = 0;
     p.atn_ret_pending = 9;
@@ -4027,35 +4018,15 @@ fn _parse_stmt__inner(p: &mut Parser) {
         p.take();
         p.expect(TK_ID, &SYNC_5, false);
         if !SYNC_5.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_5, &EXPECTED_5); }
-        let mut shape_scan_pos: i32 = -1;
-        shape_scan: {
-            let tokens = &p.kinds;
-            let mut pos: i32 = p.pos;
-            pos = scan_m(tokens, pos, &mut p.atn);
-            if pos < 0 { break shape_scan; }
-            if pos >= tokens.len() || tokens[pos] != TK_LIT_AT { break shape_scan; }
-            pos += 1;
-            if pos >= tokens.len() || tokens[pos] != TK_LIT_HASH { break shape_scan; }
-            pos += 1;
-            shape_scan_pos = pos;
-        }
-        let mut shape_scan_pos_2: i32 = -1;
-        shape_scan_2: {
-            let tokens = &p.kinds;
-            let mut pos: i32 = p.pos;
-            if pos >= tokens.len() || tokens[pos] != TK_LIT_AT { break shape_scan_2; }
-            pos += 1;
-            if pos >= tokens.len() || tokens[pos] != TK_LIT_HASH { break shape_scan_2; }
-            pos += 1;
-            shape_scan_pos_2 = pos;
-        }
-        if shape_scan_pos >= 0 {
-            p.site = 2;
-            p.atn_ret_pending = 45;
-            _parse_m(p);
-            p.expect(TK_LIT_AT, &SYNC_3, false);
-            p.expect(TK_LIT_HASH, &SYNC_4, false);
-        } else if shape_scan_pos_2 >= 0 {
+        if p.peek_kind() == TK_LIT_AT {
+            if !SYNC_2.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_2, &EXPECTED_2); }
+            let rs_pick_5 = atn_decide_4(&mut p.atn, &p.kinds, p.pos, 0);
+            if rs_pick_5 < 0 && rs_pick_5 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
+            if rs_pick_5 == 0 {
+                p.site = 2;
+                p.atn_ret_pending = 45;
+                _parse_m(p);
+            }
             p.expect(TK_LIT_AT, &SYNC_3, false);
             p.expect(TK_LIT_HASH, &SYNC_4, false);
         }
@@ -4189,6 +4160,12 @@ fn atn_decide_2(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
     let alt = atn_dfa_3(tokens, pos);
     if alt >= 0 { return alt; }
     return atn_predict_once(&ATN_SIM, 2, atn, tokens, pos, TK_EOF, min_prec);
+}
+
+fn atn_decide_4(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+    let alt = atn_dfa_3(tokens, pos);
+    if alt >= 0 { return alt; }
+    return atn_predict_once(&ATN_SIM, 4, atn, tokens, pos, TK_EOF, min_prec);
 }
 
 fn atn_decide_5(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec: i32) -> i32 {

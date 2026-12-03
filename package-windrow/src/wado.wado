@@ -10,11 +10,13 @@ use {
     RK_FUNC_SIG,
     RK_GENERIC_PARAM,
     RK_GLOBAL_DECL,
+    RK_IDENTIFIER,
     RK_IMPL_BLOCK,
     RK_IMPL_MEMBER,
     RK_LABELED_BLOCK,
     RK_METHOD_HEAD,
     RK_METHOD_SIG,
+    RK_NAME,
     RK_OPERATION,
     RK_RESOURCE_DECL,
     RK_STRUCT_DECL,
@@ -40,10 +42,13 @@ pub global WADO: Language = Language {
 
 global GRAMMAR: Grammar = Grammar {
     class_of,
+    names: [RK_IDENTIFIER as i32, RK_NAME as i32, RK_BINDING_NAME as i32],
     marks_test,
     sequence: RK_BLOCK as i32,
     declares: [RK_FUNC_SIG as i32, RK_METHOD_HEAD as i32],
-    binds: [RK_BINDING_NAME as i32, RK_GENERIC_PARAM as i32, RK_LABELED_BLOCK as i32],
+    binds: [RK_BINDING_NAME as i32, RK_LABELED_BLOCK as i32],
+    type_binds: [RK_GENERIC_PARAM as i32],
+    binds_within: [],
     scopes: [
         RK_FUNC_SIG as i32, RK_METHOD_SIG as i32, RK_TRAIT_MEMBER as i32, RK_OPERATION as i32, RK_CLOSURE as i32,
         RK_IMPL_BLOCK as i32, RK_TRAIT_DECL as i32, RK_STRUCT_DECL as i32, RK_VARIANT_DECL as i32,

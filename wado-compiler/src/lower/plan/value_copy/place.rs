@@ -18,7 +18,7 @@ use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
 
 /// One step of a projection.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Selector {
     /// A struct field, with the type carrying it: what an interprocedural
     /// consumer keys on.
@@ -42,7 +42,7 @@ impl Selector {
 
 /// A storage location: a root local plus a root-first chain of projections.
 /// `self.rows[0]` is `{ root: self, selectors: [Field(rows), Index] }`.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct Place {
     pub root: u32,
     pub selectors: Vec<Selector>,

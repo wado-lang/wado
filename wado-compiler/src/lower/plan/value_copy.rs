@@ -209,12 +209,18 @@ pub fn plan(
     let retained = in_span(profiler, "lower/value_copy/retention", || {
         retention::compute_retention(flat, &call_graph, &builtins, &closure_captures, specialized)
     });
+    let functions: Vec<_> = flat.functions.iter().map(|f| f.borrow()).collect();
+    let functions: Vec<&tir::TirFunction> = functions.iter().map(|f| &**f).collect();
+    let bindings = in_span(profiler, "lower/value_copy/bindings", || {
+        ownership::Bindings::collect(&functions, &flat.type_table.borrow(), exec)
+    });
     // Three passes, because the paths gate the conventions
     // ([`hands_out_payload`]) and the conventions place the paths: a seed pass
     // without the gate breaks the knot.
     let seed_conventions = in_span(profiler, "lower/value_copy/conventions", || {
         ownership::compute_return_conventions(
             flat,
+            &bindings,
             &call_graph,
             &place::ReturnPaths::default(),
             &builtins,
@@ -234,6 +240,7 @@ pub fn plan(
     let mut conventions = in_span(profiler, "lower/value_copy/conventions", || {
         ownership::compute_return_conventions(
             flat,
+            &bindings,
             &call_graph,
             &return_paths,
             &builtins,
@@ -292,6 +299,7 @@ pub fn plan(
     let returns_receiver_alias = in_span(profiler, "lower/value_copy/receiver_alias", || {
         ownership::compute_receiver_alias(
             flat,
+            &bindings,
             &call_graph,
             &return_paths,
             &flat.type_table.borrow(),
@@ -305,10 +313,18 @@ pub fn plan(
             &confined_params,
         )
     });
+    drop(bindings);
+    drop(functions);
     let indirect_owned_returns =
         ownership::compute_indirect_owned_returns(flat, &conventions.returns_owned);
     let mod_ref = in_span(profiler, "lower/value_copy/mod_ref", || {
-        modref::compute_mod_ref(flat, &return_paths, &conventions.returns_owned, &builtins)
+        modref::compute_mod_ref(
+            flat,
+            &call_graph,
+            &return_paths,
+            &conventions.returns_owned,
+            &builtins,
+        )
     });
     let observed_fields = in_span(profiler, "lower/value_copy/observed", || {
         observed::compute(
@@ -514,10 +530,20 @@ fn needs_copy_walked(
         return true;
     }
     // An affine value is one object that moves from place to place, never
-    // copied (WEP: Affine Types).
-    if type_table.holds_affine_resource(type_id) {
-        return false;
-    }
+    // copied (WEP: Affine Types). Asked last: the shape answers most types
+    // without the walk over their members.
+    copy_shaped(type_id, env, type_table, depth, walk) && !type_table.holds_affine_resource(type_id)
+}
+
+/// Whether a value of `type_id`'s shape is copied on assignment, its
+/// affinity aside.
+fn copy_shaped(
+    type_id: TypeId,
+    env: Option<&EnvFrame<'_>>,
+    type_table: &TypeTable,
+    depth: usize,
+    walk: &mut CopyWalk,
+) -> bool {
     match type_table.get(type_id) {
         // Structs need a field-by-field deep copy. An instance is answered
         // without its declaration's fields, which would need a registry the

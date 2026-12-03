@@ -2365,10 +2365,11 @@ test "lower raises no diagnostics for disjoint alts" {
 }
 
 test "lower warns when an optional falls back to a scan guard" {
-    // `r : (b c)? Z ;` — the optional's body leads with a rule reference, so
-    // neither the k-token nor the shape lookahead can decide entry. It is
-    // scannable, so lowering gates entry on speculatively scanning the body.
-    let mut g = parse("grammar S;\nr : (b c)? Z ;\nb : X ;\nc : Y ;\nX : 'x' ;\nY : 'y' ;\nZ : 'z' ;\n").unwrap();
+    // `r : (b c)? X ;` — the optional's body leads with a rule reference that
+    // starts on what follows it, so neither the next token nor the k-token or
+    // shape lookahead can decide entry. It is scannable, so lowering gates
+    // entry on speculatively scanning the body.
+    let mut g = parse("grammar S;\nr : (b c)? X ;\nb : X ;\nc : Y ;\nX : 'x' ;\nY : 'y' ;\n").unwrap();
     assign_atn_call_sites(&mut g);
     let lowered = lower(&g);
 
@@ -5070,6 +5071,7 @@ use { ActionLanguage } from "../src/ir_vocab.wado";
 use { AltBinding } from "../src/gir/gir.wado";
 use { rule_attrs_table } from "../src/rule_attrs.wado";
 use { MemberNames, member_names } from "../src/java2wado/jmembers.wado";
+use { JEnv, translate_java_lexer_expr } from "../src/java2wado/jemit.wado";
 
 global NO_BINDINGS: List<AltBinding> = [];
 global NO_MEMBERS: MemberNames = MemberNames {};
@@ -5981,6 +5983,34 @@ test "java members: a String field without an initializer is refused" {
     assert res matches { Err(_) }, "a String field needs an initializer";
 }
 
+test "java members: a deque field is reached only as a stack" {
+    // Java shares a deque by reference and a Wado list read as a value is a
+    // copy, so the field is reachable only through the stack methods.
+    let lang = ActionLanguage::Java;
+    let decl = "java.util.ArrayDeque<Integer> xs = new java.util.ArrayDeque<>();";
+    let refused: List<String> = [
+        "java.util.ArrayDeque<Integer> xs;", "java.util.ArrayDeque<Integer> xs = new java.util.ArrayDeque<>(ys);",
+        "java.util.ArrayDeque<Long> xs = new java.util.ArrayDeque<>();", `${decl} int first() { return xs.getFirst(); }`,
+        `${decl} boolean same() { return xs == xs; }`, `${decl} void reset() { xs = new java.util.ArrayDeque<>(); }`,
+    ];
+    for let body of refused {
+        assert translate_members(&lang, &body, "T") matches { Err(_) }, body;
+    }
+    let m = translate_members(&lang, `${decl} void add(int v) { xs.push(v); } int top() { return xs.peek(); }`, "T").unwrap();
+    let mutates: List<bool> = m.methods.iter_ref().map(|f: &MemberMethod| f.mutates).collect();
+    assert mutates == [true, false];
+}
+
+test "java: a lexer predicate may not write a deque" {
+    let lang = ActionLanguage::Java;
+    let members = member_names(
+        &translate_members(&lang, "java.util.ArrayDeque<Integer> xs = new java.util.ArrayDeque<>();", "T", true).unwrap(),
+    );
+    let env = JEnv { this_bind: "lx", grammar: "T", members, lexer: true };
+    assert translate_java_lexer_expr("xs.isEmpty()", &env) == Result::Ok("lx.xs.is_empty()");
+    assert translate_java_lexer_expr("xs.pop() == 1", &env) matches { Err(_) };
+}
+
 test "java: `+` with a String-typed operand concatenates" {
     let lang = ActionLanguage::Java;
     let members = member_names(
@@ -6133,4 +6163,186 @@ test "lookahead DFA branches apart only in a long edge's last token stay apart" 
     };
     let mut forest = SllForest::new(kinds);
     assert forest.add(&branch_to_alt(300)) != forest.add(&branch_to_alt(301));
+}
+
+use { atn_groups, no_atn_groups } from "../src/gir/atn_groups.wado";
+
+// Kinds: ID 0, L 1, R 2, C 3, S 4, LT 5, GT 6. `LT` closes nothing in `e`, so
+// only `t`'s angle brackets nest.
+
+global PAIRED_G4: String = "
+grammar T;
+s : e S ;
+e : ID args? | L e R | e LT e ;
+args : L (e (C e)*)? R ;
+t : ID (LT t (C t)* GT)? ;
+ID : [a-z]+ ;
+L : '(' ;
+R : ')' ;
+C : ',' ;
+S : ';' ;
+LT : '<' ;
+GT : '>' ;
+";
+
+test "groups: a pair every rule between takes matched nests" {
+    let atn = build_atn(&parse(PAIRED_G4).unwrap());
+    let groups = atn_groups(&atn);
+    assert groups.closers[1] == 2;
+    assert groups.closers[5] == 6;
+    assert groups.closers[0] == -1 && groups.closers[3] == -1;
+    let mut parens = 0;
+    let mut angles = 0;
+    for let [state, exit] of groups.exits.entries() {
+        let label = atn.states[*state].transitions[0].label;
+        if label == 1 {
+            parens += 1;
+        } else {
+            assert label == 5;
+            angles += 1;
+        }
+        assert exit.states.len() == 1;
+    }
+    assert parens == 2;
+    assert angles == 1, "the `LT` of `e` opens no group";
+}
+
+test "groups: a pair some rule takes unmatched does not nest" {
+    let atn = build_atn(&parse("grammar T;\ns : L ID | ID R | L s R ;\nID : [a-z]+ ;\nL : '(' ;\nR : ')' ;\n").unwrap());
+    assert atn_groups(&atn).is_empty();
+}
+
+use { SllExplorer } from "../src/emit/atn_sll.wado";
+
+/// The alternative `dfa` settles reading `tokens`, or -1 where it asks. A
+/// group edge steps past the closer `closers` pairs its opener with.
+fn dfa_pick(dfa: &SllDfa, tokens: List<i32>, closers: &List<i32> = &[]) -> i32 {
+    let mut node = 0;
+    let mut at = 0;
+    loop {
+        match &dfa.nodes[node] {
+            Alt(a) => {
+                return *a;
+            },
+            _::Ask => {
+                return -1;
+            },
+            Branch(edges) => {
+                if at >= tokens.len() {
+                    return -1;
+                }
+                let t = tokens[at];
+                if let Some(g) = edges.iter_ref().find(|e| e.group && e.tokens.contains(&t)) {
+                    let mut open = 0;
+                    let mut i = at;
+                    while i < tokens.len() {
+                        if tokens[i] == t {
+                            open += 1;
+                        } else if tokens[i] == closers[t] {
+                            open -= 1;
+                            if open == 0 {
+                                break;
+                            }
+                        }
+                        i += 1;
+                    }
+                    if i == tokens.len() {
+                        return -1;
+                    }
+                    node = g.to;
+                    at = i + 1;
+                    continue;
+                }
+                let Some(e) = edges.iter_ref().find(|e| !e.group && e.tokens.contains(&t)) else {
+                    return -1;
+                };
+                node = e.to;
+                at += 1;
+            },
+        }
+    }
+}
+
+// Kinds: ID 0, L 1, R 2, C 3, X 4, Y 5, EOF 6. The arguments may run longer
+// than any fixed lookahead, so only stepping over them reaches `X` or `Y`.
+
+test "a lookahead DFA steps over a group to the token after it" {
+    let atn = build_atn(
+        &parse(
+            "grammar T;\ns : ID args X | ID args Y ;\nargs : L (e (C e)*)? R ;\ne : ID | ID args | L e R ;\nID : [a-w]+ ;\nL : '(' ;\nR : ')' ;\nC : ',' ;\nX : 'x' ;\nY : 'y' ;\n",
+        ).unwrap(),
+    );
+    let groups = atn_groups(&atn);
+    let dfa = SllExplorer::new(&atn, 6, false, &groups).explore(rule_block_decision(&atn, 0));
+    let closers = groups.closers;
+    assert dfa_pick(&dfa, [0, 1, 2, 4], &closers) == 0;
+    let nested: List<i32> = [0, 1, 0, 1, 0, 2, 3, 1, 1, 0, 2, 2, 3, 0, 2, 5];
+    assert dfa_pick(&dfa, nested, &closers) == 1;
+    let plain = SllExplorer::new(&atn, 6, false, &no_atn_groups(atn.num_tokens)).explore(rule_block_decision(&atn, 0));
+    assert dfa_pick(&plain, nested) == -1, "read one token at a time, the arguments outrun the lookahead";
+}
+
+// Kinds: ID 0, DOT 1, X 2, Y 3, EOF 4. Only the token after the chain tells the
+// alternatives apart, however long the chain is.
+
+test "a lookahead DFA loops where a chain repeats" {
+    let atn = build_atn(&parse(
+        "grammar T;\ns : ID (DOT ID)* X | ID (DOT ID)* Y ;\nID : [a-z]+ ;\nDOT : '.' ;\nX : 'x' ;\nY : 'y' ;\n",
+    ).unwrap());
+    let dfa = SllExplorer::new(&atn, 4, false, &no_atn_groups(atn.num_tokens)).explore(rule_block_decision(&atn, 0));
+    assert dfa_pick(&dfa, [0, 2]) == 0;
+    assert dfa_pick(&dfa, [0, 1, 0, 1, 0, 1, 0, 1, 0, 3]) == 1;
+    assert dfa_pick(&dfa, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 2]) == 0;
+}
+
+// Kinds: X 0, then T0, T1, … from 1. An alternative's index shares its key
+// with the marks a configuration carries, so a decision with more alternatives
+// than fit below them is the simulator's.
+
+test "a lookahead DFA asks for a decision whose alternatives outnumber the encoding" {
+    let explore_alts = |count: i32| {
+        let mut g4 = "grammar T;\ns : X T0";
+        for let i of 1..<count {
+            g4.push_str(` | X T${i}`);
+        }
+        g4.push_str(" ;\nX : 'x' ;\n");
+        for let i of 0..<count {
+            g4.push_str(`T${i} : 't${i}' ;\n`);
+        }
+        let atn = build_atn(&parse(g4).unwrap());
+        return SllExplorer::new(&atn, count + 1, false, &no_atn_groups(atn.num_tokens)).explore(
+            rule_block_decision(&atn, 0),
+        );
+    };
+    assert dfa_pick(&explore_alts(512), [0, 512]) == 511;
+    assert dfa_pick(&explore_alts(513), [0, 1]) == -1;
+}
+
+// Kinds: L 0, R 1, A 2, B 3, X 4, ID 5, EOF 6. Past the group `a` has completed
+// and `b` waits for `X`, but only the group's content tells whether `b` stands:
+// the jar takes `a` on `(ia)x` and leaves the `x`.
+
+test "a lookahead DFA does not drop an alternative that completed past a group" {
+    let atn = build_atn(
+        &parse(
+            "grammar T;\ns : a | b X ;\na : L e A R ;\nb : L e B R ;\ne : ID | L e R ;\nL : '(' ;\nR : ')' ;\nA : 'a' ;\nB : 'b' ;\nX : 'x' ;\nID : 'i' ;\n",
+        ).unwrap(),
+    );
+    let groups = atn_groups(&atn);
+    let dfa = SllExplorer::new(&atn, 6, false, &groups).explore(rule_block_decision(&atn, 0));
+    assert dfa_pick(&dfa, [0, 5, 2, 1, 4], &groups.closers) != 1;
+}
+
+// Kinds: ID 0, L 1, R 2, X 3, EOF 4. Past the group the two alternatives stand
+// at one place, but only what the group holds tells which one does: empty, the
+// first; an `e`, the second. The lower one does not cover the other there.
+
+test "a lookahead DFA does not settle on an alternative only the group's content tells apart" {
+    let atn = build_atn(&parse(
+        "grammar T;\ns : L R X | L e R X ;\ne : ID | L e R ;\nID : [a-w]+ ;\nL : '(' ;\nR : ')' ;\nX : 'x' ;\n",
+    ).unwrap());
+    let groups = atn_groups(&atn);
+    assert groups.closers[1] == 2;
+    let dfa = SllExplorer::new(&atn, 4, false, &groups).explore(rule_block_decision(&atn, 0));
+    assert dfa_pick(&dfa, [1, 0, 2, 3], &groups.closers) != 0;
 }

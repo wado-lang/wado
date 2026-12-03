@@ -3435,6 +3435,36 @@ impl AtnDfa {
         return ATN_DFA_UNDECIDED;
     }
 }
+internal fn atn_group_ends(tokens: &Array<i32>, closers: &Array<i32>) -> Array<i32> {
+    let kinds = closers.len();
+    let mut ends = Array::<i32>::filled(tokens.len(), -1);
+    let mut opener_of = Array::<i32>::filled(kinds, -1);
+    for let k of 0..<kinds {
+        if closers[k] >= 0 {
+            opener_of[closers[k]] = k;
+        }
+    }
+    let mut open_top = Array::<i32>::filled(kinds, -1);
+    let mut open_below = Array::<i32>::filled(tokens.len(), -1);
+    for let i of 0..<tokens.len() {
+        let k = tokens[i];
+        if k < 0 || k >= kinds {
+            continue;
+        }
+        if closers[k] >= 0 {
+            open_below[i] = open_top[k];
+            open_top[k] = i;
+        } else if opener_of[k] >= 0 {
+            let opener = opener_of[k];
+            let open = open_top[opener];
+            if open >= 0 {
+                ends[open] = i;
+                open_top[opener] = open_below[open];
+            }
+        }
+    }
+    return ends;
+}
 
 global ATN_CONT_ANY: i32 = -1;
 global ATN_CONT_NONE: i32 = -2;
@@ -4068,6 +4098,7 @@ struct Parser {
     recovered_failures: List<[NodeKind, List<i32>]>,
     atn: AtnPredictor,
     atn_ret_pending: i32,
+    group_ends: Array<i32>,
     b: TreeBuilder,
     diagnostics: List<Diagnostic>,
     memo: ScanMemo<()>,
@@ -4084,7 +4115,7 @@ fn kind_names(kinds: &List<i32>) -> List<String> {
 impl Parser {
     fn new(tokens: TokenStream) -> Parser {
         let kinds = tokens.kinds.to_array();
-        return Parser { tokens, kinds, pos: 0, pending: null, recovering: false, speculating: false, max_errors: i32::MAX, site: -1, sites: [], failed_expected: [], recovery_pos: -1, recovered_failures: [], atn: AtnPredictor::new(), atn_ret_pending: -1, b: TreeBuilder::with_capacity(tokens.len() * 4), diagnostics: [], memo: ScanMemo::new(kinds.len()) };
+        return Parser { tokens, kinds, pos: 0, pending: null, recovering: false, speculating: false, max_errors: i32::MAX, site: -1, sites: [], failed_expected: [], recovery_pos: -1, recovered_failures: [], atn: AtnPredictor::new(), atn_ret_pending: -1, group_ends: atn_group_ends(&kinds, &ATN_GROUP_CLOSERS), b: TreeBuilder::with_capacity(tokens.len() * 4), diagnostics: [], memo: ScanMemo::new(kinds.len()) };
     }
 
     fn supersedes_pending(&self, start: i32) -> bool {
@@ -4393,127 +4424,6 @@ impl Parser {
     }
 }
 
-fn scan_expr_atom(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, memo: &mut ScanMemo<()>, min_prec: i32) -> i32 {
-    let start = pos;
-    let mut pos = pos;
-    let kind = if pos < tokens.len() { tokens[pos] } else { TK_EOF };
-    if kind == TK_INT {
-        pos = start + 1;
-        return pos;
-    } else if kind == TK_LIT_between {
-        pos = start + 1;
-        try_3: {
-            atn.stack.push(17);
-            pos = scan_expr(tokens, pos, atn, memo, 0);
-            atn.stack.pop();
-            if pos < 0 { break try_3; }
-            if pos >= tokens.len() || tokens[pos] != TK_LIT_and { break try_3; }
-            pos += 1;
-            atn.stack.push(21);
-            pos = scan_expr(tokens, pos, atn, memo, 2);
-            atn.stack.pop();
-            if pos < 0 { break try_3; }
-            return pos;
-        }
-        return -1;
-    }
-    return -1;
-}
-
-fn scan_expr_lr_1(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, memo: &mut ScanMemo<()>, min_prec: i32) -> i32 {
-    let mut pos = pos;
-    if pos >= tokens.len() || tokens[pos] != TK_LIT_and { return -1; }
-    pos += 1;
-    atn.stack.push(28);
-    pos = scan_expr(tokens, pos, atn, memo, 4);
-    atn.stack.pop();
-    if pos < 0 { return -1; }
-    return pos;
-}
-
-fn scan_expr_lr_2(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, memo: &mut ScanMemo<()>, min_prec: i32) -> i32 {
-    let mut pos = pos;
-    if pos >= tokens.len() || tokens[pos] != TK_LIT_or { return -1; }
-    pos += 1;
-    atn.stack.push(32);
-    pos = scan_expr(tokens, pos, atn, memo, 3);
-    atn.stack.pop();
-    if pos < 0 { return -1; }
-    return pos;
-}
-
-fn scan_expr_lr_4(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, memo: &mut ScanMemo<()>, min_prec: i32) -> i32 {
-    let mut pos = pos;
-    if pos >= tokens.len() || tokens[pos] != TK_LIT_LPAREN { return -1; }
-    pos += 1;
-    if pos < tokens.len() && _kind_set_0(tokens[pos]) {
-        let sp = pos;
-        sg_1_done: {
-            sg_1: {
-                atn.stack.push(40);
-                pos = scan_expr(tokens, pos, atn, memo, 0);
-                atn.stack.pop();
-                if pos < 0 { break sg_1; }
-                while pos < tokens.len() && tokens[pos] == TK_LIT_COMMA {
-                    let sp = pos;
-                    sg_2_done: {
-                        sg_2: {
-                            pos += 1;
-                            atn.stack.push(48);
-                            pos = scan_expr(tokens, pos, atn, memo, 0);
-                            atn.stack.pop();
-                            if pos < 0 { break sg_2; }
-                            break sg_2_done;
-                        }
-                        pos = -1;
-                    }
-                    if pos < 0 { pos = sp; break; }
-                    if pos == sp { break; }
-                }
-                break sg_1_done;
-            }
-            pos = -1;
-        }
-        if pos < 0 { pos = sp; }
-    }
-    if pos >= tokens.len() || tokens[pos] != TK_LIT_RPAREN { return -1; }
-    pos += 1;
-    return pos;
-}
-
-fn scan_expr(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, memo: &mut ScanMemo<()>, min_prec: i32 = 0) -> i32 {
-    let memo_at = memo.find(1, pos, min_prec, 0, 0, &());
-    if memo_at >= 0 {
-        return memo.end_of(memo_at);
-    }
-    let memo_gate = ();
-    let memo_callers = atn.hide_callers();
-    let memo_end = scan_expr__walk(tokens, pos, atn, memo, min_prec);
-    if !atn.reveal_callers(memo_callers) { memo.put(1, pos, min_prec, 0, 0, memo_gate, memo_end, ()); }
-    return memo_end;
-}
-
-fn scan_expr__walk(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, memo: &mut ScanMemo<()>, min_prec: i32 = 0) -> i32 {
-    let mut pos = scan_expr_atom(tokens, pos, atn, memo, min_prec);
-    if pos < 0 { return -1; }
-    loop {
-        let _atn_alt = atn_lr_decide_1(atn, tokens, pos, min_prec);
-        if _atn_alt == 0 {
-            pos = scan_expr_lr_1(tokens, pos, atn, memo, min_prec);
-            if pos < 0 { return -1; }
-        } else if _atn_alt == 1 {
-            pos = scan_expr_lr_2(tokens, pos, atn, memo, min_prec);
-            if pos < 0 { return -1; }
-        } else if _atn_alt == 2 {
-            pos = scan_expr_lr_4(tokens, pos, atn, memo, min_prec);
-            if pos < 0 { return -1; }
-        } else {
-            break;
-        }
-    }
-    return pos;
-}
-
 fn _parse_prog__inner(p: &mut Parser) {
     p.site = 0;
     p.atn_ret_pending = 7;
@@ -4581,33 +4491,7 @@ fn _parse_expr__inner(p: &mut Parser, min_prec: i32 = 0) {
             p.b.start_node_at(_cp, RK_EXPR, _start);
             p.take();
             if !SYNC_1.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_1, &EXPECTED_1); }
-            let mut opt_scan_pos: i32 = -1;
-            opt_scan: {
-                let tokens = &p.kinds;
-                let mut pos: i32 = p.pos;
-                p.atn.stack.push(40);
-                pos = scan_expr(tokens, pos, &mut p.atn, &mut p.memo, 0);
-                p.atn.stack.pop();
-                if pos < 0 { break opt_scan; }
-                while pos < tokens.len() && tokens[pos] == TK_LIT_COMMA {
-                    let sp = pos;
-                    sg_0_done: {
-                        sg_0: {
-                            pos += 1;
-                            p.atn.stack.push(48);
-                            pos = scan_expr(tokens, pos, &mut p.atn, &mut p.memo, 0);
-                            p.atn.stack.pop();
-                            if pos < 0 { break sg_0; }
-                            break sg_0_done;
-                        }
-                        pos = -1;
-                    }
-                    if pos < 0 { pos = sp; break; }
-                    if pos == sp { break; }
-                }
-                opt_scan_pos = pos;
-            }
-            if opt_scan_pos >= 0 {
+            if _kind_set_0(p.peek_kind()) {
                 p.site = 8;
                 p.atn_ret_pending = 40;
                 _parse_expr(p);
@@ -4697,6 +4581,8 @@ global EXPECTED_2: List<i32> = [TK_LIT_COMMA, TK_LIT_RPAREN];
 global SYNC_3: KindSet = [176];
 
 global ATN_SIM: AtnSim = atn_with_lr_tables(atn_decode(&b"\x02\x00\x04\x00\x34\x00\x0a\x00\x00\x00\x02\x00\x0a\x00\x16\x00\x23\x00\x29\x00\x02\x03\x02\x03\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x06\x09\x07\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x04\x05\x04\x05\x01\x01\x06\x09\x04\x05\x01\x01\x01\x01\x07\x01\x01\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x04\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x00\x04\x00\x01\x00\x00\x00\x00\x01\x00\x01\x00\x04\x00\x01\x00\x04\x00\x05\x05\x05\x00\x00\x00\x01\x00\x04\x00\x01\x00\x04\x00\x01\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x01\x00\x04\x00\x00\x01\x00\x05\x00\x0b\x00\x07\x00\x02\x00\x03\x00\x09\x00\x0a\x00\x06\x00\x0d\x00\x0f\x00\x17\x00\x0e\x00\x0c\x00\x10\x00\x11\x00\x03\x00\x13\x00\x14\x00\x15\x00\x03\x00\x0c\x00\x1a\x00\x1e\x00\x22\x00\x18\x00\x04\x00\x17\x00\x1b\x00\x1c\x00\x03\x00\x19\x00\x1f\x00\x20\x00\x03\x00\x19\x00\x23\x00\x24\x00\x26\x00\x25\x00\x33\x00\x28\x00\x25\x00\x03\x00\x2a\x00\x2c\x00\x2b\x00\x27\x00\x2e\x00\x32\x00\x2f\x00\x30\x00\x03\x00\x2d\x00\x2a\x00\x34\x00\x19\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x07\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x0a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x12\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x16\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x1d\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x21\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x29\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x31\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x03\x00\x02\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"));
+
+global ATN_GROUP_CLOSERS: Array<i32> = [-1, -1, -1, -1, -1, -1, -1, 9, -1, -1];
 
 fn atn_lr_decide_1(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
     if pos < tokens.len() && tokens[pos] < 10 {

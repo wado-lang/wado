@@ -1944,6 +1944,7 @@ fn lower_scan_element(
             outer_follow,
             follow_arg,
             gate_caller_follow,
+            follow_is_exact,
             outer_suffix,
         ),
         Group(g) => lower_scan_group(
@@ -2322,11 +2323,13 @@ fn lower_scan_repeat(
     outer_follow: &List<i32>,
     follow_arg: FollowArg,
     gate_caller_follow: bool,
+    follow_is_exact: bool,
     outer_suffix: &List<Element> = &NO_OUTER_SUFFIX,
 ) -> ScanElement {
     let inner = peel_labels(&rep.element);
     if !rep.non_greedy
         && rep.kind matches { _::Optional }
+        && !optional_entry_decided_by_one_token(&rep.element, outer_follow, follow_is_exact, ctx)
         && optional_takes_shapes(inner, element_has_field(&rep.element), ctx)
         && let Group(g) = inner {
         let plain = lower_scan_plain_repeat(rep, ctx, outer_follow, follow_arg, gate_caller_follow, outer_suffix);
@@ -2461,15 +2464,37 @@ fn lower_scan_continuation_elements(
     index: i32,
     ctx: &mut LowerContext,
 ) -> Option<List<ScanElement>> {
-    let mut out: List<ScanElement> = [];
-    for let mut k = index + 1; k < alt_elements.len(); k += 1 {
+    for let k of index + 1..<alt_elements.len() {
         let mut visiting: List<String> = [];
         if !ctx.analysis.is_element_scannable(&alt_elements[k], &mut visiting) {
             return null;
         }
+    }
+    ctx.continuations.push(elements_after(alt_elements, index));
+    let mut out: List<ScanElement> = [];
+    for let k of index + 1..<alt_elements.len() {
         out.push(lower_alt_scan_element(alt_elements, k, ctx, false, false));
     }
+    ctx.continuations.pop();
     return Option::Some(out);
+}
+
+fn elements_after(elements: &List<Element>, index: i32) -> List<Element> {
+    return elements.slice(index + 1, elements.len()).to_list();
+}
+
+/// The elements a loop at `index` runs on into: past the group's alternative
+/// through `outer_suffix`, except where that rebuilds a continuation already
+/// being lowered. A loop's body suffix holds the loop again, so `(A* A)*`
+/// would otherwise expand its inner reservation forever.
+fn continuation_elements_of(
+    alt_elements: &List<Element>,
+    outer_suffix: &List<Element>,
+    index: i32,
+    ctx: &LowerContext,
+) -> List<Element> {
+    let followed = follow_elements_of(alt_elements, outer_suffix);
+    return if ctx.continuations.contains(&elements_after(&followed, index)) { *alt_elements } else { followed };
 }
 
 /// Lower one element of `alt_elements` at index `i` to a `ScanElement`,
@@ -2529,7 +2554,16 @@ fn lower_alt_scan_element(
     );
     if se matches { Repeat(_) | OptionalLookahead(_) } {
         let basic_follow = ctx.analysis.first_of_elements_from(alt_elements, i + 1);
-        se = rebind_scan_repeat_caller_follow(se, basic_follow, alt_elements, i, ctx, reaches_rule_tail, rule_name);
+        se = rebind_scan_repeat_caller_follow(
+            se,
+            basic_follow,
+            alt_elements,
+            i,
+            ctx,
+            reaches_rule_tail,
+            rule_name,
+            outer_suffix,
+        );
     }
     return se;
 }
@@ -3885,14 +3919,11 @@ fn lower_repeat_op<S: AsStrSlice>(
                 rule: rule_name.to_string(),
                 site: DiagnosticSite::Optional(outer_field),
             };
-            opt_specialised = pick_optional_specialised(
-                body_elem,
-                body_has_field,
-                &owner,
-                gate_caller_follow,
-                &inner_suffix,
-                ctx,
-            );
+            opt_specialised = if optional_entry_decided_by_one_token(&rep.element, outer_follow, follow_is_exact, ctx) {
+                try_optional_k_token_lookahead(body_elem, ctx);
+            } else {
+                pick_optional_specialised(body_elem, body_has_field, &owner, gate_caller_follow, &inner_suffix, ctx);
+            };
         }
     }
 
@@ -4191,6 +4222,28 @@ fn collect_optional_entry_signature(inner: &Element, ctx: &mut LowerContext) -> 
         }
     }
     return sig;
+}
+
+/// Whether the next token alone decides a greedy `?`: its body matches at
+/// least one token, and none it can start on can follow it. Such a `?` takes
+/// no shapes and no scan guard, both of which scan the body before parsing it,
+/// and a body nested in itself (`f(f(…))` through `(argumentList ','?)?`)
+/// would scan each level once per enclosing level.
+fn optional_entry_decided_by_one_token(
+    body: &Element,
+    follow: &List<i32>,
+    follow_is_exact: bool,
+    ctx: &mut LowerContext,
+) -> bool {
+    if !follow_is_exact {
+        return false;
+    }
+    let mut visiting: List<String> = [];
+    if ctx.analysis.element_is_nullable_deep(body, &mut visiting) {
+        return false;
+    }
+    let mut first_visiting: List<String> = [];
+    return !sets_overlap(&ctx.analysis.first_of_element(body, &mut first_visiting), follow);
 }
 
 /// Maximum number of nullable sub-elements for which shape enumeration
@@ -4535,10 +4588,11 @@ fn lower_repeat_exit_stamps<S: AsStrSlice>(
         ctx.mark_asks_simulator("a repeat whose body and continuation can start on one token");
     }
     let [exit, after_iteration] = repeat_continuations(kind, gate_caller_follow, alt_elements, index, outer_suffix, ctx);
+    let continuation_elements = continuation_elements_of(alt_elements, outer_suffix, index, ctx);
     let mut static_scan = || lower_continuation_scan(
         non_greedy,
         kind,
-        alt_elements,
+        &continuation_elements,
         index,
         ctx,
         reaches_rule_tail,
@@ -4553,8 +4607,7 @@ fn lower_repeat_exit_stamps<S: AsStrSlice>(
             non_greedy,
             kind,
             body_admits,
-            caller_follow_first,
-            alt_elements,
+            &continuation_elements,
             index,
             ctx,
         ),
@@ -4570,15 +4623,7 @@ fn lower_repeat_exit_stamps<S: AsStrSlice>(
         } else {
             [];
         },
-        duties: lower_iteration_duties(
-            non_greedy,
-            kind,
-            body_admits,
-            alt_elements,
-            index,
-            ctx,
-            outer_suffix,
-        ),
+        duties: lower_iteration_duties(non_greedy, kind, body_admits, &continuation_elements, index, ctx),
     };
 }
 
@@ -4592,14 +4637,12 @@ fn lower_iteration_duties(
     non_greedy: bool,
     kind: RepeatKind,
     loop_admits: &Admits,
-    alt_elements: &List<Element>,
+    continuation: &List<Element>,
     index: i32,
     ctx: &mut LowerContext,
-    outer_suffix: &List<Element>,
 ) -> IterationDuties {
     let mut duties = IterationDuties {};
-    let continuation = follow_elements_of(alt_elements, outer_suffix);
-    if let Some(scan) = lower_reserve_scan(non_greedy, kind, loop_admits, &continuation, index, ctx) {
+    if let Some(scan) = lower_reserve_scan(non_greedy, kind, loop_admits, continuation, index, ctx) {
         duties.reserve_scan = scan;
     }
     return duties;
@@ -4670,15 +4713,15 @@ fn optional_continuation_contested(
     non_greedy: bool,
     kind: RepeatKind,
     body: &Admits,
-    follow: &List<i32>,
-    alt_elements: &List<Element>,
+    continuation_elements: &List<Element>,
     index: i32,
     ctx: &mut LowerContext,
 ) -> bool {
     if non_greedy || !kind matches { _::Optional } || admits_is_untestable(body) {
         return false;
     }
-    return ctx.analysis.elements_reach_open_end(alt_elements, index + 1) || admits_overlap(body, follow);
+    return ctx.analysis.elements_reach_open_end(continuation_elements, index + 1)
+        || admits_overlap(body, &ctx.analysis.first_of_elements_from(continuation_elements, index + 1));
 }
 
 /// True iff `elem` is a list-label (`+=`). Used by

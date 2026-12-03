@@ -1,4 +1,4 @@
-use { read_rust, read_wado, read_source, find_similar, Group, Site, Tree, Measure } from "../src/lib.wado";
+use { read_rust, read_wado, read_dart, read_source, find_similar, Group, Site, Tree, Measure } from "../src/lib.wado";
 
 test "a file in no language Windrow reads is an error, not a tree" {
     assert read_source("Cargo.toml", "[package]") == Err("Cargo.toml is in no language Windrow reads");
@@ -245,12 +245,12 @@ test "names that resolve elsewhere keep their spelling" {
     assert find_similar(&trees, 20, 0.9).is_empty();
 }
 
-/// Each name token of `tree` as `name=Class`, in source order.
-fn name_classes(tree: &Tree) -> List<String> {
+/// Each name token of `read` as `name=Class`, in source order.
+fn name_classes(read: &Tree) -> List<String> {
     let mut out: List<String> = [];
-    for let mut i = 0; i < tree.len(); i += 1 {
-        if tree.row[i] matches { _::Token } && tree.class[i] matches { _::Name | _::Type | _::Spelled } {
-            out.push(`${tree.source.slice(tree.start[i], tree.end[i])}=${tree.class[i]}`);
+    for let mut i = 0; i < read.len(); i += 1 {
+        if read.row[i] matches { _::Token } && read.class[i] matches { _::Name | _::Type | _::Spelled } {
+            out.push(`${read.source.slice(read.start[i], read.end[i])}=${read.class[i]}`);
         }
     }
     return out;
@@ -314,6 +314,150 @@ test "a wado name is local where a function binds it" {
         "out=Name", "f=Spelled", "xs=Name", "k=Name", "Point=Spelled", "v=Spelled", "g=Name", "v=Name", "v=Spelled",
     ];
     assert classes == expected;
+}
+
+test "a dart name is local where a function binds it" {
+    let source = "T f<T extends Comparable<T>>(List<T> xs, int k) { var best = xs[0]; for (final x in xs) { if (p(x)) { best = pick(best, x.v); } } final g = (int y) => y + k; final (:v, w: u) = best; g(v, named: u); return best..sort(); }";
+    let classes = name_classes(&read_dart("a.dart", source).unwrap());
+    let expected: List<String> = [
+        "T=Name", "f=Name", "T=Name", "Comparable=Type", "T=Name", "List=Type", "T=Name", "xs=Name", "int=Type",
+        "k=Name", "best=Name", "xs=Name", "x=Name", "xs=Name", "p=Spelled", "x=Name", "best=Name", "pick=Spelled",
+        "best=Name", "x=Name", "v=Spelled", "g=Name", "int=Type", "y=Name", "y=Name", "k=Name", "v=Name", "w=Spelled",
+        "u=Name", "best=Name", "g=Name", "v=Name", "named=Spelled", "u=Name", "best=Name", "sort=Spelled",
+    ];
+    assert classes == expected;
+}
+
+test "a dart closure binds in itself, and only a declared pattern binds" {
+    let source = "void f(bool c, int v) { final g = c ? (int send) => send : (int x) => x; send(); switch (v) { case success: done(success); } final (a, b) = v; use(a); }";
+    let classes = name_classes(&read_dart("a.dart", source).unwrap());
+    let expected: List<String> = [
+        "f=Name", "bool=Type", "c=Name", "int=Type", "v=Name", "g=Name", "c=Name", "int=Type", "send=Name", "send=Name",
+        "int=Type", "x=Name", "x=Name", "send=Spelled", "v=Name", "success=Spelled", "done=Spelled", "success=Spelled",
+        "a=Name", "b=Name", "v=Name", "use=Spelled", "a=Name",
+    ];
+    assert classes == expected;
+}
+
+test "a dart name binds only where a rule's every reading binds it, and in the signature it belongs to" {
+    let source = "int cursor = 0; void f(List<int> xs, int cb(int send)) { for (cursor in xs) { send(); } final r = (x: cursor,); x; }";
+    let classes = name_classes(&read_dart("a.dart", source).unwrap());
+    let expected: List<String> = [
+        "int=Type", "cursor=Spelled", "f=Name", "List=Type", "int=Type", "xs=Name", "int=Type", "cb=Name", "int=Type",
+        "send=Name", "cursor=Spelled", "xs=Name", "send=Spelled", "r=Name", "x=Spelled", "cursor=Spelled", "x=Spelled",
+    ];
+    assert classes == expected;
+}
+
+test "a dart parameter list nested in a type or a parameter binds in itself" {
+    let source = "class C { C(this.p(int q)) { q; } D(super.p(int r)) { r; } } void f(T Function<T>(T) g) { T(); } class E(final int h(int s)) { void m() { s; } }";
+    let classes = name_classes(&read_dart("a.dart", source).unwrap());
+    let expected: List<String> = [
+        "C=Type", "C=Name", "p=Spelled", "int=Type", "q=Name", "q=Spelled", "D=Name", "p=Spelled", "int=Type", "r=Name",
+        "r=Spelled", "f=Name", "T=Name", "T=Name", "T=Name", "g=Name", "T=Spelled", "E=Type", "int=Type", "h=Spelled",
+        "int=Type", "s=Name", "m=Name", "s=Spelled",
+    ];
+    assert classes == expected;
+}
+
+test "a dart function type renames its positional parameter names and spells its named ones" {
+    let source = "void f(void Function(int send) cb, void Function({int key}) g) { send; key; }";
+    let classes = name_classes(&read_dart("a.dart", source).unwrap());
+    let expected: List<String> = [
+        "f=Name", "int=Type", "send=Name", "cb=Name", "int=Type", "key=Spelled", "g=Name", "send=Spelled", "key=Spelled",
+    ];
+    assert classes == expected;
+}
+
+test "a dart function type's generic parameter binds in its return type and itself, not in the types it returns from" {
+    let source = "void f(T Function<T>(T) Function(T) a, int Function(X) Function<X>() b) {}";
+    let classes = name_classes(&read_dart("a.dart", source).unwrap());
+    let expected: List<String> = [
+        "f=Name", "T=Name", "T=Name", "T=Name", "T=Type", "a=Name", "int=Type", "X=Name", "X=Name", "b=Name",
+    ];
+    assert classes == expected;
+}
+
+test "a dart function type's parameter name binds nothing" {
+    let classes = name_classes(&read_dart("a.dart", "void f(T Function(int T) cb) {}").unwrap());
+    assert classes == ["f=Name", "T=Type", "int=Type", "T=Name", "cb=Name"] as List<String>;
+}
+
+test "a value binding never names a type" {
+    let dart = name_classes(&read_dart("a.dart", "void f(T cb(int T), int U, U u) {}").unwrap());
+    assert dart == ["f=Name", "T=Type", "cb=Name", "int=Type", "T=Name", "int=Type", "U=Name", "U=Type", "u=Name"] as List<String>;
+    let rust = name_classes(&tree("a.rs", "fn f(T: i32, x: T) {}"));
+    assert rust == ["f=Name", "T=Name", "i32=Type", "x=Name", "T=Type"] as List<String>;
+}
+
+test "a rust const generic parameter is local in a generic argument and in an expression" {
+    let classes = name_classes(&tree("a.rs", "fn f<const N: usize>(x: Buffer<N>) -> usize { N }"));
+    let expected: List<String> = [
+        "f=Name", "N=Name", "usize=Type", "x=Name", "Buffer=Type", "N=Name", "usize=Type", "N=Name",
+    ];
+    assert classes == expected;
+}
+
+test "a dart field initializer keeps its field's spelling" {
+    let classes = name_classes(
+        &read_dart("a.dart", "class C { final int value; C(int value) : value = value; }").unwrap(),
+    );
+    let expected: List<String> = [
+        "C=Type", "int=Type", "value=Spelled", "C=Spelled", "int=Type", "value=Name", "value=Spelled", "value=Name",
+    ];
+    assert classes == expected;
+}
+
+test "a dart typedef names a type in either form" {
+    let source = "typedef int Callback(int value); typedef Cb = int Function(int);";
+    let classes = name_classes(&read_dart("a.dart", source).unwrap());
+    let expected: List<String> = [
+        "int=Type", "Callback=Type", "int=Type", "value=Name", "Cb=Type", "int=Type", "int=Type",
+    ];
+    assert classes == expected;
+}
+
+test "a qualified type name is never a local one" {
+    let dart = name_classes(&read_dart("a.dart", "void f<T>(api.T v) {}").unwrap());
+    assert dart == ["f=Name", "T=Name", "api=Type", "T=Type", "v=Name"] as List<String>;
+    let rust = name_classes(&tree("a.rs", "fn f<T>(x: m::T) {}"));
+    assert rust == ["f=Name", "T=Name", "x=Name", "m=Type", "T=Type"] as List<String>;
+}
+
+test "a dart class keeps the spelling of its members and types" {
+    let source = "class Box<E> extends Base { final E item; static const n = 1; Box(this.item); int get size => item.length; } late final int top;";
+    let classes = name_classes(&read_dart("a.dart", source).unwrap());
+    let expected: List<String> = [
+        "Box=Type", "E=Name", "Base=Type", "E=Name", "item=Spelled", "n=Spelled", "Box=Name", "item=Spelled", "int=Type",
+        "size=Name", "item=Spelled", "length=Spelled", "int=Type", "top=Spelled",
+    ];
+    assert classes == expected;
+}
+
+test "dart tests are left out" {
+    let source = "void main() { test('adds', () { expect(add(1, 2), 3); }); group ('g', () {}); testWidgets
+    ('w', (t) {}); tests(); run(); }";
+    let classes = name_classes(&read_dart("a.dart", source).unwrap());
+    let expected: List<String> = ["main=Name", "tests=Spelled", "run=Spelled"];
+    assert classes == expected;
+}
+
+test "a keyword a grammar admits as a name is one" {
+    let dart = name_classes(&read_dart("a.dart", "int f(int await, dynamic of) => await + of;").unwrap());
+    let dart_expected: List<String> = [
+        "int=Type", "f=Name", "int=Type", "await=Name", "dynamic=Type", "of=Name", "await=Name", "of=Name",
+    ];
+    assert dart == dart_expected;
+    let rust = name_classes(&tree("a.rs", "fn f(union: u8, raw: u8) -> u8 { union + raw }"));
+    let rust_expected: List<String> = [
+        "f=Name", "union=Name", "u8=Type", "raw=Name", "u8=Type", "u8=Type", "union=Name", "raw=Name",
+    ];
+    assert rust == rust_expected;
+    let wado = name_classes(&read_wado("a.wado", "fn f(of: i32, from: i32) -> i32 { return of + from; }").unwrap());
+    let wado_expected: List<String> = [
+        "f=Name", "of=Name", "i32=Type", "from=Name", "i32=Type", "i32=Type", "of=Name", "from=Name",
+    ];
+    assert wado == wado_expected;
 }
 
 test "one logic in two syntaxes is alike by the names it calls" {

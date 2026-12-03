@@ -96,13 +96,18 @@ internal struct MemberNames {
     /// concatenates in Java.
     pub string_fields: List<String> = [],
     pub string_methods: List<String> = [],
+    /// The fields holding a `java.util.ArrayDeque`, used as a stack.
+    pub deque_fields: List<String> = [],
 }
 
 impl MemberNames {
-    pub fn add_field<S: AsStrSlice>(&mut self, name: S, is_string: bool) {
+    pub fn add_field<S: AsStrSlice>(&mut self, name: S, is_string: bool, is_deque: bool = false) {
         self.fields.push(name.to_string());
         if is_string {
             self.string_fields.push(name.to_string());
+        }
+        if is_deque {
+            self.deque_fields.push(name.to_string());
         }
     }
 
@@ -148,6 +153,9 @@ enum ApiCall {
     CharLa,
     /// `_input.LT(k)`.
     Lt,
+    /// A lexer command: `skip()`, `more()`, `setType(t)`, `setChannel(c)`,
+    /// `pushMode(m)`, `popMode()`, `mode(m)`.
+    LexerCommand,
 }
 
 /// Which recognizer carries the call. The generated `Lexer` has characters and
@@ -161,7 +169,7 @@ enum ApiHost {
 fn api_host(call: ApiCall) -> ApiHost {
     return match call {
         _::Text => ApiHost::Either,
-        _::CharPos | _::TokenStartCharPos | _::CharLa => ApiHost::Lexer,
+        _::CharPos | _::TokenStartCharPos | _::CharLa | _::LexerCommand => ApiHost::Lexer,
         _::RuleStack | _::InputText | _::TokenText | _::La | _::Lt => ApiHost::Parser,
     };
 }
@@ -171,7 +179,7 @@ fn api_host(call: ApiCall) -> ApiHost {
 fn api_needs_frame(call: ApiCall) -> bool {
     return match call {
         _::Text | _::CharPos | _::TokenStartCharPos | _::CharLa => true,
-        _::RuleStack | _::InputText | _::TokenText | _::La | _::Lt => false,
+        _::RuleStack | _::InputText | _::TokenText | _::La | _::Lt | _::LexerCommand => false,
     };
 }
 
@@ -185,6 +193,22 @@ fn api_name(call: ApiCall) -> String {
         _::TokenText => "<token>.getText()",
         _::La | _::CharLa => "_input.LA()",
         _::Lt => "_input.LT()",
+        _::LexerCommand => "a lexer command",
+    };
+}
+
+/// The generated lexer's method a Java lexer command calls, or `None` for a
+/// name that is not one. Each latches what the token's commit applies.
+internal fn lexer_command<S: AsStrSlice>(java_name: S) -> Option<String> {
+    return match java_name.as_str_slice() {
+        "skip" => Option::Some("skip"),
+        "more" => Option::Some("more"),
+        "setType" => Option::Some("set_type"),
+        "setChannel" => Option::Some("set_channel"),
+        "pushMode" => Option::Some("push_mode"),
+        "popMode" => Option::Some("pop_mode"),
+        "mode" => Option::Some("set_mode"),
+        _ => null,
     };
 }
 
@@ -308,10 +332,13 @@ fn with_nullable_locals(
     env: &JEnv,
 ) -> JEnv {
     let mut scoped = *env;
+    // A branch may store into a local declared outside it; Java forbids a
+    // branch's own local to reuse an enclosing one's name, so one list serves.
+    let all = flattened(stmts);
     let mut grew = true;
     while grew {
         grew = false;
-        for let st of stmts {
+        for let st of &all {
             let Some([name, value]) = local_store(st) else {
                 continue;
             };
@@ -324,6 +351,23 @@ fn with_nullable_locals(
         }
     }
     return scoped;
+}
+
+/// `stmts` and every statement nested in a branch of one.
+fn flattened(stmts: &List<JStmt>) -> List<JStmt> {
+    let mut out: List<JStmt> = [];
+    for let st of stmts {
+        out.push(*st);
+        if let If(i) = st {
+            for let inner of flattened(&i.then) {
+                out.push(inner);
+            }
+            for let inner of flattened(&i.els) {
+                out.push(inner);
+            }
+        }
+    }
+    return out;
 }
 
 /// The local `st` stores a whole value in, beside that value: a declaration's
@@ -460,6 +504,15 @@ fn emit_stmt(
                 null => Result::Ok(`assert ${cond};`),
             }
         },
+        If(i) => {
+            let cond = emit_expr(rule, rules, &i.cond, vals_in_scope, bindings, env)?;
+            let then = emit_java_stmts(rule, rules, &i.then, vals_in_scope, bindings, &with_locals(env, &i.then))?;
+            if i.els.is_empty() {
+                return Result::Ok(`if ${cond} { ${then} }`);
+            }
+            let els = emit_java_stmts(rule, rules, &i.els, vals_in_scope, bindings, &with_locals(env, &i.els))?;
+            Result::Ok(`if ${cond} { ${then} } else { ${els} }`);
+        },
     };
 }
 
@@ -555,6 +608,34 @@ internal fn map_java_type<S: AsStrSlice>(ty: S) -> Option<String> {
     };
 }
 
+/// The Wado list a `java.util.ArrayDeque<E>` field becomes, or `None` for any
+/// other type. A deque reaches Wado only as a field, which Java shares by
+/// reference and Wado holds in place; a local or a parameter would be a copy.
+internal fn map_java_deque_type<S: AsStrSlice>(ty: S) -> Option<String> {
+    let Some(elem) = deque_type_args(ty) else {
+        return null;
+    };
+    let wado_elem = match elem {
+        "Integer" => "i32",
+        "Boolean" => "bool",
+        _ => {
+            return null;
+        },
+    };
+    return Option::Some(`List<${wado_elem}>`);
+}
+
+/// The type arguments of a `java.util.ArrayDeque<...>` type, as
+/// `parse_java_type` spells it; empty for the diamond.
+internal fn deque_type_args<S: AsStrSlice>(ty: S) -> Option<StrSlice> {
+    let t = ty.as_str_slice();
+    let unqualified = t.strip_prefix("java.util.").unwrap_or(t);
+    let Some(args) = unqualified.strip_prefix("ArrayDeque<") else {
+        return null;
+    };
+    return args.strip_suffix(">");
+}
+
 internal fn emit_expr(
     rule: &RuleAttrs,
     rules: &List<RuleAttrs>,
@@ -607,6 +688,7 @@ internal fn emit_expr(
             let inner = emit_expr(rule, rules, &p.inner, vals_in_scope, bindings, env)?;
             Result::Ok(`(${inner})`);
         },
+        New(_) => Result::Err("java2wado: `new` is supported only as the initializer of a deque field"),
         Binary(b) => {
             if b.op == "+" {
                 emit_plus(rule, rules, e, vals_in_scope, bindings, env);
@@ -727,6 +809,15 @@ fn emit_recognizer_call<S: AsStrSlice, S1: AsStrSlice>(env: &JEnv, name: S, args
     if name == "getRuleInvocationStack" {
         return api_expr(env, ApiCall::RuleStack, `${env.this_bind}.rule_stack()`);
     }
+    if let Some(cmd) = lexer_command(name) && !method_declared(env, name) {
+        if env.read_only {
+            builtin::cold_path();
+            return Result::Err(
+                `java2wado: '${name}()' is a lexer command, which a lexer predicate — evaluated for losing candidates too — must not issue`,
+            );
+        }
+        return api_expr(env, ApiCall::LexerCommand, `${env.this_bind}.${cmd}(${args_w})`);
+    }
     check_member_call_reachable(env, name)?;
     return Result::Ok(`${env.this_bind}.${to_snake_case(name)}(${args_w})`);
 }
@@ -830,7 +921,7 @@ fn text_equals<S: AsStrSlice, S1: AsStrSlice>(r_present: &Option<String>, l: S, 
 /// subset has an effect.
 fn has_call(e: &JExpr) -> bool {
     return match e {
-        Call(_) => true,
+        Call(_) | New(_) => true,
         Member(m) => has_call(&m.recv),
         Cast(c) => has_call(&c.operand),
         Unary(u) => has_call(&u.operand),
@@ -947,6 +1038,9 @@ fn emit_member_call<S: AsStrSlice>(
             return resolve_attr_ref(rule, rules, t, vals_in_scope, bindings, &env.this_bind);
         }
     }
+    if let Some(field) = deque_field(env, &m.recv) {
+        return emit_deque_call(env, &field, &meth, args_w);
+    }
     if (meth == "println" || meth == "print") && is_system_out(&m.recv) {
         let newline = meth == "println";
         return emit_print(rule, rules, raw_args, vals_in_scope, bindings, env, newline);
@@ -991,6 +1085,41 @@ fn emit_member_call<S: AsStrSlice>(
     refuse_nullable_args(rule, rules, raw_args, bindings, env)?;
     let recv_w = emit_expr(rule, rules, &m.recv, vals_in_scope, bindings, env)?;
     return Result::Ok(`${recv_w}.${to_snake_case(&meth)}(${args_w})`);
+}
+
+/// The deque field `recv` names, bare or through `this.`, snake_cased.
+fn deque_field(env: &JEnv, recv: &JExpr) -> Option<String> {
+    let name = match recv {
+        Name(n) && resolve_name(env, n) matches { _::Field } => to_snake_case(n),
+        Member(m) && name_is(&m.recv, "this") => to_snake_case(&m.name),
+        _ => {
+            return null;
+        },
+    };
+    return if env.members.deque_fields.contains(&name) { Option::Some(name) } else { null };
+}
+
+/// A deque method, used as a stack: the top is the list's end. A deque other
+/// methods reach from the other end is not one, so they are refused.
+fn emit_deque_call<S: AsStrSlice>(env: &JEnv, field: &String, meth: &String, args_w: S) -> Result<String, String> {
+    let recv = `${env.this_bind}.${field}`;
+    let writes = *meth == "push" || *meth == "pop";
+    if writes && env.read_only {
+        builtin::cold_path();
+        return Result::Err(
+            `java2wado: '${meth}' writes a deque, which a lexer predicate — evaluated for losing candidates too — must not do`,
+        );
+    }
+    // Java throws on popping an empty deque, and on unboxing the null an empty
+    // one peeks: each is a panic here.
+    return match meth.as_str_slice() {
+        "push" => Result::Ok(`${recv}.push(${args_w})`),
+        "pop" => Result::Ok(`${recv}.pop().unwrap()`),
+        "peek" => Result::Ok(`${recv}.last().unwrap()`),
+        "isEmpty" => Result::Ok(`${recv}.is_empty()`),
+        "size" => Result::Ok(`${recv}.len()`),
+        _ => Result::Err(`java2wado: unsupported deque method '${meth}': only push, pop, peek, isEmpty and size`),
+    };
 }
 
 /// What a name at a *name* position denotes — Java's variable namespace, which
@@ -1044,7 +1173,7 @@ fn name_expr<S: AsStrSlice>(
     return match resolve_name(env, name) {
         _::Local => Result::Ok(escape_ident(name)),
         _::RuleArg => resolve_attr_ref(rule, rules, `$${name}`, vals_in_scope, bindings, &env.this_bind),
-        _::Field => Result::Ok(`${env.this_bind}.${to_snake_case(name)}`),
+        _::Field => this_field_expr(env, name),
         _::Unknown => if env.lexer {
             builtin::cold_path();
             Result::Err(`java2wado: unsupported lexer name '${name}': not a @members field`);
@@ -1062,6 +1191,11 @@ fn name_expr<S: AsStrSlice>(
 /// is not the one this site may take.
 fn this_field_expr<S: AsStrSlice>(env: &JEnv, name: S) -> Result<String, String> {
     let snake = to_snake_case(name);
+    // Java shares a deque by reference; a Wado list read as a value is a copy.
+    if env.members.deque_fields.contains(&snake) {
+        builtin::cold_path();
+        return Result::Err(`java2wado: deque field '${name}' is reachable only as the receiver of a deque method`);
+    }
     if env.members.fields.contains(&snake) || !env.lexer {
         return Result::Ok(`${env.this_bind}.${snake}`);
     }
@@ -1175,7 +1309,7 @@ fn is_java_string(rule: &RuleAttrs, rules: &List<RuleAttrs>, e: &JExpr, bindings
         Cast(c) => c.ty == "String",
         Binary(b) => b.op == "+" && concat_start(rule, rules, &plus_chain(e), bindings, env) matches { Some(_) },
         Paren(p) => is_java_string(rule, rules, &p.inner, bindings, env),
-        Int(_) | Char(_) | Bool(_) | Unary(_) => false,
+        Int(_) | Char(_) | Bool(_) | Unary(_) | New(_) => false,
     };
 }
 

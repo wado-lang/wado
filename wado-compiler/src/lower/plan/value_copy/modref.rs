@@ -1,6 +1,7 @@
 //! What a call writes through a `&mut` it is handed, by the handle each write
 //! is reached through. A callee this analysis cannot read writes everything.
 
+use super::callgraph::CallGraph;
 use super::funcset::{FuncKeyMap, FuncKeySet};
 use super::place::{Names, Resolver, ReturnPaths, Selector, carries_storage, field_owner};
 use crate::flat_package::FlatPackage;
@@ -256,6 +257,7 @@ struct PendingProjection {
 #[must_use]
 pub fn compute_mod_ref(
     flat: &FlatPackage,
+    call_graph: &CallGraph,
     return_paths: &ReturnPaths,
     returns_owned: &FuncKeySet,
     builtins: &BuiltinDeclarations,
@@ -303,38 +305,45 @@ pub fn compute_mod_ref(
         ));
     }
 
-    let mut per_func: FuncKeyMap<Writes> = FuncKeyMap::default();
-    for (module, name, writes, _, _) in &direct {
-        per_func.insert(module.clone(), name.clone(), writes.clone());
-    }
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for (module, name, _, callees, pending) in &direct {
-            let mut merged = per_func.get(module, name).cloned().unwrap_or_default();
-            for site in callees {
-                if let Some(callee) = per_func.get(&site.callee.0, &site.callee.1) {
-                    merged.absorb_through(callee, site);
+    let id = |(module, name): &(ModuleSource, String)| {
+        call_graph
+            .id(module, name)
+            .expect("a callee this scan reads has a body in the package")
+    };
+    let sites: Vec<(Vec<u32>, Vec<u32>)> = direct
+        .iter()
+        .map(|(_, _, _, callees, pending)| {
+            (
+                callees.iter().map(|site| id(&site.callee)).collect(),
+                pending.iter().map(|p| id(&p.callee)).collect(),
+            )
+        })
+        .collect();
+    let mut writes: Vec<Writes> = direct.iter().map(|(_, _, w, _, _)| w.clone()).collect();
+    call_graph.solve(flat, |func| {
+        let (_, _, _, callees, pending) = &direct[func as usize];
+        let (callee_ids, pending_ids) = &sites[func as usize];
+        let mut merged = writes[func as usize].clone();
+        for (site, &callee) in callees.iter().zip(callee_ids) {
+            merged.absorb_through(&writes[callee as usize], site);
+        }
+        for (p, &callee) in pending.iter().zip(pending_ids) {
+            if writes[callee as usize].writes_through(p.position) {
+                for field in &p.fields {
+                    merged.insert_field(*field, false);
                 }
-            }
-            for p in pending {
-                let hits = per_func
-                    .get(&p.callee.0, &p.callee.1)
-                    .is_some_and(|w| w.writes_through(p.position));
-                if hits {
-                    for field in &p.fields {
-                        merged.insert_field(*field, false);
-                    }
-                    if let Some(whole) = p.whole {
-                        merged.insert_whole(whole, false);
-                    }
+                if let Some(whole) = p.whole {
+                    merged.insert_whole(whole, false);
                 }
-            }
-            if per_func.get(module, name) != Some(&merged) {
-                per_func.insert(module.clone(), name.clone(), merged);
-                changed = true;
             }
         }
+        let changed = merged != writes[func as usize];
+        writes[func as usize] = merged;
+        changed
+    });
+    let mut per_func: FuncKeyMap<Writes> = FuncKeyMap::default();
+    for ((module, name, _, _, _), w) in direct.into_iter().zip(writes) {
+        per_func.insert(module, name, w);
     }
     ModRef {
         per_func,

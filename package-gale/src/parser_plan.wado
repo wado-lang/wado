@@ -11,6 +11,7 @@ use { GenSettings } from "./gen_settings.wado";
 use { push_unique } from "./list_util.wado";
 use { LowerMarks } from "./lower_context.wado";
 use { Atn, lr_loop_entry_decision, rule_body_decision } from "./gir/atn.wado";
+use { AtnGroups, atn_groups, no_atn_groups } from "./gir/atn_groups.wado";
 use { RecoverySets, empty_recovery_sets, recovery_sets } from "./recovery_sets.wado";
 use { action_reads_rule_member, rule_binding_reads } from "./action_translate.wado";
 use { HashMap, HashSet } from "core:collections";
@@ -83,6 +84,8 @@ internal struct ParserPlan {
     atn_call_site_returns: List<i32> = [],
     /// By surface decision site, the ATN decision number. Empty without the ATN.
     atn_decision_sites: List<i32> = [],
+    /// The bracket pairs the lookahead DFAs step over. Empty without the ATN.
+    pub atn_groups: AtnGroups = no_atn_groups(0),
     recovery: RecoverySets = empty_recovery_sets(),
     /// By rule name, the labeled rule calls whose capture an action reads.
     /// Their value-struct fields are what `$x.text` / `$x.ctx` resolve to.
@@ -152,6 +155,7 @@ internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
         atn_rule_body_decisions: body_decs,
         atn_call_site_returns: if needs_atn { atn.call_site_returns } else { [] },
         atn_decision_sites: if needs_atn { atn.decision_sites } else { [] },
+        atn_groups: if needs_atn { atn_groups(atn) } else { no_atn_groups(atn.num_tokens) },
         // Every grammar reads its recovery sets off the ATN; only the
         // simulator's grammars also embed it.
         recovery: recovery_sets(atn, analysis.eof_kind_id()),

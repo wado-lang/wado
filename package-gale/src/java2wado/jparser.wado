@@ -23,6 +23,13 @@ internal variant JExpr {
     Unary(JUnary),
     Binary(JBinary),
     Paren(JParen),
+    /// `new Type(args)`, its type as `parse_java_type` spells it.
+    New(JNew),
+}
+
+internal struct JNew {
+    pub ty: String,
+    pub args: List<JExpr>,
 }
 
 internal struct JMember {
@@ -63,6 +70,14 @@ internal variant JStmt {
     Return(Option<JExpr>),
     /// `assert cond;` / `assert cond : "message";`
     Assert(JAssert),
+    If(JIf),
+}
+
+/// `if (cond) then else els`; a branch written without braces is one statement.
+internal struct JIf {
+    pub cond: JExpr,
+    pub then: List<JStmt>,
+    pub els: List<JStmt>,
 }
 
 internal struct JAssert {
@@ -93,6 +108,19 @@ internal fn parse_java_stmts(tokens: &List<JToken>) -> Result<List<JStmt>, Strin
 }
 
 fn parse_stmt(tokens: &List<JToken>, pos: &mut i32) -> Result<JStmt, String> {
+    if ident_at(tokens, *pos) matches { Some("if") } {
+        *pos += 1;
+        expect_punct(tokens, pos, "(", "java2wado: expected '(' after 'if'")?;
+        let cond = parse_or(tokens, pos)?;
+        expect_punct(tokens, pos, ")", "java2wado: expected ')' after an if condition")?;
+        let then = parse_branch(tokens, pos)?;
+        let mut els: List<JStmt> = [];
+        if ident_at(tokens, *pos) matches { Some("else") } {
+            *pos += 1;
+            els = parse_branch(tokens, pos)?;
+        }
+        return Result::Ok(JStmt::If(JIf { cond, then, els }));
+    }
     if ident_at(tokens, *pos) matches { Some("assert") } {
         *pos += 1;
         let cond = parse_or(tokens, pos)?;
@@ -154,6 +182,54 @@ fn parse_stmt(tokens: &List<JToken>, pos: &mut i32) -> Result<JStmt, String> {
     }
     expect_semi(tokens, pos)?;
     return Result::Ok(JStmt::Expr(e));
+}
+
+/// An `if` branch: a braced statement list, or one statement.
+fn parse_branch(tokens: &List<JToken>, pos: &mut i32) -> Result<List<JStmt>, String> {
+    let mut out: List<JStmt> = [];
+    if !punct_is(tokens, *pos, "{") {
+        out.push(parse_stmt(tokens, pos)?);
+        return Result::Ok(out);
+    }
+    *pos += 1;
+    while !punct_is(tokens, *pos, "}") {
+        if *pos >= tokens.len() {
+            return Result::Err("java2wado: unterminated '{' block");
+        }
+        out.push(parse_stmt(tokens, pos)?);
+    }
+    *pos += 1;
+    return Result::Ok(out);
+}
+
+/// A type: a dotted name with an optional `<...>` argument list, which may be
+/// empty (Java's diamond). Spelled back without spaces, `java.util.ArrayDeque<Integer>`.
+internal fn parse_java_type(tokens: &List<JToken>, pos: &mut i32) -> Result<String, String> {
+    let Some(first) = ident_at(tokens, *pos) else {
+        return Result::Err("java2wado: expected a type");
+    };
+    *pos += 1;
+    let mut out = first;
+    while punct_is(tokens, *pos, ".") && ident_at(tokens, *pos + 1) matches { Some(_) } {
+        out.push_str(`.${ident_at(tokens, *pos + 1).unwrap()}`);
+        *pos += 2;
+    }
+    if !punct_is(tokens, *pos, "<") {
+        return Result::Ok(out);
+    }
+    *pos += 1;
+    out.push('<');
+    if !punct_is(tokens, *pos, ">") {
+        out.push_str(&parse_java_type(tokens, pos)?);
+        while punct_is(tokens, *pos, ",") {
+            *pos += 1;
+            out.push(',');
+            out.push_str(&parse_java_type(tokens, pos)?);
+        }
+    }
+    expect_punct(tokens, pos, ">", "java2wado: expected '>' closing a type's arguments")?;
+    out.push('>');
+    return Result::Ok(out);
 }
 
 /// A known type keyword followed by an identifier (a local declaration).
@@ -219,8 +295,18 @@ fn expect_semi(tokens: &List<JToken>, pos: &mut i32) -> Result<(), String> {
     if step_assign_op(tokens, *pos) matches { Some(_) } {
         return Result::Err(STEP_ONLY_AS_STATEMENT);
     }
-    if !punct_is(tokens, *pos, ";") {
-        return Result::Err("java2wado: expected ';'");
+    return expect_punct(tokens, pos, ";", "java2wado: expected ';'");
+}
+
+/// Step over `punct`, or fail with `message` where another token stands.
+internal fn expect_punct<S: AsStrSlice, S1: AsStrSlice>(
+    tokens: &List<JToken>,
+    pos: &mut i32,
+    punct: S,
+    message: S1,
+) -> Result<(), String> {
+    if !punct_is(tokens, *pos, punct) {
+        return Result::Err(message.to_string());
     }
     *pos += 1;
     return Result::Ok(());
@@ -366,7 +452,14 @@ fn parse_atom(tokens: &List<JToken>, pos: &mut i32) -> Result<JExpr, String> {
         },
         Ident(name) => {
             *pos += 1;
-            if *name == "true" {
+            if *name == "new" {
+                let ty = parse_java_type(tokens, pos)?;
+                if !punct_is(tokens, *pos, "(") {
+                    return Result::Err("java2wado: expected '(' after the type of a 'new'");
+                }
+                let args = parse_args(tokens, pos)?;
+                Result::Ok(JExpr::New(JNew { ty, args }));
+            } else if *name == "true" {
                 Result::Ok(JExpr::Bool(true));
             } else if *name == "false" {
                 Result::Ok(JExpr::Bool(false));
@@ -384,10 +477,7 @@ fn parse_atom(tokens: &List<JToken>, pos: &mut i32) -> Result<JExpr, String> {
                 } else {
                     *pos += 1;
                     let inner = parse_or(tokens, pos)?;
-                    if !punct_is(tokens, *pos, ")") {
-                        return Result::Err("java2wado: expected ')'");
-                    }
-                    *pos += 1;
+                    expect_punct(tokens, pos, ")", "java2wado: expected ')'")?;
                     Result::Ok(JExpr::Paren(JParen { inner }));
                 }
             } else if step_assign_op(tokens, *pos) matches { Some(_) } {
