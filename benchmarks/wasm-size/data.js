@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796272548364,
+  "lastUpdate": 1796282846600,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86649,6 +86649,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/078cebac6d1fae00106f0d41d6e2fe292bcc3c0d"
         },
         "date": 1796272547014,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27523,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2659126eac093f01fda279bff05172fce5965538",
+          "message": "Merge pull request #2882 from wado-lang/elaborator-reify-per-body\n\nrefactor(elaborator): keep a module's clean bodies in reify when one body fails",
+          "timestamp": "2026-12-03T16:12:17+09:00",
+          "tree_id": "0a1ff60a39c72b7a3b17f24b13297dd29239567f",
+          "url": "https://github.com/wado-lang/wado/commit/2659126eac093f01fda279bff05172fce5965538"
+        },
+        "date": 1796282845621,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
