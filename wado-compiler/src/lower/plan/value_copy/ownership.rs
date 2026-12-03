@@ -17,6 +17,7 @@ use super::retention::CallRetention;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::plan::value_copy::analyze::{is_owned_value, returned_value};
+use crate::parallel::Executor;
 use crate::lower::plan::value_copy::place::ReturnPaths;
 use crate::lower::plan::value_copy::{analyze, hands_out_payload};
 use crate::tir::{
@@ -148,6 +149,7 @@ pub struct ReturnConventions {
 /// owned decision; the read-only-share analysis and pattern lowering consume it.
 pub fn compute_receiver_alias(
     project: &FlatPackage,
+    bindings: &Bindings<'_>,
     call_graph: &CallGraph,
     return_paths: &ReturnPaths,
     type_table: &TypeTable,
@@ -170,9 +172,8 @@ pub fn compute_receiver_alias(
         }
         let Some(body) = &func.body else { return false };
         let fresh = fresh_of.entry(id).or_insert_with(|| {
-            let bindings = BindingCollector::collect(&func, type_table);
             compute_fresh_locals(
-                &bindings,
+                bindings.of(id),
                 &confined.shared_locals(&func),
                 oracle,
                 type_table,
@@ -288,6 +289,7 @@ fn is_receiver_projection(
 /// and the returns that avoid the cycle are what decide it either way.
 pub fn compute_return_conventions(
     project: &FlatPackage,
+    bindings: &Bindings<'_>,
     call_graph: &CallGraph,
     return_paths: &ReturnPaths,
     builtins: &BuiltinDeclarations,
@@ -310,6 +312,7 @@ pub fn compute_return_conventions(
         settle_component(
             &component,
             project,
+            bindings,
             call_graph,
             return_paths,
             &type_table,
@@ -334,6 +337,7 @@ pub fn compute_return_conventions(
 fn settle_component(
     component: &[u32],
     project: &FlatPackage,
+    bindings: &Bindings<'_>,
     call_graph: &CallGraph,
     return_paths: &ReturnPaths,
     type_table: &TypeTable,
@@ -375,6 +379,7 @@ fn settle_component(
             let hands_out_payload = hands_out_payload(&func, return_paths);
             function_return_convention(
                 &func,
+                bindings.of(id),
                 &confined.shared_locals(&func),
                 &oracle,
                 type_table,
@@ -444,17 +449,17 @@ pub fn compute_indirect_owned_returns(
 /// callers pass uncopied.
 fn function_return_convention(
     func: &TirFunction,
+    bindings: &BindingCollector<'_>,
     shared: &IndexSet<u32>,
     oracle: &OwnedCalls,
     type_table: &TypeTable,
     hands_out_payload: bool,
 ) -> (bool, Option<Vec<usize>>) {
     let body = func.body.as_ref().expect("members have bodies");
-    let bindings = BindingCollector::collect(func, type_table);
-    let fresh = compute_fresh_locals(&bindings, shared, oracle, type_table);
+    let fresh = compute_fresh_locals(bindings, shared, oracle, type_table);
     let mut walker = ReturnWalker {
         projector: Projector {
-            bindings: &bindings,
+            bindings,
             fresh: &fresh,
             oracle,
             type_table,
@@ -741,6 +746,26 @@ impl TirRefVisitor for OwnedLetScan<'_> {
         };
         self.written.extend(written);
         self.walk_expr_in_frame(expr);
+    }
+}
+
+/// Each body function's [`BindingCollector`], by id, for the analyses that
+/// read the bodies between two rewrites of them.
+pub struct Bindings<'a>(Vec<Option<BindingCollector<'a>>>);
+
+impl<'a> Bindings<'a> {
+    pub fn collect(functions: &[&'a TirFunction], type_table: &TypeTable, exec: &Executor) -> Self {
+        Self(exec.map(functions, |&func| {
+            func.body
+                .is_some()
+                .then(|| BindingCollector::collect(func, type_table))
+        }))
+    }
+
+    fn of(&self, id: u32) -> &BindingCollector<'a> {
+        self.0[id as usize]
+            .as_ref()
+            .expect("only a body function is asked of")
     }
 }
 
