@@ -1456,7 +1456,6 @@ internal struct AtnPredictor {
     questions: AtnKeyLists<i32>,
     verdict_alt: List<i32>,
     verdict_reach: List<i32>,
-    internal group_ends: Array<i32>,
 }
 
 internal struct AtnFloor {
@@ -1473,7 +1472,6 @@ impl AtnPredictor {
             questions: AtnKeyLists::new(),
             verdict_alt: [],
             verdict_reach: [],
-            group_ends: [],
         };
     }
 
@@ -4246,6 +4244,7 @@ struct Parser {
     recovered_failures: List<[NodeKind, List<i32>]>,
     atn: AtnPredictor,
     atn_ret_pending: i32,
+    group_ends: Array<i32>,
     b: TreeBuilder,
     diagnostics: List<Diagnostic>,
     line_starts: List<i32>,
@@ -4265,7 +4264,7 @@ fn kind_names(kinds: &List<i32>) -> List<String> {
 impl Parser {
     fn new(tokens: TokenStream) -> Parser {
         let kinds = tokens.kinds.to_array();
-        return Parser { tokens, kinds, pos: 0, pending: null, recovering: false, speculating: false, max_errors: i32::MAX, site: -1, sites: [], failed_expected: [], recovery_pos: -1, recovered_failures: [], atn: AtnPredictor { ..AtnPredictor::new(), group_ends: atn_group_ends(&kinds, &ATN_GROUP_CLOSERS) }, atn_ret_pending: -1, b: TreeBuilder::with_capacity(tokens.len() * 4), diagnostics: [], line_starts: line_starts(&tokens.src), memo: ScanMemo::new(kinds.len()) };
+        return Parser { tokens, kinds, pos: 0, pending: null, recovering: false, speculating: false, max_errors: i32::MAX, site: -1, sites: [], failed_expected: [], recovery_pos: -1, recovered_failures: [], atn: AtnPredictor::new(), atn_ret_pending: -1, group_ends: atn_group_ends(&kinds, &ATN_GROUP_CLOSERS), b: TreeBuilder::with_capacity(tokens.len() * 4), diagnostics: [], line_starts: line_starts(&tokens.src), memo: ScanMemo::new(kinds.len()) };
     }
 
     fn emit(&mut self, s: String) {
@@ -4660,7 +4659,7 @@ impl Parser {
     }
 }
 
-fn scan_blk(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate, atn: &mut AtnPredictor, memo: &mut ScanMemo<ScanGate>) -> i32 {
+fn scan_blk(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<ScanGate>) -> i32 {
     let mut pos = pos;
     if pos >= tokens.len() || tokens[pos] != TK_LB { return -1; }
     pos += 1;
@@ -4671,7 +4670,7 @@ fn scan_blk(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate, atn: &mut AtnPre
     return pos;
 }
 
-fn scan_expr_atom(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate, atn: &mut AtnPredictor, memo: &mut ScanMemo<ScanGate>, min_prec: i32) -> i32 {
+fn scan_expr_atom(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<ScanGate>, min_prec: i32) -> i32 {
     let start = pos;
     let start_gate = *gate;
     let mut pos = pos;
@@ -4682,41 +4681,41 @@ fn scan_expr_atom(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate, atn: &mut 
             gate.no_brace = 1;
             if gate._scan_edge == pos { gate._scan_edge = -1; }
             atn.stack.push(57);
-            pos = scan_expr(tokens, pos, gate, atn, memo, 0);
+            pos = scan_expr(tokens, pos, gate, atn, group_ends, memo, 0);
             atn.stack.pop();
             if pos < 0 { break try_1; }
             gate.no_brace = 0;
-            pos = scan_blk(tokens, pos, gate, atn, memo);
+            pos = scan_blk(tokens, pos, gate, atn, group_ends, memo);
             if pos < 0 { break try_1; }
             return pos;
         }
         return -1;
     }
     if kind == TK_ID {
-        let _atn_alt = atn.predict(atn_gated_3(tokens, &atn.group_ends, pos), &ATN_SIM, 3, tokens, pos, TK_EOF, min_prec, &[2], &[], |_pred| match _pred { 2 => (gate._scan_edge != pos || gate.no_brace == 0), _ => unreachable() });
+        let _atn_alt = atn.predict(atn_gated_3(tokens, group_ends, pos), &ATN_SIM, 3, tokens, pos, TK_EOF, min_prec, &[2], &[], |_pred| match _pred { 2 => (gate._scan_edge != pos || gate.no_brace == 0), _ => unreachable() });
         if _atn_alt < 0 {
             return -1;
         }
         if _atn_alt == 1 {
-            return scan_expr__alt_2(tokens, start, gate, atn, memo, min_prec);
+            return scan_expr__alt_2(tokens, start, gate, atn, group_ends, memo, min_prec);
         }
-        return scan_expr__alt_3(tokens, start, gate, atn, memo, min_prec);
+        return scan_expr__alt_3(tokens, start, gate, atn, group_ends, memo, min_prec);
     }
     return -1;
 }
 
-fn scan_expr_lr_0(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate, atn: &mut AtnPredictor, memo: &mut ScanMemo<ScanGate>, min_prec: i32) -> i32 {
+fn scan_expr_lr_0(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<ScanGate>, min_prec: i32) -> i32 {
     let mut pos = pos;
     if pos >= tokens.len() || tokens[pos] != TK_EQ { return -1; }
     pos += 1;
     atn.stack.push(78);
-    pos = scan_expr(tokens, pos, gate, atn, memo, 2);
+    pos = scan_expr(tokens, pos, gate, atn, group_ends, memo, 2);
     atn.stack.pop();
     if pos < 0 { return -1; }
     return pos;
 }
 
-fn scan_expr(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate, atn: &mut AtnPredictor, memo: &mut ScanMemo<ScanGate>, min_prec: i32 = 0) -> i32 {
+fn scan_expr(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<ScanGate>, min_prec: i32 = 0) -> i32 {
     let memo_gate = if gate._scan_edge == pos { *gate } else { ScanGate { ..*gate, _scan_edge: -1 } };
     let memo_at = memo.find(5, pos, min_prec, 0, 0, &memo_gate);
     if memo_at >= 0 {
@@ -4726,18 +4725,18 @@ fn scan_expr(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate, atn: &mut AtnPr
         return memo.end_of(memo_at);
     }
     let memo_callers = atn.hide_callers();
-    let memo_end = scan_expr__walk(tokens, pos, gate, atn, memo, min_prec);
+    let memo_end = scan_expr__walk(tokens, pos, gate, atn, group_ends, memo, min_prec);
     if !atn.reveal_callers(memo_callers) { memo.put(5, pos, min_prec, 0, 0, memo_gate, memo_end, *gate); }
     return memo_end;
 }
 
-fn scan_expr__walk(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate, atn: &mut AtnPredictor, memo: &mut ScanMemo<ScanGate>, min_prec: i32 = 0) -> i32 {
-    let mut pos = scan_expr_atom(tokens, pos, gate, atn, memo, min_prec);
+fn scan_expr__walk(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<ScanGate>, min_prec: i32 = 0) -> i32 {
+    let mut pos = scan_expr_atom(tokens, pos, gate, atn, group_ends, memo, min_prec);
     if pos < 0 { return -1; }
     loop {
         let _atn_alt = atn_lr_decide_4(atn, tokens, pos, min_prec);
         if _atn_alt == 0 {
-            pos = scan_expr_lr_0(tokens, pos, gate, atn, memo, min_prec);
+            pos = scan_expr_lr_0(tokens, pos, gate, atn, group_ends, memo, min_prec);
             if pos < 0 { return -1; }
         } else {
             break;
@@ -4784,14 +4783,14 @@ fn _parse_stmts__inner_alt_0(p: &mut Parser, follow: i64 = 0) {
     }
     loop {
         if p.recovering { break; }
-        let rs_pick_0 = p.atn.predict(atn_gated_1(&p.kinds, &p.atn.group_ends, p.pos), &ATN_SIM, 1, &p.kinds, p.pos, TK_EOF, 0, &[2], &[], |_pred| match _pred { 2 => pred_2(p), _ => unreachable() });
+        let rs_pick_0 = p.atn.predict(atn_gated_1(&p.kinds, &p.group_ends, p.pos), &ATN_SIM, 1, &p.kinds, p.pos, TK_EOF, 0, &[2], &[], |_pred| match _pred { 2 => pred_2(p), _ => unreachable() });
         if rs_pick_0 < 0 && rs_pick_0 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         if rs_pick_0 != 0 { break; }
         p.site = 2;
         p.atn_ret_pending = 29;
         _parse_stmt(p);
     }
-    let rs_pick_1 = p.atn.predict(atn_gated_2(&p.kinds, &p.atn.group_ends, p.pos), &ATN_SIM, 2, &p.kinds, p.pos, TK_EOF, 0, &[2], &[], |_pred| match _pred { 2 => pred_2(p), _ => unreachable() });
+    let rs_pick_1 = p.atn.predict(atn_gated_2(&p.kinds, &p.group_ends, p.pos), &ATN_SIM, 2, &p.kinds, p.pos, TK_EOF, 0, &[2], &[], |_pred| match _pred { 2 => pred_2(p), _ => unreachable() });
     if rs_pick_1 < 0 && rs_pick_1 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
     if rs_pick_1 == 0 {
         p.site = 3;
@@ -4805,7 +4804,7 @@ fn _parse_stmts__inner(p: &mut Parser, follow: i64 = 0) {
     if !SYNC_0.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_0, &EXPECTED_0); }
     let kind = p.peek_kind();
     if _kind_set_0(kind) {
-        let _atn_alt = p.atn.predict(atn_gated_0(&p.kinds, &p.atn.group_ends, p.pos), &ATN_SIM, 0, &p.kinds, p.pos, TK_EOF, 0, &[2], &[], |_pred| match _pred { 2 => pred_2(p), _ => unreachable() });
+        let _atn_alt = p.atn.predict(atn_gated_0(&p.kinds, &p.group_ends, p.pos), &ATN_SIM, 0, &p.kinds, p.pos, TK_EOF, 0, &[2], &[], |_pred| match _pred { 2 => pred_2(p), _ => unreachable() });
         if _atn_alt < 0 {
             p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED);
             return;
@@ -4866,7 +4865,7 @@ fn _parse_expr__inner_alt_2(p: &mut Parser, min_prec: i32) {
     return;
 }
 
-fn scan_expr__alt_2(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate, atn: &mut AtnPredictor, memo: &mut ScanMemo<ScanGate>, min_prec: i32) -> i32 {
+fn scan_expr__alt_2(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<ScanGate>, min_prec: i32) -> i32 {
     let mut pos = pos;
     if !(gate._scan_edge != pos || gate.no_brace == 0) { return -1; }
     if pos >= tokens.len() || tokens[pos] != TK_ID { return -1; }
@@ -4885,7 +4884,7 @@ fn _parse_expr__inner_alt_3(p: &mut Parser, min_prec: i32) {
     return;
 }
 
-fn scan_expr__alt_3(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate, atn: &mut AtnPredictor, memo: &mut ScanMemo<ScanGate>, min_prec: i32) -> i32 {
+fn scan_expr__alt_3(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<ScanGate>, min_prec: i32) -> i32 {
     let mut pos = pos;
     if pos >= tokens.len() || tokens[pos] != TK_ID { return -1; }
     pos += 1;
@@ -4912,7 +4911,7 @@ fn _parse_expr__inner_atom(p: &mut Parser, min_prec: i32 = 0) {
         return;
     }
     if kind == TK_ID {
-        let _atn_alt = p.atn.predict(atn_gated_3(&p.kinds, &p.atn.group_ends, p.pos), &ATN_SIM, 3, &p.kinds, p.pos, TK_EOF, min_prec, &[2], &[], |_pred| match _pred { 2 => pred_2(p), _ => unreachable() });
+        let _atn_alt = p.atn.predict(atn_gated_3(&p.kinds, &p.group_ends, p.pos), &ATN_SIM, 3, &p.kinds, p.pos, TK_EOF, min_prec, &[2], &[], |_pred| match _pred { 2 => pred_2(p), _ => unreachable() });
         if _atn_alt < 0 {
             p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED);
             return;

@@ -1452,7 +1452,6 @@ internal struct AtnPredictor {
     questions: AtnKeyLists<i32>,
     verdict_alt: List<i32>,
     verdict_reach: List<i32>,
-    internal group_ends: Array<i32>,
 }
 
 internal struct AtnFloor {
@@ -1469,7 +1468,6 @@ impl AtnPredictor {
             questions: AtnKeyLists::new(),
             verdict_alt: [],
             verdict_reach: [],
-            group_ends: [],
         };
     }
 
@@ -3874,6 +3872,7 @@ struct Parser {
     recovered_failures: List<[NodeKind, List<i32>]>,
     atn: AtnPredictor,
     atn_ret_pending: i32,
+    group_ends: Array<i32>,
     b: TreeBuilder,
     diagnostics: List<Diagnostic>,
     memo: ScanMemo<()>,
@@ -3890,7 +3889,7 @@ fn kind_names(kinds: &List<i32>) -> List<String> {
 impl Parser {
     fn new(tokens: TokenStream) -> Parser {
         let kinds = tokens.kinds.to_array();
-        return Parser { tokens, kinds, pos: 0, pending: null, recovering: false, speculating: false, max_errors: i32::MAX, site: -1, sites: [], failed_expected: [], recovery_pos: -1, recovered_failures: [], atn: AtnPredictor { ..AtnPredictor::new(), group_ends: atn_group_ends(&kinds, &ATN_GROUP_CLOSERS) }, atn_ret_pending: -1, b: TreeBuilder::with_capacity(tokens.len() * 4), diagnostics: [], memo: ScanMemo::new(kinds.len()) };
+        return Parser { tokens, kinds, pos: 0, pending: null, recovering: false, speculating: false, max_errors: i32::MAX, site: -1, sites: [], failed_expected: [], recovery_pos: -1, recovered_failures: [], atn: AtnPredictor::new(), atn_ret_pending: -1, group_ends: atn_group_ends(&kinds, &ATN_GROUP_CLOSERS), b: TreeBuilder::with_capacity(tokens.len() * 4), diagnostics: [], memo: ScanMemo::new(kinds.len()) };
     }
 
     fn supersedes_pending(&self, start: i32) -> bool {
@@ -4199,7 +4198,7 @@ impl Parser {
     }
 }
 
-fn scan_blk(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, memo: &mut ScanMemo<()>) -> i32 {
+fn scan_blk(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<()>) -> i32 {
     let mut pos = pos;
     if pos >= tokens.len() || tokens[pos] != TK_LB { return -1; }
     pos += 1;
@@ -4210,13 +4209,13 @@ fn scan_blk(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, memo: &mut Sc
     return pos;
 }
 
-fn scan_expr_atom(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, memo: &mut ScanMemo<()>) -> i32 {
+fn scan_expr_atom(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<()>) -> i32 {
     let start = pos;
     let mut pos = pos;
     let kind = if pos < tokens.len() { tokens[pos] } else { TK_EOF };
     if kind == TK_LB {
         try_1: {
-            pos = scan_blk(tokens, pos, atn, memo);
+            pos = scan_blk(tokens, pos, atn, group_ends, memo);
             if pos < 0 { break try_1; }
             return pos;
         }
@@ -4228,7 +4227,7 @@ fn scan_expr_atom(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, memo: &
     return -1;
 }
 
-fn scan_expr_lr_0(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, memo: &mut ScanMemo<()>) -> i32 {
+fn scan_expr_lr_0(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<()>) -> i32 {
     let mut pos = pos;
     if pos >= tokens.len() || tokens[pos] != TK_DOT { return -1; }
     pos += 1;
@@ -4241,27 +4240,27 @@ fn scan_expr_lr_0(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, memo: &
     return pos;
 }
 
-fn scan_expr(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, memo: &mut ScanMemo<()>, min_prec: i32 = 0) -> i32 {
+fn scan_expr(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<()>, min_prec: i32 = 0) -> i32 {
     let memo_at = memo.find(5, pos, min_prec, 0, 0, &());
     if memo_at >= 0 {
         return memo.end_of(memo_at);
     }
     let memo_gate = ();
     let memo_callers = atn.hide_callers();
-    let memo_end = scan_expr__walk(tokens, pos, atn, memo, min_prec);
+    let memo_end = scan_expr__walk(tokens, pos, atn, group_ends, memo, min_prec);
     if !atn.reveal_callers(memo_callers) { memo.put(5, pos, min_prec, 0, 0, memo_gate, memo_end, ()); }
     return memo_end;
 }
 
-fn scan_expr__walk(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, memo: &mut ScanMemo<()>, min_prec: i32 = 0) -> i32 {
-    let mut pos = scan_expr_atom(tokens, pos, atn, memo);
+fn scan_expr__walk(tokens: &Array<i32>, pos: i32, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<()>, min_prec: i32 = 0) -> i32 {
+    let mut pos = scan_expr_atom(tokens, pos, atn, group_ends, memo);
     if pos < 0 { return -1; }
     loop {
         let suffix_kind = if pos < tokens.len() { tokens[pos] } else { TK_EOF };
         if suffix_kind == TK_DOT {
             if 1 >= min_prec {
                 let lr_saved_pos = pos;
-                pos = scan_expr_lr_0(tokens, pos, atn, memo);
+                pos = scan_expr_lr_0(tokens, pos, atn, group_ends, memo);
                 if pos < 0 { pos = lr_saved_pos; break; }
             } else {
                 break;
@@ -4311,14 +4310,14 @@ fn _parse_stmts__inner_alt_0(p: &mut Parser, follow: i64 = 0) {
     }
     loop {
         if p.recovering { break; }
-        let rs_pick_0 = atn_decide_1(&mut p.atn, &p.kinds, p.pos, 0);
+        let rs_pick_0 = atn_decide_1(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0);
         if rs_pick_0 < 0 && rs_pick_0 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         if rs_pick_0 != 0 { break; }
         p.site = 2;
         p.atn_ret_pending = 29;
         _parse_stmt(p, follow_push(FOLLOW_SITE_2, follow));
     }
-    let rs_pick_1 = atn_decide_2(&mut p.atn, &p.kinds, p.pos, 0);
+    let rs_pick_1 = atn_decide_2(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0);
     if rs_pick_1 < 0 && rs_pick_1 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
     if rs_pick_1 == 0 {
         p.site = 3;
@@ -4335,7 +4334,7 @@ fn _parse_stmts__inner(p: &mut Parser, follow: i64 = 0) {
         if kind == TK_LET {
             return _parse_stmts__inner_alt_0(p, follow);
         } else if kind == TK_LB {
-            let _atn_alt = atn_decide_0(&mut p.atn, &p.kinds, p.pos, 0);
+            let _atn_alt = atn_decide_0(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0);
             if _atn_alt < 0 {
                 p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED);
                 return;
@@ -4382,7 +4381,7 @@ fn _parse_stmt__inner(p: &mut Parser, follow: i64 = 0) {
         p.site = 6;
         p.atn_ret_pending = 51;
         _parse_blk(p);
-        let rs_pick_2 = atn_decide_4(&mut p.atn, &p.kinds, p.pos, 0);
+        let rs_pick_2 = atn_decide_4(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0);
         if rs_pick_2 < 0 && rs_pick_2 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         if rs_pick_2 == 0 {
             p.expect(TK_SEMI, &EMPTY_SYNC, true);
@@ -4447,7 +4446,7 @@ fn _parse_expr__inner(p: &mut Parser, min_prec: i32 = 0) {
         let _sk = p.peek_kind();
         if _sk == TK_DOT {
             if 1 >= min_prec {
-                if scan_expr_lr_0(&p.kinds, p.pos, &mut p.atn, &mut p.memo) < 0 {
+                if scan_expr_lr_0(&p.kinds, p.pos, &mut p.atn, &p.group_ends, &mut p.memo) < 0 {
                     break;
                 }
                 p.b.start_node_at(_cp, RK_EXPR, _start);
@@ -4569,8 +4568,7 @@ global FOLLOW_SITE_8: i64 = 6;
 
 global ATN_SIM: AtnSim = atn_decode(&b"\x06\x00\x07\x00\x51\x00\x0c\x00\x00\x00\x02\x00\x04\x00\x06\x00\x08\x00\x0a\x00\x1a\x00\x1e\x00\x20\x00\x26\x00\x34\x00\x40\x00\x46\x00\x02\x03\x02\x03\x02\x03\x02\x03\x02\x03\x02\x03\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x04\x05\x01\x01\x08\x09\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x04\x05\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x06\x09\x07\x01\x01\x01\x01\x01\x01\x01\x01\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x04\x00\x01\x00\x00\x00\x01\x00\x04\x00\x01\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x04\x00\x04\x00\x00\x00\x00\x01\x00\x01\x00\x01\x00\x04\x00\x01\x00\x04\x00\x00\x00\x00\x01\x00\x00\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x04\x00\x01\x00\x05\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01\x00\x0d\x00\x13\x00\x1b\x00\x27\x00\x39\x00\x41\x00\x0f\x00\x02\x00\x03\x00\x11\x00\x12\x00\x0e\x00\x15\x00\x04\x00\x16\x00\x17\x00\x05\x00\x19\x00\x1a\x00\x14\x00\x1d\x00\x25\x00\x06\x00\x07\x00\x1f\x00\x1d\x00\x20\x00\x21\x00\x23\x00\x22\x00\x1c\x00\x0b\x00\x22\x00\x0b\x00\x1c\x00\x29\x00\x33\x00\x08\x00\x2a\x00\x2b\x00\x2c\x00\x2d\x00\x2e\x00\x2f\x00\x0b\x00\x31\x00\x32\x00\x28\x00\x09\x00\x35\x00\x37\x00\x36\x00\x28\x00\x38\x00\x36\x00\x3b\x00\x0a\x00\x3c\x00\x3d\x00\x3e\x00\x3f\x00\x40\x00\x3a\x00\x43\x00\x45\x00\x47\x00\x09\x00\x42\x00\x46\x00\x42\x00\x4a\x00\x48\x00\x0c\x00\x47\x00\x4b\x00\x4c\x00\x4d\x00\x4e\x00\x4f\x00\x50\x00\x51\x00\x49\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x0b\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x07\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x09\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x07\x00\x00\x00\x00\x00\x09\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x09\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x09\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x10\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x18\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x1e\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x24\x00\x00\x00\x00\x00\x26\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x30\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x34\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x44\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00");
 
-fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
-    let ends = &atn.group_ends;
+fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<i32>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TK_LB => {
@@ -4591,8 +4589,7 @@ fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
     return atn_predict_once(&ATN_SIM, 0, atn, tokens, pos, TK_EOF, min_prec);
 }
 
-fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
-    let ends = &atn.group_ends;
+fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<i32>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TK_LB => {
@@ -4613,8 +4610,7 @@ fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
     return atn_predict_once(&ATN_SIM, 1, atn, tokens, pos, TK_EOF, min_prec);
 }
 
-fn atn_decide_2(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
-    let ends = &atn.group_ends;
+fn atn_decide_2(atn: &mut AtnPredictor, tokens: &Array<i32>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TK_LB => {
@@ -4634,8 +4630,7 @@ fn atn_decide_2(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec:
     return atn_predict_once(&ATN_SIM, 2, atn, tokens, pos, TK_EOF, min_prec);
 }
 
-fn atn_decide_4(atn: &mut AtnPredictor, tokens: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
-    let ends = &atn.group_ends;
+fn atn_decide_4(atn: &mut AtnPredictor, tokens: &Array<i32>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TK_LB => {
