@@ -39,8 +39,8 @@ pub enum TestMark {
 /// binder, so a function-typed parameter binds its own name in the enclosing
 /// function and its parameters' names in itself. `types` are the node kinds
 /// whose name is a type's. `fields` are the node kinds whose name is a
-/// field's, and `qualifiers` the tokens after which a name elsewhere is a
-/// member of what precedes it.
+/// field's, and `qualifiers` the tokens after which a name is a member of what
+/// precedes it, or in a type, never a local one.
 pub struct Grammar {
     pub class_of: fn(i32) -> TokenClass,
     pub names: List<i32>,
@@ -63,6 +63,7 @@ enum Role {
     Binding,
     Reference,
     TypeReference,
+    QualifiedType,
 }
 
 /// The tree of `source` from its first syntax error, if any, and its parse's
@@ -128,7 +129,11 @@ pub fn read(
                 .into_iter()
                 .any(|at| kinds.contains(&node_kinds[open[at]]));
             if held_by(&grammar.types) {
-                roles.push(Role::TypeReference);
+                roles.push(if grammar.qualifiers.contains(&preceding) {
+                    Role::QualifiedType;
+                } else {
+                    Role::TypeReference;
+                });
                 return;
             }
             if grammar.qualifiers.contains(&preceding) || held_by(&grammar.fields) {
@@ -220,6 +225,7 @@ pub fn read(
                 _::Declaration | _::Binding => TokenClass::Name,
                 _::Reference => if is_bound(start, end) { TokenClass::Name } else { TokenClass::Spelled },
                 _::TypeReference => if is_bound(start, end) { TokenClass::Name } else { TokenClass::Type },
+                _::QualifiedType => TokenClass::Type,
             };
             tree.token(kind, class, start, end);
         },

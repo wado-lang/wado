@@ -360,6 +360,13 @@ test "a dart parameter list nested in a type or a parameter binds in itself" {
     assert classes == expected;
 }
 
+test "a qualified type name is never a local one" {
+    let dart = name_classes(&read_dart("a.dart", "void f<T>(api.T v) {}").unwrap());
+    assert dart == ["f=Name", "T=Name", "api=Type", "T=Type", "v=Name"] as List<String>;
+    let rust = name_classes(&tree("a.rs", "fn f<T>(x: m::T) {}"));
+    assert rust == ["f=Name", "T=Name", "x=Name", "m=Type", "T=Type"] as List<String>;
+}
+
 test "a dart class keeps the spelling of its members and types" {
     let source = "class Box<E> extends Base { final E item; static const n = 1; Box(this.item); int get size => item.length; } late final int top;";
     let classes = name_classes(&read_dart("a.dart", source).unwrap());
