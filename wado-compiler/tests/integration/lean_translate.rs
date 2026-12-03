@@ -597,6 +597,45 @@ fn the_builtins_translated_are_those_the_prelude_defines() {
 }
 
 #[test]
+fn realloc_runs_the_allocator_the_build_selects() {
+    let source = "pub fn block() -> i32 { return builtin::realloc(0, 0, 1, 1); }\n";
+    let lean = translate(source, &["block"]).unwrap();
+    assert!(
+        lean.contains("Wado.Builtin.realloc «core:allocator/debug_realloc»"),
+        "{lean}"
+    );
+    assert!(lean.contains("def «core:allocator/debug_realloc»"), "{lean}");
+    assert!(lean.contains("Wado.Allocator.i32_store"), "{lean}");
+}
+
+#[test]
+fn a_mutable_global_lives_in_memory() {
+    let source = r#"
+global mut count: i32 = 5;
+pub fn bump() -> i32 { count += 1; return count; }
+"#;
+    let lean = translate(source, &["bump"]).unwrap();
+    assert!(
+        lean.contains("Wado.global_set (α := Int32) \"entry.wado/count\""),
+        "{lean}"
+    );
+    assert!(
+        lean.contains("(Wado.global_get \"entry.wado/count\" count)"),
+        "{lean}"
+    );
+}
+
+#[test]
+fn a_mutable_global_of_another_type_than_an_integer_is_refused() {
+    let source = r#"
+global mut on: bool = false;
+pub fn flip() -> bool { on = !on; return on; }
+"#;
+    let error = translate(source, &["flip"]).unwrap_err();
+    assert!(error.message.contains("a mutable global of"), "{error}");
+}
+
+#[test]
 fn a_builtin_the_prelude_lacks_is_refused() {
     let source = "pub fn bits(x: i32) -> i32 { return i32::popcnt(x); }\n";
     let error = translate(source, &["bits"]).unwrap_err();

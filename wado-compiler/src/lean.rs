@@ -204,34 +204,37 @@ impl<'a> Translator<'a> {
         }
     }
 
-    /// Translate the global `name` of `module`, and answer its Lean name. An
-    /// immutable global holds what its initializer computes, so it is that
-    /// computation: Lean runs it at each read, and gets the same value where
-    /// it reaches no linear memory. One that does is refused.
+    /// Translate the global `name` of `module`, and answer how to read it and
+    /// whether it is mutable. An immutable global holds what its initializer
+    /// computes, so it is that computation: Lean runs it at each read, and
+    /// gets the same value where it reaches no linear memory. One that does
+    /// is refused. A mutable one is that computation until it is first
+    /// written; `Mem` holds what it holds after.
     fn global(
         &mut self,
         module: &ModuleSource,
         name: &str,
         reader: &str,
-    ) -> Result<String, LeanError> {
+    ) -> Result<(String, bool), LeanError> {
         let key = FreeFunctionName::from_module_source(module, name);
         let lean = self.lean_name(&key);
-        if self.done.contains(&key) {
-            return Ok(lean);
-        }
         let global = self
             .flat
             .globals
             .iter()
             .find(|g| &g.module_source == module && g.name == name)
             .expect("a global a body reads is declared");
-        if global.wado_mutable {
-            return Err(LeanError {
-                function: reader.to_string(),
-                message: format!(
-                    "it reads `global mut {name}`, and mutable globals are not translated"
-                ),
-            });
+        let mutable = global.wado_mutable;
+        let read = if mutable {
+            format!("(Wado.global_get \"{key}\" {lean})")
+        } else {
+            lean.clone()
+        };
+        if self.done.contains(&key) {
+            return Ok((read, mutable));
+        }
+        if mutable && !self.tt.is_integer(global.ty) {
+            return Err(self.untranslated("a mutable global of", global.ty, reader));
         }
         let ty = self.ty(global.ty, reader)?;
         let (body, touches_memory) = match &global.init {
@@ -259,7 +262,7 @@ impl<'a> Translator<'a> {
         }
         writeln!(self.defs, "def {lean} : Wado.M {ty} := {body}\n").unwrap();
         self.done.insert(key);
-        Ok(lean)
+        Ok((read, mutable))
     }
 
     /// The parameters a call to `func` writes: those it takes `&mut`. A `&mut`
@@ -609,9 +612,13 @@ pub const PRELUDE_BUILTINS: &[&str] = &[
     "i32_as_char",
     "size_of",
     "realloc",
+    "heap_base",
+    "memory_size",
+    "memory_grow",
     "load",
     "store",
     "i32_load",
+    "i32_store",
     "i64_load",
     "i32_load8_u",
     "i64_store",
@@ -622,6 +629,8 @@ pub const PRELUDE_BUILTINS: &[&str] = &[
     "memory_fill",
     "i32_ctz",
     "i32_clz",
+    "i64_clz",
+    "unreachable",
     "i8x16_splat",
     "i32x4_splat",
     "i16x8_splat",
@@ -644,17 +653,24 @@ pub const PRELUDE_BUILTINS: &[&str] = &[
 const MEMORY_BUILTINS: &[&str] = &[
     "i32_load",
     "i32_load8_u",
+    "i32_store",
     "i32_store8",
     "i64_load",
     "i64_store",
     "load",
     "memory_copy",
     "memory_fill",
+    "memory_grow",
+    "memory_size",
     "realloc",
     "store",
     "v128_load",
     "v128_store",
 ];
+
+/// The builtins `core:allocator` calls on its own records, which
+/// `Wado.Allocator` defines apart from whether a block was written.
+const ALLOCATOR_RECORDS: &[&str] = &["i32_load", "i32_store"];
 
 /// The names the translation reads from Lean and the prelude, which a Wado name
 /// of the same spelling would shadow.
@@ -1279,6 +1295,17 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             return Ok(());
         }
         match &expr.kind {
+            TirExprKind::GlobalVarSet {
+                module_source,
+                name,
+                value,
+            } => {
+                self.global(module_source, name)?;
+                let key = FreeFunctionName::from_module_source(module_source, name);
+                let ty = self.ty(value.type_id)?;
+                let value = self.expr(value)?;
+                self.line(&format!("Wado.global_set (α := {ty}) \"{key}\" {value}"));
+            }
             TirExprKind::Assign { target, value } => {
                 let Some(place) = self.place(target) else {
                     return Err(self.refuse(
@@ -2048,10 +2075,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             TirExprKind::GlobalVarGet {
                 module_source,
                 name,
-            } => {
-                let global = self.tr.global(module_source, name, &self.name)?;
-                format!("(← {global})")
-            }
+            } => format!("(← {})", self.global(module_source, name)?),
             TirExprKind::Binary { left, op, right } => self.binary(left, *op, right)?,
             TirExprKind::Unary { op, expr: inner } => {
                 let operand = self.expr(inner)?;
@@ -2373,7 +2397,17 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             )));
         }
         self.touches_memory |= MEMORY_BUILTINS.contains(&name);
-        let mut parts = vec![format!("Wado.Builtin.{name}")];
+        let in_allocator = self
+            .func
+            .is_some_and(|f| f.module_source == ModuleSource::allocator());
+        let mut parts = vec![if in_allocator && ALLOCATOR_RECORDS.contains(&name) {
+            format!("Wado.Allocator.{name}")
+        } else {
+            format!("Wado.Builtin.{name}")
+        }];
+        if name == "realloc" {
+            parts.push(self.allocator());
+        }
         for (ty, binder) in type_args.iter().zip(["α", "β"]) {
             // An array builtin's type parameter is its element, and `Wado.Builtin`
             // takes what the array's slot holds.
@@ -2426,6 +2460,31 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     fn byte_literal(&mut self, bytes: &[u8], type_id: TypeId) -> Result<String, LeanError> {
         let ty = self.ty(type_id)?;
         Ok(format!("(⟨{}, {}⟩ : {ty})", byte_array(bytes), bytes.len()))
+    }
+
+    /// How to read the global `name` of `module`. A mutable one lives in
+    /// `Mem`, so reading or writing it touches memory.
+    fn global(&mut self, module: &ModuleSource, name: &str) -> Result<String, LeanError> {
+        let (read, mutable) = self.tr.global(module, name, &self.name)?;
+        self.touches_memory |= mutable;
+        Ok(read)
+    }
+
+    /// The Lean name of the allocator the build selects, the `core:allocator`
+    /// function exported as `realloc`, translated first.
+    fn allocator(&mut self) -> String {
+        let key = self
+            .tr
+            .functions
+            .iter()
+            .find(|(key, f)| {
+                key.module_source == ModuleSource::allocator()
+                    && f.export_name.as_deref() == Some("realloc")
+            })
+            .map(|(key, _)| key.clone())
+            .expect("`select_allocator` exports one allocator as `realloc`");
+        self.tr.function(&key);
+        self.tr.lean_name(&key)
     }
 
     /// The Lean name of the function `func` calls, translated first.
