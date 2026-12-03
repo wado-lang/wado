@@ -391,6 +391,26 @@ fn loams_webgpu_graph_computes_what_its_cpu_graph_does() {
     assert_loam_conformance("webgpu_graph.wado");
 }
 
+/// An error the device reports stops Loam at its next read back, rather than
+/// leaving every later pass to compute on what an invalid buffer holds.
+#[test]
+fn a_device_error_stops_loam_at_the_next_read_back() {
+    let program = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../package-loam/tests/conformance/webgpu_device_error.wado");
+    let output = run(&[program.to_str().unwrap()]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if stdout.contains("skipped:") {
+        return;
+    }
+    assert!(!output.status.success(), "stdout: {stdout}");
+    assert!(!stdout.contains("read back"), "stdout: {stdout}");
+    assert!(
+        stderr.contains("loam: the device reported"),
+        "stderr: {stderr}"
+    );
+}
+
 /// A whole model's `compute` stays on the device: each sequence length reads
 /// back once, for the logits it returns, and both lengths pad to one capacity,
 /// so they run one program in as many dispatches.

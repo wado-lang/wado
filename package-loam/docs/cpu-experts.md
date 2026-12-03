@@ -71,7 +71,7 @@ The benchmark's 32 tokens, with the GPU's pools at 5 GB:
 | --------------------------------------------------------------------- | -------------- |
 | Written into a slot from the files                                    | 1.59 tokens/s  |
 | Computed on one guest core, as `cpu_experts.wado` does                | 5.69 tokens/s  |
-| Written from host memory, at most 2 a layer a step, the rest computed | 8.87 tokens/s  |
+| Written from host memory, at most 2 a layer a step, the rest computed | 9.82 tokens/s  |
 | Not written, nor computed (the bound the pass sets)                   | 24.28 tokens/s |
 
 ```sh
@@ -160,21 +160,56 @@ holds a share of the experts in its own memory.
 | B. Worker instances    | N     | a host feature in `wado run-webgpu`, and a Wado API for it |
 | C. The PJRT CPU plugin | all   | both hosts in one runner; XLA's speed on 4-bit is unknown  |
 
-The recommendation is A first. It needs no host change, and its measurements
-(T, the round trip, the GPU's clocks under the new pattern) decide whether the
-1/1.5 target needs B.
+A was built and measured, and it cannot reach the target:
+
+- At 5 GB, a step of one token misses 170 MB of experts under `Farthest`, the
+  bound no eviction order passes, and 251 MB under `LayerOrder`. One core
+  writes them at about 6 GB/s or computes them at 4.68 GB/s, 0.8 to 1.4 times
+  a token's budget at the target.
+- A write crosses the RTX 4060 Ti's PCIe ×8 as well: the benchmark's 9 GB
+  over its 32 tokens add, at best, 0.75 of a token's kernel time to each. So a miss
+  must be computed where it is held, on the CPU, rather than written.
+- A larger pool is not open either: pools of 5.5 GB run the device out of
+  memory.
+
+So the decision is B, on every core. Its shape follows where WASI goes rather
+than a host feature of its own: the Component Model's `thread.new-indirect`
+starts a thread, which runs cooperatively until the shared-everything-threads
+proposal lets a `shared` function run in parallel (see
+`vendor/component-model/design/mvp/Concurrency.md`). Loam's workers are
+written against that shape, so that the host feature `wado run-webgpu` serves
+first is one a later WASI replaces without changing them.
 
 ## To measure
 
 - The round trip of one host step on `wado run-webgpu`: a download of the
   picks and the rows, then an upload of the outputs.
-- How much of a write's host time each of its three copies takes. A write
-  from host memory copies the bytes three times: out of the `LinearArray64`,
-  across the component boundary into the host's own buffer, and into wgpu's
-  staging. Over the 32 timed tokens, the host's thread was busy 80% of the
-  wall time, and `memmove` took 47.5% of that:
 
-  ```sh
-  perf record -k CLOCK_MONOTONIC -g -F 999 -- wado run-webgpu -O2 \
-      --no-spectre-mitigation --dir . profile.wado -- 5000000000 32
-  ```
+## Where a write's host time goes
+
+A write from host memory copied the bytes three times: out of the
+`LinearArray64` into a `LinearArray`, into the `Vec` wasmtime lifted
+`write-buffer-with-copy`'s `list<u8>` into, and into wgpu's staging. Of the
+host's samples over the 32 timed tokens:
+
+| What                                                       | Share |
+| ---------------------------------------------------------- | ----: |
+| `memmove`                                                  |   47% |
+| of which in wgpu's `Queue::write_buffer`, into staging     |   19% |
+| of which unattributed, the copy out of the `LinearArray64` |   28% |
+| `linear_lift_list_from_memory`, into the `Vec`             |    7% |
+
+The host's `write-buffer-with-copy` now reads the guest's bytes in place, so a
+write copies them twice, and `profile.wado`'s 32 tokens take 0.92 of the time
+the three copies did. A slot written costs about what computing it does, so what remains is
+in how many are written, not in how.
+
+```sh
+(cd package-loam/example/gpt-oss-20b && perf record -k CLOCK_MONOTONIC \
+    --call-graph dwarf,8192 -F 199 -- wado run-webgpu --profile=perfmap -O2 \
+    --no-spectre-mitigation --dir . profile.wado -- 5000000000 32)
+```
+
+The run goes on past the timed tokens, into a profiled pass and the write
+benchmark, so `perf report --time` keeps only the timed window. JIT frames carry
+no unwind tables, so a guest's `memory.copy` reaches `memmove` with no caller.

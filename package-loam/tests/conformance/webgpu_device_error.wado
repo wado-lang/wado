@@ -1,0 +1,49 @@
+//! A pool larger than any buffer the device makes, on an adapter whose limit
+//! a pool can pass: the device reports the error, and the next read back stops
+//! the run on it rather than reading what the invalid buffer left. `wado test` cannot reach a device, so
+//! `wado-run-webgpu`'s tests run it:
+//!
+//!     wado run-webgpu package-loam/tests/conformance/webgpu_device_error.wado
+
+use { println, Stdout } from "core:cli";
+use {
+    Webgpu,
+    Gpu,
+    GpuAdapter,
+    GpuDevice,
+    GpuQueue,
+    GpuCommandEncoder,
+    GpuCommandBuffer,
+    GpuBuffer,
+    GpuBindGroupLayout,
+    GpuBindGroup,
+    GpuShaderModule,
+    GpuComputePipeline,
+    GpuComputePassEncoder,
+    GpuSupportedFeatures,
+    GpuSupportedLimits,
+    RecordOptionGpuSize64,
+} from "wasi:webgpu";
+use { Backend, ElementKind, Holds, Tensor, WebGpuBackend } from "wado-lang:loam";
+
+export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
+    let Some(mut gpu) = WebGpuBackend::new() else {
+        println("no WebGPU adapter");
+        return;
+    };
+    // A pool counts its words in an i32.
+    let largest = i32::MAX as u64 * 4;
+    let adapter = Webgpu::get_gpu().request_adapter(null).wait().unwrap();
+    if adapter.limits().max_buffer_size() >= largest {
+        println("skipped: the adapter allows a buffer as large as any pool");
+        return;
+    }
+    let _pool = Backend::pool(&mut gpu, ElementKind::F32, [1, i32::MAX]);
+    let t = Tensor::<f32, [i32]> {
+        data: [1.0, 2.0],
+        extents: [2],
+    };
+    let placed = Holds::upload(&mut gpu, &t);
+    let back = Holds::download(&mut gpu, &placed);
+    println(`read back ${back.data:?}`);
+}

@@ -513,7 +513,7 @@ impl Graph for WebGpuBackend {
         b: &Placed<E, B>,
         dimension: i32,
     ) -> Placed<E, Out> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        if !E::exact_in_f32() {
+        if !held_as_f32(a, b) {
             return hosted(self.cpu.concatenate(&self.on_cpu(a), &self.on_cpu(b), dimension));
         }
         return Placed::Device(self.joined(&self.device_view(a), &self.device_view(b), dimension));
@@ -2277,8 +2277,9 @@ fn elementwise_on<Axes>(
 global INDEX_BOUND: i64 = 8388608;
 
 /// Whether an operation that moves or picks `E`s runs on the device over `a`
-/// and `b`: an `E` it holds, or an i64 one of them already holds as an f32, a
-/// token a kernel ranked, where the other's values stay within [`INDEX_BOUND`].
+/// and `b`: an `E` it holds as an f32, or an integer one of them already holds,
+/// such as a token a kernel ranked, where the other's values stay within
+/// [`INDEX_BOUND`].
 fn held_as_f32<E: Element, A, B>(a: &Placed<E, A>, b: &Placed<E, B>) -> bool {
     let either_held = a matches { Device(_) } || b matches { Device(_) };
     return E::exact_in_f32() || either_held && within_index_bound(a) && within_index_bound(b);

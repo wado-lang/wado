@@ -188,7 +188,7 @@ the first 8 that `example/gpt-oss-20b/generate.json` records.
 
 | Implementation                         |     Throughput |     ms/iter | vs best |
 | -------------------------------------- | -------------: | ----------: | ------- |
-| llama.cpp Vulkan, 10 layers on the CPU | 40.38 tokens/s |  792.421 ms | 1.00x   |
-| llama.cpp Vulkan, 14 layers on the CPU | 33.31 tokens/s |  960.788 ms | 1.21x   |
-| llama.cpp Vulkan, 24 layers on the CPU | 22.02 tokens/s | 1453.414 ms | 1.83x   |
-| **Loam** `WebGpuBackend`               |  8.87 tokens/s | 3607.657 ms | 4.55x   |
+| llama.cpp Vulkan, 10 layers on the CPU | 40.35 tokens/s |  793.142 ms | 1.00x   |
+| llama.cpp Vulkan, 14 layers on the CPU | 33.48 tokens/s |  955.899 ms | 1.21x   |
+| llama.cpp Vulkan, 24 layers on the CPU | 22.29 tokens/s | 1435.814 ms | 1.81x   |
+| **Loam** `WebGpuBackend`               |  9.82 tokens/s | 3257.547 ms | 4.11x   |

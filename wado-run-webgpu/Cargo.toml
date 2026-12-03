@@ -72,9 +72,10 @@ version = "51.0.0"
 features = ["p3"]
 
 # No release accepts wasmtime 51 yet, lets an embedder build the `Owned`
-# adapter `request-adapter` returns, nor settles on-submitted-work-done and
-# map-async once the device is lost: wasi-gfx/wasi-gfx-runtime main with all
-# three. Drop this once a release has them.
+# adapter `request-adapter` returns, settles on-submitted-work-done and
+# map-async once the device is lost, nor writes a buffer from the guest's
+# memory without first copying it into a `Vec`: wasi-gfx/wasi-gfx-runtime main
+# with all four. Drop this once a release has them.
 [patch.crates-io]
-wasi-webgpu-wasmtime = { git = "https://github.com/wado-lang/wasi-gfx-runtime", rev = "2c6d93945c4eb9cb5649dd986eb3183da9415878" }
-wasi-gfx-runtime-shared = { git = "https://github.com/wado-lang/wasi-gfx-runtime", rev = "2c6d93945c4eb9cb5649dd986eb3183da9415878" }
+wasi-webgpu-wasmtime = { git = "https://github.com/wado-lang/wasi-gfx-runtime", rev = "16b85b52fc6f6dd6ce62801faee271f9a3a7563a" }
+wasi-gfx-runtime-shared = { git = "https://github.com/wado-lang/wasi-gfx-runtime", rev = "16b85b52fc6f6dd6ce62801faee271f9a3a7563a" }
