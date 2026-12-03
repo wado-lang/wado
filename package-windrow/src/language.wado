@@ -109,13 +109,12 @@ pub fn read(
         |_, kind, start, end| {
             let preceding = previous;
             previous = kind;
-            let admitted = open.last() matches { Some(n) && grammar.names.contains(&node_kinds[n]) };
-            if !admitted && !class_of(kind) matches { _::Name } {
+            let is_name_rule = |at: i32| grammar.names.contains(&node_kinds[open[at]]);
+            if !is_name_rule(open.len() - 1) && !class_of(kind) matches { _::Name } {
                 roles.push(Role::NotName);
                 return;
             }
             let mut innermost = open.len();
-            let is_name_rule = |at: i32| grammar.names.contains(&node_kinds[open[at]]);
             while innermost >= 2 && is_name_rule(innermost - 1) && is_name_rule(innermost - 2) {
                 innermost -= 1;
             }
