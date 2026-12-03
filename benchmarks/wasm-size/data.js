@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796271040011,
+  "lastUpdate": 1796272548364,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86605,6 +86605,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/36238d22190e650fb46ccbe40c82ed4dc89981d0"
         },
         "date": 1796271039341,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27523,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "078cebac6d1fae00106f0d41d6e2fe292bcc3c0d",
+          "message": "Merge pull request #2876 from wado-lang/compiler/gate-propagation\n\nperf(compiler): revisit a changed function's neighbours only for the passes that read them",
+          "timestamp": "2026-12-03T12:49:36+09:00",
+          "tree_id": "e740cf35cf6b45e7202b833619d39d828ee69acc",
+          "url": "https://github.com/wado-lang/wado/commit/078cebac6d1fae00106f0d41d6e2fe292bcc3c0d"
+        },
+        "date": 1796272547014,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
