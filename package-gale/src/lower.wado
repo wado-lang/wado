@@ -2470,25 +2470,35 @@ fn lower_scan_continuation_elements(
             return null;
         }
     }
-    let enclosing = ctx.lowering_continuation;
-    ctx.lowering_continuation = true;
+    ctx.continuations.push(elements_after(alt_elements, index));
     let mut out: List<ScanElement> = [];
     for let k of index + 1..<alt_elements.len() {
         out.push(lower_alt_scan_element(alt_elements, k, ctx, false, false));
     }
-    ctx.lowering_continuation = enclosing;
+    ctx.continuations.pop();
     return Option::Some(out);
 }
 
+fn elements_after(elements: &List<Element>, index: i32) -> List<Element> {
+    let mut out: List<Element> = [];
+    for let k of index + 1..<elements.len() {
+        out.push(elements[k]);
+    }
+    return out;
+}
+
 /// The elements a loop at `index` runs on into: past the group's alternative
-/// through `outer_suffix`, except within a continuation, where a loop's body
-/// suffix holds the loop again, so following it would never end.
+/// through `outer_suffix`, except where that rebuilds a continuation already
+/// being lowered. A loop's body suffix holds the loop again, so `(A* A)*`
+/// would otherwise expand its inner reservation forever.
 fn continuation_elements_of(
     alt_elements: &List<Element>,
     outer_suffix: &List<Element>,
+    index: i32,
     ctx: &LowerContext,
 ) -> List<Element> {
-    return if ctx.lowering_continuation { *alt_elements } else { follow_elements_of(alt_elements, outer_suffix) };
+    let followed = follow_elements_of(alt_elements, outer_suffix);
+    return if ctx.continuations.contains(&elements_after(&followed, index)) { *alt_elements } else { followed };
 }
 
 /// Lower one element of `alt_elements` at index `i` to a `ScanElement`,
@@ -4582,7 +4592,7 @@ fn lower_repeat_exit_stamps<S: AsStrSlice>(
         ctx.mark_asks_simulator("a repeat whose body and continuation can start on one token");
     }
     let [exit, after_iteration] = repeat_continuations(kind, gate_caller_follow, alt_elements, index, outer_suffix, ctx);
-    let continuation_elements = continuation_elements_of(alt_elements, outer_suffix, ctx);
+    let continuation_elements = continuation_elements_of(alt_elements, outer_suffix, index, ctx);
     let mut static_scan = || lower_continuation_scan(
         non_greedy,
         kind,

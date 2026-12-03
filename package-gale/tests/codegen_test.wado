@@ -3517,6 +3517,15 @@ test "a parser that asks the simulator without bracket pairs carries no group ta
 // `(A* A)*`: the inner loop reserves `A (A* A)* B`, whose enclosing loop holds
 // the inner loop again, so lowering the reserve recursed without end.
 
+test "an optional's continuation keeps the suffix after its enclosing group" {
+    let g4 = "grammar T;\ns : ((A C)? (A* B*)) A EOF ;\nA : 'a' ;\nB : 'b' ;\nC : 'c' ;\n";
+    let body = "for let s of [\"aca\", \"a\", \"ac\"] as List<String> {
+    println(`${parse_s(&s).ok()}`);
+}
+";
+    assert run_beside(longest_source(g4), body).stdout == "true\ntrue\nfalse\n";
+}
+
 test "a reserve that holds its own enclosing loop is lowered once" {
     let g4 = "grammar T;\ns : (A* A)* B EOF ;\nA : 'a' ;\nB : 'b' ;\n";
     let body = "for let s of [\"b\", \"ab\", \"aaab\", \"aa\"] as List<String> {
