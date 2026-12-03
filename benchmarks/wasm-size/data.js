@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796319830365,
+  "lastUpdate": 1796321528223,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86957,6 +86957,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/aff87e091b79144cd369a1912f58547a478cfecc"
         },
         "date": 1796319829007,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3502,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7735,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27632,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332795,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e05db92f4a0b0eccc84bf69b9f6062a057e8ea6f",
+          "message": "Merge pull request #2885 from wado-lang/lean-followup\n\nfeat(lean): run the translated core:allocator on Wasm linear memory",
+          "timestamp": "2026-12-04T02:26:00+09:00",
+          "tree_id": "0474372ae0a787686611f928fb27b06112f9e1b5",
+          "url": "https://github.com/wado-lang/wado/commit/e05db92f4a0b0eccc84bf69b9f6062a057e8ea6f"
+        },
+        "date": 1796321527449,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
