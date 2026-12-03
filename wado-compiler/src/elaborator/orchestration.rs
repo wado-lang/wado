@@ -40,7 +40,7 @@ use super::types::{
     ResourceInfo, StructFieldInfo, TypeError, TypeLookup, VariantCaseData, VariantInfo,
 };
 use super::tysys::TypeSystem;
-use super::{AbstractSelectionCache, Elaborator};
+use super::{AbstractSelectionCache, BodyFaults, Elaborator};
 use crate::ast::UseItem;
 use crate::compiler_item::{CompilerItemKind, Resolved};
 use crate::component_model::SourceInterfaceBatch;
@@ -1546,7 +1546,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// Run `pass` on a per-module `Elaborator` owning `module_source`'s facts,
     /// and put them back, even after an error, so the LSP answers from what the
-    /// pass reached. Answers whether the pass logged no error.
+    /// pass reached. Answers whether the pass logged no error outside the
+    /// bodies it records as faulted.
     fn run_module_pass(
         state: &mut AnnotateState,
         module_source: &ModuleSource,
@@ -1560,7 +1561,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             Self::module_elaborator(state, sem, symbols, logger, entry_module_source);
         let errors_before = logger.offered_error_count();
         pass(&mut elaborator);
-        let clean = logger.offered_error_count() == errors_before;
+        let BodyFaults { bodies, errors } = std::mem::take(&mut elaborator.body_faults);
+        let clean = logger.offered_error_count() - errors_before == errors;
+        elaborator.sem.faulted_bodies.extend(bodies);
         state
             .module_semantics
             .insert(module_source.clone(), Rc::new(elaborator.sem));
@@ -1591,12 +1594,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             abstract_selection_cache: Rc::clone(&state.abstract_selections),
             transpositions: Rc::clone(&state.transpositions),
             effect_decls: state.effect_decls.clone(),
+            body_faults: BodyFaults::default(),
         }
     }
 
     /// Run the per-module decl pass, then the body walk that populates each
     /// `ModuleSemantics`, then reify each module to its [`TirModule`]. Errors
-    /// collect in the logger; [`Bail`] if any module failed.
+    /// collect in the logger; [`Bail`] if any module failed, beside the TIR of
+    /// whatever reified regardless.
     pub(crate) fn build_tir_from_state(
         state: &mut AnnotateState,
         symbols: &'a SymbolTable,
@@ -1608,7 +1613,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         profile: Option<Applied<'_>>,
         liveness_scope: &LivenessScope,
         provided_import_fqs: &IndexSet<String>,
-    ) -> Result<IndexMap<ModuleSource, TirModule>, Bail> {
+    ) -> (IndexMap<ModuleSource, TirModule>, Result<(), Bail>) {
         let mut result = IndexMap::default();
         // Per-rehydration memo: maps each cached function `Rc`'s pointer
         // identity to its per-compile clone, so that aliasing between
@@ -1902,12 +1907,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 |elaborator| elaborator.annotate_module_bodies(module, module_source.clone()),
             );
 
-            // Eligible for reify (Phase 2) when THIS module's decl pass and
-            // body walk logged no errors (a per-module error-count delta —
-            // an unrelated module's error must not stop a clean module from
-            // reifying) and the AST is well-formed: recovered syntax errors
-            // leave `Error` placeholder nodes reify must not walk, and the
-            // TIR would never be consumed anyway.
+            // Eligible for reify (Phase 2) when THIS module's decl pass logged
+            // no error, its body walk none outside the bodies it records as
+            // faulted, which reify skips, and the AST is well-formed:
+            // recovered syntax errors leave `Error` placeholder nodes reify
+            // must not walk.
             if module_walk_clean
                 && !decl_failed.contains(module_source)
                 && !module.has_syntax_errors()
@@ -2064,7 +2068,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         drop(reify_span);
 
         drop(_span);
-        logger.ok_or_bail(result)
+        (result, logger.ok_or_bail(()))
     }
 
     /// Intern every struct / enum / variant / resource declaration and register

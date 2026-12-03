@@ -4,7 +4,7 @@
 use crate::ast::{self, AstVisitor, Expr, Item, Module, UnaryOp};
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::defs::DefId;
-use crate::elaborator::sem::ModuleSemantics;
+use crate::elaborator::sem::{BodyKey, ModuleSemantics};
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
 use crate::resolve::Resolutions;
@@ -47,6 +47,10 @@ struct Finder<'a> {
 }
 
 impl Finder<'_> {
+    fn faulted(&self, body: BodyKey) -> bool {
+        self.sem.faulted_bodies.contains(&body)
+    }
+
     /// The declarations the call `expr` reaches, one per walk that reached it,
     /// or `None` where `expr` is no call. A call reaching none (a closure, a
     /// dispatched interface operation) is `Some` of nothing.
@@ -135,6 +139,24 @@ impl Finder<'_> {
 }
 
 impl AstVisitor<'_> for Finder<'_> {
+    // A faulted body's walk recorded partial facts, and its error is reported
+    // already, so the check judges only the bodies the walk settled.
+    fn visit_item(&mut self, item: &Item) {
+        if BodyKey::of_item(item).is_some_and(|body| self.faulted(body)) {
+            return;
+        }
+        ast::walk_item(self, item);
+    }
+
+    fn visit_function(&mut self, func: &ast::Function) {
+        ast::walk_function_signature(self, func);
+        if let Some(body) = &func.body
+            && !self.faulted(BodyKey::Own(func.id))
+        {
+            self.visit_block(body);
+        }
+    }
+
     fn visit_expr(&mut self, expr: &Expr) {
         let assignment = match expr {
             Expr::Assign(assign) => Some((assign.places(), &assign.value)),

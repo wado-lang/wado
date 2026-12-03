@@ -25,6 +25,7 @@ use super::held_mut_ref::Holder;
 use super::infer_hole::InferHoleTable;
 use super::pending_selection::Undecided;
 use super::scope::{BinderInScope, Scope, ScopedBound, TraitContext, TypeParamScope, param_decl};
+use super::sem::BodyKey;
 use super::sig::{DeclSig, MethodSig, own_effect_params};
 use super::trait_query::SelfBinding;
 use super::types::{ComponentLocalResource, FunctionContext, TypeError};
@@ -1970,7 +1971,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         self.restoring_decls(|this| {
             for func in bodies {
                 this.annotate_ctx.abstract_selections = Some(hashmap::IndexMap::default());
-                this.as_body(|this| this.walk_trait_body(def, func));
+                // Reify emits no function from the trait's own reading, so its
+                // error faults the module rather than a body reify skips.
+                this.as_body(None, |this| this.walk_trait_body(def, func));
                 let selections = this
                     .annotate_ctx
                     .abstract_selections
@@ -2684,7 +2687,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// Resolve a function for its facts.
     pub(super) fn resolve_function(&mut self, func: &Function) {
-        self.as_body(|this| this.resolve_function_with_self(func, None));
+        self.as_body(Some(BodyKey::Own(func.id)), |this| {
+            this.resolve_function_with_self(func, None);
+        });
     }
 
     /// [`Self::resolve_function`] on a resource operation's default, where
@@ -2694,7 +2699,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             type_id: resource,
             declaring_trait: None,
         };
-        self.as_body(|this| this.resolve_function_with_self(func, Some(binding)));
+        self.as_body(Some(BodyKey::Own(func.id)), |this| {
+            this.resolve_function_with_self(func, Some(binding));
+        });
     }
 
     fn resolve_function_with_self(&mut self, func: &Function, self_binding: Option<SelfBinding>) {

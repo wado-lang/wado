@@ -954,9 +954,12 @@ fixtures pass unchanged after each, positions included.
 - [x] Reify on the language service's path too, and delete `build_tir`.
 - [x] Reify every clean body, live or not, and move the liveness gate to a
   prune after the checks.
-- [ ] Decide reify per body, not per module: a body qualifies when its walk is
-  clean and every declaration it names resolved, whatever its module's other
-  bodies logged.
+- [x] Skip from reify only a body whose walk logged an error, not its module,
+  and keep the TIR an incomplete analysis reified.
+- [ ] Decide the rest of reify eligibility per body: a syntax error, a
+  misplaced `unchecked`, a `#[wire(tag)]` fault and a declaration that failed
+  to resolve each fault only the bodies they reach, whatever the module's other
+  bodies hold.
 - [ ] Emit each parameter default, field default and `contract` clause once in
   its declaring frame.
 - [ ] Give each node reify synthesizes for a sugar the span of the source node

@@ -95,8 +95,12 @@ pub struct Semantics {
     /// [`AnnotateState::module_semantics`] order is the one routed to.
     pub(crate) fact_home: IndexMap<(AstId, FactKind), u32>,
     /// TIR modules produced by [`crate::elaborator::Elaborator::build_tir_from_state`].
-    /// The batch compiler consumes these directly; LSP queries ignore them.
-    /// Empty when the body walk or reify bailed.
+    /// The batch compiler consumes these directly, and only when complete.
+    /// Otherwise a module is left out when its source has a syntax error, its
+    /// decl pass logged one, its walk logged one outside every body, or a
+    /// misplaced `unchecked` or `#[wire(tag)]` fault is in it. Each module kept
+    /// lacks the bodies whose walk logged an error, so its calls and reads may
+    /// name a function or global no module holds.
     pub(crate) tir_modules: IndexMap<ModuleSource, TirModule>,
     /// Source-level liveness produced between `annotate_bodies` and `reify`.
     /// `dead_items` feeds the unused-diagnostics emitter; `emit_live` is the
@@ -1745,11 +1749,11 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
     // Run the full body-level resolve pass, the single source of truth for
     // use→def edges: LSP and batch compilation both read what the elaborator
     // recorded, with no second lexical scan to drift out of sync. On Bail the
-    // partial facts are still routed so cursor queries work against whatever
-    // bodies were reached.
+    // partial facts and TIR are still kept so cursor queries work against
+    // whatever bodies were reached.
     let (tir_modules, lower_ok) = {
         let _span = logger.span("elaborate/build_tir");
-        match Elaborator::build_tir_from_state(
+        let (tir_modules, lowered) = Elaborator::build_tir_from_state(
             &mut state,
             &symbols,
             &load_result.modules,
@@ -1760,10 +1764,8 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
             profile,
             liveness_scope,
             provided_import_fqs,
-        ) {
-            Ok(m) => (m, true),
-            Err(_) => (IndexMap::default(), false),
-        }
+        );
+        (tir_modules, lowered.is_ok())
     };
     // Take an immutable snapshot of the type table at the end of lowering.
     // LSP queries read this snapshot; any further lowering (none today) would
@@ -2426,13 +2428,66 @@ mod tests {
         let kept: Vec<String> = (lib.functions.iter())
             .map(|f| f.borrow().name.clone())
             .collect();
-        assert!(
-            kept.iter().any(|name| name.contains("live")),
-            "kept {kept:?}"
-        );
-        assert!(
-            !kept.iter().any(|name| name.contains("dead")),
-            "kept {kept:?}"
+        assert_eq!(kept, ["live"]);
+    }
+
+    /// A body's error keeps only that body from reify: its module's other
+    /// bodies still reach the TIR an incomplete analysis keeps.
+    #[test]
+    fn a_faulted_body_is_reified_without_its_siblings() {
+        let host = InMemoryCompilerHost::new();
+        let sem = block_on(semantics(
+            "fn broken() -> i32 { return missing; }
+             fn clean() -> i32 { return 1; }
+             export fn run() { broken(); clean(); }",
+            &host,
+            Some("entry.wado"),
+        ));
+        assert!(!sem.is_complete());
+        let kept: Vec<String> = sem.tir_modules[&sem.entry_module_source]
+            .functions
+            .iter()
+            .map(|f| f.borrow().name.clone())
+            .collect();
+        assert_eq!(kept, ["clean", "run"]);
+    }
+
+    /// A trait's default body that its own reading rejects is not reified from
+    /// an impl's reading that happens to accept it.
+    #[test]
+    fn a_trait_body_the_trait_rejects_keeps_its_module_from_reify() {
+        let host = InMemoryCompilerHost::new();
+        let sem = block_on(semantics(
+            "trait T { fn f(&self) -> i32 { return self.g(); } }
+             struct S {}
+             impl S { fn g(&self) -> i32 { return 1; } }
+             impl T for S {}
+             export fn run() { let s = S {}; s.f(); }",
+            &host,
+            Some("entry.wado"),
+        ));
+        assert!(!sem.is_complete());
+        assert!(!sem.tir_modules.contains_key(&sem.entry_module_source));
+    }
+
+    /// A test is named by its place among the module's tests, so a faulted
+    /// test reify skips renames none after it.
+    #[test]
+    fn a_faulted_test_renames_no_later_test() {
+        let last_test_name = |first: &str| {
+            let host = InMemoryCompilerHost::new();
+            let sem = block_on(semantics(
+                &format!("test {{ {first} }} test {{ assert 1 == 1; }}"),
+                &host,
+                Some("entry.wado"),
+            ));
+            let module = &sem.tir_modules[&sem.entry_module_source];
+            let last = module.tests.last().expect("the second test reifies");
+            last.function_name.clone()
+        };
+        assert_eq!(
+            last_test_name("missing();"),
+            last_test_name("assert 1 == 1;")
         );
     }
 

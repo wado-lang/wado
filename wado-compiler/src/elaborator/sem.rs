@@ -16,8 +16,8 @@ pub(crate) use decls::ModuleDecls;
 pub(crate) use imports::ModuleImports;
 pub(crate) use types::TypeAnnotations;
 
-use crate::ast::AstId;
-use crate::hashmap::IndexMap;
+use crate::ast::{AstId, GlobalDecl, Item, TestDecl};
+use crate::hashmap::{IndexMap, IndexSet};
 use crate::symbol::Symbol;
 use crate::tir::TypeId;
 
@@ -34,6 +34,31 @@ pub(crate) struct ModuleSemantics {
     /// synthesised once per impl, so one trait node legitimately carries a fact
     /// set per impl, which a flat map could not hold.
     pub(crate) default_method_facts: IndexMap<(AstId, AstId), DefaultMethodFacts>,
+    /// The bodies whose walk logged an error. Reify skips each: its facts are
+    /// partial. An error outside every body keeps the whole module from reify.
+    pub(crate) faulted_bodies: IndexSet<BodyKey>,
+}
+
+/// A body reify emits a function from: a function, method, operation default,
+/// test or global initializer of its own, or a trait default method one impl
+/// inherits.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum BodyKey {
+    Own(AstId),
+    Inherited { block: AstId, method: AstId },
+}
+
+impl BodyKey {
+    /// The body `item` holds as an item, a test's or a global initializer's.
+    /// A function's body is walked, and keyed, as a function.
+    pub(crate) fn of_item(item: &Item) -> Option<BodyKey> {
+        match item {
+            Item::Test(TestDecl { id, .. }) | Item::Global(GlobalDecl { id, .. }) => {
+                Some(BodyKey::Own(*id))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// What one walk of a trait default body records for one impl. Its

@@ -78,7 +78,7 @@ use crate::elaborator::item::OperationOwner;
 pub(crate) use crate::elaborator::method_lookup::ImplParamSlots;
 use crate::elaborator::reify::default_impl_methods;
 use crate::elaborator::sem::imports::canonical_ns_ref;
-use crate::elaborator::sem::{DefaultMethodFacts, ModuleSemantics};
+use crate::elaborator::sem::{BodyKey, DefaultMethodFacts, ModuleSemantics};
 use crate::elaborator::trait_query::{OnBoundTrait, SelfBinding};
 use crate::elaborator::types::FunctionContext;
 use crate::hashmap;
@@ -247,6 +247,16 @@ pub struct Elaborator<'a, H: CompilerHost> {
     transpositions: Rc<hashmap::IndexMap<ast::AstId, transposition::Clean>>,
     /// `AnnotateState::effect_decls`.
     effect_decls: Option<Rc<OwnedEffectData>>,
+    /// What [`Self::as_body`] attributed to one body. Kept here rather than on
+    /// `sem`, which a default method's walk borrows a stand-in for.
+    pub(super) body_faults: BodyFaults,
+}
+
+/// The errors the walk logged inside bodies, and the bodies that logged them.
+#[derive(Default)]
+pub(super) struct BodyFaults {
+    pub(super) bodies: hashmap::IndexSet<BodyKey>,
+    pub(super) errors: usize,
 }
 
 /// What a default body's author selected at one call through a bound.
@@ -1894,7 +1904,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
         let mut test_count = 0usize;
         for item in &module.items {
-            self.as_body(|this| this.annotate_item_decl(item, module, &mut test_count));
+            self.as_body(BodyKey::of_item(item), |this| {
+                this.annotate_item_decl(item, module, &mut test_count);
+            });
             self.annotate_item_bodies(item);
         }
     }
@@ -2117,8 +2129,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let trait_name = scope.impl_block_trait_name(impl_block);
 
         if impl_block.is_synthesize_request {
-            scope
-                .as_body(|scope| scope.resolve_synthesize_request_marker(impl_block, &struct_name));
+            scope.as_body(None, |scope| {
+                scope.resolve_synthesize_request_marker(impl_block, &struct_name);
+            });
             return;
         }
 
@@ -2126,7 +2139,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // perspective, so this module must be the one that records them.
         let mut scope = scope;
         for constant in &impl_block.constants {
-            scope.as_body(|scope| {
+            scope.as_body(None, |scope| {
                 let declared = scope.resolve_type(&constant.ty);
                 let mut ctx = FunctionContext::new(
                     declared,
@@ -2153,7 +2166,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .method_sig(method_def)
                 .cloned()
                 .expect("the decl pass records every impl-declared method's canonical signature");
-            scope.as_body(|scope| {
+            scope.as_body(Some(BodyKey::Own(method.id)), |scope| {
                 scope.resolve_method(
                     method,
                     &struct_name,
@@ -2196,7 +2209,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             // per-node facts apart.
             for default_method in &default_methods {
                 let ((), facts) = scope.with_lent_semantics(|scope| {
-                    scope.as_body(|scope| {
+                    let body = BodyKey::Inherited {
+                        block: impl_block.id,
+                        method: default_method.id,
+                    };
+                    scope.as_body(Some(body), |scope| {
                         scope.resolve_method(
                             default_method,
                             &struct_name,
@@ -2301,10 +2318,15 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             types,
             decls,
             default_method_facts,
+            faulted_bodies,
         } = walked;
         assert!(
             default_method_facts.is_empty(),
             "a default method's walk synthesises no default methods of its own"
+        );
+        assert!(
+            faulted_bodies.is_empty(),
+            "faults are recorded on the elaborator, not the lent facts"
         );
         self.sem.imports = imports;
         self.sem.decls = decls;

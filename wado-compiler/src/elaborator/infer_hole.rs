@@ -19,6 +19,7 @@ use super::pending_selection::{
     ElementHome, PendingSelection, SelectedDispatch, Undecided, Waiting,
 };
 use super::scope::{ParamRef, ScopeParams};
+use super::sem::BodyKey;
 use super::solver_bridge::{BoundImpls, Commitment};
 use super::synth::ArgClass;
 use super::trait_query::{SelfBinding, spelled_at};
@@ -1273,8 +1274,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Walk one body with `walk` in a context of its own, settled where it
-    /// ends: a variable never outlives its body.
-    pub(super) fn as_body<R>(&mut self, walk: impl FnOnce(&mut Self) -> R) -> R {
+    /// ends: a variable never outlives its body. An error it logs faults
+    /// `body`; with none, a declaration's own expression, it faults the module.
+    pub(super) fn as_body<R>(
+        &mut self,
+        body: Option<BodyKey>,
+        walk: impl FnOnce(&mut Self) -> R,
+    ) -> R {
         assert!(
             !self.infer_holes.in_body && self.infer_holes.is_empty(),
             "a body starts outside every other, with no variable open"
@@ -1288,8 +1294,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .collect(),
             default_methods: self.sem.default_method_facts.len(),
         };
+        let errors_before = self.logger.offered_error_count();
         let walked = walk(self);
         self.finalize_infer_holes(&mark);
+        let errors = self.logger.offered_error_count() - errors_before;
+        if let Some(body) = body
+            && errors > 0
+        {
+            self.body_faults.bodies.insert(body);
+            self.body_faults.errors += errors;
+        }
         walked
     }
 
