@@ -196,14 +196,14 @@ fn driver() -> Result<Driver, CliExit> {
 
 /// What links an executable on this host, found before anything is compiled so
 /// a host that cannot link says so first.
-pub struct Linker {
+struct Linker {
     runtime: PathBuf,
     native_libs: Vec<String>,
     driver: Driver,
 }
 
 impl Linker {
-    pub fn find() -> Result<Self, CliExit> {
+    fn find() -> Result<Self, CliExit> {
         if !SUPPORTED {
             return Err(CliExit::error(format!(
                 "`wado exe` does not link on {} {} yet",
@@ -250,9 +250,9 @@ impl Linker {
 
     /// Links `wasm`, a `wasi:cli/command` component, into the executable
     /// `output`, its machine code compiled at `opt_level`.
-    pub fn link(&self, wasm: &[u8], opt_level: OptLevel, output: &Path) -> Result<(), CliExit> {
-        let scratch =
-            tempfile::tempdir().map_err(|e| CliExit::error(format!("a scratch directory: {e}")))?;
+    fn link(&self, wasm: &[u8], opt_level: OptLevel, output: &Path) -> Result<(), CliExit> {
+        let scratch = tempfile::tempdir()
+            .map_err(|e| CliExit::error(format!("creating a scratch directory: {e}")))?;
         // `link.exe` reads a file as an object by its extension.
         let payload = scratch.path().join(if cfg!(windows) {
             "component.obj"
