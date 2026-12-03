@@ -80,12 +80,21 @@ findings earlier rounds on this branch raised in the same function or type, and
 put that list in the class report. A non-empty list is non-convergence, however
 the classes are named; naming each by its symptom is how a repeat hides.
 
-On non-convergence, ask what that unit computes. If something else in the
-codebase already answers it (the compiler's own checker, a resolver, a shared
-helper), the unit is a second implementation, and each finding is one rule it
-missed. Fix none of them one by one: unify the two now, without asking. Where
-they agree, keep one and delete the other. Where they drift, keep the more
-precise answer of each, so every consumer of either gains it.
+A real finding you skipped counts when it returns. The code or its docs promise
+more than the code does: promise less, or make the code do it. A finding you
+judged not real is checked again against the current code, since a later fix
+can make it real, and skipped again only if it still is not.
+
+Non-convergence has two shapes. Ask what that unit computes:
+
+- Something else in the codebase already answers it (the compiler's own
+  checker, a resolver, a shared helper). The unit is a second implementation,
+  and each finding is one rule it missed. Fix none of them one by one: unify the
+  two now, without asking. Where they agree, keep one and delete the other.
+  Where they drift, keep the more precise answer of each, so every consumer of
+  either gains it.
+- It keeps a guarantee whose conditions were never listed, and each review finds
+  one more case it does not cover. Do not add the case: take stock, below.
 
 A class that an earlier review on this branch already raised means the way it
 was closed was wrong: the fix patched sites, or the class was drawn too narrow.
@@ -103,8 +112,17 @@ were not found, or most of the findings are not worth acting on.
 
 A review samples; it does not say how many instances remain. While new findings
 keep coming, stop waiting for the next review and take stock of the whole
-change that admitted them, mechanically: every line the diff removed, say,
-checked one by one. Review again once that stock is empty.
+change that admitted them, mechanically:
+
+1. Write the guarantee down in one sentence.
+2. List every condition it rests on, from a primary source, and every line that
+   bears on it: what the change added or removed, and the unchanged code that
+   keeps the guarantee.
+3. Check each line against each condition, and record the result for each.
+4. State the conditions where the guarantee is stated.
+
+Fix what the list turns up along with the other real findings in hand. Review
+again once every entry is checked.
 
 ## Tests are held to a higher bar
 
