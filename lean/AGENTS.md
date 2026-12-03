@@ -11,15 +11,22 @@ fast the models run.
   `mise run lean-translate`. CI runs no Lean.
 - Wado offers no way to handle a trap: like C's `abort`, a trap happens only
   on a bug. A translation therefore traps wherever the Wasm build does, so a
-  proof that it never traps covers the Wasm build: one with the allocator
-  `wado lean` translated, which calls no embedded Wasm asset, whose pages would
-  move the heap, run from a fresh instance on a host that grows memory up to
-  4 GiB. It may trap where Wasm does not, and `Wado/Prelude.lean` says
-  where. The `Trap` kind is a label for debugging, not part of that agreement.
-  One assumption bounds it, open work in the README: `wado lean`'s check for a
-  `&` held across a write to its place, a syntactic analysis in
-  `wado-compiler/src/lean.rs`, refuses every such program. A translation holds
-  the value the place had when the `&` was taken.
+  proof that it never traps covers the Wasm build. It may trap where Wasm does
+  not, and `Wado/Prelude.lean` says where. The `Trap` kind is a label for
+  debugging, not part of that agreement. The agreement holds for a build and a
+  run that meet each of these:
+  - The build selects the allocator `wado lean` translated, and checks the
+    contracts of `unchecked` calls only if `wado lean` was given
+    `-f contract-checks`.
+  - The build calls no embedded Wasm asset, whose pages would move the heap.
+  - The run starts from a fresh instance, in which nothing has allocated, not
+    even a host lifting an argument.
+  - The host refuses nothing Wasm allows: memory to 4 GiB, GC objects, and the
+    call stack the program's call graph needs.
+  - `wado lean`'s check for a `&` held across a write to its place, a
+    syntactic analysis in `wado-compiler/src/lean.rs`, refuses every such
+    program, as open work in the README is to make certain. A translation
+    holds the value the place had when the `&` was taken.
 - What `wado lean` does is called translating. Transpiling would say its output
   runs in place of the Wasm build; it is a model to prove things about.
   Extraction, in Lean and Rocq, goes the other way: from proved definitions to
