@@ -29,10 +29,13 @@ pub enum TestMark {
 ///
 /// The rest tell a local name from one that resolves elsewhere, by syntax
 /// alone. A name's holders are the node holding its token, that node's parent
-/// and its grandparent, where `names` nodes nested in one another count as one. `declares` are the node kinds whose name a holder
-/// declares as an item: a copy takes a new one, but a call names the item.
-/// `binds` are the node kinds whose name a holder binds: a variable, a
-/// parameter, a generic parameter, a label. A binding is in scope throughout
+/// and its grandparent, where `names` nodes nested in one another count as one.
+/// `declares` are the node kinds whose name a holder declares as an item: a
+/// copy takes a new one, but a call names the item. `binds` are the node kinds
+/// whose name a holder binds: a variable, a parameter, a generic parameter, a
+/// label. `binds_within` pairs a node kind that binds only inside a node of the
+/// second kind with that kind, for a pattern that elsewhere names a constant.
+/// A binding is in scope throughout
 /// the nearest enclosing node of a `scopes` kind. `types` are the node kinds
 /// whose name is a type's. `fields` are the node kinds whose name is a
 /// field's, and `qualifiers` the tokens after which a name elsewhere is a
@@ -44,6 +47,7 @@ pub struct Grammar {
     pub sequence: i32,
     pub declares: List<i32>,
     pub binds: List<i32>,
+    pub binds_within: List<[i32, i32]>,
     pub scopes: List<i32>,
     pub types: List<i32>,
     pub fields: List<i32>,
@@ -134,7 +138,11 @@ pub fn read(
                 roles.push(Role::Declaration);
                 return;
             }
-            if !held_by(&grammar.binds) || open.iter_ref().any(|n| test_code[*n]) {
+            let binding = held_by(&grammar.binds)
+                || grammar.binds_within.iter_ref().any(|pair| {
+                    return held_by(&[pair.0]) && open.iter_ref().any(|n| node_kinds[*n] == pair.1);
+                });
+            if !binding || open.iter_ref().any(|n| test_code[*n]) {
                 roles.push(Role::Reference);
                 return;
             }

@@ -19,9 +19,10 @@ which are types off where it puts a type. A keyword the grammar admits as a
 name is one there, such as Dart's `await` or Rust's `union`. Some names stand where a binding
 does, so they read as a variable too: a Rust unit variant in a pattern, such as
 `None`, the field `v` a Rust pattern renames in `P { v: w }`, the `x` a
-Wado struct literal reads in `P { x }`, and a constant a Dart pattern names,
-since Dart's grammar reads `x` in `final (x, y) = p;` as a constant too. A Rust macro's metavariable, `$x`,
-keeps its spelling.
+Wado struct literal reads in `P { x }`, and the `x` a Dart declaration's
+pattern binds in `final (x, y) = p;`, which Dart's grammar reads as a constant.
+A constant a `case` names keeps its spelling, and so does a Rust macro's
+metavariable, `$x`.
 
 ## Usage
 

@@ -328,6 +328,17 @@ test "a dart name is local where a function binds it" {
     assert classes == expected;
 }
 
+test "a dart closure binds in itself, and only a declared pattern binds" {
+    let source = "void f(bool c, int v) { final g = c ? (int send) => send : (int x) => x; send(); switch (v) { case success: done(success); } final (a, b) = v; use(a); }";
+    let classes = name_classes(&read_dart("a.dart", source).unwrap());
+    let expected: List<String> = [
+        "f=Name", "bool=Type", "c=Name", "int=Type", "v=Name", "g=Name", "c=Name", "int=Type", "send=Name", "send=Name",
+        "int=Type", "x=Name", "x=Name", "send=Spelled", "v=Name", "success=Spelled", "done=Spelled", "success=Spelled",
+        "a=Name", "b=Name", "v=Name", "use=Spelled", "a=Name",
+    ];
+    assert classes == expected;
+}
+
 test "a dart class keeps the spelling of its members and types" {
     let source = "class Box<E> extends Base { final E item; static const n = 1; Box(this.item); int get size => item.length; } late final int top;";
     let classes = name_classes(&read_dart("a.dart", source).unwrap());
