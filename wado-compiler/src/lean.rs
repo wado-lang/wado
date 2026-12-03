@@ -397,9 +397,6 @@ impl<'a> Translator<'a> {
         })
     }
 
-    /// Whether a value of `id` holds a `&` to a place of a type mutated in
-    /// place, as `Slice<T>` holds its array: Lean holds the value that place
-    /// had when the reference was made.
     fn is_affine_struct(&self, id: TypeId) -> bool {
         matches!(
             self.tt.get(id),
@@ -407,6 +404,9 @@ impl<'a> Translator<'a> {
         )
     }
 
+    /// Whether a value of `id` holds a `&` to a place of a type mutated in
+    /// place, as `Slice<T>` holds its array: Lean holds the value that place
+    /// had when the reference was made.
     fn holds_shared_reference(&self, id: TypeId) -> bool {
         let mut seen = IndexSet::default();
         self.holds_shared_reference_in(id, &mut seen)
