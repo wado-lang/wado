@@ -5,9 +5,9 @@ import Zlib.Checksum
 # `core:zlib`'s checksums as `wado lean` translates them
 
 `mise run translate` writes `Translated/Zlib.lean` from `core:zlib`'s source, and
-this file checks the translation against the definitions in `Zlib.Checksum`.
-The checks run inputs through both; a proof that they agree on every input is
-open work.
+this file checks the translation of `crc32` against the definition in
+`Zlib.Checksum` on sample inputs. `TranslatedAdler32` proves `adler32` equal to
+its definition on every input.
 -/
 
 open Translated
@@ -31,6 +31,5 @@ def samples : List ByteArray :=
     [⟨(Array.range 70001).map (·.toUInt8)⟩]
 
 #guard samples.all fun b => whole crc32 0 b == some (Zlib.crc32 b)
-#guard samples.all fun b => whole adler32 1 b == some (Zlib.adler32 b)
 
 end TranslatedChecksums
