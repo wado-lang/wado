@@ -349,6 +349,17 @@ test "a dart name binds only where a rule's every reading binds it, and in the s
     assert classes == expected;
 }
 
+test "a dart parameter list nested in a type or a parameter binds in itself" {
+    let source = "class C { C(this.p(int q)) { q; } D(super.p(int r)) { r; } } void f(void Function<T>(T) g) { T(); } class E(final int h(int s)) { void m() { s; } }";
+    let classes = name_classes(&read_dart("a.dart", source).unwrap());
+    let expected: List<String> = [
+        "C=Type", "C=Name", "p=Spelled", "int=Type", "q=Name", "q=Spelled", "D=Name", "p=Spelled", "int=Type", "r=Name",
+        "r=Spelled", "f=Name", "T=Name", "T=Name", "g=Name", "T=Spelled", "E=Type", "int=Type", "h=Spelled", "int=Type",
+        "s=Name", "m=Name", "s=Spelled",
+    ];
+    assert classes == expected;
+}
+
 test "a dart class keeps the spelling of its members and types" {
     let source = "class Box<E> extends Base { final E item; static const n = 1; Box(this.item); int get size => item.length; } late final int top;";
     let classes = name_classes(&read_dart("a.dart", source).unwrap());
