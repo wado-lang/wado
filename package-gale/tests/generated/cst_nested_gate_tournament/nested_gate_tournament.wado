@@ -5053,10 +5053,6 @@ global ATN_SIM: AtnSim = atn_with_lr_tables(atn_decode(&b"\x06\x00\x05\x00\x4f\x
 fn atn_gated_0(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
-            == TK_IF => {
-                let alt = atn_dfa_5(tokens, ends, pos + 1);
-                if alt >= 0 { return alt; }
-            },
             == TK_ID => {
                 if pos + 1 < tokens.len() {
                     match tokens[pos + 1] {
@@ -5083,15 +5079,11 @@ fn atn_gated_0(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
 fn atn_gated_1(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
-            == TK_IF => {
-                let alt = atn_dfa_5(tokens, ends, pos + 1);
-                if alt >= 0 { return alt; }
-            },
             == TK_ID => {
                 if pos + 1 < tokens.len() {
                     match tokens[pos + 1] {
                         == TK_EQ => {
-                            let alt = atn_dfa_loop_1(tokens, ends, pos + 2, 10);
+                            let alt = atn_dfa_loop_1(tokens, ends, pos + 2, 7);
                             if alt >= 0 { return alt; }
                         },
                         == TK_RB => {
@@ -5160,40 +5152,6 @@ fn atn_gated_3(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
     return -1;
 }
 
-fn atn_dfa_3(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_RB => {
-                return 1;
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
-fn atn_dfa_5(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_ID => {
-                if pos + 1 < tokens.len() {
-                    match tokens[pos + 1] {
-                        == TK_LB => {
-                            if ends[pos + 1] >= 0 {
-                                let alt = atn_dfa_3(tokens, ends, ends[pos + 1] + 1);
-                                if alt >= 0 { return alt; }
-                            }
-                        },
-                        _ => {},
-                    };
-                }
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
 fn atn_dfa_loop_0(tokens: &Array<i32>, ends: &Array<i32>, pos: i32, at_node: i32) -> i32 {
     let mut pos = pos;
     let mut at_node = at_node;
@@ -5238,12 +5196,12 @@ fn atn_dfa_loop_1(tokens: &Array<i32>, ends: &Array<i32>, pos: i32, at_node: i32
     let mut pos = pos;
     let mut at_node = at_node;
     loop {
-        if at_node == 9 {
+        if at_node == 6 {
             if pos < tokens.len() {
                 match tokens[pos] {
                     == TK_EQ => {
                         pos = pos + 1;
-                        at_node = 10;
+                        at_node = 7;
                         continue;
                     },
                     == TK_RB => {
@@ -5257,12 +5215,12 @@ fn atn_dfa_loop_1(tokens: &Array<i32>, ends: &Array<i32>, pos: i32, at_node: i32
             }
             return -1;
         }
-        if at_node == 10 {
+        if at_node == 7 {
             if pos < tokens.len() {
                 match tokens[pos] {
                     == TK_ID => {
                         pos = pos + 1;
-                        at_node = 9;
+                        at_node = 6;
                         continue;
                     },
                     _ => {},
