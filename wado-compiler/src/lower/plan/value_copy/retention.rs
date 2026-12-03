@@ -1401,13 +1401,14 @@ fn anchors_of_body(param_of_local: &IndexMap<u32, u32>, body: BodyRef) -> Anchor
     // A local derived from an unanchored one is unanchored too, and a local
     // nothing here assigns is a write this walk did not model. Both only
     // spread, so the loop settles.
+    let assigned: IndexSet<u32> = scan.writes.iter().map(|&(bound, _)| bound).collect();
     loop {
         let mut grew = false;
         for &(local, source) in &scan.writes {
             let Source::Local(root) = source else {
                 continue;
             };
-            let unmodelled = !scan.writes.iter().any(|(bound, _)| *bound == root);
+            let unmodelled = !assigned.contains(&root);
             if (loose.contains(&root) || unmodelled) && loose.insert(local) {
                 grew = true;
             }
