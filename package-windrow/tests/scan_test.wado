@@ -383,6 +383,13 @@ test "a dart function type's parameter name binds nothing" {
     assert classes == ["f=Name", "T=Type", "int=Type", "T=Name", "cb=Name"] as List<String>;
 }
 
+test "a value binding never names a type" {
+    let dart = name_classes(&read_dart("a.dart", "void f(T cb(int T), int U, U u) {}").unwrap());
+    assert dart == ["f=Name", "T=Type", "cb=Name", "int=Type", "T=Name", "int=Type", "U=Name", "U=Type", "u=Name"] as List<String>;
+    let rust = name_classes(&tree("a.rs", "fn f(T: i32, x: T) {}"));
+    assert rust == ["f=Name", "T=Name", "i32=Type", "x=Name", "T=Type"] as List<String>;
+}
+
 test "a dart field initializer keeps its field's spelling" {
     let classes = name_classes(
         &read_dart("a.dart", "class C { final int value; C(int value) : value = value; }").unwrap(),
