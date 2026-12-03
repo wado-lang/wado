@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796282846600,
+  "lastUpdate": 1796283762565,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86693,6 +86693,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2659126eac093f01fda279bff05172fce5965538"
         },
         "date": 1796282845621,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27523,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6a53c59c8f120093152869bd30b465bf8d844cb8",
+          "message": "Merge pull request #2874 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): translate Wado into Lean and run core:zlib there",
+          "timestamp": "2026-12-03T16:17:37+09:00",
+          "tree_id": "f7c25ac4ebb8f31b6a2fdd373d53fea72feb331f",
+          "url": "https://github.com/wado-lang/wado/commit/6a53c59c8f120093152869bd30b465bf8d844cb8"
+        },
+        "date": 1796283761735,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
