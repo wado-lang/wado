@@ -8,6 +8,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::ast::Visibility;
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::flat_package::FlatPackage;
+use crate::graph::strongly_connected_components;
 use crate::logger::{Bail, ErrorSink};
 use crate::module_source::ModuleSource;
 use crate::name::{
@@ -363,28 +364,33 @@ fn global_refs_by_function(
         }
     }
 
-    loop {
-        let mut grown: Vec<(FunctionId, IndexSet<GlobalKey>)> = Vec::new();
-        for (name, called) in &callees {
-            let known = &refs[name];
-            let fresh: IndexSet<GlobalKey> = called
+    assert!(
+        refs.keys().eq(callees.keys()),
+        "refs and callees index the walked functions alike"
+    );
+    // Each component after the ones it calls, so one pass closes them all.
+    let successors: Vec<Vec<usize>> = callees
+        .values()
+        .map(|called| {
+            called
                 .iter()
-                .filter_map(|callee| refs.get(callee))
-                .flatten()
-                .filter(|global| !known.contains(*global))
-                .cloned()
-                .collect();
-            if !fresh.is_empty() {
-                grown.push((name.clone(), fresh));
+                .filter_map(|callee| callees.get_index_of(callee))
+                .collect()
+        })
+        .collect();
+    for component in strongly_connected_components(&successors) {
+        let mut closed: IndexSet<GlobalKey> = IndexSet::default();
+        for &member in &component {
+            closed.extend(refs[member].iter().cloned());
+            for &callee in &successors[member] {
+                closed.extend(refs[callee].iter().cloned());
             }
         }
-        if grown.is_empty() {
-            return refs;
-        }
-        for (name, fresh) in grown {
-            refs[&name].extend(fresh);
+        for &member in &component {
+            refs[member].clone_from(&closed);
         }
     }
+    refs
 }
 
 /// What each initializer depends on, as indices into `sites`.
