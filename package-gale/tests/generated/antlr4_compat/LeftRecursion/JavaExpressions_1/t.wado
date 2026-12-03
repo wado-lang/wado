@@ -6427,7 +6427,7 @@ fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<i32>, ends: &Array<i32>, 
         match tokens[pos] {
             == TK_LIT_LPAREN => {
                 if ends[pos] >= 0 {
-                    let alt = atn_dfa_18(tokens, ends, ends[pos] + 1);
+                    let alt = atn_dfa_15(tokens, ends, ends[pos] + 1);
                     if alt >= 0 { return alt; }
                 }
             },
@@ -6513,7 +6513,7 @@ fn atn_decide_18(atn: &mut AtnPredictor, tokens: &Array<i32>, ends: &Array<i32>,
                         },
                         == TK_LIT_LBRACKET => {
                             if ends[pos + 1] >= 0 {
-                                let alt = atn_dfa_23(tokens, ends, ends[pos + 1] + 1);
+                                let alt = atn_dfa_19(tokens, ends, ends[pos + 1] + 1);
                                 if alt >= 0 { return alt; }
                             }
                         },
@@ -6534,7 +6534,7 @@ fn atn_decide_18(atn: &mut AtnPredictor, tokens: &Array<i32>, ends: &Array<i32>,
                         },
                         == TK_LIT_LBRACKET => {
                             if ends[pos + 1] >= 0 {
-                                let alt = atn_dfa_27(tokens, ends, ends[pos + 1] + 1);
+                                let alt = atn_dfa_23(tokens, ends, ends[pos + 1] + 1);
                                 if alt >= 0 { return alt; }
                             }
                         },
@@ -6587,100 +6587,15 @@ fn atn_dfa_6(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
     return -1;
 }
 
-fn atn_dfa_15(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_ID | == TK_INT | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
-                return 7;
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
-fn atn_dfa_17(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_LIT_LPAREN => {
-                if ends[pos] >= 0 {
-                    let alt = atn_dfa_15(tokens, ends, ends[pos] + 1);
-                    if alt >= 0 { return alt; }
-                }
-            },
-            == TK_ID | == TK_INT | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
-                return 7;
-            },
-            == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS => {
-                let alt = atn_dfa_15(tokens, ends, pos + 1);
-                if alt >= 0 { return alt; }
-            },
-            _ => {},
-        };
-    }
-    return -1;
-}
-
-fn atn_dfa_18(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
+fn atn_dfa_13(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
     if pos < tokens.len() && tokens[pos] < 54 {
         match tokens[pos] {
-            == TK_LIT_LPAREN => {
-                if ends[pos] >= 0 {
-                    let alt = atn_dfa_17(tokens, ends, ends[pos] + 1);
-                    if alt >= 0 { return alt; }
-                }
-            },
             == TK_LIT_LBRACKET | == TK_LIT_QUESTION => {
                 if ends[pos] >= 0 {
                     return 0;
                 }
             },
-            == TK_ID | == TK_INT | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
-                return 7;
-            },
-            == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS => {
-                if pos + 1 < tokens.len() && tokens[pos + 1] < 54 {
-                    match tokens[pos + 1] {
-                        == TK_LIT_LPAREN => {
-                            if ends[pos + 1] >= 0 {
-                                let alt = atn_dfa_15(tokens, ends, ends[pos + 1] + 1);
-                                if alt >= 0 { return alt; }
-                            }
-                        },
-                        == TK_LIT_LBRACKET | == TK_LIT_QUESTION => {
-                            if ends[pos + 1] >= 0 {
-                                return 0;
-                            }
-                        },
-                        == TK_ID | == TK_INT | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
-                            return 7;
-                        },
-                        == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS => {
-                            if pos + 2 < tokens.len() && tokens[pos + 2] < 54 {
-                                match tokens[pos + 2] {
-                                    == TK_LIT_LBRACKET | == TK_LIT_QUESTION => {
-                                        if ends[pos + 2] >= 0 {
-                                            return 0;
-                                        }
-                                    },
-                                    == TK_ID | == TK_INT | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
-                                        return 7;
-                                    },
-                                    == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_LPAREN | == TK_LIT_class | == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS | == TK_LIT_PLUS | == TK_LIT_MINUS => {},
-                                    _ => {
-                                        return 0;
-                                    },
-                                };
-                            }
-                        },
-                        == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_class | == TK_LIT_PLUS | == TK_LIT_MINUS => {},
-                        _ => {
-                            return 0;
-                        },
-                    };
-                }
-            },
-            == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_class | == TK_LIT_PLUS | == TK_LIT_MINUS => {},
+            == TK_ID | == TK_INT | == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_LPAREN | == TK_LIT_this | == TK_LIT_super | == TK_LIT_class | == TK_LIT_new | == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS | == TK_LIT_PLUS | == TK_LIT_MINUS | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {},
             _ => {
                 return 0;
             },
@@ -6689,15 +6604,15 @@ fn atn_dfa_18(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
     return -1;
 }
 
-fn atn_dfa_23(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
+fn atn_dfa_15(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
     if pos < tokens.len() && tokens[pos] < 54 {
         match tokens[pos] {
-            == TK_LIT_QUESTION => {
+            == TK_LIT_LBRACKET | == TK_LIT_QUESTION => {
                 if ends[pos] >= 0 {
                     return 0;
                 }
             },
-            == TK_LIT_RPAREN => {
+            == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS => {
                 if pos + 1 < tokens.len() && tokens[pos + 1] < 54 {
                     match tokens[pos + 1] {
                         == TK_LIT_LBRACKET | == TK_LIT_QUESTION => {
@@ -6705,15 +6620,32 @@ fn atn_dfa_23(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
                                 return 0;
                             }
                         },
-                        == TK_ID | == TK_INT | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
-                            return 1;
+                        == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS => {
+                            let alt = atn_dfa_13(tokens, ends, pos + 2);
+                            if alt >= 0 { return alt; }
                         },
-                        == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_LPAREN | == TK_LIT_class | == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS | == TK_LIT_PLUS | == TK_LIT_MINUS => {},
+                        == TK_ID | == TK_INT | == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_LPAREN | == TK_LIT_this | == TK_LIT_super | == TK_LIT_class | == TK_LIT_new | == TK_LIT_PLUS | == TK_LIT_MINUS | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {},
                         _ => {
                             return 0;
                         },
                     };
                 }
+            },
+            == TK_ID | == TK_INT | == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_LPAREN | == TK_LIT_this | == TK_LIT_super | == TK_LIT_class | == TK_LIT_new | == TK_LIT_PLUS | == TK_LIT_MINUS | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {},
+            _ => {
+                return 0;
+            },
+        };
+    }
+    return -1;
+}
+
+fn atn_dfa_19(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TK_LIT_RPAREN => {
+                let alt = atn_dfa_13(tokens, ends, pos + 1);
+                if alt >= 0 { return alt; }
             },
             == TK_LIT_DOT => {
                 if pos + 1 < tokens.len() {
@@ -6728,23 +6660,15 @@ fn atn_dfa_23(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
                     };
                 }
             },
-            == TK_ID | == TK_INT | == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_LPAREN | == TK_LIT_this | == TK_LIT_super | == TK_LIT_class | == TK_LIT_new | == TK_LIT_LBRACKET | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {},
-            _ => {
-                return 0;
-            },
+            _ => {},
         };
     }
     return -1;
 }
 
-fn atn_dfa_27(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() && tokens[pos] < 54 {
+fn atn_dfa_23(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
         match tokens[pos] {
-            == TK_LIT_QUESTION => {
-                if ends[pos] >= 0 {
-                    return 2;
-                }
-            },
             == TK_LIT_RPAREN => {
                 if pos + 1 < tokens.len() && tokens[pos + 1] < 54 {
                     match tokens[pos + 1] {
@@ -6753,10 +6677,7 @@ fn atn_dfa_27(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
                                 return 2;
                             }
                         },
-                        == TK_ID | == TK_INT | == TK_LIT_this | == TK_LIT_super | == TK_LIT_new | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {
-                            return 3;
-                        },
-                        == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_LPAREN | == TK_LIT_class | == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS | == TK_LIT_PLUS | == TK_LIT_MINUS => {},
+                        == TK_ID | == TK_INT | == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_LPAREN | == TK_LIT_this | == TK_LIT_super | == TK_LIT_class | == TK_LIT_new | == TK_LIT_PLUSPLUS | == TK_LIT_MINUSMINUS | == TK_LIT_PLUS | == TK_LIT_MINUS | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {},
                         _ => {
                             return 2;
                         },
@@ -6776,10 +6697,7 @@ fn atn_dfa_27(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
                     };
                 }
             },
-            == TK_ID | == TK_INT | == TK_WS | == TK_EOF | == TK_ERROR | == TK_LIT_LPAREN | == TK_LIT_this | == TK_LIT_super | == TK_LIT_class | == TK_LIT_new | == TK_LIT_LBRACKET | == TK_LIT_TILDE | == TK_LIT_BANG | == TK_LIT_int => {},
-            _ => {
-                return 2;
-            },
+            _ => {},
         };
     }
     return -1;

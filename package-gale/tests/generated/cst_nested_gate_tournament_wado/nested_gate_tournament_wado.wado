@@ -5059,7 +5059,7 @@ fn atn_gated_0(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TK_IF => {
-                let alt = atn_dfa_6(tokens, ends, pos + 1);
+                let alt = atn_dfa_5(tokens, ends, pos + 1);
                 if alt >= 0 { return alt; }
             },
             == TK_ID => {
@@ -5089,7 +5089,7 @@ fn atn_gated_1(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TK_IF => {
-                let alt = atn_dfa_6(tokens, ends, pos + 1);
+                let alt = atn_dfa_5(tokens, ends, pos + 1);
                 if alt >= 0 { return alt; }
             },
             == TK_ID => {
@@ -5165,14 +5165,11 @@ fn atn_gated_3(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
     return -1;
 }
 
-fn atn_dfa_4(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
+fn atn_dfa_3(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TK_RB => {
                 return 1;
-            },
-            == TK_SEMI => {
-                return 0;
             },
             _ => {},
         };
@@ -5180,7 +5177,7 @@ fn atn_dfa_4(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
     return -1;
 }
 
-fn atn_dfa_6(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
+fn atn_dfa_5(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TK_ID => {
@@ -5188,7 +5185,7 @@ fn atn_dfa_6(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
                     match tokens[pos + 1] {
                         == TK_LB => {
                             if ends[pos + 1] >= 0 {
-                                let alt = atn_dfa_4(tokens, ends, ends[pos + 1] + 1);
+                                let alt = atn_dfa_3(tokens, ends, ends[pos + 1] + 1);
                                 if alt >= 0 { return alt; }
                             }
                         },

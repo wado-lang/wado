@@ -4571,12 +4571,6 @@ global ATN_SIM: AtnSim = atn_decode(&b"\x06\x00\x07\x00\x51\x00\x0c\x00\x00\x00\
 fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<i32>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
-            == TK_LB => {
-                if ends[pos] >= 0 {
-                    let alt = atn_dfa_2(tokens, ends, ends[pos] + 1);
-                    if alt >= 0 { return alt; }
-                }
-            },
             == TK_LET => {
                 return 0;
             },
@@ -4592,12 +4586,6 @@ fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<i32>, ends: &Array<i32>, 
 fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<i32>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
-            == TK_LB => {
-                if ends[pos] >= 0 {
-                    let alt = atn_dfa_2(tokens, ends, ends[pos] + 1);
-                    if alt >= 0 { return alt; }
-                }
-            },
             == TK_LET => {
                 return 0;
             },
@@ -4648,26 +4636,6 @@ fn atn_decide_4(atn: &mut AtnPredictor, tokens: &Array<i32>, ends: &Array<i32>, 
         };
     }
     return atn_predict_once(&ATN_SIM, 4, atn, tokens, pos, TK_EOF, min_prec);
-}
-
-fn atn_dfa_2(tokens: &Array<i32>, ends: &Array<i32>, pos: i32) -> i32 {
-    if pos < tokens.len() {
-        match tokens[pos] {
-            == TK_LB => {
-                if ends[pos] >= 0 {
-                    return 0;
-                }
-            },
-            == TK_LET | == TK_SEMI | == TK_ID => {
-                return 0;
-            },
-            == TK_DOT => {
-                return 1;
-            },
-            _ => {},
-        };
-    }
-    return -1;
 }
 
 global ATN_GROUP_CLOSERS: Array<i32> = [-1, -1, -1, -1, -1, -1, 7, -1, -1, -1, -1, -1];
