@@ -265,6 +265,28 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
     assert gpu.read_backs() == reads_before_halves, "a slot of a pool of halves is a view";
     assert gpu.download(&half_slot).data == [0.25, 7.0] as List<f16>;
 
+    // Picks a kernel ranked, joined as a router joins each of its picks, stay
+    // on the device: the indices it holds as f32s join as f32s do.
+    let scores = Tensor::<f32, [Rows, Pair]> {
+        data: [3.0, 1.0, 4.0, 1.0, 5.0, 9.0],
+        extents: [2, 3],
+    };
+    let others = Tensor::<f32, [Rows, Pair]> {
+        data: [0.0, 8.0, 2.0, 7.0, 1.0, 6.0],
+        extents: [2, 3],
+    };
+    let want_picks: CpuTensor<i64, [Rows, Pair]> = cpu.concatenate(
+        &cpu.arg_max(&cpu.upload(&scores), 1),
+        &cpu.arg_max(&cpu.upload(&others), 1),
+        1,
+    );
+    let first_picks = gpu.arg_max(&gpu.upload(&scores), 1);
+    let second_picks = gpu.arg_max(&gpu.upload(&others), 1);
+    let reads_before_picks = gpu.read_backs();
+    let joined_picks: Placed<i64, [Rows, Pair]> = gpu.concatenate(&first_picks, &second_picks, 1);
+    assert gpu.read_backs() == reads_before_picks, "ranked picks join on the device";
+    println(`joined picks ${apart(&mut gpu, &joined_picks, &want_picks)}`);
+
     // Bytes that end within a word are written with the word padded.
     let odd = gpu.upload(&Tensor::<u8, [Rows]> {
         data: [1, 2, 3, 4, 5],
@@ -394,7 +416,7 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
         let mixing_from = gpu.dispatches();
         let mixed = gpu.executed(&mixing, &arguments, &[]);
         if tokens == 1 {
-            assert gpu.dispatches() - mixing_from == 22, "the routing's 18, then two products a pick";
+            assert gpu.dispatches() - mixing_from == 24, "the routing's 20, then two products a pick";
         }
         let output = typed::<WebGpuBackend, f32, [cases::A, cases::B]>(&gpu, &mixed[0]);
         let expected = cases::mixing(

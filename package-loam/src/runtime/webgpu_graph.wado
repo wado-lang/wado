@@ -513,7 +513,7 @@ impl Graph for WebGpuBackend {
         b: &Placed<E, B>,
         dimension: i32,
     ) -> Placed<E, Out> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        if !E::exact_in_f32() {
+        if !held_as_f32(a, b) {
             return hosted(self.cpu.concatenate(&self.on_cpu(a), &self.on_cpu(b), dimension));
         }
         return Placed::Device(self.joined(&self.device_view(a), &self.device_view(b), dimension));
