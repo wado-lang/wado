@@ -1904,13 +1904,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
         let mut test_count = 0usize;
         for item in &module.items {
-            let body = match item {
-                Item::Test(ast::TestDecl { id, .. }) | Item::Global(ast::GlobalDecl { id, .. }) => {
-                    Some(BodyKey::Own(*id))
-                }
-                _ => None,
-            };
-            self.as_body(body, |this| {
+            self.as_body(BodyKey::of_item(item), |this| {
                 this.annotate_item_decl(item, module, &mut test_count);
             });
             self.annotate_item_bodies(item);

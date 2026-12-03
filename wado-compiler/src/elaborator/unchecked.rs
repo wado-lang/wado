@@ -47,8 +47,8 @@ struct Finder<'a> {
 }
 
 impl Finder<'_> {
-    fn faulted(&self, id: ast::AstId) -> bool {
-        self.sem.faulted_bodies.contains(&BodyKey::Own(id))
+    fn faulted(&self, body: BodyKey) -> bool {
+        self.sem.faulted_bodies.contains(&body)
     }
 
     /// The declarations the call `expr` reaches, one per walk that reached it,
@@ -142,10 +142,7 @@ impl AstVisitor<'_> for Finder<'_> {
     // A faulted body's walk recorded partial facts, and its error is reported
     // already, so the check judges only the bodies the walk settled.
     fn visit_item(&mut self, item: &Item) {
-        if let Item::Test(ast::TestDecl { id, .. }) | Item::Global(ast::GlobalDecl { id, .. }) =
-            item
-            && self.faulted(*id)
-        {
+        if BodyKey::of_item(item).is_some_and(|body| self.faulted(body)) {
             return;
         }
         ast::walk_item(self, item);
@@ -154,7 +151,7 @@ impl AstVisitor<'_> for Finder<'_> {
     fn visit_function(&mut self, func: &ast::Function) {
         ast::walk_function_signature(self, func);
         if let Some(body) = &func.body
-            && !self.faulted(func.id)
+            && !self.faulted(BodyKey::Own(func.id))
         {
             self.visit_block(body);
         }

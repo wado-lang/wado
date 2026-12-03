@@ -1686,7 +1686,6 @@ impl<'a> Reify<'a> {
         out
     }
 
-    /// Add the default bodies of `owner`'s operations to `tir_module`.
     fn reify_operation_defaults(
         &mut self,
         owner: &str,
@@ -11487,10 +11486,8 @@ fn resolved_case_index(case_index: Option<u32>, case_name: &str) -> u32 {
 /// The body a module-level item reifies to a function of its own.
 fn own_body(item: &Item) -> Option<BodyKey> {
     match item {
-        Item::Function(ast::Function { id, .. })
-        | Item::Test(ast::TestDecl { id, .. })
-        | Item::Global(ast::GlobalDecl { id, .. }) => Some(BodyKey::Own(*id)),
-        _ => None,
+        Item::Function(func) => Some(BodyKey::Own(func.id)),
+        _ => BodyKey::of_item(item),
     }
 }
 

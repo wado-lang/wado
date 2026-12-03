@@ -16,7 +16,7 @@ pub(crate) use decls::ModuleDecls;
 pub(crate) use imports::ModuleImports;
 pub(crate) use types::TypeAnnotations;
 
-use crate::ast::AstId;
+use crate::ast::{AstId, GlobalDecl, Item, TestDecl};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::symbol::Symbol;
 use crate::tir::TypeId;
@@ -46,6 +46,19 @@ pub(crate) struct ModuleSemantics {
 pub(crate) enum BodyKey {
     Own(AstId),
     Inherited { block: AstId, method: AstId },
+}
+
+impl BodyKey {
+    /// The body `item` holds as an item, a test's or a global initializer's.
+    /// A function's body is walked, and keyed, as a function.
+    pub(crate) fn of_item(item: &Item) -> Option<BodyKey> {
+        match item {
+            Item::Test(TestDecl { id, .. }) | Item::Global(GlobalDecl { id, .. }) => {
+                Some(BodyKey::Own(*id))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// What one walk of a trait default body records for one impl. Its
