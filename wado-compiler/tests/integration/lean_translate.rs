@@ -270,6 +270,40 @@ pub fn run() -> i32 {
 }
 
 #[test]
+fn a_reference_stored_while_an_assignment_runs_is_refused_once_it_writes() {
+    let source = r#"
+struct P { x: i32 }
+struct H { r: &P }
+fn put(h: &mut H, r: &P) -> i32 { h.r = r; return 2; }
+pub fn run() -> i32 {
+    let p = P { x: 0 };
+    let mut q = P { x: 1 };
+    let mut h = H { r: &p };
+    q.x = put(&mut h, &q);
+    return h.r.x;
+}
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`h`"), "{error}");
+}
+
+#[test]
+fn a_reference_an_earlier_field_takes_is_refused_once_a_later_field_writes() {
+    let source = r#"
+struct P { x: i32 }
+struct H { r: &P, n: i32 }
+fn bump(p: &mut P) -> i32 { p.x += 1; return 0; }
+pub fn run() -> i32 {
+    let mut p = P { x: 1 };
+    let h = H { r: &p, n: bump(&mut p) };
+    return h.r.x + h.n;
+}
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`h`"), "{error}");
+}
+
+#[test]
 fn a_reference_given_in_an_inner_loop_is_refused_once_the_outer_loop_writes() {
     let source = r#"
 struct P { x: i32 }

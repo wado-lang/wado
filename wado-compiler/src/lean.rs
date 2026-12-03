@@ -2479,7 +2479,11 @@ struct Events<'w, 'a> {
     /// Each loop's first and last position.
     loops: Vec<(usize, usize)>,
     open_loops: Vec<usize>,
+    /// Each write, at the position after the operands it waits for.
     writes: Vec<(usize, Path)>,
+    /// Each read of a local, but for one lent `&mut`, which takes no `&`.
+    reads: Vec<(usize, u32)>,
+    lending: bool,
     calls: CallWrites,
     declared: IndexSet<u32>,
     holders: Vec<Holder>,
@@ -2504,6 +2508,8 @@ impl<'w, 'a> Events<'w, 'a> {
             loops: Vec::new(),
             open_loops: Vec::new(),
             writes: Vec::new(),
+            reads: Vec::new(),
+            lending: false,
             calls: CallWrites::WholeLent,
             declared: IndexSet::default(),
             holders: Vec::new(),
@@ -2521,15 +2527,10 @@ impl<'w, 'a> Events<'w, 'a> {
         self.writes.iter().map(|(_, (root, _))| *root).collect()
     }
 
-    fn write(&mut self, place: &TirExpr) {
-        if let Some(path) = place_path(place) {
-            self.writes.push((self.at, path));
-        }
-    }
-
-    /// Record `local`, bound to `source`, as a holder where it holds a
-    /// reference to a place of a type mutated in place.
-    fn hold(&mut self, local: u32, source: &TirExpr) {
+    /// Record `local`, bound to `source`, which ran from position `from` on,
+    /// as a holder where it holds a reference to a place of a type mutated in
+    /// place.
+    fn hold(&mut self, local: u32, source: &TirExpr, from: usize) {
         let Some(func) = self.func else {
             return;
         };
@@ -2538,14 +2539,15 @@ impl<'w, 'a> Events<'w, 'a> {
                 .tr
                 .holds_shared_reference(func.locals[local as usize].type_id)
         {
-            self.record(func, local, source);
+            self.record(func, local, source, from);
         }
     }
 
-    /// Record the local `root` as a holder where `value`, stored somewhere
-    /// inside it, holds a reference to a place of a type mutated in place, or
-    /// is one: a `&mut` lends a `&` to what it refers to.
-    fn store(&mut self, root: u32, value: &TirExpr) {
+    /// Record the local `root` as a holder where `value`, which ran from
+    /// position `from` on and is stored somewhere inside it, holds a reference
+    /// to a place of a type mutated in place, or is one: a `&mut` lends a `&`
+    /// to what it refers to.
+    fn store(&mut self, root: u32, value: &TirExpr, from: usize) {
         let Some(func) = self.func else {
             return;
         };
@@ -2554,17 +2556,36 @@ impl<'w, 'a> Events<'w, 'a> {
             !tt.may_replace_on_assign(referent) || self.tr.holds_shared_reference(referent)
         });
         if refers || self.tr.holds_shared_reference(value.type_id) {
-            self.record(func, root, value);
+            self.record(func, root, value, from);
         }
     }
 
-    fn record(&mut self, func: &TirFunction, local: u32, source: &TirExpr) {
+    /// The holder counts from the first read since `from` of a place it
+    /// reaches: a `&` taken there sees no write before it, and a later read
+    /// cannot vouch for it.
+    fn record(&mut self, func: &TirFunction, local: u32, source: &TirExpr, from: usize) {
+        let reaches = reached(func, self.tr.tt, source);
+        let at = self
+            .reads
+            .iter()
+            .filter(|(at, read)| *at > from && reaches.iter().any(|(root, _)| root == read))
+            .map(|(at, _)| *at)
+            .min()
+            .unwrap_or(self.at);
         self.holders.push(Holder {
             local,
-            at: self.at,
+            at,
             within: self.open_loops.first().copied(),
-            reaches: reached(func, self.tr.tt, source),
+            reaches,
         });
+    }
+
+    /// Visit `expr`'s operands, then take the position its own effect has.
+    fn after_operands(&mut self, expr: &TirExpr) -> usize {
+        let from = self.at;
+        self.walk_expr(expr);
+        self.at += 1;
+        from
     }
 }
 
@@ -2577,16 +2598,18 @@ impl TirRefVisitor for Events<'_, '_> {
                 local_index, value, ..
             } => {
                 self.declared.insert(*local_index);
+                let from = self.at;
                 self.walk_stmt(stmt);
                 if let Some(value) = value {
-                    self.hold(*local_index, value);
+                    self.hold(*local_index, value, from);
                 }
                 return;
             }
             TirStmtKind::LetDestructure { pattern, value } => {
+                let from = self.at;
                 self.walk_stmt(stmt);
                 for index in pattern_bindings(pattern) {
-                    self.hold(index, value);
+                    self.hold(index, value, from);
                 }
                 return;
             }
@@ -2614,24 +2637,42 @@ impl TirRefVisitor for Events<'_, '_> {
         self.at += 1;
         match &expr.kind {
             TirExprKind::Assign { target, value } => {
-                self.write(target);
-                self.walk_expr(expr);
+                let from = self.after_operands(expr);
+                if let Some(path) = place_path(target) {
+                    self.writes.push((self.at, path));
+                }
                 if let TirExprKind::Local { index, .. } = &target.kind {
-                    self.hold(*index, value);
+                    self.hold(*index, value, from);
                 } else if let Some((root, _)) = place_path(target) {
-                    self.store(root, value);
+                    self.store(root, value, from);
                 }
                 return;
             }
+            // The arms run after the bindings, so a read in one never comes
+            // before the scrutinee's.
             TirExprKind::Match {
                 expr: scrutinee,
                 arms,
             } => {
+                let from = self.after_operands(expr);
                 for arm in arms {
                     for index in pattern_bindings(&arm.pattern) {
-                        self.hold(index, scrutinee);
+                        self.hold(index, scrutinee, from);
                     }
                 }
+                return;
+            }
+            TirExprKind::Local { index, .. } if !self.lending => {
+                self.reads.push((self.at, *index));
+            }
+            TirExprKind::Unary {
+                op: TirUnaryOp::MutRef,
+                expr: lent,
+            } if place_path(lent).is_some() => {
+                self.lending = true;
+                self.walk_expr(expr);
+                self.lending = false;
+                return;
             }
             // `&mut p`, or a `&mut` parameter passed on, as `lent_place`
             // reads them. Only a call that lends anything has its callee
@@ -2639,6 +2680,7 @@ impl TirRefVisitor for Events<'_, '_> {
             // callee the program lacks is refused where it is called; until
             // then each `&mut` counts.
             TirExprKind::Call { func, args, .. } => {
+                let from = self.after_operands(expr);
                 let lent: Vec<usize> = (0..args.len())
                     .filter(|&i| {
                         matches!(
@@ -2667,7 +2709,7 @@ impl TirRefVisitor for Events<'_, '_> {
                         {
                             for (j, arg) in args.iter().enumerate() {
                                 if j != i {
-                                    self.store(root, &arg.expr);
+                                    self.store(root, &arg.expr, from);
                                 }
                             }
                         }
@@ -2685,6 +2727,7 @@ impl TirRefVisitor for Events<'_, '_> {
                         }
                     }
                 }
+                return;
             }
             _ => {}
         }
