@@ -168,7 +168,7 @@ struct Translator<'a> {
     param_writes: RefCell<IndexMap<FreeFunctionName, Vec<(usize, Vec<String>)>>>,
     defs: String,
     type_defs: String,
-    /// The statements of `initialize`: one per deferred initializer reached.
+    /// The statements of `init`: one per deferred initializer reached.
     initializers: Vec<String>,
     refused: Vec<LeanError>,
 }
