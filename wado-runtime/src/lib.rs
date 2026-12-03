@@ -39,7 +39,7 @@ impl CustomCodeMemory for LinkedCode {
 }
 
 fn linked_component(engine: &Engine) -> anyhow::Result<Component> {
-    // SAFETY: `wado build --exe` linked these symbols around a `.cwasm` it
+    // SAFETY: `wado exe` linked these symbols around a `.cwasm` it
     // precompiled for this runtime's engine, and the image lives as long as
     // the process and is never written.
     unsafe {

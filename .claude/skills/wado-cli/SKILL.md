@@ -24,6 +24,7 @@ Commands:
   fetch [options]                           Download the project's registry dependencies
   clean [options]                           Evict derived cache state (git worktrees)
   build [options]                           Build the project's worlds from wado.toml
+  exe [options] [file.wado] -o <file>       Link a Wado CLI program into a native executable
   compile [options] <file.wado>             Compile a single Wado source file
   check [options] [file.wado | dir]         Verify a source file and its Kiln generators
   run [options] [file.wado]                 Compile and run a Wado CLI program
@@ -49,7 +50,9 @@ Global options:
 
 `build` works from a `wado.toml` and writes `build/<world>.wasm`. `compile`
 takes exactly one source file; `dump`, `doc`, and `format` take several.
-`check`, `run`, `serve`, and `wit` fall back to the manifest when given no path.
+`check`, `exe`, `run`, `serve`, and `wit` fall back to the manifest when given
+no path. `exe` links what `run` would run into a native executable, with the
+runtime library `WADO_RUNTIME_DIR` names; `tools/test-exe.sh` builds one.
 
 ## Reference Lookup
 

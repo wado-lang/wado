@@ -21,6 +21,7 @@ enum Cmd {
     Fetch,
     Clean,
     Build,
+    Exe,
     Compile,
     Check,
     Run,
@@ -48,6 +49,7 @@ impl Cmd {
         Self::Fetch,
         Self::Clean,
         Self::Build,
+        Self::Exe,
         Self::Compile,
         Self::Check,
         Self::Run,
@@ -75,6 +77,7 @@ impl Cmd {
             Self::Fetch => "fetch",
             Self::Clean => "clean",
             Self::Build => "build",
+            Self::Exe => "exe",
             Self::Compile => "compile",
             Self::Check => "check",
             Self::Run => "run",
@@ -99,6 +102,7 @@ impl Cmd {
             Self::Run | Self::Serve => "[options] [file.wado]",
             Self::Check => "[options] [file.wado | dir]",
             Self::Compile => "[options] <file.wado>",
+            Self::Exe => "[options] [file.wado] -o <file>",
             Self::Wit => "[options] [file.wado | dir]",
             Self::Test => "[options] [files or dirs...]",
             Self::Format | Self::Dump => "[options] <file.wado>...",
@@ -129,6 +133,7 @@ impl Cmd {
             Self::Fetch => "Download the project's registry dependencies",
             Self::Clean => "Evict derived cache state (git worktrees)",
             Self::Build => "Build the project's worlds from wado.toml",
+            Self::Exe => "Link a Wado CLI program into a native executable",
             Self::Compile => "Compile a single Wado source file",
             Self::Check => "Verify a source file and its Kiln generators",
             Self::Run => "Compile and run a Wado CLI program",
@@ -376,6 +381,11 @@ async fn run_cmd(cmd: Cmd, parser: lexopt::Parser) -> Result<(), CliExit> {
             let opts = wado_cli::build::parse_args(parser)?;
             opts.host.install();
             Box::pin(wado_cli::build::run(opts)).await
+        }
+        Cmd::Exe => {
+            let opts = wado_cli::exe::parse_args(parser)?;
+            opts.host.install();
+            Box::pin(wado_cli::exe::run(opts)).await
         }
         // Each subcommand's future is boxed, or this state machine inlines
         // every subcommand's await chain into one and a `--release` build

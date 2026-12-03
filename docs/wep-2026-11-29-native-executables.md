@@ -13,10 +13,10 @@ platform. A build therefore only has to target the host it runs on.
 
 ## Decision
 
-### `wado build --exe` links a native executable
+### `wado exe` links a native executable
 
-`wado build --exe` builds the program and links it, with the host's C toolchain,
-into one executable for the host. The executable holds:
+`wado exe [<file.wado>] -o <file>` builds the program and links it, with the
+host's C toolchain, into one executable for the host. The executable holds:
 
 - the Wado runtime: `wado-host` without its `toolchain` feature, on a wasmtime
   that has no Cranelift;
@@ -24,12 +24,18 @@ into one executable for the host. The executable holds:
 
 Nothing is fetched at build time or at run time.
 
+It is a subcommand of its own rather than a flag of `wado build`. `build`
+writes every world the manifest declares to `build/`. Linking takes one world,
+the command, and the C toolchain besides, so as a flag it excluded most of what
+`build` takes: `-o`, `--lib`, `--world`, `--embed-wit` and `--embed-metadata`.
+As a subcommand it takes `-o` for the executable and none of the rest.
+
 ### The release `wado` carries the runtime as a static library
 
 The release workflow builds the runtime as a static library
 (`libwado_runtime.a`, or `wado_runtime.lib` on Windows) and embeds it in the
 `wado` binary. It also records the native libraries the runtime needs, as
-`rustc --print native-static-libs` reports them, so `wado build --exe` passes
+`rustc --print native-static-libs` reports them, so `wado exe` passes
 the linker the same list.
 
 The C library is linked statically wherever the platform allows it, so the
@@ -45,9 +51,9 @@ executable needs no particular libc version on the user's machine:
 
 ### The component goes in an object file of its own
 
-`wado build --exe` takes the component `wado build` builds for the
-`wasi:cli/command` world, and refuses a package that declares none: the
-executable calls its `run`.
+`wado exe` takes the component `wado run` would run: the named file, or the
+package's `wasi:cli/command` world. It refuses a package that declares none,
+since the executable calls its `run`.
 
 It compiles the component with `Engine::precompile_component`, on an `Engine`
 whose `Config::target` names the host's triple. A target set that way infers no
@@ -82,7 +88,7 @@ runtime library and the compiler come from the same release.
 
 ### A C compiler driver links, and signs on macOS
 
-On Linux and macOS, `wado build --exe` links through `cc`, which on macOS comes
+On Linux and macOS, `wado exe` links through `cc`, which on macOS comes
 with the Xcode Command Line Tools. On macOS the driver passes the linker the SDK
 root and platform version. On Linux it runs with `-static -nostdlib`, and `wado`
 passes musl's objects in place of the host's C library. On Windows it calls MSVC's `link.exe`. That is not on `PATH` in an
@@ -144,7 +150,7 @@ code, all of which Wado emits.
 - [ ] The release workflow embeds that library and its native library list in
   `wado`. The C code of the runtime's dependencies (ring, ittapi) builds for
   musl with clang as the target's C compiler; no musl toolchain is needed.
-- [x] `wado build --exe` precompiles the component, writes its object file and
+- [x] `wado exe` precompiles the component, writes its object file and
   runs the linker on Linux and macOS (x86_64 and aarch64) and on x86_64 Windows.
   On a change to what an executable is linked from, CI runs
   `tools/test-exe.sh`, which links one and runs it, on x86_64 and aarch64 Linux,

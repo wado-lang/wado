@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the runtime library for this host, link example/hello.wado against it
-# with `wado build --exe`, and run the executable. CI runs it on Linux, macOS
+# with `wado exe`, and run the executable. CI runs it on Linux, macOS
 # and Windows, from Git Bash on Windows, where no mise is installed.
 #
 # It takes `wado` from tools/dev-bin.sh, so WADO_PREBUILT and CARGO_TARGET_DIR
@@ -46,7 +46,7 @@ grep -o 'native-static-libs: .*' <<< "${log}" | cut -d' ' -f2- > "${runtime}/nat
 cat "${runtime}/native-static-libs.txt"
 cp "${target_dir}/${target}/debug/${lib}" "${runtime}/"
 
-WADO_RUNTIME_DIR="${runtime}" "${wado}" build --exe "${exe}" example/hello.wado
+WADO_RUNTIME_DIR="${runtime}" "${wado}" exe example/hello.wado -o "${exe}"
 
 # An empty environment shows the executable needs nothing from the build
 # machine's. Windows' own libraries read `SystemRoot`, so it keeps the caller's.
