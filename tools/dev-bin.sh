@@ -102,10 +102,7 @@ if [ -n "${CARGO_TARGET_DIR:-}" ]; then
 elif [ -z "${CARGO_BUILD_TARGET_DIR:-}" ] && ! configured 'target-dir|include'; then
     target_dir="${root}/target"
 else
-    target_dir="$(cd "${root}" && cargo metadata --format-version 1 --no-deps --offline |
-        grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)"
-    # JSON escapes the separator of a Windows path.
-    target_dir="${target_dir//\\\\/\\}"
+    target_dir="$(cd "${root}" && "${top}/tools/cargo-target-dir.sh")"
 fi
 exe="${target_dir}/debug/${bin}"
 state="${target_dir}/debug/.dev-bin/${bin}"
