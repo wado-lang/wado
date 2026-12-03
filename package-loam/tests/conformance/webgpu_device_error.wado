@@ -1,6 +1,6 @@
 //! A pool larger than any buffer the device makes, on an adapter whose limit
-//! a pool can pass: the device reports the error, and the next read back stops the run on it rather than reading what
-//! the invalid buffer left. `wado test` cannot reach a device, so
+//! a pool can pass: the device reports the error, and the next read back stops
+//! the run on it rather than reading what the invalid buffer left. `wado test` cannot reach a device, so
 //! `wado-run-webgpu`'s tests run it:
 //!
 //!     wado run-webgpu package-loam/tests/conformance/webgpu_device_error.wado
@@ -31,8 +31,7 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
         println("no WebGPU adapter");
         return;
     };
-    // A pool counts its words in an i32, so the largest is this; the device
-    // takes the adapter's limit, which may allow it.
+    // A pool counts its words in an i32.
     let largest = i32::MAX as u64 * 4;
     let adapter = Webgpu::get_gpu().request_adapter(null).wait().unwrap();
     if adapter.limits().max_buffer_size() >= largest {
