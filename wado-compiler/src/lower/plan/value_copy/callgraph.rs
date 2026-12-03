@@ -192,7 +192,12 @@ impl CallGraph {
 
     /// Dense id of `func`, or `None` for a callee outside this package.
     pub fn id_of(&self, func: &FunctionRef) -> Option<u32> {
-        self.index.id(&func.module_source, &func.name)
+        self.id(&func.module_source, &func.name)
+    }
+
+    /// Dense id of `module`/`name`, or `None` for a callee outside this package.
+    pub fn id(&self, module: &ModuleSource, name: &str) -> Option<u32> {
+        self.index.id(module, name)
     }
 
     /// Drive a monotone worklist: seed every body function, and each time

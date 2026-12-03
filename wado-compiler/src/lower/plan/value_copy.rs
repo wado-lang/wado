@@ -308,7 +308,13 @@ pub fn plan(
     let indirect_owned_returns =
         ownership::compute_indirect_owned_returns(flat, &conventions.returns_owned);
     let mod_ref = in_span(profiler, "lower/value_copy/mod_ref", || {
-        modref::compute_mod_ref(flat, &return_paths, &conventions.returns_owned, &builtins)
+        modref::compute_mod_ref(
+            flat,
+            &call_graph,
+            &return_paths,
+            &conventions.returns_owned,
+            &builtins,
+        )
     });
     let observed_fields = in_span(profiler, "lower/value_copy/observed", || {
         observed::compute(
