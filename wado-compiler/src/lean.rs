@@ -2639,17 +2639,18 @@ impl TirRefVisitor for Events<'_, '_> {
             TirExprKind::Assign { target, value } => {
                 let from = self.after_operands(expr);
                 if let Some(path) = place_path(target) {
+                    let root = path.0;
                     self.writes.push((self.at, path));
-                }
-                if let TirExprKind::Local { index, .. } = &target.kind {
-                    self.hold(*index, value, from);
-                } else if let Some((root, _)) = place_path(target) {
-                    self.store(root, value, from);
+                    if let TirExprKind::Local { index, .. } = &target.kind {
+                        self.hold(*index, value, from);
+                    } else {
+                        self.store(root, value, from);
+                    }
                 }
                 return;
             }
-            // The arms run after the bindings, so a read in one never comes
-            // before the scrutinee's.
+            // A binding holds from the scrutinee's read, which comes before
+            // any arm's.
             TirExprKind::Match {
                 expr: scrutinee,
                 arms,
