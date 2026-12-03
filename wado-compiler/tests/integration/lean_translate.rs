@@ -493,6 +493,16 @@ pub fn pick(default: i32, value_1: i32, some: i32, Option: i32) -> i32 {
 }
 
 #[test]
+fn an_enum_is_ordered_by_its_declaration() {
+    let source = r#"
+pub enum E { A, B }
+pub fn before(a: E, b: E) -> bool { return a < b; }
+"#;
+    let lean = translate(source, &["before"]).unwrap();
+    assert!(lean.contains("(decide (a.ctorIdx < b.ctorIdx))"), "{lean}");
+}
+
+#[test]
 fn a_renamed_local_and_a_minted_name_never_meet() {
     let source = r#"
 pub fn pick(x: i32) -> i32 {

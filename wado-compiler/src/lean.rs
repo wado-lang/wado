@@ -2289,10 +2289,20 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         if matches!(op, TirBinaryOp::And | TirBinaryOp::Or) {
             return self.short_circuit(left, op, right);
         }
-        let [l, r]: [String; 2] = self
+        let [mut l, mut r]: [String; 2] = self
             .exprs([left, right])?
             .try_into()
             .expect("two operands give two terms");
+        let ordering = matches!(
+            op,
+            TirBinaryOp::Lt | TirBinaryOp::LtEq | TirBinaryOp::Gt | TirBinaryOp::GtEq
+        );
+        // An enum is ordered as it is declared, and Lean orders the indices
+        // of its constructors so.
+        if ordering && matches!(self.tr.tt.get(left.type_id), ResolvedType::Enum { .. }) {
+            l = format!("{l}.ctorIdx");
+            r = format!("{r}.ctorIdx");
+        }
         let boolean = left.type_id == TypeTable::BOOL;
         Ok(match op {
             TirBinaryOp::Add => format!("({l} + {r})"),
