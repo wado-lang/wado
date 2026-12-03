@@ -399,7 +399,7 @@ pub fn inner(o: Option<Option<i32>>) -> i32 {
 #[test]
 fn a_tuple_pattern_of_too_many_alternatives_is_refused() {
     let either = "_::A | _::B";
-    let elements = vec![either; 11].join(", ");
+    let elements = [either; 11].join(", ");
     let source = format!(
         "pub enum E {{ A, B }}\npub fn all(t: [E, E, E, E, E, E, E, E, E, E, E]) -> i32 {{\n    \
          return match t {{ [{elements}] => 1 }};\n}}\n"
