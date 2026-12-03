@@ -27,10 +27,10 @@ use crate::divergence::tir_breaks_to;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
-use crate::optimize::sroa_variant_return::is_gc_ref;
 use crate::name::{
     FreeFunctionName, disambiguated_name, global_init_function, is_compiler_minted, minted_name,
 };
+use crate::optimize::sroa_variant_return::is_gc_ref;
 use crate::prelower_reach::function_key;
 use crate::primitive::PrimitiveType;
 use crate::tir::{
@@ -996,15 +996,12 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 value,
                 ..
             } => {
-                let ty = self.ty(*type_id)?;
-                let keyword = self.binder(*local_index);
-                let name = self.locals[*local_index as usize].clone();
                 // A local declared without a value is written before any read.
                 let value = match value {
                     Some(value) => self.expr(value)?,
                     None => "default".to_string(),
                 };
-                self.line(&format!("{keyword} {name} : {ty} := {value}"));
+                self.bind(*local_index, *type_id, &value)?;
             }
             TirStmtKind::Expr(expr) => self.expr_stmt(expr)?,
             TirStmtKind::Return { value } => {
@@ -1052,6 +1049,15 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         Ok(())
     }
 
+    fn bind(&mut self, local_index: u32, type_id: TypeId, value: &str) -> Result<(), LeanError> {
+        let ty = self.ty(type_id)?;
+        let keyword = self.binder(local_index);
+        let name = &self.locals[local_index as usize];
+        let line = format!("{keyword} {name} : {ty} := {value}");
+        self.line(&line);
+        Ok(())
+    }
+
     /// Bind what `pattern` names in `value`, a Lean term of type `ty`.
     fn destructure(
         &mut self,
@@ -1065,12 +1071,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 local_index,
                 type_id,
                 ..
-            } => {
-                let lean_ty = self.ty(*type_id)?;
-                let keyword = self.binder(*local_index);
-                let name = self.locals[*local_index as usize].clone();
-                self.line(&format!("{keyword} {name} : {lean_ty} := {value}"));
-            }
+            } => self.bind(*local_index, *type_id, value)?,
             TirPattern::Tuple(elements, false) => {
                 let ResolvedType::Tuple(types) = self.tr.tt.get(self.tr.tt.peel_refs(ty)).clone()
                 else {
