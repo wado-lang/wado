@@ -472,15 +472,17 @@ fn "trait_projection_receiver_blanket.wado/trait_projection_receiver_blanket.wad
     let $sroa_result_repr_16: ref Array<i32>;
     let $sroa_result_used_17: i32;
     let $sroa_write_back_18: ref "core:prelude/list.wado//List<i32>";
+    let $licm_end_19: i32;
     let $licm_repr_20: ref Array<i32>;
     let $hfs_index_42: i32;
     $sroa_result_repr_16 = array.new_fixed<i32>();
     $sroa_result_used_17 = 0;
+    $licm_end_19 = it.end;
     $licm_repr_20 = it.repr;
     $hfs_index_42 = it.index;
     b9: block {
         l10: loop {
-            if $hfs_index_42 >= 3 {
+            if $hfs_index_42 >= $licm_end_19 {
                 it.index = $hfs_index_42;
                 break b9;
             }
@@ -496,36 +498,36 @@ fn "trait_projection_receiver_blanket.wado/trait_projection_receiver_blanket.wad
             continue l10;
         };
     };
+    $licm_end_19 = 0;
     $hfs_index_42 = 0;
-    item_23 = 0;
     b13: block {
         l14: loop {
-            break_if b13 (builtin::i64_extend_i32_s(item_23) + 3_i64) >= builtin::i64_extend_i32_s($sroa_result_used_17);
-            drop(builtin::array_get_value<i32>($sroa_result_repr_16, item_23));
-            item_23 = item_23 + 1;
+            break_if b13 (builtin::i64_extend_i32_s($hfs_index_42) + 3_i64) >= builtin::i64_extend_i32_s($sroa_result_used_17);
+            drop(builtin::array_get_value<i32>($sroa_result_repr_16, $hfs_index_42));
             $hfs_index_42 = $hfs_index_42 + 1;
-            drop(builtin::array_get_value<i32>($sroa_result_repr_16, item_23));
-            item_23 = item_23 + 1;
+            $licm_end_19 = $licm_end_19 + 1;
+            drop(builtin::array_get_value<i32>($sroa_result_repr_16, $hfs_index_42));
             $hfs_index_42 = $hfs_index_42 + 1;
-            drop(builtin::array_get_value<i32>($sroa_result_repr_16, item_23));
-            item_23 = item_23 + 1;
+            $licm_end_19 = $licm_end_19 + 1;
+            drop(builtin::array_get_value<i32>($sroa_result_repr_16, $hfs_index_42));
             $hfs_index_42 = $hfs_index_42 + 1;
-            drop(builtin::array_get_value<i32>($sroa_result_repr_16, item_23));
-            item_23 = item_23 + 1;
+            $licm_end_19 = $licm_end_19 + 1;
+            drop(builtin::array_get_value<i32>($sroa_result_repr_16, $hfs_index_42));
             $hfs_index_42 = $hfs_index_42 + 1;
+            $licm_end_19 = $licm_end_19 + 1;
             continue l14;
         };
     };
     b15: block {
         l16: loop {
-            break_if b15 item_23 >= $sroa_result_used_17;
-            drop(builtin::array_get_value<i32>($sroa_result_repr_16, item_23));
-            item_23 = item_23 + 1;
+            break_if b15 $hfs_index_42 >= $sroa_result_used_17;
+            drop(builtin::array_get_value<i32>($sroa_result_repr_16, $hfs_index_42));
             $hfs_index_42 = $hfs_index_42 + 1;
+            $licm_end_19 = $licm_end_19 + 1;
             continue l16;
         };
     };
-    return $hfs_index_42;
+    return $licm_end_19;
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {

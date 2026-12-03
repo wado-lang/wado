@@ -1,25 +1,26 @@
 //! Per-function dirty-set gating for the optimizer fixed-point loop, so a pass
 //! skips what has not changed since it last ran. Each function carries a
 //! monotonic `revision` and each pass a per-function `watermark`;
-//! [`FunctionGate::mark_changed`] bumps the revision and, conservatively, its
-//! 1-hop callers and callees. Keyed by [`FuncId`], the index in `functions`.
+//! [`FunctionGate::mark_changed`] bumps the revision. Keyed by [`FuncId`], the
+//! index in `functions`.
 //!
-//! Every loop pass is optional, the IR being valid without it, so an imprecise
-//! gate costs optimization quality and never correctness. When in doubt, the
-//! propagation marks dirty. What a rewrite stales is the memos' to notice, by
-//! each function's write count (`super::body_memo`), not the gate's.
+//! A change re-dirties the function's callers and callees only for the passes
+//! whose verdict reads its neighbours' bodies ([`READS_NEIGHBOURS`]). Every loop
+//! pass is optional, the IR being valid without it, so a pass that would have
+//! found more in another neighbour costs optimization quality and never
+//! correctness, and over the fuel benchmarks that cost is less than a second
+//! sweep of every large caller. What a rewrite stales is the memos' to notice,
+//! by each function's write count (`super::body_memo`), not the gate's.
 
 use std::sync::Arc;
 
 use cranelift_entity::EntityRef;
 
-use crate::hashmap::IndexSet;
 use crate::nir::FuncId;
-use crate::nir_arena::ExprKind;
 use crate::nir_engine::EngineBuffers;
 use crate::nir_package::NirPackage;
-use crate::nir_visitor::reachable_exprs;
 use crate::optimize::field_facts::BindingsMemo;
+use crate::optimize::inline::body_callees;
 use crate::optimize::writes::EngineFacts;
 use crate::parallel::Executor;
 use crate::type_table::TypeTable;
@@ -67,52 +68,24 @@ gated_passes! {
     CondImplPostPromote,
 }
 
-/// Static call graph over [`FuncId`]s, built once at loop start from each call
-/// node's stamped `func_id`. An indirect or out-of-package call has no edge, and
-/// a pass that restructures calls leaves its out-edges stale — both only cost
-/// 1-hop propagation precision, never correctness, and the rewritten function is
-/// reported dirty regardless.
-struct CallGraph {
-    callees: Vec<Vec<FuncId>>,
-    callers: Vec<Vec<FuncId>>,
-}
-
-impl CallGraph {
-    fn build(project: &NirPackage) -> Self {
-        let n = project.functions.len();
-        // Read the callee off each call node's stamped `func_id` (`FuncId ==
-        // store position`, Phase 4). Every call is born resolved (Phase 5d), so
-        // `func_id` is total here — a `None` would be an unstamped call the
-        // graph conservatively ignores.
-        let mut callees: Vec<Vec<FuncId>> = vec![Vec::new(); n];
-        let mut callers: Vec<Vec<FuncId>> = vec![Vec::new(); n];
-        for (i, func_rc) in project.functions.iter().enumerate() {
-            let func = func_rc.borrow();
-            let Some(body) = func.body.as_ref() else {
-                continue;
-            };
-            let mut seen: IndexSet<FuncId> = IndexSet::default();
-            for e in reachable_exprs(body) {
-                let func_id = match &body.exprs[e].kind {
-                    ExprKind::Call { func_id, .. } => func_id,
-                    _ => continue,
-                };
-                seen.insert(*func_id);
-            }
-            for &callee in &seen {
-                callers[callee.index()].push(FuncId::new(i));
-            }
-            callees[i] = seen.into_iter().collect();
-        }
-        Self { callees, callers }
-    }
-}
+/// The passes that judge a function by its neighbours' bodies. Each rewrites a
+/// signature only where every call site takes the new form, and a return is
+/// scalarized in a caller only once its callee's is.
+const READS_NEIGHBOURS: &[GatedPass] = &[
+    GatedPass::Dae,
+    GatedPass::Drve,
+    GatedPass::SroaParam,
+    GatedPass::SroaVariantReturn,
+];
 
 /// Per-function dirty-set gate. See the module docs.
 pub struct FunctionGate {
     revision: Vec<u64>,
     watermarks: [Vec<u64>; GatedPass::COUNT],
-    graph: CallGraph,
+    /// Each function's callers and callees, from the call nodes when the gate
+    /// is built. A call a pass adds later has no edge, which costs only a
+    /// revisit.
+    neighbours: Vec<Vec<FuncId>>,
     /// The threads a sweep's visits run on.
     exec: Arc<Executor>,
     /// Each body's field bindings, kept across the passes this gate runs.
@@ -124,15 +97,22 @@ impl FunctionGate {
     /// Every function starts dirty (`revision = 1`, watermarks `0`), so the
     /// first iteration processes everything.
     pub fn new(project: &NirPackage, exec: &Arc<Executor>) -> Self {
-        let n = project.functions.len();
-        Self::with_graph(n, CallGraph::build(project), Arc::clone(exec))
+        let mut neighbours: Vec<Vec<FuncId>> = vec![Vec::new(); project.functions.len()];
+        for (i, func) in project.functions.iter().enumerate() {
+            for callee in body_callees(&func.borrow()) {
+                neighbours[callee].push(FuncId::new(i));
+                neighbours[i].push(FuncId::new(callee));
+            }
+        }
+        Self::with_neighbours(neighbours, Arc::clone(exec))
     }
 
-    fn with_graph(n: usize, graph: CallGraph, exec: Arc<Executor>) -> Self {
+    fn with_neighbours(neighbours: Vec<Vec<FuncId>>, exec: Arc<Executor>) -> Self {
+        let n = neighbours.len();
         Self {
             revision: vec![1; n],
             watermarks: std::array::from_fn(|_| vec![0; n]),
-            graph,
+            neighbours,
             exec,
             bindings: BindingsMemo::default(),
         }
@@ -156,18 +136,15 @@ impl FunctionGate {
     /// Grow the side-tables to cover `len` functions. A pass may add functions
     /// mid-loop (`value_copy_demote` appends shallow-copy specializations), so
     /// the gate cannot assume a fixed count. New functions start dirty
-    /// (`revision = 1`, watermark `0`) with no known call-graph edges, so every
-    /// gated pass processes them at least once; their missing edges only reduce
-    /// 1-hop propagation precision (quality, not correctness — see the module
-    /// safety note).
+    /// (`revision = 1`, watermark `0`), so every gated pass processes them at
+    /// least once.
     fn ensure(&mut self, len: usize) {
         while self.revision.len() < len {
             self.revision.push(1);
             for w in &mut self.watermarks {
                 w.push(0);
             }
-            self.graph.callees.push(Vec::new());
-            self.graph.callers.push(Vec::new());
+            self.neighbours.push(Vec::new());
         }
     }
 
@@ -198,23 +175,20 @@ impl FunctionGate {
             .collect()
     }
 
-    /// Record that `func`'s body changed: bump its revision and, conservatively,
-    /// its 1-hop call-graph neighbours (callers and callees).
+    /// Record that `func`'s body changed: every gated pass visits it again, and
+    /// each pass in [`READS_NEIGHBOURS`] its callers and callees.
     pub fn mark_changed(&mut self, func: FuncId) {
         self.ensure(func.index() + 1);
-        let i = func.index();
-        self.revision[i] += 1;
-        for &c in &self.graph.callers[i] {
-            self.revision[c.index()] += 1;
-        }
-        for &c in &self.graph.callees[i] {
-            self.revision[c.index()] += 1;
+        self.revision[func.index()] += 1;
+        for &neighbour in &self.neighbours[func.index()] {
+            for &pass in READS_NEIGHBOURS {
+                self.watermarks[pass as usize][neighbour.index()] = 0;
+            }
         }
     }
 
     /// Make `pass` revisit `func` although its body did not change: something
-    /// `pass` reads about the rest of the program did. No other pass, and no
-    /// neighbour, is touched.
+    /// `pass` reads about the rest of the program did. No other pass is touched.
     pub fn revisit(&mut self, pass: GatedPass, func: FuncId) {
         self.ensure(func.index() + 1);
         self.watermarks[pass as usize][func.index()] = 0;
@@ -245,7 +219,7 @@ impl FunctionGate {
 
     /// Drive a gate-aware per-function pass over one sweep, on the gate's
     /// threads: visit each function pending for `pass` when the sweep starts,
-    /// mark each seen, and mark the changed ones and their neighbours dirty once
+    /// mark each seen, and mark the changed ones dirty once
     /// the sweep ends. A visit holds its own function mutably and reads
     /// everything else as the sweep found it, so neither the order the visits
     /// run in nor what one rewrites changes what another sees (WEP: Parallel
@@ -298,8 +272,8 @@ impl FunctionGate {
             .collect()
     }
 
-    /// Mark the sweep's functions seen, then the changed ones and their
-    /// neighbours dirty. Returns whether any changed.
+    /// Mark the sweep's functions seen, then the changed ones dirty. Returns
+    /// whether any changed.
     fn close_sweep(&mut self, pass: GatedPass, pending: &[FuncId], changed: &[bool]) -> bool {
         for &fid in pending {
             self.seen(pass, fid);
@@ -319,21 +293,35 @@ impl FunctionGate {
 mod tests {
     use super::*;
 
-    /// Build a gate with `n` functions and an explicit call graph, bypassing
-    /// `NirPackage` so the propagation algebra can be tested in isolation.
-    fn gate_with_graph(n: usize, edges: &[(usize, usize)]) -> FunctionGate {
-        let mut callees: Vec<Vec<FuncId>> = vec![Vec::new(); n];
-        let mut callers: Vec<Vec<FuncId>> = vec![Vec::new(); n];
-        for &(caller, callee) in edges {
-            callees[caller].push(FuncId::new(callee));
-            callers[callee].push(FuncId::new(caller));
+    /// A gate over `n` functions with no calls, bypassing `NirPackage`.
+    fn gate(n: usize) -> FunctionGate {
+        FunctionGate::with_neighbours(vec![Vec::new(); n], Arc::default())
+    }
+
+    #[test]
+    fn mark_changed_revisits_neighbours_for_passes_reading_them() {
+        // 0 calls 1, 1 calls 2.
+        let neighbours = vec![
+            vec![FuncId::new(1)],
+            vec![FuncId::new(0), FuncId::new(2)],
+            vec![FuncId::new(1)],
+        ];
+        let mut gate = FunctionGate::with_neighbours(neighbours, Arc::default());
+        for p in [GatedPass::SroaVariantReturn, GatedPass::PeepholePre] {
+            for i in 0..3 {
+                gate.seen(p, FuncId::new(i));
+            }
         }
-        FunctionGate::with_graph(n, CallGraph { callees, callers }, Arc::default())
+        gate.mark_changed(FuncId::new(1));
+        for i in [0, 2] {
+            assert!(gate.needs(GatedPass::SroaVariantReturn, FuncId::new(i)));
+            assert!(!gate.needs(GatedPass::PeepholePre, FuncId::new(i)));
+        }
     }
 
     #[test]
     fn fresh_gate_needs_every_function() {
-        let mut gate = gate_with_graph(3, &[]);
+        let mut gate = gate(3);
         for i in 0..3 {
             assert!(gate.needs(GatedPass::PeepholePre, FuncId::new(i)));
         }
@@ -341,7 +329,7 @@ mod tests {
 
     #[test]
     fn seen_clears_need_until_next_change() {
-        let mut gate = gate_with_graph(2, &[]);
+        let mut gate = gate(2);
         let f = FuncId::new(0);
         gate.seen(GatedPass::PeepholePre, f);
         assert!(!gate.needs(GatedPass::PeepholePre, f));
@@ -352,29 +340,13 @@ mod tests {
     }
 
     #[test]
-    fn mark_changed_propagates_one_hop_both_directions() {
-        // 0 -> 1 -> 2 (0 calls 1, 1 calls 2).
-        let mut gate = gate_with_graph(3, &[(0, 1), (1, 2)]);
-        for p in [GatedPass::PeepholePre, GatedPass::CopyProp] {
-            for i in 0..3 {
-                gate.seen(p, FuncId::new(i));
-            }
-        }
-        // Changing the middle function dirties its caller (0) and callee (2).
-        gate.mark_changed(FuncId::new(1));
-        assert!(gate.needs(GatedPass::PeepholePre, FuncId::new(0)));
-        assert!(gate.needs(GatedPass::PeepholePre, FuncId::new(1)));
-        assert!(gate.needs(GatedPass::PeepholePre, FuncId::new(2)));
-    }
-
-    #[test]
     fn peephole_pre_and_post_are_independent_columns() {
         // The pre- and post-inline peephole runs apply different rule sets, so
         // each owns its own watermark column. After the pre-inline run catches
         // up on a function, the post-inline run must still process it — with a
         // shared column it would have been wrongly skipped, never applying the
         // post-inline-only rules (ref_elim / elide_box_local / labeled_block_fusion).
-        let mut gate = gate_with_graph(1, &[]);
+        let mut gate = gate(1);
         let f = FuncId::new(0);
         gate.seen(GatedPass::PeepholePre, f);
         assert!(!gate.needs(GatedPass::PeepholePre, f));
@@ -383,7 +355,7 @@ mod tests {
 
     #[test]
     fn catch_up_drains_the_column_until_a_change() {
-        let mut gate = gate_with_graph(2, &[]);
+        let mut gate = gate(2);
         gate.catch_up(GatedPass::ParamSpec, 2);
         assert!(!gate.any_pending(GatedPass::ParamSpec, 2));
         assert!(gate.any_pending(GatedPass::CopyProp, 2));
@@ -392,22 +364,20 @@ mod tests {
     }
 
     #[test]
-    fn mark_changed_leaves_non_neighbours_clean() {
-        // 0 -> 1; function 2 is unrelated.
-        let mut gate = gate_with_graph(3, &[(0, 1)]);
+    fn mark_changed_dirties_only_that_function() {
+        let mut gate = gate(3);
         for i in 0..3 {
             gate.seen(GatedPass::PeepholePre, FuncId::new(i));
         }
-        gate.mark_changed(FuncId::new(0));
+        gate.mark_changed(FuncId::new(1));
+        assert!(!gate.needs(GatedPass::PeepholePre, FuncId::new(0)));
+        assert!(gate.needs(GatedPass::PeepholePre, FuncId::new(1)));
         assert!(!gate.needs(GatedPass::PeepholePre, FuncId::new(2)));
     }
 
     #[test]
     fn run_gated_processes_only_dirty_and_reports_changes() {
-        // 0 -> 1; functions 0,1,2. Mark all seen for Peephole, then run a
-        // CopyProp pass that changes function 2; only dirty functions are
-        // visited, and the change propagates to function 2's (none) neighbours.
-        let mut gate = gate_with_graph(3, &[(0, 1)]);
+        let mut gate = gate(3);
         for i in 0..3 {
             gate.seen(GatedPass::CopyProp, FuncId::new(i));
         }
@@ -419,8 +389,7 @@ mod tests {
                 .collect()
         };
         assert_eq!(visited(&mut gate), Vec::<FuncId>::new());
-        // Dirty function 1 (and its caller 0 via propagation), then run again.
         gate.mark_changed(FuncId::new(1));
-        assert_eq!(visited(&mut gate), vec![FuncId::new(0), FuncId::new(1)]);
+        assert_eq!(visited(&mut gate), vec![FuncId::new(1)]);
     }
 }

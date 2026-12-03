@@ -117,7 +117,7 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(27)
 
-type "functype//opt_dropped_value_in_if_let_arm.wado/distinct_names" = fn(ref "core:prelude/list.wado//List<opt_dropped_value_in_if_let_arm.wado/Elem>") -> i32;  // TypeId(28)
+type "functype//opt_dropped_value_in_if_let_arm.wado/distinct_names" = fn(ref "Array<opt_dropped_value_in_if_let_arm.wado/Elem>", i32) -> i32;  // TypeId(28)
 
 type "functype//opt_dropped_value_in_if_let_arm.wado/run" = fn();  // TypeId(29)
 
@@ -235,24 +235,22 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "opt_dropped_value_in_if_let_arm.wado/distinct_names"(elems) {
+fn "opt_dropped_value_in_if_let_arm.wado/distinct_names"($mv$elems$repr, $mv$elems$used) {
     let n: ref "core:prelude/string.wado//String";
     let ref_val: ref "opt_dropped_value_in_if_let_arm.wado//Elem";
     let e_28: i32;
     let b: i32;
     let $sroa_names_inner_43: ref "core:collections/treemap.wado//TreeMap<core:prelude/string.wado/String,()>";
-    let $sroa_$iter_0_repr_46: ref "Array<opt_dropped_value_in_if_let_arm.wado/Elem>";
     let $sroa_$iter_0_index_47: i32;
     let $licm_log_49: ref "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,()>";
     let $licm_keys_50: ref "Array<core:prelude/string.wado/String>";
     $sroa_names_inner_43 = struct.new "core:collections/treemap.wado//TreeMap<core:prelude/string.wado/String,()>" { log: struct.new "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,()>" { keys: builtin::array_new<ref "core:prelude/string.wado//String">(0), values: builtin::array_new<()>(0), alive: builtin::array_new<bool>(0), count: 0, size: 0 }, slots: builtin::array_new<i32>(0), nkeys: builtin::array_new<ref "core:prelude/string.wado//String">(0), kids: builtin::array_new<i32>(0), lens: builtin::array_new<i32>(0), nodes: 0, root: -1, height: 0 };
-    $sroa_$iter_0_repr_46 = elems.repr;
     $sroa_$iter_0_index_47 = 0;
     $licm_keys_50 = local.tee $licm_log_49($sroa_names_inner_43.log).keys;
     b0: block {
         l1: loop {
-            break_if b0 $sroa_$iter_0_index_47 >= 4;
-            ref_val = builtin::array_get_value<ref "opt_dropped_value_in_if_let_arm.wado//Elem">($sroa_$iter_0_repr_46, $sroa_$iter_0_index_47);
+            break_if b0 $sroa_$iter_0_index_47 >= $mv$elems$used;
+            ref_val = builtin::array_get_value<ref "opt_dropped_value_in_if_let_arm.wado//Elem">($mv$elems$repr, $sroa_$iter_0_index_47);
             $sroa_$iter_0_index_47 = $sroa_$iter_0_index_47 + 1;
             if ref.test "opt_dropped_value_in_if_let_arm.wado//Elem::Name"(ref_val) {
                 n = ref.cast "opt_dropped_value_in_if_let_arm.wado//Elem::Name"(ref_val).payload_0;
@@ -289,7 +287,7 @@ fn "opt_dropped_value_in_if_let_arm.wado/run"() with Stdout {
     let tens: i32;
     let $sroa_t_h0_141: i32;
     let start_188: i32;
-    $sroa_t_h0_141 = "opt_dropped_value_in_if_let_arm.wado/distinct_names"(struct.new "core:prelude/list.wado//List<opt_dropped_value_in_if_let_arm.wado/Elem>" { repr: array.new_fixed<ref "opt_dropped_value_in_if_let_arm.wado//Elem">(struct.new "opt_dropped_value_in_if_let_arm.wado//Elem::Name" { discriminant: 0, payload_0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 } }, struct.new "opt_dropped_value_in_if_let_arm.wado//Elem::Num" { discriminant: 1, payload_0: black_box(1) }, struct.new "opt_dropped_value_in_if_let_arm.wado//Elem::Name" { discriminant: 0, payload_0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(98), used: 1 } }, struct.new "opt_dropped_value_in_if_let_arm.wado//Elem::Name" { discriminant: 0, payload_0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 } }), used: 4 });
+    $sroa_t_h0_141 = "opt_dropped_value_in_if_let_arm.wado/distinct_names"(struct.new "core:prelude/list.wado//List<opt_dropped_value_in_if_let_arm.wado/Elem>" { repr: array.new_fixed<ref "opt_dropped_value_in_if_let_arm.wado//Elem">(struct.new "opt_dropped_value_in_if_let_arm.wado//Elem::Name" { discriminant: 0, payload_0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 } }, struct.new "opt_dropped_value_in_if_let_arm.wado//Elem::Num" { discriminant: 1, payload_0: black_box(1) }, struct.new "opt_dropped_value_in_if_let_arm.wado//Elem::Name" { discriminant: 0, payload_0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(98), used: 1 } }, struct.new "opt_dropped_value_in_if_let_arm.wado//Elem::Name" { discriminant: 0, payload_0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 } }), used: 4 }.repr, 4);
     out_15 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__internal_push_view_24: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_24;
