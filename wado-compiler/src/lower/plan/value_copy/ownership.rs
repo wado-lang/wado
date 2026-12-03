@@ -17,9 +17,9 @@ use super::retention::CallRetention;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::plan::value_copy::analyze::{is_owned_value, returned_value};
-use crate::parallel::Executor;
 use crate::lower::plan::value_copy::place::ReturnPaths;
 use crate::lower::plan::value_copy::{analyze, hands_out_payload};
+use crate::parallel::Executor;
 use crate::tir::{
     BuiltinDeclarations, CallArg, FunctionKind, FunctionRef, LetStorage, TirExpr, TirExprKind,
     TirFunction, TirParam, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
