@@ -339,6 +339,16 @@ test "a dart closure binds in itself, and only a declared pattern binds" {
     assert classes == expected;
 }
 
+test "a dart name binds only where a rule's every reading binds it, and in the signature it belongs to" {
+    let source = "int cursor = 0; void f(List<int> xs, int cb(int send)) { for (cursor in xs) { send(); } final r = (x: cursor,); x; }";
+    let classes = name_classes(&read_dart("a.dart", source).unwrap());
+    let expected: List<String> = [
+        "int=Type", "cursor=Spelled", "f=Name", "List=Type", "int=Type", "xs=Name", "int=Type", "cb=Name", "int=Type",
+        "send=Name", "cursor=Spelled", "xs=Name", "send=Spelled", "r=Name", "x=Spelled", "cursor=Spelled", "x=Spelled",
+    ];
+    assert classes == expected;
+}
+
 test "a dart class keeps the spelling of its members and types" {
     let source = "class Box<E> extends Base { final E item; static const n = 1; Box(this.item); int get size => item.length; } late final int top;";
     let classes = name_classes(&read_dart("a.dart", source).unwrap());

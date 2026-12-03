@@ -14,7 +14,6 @@ use {
     RK_EXPRESSION_STATEMENT,
     RK_EXTENSION_DECLARATION,
     RK_EXTENSION_TYPE_DECLARATION,
-    RK_FOR_IN_LOOP_PREFIX,
     RK_FUNCTION_EXPRESSION,
     RK_FUNCTION_EXPRESSION_WITHOUT_CASCADE,
     RK_FUNCTION_FORMAL_PARAMETER,
@@ -33,6 +32,7 @@ use {
     RK_OUTER_PATTERN_DECLARATION_PREFIX,
     RK_PATTERN_FIELD,
     RK_RECORD_FIELD,
+    RK_RECORD_LITERAL_NO_CONST,
     RK_RECORD_TYPE_FIELD,
     RK_RECORD_TYPE_NAMED_FIELD,
     RK_SETTER_SIGNATURE,
@@ -74,7 +74,7 @@ global GRAMMAR: Grammar = Grammar {
     binds: [
         RK_INITIALIZED_IDENTIFIER as i32, RK_DECLARED_IDENTIFIER as i32, RK_SIMPLE_FORMAL_PARAMETER as i32,
         RK_FUNCTION_FORMAL_PARAMETER as i32, RK_VARIABLE_PATTERN as i32, RK_TYPE_PARAMETER as i32, RK_LABEL as i32,
-        RK_CATCH_PART as i32, RK_FOR_IN_LOOP_PREFIX as i32,
+        RK_CATCH_PART as i32,
     ],
     // Dart's grammar reads `x` in `final (x, y) = p;` as a constant pattern,
     // which binds there and names a constant in a `case`.
@@ -84,17 +84,19 @@ global GRAMMAR: Grammar = Grammar {
     scopes: [
         RK_TOP_LEVEL_DECLARATION as i32, RK_MEMBER_DECLARATION as i32, RK_LOCAL_FUNCTION_DECLARATION as i32,
         RK_FUNCTION_EXPRESSION as i32, RK_FUNCTION_EXPRESSION_WITHOUT_CASCADE as i32, RK_FUNCTION_PRIMARY as i32,
-        RK_CLASS_DECLARATION as i32, RK_MIXIN_DECLARATION as i32, RK_EXTENSION_DECLARATION as i32,
-        RK_EXTENSION_TYPE_DECLARATION as i32, RK_ENUM_TYPE as i32, RK_TYPE_ALIAS as i32,
+        RK_FUNCTION_FORMAL_PARAMETER as i32, RK_CLASS_DECLARATION as i32, RK_MIXIN_DECLARATION as i32,
+        RK_EXTENSION_DECLARATION as i32, RK_EXTENSION_TYPE_DECLARATION as i32, RK_ENUM_TYPE as i32, RK_TYPE_ALIAS as i32,
     ],
     types: [RK_TYPE_NAME as i32, RK_TYPE_WITH_PARAMETERS as i32],
-    // A named argument's `label` is held by `argument`, and a field outranks
-    // a binding, so the label names the callee's parameter. A class's fields
+    // A named argument's `label` is held by `argument`, and a one-field record's
+    // by `recordLiteralNoConst`; a field outranks a binding, so the label names
+    // the parameter or the record field. A class's fields
     // and a library's variables are declared by `initializedIdentifierList`,
     // which a local's declaration never holds.
     fields: [
-        RK_ARGUMENT as i32, RK_INITIALIZED_IDENTIFIER_LIST as i32, RK_RECORD_FIELD as i32, RK_PATTERN_FIELD as i32,
-        RK_RECORD_TYPE_FIELD as i32, RK_RECORD_TYPE_NAMED_FIELD as i32,
+        RK_ARGUMENT as i32, RK_INITIALIZED_IDENTIFIER_LIST as i32, RK_RECORD_FIELD as i32,
+        RK_RECORD_LITERAL_NO_CONST as i32, RK_PATTERN_FIELD as i32, RK_RECORD_TYPE_FIELD as i32,
+        RK_RECORD_TYPE_NAMED_FIELD as i32,
     ],
     qualifiers: [TK_LIT_DOT, TK_LIT_QUESTIONDOT, TK_LIT_DOTDOT, TK_LIT_QUESTIONDOTDOT],
 };

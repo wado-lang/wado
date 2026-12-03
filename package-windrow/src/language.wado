@@ -35,8 +35,9 @@ pub enum TestMark {
 /// whose name a holder binds: a variable, a parameter, a generic parameter, a
 /// label. `binds_within` pairs a node kind that binds only inside a node of the
 /// second kind with that kind, for a pattern that elsewhere names a constant.
-/// A binding is in scope throughout
-/// the nearest enclosing node of a `scopes` kind. `types` are the node kinds
+/// A binding is in scope throughout the nearest `scopes` node enclosing its
+/// binder, so a function-typed parameter binds its own name in the enclosing
+/// function and its parameters' names in itself. `types` are the node kinds
 /// whose name is a type's. `fields` are the node kinds whose name is a
 /// field's, and `qualifiers` the tokens after which a name elsewhere is a
 /// member of what precedes it.
@@ -138,15 +139,22 @@ pub fn read(
                 roles.push(Role::Declaration);
                 return;
             }
-            let binding = held_by(&grammar.binds)
-                || grammar.binds_within
-                    .iter_ref()
-                    .any(|pair| held_by(&[pair.0]) && open.iter_ref().any(|n| node_kinds[*n] == pair.1));
-            if !binding || open.iter_ref().any(|n| test_code[*n]) {
+            let binds_at = |at: i32| {
+                let node_kind = node_kinds[open[at]];
+                return grammar.binds.contains(&node_kind)
+                    || grammar.binds_within
+                        .iter_ref()
+                        .any(|pair| pair.0 == node_kind && open.iter_ref().any(|n| node_kinds[*n] == pair.1));
+            };
+            let mut binder = open.len() - 1;
+            while binder >= holders && !binds_at(binder) {
+                binder -= 1;
+            }
+            if binder < holders || open.iter_ref().any(|n| test_code[*n]) {
                 roles.push(Role::Reference);
                 return;
             }
-            let mut at = open.len() - 1;
+            let mut at = binder - 1;
             while at >= 0 && !grammar.scopes.contains(&node_kinds[open[at]]) {
                 at -= 1;
             }
