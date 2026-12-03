@@ -347,8 +347,8 @@ impl WorldRegistry {
 
     /// Every export name across all registered worlds. A user function whose
     /// name matches one is a potential world entry point — liveness seeds it so
-    /// a misdeclared entry (e.g. `fn run()` without `export`) survives reify
-    /// gating and reaches the world-conformance check.
+    /// a misdeclared entry (e.g. `fn run()` without `export`) survives the
+    /// prune after reify and reaches the world-conformance check.
     pub fn all_export_names(&self) -> impl Iterator<Item = &str> {
         self.worlds
             .values()

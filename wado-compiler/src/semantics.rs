@@ -79,8 +79,8 @@ pub struct Semantics {
     /// Shared elaborator state from [`Elaborator::annotate_modules`], paired with
     /// `is_complete` to distinguish three outcomes: `(None, false)` — analyze or
     /// resolve bailed, leaving only `symbols` + `ast_indices`; `(Some(_), false)`
-    /// — annotate finished but `build_tir` bailed; `(Some(_), true)` — full
-    /// success. Batch compilation rejects all but the last.
+    /// — annotate finished but the body walk or reify bailed; `(Some(_), true)`
+    /// — full success. Batch compilation rejects all but the last.
     pub(crate) state: Option<AnnotateState>,
     /// Which module's parse minted each id space, over the loaded modules. Lets
     /// bare-`AstId` facts be resolved back to their owning module (spans, URIs)
@@ -96,11 +96,11 @@ pub struct Semantics {
     pub(crate) fact_home: IndexMap<(AstId, FactKind), u32>,
     /// TIR modules produced by [`crate::elaborator::Elaborator::build_tir_from_state`].
     /// The batch compiler consumes these directly; LSP queries ignore them.
-    /// Empty when `build_tir` did not run or bailed.
+    /// Empty when the body walk or reify bailed.
     pub(crate) tir_modules: IndexMap<ModuleSource, TirModule>,
     /// Source-level liveness produced between `annotate_bodies` and `reify`.
     /// `dead_items` feeds the unused-diagnostics emitter; `emit_live` is the
-    /// set reify gates emission on. Empty when annotate did not complete.
+    /// set the reified TIR is pruned to. Empty when annotate did not complete.
     pub(crate) liveness: Liveness,
     /// True when every analysis phase ran to completion without bailing.
     /// Batch compilation refuses to continue when this is false; LSP queries
@@ -1496,8 +1496,7 @@ pub async fn semantics<H: CompilerHost>(
     host: &H,
     filename: Option<&str>,
 ) -> Semantics {
-    // TIR too, for the consumers that read `tir_modules`.
-    semantics_for_world(source, host, filename, None, InvocationIndex::new(), true).await
+    semantics_for_world(source, host, filename, None, InvocationIndex::new()).await
 }
 
 /// [`semantics`] with the target world and kiln redirects threaded through, so a
@@ -1507,14 +1506,13 @@ pub async fn semantics<H: CompilerHost>(
 /// `core:kiln/generator` world; `invocations` redirects `use … with { generator }`
 /// clauses to their generated modules. A caller re-analyzing a kiln consumer must
 /// pass the same values the compile used, or the load fails and analysis reports
-/// incomplete. `build_tir` is as in [`semantics_of`].
+/// incomplete.
 pub async fn semantics_for_world<H: CompilerHost>(
     source: &str,
     host: &H,
     filename: Option<&str>,
     target_world: Option<&str>,
     invocations: InvocationIndex,
-    build_tir: bool,
 ) -> Semantics {
     semantics_for_world_erased(
         source,
@@ -1522,7 +1520,6 @@ pub async fn semantics_for_world<H: CompilerHost>(
         filename,
         target_world,
         invocations,
-        build_tir,
     )
     .await
 }
@@ -1533,7 +1530,6 @@ fn semantics_for_world_erased<'a>(
     filename: Option<&'a str>,
     target_world: Option<&'a str>,
     invocations: InvocationIndex,
-    build_tir: bool,
 ) -> LocalBoxFuture<'a, Semantics> {
     Box::pin(semantics_for_world_body(
         source,
@@ -1541,7 +1537,6 @@ fn semantics_for_world_erased<'a>(
         filename,
         target_world,
         invocations,
-        build_tir,
     ))
 }
 
@@ -1551,7 +1546,6 @@ async fn semantics_for_world_body(
     filename: Option<&str>,
     target_world: Option<&str>,
     invocations: InvocationIndex,
-    build_tir: bool,
 ) -> Semantics {
     let parsed = parse(source);
     // Surface every recovered lex/parse error, then analyze the partial AST
@@ -1571,7 +1565,7 @@ async fn semantics_for_world_body(
                 &mut loaded.modules,
                 &mut loaded.cm_source_interfaces,
             );
-            semantics_of_erased(loaded, host, LogLevel::default(), build_tir)
+            semantics_of_erased(loaded, host, LogLevel::default())
         }
         Err(e) => {
             let logger = Logger::new(host, LogLevel::default());
@@ -1611,29 +1605,25 @@ impl Semantics {
 
 /// Stage 3 of the frontend: analyze + resolve over an already-loaded module set.
 /// Pairs with [`crate::parse`] and [`crate::load`]; [`semantics`] wraps all
-/// three. `build_tir` decides whether reify runs — the LSP engine passes `false`
-/// since it reads facts and never TIR. Always returns a [`Semantics`]: on bail
-/// the downstream fields are empty and [`Semantics::is_complete`] is `false`.
+/// three. Always returns a [`Semantics`]: on bail the downstream fields are
+/// empty and [`Semantics::is_complete`] is `false`.
 pub fn semantics_of<H: CompilerHost>(
     loaded: loader::LoadResult,
     host: &H,
     log_level: LogLevel,
-    build_tir: bool,
 ) -> Semantics {
-    semantics_of_erased(loaded, &ErasedHost::new(host), log_level, build_tir)
+    semantics_of_erased(loaded, &ErasedHost::new(host), log_level)
 }
 
 fn semantics_of_erased(
     loaded: loader::LoadResult,
     host: &ErasedHost<'_>,
     log_level: LogLevel,
-    build_tir: bool,
 ) -> Semantics {
     let logger = Logger::new(host, log_level);
     semantics_with_logger(
         loaded,
         &logger,
-        build_tir,
         None,
         None,
         &LivenessScope::Compilation,
@@ -1649,7 +1639,6 @@ fn semantics_of_erased(
 pub(crate) fn semantics_with_logger<H: CompilerHost>(
     mut load_result: loader::LoadResult,
     logger: &Logger<'_, H>,
-    build_tir: bool,
     coverage: Option<CoverageScope>,
     profile: Option<Applied<'_>>,
     liveness_scope: &LivenessScope,
@@ -1757,7 +1746,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
     // use→def edges: LSP and batch compilation both read what the elaborator
     // recorded, with no second lexical scan to drift out of sync. On Bail the
     // partial facts are still routed so cursor queries work against whatever
-    // bodies were reached. `build_tir == false` stops after `annotate_bodies`.
+    // bodies were reached.
     let (tir_modules, lower_ok) = {
         let _span = logger.span("elaborate/build_tir");
         match Elaborator::build_tir_from_state(
@@ -1767,7 +1756,6 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
             load_result.entry_module_source.clone(),
             logger,
             snapshot.as_deref(),
-            build_tir,
             coverage,
             profile,
             liveness_scope,
@@ -2058,7 +2046,6 @@ mod tests {
         semantics_with_logger(
             loaded,
             &Logger::new(&host, LogLevel::default()),
-            true,
             coverage,
             profile.map(|profile| profile.applied(pgo::Thresholds::default())),
             &LivenessScope::Compilation,
@@ -2412,6 +2399,41 @@ mod tests {
         assert_eq!(markers["serves"], ["cold_path"]);
         // Its else block's panic, and the `panic("b")` after it.
         assert_eq!(markers["traps_after_a_loop"], ["cold_path"; 2]);
+    }
+
+    /// The prune after reify drops a function's `unchecked` twin with the
+    /// function, so no kept function calls one that was pruned.
+    #[test]
+    fn a_dead_function_is_pruned_with_its_unchecked_twin() {
+        // The entry module is emitted whole, so the dead function lives in
+        // another.
+        let host = InMemoryCompilerHost::with_files(&[(
+            "./lib.wado",
+            "fn helper(n: i32) -> i32 { return n; }
+             fn dead(n: i32) -> i32 contract n > 0 { return helper(n); }
+             pub fn live() {}",
+        )]);
+        let sem = block_on(semantics(
+            r#"use { live } from "./lib.wado";
+               export fn run() { live(); }"#,
+            &host,
+            Some("entry.wado"),
+        ));
+        assert!(sem.is_complete(), "{:?}", host.diagnostics());
+        let (_, lib) = (sem.tir_modules.iter())
+            .find(|(source, _)| source.to_string().ends_with("lib.wado"))
+            .expect("the entry imports lib.wado");
+        let kept: Vec<String> = (lib.functions.iter())
+            .map(|f| f.borrow().name.clone())
+            .collect();
+        assert!(
+            kept.iter().any(|name| name.contains("live")),
+            "kept {kept:?}"
+        );
+        assert!(
+            !kept.iter().any(|name| name.contains("dead")),
+            "kept {kept:?}"
+        );
     }
 
     /// What an `iter_*` yields is what a point lookup answers, so the entry a

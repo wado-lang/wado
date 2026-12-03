@@ -95,10 +95,8 @@ old meaning. The place classification was found twice, then the capture
 prepass, as a compiler crash. Last was the move check, which admitted a
 dangling reference.
 
-The checks read the AST for three reasons. The language service builds
-`Semantics` with `build_tir` off, so it has no TIR. Reify emits only live
-functions, so a check over TIR would miss a dead function's error. And reify
-marks moves from the modes, so the modes must exist before reify runs.
+The checks read the AST because reify marks moves from the modes, so the modes
+must exist before reify runs.
 
 Two neighbours are not of this kind. `stale_reference` already reads TIR, after
 monomorphization, since it judges each instance. `unused_variables` reads
@@ -119,9 +117,8 @@ Checks                     — TIR in, diagnostics out
 
 Until
 [the checks read sugar rather than TIR](#the-checks-read-sugar-rather-than-tir),
-the code still differs from this design. The checks read the AST, reify gates
-on liveness and `build_tir`, and `CaptureWritesCollector` decides a closure's
-captures.
+the code still differs from this design. The checks read the AST, and
+`CaptureWritesCollector` decides a closure's captures.
 
 ### Phase order
 
@@ -146,7 +143,7 @@ monomorphize → lower → optimize → codegen
 ```
 
 The language service runs through `checks` and stops there. The batch path
-runs on into the downstream pipeline. Both build TIR, so `build_tir` goes.
+runs on into the downstream pipeline. Both build TIR.
 
 ### TypeSystem — the pipeline-wide type knowledge
 
@@ -511,9 +508,9 @@ resolved. Reify reads a missing fact with an `.expect`, so a clean walk that
 names a broken declaration would otherwise panic, and on the language
 service's path a body beside a broken declaration is the common case.
 
-A module served from the snapshot is rehydrated, not reified, and rehydration
-still gates on liveness, since no check reads it. The language service does
-not rehydrate at all: it runs no stage that reads a served module's TIR.
+A module served from the snapshot is rehydrated, not reified, and copies only
+what liveness reached, since no check reads it. Both prunes read one predicate,
+`stdlib_snapshot::kept_by`.
 
 Reify emits each expression attached to a declaration once, in its declaring
 frame, as the walk resolved it there: a parameter default, a field default, a
@@ -593,16 +590,14 @@ runs, reify costs less than the checks do:
 
 | Program                           | Reify / body walk | Checks / body walk |
 | --------------------------------- | ----------------- | ------------------ |
-| `package-gale/src/main.wado`      | 0.11              | 0.45               |
-| `package-firebrand/src/main.wado` | 0.37              | 1.17               |
+| `package-gale/src/main.wado`      | 0.12              | 0.41               |
+| `package-firebrand/src/main.wado` | 0.42              | 0.84               |
 
 Measured with `wado compile --log-level debug -O0 <entry>`, summing the
 `elaborate/annotate_bodies`, `elaborate/reify` and `effect-check` spans with
-`.claude/skills/profiling-wado-compiler/scripts/analyze_spans.ts`. Two things
-move the language service's cost from there in opposite directions. Reify emits
-live functions only there, so emitting every resolved body costs more. The
-span also covers rehydrating the snapshot's modules, which the language service
-skips.
+`.claude/skills/profiling-wado-compiler/scripts/analyze_spans.ts`. The language
+service runs the same spans: reify emits every clean body, dead or live, and
+the span covers rehydrating the snapshot's modules on both paths.
 
 ### Liveness
 
@@ -956,10 +951,12 @@ The five readers in "Every check reads the sugar itself" each interpret the
 sugar on their own. Each step below lands on its own, and the `compile_error`
 fixtures pass unchanged after each, positions included.
 
-- [ ] Reify on the language service's path too, without rehydrating the
-  snapshot, and delete `build_tir`.
-- [ ] Reify every body whose walk is clean and whose declarations resolved,
-  live or not, and move the liveness gate to a prune after the checks.
+- [x] Reify on the language service's path too, and delete `build_tir`.
+- [x] Reify every clean body, live or not, and move the liveness gate to a
+  prune after the checks.
+- [ ] Decide reify per body, not per module: a body qualifies when its walk is
+  clean and every declaration it names resolved, whatever its module's other
+  bodies logged.
 - [ ] Emit each parameter default, field default and `contract` clause once in
   its declaring frame.
 - [ ] Give each node reify synthesizes for a sugar the span of the source node
