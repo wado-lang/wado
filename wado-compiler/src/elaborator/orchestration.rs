@@ -1573,7 +1573,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             Self::module_elaborator(state, sem, symbols, logger, entry_module_source);
         let errors_before = logger.offered_error_count();
         pass(&mut elaborator);
-        let BodyFaults { bodies, errors } = std::mem::take(&mut elaborator.body_faults);
+        let BodyFaults {
+            bodies,
+            errors,
+            unreported,
+        } = std::mem::take(&mut elaborator.body_faults);
+        assert!(!unreported, "a body's walk settles its own faults");
         let clean = logger.offered_error_count() - errors_before == errors;
         elaborator.sem.faulted_bodies.extend(bodies);
         state
@@ -1648,8 +1653,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // swap each module's `ModuleSemantics` in and out, which would
         // otherwise conflict with borrowing `state.sorted_sources`.
         let sorted_sources = state.sorted_sources.clone();
-        // User modules whose Phase 1 body walk succeeded and whose AST is
-        // well-formed — the set the reify pass emits.
+        // User modules whose every fault stands in a body — the set the reify
+        // pass emits, each without its faulted bodies.
         let mut reify_eligible: IndexSet<ModuleSource> = IndexSet::default();
         // Modules whose own decl pass logged an error; excluded from reify
         // even when their body walk stays clean.

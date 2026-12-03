@@ -2512,8 +2512,6 @@ impl<'a> Reify<'a> {
                 self.reify_local_item(item);
                 return None;
             }
-            // `build_tir_from_state` skips reify for modules with syntax
-            // errors, so reify never walks an `Error` placeholder.
             ast::Stmt::Error(_) => {
                 unreachable!("reify skips a body with a syntax error")
             }
@@ -2653,8 +2651,6 @@ impl<'a> Reify<'a> {
                     let_stmt.pattern
                 )
             }
-            // `build_tir_from_state` skips reify for modules with syntax
-            // errors, so reify never walks an `Error` placeholder.
             ast::Pattern::Error(_) => {
                 unreachable!("reify skips a body with a syntax error")
             }
@@ -3060,8 +3056,6 @@ impl<'a> Reify<'a> {
             ast::Expr::WithHandler(with_expr) => {
                 self.reify_with_handler(with_expr, ctx, recorded_type)
             }
-            // `build_tir_from_state` skips reify for modules with syntax
-            // errors, so reify never walks an `Error` placeholder.
             ast::Expr::Error(_) => {
                 unreachable!("reify skips a body with a syntax error")
             }
@@ -10004,8 +9998,6 @@ impl<'a> Reify<'a> {
                     self.reify_pattern(inner, binding_ty, site, ctx)
                 }
             }
-            // `build_tir_from_state` skips reify for modules with syntax
-            // errors, so reify never walks an `Error` placeholder.
             ast::Pattern::Error(_) => {
                 unreachable!("reify skips a body with a syntax error")
             }

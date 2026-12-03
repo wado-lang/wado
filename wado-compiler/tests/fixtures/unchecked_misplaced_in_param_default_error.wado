@@ -1,0 +1,12 @@
+// A misplaced `unchecked` in a parameter default another module pads a call
+// with: the call's module reifies the default, so the fault reaches it too.
+use { answer } from "./sub/unchecked_misplaced_in_param_default_lib.wado";
+
+export fn run() {
+    answer();
+}
+
+__DATA__
+{
+  "compile_error": "`unchecked` marks a call to a function with a `contract` clause"
+}

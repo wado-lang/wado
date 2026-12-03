@@ -257,6 +257,9 @@ pub struct Elaborator<'a, H: CompilerHost> {
 pub(super) struct BodyFaults {
     pub(super) bodies: hashmap::IndexSet<BodyKey>,
     pub(super) errors: usize,
+    /// Whether the body being walked holds a fault reported where its text
+    /// stands: see [`Elaborator::fault_walked_body`].
+    pub(super) unreported: bool,
 }
 
 /// What a default body's author selected at one call through a bound.

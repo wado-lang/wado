@@ -275,7 +275,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Stmt::Item(_) => {}
             // Parser error-recovery placeholder: the syntax error was already
             // reported, so there is nothing to record.
-            Stmt::Error(_) => {}
+            Stmt::Error(_) => self.fault_walked_body(),
         }
     }
 
@@ -2264,7 +2264,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.resolve_if_pattern_inner(inner, target, ctx, span, site, ref_binding)
             }
             // Parser error-recovery placeholder; inert.
-            Pattern::Error(_) => Vec::new(),
+            Pattern::Error(_) => {
+                self.fault_walked_body();
+                Vec::new()
+            }
         }
     }
 

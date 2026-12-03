@@ -1,0 +1,13 @@
+// A misplaced `unchecked` in a field default another module's literal leaves
+// out: the literal's module reifies the default, so the fault reaches it too.
+use { Holder } from "./sub/unchecked_misplaced_in_field_default_lib.wado";
+
+export fn run() {
+    let holder = Holder {};
+    assert holder.x == 1;
+}
+
+__DATA__
+{
+  "compile_error": "`unchecked` marks a call to a function with a `contract` clause"
+}

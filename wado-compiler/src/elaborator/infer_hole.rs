@@ -1285,6 +1285,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             !self.infer_holes.in_body && self.infer_holes.is_empty(),
             "a body starts outside every other, with no variable open"
         );
+        assert!(!self.body_faults.unreported, "every walk is a body's");
         self.infer_holes.in_body = true;
         let mark = FactsMark {
             body: self.sem.types.body.lens(),
@@ -1298,13 +1299,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let walked = walk(self);
         self.finalize_infer_holes(&mark);
         let errors = self.logger.offered_error_count() - errors_before;
+        let unreported = std::mem::take(&mut self.body_faults.unreported);
         if let Some(body) = body
-            && errors > 0
+            && (errors > 0 || unreported)
         {
             self.body_faults.bodies.insert(body);
             self.body_faults.errors += errors;
         }
         walked
+    }
+
+    /// Fault the body being walked for a fault another check reports where its
+    /// text stands: a syntax error, or an `unchecked` marking no call. The walk
+    /// reaches each copy reify makes of that text too, such as a default
+    /// another module declares, where no check reports it again.
+    pub(super) fn fault_walked_body(&mut self) {
+        self.body_faults.unreported = true;
     }
 
     /// Settle the body the facts past `since` were recorded by: report what

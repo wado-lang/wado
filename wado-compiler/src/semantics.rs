@@ -2491,13 +2491,35 @@ mod tests {
         );
         let kept = kept.unwrap();
         let names: Vec<&str> = kept.iter().map(String::as_str).collect();
-        assert!(names.contains(&"run") && names.iter().any(|n| n.ends_with("::k")));
+        assert!(names.contains(&"run"), "{names:?}");
+        assert!(
+            ["::g", "::k"]
+                .iter()
+                .all(|kept| names.iter().any(|n| n.ends_with(kept))),
+            "{names:?}"
+        );
         assert!(
             !names
                 .iter()
                 .any(|n| n.ends_with("::f") || n.ends_with("::h")),
             "{names:?}"
         );
+    }
+
+    /// A trait default body its trait's reading rejects is left out of an impl
+    /// whose own reading happens to accept it.
+    #[test]
+    fn a_trait_body_the_trait_rejects_is_left_out_of_its_impls() {
+        let kept = reified(
+            "trait T { fn f(&self) -> i32 { return self.g(); } }
+             struct S {}
+             impl S { fn g(&self) -> i32 { return 1; } }
+             impl T for S {}
+             export fn run() { let s = S {}; s.f(); }",
+        );
+        let kept = kept.unwrap();
+        assert!(kept.iter().any(|n| n.ends_with("::g")), "{kept:?}");
+        assert!(!kept.iter().any(|n| n.ends_with("::f")), "{kept:?}");
     }
 
     /// A syntax error outside every body keeps its module from reify.

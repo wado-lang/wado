@@ -18,6 +18,14 @@ const ASSIGNED: &str = "an index assignment takes no `unchecked`: the marker vou
 const INNER_CALL: &str = "postfix operators bind tighter than `unchecked`, so it marks the \
                           whole chain; write `(unchecked …)` around the call it vouches for";
 
+/// Whether `operand`, marked `unchecked`, is a call reify can aim at its twin.
+pub(super) fn is_a_call(operand: &Expr) -> bool {
+    matches!(
+        operand,
+        Expr::Call(_) | Expr::MethodCall(_) | Expr::StaticMethodCall(_)
+    )
+}
+
 /// An `unchecked` that marks no call a `contract` clause binds.
 pub(super) struct Misplaced {
     /// The body it stands in, or `None` outside every body.
