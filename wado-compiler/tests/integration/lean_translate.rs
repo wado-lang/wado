@@ -303,6 +303,21 @@ pub fn run(mut r: &P) -> i32 {
 }
 
 #[test]
+fn a_move_out_of_an_affine_variant_is_refused() {
+    let source = r#"
+affine variant V { A, B }
+impl Drop for V { fn drop(self) {} }
+fn take(_v: V) {}
+pub fn run() {
+    let v = V::A;
+    take(v);
+}
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("a move out of"), "{error}");
+}
+
+#[test]
 fn a_reference_a_lending_call_returns_is_refused_once_a_later_field_writes() {
     let source = r#"
 struct P { x: i32 }

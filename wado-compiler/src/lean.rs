@@ -2167,14 +2167,17 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                     }
                     return Ok(format!("(default : {ty})"));
                 };
+                // A variant other than `Option` is emptied only by a move.
                 let none = self
                     .tr
                     .tt
                     .variant_template_cases(*def)
-                    .expect("`Option` has cases")
-                    .iter()
-                    .position(|(name, _, _)| name == "None")
-                    .expect("`Option` has `None`");
+                    .and_then(|cases| cases.iter().position(|(name, _, _)| name == "None"));
+                let Some(none) = none else {
+                    return Err(self
+                        .tr
+                        .untranslated("a move out of", expr.type_id, &self.name));
+                };
                 self.case(expr.type_id, u32::try_from(none).unwrap())?
             }
             TirExprKind::VariantTest {
