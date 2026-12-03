@@ -2480,11 +2480,7 @@ fn lower_scan_continuation_elements(
 }
 
 fn elements_after(elements: &List<Element>, index: i32) -> List<Element> {
-    let mut out: List<Element> = [];
-    for let k of index + 1..<elements.len() {
-        out.push(elements[k]);
-    }
-    return out;
+    return elements.slice(index + 1, elements.len()).to_list();
 }
 
 /// The elements a loop at `index` runs on into: past the group's alternative
