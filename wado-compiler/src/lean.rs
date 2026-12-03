@@ -1284,6 +1284,16 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                         "an assignment to anything but a local's field path is not translated yet",
                     ));
                 };
+                // The translation writes a `&mut` back to the place it was
+                // given, so it cannot follow one pointed elsewhere.
+                if matches!(target.unmoved().kind, TirExprKind::Local { .. })
+                    && matches!(self.tr.tt.get(target.type_id), ResolvedType::MutRef(_))
+                {
+                    return Err(self.refuse(format!(
+                        "`{}`, a `&mut`, is given another place",
+                        place.read()
+                    )));
+                }
                 let value = self.expr(value)?;
                 self.line(&place.write(&value));
             }

@@ -303,6 +303,16 @@ pub fn run(mut r: &P) -> i32 {
 }
 
 #[test]
+fn a_mutable_reference_given_another_place_is_refused() {
+    let source = r#"
+pub struct P { x: i32 }
+pub fn redirect(mut a: &mut P, b: &mut P) { a = b; a.x = 2; }
+"#;
+    let error = translate(source, &["redirect"]).unwrap_err();
+    assert!(error.message.contains("`a`"), "{error}");
+}
+
+#[test]
 fn a_move_out_of_an_affine_variant_is_refused() {
     let source = r#"
 affine variant V { A, B }
