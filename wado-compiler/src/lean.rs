@@ -15,8 +15,9 @@
 //! arguments, as the callee would see it. Refused are a call that lends one
 //! place twice, or lends a place it also reads; one that copies a referent
 //! replaced on assignment while another argument writes it; one whose later
-//! argument writes the place holding a referent mutated in place; a binding that
-//! holds a `&` to a place the body writes after it; a `&mut` stored anywhere
+//! argument writes the place holding a referent mutated in place, or a place an
+//! earlier argument computed a `&` to; a binding that holds a `&` to a place
+//! the body writes after it; a `&mut` stored anywhere
 //! but a parameter; and `Shared<T>`.
 
 use std::cell::RefCell;
@@ -409,7 +410,10 @@ impl<'a> Translator<'a> {
             return false;
         }
         match self.tt.get(id) {
-            ResolvedType::Ref(referent) => !self.tt.may_replace_on_assign(*referent),
+            ResolvedType::Ref(referent) => {
+                !self.tt.may_replace_on_assign(*referent)
+                    || self.holds_shared_reference_in(*referent, seen)
+            }
             ResolvedType::BuiltinArray(elem) => self.holds_shared_reference_in(*elem, seen),
             ResolvedType::Tuple(elems) => elems
                 .clone()
@@ -1827,17 +1831,21 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     /// [`Self::refuse_replaced_holder`]'s.
     fn refuse_written_reference(&self, args: &[&TirExpr]) -> Result<(), LeanError> {
         for (i, arg) in args.iter().enumerate() {
-            let Some(referent) = referent(self.tr.tt, arg.type_id) else {
-                self.refuse_written_holder(arg, &args[i + 1..])?;
+            let later = &args[i + 1..];
+            if let Some(place) = self.shared_place(arg) {
+                self.refuse_replaced_holder(arg, later, &place)?;
                 continue;
-            };
+            }
+            if self.tr.holds_shared_reference(arg.type_id) {
+                self.refuse_written_holder(arg, later)?;
+                continue;
+            }
+            if referent(self.tr.tt, arg.type_id).is_none() {
+                continue;
+            }
             let Some(place) = self.referenced_place(arg) else {
                 continue;
             };
-            if !self.tr.tt.may_replace_on_assign(referent) {
-                self.refuse_replaced_holder(arg, &args[i + 1..], &place)?;
-                continue;
-            }
             // Another argument that is itself a reference is the lending
             // check's, which tells disjoint fields apart.
             let written = args.iter().enumerate().any(|(j, other)| {
@@ -1866,15 +1874,10 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         let Some((root, fields)) = place_path(arg) else {
             return Ok(());
         };
-        let replaced = later.iter().any(|other| {
-            let mut events = Events::summarizing(self.tr);
-            events.visit_expr(other);
-            events
-                .writes
-                .iter()
-                .any(|(_, written)| written.0 == root && fields.starts_with(&written.1))
+        let replaced = later_write(self.tr, later, |written| {
+            written.0 == root && fields.starts_with(&written.1)
         });
-        if replaced {
+        if replaced.is_some() {
             return Err(self.refuse(format!(
                 "a call reads `{}` by reference, and a later argument writes what holds it",
                 place.read()
@@ -1884,24 +1887,25 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     }
 
     /// Refuse a value `arg` that holds a `&` to a place of a type mutated in
-    /// place where a `later` argument writes a local it reads: Wado's
+    /// place where a `later` argument writes a place it reaches: Wado's
     /// reference sees the write, and the value Lean built before it does not.
     fn refuse_written_holder(&self, arg: &TirExpr, later: &[&TirExpr]) -> Result<(), LeanError> {
-        if !self.tr.holds_shared_reference(arg.type_id) {
-            return Ok(());
-        }
-        let read = mentioned_locals(arg);
-        let written = later
-            .iter()
-            .flat_map(|other| writes_in(other, self.tr))
-            .find(|local| read.contains(local));
-        match written {
-            Some(local) => Err(self.refuse(format!(
-                "a call builds a value holding a `&` to `{}`, and a later argument writes it",
+        let reaches = self.reached(arg);
+        match later_write(self.tr, later, |written| {
+            reaches.iter().any(|reached| overlaps(reached, written))
+        }) {
+            Some((local, _)) => Err(self.refuse(format!(
+                "a call computes a `&` to `{}`, and a later argument writes it",
                 self.locals[local as usize]
             ))),
             None => Ok(()),
         }
+    }
+
+    fn reached(&self, source: &TirExpr) -> Vec<Path> {
+        // A global's initializer has no locals to reach.
+        self.func
+            .map_or_else(Vec::new, |func| reached(func, self.tr.tt, source))
     }
 
     fn refuse_reached_twice(&self, place: &Place) -> LeanError {
@@ -1950,9 +1954,10 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                                 && (other.fields.starts_with(&place.fields)
                                     || place.fields.starts_with(&other.fields))
                         }
-                        None => mentioned_locals(arg)
+                        None => self
+                            .reached(arg)
                             .iter()
-                            .any(|&index| self.locals[index as usize] == place.root),
+                            .any(|(index, _)| self.locals[*index as usize] == place.root),
                     }
             });
             if shared {
@@ -2511,46 +2516,24 @@ impl<'w, 'a> Events<'w, 'a> {
         }
     }
 
-    fn is_param(func: &TirFunction, index: u32) -> bool {
-        func.params.iter().any(|p| p.local_index == index)
-    }
-
     /// Record `local` as a holder where it holds a reference to a place of a
-    /// type mutated in place, with the places `source` reaches: the one it
-    /// names, or else every local it reads of a type mutated in place, and
-    /// every reference parameter. A reference local it reads had its own
-    /// source recorded.
+    /// type mutated in place, with the places `source` reaches.
     fn hold(&mut self, local: u32, source: &TirExpr) {
         let Some(func) = self.func else {
             return;
         };
-        let tt = self.tr.tt;
-        if Self::is_param(func, local)
+        if is_param(func, local)
             || !self
                 .tr
                 .holds_shared_reference(func.locals[local as usize].type_id)
         {
             return;
         }
-        let reaches = match place_path(source) {
-            Some(path) => vec![path],
-            None => mentioned_locals(source)
-                .into_iter()
-                .filter(|&index| {
-                    let ty = func.locals[index as usize].type_id;
-                    match referent(tt, ty) {
-                        Some(_) => Self::is_param(func, index),
-                        None => !tt.may_replace_on_assign(ty),
-                    }
-                })
-                .map(|index| (index, Vec::new()))
-                .collect(),
-        };
         self.holders.push(Holder {
             local,
             at: self.at,
             within: self.open_loops.last().copied(),
-            reaches,
+            reaches: reached(func, self.tr.tt, source),
         });
     }
 }
@@ -2656,6 +2639,49 @@ impl TirRefVisitor for Events<'_, '_> {
             _ => {}
         }
         self.walk_expr(expr);
+    }
+}
+
+/// The first place a `later` argument writes that `hits` picks, as
+/// [`Translator::param_writes`] summarizes the calls among them.
+fn later_write(
+    tr: &Translator<'_>,
+    later: &[&TirExpr],
+    hits: impl Fn(&Path) -> bool,
+) -> Option<Path> {
+    later.iter().find_map(|other| {
+        let mut events = Events::summarizing(tr);
+        events.visit_expr(other);
+        events
+            .writes
+            .into_iter()
+            .map(|(_, written)| written)
+            .find(|written| hits(written))
+    })
+}
+
+fn is_param(func: &TirFunction, index: u32) -> bool {
+    func.params.iter().any(|p| p.local_index == index)
+}
+
+/// The places a reference `source` of `func` computes may refer to: the one it
+/// names, or else every local it reads of a type mutated in place, and every
+/// reference parameter. A reference local it reads is a holder of its own,
+/// which [`stale_reference`] judges.
+fn reached(func: &TirFunction, tt: &TypeTable, source: &TirExpr) -> Vec<Path> {
+    match place_path(source) {
+        Some(path) => vec![path],
+        None => mentioned_locals(source)
+            .into_iter()
+            .filter(|&index| {
+                let ty = func.locals[index as usize].type_id;
+                match referent(tt, ty) {
+                    Some(_) => is_param(func, index),
+                    None => !tt.may_replace_on_assign(ty),
+                }
+            })
+            .map(|index| (index, Vec::new()))
+            .collect(),
     }
 }
 

@@ -221,6 +221,29 @@ pub fn run() -> i32 { let mut xs: List<i32> = []; return read(H { r: &xs }, grow
 }
 
 #[test]
+fn a_reference_held_through_another_reference_is_refused_once_written() {
+    let source = r#"
+struct P { x: i32 }
+pub fn run() -> i32 { let mut p = P { x: 1 }; let rr = &&p; p.x = 2; return rr.x; }
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`rr`"), "{error}");
+}
+
+#[test]
+fn a_returned_reference_a_later_argument_writes_is_refused() {
+    let source = r#"
+struct P { x: i32 }
+fn keep(p: &P) -> &P { return p; }
+fn bump(p: &mut P) -> i32 { p.x = 2; return 0; }
+fn read(p: &P, _ignored: i32) -> i32 { return p.x; }
+pub fn run() -> i32 { let mut p = P { x: 1 }; return read(keep(&p), bump(&mut p)); }
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`p`"), "{error}");
+}
+
+#[test]
 fn an_unset_slot_of_an_array_of_references_traps_when_read() {
     let source = r#"
 struct P { x: i32 }
