@@ -501,14 +501,7 @@ Marks a function in a `wasm_module` as the `realloc` implementation named `name`
 export fn debug_realloc(oldptr: i32, oldsize: i32, align: i32, newsize: i32) -> i32 {
     if newsize == 0 {
         if oldptr != 0 {
-            let tag = oldptr as u32 - 4;
-            if load(tag) != DEBUG_LIVE {
-                builtin::unreachable();
-            }
-            store(tag, 0xFFFF_FFFF);
-            if oldsize != 0 {
-                builtin::memory_fill(oldptr, 0xFF, oldsize);
-            }
+            debug_free(oldptr, oldsize);
         }
         return 0;
     }
@@ -517,6 +510,10 @@ export fn debug_realloc(oldptr: i32, oldsize: i32, align: i32, newsize: i32) -> 
     let gap = if align < 4 { 4 } else { align as u32 };
     let block = bump(align as u32, gap as u64 + newsize as u32 as u64) + gap;
     store(block - 4, DEBUG_LIVE);
+    if oldptr != 0 {
+        keep_contents(block as i32, oldptr, oldsize, newsize);
+        debug_free(oldptr, oldsize);
+    }
     return block as i32;
 }
 ```
