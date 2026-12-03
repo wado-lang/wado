@@ -2529,15 +2529,14 @@ impl<'w, 'a> Events<'w, 'a> {
 
     /// Record `local`, bound to `source`, which ran from position `from` on,
     /// as a holder where it holds a reference to a place of a type mutated in
-    /// place.
+    /// place. A parameter is one too once given another reference.
     fn hold(&mut self, local: u32, source: &TirExpr, from: usize) {
         let Some(func) = self.func else {
             return;
         };
-        if !is_param(func, local)
-            && self
-                .tr
-                .holds_shared_reference(func.locals[local as usize].type_id)
+        if self
+            .tr
+            .holds_shared_reference(func.locals[local as usize].type_id)
         {
             self.record(func, local, source, from);
         }

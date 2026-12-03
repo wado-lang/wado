@@ -288,6 +288,21 @@ pub fn run() -> i32 {
 }
 
 #[test]
+fn a_reference_parameter_given_a_local_place_is_refused_once_it_is_written() {
+    let source = r#"
+pub struct P { x: i32 }
+pub fn run(mut r: &P) -> i32 {
+    let mut p = P { x: 1 };
+    r = &p;
+    p.x = 2;
+    return r.x;
+}
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`r`"), "{error}");
+}
+
+#[test]
 fn a_reference_an_earlier_field_takes_is_refused_once_a_later_field_writes() {
     let source = r#"
 struct P { x: i32 }
