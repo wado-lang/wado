@@ -1,4 +1,9 @@
-use { parse } from "../src/lib.wado";
+use { parse, diagnose } from "../src/lib.wado";
+
+test "the component reports a syntax error and nothing for valid Dart" {
+    assert diagnose("int x = 1;").is_empty();
+    assert diagnose("int x = ;").len() == 1;
+}
 
 test "a Dart 3 library parses" {
     let source = "

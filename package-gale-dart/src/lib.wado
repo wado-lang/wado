@@ -62,3 +62,9 @@ pub use {
     with {
         generator: { module: "wado-lang:gale" },
     };
+
+/// The syntax errors in Dart `source`, one rendered message each; empty when
+/// it parses. The component's public entry point.
+export fn diagnose(source: String) -> List<String> {
+    return parse(&source).diagnostics.into_iter().map(|d| `${d}`).collect();
+}
