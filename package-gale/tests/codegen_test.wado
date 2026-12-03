@@ -3508,6 +3508,18 @@ test "the reserve walk runs only after the loop's own lookahead declines" {
     );
 }
 
+// `(A* A)*`: the inner loop reserves `A (A* A)* B`, whose enclosing loop holds
+// the inner loop again, so lowering the reserve recursed without end.
+
+test "a reserve that holds its own enclosing loop is lowered once" {
+    let g4 = "grammar T;\ns : (A* A)* B EOF ;\nA : 'a' ;\nB : 'b' ;\n";
+    let body = "for let s of [\"b\", \"ab\", \"aaab\", \"aa\"] as List<String> {
+    println(`${parse_s(&s).ok()}`);
+}
+";
+    assert run_beside(gen_source(g4), body).stdout == "true\ntrue\ntrue\nfalse\n";
+}
+
 // `e : a=e op=('+'|'-') b=e`: a labelled element's inner used a fresh
 // `name_counts`, so two labels shared one binding and redeclared it.
 

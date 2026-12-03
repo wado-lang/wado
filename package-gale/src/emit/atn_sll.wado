@@ -795,20 +795,21 @@ impl SllExplorer {
         return Option::Some(lowest);
     }
 
-    /// The DFA of decision `decision`.
+    /// The DFA of decision `decision`, which only asks where its alternatives
+    /// outnumber the indices below `SKIPPED`.
     pub fn explore(&mut self, decision: i32) -> SllDfa {
         let entry = &self.atn.states[self.atn.decision_state[decision]];
         assert entry.transitions.len() > 1, "a decision the parser asks must offer alternatives";
-        assert entry.transitions.len() <= SKIPPED, "an alternative's index must fit below the marking bits";
+        let asking = SllDfa { nodes: [SllNode::Ask], kinds: self.atn.num_tokens };
+        if entry.transitions.len() > SKIPPED {
+            return asking;
+        }
         if self.stacks_full() {
             self.drop_stacks();
         }
         self.budget = SLL_DECISION_BUDGET;
         let Some(start) = self.start_closure(self.atn.decision_state[decision]) else {
-            return SllDfa {
-                nodes: [SllNode::Ask],
-                kinds: self.atn.num_tokens,
-            };
+            return asking;
         };
         let [start, step] = relabeled(start);
         let mut b = DfaBuild::new(start, step);

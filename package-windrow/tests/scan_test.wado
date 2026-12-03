@@ -329,11 +329,11 @@ test "a dart name is local where a function binds it" {
 }
 
 test "a dart class keeps the spelling of its members and types" {
-    let source = "class Box<E> extends Base { final E item; Box(this.item); int get size => item.length; }";
+    let source = "class Box<E> extends Base { final E item; static const n = 1; Box(this.item); int get size => item.length; } late final int top;";
     let classes = name_classes(&read_dart("a.dart", source).unwrap());
     let expected: List<String> = [
-        "Box=Type", "E=Name", "Base=Type", "E=Name", "item=Name", "Box=Name", "item=Spelled", "int=Type", "size=Name",
-        "item=Spelled", "length=Spelled",
+        "Box=Type", "E=Name", "Base=Type", "E=Name", "item=Spelled", "n=Spelled", "Box=Name", "item=Spelled", "int=Type",
+        "size=Name", "item=Spelled", "length=Spelled", "int=Type", "top=Spelled",
     ];
     assert classes == expected;
 }

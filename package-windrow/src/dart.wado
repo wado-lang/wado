@@ -22,6 +22,7 @@ use {
     RK_GETTER_SIGNATURE,
     RK_IDENTIFIER,
     RK_INITIALIZED_IDENTIFIER,
+    RK_INITIALIZED_IDENTIFIER_LIST,
     RK_LABEL,
     RK_LOCAL_FUNCTION_DECLARATION,
     RK_MEMBER_DECLARATION,
@@ -81,9 +82,11 @@ global GRAMMAR: Grammar = Grammar {
     ],
     types: [RK_TYPE_NAME as i32, RK_TYPE_WITH_PARAMETERS as i32],
     // A named argument's `label` is held by `argument`, and a field outranks
-    // a binding, so the label names the callee's parameter.
+    // a binding, so the label names the callee's parameter. A class's fields
+    // and a library's variables are declared by `initializedIdentifierList`,
+    // which a local's declaration never holds.
     fields: [
-        RK_ARGUMENT as i32, RK_RECORD_FIELD as i32, RK_PATTERN_FIELD as i32, RK_RECORD_TYPE_FIELD as i32,
+        RK_ARGUMENT as i32, RK_INITIALIZED_IDENTIFIER_LIST as i32, RK_RECORD_FIELD as i32, RK_PATTERN_FIELD as i32, RK_RECORD_TYPE_FIELD as i32,
         RK_RECORD_TYPE_NAMED_FIELD as i32,
     ],
     qualifiers: [TK_LIT_DOT, TK_LIT_QUESTIONDOT, TK_LIT_DOTDOT, TK_LIT_QUESTIONDOTDOT],

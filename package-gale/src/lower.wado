@@ -2464,15 +2464,27 @@ fn lower_scan_continuation_elements(
     index: i32,
     ctx: &mut LowerContext,
 ) -> Option<List<ScanElement>> {
-    let mut out: List<ScanElement> = [];
-    for let mut k = index + 1; k < alt_elements.len(); k += 1 {
+    for let k of index + 1..<alt_elements.len() {
         let mut visiting: List<String> = [];
         if !ctx.analysis.is_element_scannable(&alt_elements[k], &mut visiting) {
             return null;
         }
+    }
+    let enclosing = ctx.lowering_continuation;
+    ctx.lowering_continuation = true;
+    let mut out: List<ScanElement> = [];
+    for let k of index + 1..<alt_elements.len() {
         out.push(lower_alt_scan_element(alt_elements, k, ctx, false, false));
     }
+    ctx.lowering_continuation = enclosing;
     return Option::Some(out);
+}
+
+/// The elements a loop at `index` runs on into: past the group's alternative
+/// through `outer_suffix`, except within a continuation, where a loop's body
+/// suffix holds the loop again, so following it would never end.
+fn continuation_elements_of(alt_elements: &List<Element>, outer_suffix: &List<Element>, ctx: &LowerContext) -> List<Element> {
+    return if ctx.lowering_continuation { *alt_elements } else { follow_elements_of(alt_elements, outer_suffix) };
 }
 
 /// Lower one element of `alt_elements` at index `i` to a `ScanElement`,
@@ -4566,14 +4578,7 @@ fn lower_repeat_exit_stamps<S: AsStrSlice>(
         ctx.mark_asks_simulator("a repeat whose body and continuation can start on one token");
     }
     let [exit, after_iteration] = repeat_continuations(kind, gate_caller_follow, alt_elements, index, outer_suffix, ctx);
-    // Inside a group the continuation runs on past the group's alternative.
-    // Within a continuation scan it stops at the group: a loop's body suffix
-    // holds the loop again, so following it would never end.
-    let continuation_elements = if ctx.lowering_continuation {
-        *alt_elements;
-    } else {
-        follow_elements_of(alt_elements, outer_suffix);
-    };
+    let continuation_elements = continuation_elements_of(alt_elements, outer_suffix, ctx);
     let mut static_scan = || lower_continuation_scan(
         non_greedy,
         kind,
@@ -4608,15 +4613,7 @@ fn lower_repeat_exit_stamps<S: AsStrSlice>(
         } else {
             [];
         },
-        duties: lower_iteration_duties(
-            non_greedy,
-            kind,
-            body_admits,
-            alt_elements,
-            index,
-            ctx,
-            outer_suffix,
-        ),
+        duties: lower_iteration_duties(non_greedy, kind, body_admits, &continuation_elements, index, ctx),
     };
 }
 
@@ -4630,14 +4627,12 @@ fn lower_iteration_duties(
     non_greedy: bool,
     kind: RepeatKind,
     loop_admits: &Admits,
-    alt_elements: &List<Element>,
+    continuation: &List<Element>,
     index: i32,
     ctx: &mut LowerContext,
-    outer_suffix: &List<Element>,
 ) -> IterationDuties {
     let mut duties = IterationDuties {};
-    let continuation = follow_elements_of(alt_elements, outer_suffix);
-    if let Some(scan) = lower_reserve_scan(non_greedy, kind, loop_admits, &continuation, index, ctx) {
+    if let Some(scan) = lower_reserve_scan(non_greedy, kind, loop_admits, continuation, index, ctx) {
         duties.reserve_scan = scan;
     }
     return duties;
@@ -4691,11 +4686,7 @@ fn lower_continuation_scan<S: AsStrSlice>(
     if !wants_scan || !reaches_rule_tail && ctx.analysis.tail_is_nullable_deep(alt_elements, index + 1) {
         return ContinuationScan {};
     }
-    let enclosing = ctx.lowering_continuation;
-    ctx.lowering_continuation = true;
-    let lowered = lower_scan_continuation_elements(alt_elements, index, ctx);
-    ctx.lowering_continuation = enclosing;
-    let Some(elements) = lowered else {
+    let Some(elements) = lower_scan_continuation_elements(alt_elements, index, ctx) else {
         return ContinuationScan {};
     };
     if !reaches_rule_tail {

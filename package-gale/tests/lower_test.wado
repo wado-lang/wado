@@ -6232,7 +6232,7 @@ fn dfa_pick(dfa: &SllDfa, tokens: List<i32>, closers: &List<i32> = &[]) -> i32 {
                     return -1;
                 }
                 let t = tokens[at];
-                if let Some(g) = edges.iter_ref().find(|e| e.group && e.tokens[0] == t) {
+                if let Some(g) = edges.iter_ref().find(|e| e.group && e.tokens.contains(&t)) {
                     let mut open = 0;
                     let mut i = at;
                     while i < tokens.len() {
@@ -6245,6 +6245,9 @@ fn dfa_pick(dfa: &SllDfa, tokens: List<i32>, closers: &List<i32> = &[]) -> i32 {
                             }
                         }
                         i += 1;
+                    }
+                    if i == tokens.len() {
+                        return -1;
                     }
                     node = g.to;
                     at = i + 1;
@@ -6290,6 +6293,29 @@ test "a lookahead DFA loops where a chain repeats" {
     assert dfa_pick(&dfa, [0, 2]) == 0;
     assert dfa_pick(&dfa, [0, 1, 0, 1, 0, 1, 0, 1, 0, 3]) == 1;
     assert dfa_pick(&dfa, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 2]) == 0;
+}
+
+// Kinds: X 0, then T0, T1, … from 1. An alternative's index shares its key
+// with the marks a configuration carries, so a decision with more alternatives
+// than fit below them is the simulator's.
+
+test "a lookahead DFA asks for a decision whose alternatives outnumber the encoding" {
+    let explore_alts = |count: i32| {
+        let mut g4 = "grammar T;\ns : X T0";
+        for let i of 1..<count {
+            g4.push_str(` | X T${i}`);
+        }
+        g4.push_str(" ;\nX : 'x' ;\n");
+        for let i of 0..<count {
+            g4.push_str(`T${i} : 't${i}' ;\n`);
+        }
+        let atn = build_atn(&parse(g4).unwrap());
+        return SllExplorer::new(&atn, count + 1, false, &no_atn_groups(atn.num_tokens)).explore(
+            rule_block_decision(&atn, 0),
+        );
+    };
+    assert dfa_pick(&explore_alts(512), [0, 512]) == 511;
+    assert dfa_pick(&explore_alts(513), [0, 1]) == -1;
 }
 
 // Kinds: ID 0, L 1, R 2, X 3, EOF 4. Past the group the two alternatives stand

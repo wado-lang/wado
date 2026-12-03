@@ -1,5 +1,34 @@
 // Source: https://github.com/dart-lang/sdk/blob/070865ae70db245461966974fc6350a3905e0934/tools/spec_parser/dart_spec_parser/Dart.g4
-// License: BSD-3-Clause (https://github.com/dart-lang/sdk/blob/main/LICENSE)
+// License: BSD-3-Clause (see below)
+
+/*
+Copyright 2012, the Dart project authors.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of Google LLC nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
 
 // Copyright (c) 2017, the Dart project authors.  Please see the AUTHORS file
 // for details. All rights reserved. Use of this source code is governed by a
@@ -196,9 +225,9 @@
 
 // FAQ:
 // Q: How do I generate a parser?
-// A: Install ANTLR4 and run `antlr -Dlanguage=Dart <path to Dart.g4>`.
-//    See https://github.com/antlr/antlr4/blob/master/doc/dart-target.md
-//    for more info.
+// A: Install ANTLR4 and run `antlr -Dlanguage=Java <path to Dart.g4>`.
+//    LOCAL: the member blocks are Java, so the target is Java, not upstream's
+//    Dart.
 
 grammar Dart;
 
