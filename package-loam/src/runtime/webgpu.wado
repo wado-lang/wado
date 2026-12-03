@@ -83,6 +83,7 @@ use {
     GpuProgrammableStage,
     GpuLayoutMode,
     GpuMapMode,
+    GpuErrorFilter,
     GpuIndex32,
     GpuSize32,
     GpuSize64,
@@ -679,6 +680,16 @@ global NARROW_GROUPS: i32 = 128;
 /// memory.
 global MAX_HEAD: i32 = 1024;
 
+/// The errors a backend keeps a scope open for, from its device's creation to
+/// each read back, where [`WebGpuBackend::checked`] pops them in reverse.
+global WATCHED: List<GpuErrorFilter> = [GpuErrorFilter::Validation, GpuErrorFilter::OutOfMemory, GpuErrorFilter::Internal];
+
+fn watched(device: &GpuDevice) with GpuDevice {
+    for let filter of WATCHED {
+        device.push_error_scope(filter);
+    }
+}
+
 impl WebGpuBackend {
     /// The backend on the first adapter the host offers, or `None` where it
     /// offers none. The device takes the adapter's own limits, since a model's
@@ -727,6 +738,7 @@ impl WebGpuBackend {
         let buffers = limits.max_storage_buffers_per_shader_stage();
         let alignment = limits.min_storage_buffer_offset_alignment() as i32 / 4;
         let queue = device.queue();
+        watched(&device);
         return Option::Some(WebGpuBackend {
             device,
             queue,
@@ -897,6 +909,7 @@ impl WebGpuBackend {
         encoder.copy_buffer_to_buffer(&p.resolved, null, &p.readable, null, Option::Some(size));
         let commands = encoder.finish(Option::Some(GpuCommandBufferDescriptor { label: null }));
         self.queue.submit([&commands]);
+        self.checked();
         if p.readable.map_async(GpuMapMode::Read, null, Option::Some(size)).wait().is_err() {
             panic("loam: a profile's timestamps did not map for reading");
         }
@@ -1559,6 +1572,21 @@ impl WebGpuBackend {
         return CpuTensor::Value(self.host(t));
     }
 
+    /// Stops on any error the device reported since the last check: a later
+    /// pass would otherwise compute on what an invalid buffer holds, and give
+    /// a wrong answer rather than none.
+    fn checked(&self) with GpuDevice {
+        for let mut i = WATCHED.len() - 1; i >= 0; i -= 1 {
+            let Ok(error) = self.device.pop_error_scope().wait() else {
+                panic("loam: a device error scope did not pop");
+            };
+            if error matches { Some(_) } {
+                panic(`loam: the device reported an error: ${WATCHED[i]}`);
+            }
+        }
+        watched(&self.device);
+    }
+
     /// `t`'s elements on the host, in row-major order. Every command recorded
     /// is submitted first, and this waits for the device to finish them.
     fn read_back(
@@ -1591,6 +1619,7 @@ impl WebGpuBackend {
         let commands = encoder.finish(Option::Some(GpuCommandBufferDescriptor { label: null }));
         self.queue.submit([&commands]);
         self.queue.on_submitted_work_done().wait();
+        self.checked();
         if readback.map_async(GpuMapMode::Read, null, null).wait().is_err() {
             panic("loam: a device buffer did not map for reading");
         }
