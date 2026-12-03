@@ -395,7 +395,8 @@ private def poke {α : Type} [Bits α] (addr : Int32) (v : α) : M Unit := do
       (fun bytes k => bytes.set! (a + k) (UInt8.ofNat (n / 256 ^ k))) mem.bytes }
 
 /-- `builtin::load::<T>(addr)`: the `T` whose bytes start at `addr`,
-little-endian. A byte `Mem.written` does not mark traps with `uninitialized`, where Wasm reads whatever the memory last held. -/
+little-endian. A byte `Mem.written` does not mark traps with `uninitialized`,
+where Wasm reads whatever the memory last held. -/
 def load {α : Type} [Bits α] (addr : Int32) : M α := do
   let v ← peek addr
   let mem ← get
