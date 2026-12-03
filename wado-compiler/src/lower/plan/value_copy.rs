@@ -530,10 +530,20 @@ fn needs_copy_walked(
         return true;
     }
     // An affine value is one object that moves from place to place, never
-    // copied (WEP: Affine Types).
-    if type_table.holds_affine_resource(type_id) {
-        return false;
-    }
+    // copied (WEP: Affine Types). Asked last: the shape answers most types
+    // without the walk over their members.
+    copy_shaped(type_id, env, type_table, depth, walk) && !type_table.holds_affine_resource(type_id)
+}
+
+/// Whether a value of `type_id`'s shape is copied on assignment, its
+/// affinity aside.
+fn copy_shaped(
+    type_id: TypeId,
+    env: Option<&EnvFrame<'_>>,
+    type_table: &TypeTable,
+    depth: usize,
+    walk: &mut CopyWalk,
+) -> bool {
     match type_table.get(type_id) {
         // Structs need a field-by-field deep copy. An instance is answered
         // without its declaration's fields, which would need a registry the
