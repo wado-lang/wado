@@ -1300,11 +1300,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.finalize_infer_holes(&mark);
         let errors = self.logger.offered_error_count() - errors_before;
         let unreported = std::mem::take(&mut self.body_faults.unreported);
-        if let Some(body) = body
-            && (errors > 0 || unreported)
-        {
-            self.body_faults.bodies.insert(body);
-            self.body_faults.errors += errors;
+        if let Some(body) = body {
+            if errors > 0 {
+                self.body_faults.bodies.insert(body);
+                self.body_faults.errors += errors;
+            } else if unreported {
+                self.body_faults.unreported_bodies.insert(body);
+            }
         }
         walked
     }

@@ -260,6 +260,8 @@ pub(super) struct BodyFaults {
     /// Whether the body being walked holds a fault reported where its text
     /// stands: see [`Elaborator::fault_walked_body`].
     pub(super) unreported: bool,
+    /// The bodies that held one and logged no error.
+    pub(super) unreported_bodies: hashmap::IndexSet<BodyKey>,
 }
 
 /// What a default body's author selected at one call through a bound.
@@ -2322,13 +2324,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             decls,
             default_method_facts,
             faulted_bodies,
+            unreifiable_bodies,
         } = walked;
         assert!(
             default_method_facts.is_empty(),
             "a default method's walk synthesises no default methods of its own"
         );
         assert!(
-            faulted_bodies.is_empty(),
+            faulted_bodies.is_empty() && unreifiable_bodies.is_empty(),
             "faults are recorded on the elaborator, not the lent facts"
         );
         self.sem.imports = imports;

@@ -38,6 +38,17 @@ pub(crate) struct ModuleSemantics {
     /// The bodies whose walk logged an error. Reify skips each: its facts are
     /// partial. An error outside every body keeps the whole module from reify.
     pub(crate) faulted_bodies: IndexSet<BodyKey>,
+    /// The bodies whose facts are whole but reify still skips: each holds, or
+    /// copies from another declaration, text whose fault is reported where it
+    /// stands. A check reading facts still judges them.
+    pub(crate) unreifiable_bodies: IndexSet<BodyKey>,
+}
+
+impl ModuleSemantics {
+    /// Whether reify leaves `body` out.
+    pub(crate) fn skips(&self, body: BodyKey) -> bool {
+        self.faulted_bodies.contains(&body) || self.unreifiable_bodies.contains(&body)
+    }
 }
 
 /// A body reify emits a function from: a function, method, operation default,

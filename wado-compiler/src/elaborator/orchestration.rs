@@ -1577,10 +1577,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             bodies,
             errors,
             unreported,
+            unreported_bodies,
         } = std::mem::take(&mut elaborator.body_faults);
         assert!(!unreported, "a body's walk settles its own faults");
         let clean = logger.offered_error_count() - errors_before == errors;
         elaborator.sem.faulted_bodies.extend(bodies);
+        (elaborator.sem.unreifiable_bodies).extend(unreported_bodies);
         state
             .module_semantics
             .insert(module_source.clone(), Rc::new(elaborator.sem));
