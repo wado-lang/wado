@@ -164,5 +164,9 @@ the Lean decoder by a factor of three.
 - [ ] Prove the translated checksums equal their definitions on every input
 - [x] Translate variants, `match`, `LinearArray` and SIMD, and run the
   translated `inflate` and `deflate`
+- [ ] Refuse every local or field holding a `&` to a place of a type mutated
+  in place, in place of the analysis of when one goes stale
+- [ ] Translate `core:allocator` in place of `Mem`'s own `realloc`, so a
+  translation lays blocks out as the Wasm build does
 - [ ] Translate recursion
 - [ ] Prove the translated `inflate` inverts the translated `deflate`
