@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796248645844,
+  "lastUpdate": 1796263776249,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86429,6 +86429,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/e8d4bd454e36632bc51999b54ed33687992ef869"
         },
         "date": 1796248644690,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27523,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3434f11eb2dfd7b160a895a83098d84de9c7cefa",
+          "message": "Merge pull request #2875 from wado-lang/elaborator-reify-on-lsp\n\nrefactor(elaborator): reify every clean body on every path, then prune to the live set",
+          "timestamp": "2026-12-03T10:53:48+09:00",
+          "tree_id": "ce6d790039cdb175e818325d4fbfbd7ff838e89a",
+          "url": "https://github.com/wado-lang/wado/commit/3434f11eb2dfd7b160a895a83098d84de9c7cefa"
+        },
+        "date": 1796263775044,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
