@@ -33,7 +33,10 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
     };
     // 8 GiB, past the 4 GiB a WebGPU buffer is ever allowed.
     let _pool = Backend::pool(&mut gpu, ElementKind::F32, [1, i32::MAX]);
-    let t = Tensor::<f32, [i32]> { data: [1.0, 2.0], extents: [2] };
+    let t = Tensor::<f32, [i32]> {
+        data: [1.0, 2.0],
+        extents: [2],
+    };
     let placed = Holds::upload(&mut gpu, &t);
     let back = Holds::download(&mut gpu, &placed);
     println(`read back ${back.data:?}`);

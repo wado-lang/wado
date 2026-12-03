@@ -682,7 +682,9 @@ global MAX_HEAD: i32 = 1024;
 
 /// The errors a backend keeps a scope open for, from its device's creation to
 /// each read back, where [`WebGpuBackend::checked`] pops them in reverse.
-global WATCHED: List<GpuErrorFilter> = [GpuErrorFilter::Validation, GpuErrorFilter::OutOfMemory, GpuErrorFilter::Internal];
+global WATCHED: List<GpuErrorFilter> = [
+    GpuErrorFilter::Validation, GpuErrorFilter::OutOfMemory, GpuErrorFilter::Internal,
+];
 
 fn watched(device: &GpuDevice) with GpuDevice {
     for let filter of WATCHED {
