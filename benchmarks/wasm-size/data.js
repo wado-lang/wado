@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796283762565,
+  "lastUpdate": 1796288427588,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86757,6 +86757,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d91a618f1cd0ecf03c3eb70a2c21808bc9481c67",
+          "message": "Merge pull request #2877 from wado-lang/ccr-f0010f7e-dmdgyw\n\nfeat(windrow): read Dart, on a Gale parser whose lookahead DFAs loop and skip bracket groups",
+          "timestamp": "2026-12-03T17:44:35+09:00",
+          "tree_id": "be9a11d9a67e968c92305ce0fffd0a0dee2649c4",
+          "url": "https://github.com/wado-lang/wado/commit/d91a618f1cd0ecf03c3eb70a2c21808bc9481c67"
+        },
+        "date": 1796288427165,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27523,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332686,
             "unit": "bytes"
           }
         ]
