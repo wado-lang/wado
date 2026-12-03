@@ -182,6 +182,21 @@ pub fn twice() -> i32 {
 }
 
 #[test]
+fn a_shared_place_whose_holder_a_later_argument_replaces_is_refused() {
+    let source = r#"
+struct S { xs: List<i32>, n: i32 }
+fn replace(s: &mut S) -> i32 { *s = S { xs: [9], n: 1 }; return 0; }
+fn read(xs: &List<i32>, v: i32) -> i32 { return xs.len() + v; }
+pub fn twice() -> i32 {
+    let mut s = S { xs: [], n: 0 };
+    return read(&s.xs, replace(&mut s));
+}
+"#;
+    let error = translate(source, &["twice"]).unwrap_err();
+    assert!(error.message.contains("`s.xs`"), "{error}");
+}
+
+#[test]
 fn a_tuple_element_is_written_through_the_pairs_lean_nests() {
     let source = "pub fn first() -> i32 { let mut t = [1, 2, 3]; t.1 = 5; return t.1; }\n";
     let lean = translate(source, &["first"]).unwrap();

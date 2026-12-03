@@ -23,7 +23,8 @@ def trap (f : Wado.M α) : Option Wado.Trap :=
 #guard trap (wrap 1) == none
 #guard trap (stop 0) == some .divideByZero
 #guard trap (stop 1) == some .panic
-#guard (Wado.run 10 (pick 0)).toOption == some 2
-#guard (Wado.run 10 (pick 1)).toOption == some 1
+#guard (Wado.run 10 (pick 1 1)).toOption == some 1
+#guard (Wado.run 10 (pick 0 0)).toOption == some 2
+#guard trap (pick 1 0) == some .divideByZero
 
 end TranslatedTraps
