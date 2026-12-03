@@ -213,19 +213,20 @@ impl<'a> Translator<'a> {
             .expect("a global a body reaches is declared")
     }
 
-    /// The Lean type of the mutable global `name` of `module`, which `writer`
-    /// writes. A write needs no initializer: Wasm runs one only for a read.
-    fn written_global(
+    /// The Lean type of the mutable global `name` of `module`, which `function`
+    /// reads or writes. A write needs no more: Wasm runs an initializer only
+    /// for a read.
+    fn mutable_global_type(
         &mut self,
         module: &ModuleSource,
         name: &str,
-        writer: &str,
+        function: &str,
     ) -> Result<String, LeanError> {
         let global = self.declared_global(module, name);
         if !self.tt.is_integer(global.ty) {
-            return Err(self.untranslated("a mutable global of", global.ty, writer));
+            return Err(self.untranslated("a mutable global of", global.ty, function));
         }
-        self.ty(global.ty, writer)
+        self.ty(global.ty, function)
     }
 
     /// Translate the global `name` of `module`, and answer how to read it and
@@ -252,10 +253,11 @@ impl<'a> Translator<'a> {
         if self.done.contains(&key) {
             return Ok((read, mutable));
         }
-        if mutable && !self.tt.is_integer(global.ty) {
-            return Err(self.untranslated("a mutable global of", global.ty, reader));
-        }
-        let ty = self.ty(global.ty, reader)?;
+        let ty = if mutable {
+            self.mutable_global_type(module, name, reader)?
+        } else {
+            self.ty(global.ty, reader)?
+        };
         let (body, touches_memory) = match &global.init {
             GlobalInit::Direct(value) => {
                 let mut w = FunctionWriter::bare(self, reader.to_string());
@@ -1320,7 +1322,9 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 name,
                 value,
             } => {
-                let ty = self.tr.written_global(module_source, name, &self.name)?;
+                let ty = self
+                    .tr
+                    .mutable_global_type(module_source, name, &self.name)?;
                 self.touches_memory = true;
                 let key = global_key(module_source, name);
                 let value = self.expr(value)?;
