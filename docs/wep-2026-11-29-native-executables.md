@@ -33,7 +33,10 @@ As a subcommand it takes `-o` for the executable and none of the rest.
 Without `-o`, the executable goes in the current directory, named after the
 program as `go build` and `deno compile` name theirs: after `[package].name`
 when the manifest names the entry, else after the file given, its `.wado`
-dropped. Windows adds `.exe`.
+dropped. Windows adds `.exe`. A file without `.wado` gets no default, since its
+executable would replace the source, and neither does a name that is a
+directory there, as a package's own directory often is. Both ask for `-o`, and
+so does `-o -`: an executable is not written to stdout.
 
 ### The release `wado` carries the runtime as a static library
 

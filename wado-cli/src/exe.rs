@@ -104,6 +104,11 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<ExeOptions, CliExit> {
         }
     }
 
+    if output.as_deref() == Some(Path::new("-")) {
+        return Err(CliExit::error(
+            "an executable is not written to stdout; `-o` takes a path",
+        ));
+    }
     Ok(ExeOptions {
         input,
         output,
@@ -118,7 +123,7 @@ pub async fn run(opts: ExeOptions) -> Result<(), CliExit> {
     let resolved = manifest::resolve_input_with_project(opts.input, kind, &format_usage())?;
     let output = match opts.output {
         Some(output) => output,
-        None => named_after_program(&resolved)?,
+        None => named_after_program(&resolved, Path::new("."))?,
     };
     let opt_level = opts.knobs.opt_level.to_wasmtime();
     let wasm = Box::pin(build_for_driver(
@@ -131,28 +136,32 @@ pub async fn run(opts: ExeOptions) -> Result<(), CliExit> {
     linker.link(&wasm, opt_level, &output)
 }
 
-/// The executable named after the program, in the current directory: after
-/// the package when its manifest named the entry, else after the file.
-fn named_after_program(resolved: &ResolvedInput) -> Result<PathBuf, CliExit> {
+/// The executable named after the program, to go in `dir`: after the package
+/// when its manifest named the entry, else after the file, its `.wado`
+/// dropped. A file without `.wado` names none, since the executable would
+/// replace the source.
+fn named_after_program(resolved: &ResolvedInput, dir: &Path) -> Result<PathBuf, CliExit> {
     let name = match &resolved.project {
-        Some(project) => {
-            let package = project.manifest.package.as_ref().ok_or_else(|| {
-                CliExit::error(
-                    "wado.toml has no [package] to name the executable after; name it with `-o`",
-                )
-            })?;
-            package.name.clone()
-        }
+        Some(project) => project.manifest.package.as_ref().map(|p| p.name.as_str()),
         None => Path::new(&resolved.entry)
-            .file_stem()
-            .expect("a file named directly has a name")
-            .to_string_lossy()
-            .into_owned(),
+            .file_name()
+            .and_then(|name| name.to_str()?.strip_suffix(".wado"))
+            .filter(|stem| !stem.is_empty()),
     };
-    Ok(PathBuf::from(format!(
-        "{name}{}",
-        std::env::consts::EXE_SUFFIX
-    )))
+    let Some(name) = name else {
+        return Err(CliExit::error(format!(
+            "`{}` gives the executable no name; name it with `-o`",
+            resolved.entry
+        )));
+    };
+    let output = PathBuf::from(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    if dir.join(&output).is_dir() {
+        return Err(CliExit::error(format!(
+            "`{}` is a directory; name the executable with `-o`",
+            output.display()
+        )));
+    }
+    Ok(output)
 }
 
 /// The hosts `wado exe` links on.
@@ -429,39 +438,65 @@ fn macho_build_version(architecture: Architecture) -> object::write::MachOBuildV
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     use super::named_after_program;
     use crate::manifest::{EntryPointKind, resolve_input_with_project};
 
-    fn default_output(input: String) -> PathBuf {
+    fn default_output(input: &str, dir: &Path) -> Result<PathBuf, String> {
         let resolved =
-            resolve_input_with_project(Some(input), EntryPointKind::Command, "").unwrap();
-        named_after_program(&resolved).unwrap()
+            resolve_input_with_project(Some(input.into()), EntryPointKind::Command, "").unwrap();
+        named_after_program(&resolved, dir).map_err(|e| format!("{e:?}"))
+    }
+
+    fn exe(name: &str) -> PathBuf {
+        PathBuf::from(format!("{name}{}", std::env::consts::EXE_SUFFIX))
+    }
+
+    /// A package named `app` in `<tmp>/<dir>`.
+    fn package_in(tmp: &Path, dir: &str) -> String {
+        let root = tmp.join(dir);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(
+            root.join("wado.toml"),
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
+        )
+        .unwrap();
+        root.to_string_lossy().into_owned()
     }
 
     #[test]
-    fn a_file_names_the_executable_after_itself() {
-        let expected = format!("hello{}", std::env::consts::EXE_SUFFIX);
+    fn a_file_names_the_executable_after_itself_without_wado() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert_eq!(default_output("a/hello.wado", tmp.path()), Ok(exe("hello")));
         assert_eq!(
-            default_output("example/hello.wado".into()),
-            PathBuf::from(expected)
+            default_output("tool.v2.wado", tmp.path()),
+            Ok(exe("tool.v2"))
         );
     }
 
     #[test]
     fn a_package_names_the_executable_after_itself() {
         let tmp = tempfile::tempdir().unwrap();
-        std::fs::write(
-            tmp.path().join("wado.toml"),
-            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
-             [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
-        )
-        .unwrap();
-        let expected = format!("app{}", std::env::consts::EXE_SUFFIX);
-        assert_eq!(
-            default_output(tmp.path().to_string_lossy().into_owned()),
-            PathBuf::from(expected)
-        );
+        let package = package_in(tmp.path(), "pkg");
+        assert_eq!(default_output(&package, tmp.path()), Ok(exe("app")));
+    }
+
+    #[test]
+    fn a_file_without_wado_names_no_executable() {
+        let tmp = tempfile::tempdir().unwrap();
+        for input in ["mytool", "app.wado.bak", ""] {
+            assert!(default_output(input, tmp.path()).is_err(), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn an_executable_never_replaces_a_directory() {
+        let tmp = tempfile::tempdir().unwrap();
+        let package = package_in(tmp.path(), "app");
+        if std::env::consts::EXE_SUFFIX.is_empty() {
+            assert!(default_output(&package, tmp.path()).is_err());
+        }
     }
 }
