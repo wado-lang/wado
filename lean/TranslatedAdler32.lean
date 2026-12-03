@@ -242,6 +242,7 @@ theorem adler32_yields (bytes : ByteArray) (u : Int32) (a b q len F : Nat)
     simp only [decide_true, ↓reduceIte, halves a b (by omega) (by omega)]
     exact Yields.pure _ _
   simp only [h0, decide_false, Bool.false_eq_true, ↓reduceIte]
+  have hend : min len (5552 * ((len + 5551) / 5552)) = len := by omega
   refine Yields.bind (loop_yields _ _ (Rout bytes a b q len) ((len + 5551) / 5552) F
     (by simp [Rout, G, go]) (by omega) ?_ ?_) ?_
   · intro i hi
@@ -258,7 +259,6 @@ theorem adler32_yields (bytes : ByteArray) (u : Int32) (a b q len F : Nat)
     generalize hA : (G bytes a b q (5552 * i)).fst = A
     generalize hB : (G bytes a b q (5552 * i)).snd = B
     have hAB : A < 65521 ∧ B < 65521 := hA ▸ hB ▸ go_mod_lt bytes _ _ _ _ ha hb
-    -- 16 bytes a pass
     refine Yields.bind (loop_yields _ _ (fun j => Rin bytes A B p kk (16 * j)) (kk / 16) F
       (by simp [Rin, go]) (by omega) ?_ ?_) ?_
     · intro j hj
@@ -271,7 +271,6 @@ theorem adler32_yields (bytes : ByteArray) (u : Int32) (a b q len F : Nat)
       simp (disch := omega) only [Rin, GE.ge, i32_le, hlt, decide_false, Bool.not_false,
         ↓reduceIte]
       exact Yields.pure _ _
-    -- the rest of the block, a byte a pass
     refine Yields.bind (loop_yields _ _ (fun j => Rin bytes A B p kk (16 * (kk / 16) + j)) (kk % 16) F
       (by simp [Rin]) (by omega) ?_ ?_) ?_
     · intro j hj
@@ -301,13 +300,11 @@ theorem adler32_yields (bytes : ByteArray) (u : Int32) (a b q len F : Nat)
       simp (disch := omega) only [Rin, u32_lit, u32_rem, pure_bind, i32_sub]
       refine Yields.pure_of_eq ?_
       simp only [hG, Nat.sub_sub, ← hpq, Nat.add_assoc]
-  · have hc : min len (5552 * ((len + 5551) / 5552)) = len := by omega
-    simp (disch := omega) only [Rout, hc, GT.gt, i32_lt, Nat.sub_self, Nat.lt_irrefl,
+  · simp (disch := omega) only [Rout, hend, GT.gt, i32_lt, Nat.sub_self, Nat.lt_irrefl,
       decide_false, Bool.not_false, ↓reduceIte]
     exact Yields.pure _ _
-  · have hc : min len (5552 * ((len + 5551) / 5552)) = len := by omega
-    have hlt := go_mod_lt bytes len q a b ha hb
-    simp only [Rout, hc]
+  · have hlt := go_mod_lt bytes len q a b ha hb
+    simp only [Rout, hend]
     rw [halves _ _ (by simp only [G]; omega) (by simp only [G]; omega)]
     exact Yields.pure _ _
 
