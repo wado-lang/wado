@@ -1111,20 +1111,19 @@ impl<'a> Reify<'a> {
                     // branch calls it. The only call to it is synthesized after
                     // liveness ran, so `liveness::seed_operations` roots it and
                     // the prune after reify keeps it.
-                    for method in default_impl_methods(&effect_decl.name, &effect_decl.methods) {
-                        if !self.faulted(BodyKey::Own(method.id)) {
-                            tir_module.add_function(self.reify_function(&method));
-                        }
-                    }
+                    self.reify_operation_defaults(
+                        &effect_decl.name,
+                        &effect_decl.methods,
+                        &mut tir_module,
+                    );
                 }
                 Item::Resource(resource_decl) => {
                     tir_module.add_resource(self.reify_resource_decl(resource_decl));
-                    for method in default_impl_methods(&resource_decl.name, &resource_decl.methods)
-                    {
-                        if !self.faulted(BodyKey::Own(method.id)) {
-                            tir_module.add_function(self.reify_function(&method));
-                        }
-                    }
+                    self.reify_operation_defaults(
+                        &resource_decl.name,
+                        &resource_decl.methods,
+                        &mut tir_module,
+                    );
                 }
                 _ => {}
             }
@@ -1679,6 +1678,20 @@ impl<'a> Reify<'a> {
             out.extend(twin);
         }
         out
+    }
+
+    /// Add the default bodies of `owner`'s operations to `tir_module`.
+    fn reify_operation_defaults(
+        &mut self,
+        owner: &str,
+        methods: &[ast::Function],
+        tir_module: &mut TirModule,
+    ) {
+        for method in default_impl_methods(owner, methods) {
+            if !self.faulted(BodyKey::Own(method.id)) {
+                tir_module.add_function(self.reify_function(&method));
+            }
+        }
     }
 
     /// Whether `body`'s walk logged an error, leaving facts reify cannot read.
