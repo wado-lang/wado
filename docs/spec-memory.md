@@ -674,6 +674,7 @@ trap_if(ptr + new_byte_length > len(self.opts.memory))
 
 A Wado program calls it under the same rules:
 
+- `align` is a power of two no greater than 16, the widest a Wasm value needs.
 - With `new_size` above 0, it returns a block of `new_size` bytes, aligned to
   `align`, inside linear memory, that overlaps no block it handed out and was
   not given back.

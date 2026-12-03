@@ -234,11 +234,11 @@ fn fl_carve(block: u32, block_size: u32, size: u32) {
     }
 }
 
-// `oldsize` and `align` are unused: a freed block's size is read from its
-// own boundary tag (authoritative — it includes rounding and any no-split
-// slack), and every block payload is unconditionally 16-byte aligned,
-// which satisfies every alignment `realloc` is called with (Component
-// Model alignments are all <= 8; the widest Wasm alignment, `v128`, is 16).
+// `align` is unused: every block payload is 16-byte aligned, which satisfies
+// every alignment `realloc` is called with (Component Model alignments are all
+// <= 8; the widest Wasm alignment, `v128`, is 16). A freed block's size is read
+// from its own boundary tag (authoritative — it includes rounding and any
+// no-split slack); `oldsize` bounds only the bytes a moved block keeps.
 
 /// Free-list allocator — reclaims freed memory with a *coalescing*,
 /// size-class-segregated free list. The default for every world but the test
@@ -269,7 +269,7 @@ fn fl_carve(block: u32, block_size: u32, size: u32) {
 /// is congruent to 8 mod 16, which `freelist_realloc` requires the heap base
 /// to keep). Wasm memory is zero-initialised, so every bin head starts empty.
 ///
-/// Selected by `--allocator freelist` (default for HTTP service world).
+/// Selected by `--allocator freelist`.
 #[allocator("freelist")]
 export fn freelist_realloc(oldptr: i32, oldsize: i32, _align: i32, newsize: i32) -> i32 {
     // The shared `heap_offset` global starts at 8; on first use, reserve
@@ -291,6 +291,10 @@ export fn freelist_realloc(oldptr: i32, oldsize: i32, _align: i32, newsize: i32)
         }
         return 0;
     }
+    // Checked before allocating, which could hand the same block out again.
+    if oldptr != 0 {
+        fl_live_header(oldptr);
+    }
     let ptr = fl_allocate(newsize);
     if oldptr != 0 {
         keep_contents(ptr, oldptr, oldsize, newsize);
@@ -299,15 +303,23 @@ export fn freelist_realloc(oldptr: i32, oldsize: i32, _align: i32, newsize: i32)
     return ptr;
 }
 
-/// Give back the block at `ptr`, coalescing it with free neighbours.
-fn fl_free(ptr: i32) {
-    let mut block = ptr as u32 - 8;
-    let header = load(block);
-    // Double-free guard: the block is already marked free.
+/// The header of the block at `ptr`, trapping where the block was already
+/// given back.
+fn fl_live_header(ptr: i32) -> u32 {
+    let header = load(ptr as u32 - 8);
     if fl_used(header) == 0 {
         builtin::unreachable();
     }
-    let mut size = fl_size(header);
+    return header;
+}
+
+/// Give back the block at `ptr`, coalescing it with free neighbours.
+fn fl_free(ptr: i32) {
+    let mut block = ptr as u32 - 8;
+    let mut size = fl_size(fl_live_header(ptr));
+    // Marked free first: a merge into the block before it leaves this header
+    // behind, and a second free must find it free.
+    store(block, size);
 
     // Coalesce with the physically-following block when it is free.
     let next = block + size;
