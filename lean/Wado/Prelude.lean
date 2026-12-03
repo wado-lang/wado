@@ -33,6 +33,10 @@ inductive Trap where
   /-- A block given back that is not live: given back already, or never
   handed out. -/
   | invalidFree
+  /-- A read of a byte of linear memory not written since its block was handed
+  out. Wasm reads whatever that memory last held; the model traps, so a proof
+  that nothing traps covers every allocator. -/
+  | uninitialized
   /-- A loop ran more iterations than the fuel the caller gave. -/
   | outOfFuel
   /-- A path the compiler proved unreachable was reached: the payload of a
@@ -45,10 +49,13 @@ allocates, and never reuses a block given back, so no two allocations a
 translation makes overlap. -/
 structure Mem where
   bytes : ByteArray
+  /-- 1 at each byte written since it was allocated, 0 elsewhere: an allocator
+  hands out a block holding whatever its memory last held. -/
+  written : ByteArray
   /-- The blocks handed out and not yet given back, by start address. -/
   live : List Nat
 
-instance : Inhabited Mem := ⟨⟨ByteArray.empty, []⟩⟩
+instance : Inhabited Mem := ⟨⟨ByteArray.empty, ByteArray.empty, []⟩⟩
 
 /-- A translated function reads the fuel each of its loops may spend, reads
 and writes linear memory, and either returns or traps. The fuel stands in for
@@ -313,29 +320,25 @@ def is_moved {α : Type} (_ : α) : M Bool := pure false
 
 def size_of {α : Type} [Bits α] : M Int32 := pure (Int32.ofNat (Bits.width α))
 
-/-- `builtin::realloc(old, old_size, align, new_size)`: the canonical ABI's
-`realloc`. A new block is appended, aligned, after all memory so far, and
-starts with the old block's bytes; a size of 0 gives a block back, which `Mem`
-never reuses. Either way an `old` block other than 0 is given back, and one
-that is not live traps, as both allocators trap on a double free. The debug
-allocator keeps the old block of a grow live, and the model traps on freeing
-it, so the model traps no less than either allocator. Address 0 is never a
-block's, so it stays the null pointer. A block that would end past 2^32 bytes
-traps, as a 32-bit memory cannot grow there. -/
-def realloc (old oldSize align newSize : Int32) : M Int32 := do
+/-- `builtin::realloc(old, old_size, align, new_size)`, as both of Wado's
+allocators do it. A size of 0 gives `old` back, unless it is 0, and one that
+is not live traps, as both trap on a double free. Any other size hands out a
+new block, appended, aligned, after all memory so far, with no byte written:
+neither allocator copies `old` into it or gives `old` back. `Mem` never reuses
+a block. Address 0 is never a block's, so it stays the null pointer. A block
+that would end past 2^32 bytes traps, as a 32-bit memory cannot grow there. -/
+def realloc (old _oldSize align newSize : Int32) : M Int32 := do
   let mem ← get
-  let live ← if old == 0 then pure mem.live
-    else if mem.live.contains (address old) then pure (mem.live.erase (address old))
-    else throw .invalidFree
   if newSize == 0 then
-    set { mem with live }
+    if old != 0 then
+      unless mem.live.contains (address old) do throw .invalidFree
+      set { mem with live := mem.live.erase (address old) }
     return 0
   let align := max (address align) 1
   let start := (max mem.bytes.size 1 + align - 1) / align * align
   if start + address newSize > 2 ^ 32 then throw .outOfMemory
-  let grown := mem.bytes ++ ⟨Array.replicate (start + address newSize - mem.bytes.size) 0⟩
-  let kept := min (address oldSize) (address newSize)
-  set ({ bytes := mem.bytes.copySlice (address old) grown start kept, live := start :: live } : Mem)
+  let zeros := ByteArray.mk (Array.replicate (start + address newSize - mem.bytes.size) 0)
+  set ({ bytes := mem.bytes ++ zeros, written := mem.written ++ zeros, live := start :: mem.live } : Mem)
   return Int32.ofNat start
 
 /-- Trap unless `[a, a + n)` lies in memory, as a Wasm access past its end
@@ -343,21 +346,31 @@ does. -/
 private def inMemory (a n : Nat) : M Unit := do
   if a + n > (← get).bytes.size then throw .outOfBounds
 
+/-- `[a, a + n)` marked written. -/
+private def markWritten (written : ByteArray) (a n : Nat) : ByteArray :=
+  (List.range n).foldl (fun w k => w.set! (a + k) 1) written
+
 /-- `builtin::load::<T>(addr)`: the `T` whose bytes start at `addr`,
-little-endian. -/
+little-endian. A byte not written since its block was handed out traps with
+`uninitialized`, where Wasm reads whatever the memory last held. -/
 def load {α : Type} [Bits α] (addr : Int32) : M α := do
   let a := address addr
   inMemory a (Bits.width α)
-  let bytes := (← get).bytes
-  return Bits.ofNat ((List.range (Bits.width α)).foldr (fun k acc => acc * 256 + bytes[a + k]!.toNat) 0)
+  let mem ← get
+  unless (List.range (Bits.width α)).all (fun k => mem.written[a + k]! == 1) do
+    throw .uninitialized
+  return Bits.ofNat ((List.range (Bits.width α)).foldr
+    (fun k acc => acc * 256 + mem.bytes[a + k]!.toNat) 0)
 
 /-- `builtin::store::<T>(addr, v)`: `v`'s bytes from `addr`, little-endian. -/
 def store {α : Type} [Bits α] (addr : Int32) (v : α) : M Unit := do
   let a := address addr
   inMemory a (Bits.width α)
   let n := Bits.toNat v
-  modify fun mem => { mem with bytes := ((List.range (Bits.width α)).foldl
-    (fun bytes k => bytes.set! (a + k) (UInt8.ofNat (n / 256 ^ k))) mem.bytes) }
+  modify fun mem => { mem with
+    bytes := (List.range (Bits.width α)).foldl
+      (fun bytes k => bytes.set! (a + k) (UInt8.ofNat (n / 256 ^ k))) mem.bytes
+    written := markWritten mem.written a (Bits.width α) }
 
 def i32_load (addr : Int32) : M Int32 := load addr
 def i64_load (addr : Int32) : M Int64 := load addr
@@ -368,18 +381,21 @@ def v128_load (addr : Int32) : M V128 := load addr
 def v128_store (addr : Int32) (v : V128) : M Unit := store addr v
 
 /-- `builtin::memory_copy(dst, src, n)`: as Wasm's `memory.copy`, the ranges
-may overlap, and the bytes are read before any is written. -/
+may overlap, and the bytes are read before any is written. A byte copied
+unwritten stays unwritten: copying it reads nothing a program sees. -/
 def memory_copy (dst src n : Int32) : M Unit := do
   inMemory (address dst) (address n)
   inMemory (address src) (address n)
-  modify fun mem =>
-    { mem with bytes := mem.bytes.copySlice (address src) mem.bytes (address dst) (address n) }
+  let copy (from_ : ByteArray) := from_.copySlice (address src) from_ (address dst) (address n)
+  modify fun mem => { mem with bytes := copy mem.bytes, written := copy mem.written }
 
 /-- `builtin::memory_fill(dst, v, n)`, as Wasm's `memory.fill`. -/
 def memory_fill (dst : Int32) (v : UInt8) (n : Int32) : M Unit := do
-  inMemory (address dst) (address n)
-  modify fun mem => { mem with bytes := ((List.range (address n)).foldl
-    (fun bytes k => bytes.set! (address dst + k) v) mem.bytes) }
+  let a := address dst
+  inMemory a (address n)
+  modify fun mem => { mem with
+    bytes := (List.range (address n)).foldl (fun bytes k => bytes.set! (a + k) v) mem.bytes
+    written := markWritten mem.written a (address n) }
 
 /-! ### Bits of integers -/
 

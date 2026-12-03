@@ -326,6 +326,25 @@ pub fn run() -> i32 { let mut p = P { x: 1 }; let r = pick(bump(&mut p), &p); re
 }
 
 #[test]
+fn a_reference_a_call_derives_from_a_lent_argument_is_refused_once_written() {
+    let source = r#"
+struct P { x: i32 }
+struct H { r: &P }
+fn put(h: &mut H, p: &mut P) { h.r = &*p; }
+pub fn run() -> i32 {
+    let first = P { x: 0 };
+    let mut p = P { x: 1 };
+    let mut h = H { r: &first };
+    put(&mut h, &mut p);
+    p.x = 2;
+    return h.r.x;
+}
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`h`"), "{error}");
+}
+
+#[test]
 fn a_returned_reference_a_later_argument_writes_is_refused() {
     let source = r#"
 struct P { x: i32 }

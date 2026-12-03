@@ -2543,12 +2543,17 @@ impl<'w, 'a> Events<'w, 'a> {
     }
 
     /// Record the local `root` as a holder where `value`, stored somewhere
-    /// inside it, holds a reference to a place of a type mutated in place.
+    /// inside it, holds a reference to a place of a type mutated in place, or
+    /// is one: a `&mut` lends a `&` to what it refers to.
     fn store(&mut self, root: u32, value: &TirExpr) {
         let Some(func) = self.func else {
             return;
         };
-        if self.tr.holds_shared_reference(value.type_id) {
+        let tt = self.tr.tt;
+        let refers = referent(tt, value.type_id).is_some_and(|referent| {
+            !tt.may_replace_on_assign(referent) || self.tr.holds_shared_reference(referent)
+        });
+        if refers || self.tr.holds_shared_reference(value.type_id) {
             self.record(func, root, value);
         }
     }
