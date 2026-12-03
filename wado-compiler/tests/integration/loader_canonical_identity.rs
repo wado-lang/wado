@@ -147,7 +147,7 @@ fn imported_global_resolves_through_escape_reentry() {
         )
         .await
         .expect("loader should succeed");
-        semantics_of(loaded, &host, LogLevel::default(), true)
+        semantics_of(loaded, &host, LogLevel::default())
     });
 
     assert!(
