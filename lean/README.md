@@ -43,7 +43,8 @@ the RFCs are the standard instead:
 - `TranslatedTraps.lean` checks the translation of `harness/traps.wado`,
   whose functions trap ahead of a unit payload, a panic or a guard's arm, on
   an array slot or a byte of linear memory never written, on a byte read
-  after its block was freed, and on a double free, against what its tests
+  after its block was freed, on a write outside every live block, and on a
+  double free, and drop a value moved into a call once, against what its tests
   assert.
 - `TranslatedDeflate.lean` runs `core:zlib`'s whole compressor and
   decompressor, as `wado lean` translates `harness/zlib_entry.wado` into

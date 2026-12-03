@@ -400,6 +400,13 @@ impl<'a> Translator<'a> {
     /// Whether a value of `id` holds a `&` to a place of a type mutated in
     /// place, as `Slice<T>` holds its array: Lean holds the value that place
     /// had when the reference was made.
+    fn is_affine_struct(&self, id: TypeId) -> bool {
+        matches!(
+            self.tt.get(id),
+            ResolvedType::Struct { def, .. } if def.decl().is_some_and(|d| self.tt.is_affine_decl(d))
+        )
+    }
+
     fn holds_shared_reference(&self, id: TypeId) -> bool {
         let mut seen = IndexSet::default();
         self.holds_shared_reference_in(id, &mut seen)
@@ -458,6 +465,11 @@ impl<'a> Translator<'a> {
                 for field in &decl.fields {
                     let field_ty = self.ty(field.type_id, function)?;
                     writeln!(text, "  {} : {field_ty}", ident(&field.name)).unwrap();
+                }
+                // Wasm empties a slot moved out of to null, which
+                // `builtin::is_moved` tests.
+                if self.is_affine_struct(id) {
+                    writeln!(text, "  {MOVED} : Bool := false").unwrap();
                 }
             }
             ResolvedType::Variant { def, type_args } => {
@@ -595,7 +607,6 @@ pub const PRELUDE_BUILTINS: &[&str] = &[
     "select",
     "cold_path",
     "i32_as_char",
-    "is_moved",
     "size_of",
     "realloc",
     "load",
@@ -689,6 +700,10 @@ enum Jump {
 /// Where a `return` inside a loop leaves its value until the code after the
 /// outermost loop returns it.
 const RETURNED: &str = "«$returned»";
+
+/// The field of an `affine` struct that says a move emptied the place holding
+/// it, as the null Wasm leaves there does.
+const MOVED: &str = "«$moved»";
 
 /// The most Lean patterns one tuple pattern expands to: Lean has no or-pattern
 /// inside a tuple, so each alternative of each element multiplies the arm.
@@ -2142,9 +2157,14 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             } => self.case(*enum_type, *case_index)?,
             TirExprKind::Null => {
                 // A `null` of any other type stands where a value moved out,
-                // and nothing reads it.
+                // and only `builtin::is_moved` reads it.
                 let ResolvedType::Variant { def, .. } = self.tr.tt.get(expr.type_id) else {
                     let ty = self.ty(expr.type_id)?;
+                    if self.tr.is_affine_struct(expr.type_id) {
+                        return Ok(format!(
+                            "({{ (default : {ty}) with {MOVED} := true }} : {ty})"
+                        ));
+                    }
                     return Ok(format!("(default : {ty})"));
                 };
                 let none = self
@@ -2358,6 +2378,14 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             // checks the ones a call does not vouch for.
             if builtin == "$contract_clause" {
                 return Ok("true".to_string());
+            }
+            if builtin == "is_moved" {
+                if !self.tr.is_affine_struct(args[0].type_id) {
+                    return Err(self
+                        .tr
+                        .untranslated("a move out of", args[0].type_id, &self.name));
+                }
+                return Ok(format!("{}.{MOVED}", values[0]));
             }
             return Ok(format!(
                 "(← {})",

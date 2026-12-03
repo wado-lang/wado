@@ -78,6 +78,29 @@ pub fn scribbled() {
     builtin::realloc(block, 16, 16, 0);
 }
 
+/// Counts its drops in the byte at `at`.
+affine struct Tok {
+    at: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        builtin::store::<u8>(self.at, builtin::load::<u8>(self.at) + 1);
+    }
+}
+
+fn take(_t: Tok) {
+}
+
+/// The drops of a token moved into a call: one, by the callee.
+pub fn drops() -> u8 {
+    let at = builtin::realloc(0, 0, 1, 1);
+    builtin::store::<u8>(at, 0);
+    let t = Tok { at };
+    take(t);
+    return builtin::load::<u8>(at);
+}
+
 /// The byte written to a fresh block.
 pub fn kept() -> u8 {
     let block = builtin::realloc(0, 0, 1, 1);
@@ -88,6 +111,7 @@ pub fn kept() -> u8 {
 test {
     free(1);
     assert kept() == 7;
+    assert drops() == 1;
     assert written(7) == 7;
     assert wrap(1) matches { Ok(_) };
     assert pick(1, 1) == 1;

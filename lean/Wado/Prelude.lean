@@ -314,13 +314,6 @@ def cold_path : M Unit := pure ()
 has checked `v` is. -/
 def i32_as_char (v : Int32) : M UInt32 := pure v.toUInt32
 
-/-- `builtin::is_moved(v)`: whether `v`'s slot was moved out of, which only
-guards a drop. Every slot reads as still holding its value. A value dropped
-again after a move gives its block back twice, and the model traps with
-`invalidFree` where Wasm does not; it traps no less than Wasm does, so a proof
-that nothing traps covers both. -/
-def is_moved {α : Type} (_ : α) : M Bool := pure false
-
 /-! ### Linear memory -/
 
 def size_of {α : Type} [Bits α] : M Int32 := pure (Int32.ofNat (Bits.width α))

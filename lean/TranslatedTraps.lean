@@ -7,7 +7,8 @@ import Translated.Traps
 whose functions trap before an effect the translation could reorder: a unit
 payload, a binding before a panic, a guard, an array slot nothing was
 written to, a block given back twice, and a byte of linear memory read before
-it was written or after its block was given back. These checks run the
+it was written or after its block was given back, or written outside every
+block. A value moved into a call is dropped there alone. These checks run the
 translations and expect the trap, or its absence, that the Wado tests assert.
 -/
 
@@ -37,5 +38,6 @@ def trap (f : Wado.M α) : Option Wado.Trap :=
 #guard trap freed == some .uninitialized
 #guard trap scribbled == some .invalidWrite
 #guard (Wado.run 10 kept).toOption == some 7
+#guard (Wado.run 10 drops).toOption == some 1
 
 end TranslatedTraps
