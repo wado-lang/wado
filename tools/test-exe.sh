@@ -5,11 +5,11 @@
 # where no mise is installed.
 #
 # It builds `wado` with cargo, not tools/dev-bin.sh: a prebuilt `wado` embeds
-# no runtime. CARGO_TARGET_DIR means what it means to cargo.
+# no runtime. It builds where cargo's configuration says.
 set -xeuo pipefail
 cd "$(dirname "$0")/.."
 
-target_dir="${CARGO_TARGET_DIR:-target}"
+target_dir="$(tools/cargo-target-dir.sh)"
 embed="$(tools/build-exe-runtime.sh "${target_dir}/exe-runtime" "${target_dir}" dev)"
 WADO_EMBED_RUNTIME_DIR="${embed}" cargo build --locked --bin wado
 wado="${target_dir}/debug/wado"
