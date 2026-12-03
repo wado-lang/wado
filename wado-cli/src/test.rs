@@ -49,6 +49,11 @@ use wado_host::sync::{joined, lock};
 use wado_host::ticker::Ticker;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
+/// What `--coverage` and `--pgo` multiply every test's timeout by: their
+/// counters slow the test itself, so a limit stated for a plain run would fail
+/// a test that is not slow. `benchmark/gale_gen`'s workload runs at least 2.3x
+/// as long under `--pgo` as plainly.
+const MEASURED_TIMEOUT_SCALE: u32 = 4;
 // Coarse epoch interval to keep thread wake-ups down. Cost: up to 1s
 // overshoot, which is fine because timeouts only fire on runaway tests.
 const EPOCH_INTERVAL_MS: u64 = 1000;
@@ -1498,6 +1503,7 @@ async fn run_execute_stage(
     observer: Arc<StageObserver>,
     result_tx: mpsc::Sender<TestResult>,
     reporter: Arc<dyn TestReporter>,
+    timeout_scale: u32,
 ) {
     // Each loaded module fans out into 0+ test jobs. `flat_map` keeps
     // backpressure honest: as soon as one module's jobs are queued, the
@@ -1520,7 +1526,7 @@ async fn run_execute_stage(
                 } else {
                     TodoMark::Test
                 }),
-                timeout: t.parsed.timeout.unwrap_or(DEFAULT_TIMEOUT),
+                timeout: t.parsed.timeout.unwrap_or(DEFAULT_TIMEOUT) * timeout_scale,
             })
             .collect();
         stream::iter(jobs)
@@ -1714,6 +1720,11 @@ async fn run_pipeline(
     let load_observer = Arc::new(StageObserver::new());
     let execute_observer = Arc::new(StageObserver::new());
 
+    let timeout_scale = if coverage_run.is_some() {
+        MEASURED_TIMEOUT_SCALE
+    } else {
+        1
+    };
     let paths_owned: Vec<String> = paths.to_vec();
     let compile_future = run_compile_stage(
         paths_owned,
@@ -1769,6 +1780,7 @@ async fn run_pipeline(
             execute_observer.clone(),
             result_tx,
             reporter.clone(),
+            timeout_scale,
         ))
     } else {
         drop(result_tx);

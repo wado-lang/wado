@@ -16,7 +16,8 @@ use crate::lower::plan::closure::ClosurePlan;
 use crate::module_source::ModuleSource;
 use crate::tir::{FunctionRef, TirExpr, TirExprKind};
 use crate::tir_visitor::TirRefVisitor;
-use std::collections::VecDeque;
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 
 /// The function a call through a function-valued local runs, where closure
 /// lifting knows it: a copy of a callee specialized for one functor calls that
@@ -69,6 +70,9 @@ pub struct CallGraph {
     callers: Vec<Vec<u32>>,
     /// `callees[caller]` lists every function it calls, deduplicated.
     callees: Vec<Vec<u32>>,
+    /// Each function's component in [`Self::sccs`] order, so a worklist that
+    /// takes the lowest first settles a callee before its callers read it.
+    rank: Vec<u32>,
 }
 
 pub fn body_ids(project: &FlatPackage) -> impl Iterator<Item = u32> + '_ {
@@ -110,11 +114,18 @@ impl CallGraph {
             }
             callees[caller] = collector.callees;
         }
-        Self {
+        let mut graph = Self {
             index,
             callers,
             callees,
+            rank: vec![0; n],
+        };
+        for (rank, component) in (0..).zip(graph.sccs()) {
+            for id in component {
+                graph.rank[id as usize] = rank;
+            }
         }
+        graph
     }
 
     /// Every function that calls `id`.
@@ -181,7 +192,12 @@ impl CallGraph {
 
     /// Dense id of `func`, or `None` for a callee outside this package.
     pub fn id_of(&self, func: &FunctionRef) -> Option<u32> {
-        self.index.id(&func.module_source, &func.name)
+        self.id(&func.module_source, &func.name)
+    }
+
+    /// Dense id of `module`/`name`, or `None` for a callee outside this package.
+    pub fn id(&self, module: &ModuleSource, name: &str) -> Option<u32> {
+        self.index.id(module, name)
     }
 
     /// Drive a monotone worklist: seed every body function, and each time
@@ -199,19 +215,21 @@ impl CallGraph {
     ) {
         let n = self.callers.len();
         let mut in_queue = vec![false; n];
-        let mut queue: VecDeque<u32> = VecDeque::with_capacity(n);
+        let mut queue: BinaryHeap<Reverse<(u32, u32)>> = BinaryHeap::with_capacity(n);
+        let push = |queue: &mut BinaryHeap<_>, in_queue: &mut [bool], id: u32| {
+            if !in_queue[id as usize] {
+                in_queue[id as usize] = true;
+                queue.push(Reverse((self.rank[id as usize], id)));
+            }
+        };
         for seed in seeds {
-            in_queue[seed as usize] = true;
-            queue.push_back(seed);
+            push(&mut queue, &mut in_queue, seed);
         }
-        while let Some(u) = queue.pop_front() {
+        while let Some(Reverse((_, u))) = queue.pop() {
             in_queue[u as usize] = false;
             if recompute(u) {
                 for &caller in &self.callers[u as usize] {
-                    if !in_queue[caller as usize] {
-                        in_queue[caller as usize] = true;
-                        queue.push_back(caller);
-                    }
+                    push(&mut queue, &mut in_queue, caller);
                 }
             }
         }
