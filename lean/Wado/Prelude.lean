@@ -20,6 +20,10 @@ inductive Trap where
   | overflow
   /-- An array index outside the array, as Wasm's `array.get` traps. -/
   | outOfBounds
+  /-- A read of an array slot of a GC reference that nothing was written to.
+  Wasm reads it as null and traps where the null is first used; the model traps
+  at the read, so a proof that nothing traps covers both. -/
+  | nullReference
   /-- An `assert`, or a `contract` clause, whose condition is false. -/
   | assertFailed
   /-- A call to `panic`. -/
@@ -198,6 +202,22 @@ def ofLanes (w : Nat) (f : Nat → Int) : V128 :=
 
 end V128
 
+/-! ## Array slots -/
+
+/-- What an array of `β` holds in each slot, `σ`. A slot of a GC reference is
+an `Option`: Wasm's `array.new_default` leaves it null. -/
+class Slot (σ : Type) (β : outParam Type) where
+  read : σ → M β
+  write : β → σ
+
+instance (priority := low) : Slot α α := ⟨pure, id⟩
+
+instance : Slot (Option α) α where
+  read
+    | some x => pure x
+    | none => throw .nullReference
+  write := some
+
 /-! ## `core:builtin`
 
 `builtin::f::<T, U>(args…)` is `Wado.Builtin.f (α := T) (β := U) args…`, the
@@ -212,9 +232,9 @@ section
 
 /-- `builtin::array_get_value(&a, i)`: element `i`, trapping outside the
 array as Wasm's `array.get` does. -/
-def array_get_value {α : Type} (a : Array α) (i : Int32) : M α :=
+def array_get_value {α β : Type} [Slot α β] (a : Array α) (i : Int32) : M β :=
   match a[i.toInt.toNat]? with
-  | some x => if i < 0 then throw .outOfBounds else pure x
+  | some x => if i < 0 then throw .outOfBounds else Slot.read x
   | none => throw .outOfBounds
 
 def array_get_value_u8 (a : Array UInt8) (i : Int32) : M UInt8 := array_get_value a i
@@ -229,8 +249,9 @@ def array_new {α : Type} [Inhabited α] (n : Int32) : M (Array α) :=
 
 /-- `builtin::array_set(&mut a, i, v)`: `a` with element `i` replaced, trapping
 outside the array as Wasm's `array.set` does. -/
-def array_set {α : Type} (a : Array α) (i : Int32) (v : α) : M (Array α) :=
-  if 0 ≤ i ∧ i.toInt.toNat < a.size then pure (a.set! i.toInt.toNat v) else throw .outOfBounds
+def array_set {α β : Type} [Slot α β] (a : Array α) (i : Int32) (v : β) : M (Array α) :=
+  if 0 ≤ i ∧ i.toInt.toNat < a.size then pure (a.set! i.toInt.toNat (Slot.write v))
+  else throw .outOfBounds
 
 def array_set_u8 (a : Array UInt8) (i : Int32) (v : UInt8) : M (Array UInt8) :=
   array_set a i v
@@ -243,9 +264,11 @@ private def inside (size : Nat) (at_ n : Int32) : Bool :=
 /-- `builtin::array_fill(&mut a, offset, v, n)`: `a` with elements `offset` to
 `offset + n` replaced, trapping where that range leaves the array as Wasm's
 `array.fill` does. -/
-def array_fill {α : Type} (a : Array α) (offset : Int32) (v : α) (n : Int32) : M (Array α) :=
+def array_fill {α β : Type} [Slot α β] (a : Array α) (offset : Int32) (v : β) (n : Int32) :
+    M (Array α) :=
   if inside a.size offset n then
-    pure ((List.range n.toInt.toNat).foldl (fun acc k => acc.set! (offset.toInt.toNat + k) v) a)
+    pure ((List.range n.toInt.toNat).foldl
+      (fun acc k => acc.set! (offset.toInt.toNat + k) (Slot.write v)) a)
   else throw .outOfBounds
 
 /-- `builtin::array_copy(&mut dst, d, &src, s, n)`: `dst` with elements `d` to

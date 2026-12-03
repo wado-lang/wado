@@ -994,7 +994,7 @@ fn is_reference_resource(type_id: TypeId, type_table: &TypeTable) -> bool {
 
 /// Whether a type is a non-nullable GC reference at Wasm level — the payload
 /// shape `wir_optimize::nullable_ref` collapses an `Option` around.
-fn is_gc_ref(type_id: TypeId, type_table: &TypeTable) -> bool {
+pub(crate) fn is_gc_ref(type_id: TypeId, type_table: &TypeTable) -> bool {
     match type_table.get(type_id) {
         ResolvedType::Resource { .. } => is_reference_resource(type_id, type_table),
         ResolvedType::Struct { .. }

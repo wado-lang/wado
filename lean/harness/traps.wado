@@ -26,7 +26,26 @@ pub fn pick(n: i32, d: i32) -> i32 {
     };
 }
 
+struct Cell {
+    x: i32,
+}
+
+/// `x` of slot `i` of a fresh array of one `Cell`: no slot was written, so the
+/// read traps.
+pub fn unset(i: i32) -> i32 {
+    let cells = builtin::array_new::<Cell>(1);
+    return builtin::array_get_value(&cells, i).x;
+}
+
+/// `x` of the `Cell` written to slot 0.
+pub fn written(x: i32) -> i32 {
+    let mut cells = builtin::array_new::<Cell>(1);
+    builtin::array_set(&mut cells, 0, Cell { x });
+    return builtin::array_get_value(&cells, 0).x;
+}
+
 test {
+    assert written(7) == 7;
     assert wrap(1) matches { Ok(_) };
     assert pick(1, 1) == 1;
     assert pick(0, 0) == 2;
@@ -40,6 +59,11 @@ test "a guard whose pattern holds traps" {
 #[expect_trap]
 test "a unit payload that traps traps" {
     wrap(0);
+}
+
+#[expect_trap]
+test "a slot nothing was written to traps when read" {
+    unset(0);
 }
 
 #[expect_trap]

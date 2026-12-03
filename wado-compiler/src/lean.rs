@@ -27,6 +27,7 @@ use crate::divergence::tir_breaks_to;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
+use crate::optimize::sroa_variant_return::is_gc_ref;
 use crate::name::{
     FreeFunctionName, disambiguated_name, global_init_function, is_compiler_minted, minted_name,
 };
@@ -346,7 +347,7 @@ impl<'a> Translator<'a> {
                 ),
             }),
             ResolvedType::BuiltinArray(elem) => {
-                Ok(format!("(Array {})", self.ty(*elem, function)?))
+                Ok(format!("(Array {})", self.slot(*elem, function)?))
             }
             ResolvedType::Tuple(elems) => {
                 let elems = elems.clone();
@@ -381,6 +382,17 @@ impl<'a> Translator<'a> {
             }
             _ => Err(refuse("the type")),
         }
+    }
+
+    /// What an array slot of `elem` holds. Wasm's `array.new_default` leaves a
+    /// slot of a GC reference null, so that slot is an `Option`, and reading
+    /// one never written traps.
+    fn slot(&mut self, elem: TypeId, function: &str) -> Result<String, LeanError> {
+        let ty = self.ty(elem, function)?;
+        Ok(match is_gc_ref(elem, self.tt) {
+            true => format!("(Option {ty})"),
+            false => ty,
+        })
     }
 
     /// Whether a value of `id` holds a `&` to a place of a type mutated in
@@ -1814,6 +1826,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     fn refuse_written_reference(&self, args: &[&TirExpr]) -> Result<(), LeanError> {
         for (i, arg) in args.iter().enumerate() {
             let Some(referent) = referent(self.tr.tt, arg.type_id) else {
+                self.refuse_written_holder(arg, &args[i + 1..])?;
                 continue;
             };
             let Some(place) = self.referenced_place(arg) else {
@@ -1868,6 +1881,27 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         Ok(())
     }
 
+    /// Refuse a value `arg` that holds a `&` to a place of a type mutated in
+    /// place where a `later` argument writes a local it reads: Wado's
+    /// reference sees the write, and the value Lean built before it does not.
+    fn refuse_written_holder(&self, arg: &TirExpr, later: &[&TirExpr]) -> Result<(), LeanError> {
+        if !self.tr.holds_shared_reference(arg.type_id) {
+            return Ok(());
+        }
+        let read = mentioned_locals(arg);
+        let written = later
+            .iter()
+            .flat_map(|other| writes_in(other, self.tr))
+            .find(|local| read.contains(local));
+        match written {
+            Some(local) => Err(self.refuse(format!(
+                "a call builds a value holding a `&` to `{}`, and a later argument writes it",
+                self.locals[local as usize]
+            ))),
+            None => Ok(()),
+        }
+    }
+
     fn refuse_reached_twice(&self, place: &Place) -> LeanError {
         self.refuse(format!(
             "a call lends `{}` and reaches it through another argument too",
@@ -1905,7 +1939,8 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             // An argument of any other type is a value, computed before the call.
             let shared = args.iter().enumerate().any(|(j, arg)| {
                 j != *i
-                    && referent(self.tr.tt, arg.type_id).is_some()
+                    && (referent(self.tr.tt, arg.type_id).is_some()
+                        || self.tr.holds_shared_reference(arg.type_id))
                     && match self.referenced_place(arg) {
                         // Two field paths alias where one leads into the other.
                         Some(other) => {
@@ -2010,7 +2045,14 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 }
             }
             TirExprKind::ArrayLiteral { elements } => {
-                format!("#[{}]", self.exprs(elements)?.join(", "))
+                let ResolvedType::BuiltinArray(elem) = self.tr.tt.get(expr.type_id) else {
+                    unreachable!("an array literal builds a builtin array");
+                };
+                let mut values = self.exprs(elements)?;
+                if is_gc_ref(*elem, self.tr.tt) {
+                    values = values.into_iter().map(|v| format!("(some {v})")).collect();
+                }
+                format!("#[{}]", values.join(", "))
             }
             TirExprKind::TupleLiteral { elements } => {
                 let parts = self.exprs(elements)?;
@@ -2271,7 +2313,13 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         self.touches_memory |= MEMORY_BUILTINS.contains(&name);
         let mut parts = vec![format!("Wado.Builtin.{name}")];
         for (ty, binder) in type_args.iter().zip(["α", "β"]) {
-            parts.push(format!("({binder} := {})", self.ty(*ty)?));
+            // An array builtin's type parameter is its element, and `Wado.Builtin`
+            // takes what the array's slot holds.
+            let ty = match name.starts_with("array_") {
+                true => self.tr.slot(*ty, &self.name)?,
+                false => self.ty(*ty)?,
+            };
+            parts.push(format!("({binder} := {ty})"));
         }
         parts.extend(values.iter().cloned());
         Ok(format!("({})", parts.join(" ")))

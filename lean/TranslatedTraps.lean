@@ -5,7 +5,8 @@ import Translated.Traps
 
 `mise run translate` writes `Translated/Traps.lean` from `harness/traps.wado`,
 whose functions trap before an effect the translation could reorder: a unit
-payload, a binding before a panic, and a guard. These checks run the
+payload, a binding before a panic, a guard, and an array slot nothing was
+written to. These checks run the
 translations and expect the trap, or its absence, that the Wado tests assert.
 -/
 
@@ -26,5 +27,8 @@ def trap (f : Wado.M α) : Option Wado.Trap :=
 #guard (Wado.run 10 (pick 1 1)).toOption == some 1
 #guard (Wado.run 10 (pick 0 0)).toOption == some 2
 #guard trap (pick 1 0) == some .divideByZero
+#guard trap (unset 0) == some .nullReference
+#guard trap (unset 1) == some .outOfBounds
+#guard (Wado.run 10 (written 7)).toOption == some 7
 
 end TranslatedTraps

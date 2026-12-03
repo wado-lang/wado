@@ -197,6 +197,40 @@ pub fn twice() -> i32 {
 }
 
 #[test]
+fn a_value_holding_a_reference_to_a_lent_place_is_refused() {
+    let source = r#"
+struct P { x: i32 }
+struct H { r: &P }
+fn read(p: &mut P, h: H) -> i32 { p.x = 2; return h.r.x; }
+pub fn run() -> i32 { let mut p = P { x: 1 }; return read(&mut p, H { r: &p }); }
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("lends `p`"), "{error}");
+}
+
+#[test]
+fn a_value_holding_a_reference_a_later_argument_writes_is_refused() {
+    let source = r#"
+struct H { r: &List<i32> }
+fn grow(xs: &mut List<i32>) -> i32 { xs.push(1); return 0; }
+fn read(h: H, v: i32) -> i32 { return h.r.len() + v; }
+pub fn run() -> i32 { let mut xs: List<i32> = []; return read(H { r: &xs }, grow(&mut xs)); }
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`xs`"), "{error}");
+}
+
+#[test]
+fn an_unset_slot_of_an_array_of_references_traps_when_read() {
+    let source = r#"
+struct P { x: i32 }
+pub fn run() -> i32 { let a = builtin::array_new::<P>(1); return builtin::array_get_value(&a, 0).x; }
+"#;
+    let lean = translate(source, &["run"]).unwrap();
+    assert!(lean.contains("(Array (Option «entry.wado/P»))"), "{lean}");
+}
+
+#[test]
 fn a_tuple_element_is_written_through_the_pairs_lean_nests() {
     let source = "pub fn first() -> i32 { let mut t = [1, 2, 3]; t.1 = 5; return t.1; }\n";
     let lean = translate(source, &["first"]).unwrap();
