@@ -937,12 +937,8 @@ fn receiver_methods(modules: &Modules) -> IndexSet<AstId> {
     let mut out = IndexSet::default();
     for module in modules.values() {
         for item in &module.items {
-            let methods: &[Function] = match item {
-                Item::Impl(block) => &block.methods,
-                Item::Trait(decl) => &decl.methods,
-                Item::Resource(decl) => &decl.methods,
-                Item::Interface(decl) => &decl.methods,
-                _ => continue,
+            let ast::ItemBodies::Functions(methods) = item.bodies() else {
+                continue;
             };
             out.extend(
                 methods

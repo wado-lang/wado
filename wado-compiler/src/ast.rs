@@ -1495,6 +1495,17 @@ pub enum Item {
     Error(ErrorItem),
 }
 
+/// What [`Item::bodies`] answers.
+pub enum ItemBodies<'a> {
+    /// A function's, or each method's: a trait's or an interface operation's
+    /// default included. A function without a body is a signature.
+    Functions(&'a [Function]),
+    Test(&'a TestDecl),
+    /// Its initializer.
+    Global(&'a GlobalDecl),
+    None,
+}
+
 impl Item {
     /// Whether a reader in another package can name this item.
     #[must_use]
@@ -1508,6 +1519,30 @@ impl Item {
             return None;
         };
         Some(t)
+    }
+
+    /// The bodies this item carries.
+    #[must_use]
+    pub fn bodies(&self) -> ItemBodies<'_> {
+        match self {
+            Item::Function(func) => ItemBodies::Functions(std::slice::from_ref(func)),
+            Item::Impl(block) => ItemBodies::Functions(&block.methods),
+            Item::Trait(decl) => ItemBodies::Functions(&decl.methods),
+            Item::Interface(decl) => ItemBodies::Functions(&decl.methods),
+            Item::Resource(decl) => ItemBodies::Functions(&decl.methods),
+            Item::Test(test) => ItemBodies::Test(test),
+            Item::Global(global) => ItemBodies::Global(global),
+            Item::Struct(_)
+            | Item::Enum(_)
+            | Item::Variant(_)
+            | Item::Flags(_)
+            | Item::Newtype(_)
+            | Item::TupleTypeDecl(_)
+            | Item::BuiltinTypeDecl(_)
+            | Item::World(_)
+            | Item::Use(_)
+            | Item::Error(_) => ItemBodies::None,
+        }
     }
 
     /// The `AstId` of this item's declaration node. Every variant carries

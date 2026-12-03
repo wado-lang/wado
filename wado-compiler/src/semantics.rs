@@ -2458,7 +2458,13 @@ mod tests {
         let sem = block_on(semantics(source, &host, Some("entry.wado")));
         assert!(!sem.is_complete());
         let module = sem.tir_modules.get(&sem.entry_module_source)?;
-        Some(module.functions.iter().map(|f| f.borrow().name.clone()).collect())
+        Some(
+            module
+                .functions
+                .iter()
+                .map(|f| f.borrow().name.clone())
+                .collect(),
+        )
     }
 
     /// A syntax error keeps only the body it stands in from reify.
@@ -2487,7 +2493,9 @@ mod tests {
         let names: Vec<&str> = kept.iter().map(String::as_str).collect();
         assert!(names.contains(&"run") && names.iter().any(|n| n.ends_with("::k")));
         assert!(
-            !names.iter().any(|n| n.ends_with("::f") || n.ends_with("::h")),
+            !names
+                .iter()
+                .any(|n| n.ends_with("::f") || n.ends_with("::h")),
             "{names:?}"
         );
     }
@@ -2495,10 +2503,7 @@ mod tests {
     /// A syntax error outside every body keeps its module from reify.
     #[test]
     fn a_syntax_error_outside_every_body_keeps_its_module_from_reify() {
-        assert_eq!(
-            reified("struct S { x: }\n export fn run() { }"),
-            None
-        );
+        assert_eq!(reified("struct S { x: }\n export fn run() { }"), None);
     }
 
     /// A test is named by its place among the module's tests, so a faulted
