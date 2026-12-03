@@ -70,6 +70,14 @@ pub fn freed() -> u8 {
     return builtin::load::<u8>(block);
 }
 
+/// Overwrites the 8 bytes before a block, where an allocator keeps its record
+/// of it, then gives the block back.
+pub fn scribbled() {
+    let block = builtin::realloc(0, 0, 16, 16);
+    builtin::store::<i64>(block - 8, 0);
+    builtin::realloc(block, 16, 16, 0);
+}
+
 /// The byte written to a fresh block.
 pub fn kept() -> u8 {
     let block = builtin::realloc(0, 0, 1, 1);
@@ -104,6 +112,11 @@ test "a slot nothing was written to traps when read" {
 #[expect_trap]
 test "a block given back twice traps" {
     free(2);
+}
+
+#[expect_trap]
+test "a block whose allocator record was overwritten traps when given back" {
+    scribbled();
 }
 
 #[expect_trap]

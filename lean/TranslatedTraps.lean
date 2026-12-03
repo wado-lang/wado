@@ -35,6 +35,7 @@ def trap (f : Wado.M α) : Option Wado.Trap :=
 #guard trap (free 2) == some .invalidFree
 #guard trap grown == some .uninitialized
 #guard trap freed == some .uninitialized
+#guard trap scribbled == some .invalidWrite
 #guard (Wado.run 10 kept).toOption == some 7
 
 end TranslatedTraps

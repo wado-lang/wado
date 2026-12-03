@@ -33,6 +33,10 @@ inductive Trap where
   /-- A block given back that is not live: given back already, or never
   handed out. -/
   | invalidFree
+  /-- A write to linear memory outside every live block. Wasm writes it, over
+  an allocator's records or a block handed out later, and may trap only once
+  those are used; the model traps at the write. -/
+  | invalidWrite
   /-- A read of a byte of linear memory not written since its block was handed
   out. Wasm reads whatever that memory last held; the model traps, so a proof
   that nothing traps covers every allocator. -/
@@ -52,8 +56,9 @@ structure Mem where
   /-- 1 at each byte written since it was allocated, 0 elsewhere: an allocator
   hands out a block holding whatever its memory last held. -/
   written : ByteArray
-  /-- The blocks handed out and not yet given back, by start address. -/
-  live : List Nat
+  /-- The blocks handed out and not yet given back, by start address and
+  size. -/
+  live : List (Nat × Nat)
 
 instance : Inhabited Mem := ⟨⟨ByteArray.empty, ByteArray.empty, []⟩⟩
 
@@ -328,31 +333,38 @@ private def mark (flag : UInt8) (written : ByteArray) (a n : Nat) : ByteArray :=
 allocators do it. A size of 0 gives `old` back, unless it is 0, and one that
 is not live traps, as both trap on a double free. Its bytes become unwritten,
 so a read after the free traps `uninitialized` where Wasm reads what the debug
-allocator's poisoning or a later block left there. Any other size hands out a
-new block, appended, aligned, after all memory so far, with no byte written:
-neither allocator copies `old` into it or gives `old` back. `Mem` never reuses
-a block. Address 0 is never a block's, so it stays the null pointer. A block
+allocator's poisoning or a later block left there. The size freed is the
+block's own, not `old_size`. Any other size hands out a new block, appended,
+aligned, after all memory so far, with no byte written: neither allocator
+copies `old` into it or gives `old` back. `Mem` never reuses a block. Address 0 is never a block's, so it stays the null pointer. A block
 that would end past 2^32 bytes traps, as a 32-bit memory cannot grow there. -/
-def realloc (old oldSize align newSize : Int32) : M Int32 := do
+def realloc (old _oldSize align newSize : Int32) : M Int32 := do
   let mem ← get
   if newSize == 0 then
     if old != 0 then
-      unless mem.live.contains (address old) do throw .invalidFree
+      let some size := mem.live.lookup (address old) | throw .invalidFree
       set { mem with
-        written := mark 0 mem.written (address old) (address oldSize)
-        live := mem.live.erase (address old) }
+        written := mark 0 mem.written (address old) size
+        live := mem.live.filter (·.1 != address old) }
     return 0
   let align := max (address align) 1
   let start := (max mem.bytes.size 1 + align - 1) / align * align
   if start + address newSize > 2 ^ 32 then throw .outOfMemory
   let zeros := ByteArray.mk (Array.replicate (start + address newSize - mem.bytes.size) 0)
-  set ({ bytes := mem.bytes ++ zeros, written := mem.written ++ zeros, live := start :: mem.live } : Mem)
+  set ({ bytes := mem.bytes ++ zeros, written := mem.written ++ zeros, live := (start, address newSize) :: mem.live } : Mem)
   return Int32.ofNat start
 
 /-- Trap unless `[a, a + n)` lies in memory, as a Wasm access past its end
 does. -/
 private def inMemory (a n : Nat) : M Unit := do
   if a + n > (← get).bytes.size then throw .outOfBounds
+
+/-- Trap unless `[a, a + n)` lies in memory, and, unless it is empty, in one
+live block: the model's allocator records sit between blocks. -/
+private def writable (a n : Nat) : M Unit := do
+  inMemory a n
+  unless n == 0 || (← get).live.any (fun (start, size) => start ≤ a && a + n ≤ start + size) do
+    throw .invalidWrite
 
 /-- `builtin::load::<T>(addr)`: the `T` whose bytes start at `addr`,
 little-endian. A byte not written since its block was handed out traps with
@@ -369,7 +381,7 @@ def load {α : Type} [Bits α] (addr : Int32) : M α := do
 /-- `builtin::store::<T>(addr, v)`: `v`'s bytes from `addr`, little-endian. -/
 def store {α : Type} [Bits α] (addr : Int32) (v : α) : M Unit := do
   let a := address addr
-  inMemory a (Bits.width α)
+  writable a (Bits.width α)
   let n := Bits.toNat v
   modify fun mem => { mem with
     bytes := (List.range (Bits.width α)).foldl
@@ -388,7 +400,7 @@ def v128_store (addr : Int32) (v : V128) : M Unit := store addr v
 may overlap, and the bytes are read before any is written. A byte copied
 unwritten stays unwritten: copying it reads nothing a program sees. -/
 def memory_copy (dst src n : Int32) : M Unit := do
-  inMemory (address dst) (address n)
+  writable (address dst) (address n)
   inMemory (address src) (address n)
   let copy (from_ : ByteArray) := from_.copySlice (address src) from_ (address dst) (address n)
   modify fun mem => { mem with bytes := copy mem.bytes, written := copy mem.written }
@@ -396,7 +408,7 @@ def memory_copy (dst src n : Int32) : M Unit := do
 /-- `builtin::memory_fill(dst, v, n)`, as Wasm's `memory.fill`. -/
 def memory_fill (dst : Int32) (v : UInt8) (n : Int32) : M Unit := do
   let a := address dst
-  inMemory a (address n)
+  writable a (address n)
   modify fun mem => { mem with
     bytes := (List.range (address n)).foldl (fun bytes k => bytes.set! (a + k) v) mem.bytes
     written := mark 1 mem.written a (address n) }
