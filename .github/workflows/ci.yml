@@ -222,7 +222,8 @@ jobs:
       # Tier 1 is an optimizer fold, so these run at every level like the stdlib.
       - run: mise run test-log-levels "$LEVEL"
 
-      # The playground on Node, carried by O0 for the same reason. It builds the
+      # The playground on Node, carried by the shortest level, off the critical
+      # path. It builds the
       # wasm32 compiler without the Rust cache on purpose: the shared cache
       # holds no wasm32 build, and most of a dev build is wado-compiler itself,
       # which the cache cannot spare since it drops incremental state.

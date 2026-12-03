@@ -124,10 +124,7 @@ jobs:
         if: matrix.asset_id != 'windows-aarch64'
         shell: bash
         run: |
-          tools/build-exe-runtime.sh target/exe-runtime target release
-          dir="$PWD/target/exe-runtime"
-          # cargo on Windows reads a Windows path, not Git Bash's.
-          if command -v cygpath > /dev/null; then dir="$(cygpath -m "$dir")"; fi
+          dir="$(tools/build-exe-runtime.sh target/exe-runtime target release)"
           echo "WADO_EMBED_RUNTIME_DIR=$dir" >> "$GITHUB_ENV"
 
       - name: Build wado

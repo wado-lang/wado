@@ -10,13 +10,7 @@ set -xeuo pipefail
 cd "$(dirname "$0")/.."
 
 target_dir="${CARGO_TARGET_DIR:-target}"
-runtime="${target_dir}/exe-runtime"
-tools/build-exe-runtime.sh "${runtime}" "${target_dir}" dev
-
-# The build script reads it from wado-cli/, and cargo on Windows reads a
-# Windows path, not Git Bash's.
-embed="$(cd "${runtime}" && pwd)"
-if command -v cygpath > /dev/null; then embed="$(cygpath -m "${embed}")"; fi
+embed="$(tools/build-exe-runtime.sh "${target_dir}/exe-runtime" "${target_dir}" dev)"
 WADO_EMBED_RUNTIME_DIR="${embed}" cargo build --locked --bin wado
 wado="${target_dir}/debug/wado"
 exe="${target_dir}/exe-test/hello"

@@ -5,7 +5,8 @@
 # Usage: tools/build-exe-runtime.sh <dir> <cargo-target-dir> <profile>
 #
 # <profile> is a cargo profile (`dev` or `release`). The directory holds what
-# WADO_RUNTIME_DIR names, and what the release `wado` embeds.
+# WADO_RUNTIME_DIR names, and what the release `wado` embeds. Standard output
+# is its absolute path, as cargo reads one: on Windows, not Git Bash's.
 set -xeuo pipefail
 cd "$(dirname "$0")/.."
 
@@ -23,7 +24,7 @@ rustup target add "${target}"
 lib=libwado_runtime.a
 # What the runtime library's build alone needs: exported, it would reach the
 # build of `wado` too, which the host's triple names as well.
-runtime_env=WADO_TEST_EXE=1
+runtime_env=WADO_EXE_RUNTIME_BUILD=1
 case "${target}" in
 *-linux-musl)
     # ring's C code needs no musl toolchain: clang targets musl itself.
@@ -41,8 +42,12 @@ esac
 log="$(env "${runtime_env}" CARGO_TARGET_DIR="${target_dir}" \
     cargo rustc --locked --color never --profile "${profile}" -p wado-runtime --target "${target}" \
     -- --print native-static-libs 2>&1)" ||
-    { echo "${log}"; exit 1; }
+    { echo "${log}" >&2; exit 1; }
 grep -o 'native-static-libs: .*' <<< "${log}" | cut -d' ' -f2- > "${runtime}/native-static-libs.txt"
-cat "${runtime}/native-static-libs.txt"
+cat "${runtime}/native-static-libs.txt" >&2
 # cargo names the `dev` profile's directory `debug`.
 cp "${target_dir}/${target}/${profile/#dev/debug}/${lib}" "${runtime}/"
+
+dir="$(cd "${runtime}" && pwd)"
+if command -v cygpath > /dev/null; then dir="$(cygpath -m "${dir}")"; fi
+echo "${dir}"
