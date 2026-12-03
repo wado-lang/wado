@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796266529551,
+  "lastUpdate": 1796268924986,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86517,6 +86517,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7672cc60895fecba94f7d4a9c744a68527be3ad1"
         },
         "date": 1796266528600,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27523,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b335235ada8e0f79e827662a72aa9978fd46c7e2",
+          "message": "Merge pull request #2879 from wado-lang/ccr-7115d7a7-zgb7j6\n\nfeat(example): call decision models such as Jev, with a skill on using them",
+          "timestamp": "2026-12-03T12:14:02+09:00",
+          "tree_id": "7997fa4c3a7cb2ab33f13dd94d986d185fb3a956",
+          "url": "https://github.com/wado-lang/wado/commit/b335235ada8e0f79e827662a72aa9978fd46c7e2"
+        },
+        "date": 1796268924361,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
