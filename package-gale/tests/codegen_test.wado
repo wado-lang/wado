@@ -3508,6 +3508,12 @@ test "the reserve walk runs only after the loop's own lookahead declines" {
     );
 }
 
+test "a parser that asks the simulator without bracket pairs carries no group table" {
+    let output = gen_source("grammar T;\ns : A .*? B EOF ;\nA : 'a' ;\nB : 'b' ;\nC : 'c' ;\n");
+    assert output.contains("AtnPredictor");
+    assert !output.contains("group_ends");
+}
+
 // `(A* A)*`: the inner loop reserves `A (A* A)* B`, whose enclosing loop holds
 // the inner loop again, so lowering the reserve recursed without end.
 

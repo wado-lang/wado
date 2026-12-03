@@ -800,7 +800,10 @@ impl SllExplorer {
     pub fn explore(&mut self, decision: i32) -> SllDfa {
         let entry = &self.atn.states[self.atn.decision_state[decision]];
         assert entry.transitions.len() > 1, "a decision the parser asks must offer alternatives";
-        let asking = SllDfa { nodes: [SllNode::Ask], kinds: self.atn.num_tokens };
+        let asking = SllDfa {
+            nodes: [SllNode::Ask],
+            kinds: self.atn.num_tokens,
+        };
         if entry.transitions.len() > SKIPPED {
             return asking;
         }
@@ -1355,14 +1358,10 @@ internal fn gen_sll_decide_fn(
 ) {
     let mut f = FnSpec::new(sll_decide_fn_name(decision));
     f.add_param({ name: "atn", type: "&mut AtnPredictor" });
-    f.add_param({ name: "tokens", type: "&Array<i32>" });
-    f.add_param({ name: "pos", type: "i32" });
+    forest.add_params(&mut f);
     f.add_param({ name: "min_prec", type: "i32" });
     f.set_return_type("i32");
     f.emit(w, |w| {
-        if forest.grouped {
-            w.line("let ends = &atn.group_ends;");
-        }
         gen_sll_node(w, forest, start, 0, -1, vocabulary);
         w.line(`return atn_predict_once(&ATN_SIM, ${decision}, atn, tokens, pos, TK_EOF, min_prec);`);
     });

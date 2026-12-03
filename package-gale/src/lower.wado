@@ -2483,7 +2483,11 @@ fn lower_scan_continuation_elements(
 /// The elements a loop at `index` runs on into: past the group's alternative
 /// through `outer_suffix`, except within a continuation, where a loop's body
 /// suffix holds the loop again, so following it would never end.
-fn continuation_elements_of(alt_elements: &List<Element>, outer_suffix: &List<Element>, ctx: &LowerContext) -> List<Element> {
+fn continuation_elements_of(
+    alt_elements: &List<Element>,
+    outer_suffix: &List<Element>,
+    ctx: &LowerContext,
+) -> List<Element> {
     return if ctx.lowering_continuation { *alt_elements } else { follow_elements_of(alt_elements, outer_suffix) };
 }
 

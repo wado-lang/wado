@@ -32,6 +32,7 @@ use { CodeWriter, FnSpec, IdGen } from "wado-lang:wadopoet";
 /// The parser's ATN predictor (`AtnPredictor`): its field, and the name of the
 /// `&mut` parameter a scan function takes it through.
 internal global ATN_HANDLE: String = "atn";
+internal global GROUP_ENDS_HANDLE: String = "group_ends";
 internal global ATN_PREDICTOR_TYPE: String = "AtnPredictor";
 
 /// The parser's scan memo (`ScanMemo`): its field, and the name of the `&mut`
@@ -593,6 +594,12 @@ impl EmitContext {
         return self.state_arg(ATN_HANDLE, ATN_HANDLE);
     }
 
+    /// Where each bracket group's opener closes, as an argument.
+    pub fn group_ends_arg(&self) -> String {
+        let path = self.state_path(GROUP_ENDS_HANDLE, GROUP_ENDS_HANDLE);
+        return if self.cursor.in_scan_fn() { path } else { `&${path}` };
+    }
+
     /// Parser state a scan refers to, as a place: the scan's parameter `handle`,
     /// or the parser's `field` anywhere else.
     fn state_path<S: AsStrSlice, S1: AsStrSlice>(&self, handle: S, field: S1) -> String {
@@ -619,6 +626,9 @@ impl EmitContext {
         }
         if self.plan.needs_atn {
             args.push(self.atn_arg());
+        }
+        if !self.plan.atn_groups.is_empty() {
+            args.push(self.group_ends_arg());
         }
         if self.plan.scan_memo {
             args.push(self.state_arg(SCAN_MEMO_HANDLE, SCAN_MEMO_HANDLE));
