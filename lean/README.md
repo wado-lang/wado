@@ -127,8 +127,9 @@ proof fails to build if the translation stops matching it.
   `#print axioms` lists as `_native` axioms.
 - `TranslatedAdler32.adler32_eq`: the translated `adler32` of any bytes a
   `List<u8>` can hold returns `Zlib.adler32` of them and leaves memory as it
-  was, from any memory and with fuel for one pass more than its longest loop.
-  `adler32_yields` states it for any starting sums, offset and length. The
+  was, from any memory and with fuel of a sixteenth of the bytes plus 17.
+  `adler32_yields` states it for starting sums below 65521, as a checksum
+  holds them, and any offset and length within the bytes. The
   translation reduces both sums once per 5552 bytes; the proof shows that no
   sum reaches 2^32 in between, and that one reduction then equals one per byte.
   The proof uses only Lean's standard axioms.

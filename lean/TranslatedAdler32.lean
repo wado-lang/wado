@@ -320,8 +320,7 @@ theorem spec_eq_G (bytes : ByteArray) :
   simp only [Zlib.adler32, this, foldl_go, G]
 
 /-- The translated `adler32` of every byte a `List<u8>` can hold is
-`Zlib.adler32`'s, from whatever memory `init` leaves, which it leaves as it
-found it. The fuel is one pass more than the longest loop takes. -/
+`Zlib.adler32`'s, from any memory, which it leaves as it found it. -/
 theorem adler32_eq (bytes : ByteArray) (hs : bytes.size < 2 ^ 31) (F : Nat)
     (hF : bytes.size / 16 + 17 ≤ F) (mem : Mem) :
     adler32 1 (TranslatedChecksums.list bytes) 0 (Int32.ofNat bytes.size) mem F
