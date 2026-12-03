@@ -589,21 +589,27 @@ fn recursion_is_refused() {
     assert!(error.message.contains("calls itself"), "{error}");
 }
 
-#[test]
-fn the_builtins_translated_are_those_the_prelude_defines() {
+/// The names `lean/Wado/Prelude.lean` defines in `namespace`, in its order.
+fn prelude_defines(namespace: &str) -> Vec<String> {
     let prelude = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../lean/Wado/Prelude.lean"
     ))
     .unwrap();
-    let (_, builtins) = prelude.split_once("namespace Builtin").unwrap();
-    let (builtins, _) = builtins.split_once("end Builtin").unwrap();
-    let defined: Vec<&str> = builtins
+    let (_, inside) = prelude
+        .split_once(&format!("namespace {namespace}\n"))
+        .unwrap();
+    let (inside, _) = inside.split_once(&format!("end {namespace}\n")).unwrap();
+    inside
         .lines()
         .filter_map(|line| line.strip_prefix("def "))
-        .map(|rest| rest.split_whitespace().next().unwrap())
-        .collect();
-    assert_eq!(defined, PRELUDE_BUILTINS);
+        .map(|rest| rest.split_whitespace().next().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn the_builtins_translated_are_those_the_prelude_defines() {
+    assert_eq!(prelude_defines("Builtin"), PRELUDE_BUILTINS);
 }
 
 #[test]
@@ -623,19 +629,7 @@ fn realloc_runs_the_allocator_the_build_selects() {
 
 #[test]
 fn the_allocator_records_are_those_the_prelude_defines() {
-    let prelude = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../lean/Wado/Prelude.lean"
-    ))
-    .unwrap();
-    let (_, records) = prelude.split_once("namespace Allocator").unwrap();
-    let (records, _) = records.split_once("end Allocator").unwrap();
-    let defined: Vec<&str> = records
-        .lines()
-        .filter_map(|line| line.strip_prefix("def "))
-        .map(|rest| rest.split_whitespace().next().unwrap())
-        .collect();
-    assert_eq!(defined, ALLOCATOR_RECORDS);
+    assert_eq!(prelude_defines("Allocator"), ALLOCATOR_RECORDS);
 }
 
 #[test]
