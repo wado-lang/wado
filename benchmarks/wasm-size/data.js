@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796297082979,
+  "lastUpdate": 1796309768351,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86889,6 +86889,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 332686,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "17c613562c96003bd8e37ba60f1fd0e666302b53",
+          "message": "Merge pull request #2887 from wado-lang/realloc-spec\n\nfix(allocator): keep a block's contents when realloc moves it",
+          "timestamp": "2026-12-03T23:31:42+09:00",
+          "tree_id": "4e83d3009d9d304565ff8f5f214f8e2e38b13bf7",
+          "url": "https://github.com/wado-lang/wado/commit/17c613562c96003bd8e37ba60f1fd0e666302b53"
+        },
+        "date": 1796309767002,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3502,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7735,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27632,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332795,
             "unit": "bytes"
           }
         ]
