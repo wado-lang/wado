@@ -1760,12 +1760,19 @@ impl<'a> Reify<'a> {
             .map(|m| m.items.as_slice())
             .unwrap_or(&[]);
 
+        // The trait's own module judged the body once for every impl.
+        let trait_faulted = |method: ast::AstId| {
+            (self.all_module_semantics.get(&trait_module))
+                .is_some_and(|sem| sem.faulted_bodies.contains(&BodyKey::Own(method)))
+        };
         let mut out = Vec::with_capacity(default_methods.len());
         for default_method in &default_methods {
-            if self.faulted(BodyKey::Inherited {
-                block: impl_block.id,
-                method: default_method.id,
-            }) {
+            if trait_faulted(default_method.id)
+                || self.faulted(BodyKey::Inherited {
+                    block: impl_block.id,
+                    method: default_method.id,
+                })
+            {
                 continue;
             }
             let key = (impl_block.id, default_method.id);

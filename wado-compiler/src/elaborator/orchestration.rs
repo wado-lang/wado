@@ -18,7 +18,7 @@ use crate::ast::{
 };
 use crate::bail_with;
 use crate::builtin_registry::BuiltinRegistry;
-use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan};
+use crate::compiler_host::{Code, CompilerHost, DiagnosticSpan};
 use crate::compiler_item::CompilerItem;
 use crate::component_model::CmInterfaceRegistry;
 use crate::coverage::{CoverageMap, CoverageScope};
@@ -53,13 +53,13 @@ use crate::elaborator::item::{
 };
 use crate::elaborator::liveness::{CompilerNamed, Liveness, LivenessScope, References};
 use crate::elaborator::reify::Reify;
-use crate::elaborator::sem::ModuleSemantics;
+use crate::elaborator::sem::{BodyKey, ModuleSemantics};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::elaborator::trait_env::{
     ImplHeader, ImplTargetKey, TraitEnv, inherent_impl_overlaps, is_user_local,
     namespace_imports_of, written_arg_nodes,
 };
-use crate::elaborator::unchecked::misplaced_unchecked;
+use crate::elaborator::unchecked::{Misplaced, misplaced_unchecked};
 use crate::elaborator::{
     build_func_index, collect_unavailable, liveness, scope, sig, transposition,
 };
@@ -1544,6 +1544,18 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         Rc::into_inner(sem).expect("a module this compile walks owns its facts")
     }
 
+    /// The facts of `module_source`, a module this compile walks.
+    fn owned_semantics<'s>(
+        state: &'s mut AnnotateState,
+        module_source: &ModuleSource,
+    ) -> &'s mut ModuleSemantics {
+        let sem = state
+            .module_semantics
+            .get_mut(module_source)
+            .expect("module_semantics is pre-populated by annotate_modules");
+        Rc::get_mut(sem).expect("a module this compile walks owns its facts")
+    }
+
     /// Run `pass` on a per-module `Elaborator` owning `module_source`'s facts,
     /// and put them back, even after an error, so the LSP answers from what the
     /// pass reached. Answers whether the pass logged no error outside the
@@ -1864,12 +1876,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 &entry_module_source,
                 symbols,
             );
-            let sem = state
-                .module_semantics
-                .get_mut(module_source)
-                .expect("module_semantics is pre-populated by annotate_modules");
-            Rc::get_mut(sem)
-                .expect("a module this compile walks owns its facts")
+            Self::owned_semantics(state, module_source)
                 .decls
                 .imported_globals = imported;
         }
@@ -1928,23 +1935,41 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // `unchecked` reads the callees the body walks settled, so it waits
         // for every module's walk. Only a clean walk settled them all.
         // `#[wire(tag)]` reads its cases' payloads and their `Serialize` impls,
-        // so it waits for the same.
-        reify_eligible.retain(|module_source| {
+        // so it waits for the same; reify reads neither, so it faults nothing.
+        let mut unsettled: Vec<ModuleSource> = Vec::new();
+        for module_source in &reify_eligible {
             let module = &modules[module_source];
-            let faults: Vec<Diagnostic> = misplaced_unchecked(
+            for diagnostic in internal_tag_faults(module, &state.tysys, modules) {
+                let _ = logger.error_in(module_source, diagnostic);
+            }
+            let misplaced = misplaced_unchecked(
                 module,
                 &state.module_semantics[module_source],
                 &state.tysys.resolutions,
                 modules,
-            )
-            .into_iter()
-            .chain(internal_tag_faults(module, &state.tysys, modules))
-            .collect();
-            for diagnostic in &faults {
-                let _ = logger.error_in(module_source, diagnostic.clone());
+            );
+            let sem = Self::owned_semantics(state, module_source);
+            for Misplaced { body, diagnostic } in misplaced {
+                let _ = logger.error_in(module_source, diagnostic);
+                match body {
+                    Some(body) => {
+                        sem.faulted_bodies.insert(body);
+                    }
+                    None => unsettled.push(module_source.clone()),
+                }
             }
-            faults.is_empty()
-        });
+        }
+        reify_eligible.retain(|module_source| !unsettled.contains(module_source));
+        // An impl in any module inherits a trait's default body, so a module
+        // reify leaves out faults each of its trait bodies: nothing checked
+        // them for the copies the impls take.
+        for module_source in &sorted_sources {
+            if walks_bodies_of(module_source) && !reify_eligible.contains(module_source) {
+                Self::owned_semantics(state, module_source)
+                    .faulted_bodies
+                    .extend(BodyKey::trait_defaults(&modules[module_source]));
+            }
+        }
 
         // Liveness — source-level reachability over every module's recorded
         // references, between `annotate_bodies` and `reify` (WEP 2026-05-26

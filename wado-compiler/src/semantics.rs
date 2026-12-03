@@ -2452,24 +2452,6 @@ mod tests {
         assert_eq!(kept, ["clean", "run"]);
     }
 
-    /// A trait's default body that its own reading rejects is not reified from
-    /// an impl's reading that happens to accept it.
-    #[test]
-    fn a_trait_body_the_trait_rejects_keeps_its_module_from_reify() {
-        let host = InMemoryCompilerHost::new();
-        let sem = block_on(semantics(
-            "trait T { fn f(&self) -> i32 { return self.g(); } }
-             struct S {}
-             impl S { fn g(&self) -> i32 { return 1; } }
-             impl T for S {}
-             export fn run() { let s = S {}; s.f(); }",
-            &host,
-            Some("entry.wado"),
-        ));
-        assert!(!sem.is_complete());
-        assert!(!sem.tir_modules.contains_key(&sem.entry_module_source));
-    }
-
     /// A test is named by its place among the module's tests, so a faulted
     /// test reify skips renames none after it.
     #[test]

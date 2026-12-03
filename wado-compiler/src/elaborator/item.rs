@@ -1971,9 +1971,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         self.restoring_decls(|this| {
             for func in bodies {
                 this.annotate_ctx.abstract_selections = Some(hashmap::IndexMap::default());
-                // Reify emits no function from the trait's own reading, so its
-                // error faults the module rather than a body reify skips.
-                this.as_body(None, |this| this.walk_trait_body(def, func));
+                this.as_body(Some(BodyKey::Own(func.id)), |this| {
+                    this.walk_trait_body(def, func);
+                });
                 let selections = this
                     .annotate_ctx
                     .abstract_selections

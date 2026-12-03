@@ -16,7 +16,7 @@ pub(crate) use decls::ModuleDecls;
 pub(crate) use imports::ModuleImports;
 pub(crate) use types::TypeAnnotations;
 
-use crate::ast::{AstId, GlobalDecl, Item, TestDecl};
+use crate::ast::{AstId, GlobalDecl, Item, Module, TestDecl};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::symbol::Symbol;
 use crate::tir::TypeId;
@@ -58,6 +58,17 @@ impl BodyKey {
             }
             _ => None,
         }
+    }
+
+    /// The default bodies `module`'s traits declare, which each impl of the
+    /// trait inherits.
+    pub(crate) fn trait_defaults(module: &Module) -> impl Iterator<Item = BodyKey> {
+        module.items.iter().flat_map(|item| match item {
+            Item::Trait(decl) => decl.methods.as_slice(),
+            _ => &[],
+        })
+        .filter(|method| method.body.is_some())
+        .map(|method| BodyKey::Own(method.id))
     }
 }
 
