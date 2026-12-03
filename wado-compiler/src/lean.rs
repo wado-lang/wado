@@ -668,10 +668,10 @@ const MEMORY_BUILTINS: &[&str] = &[
     "v128_store",
 ];
 
-/// The builtins `core:allocator` calls on its own records, which
-/// `Wado.Allocator` defines apart from whether a block was written, in its
-/// order. A test holds this to `lean/Wado/Prelude.lean`.
-pub const ALLOCATOR_RECORDS: &[&str] = &["i32_load", "i32_store"];
+/// The builtins `core:allocator` calls on memory of its own, which
+/// `Wado.Allocator` defines apart from what the program wrote, in its order.
+/// A test holds this to `lean/Wado/Prelude.lean`.
+pub const ALLOCATOR_BUILTINS: &[&str] = &["i32_load", "i32_store", "memory_fill"];
 
 /// The names the translation reads from Lean and the prelude, which a Wado name
 /// of the same spelling would shadow.
@@ -2406,7 +2406,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         let in_allocator = self
             .func
             .is_some_and(|f| f.module_source == ModuleSource::allocator());
-        let mut parts = vec![if in_allocator && ALLOCATOR_RECORDS.contains(&name) {
+        let mut parts = vec![if in_allocator && ALLOCATOR_BUILTINS.contains(&name) {
             format!("Wado.Allocator.{name}")
         } else {
             format!("Wado.Builtin.{name}")

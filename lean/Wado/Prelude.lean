@@ -28,8 +28,8 @@ inductive Trap where
   | assertFailed
   /-- A call to `panic`. -/
   | panic
-  /-- A read of a byte of a block `realloc` handed out, not written since, or
-  of a block given back. Wasm reads whatever the memory last held; the model
+  /-- A read of a byte the program has not written, or wrote in a block it
+  has given back since. Wasm reads whatever the memory last held; the model
   traps, so a proof that nothing traps covers what the allocator left there. -/
   | uninitialized
   /-- A loop ran more iterations than the fuel the caller gave. -/
@@ -49,8 +49,8 @@ def maxPages : Nat := 65536
 mutable globals. -/
 structure Mem where
   bytes : ByteArray
-  /-- 0 at each byte of a block `realloc` handed out and nothing wrote since,
-  or gave back; 1 elsewhere. -/
+  /-- 1 at each byte the program wrote and has not given back since; 0
+  elsewhere, as at a byte only the allocator wrote. -/
   written : ByteArray
   /-- Each block `realloc` handed out and not given back: its address and the
   bytes asked for. -/
@@ -61,7 +61,7 @@ structure Mem where
 /-- The memory a Wado module starts with: one page of zeros, holding the start
 of the heap. -/
 instance : Inhabited Mem :=
-  ⟨⟨ByteArray.mk (Array.replicate pageSize 0), ByteArray.mk (Array.replicate pageSize 1), [], []⟩⟩
+  ⟨⟨ByteArray.mk (Array.replicate pageSize 0), ByteArray.mk (Array.replicate pageSize 0), [], []⟩⟩
 
 /-- A translated function reads the fuel each of its loops may spend, reads
 and writes linear memory, and either returns or traps. The fuel stands in for
@@ -368,7 +368,7 @@ def memory_grow (n : Int32) : M Int32 := do
   let added := address n * pageSize
   set { mem with
     bytes := mem.bytes ++ ByteArray.mk (Array.replicate added 0)
-    written := mem.written ++ ByteArray.mk (Array.replicate added 1) }
+    written := mem.written ++ ByteArray.mk (Array.replicate added 0) }
   return Int32.ofNat pages
 
 /-- Trap unless `[a, a + n)` lies in memory, as a Wasm access past its end
@@ -395,8 +395,7 @@ private def poke {α : Type} [Bits α] (addr : Int32) (v : α) : M Unit := do
       (fun bytes k => bytes.set! (a + k) (UInt8.ofNat (n / 256 ^ k))) mem.bytes }
 
 /-- `builtin::load::<T>(addr)`: the `T` whose bytes start at `addr`,
-little-endian. A byte not written since its block was handed out traps with
-`uninitialized`, where Wasm reads whatever the memory last held. -/
+little-endian. A byte `Mem.written` does not mark traps with `uninitialized`, where Wasm reads whatever the memory last held. -/
 def load {α : Type} [Bits α] (addr : Int32) : M α := do
   let v ← peek addr
   let mem ← get
@@ -427,13 +426,17 @@ def memory_copy (dst src n : Int32) : M Unit := do
   let copy (from_ : ByteArray) := from_.copySlice (address src) from_ (address dst) (address n)
   modify fun mem => { mem with bytes := copy mem.bytes, written := copy mem.written }
 
-/-- `builtin::memory_fill(dst, v, n)`, as Wasm's `memory.fill`. -/
-def memory_fill (dst : Int32) (v : UInt8) (n : Int32) : M Unit := do
+/-- `n` bytes of `v` from `dst`, leaving what is written as it was. -/
+private def fill (dst : Int32) (v : UInt8) (n : Int32) : M Unit := do
   let a := address dst
   inMemory a (address n)
   modify fun mem => { mem with
-    bytes := (List.range (address n)).foldl (fun bytes k => bytes.set! (a + k) v) mem.bytes
-    written := mark 1 mem.written a (address n) }
+    bytes := (List.range (address n)).foldl (fun bytes k => bytes.set! (a + k) v) mem.bytes }
+
+/-- `builtin::memory_fill(dst, v, n)`, as Wasm's `memory.fill`. -/
+def memory_fill (dst : Int32) (v : UInt8) (n : Int32) : M Unit := do
+  fill dst v n
+  modify fun mem => { mem with written := mark 1 mem.written (address dst) (address n) }
 
 /-! ### Bits of integers -/
 
@@ -495,14 +498,15 @@ end Builtin
 
 /-! ## `core:allocator`
 
-What the translated `core:allocator` calls in place of `Wado.Builtin`'s loads
-and stores: its records are its own, so a read of one is not a read of a
-block, and a write of one leaves a block it lies in unwritten. -/
+What the translated `core:allocator` calls in place of `Wado.Builtin`'s loads,
+stores and fills: what it writes is its own, so a read of its records is not
+a read of a block, and no byte it writes counts as one the program wrote. -/
 
 namespace Allocator
 
 def i32_load (addr : Int32) : M Int32 := Builtin.peek addr
 def i32_store (addr : Int32) (v : Int32) : M Unit := Builtin.poke addr v
+def memory_fill (dst : Int32) (v : UInt8) (n : Int32) : M Unit := Builtin.fill dst v n
 
 end Allocator
 

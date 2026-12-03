@@ -13,7 +13,8 @@ fast the models run.
   on a bug. A translation therefore traps wherever the Wasm build does, so a
   proof that it never traps covers the Wasm build: one with the allocator
   `wado lean` translated, which calls no embedded Wasm asset, whose pages would
-  move the heap. It may trap where Wasm does not, and `Wado/Prelude.lean` says
+  move the heap, run from a fresh instance on a host that grows memory up to
+  4 GiB. It may trap where Wasm does not, and `Wado/Prelude.lean` says
   where. The `Trap` kind is a label for debugging, not part of that agreement.
   One assumption bounds it, open work in the README: `wado lean`'s check for a
   `&` held across a write to its place, a syntactic analysis in

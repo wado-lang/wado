@@ -70,6 +70,14 @@ pub fn freed() -> u8 {
     return builtin::load::<u8>(block);
 }
 
+/// The byte past a block written in full. Wasm reads what the allocator keeps
+/// there, if anything; the model traps.
+pub fn overread() -> u8 {
+    let block = builtin::realloc(0, 0, 1, 8);
+    builtin::store::<i64>(block, 1);
+    return builtin::load::<u8>(block + 8);
+}
+
 /// Overwrites the 8 bytes before a block, where an allocator keeps its record
 /// of it, then gives the block back.
 pub fn scribbled() {
@@ -160,7 +168,7 @@ test "a block whose allocator record was overwritten traps when given back" {
 }
 
 #[expect_trap]
-test "a block given back under another size traps" {
+test "the debug allocator traps on a block given back under another size" {
     missized();
 }
 

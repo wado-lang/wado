@@ -6,7 +6,7 @@
 use crate::common::{block_on, in_memory_host};
 use wado_compiler::{
     CompilerOptions, dump_with_options,
-    lean::{ALLOCATOR_RECORDS, LeanError, PRELUDE_BUILTINS},
+    lean::{ALLOCATOR_BUILTINS, LeanError, PRELUDE_BUILTINS},
 };
 
 /// The translation, or the first function it refused, over the allocator
@@ -622,11 +622,13 @@ fn realloc_runs_the_allocator_the_build_selects() {
         assert!(lean.contains(&format!("def {name}")), "{lean}");
         assert!(lean.contains("Wado.Allocator.i32_store"), "{lean}");
     }
+    let debug = translate_with(source, &["block"], "debug").unwrap();
+    assert!(debug.contains("Wado.Allocator.memory_fill"), "{debug}");
 }
 
 #[test]
-fn the_allocator_records_are_those_the_prelude_defines() {
-    assert_eq!(prelude_defines("Allocator"), ALLOCATOR_RECORDS);
+fn the_allocator_builtins_are_those_the_prelude_defines() {
+    assert_eq!(prelude_defines("Allocator"), ALLOCATOR_BUILTINS);
 }
 
 #[test]

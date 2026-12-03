@@ -43,7 +43,7 @@ def answer (f : Wado.M α) : Option α := (Wado.run 100 f).toOption
 #guard trap (free 2) == some .unreachable
 #guard trap grown == some .uninitialized
 #guard trap freed == some .uninitialized
-#guard trap scribbled == some .unreachable
+#guard trap overread == some .uninitialized#guard trap scribbled == some .unreachable
 #guard answer missized == some 9
 #guard answer kept == some 7
 #guard answer drops == some 1
