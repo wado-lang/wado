@@ -50,7 +50,7 @@ pub export fn debug_realloc(oldptr: i32, oldsize: i32, align: i32, newsize: i32)
         return 0;
     }
     let gap: u32 = "core:builtin::select"::<u32>((align < 4), 4, align as u32);
-    let block: u32 = ($unbroken_11: {
+    let block: u32 = ($unbroken_13: {
         let align: u32 = align as u32;
         let size: u64 = (gap as u64 + newsize as u32 as u64);
         let mask: u64 = (align as u64 - 1);
@@ -68,6 +68,18 @@ pub export fn debug_realloc(oldptr: i32, oldsize: i32, align: i32, newsize: i32)
         start as u32;
     } + gap);
     "core:builtin::i32_store"((block - 4) as i32, -1591939840);
+    if (oldptr != 0) {
+        "core:builtin::memory_copy"(block as i32, oldptr, "core:builtin::select"::<i32>((oldsize as u32 < newsize as u32), oldsize, newsize));
+        let tag: u32 = (oldptr as u32 - 4);
+        if ("core:builtin::i32_load"(tag as i32) as u32 != 2703027456) {
+            "core:builtin::cold_path"();
+            "core:builtin::unreachable"();
+        }
+        "core:builtin::i32_store"(tag as i32, -1);
+        if (oldsize != 0) {
+            "core:builtin::memory_fill"(oldptr, 255, oldsize);
+        }
+    }
     return block as i32;
 }
 
@@ -86,52 +98,73 @@ fn fl_unlink(block: u32) {
     }
 }
 
-pub export fn freelist_realloc(oldptr: i32, _oldsize: i32, _align: i32, newsize: i32) -> i32 {
+pub export fn freelist_realloc(oldptr: i32, oldsize: i32, _align: i32, newsize: i32) -> i32 {
     if (core:allocator::heap_offset < 152) {
         core:allocator::heap_offset = 152;
     }
     if (newsize == 0) {
-        if (oldptr == 0) {
-            return 0;
+        if (oldptr != 0) {
+            "core:allocator::fl_free"(oldptr);
         }
-        let mut block: u32 = (oldptr as u32 - 8);
-        let header: u32 = "core:builtin::i32_load"(block as i32) as u32;
+        return 0;
+    }
+    if (oldptr != 0) {
+        let header: u32 = "core:builtin::i32_load"((oldptr as u32 - 8) as i32) as u32;
         if ((header & 1) == 0) {
             "core:builtin::cold_path"();
             "core:builtin::unreachable"();
         }
-        let mut size: u32 = (header & 4294967288);
-        let next: u32 = (block + size);
-        if (next < core:allocator::heap_offset) {
-            let next_header: u32 = "core:builtin::i32_load"(next as i32) as u32;
-            if ((next_header & 1) == 0) {
-                "core:allocator::fl_unlink"(next);
-                size = (size + (next_header & 4294967288));
-            }
-        }
-        if (block > 152) {
-            let prev_footer: u32 = "core:builtin::i32_load"((block - 8) as i32) as u32;
-            if ((prev_footer & 1) == 0) {
-                let prev_size: u32 = (prev_footer & 4294967288);
-                let prev: u32 = (block - prev_size);
-                "core:allocator::fl_unlink"(prev);
-                block = prev;
-                size = (size + prev_size);
-            }
-        }
-        "core:builtin::i32_store"(block as i32, size as i32);
-        "core:builtin::i32_store"(((block + size) - 8) as i32, size as i32);
-        let k: u32 = ((size - 32) >> 4);
-        let k: u32 = "core:builtin::select"::<u32>((k < 32), k, 32);
-        let head: u32 = "core:builtin::i32_load"((8 + (k * 4)) as i32) as u32;
-        "core:builtin::i32_store"((block + 8) as i32, head as i32);
-        "core:builtin::i32_store"((block + 12) as i32, 0);
-        if (head != 0) {
-            "core:builtin::i32_store"((head + 12) as i32, block as i32);
-        }
-        "core:builtin::i32_store"((8 + (k * 4)) as i32, block as i32);
-        return 0;
+        header;
     }
+    let ptr: i32 = "core:allocator::fl_allocate"(newsize);
+    if (oldptr != 0) {
+        "core:builtin::memory_copy"(ptr, oldptr, "core:builtin::select"::<i32>((oldsize as u32 < newsize as u32), oldsize, newsize));
+        "core:allocator::fl_free"(oldptr);
+    }
+    return ptr;
+}
+
+fn fl_free(ptr: i32) {
+    let mut block: u32 = (ptr as u32 - 8);
+    let header: u32 = "core:builtin::i32_load"((ptr as u32 - 8) as i32) as u32;
+    if ((header & 1) == 0) {
+        "core:builtin::cold_path"();
+        "core:builtin::unreachable"();
+    }
+    let mut size: u32 = (header & 4294967288);
+    "core:builtin::i32_store"(block as i32, size as i32);
+    let next: u32 = (block + size);
+    if (next < core:allocator::heap_offset) {
+        let next_header: u32 = "core:builtin::i32_load"(next as i32) as u32;
+        if ((next_header & 1) == 0) {
+            "core:allocator::fl_unlink"(next);
+            size = (size + (next_header & 4294967288));
+        }
+    }
+    if (block > 152) {
+        let prev_footer: u32 = "core:builtin::i32_load"((block - 8) as i32) as u32;
+        if ((prev_footer & 1) == 0) {
+            let prev_size: u32 = (prev_footer & 4294967288);
+            let prev: u32 = (block - prev_size);
+            "core:allocator::fl_unlink"(prev);
+            block = prev;
+            size = (size + prev_size);
+        }
+    }
+    "core:builtin::i32_store"(block as i32, size as i32);
+    "core:builtin::i32_store"(((block + size) - 8) as i32, size as i32);
+    let k: u32 = ((size - 32) >> 4);
+    let k: u32 = "core:builtin::select"::<u32>((k < 32), k, 32);
+    let head: u32 = "core:builtin::i32_load"((8 + (k * 4)) as i32) as u32;
+    "core:builtin::i32_store"((block + 8) as i32, head as i32);
+    "core:builtin::i32_store"((block + 12) as i32, 0);
+    if (head != 0) {
+        "core:builtin::i32_store"((head + 12) as i32, block as i32);
+    }
+    "core:builtin::i32_store"((8 + (k * 4)) as i32, block as i32);
+}
+
+fn fl_allocate(newsize: i32) -> i32 {
     let wide_size: u64 = (((newsize as u32 as u64 + 15) & 18446744073709551600) + 16);
     if (wide_size > 4294967295) {
         "core:builtin::cold_path"();
@@ -140,24 +173,24 @@ pub export fn freelist_realloc(oldptr: i32, _oldsize: i32, _align: i32, newsize:
     let size: u32 = wide_size as u32;
     let k: u32 = ((size - 32) >> 4);
     let mut j: u32 = "core:builtin::select"::<u32>((k < 32), k, 32);
-    let $licm_arith_226: i32 = (size + 1) as i32;
+    let $licm_arith_178: i32 = (size + 1) as i32;
     loop {
         if !(j < 32) {
             break;
         }
         let b: u32 = "core:builtin::i32_load"((8 + (j * 4)) as i32) as u32;
-        let $cse_227: i32 = b as i32;
-        let $cse_184: u32 = (b + size);
-        let $cse_228: u32 = (b + 8);
-        let $cse_229: i32 = $cse_184 as i32;
-        let $cse_234: i32 = $cse_228 as i32;
+        let $cse_179: i32 = b as i32;
+        let $cse_136: u32 = (b + size);
+        let $cse_180: u32 = (b + 8);
+        let $cse_181: i32 = $cse_136 as i32;
+        let $cse_186: i32 = $cse_180 as i32;
         if (b != 0) {
-            let tag: u32 = "core:builtin::i32_load"($cse_227) as u32;
+            let tag: u32 = "core:builtin::i32_load"($cse_179) as u32;
             let block_size: u32 = (tag & 4294967288);
-            let next: u32 = "core:builtin::i32_load"($cse_234) as u32;
+            let next: u32 = "core:builtin::i32_load"($cse_186) as u32;
             let prev: u32 = "core:builtin::i32_load"((b + 12) as i32) as u32;
             if (prev == 0) {
-                let tag: u32 = "core:builtin::i32_load"($cse_227) as u32;
+                let tag: u32 = "core:builtin::i32_load"($cse_179) as u32;
                 let k: u32 = (((tag & 4294967288) - 32) >> 4);
                 "core:builtin::i32_store"((8 + ("core:builtin::select"::<u32>((k < 32), k, 32) * 4)) as i32, next as i32);
             } else {
@@ -168,46 +201,46 @@ pub export fn freelist_realloc(oldptr: i32, _oldsize: i32, _align: i32, newsize:
             }
             let remainder: u32 = (block_size - size);
             if (remainder >= 32) {
-                "core:builtin::i32_store"($cse_227, $licm_arith_226);
-                "core:builtin::i32_store"(($cse_184 - 8) as i32, $licm_arith_226);
-                "core:builtin::i32_store"($cse_229, remainder as i32);
-                "core:builtin::i32_store"((($cse_184 + remainder) - 8) as i32, remainder as i32);
+                "core:builtin::i32_store"($cse_179, $licm_arith_178);
+                "core:builtin::i32_store"(($cse_136 - 8) as i32, $licm_arith_178);
+                "core:builtin::i32_store"($cse_181, remainder as i32);
+                "core:builtin::i32_store"((($cse_136 + remainder) - 8) as i32, remainder as i32);
                 let k: u32 = ((remainder - 32) >> 4);
                 let k: u32 = "core:builtin::select"::<u32>((k < 32), k, 32);
                 let head: u32 = "core:builtin::i32_load"((8 + (k * 4)) as i32) as u32;
-                "core:builtin::i32_store"(($cse_184 + 8) as i32, head as i32);
-                "core:builtin::i32_store"(($cse_184 + 12) as i32, 0);
+                "core:builtin::i32_store"(($cse_136 + 8) as i32, head as i32);
+                "core:builtin::i32_store"(($cse_136 + 12) as i32, 0);
                 if (head != 0) {
-                    "core:builtin::i32_store"((head + 12) as i32, $cse_229);
+                    "core:builtin::i32_store"((head + 12) as i32, $cse_181);
                 }
-                "core:builtin::i32_store"((8 + (k * 4)) as i32, $cse_229);
+                "core:builtin::i32_store"((8 + (k * 4)) as i32, $cse_181);
             } else {
                 let tag: u32 = (block_size + 1);
-                "core:builtin::i32_store"($cse_227, tag as i32);
+                "core:builtin::i32_store"($cse_179, tag as i32);
                 "core:builtin::i32_store"(((b + block_size) - 8) as i32, tag as i32);
             }
-            return $cse_234;
+            return $cse_186;
         }
         j = (j + 1);
     }
     let mut curr: u32 = "core:builtin::i32_load"(136) as u32;
-    let $licm_arith_230: i32 = (size + 1) as i32;
+    let $licm_arith_182: i32 = (size + 1) as i32;
     loop {
         if !(curr != 0) {
             break;
         }
-        let $cse_231: i32 = curr as i32;
-        let tag: u32 = "core:builtin::i32_load"($cse_231) as u32;
+        let $cse_183: i32 = curr as i32;
+        let tag: u32 = "core:builtin::i32_load"($cse_183) as u32;
         let block_size: u32 = (tag & 4294967288);
-        let $cse_187: u32 = (curr + size);
-        let $cse_232: u32 = (curr + 8);
-        let $cse_233: i32 = $cse_187 as i32;
-        let $cse_235: i32 = $cse_232 as i32;
+        let $cse_139: u32 = (curr + size);
+        let $cse_184: u32 = (curr + 8);
+        let $cse_185: i32 = $cse_139 as i32;
+        let $cse_187: i32 = $cse_184 as i32;
         if (block_size >= size) {
-            let next: u32 = "core:builtin::i32_load"($cse_235) as u32;
+            let next: u32 = "core:builtin::i32_load"($cse_187) as u32;
             let prev: u32 = "core:builtin::i32_load"((curr + 12) as i32) as u32;
             if (prev == 0) {
-                let tag: u32 = "core:builtin::i32_load"($cse_231) as u32;
+                let tag: u32 = "core:builtin::i32_load"($cse_183) as u32;
                 let k: u32 = (((tag & 4294967288) - 32) >> 4);
                 "core:builtin::i32_store"((8 + ("core:builtin::select"::<u32>((k < 32), k, 32) * 4)) as i32, next as i32);
             } else {
@@ -218,25 +251,25 @@ pub export fn freelist_realloc(oldptr: i32, _oldsize: i32, _align: i32, newsize:
             }
             let remainder: u32 = (block_size - size);
             if (remainder >= 32) {
-                "core:builtin::i32_store"($cse_231, $licm_arith_230);
-                "core:builtin::i32_store"(($cse_187 - 8) as i32, $licm_arith_230);
-                "core:builtin::i32_store"($cse_233, remainder as i32);
-                "core:builtin::i32_store"((($cse_187 + remainder) - 8) as i32, remainder as i32);
+                "core:builtin::i32_store"($cse_183, $licm_arith_182);
+                "core:builtin::i32_store"(($cse_139 - 8) as i32, $licm_arith_182);
+                "core:builtin::i32_store"($cse_185, remainder as i32);
+                "core:builtin::i32_store"((($cse_139 + remainder) - 8) as i32, remainder as i32);
                 let k: u32 = ((remainder - 32) >> 4);
                 let k: u32 = "core:builtin::select"::<u32>((k < 32), k, 32);
                 let head: u32 = "core:builtin::i32_load"((8 + (k * 4)) as i32) as u32;
-                "core:builtin::i32_store"(($cse_187 + 8) as i32, head as i32);
-                "core:builtin::i32_store"(($cse_187 + 12) as i32, 0);
+                "core:builtin::i32_store"(($cse_139 + 8) as i32, head as i32);
+                "core:builtin::i32_store"(($cse_139 + 12) as i32, 0);
                 if (head != 0) {
-                    "core:builtin::i32_store"((head + 12) as i32, $cse_233);
+                    "core:builtin::i32_store"((head + 12) as i32, $cse_185);
                 }
-                "core:builtin::i32_store"((8 + (k * 4)) as i32, $cse_233);
+                "core:builtin::i32_store"((8 + (k * 4)) as i32, $cse_185);
             } else {
                 let tag: u32 = (block_size + 1);
-                "core:builtin::i32_store"($cse_231, tag as i32);
+                "core:builtin::i32_store"($cse_183, tag as i32);
                 "core:builtin::i32_store"(((curr + block_size) - 8) as i32, tag as i32);
             }
-            return $cse_235;
+            return $cse_187;
         }
         curr = "core:builtin::i32_load"((curr + 8) as i32) as u32;
     }
@@ -267,6 +300,8 @@ pub fn memory_grow(delta: i32) -> i32;
 pub fn memory_size() -> i32;
 
 pub fn memory_fill(dst: i32, value: u8, len: i32);
+
+pub fn memory_copy(dst: i32, src: i32, len: i32);
 
 pub fn i64_clz(x: i64) -> i64;
 

@@ -82,7 +82,7 @@ jobs:
           fi
           # `tools/test-exe.sh` builds the runtime on four runners, so it runs
           # only for a change to what an executable is linked from.
-          if grep -qE '^(wado-runtime/|wado-host/|wado-cli/(Cargo\.toml|src/(exe|build)\.rs)$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|tools/(test-exe|dev-bin)\.sh$|example/hello\.wado$|\.github/workflows/ci\.yml$)' <<< "$files"; then
+          if grep -qE '^(wado-runtime/|wado-host/|wado-cli/(Cargo\.toml|build\.rs|src/(exe|build)\.rs)$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|tools/(test-exe|build-exe-runtime|cargo-target-dir)\.sh$|\.github/workflows/release\.yml$|example/hello\.wado$|\.github/workflows/ci\.yml$)' <<< "$files"; then
             echo "exe=true" >> "$GITHUB_OUTPUT"
           else
             echo "exe=false" >> "$GITHUB_OUTPUT"
@@ -170,6 +170,11 @@ jobs:
       # tidy's `clippy-fix` applies what clippy can fix but fails on nothing, so
       # a lint with no automatic fix reaches main unless this step fails on it.
       - run: mise run clippy
+      # It builds `wado` again with the runtime embedded: the handed-off build
+      # leaves only `wado-cli` to compile. Last, since a step that runs `wado`
+      # after it would build it once more without.
+      - if: needs.build-wado.outputs.exe == 'true'
+        run: mise run test-exe
 
   # One job per optimization level: the e2e fixtures, then the stdlib, both
   # compiled at that level. An optimizer bug reachable from `core:*` shows at
@@ -218,12 +223,8 @@ jobs:
       # Tier 1 is an optimizer fold, so these run at every level like the stdlib.
       - run: mise run test-log-levels "$LEVEL"
 
-      # The shortest level carries it, off the critical path: it already holds
-      # `wado`, and needs only the runtime built for musl.
-      - if: matrix.level == 'O0' && needs.build-wado.outputs.exe == 'true'
-        run: mise run test-exe
-
-      # The playground on Node, carried by O0 for the same reason. It builds the
+      # The playground on Node, carried by the shortest level, off the critical
+      # path. It builds the
       # wasm32 compiler without the Rust cache on purpose: the shared cache
       # holds no wasm32 build, and most of a dev build is wado-compiler itself,
       # which the cache cannot spare since it drops incremental state.

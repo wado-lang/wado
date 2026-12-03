@@ -102,21 +102,14 @@ fn bump(align: u32, size: u64) -> u32 {
 global DEBUG_LIVE: u32 = 0xA11C_ED00;
 
 /// Debug allocator — advances a pointer with alignment, never reuses freed memory.
-/// When newsize is 0, poisons the freed region with 0xFF bytes, and traps on a
-/// double free as `freelist` does, so a test catches what production traps on.
+/// Poisons a block it is given back with 0xFF bytes, and traps on every double
+/// free, so a test catches one that production may not.
 /// Selected by `--allocator debug` or automatically for the test world.
 #[allocator("debug")]
 export fn debug_realloc(oldptr: i32, oldsize: i32, align: i32, newsize: i32) -> i32 {
     if newsize == 0 {
         if oldptr != 0 {
-            let tag = oldptr as u32 - 4;
-            if load(tag) != DEBUG_LIVE {
-                builtin::unreachable();
-            }
-            store(tag, 0xFFFF_FFFF);
-            if oldsize != 0 {
-                builtin::memory_fill(oldptr, 0xFF, oldsize);
-            }
+            debug_free(oldptr, oldsize);
         }
         return 0;
     }
@@ -125,7 +118,31 @@ export fn debug_realloc(oldptr: i32, oldsize: i32, align: i32, newsize: i32) -> 
     let gap = if align < 4 { 4 } else { align as u32 };
     let block = bump(align as u32, gap as u64 + newsize as u32 as u64) + gap;
     store(block - 4, DEBUG_LIVE);
+    if oldptr != 0 {
+        keep_contents(block as i32, oldptr, oldsize, newsize);
+        debug_free(oldptr, oldsize);
+    }
     return block as i32;
+}
+
+/// Give back the block at `ptr`, poisoning its `size` bytes.
+fn debug_free(ptr: i32, size: i32) {
+    let tag = ptr as u32 - 4;
+    if load(tag) != DEBUG_LIVE {
+        builtin::unreachable();
+    }
+    store(tag, 0xFFFF_FFFF);
+    if size != 0 {
+        builtin::memory_fill(ptr, 0xFF, size);
+    }
+}
+
+/// Copy into `fresh`, the block handed out in place of `old`, the bytes the
+/// two share. The canonical ABI relies on it: it grows a string it transcodes,
+/// then writes only past what it already wrote.
+fn keep_contents(fresh: i32, old: i32, oldsize: i32, newsize: i32) {
+    let shared = if (oldsize as u32) < newsize as u32 { oldsize } else { newsize };
+    builtin::memory_copy(fresh, old, shared);
 }
 
 /// Block size encoded in a boundary tag (clears the low 3 bits).
@@ -217,11 +234,11 @@ fn fl_carve(block: u32, block_size: u32, size: u32) {
     }
 }
 
-// `oldsize` and `align` are unused: a freed block's size is read from its
-// own boundary tag (authoritative — it includes rounding and any no-split
-// slack), and every block payload is unconditionally 16-byte aligned,
-// which satisfies every alignment `realloc` is called with (Component
-// Model alignments are all <= 8; the widest Wasm alignment, `v128`, is 16).
+// `align` is unused: every block payload is 16-byte aligned, which satisfies
+// every alignment `realloc` is called with (Component Model alignments are all
+// <= 8; the widest Wasm alignment, `v128`, is 16). A freed block's size is read
+// from its own boundary tag (authoritative — it includes rounding and any
+// no-split slack); `oldsize` bounds only the bytes a moved block keeps.
 
 /// Free-list allocator — reclaims freed memory with a *coalescing*,
 /// size-class-segregated free list. The default for every world but the test
@@ -252,9 +269,9 @@ fn fl_carve(block: u32, block_size: u32, size: u32) {
 /// is congruent to 8 mod 16, which `freelist_realloc` requires the heap base
 /// to keep). Wasm memory is zero-initialised, so every bin head starts empty.
 ///
-/// Selected by `--allocator freelist` (default for HTTP service world).
+/// Selected by `--allocator freelist`.
 #[allocator("freelist")]
-export fn freelist_realloc(oldptr: i32, _oldsize: i32, _align: i32, newsize: i32) -> i32 {
+export fn freelist_realloc(oldptr: i32, oldsize: i32, _align: i32, newsize: i32) -> i32 {
     // The shared `heap_offset` global starts at 8; on first use, reserve
     // [8, 8 + 4*33) for the bin-head table and move the heap frontier to
     // 152 — past the table and congruent to 8 mod 16, so payloads land
@@ -268,47 +285,72 @@ export fn freelist_realloc(oldptr: i32, _oldsize: i32, _align: i32, newsize: i32
     }
 
     if newsize == 0 {
-        // Free. `oldptr == 0` (freeing null) is a no-op.
-        if oldptr == 0 {
-            return 0;
+        // Freeing null is a no-op.
+        if oldptr != 0 {
+            fl_free(oldptr);
         }
-        let mut block = oldptr as u32 - 8;
-        let header = load(block);
-        // Double-free guard: the block is already marked free.
-        if fl_used(header) == 0 {
-            builtin::unreachable();
-        }
-        let mut size = fl_size(header);
-
-        // Coalesce with the physically-following block when it is free.
-        let next = block + size;
-        if next < frontier() {
-            let next_header = load(next);
-            if fl_used(next_header) == 0 {
-                fl_unlink(next);
-                size += fl_size(next_header);
-            }
-        }
-        // Coalesce with the physically-preceding block when it is free.
-        // The first block sits at heap offset 152, so a block past it has a
-        // predecessor, and `block - 8` holds its footer.
-        if block > builtin::heap_base() as u32 + 152 {
-            let prev_footer = load(block - 8);
-            if fl_used(prev_footer) == 0 {
-                let prev_size = fl_size(prev_footer);
-                let prev = block - prev_size;
-                fl_unlink(prev);
-                block = prev;
-                size += prev_size;
-            }
-        }
-
-        fl_set_tags(block, size, 0);
-        fl_push(block, size);
         return 0;
     }
+    // Checked before allocating, which could hand the same block out again.
+    if oldptr != 0 {
+        fl_live_header(oldptr);
+    }
+    let ptr = fl_allocate(newsize);
+    if oldptr != 0 {
+        keep_contents(ptr, oldptr, oldsize, newsize);
+        fl_free(oldptr);
+    }
+    return ptr;
+}
 
-    // Allocate. Round the payload up to 16 bytes and add the boundary-tag
+/// The header of the block at `ptr`, trapping where the block was already
+/// given back.
+fn fl_live_header(ptr: i32) -> u32 {
+    let header = load(ptr as u32 - 8);
+    if fl_used(header) == 0 {
+        builtin::unreachable();
+    }
+    return header;
+}
+
+/// Give back the block at `ptr`, coalescing it with free neighbours.
+fn fl_free(ptr: i32) {
+    let mut block = ptr as u32 - 8;
+    let mut size = fl_size(fl_live_header(ptr));
+    // Marked free first: a merge into the block before it leaves this header
+    // behind, and a second free must find it free.
+    store(block, size);
+
+    // Coalesce with the physically-following block when it is free.
+    let next = block + size;
+    if next < frontier() {
+        let next_header = load(next);
+        if fl_used(next_header) == 0 {
+            fl_unlink(next);
+            size += fl_size(next_header);
+        }
+    }
+    // Coalesce with the physically-preceding block when it is free.
+    // The first block sits at heap offset 152, so a block past it has a
+    // predecessor, and `block - 8` holds its footer.
+    if block > builtin::heap_base() as u32 + 152 {
+        let prev_footer = load(block - 8);
+        if fl_used(prev_footer) == 0 {
+            let prev_size = fl_size(prev_footer);
+            let prev = block - prev_size;
+            fl_unlink(prev);
+            block = prev;
+            size += prev_size;
+        }
+    }
+
+    fl_set_tags(block, size, 0);
+    fl_push(block, size);
+}
+
+/// A block of at least `newsize` bytes, from a bin or the heap frontier.
+fn fl_allocate(newsize: i32) -> i32 {
+    // Round the payload up to 16 bytes and add the boundary-tag
     // overhead; the result is a multiple of 16 (keeping every block's
     // payload 16-byte aligned) and at least the 32-byte minimum block.
     let wide_size = (newsize as u32 as u64 + 15 & ~15) + 16;

@@ -37,6 +37,7 @@ impl Opt {
         CompileKnobOpt::LogLevel,
         CompileKnobOpt::NoCache,
         CompileKnobOpt::Feature,
+        CompileKnobOpt::Allocator,
     ];
 
     fn spec(self) -> args::OptSpec {
@@ -64,7 +65,7 @@ fn format_usage() -> String {
     writeln!(buf).unwrap();
     writeln!(
         buf,
-        "Translate the named functions of <file.wado>, and every function they\ncall, into Lean definitions that import Wado.Prelude (lean/Wado/)."
+        "Translate the named functions of <file.wado>, and every function they\ncall, into Lean definitions that import Wado.Prelude (lean/Wado/). The\nallocator translated is freelist, whatever the world, unless --allocator\nnames another."
     )
     .unwrap();
     writeln!(buf).unwrap();
@@ -133,11 +134,20 @@ pub async fn run(opts: LeanOptions) -> Result<(), CliExit> {
         &mut Settled::default(),
     )
     .await?;
+    let knobs = opts.knobs.compiler_options();
     let mut options = wado_compiler::CompilerOptions {
         target_world: Some(opts.target_world.unwrap_or_else(|| "test".to_string())),
         invocations,
         lean_roots: opts.functions,
-        ..opts.knobs.compiler_options()
+        // The test world would pick the debug allocator; the translation
+        // means the build that ships unless `--allocator` says otherwise.
+        allocator: Some(
+            knobs
+                .allocator
+                .clone()
+                .unwrap_or_else(|| "freelist".to_string()),
+        ),
+        ..knobs
     };
     // The test world checks the contract of a call marked `unchecked`; the
     // translation means the build that does not, unless `-f` says otherwise.

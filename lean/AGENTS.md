@@ -9,18 +9,35 @@ fast the models run.
   `mise run lean-zlib-check` and refresh the speed table in the README.
 - After changing `Wado/Prelude.lean` or `wado-compiler/src/lean.rs`, run
   `mise run lean-translate`. CI runs no Lean.
+- A translation does what Wado does. Where the two differ, change the
+  translation, as far as Lean can express what Wado does. Take the difference
+  to the user instead where Lean cannot, or where what Wado does is unclear:
+  the specification and the Wasm build disagree, or either looks wrong. Either
+  can be the one at fault, and both can be.
 - Wado offers no way to handle a trap: like C's `abort`, a trap happens only
   on a bug. A translation therefore traps wherever the Wasm build does, so a
   proof that it never traps covers the Wasm build. It may trap where Wasm does
   not, and `Wado/Prelude.lean` says where. The `Trap` kind is a label for
-  debugging, not part of that agreement. Two assumptions bound it, each open
-  work in the README:
-  - The program's result does not depend on the address `realloc` returns:
-    `Mem` lays blocks out as neither allocator does.
+  debugging, not part of that agreement. The agreement holds for a build and a
+  run that meet each of these:
+  - The build selects the allocator `wado lean` translated, and checks the
+    contracts of `unchecked` calls only if `wado lean` was given
+    `-f contract-checks`.
+  - The build calls no embedded Wasm asset, whose pages would move the heap.
+  - The run starts from a fresh instance, in which nothing has allocated, not
+    even a host lifting an argument.
+  - The translation's `init` runs before the function, and every initializer
+    it leaves out returns without reaching linear memory or a mutable global,
+    as a translated one must. Wasm runs the initializer of every global the
+    build keeps before an export; `init` runs those of the globals the
+    translated functions reach. An initializer performs no effect, so one
+    that returns and reaches neither leaves the state as it found it.
+  - The host refuses nothing Wasm allows: memory to 4 GiB, GC objects, and the
+    call stack the program's call graph needs.
   - `wado lean`'s check for a `&` held across a write to its place, a
     syntactic analysis in `wado-compiler/src/lean.rs`, refuses every such
-    program: a translation holds the value the place had when the `&` was
-    taken.
+    program. A translation holds the value the place had when the `&` was
+    taken; open work in the README is to translate the `&` instead.
 - What `wado lean` does is called translating. Transpiling would say its output
   runs in place of the Wasm build; it is a model to prove things about.
   Extraction, in Lean and Rocq, goes the other way: from proved definitions to
