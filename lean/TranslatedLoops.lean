@@ -19,7 +19,7 @@ namespace TranslatedLoops
 def list (xs : List Int32) : «core:prelude/list.wado/List<i32>» :=
   ⟨xs.toArray, Int32.ofNat xs.length⟩
 
-def run (f : Wado.M α) : Option α := (Wado.run 100 f).toOption
+def run (f : Wado.M α) : Option α := (Wado.run 100 (init *> f)).toOption
 
 #guard run (find (list [3, 1, 4]) 4) == some 2
 #guard run (find (list [3, 1, 4]) 5) == some (-1)
@@ -31,6 +31,6 @@ def run (f : Wado.M α) : Option α := (Wado.run 100 f).toOption
 
 /-- A loop that needs more passes than the fuel traps rather than answering.
 The kernel unfolds `Wado.loopN` to see it. -/
-example : Wado.run 5 (odd_sum 10) = .error .outOfFuel := rfl
+example : Wado.run 5 (init *> odd_sum 10) = .error .outOfFuel := rfl
 
 end TranslatedLoops

@@ -52,13 +52,22 @@ pub fn free(n: i32) {
     }
 }
 
-/// The first byte of a block grown from one holding 7. Neither allocator
-/// copies a block it grows, so the byte read was never written.
-pub fn grown() -> u8 {
+/// Byte `at` of a block grown from one holding 7: `realloc` keeps the byte the
+/// two sizes share, and the one past it was never written.
+pub fn grown(at: i32) -> u8 {
     let block = builtin::realloc(0, 0, 1, 1);
     builtin::store::<u8>(block, 7);
     let bigger = builtin::realloc(block, 1, 1, 2);
-    return builtin::load::<u8>(bigger);
+    return builtin::load::<u8>(bigger + at);
+}
+
+/// The byte written to a block, read after the block was grown into another.
+/// Wasm reads whatever the allocator left there; the model traps.
+pub fn moved() -> u8 {
+    let block = builtin::realloc(0, 0, 1, 1);
+    builtin::store::<u8>(block, 7);
+    builtin::realloc(block, 1, 1, 64);
+    return builtin::load::<u8>(block);
 }
 
 /// The byte written to a block, read after the block is given back. Wasm reads
@@ -70,6 +79,26 @@ pub fn freed() -> u8 {
     return builtin::load::<u8>(block);
 }
 
+fn same(x: i32) -> i32 {
+    return x;
+}
+
+/// Traps where an operator or a call takes the trap's value.
+pub fn nested(x: i32) -> i32 {
+    if x == 0 {
+        return x + panic("operand");
+    }
+    return same(unreachable());
+}
+
+/// The byte past a block written in full. Wasm reads what the allocator keeps
+/// there, if anything; the model traps.
+pub fn overread() -> u8 {
+    let block = builtin::realloc(0, 0, 1, 8);
+    builtin::store::<i64>(block, 1);
+    return builtin::load::<u8>(block + 8);
+}
+
 /// Overwrites the 8 bytes before a block, where an allocator keeps its record
 /// of it, then gives the block back.
 pub fn scribbled() {
@@ -78,10 +107,14 @@ pub fn scribbled() {
     builtin::realloc(block, 16, 16, 0);
 }
 
-/// Gives a block back under a size it was not handed out with.
-pub fn missized() {
+/// Gives a block back under a size it was not handed out with, then reads the
+/// block handed out after it.
+pub fn missized() -> u8 {
     let block = builtin::realloc(0, 0, 1, 1);
+    let next = builtin::realloc(0, 0, 1, 1);
+    builtin::store::<u8>(next, 9);
     builtin::realloc(block, -1, 1, 0);
+    return builtin::load::<u8>(next);
 }
 
 /// Counts its drops in the byte at `at`.
@@ -123,6 +156,7 @@ pub fn kept() -> u8 {
 test {
     free(1);
     assert kept() == 7;
+    assert grown(0) == 7;
     assert drops() == 1;
     assert written(7) == 7;
     assert wrap(1) matches { Ok(_) };
@@ -156,8 +190,18 @@ test "a block whose allocator record was overwritten traps when given back" {
 }
 
 #[expect_trap]
-test "a block given back under another size traps" {
+test "the debug allocator traps on a block given back under another size" {
     missized();
+}
+
+#[expect_trap]
+test "a panic an operator takes traps" {
+    nested(0);
+}
+
+#[expect_trap]
+test "an unreachable a call takes traps" {
+    nested(1);
 }
 
 #[expect_trap]
