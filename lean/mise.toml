@@ -8,6 +8,18 @@ lockfile = true
 [tools]
 lean = "4.36.0"
 
+[tasks.translate]
+description = "Translate core:zlib's checksums, its inflate and deflate, and the harness loops and traps with `wado lean`, and check and run the translations in Lean"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+(cd .. && wado lean wado-compiler/lib/core/zlib.wado adler32 adler32_combine crc32 crc32_combine -o lean/Translated/Zlib.lean)
+(cd .. && wado lean lean/harness/loops.wado find factor odd_sum even -o lean/Translated/Loops.lean)
+(cd .. && wado lean lean/harness/zlib_entry.wado inflate deflate -o lean/Translated/Deflate.lean)
+(cd .. && wado lean lean/harness/traps.wado wrap stop pick unset written free grown freed scribbled missized kept drops -o lean/Translated/Traps.lean)
+lake build Translated
+"""
+
 [tasks.zlib-check]
 description = "Judge core:zlib against the Lean specification decoder and report both sides' speed; args: [seed] [cases]"
 run = """

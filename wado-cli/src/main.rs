@@ -30,6 +30,7 @@ enum Cmd {
     Doc,
     Spec,
     Dump,
+    Lean,
     Wit,
     Syntax,
     Lsp,
@@ -56,6 +57,7 @@ impl Cmd {
         Self::Doc,
         Self::Spec,
         Self::Dump,
+        Self::Lean,
         Self::Wit,
         Self::Syntax,
         Self::Lsp,
@@ -82,6 +84,7 @@ impl Cmd {
             Self::Doc => "doc",
             Self::Spec => "spec",
             Self::Dump => "dump",
+            Self::Lean => "lean",
             Self::Wit => "wit",
             Self::Syntax => "syntax",
             Self::Lsp => "lsp",
@@ -112,6 +115,7 @@ impl Cmd {
             | Self::Lsp
             | Self::Publish => "[options]",
             Self::Query => "<kind> [options] <file.wado>",
+            Self::Lean => "[options] <file.wado> <function>...",
             Self::Help => "[command]",
         }
     }
@@ -134,6 +138,7 @@ impl Cmd {
             Self::Doc => "Generate or search the API reference of modules",
             Self::Spec => "Read or search the bundled language specification",
             Self::Dump => "Dump compiler internal state",
+            Self::Lean => "Translate functions into Lean definitions",
             Self::Wit => "Emit the WIT contract for a Wado program",
             Self::Syntax => "Generate syntax definition files",
             Self::Lsp => "Start the language server (LSP over stdio)",
@@ -416,6 +421,10 @@ async fn run_cmd(cmd: Cmd, parser: lexopt::Parser) -> Result<(), CliExit> {
             let opts = wado_cli::dump::parse_args(parser)?;
             opts.host.install();
             Box::pin(wado_cli::dump::run(opts)).await
+        }
+        Cmd::Lean => {
+            let opts = wado_cli::lean::parse_args(parser)?;
+            Box::pin(wado_cli::lean::run(opts)).await
         }
         Cmd::Wit => {
             let opts = wado_cli::wit::parse_args(parser)?;

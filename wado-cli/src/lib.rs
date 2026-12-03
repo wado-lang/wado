@@ -33,6 +33,7 @@ mod input_cache;
 pub mod kiln_provider;
 pub mod kiln_wit;
 pub mod knobs;
+pub mod lean;
 pub mod lsp;
 pub mod manifest;
 mod markdown;

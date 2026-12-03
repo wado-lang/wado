@@ -262,8 +262,9 @@ fn built_over(id: TypeId, type_table: &TypeTable, seen: &mut IndexSet<TypeId>) -
 }
 
 /// Instantiate every generic the linked package reaches, and hand back the
-/// session so a pass that adds bodies later can resume it.
-pub fn monomorphize(flat: &mut FlatPackage) -> Monomorphization {
+/// session so a pass that adds bodies later can resume it. `named_roots` are
+/// entry module functions to instantiate from whatever reaches them.
+pub fn monomorphize(flat: &mut FlatPackage, named_roots: &[String]) -> Monomorphization {
     let mut generic_functions = Templates::default();
     for func_rc in &flat.functions {
         if func_rc.borrow().is_template() {
@@ -277,7 +278,7 @@ pub fn monomorphize(flat: &mut FlatPackage) -> Monomorphization {
         scanned_functions: 0,
         generics: Generics::of(flat),
         elaborated_functions: 0,
-        roots: Some(Roots::new(flat)),
+        roots: Some(Roots::new(flat, named_roots)),
     };
     let pool = &mut session.monomorphizer.pool;
     let type_table = flat.type_table.borrow();

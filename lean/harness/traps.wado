@@ -1,0 +1,166 @@
+//! Traps whose place among a function's effects `wado lean` must keep:
+//! `TranslatedTraps.lean` runs their translations against what they do here.
+
+fn check(d: i32) {
+    let _q = 1 / d;
+}
+
+/// `Ok(())`, once `check(d)` has run: a unit payload is evaluated, so `d == 0`
+/// traps.
+pub fn wrap(d: i32) -> Result<(), i32> {
+    return Ok(check(d));
+}
+
+/// Traps on `d == 0` at the division, and otherwise at the panic.
+pub fn stop(d: i32) -> i32 {
+    let _q = 1 / d;
+    panic("stop");
+}
+
+/// 1 where `n == 1` and `d == 1`, else 2: a guard runs only where its pattern
+/// holds, so `d == 0` traps only where `n == 1`.
+pub fn pick(n: i32, d: i32) -> i32 {
+    return match n {
+        1 && 1 / d == 1 => 1,
+        _ => 2,
+    };
+}
+
+struct Cell {
+    x: i32,
+}
+
+/// `x` of slot `i` of a fresh array of one `Cell`: no slot was written, so the
+/// read traps.
+pub fn unset(i: i32) -> i32 {
+    let cells = builtin::array_new::<Cell>(1);
+    return builtin::array_get_value(&cells, i).x;
+}
+
+/// `x` of the `Cell` written to slot 0.
+pub fn written(x: i32) -> i32 {
+    let mut cells = builtin::array_new::<Cell>(1);
+    builtin::array_set(&mut cells, 0, Cell { x });
+    return builtin::array_get_value(&cells, 0).x;
+}
+
+/// Gives back the block it takes `n` times: more than once is a double free.
+pub fn free(n: i32) {
+    let block = builtin::realloc(0, 0, 4, 64);
+    for let _ of 0..<n {
+        builtin::realloc(block, 64, 4, 0);
+    }
+}
+
+/// The first byte of a block grown from one holding 7. Neither allocator
+/// copies a block it grows, so the byte read was never written.
+pub fn grown() -> u8 {
+    let block = builtin::realloc(0, 0, 1, 1);
+    builtin::store::<u8>(block, 7);
+    let bigger = builtin::realloc(block, 1, 1, 2);
+    return builtin::load::<u8>(bigger);
+}
+
+/// The byte written to a block, read after the block is given back. Wasm reads
+/// whatever the allocator left there; the model traps.
+pub fn freed() -> u8 {
+    let block = builtin::realloc(0, 0, 1, 1);
+    builtin::store::<u8>(block, 7);
+    builtin::realloc(block, 1, 1, 0);
+    return builtin::load::<u8>(block);
+}
+
+/// Overwrites the 8 bytes before a block, where an allocator keeps its record
+/// of it, then gives the block back.
+pub fn scribbled() {
+    let block = builtin::realloc(0, 0, 16, 16);
+    builtin::store::<i64>(block - 8, 0);
+    builtin::realloc(block, 16, 16, 0);
+}
+
+/// Gives a block back under a size it was not handed out with.
+pub fn missized() {
+    let block = builtin::realloc(0, 0, 1, 1);
+    builtin::realloc(block, -1, 1, 0);
+}
+
+/// Counts its drops in the byte at `at`.
+affine struct Tok {
+    at: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        builtin::store::<u8>(self.at, builtin::load::<u8>(self.at) + 1);
+    }
+}
+
+fn take(_t: Tok) {
+}
+
+/// Moves a token into a call; the token's scope ends here, where a second
+/// drop would run.
+fn give(at: i32) {
+    let t = Tok { at };
+    take(t);
+}
+
+/// The drops of a token moved into a call: one, by the callee.
+pub fn drops() -> u8 {
+    let at = builtin::realloc(0, 0, 1, 1);
+    builtin::store::<u8>(at, 0);
+    give(at);
+    return builtin::load::<u8>(at);
+}
+
+/// The byte written to a fresh block.
+pub fn kept() -> u8 {
+    let block = builtin::realloc(0, 0, 1, 1);
+    builtin::store::<u8>(block, 7);
+    return builtin::load::<u8>(block);
+}
+
+test {
+    free(1);
+    assert kept() == 7;
+    assert drops() == 1;
+    assert written(7) == 7;
+    assert wrap(1) matches { Ok(_) };
+    assert pick(1, 1) == 1;
+    assert pick(0, 0) == 2;
+}
+
+#[expect_trap]
+test "a guard whose pattern holds traps" {
+    pick(1, 0);
+}
+
+#[expect_trap]
+test "a unit payload that traps traps" {
+    wrap(0);
+}
+
+#[expect_trap]
+test "a slot nothing was written to traps when read" {
+    unset(0);
+}
+
+#[expect_trap]
+test "a block given back twice traps" {
+    free(2);
+}
+
+#[expect_trap]
+test "a block whose allocator record was overwritten traps when given back" {
+    scribbled();
+}
+
+#[expect_trap]
+test "a block given back under another size traps" {
+    missized();
+}
+
+#[expect_trap]
+test "a binding before a panic traps first" {
+    stop(0);
+}

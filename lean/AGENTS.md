@@ -7,6 +7,24 @@ fast the models run.
 
 - After changing a definition the oracle runs, run
   `mise run lean-zlib-check` and refresh the speed table in the README.
+- After changing `Wado/Prelude.lean` or `wado-compiler/src/lean.rs`, run
+  `mise run lean-translate`. CI runs no Lean.
+- Wado offers no way to handle a trap: like C's `abort`, a trap happens only
+  on a bug. A translation therefore traps wherever the Wasm build does, so a
+  proof that it never traps covers the Wasm build. It may trap where Wasm does
+  not, and `Wado/Prelude.lean` says where. The `Trap` kind is a label for
+  debugging, not part of that agreement. Two assumptions bound it, each open
+  work in the README:
+  - The program's result does not depend on the address `realloc` returns:
+    `Mem` lays blocks out as neither allocator does.
+  - `wado lean`'s check for a `&` held across a write to its place, a
+    syntactic analysis in `wado-compiler/src/lean.rs`, refuses every such
+    program: a translation holds the value the place had when the `&` was
+    taken.
+- What `wado lean` does is called translating. Transpiling would say its output
+  runs in place of the Wasm build; it is a model to prove things about.
+  Extraction, in Lean and Rocq, goes the other way: from proved definitions to
+  code that runs.
 - `lake env lean <file>` reads the `.olean` files `lake build` wrote for the
   modules it imports. Run `lake build` after editing an imported module, or the
   check reports names that are stale or unknown.

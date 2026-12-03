@@ -416,7 +416,7 @@ fn tir_loop_can_escape(body: &TirBlock) -> bool {
 
 /// Whether `block` holds a `break <label>` that an inner block of the same name
 /// does not take.
-fn tir_breaks_to(block: &TirBlock, label: &str) -> bool {
+pub(crate) fn tir_breaks_to(block: &TirBlock, label: &str) -> bool {
     let mut probe = TirBreakSearch {
         label: Some(label),
         found: false,

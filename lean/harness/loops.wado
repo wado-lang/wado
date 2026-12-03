@@ -1,0 +1,64 @@
+//! Loops and a `match` whose every way out `wado lean` must keep:
+//! `TranslatedLoops.lean` runs their translations against what they return
+//! here.
+
+/// The index of the first `x` in `xs`, or -1: a `return` from inside a loop.
+pub fn find(xs: List<i32>, x: i32) -> i32 {
+    let mut i = 0;
+    while i < xs.len() {
+        if xs[i] == x {
+            return i;
+        }
+        i += 1;
+    }
+    return -1;
+}
+
+/// The first `[i, j]` with `i * j == n` and `1 < i <= j`, or `[0, 0]`: a
+/// `break` out of two loops at once.
+pub fn factor(n: i32) -> [i32, i32] {
+    let mut found = [0, 0];
+    search: {
+        for let mut i = 2; i <= n; i += 1 {
+            for let mut j = i; j <= n; j += 1 {
+                if i * j == n {
+                    found = [i, j];
+                    break search;
+                }
+            }
+        }
+    }
+    return found;
+}
+
+/// The sum of the odd numbers below `n`: a `continue`.
+pub fn odd_sum(n: i32) -> i32 {
+    let mut sum = 0;
+    for let mut i = 0; i < n; i += 1 {
+        if i % 2 == 0 {
+            continue;
+        }
+        sum += i;
+    }
+    return sum;
+}
+
+/// `n` where `n` is even, else -1: a way out of a `match` through a nested
+/// pattern.
+pub fn even(n: i32) -> i32 {
+    let o: Option<Option<i32>> = if n % 2 == 0 { Some(Some(n)) } else { Some(null) };
+    return match o {
+        Some(Some(m)) => m,
+        _ => -1,
+    };
+}
+
+test {
+    assert find([3, 1, 4], 4) == 2;
+    assert find([3, 1, 4], 5) == -1;
+    assert factor(35) == [5, 7];
+    assert factor(13) == [0, 0];
+    assert odd_sum(10) == 25;
+    assert even(4) == 4;
+    assert even(3) == -1;
+}
