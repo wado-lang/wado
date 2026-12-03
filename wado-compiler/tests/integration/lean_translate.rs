@@ -17,17 +17,19 @@ fn translate(source: &str, roots: &[&str]) -> Result<String, LeanError> {
         lean_roots: roots.iter().map(ToString::to_string).collect(),
         ..CompilerOptions::default()
     };
-    block_on(dump_with_options(
+    let result = block_on(dump_with_options(
         source,
         &host,
         Some("entry.wado"),
         options,
         None,
     ))
-    .expect("the source compiles")
-    .lean
-    .expect("roots were named")
-    .map_err(|errors| errors.0[0].clone())
+    .expect("the source compiles");
+    assert!(!result.rejected, "the compiler rejects the source");
+    result
+        .lean
+        .expect("roots were named")
+        .map_err(|errors| errors.0[0].clone())
 }
 
 #[test]
@@ -287,6 +289,40 @@ pub fn run() -> i32 {
 "#;
     let error = translate(source, &["run"]).unwrap_err();
     assert!(error.message.contains("`r`"), "{error}");
+}
+
+#[test]
+fn a_nested_constructor_pattern_is_grouped() {
+    let source = r#"
+pub fn inner(o: Option<Option<i32>>) -> i32 {
+    return match o { Some(Some(n)) => n, _ => 0 };
+}
+"#;
+    let lean = translate(source, &["inner"]).unwrap();
+    assert!(lean.contains(".Some (n))"), "{lean}");
+}
+
+#[test]
+fn a_tuple_pattern_of_too_many_alternatives_is_refused() {
+    let either = "_::A | _::B";
+    let elements = vec![either; 11].join(", ");
+    let source = format!(
+        "pub enum E {{ A, B }}\npub fn all(t: [E, E, E, E, E, E, E, E, E, E, E]) -> i32 {{\n    \
+         return match t {{ [{elements}] => 1 }};\n}}\n"
+    );
+    let error = translate(&source, &["all"]).unwrap_err();
+    assert!(error.message.contains("1024 alternatives"), "{error}");
+}
+
+#[test]
+fn a_write_before_the_reference_is_taken_is_not_after_it() {
+    let source = r#"
+struct P { x: i32 }
+fn bump(p: &mut P) -> i32 { p.x += 1; return 0; }
+fn pick(_n: i32, p: &P) -> &P { return p; }
+pub fn run() -> i32 { let mut p = P { x: 1 }; let r = pick(bump(&mut p), &p); return r.x; }
+"#;
+    translate(source, &["run"]).unwrap();
 }
 
 #[test]

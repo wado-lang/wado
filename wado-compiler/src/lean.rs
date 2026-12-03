@@ -690,6 +690,10 @@ enum Jump {
 /// outermost loop returns it.
 const RETURNED: &str = "«$returned»";
 
+/// The most Lean patterns one tuple pattern expands to: Lean has no or-pattern
+/// inside a tuple, so each alternative of each element multiplies the arm.
+const MAX_PATTERN_ALTERNATIVES: usize = 1024;
+
 /// A loop or labeled block being written. A jump past one is recorded in its
 /// `pending`, by exit code less one, and taken after it.
 enum Frame {
@@ -1652,7 +1656,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                     [one] => self
                         .pattern(one, bound)?
                         .into_iter()
-                        .map(|p| format!(" {p}"))
+                        .map(|p| format!(" ({p})"))
                         .collect(),
                     _ => {
                         return Err(self.refuse(
@@ -1681,6 +1685,12 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 let mut combos = vec![Vec::new()];
                 for element in elements {
                     let options = self.pattern(element, bound)?;
+                    if combos.len() * options.len() > MAX_PATTERN_ALTERNATIVES {
+                        return Err(self.refuse(format!(
+                            "a tuple pattern of more than {MAX_PATTERN_ALTERNATIVES} alternatives \
+                             is not translated"
+                        )));
+                    }
                     combos = combos
                         .into_iter()
                         .flat_map(|combo: Vec<String>| {
@@ -2557,18 +2567,23 @@ impl TirRefVisitor for Events<'_, '_> {
     fn visit_stmt(&mut self, stmt: &TirStmt) {
         self.at += 1;
         match &stmt.kind {
+            // A binding holds its reference once its value has run.
             TirStmtKind::Let {
                 local_index, value, ..
             } => {
                 self.declared.insert(*local_index);
+                self.walk_stmt(stmt);
                 if let Some(value) = value {
                     self.hold(*local_index, value);
                 }
+                return;
             }
             TirStmtKind::LetDestructure { pattern, value } => {
+                self.walk_stmt(stmt);
                 for index in pattern_bindings(pattern) {
                     self.hold(index, value);
                 }
+                return;
             }
             TirStmtKind::Loop { .. } => {
                 self.open_loops.push(self.loops.len());
@@ -2594,12 +2609,14 @@ impl TirRefVisitor for Events<'_, '_> {
         self.at += 1;
         match &expr.kind {
             TirExprKind::Assign { target, value } => {
+                self.write(target);
+                self.walk_expr(expr);
                 if let TirExprKind::Local { index, .. } = &target.kind {
                     self.hold(*index, value);
                 } else if let Some((root, _)) = place_path(target) {
                     self.store(root, value);
                 }
-                self.write(target);
+                return;
             }
             TirExprKind::Match {
                 expr: scrutinee,
