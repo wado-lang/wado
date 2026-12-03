@@ -65,7 +65,7 @@ fn format_usage() -> String {
     writeln!(buf).unwrap();
     writeln!(
         buf,
-        "Translate the named functions of <file.wado>, and every function they\ncall, into Lean definitions that import Wado.Prelude (lean/Wado/)."
+        "Translate the named functions of <file.wado>, and every function they\ncall, into Lean definitions that import Wado.Prelude (lean/Wado/). The\nallocator translated is freelist, whatever the world, unless --allocator\nnames another."
     )
     .unwrap();
     writeln!(buf).unwrap();

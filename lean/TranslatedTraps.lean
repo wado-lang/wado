@@ -11,8 +11,9 @@ overwritten, and a byte of linear memory read before it was written or after
 its block was given back. A value moved into a call is dropped there alone.
 These checks run the translations, over the freelist allocator, and expect the
 trap, or its absence, that the Wado tests assert. `missized` is the exception:
-the freelist allocator reads a block's size from its own record, and the Wado
-test runs under the debug allocator, which fills the size it is told.
+the freelist allocator reads a block's size from its own record, so the block
+after it keeps what it holds, and the Wado test runs under the debug allocator,
+which fills the size it is told.
 -/
 
 open Translated
@@ -43,7 +44,7 @@ def answer (f : Wado.M α) : Option α := (Wado.run 100 f).toOption
 #guard trap grown == some .uninitialized
 #guard trap freed == some .uninitialized
 #guard trap scribbled == some .unreachable
-#guard trap missized == none
+#guard answer missized == some 9
 #guard answer kept == some 7
 #guard answer drops == some 1
 

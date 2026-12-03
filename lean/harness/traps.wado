@@ -78,10 +78,14 @@ pub fn scribbled() {
     builtin::realloc(block, 16, 16, 0);
 }
 
-/// Gives a block back under a size it was not handed out with.
-pub fn missized() {
+/// Gives a block back under a size it was not handed out with, then reads the
+/// block handed out after it.
+pub fn missized() -> u8 {
     let block = builtin::realloc(0, 0, 1, 1);
+    let next = builtin::realloc(0, 0, 1, 1);
+    builtin::store::<u8>(next, 9);
     builtin::realloc(block, -1, 1, 0);
+    return builtin::load::<u8>(next);
 }
 
 /// Counts its drops in the byte at `at`.

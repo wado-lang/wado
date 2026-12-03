@@ -9,22 +9,19 @@ use wado_compiler::{
     lean::{ALLOCATOR_RECORDS, LeanError, PRELUDE_BUILTINS},
 };
 
-/// The translation, or the first function it refused.
+/// The translation, or the first function it refused, over the allocator
+/// `wado lean` translates unless told otherwise.
 fn translate(source: &str, roots: &[&str]) -> Result<String, LeanError> {
-    translate_with(source, roots, None)
+    translate_with(source, roots, "freelist")
 }
 
-/// [`translate`], over `allocator` where named.
-fn translate_with(
-    source: &str,
-    roots: &[&str],
-    allocator: Option<&str>,
-) -> Result<String, LeanError> {
+/// [`translate`], over `allocator`.
+fn translate_with(source: &str, roots: &[&str], allocator: &str) -> Result<String, LeanError> {
     let host = in_memory_host(&[]);
     let options = CompilerOptions {
         target_world: Some("test".to_string()),
         lean_roots: roots.iter().map(ToString::to_string).collect(),
-        allocator: allocator.map(ToString::to_string),
+        allocator: Some(allocator.to_string()),
         ..CompilerOptions::default()
     };
     let result = block_on(dump_with_options(
@@ -616,7 +613,7 @@ fn the_builtins_translated_are_those_the_prelude_defines() {
 fn realloc_runs_the_allocator_the_build_selects() {
     let source = "pub fn block() -> i32 { return builtin::realloc(0, 0, 1, 1); }\n";
     for allocator in ["debug", "freelist"] {
-        let lean = translate_with(source, &["block"], Some(allocator)).unwrap();
+        let lean = translate_with(source, &["block"], allocator).unwrap();
         let name = format!("«core:allocator/{allocator}_realloc»");
         assert!(
             lean.contains(&format!("Wado.Builtin.realloc {name}")),
@@ -652,7 +649,18 @@ pub fn f(n: i32, x: i32) -> i32 {
     return count;
 }
 "#;
-    translate(source, &["f"]).unwrap();
+    let lean = translate(source, &["f"]).unwrap();
+    let set = "Wado.global_set (α := Int32) \"entry.wado/count\"";
+    assert!(
+        lean.contains(&format!(".Some (_) =>\n      {set} ((← (Wado.global_get")),
+        "{lean}"
+    );
+    assert!(
+        lean.contains(&format!(
+            "then\n    {set} (5 : Int32)\n  else\n    {set} (7 : Int32)\n"
+        )),
+        "{lean}"
+    );
 }
 
 #[test]

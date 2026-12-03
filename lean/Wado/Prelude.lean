@@ -52,13 +52,16 @@ structure Mem where
   /-- 0 at each byte of a block `realloc` handed out and nothing wrote since,
   or gave back; 1 elsewhere. -/
   written : ByteArray
+  /-- Each block `realloc` handed out and not given back: its address and the
+  bytes asked for. -/
+  blocks : List (Nat × Nat)
   /-- Each mutable global written, by its name. -/
   globals : List (String × Int)
 
 /-- The memory a Wado module starts with: one page of zeros, holding the start
 of the heap. -/
 instance : Inhabited Mem :=
-  ⟨⟨ByteArray.mk (Array.replicate pageSize 0), ByteArray.mk (Array.replicate pageSize 1), []⟩⟩
+  ⟨⟨ByteArray.mk (Array.replicate pageSize 0), ByteArray.mk (Array.replicate pageSize 1), [], []⟩⟩
 
 /-- A translated function reads the fuel each of its loops may spend, reads
 and writes linear memory, and either returns or traps. The fuel stands in for
@@ -70,7 +73,7 @@ abbrev M := StateT Mem (ReaderT Nat (Except Trap))
 /-- How many iterations a loop may run. -/
 def fuel : M Nat := read
 
-/-- Run `f` from empty memory, with `n` as the fuel of every loop it enters. -/
+/-- Run `f` from the memory a module starts with, with `n` as the fuel of every loop it enters. -/
 def run (n : Nat) (f : M α) : Except Trap α := (f.run' default) n
 
 /-! ## Loops -/
@@ -328,14 +331,20 @@ private def unwrite (a n : Nat) : M Unit :=
 /-- `builtin::realloc(old, old_size, align, new_size)`, as `alloc`, the
 translation of the allocator the build selects, does it. The block it hands
 out holds no byte written, and one it is given back holds none either, so a
-read of either traps `uninitialized`. A block given back is `old_size` bytes,
-as its caller says: the allocator may read its size from its own records. -/
+read of either traps `uninitialized`. A block given back is as many bytes as
+were asked for when it was handed out, whatever `old_size` says: the allocator
+may read its size from its own records. The allocator's loops spend the fuel
+as any other loop does. -/
 def realloc (alloc : Int32 → Int32 → Int32 → Int32 → M Int32)
     (old oldSize align newSize : Int32) : M Int32 := do
   let block ← alloc old oldSize align newSize
   if newSize == 0 then
-    if old != 0 then unwrite (address old) (address oldSize)
+    let mem ← get
+    if let some size := mem.blocks.lookup (address old) then
+      set { mem with blocks := mem.blocks.filter (·.1 != address old) }
+      unwrite (address old) size
   else
+    modify fun mem => { mem with blocks := (address block, address newSize) :: mem.blocks }
     unwrite (address block) (address newSize)
   return block
 
@@ -439,6 +448,7 @@ def i32_clz (x : Int32) : M Int32 :=
 def i64_clz (x : Int64) : M Int64 :=
   let n := x.toBitVec.toNat
   pure (Int64.ofNat (((List.range 64).find? fun k => n / 2 ^ (63 - k) % 2 == 1).getD 64))
+
 /-! ### SIMD -/
 
 def i8x16_splat (a : Int32) : M V128 := pure (ofLanes 8 fun _ => a.toInt)
