@@ -2449,7 +2449,7 @@ fn writes_in(expr: &TirExpr, tr: &Translator<'_>) -> IndexSet<u32> {
     events.written_roots()
 }
 
-/// A binding that holds a reference, where [`stale_reference`] asks.
+/// A local given a reference, where [`stale_reference`] asks.
 struct Holder {
     local: u32,
     at: usize,
@@ -2737,10 +2737,10 @@ fn overlaps(a: &Path, b: &Path) -> bool {
     a.0 == b.0 && (a.1.starts_with(&b.1) || b.1.starts_with(&a.1))
 }
 
-/// A binding of `func` that holds a `&` to a place the body writes after it,
-/// where that place is of a type mutated in place: Wado's reference sees the
-/// write, and the value Lean holds for it does not. A write inside the
-/// binding's own loop counts as after it. A `&` of a type replaced on
+/// A local of `func` given a `&` to a place the body writes after it, where
+/// that place is of a type mutated in place: Wado's reference sees the write,
+/// and the value Lean holds for it does not. A write inside the loop the `&`
+/// was given in counts as after it. A `&` of a type replaced on
 /// assignment is a copy in Wado too, and a parameter's referent is the
 /// caller's, which no other path in the body reaches.
 fn stale_reference(func: &TirFunction, body: &TirBlock, tr: &Translator<'_>) -> Option<u32> {
