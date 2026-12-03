@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796268924986,
+  "lastUpdate": 1796271040011,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86561,6 +86561,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b335235ada8e0f79e827662a72aa9978fd46c7e2"
         },
         "date": 1796268924361,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27523,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333299,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "36238d22190e650fb46ccbe40c82ed4dc89981d0",
+          "message": "Merge pull request #2880 from wado-lang/ccr-7f5f81f5-1zd2kf\n\nfix: correct the email address in LICENSE",
+          "timestamp": "2026-12-03T12:14:32+09:00",
+          "tree_id": "1d2a2dad7cd65e43ab325470ca90f61ce81a4995",
+          "url": "https://github.com/wado-lang/wado/commit/36238d22190e650fb46ccbe40c82ed4dc89981d0"
+        },
+        "date": 1796271039341,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
