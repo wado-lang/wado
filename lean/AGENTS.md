@@ -9,6 +9,10 @@ fast the models run.
   `mise run lean-zlib-check` and refresh the speed table in the README.
 - After changing `Wado/Prelude.lean` or `wado-compiler/src/lean.rs`, run
   `mise run lean-translate`. CI runs no Lean.
+- Wado offers no way to handle a trap: like C's `abort`, a trap happens only
+  on a bug. A translation therefore agrees with the Wasm build on whether it
+  traps, and the `Trap` kind is a label for debugging, not part of that
+  agreement. What a proof states about traps is that none occurs.
 - What `wado lean` does is called translating. Transpiling would say its output
   runs in place of the Wasm build; it is a model to prove things about.
   Extraction, in Lean and Rocq, goes the other way: from proved definitions to
