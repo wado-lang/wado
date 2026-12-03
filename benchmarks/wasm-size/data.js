@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796309768351,
+  "lastUpdate": 1796319830365,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86913,6 +86913,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/17c613562c96003bd8e37ba60f1fd0e666302b53"
         },
         "date": 1796309767002,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3502,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7735,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27632,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332795,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aff87e091b79144cd369a1912f58547a478cfecc",
+          "message": "Merge pull request #2886 from wado-lang/ccr-f0010f7e-dmdgyw\n\nfeat(exe): the release wado links native executables with nothing else installed",
+          "timestamp": "2026-12-04T02:25:43+09:00",
+          "tree_id": "e4ead4abb396d5c8c013276d03f88f5b69d0a93c",
+          "url": "https://github.com/wado-lang/wado/commit/aff87e091b79144cd369a1912f58547a478cfecc"
+        },
+        "date": 1796319829007,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
