@@ -40,14 +40,15 @@ the RFCs are the standard instead:
   functions leave loops by `return`, by a `break` past two loops and by
   `continue`, against what its tests assert.
 - `TranslatedTraps.lean` checks the translation of `harness/traps.wado`,
-  whose functions trap ahead of a unit payload, a panic or a guard's arm,
-  against what its tests assert.
+  whose functions trap ahead of a unit payload, a panic or a guard's arm, on
+  an array slot or a byte of linear memory never written, and on a double
+  free, against what its tests assert.
 - `TranslatedDeflate.lean` runs `core:zlib`'s whole compressor and
   decompressor, as `wado lean` translates `harness/zlib_entry.wado` into
   `Translated/Deflate.lean`. What `deflate` writes at each level, `inflate`
   reads back. For one sample at level 9, the bytes match what the Wasm build
   writes. Linear memory is a byte array that grows and never reuses what it
-  frees.
+  frees, and the compressor never reads a byte of it that it did not write.
 
 ### Running
 
