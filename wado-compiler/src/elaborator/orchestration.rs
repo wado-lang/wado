@@ -1915,14 +1915,17 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             );
 
             // Eligible for reify (Phase 2) when THIS module's decl pass logged
-            // no error, its body walk none outside the bodies it records as
-            // faulted, which reify skips, and the AST is well-formed:
-            // recovered syntax errors leave `Error` placeholder nodes reify
-            // must not walk.
-            if module_walk_clean
+            // no error, and its body walk and its parse none outside the
+            // bodies they fault, which reify skips: a recovered syntax error
+            // leaves `Error` placeholder nodes reify must not walk.
+            let parse_faults: Option<Vec<BodyKey>> = (module.syntax_error_spans())
+                .map(|span| BodyKey::enclosing(module, span))
+                .collect();
+            if let Some(parse_faults) = parse_faults
+                && module_walk_clean
                 && !decl_failed.contains(module_source)
-                && !module.has_syntax_errors()
             {
+                (Self::owned_semantics(state, module_source).faulted_bodies).extend(parse_faults);
                 reify_eligible.insert(module_source.clone());
             }
         }

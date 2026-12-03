@@ -20,6 +20,7 @@ use crate::ast::{AstId, GlobalDecl, Item, Module, TestDecl};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::symbol::Symbol;
 use crate::tir::TypeId;
+use crate::token::Span;
 
 /// Per-module semantic facts. See the module-level documentation for the
 /// membership rules and ownership story.
@@ -63,15 +64,45 @@ impl BodyKey {
     /// The default bodies `module`'s traits declare, which each impl of the
     /// trait inherits.
     pub(crate) fn trait_defaults(module: &Module) -> impl Iterator<Item = BodyKey> {
-        module
-            .items
-            .iter()
-            .flat_map(|item| match item {
-                Item::Trait(decl) => decl.methods.as_slice(),
-                _ => &[],
-            })
+        (module.items.iter())
+            .filter_map(Item::as_trait)
+            .flat_map(|decl| &decl.methods)
             .filter(|method| method.body.is_some())
             .map(|method| BodyKey::Own(method.id))
+    }
+
+    /// The body of `module` that `span` falls in, or `None` outside every
+    /// body. A function declared inside a body is part of it.
+    pub(crate) fn enclosing(module: &Module, span: &Span) -> Option<BodyKey> {
+        let holds = |body: &Span| body.encloses(span);
+        module.items.iter().find_map(|item| {
+            let functions = match item {
+                Item::Function(func) => std::slice::from_ref(func),
+                Item::Impl(block) => &block.methods,
+                Item::Trait(decl) => &decl.methods,
+                Item::Interface(decl) => &decl.methods,
+                Item::Resource(decl) => &decl.methods,
+                Item::Test(test) => {
+                    return holds(&test.body.span).then_some(BodyKey::Own(test.id));
+                }
+                Item::Global(global) => {
+                    return holds(&global.initializer.span()).then_some(BodyKey::Own(global.id));
+                }
+                Item::Use(_)
+                | Item::Struct(_)
+                | Item::Enum(_)
+                | Item::Variant(_)
+                | Item::Flags(_)
+                | Item::Newtype(_)
+                | Item::TupleTypeDecl(_)
+                | Item::BuiltinTypeDecl(_)
+                | Item::World(_)
+                | Item::Error(_) => return None,
+            };
+            (functions.iter())
+                .find(|func| func.body.as_ref().is_some_and(|body| holds(&body.span)))
+                .map(|func| BodyKey::Own(func.id))
+        })
     }
 }
 

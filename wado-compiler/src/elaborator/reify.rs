@@ -2515,7 +2515,7 @@ impl<'a> Reify<'a> {
             // `build_tir_from_state` skips reify for modules with syntax
             // errors, so reify never walks an `Error` placeholder.
             ast::Stmt::Error(_) => {
-                unreachable!("reify does not run on modules with syntax errors")
+                unreachable!("reify skips a body with a syntax error")
             }
         };
         Some(reified.of_source(if matches!(stmt, ast::Stmt::Let(_)) {
@@ -2656,7 +2656,7 @@ impl<'a> Reify<'a> {
             // `build_tir_from_state` skips reify for modules with syntax
             // errors, so reify never walks an `Error` placeholder.
             ast::Pattern::Error(_) => {
-                unreachable!("reify does not run on modules with syntax errors")
+                unreachable!("reify skips a body with a syntax error")
             }
         }
     }
@@ -3063,7 +3063,7 @@ impl<'a> Reify<'a> {
             // `build_tir_from_state` skips reify for modules with syntax
             // errors, so reify never walks an `Error` placeholder.
             ast::Expr::Error(_) => {
-                unreachable!("reify does not run on modules with syntax errors")
+                unreachable!("reify skips a body with a syntax error")
             }
         }
     }
@@ -10007,7 +10007,7 @@ impl<'a> Reify<'a> {
             // `build_tir_from_state` skips reify for modules with syntax
             // errors, so reify never walks an `Error` placeholder.
             ast::Pattern::Error(_) => {
-                unreachable!("reify does not run on modules with syntax errors")
+                unreachable!("reify skips a body with a syntax error")
             }
         }
     }

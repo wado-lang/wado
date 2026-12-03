@@ -696,7 +696,7 @@ impl Parser {
             }
         }
 
-        let has_syntax_errors = !self.errors.is_empty();
+        let syntax_errors = self.errors.iter().map(|e| e.span).collect();
         let mut module = Module::with_metadata(
             Arc::clone(&self.source),
             items,
@@ -706,7 +706,7 @@ impl Parser {
             std::mem::take(&mut self.include_paths),
             self.ast_id_space,
             self.next_ast_id,
-            has_syntax_errors,
+            syntax_errors,
             std::mem::take(&mut self.contextual_keywords),
         );
         module.add_path_scopes(std::mem::take(&mut self.path_scopes));

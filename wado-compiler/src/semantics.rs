@@ -96,11 +96,10 @@ pub struct Semantics {
     pub(crate) fact_home: IndexMap<(AstId, FactKind), u32>,
     /// TIR modules produced by [`crate::elaborator::Elaborator::build_tir_from_state`].
     /// The batch compiler consumes these directly, and only when complete.
-    /// Otherwise a module is left out when its source has a syntax error, its
-    /// decl pass logged one, its walk logged one outside every body, or a
-    /// misplaced `unchecked` or `#[wire(tag)]` fault is in it. Each module kept
-    /// lacks the bodies whose walk logged an error, so its calls and reads may
-    /// name a function or global no module holds.
+    /// Otherwise a module is left out when its decl pass logged an error, or
+    /// its walk, its parse or a misplaced `unchecked` one outside every body.
+    /// Each module kept lacks the bodies such an error stands in, so its calls
+    /// and reads may name a function or global no module holds.
     pub(crate) tir_modules: IndexMap<ModuleSource, TirModule>,
     /// Source-level liveness produced between `annotate_bodies` and `reify`.
     /// `dead_items` feeds the unused-diagnostics emitter; `emit_live` is the
@@ -2450,6 +2449,56 @@ mod tests {
             .map(|f| f.borrow().name.clone())
             .collect();
         assert_eq!(kept, ["clean", "run"]);
+    }
+
+    /// The names of the functions `source`'s entry module reifies to, or `None`
+    /// where the module is left out.
+    fn reified(source: &str) -> Option<Vec<String>> {
+        let host = InMemoryCompilerHost::new();
+        let sem = block_on(semantics(source, &host, Some("entry.wado")));
+        assert!(!sem.is_complete());
+        let module = sem.tir_modules.get(&sem.entry_module_source)?;
+        Some(module.functions.iter().map(|f| f.borrow().name.clone()).collect())
+    }
+
+    /// A syntax error keeps only the body it stands in from reify.
+    #[test]
+    fn a_body_with_a_syntax_error_is_reified_without_its_siblings() {
+        let kept = reified(
+            "fn broken() -> i32 { let x = ; return 1; }
+             fn clean() -> i32 { return 1; }
+             export fn run() { broken(); clean(); }",
+        );
+        assert_eq!(kept.unwrap(), ["clean", "run"]);
+    }
+
+    /// A trait default body with a syntax error is left out of every impl
+    /// that inherits it, and a method's of its impl.
+    #[test]
+    fn a_method_with_a_syntax_error_is_reified_without_its_siblings() {
+        let kept = reified(
+            "trait T { fn f(&self) -> i32 { return ); } fn g(&self) -> i32 { return 2; } }
+             struct S {}
+             impl S { fn h(&self) -> i32 { return ]; } fn k(&self) -> i32 { return 3; } }
+             impl T for S {}
+             export fn run() { let s = S {}; s.f(); s.g(); s.h(); s.k(); }",
+        );
+        let kept = kept.unwrap();
+        let names: Vec<&str> = kept.iter().map(String::as_str).collect();
+        assert!(names.contains(&"run") && names.iter().any(|n| n.ends_with("::k")));
+        assert!(
+            !names.iter().any(|n| n.ends_with("::f") || n.ends_with("::h")),
+            "{names:?}"
+        );
+    }
+
+    /// A syntax error outside every body keeps its module from reify.
+    #[test]
+    fn a_syntax_error_outside_every_body_keeps_its_module_from_reify() {
+        assert_eq!(
+            reified("struct S { x: }\n export fn run() { }"),
+            None
+        );
     }
 
     /// A test is named by its place among the module's tests, so a faulted
