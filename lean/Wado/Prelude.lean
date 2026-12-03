@@ -319,8 +319,9 @@ starts with the old block's bytes; a size of 0 gives a block back, which `Mem`
 never reuses. Either way an `old` block other than 0 is given back, and one
 that is not live traps, as both allocators trap on a double free. The debug
 allocator keeps the old block of a grow live, and the model traps on freeing
-it, so the model traps no less than either allocator. Address 0 is never a block's, so it stays the null pointer. A block that
-would end past 2^32 bytes traps, as a 32-bit memory cannot grow there. -/
+it, so the model traps no less than either allocator. Address 0 is never a
+block's, so it stays the null pointer. A block that would end past 2^32 bytes
+traps, as a 32-bit memory cannot grow there. -/
 def realloc (old oldSize align newSize : Int32) : M Int32 := do
   let mem ← get
   let live ← if old == 0 then pure mem.live
