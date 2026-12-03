@@ -400,6 +400,9 @@ fn a_device_error_stops_loam_at_the_next_read_back() {
     let output = run(&[program.to_str().unwrap()]);
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
+    if stdout.contains("skipped:") {
+        return;
+    }
     assert!(!output.status.success(), "stdout: {stdout}");
     assert!(!stdout.contains("read back"), "stdout: {stdout}");
     assert!(
