@@ -360,6 +360,16 @@ test "a dart parameter list nested in a type or a parameter binds in itself" {
     assert classes == expected;
 }
 
+test "a dart field initializer keeps its field's spelling" {
+    let classes = name_classes(
+        &read_dart("a.dart", "class C { final int value; C(int value) : value = value; }").unwrap(),
+    );
+    let expected: List<String> = [
+        "C=Type", "int=Type", "value=Spelled", "C=Spelled", "int=Type", "value=Name", "value=Spelled", "value=Name",
+    ];
+    assert classes == expected;
+}
+
 test "a qualified type name is never a local one" {
     let dart = name_classes(&read_dart("a.dart", "void f<T>(api.T v) {}").unwrap());
     assert dart == ["f=Name", "T=Name", "api=Type", "T=Type", "v=Name"] as List<String>;

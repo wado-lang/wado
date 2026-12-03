@@ -16,6 +16,7 @@ use {
     RK_EXTENSION_DECLARATION,
     RK_EXTENSION_TYPE_DECLARATION,
     RK_FIELD_FORMAL_PARAMETER,
+    RK_FIELD_INITIALIZER,
     RK_FUNCTION_EXPRESSION,
     RK_FUNCTION_EXPRESSION_WITHOUT_CASCADE,
     RK_FUNCTION_FORMAL_PARAMETER,
@@ -98,9 +99,10 @@ global GRAMMAR: Grammar = Grammar {
     // by `recordLiteralNoConst`; a field outranks a binding, so the label names
     // the parameter or the record field. A class's fields
     // and a library's variables are declared by `initializedIdentifierList`,
-    // which a local's declaration never holds.
+    // which a local's declaration never holds, and a constructor's
+    // `: value = value` names its field through `fieldInitializer`.
     fields: [
-        RK_ARGUMENT as i32, RK_INITIALIZED_IDENTIFIER_LIST as i32, RK_RECORD_FIELD as i32,
+        RK_ARGUMENT as i32, RK_INITIALIZED_IDENTIFIER_LIST as i32, RK_FIELD_INITIALIZER as i32, RK_RECORD_FIELD as i32,
         RK_RECORD_LITERAL_NO_CONST as i32, RK_PATTERN_FIELD as i32, RK_RECORD_TYPE_FIELD as i32,
         RK_RECORD_TYPE_NAMED_FIELD as i32,
     ],
