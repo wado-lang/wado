@@ -65,15 +65,15 @@ struct wasi:http/types.wado//FieldSizePayload {  // TypeId(9)
     mut field_size: ref "core:prelude/option.wado//Option<u32>",
 }
 
-struct core:prelude/list.wado//List<u8> {  // TypeId(10)
-    mut repr: ref Array<u8>,
+struct core:prelude/list.wado//List<core:prelude/list.wado/List<u8>> {  // TypeId(10)
+    mut repr: ref "Array<core:prelude/list.wado/List<u8>>",
     mut used: i32,
 }
 
 struct core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>> {}  // TypeId(11)
 
-struct core:prelude/list.wado//List<wasi:http/types.wado/FieldValue> {  // TypeId(12)
-    mut repr: ref "Array<core:prelude/list.wado/List<u8>>",
+struct core:prelude/list.wado//List<u8> {  // TypeId(12)
+    mut repr: ref Array<u8>,
     mut used: i32,
 }
 
@@ -168,7 +168,7 @@ variant core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>> {  
 }
 
 variant core:prelude/option.wado//Result<core:prelude/list.wado/List<core:prelude/list.wado/List<u8>>,wasi:http/types.wado/HeaderError> {  // TypeId(26)
-    Ok(ref "core:prelude/list.wado//List<wasi:http/types.wado/FieldValue>"),
+    Ok(ref "core:prelude/list.wado//List<core:prelude/list.wado/List<u8>>"),
     Err(ref "wasi:http/types.wado//HeaderError"),
 }
 
@@ -298,7 +298,7 @@ struct core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Som
 
 struct core:prelude/option.wado//Result<core:prelude/list.wado/List<core:prelude/list.wado/List<u8>>,wasi:http/types.wado/HeaderError>::Ok {  // TypeId(52)
     discriminant: i32,
-    payload_0: ref "core:prelude/list.wado//List<wasi:http/types.wado/FieldValue>",
+    payload_0: ref "core:prelude/list.wado//List<core:prelude/list.wado/List<u8>>",
 }
 
 struct core:prelude/option.wado//Result<core:prelude/list.wado/List<core:prelude/list.wado/List<u8>>,wasi:http/types.wado/HeaderError>::Err {  // TypeId(53)
@@ -438,7 +438,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<http_fields_get_and_delete.wado/$tmpl$ebaa20f4a908b504,[i32]>" = fn(ref "http_fields_get_and_delete.wado//$tmpl$ebaa20f4a908b504") -> ref "core:prelude/string.wado//String";  // TypeId(113)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<u8>>::grow" = fn(ref "core:prelude/list.wado//List<wasi:http/types.wado/FieldValue>");  // TypeId(114)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<u8>>::grow" = fn(ref "core:prelude/list.wado//List<core:prelude/list.wado/List<u8>>");  // TypeId(114)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(115)
 
@@ -446,13 +446,13 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pre
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(117)
 
-type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(118)
+type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<http_fields_get_and_delete.wado/$tmpl$ce9bda9252f81986,bool>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(118)
 
-type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<http_fields_get_and_delete.wado/$tmpl$ebaa20f4a908b504,i32>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(119)
+type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(119)
 
 type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref null "core:prelude/format.wado//Formatter");  // TypeId(120)
 
-type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<http_fields_get_and_delete.wado/$tmpl$ce9bda9252f81986,bool>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(121)
+type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<http_fields_get_and_delete.wado/$tmpl$ebaa20f4a908b504,i32>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(121)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$spec0$dae[start]" = fn(ref Array<u8>, i32, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(122)
 
@@ -1060,7 +1060,7 @@ fn "http_fields_get_and_delete.wado/$cm_binding__wasi:http/types@0.3.0#[method]f
     let $name_owned_1: i32;
     let $outptr: i32;
     let $result_val: ref "core:prelude/option.wado//Result<core:prelude/list.wado/List<core:prelude/list.wado/List<u8>>,wasi:http/types.wado/HeaderError>";
-    let $local_12: ref "core:prelude/list.wado//List<wasi:http/types.wado/FieldValue>";
+    let $local_12: ref "core:prelude/list.wado//List<core:prelude/list.wado/List<u8>>";
     let $local_14: i32;
     let $local_15: i32;
     let $local_17: ref "core:prelude/list.wado//List<u8>";
@@ -1082,7 +1082,7 @@ fn "http_fields_get_and_delete.wado/$cm_binding__wasi:http/types@0.3.0#[method]f
     }
     $result_val = (if builtin::load_u8($outptr) == 0 -> ref "core:prelude/option.wado//Result<core:prelude/list.wado/List<core:prelude/list.wado/List<u8>>,wasi:http/types.wado/HeaderError>" {
         self = builtin::load_i32($outptr + 4);
-        $local_12 = struct.new "core:prelude/list.wado//List<wasi:http/types.wado/FieldValue>" { repr: builtin::array_new<ref "core:prelude/list.wado//List<u8>">(local.tee ptr_28(builtin::load_i32(($outptr + 4) + 4))), used: 0 };
+        $local_12 = struct.new "core:prelude/list.wado//List<core:prelude/list.wado/List<u8>>" { repr: builtin::array_new<ref "core:prelude/list.wado//List<u8>">(local.tee ptr_28(builtin::load_i32(($outptr + 4) + 4))), used: 0 };
         $name_owned_1 = 0;
         $licm_repr_56 = $local_12.repr;
         b111: block {
@@ -1899,6 +1899,12 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     };
 }
 
+fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<http_fields_get_and_delete.wado/$tmpl$ce9bda9252f81986,bool>::lit$sroa[self.index]"(self, $mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1) {
+    return block -> ref "core:prelude/string.wado//StrSlice" {
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("http_fields_get_and_delete.wado/$template_segment$http_fields_get_and_delete.wado/$tmpl$ce9bda9252f81986"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, 2 * self)).repr, $mv$t$s0.used);
+    };
+}
+
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let is_negative: bool;
     let x: i64;
@@ -1906,12 +1912,6 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_6, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
-}
-
-fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<http_fields_get_and_delete.wado/$tmpl$ebaa20f4a908b504,i32>::lit$sroa[self.index]"(self, $mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1) {
-    return block -> ref "core:prelude/string.wado//StrSlice" {
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("http_fields_get_and_delete.wado/$template_segment$http_fields_get_and_delete.wado/$tmpl$ebaa20f4a908b504"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, 2 * self)).repr, $mv$t$s0.used);
-    };
 }
 
 fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
@@ -1924,9 +1924,9 @@ fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, text);
 }
 
-fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<http_fields_get_and_delete.wado/$tmpl$ce9bda9252f81986,bool>::lit$sroa[self.index]"(self, $mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1) {
+fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<http_fields_get_and_delete.wado/$tmpl$ebaa20f4a908b504,i32>::lit$sroa[self.index]"(self, $mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1) {
     return block -> ref "core:prelude/string.wado//StrSlice" {
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("http_fields_get_and_delete.wado/$template_segment$http_fields_get_and_delete.wado/$tmpl$ce9bda9252f81986"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, 2 * self)).repr, $mv$t$s0.used);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("http_fields_get_and_delete.wado/$template_segment$http_fields_get_and_delete.wado/$tmpl$ebaa20f4a908b504"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, 2 * self)).repr, $mv$t$s0.used);
     };
 }
 

@@ -1340,6 +1340,7 @@ struct Site {
 fn binds_hot_field(
     body: &Body,
     cold: &IndexSet<ExprId>,
+    lets: &mut Option<LetValues>,
     signatures: &Signatures,
     site: &Site,
 ) -> bool {
@@ -1360,7 +1361,10 @@ fn binds_hot_field(
             .expect("a bound parameter has an argument")
             .expr;
         !match argument_local(body, arg) {
-            Some((local, _)) => built_in_cold_run(body, cold, local),
+            Some((local, _)) => {
+                let lets = lets.get_or_insert_with(|| let_values(body));
+                built_in_cold_run(body, cold, lets, local)
+            }
             None => is_cold_literal(body, cold, arg),
         }
     })
@@ -1368,25 +1372,30 @@ fn binds_hot_field(
 
 /// Whether every binding of `local` allocates its object in the cold run. A
 /// reference or a copy bound there names an object built elsewhere.
-fn built_in_cold_run(body: &Body, cold: &IndexSet<ExprId>, local: u32) -> bool {
-    let mut bound = false;
-    let mut all_cold = true;
+fn built_in_cold_run(body: &Body, cold: &IndexSet<ExprId>, lets: &LetValues, local: u32) -> bool {
+    // A local declared without a value takes its object from an assignment.
+    lets.get(&local).is_some_and(|values| {
+        values
+            .iter()
+            .all(|v| v.is_some_and(|v| is_cold_literal(body, cold, v)))
+    })
+}
+
+/// Per local, the value of each reachable `let` binding it.
+type LetValues = IndexMap<u32, Vec<Option<Operand>>>;
+
+fn let_values(body: &Body) -> LetValues {
+    let mut lets = LetValues::default();
     body.for_each_reachable_node(|node| {
-        let NodeRef::Stmt(s) = node else { return };
-        let StmtKind::Let {
-            local_index, value, ..
-        } = &body.stmts[s].kind
-        else {
-            return;
-        };
-        if *local_index != local {
-            return;
+        if let NodeRef::Stmt(s) = node
+            && let StmtKind::Let {
+                local_index, value, ..
+            } = &body.stmts[s].kind
+        {
+            lets.entry(*local_index).or_default().push(*value);
         }
-        bound = true;
-        // A local declared without a value takes its object from an assignment.
-        all_cold &= value.is_some_and(|v| is_cold_literal(body, cold, v));
     });
-    bound && all_cold
+    lets
 }
 
 fn is_cold_literal(body: &Body, cold: &IndexSet<ExprId>, value: Operand) -> bool {
@@ -1814,11 +1823,13 @@ fn collect_sites(
             constants,
             state,
         );
+        let mut lets: Option<LetValues> = None;
         for site in &mut sites {
             site.diverges = types.is_never(body.exprs[site.call].type_id);
             site.cold = scan.cold_calls.contains(&site.call) || site.diverges;
             if site.cold {
-                site.binds_hot_field = binds_hot_field(body, &scan.cold_calls, signatures, site);
+                site.binds_hot_field =
+                    binds_hot_field(body, &scan.cold_calls, &mut lets, signatures, site);
             }
         }
         (!sites.is_empty()).then_some((index, sites))

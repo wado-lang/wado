@@ -490,6 +490,11 @@ impl Summary {
             || (self.aliased && write_hits(engine, Write::Aliased(Stored::Unknown), root))
             || (self.call && write_hits(engine, Write::Call, root))
     }
+
+    /// Whether [`Self::modifies`] answers no for every root.
+    pub(super) fn writes_nothing(&self) -> bool {
+        self.roots.is_empty() && !self.aliased && !self.call
+    }
 }
 
 pub(super) fn is_panic_call(engine: &Engine, e: ExprId) -> bool {

@@ -105,6 +105,16 @@ pub(super) fn promoted_read_count_at(body: &Body, node: NodeRef, idx: u32) -> us
     count
 }
 
+/// Every local `node`'s operand slots read through a promoted value, into
+/// `out`. A skeleton census adds this at each node it visits.
+pub(super) fn promoted_reads_at(body: &Body, node: NodeRef, out: &mut IndexSet<u32>) {
+    body.for_each_operand(node, |op| {
+        if let Some(v) = op.as_value() {
+            body.values.collect_opaque_locals(v, out);
+        }
+    });
+}
+
 /// The values of the reachable operands that are exactly `Opaque(Local idx)`.
 /// A pass rewriting *every* read of `idx` — globalizing it, propagating it away
 /// — can replace these, because the local fills the slot whole;
@@ -439,11 +449,7 @@ pub(super) fn operand_read_locals(body: &Body, op: Operand) -> IndexSet<u32> {
             {
                 out.insert(*index);
             }
-            body.for_each_operand(n, |o| {
-                if let Some(v) = o.as_value() {
-                    body.values.collect_opaque_locals(v, &mut out);
-                }
-            });
+            promoted_reads_at(body, n, &mut out);
         }),
     }
     out
@@ -483,6 +489,63 @@ pub(super) fn mentions_local_except(
         }
     });
     found
+}
+
+/// [`expr_mentions_local`] for every subtree of a body and every local, at the
+/// cost of one walk: a body asked about many locals is not walked per local.
+pub(super) struct MentionIndex {
+    /// The address of the indexed body: the spans name its nodes only.
+    body: usize,
+    /// Each node's subtree as a range of pre-order positions.
+    span: IndexMap<NodeRef, (u32, u32)>,
+    /// Per local, the ascending positions of the nodes that mention it themselves.
+    at: IndexMap<u32, Vec<u32>>,
+}
+
+impl MentionIndex {
+    pub(super) fn new(body: &Body) -> Self {
+        let mut index = Self {
+            body: std::ptr::from_ref(body).addr(),
+            span: IndexMap::default(),
+            at: IndexMap::default(),
+        };
+        index.enter(body, NodeRef::Block(body.root()), &mut 0);
+        index
+    }
+
+    fn enter(&mut self, body: &Body, node: NodeRef, next: &mut u32) {
+        let start = *next;
+        *next += 1;
+        let mut own: IndexSet<u32> = IndexSet::default();
+        if let NodeRef::Expr(id) = node
+            && let ExprKind::Local { index, .. } = &body.exprs[id].kind
+        {
+            own.insert(*index);
+        }
+        promoted_reads_at(body, node, &mut own);
+        for local in own {
+            self.at.entry(local).or_default().push(start);
+        }
+        let mut kids = Vec::new();
+        body.for_each_child(node, |c| kids.push(c));
+        for c in kids {
+            self.enter(body, c, next);
+        }
+        self.span.insert(node, (start, *next));
+    }
+
+    pub(super) fn indexes(&self, body: &Body) -> bool {
+        self.body == std::ptr::from_ref(body).addr()
+    }
+
+    /// Whether `idx` appears anywhere under `node`, a node of the indexed body.
+    pub(super) fn mentions(&self, node: NodeRef, idx: u32) -> bool {
+        let (start, end) = self.span[&node];
+        self.at.get(&idx).is_some_and(|at| {
+            let first = at.partition_point(|&p| p < start);
+            at.get(first).is_some_and(|&p| p < end)
+        })
+    }
 }
 
 /// Whether any `Loop` statement is nested anywhere under `block`. Exhaustive

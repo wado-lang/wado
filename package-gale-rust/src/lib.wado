@@ -61,7 +61,7 @@ impl RustLexerBase for RustBase {
     }
 
     fn float_literal_possible(&self, view: LexerView) -> bool {
-        resume float_literal_possible(view.la(-1));
+        resume float_literal_possible(view.la(-2), view.la(-1));
     }
 
     fn float_dot_possible(&self, view: LexerView) -> bool {
@@ -90,6 +90,15 @@ pub fn with_rust_bases<T>(recognize: fn() -> T with (RustLexerBase, RustParserBa
     with RustLexerBase => &mut base, RustParserBase => &mut pbase do {
         return recognize();
     };
+}
+
+/// The text of every source that decides what this package answers, for a
+/// cache to key on: an entry is stale once any of them changes.
+pub fn sources() -> List<String> {
+    return [
+        #include_str("../assets/grammar/RustLexer.g4"), #include_str("../assets/grammar/RustParser.g4"),
+        #include_str("./base_ports.wado"), #include_str("./lib.wado"), #include_str("./test_attribute.wado"),
+    ];
 }
 
 /// Parses a whole Rust source file.

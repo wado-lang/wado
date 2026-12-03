@@ -1,14 +1,14 @@
 use { print_bytes, Stdout } from "core:cli";
 use { Stdin } from "wasi:cli";
-use { inflate_gzip, gzip_compress } from "core:zlib";
+use { Format, compress, decompress } from "core:zlib";
 
 test "gzip round-trip" {
     let mut original: ByteList = [];
     for let mut i = 0; i < 1024; i = i + 1 {
         original.push((i % 256) as u8);
     }
-    let compressed = gzip_compress(&original);
-    let decompressed = inflate_gzip(&compressed).unwrap();
+    let compressed = compress(&original, Format::Gzip);
+    let decompressed = decompress(&compressed, Format::Gzip).unwrap();
     assert decompressed.len() == 1024;
     assert decompressed[0] == 0;
     assert decompressed[1] == 1;
@@ -23,6 +23,6 @@ export fn run() with (Stdout, Stdin) {
     stdin_stream.drop();
 
     // Decompress gzip and write to stdout
-    let decompressed = inflate_gzip(&data).unwrap();
+    let decompressed = decompress(&data, Format::Gzip).unwrap();
     print_bytes(decompressed as List<u8>);
 }

@@ -49,8 +49,8 @@ fn delimiters(c: &u8x16, quote: &u8x16, escape: &u8x16) -> i32 {
 // `scan_scalar` over vectors gathered a byte at a time from the String.
 
 fn scan_gathered(s: &String, from: i32, len: i32) -> i32 {
-    let quote = u8x16::splat(b'"' as i32);
-    let escape = u8x16::splat(b'\\' as i32);
+    let quote = u8x16::splat(b'"');
+    let escape = u8x16::splat(b'\\');
 
     let mut i = from;
     while i + 16 <= len {
@@ -69,8 +69,8 @@ fn scan_gathered(s: &String, from: i32, len: i32) -> i32 {
 // asserts it), so a hit is always below `len`.
 
 fn scan_packed(chunks: &Array<u8x16>, from: i32, len: i32) -> i32 {
-    let quote = u8x16::splat(b'"' as i32);
-    let escape = u8x16::splat(b'\\' as i32);
+    let quote = u8x16::splat(b'"');
+    let escape = u8x16::splat(b'\\');
 
     let mut chunk = from >> 4;
     let mut skip = from & 15;

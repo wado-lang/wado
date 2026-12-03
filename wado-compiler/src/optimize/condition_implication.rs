@@ -8,7 +8,7 @@ use std::ops::ControlFlow;
 
 use cranelift_entity::EntityRef;
 
-use super::arena_query::local_written_by;
+use super::arena_query::{local_written_by, promoted_reads_at};
 use super::field_facts::{Bindings, MaskMemo};
 use crate::compiler_item::{CompilerItem, SeqField};
 use crate::const_eval::Value;
@@ -238,11 +238,7 @@ impl BindWalk<'_, '_> {
             }
         }
         let mut promoted_reads = hashmap::IndexSet::default();
-        body.for_each_operand(n, |op| {
-            if let Some(v) = op.as_value() {
-                body.values.collect_opaque_locals(v, &mut promoted_reads);
-            }
-        });
+        promoted_reads_at(body, n, &mut promoted_reads);
         let mut children = Vec::new();
         body.for_each_child(n, |c| children.push(c));
         for c in children {
@@ -2638,6 +2634,14 @@ fn floor_of(facts: &[Fact], key: BoundKey) -> Option<i64> {
 /// a false "modifies" only keeps a fact, never invents one).
 fn invalidate(engine: &Engine, node: NodeRef, facts: &mut Vec<Fact>, summaries: &mut Summaries) {
     let summary = summaries.of(engine, node);
+    // Most nodes write nothing, and then only a trap can cost a fact: a site
+    // the code past it no longer stands behind.
+    if summary.writes_nothing() {
+        if !summary.quiet {
+            facts.retain(|f| !matches!(f, Fact::Site(_)));
+        }
+        return;
+    }
     let kept = |key: BoundKey| bound_root(key).is_none_or(|root| !summary.modifies(engine, root));
     let quiet = !facts.iter().any(|f| matches!(f, Fact::Site(_))) || summary.quiet;
     facts.retain(|f| match *f {

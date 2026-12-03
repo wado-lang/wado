@@ -1,5 +1,31 @@
 # Changelog
 
+## [v0.0.43](https://github.com/wado-lang/wado/compare/v0.0.42...v0.0.43) - 2026-12-02
+
+- feat(gale): reduce a verify divergence's grammar, not only its input by @gfx in https://github.com/wado-lang/wado/pull/2847
+- feat(pgo): profiles hold no source lines, so edits above a function stop conflicting by @gfx in https://github.com/wado-lang/wado/pull/2855
+- chore(npm): follow the newest release of every dependency by @gfx in https://github.com/wado-lang/wado/pull/2854
+- feat(windrow): tell local and type names by where the grammar puts them by @gfx in https://github.com/wado-lang/wado/pull/2852
+- refactor(gale): emit and the GIR read only settled data, in directories of their own by @gfx in https://github.com/wado-lang/wado/pull/2851
+- feat(loam): run the onnxruntime oracles from Rust, dropping onnx-proto by @gfx in https://github.com/wado-lang/wado/pull/2858
+- chore(deps): Bump the cargo group with 2 updates by @dependabot[bot] in https://github.com/wado-lang/wado/pull/2857
+- refactor(gale): the compiler holds the generator's phases to one direction by @gfx in https://github.com/wado-lang/wado/pull/2861
+- chore(deps): Bump the cargo group across 1 directory with 2 updates by @dependabot[bot] in https://github.com/wado-lang/wado/pull/2862
+- feat(pgo): round profile counts to bf16 precision, so small count shifts stop conflicting by @gfx in https://github.com/wado-lang/wado/pull/2859
+- chore(deps-dev): Bump @vscode/vsce from 4.1.0 to 4.1.1 in /wado-vscode in the npm group across 1 directory by @dependabot[bot] in https://github.com/wado-lang/wado/pull/2856
+- fix(elaborator): report an unknown callee once, not again through its closure argument by @gfx in https://github.com/wado-lang/wado/pull/2860
+- docs(elaborator): plan the checks' move onto TIR; a closure's `?` takes the call's error type by @gfx in https://github.com/wado-lang/wado/pull/2863
+- refactor(gale): one helper for each copy, and no orphaned Kiln record by @gfx in https://github.com/wado-lang/wado/pull/2864
+- chore(loam): run every oracle from Rust, and drop npm from package-loam by @gfx in https://github.com/wado-lang/wado/pull/2867
+- chore(ci): stop fuel and profile baselines from conflicting in merges by @gfx in https://github.com/wado-lang/wado/pull/2865
+- fix(playground): serve WASI 0.3's clocks and random, checked against the bindings by @gfx in https://github.com/wado-lang/wado/pull/2869
+- feat(zlib)!: judge core:zlib against the RFCs with a Lean oracle, and a Format-based API by @gfx in https://github.com/wado-lang/wado/pull/2866
+- fix(gale-rust): lex a float literal after `..` as a range's bound by @gfx in https://github.com/wado-lang/wado/pull/2871
+- docs(gale): an AGENTS.md of only what no check or root rule states by @gfx in https://github.com/wado-lang/wado/pull/2868
+- fix(compiler): report every diagnostic whether or not the code is reached by @gfx in https://github.com/wado-lang/wado/pull/2870
+- refactor: spell an ASCII code as a byte literal, not a cast char by @gfx in https://github.com/wado-lang/wado/pull/2872
+- perf(compiler): answer whole-body questions once per body, cutting Gemma 3 -O2 by 18% by @gfx in https://github.com/wado-lang/wado/pull/2873
+
 ## [v0.0.42](https://github.com/wado-lang/wado/compare/v0.0.41...v0.0.42) - 2026-12-01
 
 - docs(gale): aim gale sample at the decisions no proof reaches by @gfx in https://github.com/wado-lang/wado/pull/2822

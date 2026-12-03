@@ -237,11 +237,11 @@ internal fn decode_string_escape(src: &StrSlice, pos: &mut i32) -> i32 {
 /// The escapes a string literal and a char set both define.
 internal fn decode_shared_escape(ec: char) -> i32 {
     return match ec {
-        'n' => '\n' as i32,
-        'r' => '\r' as i32,
-        't' => '\t' as i32,
-        'b' => '\u0008' as i32,
-        'f' => '\u000C' as i32,
+        'n' => b'\n',
+        'r' => b'\r',
+        't' => b'\t',
+        'b' => b'\b',
+        'f' => b'\f',
         '\\' => ec as i32,
         _ => INVALID_ESCAPE,
     };

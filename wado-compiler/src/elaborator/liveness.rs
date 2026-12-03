@@ -164,6 +164,9 @@ pub(crate) fn compute(
 
     for (source, module) in modules {
         let roots = scope.module_roots(source);
+        // The entry module is judged whole, so its every body is emitted for
+        // the checks that follow, called or not.
+        let judged_whole = source.is_entry_point();
         // Which candidates a lint reports is the emitter's to decide.
         let candidates = source.is_entry_package();
         // A file-level `#![allow(dead_code)]` waives the lint for every item in
@@ -189,6 +192,9 @@ pub(crate) fn compute(
                         graph.seed_world(key);
                     } else if roots.undecided(func.visibility) {
                         graph.seed_export(key);
+                    }
+                    if judged_whole {
+                        graph.seed_emit(key);
                     }
                     // Bodyless functions are compiler builtins / imports, not
                     // user-authored code that could be "dead". `#[allow(dead_code)]`
@@ -264,6 +270,9 @@ pub(crate) fn compute(
                             graph.seed_world(key);
                         } else {
                             graph.seed_export(key);
+                        }
+                        if judged_whole {
+                            graph.seed_emit(key);
                         }
                     }
                     // A constant's body is materialized at every read, like a

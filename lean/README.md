@@ -1,0 +1,128 @@
+# Lean
+
+Lean 4 models of what parts of Wado must do, and proofs about them. The first
+subject is `core:zlib`.
+
+## core:zlib
+
+`core:zlib` started as a port of zlib 1.3.1, and its output no longer matches
+zlib's byte for byte. So "matches zlib" cannot be what makes it correct. Here
+the RFCs are the standard instead:
+
+- Decoding must give the output RFC 1951 assigns to a stream, or refuse a stream
+  that has none.
+- Encoding must give a stream that decodes, by RFC 1951, to the input.
+- Adler-32 and CRC-32 must equal their definitions.
+
+### Files
+
+- `Zlib/Inflate.lean` decodes DEFLATE (RFC 1951). It is written from the RFC
+  text in `wado-compiler/ref/`, each definition citing the sentence it
+  follows, and it is meant to be read as the format's meaning. Its tables are
+  the RFC's tables row for row. Each loop that consumes input takes as much
+  fuel as there are bits left, so a proof can unfold it.
+- `Zlib/Container.lean` reads the zlib (RFC 1950) and gzip (RFC 1952) wrappers,
+  as `core:zlib`'s `decode` and `decompress` do.
+- `Zlib/Canonical.lean` assigns Huffman codes by RFC 1951 section 3.2.2,
+  apart from the decoder, and proves the decoder reads exactly those codes.
+- `Zlib/Checksum.lean` defines Adler-32 and CRC-32.
+- `Zlib/Lz77.lean` models literals and back-references.
+- `Main.lean` is `zlib-oracle`, which judges a corpus against the decoder.
+- `harness/zlib_corpus.wado` writes that corpus with `core:zlib`.
+
+### Running
+
+`lean/mise.toml` installs Lean, so only work in this directory fetches it.
+`lean-toolchain` names the same version for editors that go through
+[elan](https://github.com/leanprover/elan). Run:
+
+```sh
+mise run lean-zlib-check [seed] [cases]
+```
+
+The task builds the oracle and has `core:zlib` write a corpus of `cases` random
+inputs. Each input is compressed at a random format, level and strategy, then
+damaged four ways. The oracle checks three things:
+
+- `core:zlib`'s output decodes to its input.
+- What `core:zlib`'s `decompress` and `decode` make of each damaged stream
+  matches the decoder's: the same output and, for `decode`, the same bytes
+  left, or a refusal from both.
+- `core:zlib`'s checksums match the definitions.
+
+Each disagreement is printed, and its stream is kept beside the corpus.
+
+### What is proved
+
+- The transcription of RFC 1951. `lengthRows_cover` and `distanceRows_cover`:
+  the tables of section 3.2.5 cover lengths 3 to 258 and distances 1 to 32768,
+  each once. `lengthRows_tight` and `distanceRows_tight`: every code's extra
+  bits reach exactly its values, except length code 284's, whose 32nd value is
+  no length. `rows_extra`: the Extra Bits columns follow their pattern, which
+  with the two above fixes every row. `Canonical.rfc_example`,
+  `Canonical.fixed_lit_codes` and `Canonical.fixed_dist_codes`: the code
+  assignment reproduces the example of section 3.2.2, and the decoder's fixed
+  codes are those section 3.2.6 lists. These use no axioms beyond `propext`.
+- `Lz77.expand_of_explains`: tokens whose back-references are genuine expand to
+  the input they explain. A back-reference is genuine when it reaches no further
+  back than the start and copies bytes equal to the ones it replaces. This is
+  the whole correctness argument for an encoder's match finder. The hash chains,
+  lazy matching and levels only change the size of the output.
+- `Canonical.decode_canonical` and `Canonical.decode_sound`: `Huffman.decode`
+  reads the codes of section 3.2.2. On input that starts with a symbol's code,
+  it returns that symbol and consumes the code's bits. Every symbol it returns
+  is one whose code the input started with, and it consumed exactly that code.
+  The proofs use only Lean's standard axioms.
+- `crc32_eq_spec`: the table-driven CRC-32 the oracle runs equals the bit-at-a-time
+  definition. `bv_decide` proves the step that makes a table possible: the eight
+  bit steps of a byte split into those of its low byte and a shift. Its proof
+  trusts the compiler's evaluation of the SAT certificate checker, which
+  `#print axioms` lists as `_native` axioms.
+
+### Choices the RFCs leave to a decoder
+
+The RFCs fix the output of every conforming stream. RFC 1952 section 2.3.1.2
+lets a decoder decide whether to check some fields of a gzip member:
+
+| Field                           | Decoder here | `core:zlib` |
+| ------------------------------- | ------------ | ----------- |
+| The header CRC                  | not checked  | not checked |
+| The subfields of an extra field | not checked  | not checked |
+| The trailer's CRC32 and ISIZE   | checked      | checked     |
+
+Two streams zlib 1.3.1 decodes conform to no reading of the RFCs, and both
+decoders refuse them. One is an incomplete literal/length code: RFC 1951
+section 3.2.7 allows an incomplete code only where "only one distance code is
+used". The other is a zlib match reaching past the window CINFO declares, since
+RFC 1950 makes CINFO the window's size.
+
+Bytes after a stream are not a choice either side makes: `decompress` refuses
+them, and `decode` hands them back to the caller.
+
+### Speed
+
+`mise run lean-zlib-check 2 1000` on 10.2 MB of input:
+
+| Measure                     | Rate     |
+| --------------------------- | -------- |
+| `core:zlib` deflate, `-O2`  | 26 MB/s  |
+| `core:zlib` inflate, `-O2`  | 221 MB/s |
+| Lean decoder (spec) inflate | 26 MB/s  |
+| Lean Adler-32 and CRC-32    | 137 MB/s |
+
+The two habits [AGENTS.md](./AGENTS.md#speed-of-compiled-code) lists slowed
+the Lean decoder by a factor of three.
+
+### Open work
+
+- [x] Spec decoder for DEFLATE, zlib and gzip; differential oracle and corpus
+- [x] Fix the three container gaps the oracle found in `core:zlib`
+- [x] LZ77 round trip; CRC-32 table equal to its definition
+- [x] Prove `Huffman.decode` returns the symbol whose canonical code (RFC 1951
+  section 3.2.2) the input starts with
+- [ ] Prove the fuel never runs out, so `outOfFuel` is unreachable
+- [ ] Prove that lengths `Huffman.check` accepts give every symbol a code that
+  fits in its length, so `decode_canonical` covers every symbol (the encoder
+  side of Huffman)
+- [ ] A fast decoder, proved equal to the spec one
+- [ ] Bring Wado code into Lean: by hand, or by translating a subset of NIR

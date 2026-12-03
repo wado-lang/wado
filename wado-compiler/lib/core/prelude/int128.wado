@@ -476,11 +476,11 @@ impl u128 {
                 pos -= 1;
                 let digit: i32 = (lo & mask) as i32;
                 let ch = if digit < 10 {
-                    '0' as i32 + digit;
+                    b'0' + digit;
                 } else if upper {
-                    'A' as i32 + digit - 10;
+                    b'A' + digit - 10;
                 } else {
-                    'a' as i32 + digit - 10;
+                    b'a' + digit - 10;
                 };
                 builtin::array_set_u8(arr, pos, ch as u8);
                 // Shift right: move bits from hi into lo

@@ -11,25 +11,25 @@ struct opt_value_copy_iterated_ref_param_moves.wado//Item {  // TypeId(1)
     mut tags: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>",
 }
 
-struct core:prelude/list.wado//List<core:prelude/string.wado/String> {  // TypeId(2)
-    mut repr: ref "Array<core:prelude/string.wado/String>",
-    mut used: i32,
-}
-
-struct core:prelude/list.wado//List<opt_value_copy_iterated_ref_param_moves.wado/Item> {  // TypeId(3)
+struct core:prelude/list.wado//List<opt_value_copy_iterated_ref_param_moves.wado/Item> {  // TypeId(2)
     mut repr: ref "Array<opt_value_copy_iterated_ref_param_moves.wado/Item>",
     mut used: i32,
 }
 
-struct core:prelude/slice.wado//SliceValueIter<core:prelude/string.wado/String> {  // TypeId(4)
+struct core:prelude/slice.wado//SliceValueIter<core:prelude/string.wado/String> {  // TypeId(3)
     mut repr: ref "Array<core:prelude/string.wado/String>",
     mut index: i32,
     mut end: i32,
 }
 
-struct core:prelude/iter.wado//IterFilter<core:prelude/slice.wado/SliceValueIter<core:prelude/string.wado/String>,fn mut(core:prelude/string.wado/String)->bool> {  // TypeId(5)
+struct core:prelude/iter.wado//IterFilter<core:prelude/slice.wado/SliceValueIter<core:prelude/string.wado/String>,fn mut(core:prelude/string.wado/String)->bool> {  // TypeId(4)
     mut inner: ref "core:prelude/slice.wado//SliceValueIter<core:prelude/string.wado/String>",
     mut pred: ref "canonical//CanonicalClosure_0",
+}
+
+struct core:prelude/list.wado//List<core:prelude/string.wado/String> {  // TypeId(5)
+    mut repr: ref "Array<core:prelude/string.wado/String>",
+    mut used: i32,
 }
 
 struct opt_value_copy_iterated_ref_param_moves.wado//$Closure_0 {}  // TypeId(6)
@@ -79,9 +79,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" 
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<opt_value_copy_iterated_ref_param_moves.wado/Item>::grow" = fn(ref "core:prelude/list.wado//List<opt_value_copy_iterated_ref_param_moves.wado/Item>");  // TypeId(27)
 
-type "functype//core:prelude/iter.wado/core:prelude/iter.wado/IterFilter<core:prelude/slice.wado/SliceValueIter<core:prelude/string.wado/String>,fn mut(core:prelude/string.wado/String)->bool>^core:prelude/iter.wado/Iterator::next" = fn(ref "core:prelude/iter.wado//IterFilter<core:prelude/slice.wado/SliceValueIter<core:prelude/string.wado/String>,fn mut(core:prelude/string.wado/String)->bool>") -> ref null "core:prelude/string.wado//String";  // TypeId(28)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow" = fn(ref "core:prelude/list.wado//List<core:prelude/string.wado/String>");  // TypeId(28)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow" = fn(ref "core:prelude/list.wado//List<core:prelude/string.wado/String>");  // TypeId(29)
+type "functype//core:prelude/iter.wado/core:prelude/iter.wado/IterFilter<core:prelude/slice.wado/SliceValueIter<core:prelude/string.wado/String>,fn mut(core:prelude/string.wado/String)->bool>^core:prelude/iter.wado/Iterator::next" = fn(ref "core:prelude/iter.wado//IterFilter<core:prelude/slice.wado/SliceValueIter<core:prelude/string.wado/String>,fn mut(core:prelude/string.wado/String)->bool>") -> ref null "core:prelude/string.wado//String";  // TypeId(29)
 
 type "functype//opt_value_copy_iterated_ref_param_moves.wado/opt_value_copy_iterated_ref_param_moves.wado/$Closure_0::$call$dae[self]" = fn(ref "core:prelude/string.wado//String") -> bool;  // TypeId(30)
 
@@ -329,6 +329,14 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<opt_value_copy_iterated_r
     self.repr = new_repr;
 }
 
+fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(self) {
+    let $load_0: ref "Array<core:prelude/string.wado/String>";
+    let new_repr: ref "Array<core:prelude/string.wado/String>";
+    let a: i32;
+    builtin::array_copy<ref "core:prelude/string.wado//String">(local.tee new_repr(builtin::array_new<ref "core:prelude/string.wado//String">(select i32(a > 4, local.tee a(builtin::array_len(local.tee $load_0(self.repr)) * 2), 4))), 0, $load_0, 0, self.used);
+    self.repr = new_repr;
+}
+
 fn "core:prelude/iter.wado/core:prelude/iter.wado/IterFilter<core:prelude/slice.wado/SliceValueIter<core:prelude/string.wado/String>,fn mut(core:prelude/string.wado/String)->bool>^core:prelude/iter.wado/Iterator::next"(self) {
     let item_4: ref "core:prelude/string.wado//String";
     let $licm_inner_5: ref "core:prelude/slice.wado//SliceValueIter<core:prelude/string.wado/String>";
@@ -361,14 +369,6 @@ fn "core:prelude/iter.wado/core:prelude/iter.wado/IterFilter<core:prelude/slice.
             continue l29;
         };
     };
-}
-
-fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(self) {
-    let $load_0: ref "Array<core:prelude/string.wado/String>";
-    let new_repr: ref "Array<core:prelude/string.wado/String>";
-    let a: i32;
-    builtin::array_copy<ref "core:prelude/string.wado//String">(local.tee new_repr(builtin::array_new<ref "core:prelude/string.wado//String">(select i32(a > 4, local.tee a(builtin::array_len(local.tee $load_0(self.repr)) * 2), 4))), 0, $load_0, 0, self.used);
-    self.repr = new_repr;
 }
 
 fn "opt_value_copy_iterated_ref_param_moves.wado/opt_value_copy_iterated_ref_param_moves.wado/$Closure_0::$call$dae[self]"(n) {

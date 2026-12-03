@@ -4,17 +4,14 @@
 //
 // Protocol: stdin[0] = command, rest depends on command
 //
-// Commands:
-//   0: inflate_zlib - stdin[1..]=compressed → decompressed bytes as space-separated decimal
-//   1: inflate_raw - stdin[1..]=compressed → decompressed bytes
-//   2: inflate_gzip - stdin[1..]=compressed → decompressed bytes
-//   3: inflate_stream_raw - stdin[1..]=compressed → decompressed bytes
-//   4: inflate_stream_gzip - stdin[1..]=compressed → decompressed bytes
-//   5: inflate_stream_auto - stdin[1..]=compressed → decompressed bytes
+// Commands, each stdin[1..]=compressed → decompressed bytes as space-separated decimal:
+//   0: zlib
+//   1: raw deflate
+//   2: gzip
 
 use { print, println, Stdout } from "core:cli";
 use { Stdin } from "wasi:cli";
-use { inflate_zlib, inflate_raw, inflate_gzip, InflateStream, RAW_FORMAT, GZIP_FORMAT, AUTO_FORMAT } from "core:zlib";
+use { Format, decompress } from "core:zlib";
 
 fn read_all_stdin() -> ByteList with Stdin {
     let [stdin_stream, _done] = Stdin::read_via_stream();
@@ -41,33 +38,15 @@ export fn run() with (Stdout, Stdin) {
     }
 
     let cmd = input[0] as i32;
-    let mut data: ByteList = [];
-    for let mut i = 1; i < input.len(); i += 1 {
-        data.push(input[i]);
-    }
-
-    if cmd == 0 {
-        let result = inflate_zlib(&data).unwrap();
-        print_bytes(&result);
-    } else if cmd == 1 {
-        let result = inflate_raw(&data).unwrap();
-        print_bytes(&result);
-    } else if cmd == 2 {
-        let result = inflate_gzip(&data).unwrap();
-        print_bytes(&result);
-    } else if cmd == 3 {
-        let is = InflateStream::new(RAW_FORMAT);
-        let result = is.decompress(&data).unwrap();
-        print_bytes(&result);
-    } else if cmd == 4 {
-        let is = InflateStream::new(GZIP_FORMAT);
-        let result = is.decompress(&data).unwrap();
-        print_bytes(&result);
-    } else if cmd == 5 {
-        let is = InflateStream::new(AUTO_FORMAT);
-        let result = is.decompress(&data).unwrap();
-        print_bytes(&result);
-    } else {
-        println(`error: unknown command ${cmd}`);
-    }
+    let format = match cmd {
+        0 => Format::Zlib,
+        1 => Format::Raw,
+        2 => Format::Gzip,
+        _ => {
+            println(`error: unknown command ${cmd}`);
+            return;
+        },
+    };
+    let data = input.as_byte_slice().slice(1, input.len());
+    print_bytes(&decompress(data, format).unwrap());
 }

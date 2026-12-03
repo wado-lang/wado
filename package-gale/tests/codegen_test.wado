@@ -1786,7 +1786,7 @@ test "a Wado lexer body reads the char stream through `view`" {
     // body runs at: here the token's start, so `la(-1)` is the char before it.
     let input = "lexer grammar L;
 options { language = Wado; }
-TAG : { view.la(-1) == 'x' as i32 }? '`' ;
+TAG : { view.la(-1) == b'x' }? '`' ;
 BT : '`' ;
 X : 'x' ;
 WS : ' ' -> skip ;";
@@ -1799,7 +1799,7 @@ test "a lexer member naming `LexerView` carries the type" {
 options { language = Wado; }
 @lexer::members {
     fn after_x(&self, src: &StrSlice, start: i32, pos: i32) -> bool {
-        return LexerView { src, start, pos }.la(-1) == 'x' as i32;
+        return LexerView { src, start, pos }.la(-1) == b'x';
     }
 }
 TAG : { lx.after_x(src, start, pos) }? '`' ;
