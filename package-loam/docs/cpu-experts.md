@@ -71,7 +71,7 @@ The benchmark's 32 tokens, with the GPU's pools at 5 GB:
 | --------------------------------------------------------------------- | -------------- |
 | Written into a slot from the files                                    | 1.59 tokens/s  |
 | Computed on one guest core, as `cpu_experts.wado` does                | 5.69 tokens/s  |
-| Written from host memory, at most 2 a layer a step, the rest computed | 8.98 tokens/s  |
+| Written from host memory, at most 2 a layer a step, the rest computed | 9.82 tokens/s  |
 | Not written, nor computed (the bound the pass sets)                   | 24.28 tokens/s |
 
 ```sh
@@ -160,9 +160,26 @@ holds a share of the experts in its own memory.
 | B. Worker instances    | N     | a host feature in `wado run-webgpu`, and a Wado API for it |
 | C. The PJRT CPU plugin | all   | both hosts in one runner; XLA's speed on 4-bit is unknown  |
 
-The recommendation is A first. It needs no host change, and its measurements
-(T, the round trip, the GPU's clocks under the new pattern) decide whether the
-1/1.5 target needs B.
+A was built and measured, and it cannot reach the target:
+
+- At 5 GB, a step of one token misses 170 MB of experts under `Farthest`, the
+  bound no eviction order passes, and 251 MB under `LayerOrder`. One core
+  writes them at about 6 GB/s or computes them at 4.68 GB/s, 30 to 50 ms of a
+  token's 37.
+- A write crosses the RTX 4060 Ti's PCIe ×8 as well: 9 GB over the
+  benchmark's 32 tokens is 0.7 s of transfer at best, 21 ms a token, beside
+  about 28 ms of kernels. So a miss must be computed where it is held, on the
+  CPU, rather than written.
+- A larger pool is not open either: pools of 5.5 GB run the device out of
+  memory.
+
+So the decision is B, on every core. Its shape follows where WASI goes rather
+than a host feature of its own: the Component Model's `thread.new-indirect`
+starts a thread, which runs cooperatively until the shared-everything-threads
+proposal lets a `shared` function run in parallel (see
+`vendor/component-model/design/mvp/Concurrency.md`). Loam's workers are
+written against that shape, so that the host feature `wado run-webgpu` serves
+first is one a later WASI replaces without changing them.
 
 ## To measure
 
