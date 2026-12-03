@@ -16,8 +16,8 @@
 //! place twice, or lends a place it also reads; one that copies a referent
 //! replaced on assignment while another argument writes it; one whose later
 //! argument writes the place holding a referent mutated in place, or a place an
-//! earlier argument computed a `&` to; a binding that holds a `&` to a place
-//! the body writes after it; a `&mut` stored anywhere
+//! earlier argument computed a `&` to; a local that is bound to, or has stored
+//! in it, a `&` to a place the body writes after it; a `&mut` stored anywhere
 //! but a parameter; and `Shared<T>`.
 
 use std::cell::RefCell;
@@ -2516,19 +2516,33 @@ impl<'w, 'a> Events<'w, 'a> {
         }
     }
 
-    /// Record `local` as a holder where it holds a reference to a place of a
-    /// type mutated in place, with the places `source` reaches.
+    /// Record `local`, bound to `source`, as a holder where it holds a
+    /// reference to a place of a type mutated in place.
     fn hold(&mut self, local: u32, source: &TirExpr) {
         let Some(func) = self.func else {
             return;
         };
-        if is_param(func, local)
-            || !self
+        if !is_param(func, local)
+            && self
                 .tr
                 .holds_shared_reference(func.locals[local as usize].type_id)
         {
-            return;
+            self.record(func, local, source);
         }
+    }
+
+    /// Record the local `root` as a holder where `value`, stored somewhere
+    /// inside it, holds a reference to a place of a type mutated in place.
+    fn store(&mut self, root: u32, value: &TirExpr) {
+        let Some(func) = self.func else {
+            return;
+        };
+        if self.tr.holds_shared_reference(value.type_id) {
+            self.record(func, root, value);
+        }
+    }
+
+    fn record(&mut self, func: &TirFunction, local: u32, source: &TirExpr) {
         self.holders.push(Holder {
             local,
             at: self.at,
@@ -2581,6 +2595,8 @@ impl TirRefVisitor for Events<'_, '_> {
             TirExprKind::Assign { target, value } => {
                 if let TirExprKind::Local { index, .. } = &target.kind {
                     self.hold(*index, value);
+                } else if let Some((root, _)) = place_path(target) {
+                    self.store(root, value);
                 }
                 self.write(target);
             }
@@ -2621,6 +2637,17 @@ impl TirRefVisitor for Events<'_, '_> {
                         let Some((root, fields)) = place_path(&args[i].expr) else {
                             continue;
                         };
+                        // The callee may store any other argument in what it
+                        // is lent, where that can hold a reference.
+                        if referent(self.tr.tt, args[i].expr.type_id)
+                            .is_some_and(|lent| self.tr.holds_shared_reference(lent))
+                        {
+                            for (j, arg) in args.iter().enumerate() {
+                                if j != i {
+                                    self.store(root, &arg.expr);
+                                }
+                            }
+                        }
                         let under: Vec<&[String]> = match &written {
                             Some(written) => written
                                 .iter()

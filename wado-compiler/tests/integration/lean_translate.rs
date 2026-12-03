@@ -231,6 +231,43 @@ pub fn run() -> i32 { let mut p = P { x: 1 }; let rr = &&p; p.x = 2; return rr.x
 }
 
 #[test]
+fn a_reference_stored_into_a_field_is_refused_once_written() {
+    let source = r#"
+struct P { x: i32 }
+struct H { r: &P }
+pub fn run() -> i32 {
+    let p = P { x: 0 };
+    let mut q = P { x: 1 };
+    let mut h = H { r: &p };
+    h.r = &q;
+    q.x = 2;
+    return h.r.x;
+}
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`h`"), "{error}");
+}
+
+#[test]
+fn a_reference_a_call_stores_into_a_lent_place_is_refused_once_written() {
+    let source = r#"
+struct P { x: i32 }
+struct H { r: &P }
+fn put(h: &mut H, r: &P) { h.r = r; }
+pub fn run() -> i32 {
+    let p = P { x: 0 };
+    let mut q = P { x: 1 };
+    let mut h = H { r: &p };
+    put(&mut h, &q);
+    q.x = 2;
+    return h.r.x;
+}
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`h`"), "{error}");
+}
+
+#[test]
 fn a_returned_reference_a_later_argument_writes_is_refused() {
     let source = r#"
 struct P { x: i32 }
