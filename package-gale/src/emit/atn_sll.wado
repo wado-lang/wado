@@ -854,12 +854,12 @@ impl SllExplorer {
         if b.depth[n] >= SLL_MAX_DEPTH {
             return;
         }
-        let d = b.depth[n] + 1;
-        let mut edges: List<SllEdge> = [];
         if holds_unchecked_completion(&b.configs[n]) {
-            b.nodes[n] = SllNode::Branch(edges);
+            b.nodes[n] = SllNode::Branch([]);
             return;
         }
+        let d = b.depth[n] + 1;
+        let mut edges: List<SllEdge> = [];
         let groups = self.group_moves(&b.configs[n]);
         for let [token, moved] of self.moves(&b.configs[n]) {
             if groups.iter_ref().any(|g| g.0 == token) {
