@@ -390,6 +390,14 @@ test "a value binding never names a type" {
     assert rust == ["f=Name", "T=Name", "i32=Type", "x=Name", "T=Type"] as List<String>;
 }
 
+test "a rust const generic parameter is local in a generic argument and in an expression" {
+    let classes = name_classes(&tree("a.rs", "fn f<const N: usize>(x: Buffer<N>) -> usize { N }"));
+    let expected: List<String> = [
+        "f=Name", "N=Name", "usize=Type", "x=Name", "Buffer=Type", "N=Name", "usize=Type", "N=Name",
+    ];
+    assert classes == expected;
+}
+
 test "a dart field initializer keeps its field's spelling" {
     let classes = name_classes(
         &read_dart("a.dart", "class C { final int value; C(int value) : value = value; }").unwrap(),
