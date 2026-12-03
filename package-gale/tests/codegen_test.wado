@@ -3522,6 +3522,12 @@ test "an alternative that completes past a bracket group is the parse the group'
     assert parses(g4, "s", ["(ia)x", "(ib)x"]) == "(ia)x => (s (a ( (e i) a )))\n(ib)x => (s (b ( (e i) b )) x)\n";
 }
 
+test "an alternative that completes past a bracket group is kept where a longer reading of it goes on" {
+    let g4 = "grammar T;\ns : a | b Y Z ;\na : L e A R | L e B R Y Q ;\nb : L e B R ;\ne : ID | L e R ;\nL : '(' ;\nR : ')' ;\nA : 'a' ;\nB : 'b' ;\nY : 'y' ;\nZ : 'z' ;\nQ : 'q' ;\nID : 'i' ;\n";
+    assert parses(g4, "s", ["(ia)yz", "(ib)yz", "(ib)yq"])
+        == "(ia)yz => (s (a ( (e i) a )))\n(ib)yz => (s (b ( (e i) b )) y z)\n(ib)yq => (s (a ( (e i) b ) y q))\n";
+}
+
 test "an optional's continuation keeps the suffix after its enclosing group" {
     let g4 = "grammar T;\ns : ((A C)? (A* B*)) A EOF ;\nA : 'a' ;\nB : 'b' ;\nC : 'c' ;\n";
     let body = "for let s of [\"aca\", \"a\", \"ac\"] as List<String> {
