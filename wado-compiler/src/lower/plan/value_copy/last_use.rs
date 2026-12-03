@@ -357,13 +357,16 @@ struct AssignSite<'a> {
 
 /// What every share decision in one body reads, computed once.
 struct ShareInputs<'a> {
-    /// The storage each mutation's live set can still read, in `mutations` order.
-    at_write: Vec<IndexSet<u32>>,
+    paths: &'a IndexMap<u32, Vec<AccessPath>>,
+    /// The storage each mutation's live set can still read, in `mutations`
+    /// order, once a verdict asks.
+    at_write: Vec<OnceCell<IndexSet<u32>>>,
     /// The locations each mutation lands in, in `mutations` order, once a
     /// verdict asks.
     landed: Vec<OnceCell<IndexSet<u32>>>,
-    /// The storage readable where each of `opaque_writes` runs, in order.
-    at_opaque_write: Vec<IndexSet<u32>>,
+    /// The storage readable where each of `opaque_writes` runs, in order, once
+    /// a verdict asks.
+    at_opaque_write: Vec<OnceCell<IndexSet<u32>>>,
     capacity_observed: IndexSet<u32>,
     consumed_reach: IndexMap<u32, IndexSet<u32>>,
     place_move_bases: &'a IndexSet<u32>,
@@ -605,17 +608,10 @@ impl<'a> Analyzer<'a> {
         }
         let paths = &paths;
         let inputs = ShareInputs {
-            at_write: self
-                .mutations
-                .iter()
-                .map(|m| readable_storage(paths, &m.live))
-                .collect(),
+            paths,
+            at_write: self.mutations.iter().map(|_| OnceCell::new()).collect(),
             landed: self.mutations.iter().map(|_| OnceCell::new()).collect(),
-            at_opaque_write: self
-                .opaque_writes
-                .iter()
-                .map(|(_, live)| readable_storage(paths, live))
-                .collect(),
+            at_opaque_write: self.opaque_writes.iter().map(|_| OnceCell::new()).collect(),
             capacity_observed: capacity_observed_locals(body, self.type_table),
             // What each consumed root's storage reaches, computed once per root
             // rather than once per `share_sources` entry rooted there.
@@ -693,7 +689,8 @@ impl<'a> Analyzer<'a> {
                     || m.path.root == path.root
                     || !(self.reference_locals.contains(&m.path.root)
                         || matches!(m.lands, Lands::Reach(_))));
-            !r.contains(&local)
+            !r.get_or_init(|| readable_storage(inputs.paths, &m.live))
+                .contains(&local)
                 || (placed && write_cannot_reach(m, path))
                 || (referent
                     && !self.root_reaches_written(
@@ -705,8 +702,10 @@ impl<'a> Analyzer<'a> {
                     .is_some_and(|written| !self.reach.write_reaches(written, *binds))
         }) && !(referent
             && self.opaque_writes.iter().zip(&inputs.at_opaque_write).any(
-                |((written, _), readable)| {
-                    readable.contains(&local)
+                |((written, live), readable)| {
+                    readable
+                        .get_or_init(|| readable_storage(inputs.paths, live))
+                        .contains(&local)
                         && self.root_reaches_written(
                             path.root,
                             &written.locations,
@@ -1077,10 +1076,16 @@ impl<'a> Analyzer<'a> {
 /// The locals holding storage a live set can still read, for a caller that asks
 /// no finer than a whole local.
 fn readable_storage(paths: &IndexMap<u32, Vec<AccessPath>>, live: &IndexSet<u32>) -> IndexSet<u32> {
-    readable_paths(paths, &IndexSet::default(), live)
-        .into_iter()
-        .map(|p| p.root)
-        .collect()
+    let mut out = live.clone();
+    let mut work: Vec<u32> = live.iter().copied().collect();
+    while let Some(root) = work.pop() {
+        for source in paths.get(&root).into_iter().flatten() {
+            if out.insert(source.root) {
+                work.push(source.root);
+            }
+        }
+    }
+    out
 }
 
 /// The places a live set can still read: each live local as a whole, and every
@@ -1092,14 +1097,14 @@ fn readable_paths(
     paths: &IndexMap<u32, Vec<AccessPath>>,
     released: &IndexSet<(u32, u32)>,
     live: &IndexSet<u32>,
-) -> Vec<AccessPath> {
-    let mut out: Vec<AccessPath> = Vec::new();
-    let mut walked: Vec<AccessPath> = Vec::new();
+) -> IndexSet<AccessPath> {
+    let mut out: IndexSet<AccessPath> = IndexSet::default();
+    let mut walked: IndexSet<AccessPath> = IndexSet::default();
     let mut work: Vec<(AccessPath, bool)> =
         live.iter().map(|&l| (AccessPath::local(l), true)).collect();
     while let Some((place, read)) = work.pop() {
         if read && !out.contains(&place) {
-            out.push(place.clone());
+            out.insert(place.clone());
         }
         if walked.contains(&place) {
             continue;
@@ -1112,7 +1117,7 @@ fn readable_paths(
             let read = !released.contains(&(place.root, up.root));
             work.push((up, read));
         }
-        walked.push(place);
+        walked.insert(place);
     }
     out
 }
