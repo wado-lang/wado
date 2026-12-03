@@ -6,15 +6,25 @@
 use crate::common::{block_on, in_memory_host};
 use wado_compiler::{
     CompilerOptions, dump_with_options,
-    lean::{LeanError, PRELUDE_BUILTINS},
+    lean::{ALLOCATOR_RECORDS, LeanError, PRELUDE_BUILTINS},
 };
 
 /// The translation, or the first function it refused.
 fn translate(source: &str, roots: &[&str]) -> Result<String, LeanError> {
+    translate_with(source, roots, None)
+}
+
+/// [`translate`], over `allocator` where named.
+fn translate_with(
+    source: &str,
+    roots: &[&str],
+    allocator: Option<&str>,
+) -> Result<String, LeanError> {
     let host = in_memory_host(&[]);
     let options = CompilerOptions {
         target_world: Some("test".to_string()),
         lean_roots: roots.iter().map(ToString::to_string).collect(),
+        allocator: allocator.map(ToString::to_string),
         ..CompilerOptions::default()
     };
     let result = block_on(dump_with_options(
@@ -599,16 +609,56 @@ fn the_builtins_translated_are_those_the_prelude_defines() {
 #[test]
 fn realloc_runs_the_allocator_the_build_selects() {
     let source = "pub fn block() -> i32 { return builtin::realloc(0, 0, 1, 1); }\n";
-    let lean = translate(source, &["block"]).unwrap();
-    assert!(
-        lean.contains("Wado.Builtin.realloc «core:allocator/debug_realloc»"),
-        "{lean}"
-    );
-    assert!(
-        lean.contains("def «core:allocator/debug_realloc»"),
-        "{lean}"
-    );
-    assert!(lean.contains("Wado.Allocator.i32_store"), "{lean}");
+    for allocator in ["debug", "freelist"] {
+        let lean = translate_with(source, &["block"], Some(allocator)).unwrap();
+        let name = format!("«core:allocator/{allocator}_realloc»");
+        assert!(
+            lean.contains(&format!("Wado.Builtin.realloc {name}")),
+            "{lean}"
+        );
+        assert!(lean.contains(&format!("def {name}")), "{lean}");
+        assert!(lean.contains("Wado.Allocator.i32_store"), "{lean}");
+    }
+}
+
+#[test]
+fn the_allocator_records_are_those_the_prelude_defines() {
+    let prelude = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../lean/Wado/Prelude.lean"
+    ))
+    .unwrap();
+    let (_, records) = prelude.split_once("namespace Allocator").unwrap();
+    let (records, _) = records.split_once("end Allocator").unwrap();
+    let defined: Vec<&str> = records
+        .lines()
+        .filter_map(|line| line.strip_prefix("def "))
+        .map(|rest| rest.split_whitespace().next().unwrap())
+        .collect();
+    assert_eq!(defined, ALLOCATOR_RECORDS);
+}
+
+#[test]
+fn unreachable_traps_whatever_the_function_returns() {
+    let source = r#"
+pub fn f(x: i32) -> i32 { if x > 0 { return x; } unreachable(); }
+pub fn g(x: i32) -> i32 { if x > 0 { return x; } builtin::unreachable(); }
+"#;
+    let lean = translate(source, &["f", "g"]).unwrap();
+    assert_eq!(lean.matches("throw .unreachable").count(), 2, "{lean}");
+}
+
+#[test]
+fn a_mutable_global_is_written_where_a_block_ends() {
+    let source = r#"
+global mut count: i32 = 0;
+pub fn f(n: i32, x: i32) -> i32 {
+    for let _ of 0..<n { count += 1; }
+    match x { 1 => count = 5, _ => count = 7 }
+    return count;
+}
+"#;
+    translate(source, &["f"]).unwrap();
 }
 
 #[test]

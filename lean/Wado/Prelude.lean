@@ -35,7 +35,7 @@ inductive Trap where
   /-- A loop ran more iterations than the fuel the caller gave. -/
   | outOfFuel
   /-- A path the compiler proved unreachable was reached: the payload of a
-  case the value does not hold, or `builtin::unreachable()`. -/
+  case the value does not hold, or a call to `unreachable()`. -/
   | unreachable
   deriving Repr, DecidableEq
 
@@ -439,9 +439,6 @@ def i32_clz (x : Int32) : M Int32 :=
 def i64_clz (x : Int64) : M Int64 :=
   let n := x.toBitVec.toNat
   pure (Int64.ofNat (((List.range 64).find? fun k => n / 2 ^ (63 - k) % 2 == 1).getD 64))
-
-def unreachable : M Unit := throw .unreachable
-
 /-! ### SIMD -/
 
 def i8x16_splat (a : Int32) : M V128 := pure (ofLanes 8 fun _ => a.toInt)

@@ -35,7 +35,8 @@ the RFCs are the standard instead:
   loop is `Wado.loop`, a structural recursion on the fuel over the locals its
   body writes, so a proof about a loop is an induction. Linear memory is
   Wasm's, pages of zeros that `memory.grow` adds to, and `realloc` runs the
-  translated `core:allocator`, so blocks lie where the Wasm build puts them.
+  translated `core:allocator`, so blocks lie where a Wasm build that calls no
+  embedded Wasm asset puts them.
 - `TranslatedChecksums.lean` checks `core:zlib`'s checksums, as `wado lean`
   translates them into `Translated/Zlib.lean`, against `Zlib/Checksum.lean`.
 - `TranslatedLoops.lean` checks the translation of `harness/loops.wado`, whose

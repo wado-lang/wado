@@ -153,7 +153,8 @@ struct Translator<'a> {
     types: IndexSet<TypeId>,
     /// Types being declared, to refuse one that holds itself.
     declaring: IndexSet<TypeId>,
-    /// Translated functions that reach linear memory.
+    /// Translated functions that reach `Mem`: linear memory or a mutable
+    /// global.
     touching_memory: IndexSet<FreeFunctionName>,
     /// [`Translator::param_writes`], for each function asked.
     param_writes: RefCell<IndexMap<FreeFunctionName, Vec<(usize, Vec<String>)>>>,
@@ -226,7 +227,7 @@ impl<'a> Translator<'a> {
             .expect("a global a body reads is declared");
         let mutable = global.wado_mutable;
         let read = if mutable {
-            format!("(Wado.global_get \"{key}\" {lean})")
+            format!("(Wado.global_get {} {lean})", global_key(module, name))
         } else {
             lean.clone()
         };
@@ -255,8 +256,8 @@ impl<'a> Translator<'a> {
             return Err(LeanError {
                 function: reader.to_string(),
                 message: format!(
-                    "it reads `{name}`, whose initializer reaches linear memory, and only one \
-                     that does not is translated"
+                    "it reads `{name}`, whose initializer reaches linear memory or a mutable \
+                     global, and only one that reaches neither is translated"
                 ),
             });
         }
@@ -630,7 +631,6 @@ pub const PRELUDE_BUILTINS: &[&str] = &[
     "i32_ctz",
     "i32_clz",
     "i64_clz",
-    "unreachable",
     "i8x16_splat",
     "i32x4_splat",
     "i16x8_splat",
@@ -669,8 +669,9 @@ const MEMORY_BUILTINS: &[&str] = &[
 ];
 
 /// The builtins `core:allocator` calls on its own records, which
-/// `Wado.Allocator` defines apart from whether a block was written.
-const ALLOCATOR_RECORDS: &[&str] = &["i32_load", "i32_store"];
+/// `Wado.Allocator` defines apart from whether a block was written, in its
+/// order. A test holds this to `lean/Wado/Prelude.lean`.
+pub const ALLOCATOR_RECORDS: &[&str] = &["i32_load", "i32_store"];
 
 /// The names the translation reads from Lean and the prelude, which a Wado name
 /// of the same spelling would shadow.
@@ -826,7 +827,8 @@ struct FunctionWriter<'t, 'a> {
     /// The locals the body writes, which Lean declares `mut` whatever Wado
     /// does: moving a value out writes its slot.
     written: IndexSet<u32>,
-    /// Whether what it writes reads or writes linear memory.
+    /// Whether what it writes reads or writes `Mem`: linear memory or a
+    /// mutable global.
     touches_memory: bool,
 }
 
@@ -1301,10 +1303,10 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 value,
             } => {
                 self.global(module_source, name)?;
-                let key = FreeFunctionName::from_module_source(module_source, name);
+                let key = global_key(module_source, name);
                 let ty = self.ty(value.type_id)?;
                 let value = self.expr(value)?;
-                self.line(&format!("Wado.global_set (α := {ty}) \"{key}\" {value}"));
+                self.line(&format!("Wado.global_set (α := {ty}) {key} {value}"));
             }
             TirExprKind::Assign { target, value } => {
                 let Some(place) = self.place(target) else {
@@ -1360,6 +1362,10 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             Some("assertFailed")
         } else if func.module_source.is_core_rt() && func.name == "panic" {
             Some("panic")
+        } else if func.is_builtin_named("unreachable")
+            || (func.module_source.is_core_rt() && func.name == "unreachable")
+        {
+            Some("unreachable")
         } else {
             None
         }
@@ -2155,7 +2161,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             TirExprKind::Block(block) => {
                 self.block_value(block)?.unwrap_or_else(|| "()".to_string())
             }
-            TirExprKind::Assign { .. } => {
+            TirExprKind::Assign { .. } | TirExprKind::GlobalVarSet { .. } => {
                 self.expr_stmt(expr)?;
                 "()".to_string()
             }
@@ -2520,6 +2526,13 @@ fn byte_array(bytes: &[u8]) -> String {
         let items: Vec<String> = bytes.iter().map(u8::to_string).collect();
         format!("#[{}]", items.join(", "))
     }
+}
+
+/// The Lean string literal `Mem` keeps the mutable global `name` of `module`
+/// under.
+fn global_key(module: &ModuleSource, name: &str) -> String {
+    let key = FreeFunctionName::from_module_source(module, name).to_string();
+    format!("\"{}\"", key.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
 /// What a value of `ty` refers to, where it is a reference.
