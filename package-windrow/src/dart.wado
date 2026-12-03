@@ -4,6 +4,7 @@ use {
     parse,
     token_kind_name,
     RK_ARGUMENT,
+    RK_BUILT_IN_IDENTIFIER,
     RK_CATCH_PART,
     RK_CLASS_DECLARATION,
     RK_CONSTANT_PATTERN,
@@ -19,11 +20,14 @@ use {
     RK_FUNCTION_PRIMARY,
     RK_FUNCTION_SIGNATURE,
     RK_GETTER_SIGNATURE,
+    RK_IDENTIFIER,
     RK_INITIALIZED_IDENTIFIER,
     RK_LABEL,
     RK_LOCAL_FUNCTION_DECLARATION,
     RK_MEMBER_DECLARATION,
     RK_MIXIN_DECLARATION,
+    RK_OTHER_IDENTIFIER,
+    RK_OTHER_IDENTIFIER_NOT_TYPE,
     RK_PATTERN_FIELD,
     RK_RECORD_FIELD,
     RK_RECORD_TYPE_FIELD,
@@ -33,6 +37,8 @@ use {
     RK_STATEMENTS,
     RK_TOP_LEVEL_DECLARATION,
     RK_TYPE_ALIAS,
+    RK_TYPE_IDENTIFIER,
+    RK_TYPE_IDENTIFIER_NOT_TYPE,
     RK_TYPE_NAME,
     RK_TYPE_PARAMETER,
     RK_TYPE_WITH_PARAMETERS,
@@ -47,12 +53,16 @@ use { Language, Grammar, TestMark, read } from "./language.wado";
 
 pub global DART: Language = Language {
     extensions: [".dart"],
-    grammars: [#include_str("wado-lang:gale-dart/assets/grammar/Dart.g4")],
+    parser_sources: [#include_str("wado-lang:gale-dart/assets/grammar/Dart.g4")],
     read: read_dart,
 };
 
 global GRAMMAR: Grammar = Grammar {
     class_of,
+    names: [
+        RK_IDENTIFIER as i32, RK_BUILT_IN_IDENTIFIER as i32, RK_OTHER_IDENTIFIER as i32,
+        RK_OTHER_IDENTIFIER_NOT_TYPE as i32, RK_TYPE_IDENTIFIER as i32, RK_TYPE_IDENTIFIER_NOT_TYPE as i32,
+    ],
     marks_test,
     sequence: RK_STATEMENTS as i32,
     declares: [
@@ -96,11 +106,13 @@ fn marks_test(kind: i32, text: StrSlice) -> TestMark {
     if kind != RK_EXPRESSION_STATEMENT as i32 {
         return TestMark::None;
     }
-    let declares_test = TEST_CALLS.iter_ref().any(|call| text.starts_with(call));
+    let declares_test = TEST_CALLEES
+        .iter_ref()
+        .any(|callee| text.strip_prefix(callee) matches { Some(rest) && rest.trim_start().starts_with("(") });
     return if declares_test { TestMark::Itself } else { TestMark::None };
 }
 
-global TEST_CALLS: List<String> = ["test(", "group(", "testWidgets("];
+global TEST_CALLEES: List<String> = ["test", "group", "testWidgets"];
 
 pub fn read_dart(path: String, source: String) -> Result<Tree, String> {
     let result = parse(&source);

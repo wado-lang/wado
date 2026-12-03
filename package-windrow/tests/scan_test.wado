@@ -245,12 +245,12 @@ test "names that resolve elsewhere keep their spelling" {
     assert find_similar(&trees, 20, 0.9).is_empty();
 }
 
-/// Each name token of `tree` as `name=Class`, in source order.
-fn name_classes(tree: &Tree) -> List<String> {
+/// Each name token of `read` as `name=Class`, in source order.
+fn name_classes(read: &Tree) -> List<String> {
     let mut out: List<String> = [];
-    for let mut i = 0; i < tree.len(); i += 1 {
-        if tree.row[i] matches { _::Token } && tree.class[i] matches { _::Name | _::Type | _::Spelled } {
-            out.push(`${tree.source.slice(tree.start[i], tree.end[i])}=${tree.class[i]}`);
+    for let mut i = 0; i < read.len(); i += 1 {
+        if read.row[i] matches { _::Token } && read.class[i] matches { _::Name | _::Type | _::Spelled } {
+            out.push(`${read.source.slice(read.start[i], read.end[i])}=${read.class[i]}`);
         }
     }
     return out;
@@ -339,10 +339,29 @@ test "a dart class keeps the spelling of its members and types" {
 }
 
 test "dart tests are left out" {
-    let source = "void main() { test('adds', () { expect(add(1, 2), 3); }); run(); }";
+    let source = "void main() { test('adds', () { expect(add(1, 2), 3); }); group ('g', () {}); testWidgets
+    ('w', (t) {}); tests(); run(); }";
     let classes = name_classes(&read_dart("a.dart", source).unwrap());
-    let expected: List<String> = ["main=Name", "run=Spelled"];
+    let expected: List<String> = ["main=Name", "tests=Spelled", "run=Spelled"];
     assert classes == expected;
+}
+
+test "a keyword a grammar admits as a name is one" {
+    let dart = name_classes(&read_dart("a.dart", "int f(int await, dynamic of) => await + of;").unwrap());
+    let dart_expected: List<String> = [
+        "int=Type", "f=Name", "int=Type", "await=Name", "dynamic=Type", "of=Name", "await=Name", "of=Name",
+    ];
+    assert dart == dart_expected;
+    let rust = name_classes(&tree("a.rs", "fn f(union: u8, raw: u8) -> u8 { union + raw }"));
+    let rust_expected: List<String> = [
+        "f=Name", "union=Name", "u8=Type", "raw=Name", "u8=Type", "u8=Type", "union=Name", "raw=Name",
+    ];
+    assert rust == rust_expected;
+    let wado = name_classes(&read_wado("a.wado", "fn f(of: i32, from: i32) -> i32 { return of + from; }").unwrap());
+    let wado_expected: List<String> = [
+        "f=Name", "of=Name", "i32=Type", "from=Name", "i32=Type", "i32=Type", "of=Name", "from=Name",
+    ];
+    assert wado == wado_expected;
 }
 
 test "one logic in two syntaxes is alike by the names it calls" {
