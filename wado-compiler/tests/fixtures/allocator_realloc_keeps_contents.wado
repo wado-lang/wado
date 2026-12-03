@@ -1,0 +1,18 @@
+/// Test that a block `realloc` grows or shrinks keeps the bytes the two sizes
+/// share, as the canonical ABI relies on when it transcodes a string into one.
+use { println, Stdout } from "core:cli";
+
+export fn run() with Stdout {
+    let small = builtin::realloc(0, 0, 1, 4);
+    builtin::store::<u32>(small, 0x0403_0201);
+    let grown = builtin::realloc(small, 4, 1, 64);
+    assert builtin::load::<u32>(grown) == 0x0403_0201;
+    builtin::store::<u8>(grown + 63, 9);
+    let shrunk = builtin::realloc(grown, 64, 1, 2);
+    assert builtin::load::<u16>(shrunk) == 0x0201;
+    builtin::realloc(shrunk, 2, 1, 0);
+    println("ok");
+}
+
+__DATA__
+{"allocator": ["freelist", "debug"], "stdout": "ok\n"}

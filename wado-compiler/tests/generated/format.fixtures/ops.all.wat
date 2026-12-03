@@ -75,7 +75,7 @@
               (unreachable)))))
     )
     (func $realloc (;2;) (type 2) (param i32 i32 i32 i32) (result i32)
-      (local i64 i64)
+      (local i64 i64 i32)
       (if ;; label = @1
         (i32.eqz
           (local.get 3))
@@ -113,7 +113,7 @@
       (local.set 4
         (i64.add
           (i64.extend_i32_u
-            (local.tee 0
+            (local.tee 6
               (select (result i32)
                 (i32.const 4)
                 (local.get 2)
@@ -161,15 +161,52 @@
           (local.get 4)))
       (i32.store
         (i32.sub
-          (local.tee 0
+          (local.tee 2
             (i32.add
               (i32.wrap_i64
                 (local.get 5))
-              (local.get 0)))
+              (local.get 6)))
           (i32.const 4))
         (i32.const -1591939840))
+      (if ;; label = @1
+        (i32.ne
+          (local.get 0)
+          (i32.const 0))
+        (then
+          (memory.copy
+            (local.get 2)
+            (local.get 0)
+            (select (result i32)
+              (local.get 1)
+              (local.get 3)
+              (i32.lt_u
+                (local.get 1)
+                (local.get 3))))
+          (@metadata.code.branch_hint "\00")
+          (if ;; label = @2
+            (i32.ne
+              (i32.load
+                (local.tee 3
+                  (i32.sub
+                    (local.get 0)
+                    (i32.const 4))))
+              (i32.const -1591939840))
+            (then
+              (unreachable)))
+          (i32.store
+            (local.get 3)
+            (i32.const -1))
+          (if ;; label = @2
+            (i32.ne
+              (local.get 1)
+              (i32.const 0))
+            (then
+              (memory.fill
+                (local.get 0)
+                (i32.const 255)
+                (local.get 1))))))
       (return
-        (local.get 0))
+        (local.get 2))
       (unreachable)
     )
   )

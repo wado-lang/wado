@@ -271,7 +271,8 @@ wado dump -O2 --inline-decisions next file.wado  # what the inliner decided, and
 
 `wado lean` translates the named functions of a file, and every function and
 global they read, into Lean definitions over `lean/Wado/Prelude.lean`. It
-compiles for the test world unless `--world` says otherwise. It refuses, naming
+compiles for the test world unless `--world` says otherwise, and translates
+the `freelist` allocator unless `--allocator` says otherwise. It refuses, naming
 the function, what it cannot keep sound, such as a `&mut` place a call also
 reaches through another argument.
 

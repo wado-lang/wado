@@ -118,6 +118,15 @@ jobs:
         with:
           key: release-${{ matrix.target }}
 
+      # `wado build --exe` links against it with no runtime directory of the
+      # user's. A host `--exe` does not link on gets none.
+      - name: Build the runtime library to embed
+        if: matrix.asset_id != 'windows-aarch64'
+        shell: bash
+        run: |
+          dir="$(tools/build-exe-runtime.sh target/exe-runtime target release)"
+          echo "WADO_EMBED_RUNTIME_DIR=$dir" >> "$GITHUB_ENV"
+
       - name: Build wado
         run: cargo build --release -p wado-cli --features dist --target ${{ matrix.target }}
 

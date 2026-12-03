@@ -659,6 +659,38 @@ let b = builtin::load::<bool>(p);
 let c = builtin::load::<char>(p);
 ```
 
+### Allocation
+
+`builtin::realloc(old: i32, old_size: i32, align: i32, new_size: i32) -> i32`
+is the component's `realloc`, which the canonical ABI calls to place in linear
+memory a value it lowers. The canonical ABI fixes its type, and traps where the
+address it returns breaks either of these, in `reallocate` of
+`vendor/component-model/design/mvp/CanonicalABI.md`:
+
+```python
+trap_if(ptr != align_to(ptr, alignment))
+trap_if(ptr + new_byte_length > len(self.opts.memory))
+```
+
+A Wado program calls it under the same rules:
+
+- `align` is a power of two no greater than 16, the widest a Wasm value needs.
+- With `new_size` above 0, it returns a block of `new_size` bytes, aligned to
+  `align`, inside linear memory, that overlaps no block it handed out and was
+  not given back.
+- With `old` not 0, the block at `old`, of `old_size` bytes, is given back. A
+  block it returns in its place holds the bytes the two sizes share, as the
+  canonical ABI expects when it grows a string it transcodes.
+- With `new_size` 0, it returns 0.
+- A program must not give back a block twice, or give back an address it was
+  not handed. What a call that does so does is unspecified: it may trap, or
+  leave the allocator broken.
+
+The address it returns is unspecified, and so is what a block holds where the
+rules above say nothing: past what it kept, or once it is given back. The world
+selects the allocator (see [`#[allocator]`](./spec-attributes.md)), and two
+allocators may answer the same calls differently.
+
 ### Memory64
 
 A program also has a second linear memory, of 64-bit addresses, which the

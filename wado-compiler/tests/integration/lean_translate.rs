@@ -6,15 +6,22 @@
 use crate::common::{block_on, in_memory_host};
 use wado_compiler::{
     CompilerOptions, dump_with_options,
-    lean::{LeanError, PRELUDE_BUILTINS},
+    lean::{ALLOCATOR_BUILTINS, LeanError, PRELUDE_BUILTINS},
 };
 
-/// The translation, or the first function it refused.
+/// The translation, or the first function it refused, over the allocator
+/// `wado lean` translates unless told otherwise.
 fn translate(source: &str, roots: &[&str]) -> Result<String, LeanError> {
+    translate_with(source, roots, "freelist")
+}
+
+/// [`translate`], over `allocator`.
+fn translate_with(source: &str, roots: &[&str], allocator: &str) -> Result<String, LeanError> {
     let host = in_memory_host(&[]);
     let options = CompilerOptions {
         target_world: Some("test".to_string()),
         lean_roots: roots.iter().map(ToString::to_string).collect(),
+        allocator: Some(allocator.to_string()),
         ..CompilerOptions::default()
     };
     let result = block_on(dump_with_options(
@@ -579,21 +586,144 @@ fn recursion_is_refused() {
     assert!(error.message.contains("calls itself"), "{error}");
 }
 
-#[test]
-fn the_builtins_translated_are_those_the_prelude_defines() {
+/// The names `lean/Wado/Prelude.lean` defines in `namespace`, in its order.
+fn prelude_defines(namespace: &str) -> Vec<String> {
     let prelude = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../lean/Wado/Prelude.lean"
     ))
     .unwrap();
-    let (_, builtins) = prelude.split_once("namespace Builtin").unwrap();
-    let (builtins, _) = builtins.split_once("end Builtin").unwrap();
-    let defined: Vec<&str> = builtins
+    let (_, inside) = prelude
+        .split_once(&format!("namespace {namespace}\n"))
+        .unwrap();
+    let (inside, _) = inside.split_once(&format!("end {namespace}\n")).unwrap();
+    inside
         .lines()
         .filter_map(|line| line.strip_prefix("def "))
-        .map(|rest| rest.split_whitespace().next().unwrap())
-        .collect();
-    assert_eq!(defined, PRELUDE_BUILTINS);
+        .map(|rest| rest.split_whitespace().next().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn the_builtins_translated_are_those_the_prelude_defines() {
+    assert_eq!(prelude_defines("Builtin"), PRELUDE_BUILTINS);
+}
+
+#[test]
+fn realloc_runs_the_allocator_the_build_selects() {
+    let source = "pub fn block() -> i32 { return builtin::realloc(0, 0, 1, 1); }\n";
+    for allocator in ["debug", "freelist"] {
+        let lean = translate_with(source, &["block"], allocator).unwrap();
+        let name = format!("«core:allocator/{allocator}_realloc»");
+        assert!(
+            lean.contains(&format!("Wado.Builtin.realloc {name}")),
+            "{lean}"
+        );
+        assert!(lean.contains(&format!("def {name}")), "{lean}");
+        assert!(lean.contains("Wado.Allocator.i32_store"), "{lean}");
+    }
+    let debug = translate_with(source, &["block"], "debug").unwrap();
+    assert!(debug.contains("Wado.Allocator.memory_fill"), "{debug}");
+}
+
+#[test]
+fn the_allocator_builtins_are_those_the_prelude_defines() {
+    assert_eq!(prelude_defines("Allocator"), ALLOCATOR_BUILTINS);
+}
+
+#[test]
+fn unreachable_traps_whatever_the_function_returns() {
+    let source = r#"
+pub fn f(x: i32) -> i32 { if x > 0 { return x; } unreachable(); }
+pub fn g(x: i32) -> i32 { if x > 0 { return x; } builtin::unreachable(); }
+"#;
+    let lean = translate(source, &["f", "g"]).unwrap();
+    assert_eq!(lean.matches("throw .unreachable").count(), 2, "{lean}");
+}
+
+#[test]
+fn a_mutable_global_is_written_where_a_block_ends() {
+    let source = r#"
+global mut count: i32 = 0;
+pub fn f(n: i32, x: i32) -> i32 {
+    for let _ of 0..<n { count += 1; }
+    match x { 1 => count = 5, _ => count = 7 }
+    return count;
+}
+"#;
+    let lean = translate(source, &["f"]).unwrap();
+    let set = "Wado.global_set (α := Int32) \"entry.wado/count\"";
+    assert!(
+        lean.contains(&format!(".Some (_) =>\n      {set} ((← (Wado.global_get")),
+        "{lean}"
+    );
+    assert!(
+        lean.contains(&format!(
+            "then\n    {set} (5 : Int32)\n  else\n    {set} (7 : Int32)\n"
+        )),
+        "{lean}"
+    );
+}
+
+#[test]
+fn a_mutable_global_lives_in_memory() {
+    let source = r#"
+global mut count: i32 = 5;
+pub fn bump() -> i32 { count += 1; return count; }
+"#;
+    let lean = translate(source, &["bump"]).unwrap();
+    assert!(
+        lean.contains("Wado.global_set (α := Int32) \"entry.wado/count\""),
+        "{lean}"
+    );
+    assert!(
+        lean.contains("(Wado.global_get \"entry.wado/count\" count)"),
+        "{lean}"
+    );
+}
+
+#[test]
+fn a_mutable_global_of_another_type_than_an_integer_is_refused() {
+    let source = r#"
+global mut on: bool = false;
+pub fn flip() -> bool { on = !on; return on; }
+"#;
+    let error = translate(source, &["flip"]).unwrap_err();
+    assert!(error.message.contains("a mutable global of"), "{error}");
+}
+
+#[test]
+fn init_runs_the_initializer_of_a_global_only_written() {
+    let source = r#"
+fn seed() -> i32 { return 7; }
+global mut g: i32 = seed();
+pub fn set() { g = 1; }
+"#;
+    let lean = translate(source, &["set"]).unwrap();
+    assert!(
+        lean.contains(
+            "def init : Wado.M Unit := do\n  Wado.global_set (α := Int32) \"entry.wado/g\" (← g)\n"
+        ),
+        "{lean}"
+    );
+}
+
+#[test]
+fn a_global_only_written_whose_initializer_reaches_memory_is_refused() {
+    let source = r#"
+fn seed() -> i32 { return builtin::realloc(0, 0, 1, 4); }
+global mut g: i32 = seed();
+pub fn set() { g = 1; }
+"#;
+    let error = translate(source, &["set"]).unwrap_err();
+    assert!(error.message.contains("it reaches `g`"), "{error}");
+}
+
+#[test]
+fn a_name_lean_reads_as_a_token_is_quoted() {
+    let source = "pub fn meta() -> i32 { return 1; }\npub fn run() -> i32 { return meta(); }\n";
+    let lean = translate(source, &["run"]).unwrap();
+    assert!(lean.contains("def «meta» :"), "{lean}");
 }
 
 #[test]

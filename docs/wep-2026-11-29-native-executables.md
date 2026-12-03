@@ -46,6 +46,11 @@ The release workflow builds the runtime as a static library
 `rustc --print native-static-libs` reports them, so `wado exe` passes
 the linker the same list.
 
+The linker reads files, so `wado build --exe` writes the embedded files once
+into the user cache, under a directory keyed by their content, and links from
+there. `WADO_RUNTIME_DIR` names a directory to link from instead, for a `wado`
+built without the runtime.
+
 The C library is linked statically wherever the platform allows it, so the
 executable needs no particular libc version on the user's machine:
 
@@ -155,10 +160,24 @@ code, all of which Wado emits.
 
 - [x] A `wado-runtime` crate builds `wado-host` without `toolchain`, on wasmtime
   without Cranelift, as a static library that runs an embedded `.cwasm`.
+<<<<<<< HEAD
 - [ ] The release workflow embeds that library and its native library list in
   `wado`. The C code of the runtime's dependencies (ring, ittapi) builds for
   musl with clang as the target's C compiler; no musl toolchain is needed.
 - [x] `wado exe` precompiles the component, writes its object file and
+||||||| 529608971
+- [ ] The release workflow embeds that library and its native library list in
+  `wado`. The C code of the runtime's dependencies (ring, ittapi) builds for
+  musl with clang as the target's C compiler; no musl toolchain is needed.
+- [x] `wado build --exe` precompiles the component, writes its object file and
+=======
+- [x] The release workflow embeds that library and its native library list in
+  `wado`, on every host `--exe` links on. The C code of the runtime's
+  dependencies (ring, ittapi) builds for musl with clang as the target's C
+  compiler; no musl toolchain is needed. `tools/test-exe.sh` links through the
+  embedded runtime, as a release `wado` does.
+- [x] `wado build --exe` precompiles the component, writes its object file and
+>>>>>>> origin/main
   runs the linker on Linux and macOS (x86_64 and aarch64) and on x86_64 Windows.
   On a change to what an executable is linked from, CI runs
   `tools/test-exe.sh`, which links one and runs it, on x86_64 and aarch64 Linux,

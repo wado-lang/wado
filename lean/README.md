@@ -33,7 +33,10 @@ the RFCs are the standard instead:
   translated function runs in, and the meaning of each operation Lean's own
   does not give, each citing the sentence of the specification it follows. A
   loop is `Wado.loop`, a structural recursion on the fuel over the locals its
-  body writes, so a proof about a loop is an induction.
+  body writes, so a proof about a loop is an induction. Linear memory is
+  Wasm's, pages of zeros that `memory.grow` adds to, and `realloc` runs the
+  translated `core:allocator`, so blocks lie where the Wasm build puts them,
+  for a build and a run [AGENTS.md](./AGENTS.md#rules) describes.
 - `TranslatedChecksums.lean` checks `core:zlib`'s checksums, as `wado lean`
   translates them into `Translated/Zlib.lean`, against `Zlib/Checksum.lean`.
 - `TranslatedLoops.lean` checks the translation of `harness/loops.wado`, whose
@@ -43,15 +46,18 @@ the RFCs are the standard instead:
 - `TranslatedTraps.lean` checks the translation of `harness/traps.wado`,
   whose functions trap ahead of a unit payload, a panic or a guard's arm, on
   an array slot or a byte of linear memory never written, on a byte read
-  after its block was freed, on a write outside every live block, and on a
-  double free, and drop a value moved into a call once, against what its tests
-  assert.
+  after its block was freed or grown into another, and on a double free or a free whose allocator
+  record was overwritten, and drop a value moved into a call once, against
+  what its tests assert.
+- `TranslatedGlobals.lean` checks the translation of `harness/globals.wado`,
+  whose functions trap in an initializer of a global they only write, or read
+  on a branch not taken, which `init` runs first as Wasm does.
 - `TranslatedDeflate.lean` runs `core:zlib`'s whole compressor and
   decompressor, as `wado lean` translates `harness/zlib_entry.wado` into
   `Translated/Deflate.lean`. What `deflate` writes at each level, `inflate`
   reads back. For one sample at level 9, the bytes match what the Wasm build
-  writes. Linear memory is a byte array that grows and never reuses what it
-  frees, and the compressor never reads a byte of it that it did not write.
+  writes, and the compressor never reads a byte of linear memory that it did
+  not write.
 
 ### Running
 
@@ -79,13 +85,16 @@ Each disagreement is printed, and its stream is kept beside the corpus.
 mise run lean-translate
 ```
 
-This translates `adler32`, `adler32_combine`, `crc32` and `crc32_combine` from
-`core:zlib`'s source, the functions of `harness/loops.wado` and
-`harness/traps.wado`, and `inflate` and `deflate` of `harness/zlib_entry.wado`,
-into `Translated/`, which `.gitignore` keeps out of the repository. It then
-builds `TranslatedChecksums.lean`, `TranslatedLoops.lean`,
-`TranslatedTraps.lean` and `TranslatedDeflate.lean`, whose checks run the
-translations on the same inputs as the definitions and the Wado tests.
+This first writes the words Lean reads as tokens, which `wado lean` quotes in a
+name, to `wado-compiler/src/lean_reserved_words.txt`. It then translates
+`adler32`, `adler32_combine`, `crc32` and `crc32_combine` from `core:zlib`'s
+source, the functions of `harness/loops.wado`, `harness/traps.wado` and
+`harness/globals.wado`, and `inflate` and `deflate` of
+`harness/zlib_entry.wado`, into `Translated/`, which `.gitignore` keeps out of
+the repository. Last, it builds `TranslatedChecksums.lean`,
+`TranslatedLoops.lean`, `TranslatedTraps.lean`, `TranslatedGlobals.lean` and
+`TranslatedDeflate.lean`, whose checks run the translations on the same inputs
+as the definitions and the Wado tests.
 
 ### What is proved
 
@@ -164,9 +173,10 @@ the Lean decoder by a factor of three.
 - [ ] Prove the translated checksums equal their definitions on every input
 - [x] Translate variants, `match`, `LinearArray` and SIMD, and run the
   translated `inflate` and `deflate`
-- [ ] Refuse every local or field holding a `&` to a place of a type mutated
-  in place, in place of the analysis of when one goes stale
-- [ ] Translate `core:allocator` in place of `Mem`'s own `realloc`, so a
+- [ ] Translate a `&` to a place of a type mutated in place as Wado means it,
+  a read through it seeing what the place holds then, in place of refusing
+  one held across a write
+- [x] Translate `core:allocator` in place of `Mem`'s own `realloc`, so a
   translation lays blocks out as the Wasm build does
 - [ ] Translate recursion
 - [ ] Prove the translated `inflate` inverts the translated `deflate`
