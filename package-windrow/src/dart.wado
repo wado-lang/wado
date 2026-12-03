@@ -76,13 +76,16 @@ global GRAMMAR: Grammar = Grammar {
     ],
     marks_test,
     sequence: RK_STATEMENTS as i32,
+    // A function type's parameter name only documents the parameter: a copy
+    // may rename it, and it binds nothing.
     declares: [
         RK_FUNCTION_SIGNATURE as i32, RK_GETTER_SIGNATURE as i32, RK_SETTER_SIGNATURE as i32, RK_ENUM_ENTRY as i32,
+        RK_NORMAL_PARAMETER_TYPE as i32,
     ],
     binds: [
         RK_INITIALIZED_IDENTIFIER as i32, RK_DECLARED_IDENTIFIER as i32, RK_SIMPLE_FORMAL_PARAMETER as i32,
         RK_FUNCTION_FORMAL_PARAMETER as i32, RK_VARIABLE_PATTERN as i32, RK_TYPE_PARAMETER as i32, RK_LABEL as i32,
-        RK_CATCH_PART as i32, RK_NORMAL_PARAMETER_TYPE as i32,
+        RK_CATCH_PART as i32,
     ],
     // Dart's grammar reads `x` in `final (x, y) = p;` as a constant pattern,
     // which binds there and names a constant in a `case`.
