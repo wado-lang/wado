@@ -102,7 +102,7 @@ impl Cmd {
             Self::Run | Self::Serve => "[options] [file.wado]",
             Self::Check => "[options] [file.wado | dir]",
             Self::Compile => "[options] <file.wado>",
-            Self::Exe => "[options] [file.wado] -o <file>",
+            Self::Exe => "[options] [file.wado]",
             Self::Wit => "[options] [file.wado | dir]",
             Self::Test => "[options] [files or dirs...]",
             Self::Format | Self::Dump => "[options] <file.wado>...",

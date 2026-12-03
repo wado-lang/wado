@@ -15,8 +15,8 @@ platform. A build therefore only has to target the host it runs on.
 
 ### `wado exe` links a native executable
 
-`wado exe [<file.wado>] -o <file>` builds the program and links it, with the
-host's C toolchain, into one executable for the host. The executable holds:
+`wado exe [<file.wado>]` builds the program and links it, with the host's C
+toolchain, into one executable for the host. The executable holds:
 
 - the Wado runtime: `wado-host` without its `toolchain` feature, on a wasmtime
   that has no Cranelift;
@@ -29,6 +29,11 @@ writes every world the manifest declares to `build/`. Linking takes one world,
 the command, and the C toolchain besides, so as a flag it excluded most of what
 `build` takes: `-o`, `--lib`, `--world`, `--embed-wit` and `--embed-metadata`.
 As a subcommand it takes `-o` for the executable and none of the rest.
+
+Without `-o`, the executable goes in the current directory, named after the
+program as `go build` and `deno compile` name theirs: after `[package].name`
+when the manifest names the entry, else after the file given, its `.wado`
+dropped. Windows adds `.exe`.
 
 ### The release `wado` carries the runtime as a static library
 

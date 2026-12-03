@@ -24,7 +24,7 @@ Commands:
   fetch [options]                           Download the project's registry dependencies
   clean [options]                           Evict derived cache state (git worktrees)
   build [options]                           Build the project's worlds from wado.toml
-  exe [options] [file.wado] -o <file>       Link a Wado CLI program into a native executable
+  exe [options] [file.wado]                 Link a Wado CLI program into a native executable
   compile [options] <file.wado>             Compile a single Wado source file
   check [options] [file.wado | dir]         Verify a source file and its Kiln generators
   run [options] [file.wado]                 Compile and run a Wado CLI program

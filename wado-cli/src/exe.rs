@@ -20,11 +20,11 @@ use wasmtime::{Engine, OptLevel};
 use crate::args;
 use crate::build::{KNOBS, build_for_driver};
 use crate::knobs::{CompileKnobs, HostKnobOpt, HostKnobs};
-use crate::manifest::{self, EntryPointKind};
+use crate::manifest::{self, EntryPointKind, ResolvedInput};
 
 pub struct ExeOptions {
     input: Option<String>,
-    output: PathBuf,
+    output: Option<PathBuf>,
     knobs: CompileKnobs,
     pub host: HostKnobs,
 }
@@ -44,7 +44,7 @@ impl Opt {
                 long: None,
                 short: Some('o'),
                 value: Some("<file>"),
-                desc: "The executable to write (required)",
+                desc: "The executable to write (default: named after the package,\nor after the file given, in the current directory)",
             },
             Self::Help => args::HELP_SPEC,
         }
@@ -53,7 +53,7 @@ impl Opt {
 
 fn format_usage() -> String {
     let mut buf = String::new();
-    writeln!(buf, "Usage: wado exe [options] [file.wado] -o <file>").unwrap();
+    writeln!(buf, "Usage: wado exe [options] [file.wado]").unwrap();
     writeln!(buf).unwrap();
     writeln!(
         buf,
@@ -104,12 +104,6 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<ExeOptions, CliExit> {
         }
     }
 
-    let Some(output) = output else {
-        return Err(CliExit::error_with_usage(
-            "`-o <file>` names the executable to write",
-            &usage,
-        ));
-    };
     Ok(ExeOptions {
         input,
         output,
@@ -121,16 +115,44 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<ExeOptions, CliExit> {
 pub async fn run(opts: ExeOptions) -> Result<(), CliExit> {
     let kind = EntryPointKind::Command;
     let linker = Linker::find()?;
-    let entry = manifest::resolve_input(opts.input, kind, &format_usage())?;
+    let resolved = manifest::resolve_input_with_project(opts.input, kind, &format_usage())?;
+    let output = match opts.output {
+        Some(output) => output,
+        None => named_after_program(&resolved)?,
+    };
     let opt_level = opts.knobs.opt_level.to_wasmtime();
     let wasm = Box::pin(build_for_driver(
-        &entry,
+        &resolved.entry,
         kind,
         opts.knobs,
         WadoHost::Runtime,
     ))
     .await?;
-    linker.link(&wasm, opt_level, &opts.output)
+    linker.link(&wasm, opt_level, &output)
+}
+
+/// The executable named after the program, in the current directory: after
+/// the package when its manifest named the entry, else after the file.
+fn named_after_program(resolved: &ResolvedInput) -> Result<PathBuf, CliExit> {
+    let name = match &resolved.project {
+        Some(project) => {
+            let package = project.manifest.package.as_ref().ok_or_else(|| {
+                CliExit::error(
+                    "wado.toml has no [package] to name the executable after; name it with `-o`",
+                )
+            })?;
+            package.name.clone()
+        }
+        None => Path::new(&resolved.entry)
+            .file_stem()
+            .expect("a file named directly has a name")
+            .to_string_lossy()
+            .into_owned(),
+    };
+    Ok(PathBuf::from(format!(
+        "{name}{}",
+        std::env::consts::EXE_SUFFIX
+    )))
 }
 
 /// The hosts `wado exe` links on.
@@ -403,4 +425,43 @@ fn macho_build_version(architecture: Architecture) -> object::write::MachOBuildV
         Version::new(10, 12, 0)
     };
     version
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::named_after_program;
+    use crate::manifest::{EntryPointKind, resolve_input_with_project};
+
+    fn default_output(input: String) -> PathBuf {
+        let resolved =
+            resolve_input_with_project(Some(input), EntryPointKind::Command, "").unwrap();
+        named_after_program(&resolved).unwrap()
+    }
+
+    #[test]
+    fn a_file_names_the_executable_after_itself() {
+        let expected = format!("hello{}", std::env::consts::EXE_SUFFIX);
+        assert_eq!(
+            default_output("example/hello.wado".into()),
+            PathBuf::from(expected)
+        );
+    }
+
+    #[test]
+    fn a_package_names_the_executable_after_itself() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(
+            tmp.path().join("wado.toml"),
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
+        )
+        .unwrap();
+        let expected = format!("app{}", std::env::consts::EXE_SUFFIX);
+        assert_eq!(
+            default_output(tmp.path().to_string_lossy().into_owned()),
+            PathBuf::from(expected)
+        );
+    }
 }
