@@ -96,8 +96,11 @@ pub struct Semantics {
     pub(crate) fact_home: IndexMap<(AstId, FactKind), u32>,
     /// TIR modules produced by [`crate::elaborator::Elaborator::build_tir_from_state`].
     /// The batch compiler consumes these directly, and only when complete.
-    /// Otherwise they hold the modules whose declarations were clean, less
-    /// each body whose walk logged an error.
+    /// Otherwise a module is left out when its source has a syntax error, its
+    /// decl pass logged one, its walk logged one outside every body, or a
+    /// misplaced `unchecked` or `#[wire(tag)]` fault is in it. Each module kept
+    /// lacks the bodies whose walk logged an error, so its calls and reads may
+    /// name a function or global no module holds.
     pub(crate) tir_modules: IndexMap<ModuleSource, TirModule>,
     /// Source-level liveness produced between `annotate_bodies` and `reify`.
     /// `dead_items` feeds the unused-diagnostics emitter; `emit_live` is the
@@ -2425,14 +2428,7 @@ mod tests {
         let kept: Vec<String> = (lib.functions.iter())
             .map(|f| f.borrow().name.clone())
             .collect();
-        assert!(
-            kept.iter().any(|name| name.contains("live")),
-            "kept {kept:?}"
-        );
-        assert!(
-            !kept.iter().any(|name| name.contains("dead")),
-            "kept {kept:?}"
-        );
+        assert_eq!(kept, ["live"]);
     }
 
     /// A body's error keeps only that body from reify: its module's other
@@ -2453,17 +2449,45 @@ mod tests {
             .iter()
             .map(|f| f.borrow().name.clone())
             .collect();
-        assert!(
-            kept.iter().any(|name| name.contains("clean")),
-            "kept {kept:?}"
-        );
-        assert!(
-            kept.iter().any(|name| name.contains("run")),
-            "kept {kept:?}"
-        );
-        assert!(
-            !kept.iter().any(|name| name.contains("broken")),
-            "kept {kept:?}"
+        assert_eq!(kept, ["clean", "run"]);
+    }
+
+    /// A trait's default body that its own reading rejects is not reified from
+    /// an impl's reading that happens to accept it.
+    #[test]
+    fn a_trait_body_the_trait_rejects_keeps_its_module_from_reify() {
+        let host = InMemoryCompilerHost::new();
+        let sem = block_on(semantics(
+            "trait T { fn f(&self) -> i32 { return self.g(); } }
+             struct S {}
+             impl S { fn g(&self) -> i32 { return 1; } }
+             impl T for S {}
+             export fn run() { let s = S {}; s.f(); }",
+            &host,
+            Some("entry.wado"),
+        ));
+        assert!(!sem.is_complete());
+        assert!(!sem.tir_modules.contains_key(&sem.entry_module_source));
+    }
+
+    /// A test is named by its place among the module's tests, so a faulted
+    /// test reify skips renames none after it.
+    #[test]
+    fn a_faulted_test_renames_no_later_test() {
+        let last_test_name = |first: &str| {
+            let host = InMemoryCompilerHost::new();
+            let sem = block_on(semantics(
+                &format!("test {{ {first} }} test {{ assert 1 == 1; }}"),
+                &host,
+                Some("entry.wado"),
+            ));
+            let module = &sem.tir_modules[&sem.entry_module_source];
+            let last = module.tests.last().expect("the second test reifies");
+            last.function_name.clone()
+        };
+        assert_eq!(
+            last_test_name("missing();"),
+            last_test_name("assert 1 == 1;")
         );
     }
 

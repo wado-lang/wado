@@ -1,0 +1,20 @@
+// A body whose walk failed is not judged again by the `unchecked` check: its
+// callee never resolved, so the check would blame the call for that too.
+fn broken() -> i32 {
+    return unchecked nope(1);
+}
+
+fn clean() -> i32 {
+    return 1;
+}
+
+export fn run() {
+    broken();
+    clean();
+}
+
+__DATA__
+{
+  "compile_error": "unknown function 'nope'",
+  "compile_errors_not_contains": ["`contract` clause"]
+}

@@ -39,8 +39,9 @@ pub(crate) struct ModuleSemantics {
     pub(crate) faulted_bodies: IndexSet<BodyKey>,
 }
 
-/// A body reify emits a function from: a function, method, test or global
-/// initializer of its own, or a trait default method one impl inherits.
+/// A body reify emits a function from: a function, method, operation default,
+/// test or global initializer of its own, or a trait default method one impl
+/// inherits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum BodyKey {
     Own(AstId),

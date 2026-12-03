@@ -1015,7 +1015,14 @@ impl<'a> Reify<'a> {
 
         let mut tir_module = TirModule::new(module_source);
 
+        // A test is named by its place among the module's tests, as the body
+        // walk names it, whichever of them reify emits.
+        let mut tests_before = 0usize;
         for item in &module.items {
+            let test_index = tests_before;
+            if matches!(item, Item::Test(_)) {
+                tests_before += 1;
+            }
             if let Some(body) = own_body(item)
                 && self.faulted(body)
             {
@@ -1068,7 +1075,6 @@ impl<'a> Reify<'a> {
                         .push(self.reify_variant_decl(variant_decl));
                 }
                 Item::Test(test_decl) => {
-                    let test_index = tir_module.tests.len();
                     let module_is_todo = module.has_todo();
                     if let Some((tir_func, tir_test)) =
                         self.reify_test_decl(test_decl, test_index, module_is_todo)
