@@ -389,9 +389,10 @@ impl<'a> Translator<'a> {
     /// one never written traps.
     fn slot(&mut self, elem: TypeId, function: &str) -> Result<String, LeanError> {
         let ty = self.ty(elem, function)?;
-        Ok(match is_gc_ref(elem, self.tt) {
-            true => format!("(Option {ty})"),
-            false => ty,
+        Ok(if is_gc_ref(elem, self.tt) {
+            format!("(Option {ty})")
+        } else {
+            ty
         })
     }
 
@@ -2315,9 +2316,10 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         for (ty, binder) in type_args.iter().zip(["α", "β"]) {
             // An array builtin's type parameter is its element, and `Wado.Builtin`
             // takes what the array's slot holds.
-            let ty = match name.starts_with("array_") {
-                true => self.tr.slot(*ty, &self.name)?,
-                false => self.ty(*ty)?,
+            let ty = if name.starts_with("array_") {
+                self.tr.slot(*ty, &self.name)?
+            } else {
+                self.ty(*ty)?
             };
             parts.push(format!("({binder} := {ty})"));
         }
