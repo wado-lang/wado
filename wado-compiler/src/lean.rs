@@ -109,6 +109,7 @@ pub fn translate(flat: &FlatPackage, roots: &[String]) -> Result<String, LeanErr
         param_writes: RefCell::default(),
         defs: String::new(),
         type_defs: String::new(),
+        initializers: Vec::new(),
         refused: Vec::new(),
     };
     for root in roots {
@@ -136,7 +137,14 @@ pub fn translate(flat: &FlatPackage, roots: &[String]) -> Result<String, LeanErr
     out.push_str("namespace Translated\n\n");
     out.push_str(&tr.type_defs);
     out.push_str(&tr.defs);
-    out.push_str("end Translated\n");
+    out.push_str(
+        "/-- Runs the initializers Wasm runs before an export: those of the globals\n\
+         the translated functions reach. -/\ndef init : Wado.M Unit := do\n",
+    );
+    for statement in &tr.initializers {
+        writeln!(out, "  {statement}").unwrap();
+    }
+    out.push_str("  return ()\n\nend Translated\n");
     Ok(out)
 }
 
@@ -160,6 +168,8 @@ struct Translator<'a> {
     param_writes: RefCell<IndexMap<FreeFunctionName, Vec<(usize, Vec<String>)>>>,
     defs: String,
     type_defs: String,
+    /// The statements of `initialize`: one per deferred initializer reached.
+    initializers: Vec<String>,
     refused: Vec<LeanError>,
 }
 
@@ -214,8 +224,7 @@ impl<'a> Translator<'a> {
     }
 
     /// The Lean type of the mutable global `name` of `module`, which `function`
-    /// reads or writes. A write needs no more: Wasm runs an initializer only
-    /// for a read.
+    /// reads or writes.
     fn mutable_global_type(
         &mut self,
         module: &ModuleSource,
@@ -258,30 +267,43 @@ impl<'a> Translator<'a> {
         } else {
             self.ty(global.ty, reader)?
         };
-        let (body, touches_memory) = match &global.init {
+        let (body, touches_memory, deferred) = match &global.init {
             GlobalInit::Direct(value) => {
                 let mut w = FunctionWriter::bare(self, reader.to_string());
                 let value = w.expr(value)?;
-                (format!("do return {value}"), w.touches_memory)
+                (format!("do return {value}"), w.touches_memory, false)
             }
             GlobalInit::Deferred(_) => {
                 let init =
                     FreeFunctionName::from_module_source(module, &global_init_function(name));
                 self.function(&init);
                 let touches_memory = self.touching_memory.contains(&init);
-                (self.lean_name(&init), touches_memory)
+                (self.lean_name(&init), touches_memory, true)
             }
         };
         if touches_memory {
             return Err(LeanError {
                 function: reader.to_string(),
                 message: format!(
-                    "it reads `{name}`, whose initializer reaches linear memory or a mutable \
+                    "it reaches `{name}`, whose initializer reaches linear memory or a mutable \
                      global, and only one that reaches neither is translated"
                 ),
             });
         }
         writeln!(self.defs, "def {lean} : Wado.M {ty} := {body}\n").unwrap();
+        // Wasm runs a deferred initializer before the entry point, where a
+        // trap in it stops the call whether or not the call reads the global.
+        // A direct one is a constant.
+        if deferred {
+            self.initializers.push(if mutable {
+                format!(
+                    "Wado.global_set (α := {ty}) {} (← {lean})",
+                    global_key(module, name)
+                )
+            } else {
+                format!("let _ ← {lean}")
+            });
+        }
         self.done.insert(key);
         Ok((read, mutable))
     }
@@ -568,53 +590,9 @@ fn is_integer(tt: &TypeTable, id: TypeId) -> bool {
     matches!(tt.get(id), ResolvedType::Primitive(p) if p.int_range().is_some())
 }
 
-/// Words Lean reserves, which a Wado name may still be.
-const LEAN_KEYWORDS: &[&str] = &[
-    "abbrev",
-    "at",
-    "break",
-    "by",
-    "calc",
-    "class",
-    "continue",
-    "def",
-    "deriving",
-    "do",
-    "else",
-    "end",
-    "example",
-    "for",
-    "from",
-    "fun",
-    "have",
-    "if",
-    "import",
-    "in",
-    "inductive",
-    "instance",
-    "let",
-    "match",
-    "mut",
-    "namespace",
-    "open",
-    "partial",
-    "private",
-    "protected",
-    "repeat",
-    "return",
-    "section",
-    "show",
-    "structure",
-    "then",
-    "theorem",
-    "unless",
-    "variable",
-    "where",
-    "with",
-    "Prop",
-    "Sort",
-    "Type",
-];
+/// The words Lean's parser reads as tokens, one per line, which a Wado name may
+/// still be. `lean/ReservedWords.lean` writes them.
+const LEAN_RESERVED_WORDS: &str = include_str!("lean_reserved_words.txt");
 
 /// The `core:builtin` functions `Wado.Builtin` defines, in its order. A test
 /// holds this to `lean/Wado/Prelude.lean`.
@@ -697,8 +675,8 @@ pub const ALLOCATOR_BUILTINS: &[&str] = &["i32_load", "i32_store", "memory_fill"
 /// of the same spelling would shadow.
 const LEAN_NAMES_READ: &[&str] = &[
     "Array", "Bool", "Int16", "Int32", "Int64", "Int8", "Nat", "Option", "UInt16", "UInt32",
-    "UInt64", "UInt8", "Unit", "Wado", "decide", "default", "false", "pure", "some", "throw",
-    "true",
+    "UInt64", "UInt8", "Unit", "Wado", "decide", "default", "false", "init", "pure", "some",
+    "throw", "true",
 ];
 
 /// `name` as a Lean identifier: as it is where Lean reads it so, and in
@@ -717,7 +695,7 @@ fn ident(name: &str) -> String {
         .next()
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-        && !LEAN_KEYWORDS.contains(&name);
+        && !LEAN_RESERVED_WORDS.lines().any(|word| word == name);
     if plain {
         name.to_string()
     } else {
@@ -1322,10 +1300,10 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 name,
                 value,
             } => {
+                self.global(module_source, name)?;
                 let ty = self
                     .tr
                     .mutable_global_type(module_source, name, &self.name)?;
-                self.touches_memory = true;
                 let key = global_key(module_source, name);
                 let value = self.expr(value)?;
                 self.line(&format!("Wado.global_set (α := {ty}) {key} {value}"));

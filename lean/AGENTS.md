@@ -26,6 +26,10 @@ fast the models run.
   - The build calls no embedded Wasm asset, whose pages would move the heap.
   - The run starts from a fresh instance, in which nothing has allocated, not
     even a host lifting an argument.
+  - The translation's `init` runs before the function, and no initializer it
+    leaves out traps. Wasm runs the initializer of every global the build
+    keeps before an export; `init` runs those of the globals the translated
+    functions reach.
   - The host refuses nothing Wasm allows: memory to 4 GiB, GC objects, and the
     call stack the program's call graph needs.
   - `wado lean`'s check for a `&` held across a write to its place, a

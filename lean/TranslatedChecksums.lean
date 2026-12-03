@@ -23,7 +23,8 @@ of `n` iterations takes `n + 1`, the last for the test that leaves it, and the
 longest is one iteration a byte, or the 256 that build the CRC-32 table. -/
 def whole (f : UInt32 → «core:prelude/list.wado/List<u8>» → Int32 → Int32 → Wado.M UInt32)
     (init : UInt32) (bytes : ByteArray) : Option UInt32 :=
-  (Wado.run (max bytes.size 256 + 1) (f init (list bytes) 0 (Int32.ofNat bytes.size))).toOption
+  (Wado.run (max bytes.size 256 + 1)
+    (Translated.init *> f init (list bytes) 0 (Int32.ofNat bytes.size))).toOption
 
 def samples : List ByteArray :=
   ["", "a", "123456789", String.ofList (List.replicate 6000 'z')].map String.toUTF8 ++

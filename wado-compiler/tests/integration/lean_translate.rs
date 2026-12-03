@@ -693,17 +693,37 @@ pub fn flip() -> bool { on = !on; return on; }
 }
 
 #[test]
-fn a_global_written_and_never_read_needs_no_initializer() {
+fn init_runs_the_initializer_of_a_global_only_written() {
     let source = r#"
-fn seed() -> i32 { return builtin::realloc(0, 0, 1, 4); }
+fn seed() -> i32 { return 7; }
 global mut g: i32 = seed();
 pub fn set() { g = 1; }
 "#;
     let lean = translate(source, &["set"]).unwrap();
     assert!(
-        lean.contains("Wado.global_set (α := Int32) \"entry.wado/g\" (1 : Int32)"),
+        lean.contains(
+            "def init : Wado.M Unit := do\n  Wado.global_set (α := Int32) \"entry.wado/g\" (← g)\n"
+        ),
         "{lean}"
     );
+}
+
+#[test]
+fn a_global_only_written_whose_initializer_reaches_memory_is_refused() {
+    let source = r#"
+fn seed() -> i32 { return builtin::realloc(0, 0, 1, 4); }
+global mut g: i32 = seed();
+pub fn set() { g = 1; }
+"#;
+    let error = translate(source, &["set"]).unwrap_err();
+    assert!(error.message.contains("it reaches `g`"), "{error}");
+}
+
+#[test]
+fn a_name_lean_reads_as_a_token_is_quoted() {
+    let source = "pub fn meta() -> i32 { return 1; }\npub fn run() -> i32 { return meta(); }\n";
+    let lean = translate(source, &["run"]).unwrap();
+    assert!(lean.contains("def «meta» :"), "{lean}");
 }
 
 #[test]

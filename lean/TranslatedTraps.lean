@@ -24,12 +24,12 @@ namespace TranslatedTraps
 
 /-- The trap `f` stops at, or `none` where it answers. -/
 def trap (f : Wado.M α) : Option Wado.Trap :=
-  match Wado.run 100 f with
+  match Wado.run 100 (init *> f) with
   | .ok _ => none
   | .error e => some e
 
 /-- What `f` answers, or `none` where it traps. -/
-def answer (f : Wado.M α) : Option α := (Wado.run 100 f).toOption
+def answer (f : Wado.M α) : Option α := (Wado.run 100 (init *> f)).toOption
 
 #guard trap (wrap 0) == some .divideByZero
 #guard trap (wrap 1) == none

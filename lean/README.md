@@ -49,6 +49,9 @@ the RFCs are the standard instead:
   after its block was freed, and on a double free or a free whose allocator
   record was overwritten, and drop a value moved into a call once, against
   what its tests assert.
+- `TranslatedGlobals.lean` checks the translation of `harness/globals.wado`,
+  whose functions trap in an initializer of a global they only write, or read
+  on a branch not taken, which `init` runs first as Wasm does.
 - `TranslatedDeflate.lean` runs `core:zlib`'s whole compressor and
   decompressor, as `wado lean` translates `harness/zlib_entry.wado` into
   `Translated/Deflate.lean`. What `deflate` writes at each level, `inflate`
@@ -82,13 +85,16 @@ Each disagreement is printed, and its stream is kept beside the corpus.
 mise run lean-translate
 ```
 
-This translates `adler32`, `adler32_combine`, `crc32` and `crc32_combine` from
-`core:zlib`'s source, the functions of `harness/loops.wado` and
-`harness/traps.wado`, and `inflate` and `deflate` of `harness/zlib_entry.wado`,
-into `Translated/`, which `.gitignore` keeps out of the repository. It then
-builds `TranslatedChecksums.lean`, `TranslatedLoops.lean`,
-`TranslatedTraps.lean` and `TranslatedDeflate.lean`, whose checks run the
-translations on the same inputs as the definitions and the Wado tests.
+This first writes the words Lean reads as tokens, which `wado lean` quotes in a
+name, to `wado-compiler/src/lean_reserved_words.txt`. It then translates
+`adler32`, `adler32_combine`, `crc32` and `crc32_combine` from `core:zlib`'s
+source, the functions of `harness/loops.wado`, `harness/traps.wado` and
+`harness/globals.wado`, and `inflate` and `deflate` of
+`harness/zlib_entry.wado`, into `Translated/`, which `.gitignore` keeps out of
+the repository. Last, it builds `TranslatedChecksums.lean`,
+`TranslatedLoops.lean`, `TranslatedTraps.lean`, `TranslatedGlobals.lean` and
+`TranslatedDeflate.lean`, whose checks run the translations on the same inputs
+as the definitions and the Wado tests.
 
 ### What is proved
 

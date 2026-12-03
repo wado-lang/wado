@@ -1,0 +1,35 @@
+//! Globals whose initializers trap. Wasm runs every initializer before the
+//! entry point, whether or not the call reaches the global, so each function
+//! here traps: `TranslatedGlobals.lean` runs their translations after
+//! `init` and expects the same.
+
+fn stop() -> i32 {
+    panic("initializer");
+}
+
+global mut WRITTEN: i32 = stop();
+
+global READ: i32 = stop();
+
+/// Writes a global it never reads.
+pub fn write() {
+    WRITTEN = 1;
+}
+
+/// Reads a global only where `read` holds.
+pub fn branch(read: bool) -> i32 {
+    if read {
+        return READ;
+    }
+    return 0;
+}
+
+#[expect_trap]
+test "a global written and never read runs its initializer" {
+    write();
+}
+
+#[expect_trap]
+test "a global read on a branch not taken runs its initializer" {
+    branch(false);
+}
