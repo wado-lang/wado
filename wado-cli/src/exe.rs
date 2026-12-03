@@ -1,22 +1,172 @@
-//! `wado build --exe`: the component precompiled for the runtime library, put
-//! in an object file of its own, and linked with that library into one native
-//! executable. See [WEP: Native Executables](../../docs/wep-2026-11-29-native-executables.md).
+//! `wado exe`: the `wasi:cli/command` component `wado run` would run,
+//! precompiled for the runtime library, put in an object file of its own, and
+//! linked with that library into one native executable. See
+//! [WEP: Native Executables](../../docs/wep-2026-11-29-native-executables.md).
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use lexopt::Arg::Value;
 use object::write::{Object, StandardSection, Symbol, SymbolSection};
 use object::{
     Architecture, BinaryFormat, Endianness, SectionKind, SymbolFlags, SymbolKind, SymbolScope,
 };
+use wado_compiler::WadoHost;
 use wado_host::atomic_write::write_atomic;
 use wado_host::exe::{COMPONENT_LEN_SYMBOL, COMPONENT_SYMBOL, precompile_config};
 use wado_host::options::CliExit;
 use wasmtime::{Engine, OptLevel};
 
+use crate::args;
+use crate::build::{KNOBS, build_for_driver};
 use crate::cache::user_cache_dir;
+use crate::knobs::{CompileKnobs, HostKnobOpt, HostKnobs};
+use crate::manifest::{self, EntryPointKind, ResolvedInput};
 
-/// The hosts `--exe` links on.
+pub struct ExeOptions {
+    input: Option<String>,
+    output: Option<PathBuf>,
+    knobs: CompileKnobs,
+    pub host: HostKnobs,
+}
+
+#[derive(Clone, Copy)]
+enum Opt {
+    Output,
+    Help,
+}
+
+impl Opt {
+    const ALL: &[Self] = &[Self::Output, Self::Help];
+
+    const fn spec(self) -> args::OptSpec {
+        match self {
+            Self::Output => args::OptSpec {
+                long: None,
+                short: Some('o'),
+                value: Some("<file>"),
+                desc: "The executable to write (default: named after the package,\nor after the file given, in the current directory)",
+            },
+            Self::Help => args::HELP_SPEC,
+        }
+    }
+}
+
+fn format_usage() -> String {
+    let mut buf = String::new();
+    writeln!(buf, "Usage: wado exe [options] [file.wado]").unwrap();
+    writeln!(buf).unwrap();
+    writeln!(
+        buf,
+        "Link the wasi:cli/command program `wado run` would run into a native executable\n\
+         for this host. Without a file, the package's command world is the program."
+    )
+    .unwrap();
+    writeln!(buf).unwrap();
+    writeln!(buf, "Options:").unwrap();
+    write!(
+        buf,
+        "{}",
+        args::OptsHelp::default()
+            .add(Opt::ALL, |o| o.spec())
+            .add(KNOBS, |o| o.spec())
+            .add(HostKnobOpt::ALL, |o| o.spec())
+            .add(args::ParamOpt::ALL, |o| o.spec())
+            .render()
+    )
+    .unwrap();
+    buf
+}
+
+pub fn parse_args(mut parser: lexopt::Parser) -> Result<ExeOptions, CliExit> {
+    let usage = format_usage();
+    let mut input: Option<String> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut knobs = CompileKnobs::default();
+    let mut host = HostKnobs::default();
+
+    while let Some(arg) = args::next_arg(&mut parser)? {
+        if let Some(k) = args::match_opt(&arg, KNOBS, |k| k.spec()) {
+            knobs.apply(k, &mut parser)?;
+        } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
+            host.apply(h);
+        } else if let Some(p) = args::match_opt(&arg, args::ParamOpt::ALL, |p| p.spec()) {
+            args::apply_param_opt(&mut knobs.params, p, &mut parser)?;
+        } else if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
+            match opt {
+                Opt::Output => output = Some(args::require_string(&mut parser)?.into()),
+                Opt::Help => return Err(CliExit::help(usage)),
+            }
+        } else if let Value(val) = arg {
+            args::reject_multiple_inputs(&input)?;
+            input = Some(val.to_string_lossy().into_owned());
+        } else {
+            return Err(args::unexpected_arg(arg, &usage));
+        }
+    }
+
+    if output.as_deref() == Some(Path::new("-")) {
+        return Err(CliExit::error(
+            "an executable is not written to stdout; `-o` takes a path",
+        ));
+    }
+    Ok(ExeOptions {
+        input,
+        output,
+        knobs,
+        host,
+    })
+}
+
+pub async fn run(opts: ExeOptions) -> Result<(), CliExit> {
+    let kind = EntryPointKind::Command;
+    let linker = Linker::find()?;
+    let resolved = manifest::resolve_input_with_project(opts.input, kind, &format_usage())?;
+    let output = match opts.output {
+        Some(output) => output,
+        None => named_after_program(&resolved, Path::new("."))?,
+    };
+    let opt_level = opts.knobs.opt_level.to_wasmtime();
+    let wasm = Box::pin(build_for_driver(
+        &resolved.entry,
+        kind,
+        opts.knobs,
+        WadoHost::Runtime,
+    ))
+    .await?;
+    linker.link(&wasm, opt_level, &output)
+}
+
+/// The executable named after the program, to go in `dir`: after the package
+/// when its manifest named the entry, else after the file, its `.wado`
+/// dropped. A file without `.wado` names none, since the executable would
+/// replace the source.
+fn named_after_program(resolved: &ResolvedInput, dir: &Path) -> Result<PathBuf, CliExit> {
+    let name = match &resolved.project {
+        Some(project) => project.manifest.package.as_ref().map(|p| p.name.as_str()),
+        None => Path::new(&resolved.entry)
+            .file_name()
+            .and_then(|name| name.to_str()?.strip_suffix(".wado"))
+            .filter(|stem| !stem.is_empty()),
+    };
+    let Some(name) = name else {
+        return Err(CliExit::error(format!(
+            "`{}` gives the executable no name; name it with `-o`",
+            resolved.entry
+        )));
+    };
+    let output = PathBuf::from(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    if dir.join(&output).is_dir() {
+        return Err(CliExit::error(format!(
+            "`{}` is a directory; name the executable with `-o`",
+            output.display()
+        )));
+    }
+    Ok(output)
+}
+
+/// The hosts `wado exe` links on.
 const SUPPORTED: bool = cfg!(any(
     all(
         any(target_os = "linux", target_os = "macos"),
@@ -103,17 +253,17 @@ fn driver() -> Result<Driver, CliExit> {
 
 /// What links an executable on this host, found before anything is compiled so
 /// a host that cannot link says so first.
-pub struct Linker {
+struct Linker {
     runtime: PathBuf,
     native_libs: Vec<String>,
     driver: Driver,
 }
 
 impl Linker {
-    pub fn find() -> Result<Self, CliExit> {
+    fn find() -> Result<Self, CliExit> {
         if !SUPPORTED {
             return Err(CliExit::error(format!(
-                "`--exe` does not link on {} {} yet",
+                "`wado exe` does not link on {} {} yet",
                 std::env::consts::ARCH,
                 std::env::consts::OS
             )));
@@ -157,9 +307,9 @@ impl Linker {
 
     /// Links `wasm`, a `wasi:cli/command` component, into the executable
     /// `output`, its machine code compiled at `opt_level`.
-    pub fn link(&self, wasm: &[u8], opt_level: OptLevel, output: &Path) -> Result<(), CliExit> {
+    fn link(&self, wasm: &[u8], opt_level: OptLevel, output: &Path) -> Result<(), CliExit> {
         let scratch = tempfile::tempdir()
-            .map_err(|e| CliExit::error(format!("--exe: a scratch directory: {e}")))?;
+            .map_err(|e| CliExit::error(format!("creating a scratch directory: {e}")))?;
         // `link.exe` reads a file as an object by its extension.
         let payload = scratch.path().join(if cfg!(windows) {
             "component.obj"
@@ -167,7 +317,7 @@ impl Linker {
             "component.o"
         });
         write_component_object(wasm, opt_level, &payload)
-            .map_err(|e| CliExit::error(format!("--exe: {e:#}")))?;
+            .map_err(|e| CliExit::error(format!("{e:#}")))?;
 
         let mut command = self.command(&payload, output);
         let status = command
@@ -310,4 +460,68 @@ fn macho_build_version(architecture: Architecture) -> object::write::MachOBuildV
         Version::new(10, 12, 0)
     };
     version
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::named_after_program;
+    use crate::manifest::{EntryPointKind, resolve_input_with_project};
+
+    fn default_output(input: &str, dir: &Path) -> Result<PathBuf, String> {
+        let resolved =
+            resolve_input_with_project(Some(input.into()), EntryPointKind::Command, "").unwrap();
+        named_after_program(&resolved, dir).map_err(|e| format!("{e:?}"))
+    }
+
+    fn exe(name: &str) -> PathBuf {
+        PathBuf::from(format!("{name}{}", std::env::consts::EXE_SUFFIX))
+    }
+
+    /// A package named `app` in `<tmp>/<dir>`.
+    fn package_in(tmp: &Path, dir: &str) -> String {
+        let root = tmp.join(dir);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(
+            root.join("wado.toml"),
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
+        )
+        .unwrap();
+        root.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn a_file_names_the_executable_after_itself_without_wado() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert_eq!(default_output("a/hello.wado", tmp.path()), Ok(exe("hello")));
+        assert_eq!(
+            default_output("tool.v2.wado", tmp.path()),
+            Ok(exe("tool.v2"))
+        );
+    }
+
+    #[test]
+    fn a_package_names_the_executable_after_itself() {
+        let tmp = tempfile::tempdir().unwrap();
+        let package = package_in(tmp.path(), "pkg");
+        assert_eq!(default_output(&package, tmp.path()), Ok(exe("app")));
+    }
+
+    #[test]
+    fn a_file_without_wado_names_no_executable() {
+        let tmp = tempfile::tempdir().unwrap();
+        for input in ["mytool", "app.wado.bak", ""] {
+            assert!(default_output(input, tmp.path()).is_err(), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn an_executable_never_replaces_a_directory() {
+        let tmp = tempfile::tempdir().unwrap();
+        let package = package_in(tmp.path(), "pkg");
+        std::fs::create_dir(tmp.path().join(exe("app"))).unwrap();
+        assert!(default_output(&package, tmp.path()).is_err());
+    }
 }

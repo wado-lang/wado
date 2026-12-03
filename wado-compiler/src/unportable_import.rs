@@ -150,7 +150,7 @@ fn importers(sem: &Semantics) -> IndexMap<ModuleSource, Vec<&ModuleSource>> {
 fn host_phrase(host: WadoHost) -> &'static str {
     match host {
         WadoHost::Runtime => {
-            "a `wado` runtime host (`wado run`, `wado test`, `wado serve`, `wado build --exe`)"
+            "a `wado` runtime host (`wado run`, `wado test`, `wado serve`, `wado exe`)"
         }
         WadoHost::Toolchain => "the `wado` toolchain host (`wado run`, `wado test`, `wado serve`)",
     }

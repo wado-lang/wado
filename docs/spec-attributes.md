@@ -485,7 +485,7 @@ Module-level inner attribute on each binding module of a package declaring an
 import only a `wado` host links. A facade needs none: its `use` of a binding
 reaches the bound. A program importing the module runs only on a
 `wado` host. With `runtime`, that is `wado run`, `wado test`, `wado serve`, or
-an executable from `wado build --exe`. With `toolchain`, it is `wado run`,
+an executable from `wado exe`. With `toolchain`, it is `wado run`,
 `wado test` or `wado serve` alone. The
 [`unportable_import`](./spec-diagnostics.md#the-unportable_import-lint) lint
 reads it.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the runtime library for this host, build `wado` embedding it as the
-# release does, link example/hello.wado with `wado build --exe`, and run the
+# release does, link example/hello.wado with `wado exe`, and run the
 # executable. CI runs it on Linux, macOS and Windows, from Git Bash on Windows,
 # where no mise is installed.
 #
@@ -20,7 +20,7 @@ esac
 mkdir -p "$(dirname "${exe}")"
 
 # The embedded runtime, not one the environment names, is what links.
-env -u WADO_RUNTIME_DIR "${wado}" build --exe "${exe}" example/hello.wado
+env -u WADO_RUNTIME_DIR "${wado}" exe example/hello.wado -o "${exe}"
 
 # An empty environment shows the executable needs nothing from the build
 # machine's. Windows' own libraries read `SystemRoot`, so it keeps the caller's.

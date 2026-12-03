@@ -84,7 +84,7 @@ still sees dependencies and builds real files; it just never does the resolving.
 | Tier                  | Commands                                                             | Resolves deps                  |
 | --------------------- | -------------------------------------------------------------------- | ------------------------------ |
 | Compiler primitives   | `compile` `check` `dump` `query` `format` `doc` `wit` `syntax` `lsp` | No (consumes a resolved index) |
-| Project build & run   | `build` `run` `serve` `test` `publish`                               | Yes                            |
+| Project build & run   | `build` `exe` `run` `serve` `test` `publish`                         | Yes                            |
 | Dependency management | `add` `remove` `update` `fetch` `list` `clean` `exec`                | Yes                            |
 | Scaffolding           | `init` `new` `workspace`                                             | —                              |
 
@@ -117,6 +117,7 @@ plays exactly one role toward the dependency graph:
 | `list`      | `cargo tree` (cache view)       | inspect      | cache                           |
 | `clean`     | `cargo clean` (cache scope)     | inspect      | cache (evicts derived state)    |
 | `build`     | `cargo build`                   | orchestrator | consume (auto-resolve if stale) |
+| `exe`       | `deno compile`                  | driver       | consume                         |
 | `run`       | `cargo run`                     | driver       | consume                         |
 | `serve`     | `cargo run` (service world)     | driver       | consume                         |
 | `test`      | `cargo test`                    | driver       | consume                         |

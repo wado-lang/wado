@@ -1,5 +1,5 @@
 //! Embeds the runtime directory `WADO_EMBED_RUNTIME_DIR` names, which
-//! `tools/build-exe-runtime.sh` writes, so `wado build --exe` links with no
+//! `tools/build-exe-runtime.sh` writes, so `wado exe` links with no
 //! runtime directory of the user's. Without it, `wado` embeds none.
 
 use std::fmt::Write;

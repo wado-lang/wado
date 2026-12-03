@@ -796,7 +796,7 @@ fn traps_by_design_beside_workload(name: &str, earlier: &[Attribute]) -> Option<
 /// links what the one before it does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum WadoHost {
-    /// `wado-runtime`, which `wado build --exe` links: `core:process` among
+    /// `wado-runtime`, which `wado exe` links: `core:process` among
     /// its imports.
     Runtime,
     /// The `wado` command running a component itself (`run`, `test`,

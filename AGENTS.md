@@ -170,7 +170,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `wado-compiler/` — the compiler: frontend, IR pipeline, optimizer, codegen. The Wado standard library (`core:*`, `wasi:*`) lives in `wado-compiler/lib/`. Internals: `docs/compiler.md`, `docs/optimizer.md`.
 - `wado-cli/` — the `wado` binary.
 - `wado-host/` — the native host pieces `wado-cli`, `wado-dev-tools`, the runners and the compiler's tests share.
-- `wado-runtime/` — the static library `wado build --exe` links a program's precompiled component with: `wado-host` without its `toolchain` feature, behind a C `main`.
+- `wado-runtime/` — the static library `wado exe` links a program's precompiled component with: `wado-host` without its `toolchain` feature, behind a C `main`.
 - `wado-dev-tools/` — the Rust tools behind `mise` tasks and skills: generators of fixtures and bundled assets, corpus checks, wasm-tools features, and the rust-analyzer driven `rust-rename` and `rust-move`.
 - `wado-run-webgpu/` — the `wado run-webgpu` subcommand, a Cargo workspace of its own that no command at the repository root builds or lints. A change that reaches every crate, such as a toolchain upgrade, runs `cargo clippy --all-targets` in `wado-run-webgpu/` too.
 - `wado-run-pjrt/` — the `wado run-pjrt` subcommand: a wasmtime host serving the package `wado-lang:pjrt`, which it also holds, from a PJRT plugin, for Loam's XLA backend.

@@ -25,7 +25,6 @@ use wado_manifest::MetadataSection;
 
 use crate::args::{self, CliExit};
 use crate::compile::{self, Artifact, CompileFlags, CompileOptions};
-use crate::exe::Linker;
 use crate::fingerprint::Input;
 use crate::input_cache::{InputCache, Slot};
 use crate::kiln_provider::hex32;
@@ -56,9 +55,6 @@ pub struct BuildOptions {
     driver: Option<EntryPointKind>,
     /// `--embed-entry`: name the entry in the component.
     embed_entry: bool,
-    /// `--exe <file>`: link the `wasi:cli/command` component into this native
-    /// executable, in place of building the manifest's worlds.
-    exe: Option<String>,
     knobs: CompileKnobs,
     pub host: HostKnobs,
     embed: EmbedOptions,
@@ -70,9 +66,31 @@ enum Opt {
     Lib,
     Output,
     EmbedEntry,
-    Exe,
     Help,
 }
+
+/// The compile knobs `build` takes, and `exe`, which builds what it builds.
+pub(crate) const KNOBS: &[CompileKnobOpt] = &[
+    CompileKnobOpt::OptLevel,
+    CompileKnobOpt::InlineThreshold,
+    CompileKnobOpt::InlineHotCallsiteThreshold,
+    CompileKnobOpt::InlineColdCallsiteThreshold,
+    CompileKnobOpt::InlineGrowth,
+    CompileKnobOpt::OptIterations,
+    CompileKnobOpt::Specializations,
+    CompileKnobOpt::OptThreads,
+    CompileKnobOpt::PredictableBranchThreshold,
+    CompileKnobOpt::ProfileSummaryCutoffHot,
+    CompileKnobOpt::ProfileSummaryCutoffCold,
+    CompileKnobOpt::LogLevel,
+    CompileKnobOpt::NoValidate,
+    CompileKnobOpt::NoCache,
+    CompileKnobOpt::Allocator,
+    CompileKnobOpt::Feature,
+    CompileKnobOpt::NoLint,
+    CompileKnobOpt::Lint,
+    CompileKnobOpt::LintGenerated,
+];
 
 impl Opt {
     const ALL: &[Self] = &[
@@ -80,30 +98,7 @@ impl Opt {
         Self::Lib,
         Self::Output,
         Self::EmbedEntry,
-        Self::Exe,
         Self::Help,
-    ];
-
-    const KNOBS: &[CompileKnobOpt] = &[
-        CompileKnobOpt::OptLevel,
-        CompileKnobOpt::InlineThreshold,
-        CompileKnobOpt::InlineHotCallsiteThreshold,
-        CompileKnobOpt::InlineColdCallsiteThreshold,
-        CompileKnobOpt::InlineGrowth,
-        CompileKnobOpt::OptIterations,
-        CompileKnobOpt::Specializations,
-        CompileKnobOpt::OptThreads,
-        CompileKnobOpt::PredictableBranchThreshold,
-        CompileKnobOpt::ProfileSummaryCutoffHot,
-        CompileKnobOpt::ProfileSummaryCutoffCold,
-        CompileKnobOpt::LogLevel,
-        CompileKnobOpt::NoValidate,
-        CompileKnobOpt::NoCache,
-        CompileKnobOpt::Allocator,
-        CompileKnobOpt::Feature,
-        CompileKnobOpt::NoLint,
-        CompileKnobOpt::Lint,
-        CompileKnobOpt::LintGenerated,
     ];
 
     const fn spec(self) -> args::OptSpec {
@@ -132,12 +127,6 @@ impl Opt {
                 value: None,
                 desc: "Name the entry in the component, in the `wado:entry` custom section\n(only with -o -)",
             },
-            Self::Exe => args::OptSpec {
-                long: Some("exe"),
-                short: None,
-                value: Some("<file>"),
-                desc: "Link the wasi:cli/command component into a native executable for this host",
-            },
             Self::Help => args::HELP_SPEC,
         }
     }
@@ -154,7 +143,7 @@ fn format_usage() -> String {
     .unwrap();
     writeln!(
         buf,
-        "A named input, which needs -o - or --exe, builds that file as `wado run` would."
+        "A named input, which needs -o -, builds that file as `wado run` would."
     )
     .unwrap();
     writeln!(buf).unwrap();
@@ -164,7 +153,7 @@ fn format_usage() -> String {
         "{}",
         args::OptsHelp::default()
             .add(Opt::ALL, |o| o.spec())
-            .add(Opt::KNOBS, |o| o.spec())
+            .add(KNOBS, |o| o.spec())
             .add(HostKnobOpt::ALL, |o| o.spec())
             .add(EmbedOpt::ALL, |o| o.spec())
             .add(args::ParamOpt::ALL, |o| o.spec())
@@ -181,13 +170,12 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<BuildOptions, CliExit> {
     let mut lib = false;
     let mut output: Option<String> = None;
     let mut embed_entry = false;
-    let mut exe: Option<String> = None;
     let mut knobs = CompileKnobs::default();
     let mut host = HostKnobs::default();
     let mut embed = EmbedOptions::default();
 
     while let Some(arg) = args::next_arg(&mut parser)? {
-        if let Some(k) = args::match_opt(&arg, Opt::KNOBS, |k| k.spec()) {
+        if let Some(k) = args::match_opt(&arg, KNOBS, |k| k.spec()) {
             knobs.apply(k, &mut parser)?;
         } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
             host.apply(h);
@@ -201,7 +189,6 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<BuildOptions, CliExit> {
                 Opt::Lib => lib = true,
                 Opt::Output => output = Some(args::require_string(&mut parser)?),
                 Opt::EmbedEntry => embed_entry = true,
-                Opt::Exe => exe = Some(args::require_string(&mut parser)?),
                 Opt::Help => return Err(CliExit::help(usage)),
             }
         } else if let Value(val) = arg {
@@ -217,29 +204,19 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<BuildOptions, CliExit> {
             "`--lib` and `--world` are mutually exclusive",
         ));
     }
-    if exe.is_some() && output.is_some() {
-        return Err(CliExit::error(
-            "`--exe` names the executable it writes; it takes no `-o`",
-        ));
-    }
     let to_stdout = output.as_deref() == Some(STDOUT);
-    if input.is_some() && !to_stdout && exe.is_none() {
+    if input.is_some() && !to_stdout {
         return Err(CliExit::error(
-            "a named input needs `-o -` or `--exe`; `wado compile` writes one file to a path",
+            "a named input needs `-o -`; `wado compile` writes one file to a path, \
+             and `wado exe` links one into an executable",
         ));
     }
     if embed_entry && !to_stdout {
         return Err(CliExit::error("`--embed-entry` takes `-o -`"));
     }
-    // `--exe` builds what `-o -` writes for `wado run`, so it takes what that takes.
-    let driver = (to_stdout || exe.is_some())
+    let driver = to_stdout
         .then(|| driver_kind(world.as_deref(), lib, embed))
         .transpose()?;
-    if exe.is_some() && driver != Some(EntryPointKind::Command) {
-        return Err(CliExit::error(
-            "`--exe` links a wasi:cli/command program; no executable runs a service",
-        ));
-    }
 
     Ok(BuildOptions {
         input,
@@ -248,7 +225,6 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<BuildOptions, CliExit> {
         output,
         driver,
         embed_entry,
-        exe,
         knobs,
         host,
         embed,
@@ -264,12 +240,12 @@ fn driver_kind(
 ) -> Result<EntryPointKind, CliExit> {
     if lib {
         return Err(CliExit::error(
-            "`--lib` does not take `-o -` or `--exe`: no driver runs a library",
+            "`--lib` does not take `-o -`: no driver runs a library",
         ));
     }
     if embed.wit != EmbedPolicy::Auto || embed.metadata != EmbedPolicy::Auto {
         return Err(CliExit::error(
-            "`--embed-wit` and `--embed-metadata` do not take `-o -` or `--exe`: \
+            "`--embed-wit` and `--embed-metadata` do not take `-o -`: \
              a driver's component embeds at the defaults",
         ));
     }
@@ -377,20 +353,6 @@ fn select_targets(
 }
 
 pub async fn run(opts: BuildOptions) -> Result<(), CliExit> {
-    if let Some(exe) = &opts.exe {
-        let kind = EntryPointKind::Command;
-        let linker = Linker::find()?;
-        let entry = manifest::resolve_input(opts.input.clone(), kind, &format_usage())?;
-        let opt_level = opts.knobs.opt_level.to_wasmtime();
-        let wasm = Box::pin(build_for_driver(
-            &entry,
-            kind,
-            opts.knobs,
-            WadoHost::Runtime,
-        ))
-        .await?;
-        return linker.link(&wasm, opt_level, Path::new(exe));
-    }
     if let Some(kind) = opts.driver {
         return Box::pin(emit_driver_component(opts, kind)).await;
     }
@@ -611,11 +573,11 @@ fn sha256_hex(bytes: &[u8]) -> String {
 mod tests {
     use wado_host::runner::RUN_KNOBS;
 
-    use super::Opt;
+    use super::KNOBS;
 
     #[test]
     fn build_takes_every_compile_knob_a_runner_passes_it() {
-        let taken: Vec<String> = Opt::KNOBS.iter().map(|k| k.spec().flag()).collect();
+        let taken: Vec<String> = KNOBS.iter().map(|k| k.spec().flag()).collect();
         for knob in RUN_KNOBS {
             let flag = knob.spec().flag();
             assert!(taken.contains(&flag), "`wado build` refuses {flag}");

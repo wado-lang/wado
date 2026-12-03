@@ -1,4 +1,4 @@
-//! What `wado build --exe` and the runtime it links agree on: the symbols the
+//! What `wado exe` and the runtime it links agree on: the symbols the
 //! component is linked under, and the engine both build it for. wasmtime
 //! refuses a `.cwasm` whose engine settings differ from the one loading it.
 

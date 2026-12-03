@@ -1,5 +1,5 @@
-//! The runtime a native executable links: it runs the `.cwasm` `wado build
-//! --exe` linked beside it, as `wado run` runs a program given no flags.
+//! The runtime a native executable links: it runs the `.cwasm` `wado exe`
+//! linked beside it, as `wado run` runs a program given no flags.
 //!
 //! The component lies in a section the linker maps read-only and executable,
 //! so it runs in place: no page is ever remapped from writable to executable.
@@ -39,7 +39,7 @@ impl CustomCodeMemory for LinkedCode {
 }
 
 fn linked_component(engine: &Engine) -> anyhow::Result<Component> {
-    // SAFETY: `wado build --exe` linked these symbols around a `.cwasm` it
+    // SAFETY: `wado exe` linked these symbols around a `.cwasm` it
     // precompiled for this runtime's engine, and the image lives as long as
     // the process and is never written.
     unsafe {

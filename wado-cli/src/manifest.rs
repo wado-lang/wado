@@ -474,10 +474,29 @@ pub fn resolve_input(
     kind: EntryPointKind,
     usage: &str,
 ) -> Result<String, CliExit> {
+    resolve_input_with_project(explicit_input, kind, usage).map(|resolved| resolved.entry)
+}
+
+/// The entry [`resolve_input`] resolves, and the project whose manifest named
+/// it; `None` for a file named directly.
+pub struct ResolvedInput {
+    pub entry: String,
+    pub project: Option<ProjectManifest>,
+}
+
+/// [`resolve_input`], keeping the project it read.
+pub fn resolve_input_with_project(
+    explicit_input: Option<String>,
+    kind: EntryPointKind,
+    usage: &str,
+) -> Result<ResolvedInput, CliExit> {
     if let Some(input) = explicit_input {
         let path = Path::new(&input);
         if !path.is_dir() {
-            return Ok(input);
+            return Ok(ResolvedInput {
+                entry: input,
+                project: None,
+            });
         }
         let project = load_from_dir(path).map_err(|e| match e {
             DiscoveryError::Io(io_err) if io_err.kind() == io::ErrorKind::NotFound => {
@@ -486,8 +505,7 @@ pub fn resolve_input(
             other => CliExit::error(other),
         })?;
         emit_manifest_warnings(&project);
-        let entry = entry_point_or_error(&project, kind)?;
-        return Ok(entry.to_string_lossy().into_owned());
+        return named_by(project, kind);
     }
 
     let cwd = env::current_dir()
@@ -506,9 +524,15 @@ pub fn resolve_input(
         }
     };
     emit_manifest_warnings(&project);
+    named_by(project, kind)
+}
 
-    let path = entry_point_or_error(&project, kind)?;
-    Ok(path.to_string_lossy().into_owned())
+fn named_by(project: ProjectManifest, kind: EntryPointKind) -> Result<ResolvedInput, CliExit> {
+    let entry = entry_point_or_error(&project, kind)?;
+    Ok(ResolvedInput {
+        entry: entry.to_string_lossy().into_owned(),
+        project: Some(project),
+    })
 }
 
 #[cfg(test)]
