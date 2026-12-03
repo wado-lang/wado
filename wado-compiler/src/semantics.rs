@@ -2522,8 +2522,7 @@ mod tests {
         assert!(!kept.iter().any(|n| n.ends_with("::f")), "{kept:?}");
     }
 
-    /// A declaration that fails to resolve keeps no body from reify: one it
-    /// breaks logs its own error, as a body in another module reading it does.
+    /// A declaration that fails to resolve keeps no body from reify.
     #[test]
     fn a_failed_declaration_keeps_no_body_from_reify() {
         for declarations in [

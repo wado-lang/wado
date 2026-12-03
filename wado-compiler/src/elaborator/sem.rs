@@ -16,7 +16,7 @@ pub(crate) use decls::ModuleDecls;
 pub(crate) use imports::ModuleImports;
 pub(crate) use types::TypeAnnotations;
 
-use crate::ast::{AstId, GlobalDecl, Item, ItemBodies, Module, TestDecl};
+use crate::ast::{AstId, AstIdSpace, GlobalDecl, Item, ItemBodies, Module, TestDecl};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::symbol::Symbol;
 use crate::tir::TypeId;
@@ -35,20 +35,16 @@ pub(crate) struct ModuleSemantics {
     /// synthesised once per impl, so one trait node legitimately carries a fact
     /// set per impl, which a flat map could not hold.
     pub(crate) default_method_facts: IndexMap<(AstId, AstId), DefaultMethodFacts>,
-    /// The bodies whose walk logged an error. Reify skips each: its facts are
-    /// partial. An error outside every body keeps the whole module from reify.
+    /// The bodies reify skips: each holds an error its walk logged, a syntax
+    /// error or a misplaced `unchecked`, or copies a default from a module
+    /// reify leaves out. The `unchecked` check skips those whose walk or parse
+    /// faulted them, whose facts are partial. A fault outside every body keeps
+    /// the whole module from reify.
     pub(crate) faulted_bodies: IndexSet<BodyKey>,
-    /// The bodies whose facts are whole but reify still skips: each holds, or
-    /// copies from another declaration, text whose fault is reported where it
-    /// stands. A check reading facts still judges them.
-    pub(crate) unreifiable_bodies: IndexSet<BodyKey>,
-}
-
-impl ModuleSemantics {
-    /// Whether reify leaves `body` out.
-    pub(crate) fn skips(&self, body: BodyKey) -> bool {
-        self.faulted_bodies.contains(&body) || self.unreifiable_bodies.contains(&body)
-    }
+    /// The modules, by the space their ids live in, each body's walk copied a
+    /// parameter or field default from; under `None`, the walks of this
+    /// module's declarations, whose defaults carry the copy on.
+    pub(crate) copied_defaults: IndexMap<Option<BodyKey>, IndexSet<AstIdSpace>>,
 }
 
 /// A body reify emits a function from: a function, method, operation default,

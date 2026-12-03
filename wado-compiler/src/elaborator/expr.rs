@@ -877,10 +877,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Expr::WithHandler(w) => self.resolve_with_handler(w, ctx, expected_type),
             // Parser error-recovery placeholder: the syntax error was already
             // reported, so resolve to the error type to suppress cascades.
-            Expr::Error(_e) => {
-                self.fault_walked_body();
-                TypeTable::ERROR
-            }
+            Expr::Error(_e) => TypeTable::ERROR,
         }
     }
 

@@ -12,9 +12,9 @@ use std::sync::Arc;
 use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::ast::{
-    self, AstId, AstVisitor, Block, Expr, GenericParam, HandleClasses, Item, Module, Pattern, Stmt,
-    Type, declared_handle_classes, declares_extern_handle, walk_expr, walk_stmt, walk_type,
-    world_import_of,
+    self, AstId, AstIdSpace, AstVisitor, Block, Expr, GenericParam, HandleClasses, Item, Module,
+    Pattern, Stmt, Type, declared_handle_classes, declares_extern_handle, walk_expr, walk_stmt,
+    walk_type, world_import_of,
 };
 use crate::bail_with;
 use crate::builtin_registry::BuiltinRegistry;
@@ -1576,13 +1576,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let BodyFaults {
             bodies,
             errors,
-            unreported,
-            unreported_bodies,
+            walking,
+            copied_defaults,
         } = std::mem::take(&mut elaborator.body_faults);
-        assert!(!unreported, "a body's walk settles its own faults");
+        assert!(walking.is_none(), "a pass ends outside every body");
         let clean = logger.offered_error_count() - errors_before == errors;
         elaborator.sem.faulted_bodies.extend(bodies);
-        (elaborator.sem.unreifiable_bodies).extend(unreported_bodies);
+        elaborator.sem.copied_defaults.extend(copied_defaults);
         state
             .module_semantics
             .insert(module_source.clone(), Rc::new(elaborator.sem));
@@ -1721,9 +1721,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 }
             }
 
-            // A declaration that fails keeps no body from reify: a body it
-            // breaks logs its own error, as one in another module reading it
-            // does.
+            // A declaration that fails keeps no body from reify: a body reading
+            // it is reified against its error type, as one in another module
+            // always was.
             Self::run_module_pass(
                 state,
                 module_source,
@@ -1961,15 +1961,44 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             }
         }
         reify_eligible.retain(|module_source| !unsettled.contains(module_source));
-        // An impl in any module inherits a trait's default body, so a module
-        // reify leaves out faults each of its trait bodies: nothing checked
-        // them for the copies the impls take.
+        // Reify copies a trait's default body into each impl, and a parameter
+        // or field default into each body and declaration that leaves it out,
+        // in any module. Nothing checked a module reify leaves out for those
+        // copies, so a declaration copying its text leaves its own module out
+        // too, and a body copying it is faulted.
+        let left_out_by = |reify_eligible: &IndexSet<ModuleSource>| -> IndexSet<AstIdSpace> {
+            (sorted_sources.iter())
+                .filter(|source| walks_bodies_of(source) && !reify_eligible.contains(*source))
+                .map(|source| modules[source].ast_id_space())
+                .collect()
+        };
+        let copies_from = |left_out: &IndexSet<AstIdSpace>, copied: &IndexSet<AstIdSpace>| {
+            copied.iter().any(|space| left_out.contains(space))
+        };
+        let left_out = loop {
+            let left_out = left_out_by(&reify_eligible);
+            let before = reify_eligible.len();
+            reify_eligible.retain(|source| {
+                !(state.module_semantics[source].copied_defaults.get(&None))
+                    .is_some_and(|copied| copies_from(&left_out, copied))
+            });
+            if reify_eligible.len() == before {
+                break left_out;
+            }
+        };
         for module_source in &sorted_sources {
             if walks_bodies_of(module_source) && !reify_eligible.contains(module_source) {
                 Self::owned_semantics(state, module_source)
                     .faulted_bodies
                     .extend(BodyKey::trait_defaults(&modules[module_source]));
             }
+        }
+        for module_source in &reify_eligible {
+            let sem = Self::owned_semantics(state, module_source);
+            let copying: Vec<BodyKey> = (sem.copied_defaults.iter())
+                .filter_map(|(body, copied)| body.filter(|_| copies_from(&left_out, copied)))
+                .collect();
+            sem.faulted_bodies.extend(copying);
         }
 
         // Liveness — source-level reachability over every module's recorded

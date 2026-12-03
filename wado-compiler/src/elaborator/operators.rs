@@ -1046,9 +1046,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             UnaryOp::Neg | UnaryOp::BitNot | UnaryOp::Not | UnaryOp::Deref => None,
         };
-        if unary.op == UnaryOp::Unchecked && !super::unchecked::is_a_call(&unary.expr) {
-            self.fault_walked_body();
-        }
         // `&mut xs[i]` is the one position that reaches an element mutably, so the
         // subscript resolves through `IndexRefMut` and carries the mutability in
         // the accessor's signature rather than upgrading a `&` reference.

@@ -1,5 +1,6 @@
-// The trait's module fails its declarations, so nothing checks its default
-// body; the impl in this module still does not take that body unchecked.
+// A misplaced `unchecked` outside every body keeps the trait's module from
+// reify, so nothing there checks the trait's default body for its impls; the
+// impl in this module still does not take that body.
 use { Answer } from "./sub/unchecked_misplaced_in_unsettled_trait.wado";
 
 struct Holder {}
@@ -13,5 +14,5 @@ export fn run() {
 
 __DATA__
 {
-  "compile_error": "Missing"
+  "compile_error": "`unchecked` marks a call to a function with a `contract` clause"
 }

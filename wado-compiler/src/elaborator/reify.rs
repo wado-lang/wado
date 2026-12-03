@@ -1700,7 +1700,7 @@ impl<'a> Reify<'a> {
     }
 
     fn faulted(&self, body: BodyKey) -> bool {
-        self.sem.skips(body)
+        self.sem.faulted_bodies.contains(&body)
     }
 
     fn impl_origin(&self, impl_block: &ast::ImplBlock) -> DefId {
@@ -1762,7 +1762,7 @@ impl<'a> Reify<'a> {
         // The trait's own module judged the body once for every impl.
         let trait_faulted = |method: ast::AstId| {
             (self.all_module_semantics.get(&trait_module))
-                .is_some_and(|sem| sem.skips(BodyKey::Own(method)))
+                .is_some_and(|sem| sem.faulted_bodies.contains(&BodyKey::Own(method)))
         };
         let mut out = Vec::with_capacity(default_methods.len());
         for default_method in &default_methods {
