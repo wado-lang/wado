@@ -141,7 +141,12 @@ pub async fn run(opts: LeanOptions) -> Result<(), CliExit> {
         lean_roots: opts.functions,
         // The test world would pick the debug allocator; the translation
         // means the build that ships unless `--allocator` says otherwise.
-        allocator: Some(knobs.allocator.clone().unwrap_or_else(|| "freelist".to_string())),
+        allocator: Some(
+            knobs
+                .allocator
+                .clone()
+                .unwrap_or_else(|| "freelist".to_string()),
+        ),
         ..knobs
     };
     // The test world checks the contract of a call marked `unchecked`; the

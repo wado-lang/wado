@@ -604,7 +604,10 @@ fn realloc_runs_the_allocator_the_build_selects() {
         lean.contains("Wado.Builtin.realloc «core:allocator/debug_realloc»"),
         "{lean}"
     );
-    assert!(lean.contains("def «core:allocator/debug_realloc»"), "{lean}");
+    assert!(
+        lean.contains("def «core:allocator/debug_realloc»"),
+        "{lean}"
+    );
     assert!(lean.contains("Wado.Allocator.i32_store"), "{lean}");
 }
 
