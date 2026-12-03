@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796288427588,
+  "lastUpdate": 1796291925343,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86781,6 +86781,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d91a618f1cd0ecf03c3eb70a2c21808bc9481c67"
         },
         "date": 1796288427165,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27523,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332686,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "300a5937edfbc912a4d050769f96f5b69c008679",
+          "message": "Merge pull request #2883 from wado-lang/compiler/lowering-speed\n\nperf(compiler): lower Gemma 3 27% faster",
+          "timestamp": "2026-12-03T18:43:12+09:00",
+          "tree_id": "2e62b104c1b538a8184bbd7012fb8f78725ec645",
+          "url": "https://github.com/wado-lang/wado/commit/300a5937edfbc912a4d050769f96f5b69c008679"
+        },
+        "date": 1796291924095,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
