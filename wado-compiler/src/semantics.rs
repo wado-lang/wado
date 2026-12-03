@@ -96,8 +96,8 @@ pub struct Semantics {
     pub(crate) fact_home: IndexMap<(AstId, FactKind), u32>,
     /// TIR modules produced by [`crate::elaborator::Elaborator::build_tir_from_state`].
     /// The batch compiler consumes these directly, and only when complete.
-    /// Otherwise a module is left out when its decl pass logged an error, or
-    /// its walk, its parse or a misplaced `unchecked` one outside every body.
+    /// Otherwise a module is left out when its walk, its parse or a misplaced
+    /// `unchecked` logged an error outside every body.
     /// Each module kept lacks the bodies such an error stands in, so its calls
     /// and reads may name a function or global no module holds.
     pub(crate) tir_modules: IndexMap<ModuleSource, TirModule>,
@@ -2520,6 +2520,26 @@ mod tests {
         let kept = kept.unwrap();
         assert!(kept.iter().any(|n| n.ends_with("::g")), "{kept:?}");
         assert!(!kept.iter().any(|n| n.ends_with("::f")), "{kept:?}");
+    }
+
+    /// A declaration that fails to resolve keeps no body from reify: one it
+    /// breaks logs its own error, as a body in another module reading it does.
+    #[test]
+    fn a_failed_declaration_keeps_no_body_from_reify() {
+        for declarations in [
+            "variant Nested<T> { Leaf(T), Deeper(List<Nested<List<T>>>) }",
+            "struct S {}
+             impl S { fn twice(&self) -> i32 { return 1; } }
+             impl S { fn twice(&self) -> i32 { return 2; } }",
+        ] {
+            let kept = reified(&format!(
+                "{declarations}
+                 fn clean() -> i32 {{ return 1; }}
+                 export fn run() {{ clean(); }}"
+            ));
+            let kept = kept.unwrap_or_else(|| panic!("{declarations}"));
+            assert!(kept.iter().any(|n| n == "clean"), "{kept:?}");
+        }
     }
 
     /// A syntax error outside every body keeps its module from reify.

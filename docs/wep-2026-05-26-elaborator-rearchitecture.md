@@ -959,8 +959,8 @@ fixtures pass unchanged after each, positions included.
 - [x] Fault only the body a syntax error or a misplaced `unchecked` stands in,
   and let a `#[wire(tag)]` fault, which reify never reads, fault none. A trait
   default body's fault reaches every impl that inherits it.
-- [ ] Fault only the bodies a declaration that failed to resolve reaches,
-  whatever the module's other bodies hold.
+- [x] Let a declaration that failed to resolve fault no body: one it breaks
+  logs its own error, as a body in another module reading it always did.
 - [ ] Emit each parameter default, field default and `contract` clause once in
   its declaring frame.
 - [ ] Give each node reify synthesizes for a sugar the span of the source node

@@ -1658,9 +1658,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // User modules whose every fault stands in a body — the set the reify
         // pass emits, each without its faulted bodies.
         let mut reify_eligible: IndexSet<ModuleSource> = IndexSet::default();
-        // Modules whose own decl pass logged an error; excluded from reify
-        // even when their body walk stays clean.
-        let mut decl_failed: IndexSet<ModuleSource> = IndexSet::default();
 
         // Phase 1a — `annotate_decls`: every module's declaration facts
         // resolve before any body walk, so bodies see complete decl
@@ -1724,7 +1721,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 }
             }
 
-            let clean = Self::run_module_pass(
+            // A declaration that fails keeps no body from reify: a body it
+            // breaks logs its own error, as one in another module reading it
+            // does.
+            Self::run_module_pass(
                 state,
                 module_source,
                 symbols,
@@ -1742,9 +1742,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     elaborator.register_assoc_type_sigs(module);
                 },
             );
-            if !clean {
-                decl_failed.insert(module_source.clone());
-            }
             Self::publish_impl_sigs(state, module_source);
         }
         Self::publish_data_decls(state, &sorted_sources);
@@ -1780,7 +1777,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     }
                 },
             );
-            decl_failed.insert(module_source.clone());
         }
 
         {
@@ -1838,7 +1834,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             &state.tysys.type_table.borrow(),
         ) {
             let _ = logger.error_in(&module_source, violation);
-            decl_failed.insert(module_source);
         }
         // Every declaration is resolved, so the solver reads them all at once.
         // Selection asks it, so it is built in every profile.
@@ -1854,7 +1849,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 continue;
             }
             let module = modules.get(module_source).expect("module should exist");
-            let clean = Self::run_module_pass(
+            Self::run_module_pass(
                 state,
                 module_source,
                 symbols,
@@ -1862,9 +1857,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 &entry_module_source,
                 |elaborator| elaborator.check_impl_headers(module, module_source.clone()),
             );
-            if !clean {
-                decl_failed.insert(module_source.clone());
-            }
         }
 
         // Imported globals: a `use`-brought global's type is the declaring
@@ -1921,16 +1913,15 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 |elaborator| elaborator.annotate_module_bodies(module, module_source.clone()),
             );
 
-            // Eligible for reify (Phase 2) when THIS module's decl pass logged
-            // no error, and its body walk and its parse none outside the
-            // bodies they fault, which reify skips: a recovered syntax error
-            // leaves `Error` placeholder nodes reify must not walk.
+            // Eligible for reify (Phase 2) when its body walk and its parse
+            // logged no error outside the bodies they fault, which reify skips:
+            // a recovered syntax error leaves `Error` placeholder nodes reify
+            // must not walk.
             let parse_faults: Option<Vec<BodyKey>> = (module.syntax_error_spans())
                 .map(|span| BodyKey::enclosing(module, span))
                 .collect();
             if let Some(parse_faults) = parse_faults
                 && module_walk_clean
-                && !decl_failed.contains(module_source)
             {
                 (Self::owned_semantics(state, module_source).faulted_bodies).extend(parse_faults);
                 reify_eligible.insert(module_source.clone());
