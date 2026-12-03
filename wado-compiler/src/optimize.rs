@@ -452,7 +452,7 @@ const POST_LOOP_FIXPOINT_CAP: u32 = 100;
 /// debug diagnostic if the cap is reached (a sign of an oscillating rewrite).
 ///
 /// `step` gets a gate of the fixpoint's own: round 0 processes every function,
-/// each later round processes what the one before rewrote and its neighbours.
+/// each later round processes what the one before marked changed.
 fn run_bounded_fixpoint(
     name: &'static str,
     project: &mut NirPackage,
@@ -1039,8 +1039,7 @@ fn run_optimization_passes(
                 scalarize_variant_returns
             );
             // `inline` self-reports the callers it modified to the gate (no
-            // `bump_all`); it only mutates caller bodies, so the gated passes need
-            // re-examine just those (and their neighbours).
+            // `bump_all`); it only mutates caller bodies, so it reports just those.
             gated!("nir/inline", GatedPass::Inline, |p, g| inline_functions(
                 p,
                 config.inline_thresholds,

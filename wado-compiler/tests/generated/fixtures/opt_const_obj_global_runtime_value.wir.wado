@@ -32,7 +32,7 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(10)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(11)
 
-type "functype//opt_const_obj_global_runtime_value.wado/sum" = fn(ref "core:prelude/list.wado//List<i32>") -> i32;  // TypeId(12)
+type "functype//opt_const_obj_global_runtime_value.wado/sum" = fn(ref Array<i32>, i32) -> i32;  // TypeId(12)
 
 type "functype//opt_const_obj_global_runtime_value.wado/recur" = fn(i32) -> i32;  // TypeId(13)
 
@@ -73,31 +73,29 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "opt_const_obj_global_runtime_value.wado/sum"(xs) {
+fn "opt_const_obj_global_runtime_value.wado/sum"($mv$xs$repr, $mv$xs$used) {
     let s: i32;
     let i: i32;
-    let $licm_repr_14: ref Array<i32>;
     s = 0;
     i = 0;
-    $licm_repr_14 = xs.repr;
     b0: block {
         l1: loop {
-            break_if b0 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(2);
-            s = s + builtin::array_get_value<i32>($licm_repr_14, i);
+            break_if b0 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s($mv$xs$used);
+            s = s + builtin::array_get_value<i32>($mv$xs$repr, i);
             i = i + 1;
-            s = s + builtin::array_get_value<i32>($licm_repr_14, i);
+            s = s + builtin::array_get_value<i32>($mv$xs$repr, i);
             i = i + 1;
-            s = s + builtin::array_get_value<i32>($licm_repr_14, i);
+            s = s + builtin::array_get_value<i32>($mv$xs$repr, i);
             i = i + 1;
-            s = s + builtin::array_get_value<i32>($licm_repr_14, i);
+            s = s + builtin::array_get_value<i32>($mv$xs$repr, i);
             i = i + 1;
             continue l1;
         };
     };
     b2: block {
         l3: loop {
-            break_if b2 i >= 2;
-            s = s + builtin::array_get_value<i32>($licm_repr_14, i);
+            break_if b2 i >= $mv$xs$used;
+            s = s + builtin::array_get_value<i32>($mv$xs$repr, i);
             i = i + 1;
             continue l3;
         };
@@ -113,7 +111,7 @@ fn "opt_const_obj_global_runtime_value.wado/recur"(depth) {
     } else {
         0;
     });
-    return "opt_const_obj_global_runtime_value.wado/sum"(xs) + depth;
+    return "opt_const_obj_global_runtime_value.wado/sum"(xs.repr, 2) + depth;
 }
 
 fn "opt_const_obj_global_runtime_value.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
