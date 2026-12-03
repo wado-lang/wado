@@ -249,9 +249,9 @@ pub fn read(
                 _::Member => TokenClass::Spelled,
                 _::Declaration | _::Binding => TokenClass::Name,
                 _::Reference => if is_bound(&bound_values, start, end) || is_bound(&bound_types, start, end) {
-                    TokenClass::Name
+                    TokenClass::Name;
                 } else {
-                    TokenClass::Spelled
+                    TokenClass::Spelled;
                 },
                 _::TypeReference => if is_bound(&bound_types, start, end) { TokenClass::Name } else { TokenClass::Type },
                 _::QualifiedType => TokenClass::Type,
