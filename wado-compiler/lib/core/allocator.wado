@@ -102,8 +102,8 @@ fn bump(align: u32, size: u64) -> u32 {
 global DEBUG_LIVE: u32 = 0xA11C_ED00;
 
 /// Debug allocator — advances a pointer with alignment, never reuses freed memory.
-/// Poisons a block it is given back with 0xFF bytes, and traps on a
-/// double free as `freelist` does, so a test catches what production traps on.
+/// Poisons a block it is given back with 0xFF bytes, and traps on every double
+/// free, so a test catches one that production may not.
 /// Selected by `--allocator debug` or automatically for the test world.
 #[allocator("debug")]
 export fn debug_realloc(oldptr: i32, oldsize: i32, align: i32, newsize: i32) -> i32 {
