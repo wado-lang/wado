@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796291925343,
+  "lastUpdate": 1796297082979,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -86825,6 +86825,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/300a5937edfbc912a4d050769f96f5b69c008679"
         },
         "date": 1796291924095,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3393,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7626,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27523,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332686,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "529608971250743e3cd94b957af384f663c31f79",
+          "message": "Merge pull request #2884 from wado-lang/ccr-7f5f81f5-1zd2kf\n\nfix(ci): tidy a fork pull request's own head",
+          "timestamp": "2026-12-03T20:11:52+09:00",
+          "tree_id": "9211a639b12798f394ae2c4bb43074bb3b470008",
+          "url": "https://github.com/wado-lang/wado/commit/529608971250743e3cd94b957af384f663c31f79"
+        },
+        "date": 1796297081989,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
