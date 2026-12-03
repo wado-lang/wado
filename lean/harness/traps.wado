@@ -1,0 +1,42 @@
+//! Traps whose place among a function's effects `wado lean` must keep:
+//! `TranslatedTraps.lean` runs their translations against what they do here.
+
+fn check(d: i32) {
+    let _q = 1 / d;
+}
+
+/// `Ok(())`, after `check(d)` traps on `d == 0`: a unit payload is evaluated.
+pub fn wrap(d: i32) -> Result<(), i32> {
+    return Ok(check(d));
+}
+
+/// Traps on `d == 0` at the division, and otherwise at the panic.
+pub fn stop(d: i32) -> i32 {
+    let _q = 1 / d;
+    panic("stop");
+}
+
+/// 1 where `n == 1`, else 2: a guard runs only where its pattern holds, so
+/// `n == 0` takes the second arm rather than dividing by zero.
+pub fn pick(n: i32) -> i32 {
+    return match n {
+        1 && 1 / n == 1 => 1,
+        _ => 2,
+    };
+}
+
+test {
+    assert wrap(1) matches { Ok(_) };
+    assert pick(1) == 1;
+    assert pick(0) == 2;
+}
+
+#[expect_trap]
+test "a unit payload that traps traps" {
+    wrap(0);
+}
+
+#[expect_trap]
+test "a binding before a panic traps first" {
+    stop(0);
+}

@@ -39,6 +39,9 @@ the RFCs are the standard instead:
 - `TranslatedLoops.lean` checks the translation of `harness/loops.wado`, whose
   functions leave loops by `return`, by a `break` past two loops and by
   `continue`, against what its tests assert.
+- `TranslatedTraps.lean` checks the translation of `harness/traps.wado`,
+  whose functions trap ahead of a unit payload, a panic or a guard's arm,
+  against what its tests assert.
 - `TranslatedDeflate.lean` runs `core:zlib`'s whole compressor and
   decompressor, as `wado lean` translates `harness/zlib_entry.wado` into
   `Translated/Deflate.lean`. What `deflate` writes at each level, `inflate`
@@ -73,10 +76,11 @@ mise run lean-translate
 ```
 
 This translates `adler32`, `adler32_combine`, `crc32` and `crc32_combine` from
-`core:zlib`'s source, the functions of `harness/loops.wado`, and `inflate` and
-`deflate` of `harness/zlib_entry.wado`, into `Translated/`, which `.gitignore`
-keeps out of the repository. It then builds `TranslatedChecksums.lean`,
-`TranslatedLoops.lean` and `TranslatedDeflate.lean`, whose checks run the
+`core:zlib`'s source, the functions of `harness/loops.wado` and
+`harness/traps.wado`, and `inflate` and `deflate` of `harness/zlib_entry.wado`,
+into `Translated/`, which `.gitignore` keeps out of the repository. It then
+builds `TranslatedChecksums.lean`, `TranslatedLoops.lean`,
+`TranslatedTraps.lean` and `TranslatedDeflate.lean`, whose checks run the
 translations on the same inputs as the definitions and the Wado tests.
 
 ### What is proved

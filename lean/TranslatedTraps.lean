@@ -1,0 +1,29 @@
+import Translated.Traps
+
+/-!
+# Traps as `wado lean` translates them
+
+`mise run translate` writes `Translated/Traps.lean` from `harness/traps.wado`,
+whose functions trap before an effect the translation could reorder: a unit
+payload, a binding before a panic, and a guard. These checks run the
+translations and expect the trap, or its absence, that the Wado tests assert.
+-/
+
+open Translated
+
+namespace TranslatedTraps
+
+/-- The trap `f` stops at, or `none` where it answers. -/
+def trap (f : Wado.M α) : Option Wado.Trap :=
+  match Wado.run 10 f with
+  | .ok _ => none
+  | .error e => some e
+
+#guard trap (wrap 0) == some .divideByZero
+#guard trap (wrap 1) == none
+#guard trap (stop 0) == some .divideByZero
+#guard trap (stop 1) == some .panic
+#guard (Wado.run 10 (pick 0)).toOption == some 2
+#guard (Wado.run 10 (pick 1)).toOption == some 1
+
+end TranslatedTraps
