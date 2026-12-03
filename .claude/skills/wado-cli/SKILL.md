@@ -52,7 +52,8 @@ Global options:
 takes exactly one source file; `dump`, `doc`, and `format` take several.
 `check`, `exe`, `run`, `serve`, and `wit` fall back to the manifest when given
 no path. `exe` links what `run` would run into a native executable, with the
-runtime library `WADO_RUNTIME_DIR` names; `tools/test-exe.sh` builds one.
+runtime library a release `wado` carries, or the one `WADO_RUNTIME_DIR` names;
+`tools/test-exe.sh` builds one.
 
 ## Reference Lookup
 

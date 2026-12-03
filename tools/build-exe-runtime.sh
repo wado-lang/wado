@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the runtime library `wado build --exe` links for this host, and gather
+# Build the runtime library `wado exe` links for this host, and gather
 # it with the files it links with into a runtime directory.
 #
 # Usage: tools/build-exe-runtime.sh <dir> <cargo-target-dir> <profile>

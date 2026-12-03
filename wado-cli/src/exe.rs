@@ -12,19 +12,15 @@ use object::write::{Object, StandardSection, Symbol, SymbolSection};
 use object::{
     Architecture, BinaryFormat, Endianness, SectionKind, SymbolFlags, SymbolKind, SymbolScope,
 };
-<<<<<<< HEAD
 use wado_compiler::WadoHost;
-||||||| 529608971
-=======
 use wado_host::atomic_write::write_atomic;
->>>>>>> origin/main
 use wado_host::exe::{COMPONENT_LEN_SYMBOL, COMPONENT_SYMBOL, precompile_config};
 use wado_host::options::CliExit;
 use wasmtime::{Engine, OptLevel};
 
-<<<<<<< HEAD
 use crate::args;
 use crate::build::{KNOBS, build_for_driver};
+use crate::cache::user_cache_dir;
 use crate::knobs::{CompileKnobs, HostKnobOpt, HostKnobs};
 use crate::manifest::{self, EntryPointKind, ResolvedInput};
 
@@ -171,13 +167,6 @@ fn named_after_program(resolved: &ResolvedInput, dir: &Path) -> Result<PathBuf, 
 }
 
 /// The hosts `wado exe` links on.
-||||||| 529608971
-/// The hosts `--exe` links on.
-=======
-use crate::cache::user_cache_dir;
-
-/// The hosts `--exe` links on.
->>>>>>> origin/main
 const SUPPORTED: bool = cfg!(any(
     all(
         any(target_os = "linux", target_os = "macos"),
