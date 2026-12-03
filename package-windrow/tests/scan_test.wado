@@ -360,6 +360,15 @@ test "a dart parameter list nested in a type or a parameter binds in itself" {
     assert classes == expected;
 }
 
+test "a dart function type binds its positional parameter names and spells its named ones" {
+    let source = "void f(void Function(int send) cb, void Function({int key}) g) { send; key; }";
+    let classes = name_classes(&read_dart("a.dart", source).unwrap());
+    let expected: List<String> = [
+        "f=Name", "int=Type", "send=Name", "cb=Name", "int=Type", "key=Spelled", "g=Name", "send=Spelled", "key=Spelled",
+    ];
+    assert classes == expected;
+}
+
 test "a dart field initializer keeps its field's spelling" {
     let classes = name_classes(
         &read_dart("a.dart", "class C { final int value; C(int value) : value = value; }").unwrap(),
