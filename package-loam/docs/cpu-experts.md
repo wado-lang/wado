@@ -164,12 +164,11 @@ A was built and measured, and it cannot reach the target:
 
 - At 5 GB, a step of one token misses 170 MB of experts under `Farthest`, the
   bound no eviction order passes, and 251 MB under `LayerOrder`. One core
-  writes them at about 6 GB/s or computes them at 4.68 GB/s, 30 to 50 ms of a
-  token's 37.
-- A write crosses the RTX 4060 Ti's PCIe ×8 as well: 9 GB over the
-  benchmark's 32 tokens is 0.7 s of transfer at best, 21 ms a token, beside
-  about 28 ms of kernels. So a miss must be computed where it is held, on the
-  CPU, rather than written.
+  writes them at about 6 GB/s or computes them at 4.68 GB/s, 0.8 to 1.4 times
+  a token's budget at the target.
+- A write crosses the RTX 4060 Ti's PCIe ×8 as well: the benchmark's 9 GB
+  over its 32 tokens add, at best, 0.75 of a token's kernel time to each. So a miss
+  must be computed where it is held, on the CPU, rather than written.
 - A larger pool is not open either: pools of 5.5 GB run the device out of
   memory.
 
@@ -201,8 +200,8 @@ host's samples over the 32 timed tokens:
 | `linear_lift_list_from_memory`, into the `Vec`             |    7% |
 
 The host's `write-buffer-with-copy` now reads the guest's bytes in place, so a
-write copies them twice. `profile.wado`'s 32 tokens took 3.38 s rather than
-3.67 s. A slot written costs about what computing it does, so what remains is
+write copies them twice, and `profile.wado`'s 32 tokens take 0.92 of the time
+the three copies did. A slot written costs about what computing it does, so what remains is
 in how many are written, not in how.
 
 ```sh

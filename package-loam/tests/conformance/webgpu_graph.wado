@@ -293,6 +293,13 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
         extents: [5],
     });
     assert gpu.download(&odd).data == [1, 2, 3, 4, 5] as List<u8>;
+    // Bytes held four to a word join on the device.
+    let more = gpu.upload(&Tensor::<u8, [Rows]> {
+        data: [6, 7],
+        extents: [2],
+    });
+    let bytes_joined: Placed<u8, [Rows]> = gpu.concatenate(&odd, &more, 0);
+    assert gpu.download(&bytes_joined).data == [1, 2, 3, 4, 5, 6, 7] as List<u8>;
 
     let w = cases::windowed_input();
     println(`windowed ${apart(&mut gpu, &cases::windowed(&mut gpu, &gpu.upload(&w)), &cases::windowed(cpu, &cpu.upload(

@@ -1366,10 +1366,10 @@ impl WebGpuBackend {
             if self.queue
                 .write_buffer_with_copy(
                     self.buffer(c.slot),
-                    (c.from * 4) as u64 as GpuSize64,
+                    bytes_of(c.from),
                     &c.bytes,
-                    Option::Some((c.from * 4) as u64 as GpuSize64),
-                    Option::Some(((c.to - c.from) * 4) as u64 as GpuSize64),
+                    Option::Some(bytes_of(c.from)),
+                    Option::Some(bytes_of(c.to - c.from)),
                 )
                 .is_err() {
                 panic("loam: a launch's parameters did not write to the device");
@@ -1613,7 +1613,7 @@ impl WebGpuBackend {
         let encoder = self.device.create_command_encoder(Option::Some(GpuCommandEncoderDescriptor { label: null }));
         encoder.copy_buffer_to_buffer(
             self.buffer(whole.slot),
-            Option::Some((whole.offset * 4) as u64 as GpuSize64),
+            Option::Some(bytes_of(whole.offset)),
             &readback,
             null,
             Option::Some(size),
@@ -1896,7 +1896,7 @@ impl WebGpuBackend {
                 binding: i as u32 as GpuIndex32,
                 resource: GpuBindingResource::GpuBufferBinding(GpuBufferBinding {
                     buffer: self.buffer(s.slot),
-                    offset: Option::Some((s.first * 4) as u64 as GpuSize64),
+                    offset: Option::Some(bytes_of(s.first)),
                     size: Option::Some(byte_size(s.count)),
                 }),
             });
@@ -3909,7 +3909,12 @@ fn saturated(limit: u64) -> i32 {
 /// The bytes `count` f32 elements take, at least one element's: WebGPU binds
 /// no empty buffer.
 fn byte_size(count: i32) -> GpuSize64 {
-    return (i32::max(count, 1) * 4) as u64 as GpuSize64;
+    return bytes_of(i32::max(count, 1));
+}
+
+/// The bytes `words` f32 words take, counted past the 2 GiB an i32 holds.
+fn bytes_of(words: i32) -> GpuSize64 {
+    return (words as u64 * 4) as GpuSize64;
 }
 
 fn push_all(params: &mut List<u32>, values: &List<i32>) {
@@ -4176,6 +4181,10 @@ global NON_FINITE_WGSL: String = "fn non_finite(bits: u32) -> f32 {
     return bitcast<f32>(bits);
 }
 ";
+
+test "a buffer of past 2 GiB counts its bytes in 64 bits" {
+    assert byte_size(1 << 29) as u64 == 1 << 31;
+}
 
 test "an infinity in a kernel is no const-expression" {
     let source = Shader {
