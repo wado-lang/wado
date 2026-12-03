@@ -6318,6 +6318,21 @@ test "a lookahead DFA asks for a decision whose alternatives outnumber the encod
     assert dfa_pick(&explore_alts(513), [0, 1]) == -1;
 }
 
+// Kinds: L 0, R 1, A 2, B 3, X 4, ID 5, EOF 6. Past the group `a` has completed
+// and `b` waits for `X`, but only the group's content tells whether `b` stands:
+// the jar takes `a` on `(ia)x` and leaves the `x`.
+
+test "a lookahead DFA does not drop an alternative that completed past a group" {
+    let atn = build_atn(
+        &parse(
+            "grammar T;\ns : a | b X ;\na : L e A R ;\nb : L e B R ;\ne : ID | L e R ;\nL : '(' ;\nR : ')' ;\nA : 'a' ;\nB : 'b' ;\nX : 'x' ;\nID : 'i' ;\n",
+        ).unwrap(),
+    );
+    let groups = atn_groups(&atn);
+    let dfa = SllExplorer::new(&atn, 6, false, &groups).explore(rule_block_decision(&atn, 0));
+    assert dfa_pick(&dfa, [0, 5, 2, 1, 4], &groups.closers) != 1;
+}
+
 // Kinds: ID 0, L 1, R 2, X 3, EOF 4. Past the group the two alternatives stand
 // at one place, but only what the group holds tells which one does: empty, the
 // first; an `e`, the second. The lower one does not cover the other there.

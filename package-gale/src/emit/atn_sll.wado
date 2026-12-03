@@ -858,7 +858,7 @@ impl SllExplorer {
         let mut edges: List<SllEdge> = [];
         let groups = self.group_moves(&b.configs[n]);
         for let [token, moved] of self.moves(&b.configs[n]) {
-            if groups.iter_ref().any(|g| g.0 == token) {
+            if groups.iter_ref().any(|g| g.0 == token) || drops_unchecked_completion(&b.configs[n], &moved) {
                 continue;
             }
             if let Some(to) = self.node_after(b, moved, d) {
@@ -866,6 +866,9 @@ impl SllExplorer {
             }
         }
         for let [open, moved] of groups {
+            if drops_unchecked_completion(&b.configs[n], &moved) {
+                continue;
+            }
             if let Some(to) = self.node_after(b, moved, d) {
                 add_edge(&mut edges, open, to, true);
             }
@@ -898,6 +901,20 @@ impl SllExplorer {
         b.moved_at[moved] = id;
         return Option::Some(id);
     }
+}
+
+/// Whether moving `configs` to `moved` drops an alternative that completed past
+/// a skipped group. Read token by token, the group's content might have ruled
+/// out every other alternative before this one completed, so only the
+/// simulator may drop it.
+fn drops_unchecked_completion(configs: &List<i64>, moved: &List<i64>) -> bool {
+    return configs
+        .iter_ref()
+        .any(
+            |key| config_of(*key).state == SLL_END
+                && is_skipped(*key)
+                && !moved.iter_ref().any(|m| alt_of(*m) == alt_of(*key)),
+        );
 }
 
 /// A decision's DFA while it is explored. A node that leaves alternatives
