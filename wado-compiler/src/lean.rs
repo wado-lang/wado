@@ -2509,7 +2509,8 @@ struct Events<'w, 'a> {
     open_loops: Vec<usize>,
     /// Each write, at the position after the operands it waits for.
     writes: Vec<(usize, Path)>,
-    /// Each read of a local, but for one lent `&mut`, which takes no `&`.
+    /// Each read of a local that may take a `&` to it: not one lent `&mut`,
+    /// unless the call returns a reference, where it returns.
     reads: Vec<(usize, u32)>,
     lending: bool,
     calls: CallWrites,
