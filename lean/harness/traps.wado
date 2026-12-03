@@ -78,6 +78,12 @@ pub fn scribbled() {
     builtin::realloc(block, 16, 16, 0);
 }
 
+/// Gives a block back under a size it was not handed out with.
+pub fn missized() {
+    let block = builtin::realloc(0, 0, 1, 1);
+    builtin::realloc(block, -1, 1, 0);
+}
+
 /// Counts its drops in the byte at `at`.
 affine struct Tok {
     at: i32,
@@ -141,6 +147,11 @@ test "a block given back twice traps" {
 #[expect_trap]
 test "a block whose allocator record was overwritten traps when given back" {
     scribbled();
+}
+
+#[expect_trap]
+test "a block given back under another size traps" {
+    missized();
 }
 
 #[expect_trap]

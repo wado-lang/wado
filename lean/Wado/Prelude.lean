@@ -30,8 +30,8 @@ inductive Trap where
   | panic
   /-- An allocation past the 2^32 bytes a 32-bit memory addresses. -/
   | outOfMemory
-  /-- A block given back that is not live: given back already, or never
-  handed out. -/
+  /-- A block given back that is not live, given back already or never handed
+  out, or given back under another size than it was handed out with. -/
   | invalidFree
   /-- A write to linear memory outside every live block. Wasm writes it, over
   an allocator's records or a block handed out later, and may trap only once
@@ -326,16 +326,19 @@ private def mark (flag : UInt8) (written : ByteArray) (a n : Nat) : ByteArray :=
 allocators do it. A size of 0 gives `old` back, unless it is 0, and one that
 is not live traps, as both trap on a double free. Its bytes become unwritten,
 so a read after the free traps `uninitialized` where Wasm reads what the debug
-allocator's poisoning or a later block left there. The size freed is the
-block's own, not `old_size`. Any other size hands out a new block, appended,
-aligned, after all memory so far, with no byte written: neither allocator
-copies `old` into it or gives `old` back. `Mem` never reuses a block. Address 0 is never a block's, so it stays the null pointer. A block
-that would end past 2^32 bytes traps, as a 32-bit memory cannot grow there. -/
-def realloc (old _oldSize align newSize : Int32) : M Int32 := do
+allocator's poisoning or a later block left there. An `old_size` other than
+the block's traps too, where an allocator may act on the wrong size and trap
+or not. Any other size hands out a new block, appended, aligned, after all
+memory so far, with no byte written: neither allocator copies `old` into it or
+gives `old` back. `Mem` never reuses a block. Address 0 is never a block's, so
+it stays the null pointer. A block that would end past 2^32 bytes traps, as a
+32-bit memory cannot grow there. -/
+def realloc (old oldSize align newSize : Int32) : M Int32 := do
   let mem ← get
   if newSize == 0 then
     if old != 0 then
       let some size := mem.live.lookup (address old) | throw .invalidFree
+      if size != address oldSize then throw .invalidFree
       set { mem with
         written := mark 0 mem.written (address old) size
         live := mem.live.filter (·.1 != address old) }

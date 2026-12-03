@@ -303,6 +303,23 @@ pub fn run(mut r: &P) -> i32 {
 }
 
 #[test]
+fn a_reference_a_lending_call_returns_is_refused_once_a_later_field_writes() {
+    let source = r#"
+struct P { x: i32 }
+struct H { r: &P, n: i32 }
+fn view(p: &mut P) -> &P { return &*p; }
+fn bump(p: &mut P) -> i32 { p.x += 1; return 0; }
+pub fn run() -> i32 {
+    let mut p = P { x: 1 };
+    let h = H { r: view(&mut p), n: bump(&mut p) };
+    return h.r.x + h.n;
+}
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`h`"), "{error}");
+}
+
+#[test]
 fn a_reference_an_earlier_field_takes_is_refused_once_a_later_field_writes() {
     let source = r#"
 struct P { x: i32 }

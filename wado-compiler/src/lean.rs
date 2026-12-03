@@ -2709,6 +2709,8 @@ impl TirRefVisitor for Events<'_, '_> {
             // then each `&mut` counts.
             TirExprKind::Call { func, args, .. } => {
                 let from = self.after_operands(expr);
+                let returns_reference = referent(self.tr.tt, expr.type_id).is_some()
+                    || self.tr.holds_shared_reference(expr.type_id);
                 let lent: Vec<usize> = (0..args.len())
                     .filter(|&i| {
                         matches!(
@@ -2752,6 +2754,11 @@ impl TirRefVisitor for Events<'_, '_> {
                         for under in under {
                             let path = (root, [fields.as_slice(), under].concat());
                             self.writes.push((self.at, path));
+                        }
+                        // A reference the call returns may be into what it
+                        // was lent, and is taken where the call returns.
+                        if returns_reference {
+                            self.reads.push((self.at, root));
                         }
                     }
                 }
