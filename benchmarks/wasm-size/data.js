@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796321528223,
+  "lastUpdate": 1796334959129,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -87001,6 +87001,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/e05db92f4a0b0eccc84bf69b9f6062a057e8ea6f"
         },
         "date": 1796321527449,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3502,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7735,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27632,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332795,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d3db07b268a06b3403598fac06f754ba69660418",
+          "message": "Merge pull request #2888 from wado-lang/ccr-71185fca-hclnvm\n\nfeat(cli)!: link native executables with `wado exe`, named after the program",
+          "timestamp": "2026-12-04T06:41:14+09:00",
+          "tree_id": "28de832952fa5342ba558a97b4146cd02212453d",
+          "url": "https://github.com/wado-lang/wado/commit/d3db07b268a06b3403598fac06f754ba69660418"
+        },
+        "date": 1796334958086,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
