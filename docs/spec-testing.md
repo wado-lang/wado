@@ -116,7 +116,8 @@ seconds for one test. `N` is an integer literal from 1 to 86400, a day, and
 `seconds` is the only key: any other argument is a compile error, and so is a
 second `#[timeout]` on one test. A test that runs longer is interrupted and
 fails. Under `--coverage` or `--pgo`, whose counters slow the test, the limit
-is four times as long, whether it is the default or given. Time spent inside `core:eval`'s `eval` does not count against it:
+is four times as long, whether it is the default or given. Time spent inside
+`core:eval`'s `eval` does not count against it:
 
 <!-- {"fixture":"spec_testing_declaration.wado"} -->
 
