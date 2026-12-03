@@ -1,0 +1,13 @@
+/// Test that every allocator traps on growing a block already given back,
+/// rather than handing it out a second time.
+use { println, Stdout } from "core:cli";
+
+export fn run() with Stdout {
+    let ptr = builtin::realloc(0, 0, 1, 40);
+    builtin::realloc(ptr, 40, 1, 0);
+    builtin::realloc(ptr, 40, 1, 40);
+    println("should not reach here");
+}
+
+__DATA__
+{"allocator": ["freelist", "debug"], "trapped": true}
