@@ -20,6 +20,13 @@ pub const DEFAULT_COLLECTOR: Collector = Collector::Copying;
 /// collector splits it in two, so a program allocates through half per cycle.
 pub const DEFAULT_GC_HEAP_INITIAL_SIZE: u64 = 256 << 20;
 
+/// The address space a linear memory past its 4 GiB reservation keeps ahead of
+/// itself. wasmtime's 2 GiB moved a `LinearArray64` of gpt-oss-20b's 10.5 GB of
+/// experts, copying all of it, at every 2 GiB of growth: twice its size
+/// resident while it copied. It is reserved, not committed, and only a 64-bit
+/// memory ever outgrows the 4 GiB.
+const MEMORY_RESERVATION_FOR_GROWTH: u64 = 1 << 40;
+
 /// The Wasm stack a guest may use, twice wasmtime's default. A recursive-descent
 /// parser Gale generates takes a frame per rule, so wasmtime's 512 KiB ran out
 /// near 300 nested templates in Wado.g4. Within the 2 MiB async stack, which
@@ -52,6 +59,7 @@ pub fn runtime_config() -> Config {
     // way up to the working set and pays a full trace at every rung. The 4 GiB
     // of address space is reserved either way: this commits, it does not map.
     config.gc_heap_initial_size(DEFAULT_GC_HEAP_INITIAL_SIZE);
+    config.memory_reservation_for_growth(MEMORY_RESERVATION_FOR_GROWTH);
     config.max_wasm_stack(MAX_WASM_STACK);
     config
 }
@@ -89,4 +97,26 @@ pub fn fuel_engine(opt_level: OptLevel) -> anyhow::Result<Engine> {
     let mut config = default_config(opt_level);
     meter_fuel(&mut config);
     Ok(Engine::new(&config)?)
+}
+
+#[cfg(all(test, feature = "cranelift"))]
+mod tests {
+    use wasmtime::{Engine, Instance, Module, OptLevel, Store};
+
+    use super::default_config;
+
+    const GIB_IN_PAGES: u64 = 1 << 14;
+
+    #[test]
+    fn a_memory_past_four_gib_grows_in_place() {
+        let engine = Engine::new(&default_config(OptLevel::None)).unwrap();
+        let module = Module::new(&engine, r#"(module (memory (export "m") i64 1))"#).unwrap();
+        let mut store = Store::new(&engine, ());
+        let instance = Instance::new(&mut store, &module, &[]).unwrap();
+        let memory = instance.get_memory(&mut store, "m").unwrap();
+        memory.grow(&mut store, 4 * GIB_IN_PAGES).unwrap();
+        let base = memory.data_ptr(&store);
+        memory.grow(&mut store, 3 * GIB_IN_PAGES).unwrap();
+        assert_eq!(memory.data_ptr(&store), base);
+    }
 }
