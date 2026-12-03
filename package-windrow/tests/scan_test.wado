@@ -379,6 +379,13 @@ test "a dart field initializer keeps its field's spelling" {
     assert classes == expected;
 }
 
+test "a dart typedef names a type in either form" {
+    let source = "typedef int Callback(int value); typedef Cb = int Function(int);";
+    let classes = name_classes(&read_dart("a.dart", source).unwrap());
+    let expected: List<String> = ["int=Type", "Callback=Type", "int=Type", "value=Name", "Cb=Type", "int=Type", "int=Type"];
+    assert classes == expected;
+}
+
 test "a qualified type name is never a local one" {
     let dart = name_classes(&read_dart("a.dart", "void f<T>(api.T v) {}").unwrap());
     assert dart == ["f=Name", "T=Name", "api=Type", "T=Type", "v=Name"] as List<String>;
