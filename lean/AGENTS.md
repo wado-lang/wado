@@ -9,6 +9,11 @@ fast the models run.
   `mise run lean-zlib-check` and refresh the speed table in the README.
 - After changing `Wado/Prelude.lean` or `wado-compiler/src/lean.rs`, run
   `mise run lean-translate`. CI runs no Lean.
+- A translation does what Wado does. Where the two differ, change the
+  translation, as far as Lean can express what Wado does. Take the difference
+  to the user instead where Lean cannot, or where what Wado does is unclear:
+  the specification and the Wasm build disagree, or either looks wrong. Either
+  can be the one at fault, and both can be.
 - Wado offers no way to handle a trap: like C's `abort`, a trap happens only
   on a bug. A translation therefore traps wherever the Wasm build does, so a
   proof that it never traps covers the Wasm build. It may trap where Wasm does
