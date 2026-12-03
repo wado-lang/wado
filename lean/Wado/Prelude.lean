@@ -331,23 +331,27 @@ private def unwrite (a n : Nat) : M Unit :=
     written := mark 0 mem.written a (min n (mem.bytes.size - min a mem.bytes.size)) }
 
 /-- `builtin::realloc(old, old_size, align, new_size)`, as `alloc`, the
-translation of the allocator the build selects, does it. The block it hands
-out holds no byte written, and one it is given back holds none either, so a
-read of either traps `uninitialized`. A block given back is as many bytes as
+translation of the allocator the build selects, does it. A block given back
+holds no byte written, so a read of it traps `uninitialized`; so does a read of
+a byte of the block handed out, except the bytes the two sizes share, which
+are as written as they were in `old`. A block given back is as many bytes as
 were asked for when it was handed out, whatever `old_size` says: the allocator
 may read its size from its own records. The allocator's loops spend the fuel
 as any other loop does. -/
 def realloc (alloc : Int32 → Int32 → Int32 → Int32 → M Int32)
     (old oldSize align newSize : Int32) : M Int32 := do
+  let before ← get
+  let given := if old == 0 then none else before.blocks.lookup (address old)
+  let kept := (given.map fun size => min size (min (address oldSize) (address newSize))).getD 0
+  let flags := before.written.extract (address old) (address old + kept)
   let block ← alloc old oldSize align newSize
-  if newSize == 0 then
-    let mem ← get
-    if let some size := mem.blocks.lookup (address old) then
-      set { mem with blocks := mem.blocks.filter (·.1 != address old) }
-      unwrite (address old) size
-  else
+  if let some size := given then
+    modify fun mem => { mem with blocks := mem.blocks.filter (·.1 != address old) }
+    unwrite (address old) size
+  if newSize != 0 then
     modify fun mem => { mem with blocks := (address block, address newSize) :: mem.blocks }
     unwrite (address block) (address newSize)
+    modify fun mem => { mem with written := flags.copySlice 0 mem.written (address block) kept }
   return block
 
 /-- `builtin::heap_base()`: where the allocator's heap starts in a build that

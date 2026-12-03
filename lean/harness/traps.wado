@@ -52,13 +52,22 @@ pub fn free(n: i32) {
     }
 }
 
-/// The first byte of a block grown from one holding 7. Neither allocator
-/// copies a block it grows, so the byte read was never written.
-pub fn grown() -> u8 {
+/// Byte `at` of a block grown from one holding 7: `realloc` keeps the byte the
+/// two sizes share, and the one past it was never written.
+pub fn grown(at: i32) -> u8 {
     let block = builtin::realloc(0, 0, 1, 1);
     builtin::store::<u8>(block, 7);
     let bigger = builtin::realloc(block, 1, 1, 2);
-    return builtin::load::<u8>(bigger);
+    return builtin::load::<u8>(bigger + at);
+}
+
+/// The byte written to a block, read after the block was grown into another.
+/// Wasm reads whatever the allocator left there; the model traps.
+pub fn moved() -> u8 {
+    let block = builtin::realloc(0, 0, 1, 1);
+    builtin::store::<u8>(block, 7);
+    builtin::realloc(block, 1, 1, 64);
+    return builtin::load::<u8>(block);
 }
 
 /// The byte written to a block, read after the block is given back. Wasm reads
@@ -147,6 +156,7 @@ pub fn kept() -> u8 {
 test {
     free(1);
     assert kept() == 7;
+    assert grown(0) == 7;
     assert drops() == 1;
     assert written(7) == 7;
     assert wrap(1) matches { Ok(_) };

@@ -8,10 +8,12 @@ whose functions trap before an effect the translation could reorder: a unit
 payload, a binding before a panic, a guard, an array slot nothing was
 written to, a block given back twice or with its allocator's record
 overwritten, and a byte of linear memory read before it was written or after
-its block was given back. A value moved into a call is dropped there alone.
+its block was given back or grown into another. A grown block keeps what the
+old one held. A value moved into a call is dropped there alone.
 These checks run the translations, over the freelist allocator, and expect the
 trap, or its absence, that the Wado tests assert, with two kinds of exception.
-`grown`, `freed` and `overread` read a byte the program did not write, which
+`grown 1`, `moved`, `freed` and `overread` read a byte the program did not
+write, which
 Wasm reads and the model traps on, so no Wado test states them. `missized`
 answers: the freelist allocator reads a block's size from its own record, so
 the block after it keeps what it holds, and the Wado test runs under the debug
@@ -43,7 +45,9 @@ def answer (f : Wado.M α) : Option α := (Wado.run 100 (init *> f)).toOption
 #guard answer (written 7) == some 7
 #guard trap (free 1) == none
 #guard trap (free 2) == some .unreachable
-#guard trap grown == some .uninitialized
+#guard answer (grown 0) == some 7
+#guard trap (grown 1) == some .uninitialized
+#guard trap moved == some .uninitialized
 #guard trap freed == some .uninitialized
 #guard trap overread == some .uninitialized
 #guard trap scribbled == some .unreachable
