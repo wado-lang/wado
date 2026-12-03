@@ -28,7 +28,14 @@ use {
     rule_kind_const,
 } from "../ident.wado";
 use { SCAN_GATE_HANDLE, SCAN_GATE_TYPE } from "../scan_gate.wado";
-use { ATN_HANDLE, ATN_PREDICTOR_TYPE, EmitContext, SCAN_MEMO_HANDLE, scan_fn_name } from "./emit_context.wado";
+use {
+    ATN_HANDLE,
+    ATN_PREDICTOR_TYPE,
+    EmitContext,
+    GROUP_ENDS_HANDLE,
+    SCAN_MEMO_HANDLE,
+    scan_fn_name,
+} from "./emit_context.wado";
 use { MetPredicate } from "../predicate_render.wado";
 use { CallForm, CallStmt, CodeWriter, FnSpec, GlobalSpec, wado } from "wado-lang:wadopoet";
 use { HashMap } from "core:collections";
@@ -250,6 +257,7 @@ internal fn gen_parser(w: &mut CodeWriter, lowered: &LoweredGrammar, members: &M
         w,
         ctx.settings.trace,
         ctx.plan.needs_atn,
+        !ctx.plan.atn_groups.is_empty(),
         ctx.settings.emit_actions,
         ctx.settings.emit_fragment_recovery(),
         ctx.settings.emit_scan_gate(),
@@ -500,6 +508,9 @@ fn add_scan_state_params(f: &mut FnSpec, ctx: &EmitContext) {
     }
     if ctx.plan.needs_atn {
         f.add_param({ name: ATN_HANDLE, type: `&mut ${ATN_PREDICTOR_TYPE}` });
+    }
+    if !ctx.plan.atn_groups.is_empty() {
+        f.add_param({ name: GROUP_ENDS_HANDLE, type: "&Array<i32>" });
     }
     if ctx.plan.scan_memo {
         f.add_param({ name: SCAN_MEMO_HANDLE, type: `&mut ${ctx.scan_memo_type()}` });
@@ -7363,7 +7374,7 @@ fn atn_gated_predict_call(
     if gates.is_empty() {
         let decide = sll_decide_fn_name(atn_dec);
         ctx.cursor.note_ref(&decide);
-        let call = `${decide}(${ctx.atn_arg()}, ${tokens}, ${pos}, ${prec})`;
+        let call = `${decide}(${ctx.atn_arg()}, ${ctx.dfa_args(tokens, pos)}, ${prec})`;
         return verified_pick(atn_dec, AtnPicker::LookaheadDfa, side, &prec, call, ctx);
     }
     let known = match dfa {
@@ -7384,7 +7395,7 @@ fn gated_dfa_pick(atn_dec: i32, gates: &List<AtnGate>, side: PickSide, prec: &St
     let [tokens, pos] = pick_reads(side);
     let decide = sll_gated_fn_name(atn_dec);
     ctx.cursor.note_ref(&decide);
-    let call = `${decide}(${tokens}, ${pos})`;
+    let call = `${decide}(${ctx.dfa_args(tokens, pos)})`;
     if !ctx.settings.prediction.verifies() || side matches { _::Scan } {
         return call;
     }

@@ -1,0 +1,32 @@
+#![allow(dead_code)]
+
+internal fn atn_group_ends(tokens: &Array<i32>, closers: &Array<i32>) -> Array<i32> {
+    let kinds = closers.len();
+    let mut ends = Array::<i32>::filled(tokens.len(), -1);
+    let mut opener_of = Array::<i32>::filled(kinds, -1);
+    for let k of 0..<kinds {
+        if closers[k] >= 0 {
+            opener_of[closers[k]] = k;
+        }
+    }
+    let mut open_top = Array::<i32>::filled(kinds, -1);
+    let mut open_below = Array::<i32>::filled(tokens.len(), -1);
+    for let i of 0..<tokens.len() {
+        let k = tokens[i];
+        if k < 0 || k >= kinds {
+            continue;
+        }
+        if closers[k] >= 0 {
+            open_below[i] = open_top[k];
+            open_top[k] = i;
+        } else if opener_of[k] >= 0 {
+            let opener = opener_of[k];
+            let open = open_top[opener];
+            if open >= 0 {
+                ends[open] = i;
+                open_top[opener] = open_below[open];
+            }
+        }
+    }
+    return ends;
+}

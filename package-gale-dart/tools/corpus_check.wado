@@ -1,0 +1,23 @@
+//! Parse every `.dart` path given on the command line and print one `ok` /
+//! `ng` line each, with the first diagnostic and the rules open at it. Paths
+//! open relative to the first preopen, so run it from the repository root.
+
+use { parse } from "../src/lib.wado";
+use { check_corpus, collect_paths, CheckedFile } from "wado-lang:gale";
+use { args, Stdout, Stderr, Environment } from "core:cli";
+use { Preopens } from "core:fs";
+
+export fn run() with (Stdout, Stderr, Environment, Preopens) {
+    check_corpus(&collect_paths(&args(), ".dart", []), |source| {
+        let result = parse(source);
+        let Some(first) = result.diagnostics.first() else {
+            return CheckedFile {};
+        };
+        return CheckedFile {
+            diagnostics: result.diagnostics.len(),
+            at: first.span.start,
+            message: first.message,
+            detail: first.rule_path(),
+        };
+    });
+}

@@ -1899,6 +1899,80 @@ B : 'b' ;
     assert got == "a => A:a\n";
 }
 
+// Dart skips whitespace by `{ skip(); }` rather than `-> skip`. The tokens are
+// the jar's; `c` goes to the hidden channel, which the stream leaves out.
+
+test "a Java lexer action issues lexer commands" {
+    let input = "lexer grammar L;
+@lexer::members {
+void hide() { setChannel(1); }
+}
+A : 'a' ;
+B : 'b' { more(); } ;
+C : 'c' { hide(); } ;
+WS : ' '+ { skip(); } ;";
+    assert lexes(input, ["a ba c"]) == "a ba c => A:a A:ba\n";
+}
+
+// Dart's lexer keeps a stack of what each unmatched `{` opened, so a `}` knows
+// whether it returns into a string. The tokens are the jar's.
+
+test "a Java member keeps a stack in an ArrayDeque" {
+    let input = "lexer grammar L;
+@lexer::members {
+static final int NORMAL = 1;
+static final int IN_STRING = 2;
+java.util.ArrayDeque<Integer> levels = new java.util.ArrayDeque<>();
+boolean at(int level) {
+    if (levels.isEmpty()) return false;
+    return levels.peek() == level;
+}
+void enter(int level) { levels.push(level); }
+void leave() { if (!levels.isEmpty()) { levels.pop(); } }
+}
+STR_BEGIN : '\"' ~[\"$]* '${' { enter(IN_STRING); } ;
+STR_END : { at(IN_STRING) }? { leave(); } '}' ~[\"$]* '\"' ;
+LBRACE : '{' { enter(NORMAL); } ;
+RBRACE : { at(NORMAL) }? { leave(); } '}' ;
+ID : [a-z]+ ;
+WS : ' ' -> skip ;";
+    let got = lexes(input, ["\"a${ b { c } }d\"", "{ \"x${y}\" }"]);
+    assert got == "\"a${ b { c } }d\" => STR_BEGIN:\"a${ ID:b LBRACE:{ ID:c RBRACE:} STR_END:}d\"\n{ \"x${y}\" } => LBRACE:{ STR_BEGIN:\"x${ ID:y STR_END:}\" RBRACE:}\n";
+}
+
+// Dart's parser keeps a stack of whether each enclosing function is async,
+// which decides whether `await` is a name. The trees are the jar's.
+
+test "a Java parser member branches on a stack's top" {
+    let g4 = "grammar P;
+@parser::members {
+java.util.ArrayDeque<Boolean> asyncs = new java.util.ArrayDeque<>();
+boolean awaitIsName() {
+    int k = _input.LA(1);
+    if (k == AWAIT) {
+        return asyncs.isEmpty() || !asyncs.peek();
+    } else {
+        return false;
+    }
+}
+}
+s : f* EOF ;
+f : ASYNC { asyncs.push(true); } b { asyncs.pop(); }
+  | { asyncs.push(false); } b { asyncs.pop(); }
+  | x
+  ;
+b : '{' (f | x)* '}' ;
+x : n | AWAIT ;
+n : ID | {awaitIsName()}? AWAIT ;
+ASYNC : 'async' ;
+AWAIT : 'await' ;
+ID : [a-z]+ ;
+WS : ' ' -> skip ;
+";
+    let got = parses(g4, "s", ["await", "async { await }", "{ await async { await } await }"]);
+    assert got == "await => (s (f (x (n await))))\nasync { await } => (s (f async (b { (f (x await)) })))\n{ await async { await } await } => (s (f (b { (f (x (n await))) (f async (b { (f (x await)) })) (f (x (n await))) })))\n";
+}
+
 test "a first-char dispatch whose arms claim every char compiles without a `_` arm" {
     let input = "lexer grammar Test;
 A : 'a' ;
@@ -2569,6 +2643,60 @@ test "a tail optional whose follow also matches enters while entering stays viab
     // `identifier expressionSequence`, and ANTLR4 still enters at `x`.
     let got = parses(TAIL_OPTIONAL_BEFORE_ITS_FOLLOW_G4, "s", ["(a b c)", "(a b c d)", "(a b c d e)"]);
     assert got == "(a b c) => (s ( (e a) b (e c) ))\n(a b c d) => (s ( (e a (e b)) c (e d) ))\n(a b c d e) => (s ( (e a (e b (e c))) d (e e) ))\n";
+}
+
+global RULE_OPTIONAL_BEFORE_ITS_FOLLOW_G4: String = "
+grammar T;
+s : d+ EOF ;
+d : 'late'? ('final' t? | 'var') i ('=' ID)? ';' ;
+t : ID ;
+i : ID ;
+ID : [a-z]+ ;
+WS : ' ' -> skip ;
+";
+
+test "a rule optional whose follow starts alike skips where only the follow matches" {
+    // Dart's `final x = 1;` in a class body: `x` scans as a type, but only the
+    // declared name can be followed by `=`.
+    let got = parses(RULE_OPTIONAL_BEFORE_ITS_FOLLOW_G4, "s", [
+        "final x = y;", "final a b;", "late final a b = c; var d;",
+    ]);
+    assert got == "final x = y; => (s (d final (i x) = y ;))\nfinal a b; => (s (d final (t a) (i b) ;))\nlate final a b = c; var d; => (s (d late final (t a) (i b) = c ;) (d var (i d) ;))\n";
+}
+
+global SCANNED_RULE_OPTIONAL_BEFORE_ITS_FOLLOW_G4: String = "
+grammar T;
+s : d+ 'end' | d+ 'stop' ;
+d : ('final' t? | 'var') i ('=' ID)? ';' ;
+t : ID ;
+i : ID ;
+ID : [a-z]+ ;
+WS : ' ' -> skip ;
+";
+
+test "a scanned rule optional whose follow starts alike agrees with the simulator" {
+    let verify = GenerateOptions { prediction: PredictionMode::Verify };
+    let got = parses(SCANNED_RULE_OPTIONAL_BEFORE_ITS_FOLLOW_G4, "s", ["final x = y; stop", "final a b; end"], &verify);
+    assert got == "final x = y; stop => (s (d final (i x) = y ;) stop)\nfinal a b; end => (s (d final (t a) (i b) ;) end)\n";
+}
+
+global NESTED_ARGUMENT_LIST_G4: String = "
+grammar T;
+s : e ';' ;
+e : ID args? ;
+args : '(' (list ','?)? ')' ;
+list : e (',' e)* ;
+ID : [a-z]+ ;
+WS : ' ' -> skip ;
+";
+
+test "an optional the next token decides parses without scanning its body" {
+    // Dart's `arguments`: scanning `list ','` and then `list` before parsing
+    // doubled the work with each `f(f(…))` level.
+    let src = gen_source(NESTED_ARGUMENT_LIST_G4);
+    assert !src.contains("shape_scan"), "no shape is scanned";
+    let got = parses(NESTED_ARGUMENT_LIST_G4, "s", ["f(g(x), y,);", "f();", "f(g(h(x)));"]);
+    assert got == "f(g(x), y,); => (s (e f (args ( (list (e g (args ( (list (e x)) ))) , (e y)) , ))) ;)\nf(); => (s (e f (args ( ))) ;)\nf(g(h(x))); => (s (e f (args ( (list (e g (args ( (list (e h (args ( (list (e x)) )))) )))) ))) ;)\n";
 }
 
 global LOOP_BODY_CALL_G4: String = "
@@ -3378,6 +3506,43 @@ test "the reserve walk runs only after the loop's own lookahead declines" {
         "rep_body_end_scan:",
         "the reserve walks before the lookahead can skip it",
     );
+}
+
+test "a parser that asks the simulator without bracket pairs carries no group table" {
+    let output = gen_source("grammar T;\ns : A .*? B EOF ;\nA : 'a' ;\nB : 'b' ;\nC : 'c' ;\n");
+    assert output.contains("AtnPredictor");
+    assert !output.contains("group_ends");
+}
+
+// `(A* A)*`: the inner loop reserves `A (A* A)* B`, whose enclosing loop holds
+// the inner loop again, so lowering the reserve recursed without end.
+
+test "an alternative that completes past a bracket group is the parse the group's content allows" {
+    let g4 = "grammar T;\ns : a | b X ;\na : L e A R ;\nb : L e B R ;\ne : ID | L e R ;\nL : '(' ;\nR : ')' ;\nA : 'a' ;\nB : 'b' ;\nX : 'x' ;\nID : 'i' ;\n";
+    assert parses(g4, "s", ["(ia)x", "(ib)x"]) == "(ia)x => (s (a ( (e i) a )))\n(ib)x => (s (b ( (e i) b )) x)\n";
+}
+
+test "an alternative that completes past a bracket group is kept where a longer reading of it goes on" {
+    let g4 = "grammar T;\ns : a | b Y Z ;\na : L e A R | L e B R Y Q ;\nb : L e B R ;\ne : ID | L e R ;\nL : '(' ;\nR : ')' ;\nA : 'a' ;\nB : 'b' ;\nY : 'y' ;\nZ : 'z' ;\nQ : 'q' ;\nID : 'i' ;\n";
+    assert parses(g4, "s", ["(ia)yz", "(ib)yz", "(ib)yq"]) == "(ia)yz => (s (a ( (e i) a )))\n(ib)yz => (s (b ( (e i) b )) y z)\n(ib)yq => (s (a ( (e i) b ) y q))\n";
+}
+
+test "an optional's continuation keeps the suffix after its enclosing group" {
+    let g4 = "grammar T;\ns : ((A C)? (A* B*)) A EOF ;\nA : 'a' ;\nB : 'b' ;\nC : 'c' ;\n";
+    let body = "for let s of [\"aca\", \"a\", \"ac\"] as List<String> {
+    println(`${parse_s(&s).ok()}`);
+}
+";
+    assert run_beside(longest_source(g4), body).stdout == "true\ntrue\nfalse\n";
+}
+
+test "a reserve that holds its own enclosing loop is lowered once" {
+    let g4 = "grammar T;\ns : (A* A)* B EOF ;\nA : 'a' ;\nB : 'b' ;\n";
+    let body = "for let s of [\"b\", \"ab\", \"aaab\", \"aa\"] as List<String> {
+    println(`${parse_s(&s).ok()}`);
+}
+";
+    assert run_beside(gen_source(g4), body).stdout == "true\ntrue\ntrue\nfalse\n";
 }
 
 // `e : a=e op=('+'|'-') b=e`: a labelled element's inner used a fresh
@@ -7778,7 +7943,7 @@ ID : [a-z]+ ;";
 
 test "render_dump names each repeat's kind and the strategy that decides it" {
     let r = section_of(&dump_source("grammar D;
-r : (A B)? C (A? B)? D (xs+=A)* E+ F .*? G ;
+r : (A B)? C (A? B)? A D (xs+=A)* E+ F .*? G ;
 A : 'a' ; B : 'b' ; C : 'c' ; D : 'd' ; E : 'e' ; F : 'f' ; G : 'g' ;"), "r");
 
     assert r.contains("  repeats:
@@ -8177,4 +8342,58 @@ test "a shape optional enters where its caller's continuation still parses after
     let grammar = "grammar R;\ns : r X? EOF ;\nr : (t A?)? ;\nt : X ;\nX : 'x' ; A : 'a' ; WS : ' ' -> skip ;\n";
     let got = parses(grammar, "s", ["x", "xx", "xa"], &LONGEST);
     assert got == "x => (s (r (t x)))\nxx => (s (r (t x)) x)\nxa => (s (r (t x) a))\n";
+}
+
+// Only the token after the chain tells the alternatives apart, however long the
+// chain is, so the lookahead DFA loops over it. Trees from the jar.
+
+test "a decision a chain of any length leads to parses through a looping DFA" {
+    let g4 = "grammar Chain;
+s : ID (DOT ID)* X | ID (DOT ID)* Y ;
+ID : [a-w]+ ;
+DOT : '.' ;
+X : 'x' ;
+Y : 'y' ;
+WS : ' ' -> skip ;
+";
+    let inputs: List<String> = ["a x", "a.b.c.d.e.f y"];
+    let want = "a x => (s a x)\na.b.c.d.e.f y => (s a . b . c . d . e . f y)\n";
+    assert parses(g4, "s", inputs) == want;
+    assert parses(g4, "s", inputs, &GenerateOptions { prediction: PredictionMode::Verify }) == want;
+    // Each turn of the loop reads on in the same call, so no chain is too
+    // long for the stack.
+    let body = "let mut long = \"a\";
+for let _ of 0..<300000 { long.push_str(\".b\"); }
+long.push_str(\" y\");
+let r = parse_s(&long);
+println(`${r.ok()} ${r.tokens.len()}`);
+";
+    assert run_beside(gen_source(g4), body).stdout == "true 600003\n";
+}
+
+// The arguments may run longer than any fixed lookahead, so only stepping over
+// the group they sit in reaches the `x` or `y` that decides. Trees from the
+// jar; an unbalanced input is rejected either way.
+
+test "a decision past a group of any length parses through the group edge" {
+    let g4 = "grammar Args;
+s : ID args X | ID args Y ;
+args : L (e (C e)*)? R ;
+e : ID | ID args | L e R ;
+ID : [a-w]+ ;
+L : '(' ;
+R : ')' ;
+C : ',' ;
+X : 'x' ;
+Y : 'y' ;
+WS : ' ' -> skip ;
+";
+    let inputs: List<String> = ["f() x", "f(a(b), ((c)), d) y", "f(a x", "f(a)) y"];
+    let want = "f() x => (s f (args ( )) x)
+f(a(b), ((c)), d) y => (s f (args ( (e a (args ( (e b) ))) , (e ( (e ( (e c) )) )) , (e d) )) y)
+f(a x => error
+f(a)) y => error
+";
+    assert parses(g4, "s", inputs) == want;
+    assert parses(g4, "s", inputs, &GenerateOptions { prediction: PredictionMode::Verify }) == want;
 }

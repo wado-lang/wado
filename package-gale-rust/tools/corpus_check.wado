@@ -5,42 +5,28 @@
 //! relative to the first preopen, so run it from the repository root.
 
 use { parse_rust, tree_hash } from "../src/lib.wado";
-use { collect_paths, line_of } from "wado-lang:gale";
-use { args, println, eprintln, Stdout, Stderr, Environment } from "core:cli";
-use fs from "core:fs";
+use { check_corpus, collect_paths, CheckedFile } from "wado-lang:gale";
+use { args, Stdout, Stderr, Environment } from "core:cli";
 use { Preopens } from "core:fs";
 
 export fn run() with (Stdout, Stderr, Environment, Preopens) {
     let argv = args();
-    let paths = collect_paths(&argv, ".rs", ["--tree-hash"]);
     let with_hash = argv.contains_str("--tree-hash");
-
-    let mut bad = 0;
-    for let path of &paths {
-        let source = match fs::read_to_string(path) {
-            Ok(s) => s,
-            Err(e) => {
-                eprintln(`error: ${e}`);
-                bad += 1;
-                println(`ng\t${*path}\t0\t0\tunreadable\t`);
-                continue;
-            },
+    check_corpus(&collect_paths(&argv, ".rs", ["--tree-hash"]), |source| {
+        let result = parse_rust(source);
+        let suffix = if with_hash { `${tree_hash(&result.cst):016x}` } else { "" };
+        let Some(first) = result.diagnostics.first() else {
+            return CheckedFile { suffix };
         };
-        let result = parse_rust(&source);
-        let hash = if with_hash { `\t${tree_hash(&result.cst):016x}` } else { "" };
-        if result.diagnostics.len() == 0 {
-            println(`ok\t${*path}${hash}`);
-        } else {
-            bad += 1;
-            let first = result.diagnostics[0];
-            // The rule stack, not the message: recovery restarts at an item
-            // boundary, so every failure inside one reports the same
-            // "expected 'extern'" and the stack is what names the rule.
-            let stack = first.rule_path();
-            println(
-                `ng\t${*path}\t${result.diagnostics.len()}\t${line_of(&source, first.span.start)}\t${first.message}\t${stack}${hash}`,
-            );
-        }
-    }
-    eprintln(`summary: ${paths.len()} files, ${bad} with diagnostics`);
+        // The rule stack, not the message: recovery restarts at an item
+        // boundary, so every failure inside one reports the same
+        // "expected 'extern'" and the stack is what names the rule.
+        return CheckedFile {
+            diagnostics: result.diagnostics.len(),
+            at: first.span.start,
+            message: first.message,
+            detail: first.rule_path(),
+            suffix,
+        };
+    });
 }

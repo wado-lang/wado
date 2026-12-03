@@ -18,6 +18,12 @@ enclosing function or closure binds, as any other and keeps the spelling of the
 rest (a field, a callee), marks the nodes whose children are statements, and
 leaves test code out.
 
+That sorting approximates each language's name resolution from the syntax
+alone, and a rule it does not model only shifts a similarity. Model a rule
+only where it changes the groups a scan of this repository reports, or the
+recall figures in the README. A misread name with neither effect stays
+misread.
+
 `shapes` reads each node's token range and each token as its shape keeps it. A
 `Scanner` takes one tree at a time and keeps only what it gathers from it, so a
 scan holds no tree. It gathers MinHash signatures of every node's set of token
@@ -31,7 +37,7 @@ what `units_of` gathers advances `UNITS_VERSION`, which
 
 A grammar comes from the package that exports it, with the one Kiln clause that
 generates it: a second clause on the same file is an error. Rust's is
-`wado-lang:gale-rust`, Wado's `wado-lang:wado`.
+`wado-lang:gale-rust`, Wado's `wado-lang:wado`, Dart's `wado-lang:gale-dart`.
 
 The recall tool measures a change against past commits; README.md holds the
 latest numbers.

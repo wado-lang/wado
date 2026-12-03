@@ -8,18 +8,21 @@ operators, calls and structure part. The estimate is the share of 64 MinHash
 values the two sets agree on, so two sets that differ can still score 1.
 
 It reads only the tree, never types or name resolution, so it runs fast and
-works for any language Gale has a grammar for. It reads Rust and Wado.
+works for any language Gale has a grammar for. It reads Rust, Wado and Dart.
 
 A name a function or a closure binds, such as a variable, a parameter, a
 generic parameter or a label, stands for any other, since a copy is free to
 rename it. So does a type, since a copy for another type is what a generic
 folds. Every other name is kept as written: a field, a method, a function
 called. Which names are bound is read off where the grammar binds them, and
-which are types off where it puts a type. Some names stand where a binding
+which are types off where it puts a type. A keyword the grammar admits as a
+name is one there, such as Dart's `await` or Rust's `union`. Some names stand where a binding
 does, so they read as a variable too: a Rust unit variant in a pattern, such as
-`None`, the field `v` a Rust pattern renames in `P { v: w }`, and the `x` a
-Wado struct literal reads in `P { x }`. A Rust macro's metavariable, `$x`,
-keeps its spelling.
+`None`, the field `v` a Rust pattern renames in `P { v: w }`, the `x` a
+Wado struct literal reads in `P { x }`, and the `x` a Dart declaration's
+pattern binds in `final (x, y) = p;`, which Dart's grammar reads as a constant.
+A constant a `case` names keeps its spelling, and so does a Rust macro's
+metavariable, `$x`.
 
 ## Usage
 

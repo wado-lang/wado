@@ -47,6 +47,47 @@ pub fn collect_paths<S: AsStrSlice>(
     return paths;
 }
 
+/// What a corpus check makes of one file: its first diagnostic, if any, and
+/// what the line ends with either way.
+pub struct CheckedFile {
+    /// How many diagnostics the parse reported.
+    pub diagnostics: i32 = 0,
+    /// Where the first one starts, as a byte offset.
+    pub at: i32 = 0,
+    pub message: String = "",
+    /// What names where it failed, such as the rule stack.
+    pub detail: String = "",
+    /// Appended to the line, with a tab before it, where not empty.
+    pub suffix: String = "",
+}
+
+/// Read each of `paths` and print one tab-separated line per file: `ok` and
+/// the path, or `ng`, the path, the diagnostic count, the first one's line,
+/// its message and its detail. Then a summary on stderr.
+pub fn check_corpus(paths: &List<String>, check: fn(&String) -> CheckedFile) with (Stdout, Stderr, Preopens) {
+    let mut bad = 0;
+    for let path of paths {
+        let source = match fs::read_to_string(path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln(`error: ${e}`);
+                bad += 1;
+                println(`ng\t${*path}\t0\t0\tunreadable\t`);
+                continue;
+            },
+        };
+        let c = check(&source);
+        let suffix = if c.suffix.is_empty() { "" } else { `\t${c.suffix}` };
+        if c.diagnostics == 0 {
+            println(`ok\t${*path}${suffix}`);
+        } else {
+            bad += 1;
+            println(`ng\t${*path}\t${c.diagnostics}\t${line_of(&source, c.at)}\t${c.message}\t${c.detail}${suffix}`);
+        }
+    }
+    eprintln(`summary: ${paths.len()} files, ${bad} with diagnostics`);
+}
+
 /// The 1-based line holding byte offset `at`.
 pub fn line_of<S: AsStrSlice>(source: S, at: i32) -> i32 {
     return LineIndex::of(source).line_of(at);

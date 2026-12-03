@@ -6,7 +6,7 @@
 //! the switches select which fields and methods exist.
 
 use { DiagnosticKind, DiagnosticOwner, LoweredGrammar, Rule, rule_header } from "../gir/gir.wado";
-use { ATN_HANDLE, ATN_PREDICTOR_TYPE, EmitContext, SCAN_MEMO_HANDLE } from "./emit_context.wado";
+use { ATN_HANDLE, ATN_PREDICTOR_TYPE, EmitContext, GROUP_ENDS_HANDLE, SCAN_MEMO_HANDLE } from "./emit_context.wado";
 use { kind_bitset_words } from "./kind_set_gen.wado";
 use { follow_site_name } from "../table_registry.wado";
 use { CodeWriter, FnSpec, GlobalSpec, ImplSpec, ParamSpec, StructSpec, Vis } from "wado-lang:wadopoet";
@@ -469,6 +469,7 @@ internal fn gen_parser_struct<S: AsStrSlice>(
     w: &mut CodeWriter,
     trace: bool,
     needs_atn: bool,
+    atn_groups: bool,
     emit_actions: bool,
     fragment_recovery: bool,
     scan_gate: bool,
@@ -538,6 +539,9 @@ internal fn gen_parser_struct<S: AsStrSlice>(
         s.add_field({ name: ATN_HANDLE, type: ATN_PREDICTOR_TYPE });
         s.add_field({ name: "atn_ret_pending", type: "i32" });
     }
+    if atn_groups {
+        s.add_field({ name: GROUP_ENDS_HANDLE, type: "Array<i32>" });
+    }
     // the parser drives a `TreeBuilder` (`b`) — the matched
     // terminals / subtrees accrue there in source order — and collects
     // `Diagnostic`s. The struct otherwise mirrors the typed Parser, so the
@@ -592,6 +596,9 @@ internal fn gen_parser_struct<S: AsStrSlice>(
             }
             if needs_atn {
                 init.push_str(`, ${ATN_HANDLE}: ${ATN_PREDICTOR_TYPE}::new(), atn_ret_pending: -1`);
+            }
+            if atn_groups {
+                init.push_str(`, ${GROUP_ENDS_HANDLE}: atn_group_ends(&kinds, &ATN_GROUP_CLOSERS)`);
             }
             init.push_str(", b: TreeBuilder::with_capacity(tokens.len() * 4), diagnostics: []");
             if emit_actions {

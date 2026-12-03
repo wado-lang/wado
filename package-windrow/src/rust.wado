@@ -8,6 +8,7 @@ use {
     RK_INNER_ATTRIBUTE,
     RK_OUTER_ATTRIBUTE,
     RK_STATEMENTS,
+    RK_IDENTIFIER,
     RK_IDENTIFIER_PATTERN,
     RK_TYPE_PARAM,
     RK_CONST_PARAM,
@@ -41,13 +42,17 @@ pub global RUST: Language = Language {
 
 global GRAMMAR: Grammar = Grammar {
     class_of,
+    names: [RK_IDENTIFIER as i32],
     marks_test,
     sequence: RK_STATEMENTS as i32,
     declares: [RK_FUNCTION_ as i32],
     binds: [
-        RK_IDENTIFIER_PATTERN as i32, RK_STRUCT_PATTERN_FIELD as i32, RK_TYPE_PARAM as i32, RK_CONST_PARAM as i32,
-        RK_LIFETIME_PARAM as i32, RK_LOOP_LABEL as i32,
+        RK_IDENTIFIER_PATTERN as i32, RK_STRUCT_PATTERN_FIELD as i32, RK_LIFETIME_PARAM as i32, RK_LOOP_LABEL as i32,
     ],
+    // The grammar reads `N` in `Buffer<N>` as a type whether `N` is a type or
+    // a const generic parameter.
+    type_binds: [RK_TYPE_PARAM as i32, RK_CONST_PARAM as i32],
+    binds_within: [],
     scopes: [
         RK_FUNCTION_ as i32, RK_CLOSURE_EXPRESSION as i32, RK_INHERENT_IMPL as i32, RK_TRAIT_IMPL as i32,
         RK_TRAIT_ as i32, RK_STRUCT_ as i32, RK_ENUMERATION as i32, RK_UNION_ as i32, RK_TYPE_ALIAS as i32,

@@ -72,6 +72,7 @@ use { CodeWriter, GlobalSpec, ModuleSpec, StructSpec } from "wado-lang:wadopoet"
 use { lower } from "./lower.wado";
 use { build_atn_with } from "./atn.wado";
 use { atn_blob_bytes, Atn, empty_atn } from "./gir/atn.wado";
+use { AtnGroups } from "./gir/atn_groups.wado";
 use { build_latn, grammar_needs_latn, LatnResult } from "./latn.wado";
 use { HashMap, HashSet } from "core:collections";
 use { NoFields, event } from "core:log";
@@ -466,6 +467,7 @@ internal fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> Genera
             atn_decode: ctx.plan.needs_atn || needs_latn,
             atn_predict: ctx.plan.needs_atn,
             atn_lr: ctx.plan.needs_lr_atn,
+            atn_groups: !ctx.plan.atn_groups.is_empty(),
             latn: needs_latn,
             highlight: emit_highlight,
             lexer_view: ctx.settings.has_superclass() || lexer_names_view(&grammar.lexer_rules, &lexer_members),
@@ -694,6 +696,7 @@ fn explore_used(
     guarded: bool,
     fn_name: fn(i32) -> String,
     used: &HashSet<String>,
+    groups: &AtnGroups,
     forest: &mut SllForest,
 ) -> List<[i32, i32]> {
     let decisions: List<i32> = (0..<atn.decision_state.len())
@@ -703,7 +706,7 @@ fn explore_used(
     if decisions.is_empty() {
         return [];
     }
-    let mut explorer = SllExplorer::new(atn, eof, guarded);
+    let mut explorer = SllExplorer::new(atn, eof, guarded, groups);
     return decisions.iter_ref().map(|d| [*d, forest.add(&explorer.explore(*d))]).collect();
 }
 
@@ -711,9 +714,10 @@ fn explore_used(
 /// check `prediction: "verify"` routes them through.
 fn gen_atn_decide_fns(w: &mut CodeWriter, ctx: &EmitContext, atn: &Atn, used: &HashSet<String>) {
     let eof = ctx.vocabulary.eof_kind_id();
-    let mut forest = SllForest::new(atn.num_tokens);
-    let starts = explore_used(atn, eof, false, sll_decide_fn_name, used, &mut forest);
-    let gated_starts = explore_used(atn, eof, true, sll_gated_fn_name, used, &mut forest);
+    let groups = &ctx.plan.atn_groups;
+    let mut forest = SllForest::new(atn.num_tokens, !groups.is_empty());
+    let starts = explore_used(atn, eof, false, sll_decide_fn_name, used, groups, &mut forest);
+    let gated_starts = explore_used(atn, eof, true, sll_gated_fn_name, used, groups, &mut forest);
     for let [d, start] of starts {
         gen_sll_decide_fn(w, d, start, &forest, &ctx.vocabulary);
     }
@@ -721,6 +725,11 @@ fn gen_atn_decide_fns(w: &mut CodeWriter, ctx: &EmitContext, atn: &Atn, used: &H
         gen_sll_gated_fn(w, d, start, &forest, &ctx.vocabulary);
     }
     gen_sll_shared_fns(w, &forest, &ctx.vocabulary);
+    if !groups.is_empty() {
+        let closers = groups.closers.iter_ref().map(|c| `${*c}`).collect().join(", ");
+        GlobalSpec::new("ATN_GROUP_CLOSERS", "Array<i32>", `[${closers}]`).emit(w);
+        w.blank();
+    }
     let lr_decisions: List<i32> = (0..<atn.decision_state.len())
         .into_iter()
         .filter(|d| used.contains(lr_decide_fn_name(d)))
@@ -811,6 +820,7 @@ struct RuntimeFeatures {
     atn_decode: bool,
     atn_predict: bool,
     atn_lr: bool,
+    atn_groups: bool,
     latn: bool,
     highlight: bool,
     lexer_view: bool,
@@ -858,6 +868,9 @@ fn gen_runtime(f: &RuntimeFeatures) -> InlinedRuntime {
     }
     if f.atn_predict {
         gen_runtime_fragment(&mut rt, &#include_str("./runtime/atn_predict.wado"));
+    }
+    if f.atn_groups {
+        gen_runtime_fragment(&mut rt, &#include_str("./runtime/atn_group.wado"));
     }
     if f.atn_lr {
         gen_runtime_fragment(&mut rt, &#include_str("./runtime/atn_lr.wado"));

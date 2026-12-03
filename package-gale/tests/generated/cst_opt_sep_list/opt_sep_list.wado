@@ -4129,47 +4129,7 @@ fn _parse_wrapped(p: &mut Parser, follow: i64 = 0) {
 fn _parse_braced__inner(p: &mut Parser, follow: i64 = 0) {
     p.expect(TK_LIT_LBRACE, &SYNC_2, false);
     if !SYNC_2.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_2, &EXPECTED_2); }
-    let mut opt_scan_pos: i32 = -1;
-    opt_scan: {
-        let tokens = &p.kinds;
-        let mut pos: i32 = p.pos;
-        if pos >= tokens.len() || tokens[pos] != TK_IDENT { break opt_scan; }
-        pos += 1;
-        while atn_decide_5(&mut p.atn, tokens, pos, 0) == 0 {
-            let sp = pos;
-            sg_0_done: {
-                sg_0: {
-                    pos += 1;
-                    if pos >= tokens.len() || tokens[pos] != TK_IDENT { break sg_0; }
-                    pos += 1;
-                    break sg_0_done;
-                }
-                pos = -1;
-            }
-            if pos < 0 { pos = sp; break; }
-            if pos == sp { break; }
-            let rk_1 = if pos < tokens.len() { tokens[pos] } else { TK_EOF };
-            if rk_1 != TK_LIT_COMMA {
-                let rs_1 = pos;
-                let mut rs_1_ok = false;
-                rsv_1: {
-                    if pos < tokens.len() && tokens[pos] == TK_LIT_COMMA {
-                        pos += 1;
-                    }
-                    if pos >= tokens.len() || tokens[pos] != TK_LIT_RBRACE { break rsv_1; }
-                    pos += 1;
-                    rs_1_ok = true;
-                }
-                pos = rs_1;
-                if !rs_1_ok { pos = sp; break; }
-            }
-        }
-        if pos < tokens.len() && tokens[pos] == TK_LIT_COMMA {
-            pos += 1;
-        }
-        opt_scan_pos = pos;
-    }
-    if opt_scan_pos >= 0 {
+    if p.peek_kind() == TK_IDENT {
         p.site = 6;
         p.atn_ret_pending = 60;
         _parse_arm(p);
