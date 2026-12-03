@@ -80,21 +80,20 @@ findings earlier rounds on this branch raised in the same function or type, and
 put that list in the class report. A non-empty list is non-convergence, however
 the classes are named; naming each by its symptom is how a repeat hides.
 
-A finding you skipped counts when it returns. The reason you gave did not reach
-the reader, so the claim it guards is wider than the code keeps: narrow the
-claim or close the gap.
+A real finding you skipped counts when it returns. The code or its docs promise
+more than the code does: promise less, or make the code do it. A finding you
+judged not real is skipped again with the same reason.
 
-Non-convergence has two shapes: a second implementation, and a guarantee whose
-conditions were never listed, where each review finds one more case it does not
-cover. For the second, do not add the case. List every condition the guarantee
-rests on, from a primary source, and state them all at once.
+Non-convergence has two shapes. Ask what that unit computes:
 
-On non-convergence, ask what that unit computes. If something else in the
-codebase already answers it (the compiler's own checker, a resolver, a shared
-helper), the unit is a second implementation, and each finding is one rule it
-missed. Fix none of them one by one: unify the two now, without asking. Where
-they agree, keep one and delete the other. Where they drift, keep the more
-precise answer of each, so every consumer of either gains it.
+- Something else in the codebase already answers it (the compiler's own
+  checker, a resolver, a shared helper). The unit is a second implementation,
+  and each finding is one rule it missed. Fix none of them one by one: unify the
+  two now, without asking. Where they agree, keep one and delete the other.
+  Where they drift, keep the more precise answer of each, so every consumer of
+  either gains it.
+- It keeps a guarantee whose conditions were never listed, and each review finds
+  one more case it does not cover. Do not add the case: take stock, below.
 
 A class that an earlier review on this branch already raised means the way it
 was closed was wrong: the fix patched sites, or the class was drawn too narrow.
@@ -114,12 +113,14 @@ A review samples; it does not say how many instances remain. While new findings
 keep coming, stop waiting for the next review and take stock of the whole
 change that admitted them, mechanically:
 
-1. Write the invariant or the guarantee down in one sentence.
-2. List every definition that reads or writes the state it is about.
-3. Check each against the invariant and against the primary source, and record
-   the result for each.
+1. Write the guarantee down in one sentence.
+2. List every condition it rests on, from a primary source, and every line the
+   change added or removed that bears on it.
+3. Check each line against each condition, and record the result for each.
+4. State the conditions where the guarantee is stated.
 
-Fix only what the list turns up, then review once.
+Fix what the list turns up along with the other real findings in hand. Review
+again once every entry is checked.
 
 ## Tests are held to a higher bar
 
