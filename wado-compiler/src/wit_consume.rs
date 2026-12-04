@@ -272,7 +272,7 @@ pub fn build_bindings(
         hashmap::IndexMap::default(),
         b.space,
         b.count,
-        false,
+        Vec::new(),
         // Never highlighted: no source text to key on.
         Vec::new(),
     );

@@ -252,11 +252,18 @@ pub struct Elaborator<'a, H: CompilerHost> {
     pub(super) body_faults: BodyFaults,
 }
 
-/// The errors the walk logged inside bodies, and the bodies that logged them.
+/// The errors the walk logged inside bodies, and the bodies it faulted.
 #[derive(Default)]
 pub(super) struct BodyFaults {
     pub(super) bodies: hashmap::IndexSet<BodyKey>,
     pub(super) errors: usize,
+    /// Whether the body being walked typed an expression with the error type.
+    /// Its error was reported where that type failed, which may be outside
+    /// the body, and the walk recorded none of its facts.
+    pub(super) typed_an_error: bool,
+    /// Whether a declaration's own expression was typed with the error type,
+    /// which faults the module as an error logged outside every body does.
+    pub(super) outside_bodies: bool,
 }
 
 /// What a default body's author selected at one call through a bound.
@@ -956,6 +963,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// recording the sentinel would leave an entry reify cannot consume.
     pub(super) fn record_expression_type(&mut self, ast_id: AstId, type_id: TypeId) {
         if type_id == TypeTable::ERROR {
+            self.body_faults.typed_an_error |= self.infer_holes.in_body;
             return;
         }
         // An indefinite type IS recorded, because the AST-level

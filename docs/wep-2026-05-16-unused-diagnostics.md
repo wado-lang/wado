@@ -472,7 +472,7 @@ Gating is therefore disabled until both are addressed:
   target world is known). Record the world-export root set on
   `Semantics` for the liveness roots.
 - 2. [ ] Close the liveness graph's cross-module gaps (foreign-keyed
-     `references` from `with_module_perspective`, inlined-foreign-AST,
+     `references` from `Reify::copying_from`, inlined-foreign-AST,
      namespace imports, test-world roots).
 - 3. [ ] Re-enable reify gating on `Liveness::live_items` and validate
      the full E2E suite green (fail-loud: a dropped-live item ICEs).

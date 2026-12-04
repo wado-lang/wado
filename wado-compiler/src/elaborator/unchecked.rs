@@ -18,20 +18,28 @@ const ASSIGNED: &str = "an index assignment takes no `unchecked`: the marker vou
 const INNER_CALL: &str = "postfix operators bind tighter than `unchecked`, so it marks the \
                           whole chain; write `(unchecked …)` around the call it vouches for";
 
-/// An error for each `unchecked` in `module` that marks no call a `contract`
-/// clause binds. `sem` holds the facts the body walk recorded for `module`.
+/// An `unchecked` that marks no call a `contract` clause binds.
+pub(super) struct Misplaced {
+    /// The body it stands in, or `None` outside every body.
+    pub(super) body: Option<BodyKey>,
+    pub(super) diagnostic: Diagnostic,
+}
+
+/// Each `unchecked` in `module` that marks no call a `contract` clause binds.
+/// `sem` holds the facts the body walk recorded for `module`.
 pub(super) fn misplaced_unchecked(
     module: &Module,
     sem: &ModuleSemantics,
     resolutions: &Resolutions,
     modules: &IndexMap<ModuleSource, Module>,
-) -> Vec<Diagnostic> {
+) -> Vec<Misplaced> {
     let mut finder = Finder {
         sem,
         contracts: Contracts {
             resolutions,
             modules,
         },
+        body: None,
         found: Vec::new(),
     };
     for item in &module.items {
@@ -43,7 +51,9 @@ pub(super) fn misplaced_unchecked(
 struct Finder<'a> {
     sem: &'a ModuleSemantics,
     contracts: Contracts<'a, 'a>,
-    found: Vec<Diagnostic>,
+    /// The body being visited. A function declared inside one is part of it.
+    body: Option<BodyKey>,
+    found: Vec<Misplaced>,
 }
 
 impl Finder<'_> {
@@ -142,18 +152,23 @@ impl AstVisitor<'_> for Finder<'_> {
     // A faulted body's walk recorded partial facts, and its error is reported
     // already, so the check judges only the bodies the walk settled.
     fn visit_item(&mut self, item: &Item) {
-        if BodyKey::of_item(item).is_some_and(|body| self.faulted(body)) {
+        let Some(body) = BodyKey::of_item(item) else {
+            ast::walk_item(self, item);
             return;
+        };
+        if !self.faulted(body) {
+            self.within(body, |this| ast::walk_item(this, item));
         }
-        ast::walk_item(self, item);
     }
 
     fn visit_function(&mut self, func: &ast::Function) {
         ast::walk_function_signature(self, func);
-        if let Some(body) = &func.body
-            && !self.faulted(BodyKey::Own(func.id))
-        {
-            self.visit_block(body);
+        let Some(block) = &func.body else {
+            return;
+        };
+        let body = self.body.unwrap_or(BodyKey::Own(func.id));
+        if !self.faulted(body) {
+            self.within(body, |this| this.visit_block(block));
         }
     }
 
@@ -235,12 +250,21 @@ impl Finder<'_> {
         }
     }
 
+    fn within(&mut self, body: BodyKey, visit: impl FnOnce(&mut Self)) {
+        let outer = self.body.replace(body);
+        visit(self);
+        self.body = outer;
+    }
+
     fn report(&mut self, message: &str, span: Span) {
-        self.found.push(Diagnostic {
-            severity: Severity::Error,
-            code: Code::UncheckedInvalid,
-            message: message.to_string(),
-            span: Some(DiagnosticSpan::from_span(&span, None)),
+        self.found.push(Misplaced {
+            body: self.body,
+            diagnostic: Diagnostic {
+                severity: Severity::Error,
+                code: Code::UncheckedInvalid,
+                message: message.to_string(),
+                span: Some(DiagnosticSpan::from_span(&span, None)),
+            },
         });
     }
 }

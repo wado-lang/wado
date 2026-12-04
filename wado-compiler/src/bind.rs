@@ -7,8 +7,8 @@ use crate::hashmap::IndexMap;
 
 use crate::ast::{
     AssertStmt, AssignTarget, BinaryOp, Block, ClosureExpr, Condition, ConditionElement, Expr,
-    ExprStmt, ForOfStmt, ForStmt, Function, Item, LetStmt, LoopStmt, MatchArm, MatchExpr, Module,
-    Pattern, ReturnStmt, Stmt, UnaryOp, WhileStmt, for_each_pattern_name,
+    ExprStmt, ForOfStmt, ForStmt, Function, Item, ItemBodies, LetStmt, LoopStmt, MatchArm,
+    MatchExpr, Module, Pattern, ReturnStmt, Stmt, UnaryOp, WhileStmt, for_each_pattern_name,
 };
 use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 use crate::logger::{Bail, Logger};
@@ -574,28 +574,13 @@ impl<'a, H: CompilerHost> Binder<'a, H> {
         Ok(())
     }
 
-    /// Bind every body an item carries: a function's, a method's (a trait's or
-    /// an interface operation's default included), a test's, and a global's
-    /// initializer.
+    /// Bind every body an item carries.
     fn bind_item(&mut self, item: &Item) -> Result<(), Bail> {
-        match item {
-            Item::Function(func) => self.bind_function(func),
-            Item::Impl(impl_block) => self.bind_functions(&impl_block.methods),
-            Item::Trait(trait_decl) => self.bind_functions(&trait_decl.methods),
-            Item::Interface(interface_decl) => self.bind_functions(&interface_decl.methods),
-            Item::Resource(resource_decl) => self.bind_functions(&resource_decl.methods),
-            Item::Test(test) => self.in_body(|s| s.bind_block_contents(&test.body)),
-            Item::Global(global) => self.in_body(|s| s.bind_expr(&global.initializer)),
-            Item::Struct(_)
-            | Item::Enum(_)
-            | Item::Variant(_)
-            | Item::Flags(_)
-            | Item::Newtype(_)
-            | Item::TupleTypeDecl(_)
-            | Item::BuiltinTypeDecl(_)
-            | Item::World(_)
-            | Item::Use(_)
-            | Item::Error(_) => Ok(()),
+        match item.bodies() {
+            ItemBodies::Functions(functions) => self.bind_functions(functions),
+            ItemBodies::Test(test) => self.in_body(|s| s.bind_block_contents(&test.body)),
+            ItemBodies::Global(global) => self.in_body(|s| s.bind_expr(&global.initializer)),
+            ItemBodies::None => Ok(()),
         }
     }
 

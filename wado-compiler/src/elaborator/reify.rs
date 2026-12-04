@@ -605,6 +605,10 @@ pub(crate) struct Reify<'a> {
     /// The ownership of the body being reified, which says what
     /// [`Self::reify_expr`] marks `Move`. `None` outside a body.
     pub(crate) body_ownership: Option<Rc<BodyOwnership>>,
+    /// The modules reify leaves out. See [`Self::copying_from`].
+    pub(crate) left_out: &'a IndexSet<ModuleSource>,
+    /// Whether the code reified so far copies text from one of them.
+    pub(crate) copied_left_out: bool,
 }
 
 /// What decides the places a body moves.
@@ -715,6 +719,7 @@ impl<'a> Reify<'a> {
         all_module_semantics: &'a IndexMap<ModuleSource, Rc<ModuleSemantics>>,
         symbols: &'a SymbolTable,
         loaded_modules: &'a IndexMap<ModuleSource, Module>,
+        left_out: &'a IndexSet<ModuleSource>,
     ) -> Self {
         Self {
             tysys,
@@ -745,6 +750,8 @@ impl<'a> Reify<'a> {
             probes_emitted: IndexSet::default(),
             probes_without_instance: IndexSet::default(),
             body_ownership: None,
+            left_out,
+            copied_left_out: false,
         }
     }
 
@@ -1699,7 +1706,6 @@ impl<'a> Reify<'a> {
         }
     }
 
-    /// Whether `body`'s walk logged an error, leaving facts reify cannot read.
     fn faulted(&self, body: BodyKey) -> bool {
         self.sem.faulted_bodies.contains(&body)
     }
@@ -1760,12 +1766,19 @@ impl<'a> Reify<'a> {
             .map(|m| m.items.as_slice())
             .unwrap_or(&[]);
 
+        // The trait's own module judged the body once for every impl.
+        let trait_faulted = |method: ast::AstId| {
+            (self.all_module_semantics.get(&trait_module))
+                .is_some_and(|sem| sem.faulted_bodies.contains(&BodyKey::Own(method)))
+        };
         let mut out = Vec::with_capacity(default_methods.len());
         for default_method in &default_methods {
-            if self.faulted(BodyKey::Inherited {
-                block: impl_block.id,
-                method: default_method.id,
-            }) {
+            if trait_faulted(default_method.id)
+                || self.faulted(BodyKey::Inherited {
+                    block: impl_block.id,
+                    method: default_method.id,
+                })
+            {
                 continue;
             }
             let key = (impl_block.id, default_method.id);
@@ -2505,10 +2518,8 @@ impl<'a> Reify<'a> {
                 self.reify_local_item(item);
                 return None;
             }
-            // `build_tir_from_state` skips reify for modules with syntax
-            // errors, so reify never walks an `Error` placeholder.
             ast::Stmt::Error(_) => {
-                unreachable!("reify does not run on modules with syntax errors")
+                unreachable!("reify skips a body with a syntax error")
             }
         };
         Some(reified.of_source(if matches!(stmt, ast::Stmt::Let(_)) {
@@ -2646,10 +2657,8 @@ impl<'a> Reify<'a> {
                     let_stmt.pattern
                 )
             }
-            // `build_tir_from_state` skips reify for modules with syntax
-            // errors, so reify never walks an `Error` placeholder.
             ast::Pattern::Error(_) => {
-                unreachable!("reify does not run on modules with syntax errors")
+                unreachable!("reify skips a body with a syntax error")
             }
         }
     }
@@ -3053,10 +3062,8 @@ impl<'a> Reify<'a> {
             ast::Expr::WithHandler(with_expr) => {
                 self.reify_with_handler(with_expr, ctx, recorded_type)
             }
-            // `build_tir_from_state` skips reify for modules with syntax
-            // errors, so reify never walks an `Error` placeholder.
             ast::Expr::Error(_) => {
-                unreachable!("reify does not run on modules with syntax errors")
+                unreachable!("reify skips a body with a syntax error")
             }
         }
     }
@@ -5512,11 +5519,14 @@ impl<'a> Reify<'a> {
                         let expected_field_ty = substitute(this, *raw_ty);
                         // A default's free names resolve in the struct's module.
                         let value = ctx.with_caller_bindings_hidden(|ctx| {
-                            this.with_module_perspective(&struct_module, |this| {
+                            this.copying_from(&struct_module, |this| {
                                 this.with_expr_ownership(default_expr, |this| {
                                     this.reify_expr(default_expr, ctx, Some(expected_field_ty))
                                 })
                             })
+                        });
+                        let value = value.unwrap_or_else(|| {
+                            TirExpr::new(TirExprKind::Unit, expected_field_ty, default_expr.span())
                         });
                         fields.push(TirStructField {
                             name: name.clone(),
@@ -7886,7 +7896,7 @@ impl<'a> Reify<'a> {
                 |r| &mut r.call_site_location,
                 Some(call_site),
                 |this| {
-                    this.with_module_perspective(callee_module, |this| {
+                    this.copying_from(callee_module, |this| {
                         ctx.with_caller_bindings_hidden(|ctx| {
                             // Every argument binds ahead of the defaults, in call order. A
                             // `&mut` place stays in the call, and a default takes `&mut` of it
@@ -8759,16 +8769,21 @@ impl<'a> Reify<'a> {
         (idx, canonical, Some(field_type))
     }
 
-    /// Run `body` with reify's module perspective swapped to `module`, restoring
-    /// it afterward. Reifying an AST fragment from another module (an associated
-    /// constant's body, say) needs this because the `ann_*` accessors key on
-    /// `current_module_source`. A no-op when `module` is the current one or is
-    /// not loaded.
-    fn with_module_perspective<R>(
+    /// Run `body` to copy `module`'s text (a default, an associated constant's
+    /// value) into the code being reified, standing in `module`, since the
+    /// `ann_*` accessors key on `current_module_source`. `None` where `module`
+    /// is one reify leaves out: nothing checked its text for the copy, so the
+    /// module being reified is left out too. Stands in nothing new when
+    /// `module` is the current one or is not loaded.
+    fn copying_from<R>(
         &mut self,
         module: &ModuleSource,
         body: impl FnOnce(&mut Self) -> R,
-    ) -> R {
+    ) -> Option<R> {
+        if self.left_out.contains(module) {
+            self.copied_left_out = true;
+            return None;
+        }
         let swap = if module == &self.current_module_source {
             None
         } else {
@@ -8780,12 +8795,12 @@ impl<'a> Reify<'a> {
                 _ => None,
             }
         };
-        match swap {
+        Some(match swap {
             Some((items, sem)) => {
                 self.with_perspective(module.clone(), items, sem, &sem.types, body)
             }
             None => body(self),
-        }
+        })
     }
 
     /// Run `body` standing in another module: its source, its items, the scope
@@ -9330,11 +9345,12 @@ impl<'a> Reify<'a> {
             module, ty, value, ..
         } = assoc;
         let resolved = ctx.with_caller_bindings_hidden(|ctx| {
-            self.with_module_perspective(&module, |this| {
+            self.copying_from(&module, |this| {
                 this.with_expr_ownership(&value, |this| this.reify_expr(&value, ctx, Some(ty)))
             })
         });
-        TirExpr::new(resolved.kind, ty, span)
+        let kind = resolved.map_or(TirExprKind::Unit, |resolved| resolved.kind);
+        TirExpr::new(kind, ty, span)
     }
 
     /// The value of the constant `pattern` names, as annotate's
@@ -9997,10 +10013,8 @@ impl<'a> Reify<'a> {
                     self.reify_pattern(inner, binding_ty, site, ctx)
                 }
             }
-            // `build_tir_from_state` skips reify for modules with syntax
-            // errors, so reify never walks an `Error` placeholder.
             ast::Pattern::Error(_) => {
-                unreachable!("reify does not run on modules with syntax errors")
+                unreachable!("reify skips a body with a syntax error")
             }
         }
     }

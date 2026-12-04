@@ -241,11 +241,11 @@ pub struct Module {
     /// Total number of [`AstId`]s allocated for this module during parsing.
     /// Id locals occupy the range `0..ast_id_count`.
     ast_id_count: u32,
-    /// True if error recovery ran during parsing (any syntax error, including
-    /// block-internal ones that leave no `Item::Error`). Travels with the AST
+    /// Span of every syntax error the parse recovered from, including
+    /// block-internal ones that leave no `Item::Error`. Travels with the AST
     /// so `Semantics::is_complete` can refuse to treat a partial parse as
-    /// complete.
-    has_syntax_errors: bool,
+    /// complete, and reify can leave out the bodies they fall in.
+    syntax_errors: Vec<Span>,
     /// Span of every token the parse read against its lexical class, in source
     /// order: an identifier read as a keyword (`test "…" { }`, `..trap`), or a
     /// keyword read as a name (`let type = 1`, `x.match`). Only the parse tells
@@ -333,7 +333,7 @@ impl Module {
             include_paths: IndexMap::default(),
             ast_id_space: AstIdSpace::next(),
             ast_id_count: 0,
-            has_syntax_errors: false,
+            syntax_errors: Vec::new(),
             contextual_keywords: Vec::new(),
             invalid_literals: Vec::new(),
             path_scopes: IndexMap::default(),
@@ -350,7 +350,7 @@ impl Module {
         include_paths: IndexMap<String, Span>,
         ast_id_space: AstIdSpace,
         ast_id_count: u32,
-        has_syntax_errors: bool,
+        syntax_errors: Vec<Span>,
         contextual_keywords: Vec<Span>,
     ) -> Self {
         Self {
@@ -362,7 +362,7 @@ impl Module {
             include_paths,
             ast_id_space,
             ast_id_count,
-            has_syntax_errors,
+            syntax_errors,
             contextual_keywords,
             invalid_literals: Vec::new(),
             path_scopes: IndexMap::default(),
@@ -401,7 +401,12 @@ impl Module {
     /// True if parsing recovered from one or more syntax errors, or the source
     /// holds a literal whose text denotes no value.
     pub fn has_syntax_errors(&self) -> bool {
-        self.has_syntax_errors || !self.invalid_literals.is_empty()
+        self.syntax_error_spans().next().is_some()
+    }
+
+    /// Where each syntax error [`Self::has_syntax_errors`] counts stands.
+    pub fn syntax_error_spans(&self) -> impl Iterator<Item = &Span> {
+        (self.syntax_errors.iter()).chain(self.invalid_literals.iter().map(|e| &e.span))
     }
 
     /// The [`AstIdSpace`] this module's ids live in.
@@ -1490,6 +1495,17 @@ pub enum Item {
     Error(ErrorItem),
 }
 
+/// What [`Item::bodies`] answers.
+pub enum ItemBodies<'a> {
+    /// A function's, or each method's: a trait's or an interface operation's
+    /// default included. A function without a body is a signature.
+    Functions(&'a [Function]),
+    Test(&'a TestDecl),
+    /// Its initializer.
+    Global(&'a GlobalDecl),
+    None,
+}
+
 impl Item {
     /// Whether a reader in another package can name this item.
     #[must_use]
@@ -1503,6 +1519,30 @@ impl Item {
             return None;
         };
         Some(t)
+    }
+
+    /// The bodies this item carries.
+    #[must_use]
+    pub fn bodies(&self) -> ItemBodies<'_> {
+        match self {
+            Item::Function(func) => ItemBodies::Functions(std::slice::from_ref(func)),
+            Item::Impl(block) => ItemBodies::Functions(&block.methods),
+            Item::Trait(decl) => ItemBodies::Functions(&decl.methods),
+            Item::Interface(decl) => ItemBodies::Functions(&decl.methods),
+            Item::Resource(decl) => ItemBodies::Functions(&decl.methods),
+            Item::Test(test) => ItemBodies::Test(test),
+            Item::Global(global) => ItemBodies::Global(global),
+            Item::Struct(_)
+            | Item::Enum(_)
+            | Item::Variant(_)
+            | Item::Flags(_)
+            | Item::Newtype(_)
+            | Item::TupleTypeDecl(_)
+            | Item::BuiltinTypeDecl(_)
+            | Item::World(_)
+            | Item::Use(_)
+            | Item::Error(_) => ItemBodies::None,
+        }
     }
 
     /// The `AstId` of this item's declaration node. Every variant carries
