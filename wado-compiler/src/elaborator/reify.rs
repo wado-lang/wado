@@ -8769,10 +8769,12 @@ impl<'a> Reify<'a> {
         (idx, canonical, Some(field_type))
     }
 
-    /// [`Self::with_module_perspective`], to copy `module`'s text (a default,
-    /// an associated constant's value) into the code being reified, or `None`
-    /// where `module` is one reify leaves out: nothing checked its text for
-    /// the copy, so the module being reified is left out too.
+    /// Run `body` to copy `module`'s text (a default, an associated constant's
+    /// value) into the code being reified, standing in `module`, since the
+    /// `ann_*` accessors key on `current_module_source`. `None` where `module`
+    /// is one reify leaves out: nothing checked its text for the copy, so the
+    /// module being reified is left out too. Stands in nothing new when
+    /// `module` is the current one or is not loaded.
     fn copying_from<R>(
         &mut self,
         module: &ModuleSource,
@@ -8782,19 +8784,6 @@ impl<'a> Reify<'a> {
             self.copied_left_out = true;
             return None;
         }
-        Some(self.with_module_perspective(module, body))
-    }
-
-    /// Run `body` with reify's module perspective swapped to `module`, restoring
-    /// it afterward. Reifying an AST fragment from another module (an associated
-    /// constant's body, say) needs this because the `ann_*` accessors key on
-    /// `current_module_source`. A no-op when `module` is the current one or is
-    /// not loaded.
-    fn with_module_perspective<R>(
-        &mut self,
-        module: &ModuleSource,
-        body: impl FnOnce(&mut Self) -> R,
-    ) -> R {
         let swap = if module == &self.current_module_source {
             None
         } else {
@@ -8806,12 +8795,12 @@ impl<'a> Reify<'a> {
                 _ => None,
             }
         };
-        match swap {
+        Some(match swap {
             Some((items, sem)) => {
                 self.with_perspective(module.clone(), items, sem, &sem.types, body)
             }
             None => body(self),
-        }
+        })
     }
 
     /// Run `body` standing in another module: its source, its items, the scope

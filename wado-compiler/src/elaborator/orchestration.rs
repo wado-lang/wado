@@ -12,9 +12,9 @@ use std::sync::Arc;
 use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::ast::{
-    self, AstId, AstVisitor, Block, Expr, GenericParam, HandleClasses, Item, Module,
-    Pattern, Stmt, Type, declared_handle_classes, declares_extern_handle, walk_expr, walk_stmt,
-    walk_type, world_import_of,
+    self, AstId, AstVisitor, Block, Expr, GenericParam, HandleClasses, Item, Module, Pattern, Stmt,
+    Type, declared_handle_classes, declares_extern_handle, walk_expr, walk_stmt, walk_type,
+    world_import_of,
 };
 use crate::bail_with;
 use crate::builtin_registry::BuiltinRegistry;
@@ -1759,7 +1759,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             }
             for (def, _, _) in &refused {
                 Rc::make_mut(&mut state.tysys.data).refuse_members(*def);
-                Self::owned_semantics(state, module_source).decls.local.refuse_members(*def);
+                Self::owned_semantics(state, module_source)
+                    .decls
+                    .local
+                    .refuse_members(*def);
             }
             Self::run_module_pass(
                 state,
