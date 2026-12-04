@@ -2671,8 +2671,8 @@ struct Events<'w, 'a> {
     /// unless the call returns a reference, where it returns.
     reads: Vec<(usize, u32)>,
     /// Each local named, lent or not, at the end of the innermost statement
-    /// naming it: a value an argument reads is consumed only once the call
-    /// runs, after every later argument.
+    /// naming it that is not a block's tail: a value an argument reads is
+    /// consumed only once the call runs, after every later argument.
     uses: Vec<(usize, u32)>,
     /// The `uses` whose statement has not ended.
     open_uses: Vec<usize>,
@@ -2769,6 +2769,9 @@ impl<'w, 'a> Events<'w, 'a> {
     /// Give each holder what every holder of a local its value is built from
     /// reaches, wherever the walk met them, then the position it counts from.
     fn settle(&mut self) {
+        for use_index in std::mem::take(&mut self.open_uses) {
+            self.uses[use_index].0 = self.at;
+        }
         loop {
             let mut grew = false;
             for i in 0..self.holders.len() {
@@ -2810,6 +2813,18 @@ impl<'w, 'a> Events<'w, 'a> {
 }
 
 impl TirRefVisitor for Events<'_, '_> {
+    /// The tail's value is consumed where the block's is, so its uses stay
+    /// open to the statement around the block.
+    fn visit_block(&mut self, block: &TirBlock) {
+        let Some((tail, rest)) = block.stmts.split_last() else {
+            return;
+        };
+        for stmt in rest {
+            self.visit_stmt(stmt);
+        }
+        self.walk_stmt_events(tail);
+    }
+
     fn visit_stmt(&mut self, stmt: &TirStmt) {
         let open = self.open_uses.len();
         self.walk_stmt_events(stmt);

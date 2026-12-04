@@ -343,6 +343,24 @@ pub fn run() -> i32 {
 }
 
 #[test]
+fn a_reference_a_block_yields_ahead_of_an_argument_writing_its_place_is_refused() {
+    let source = r#"
+struct P { x: i32 }
+fn set(p: &mut P) -> i32 { p.x = 2; return 0; }
+fn read(r: &P, _n: i32) -> i32 { return r.x; }
+pub fn run() -> i32 {
+    let mut p = P { x: 1 };
+    let q = P { x: 0 };
+    let r = &p;
+    let n = read(if true { let s = r; s } else { &q }, set(&mut p));
+    return n;
+}
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`s`"), "{error}");
+}
+
+#[test]
 fn a_copy_of_a_match_bound_reference_read_after_its_place_is_written_is_refused() {
     let source = r#"
 struct P { x: i32 }
