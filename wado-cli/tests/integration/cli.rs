@@ -583,6 +583,63 @@ fn test_wit_exports_an_interface_beside_the_world() {
         .stdout(predicate::str::contains("export answer").not());
 }
 
+/// `wado run` starts workers, each answering with the program's `respond`.
+#[test]
+fn test_run_answers_requests_on_workers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("app.wado");
+    std::fs::write(
+        &file,
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { spawn, Respond, Worker } from \"core:worker\";\n\
+         use { Message, RequestError, Responder, decode, encode } from \"core:message\";\n\
+         export(Respond::respond) fn squared(request: Message) -> Message {\n\
+             let n = decode::<i32>(&request).unwrap();\n\
+             return encode(&(n * n)).unwrap();\n\
+         }\n\
+         export fn run() with (Stdout, Worker, Responder) {\n\
+             let mut workers: List<Responder> = [];\n\
+             for let _i of 0..<4 { workers.push(spawn().unwrap()); }\n\
+             let mut pending: List<AsyncCall<Result<Message, RequestError>>> = [];\n\
+             for let i of 0..<4 { pending.push(workers[i].request(encode(&(i + 1)).unwrap())); }\n\
+             let mut sum = 0;\n\
+             for let call of pending { sum += decode::<i32>(&call.wait().unwrap()).unwrap(); }\n\
+             println(`${sum}`);\n\
+         }\n",
+    )
+    .unwrap();
+
+    wado()
+        .arg("run")
+        .arg(&file)
+        .assert()
+        .success()
+        .stdout("30\n");
+}
+
+/// A program that exports no `respond` has nothing for a worker to run.
+#[test]
+fn test_run_spawns_no_worker_without_respond() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("app.wado");
+    std::fs::write(
+        &file,
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { spawn, SpawnError, Worker } from \"core:worker\";\n\
+         export fn run() with (Stdout, Worker) {\n\
+             println(`${spawn() matches { Err(SpawnError::NoRespond) }}`);\n\
+         }\n",
+    )
+    .unwrap();
+
+    wado()
+        .arg("run")
+        .arg(&file)
+        .assert()
+        .success()
+        .stdout("true\n");
+}
+
 #[test]
 fn test_wit_lib_conflicts_with_world() {
     wado()
