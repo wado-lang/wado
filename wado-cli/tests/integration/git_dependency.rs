@@ -350,9 +350,12 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
         "greet",
         "[dependencies]\ninner = { path = \"../shared/pkgs/inner\" }\n\
          shared = { path = \"../whole\" }\n\
-         extra = { path = \"alias/../extra\" }\n",
+         extra = { path = \"alias/../extra\" }\n\
+         linked = { path = \"link\" }\n",
     );
     package(&mono.join("real/extra"), "extra", "");
+    package(&mono.join("real/linked"), "linked", "");
+    std::os::unix::fs::symlink("../../real/linked", mono.join("pkgs/greet/link")).unwrap();
     fs::create_dir_all(mono.join("real/sub")).unwrap();
     fs::write(mono.join("real/sub/keep.txt"), "").unwrap();
     std::os::unix::fs::symlink("../../real/sub", mono.join("pkgs/greet/alias")).unwrap();
@@ -360,6 +363,7 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     for (url, path) in [
         (&sub_url, "pkgs/greet/vendor/own"),
         (&sub_url, "real/extra/vendor/x"),
+        (&sub_url, "real/linked/vendor/y"),
         (&shared_url, "pkgs/shared"),
         (&shared_url, "pkgs/whole"),
         (&sub_url, "vendor/other"),
@@ -408,6 +412,7 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     assert!(checked_out("pkgs/greet/vendor/own"));
     assert!(checked_out("pkgs/shared/pkgs/inner/vendor/deep"));
     assert!(checked_out("real/extra/vendor/x"));
+    assert!(checked_out("real/linked/vendor/y"));
     assert!(checked_out("pkgs/whole/vendor/reached"));
     assert!(!checked_out("pkgs/shared/vendor/reached"));
     assert!(!checked_out("vendor/other"));

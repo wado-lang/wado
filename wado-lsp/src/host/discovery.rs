@@ -121,8 +121,7 @@ pub fn slash_separated(path: &Path) -> String {
 
 /// `path` made absolute, each `..` taken as the filesystem takes it: past a
 /// symlink, not lexically. What follows the last `..` stays as written.
-#[must_use]
-pub fn resolve_parent_dirs(path: &Path) -> PathBuf {
+fn resolve_parent_dirs(path: &Path) -> PathBuf {
     let path = absolutize(path);
     let components: Vec<Component> = path.components().collect();
     let Some(last) = components.iter().rposition(|c| *c == Component::ParentDir) else {

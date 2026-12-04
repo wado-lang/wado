@@ -7,13 +7,13 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
 use wado_lsp::host::discovery::{
     Disk, PackageFiles, absolutize, keyed_lib_entry, normalize_path, resolve_member_manifest,
-    resolve_parent_dirs, slash_separated,
+    slash_separated,
 };
 use wado_manifest::{DependencySource, GitTagInfo, MANIFEST_FILENAME, Manifest, ProviderError};
 
@@ -248,26 +248,23 @@ const LONG_PATHS: &str = "core.longpaths=true";
 /// package it reaches by `path` from its `[dependencies]` or
 /// `[build-dependencies]`: what compiling it reads. A directory's submodules
 /// are checked out before its manifest is read, since a package reached by
-/// `path` may be a submodule itself. A `path` is resolved as the package
-/// resolver resolves it, `..` past a symlink included, so the worktree is
-/// canonical to compare against. A `path` out of the worktree holds none of its
-/// submodules, and a `path` naming a file is a pathspec that matches none.
+/// `path` may be a submodule itself. A `path` out of the worktree holds none of
+/// its submodules, and a `path` naming a file is a pathspec that matches none.
 fn check_out_package_submodules(
     worktree: &Path,
     directory: Option<&str>,
 ) -> Result<(), ProviderError> {
     let worktree = fs::canonicalize(worktree).map_err(|e| io_err(worktree, &e))?;
-    let mut dirs = vec![normalize_path(
-        &worktree.join(directory.unwrap_or("").trim_matches('/')),
-    )];
-    let mut next = 0;
-    while let Some(dir) = dirs.get(next).cloned() {
-        next += 1;
-        let rel = slash_separated(
-            dir.strip_prefix(&worktree)
-                .expect("`check_git_directory` keeps `directory` in the worktree"),
-        );
-        check_out_submodules_under(&worktree, &rel)?;
+    let mut pending = vec![worktree.join(directory.unwrap_or("").trim_matches('/'))];
+    let mut visited: Vec<PathBuf> = Vec::new();
+    while let Some(reached) = pending.pop() {
+        let Some(dir) = check_out_submodules_under(&worktree, &reached)? else {
+            continue;
+        };
+        if visited.contains(&dir) {
+            continue;
+        }
+        visited.push(dir.clone());
         if dir.is_file() {
             continue;
         }
@@ -287,35 +284,62 @@ fn check_out_package_submodules(
             .chain(manifest.build_dependencies.values())
         {
             if let DependencySource::Path { path, .. } = &dep.source {
-                let reached = resolve_parent_dirs(&dir.join(path));
-                if reached.starts_with(&worktree) && !dirs.contains(&reached) {
-                    dirs.push(reached);
-                }
+                pending.push(dir.join(path));
             }
         }
     }
     Ok(())
 }
 
-/// Check out the submodules under `rel`, a `/`-separated path in `repo`. git
-/// selects a submodule only by a path its own superproject tracks, so each
-/// submodule `rel` lies inside is checked out first, outermost first, and the
-/// rest of `rel` is resolved in it.
-fn check_out_submodules_under(repo: &Path, rel: &str) -> Result<(), ProviderError> {
+/// Check out the submodules under `path` in `worktree`, returning where `path`
+/// really lies, or `None` when that is out of the worktree. git selects a
+/// submodule only by a path its own superproject tracks, and a symlink names
+/// none, so `path` is resolved as far as it exists, and each submodule it lies
+/// inside is checked out first, outermost first, before resolving it again.
+fn check_out_submodules_under(
+    worktree: &Path,
+    path: &Path,
+) -> Result<Option<PathBuf>, ProviderError> {
     let update = |repo: &Path, args: &[&str]| {
         let init = ["-c", LONG_PATHS, "submodule", "update", "--init"];
         run_git(Some(repo), &[&init[..], args].concat())
     };
-    let mut repo = repo.to_path_buf();
-    let mut rel = rel.to_string();
-    while let Some(gitlink) = outermost_gitlink(&repo, &rel)? {
-        update(&repo, &["--", &gitlink])?;
-        repo.push(&gitlink);
-        rel = rel[gitlink.len()..].trim_start_matches('/').to_string();
+    'resolve: loop {
+        let real = real_path(path);
+        let Ok(in_worktree) = real.strip_prefix(worktree) else {
+            return Ok(None);
+        };
+        let mut repo = worktree.to_path_buf();
+        let mut rel = slash_separated(in_worktree);
+        while let Some(gitlink) = outermost_gitlink(&repo, &rel)? {
+            let checked_out = repo.join(&gitlink).join(".git").exists();
+            if !checked_out {
+                update(&repo, &["--", &gitlink])?;
+                continue 'resolve;
+            }
+            repo.push(&gitlink);
+            rel = rel[gitlink.len()..].trim_start_matches('/').to_string();
+        }
+        let pathspec = if rel.is_empty() { "." } else { rel.as_str() };
+        update(&repo, &["--recursive", "--", pathspec])?;
+        return Ok(Some(real));
     }
-    let pathspec = if rel.is_empty() { "." } else { rel.as_str() };
-    update(&repo, &["--recursive", "--", pathspec])?;
-    Ok(())
+}
+
+/// `path` with every symlink and `..` resolved as far as it exists; the part
+/// past that is folded lexically.
+fn real_path(path: &Path) -> PathBuf {
+    let components: Vec<Component> = path.components().collect();
+    (0..=components.len())
+        .rev()
+        .find_map(|existing| {
+            let head: PathBuf = components[..existing].iter().collect();
+            let tail: PathBuf = components[existing..].iter().collect();
+            fs::canonicalize(&head)
+                .ok()
+                .map(|base| normalize_path(&base.join(tail)))
+        })
+        .expect("an absolute path's root exists")
 }
 
 /// The outermost submodule of `repo` that `rel` is or lies inside, as a path
