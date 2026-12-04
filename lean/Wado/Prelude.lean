@@ -410,6 +410,20 @@ def load {α : Type} [Bits α] (addr : Int32) : M α := do
     throw .uninitialized
   return v
 
+/-- What `load` returns from memory that holds the bytes, written. A theorem
+rather than an unfolding, so a proof needs none of `load`'s private helpers. -/
+theorem load_ok {α : Type} [Bits α] (addr : Int32) (mem : Mem) (F : Nat)
+    (hin : address addr + Bits.width α ≤ mem.bytes.size)
+    (hw : ∀ k, k < Bits.width α → mem.written[address addr + k]! = 1) :
+    load (α := α) addr mem F = .ok (Bits.ofNat ((List.range (Bits.width α)).foldr
+      (fun k acc => acc * 256 + mem.bytes[address addr + k]!.toNat) 0), mem) := by
+  have hwr : ((List.range (Bits.width α)).all fun k => mem.written[address addr + k]! == 1) = true := by
+    simp only [List.all_eq_true, List.mem_range, beq_iff_eq]
+    exact hw
+  have hin' : ¬ address addr + Bits.width α > mem.bytes.size := by omega
+  simp only [load, peek, inMemory, hin', hwr, bind, StateT.bind, ReaderT.bind, Except.bind, get,
+    getThe, MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure, ↓reduceIte]
+
 /-- `builtin::store::<T>(addr, v)`: `v`'s bytes from `addr`, little-endian. -/
 def store {α : Type} [Bits α] (addr : Int32) (v : α) : M Unit := do
   poke addr v
