@@ -341,15 +341,15 @@ fn git_dependency_entry(
         cache_root().ok_or_else(|| format!("no cache root for {name:?}; set `WADO_ROOT`"))?;
     let relative = wado_manifest::cache::git_worktree_relative(url, version, resolved_ref)
         .ok_or_else(|| format!("cannot place {name:?} in the cache (bad git url {url:?})"))?;
-    let worktree_root = root.join(relative);
-    // The `.ready` completion marker (written last by `wado-cli`'s materializer)
-    // guards against reading a partial worktree mid-materialize; without it, a
-    // cold or in-progress worktree points the user at `wado fetch`.
-    let mut marker = worktree_root.clone().into_os_string();
-    marker.push(".ready");
-    if !worktree_root.is_dir() || !Path::new(&marker).is_file() {
+    // The package's marker is written last, once it and the submodules it reads
+    // are checked out, so a cold or in-progress one points at `wado fetch`.
+    let marker = root.join(wado_manifest::cache::git_package_ready_relative(
+        &relative, directory,
+    ));
+    if !marker.is_file() {
         return Err(format!("{name:?} is not cached; run `wado fetch`"));
     }
+    let worktree_root = root.join(relative);
     let pkg_dir = match directory {
         Some(dir) => worktree_root.join(dir),
         None => worktree_root,

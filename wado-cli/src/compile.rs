@@ -25,7 +25,7 @@ use crate::dep_component::{
     resolve_inline_git_dependencies,
 };
 use crate::fingerprint::Input;
-use crate::git::materialize;
+use crate::git::materialize_package;
 use crate::kiln_provider::{CliGeneratorProvider, RegistryContext, relative_to};
 use crate::knobs::{CompileKnobOpt, CompileKnobs, EmbedOpt, EmbedOptions, HostKnobOpt, HostKnobs};
 use crate::manifest;
@@ -750,8 +750,8 @@ fn bind_once(
 /// Materialize every locked git dependency's worktree so the build path reads a
 /// git dep straight from the warm cache — no separate `wado fetch`. Lock-pinned:
 /// a git dep with no `wado.lock` entry is left for the offline arm to report
-/// (pointing at `wado update`); a warm worktree is a fast no-op inside
-/// [`crate::git::materialize`].
+/// (pointing at `wado update`); a warm package is a fast no-op inside
+/// [`crate::git::materialize_package`].
 ///
 /// Only `[dependencies]` are materialized, mirroring `dependency_index_from`,
 /// which indexes only `[dependencies]`. `[dev-dependencies]` of any source are
@@ -764,15 +764,21 @@ async fn materialize_git_dependencies(
 ) -> Result<(), String> {
     let locked = wado_lsp::host::discovery::locked_git_packages(manifest_root, files);
     for (name, dep) in &manifest.dependencies {
-        let DependencySource::Git { url, .. } = &dep.source else {
+        let DependencySource::Git { url, directory, .. } = &dep.source else {
             continue;
         };
         let Some((version, sha)) = locked.get(&format!("git+{url}/{name}")) else {
             continue;
         };
-        let (url, version, sha) = (url.clone(), version.clone(), sha.clone());
-        joined(tokio::task::spawn_blocking(move || materialize(&url, &version, &sha)).await)
-            .map_err(|e| format!("materializing git dependency {name:?}: {e}"))?;
+        let (url, version, sha, directory) =
+            (url.clone(), version.clone(), sha.clone(), directory.clone());
+        joined(
+            tokio::task::spawn_blocking(move || {
+                materialize_package(&url, &version, &sha, directory.as_deref())
+            })
+            .await,
+        )
+        .map_err(|e| format!("materializing git dependency {name:?}: {e}"))?;
     }
     Ok(())
 }

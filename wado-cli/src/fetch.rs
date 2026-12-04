@@ -11,18 +11,21 @@
 
 use std::fmt::Write as _;
 
+use indexmap::IndexMap;
+
 use crate::args::{self, CliExit};
 use crate::build_dep::{
     fetch_build_dependencies, locked_generator_versions, resolve_build_dependencies,
 };
 use crate::cache::{component_path, generator_path};
-use crate::git::materialize;
+use crate::git::{materialize, materialize_package};
 use crate::manifest::{ProjectManifest, discover, emit_manifest_warnings};
 use crate::oci;
 use crate::registry::FilesystemProvider;
 use wado_host::atomic_write::write_atomic;
 use wado_host::sync::joined;
 use wado_lsp::host::discovery::Disk;
+use wado_manifest::DependencySource;
 
 #[derive(Debug)]
 pub struct FetchOptions {}
@@ -62,6 +65,23 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
         .await
         .map_err(|e| CliExit::error(format!("resolving dependencies: {e}")))?;
 
+    // The lock names no directory, so only the project's own git dependencies,
+    // which the language server reads, get their package's submodules here; a
+    // transitive one gets them when a compile reaches it.
+    let directories: IndexMap<String, Option<String>> = project
+        .manifest
+        .dependencies
+        .iter()
+        .filter_map(|(name, dep)| match &dep.source {
+            DependencySource::Git { url, directory, .. } => {
+                Some((format!("git+{url}/{name}"), directory.clone()))
+            }
+            DependencySource::Registry { .. }
+            | DependencySource::Path { .. }
+            | DependencySource::Workspace => None,
+        })
+        .collect();
+
     let mut count = 0;
     for package in &packages {
         // A registry package carries an integrity digest; a git package a
@@ -91,9 +111,16 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
                 .ok_or_else(|| CliExit::error(format!("unexpected lock id {:?}", package.id)))?
                 .to_string();
             let (version, sha) = (package.version.clone(), sha.clone());
+            let directory = directories.get(&package.id).cloned();
             let url_for_msg = url.clone();
             let worktree = joined(
-                tokio::task::spawn_blocking(move || materialize(&url, &version, &sha)).await,
+                tokio::task::spawn_blocking(move || match directory {
+                    Some(directory) => {
+                        materialize_package(&url, &version, &sha, directory.as_deref())
+                    }
+                    None => materialize(&url, &version, &sha),
+                })
+                .await,
             )
             .map_err(|e| CliExit::error(format!("materializing {}: {e}", package.id)))?;
             eprintln!(
@@ -130,7 +157,7 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
 /// non-fatal warning.
 async fn fetch_generators(
     project: &ProjectManifest,
-    locked: &indexmap::IndexMap<String, String>,
+    locked: &IndexMap<String, String>,
 ) -> Result<usize, String> {
     let build_deps = resolve_build_dependencies(&project.manifest, locked).await?;
     let generators = fetch_build_dependencies(&build_deps).await?;
