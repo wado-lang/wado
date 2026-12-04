@@ -23,6 +23,7 @@
 
 use { print, println, Stdout } from "core:cli";
 use { Stdin } from "wasi:cli";
+use { LinearArray } from "core:linear";
 use {
     Format,
     compress,
@@ -124,7 +125,7 @@ export fn run() with (Stdout, Stdin) {
             data.push(input[i]);
         }
         let len = data.len();
-        let a = adler32(adler32_init(), &data, 0, len);
+        let a = adler32(adler32_init(), &LinearArray::<u8>::of_bytes(&data, 0, len), 0, len);
         let c = crc32(crc32_init(), &data, 0, len);
         println(`${a} ${c}`);
     } else if cmd == 6 {
@@ -156,8 +157,9 @@ export fn run() with (Stdout, Stdin) {
             data.push(input[i]);
         }
         let total_len = data.len();
-        let a1 = adler32(adler32_init(), &data, 0, split);
-        let a2 = adler32(a1, &data, split, total_len - split);
+        let linear = LinearArray::<u8>::of_bytes(&data, 0, total_len);
+        let a1 = adler32(adler32_init(), &linear, 0, split);
+        let a2 = adler32(a1, &linear, split, total_len - split);
         println(`${a2}`);
     } else if cmd == 11 {
         // crc32_incremental: split=BE i32 at 1, data=input[5..]

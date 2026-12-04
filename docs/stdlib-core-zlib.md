@@ -123,7 +123,9 @@ assert decompress(&framed, Format::Raw) matches { Err(_::TrailingData) };
 
 Returns the zlib version string.
 
-### `pub fn adler32(adler: u32, buf: &ByteList, offset: i32, len: i32) -> u32`
+### `pub fn adler32(adler: u32, buf: &LinearArray<u8>, offset: i32, len: i32) -> u32`
+
+- `contract 0 <= offset && 0 <= len <= buf.len() - offset`
 
 Computes an Adler-32 checksum over `buf[offset..<offset + len]`, starting from `adler`.
 

@@ -6,9 +6,8 @@ import Zlib.Checksum
 
 `mise run lean-translate` writes `Translated/Zlib.lean` from `core:zlib`'s
 source, and this file checks the translation of `crc32` against the definition
-in `Zlib.Checksum` on sample inputs. `TranslatedAdler32` and
-`TranslatedAdler32Linear` prove `adler32` and `adler32_linear` equal to their
-definition on every input.
+in `Zlib.Checksum` on sample inputs. `TranslatedAdler32` proves `adler32`
+equal to its definition on every input.
 -/
 
 open Translated

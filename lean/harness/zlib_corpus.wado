@@ -21,6 +21,7 @@ use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { MonotonicClock } from "wasi:clocks";
 use { Rng, Seed, Seedable, Xoshiro256pp } from "core:prng";
+use { LinearArray } from "core:linear";
 use { adler32, crc32, adler32_init, crc32_init, Format, compress, decode, decompress, ZlibError } from "core:zlib";
 
 fn push_u32(out: &mut ByteList, n: i32) {
@@ -195,7 +196,8 @@ export fn run() with (Stdout, Environment, Preopens, MonotonicClock) {
 
         corpus.push(3);
         push_bytes(&mut corpus, &plain);
-        push_u32(&mut corpus, adler32(adler32_init(), &plain, 0, plain.len()) as i32);
+        let lowered = LinearArray::<u8>::of_bytes(&plain, 0, plain.len());
+        push_u32(&mut corpus, adler32(adler32_init(), &lowered, 0, plain.len()) as i32);
         push_u32(&mut corpus, crc32(crc32_init(), &plain, 0, plain.len()) as i32);
     }
     fs::write(&path, &corpus).unwrap();

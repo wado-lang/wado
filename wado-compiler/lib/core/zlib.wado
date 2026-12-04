@@ -205,83 +205,17 @@ pub global Z_DEFLATED: i32 = 8;
 
 pub global MAX_WBITS: i32 = 15;
 
-/// Computes an Adler-32 checksum over `buf[offset..<offset + len]`, starting from `adler`.
-pub fn adler32(adler: u32, buf: &ByteList, offset: i32, len: i32) -> u32 {
-    let base: u32 = 65521;
-    let nmax = 5552;
-    let mut s1 = adler & 0xFFFF;
-    let mut s2 = adler >> 16 & 0xFFFF;
-    let mut pos = offset;
-    let mut remaining = len;
-
-    if remaining == 0 {
-        return s1 | s2 << 16;
-    }
-
-    while remaining > 0 {
-        let k = i32::min(remaining, nmax);
-        remaining -= k;
-        let mut n = k;
-        while n >= 16 {
-            s1 += unchecked buf[pos] as u32;
-            s2 += s1;
-            s1 += unchecked buf[pos + 1] as u32;
-            s2 += s1;
-            s1 += unchecked buf[pos + 2] as u32;
-            s2 += s1;
-            s1 += unchecked buf[pos + 3] as u32;
-            s2 += s1;
-            s1 += unchecked buf[pos + 4] as u32;
-            s2 += s1;
-            s1 += unchecked buf[pos + 5] as u32;
-            s2 += s1;
-            s1 += unchecked buf[pos + 6] as u32;
-            s2 += s1;
-            s1 += unchecked buf[pos + 7] as u32;
-            s2 += s1;
-            s1 += unchecked buf[pos + 8] as u32;
-            s2 += s1;
-            s1 += unchecked buf[pos + 9] as u32;
-            s2 += s1;
-            s1 += unchecked buf[pos + 10] as u32;
-            s2 += s1;
-            s1 += unchecked buf[pos + 11] as u32;
-            s2 += s1;
-            s1 += unchecked buf[pos + 12] as u32;
-            s2 += s1;
-            s1 += unchecked buf[pos + 13] as u32;
-            s2 += s1;
-            s1 += unchecked buf[pos + 14] as u32;
-            s2 += s1;
-            s1 += unchecked buf[pos + 15] as u32;
-            s2 += s1;
-            pos += 16;
-            n -= 16;
-        }
-        while n > 0 {
-            s1 += unchecked buf[pos] as u32;
-            s2 += s1;
-            pos += 1;
-            n -= 1;
-        }
-        s1 %= base;
-        s2 %= base;
-    }
-
-    return s1 | s2 << 16;
-}
-
-// The 16-byte blocks one run of `adler32_linear` sums in i32 lanes before
-// reducing. A lane summing earlier blocks' sums reaches 4 · 255 · n(n − 1) / 2,
-// which stays below 2^31 up to n = 2052.
+// The 16-byte blocks one run of `adler32` sums in i32 lanes before reducing. A
+// lane summing earlier blocks' sums reaches 4 · 255 · n(n − 1) / 2, which stays
+// below 2^31 up to n = 2052.
 
 global ADLER_BLOCKS: i32 = 2048;
 
-// `adler32` over bytes in linear memory, a 16-byte block at a time. Where a
-// block starts with s1 = S, its byte k adds S + b_0 + … + b_k to s2, so the
-// block adds 16·S + Σ (16 − k)·b_k to it.
+// A 16-byte block at a time. Where a block starts with s1 = S, its byte k adds
+// S + b_0 + … + b_k to s2, so the block adds 16·S + Σ (16 − k)·b_k to it.
 
-fn adler32_linear(adler: u32, buf: &LinearArray<u8>, offset: i32, len: i32) -> u32
+/// Computes an Adler-32 checksum over `buf[offset..<offset + len]`, starting from `adler`.
+pub fn adler32(adler: u32, buf: &LinearArray<u8>, offset: i32, len: i32) -> u32
     contract 0 <= offset && 0 <= len <= buf.len() - offset
 {
     let base: u64 = 65521;
@@ -316,28 +250,6 @@ fn adler32_linear(adler: u32, buf: &LinearArray<u8>, offset: i32, len: i32) -> u
         pos += 1;
     }
     return (s1 % base | s2 % base << 16) as u32;
-}
-
-test "adler32_linear agrees with adler32" {
-    let mut mixed: ByteList = [];
-    for let i of 0..<70001 {
-        mixed.push((i * 7 + i / 251) as u8);
-    }
-    let full = ByteList::filled(70001, 0xFF);
-    for let bytes of [mixed, full] {
-        let linear = LinearArray::<u8>::of_bytes(&bytes, 0, bytes.len());
-        for let [offset, len] of [
-            [0, 0],
-            [0, 15],
-            [3, 16],
-            [1, 33],
-            [0, 32768],
-            [5, 32791],
-            [0, 70001],
-        ] as List<[i32, i32]> {
-            assert adler32_linear(7, &linear, offset, len) == adler32(7, &bytes, offset, len);
-        }
-    }
 }
 
 // The four lanes of `v`, each non-negative, added.
@@ -1485,7 +1397,7 @@ fn zlib_at(input: ByteSlice, linear: &LinearArray<u8>, start: i32, output: &mut 
 
     // The checksum stores s2 in the high 16 bits, big-endian (RFC 1950 section
     // 2.2, ADLER32).
-    let computed = adler32_linear(adler32_init(), &output.bytes, output.start, output.len - output.start);
+    let computed = adler32(adler32_init(), &output.bytes, output.start, output.len - output.start);
     let stored = input[trailer] as u32 << 24 | input[trailer + 1] as u32 << 16 | input[trailer + 2] as u32 << 8 | input[trailer + 3] as u32;
     if computed != stored {
         builtin::cold_path();
@@ -2811,15 +2723,10 @@ fn zlib_wrap(deflated: &ByteList, level: i32, checksum: u32) -> ByteList {
 }
 
 fn zlib_compress(input: &ByteList, level: i32, strategy: i32) -> ByteList {
-    // Stored blocks need no copy, so neither does their checksum.
-    if level == 0 {
-        let checksum = adler32(adler32_init(), input, 0, input.len());
-        return zlib_wrap(&deflate_stored(input), level, checksum);
-    }
     // The checksum runs a vector at a time over the copy the matcher reads.
     let lowered = lower_padded(input);
-    let checksum = adler32_linear(adler32_init(), &lowered, 0, input.len());
-    let deflated = deflate_lowered(input, lowered, level, strategy);
+    let checksum = adler32(adler32_init(), &lowered, 0, input.len());
+    let deflated = if level == 0 { deflate_stored(input) } else { deflate_lowered(input, lowered, level, strategy) };
     return zlib_wrap(&deflated, level, checksum);
 }
 
