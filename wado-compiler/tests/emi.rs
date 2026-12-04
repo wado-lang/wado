@@ -910,7 +910,7 @@ impl AstVisitor<'_> for SiteCollector {
             // start offset would land between `#[...]` and the declaration.
             if !matches!(stmt, Stmt::Item(_)) {
                 self.sites.push(Site {
-                    offset: stmt.span().start,
+                    offset: stmt.span().range().start,
                     kind: stmt_kind(stmt),
                     mutables: self.visible_mutables(),
                     readables: self.visible_readables(),
@@ -973,7 +973,7 @@ fn token_starts(source: &str) -> IndexSet<usize> {
     wado_compiler::lex(source)
         .tokens
         .iter()
-        .map(|token| token.span.start)
+        .map(|token| token.span.range().start)
         .collect()
 }
 

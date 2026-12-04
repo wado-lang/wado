@@ -2065,7 +2065,6 @@ impl<'a> Reify<'a> {
         let tir_test = TirTest {
             name: test_decl.name.as_deref().map(str::to_owned),
             function_name,
-            line: test_decl.span.line,
             span: test_decl.span,
             expect_trap,
             is_todo,
@@ -3637,7 +3636,7 @@ impl<'a> Reify<'a> {
 
         // Header + `condition: <source>` + one `<label>: <text>` line per
         // emitted slot.
-        let line = span.line as u64;
+        let line = u64::from(span.line);
         let file = self
             .tysys
             .trait_env
@@ -9323,8 +9322,8 @@ impl<'a> Reify<'a> {
             ast::Literal::LocationLine => {
                 // `#line`, 1-indexed (`I32`); in a default, the call-site line.
                 let line = match &self.call_site_location {
-                    Some(loc) => loc.span.line as u64,
-                    None => lit.span.line as u64,
+                    Some(loc) => u64::from(loc.span.line),
+                    None => u64::from(lit.span.line),
                 };
                 return TirExpr::new(
                     TirExprKind::IntLiteral {

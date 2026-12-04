@@ -17,7 +17,9 @@ use crate::elaborator::float_literal::FloatFormat;
 use crate::escape;
 use crate::primitive::PrimitiveType;
 use crate::token;
-use crate::token::{Delimiter, Position, Quote, Span, TemplateTokenPart, Token, TokenKind};
+use crate::token::{
+    Delimiter, MAX_SOURCE_LEN, Position, Quote, Span, TemplateTokenPart, Token, TokenKind,
+};
 
 /// Whether `c` may open an identifier: `[a-zA-Z_]`.
 pub fn is_ident_start(c: char) -> bool {
@@ -164,22 +166,10 @@ pub fn rebase_position(position: Position, origin: Position) -> Position {
 /// Rebase a span the same way [`rebase_position`] rebases a point.
 #[must_use]
 pub fn rebase_span(span: Span, origin: Position) -> Span {
-    let shift_column = |line: usize, column: usize| {
-        if line == 1 {
-            origin.column + column - 1
-        } else {
-            column
-        }
-    };
-    Span::with_end(
-        origin.offset + span.start,
-        origin.offset + span.end,
-        origin.line + span.line - 1,
-        shift_column(span.line, span.column),
-        origin.line + span.end_line - 1,
-        shift_column(span.end_line, span.end_column),
-    )
-    .in_space(span.space)
+    let (start, end) = span.bounds();
+    rebase_position(start, origin)
+        .span_to(rebase_position(end, origin))
+        .in_space(span.space)
 }
 
 /// Bundle of tokens + recovered diagnostics + trivia returned by [`lex`].
@@ -310,6 +300,8 @@ pub enum LexErrorKind {
     /// A well-delimited literal whose text denotes no value (a bad escape, a
     /// char literal of two characters), with why. The token stays sound.
     InvalidLiteral(String),
+    /// A source past [`MAX_SOURCE_LEN`] bytes, which is lexed as empty.
+    SourceTooLarge,
 }
 
 impl std::fmt::Display for LexError {
@@ -350,6 +342,9 @@ impl std::fmt::Display for LexError {
                 write!(f, "a bare CR in a literal is not a line break; write `\\r`")
             }
             LexErrorKind::InvalidLiteral(why) => f.write_str(why),
+            LexErrorKind::SourceTooLarge => {
+                write!(f, "a source file holds at most {MAX_SOURCE_LEN} bytes")
+            }
         }
     }
 }
@@ -501,6 +496,16 @@ impl From<LexError> for Diagnostic {
 
 impl<'a> Lexer<'a> {
     fn new(input: &'a str) -> Self {
+        let mut errors = Vec::new();
+        let input = if input.len() > MAX_SOURCE_LEN {
+            errors.push(LexError {
+                kind: LexErrorKind::SourceTooLarge,
+                span: Span::default(),
+            });
+            ""
+        } else {
+            input
+        };
         Self {
             input,
             chars: input.char_indices().peekable(),
@@ -511,7 +516,7 @@ impl<'a> Lexer<'a> {
             data_section_span: None,
             comments: Vec::new(),
             shebang: None,
-            errors: Vec::new(),
+            errors,
             invalid_literals: Vec::new(),
             template_depth: 0,
         }
@@ -1801,6 +1806,7 @@ impl<'a> Lexer<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::token::widen;
     use std::assert_matches;
 
     /// Lex a clean (no recovered errors) source and return the token stream.
@@ -2206,7 +2212,7 @@ test data";
         assert!(r.errors.is_empty(), "{:?}", r.errors);
         assert_matches!(
             r.invalid_literals.as_slice(),
-            [e] if e.span.column == column,
+            [e] if widen(e.span.column) == column,
             "{:?}",
             r.invalid_literals
         );
@@ -2248,12 +2254,12 @@ test data";
     fn test_invalid_literal_text_is_reported_per_literal() {
         let r = lex(r#"'ab' b'\u{41}' "ok" b"é" `\q${x}` "\u{110000}" `${"\q"}`"#);
         assert!(r.errors.is_empty(), "{:?}", r.errors);
-        let columns: Vec<usize> = r.invalid_literals.iter().map(|e| e.span.column).collect();
+        let columns: Vec<u32> = r.invalid_literals.iter().map(|e| e.span.column).collect();
         assert_eq!(columns, [1, 6, 21, 26, 35, 51], "{:?}", r.invalid_literals);
 
         let hole = lex(r##"`${b"é" + b'\u{41}' + ab"ok" + b#"é"#}`"##);
         assert!(hole.errors.is_empty(), "{:?}", hole.errors);
-        let columns: Vec<usize> = hole
+        let columns: Vec<u32> = hole
             .invalid_literals
             .iter()
             .map(|e| e.span.column)

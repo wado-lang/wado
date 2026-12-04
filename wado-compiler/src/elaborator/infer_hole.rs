@@ -236,10 +236,11 @@ struct Extent {
 
 impl Extent {
     fn of(span: &Span) -> Self {
+        let (start, end) = span.bounds();
         Extent {
             space: span.space,
-            start: (span.line, span.column),
-            end: (span.end_line, span.end_column),
+            start: (start.line, start.column),
+            end: (end.line, end.column),
         }
     }
 

@@ -78,16 +78,16 @@ impl<'a> HintCollector<'a> {
     /// Position immediately after `span` ends — where a `: T` label is anchored.
     fn position_after(&self, span: Span) -> Position {
         self.position(
-            span.end_line.saturating_sub(1) as u32,
-            span.end_column.saturating_sub(1) as u32,
+            span.end_line.saturating_sub(1),
+            span.end_column.saturating_sub(1),
         )
     }
 
     /// Position at the start of `span` — where a `name:` parameter label is anchored.
     fn position_before(&self, span: Span) -> Position {
         self.position(
-            span.line.saturating_sub(1) as u32,
-            span.column.saturating_sub(1) as u32,
+            span.line.saturating_sub(1),
+            span.column.saturating_sub(1),
         )
     }
 

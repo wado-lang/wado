@@ -2254,7 +2254,7 @@ mod tests {
         let space = sem.modules[&sem.entry_module_source].ast_id_space();
         let call = Span {
             line: 2,
-            column: f.find("g(i)").expect("the call") + 1,
+            column: u32::try_from(f.find("g(i)").expect("the call") + 1).unwrap(),
             space,
             ..Span::default()
         };

@@ -105,6 +105,7 @@ use crate::elaborator::trait_env::TraitEnv;
 use crate::escape::quoted;
 use crate::module_path::entry_dir_of;
 use crate::resolve::Shadowed;
+use crate::token::widen;
 use crate::wit_consume::module_host_leaf_imports;
 use crate::world_registry::{TEST_WORLD, WorldExportInfo, WorldInfo};
 pub use stdlib_snapshot::prelude_names;
@@ -3121,8 +3122,8 @@ fn dropped_comment(before: &str, after: &str) -> Option<DroppedComment> {
             let snippet: String = c.text.chars().take(40).collect();
             return Some(DroppedComment {
                 text: format!("{}{snippet}", delim(c.kind)),
-                line: c.span.line,
-                column: c.span.column,
+                line: widen(c.span.line),
+                column: widen(c.span.column),
             });
         }
     }
@@ -3324,8 +3325,8 @@ impl CompileError {
     pub fn from_lex_error(e: &lexer::LexError, filename: Option<&str>) -> Self {
         CompileError::Lexer {
             message: e.to_string(),
-            line: e.span.line,
-            column: e.span.column,
+            line: widen(e.span.line),
+            column: widen(e.span.column),
             filename: filename.map(String::from),
         }
     }
@@ -3340,8 +3341,8 @@ impl CompileError {
     ) -> Self {
         CompileError::Parser {
             message: e.message.clone(),
-            line: e.span.line,
-            column: e.span.column,
+            line: widen(e.span.line),
+            column: widen(e.span.column),
             filename: filename.map(String::from),
             is_todo_module,
         }

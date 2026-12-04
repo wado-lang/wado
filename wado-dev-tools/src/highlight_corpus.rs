@@ -307,8 +307,8 @@ fn compiler_pieces(source: &str) -> Vec<Piece> {
     classify_all(source, None)
         .iter()
         .map(|token| Piece {
-            start: token.span.start,
-            end: token.span.end,
+            start: token.span.range().start,
+            end: token.span.range().end,
             class: class_of_token(token),
             kind: TOKEN_TYPES[token.token_type as usize],
         })

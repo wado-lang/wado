@@ -3305,7 +3305,6 @@ fn convert_test(test: &TirTest) -> NirTest {
     NirTest {
         name: test.name.clone(),
         function_name: test.function_name.clone(),
-        line: test.line,
         span: test.span,
         expect_trap: test.expect_trap,
         is_todo: test.is_todo,

@@ -4087,8 +4087,6 @@ pub struct TirTest {
     pub name: Option<String>,
     /// Generated function name (e.g., "$`test_0`", "$`test_trap_0`", or "$`test_todo_0`")
     pub function_name: String,
-    /// Source line number for unnamed test identification
-    pub line: usize,
     pub span: Span,
     /// Whether this test is expected to trap (from `#[expect_trap]` attribute)
     pub expect_trap: bool,

@@ -151,8 +151,8 @@ impl AstVisitor<'_> for SelfComparisons<'_> {
 }
 
 /// The line of each `#line` in `expr`, in source order.
-fn line_literals(expr: &Expr) -> Vec<usize> {
-    struct Lines(Vec<usize>);
+fn line_literals(expr: &Expr) -> Vec<u32> {
+    struct Lines(Vec<u32>);
     impl AstVisitor<'_> for Lines {
         fn visit_expr(&mut self, expr: &Expr) {
             if let Expr::Literal(lit) = expr

@@ -420,7 +420,8 @@ fn collect_synopsis(module: &Module, source: &str) -> Vec<String> {
         .filter_map(|item| match item {
             Item::Test(t) if t.attributes.iter().any(|a| a.name == SYNOPSIS) => {
                 let span = t.body.span;
-                let inner = source.get(span.start + 1..span.end.saturating_sub(1))?;
+                let range = span.range();
+                let inner = source.get(range.start + 1..range.end.saturating_sub(1))?;
                 Some(dedent_synopsis(inner))
             }
             _ => None,

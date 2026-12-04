@@ -22,7 +22,7 @@ use crate::hashmap;
 use crate::kiln::options_check::CanonicalOptions;
 use crate::module_path::module_parent_dir;
 use crate::remote::{Integrity, PinMismatch, PinnedBy, held_to_use, is_remote};
-use crate::token::Span;
+use crate::token::{Span, widen};
 
 /// Log level for filtering diagnostics and log messages
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
@@ -487,10 +487,10 @@ impl DiagnosticSpan {
     pub fn from_span(span: &Span, filename: Option<&str>) -> Self {
         DiagnosticSpan {
             file: filename.unwrap_or_default().to_string(),
-            line: span.line,
-            column: span.column,
-            end_line: Some(span.end_line),
-            end_column: Some(span.end_column),
+            line: widen(span.line),
+            column: widen(span.column),
+            end_line: Some(widen(span.end_line)),
+            end_column: Some(widen(span.end_column)),
             space: span.space,
         }
     }
