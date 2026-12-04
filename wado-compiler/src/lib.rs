@@ -2416,8 +2416,7 @@ fn build_after_load<H: CompilerHost>(
     // degrade gracefully — it would surface as a panic deep inside
     // synthesis. The `debug_assert!` below makes that contract loud at
     // the leak site instead of one stage later.
-    let world_registry = state.world_registry;
-    let mut tysys = state.tysys;
+    let (mut tysys, world_registry) = state.into_parts();
 
     // For `--lib`, augment the shared stdlib CM registry with the package's own
     // named types. `Arc::make_mut` copies-on-write — the stdlib snapshot still
