@@ -2332,7 +2332,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         }
                         check.type_params.clone_from(&type_params);
                         check.bounds_of(&impl_block.type_params);
-                        // The trait's head is left to resolution, as a generic's is.
+                        // The trait's head names a trait, which resolution judges.
                         if let Some(trait_type) = &impl_block.trait_type {
                             for arg in written_arg_nodes(trait_type) {
                                 check.visit_type(arg);
