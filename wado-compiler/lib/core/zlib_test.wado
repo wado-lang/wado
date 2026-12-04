@@ -274,6 +274,12 @@ test "crc32" {
     assert crc == 4157704578;
 }
 
+test "the checksums read a slice of a longer list" {
+    let data: ByteList = [0, 72, 101, 108, 108, 111, 0];  // "\0Hello\0"
+    assert crc32(crc32_init(), data.slice(1, 6), 0, 5) == 4157704578;
+    assert adler32(adler32_init(), data.slice(1, 6), 0, 5) == 93061621;
+}
+
 test "adler32_combine" {
     let seg1 = b"Hello, ";
     let seg2 = b"World!";

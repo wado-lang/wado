@@ -101,6 +101,27 @@ test "a view's load_at reads a value little-endian at any offset, lent or copied
     assert view_load_u16(&LinearArray::<u8>::of_bytes(&bytes, 0, 4), 2) == 0x0403;
 }
 
+fn view_sum(view: &ListView<i32>) -> i32 {
+    let mut total = 0;
+    for let i of 0..<view.len() {
+        total += view[i];
+    }
+    return total;
+}
+
+test "a slice converts to a view of its own range" {
+    let bytes: ByteList = [1, 2, 3, 4, 5];
+    assert view_load_u16(bytes.slice(1, 3), 0) == 0x0302;
+    let numbers: List<i32> = [10, 20, 30, 40];
+    assert view_sum(numbers.slice(1, 3)) == 50;
+}
+
+#[expect_trap]
+test "a view of a slice ends where the slice does" {
+    let bytes: ByteList = [1, 2, 3, 4, 5];
+    let _ = view_load_u16(bytes.slice(1, 2), 0);
+}
+
 #[expect_trap]
 test "a view's load_at traps where the value runs past the end" {
     let bytes: List<u8> = [1, 2, 3];

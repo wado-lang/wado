@@ -38,9 +38,9 @@ assert weights.to_list() == [0.0, 0.0, 1.5, 0.0];
 
 ### `pub affine trait ListArg<T: AnyBits> with ()`
 
-What converts to a `&ListView<T>` argument: `List<T>` by copying its
-elements into a block of the view's own, `&LinearArray<T>` by lending its
-block.
+What converts to a `&ListView<T>` argument: `List<T>` and `Slice<T>` by
+copying their elements into a block of the view's own, `&LinearArray<T>` by
+lending its block.
 
 #### `fn lowered(&self) -> ListView<T>`
 

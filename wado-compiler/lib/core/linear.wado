@@ -32,9 +32,9 @@ use { CopyResult } from "core:prelude/async.wado";
 use { copy_result, cm_packed_upper, STREAM_CHUNK_ELEMENTS } from "core:prelude/async.wado";
 use { cm_lower_list_u8, gc_array_to_memory, memory_to_byte_list } from "core:rt";
 
-/// What converts to a `&ListView<T>` argument: `List<T>` by copying its
-/// elements into a block of the view's own, `&LinearArray<T>` by lending its
-/// block.
+/// What converts to a `&ListView<T>` argument: `List<T>` and `Slice<T>` by
+/// copying their elements into a block of the view's own, `&LinearArray<T>` by
+/// lending its block.
 #[compiler_item("list_arg")]
 pub affine trait ListArg<T: AnyBits> with () {
     fn lowered(&self) -> ListView<T>;
@@ -119,7 +119,19 @@ fn view_of<T: AnyBits>(ptr: i32, len: i32, owned_bytes: i32, owner: Option<&Line
 }
 
 impl<T: AnyBits> ListArg<T> for List<T> {
-    /// The elements, copied into a block of the view's own.
+    fn lowered(&self) -> ListView<T> {
+        return self.as_slice().lowered();
+    }
+}
+
+impl ListArg<u8> for List<u8> {
+    fn lowered(&self) -> ListView<u8> {
+        return self.as_slice().lowered();
+    }
+}
+
+impl<T: AnyBits> ListArg<T> for Slice<T> {
+    /// The slice's elements alone, copied into a block of the view's own.
     fn lowered(&self) -> ListView<T> {
         let width = builtin::size_of::<T>();
         assert self.len() <= i32::MAX / width, "a list argument fits in linear memory";
@@ -132,11 +144,11 @@ impl<T: AnyBits> ListArg<T> for List<T> {
     }
 }
 
-impl ListArg<u8> for List<u8> {
-    /// The bytes, copied eight to a store.
+impl ListArg<u8> for Slice<u8> {
+    /// The slice's bytes alone, copied eight to a store.
     fn lowered(&self) -> ListView<u8> {
         let len = self.len();
-        let ptr = cm_lower_list_u8(self.internal_raw_data_ref(), 0, len) as i32;
+        let ptr = cm_lower_list_u8(self.internal_repr(), self.internal_start(), len) as i32;
         return view_of(ptr, len, len, null);
     }
 }
