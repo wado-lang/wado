@@ -68,8 +68,13 @@ an endpoint whose worker trapped fails every later request.
 `SharedBytes`, in `core:channel`, is a buffer that cannot change once made. A
 message may carry one, and like any value it is copied when sent. Since no one
 can write to it, a receiver cannot tell a copy from the buffer itself, so a
-host may hand over the same pages instead. A worker then reads a share of
-Loam's experts where the program loaded them, and no worker holds a copy.
+host may hand over the same pages instead. A worker then reads its share of
+Loam's experts without holding a copy.
+
+A `SharedBytes` is made from bytes the program holds, or from a file. One made
+from a file is the file's own pages, mapped read-only, so the program never
+reads it in: Loam hands each worker its share of the experts straight from the
+checkpoint, and no instance holds the 10.5 GB.
 
 The `wado` host keeps a shared buffer in a memory file, and maps it into the
 address space of each worker's 64-bit memory that receives it. It creates
@@ -95,11 +100,29 @@ and the tests reach the Windows path.
   that holds a share of Loam's experts receives the share in its first request
   and computes on it in every later one.
 
+### Results do not depend on the worker count
+
+`available_parallelism()` differs from one machine to the next. A program that
+splits its work by it must combine the answers in an order the count does not
+change, or its result changes with the machine: a float sum taken in another
+order rounds otherwise, and Loam would pick other tokens than
+`generate.json` records. The module documentation states this as what a program
+owes, since only the program knows how it combines its answers.
+
+### Under `wado test`
+
+A test may start workers, as any program may. The time a worker spends counts
+against the test's timeout, since the test waits on its answers.
+
 ### The host
 
 A worker is an instance of the same component, in a store of its own, on a
-kernel thread of its own: the parallelism Concurrency.md names for today. The
-host links its imports as it links the program's, with the same grants.
+kernel thread of its own: the parallelism Concurrency.md names for today.
+
+A worker imports only the interfaces of the effects its handler declares, with
+the program's grants. A handler that declares no `Stdout` cannot interleave its
+output with the program's, and one that declares no WebGPU effect never opens
+a device of its own.
 
 Only a `wado` host offers workers, so each binding module of both packages
 carries `#![wado_host_bound(runtime)]`, and the
@@ -136,7 +159,8 @@ module assumes the receiver shares the sender's process.
 3. [ ] The host: instances on threads of their own, behind `wado run` and the
    runners that share its runner.
 4. [ ] `SharedBytes`: copied into each receiver, then mapped where the OS
-   allows, with the switch that forces the copy and tests for both.
+   allows, with the switch that forces the copy and tests for both; then made
+   from a file.
 5. [ ] Loam: the CPU experts of gpt-oss-20b, a share to each worker, measured
    against the benchmark.
 
@@ -148,3 +172,12 @@ module assumes the receiver shares the sender's process.
   large one is copied on each side.
 - The `shared` threads of 🧵② and the endpoints beyond this machine are not
   built.
+- Each worker is an instance of its own: it runs the program's global
+  initializers, and holds a GC heap and linear memories of its own.
+- A worker that traps is not restarted. A request cannot be cancelled once
+  sent, and a worker takes one request at a time.
+- A `SharedBytes` is freed once every holder drops it. The host's limit on
+  open memory files bounds how many a program holds at once, and a mapping
+  covers whole pages.
+- `wado test --coverage` and `--pgo` record what the program's own instance
+  ran. Code that ran only in a worker is missing from both.
