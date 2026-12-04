@@ -14,6 +14,8 @@ pub(crate) trait TirFacts {
     fn is_affine(&self, ty: TypeId) -> bool;
     /// Whether `ty` is a `&mut`.
     fn is_mut_ref(&self, ty: TypeId) -> bool;
+    /// Whether `ty` is a template's value, which reads its holes in place.
+    fn is_template(&self, ty: TypeId) -> bool;
 }
 
 /// Whether `expr` names a place: a local, a capture, a global, or a field of
@@ -47,6 +49,7 @@ pub(crate) struct TirModeWalk<'f, F, V> {
     facts: &'f F,
     visitor: V,
     labels: Vec<(String, OperandMode)>,
+    stack: Vec<String>,
 }
 
 impl<'f, F: TirFacts, V: ModeVisitor> TirModeWalk<'f, F, V> {
@@ -55,6 +58,7 @@ impl<'f, F: TirFacts, V: ModeVisitor> TirModeWalk<'f, F, V> {
             facts,
             visitor,
             labels: Vec::new(),
+            stack: Vec::new(),
         }
     }
 
@@ -107,7 +111,12 @@ impl<'f, F: TirFacts, V: ModeVisitor> TirModeWalk<'f, F, V> {
         match &stmt.kind {
             TirStmtKind::Let { value, .. } => {
                 if let Some(value) = value {
-                    self.expr(value, Consume);
+                    let mode = if value.marks().stated {
+                        self.expected(value)
+                    } else {
+                        Consume
+                    };
+                    self.expr(value, mode);
                 }
             }
             TirStmtKind::LetDestructure { value, .. } => self.expr(value, self.expected(value)),
@@ -157,8 +166,15 @@ impl<'f, F: TirFacts, V: ModeVisitor> TirModeWalk<'f, F, V> {
         }
     }
 
+    /// The scrutinee is consumed as an arm that consumes it is entered; where
+    /// none does, as in a `matches`, it is only read.
     fn match_arms(&mut self, scrutinee: &TirExpr, arms: &[TirMatchArm], mode: OperandMode) {
-        self.expr(scrutinee, self.expected(scrutinee));
+        let scrutinee_mode = if arms.iter().any(|arm| arm.consumes) {
+            self.expected(scrutinee)
+        } else {
+            OperandMode::Borrow
+        };
+        self.expr(scrutinee, scrutinee_mode);
         for arm in arms {
             if let Some(guard) = &arm.guard {
                 self.expr(guard, OperandMode::Borrow);
@@ -176,14 +192,39 @@ impl<'f, F: TirFacts, V: ModeVisitor> TirModeWalk<'f, F, V> {
     }
 
     fn expr(&mut self, expr: &TirExpr, mode: OperandMode) {
-        let (inner, moved) = match &expr.kind {
-            TirExprKind::Move { expr: inner } => (&**inner, true),
-            _ => (expr, false),
+        // A `Move` spells a sugar's consumption where the position alone would
+        // borrow: a `for` hands its iterable to an `into_iter(&self)`.
+        if matches!(expr.kind, TirExprKind::Move { .. }) && mode == OperandMode::Borrow {
+            crate::compiler_trace!(
+                "tir_modes",
+                "sugar-move {}:{} {:?}",
+                expr.span.line,
+                expr.span.column,
+                self.stack
+            );
+        }
+        let (inner, moved, mode) = match &expr.kind {
+            TirExprKind::Move { expr: inner } => (&**inner, true, OperandMode::Consume),
+            _ => (expr, false, mode),
         };
         self.visitor.decided(inner, mode, moved);
         if is_place(inner) {
             return;
         }
+        self.stack.push(format!(
+            "{:?}/{mode:?}/{}",
+            std::mem::discriminant(&inner.kind),
+            match &inner.kind {
+                TirExprKind::Unary { op, .. } => format!("{op:?}"),
+                TirExprKind::Call { func, .. } => func.name.clone(),
+                _ => String::new(),
+            }
+        ));
+        self.expr_inner(inner, mode);
+        self.stack.pop();
+    }
+
+    fn expr_inner(&mut self, inner: &TirExpr, mode: OperandMode) {
         match &inner.kind {
             TirExprKind::Block(block) => self.valued_block(block, mode),
             TirExprKind::LabeledBlock { label, block, .. } => self.labeled(label, block, mode),
@@ -217,7 +258,7 @@ impl<'f, F: TirFacts, V: ModeVisitor> TirModeWalk<'f, F, V> {
     }
 
     fn operands(&mut self, expr: &TirExpr, mode: OperandMode) {
-        for (operand, position) in positions(expr) {
+        for (operand, position) in positions(expr, self.facts) {
             let operand_mode = match position {
                 Position::Is(m) => m,
                 Position::Inherit => mode,
@@ -234,7 +275,7 @@ impl<'f, F: TirFacts, V: ModeVisitor> TirModeWalk<'f, F, V> {
     }
 }
 
-fn positions(expr: &TirExpr) -> Vec<(&TirExpr, Position)> {
+fn positions<'e>(expr: &'e TirExpr, facts: &impl TirFacts) -> Vec<(&'e TirExpr, Position)> {
     use OperandMode::{Borrow, Consume};
     let borrow = Position::Is(Borrow);
     let expected = Position::Expected;
@@ -257,10 +298,17 @@ fn positions(expr: &TirExpr) -> Vec<(&TirExpr, Position)> {
         | TirExprKind::TupleSpread { expr }
         | TirExprKind::ListViewOf { value: expr, .. }
         | TirExprKind::Widen { value: expr } => vec![(&**expr, Position::Inherit)],
-        TirExprKind::Call { args, .. } => args
-            .iter()
-            .map(|CallArg { expr, .. }| (expr, expected))
-            .collect(),
+        TirExprKind::Call { func, args, .. } => {
+            // `is_moved` tests the place it reads; taking it would empty it.
+            let position = if func.is_builtin_named("is_moved") {
+                borrow
+            } else {
+                expected
+            };
+            args.iter()
+                .map(|CallArg { expr, .. }| (expr, position))
+                .collect()
+        }
         TirExprKind::CmRawCall { args, .. } => args.iter().map(|arg| (arg, expected)).collect(),
         TirExprKind::IndirectCall { callee, args } => std::iter::once((&**callee, borrow))
             .chain(args.iter().map(|arg| (arg, expected)))
@@ -270,7 +318,12 @@ fn positions(expr: &TirExpr) -> Vec<(&TirExpr, Position)> {
         }
         TirExprKind::Index { expr, index } => vec![(&**expr, borrow), (&**index, borrow)],
         TirExprKind::StructLiteral { fields, .. } => {
-            fields.iter().map(|field| (&field.value, expected)).collect()
+            let position = if facts.is_template(expr.type_id) {
+                borrow
+            } else {
+                expected
+            };
+            fields.iter().map(|field| (&field.value, position)).collect()
         }
         TirExprKind::TupleLiteral { elements } | TirExprKind::ArrayLiteral { elements } => {
             elements.iter().map(|el| (el, expected)).collect()

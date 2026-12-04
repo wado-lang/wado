@@ -635,6 +635,15 @@ impl ownership::tir_modes::TirFacts for ReifyFacts<'_, '_> {
     fn is_mut_ref(&self, ty: tir::TypeId) -> bool {
         self.reify.tysys.type_table.borrow().represents_mut_ref(ty)
     }
+
+    fn is_template(&self, ty: tir::TypeId) -> bool {
+        self.reify
+            .tysys
+            .type_table
+            .borrow()
+            .template_shape_of_type(ty)
+            .is_some()
+    }
 }
 
 /// TEMPORARY: what the TIR modes disagree with reify's marks on.
@@ -648,11 +657,13 @@ impl ownership::tir_modes::ModeVisitor for ModeMismatches<'_, '_> {
         let moves = ownership::tir_modes::is_place(expr)
             && mode == ownership::OperandMode::Consume
             && ownership::tir_modes::TirFacts::is_affine(self.facts, expr.type_id);
-        if moves != moved {
+        let surplus = moved && !ownership::tir_modes::TirFacts::is_affine(self.facts, expr.type_id);
+        if moves != moved && !surplus {
             self.found.push(format!(
-                "{}:{} moves={moves} moved={moved} {:?}",
+                "{}:{} moves={moves} moved={moved} mode={mode:?} mutref={} {:?}",
                 expr.span.line,
                 expr.span.column,
+                ownership::tir_modes::TirFacts::is_mut_ref(self.facts, expr.type_id),
                 std::mem::discriminant(&expr.kind)
             ));
         }
@@ -2775,6 +2786,9 @@ impl<'a> Reify<'a> {
                 )
         });
         let value = self.reify_expr(ast_value, ctx, annotated_type);
+        if annotated_type.is_some() {
+            value.mark(|marks| marks.stated = true);
+        }
         let type_id = annotated_type.unwrap_or(value.type_id);
 
         match &let_stmt.pattern {
