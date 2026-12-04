@@ -966,7 +966,7 @@ fixtures pass unchanged after each, positions included.
 
 - [x] Reify on the language service's path too, and delete `build_tir`.
 - [x] Reify every clean body, live or not, and move the liveness gate to a
-  prune after the checks.
+  prune after reify.
 - [x] Skip from reify only a body whose walk logged an error, not its module,
   and keep the TIR an incomplete analysis reified.
 - [x] Fault only the body a syntax error or a misplaced `unchecked` stands in,
@@ -978,15 +978,22 @@ fixtures pass unchanged after each, positions included.
   typed something with its error type, in any module.
 - [x] Emit each parameter default, field default and `contract` clause once in
   its declaring frame.
+- [ ] Move the prune after the checks, on the language service's path too.
+  It runs right after reify, ahead of the checks, which see dead code only
+  because they read the AST; a check ported to TIR would see live code alone.
 - [ ] Compute the ownership modes over TIR, after reify, and mark the moves
   and extended temporaries there. `assert` asks the operand's TIR.
 - [ ] Port the affine move check to TIR.
 - [ ] Port the scoped-place check to TIR.
-- [ ] Port the effect and purity checks to TIR.
-- [ ] Decide closure captures from the walk's record, and delete
-  `CaptureWritesCollector`.
 - [ ] Delete what read a loop as sugar: `BodyFacts::walks_in_place`, and the
-  `Stmt::ForOf` arms of the checks.
+  `Stmt::ForOf` arms of the ownership, move and scoped-place checks.
+- [ ] Decide closure captures in reify, from the walk's record, and delete
+  `CaptureWritesCollector`. The collector is a prepass of the walk, keyed by
+  name, whose `deref_overrides` change how the closure body resolves, so the
+  capture rewrite moves to reify with it. Nothing above waits on it.
+- [ ] Decide whether the effect and purity checks move to TIR whole, or only
+  lose their one sugar arm, the `for-of`'s `into_iter` and `next` calls. No
+  other sugar implies a call that may perform an effect.
 
 A port is finished when its diagnostics point where the AST check's did. Where
 a node reify synthesizes for a sugar carries another span, the port gives it
