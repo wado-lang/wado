@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796397788270,
+  "lastUpdate": 1796399675739,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -87309,6 +87309,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/12e4e1043eb83ab001345391a535a03bbaf39b73"
         },
         "date": 1796397787469,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3502,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7735,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27701,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332795,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "865897c39d1d53769d091f969a58e1259a097c79",
+          "message": "Merge pull request #2897 from wado-lang/elaborator-defaults-once\n\nrefactor(elaborator): reify each parameter default once, in its declaring frame",
+          "timestamp": "2026-12-05T00:07:17+09:00",
+          "tree_id": "020270645e154531d0b2a9f4710a4d3a3fe6cab8",
+          "url": "https://github.com/wado-lang/wado/commit/865897c39d1d53769d091f969a58e1259a097c79"
+        },
+        "date": 1796399675226,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
