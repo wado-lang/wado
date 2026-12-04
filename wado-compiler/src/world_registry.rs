@@ -227,9 +227,9 @@ pub const WORKER_RESPOND_FN: &str = "respond";
 /// [`WORKER_RESPOND_FQ`], where one of them is `core:worker`.
 pub fn implied_interface_exports<'a>(
     registry: &CmInterfaceRegistry,
-    mut modules: impl Iterator<Item = &'a ModuleSource>,
+    modules: impl Iterator<Item = &'a ModuleSource>,
 ) -> Vec<WorldExportInfo> {
-    if !modules.any(ModuleSource::is_core_worker) {
+    if !loads_worker(modules) {
         return Vec::new();
     }
     let lookup = registry
@@ -248,6 +248,11 @@ pub fn implied_interface_exports<'a>(
             reexport_origin: None,
         })
         .collect()
+}
+
+/// Whether a component of `modules` serves as a worker.
+pub fn loads_worker<'a>(mut modules: impl Iterator<Item = &'a ModuleSource>) -> bool {
+    modules.any(ModuleSource::is_core_worker)
 }
 
 /// An export of the component.

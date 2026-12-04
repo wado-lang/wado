@@ -106,7 +106,9 @@ use crate::escape::quoted;
 use crate::module_path::entry_dir_of;
 use crate::resolve::Shadowed;
 use crate::wit_consume::module_host_leaf_imports;
-use crate::world_registry::{TEST_WORLD, WORKER_RESPOND_FN, WorldExportInfo, WorldInfo};
+use crate::world_registry::{
+    TEST_WORLD, WORKER_RESPOND_FN, WorldExportInfo, WorldInfo, loads_worker,
+};
 pub use stdlib_snapshot::prelude_names;
 pub use stdlib_snapshot::prewarm as prewarm_stdlib_snapshot;
 pub mod niri;
@@ -2278,7 +2280,7 @@ fn build_after_load<H: CompilerHost>(
         .zip(lib_entry_module.as_ref())
         .map(|(fq, entry)| synthesize_lib_world_info(fq, entry, &lib_surface.submodule_exports));
 
-    if sem.modules.keys().any(ModuleSource::is_core_worker)
+    if loads_worker(sem.modules.keys())
         && let Some(world) = lib_world_info.as_mut()
     {
         // It provides the worker's interface, exported beside the library's world.

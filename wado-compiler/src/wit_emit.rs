@@ -296,8 +296,8 @@ struct Emitter<'a> {
 /// One exported function gathered from the frontend, before WIT rendering.
 struct ExportedFn {
     name: String,
-    /// The interface it is a function of, where `export(…)` maps it onto one
-    /// exported on its own.
+    /// The interface it is a function of, where it provides one of
+    /// [`implied_interface_exports`].
     interface: Option<String>,
     params: Vec<(String, TypeId)>,
     /// The CM result type, which for an `async` export is what `task return`
@@ -376,8 +376,7 @@ impl<'a> Emitter<'a> {
         // Partition exports into world-conformance entry points (`run` /
         // `handle`, which map to a standard export interface like
         // `wasi:cli/run`) and ordinary user exports.
-        // An interface a function is mapped onto on its own is exported as the
-        // world's are.
+        // An implied interface is exported as the world's are.
         let mut export_fqs: BTreeSet<String> = BTreeSet::new();
         let mut user_funcs: Vec<StandaloneFunc> = Vec::new();
         for export in &exports {
@@ -472,31 +471,32 @@ impl<'a> Emitter<'a> {
             }
             for func_rc in &module.functions {
                 let func = func_rc.borrow();
-                if let Some(name) = self.export_mappings.provided_export(world, &func) {
-                    let interface = implied
-                        .iter()
-                        .find(|export| export.name == name)
-                        .and_then(|export| export.from_interface_fq.clone());
-                    let params = func
-                        .params
-                        .iter()
-                        .map(|p| (p.name.clone(), p.type_id))
-                        .collect();
-                    // `async` exports erase `return_type` to unit; the real CM
-                    // result travels via `task_return_type`.
-                    let return_type = if func.is_async {
-                        func.task_return_type.unwrap_or(func.return_type)
-                    } else {
-                        func.return_type
-                    };
-                    out.push(ExportedFn {
-                        name: name.to_string(),
-                        interface,
-                        params,
-                        return_type,
-                        is_async: func.is_async,
-                    });
-                }
+                let Some(name) = self.export_mappings.provided_export(world, &func) else {
+                    continue;
+                };
+                let interface = implied
+                    .iter()
+                    .find(|export| export.name == name)
+                    .and_then(|export| export.from_interface_fq.clone());
+                let params = func
+                    .params
+                    .iter()
+                    .map(|p| (p.name.clone(), p.type_id))
+                    .collect();
+                // `async` exports erase `return_type` to unit; the real CM
+                // result travels via `task_return_type`.
+                let return_type = if func.is_async {
+                    func.task_return_type.unwrap_or(func.return_type)
+                } else {
+                    func.return_type
+                };
+                out.push(ExportedFn {
+                    name: name.to_string(),
+                    interface,
+                    params,
+                    return_type,
+                    is_async: func.is_async,
+                });
             }
         }
         out
