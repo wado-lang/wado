@@ -103,9 +103,9 @@ pub struct Reaches {
     scopes: IndexMap<AstId, Arc<PathSet>>,
     bounds: IndexMap<ModuleSource, Arc<PathSet>>,
     /// Each comparison of sets already made: every item's signature asks the
-    /// same few again. Keyed by the sets' addresses, which the maps above hold
-    /// for as long as this lives.
-    within: Mutex<IndexMap<(Vec<usize>, usize), bool>>,
+    /// same few again. Keyed by the sets' addresses; an entry holds the sets,
+    /// so no address is reused while it is a key.
+    within: Mutex<IndexMap<(Vec<usize>, usize), Within>>,
 }
 
 impl Reaches {
@@ -309,12 +309,15 @@ impl Reaches {
             inner.iter().map(|set| Arc::as_ptr(set) as usize).collect(),
             Arc::as_ptr(outer) as usize,
         );
-        if let Some(&known) = self.within.lock().unwrap().get(&key) {
-            return known;
-        }
-        let answer = path_outside(&patterns(inner), &outer.patterns).is_none();
-        self.within.lock().unwrap().insert(key, answer);
-        answer
+        self.within
+            .lock()
+            .unwrap()
+            .entry(key)
+            .or_insert_with(|| Within {
+                answer: path_outside(&patterns(inner), &outer.patterns).is_none(),
+                _held: (inner.to_vec(), Arc::clone(outer)),
+            })
+            .answer
     }
 
     /// The modules both reaches admit.
@@ -356,6 +359,13 @@ impl Reaches {
             }
         }
     }
+}
+
+/// One answer of [`Reaches::sets_within`], with the sets its key addresses.
+#[derive(Debug)]
+struct Within {
+    answer: bool,
+    _held: (Vec<Arc<PathSet>>, Arc<PathSet>),
 }
 
 fn patterns(sets: &[Arc<PathSet>]) -> Vec<&[PathPattern]> {

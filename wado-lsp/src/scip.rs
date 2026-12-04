@@ -152,7 +152,7 @@ pub(crate) fn document(ctx: &QueryContext, root: &str) -> ScipDocument {
 fn signature(ctx: &QueryContext, name_span: &Span) -> Option<String> {
     let hover = find_hover_opts(
         ctx,
-        ctx.position_at(name_span.line - 1, name_span.column - 1),
+        ctx.position_at(zero_based(name_span.line), zero_based(name_span.column)),
         false,
     )?;
     let text = hover.contents.value;
@@ -163,8 +163,12 @@ fn signature(ctx: &QueryContext, name_span: &Span) -> Option<String> {
     Some(code.to_string())
 }
 
+fn zero_based(position: u32) -> u32 {
+    position.checked_sub(1).expect("a span position is 1-based")
+}
+
 fn scip_range(span: &Span) -> ScipRange {
-    let n = |v: u32| i32::try_from(v - 1).expect("position fits in i32");
+    let n = |v: u32| i32::try_from(zero_based(v)).expect("position fits in i32");
     if span.line == span.end_line {
         vec![n(span.line), n(span.column), n(span.end_column)]
     } else {

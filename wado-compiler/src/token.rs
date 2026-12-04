@@ -449,7 +449,9 @@ pub struct Token {
 
 /// The largest source, in bytes, whose positions a [`Span`] holds. Every AST,
 /// TIR and NIR node carries one or more, so a field is a `u32`, not a `usize`.
-pub const MAX_SOURCE_LEN: usize = u32::MAX as usize;
+/// One short of `u32::MAX`: a 1-based exclusive end line or column runs one
+/// past the length.
+pub const MAX_SOURCE_LEN: usize = u32::MAX as usize - 1;
 
 const _: () = assert!(size_of::<Span>() == 28);
 
