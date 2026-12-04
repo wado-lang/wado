@@ -89,6 +89,10 @@ pub(crate) struct TypeSystem {
     /// See [WEP: Declared Absence](../../../docs/wep-2026-09-13-declared-absence.md).
     pub(crate) unavailable: Rc<IndexMap<DefId, String>>,
 
+    /// Each written type name the name check reported as naming no type. What
+    /// it types is judged no further, so the name is the one report.
+    pub(crate) unknown_type_sites: Rc<IndexSet<AstId>>,
+
     /// Every source declaration's decl-pass facts — signatures, globals,
     /// associated constants, data sections. See [`super::sig::Signatures`]
     /// for the membership rule.
