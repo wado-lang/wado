@@ -1,6 +1,7 @@
 import Translated.Zlib
 import Zlib.Checksum
 import Wado.Lemmas
+import TranslatedListView
 
 /-!
 # `core:zlib`'s `crc32`, as `wado lean` translates it, equals `Zlib.crc32`
@@ -13,7 +14,7 @@ takes, and `Zlib.crc32_eq_spec` carries the result to the bit-at-a-time
 definition.
 -/
 
-open Wado Translated
+open Wado Translated TranslatedListView
 
 namespace TranslatedCrc32
 
@@ -118,13 +119,11 @@ theorem table_yields (F : Nat) (hF : 256 < F) (H : Mem → Prop) :
       exact Yields.pure _ _ _
     · simp (disch := omega) only [i32_lt, Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
       exact Yields.pure _ _ _
-    · have h0 : (0 : Int32) ≤ Int32.ofNat i := by
-        rw [show (0 : Int32) = Int32.ofNat 0 from rfl, i32_le _ _ (by decide) (by omega)]
-        exact Nat.zero_le _
-      simp (disch := omega) only [«core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»,
+    · simp (disch := omega) only [«core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»,
         «core:prelude/array.wado/Array<u32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»,
-        i32_lt, hi, decide_true, Bool.and_true, Builtin.array_set, Int32.toInt_ofNat_of_lt,
-        Int.toNat_natCast, rows_size, h0, and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+        i32_lit, i32_lt, i32_le, Nat.zero_le, hi, decide_true, Bool.and_true, Builtin.array_set,
+        Int32.toInt_ofNat_of_lt, Int.toNat_natCast, rows_size, and_true, Bool.not_true,
+        Bool.false_eq_true, ↓reduceIte,
         pure_bind, i32_add, show ∀ x : UInt32, Slot.write x = x from fun _ => rfl]
       refine Yields.pure_of_eq ?_
       rw [show bits 8 (UInt32.ofNat i) = Zlib.crcBit8 i.toUInt32 from rfl, rows_set]
@@ -161,8 +160,6 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
     Yields F («crc32$unchecked» crc buf (Int32.ofNat q) (Int32.ofNat len))
       (go Zlib.crcByte data len q (crc ^^^ 0xFFFFFFFF) ^^^ 0xFFFFFFFF)
       (Viewed P data q (q + len) buf.released) := by
-  have live : ∀ mem, Viewed P data q (q + len) buf.released mem → mem.cells[buf.released.id]? = some 0 :=
-    fun _ h => h.2
   simp only [«crc32$unchecked», CRC_TABLE, «$init$CRC_TABLE»]
   refine Yields.bind (table_yields F (by omega) _) ?_
   refine Yields.bind (loop_yields _ _
@@ -170,12 +167,8 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
     (by simp [go]) (by omega) ?_ ?_) ?_
   · intro i hi
     simp (disch := omega) only [i32_lt, hi, decide_true, Bool.not_true, Bool.false_eq_true,
-      ↓reduceIte, «core:linear/core:linear/ListView<u8>::at$unchecked», i32_add, bind_assoc]
-    refine Yields.bind (shared_get_false _ live) ?_
-    simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hp, Builtin.size_of,
-      show Bits.width UInt8 = 1 from rfl, i32_mul, Nat.mul_one, pure_bind]
-    refine Yields.bind ((load_u8_yields P (q + i) data q (q + len) F (by omega) (by omega)).mono
-      fun _ h => h.1) ?_
+      ↓reduceIte, i32_add]
+    refine Yields.bind (at_yields data buf P (q + i) q (q + len) F hp (by omega) (by omega)) ?_
     refine Yields.bind (lookup_yields _ (by
       rw [UInt32.toNat_and]; exact Nat.lt_of_le_of_lt Nat.and_le_right (by decide)) F _) ?_
     simp only [i32_lit, i32_add]

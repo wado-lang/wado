@@ -41,6 +41,7 @@ the RFCs are the standard instead:
   step by step and through a loop, folds over a range of bytes, integers that
   do not wrap, loads from linear memory that holds known bytes, and SIMD lanes
   that do not wrap.
+- `TranslatedListView.lean` reads a byte of a translated `ListView<u8>`.
 - `TranslatedAdler32.lean` and `TranslatedCrc32.lean` prove the translated
   `adler32` and `crc32`, as `wado lean` translates them into
   `Translated/Zlib.lean`, equal to `Zlib/Checksum.lean`'s.

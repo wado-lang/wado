@@ -1,6 +1,7 @@
 import Translated.Zlib
 import Zlib.Checksum
 import Wado.Lemmas
+import TranslatedListView
 
 /-!
 # `core:zlib`'s `adler32`, as `wado lean` translates it, equals `Zlib.adler32`
@@ -14,7 +15,7 @@ the fold equals taking the bytes one at a time, and `lanes_lt` that no lane
 wraps.
 -/
 
-open Wado Translated
+open Wado Translated TranslatedListView
 
 namespace TranslatedAdler32
 
@@ -369,13 +370,8 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
       ?_ ?_) ?_
     · intro j hj
       simp (disch := omega) only [Rtail, i32_lt, show t + j < q + len by omega, decide_true,
-        Bool.not_true, Bool.false_eq_true, ↓reduceIte, «core:linear/core:linear/ListView<u8>::at$unchecked»,
-        bind_assoc]
-      refine Yields.bind (shared_get_false _ live) ?_
-      simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hp, Builtin.size_of,
-        show Bits.width UInt8 = 1 from rfl, i32_mul, Nat.mul_one, pure_bind]
-      refine Yields.bind ((load_u8_yields P (t + j) data q (q + len) F (by omega) (by omega)).mono
-        fun _ h => h.1) ?_
+        Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+      refine Yields.bind (at_yields data buf P (t + j) q (q + len) F hp (by omega) (by omega)) ?_
       simp only [cast_u8_u64, u64_add, i32_add]
       refine Yields.pure_of_eq ?_
       simp only [go_succ, rawStep, Nat.add_assoc]
