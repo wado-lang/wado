@@ -291,29 +291,52 @@ fn check_out_package_submodules(
     Ok(())
 }
 
+/// How many symlinks one path may pass through, as Linux bounds it (`ELOOP`).
+const MAX_SYMLINKS: usize = 40;
+
 /// Check out the submodules under `path` in `worktree`, returning where `path`
 /// really lies, or `None` when that is out of the worktree. `path` is resolved
-/// a component at a time, as the OS resolves it: a symlink is followed and `..`
-/// leaves the directory reached so far. A submodule the path enters is checked
-/// out before the next component is resolved, since until then nothing inside
-/// it exists to resolve against.
+/// a component at a time, as the OS resolves it: a symlink's target takes its
+/// place and `..` leaves the directory reached so far. A submodule the path
+/// enters, its own or a symlink's, is checked out before the next component is
+/// resolved, since until then nothing inside it exists to resolve against.
 fn check_out_submodules_under(
     worktree: &Path,
     path: &Path,
 ) -> Result<Option<PathBuf>, ProviderError> {
+    let mut rest: Vec<PathBuf> = path
+        .components()
+        .rev()
+        .map(|c| PathBuf::from(c.as_os_str()))
+        .collect();
     let mut real = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::Prefix(_) | Component::RootDir => real.push(component),
+    let mut links = 0;
+    while let Some(next) = rest.pop() {
+        match next.components().next().expect("one component per entry") {
+            Component::Prefix(_) | Component::RootDir => real.push(&next),
             Component::CurDir => {}
             Component::ParentDir => {
                 real.pop();
             }
             Component::Normal(name) => {
-                real.push(name);
-                if let Ok(resolved) = fs::canonicalize(&real) {
-                    real = resolved;
+                let step = real.join(name);
+                if let Ok(target) = fs::read_link(&step) {
+                    links += 1;
+                    if links > MAX_SYMLINKS {
+                        return Err(ProviderError::IoError {
+                            path: path.display().to_string(),
+                            message: format!("passes through more than {MAX_SYMLINKS} symlinks"),
+                        });
+                    }
+                    rest.extend(
+                        target
+                            .components()
+                            .rev()
+                            .map(|c| PathBuf::from(c.as_os_str())),
+                    );
+                    continue;
                 }
+                real = step;
                 if real.starts_with(worktree) {
                     check_out_if_submodule(&real)?;
                 }
