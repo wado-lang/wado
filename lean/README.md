@@ -37,8 +37,10 @@ the RFCs are the standard instead:
   Wasm's, pages of zeros that `memory.grow` adds to, and `realloc` runs the
   translated `core:allocator`, so blocks lie where the Wasm build puts them,
   for a build and a run [AGENTS.md](./AGENTS.md#rules) describes.
-- `TranslatedChecksums.lean` checks `core:zlib`'s checksums, as `wado lean`
-  translates them into `Translated/Zlib.lean`, against `Zlib/Checksum.lean`.
+- `TranslatedChecksums.lean` checks `core:zlib`'s `crc32`, as `wado lean`
+  translates it into `Translated/Zlib.lean`, against `Zlib/Checksum.lean`.
+- `TranslatedAdler32.lean` proves the translated `adler32` equal to
+  `Zlib/Checksum.lean`'s.
 - `TranslatedLoops.lean` checks the translation of `harness/loops.wado`, whose
   functions leave loops by `return`, by a `break` past two loops and by
   `continue`, and a `match` through a nested pattern, against what its tests
@@ -94,7 +96,8 @@ source, the functions of `harness/loops.wado`, `harness/traps.wado` and
 the repository. Last, it builds `TranslatedChecksums.lean`,
 `TranslatedLoops.lean`, `TranslatedTraps.lean`, `TranslatedGlobals.lean` and
 `TranslatedDeflate.lean`, whose checks run the translations on the same inputs
-as the definitions and the Wado tests.
+as the definitions and the Wado tests, and `TranslatedAdler32.lean`, whose
+proof fails to build if the translation stops matching it.
 
 ### What is proved
 
@@ -122,6 +125,14 @@ as the definitions and the Wado tests.
   bit steps of a byte split into those of its low byte and a shift. Its proof
   trusts the compiler's evaluation of the SAT certificate checker, which
   `#print axioms` lists as `_native` axioms.
+- `TranslatedAdler32.adler32_eq`: the translated `adler32` of any bytes a
+  `List<u8>` can hold returns `Zlib.adler32` of them and leaves memory as it
+  was, from any memory and with fuel of a sixteenth of the bytes plus 17.
+  `adler32_yields` states it for starting sums below 65521, as a checksum
+  holds them, and any offset and length within the bytes. The
+  translation reduces both sums once per 5552 bytes; the proof shows that no
+  sum reaches 2^32 in between, and that one reduction then equals one per byte.
+  The proof uses only Lean's standard axioms.
 
 ### Choices the RFCs leave to a decoder
 
@@ -170,7 +181,8 @@ the Lean decoder by a factor of three.
   side of Huffman)
 - [ ] A fast decoder, proved equal to the spec one
 - [x] Translate Wado into Lean: `wado lean`, over monomorphized TIR
-- [ ] Prove the translated checksums equal their definitions on every input
+- [x] Prove the translated `adler32` equals its definition on every input
+- [ ] Prove the translated `crc32` equals its definition on every input
 - [x] Translate variants, `match`, `LinearArray` and SIMD, and run the
   translated `inflate` and `deflate`
 - [ ] Translate a `&` to a place of a type mutated in place as Wado means it,
