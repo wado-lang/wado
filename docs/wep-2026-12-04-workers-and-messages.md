@@ -169,8 +169,8 @@ owes, since only the program knows how it combines its answers.
 
 A test may start workers, as any program may. The time a worker spends counts
 against the test's timeout, since the test waits on its answers. What a worker
-ran counts toward the test's coverage and profile: each answer carries all the
-worker has counted so far, its own workers' included. A test's insecure seed is
+ran counts toward the test's coverage and profile: each answer carries what the
+worker has counted since its last, its own workers' included. A test's insecure seed is
 fixed, and each worker's is its own, derived from its starter's seed and the
 order it was started in, so workers draw apart and a run draws the same
 wherever it runs.
@@ -261,3 +261,7 @@ module assumes the receiver shares the sender's process.
   covers whole pages.
 - `wado test --report-fuel` reports the fuel the test's own instance spent, and
   the regions it measured. A worker's are missing.
+- `wado test` sizes how many tests run at once by the memory one takes, and a
+  worker's instance is not counted in it. Tests that each start
+  `available_parallelism()` workers can hold more instances at once than the
+  memory limit carries.

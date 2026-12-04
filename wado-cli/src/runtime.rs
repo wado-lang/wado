@@ -24,9 +24,11 @@ pub struct WasiState {
     eval: Option<EvalSession>,
     /// `wado test` only: what this store reported through `core:coverage`.
     coverage: TestReport,
-    /// `wado test` only: the runs of each region every worker this store
-    /// started counted, by worker, as its latest answer had them.
-    worker_coverage: BTreeMap<u64, BTreeMap<u32, i64>>,
+    /// `wado test` only: the runs of each region the workers this store
+    /// started counted.
+    worker_coverage: BTreeMap<u32, i64>,
+    /// `wado test` only, in a worker: the runs of each region it has reported.
+    reported_coverage: BTreeMap<u32, i64>,
     /// `wado test` only: the regions this store measured through `core:fuel`.
     fuel_regions: Vec<FuelRegion>,
 }
@@ -40,6 +42,7 @@ impl From<GuestState> for WasiState {
             eval: None,
             coverage: TestReport::default(),
             worker_coverage: BTreeMap::new(),
+            reported_coverage: BTreeMap::new(),
             fuel_regions: Vec::new(),
         }
     }
@@ -58,14 +61,34 @@ impl WorkerState for WasiState {
     /// The runs of each region this store and its workers counted.
     fn measured(&self) -> Self::Measured {
         let mut counts = self.coverage.counts();
-        for (&region, &runs) in self.worker_coverage.values().flatten() {
-            *counts.entry(region).or_default() += runs;
-        }
+        add_runs(&mut counts, &self.worker_coverage);
         counts
     }
 
-    fn worker_measured(&mut self, worker: u64, measured: Self::Measured) {
-        self.worker_coverage.insert(worker, measured);
+    /// The runs of each region counted since the last report. Counts only
+    /// grow, so none is negative.
+    fn report(&mut self) -> Self::Measured {
+        let counted = self.measured();
+        let since = counted
+            .iter()
+            .filter_map(|(&region, &runs)| {
+                let new = runs - self.reported_coverage.get(&region).copied().unwrap_or(0);
+                assert!(new >= 0, "a region's runs only grow");
+                (new > 0).then_some((region, new))
+            })
+            .collect();
+        self.reported_coverage = counted;
+        since
+    }
+
+    fn absorb(&mut self, measured: Self::Measured) {
+        add_runs(&mut self.worker_coverage, &measured);
+    }
+}
+
+fn add_runs(counts: &mut BTreeMap<u32, i64>, runs: &BTreeMap<u32, i64>) {
+    for (&region, &more) in runs {
+        *counts.entry(region).or_default() += more;
     }
 }
 

@@ -6,7 +6,7 @@
 //! See WEP 2026-12-04 (Workers and Messages).
 
 use std::any::Any;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use anyhow::Result;
@@ -60,8 +60,12 @@ pub trait WorkerState: Guest + Sized {
     /// All this store has measured, its own workers' included.
     fn measured(&self) -> Self::Measured;
 
-    /// Take `measured`, all the worker `worker` has measured so far.
-    fn worker_measured(&mut self, worker: u64, measured: Self::Measured);
+    /// What this store has measured since it last reported, its own workers'
+    /// included.
+    fn report(&mut self) -> Self::Measured;
+
+    /// Add `measured`, a report of a worker this store started.
+    fn absorb(&mut self, measured: Self::Measured);
 }
 
 impl WorkerState for GuestState {
@@ -73,7 +77,9 @@ impl WorkerState for GuestState {
 
     fn measured(&self) {}
 
-    fn worker_measured(&mut self, _worker: u64, (): ()) {}
+    fn report(&mut self) {}
+
+    fn absorb(&mut self, (): ()) {}
 }
 
 /// A buffer no one can write to, so each holder may share its bytes.
@@ -83,8 +89,6 @@ pub struct SharedBytes(Arc<[u8]>);
 /// worker once the request it is answering, if any, is answered, or where the
 /// engine ticks an epoch (`wado test`'s does), interrupts that request.
 pub struct Responder {
-    /// Tells this worker's measurements apart from its siblings'.
-    id: u64,
     jobs: mpsc::UnboundedSender<Job>,
     ended: Arc<AtomicBool>,
 }
@@ -135,8 +139,8 @@ struct Job {
     answer: oneshot::Sender<Answer>,
 }
 
-/// A worker's reply, and all it has measured so far: a `T::Measured` of the
-/// worker's state `T`.
+/// A worker's reply, and its report: a `T::Measured` of the worker's state
+/// `T`.
 struct Answer {
     reply: Result<Parcel, RequestError>,
     measured: Box<dyn Any + Send>,
@@ -250,11 +254,10 @@ impl<U: WorkerState> types::HostResponderWithStore<U> for WorkerHost {
         responder: Resource<Responder>,
         message: Message,
     ) -> wasmtime::Result<Result<Message, RequestError>> {
-        let (worker, jobs, request) = store.with(|mut access| -> wasmtime::Result<_> {
+        let (jobs, request) = store.with(|mut access| -> wasmtime::Result<_> {
             let view = access.get();
-            let responder = view.table.get(&responder)?;
-            let (worker, jobs) = (responder.id, responder.jobs.clone());
-            Ok((worker, jobs, Parcel::take(view.table, message)?))
+            let jobs = view.table.get(&responder)?.jobs.clone();
+            Ok((jobs, Parcel::take(view.table, message)?))
         })?;
         let (answer, answered) = oneshot::channel();
         if jobs.send(Job { request, answer }).is_err() {
@@ -267,7 +270,7 @@ impl<U: WorkerState> types::HostResponderWithStore<U> for WorkerHost {
             let measured = measured
                 .downcast::<U::Measured>()
                 .expect("a worker runs on the state of the store that started it");
-            access.data_mut().worker_measured(worker, *measured);
+            access.data_mut().absorb(*measured);
             Ok(match reply {
                 Ok(reply) => Ok(reply.give(access.get().table)?),
                 Err(error) => Err(error),
@@ -316,9 +319,7 @@ impl<U: WorkerState> worker::HostWithStore<U> for WorkerHost {
         if spawn_detached("wado-worker", move || worker.serve(state, received)).is_err() {
             return Ok(Err(SpawnError::ResourceExhausted));
         }
-        static WORKERS: AtomicU64 = AtomicU64::new(0);
-        let id = WORKERS.fetch_add(1, Ordering::Relaxed);
-        Ok(Ok(store.get().table.push(Responder { id, jobs, ended })?))
+        Ok(Ok(store.get().table.push(Responder { jobs, ended })?))
     }
 }
 
@@ -367,7 +368,7 @@ impl<T: WorkerState> Worker<T> {
                     instance = Err(RequestError::Closed);
                 }
                 // A trap ends the request, not what the worker ran before it.
-                let measured = Box::new(store.data().measured());
+                let measured = Box::new(store.data_mut().report());
                 // The guest that sent it may have stopped waiting.
                 let _ = job.answer.send(Answer { reply, measured });
             }

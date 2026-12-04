@@ -58,7 +58,9 @@ impl WorkerState for Host {
 
     fn measured(&self) {}
 
-    fn worker_measured(&mut self, _worker: u64, (): ()) {}
+    fn report(&mut self) {}
+
+    fn absorb(&mut self, (): ()) {}
 }
 
 impl Host {
