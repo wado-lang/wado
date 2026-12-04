@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796343934569,
+  "lastUpdate": 1796359769699,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -87177,6 +87177,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2142d426e2e15f1016f0698c342e726277f74cec"
         },
         "date": 1796343933579,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3502,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7735,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27632,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332795,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8cfee99eb987bc6d1a8a3bdbffd3f9a95809bf0c",
+          "message": "Merge pull request #2894 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove the SIMD adler32_linear computes Adler-32 on every input",
+          "timestamp": "2026-12-04T13:32:43+09:00",
+          "tree_id": "e879b29b914364029892d14e4271d5481cdf9c0b",
+          "url": "https://github.com/wado-lang/wado/commit/8cfee99eb987bc6d1a8a3bdbffd3f9a95809bf0c"
+        },
+        "date": 1796359768725,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
