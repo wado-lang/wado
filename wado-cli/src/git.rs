@@ -350,13 +350,15 @@ fn check_out_submodules_under(
 }
 
 /// Check out `dir` if it is a submodule not yet checked out: git leaves one
-/// as an empty directory its superproject tracks as a gitlink.
+/// as an empty directory its superproject tracks as a gitlink, or with only
+/// its `.git` when cut off between the clone and the checkout.
 fn check_out_if_submodule(dir: &Path) -> Result<(), ProviderError> {
     let (Some(parent), Some(name)) = (dir.parent(), dir.file_name()) else {
         return Ok(());
     };
-    let empty = fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_none());
-    if !empty {
+    let unpopulated = fs::read_dir(dir)
+        .is_ok_and(|mut entries| entries.all(|e| e.is_ok_and(|e| e.file_name() == ".git")));
+    if !unpopulated {
         return Ok(());
     }
     let name = name.to_string_lossy();
@@ -367,9 +369,12 @@ fn check_out_if_submodule(dir: &Path) -> Result<(), ProviderError> {
     Ok(())
 }
 
-/// `git submodule update --init` in `cwd`, with `args` after it.
+/// `git submodule update --init --force` in `cwd`, with `args` after it.
+/// `--force` checks out a submodule already at its commit too: a run cut off
+/// between a submodule's clone and its checkout leaves it there, files missing,
+/// and the package's missing marker brings the walk back to finish it.
 fn submodule_update(cwd: &Path, args: &[&str]) -> Result<String, ProviderError> {
-    let init = ["-c", LONG_PATHS, "submodule", "update", "--init"];
+    let init = ["-c", LONG_PATHS, "submodule", "update", "--init", "--force"];
     run_git(Some(cwd), &[&init[..], args].concat())
 }
 

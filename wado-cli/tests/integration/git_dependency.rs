@@ -421,6 +421,34 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     assert!(checked_out("pkgs/whole/vendor/reached"));
     assert!(!checked_out("pkgs/shared/vendor/reached"));
     assert!(!checked_out("vendor/other"));
+
+    // A run interrupted after cloning a submodule and before checking it out
+    // leaves only its `.git` and no package marker. The next run finishes it,
+    // on the path to a package and inside one alike.
+    let leave_only_git = |path: &str| {
+        for e in fs::read_dir(entry.join(path)).unwrap().map(Result::unwrap) {
+            if e.file_name() != ".git" {
+                let p = e.path();
+                if p.is_dir() {
+                    fs::remove_dir_all(p)
+                } else {
+                    fs::remove_file(p)
+                }
+                .unwrap();
+            }
+        }
+    };
+    leave_only_git("pkgs/far");
+    leave_only_git("pkgs/greet/vendor/own");
+    fs::remove_dir_all(format!("{}.packages", entry.display())).unwrap();
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .env("GIT_CONFIG_GLOBAL", &gitconfig)
+        .arg("fetch")
+        .assert()
+        .success();
+    assert!(checked_out("pkgs/far/pkgs/inner/vendor/deep"));
+    assert!(checked_out("pkgs/greet/vendor/own"));
 }
 
 /// An inline `directory` is held to the rule a manifest's is: one climbing out
