@@ -403,8 +403,9 @@ fn resolve_paths(paths: Vec<String>, extra_excludes: &[String]) -> Result<Vec<St
 pub const MAX_JOBS: usize = 128;
 
 /// A worker's share of a run's peak RSS. `mise run test-wado` peaked at
-/// 15159 MiB with 8 workers and 12824 MiB with 4, so a share of the whole
-/// peak covers the part that does not grow with the workers too.
+/// 12824 MiB with 4 workers, 15159 MiB with 8 and 20872 MiB with 14, so a
+/// share of the whole peak covers the part that does not grow with the
+/// workers too.
 const MEMORY_PER_JOB: u64 = 2 << 30;
 
 /// One worker per core, to saturate compile and execute, and no more than the
