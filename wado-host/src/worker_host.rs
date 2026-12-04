@@ -3,10 +3,10 @@
 //! whose `core:worker/respond` export answers each request sent to its
 //! responder.
 //!
-//! See WEP 2026-12-04 (Workers and Channels).
+//! See WEP 2026-12-04 (Workers and Messages).
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use anyhow::Result;
 use tokio::sync::{mpsc, oneshot};
@@ -226,9 +226,14 @@ impl<U: Send> types::HostResponderWithStore<U> for WorkerHost {
 
 impl worker::Host for WorkerView<'_> {
     fn available_parallelism(&mut self) -> wasmtime::Result<u32> {
-        // The OS may not say, and one core is the parallelism every host has.
-        Ok(std::thread::available_parallelism().map_or(1, |n| {
-            u32::try_from(n.get()).expect("a machine's core count fits in a u32")
+        // Asked once: the guest is promised one answer, and the OS's changes
+        // with the process's affinity.
+        static PARALLELISM: OnceLock<u32> = OnceLock::new();
+        Ok(*PARALLELISM.get_or_init(|| {
+            // The OS may not say, and one core is the parallelism every host has.
+            std::thread::available_parallelism().map_or(1, |n| {
+                u32::try_from(n.get()).expect("a machine's core count fits in a u32")
+            })
         }))
     }
 }
