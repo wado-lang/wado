@@ -230,6 +230,28 @@ pub fn run() -> i32 { let mut xs: List<i32> = []; return read(H { r: &xs }, grow
 }
 
 #[test]
+fn a_cell_is_read_and_written_in_mem_through_every_copy() {
+    let source = r#"
+pub fn run() -> i32 { let a = Shared::new(1); let b = a; *b += 1; return *a; }
+"#;
+    let lean = translate(source, &["run"]).unwrap();
+    assert!(
+        lean.contains("let b : (Wado.Shared Int32) := a\n  Wado.shared_set b ((← Wado.shared_get b) + (1 : Int32))\n  return (← Wado.shared_get a)"),
+        "{lean}"
+    );
+}
+
+#[test]
+fn a_cell_of_a_struct_is_refused() {
+    let source = r#"
+struct P { x: i32 }
+pub fn run() -> i32 { let p = Shared::new(P { x: 1 }); return p.x; }
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("a `Shared` of"), "{error}");
+}
+
+#[test]
 fn a_reference_held_through_another_reference_is_refused_once_written() {
     let source = r#"
 struct P { x: i32 }

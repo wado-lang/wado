@@ -18,7 +18,9 @@
 //! argument writes the place holding a referent mutated in place, or a place an
 //! earlier argument computed a `&` to; a local that is bound to, or has stored
 //! in it, a `&` to a place the body writes after it; a `&mut` stored anywhere
-//! but a parameter; and `Shared<T>`.
+//! but a parameter; and a `Shared<T>` of anything but a scalar. A cell of a
+//! scalar is an index into `Mem.cells`, so every copy reads and writes one
+//! entry.
 
 use std::cell::RefCell;
 use std::fmt::{self, Write as _};
@@ -386,7 +388,13 @@ impl<'a> Translator<'a> {
                 .ok_or_else(|| refuse("the type")),
             ResolvedType::Unit | ResolvedType::Never => Ok("Unit".to_string()),
             ResolvedType::Ref(inner) => self.ty(*inner, function),
-            ResolvedType::MutRef(_) | ResolvedType::Shared(_) => Err(LeanError {
+            ResolvedType::Shared(held) => {
+                if !self.is_cell_value(*held) {
+                    return Err(refuse("a `Shared` of"));
+                }
+                Ok(format!("(Wado.Shared {})", self.ty(*held, function)?))
+            }
+            ResolvedType::MutRef(_) => Err(LeanError {
                 function: function.to_string(),
                 message: format!(
                     "`{}` is held where it may alias, and only a parameter may hold one",
@@ -429,6 +437,17 @@ impl<'a> Translator<'a> {
             }
             _ => Err(refuse("the type")),
         }
+    }
+
+    /// Whether `Mem.cells` holds a value of `held`: an integer, a `char` or a
+    /// `bool`, each one integer.
+    fn is_cell_value(&self, held: TypeId) -> bool {
+        is_integer(self.tt, held) || held == TypeTable::CHAR || held == TypeTable::BOOL
+    }
+
+    /// Whether `ty` is a cell, `Shared<T>`.
+    fn is_cell(&self, ty: TypeId) -> bool {
+        matches!(self.tt.get(ty), ResolvedType::Shared(_))
     }
 
     /// What an array slot of `elem` holds. Wasm's `array.new_default` leaves a
@@ -1309,6 +1328,15 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 self.line(&format!("Wado.global_set (α := {ty}) {key} {value}"));
             }
             TirExprKind::Assign { target, value } => {
+                if let Some(cell) = self.cell_deref(target) {
+                    let [cell, value]: [String; 2] = self
+                        .exprs([cell, &**value])?
+                        .try_into()
+                        .expect("two operands give two terms");
+                    self.touches_memory = true;
+                    self.line(&format!("Wado.shared_set {cell} {value}"));
+                    return Ok(());
+                }
                 let Some(place) = self.place(target) else {
                     return Err(self.refuse(
                         "an assignment to anything but a local's field path is not translated yet",
@@ -1795,8 +1823,17 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         Ok(format!("{lean}.{}", ident(&name)))
     }
 
-    /// The place `expr` names, where it names one.
+    /// The cell `expr` reads or writes, where it is `*cell`.
+    fn cell_deref<'e>(&self, expr: &'e TirExpr) -> Option<&'e TirExpr> {
+        cell_deref(self.tr.tt, expr)
+    }
+
+    /// The place `expr` names, where it names one. What a cell holds is in
+    /// `Mem.cells`, not in a local.
     fn place(&self, expr: &TirExpr) -> Option<Place> {
+        if self.cell_deref(expr).is_some() {
+            return None;
+        }
         match &expr.kind {
             TirExprKind::Local { index, .. } => Some(Place {
                 root: self.locals[*index as usize].clone(),
@@ -2083,6 +2120,12 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 name,
             } => format!("(← {})", self.global(module_source, name)?),
             TirExprKind::Binary { left, op, right } => self.binary(left, *op, right)?,
+            TirExprKind::Unary { .. } if self.cell_deref(expr).is_some() => {
+                let cell = self.cell_deref(expr).expect("tested by the guard");
+                let cell = self.expr(cell)?;
+                self.touches_memory = true;
+                format!("(← Wado.shared_get {cell})")
+            }
             TirExprKind::Unary { op, expr: inner } => {
                 let operand = self.expr(inner)?;
                 match op {
@@ -2362,6 +2405,17 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     }
 
     fn cast(&mut self, inner: &TirExpr, target: TypeId) -> Result<String, LeanError> {
+        // `Shared::new` makes its cell as `&mut held as Shared<T>`.
+        if self.tr.is_cell(target)
+            && let TirExprKind::Unary {
+                op: TirUnaryOp::MutRef,
+                expr: held,
+            } = &inner.kind
+        {
+            let value = self.expr(held)?;
+            self.touches_memory = true;
+            return Ok(format!("(← Wado.shared_new {value})"));
+        }
         let operand = self.expr(inner)?;
         if inner.type_id == target {
             return Ok(operand);
@@ -2533,6 +2587,17 @@ fn byte_array(bytes: &[u8]) -> String {
 fn global_key(module: &ModuleSource, name: &str) -> String {
     let key = FreeFunctionName::from_module_source(module, name).to_string();
     format!("\"{}\"", key.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// The cell `expr` reads or writes, where it is `*cell`.
+fn cell_deref<'e>(tt: &TypeTable, expr: &'e TirExpr) -> Option<&'e TirExpr> {
+    match &expr.kind {
+        TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr: cell,
+        } if matches!(tt.get(cell.type_id), ResolvedType::Shared(_)) => Some(cell),
+        _ => None,
+    }
 }
 
 /// What a value of `ty` refers to, where it is a reference.
@@ -2763,6 +2828,9 @@ impl TirRefVisitor for Events<'_, '_> {
         match &expr.kind {
             TirExprKind::Assign { target, value } => {
                 let from = self.after_operands(expr);
+                if cell_deref(self.tr.tt, target).is_some() {
+                    return;
+                }
                 if let Some(path) = place_path(target) {
                     let root = path.0;
                     self.writes.push((self.at, path));

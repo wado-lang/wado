@@ -1,0 +1,68 @@
+//! `Shared` cells: every copy of one is the same cell. `TranslatedCells.lean`
+//! runs the translations and expects what the tests assert.
+
+use { ListView } from "core:linear";
+
+fn bump(cell: Shared<i32>) {
+    *cell += 1;
+}
+
+/// A cell bumped through a copy, read through the original.
+pub fn counted(n: i32) -> i32 {
+    let cell = Shared::new(0);
+    let copy = cell;
+    for let _ of 0..<n {
+        bump(copy);
+    }
+    return *cell;
+}
+
+struct Flagged {
+    flag: Shared<bool>,
+}
+
+/// A struct copied before its cell is written.
+pub fn flagged() -> bool {
+    let a = Flagged { flag: Shared::new(false) };
+    let b = a;
+    *b.flag = true;
+    return *a.flag;
+}
+
+/// Two cells, one written.
+pub fn apart() -> i32 {
+    let a = Shared::new(1);
+    let b = Shared::new(2);
+    *a += 10;
+    return *a * 100 + *b;
+}
+
+fn sum(view: &ListView<u8>) -> i32 {
+    let mut total = 0;
+    for let i of 0..<view.len() {
+        total += view[i] as i32;
+    }
+    return total;
+}
+
+/// A list lowered into a view for one call, which a cell marks dropped after.
+pub fn viewed() -> i32 {
+    let bytes: List<u8> = [1, 2, 3];
+    return sum(bytes) + sum(bytes);
+}
+
+test "a copy of a cell is the cell" {
+    assert counted(3) == 3;
+}
+
+test "a copy of a struct shares the cell its field holds" {
+    assert flagged();
+}
+
+test "two cells are apart" {
+    assert apart() == 1102;
+}
+
+test "a list converts to a view" {
+    assert viewed() == 12;
+}
