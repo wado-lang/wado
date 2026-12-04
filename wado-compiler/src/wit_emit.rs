@@ -371,15 +371,22 @@ impl<'a> Emitter<'a> {
         // Partition exports into world-conformance entry points (`run` /
         // `handle`, which map to a standard export interface like
         // `wasi:cli/run`) and ordinary user exports.
+        // An interface a function is mapped onto on its own is exported as the
+        // world's are.
+        let interface_exports = self
+            .cm_interface_registry
+            .map(|registry| self.export_mappings.interface_exports(registry))
+            .unwrap_or_default();
         let mut export_fqs: BTreeSet<String> = BTreeSet::new();
         let mut user_funcs: Vec<StandaloneFunc> = Vec::new();
         for export in &exports {
-            if let Some(fq) = world_info.and_then(|info| {
-                info.exports
-                    .iter()
-                    .find(|e| e.name == export.name)
-                    .and_then(|e| e.from_interface_fq.clone())
-            }) {
+            if let Some(fq) = world_info
+                .map_or(&[][..], |info| info.exports.as_slice())
+                .iter()
+                .chain(&interface_exports)
+                .find(|e| e.name == export.name)
+                .and_then(|e| e.from_interface_fq.clone())
+            {
                 export_fqs.insert(fq);
                 continue;
             }

@@ -2749,14 +2749,20 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // takes a closure: the ABI represents neither.
         let crosses_cm_boundary = func.is_export || func.is_cm_import();
         for target in &func.export_targets {
-            let names_world = scope
-                .tysys
-                .resolutions
-                .declared(target.id)
-                .is_some_and(|def| scope.tysys.resolutions.defs().kind(def) == DefKind::World);
-            if !names_world {
-                let _ = scope.emit(TypeError::ExportTargetNotWorld {
-                    world: target.world.clone(),
+            let names_world_or_interface =
+                scope
+                    .tysys
+                    .resolutions
+                    .declared(target.id)
+                    .is_some_and(|def| {
+                        matches!(
+                            scope.tysys.resolutions.defs().kind(def),
+                            DefKind::World | DefKind::Effect
+                        )
+                    });
+            if !names_world_or_interface {
+                let _ = scope.emit(TypeError::ExportTargetUnknown {
+                    target: target.head.clone(),
                     span: target.span,
                 });
             }

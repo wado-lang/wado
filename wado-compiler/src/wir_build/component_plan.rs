@@ -10,7 +10,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::{test_export_name, to_cm_name};
 use crate::package::TestSelection;
 use crate::tir::TirTest;
-use crate::world_registry::{GuestCallback, WorldExportInfo, WorldInfo, WorldRegistry};
+use crate::world_registry::{GuestCallback, WorldExportInfo};
 use wasm_encoder::PrimitiveValType;
 
 /// Plan for the Component Model structure.
@@ -188,33 +188,35 @@ pub struct TestExportPlan {
 /// during WIR translation via `WirContext::ensure_canonical`.
 pub fn build_component_plan(
     is_test_world: bool,
-    target_world: &str,
+    world_exports: &[WorldExportInfo],
+    interface_exports: &[WorldExportInfo],
     tests: &[TirTest],
     test_selection: &TestSelection,
     export_binding_names: &IndexMap<String, String>,
     post_return_binding_names: &IndexMap<String, String>,
-    world_registry: &WorldRegistry,
     cm_interface_registry: &CmInterfaceRegistry,
-    lib_world: Option<&WorldInfo>,
     is_lib_world: bool,
     host_core_exports: &[String],
     guest_callbacks: &[GuestCallback],
 ) -> ComponentPlan {
-    // Build world exports from registry.
-    // For the test world, there are no world exports — only test exports.
-    let world_exports = if is_test_world {
-        vec![]
-    } else {
-        build_world_export_plans(
-            target_world,
-            export_binding_names,
-            post_return_binding_names,
-            world_registry,
-            cm_interface_registry,
-            lib_world,
-            is_lib_world,
-        )
-    };
+    // An interface exported on its own names the types of the interfaces it
+    // uses, as a WASI world's export does.
+    let world_exports = build_world_export_plans(
+        world_exports,
+        export_binding_names,
+        post_return_binding_names,
+        cm_interface_registry,
+        is_lib_world,
+    )
+    .into_iter()
+    .chain(build_world_export_plans(
+        interface_exports,
+        export_binding_names,
+        post_return_binding_names,
+        cm_interface_registry,
+        false,
+    ))
+    .collect();
 
     // Build test exports (only when targeting the test world)
     let test_exports: Vec<TestExportPlan> = if is_test_world {
@@ -267,33 +269,17 @@ pub fn build_component_plan(
     }
 }
 
-/// Build world export plans from the world registry.
+/// The plan of each of `exports`.
 fn build_world_export_plans(
-    target_world: &str,
+    exports: &[WorldExportInfo],
     export_binding_names: &IndexMap<String, String>,
     post_return_binding_names: &IndexMap<String, String>,
-    world_registry: &WorldRegistry,
     cm_interface_registry: &CmInterfaceRegistry,
-    lib_world: Option<&WorldInfo>,
     is_lib_world: bool,
 ) -> Vec<WorldExportPlan> {
-    // The synthesized library world (`--lib`) takes priority over the static
-    // registry, which cannot hold a per-package world.
-    let world = lib_world.or_else(|| world_registry.get(target_world));
-    let exports: Vec<WorldExportInfo> = world.map(|w| w.exports.clone()).unwrap_or_else(|| {
-        // Fallback to a default run export for unknown worlds
-        vec![WorldExportInfo {
-            name: "run".to_string(),
-            is_async: true,
-            params: vec![],
-            return_type: None,
-            from_interface_fq: None,
-            reexport_origin: None,
-        }]
-    });
-
     exports
-        .into_iter()
+        .iter()
+        .cloned()
         .map(|export| {
             // Use export adapter if one was synthesized by synthesis::cm_binding
             let core_func_name = export_binding_names

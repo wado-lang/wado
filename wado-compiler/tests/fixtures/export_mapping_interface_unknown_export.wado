@@ -1,0 +1,15 @@
+// A mapping onto an interface names a function the interface declares.
+#[allow(unportable_import)]
+use { Respond } from "core:worker";
+#[allow(unportable_import)]
+use { Message } from "core:channel";
+
+export(Respond::answer) fn answer(request: Message) -> Message {
+    return request;
+}
+
+export fn run() {
+}
+
+__DATA__
+{"compile_error": "interface `core:worker/respond@0.1.0` has no export `answer` for `fn answer` to provide"}

@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use crate::analyze::Analyzer;
 use crate::ast::{
-    AstId, AstVisitor, Expr, IdCollector, ImplBlock, Item, Module, SelfKind, Visibility,
+    AstId, AstVisitor, Attribute, Expr, IdCollector, ImplBlock, Item, Module, SelfKind, Visibility,
 };
 use crate::ast_index::{AstIndex, FunctionLocation};
 use crate::compiler_host::{Code, CompilerHost, ErasedHost, LocalBoxFuture, LogLevel};
@@ -45,7 +45,7 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 use crate::unparse::unparse_contract_clause_renamed;
 use crate::wit_emit::{WitContract, WitEmitInput};
-use crate::world_registry::{ExportMapping, ExportMappings, WorldRegistry, world_key};
+use crate::world_registry::{ExportHead, ExportMapping, ExportMappings, WorldRegistry, world_key};
 use crate::{ast, load_erased, loader, parse, report_without_span, symbol_notation};
 
 /// A ready-to-query analysis result.
@@ -1842,8 +1842,8 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
     }
 }
 
-/// What each `export(World::name)` in `entry` names, every target having
-/// resolved to a world.
+/// What each `export(X::name)` in `entry` names, every head having resolved
+/// to a world or an interface.
 fn export_mappings_of(
     modules: &IndexMap<ModuleSource, Module>,
     entry: &ModuleSource,
@@ -1859,22 +1859,28 @@ fn export_mappings_of(
     let mappings = functions
         .flat_map(|func| {
             func.export_targets.iter().map(move |target| {
-                let world_def = resolutions
+                let head_def = resolutions
                     .declared(target.id)
-                    .expect("lowering rejects an export target naming no world");
-                let world_id = defs.ast_id(world_def);
-                let world = modules[defs.module(world_def)]
+                    .expect("lowering rejects an export target naming no world or interface");
+                let head_id = defs.ast_id(head_def);
+                let head = modules[defs.module(head_def)]
                     .items
                     .iter()
-                    .find_map(|item| {
-                        let Item::World(world) = item else {
-                            return None;
-                        };
-                        (world.id == world_id).then_some(world)
+                    .find_map(|item| match item {
+                        Item::World(world) if world.id == head_id => {
+                            Some(ExportHead::World(world_key(world)))
+                        }
+                        Item::Interface(iface) if iface.id == head_id => {
+                            Some(ExportHead::Interface {
+                                name: iface.name.clone(),
+                                cm_name: iface.attrs.iter().find_map(Attribute::cm_identifier),
+                            })
+                        }
+                        _ => None,
                     })
-                    .expect("a world def is a world declaration in its module");
+                    .expect("a world or interface def is its declaration in its module");
                 ExportMapping {
-                    world: world_key(world),
+                    head,
                     export_name: target.name.clone(),
                     function: defs.def_at(func.id),
                     function_name: func.name.clone(),

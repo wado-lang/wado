@@ -212,7 +212,7 @@ module assumes the receiver shares the sender's process.
 ## Roadmap
 
 1. [x] The WIT of `core:channel` and `core:worker`, and their Wado modules.
-2. [ ] An interface exported on its own: `export(Respond::respond)` adds
+2. [x] An interface exported on its own: `export(Respond::respond)` adds
    `core:worker/respond` to the component's exports beside its world's, and
    the specification states the rule.
 3. [ ] The host: instances on threads of their own, in every runtime host the

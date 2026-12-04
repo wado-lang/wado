@@ -2893,16 +2893,17 @@ pub enum EffectsSource {
     Pure,
 }
 
-/// One `World::name` in `export(…)`: the world export a function provides.
+/// One `X::name` in `export(…)`: the export of a world or an interface `X` a
+/// function provides.
 #[derive(Debug, Clone)]
 pub struct ExportTarget {
-    /// The reference site of the world name.
+    /// The reference site of the head.
     pub id: AstId,
-    /// The namespace in `ns::World::name`.
+    /// The namespace in `ns::X::name`.
     pub namespace: Option<String>,
-    /// The world, `World` in `World::name`.
-    pub world: String,
-    /// The export of that world, `name` in `World::name`.
+    /// The world or interface, `X` in `X::name`.
+    pub head: String,
+    /// The export of that head, `name` in `X::name`.
     pub name: String,
     pub span: Span,
 }

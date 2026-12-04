@@ -2789,7 +2789,7 @@ impl Parser {
             Ok(ExportTarget {
                 id: p.alloc_ast_id(),
                 namespace,
-                world,
+                head: world,
                 name,
                 span,
             })

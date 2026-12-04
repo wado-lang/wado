@@ -1,0 +1,21 @@
+// `export(Respond::respond)` exports `core:worker/respond` beside what the
+// selected world exports. The function stays callable from Wado by its own
+// name.
+#[allow(unportable_import)]
+use { Respond } from "core:worker";
+#[allow(unportable_import)]
+use { decode, encode, Message } from "core:channel";
+use { println, Stdout } from "core:cli";
+
+export(Respond::respond) fn doubled(request: Message) -> Message {
+    let n = decode::<i32>(&request).unwrap();
+    return encode(&(n * 2)).unwrap();
+}
+
+export fn run() with Stdout {
+    let answer = doubled(encode(&21).unwrap());
+    println(`${decode::<i32>(&answer).unwrap()}`);
+}
+
+__DATA__
+{"stdout": "42\n"}

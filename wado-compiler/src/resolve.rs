@@ -1465,10 +1465,10 @@ impl AstVisitor<'_> for Resolver<'_> {
         for target in &func.export_targets {
             let (key, answer) = match &target.namespace {
                 Some(ns) => (
-                    namespace_member_alias(ns, &target.world),
-                    self.namespace_member(ns, &target.world),
+                    namespace_member_alias(ns, &target.head),
+                    self.namespace_member(ns, &target.head),
                 ),
-                None => (target.world.clone(), self.resolve_name(&target.world)),
+                None => (target.head.clone(), self.resolve_name(&target.head)),
             };
             self.record(target.id, &key, answer);
         }

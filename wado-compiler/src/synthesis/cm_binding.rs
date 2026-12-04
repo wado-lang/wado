@@ -45,7 +45,7 @@ use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 use crate::unparse::unparse_type_into;
-use crate::world_registry::{WorldExportInfo, WorldInfo};
+use crate::world_registry::{ExportHead, TEST_WORLD, WorldExportInfo, WorldInfo};
 
 use callback_export::{HostCalls, synthesize_callback_exports, synthesize_extern_slot_exports};
 use export_adapter::{
@@ -532,9 +532,8 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
     let entry_type_table = entry_type_table(project);
     let selected_world = project.active_world_info().map(|w| w.fq_name.as_str());
     validate_export_mappings(project, selected_world, &entry_type_table)?;
-    let Some(world_info) = project.active_world_info().cloned() else {
-        return Ok(());
-    };
+    let world_name = selected_world.unwrap_or(TEST_WORLD).to_string();
+    let exports = project.component_exports();
     let entry_source = project.entry_module_source.clone();
     // Library world exports use a synchronous lift (the core function returns
     // the value directly), unlike the async/task-return WASI worlds.
@@ -558,7 +557,7 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
             .get(&entry_source)
             .expect("entry module should exist");
 
-        for export in &world_info.exports {
+        for export in &exports {
             // A library spreads its `export fn`s across submodules; an
             // export defined outside the entry module carries its origin
             // module, and the adapter calls it there. The callee's module
@@ -569,8 +568,7 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
                 .as_ref()
                 .map(|(m, _)| m.clone())
                 .unwrap_or_else(|| entry_source.clone());
-            let user_func_rc =
-                find_export_user_func(project, entry_module, &world_info.fq_name, export)?;
+            let user_func_rc = find_export_user_func(project, entry_module, &world_name, export)?;
             {
                 let user_func = user_func_rc.borrow();
                 let tt = entry_type_table.borrow();
@@ -593,24 +591,26 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
             // The function the binding calls. An async export's delivery lives
             // in a copy, so the user's own function stays callable from Wado.
             let mut binding_callee = Rc::clone(&user_func_rc);
-            let strategy = if is_async_export {
-                // An export declaring no result still delivers; it has no slot
-                // to flatten.
+            // An export declaring no result still delivers; it has no slot to
+            // flatten.
+            let expand_task_returns = |func: &Rc<RefCell<TirFunction>>| {
                 let return_type = export.return_type.as_ref();
                 let flat_types = return_type
                     .map_or_else(Vec::new, |ty| project.cm_interface_registry.cm_flatten(ty));
-                let task_return = CanonicalIntrinsic::TaskReturn(export.name.clone());
-                let task_entry = split_task_entry(&user_func_rc, &export.name);
                 expand_task_returns_in_func(
-                    &task_entry,
+                    func,
                     return_type,
                     &flat_types,
-                    &task_return,
+                    &CanonicalIntrinsic::TaskReturn(export.name.clone()),
                     &project.tir_modules,
                     &entry_type_table,
                     &project.cm_interface_registry,
                     &project.interner,
                 );
+            };
+            let strategy = if is_async_export {
+                let task_entry = split_task_entry(&user_func_rc, &export.name);
+                expand_task_returns(&task_entry);
                 binding_callee = Rc::clone(&task_entry);
                 // The binding calls it through `callee_module`, so that is where the
                 // copy has to live: a lib world spreads its exports across
@@ -644,6 +644,9 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
                 &env,
                 strategy,
             );
+            if matches!(strategy, ExportReturnStrategy::ValueTaskReturn) {
+                expand_task_returns(&adapter);
+            }
             export_adapters.push((
                 export.name.clone(),
                 cm_export_func_name(&export.name),
@@ -669,7 +672,10 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
     // to be rejected by `validate_boundary_representable` first or it overflows
     // the stack instead of getting that diagnostic.
     if is_lib_world {
-        validate_lib_interface_names(&world_info, &project.cm_interface_registry)?;
+        let world_info = project
+            .active_world_info()
+            .expect("a library world is the active one");
+        validate_lib_interface_names(world_info, &project.cm_interface_registry)?;
     }
 
     register_export_bindings(project, export_adapters, post_returns);
@@ -914,7 +920,10 @@ fn find_export_user_func(
 ) -> Result<Rc<RefCell<TirFunction>>, String> {
     if let Some((origin_module, origin_name)) = &export.reexport_origin {
         assert!(
-            project.export_mappings.iter().all(|m| m.world != world),
+            project
+                .export_mappings
+                .iter()
+                .all(|m| !matches!(&m.head, ExportHead::World(w) if w == world)),
             "a re-export arises only in a library world, which no `export(…)` can name"
         );
         return project
@@ -975,27 +984,57 @@ fn validate_export_mappings(
     entry_type_table: &RefCell<TypeTable>,
 ) -> Result<(), SynthesisError> {
     let entry_module = &project.tir_modules[&project.entry_module_source];
+    let interface_exports = project.interface_exports();
     for mapping in &project.export_mappings {
-        if !project.world_registry.has_world(&mapping.world) {
-            return Err(format!(
-                "`export(…) fn {}` names the world `{}`, which no compilation can \
-                 target; only a standard library world can be",
-                mapping.function_name, mapping.world
-            )
-            .into());
-        }
-        let Some(export) = project
-            .world_registry
-            .get_export(&mapping.world, &mapping.export_name)
-        else {
-            return Err(format!(
-                "world `{}` has no export `{}` for `fn {}` to provide",
-                mapping.world, mapping.export_name, mapping.function_name
-            )
-            .into());
+        let (world, export) = match &mapping.head {
+            ExportHead::World(world) => {
+                if !project.world_registry.has_world(world) {
+                    return Err(format!(
+                        "`export(…) fn {}` names the world `{world}`, which no compilation \
+                         can target; only a standard library world can be",
+                        mapping.function_name
+                    )
+                    .into());
+                }
+                let Some(export) = project
+                    .world_registry
+                    .get_export(world, &mapping.export_name)
+                else {
+                    return Err(format!(
+                        "world `{world}` has no export `{}` for `fn {}` to provide",
+                        mapping.export_name, mapping.function_name
+                    )
+                    .into());
+                };
+                (world.as_str(), export)
+            }
+            ExportHead::Interface { name, cm_name } => {
+                let Some(fq) = cm_name else {
+                    return Err(format!(
+                        "`export(…) fn {}` names the interface `{name}`, which has no \
+                         `#[cm(…)]` name to export it under",
+                        mapping.function_name
+                    )
+                    .into());
+                };
+                let Some(export) = interface_exports.iter().find(|e| {
+                    e.from_interface_fq.as_deref() == Some(fq.as_str())
+                        && e.name == mapping.export_name
+                }) else {
+                    return Err(format!(
+                        "interface `{fq}` has no export `{}` for `fn {}` to provide",
+                        mapping.export_name, mapping.function_name
+                    )
+                    .into());
+                };
+                // The selected world's binding checks it, whichever world that is.
+                let world = selected_world.unwrap_or(TEST_WORLD);
+                find_export_user_func(project, entry_module, world, export)?;
+                continue;
+            }
         };
-        let func = find_export_user_func(project, entry_module, &mapping.world, export)?;
-        if selected_world == Some(mapping.world.as_str()) {
+        let func = find_export_user_func(project, entry_module, world, export)?;
+        if selected_world == Some(world) {
             continue;
         }
         validate_world_signature_compatibility(
@@ -1255,6 +1294,9 @@ fn sync_wasi_export_strategy(
         return ExportReturnStrategy::VoidTaskReturn {
             report_coverage: false,
         };
+    }
+    if export.is_async {
+        return ExportReturnStrategy::ValueTaskReturn;
     }
     // Sync export returning a plain value (not a `Result`), e.g. a `--lib`
     // export like `fn count() -> u32`. It uses the synchronous canon lift —

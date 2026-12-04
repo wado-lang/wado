@@ -90,14 +90,13 @@ pub fn link(package: Package) -> FlatPackage {
     let entry_tests = &package.entry_module().tests;
     let component_plan = component_plan::build_component_plan(
         is_test_world,
-        &package.target_world,
+        package.world_exports(),
+        &package.interface_exports(),
         entry_tests,
         &package.test_selection,
         &package.export_binding_names,
         &package.post_return_binding_names,
-        &package.world_registry,
         &package.cm_interface_registry,
-        package.lib_world_info.as_ref(),
         package.is_lib_world(),
         &package.host_core_exports,
         &package.guest_callbacks,

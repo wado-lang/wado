@@ -559,6 +559,30 @@ fn test_wit_names_mapped_export_by_world() {
         .stdout(predicate::str::contains("export main").not());
 }
 
+/// An interface a function is mapped onto is exported beside the world's own.
+#[test]
+fn test_wit_exports_an_interface_beside_the_world() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("app.wado");
+    std::fs::write(
+        &file,
+        "use { Respond } from \"core:worker\";\n\
+         use { Message } from \"core:channel\";\n\
+         export(Respond::respond) fn answer(request: Message) -> Message { return request; }\n\
+         export fn run() {}\n",
+    )
+    .unwrap();
+
+    wado()
+        .arg("wit")
+        .arg(&file)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("export wasi:cli/run@"))
+        .stdout(predicate::str::contains("export core:worker/respond@0.1.0"))
+        .stdout(predicate::str::contains("export answer").not());
+}
+
 #[test]
 fn test_wit_lib_conflicts_with_world() {
     wado()

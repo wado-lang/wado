@@ -11,6 +11,7 @@ use crate::component_model::{
 };
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::nir_package::NirPackage;
+use crate::synthesis::cm_binding::types::kebab_to_pascal;
 use crate::wir::{ImportEntry, ImportKind};
 use crate::wir_build::component_plan::CmExportType;
 
@@ -43,7 +44,7 @@ pub fn resolve_import_plan(
         }
     };
 
-    let mut export_referenced_interfaces: IndexSet<String> = IndexSet::default();
+    let mut export_named_types: IndexSet<(String, String)> = IndexSet::default();
     for export in &project.component_plan.world_exports {
         for cm_ty in export
             .cm_params
@@ -51,9 +52,13 @@ pub fn resolve_import_plan(
             .map(|(_, ty)| ty)
             .chain(&export.cm_result)
         {
-            collect_export_interface_fqs(cm_ty, &mut export_referenced_interfaces);
+            collect_export_named_types(cm_ty, &mut export_named_types);
         }
     }
+    let export_referenced_interfaces: IndexSet<&str> = export_named_types
+        .iter()
+        .map(|(fq, _)| fq.as_str())
+        .collect();
 
     // No blanket "kiln forbids WASI" early-return: the kiln-generator world
     // forbids WASI *interfaces*, and `optimize/dce.rs` keeps `used_wasi_functions`
@@ -104,7 +109,9 @@ pub fn resolve_import_plan(
                 .functions
                 .iter()
                 .any(|func| project.emits_cm_function(func));
-            if has_used_function || export_referenced_interfaces.contains(&interface_info.path) {
+            if has_used_function
+                || export_referenced_interfaces.contains(interface_info.path.as_str())
+            {
                 push(
                     &mut entries,
                     interface_info.path,
@@ -218,17 +225,19 @@ pub fn resolve_import_plan(
     // exporting the types reached and imported before its readers, so a reader
     // aliases the one type its declaring interface exports, as a WIT `use`
     // reads.
-    let reached = provide_reached_types(project, &mut entries);
+    let reached = provide_reached_types(project, &mut entries, &export_named_types);
     emission_order(entries, &reached)
 }
 
-/// Record on each interface the value types other imports reach from it,
-/// adding a `TypeSource` for an interface no entry imports yet. Answers, by
-/// FQ, the interfaces each import reaches a type of. An interface a nested
-/// dependency provides is never imported, so it reaches and provides nothing.
+/// Record on each interface the value types other imports and `exported`
+/// reach from it, adding a `TypeSource` for an interface no entry imports yet.
+/// Answers, by FQ, the interfaces each import reaches a type of. An interface
+/// a nested dependency provides is never imported, so it reaches and provides
+/// nothing.
 fn provide_reached_types(
     project: &NirPackage,
     entries: &mut Vec<ImportEntry>,
+    exported: &IndexSet<(String, String)>,
 ) -> IndexMap<String, IndexSet<String>> {
     let registry = &project.cm_interface_registry;
     let nested_dependencies = project.nested_dependencies();
@@ -239,6 +248,13 @@ fn provide_reached_types(
         .filter(|entry| !nested.contains(entry.fq.as_str()))
         .map(|entry| (entry.fq.clone(), instance_types(project, entry)))
         .collect();
+    // A world export names its types through the interface declaring each, as
+    // a WIT `use` reads, so that interface is imported to provide them.
+    for (source, name) in exported {
+        if registry.value_type_kind(source, name).is_some() {
+            provide(project, entries, &mut worklist, source, name);
+        }
+    }
     loop {
         while let Some((reader, types)) = worklist.pop() {
             for (source, name) in registry.foreign_types_in(&reader, &types) {
@@ -433,16 +449,22 @@ fn emission_phase(kind: ImportKind) -> u8 {
 /// Collect the CM interface FQs a world export's boundary type references, so a
 /// resource-defining interface is imported when an export's signature needs its
 /// types even if no function of it is called.
-fn collect_export_interface_fqs(ty: &CmExportType, out: &mut IndexSet<String>) {
+/// Each named type `ty` reaches, by the interface declaring it and its Wado
+/// name.
+fn collect_export_named_types(ty: &CmExportType, out: &mut IndexSet<(String, String)>) {
     match ty {
         CmExportType::Unit => {}
         CmExportType::Primitive(_) => {}
-        CmExportType::Named { interface_fq, .. } => {
-            out.insert(interface_fq.clone());
+        CmExportType::Named {
+            interface_fq,
+            cm_name,
+            ..
+        } => {
+            out.insert((interface_fq.clone(), kebab_to_pascal(cm_name)));
         }
         CmExportType::HandlerResult { ok, err } => {
-            collect_export_interface_fqs(ok, out);
-            collect_export_interface_fqs(err, out);
+            collect_export_named_types(ok, out);
+            collect_export_named_types(err, out);
         }
     }
 }

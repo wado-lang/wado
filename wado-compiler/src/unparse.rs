@@ -243,7 +243,7 @@ fn function_decl_keyword_into(f: &Function, output: &mut String) {
                 output.push_str(ns);
                 output.push_str("::");
             }
-            output.push_str(&target.world);
+            output.push_str(&target.head);
             output.push_str("::");
             output.push_str(&target.name);
         }

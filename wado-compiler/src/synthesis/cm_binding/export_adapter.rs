@@ -22,7 +22,8 @@ use crate::name::{
 use crate::primitive::PrimitiveType;
 use crate::tir::{
     CallArg, FunctionRef, ResolvedType, TirBinaryOp, TirExpr, TirExprKind, TirFunction, TirLocal,
-    TirMatchArm, TirModule, TirParam, TirStmt, TirStruct, TirVariantCase, TirVariantDecl, TypeId,
+    TirMatchArm, TirModule, TirParam, TirStmt, TirStmtKind, TirStruct, TirVariantCase,
+    TirVariantDecl, TypeId,
 };
 use crate::type_table::TypeTable;
 
@@ -1471,6 +1472,10 @@ pub(super) enum ExportReturnStrategy {
     /// Async export returning `Result<T, E>`: match Ok/Err, lower the active
     /// payload into the joined flat slots, then `task-return`.
     ResultTaskReturn,
+    /// Async export a synchronous function provides, returning any other
+    /// value: the binding delivers it with a `task return`, which
+    /// `expand_task_returns_in_func` lowers as it lowers an `export async fn`'s.
+    ValueTaskReturn,
 }
 
 /// Compilation context an export binding is synthesized against.
@@ -1535,9 +1540,9 @@ pub(super) fn synthesize_export_binding(
         ExportReturnStrategy::VoidTaskReturn { .. } | ExportReturnStrategy::AsyncTaskReturn => {
             TypeTable::UNIT
         }
-        ExportReturnStrategy::SyncReturn | ExportReturnStrategy::ResultTaskReturn => {
-            user_return_type
-        }
+        ExportReturnStrategy::SyncReturn
+        | ExportReturnStrategy::ResultTaskReturn
+        | ExportReturnStrategy::ValueTaskReturn => user_return_type,
     };
     let call_user = build_call_user(user_func, callee_module, call_args, call_return_type);
 
@@ -1582,6 +1587,13 @@ pub(super) fn synthesize_export_binding(
                 &mut body_stmts,
                 &mut locals,
             );
+            TypeTable::UNIT
+        }
+        ExportReturnStrategy::ValueTaskReturn => {
+            body_stmts.push(TirStmt::new(
+                TirStmtKind::TaskReturn { value: call_user },
+                synth_span(),
+            ));
             TypeTable::UNIT
         }
     };

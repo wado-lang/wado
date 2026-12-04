@@ -15,7 +15,9 @@ use crate::pgo::HeatMap;
 use crate::symbol::SymbolTable;
 use crate::synthesis::effect_dispatch::ResourceWrapperIndex;
 use crate::tir::{TirModule, TirTest};
-use crate::world_registry::{self, ExportMappings, GuestCallback, WorldInfo, WorldRegistry};
+use crate::world_registry::{
+    self, ExportMappings, GuestCallback, WorldExportInfo, WorldInfo, WorldRegistry,
+};
 use std::sync::Arc;
 
 /// A Wado package in per-module form.
@@ -245,6 +247,30 @@ impl Package {
         self.lib_world_info
             .as_ref()
             .or_else(|| self.world_registry.get(&self.target_world))
+    }
+
+    /// The exports of each interface the entry module maps a function onto on
+    /// its own, which the component exports beside the world's.
+    pub fn interface_exports(&self) -> Vec<WorldExportInfo> {
+        self.export_mappings
+            .interface_exports(&self.cm_interface_registry)
+    }
+
+    /// The selected world's exports. The test world's are its tests, which
+    /// this leaves out.
+    pub fn world_exports(&self) -> &[WorldExportInfo] {
+        self.active_world_info()
+            .map_or(&[], |world| world.exports.as_slice())
+    }
+
+    /// Every export the component carries: [`Self::world_exports`], and then
+    /// [`Self::interface_exports`].
+    pub fn component_exports(&self) -> Vec<WorldExportInfo> {
+        self.world_exports()
+            .iter()
+            .cloned()
+            .chain(self.interface_exports())
+            .collect()
     }
 
     /// Check if any function from the given WASI interface is used.

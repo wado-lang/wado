@@ -1,0 +1,15 @@
+// An interface is exported under its `#[cm(…)]` name, so one without it
+// cannot be.
+interface Counter {
+    fn next() -> i32;
+}
+
+export(Counter::next) fn next() -> i32 {
+    return 1;
+}
+
+export fn run() {
+}
+
+__DATA__
+{"compile_error": "`export(…) fn next` names the interface `Counter`, which has no `#[cm(…)]` name to export it under"}
