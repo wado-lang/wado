@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796342574715,
+  "lastUpdate": 1796343934569,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -87133,6 +87133,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/cd4d4378b6571ed518d6131015b201e51ef5abe6"
         },
         "date": 1796342574233,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3502,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7735,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27632,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332795,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2142d426e2e15f1016f0698c342e726277f74cec",
+          "message": "Merge pull request #2891 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove core:zlib's adler32 equals its definition on every input",
+          "timestamp": "2026-12-04T09:05:33+09:00",
+          "tree_id": "f98202cacb7291164b5d545e64a13f951cffe137",
+          "url": "https://github.com/wado-lang/wado/commit/2142d426e2e15f1016f0698c342e726277f74cec"
+        },
+        "date": 1796343933579,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
