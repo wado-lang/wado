@@ -323,16 +323,12 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     let sub_url = format!("file://{}", sub.display());
 
     // `shared` is a package of its own repository, holding a submodule, and so
-    // is `inner` below it, which reaches `shared` by `path`.
+    // is `inner` below it.
     let shared = root.join("shared");
     fs::create_dir_all(&shared).unwrap();
     git_cfg(&shared, &["init", "-q", "-b", "main"]);
     package(&shared, "shared", "");
-    package(
-        &shared.join("pkgs/inner"),
-        "inner",
-        "[dependencies]\nshared = { path = \"../..\" }\n",
-    );
+    package(&shared.join("pkgs/inner"), "inner", "");
     git_cfg(&shared, &["submodule", "add", &sub_url, "vendor/reached"]);
     git_cfg(
         &shared,
@@ -341,10 +337,11 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     git_cfg(&shared, &["add", "-A"]);
     git_cfg(&shared, &["commit", "-q", "-m", "shared"]);
 
-    // A monorepo: `greet` holds a submodule and reaches `inner` by `path`,
-    // inside `shared`, a submodule; it reaches `extra` through a symlink, past
-    // which `..` climbs as the filesystem climbs; a third submodule sits
-    // outside them all.
+    // A monorepo holding `shared` twice as a submodule. `greet` holds a
+    // submodule, reaches the root of `whole`, and reaches `inner` inside
+    // `pkgs/shared`, whose own other submodule stays out. It reaches `extra`
+    // through a symlink, past which `..` climbs as the filesystem climbs. A
+    // last submodule sits outside them all.
     let mono = root.join("mono");
     fs::create_dir_all(&mono).unwrap();
     git_cfg(&mono, &["init", "-q", "-b", "main"]);
@@ -352,6 +349,7 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
         &mono.join("pkgs/greet"),
         "greet",
         "[dependencies]\ninner = { path = \"../shared/pkgs/inner\" }\n\
+         shared = { path = \"../whole\" }\n\
          extra = { path = \"alias/../extra\" }\n",
     );
     package(&mono.join("real/extra"), "extra", "");
@@ -363,6 +361,7 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
         (&sub_url, "pkgs/greet/vendor/own"),
         (&sub_url, "real/extra/vendor/x"),
         (&shared_url, "pkgs/shared"),
+        (&shared_url, "pkgs/whole"),
         (&sub_url, "vendor/other"),
     ] {
         git_cfg(&mono, &["submodule", "add", url, path]);
@@ -409,7 +408,8 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     assert!(checked_out("pkgs/greet/vendor/own"));
     assert!(checked_out("pkgs/shared/pkgs/inner/vendor/deep"));
     assert!(checked_out("real/extra/vendor/x"));
-    assert!(checked_out("pkgs/shared/vendor/reached"));
+    assert!(checked_out("pkgs/whole/vendor/reached"));
+    assert!(!checked_out("pkgs/shared/vendor/reached"));
     assert!(!checked_out("vendor/other"));
 }
 
