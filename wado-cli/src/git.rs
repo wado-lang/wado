@@ -7,14 +7,14 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
 use wado_lsp::host::discovery::{
-    Disk, PackageFiles, absolutize, keyed_lib_entry, normalize_path, resolve_member_manifest,
-    slash_separated,
+    Disk, PackageFiles, absolutize, keyed_lib_entry, resolve_member_manifest, slash_separated,
 };
+use wado_lsp::host::physical;
 use wado_manifest::{DependencySource, GitTagInfo, MANIFEST_FILENAME, Manifest, ProviderError};
 
 use crate::cache::{hold, root};
@@ -254,7 +254,7 @@ fn check_out_package_submodules(
     worktree: &Path,
     directory: Option<&str>,
 ) -> Result<(), ProviderError> {
-    let worktree = fs::canonicalize(worktree).map_err(|e| io_err(worktree, &e))?;
+    let worktree = physical(worktree);
     let mut pending = vec![worktree.join(directory.unwrap_or("").trim_matches('/'))];
     let mut visited: Vec<PathBuf> = Vec::new();
     while let Some(reached) = pending.pop() {
@@ -305,7 +305,7 @@ fn check_out_submodules_under(
         run_git(Some(repo), &[&init[..], args].concat())
     };
     'resolve: loop {
-        let real = real_path(path);
+        let real = physical(path);
         let Ok(in_worktree) = real.strip_prefix(worktree) else {
             return Ok(None);
         };
@@ -324,22 +324,6 @@ fn check_out_submodules_under(
         update(&repo, &["--recursive", "--", pathspec])?;
         return Ok(Some(real));
     }
-}
-
-/// `path` with every symlink and `..` resolved as far as it exists; the part
-/// past that is folded lexically.
-fn real_path(path: &Path) -> PathBuf {
-    let components: Vec<Component> = path.components().collect();
-    (0..=components.len())
-        .rev()
-        .find_map(|existing| {
-            let head: PathBuf = components[..existing].iter().collect();
-            let tail: PathBuf = components[existing..].iter().collect();
-            fs::canonicalize(&head)
-                .ok()
-                .map(|base| normalize_path(&base.join(tail)))
-        })
-        .expect("an absolute path's root exists")
 }
 
 /// The outermost submodule of `repo` that `rel` is or lies inside, as a path

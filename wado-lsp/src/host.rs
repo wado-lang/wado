@@ -361,7 +361,8 @@ pub fn dependency_key(entry: &Path, base: &Path) -> String {
 /// `path` as the OS reaches it: its deepest existing ancestor with symlinks
 /// resolved, and the rest of it appended. A path nothing of which resolves (as
 /// on a host with no filesystem) is taken lexically.
-fn physical(path: &Path) -> PathBuf {
+#[must_use]
+pub fn physical(path: &Path) -> PathBuf {
     let path = absolutize(path);
     for ancestor in path.ancestors() {
         if let Ok(real) = std::fs::canonicalize(ancestor) {
