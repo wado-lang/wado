@@ -136,15 +136,27 @@ impl FlatPackage {
     /// differed only by a newtype erase to one type. A `flags` declaration
     /// keeps its own id: it declares that type rather than holding one.
     pub fn erase_newtypes_and_flags(&mut self) {
+        let table = Rc::clone(&self.type_table);
+        table.borrow_mut().erase_newtypes_and_flags();
+        self.rewrite_erased(&mut table.borrow_mut());
+    }
+
+    /// Erase every `Shared<T>` to the `&mut T` it is stored as, as
+    /// [`Self::erase_newtypes_and_flags`] rewrites the rest.
+    pub fn erase_cells(&mut self) {
+        let table = Rc::clone(&self.type_table);
+        table.borrow_mut().erase_cells();
+        self.rewrite_erased(&mut table.borrow_mut());
+    }
+
+    fn rewrite_erased(&mut self, table: &mut TypeTable) {
         struct Eraser<'t>(&'t mut TypeTable);
         impl TirMutVisitor for Eraser<'_> {
             fn visit_type_id(&mut self, type_id: &mut TypeId) {
                 *type_id = self.0.erase_type(*type_id);
             }
         }
-        let mut table = self.type_table.borrow_mut();
-        table.erase_newtypes_and_flags();
-        let mut eraser = Eraser(&mut table);
+        let mut eraser = Eraser(table);
         for func in &self.functions {
             eraser.walk_function(&mut func.borrow_mut());
         }

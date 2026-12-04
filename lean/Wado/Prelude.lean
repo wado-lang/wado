@@ -4,10 +4,10 @@
 `wado lean` translates Wado functions into Lean definitions that import this
 module. It holds the meaning of every operation the translation does not spell
 out in Lean: the monad a translated function runs in, the integer operators
-whose Wasm meaning differs from Lean's, `as` between integers, linear memory, and the
-`core:builtin` functions a translated body calls. Each definition follows
-`docs/spec-expressions.md`, quoting the sentence, or the Wasm instruction it
-names.
+whose Wasm meaning differs from Lean's, `as` between integers, linear memory,
+`Shared` cells, and the `core:builtin` functions a translated body calls. Each
+definition follows `docs/spec-expressions.md`, quoting the sentence, or the
+Wasm instruction it names.
 -/
 
 namespace Wado
@@ -59,11 +59,13 @@ structure Mem where
   blocks : List (Nat × Nat)
   /-- Each mutable global written, by its name. -/
   globals : List (String × Int)
+  /-- What each `Shared<T>` cell holds, by the order `Shared::new` made them. -/
+  cells : Array Int
 
 /-- The memory a Wado module starts with: one page of zeros, holding the start
-of the heap. -/
+of the heap, and no cell. -/
 instance : Inhabited Mem :=
-  ⟨⟨ByteArray.mk (Array.replicate pageSize 0), ByteArray.mk (Array.replicate pageSize 0), [], []⟩⟩
+  ⟨⟨ByteArray.mk (Array.replicate pageSize 0), ByteArray.mk (Array.replicate pageSize 0), [], [], #[]⟩⟩
 
 /-- A translated function reads the fuel each of its loops may spend, reads
 and writes linear memory, and either returns or traps. The fuel stands in for
@@ -547,5 +549,44 @@ def global_get {α : Type} [WInt α] (name : String) (init : M α) : M α := do
 def global_set {α : Type} [WInt α] (name : String) (v : α) : M Unit :=
   modify fun mem => { mem with
     globals := (name, WInt.toInt v) :: mem.globals.filter (·.1 != name) }
+
+/-! ## Shared cells
+
+"A `Shared<T>` is a reference that is one object under every copy, written
+through a `&` and without `mut`." A cell of an integer, a `char` or a `bool`
+is the index of what it holds in `Mem.cells`, so every copy reads and writes
+the same entry. -/
+
+/-- What a cell holds, as the integer `Mem.cells` keeps. -/
+class CellValue (α : Type) where
+  toInt : α → Int
+  ofInt : Int → α
+
+instance [WInt α] : CellValue α := ⟨WInt.toInt, WInt.ofInt⟩
+instance : CellValue Bool := ⟨fun b => if b then 1 else 0, fun i => i != 0⟩
+
+/-- A `Shared<T>`: the index of its cell in `Mem.cells`. -/
+structure Shared (α : Type) where
+  id : Nat
+  deriving Inhabited, BEq
+
+/-- `Shared::new(v)`: a new cell holding `v`. -/
+def shared_new {α : Type} [CellValue α] (v : α) : M (Shared α) := do
+  let mem ← get
+  set { mem with cells := mem.cells.push (CellValue.toInt v) }
+  return ⟨mem.cells.size⟩
+
+/-- `*c`: what the cell holds. Only `shared_new` makes a cell, so every cell a
+program holds is in `Mem.cells`. -/
+def shared_get {α : Type} [CellValue α] (c : Shared α) : M α := do
+  match (← get).cells[c.id]? with
+  | some v => return CellValue.ofInt v
+  | none => throw .unreachable
+
+/-- `*c = v`. -/
+def shared_set {α : Type} [CellValue α] (c : Shared α) (v : α) : M Unit := do
+  let mem ← get
+  unless c.id < mem.cells.size do throw .unreachable
+  set { mem with cells := mem.cells.set! c.id (CellValue.toInt v) }
 
 end Wado

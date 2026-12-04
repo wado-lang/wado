@@ -32,6 +32,21 @@ theorem Yields.bind {F : Nat} {m : M α} {f : α → M β} {a : α} {b : β} {H 
   rw [h1 mem hm]
   exact h2 mem hm
 
+theorem Yields.mono {F : Nat} {m : M α} {a : α} {H H' : Mem → Prop} (h : Yields F m a H)
+    (hH : ∀ mem, H' mem → H mem) : Yields F m a H' :=
+  fun mem hm => h mem (hH mem hm)
+
+/-! ## Cells -/
+
+/-- Reading a cell every memory `H` holds of keeps `false` in, as a live
+`ListView`'s `released` does. -/
+theorem shared_get_false {F : Nat} {H : Mem → Prop} (c : Shared Bool)
+    (h : ∀ mem, H mem → mem.cells[c.id]? = some 0) : Yields F (shared_get c) false H := by
+  intro mem hm
+  simp only [shared_get, h mem hm, bind, StateT.bind, ReaderT.bind, Except.bind, get, getThe,
+    MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure, CellValue.ofInt]
+  rfl
+
 /-- A loop whose `i`-th pass takes its locals from `R i` to `R (i + 1)`, and
 whose pass `k` leaves it, ends with `R k`, given fuel for `k + 1` passes. -/
 theorem loop_yields {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (R : Nat → σ) (k F : Nat)
@@ -56,7 +71,6 @@ theorem loop_yields {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (R :
 /-! ## Integers that do not wrap -/
 
 theorem i32_lit (k : Nat) : (no_index (OfNat.ofNat k) : Int32) = Int32.ofNat k := rfl
-theorem u32_lit (k : Nat) : (no_index (OfNat.ofNat k) : UInt32) = UInt32.ofNat k := rfl
 theorem u64_lit (k : Nat) : (no_index (OfNat.ofNat k) : UInt64) = UInt64.ofNat k := rfl
 
 theorem i32_add (a b : Nat) : Int32.ofNat a + Int32.ofNat b = Int32.ofNat (a + b) :=
@@ -67,9 +81,6 @@ theorem i32_sub (a b : Nat) (h : b ≤ a) : Int32.ofNat a - Int32.ofNat b = Int3
 
 theorem i32_mul (a b : Nat) : Int32.ofNat a * Int32.ofNat b = Int32.ofNat (a * b) :=
   (Int32.ofNat_mul a b).symm
-
-theorem u32_add (a b : Nat) : UInt32.ofNat a + UInt32.ofNat b = UInt32.ofNat (a + b) :=
-  (UInt32.ofNat_add a b).symm
 
 theorem u64_add (a b : Nat) : UInt64.ofNat a + UInt64.ofNat b = UInt64.ofNat (a + b) :=
   (UInt64.ofNat_add a b).symm
@@ -105,23 +116,11 @@ theorem i32_shr4 (n : Nat) (h : n < 2 ^ 31) :
   simp [Nat.shiftRight_eq_div_pow]
   omega
 
-theorem u32_rem (a b : Nat) (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) (h0 : b ≠ 0) :
-    WDiv.rem (UInt32.ofNat a) (UInt32.ofNat b) = (pure (UInt32.ofNat (a % b)) : M UInt32) := by
-  have : (UInt32.ofNat b == 0) = false := by
-    simp; intro e; have := congrArg UInt32.toNat e; simp [Nat.mod_eq_of_lt hb] at this; omega
-  simp only [WDiv.rem, this, Bool.false_eq_true, ↓reduceIte, UInt32.ofNat_mod ha hb]
-
 theorem u64_rem (a b : Nat) (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) (h0 : b ≠ 0) :
     WDiv.rem (UInt64.ofNat a) (UInt64.ofNat b) = (pure (UInt64.ofNat (a % b)) : M UInt64) := by
   have : (UInt64.ofNat b == 0) = false := by
     simp; intro e; have := congrArg UInt64.toNat e; simp [Nat.mod_eq_of_lt hb] at this; omega
   simp only [WDiv.rem, this, Bool.false_eq_true, ↓reduceIte, UInt64.ofNat_mod ha hb]
-
-theorem cast_u8_u32 (x : UInt8) : (Wado.cast x : UInt32) = UInt32.ofNat x.toNat := by
-  have := x.toNat_lt
-  simp only [Wado.cast, WInt.toInt, WInt.ofInt, UInt32.ofInt]
-  congr 1
-  omega
 
 theorem cast_u8_u64 (x : UInt8) : (Wado.cast x : UInt64) = UInt64.ofNat x.toNat := by
   have := x.toNat_lt
@@ -164,16 +163,6 @@ theorem high_half (a b : Nat) (ha : a < 65536) (hb : b < 65536) :
 theorem or_mul65536 (a b : Nat) (ha : a < 65536) : a ||| b * 65536 = b * 65536 + a := by
   rw [Nat.or_comm, Nat.mul_comm, show (65536 : Nat) = 2 ^ 16 from rfl,
     ← Nat.two_pow_add_eq_or_of_lt (i := 16) (by omega)]
-
-theorem halves (a b : Nat) (ha : a < 65536) (hb : b < 65536) :
-    UInt32.ofNat a ||| UInt32.ofNat b <<< 16 = UInt32.ofNat (b * 65536 + a) := by
-  apply UInt32.toNat_inj.mp
-  rw [UInt32.toNat_or, UInt32.toNat_shiftLeft, UInt32.toNat_ofNat', UInt32.toNat_ofNat',
-    UInt32.toNat_ofNat', show (16 : UInt32).toNat = 16 from rfl, Nat.shiftLeft_eq]
-  simp only [Nat.reduceMod, Nat.reducePow]
-  rw [Nat.mod_eq_of_lt (a := a) (by omega), Nat.mod_eq_of_lt (a := b) (by omega),
-    Nat.mod_eq_of_lt (a := b * 65536 + a) (by omega), Nat.mod_eq_of_lt (a := b * 65536) (by omega),
-    or_mul65536 a b ha]
 
 theorem halves64 (a b : Nat) (ha : a < 65536) (hb : b < 65536) :
     UInt64.ofNat a ||| UInt64.ofNat b <<< 16 = UInt64.ofNat (b * 65536 + a) := by
@@ -251,6 +240,10 @@ theorem foldr_digits (b : Nat → Nat) (n init : Nat) :
 def Holds (P : Nat) (data : ByteArray) (lo hi : Nat) (mem : Mem) : Prop :=
   P + hi ≤ mem.bytes.size ∧ P + hi ≤ 2 ^ 32 ∧
     ∀ k, lo ≤ k → k < hi → mem.bytes[P + k]! = data[k]! ∧ mem.written[P + k]! = 1
+
+/-- `Holds`, read through a live `ListView` whose `released` is the cell `c`. -/
+def Viewed (P : Nat) (data : ByteArray) (lo hi : Nat) (c : Shared Bool) (mem : Mem) : Prop :=
+  Holds P data lo hi mem ∧ mem.cells[c.id]? = some 0
 
 theorem address_add (P q : Nat) (h : P + q < 2 ^ 32) :
     address (Int32.ofNat P + Int32.ofNat q) = P + q := by

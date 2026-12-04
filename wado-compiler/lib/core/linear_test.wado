@@ -1,4 +1,4 @@
-use { LinearArray, LinearArray64, LinearBuffer, ListArg } from "core:linear";
+use { LinearArray, LinearArray64, LinearBuffer, ListArg, ListView } from "core:linear";
 use { f32x4 } from "core:simd";
 
 type Meters = f64;
@@ -89,6 +89,43 @@ test "copy_from copies a range, overlapping its source or not" {
 test "load_at traps where the value runs past the end" {
     let bytes = LinearArray::<u8>::filled(4, 0);
     let _ = bytes.load_at::<u32>(1);
+}
+
+fn view_load_u16(view: &ListView<u8>, offset: i32) -> u16 {
+    return view.load_at::<u16>(offset);
+}
+
+test "a view's load_at reads a value little-endian at any offset, lent or copied" {
+    let bytes: ByteList = [1, 2, 3, 4];
+    assert view_load_u16(bytes, 1) == 0x0302;
+    assert view_load_u16(&LinearArray::<u8>::of_bytes(&bytes, 0, 4), 2) == 0x0403;
+}
+
+fn view_sum(view: &ListView<i32>) -> i32 {
+    let mut total = 0;
+    for let i of 0..<view.len() {
+        total += view[i];
+    }
+    return total;
+}
+
+test "a slice converts to a view of its own range" {
+    let bytes: ByteList = [1, 2, 3, 4, 5];
+    assert view_load_u16(bytes.slice(1, 3), 0) == 0x0302;
+    let numbers: List<i32> = [10, 20, 30, 40];
+    assert view_sum(numbers.slice(1, 3)) == 50;
+}
+
+#[expect_trap]
+test "a view of a slice ends where the slice does" {
+    let bytes: ByteList = [1, 2, 3, 4, 5];
+    let _ = view_load_u16(bytes.slice(1, 2), 0);
+}
+
+#[expect_trap]
+test "a view's load_at traps where the value runs past the end" {
+    let bytes: List<u8> = [1, 2, 3];
+    let _ = view_load_u16(bytes, 2);
 }
 
 test "a buffer of an array holds its bytes and reads no more" {

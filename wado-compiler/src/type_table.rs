@@ -142,6 +142,9 @@ pub struct TypeTable {
     erasures: TypeMap<TypeId>,
     /// Whether erasure is done, so [`Self::intern`] answers erased ids.
     erased: bool,
+    /// Whether erasure maps a cell to the `&mut T` it is stored as, which
+    /// [`Self::erase_cells`] turns on.
+    cells_erased: bool,
     /// The `&mut T` cell a slot holds a value in, for the types
     /// [`Self::boxes_slot`] names, keyed by the type.
     slot_boxes: IndexMap<TypeId, TypeId>,
@@ -348,6 +351,7 @@ impl TypeTable {
             projection_bounds_cache: IndexMap::default(),
             erasures: TypeMap::default(),
             erased: false,
+            cells_erased: false,
             slot_boxes: IndexMap::default(),
             newtype_decls: IndexMap::default(),
             type_by_symbol: IndexMap::default(),
@@ -447,6 +451,9 @@ impl TypeTable {
                 type_args: self.erase_types(type_args),
             },
             ResolvedType::Ref(inner) => ResolvedType::Ref(self.erase_type(*inner)),
+            ResolvedType::Shared(inner) if !self.cells_erased => {
+                ResolvedType::Shared(self.erase_type(*inner))
+            }
             ResolvedType::MutRef(inner) | ResolvedType::Shared(inner) => {
                 ResolvedType::MutRef(self.erase_type(*inner))
             }
@@ -1141,6 +1148,8 @@ impl TypeTable {
             | ResolvedType::Function { .. } => true,
             // A reference to nothing holds nothing, so it stays stackless.
             ResolvedType::Ref(_) | ResolvedType::MutRef(_) => !self.is_stackless(ty),
+            // Erasure makes a cell the `&mut` of what it holds.
+            ResolvedType::Shared(held) => !self.is_stackless(*held),
             // An extern handle is an `externref`, which holds no place to
             // write. An affine resource is its own box.
             ResolvedType::Resource { .. } => self.is_extern_handle(self.representation_head(ty)),
@@ -5757,13 +5766,27 @@ impl TypeTable {
     }
 
     /// Map every type, and the members of every declaration and shape, to what
-    /// it erases to: from here on the IR holds no newtype and no `flags`.
+    /// it erases to: from here on the IR holds no newtype and no `flags`. A
+    /// cell stays a `Shared<T>` until [`Self::erase_cells`].
     ///
     /// Must be called after monomorphize, whose dispatch reads the identities
     /// this replaces.
     pub fn erase_newtypes_and_flags(&mut self) {
-        let ids: Vec<TypeId> = self.iter_type_ids().collect();
         self.erased = true;
+        self.erase_all();
+    }
+
+    /// Map every cell to the `&mut T` it is stored as: from here on the IR
+    /// holds no `Shared<T>`. Until then `wado lean` tells a cell from a `&mut`.
+    pub fn erase_cells(&mut self) {
+        assert!(self.erased, "newtypes and flags are erased first");
+        self.cells_erased = true;
+        self.erasures = TypeMap::default();
+        self.erase_all();
+    }
+
+    fn erase_all(&mut self) {
+        let ids: Vec<TypeId> = self.types.ids().collect();
         for id in ids {
             self.erase_type(id);
         }
@@ -8726,6 +8749,18 @@ mod tests {
         );
         // Note: String is now a user-defined struct, not a builtin type
         assert_matches!(table.get(TypeTable::UNIT), ResolvedType::Unit);
+    }
+
+    #[test]
+    fn erasure_keeps_every_type_that_is_its_own_erasure() {
+        let mut table = TypeTable::new();
+        let cell = table.intern(ResolvedType::Shared(TypeTable::I32));
+        table.erase_newtypes_and_flags();
+        assert!(table.iter_type_ids().any(|id| id == TypeTable::BOOL));
+        assert!(table.iter_type_ids().any(|id| id == cell));
+        table.erase_cells();
+        assert!(table.iter_type_ids().any(|id| id == TypeTable::BOOL));
+        assert!(table.iter_type_ids().all(|id| id != cell));
     }
 
     /// A `&X` and a `&mut X` name one cell at any depth, and stay two types.

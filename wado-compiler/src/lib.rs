@@ -2630,6 +2630,14 @@ fn build_after_load<H: CompilerHost>(
     // After monomorphize (which needs distinct Newtype/Flags types for trait dispatch)
     // and before lower/optimize/codegen (which expect Newtypes → base type; Flags → u32).
     flat.erase_newtypes_and_flags();
+    // A cell is still a `Shared<T>` here, which Lean translates apart from a
+    // `&mut`; every later phase holds it as the `&mut T` it is stored as.
+    if let Some(views) = views.as_deref_mut()
+        && !options.lean_roots.is_empty()
+    {
+        views.lean = Some(lean::translate(&flat, &options.lean_roots));
+    }
+    flat.erase_cells();
 
     // === Phase 9b: Reflect bridges of monomorphized structs ===
     // The only synthesis that must follow monomorphize: a generic type's value
@@ -2641,9 +2649,6 @@ fn build_after_load<H: CompilerHost>(
     link::assert_no_stub_shadowing(&flat.functions, "reflect bridges");
     if let Some(views) = views.as_deref_mut() {
         views.monomorphized_tir_text = Some(unparse::unparse_flat_package(&flat));
-        if !options.lean_roots.is_empty() {
-            views.lean = Some(lean::translate(&flat, &options.lean_roots));
-        }
     }
 
     // === Phase 9c: the declared-type invariant (`unresolved_types`) ===

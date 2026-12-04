@@ -123,7 +123,9 @@ assert decompress(&framed, Format::Raw) matches { Err(_::TrailingData) };
 
 Returns the zlib version string.
 
-### `pub fn adler32(adler: u32, buf: &ByteList, offset: i32, len: i32) -> u32`
+### `pub fn adler32(adler: u32, buf: &ListView<u8>, offset: i32, len: i32) -> u32`
+
+- `contract 0 <= offset && 0 <= len <= buf.len - offset`
 
 Computes an Adler-32 checksum over `buf[offset..<offset + len]`, starting from `adler`.
 
@@ -138,7 +140,9 @@ Combines two Adler-32 checksums into one for concatenated data.
 `adler1` and `adler2` are the checksums of the first and second segments;
 `len2` is the length of the second segment.
 
-### `pub fn crc32(crc: u32, buf: &ByteList, offset: i32, len: i32) -> u32`
+### `pub fn crc32(crc: u32, buf: &ListView<u8>, offset: i32, len: i32) -> u32`
+
+- `contract 0 <= offset && 0 <= len <= buf.len - offset`
 
 Computes a CRC-32 checksum over `buf[offset..<offset + len]`, starting from `crc`.
 

@@ -18,7 +18,9 @@
 //! argument writes the place holding a referent mutated in place, or a place an
 //! earlier argument computed a `&` to; a local that is bound to, or has stored
 //! in it, a `&` to a place the body writes after it; a `&mut` stored anywhere
-//! but a parameter; and `Shared<T>`.
+//! but a parameter; and a `Shared<T>` of anything but a scalar. A cell of a
+//! scalar is an index into `Mem.cells`, so every copy reads and writes one
+//! entry.
 
 use std::cell::RefCell;
 use std::fmt::{self, Write as _};
@@ -386,7 +388,13 @@ impl<'a> Translator<'a> {
                 .ok_or_else(|| refuse("the type")),
             ResolvedType::Unit | ResolvedType::Never => Ok("Unit".to_string()),
             ResolvedType::Ref(inner) => self.ty(*inner, function),
-            ResolvedType::MutRef(_) | ResolvedType::Shared(_) => Err(LeanError {
+            ResolvedType::Shared(held) => {
+                if !self.is_cell_value(*held) {
+                    return Err(refuse("a `Shared` of"));
+                }
+                Ok(format!("(Wado.Shared {})", self.ty(*held, function)?))
+            }
+            ResolvedType::MutRef(_) => Err(LeanError {
                 function: function.to_string(),
                 message: format!(
                     "`{}` is held where it may alias, and only a parameter may hold one",
@@ -429,6 +437,12 @@ impl<'a> Translator<'a> {
             }
             _ => Err(refuse("the type")),
         }
+    }
+
+    /// Whether `Mem.cells` holds a value of `held`: an integer, a `char` or a
+    /// `bool`, each one integer.
+    fn is_cell_value(&self, held: TypeId) -> bool {
+        is_integer(self.tt, held) || held == TypeTable::CHAR || held == TypeTable::BOOL
     }
 
     /// What an array slot of `elem` holds. Wasm's `array.new_default` leaves a
@@ -1309,6 +1323,15 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 self.line(&format!("Wado.global_set (α := {ty}) {key} {value}"));
             }
             TirExprKind::Assign { target, value } => {
+                if let Some(cell) = cell_deref(self.tr.tt, target) {
+                    let [cell, value]: [String; 2] = self
+                        .exprs([cell, &**value])?
+                        .try_into()
+                        .expect("two operands give two terms");
+                    self.touches_memory = true;
+                    self.line(&format!("Wado.shared_set {cell} {value}"));
+                    return Ok(());
+                }
                 let Some(place) = self.place(target) else {
                     return Err(self.refuse(
                         "an assignment to anything but a local's field path is not translated yet",
@@ -1795,8 +1818,12 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         Ok(format!("{lean}.{}", ident(&name)))
     }
 
-    /// The place `expr` names, where it names one.
+    /// The place `expr` names, where it names one. What a cell holds is in
+    /// `Mem.cells`, not in a local.
     fn place(&self, expr: &TirExpr) -> Option<Place> {
+        if cell_deref(self.tr.tt, expr).is_some() {
+            return None;
+        }
         match &expr.kind {
             TirExprKind::Local { index, .. } => Some(Place {
                 root: self.locals[*index as usize].clone(),
@@ -2083,6 +2110,11 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 name,
             } => format!("(← {})", self.global(module_source, name)?),
             TirExprKind::Binary { left, op, right } => self.binary(left, *op, right)?,
+            TirExprKind::Unary { .. } if let Some(cell) = cell_deref(self.tr.tt, expr) => {
+                let cell = self.expr(cell)?;
+                self.touches_memory = true;
+                format!("(← Wado.shared_get {cell})")
+            }
             TirExprKind::Unary { op, expr: inner } => {
                 let operand = self.expr(inner)?;
                 match op {
@@ -2362,6 +2394,17 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     }
 
     fn cast(&mut self, inner: &TirExpr, target: TypeId) -> Result<String, LeanError> {
+        // `Shared::new` makes its cell as `&mut held as Shared<T>`.
+        if self.tr.tt.is_cell(target)
+            && let TirExprKind::Unary {
+                op: TirUnaryOp::MutRef,
+                expr: held,
+            } = &inner.kind
+        {
+            let value = self.expr(held)?;
+            self.touches_memory = true;
+            return Ok(format!("(← Wado.shared_new {value})"));
+        }
         let operand = self.expr(inner)?;
         if inner.type_id == target {
             return Ok(operand);
@@ -2535,6 +2578,17 @@ fn global_key(module: &ModuleSource, name: &str) -> String {
     format!("\"{}\"", key.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
+/// The cell `expr` reads or writes, where it is `*cell`.
+fn cell_deref<'e>(tt: &TypeTable, expr: &'e TirExpr) -> Option<&'e TirExpr> {
+    match &expr.kind {
+        TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr: cell,
+        } if tt.is_cell(cell.type_id) => Some(cell),
+        _ => None,
+    }
+}
+
 /// What a value of `ty` refers to, where it is a reference.
 fn referent(tt: &TypeTable, ty: TypeId) -> Option<TypeId> {
     match tt.get(ty) {
@@ -2587,11 +2641,18 @@ fn writes_in(expr: &TirExpr, tr: &Translator<'_>) -> IndexSet<u32> {
 /// A local given a reference, where [`stale_reference`] asks.
 struct Holder {
     local: u32,
+    /// Where the value it is given starts and ends running.
+    from: usize,
+    end: usize,
+    /// The first read in `from..=end` of a place it reaches, or `end`: a `&`
+    /// taken there sees no write before it. Set by [`Events::settle`].
     at: usize,
     /// The outermost loop around the binding, by index into `Events::loops`:
     /// the reference can live into any later pass of it.
     within: Option<usize>,
-    reaches: Vec<Path>,
+    /// The locals its value is built from.
+    sources: IndexSet<u32>,
+    reaches: IndexSet<Path>,
 }
 
 /// What a body does to its places, in the order it does it: the places it
@@ -2609,6 +2670,12 @@ struct Events<'w, 'a> {
     /// Each read of a local that may take a `&` to it: not one lent `&mut`,
     /// unless the call returns a reference, where it returns.
     reads: Vec<(usize, u32)>,
+    /// Each local named, lent or not, just after the innermost statement
+    /// naming it that is not a block's tail: a value an argument reads is
+    /// consumed only once the call runs, after every later argument.
+    uses: Vec<(usize, u32)>,
+    /// The `uses` whose statement has not ended.
+    open_uses: Vec<usize>,
     lending: bool,
     calls: CallWrites,
     declared: IndexSet<u32>,
@@ -2635,6 +2702,8 @@ impl<'w, 'a> Events<'w, 'a> {
             open_loops: Vec::new(),
             writes: Vec::new(),
             reads: Vec::new(),
+            uses: Vec::new(),
+            open_uses: Vec::new(),
             lending: false,
             calls: CallWrites::WholeLent,
             declared: IndexSet::default(),
@@ -2685,24 +2754,61 @@ impl<'w, 'a> Events<'w, 'a> {
         }
     }
 
-    /// The holder counts from the first read since `from` of a place it
-    /// reaches: a `&` taken there sees no write before it, and a later read
-    /// cannot vouch for it.
     fn record(&mut self, func: &TirFunction, local: u32, source: &TirExpr, from: usize) {
-        let reaches = reached(func, self.tr.tt, source);
-        let at = self
-            .reads
-            .iter()
-            .filter(|(at, read)| *at > from && reaches.iter().any(|(root, _)| root == read))
-            .map(|(at, _)| *at)
-            .min()
-            .unwrap_or(self.at);
         self.holders.push(Holder {
             local,
-            at,
+            from,
+            end: self.at,
+            at: self.at,
             within: self.open_loops.first().copied(),
-            reaches,
+            sources: mentioned_locals(source),
+            reaches: reached(func, self.tr.tt, source).into_iter().collect(),
         });
+    }
+
+    /// End the uses the body's tail left open, give each holder what every
+    /// holder of a local its value is built from reaches, wherever the walk
+    /// met them, then the position it counts from.
+    fn settle(&mut self) {
+        self.end_uses(0);
+        loop {
+            let mut grew = false;
+            for i in 0..self.holders.len() {
+                let inherited: Vec<Path> = self
+                    .holders
+                    .iter()
+                    .filter(|source| self.holders[i].sources.contains(&source.local))
+                    .flat_map(|source| source.reaches.iter().cloned())
+                    .collect();
+                for path in inherited {
+                    grew |= self.holders[i].reaches.insert(path);
+                }
+            }
+            if !grew {
+                break;
+            }
+        }
+        for holder in &mut self.holders {
+            holder.at = self
+                .reads
+                .iter()
+                .filter(|(at, read)| {
+                    (holder.from + 1..=holder.end).contains(at)
+                        && holder.reaches.iter().any(|(root, _)| root == read)
+                })
+                .map(|(at, _)| *at)
+                .min()
+                .unwrap_or(holder.end);
+        }
+    }
+
+    /// Place the uses opened since `open` after everything their statement
+    /// does: a callee reads what it is passed while it writes what it is lent.
+    fn end_uses(&mut self, open: usize) {
+        self.at += 1;
+        for use_index in self.open_uses.split_off(open) {
+            self.uses[use_index].0 = self.at;
+        }
     }
 
     /// Visit `expr`'s operands, then take the position its own effect has.
@@ -2715,7 +2821,43 @@ impl<'w, 'a> Events<'w, 'a> {
 }
 
 impl TirRefVisitor for Events<'_, '_> {
+    /// The tail's value is consumed where the block's is, so its uses stay
+    /// open to the statement around the block.
+    fn visit_block(&mut self, block: &TirBlock) {
+        let Some((tail, rest)) = block.stmts.split_last() else {
+            return;
+        };
+        for stmt in rest {
+            self.visit_stmt(stmt);
+        }
+        self.walk_stmt_events(tail);
+    }
+
     fn visit_stmt(&mut self, stmt: &TirStmt) {
+        let open = self.open_uses.len();
+        self.walk_stmt_events(stmt);
+        self.end_uses(open);
+    }
+
+    fn visit_pattern(&mut self, pattern: &TirPattern) {
+        if let TirPattern::Binding { local_index, .. } = pattern {
+            self.declared.insert(*local_index);
+        }
+        self.walk_pattern(pattern);
+    }
+
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        self.at += 1;
+        if let TirExprKind::Local { index, .. } = &expr.kind {
+            self.open_uses.push(self.uses.len());
+            self.uses.push((self.at, *index));
+        }
+        self.visit_expr_events(expr);
+    }
+}
+
+impl Events<'_, '_> {
+    fn walk_stmt_events(&mut self, stmt: &TirStmt) {
         self.at += 1;
         match &stmt.kind {
             // A binding holds its reference once its value has run.
@@ -2751,18 +2893,13 @@ impl TirRefVisitor for Events<'_, '_> {
         self.walk_stmt(stmt);
     }
 
-    fn visit_pattern(&mut self, pattern: &TirPattern) {
-        if let TirPattern::Binding { local_index, .. } = pattern {
-            self.declared.insert(*local_index);
-        }
-        self.walk_pattern(pattern);
-    }
-
-    fn visit_expr(&mut self, expr: &TirExpr) {
-        self.at += 1;
+    fn visit_expr_events(&mut self, expr: &TirExpr) {
         match &expr.kind {
             TirExprKind::Assign { target, value } => {
                 let from = self.after_operands(expr);
+                if cell_deref(self.tr.tt, target).is_some() {
+                    return;
+                }
                 if let Some(path) = place_path(target) {
                     let root = path.0;
                     self.writes.push((self.at, path));
@@ -2936,32 +3073,42 @@ fn overlaps(a: &Path, b: &Path) -> bool {
     a.0 == b.0 && (a.1.starts_with(&b.1) || b.1.starts_with(&a.1))
 }
 
-/// A local of `func` given a `&` to a place the body writes after it, where
-/// that place is of a type mutated in place: Wado's reference sees the write,
-/// and the value Lean holds for it does not. A write inside any loop around
-/// where the `&` was given counts as after it. A `&` of a type replaced on
-/// assignment is a copy in Wado too, and a parameter's referent is the
-/// caller's, which no other path in the body reaches.
+/// A local of `func` given a `&` to a place the body writes after it, and
+/// named after that write, where that place is of a type mutated in place:
+/// Wado's reference sees the write, and the value Lean holds for it does not.
+/// Inside a loop around where the `&` was given, a write anywhere in the loop
+/// counts as after the `&`; inside a loop around the write, a use anywhere in
+/// it counts as after the write. A `&` of a type replaced on assignment is a
+/// copy in Wado too, and a parameter's referent is the caller's, which no
+/// other path in the body reaches.
 fn stale_reference(func: &TirFunction, body: &TirBlock, tr: &Translator<'_>) -> Option<u32> {
     let mut events = Events::new(tr, Some(func));
     events.visit_block(body);
-    let after = |holder: &Holder, at: usize| {
-        at > holder.at
-            || holder.within.is_some_and(|l| {
-                let (first, last) = events.loops[l];
-                (first..=last).contains(&at)
-            })
+    events.settle();
+    let in_loop = |l: usize, at: usize| {
+        let (first, last) = events.loops[l];
+        (first..=last).contains(&at)
+    };
+    let written_after = |holder: &Holder, at: usize| {
+        at > holder.at || holder.within.is_some_and(|l| in_loop(l, at))
+    };
+    let used_after = |written_at: usize, used_at: usize| {
+        used_at > written_at
+            || (0..events.loops.len()).any(|l| in_loop(l, written_at) && in_loop(l, used_at))
     };
     events
         .holders
         .iter()
         .find(|holder| {
-            events.writes.iter().any(|(at, written)| {
-                after(holder, *at)
+            events.writes.iter().any(|(written_at, written)| {
+                written_after(holder, *written_at)
                     && holder
                         .reaches
                         .iter()
                         .any(|reached| overlaps(reached, written))
+                    && events.uses.iter().any(|(used_at, local)| {
+                        *local == holder.local && used_after(*written_at, *used_at)
+                    })
             })
         })
         .map(|holder| holder.local)
