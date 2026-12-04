@@ -47,13 +47,14 @@ pub resource SharedBytes {
     fn drop(self);
 }
 
-/// Where a request is sent. Dropping it ends what answers it.
-#[cm("core:message/types@0.1.0#endpoint")]
-pub resource Endpoint {
+/// What answers the requests sent to it. Dropping it ends what answers
+/// them.
+#[cm("core:message/types@0.1.0#responder")]
+pub resource Responder {
     /// Sends `message`, and answers what the receiver returns. The
     /// receiver answers one request at a time, in the order they were
     /// sent.
-    #[cm("core:message/types@0.1.0#[method]endpoint.request")]
+    #[cm("core:message/types@0.1.0#[method]responder.request")]
     #[cm_params("self", "message")]
     async fn request(&self, message: Message) -> AsyncCall<Result<Message, RequestError>>;
     /// Drop the resource. Scope exit drops one that nothing moved.

@@ -2,7 +2,7 @@
 #![stdlib("core:worker/worker.wado")]
 #![wado_host_bound(runtime)]
 
-use { Endpoint } from "core:message/types.wado";
+use { Responder } from "core:message/types.wado";
 
 /// Why a worker did not start.
 #[cm("core:worker/worker@0.1.0#spawn-error")]
@@ -27,8 +27,8 @@ pub interface Worker {
     #[cm("core:worker/worker@0.1.0#available-parallelism")]
     fn available_parallelism() -> u32;
     /// Starts a worker: another instance of this component, whose `respond`
-    /// export answers each request the endpoint sends. Dropping the endpoint
-    /// ends the worker.
+    /// export answers each request sent to the responder. Dropping the
+    /// responder ends the worker.
     #[cm("core:worker/worker@0.1.0#spawn")]
-    fn spawn() -> Result<Endpoint, SpawnError>;
+    fn spawn() -> Result<Responder, SpawnError>;
 }

@@ -1,7 +1,7 @@
 package core:message@0.1.0;
 
-/// Messages, the endpoints a request is sent to, and the buffers a message
-/// may share.
+/// Messages, the responders that answer them, and the buffers a message may
+/// share.
 interface types {
     /// A buffer that cannot change once made. Sending one copies it, so a
     /// host may hand over its pages instead of a copy.
@@ -30,8 +30,9 @@ interface types {
         closed,
     }
 
-    /// Where a request is sent. Dropping it ends what answers it.
-    resource endpoint {
+    /// What answers the requests sent to it. Dropping it ends what answers
+    /// them.
+    resource responder {
         /// Sends `message`, and answers what the receiver returns. The
         /// receiver answers one request at a time, in the order they were
         /// sent.

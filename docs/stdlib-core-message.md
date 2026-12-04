@@ -4,19 +4,19 @@
 
 # core:message
 
-Messages, the endpoints that answer them, and buffers a message may share.
+Messages, the responders that answer them, and buffers a message may share.
 
-An [`Endpoint`] takes a [`Message`] and answers one. Who answers depends on
-how the program got the endpoint: `core:worker`'s `spawn` hands out one a
-worker answers.
+A [`Responder`] takes a [`Message`] and answers one. What answers depends on
+how the program got the responder: `core:worker`'s `spawn` hands out one a
+worker stands behind.
 
 ## Messages
 
 - A message is a value: sending one copies it, and the receiver shares
   nothing the sender holds. [`encode`] encodes a value with `core:cbor`,
   and [`decode`] decodes it.
-- [`Endpoint::request`] answers asynchronously, so a program sends to
-  several endpoints before it waits on any. The receiver answers one
+- [`Responder::request`] answers asynchronously, so a program sends to
+  several responders before it waits on any. The receiver answers one
   request at a time, in the order they were sent.
 - Every request answers a `Result`, so a crash always reaches the sender. A
   receiver that traps answers the request it was answering with
@@ -83,13 +83,14 @@ The `len` bytes from `offset`. Traps where they pass the end.
 
 Drop the resource. Scope exit drops one that nothing moved.
 
-### `pub resource Endpoint`
+### `pub resource Responder`
 
-Where a request is sent. Dropping it ends what answers it.
+What answers the requests sent to it. Dropping it ends what answers
+them.
 
 #### `async fn request(&self, message: Message) -> AsyncCall<Result<Message, RequestError>>`
 
-`#[cm("core:message/types@0.1.0#[method]endpoint.request")]` `#[cm_params("self", "message")]`
+`#[cm("core:message/types@0.1.0#[method]responder.request")]` `#[cm_params("self", "message")]`
 
 Sends `message`, and answers what the receiver returns. The
 receiver answers one request at a time, in the order they were

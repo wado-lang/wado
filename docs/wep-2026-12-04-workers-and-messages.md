@@ -38,11 +38,12 @@ worker and sending it requests, stays meaningful under either.
 
 Two standard library modules:
 
-- `core:message` is message passing: a program sends a message to an
-  endpoint and gets an answer back. Who answers depends on how the program got
-  the endpoint, not on the endpoint's type.
-- `core:worker` starts workers on the cores of the machine and hands back an
-  endpoint to each.
+- `core:message` is message passing: a program sends a message to a
+  responder and gets an answer back. What answers depends on how the program
+  got the responder, not on the responder's type.
+- `core:worker` starts workers on the cores of the machine and hands back a
+  responder for each. A worker answers with the function the program exports
+  as `respond`, which is where the `Responder` takes its name.
 
 A channel, in Go or Rust, is a queue that many senders and receivers share, and
 nothing answers. The name is left to that meaning: what this proposal sends
@@ -50,8 +51,8 @@ always gets an answer.
 
 ### `core:message`
 
-An `Endpoint` takes a message and answers it, asynchronously, so a program
-sends to several endpoints before it waits on any:
+A `Responder` takes a message and answers it, asynchronously, so a program
+sends to several responders before it waits on any:
 
 ```wado
 let mut pending: List<AsyncCall<Result<Message, RequestError>>> = [];
@@ -68,7 +69,7 @@ decodes one.
 Every request answers a `Result`, so a crash always reaches the caller. A
 worker runs only while it answers a request, so a trap ends one: that request
 answers an error carrying the trap's reason, a panic's message among them, and
-every later request to the endpoint answers an error too. The host never
+every later request to the responder answers an error too. The host never
 restarts a worker. A program that wants one back spawns another and sends it
 its first request again.
 
@@ -100,7 +101,7 @@ write reaches the read-only pages, and dropping it returns no page to the
 guest's allocator.
 
 Where the host cannot map one, it copies the buffer into each receiver, which
-is what an endpoint beyond this machine would do too. A host switch turns the
+is what a responder beyond this machine would do too. A host switch turns the
 mapping off on any OS, so the copy is tested on Linux as well and the tests
 reach the Windows path.
 
@@ -108,8 +109,8 @@ reach the Windows path.
 
 - `available_parallelism()` is how many workers the machine runs in parallel,
   after the name of the Component Model's built-in.
-- `spawn()` starts a worker and returns its `Endpoint`. Dropping the endpoint
-  ends the worker.
+- `spawn()` starts a worker and returns its `Responder`. Dropping the
+  responder ends the worker.
 - A worker runs the program's own component, and its entry point is the
   interface `core:worker/respond`. The host calls `respond` once per request,
   in order, and it returns the answer. `spawn` fails with
@@ -195,9 +196,9 @@ holds, so its limit bounds the workers of all requests together.
 The interfaces ship as `core:worker@0.1.0` and `core:message@0.1.0`, written in
 the shape a WASI proposal takes, as `core:process` does.
 
-### Endpoints beyond this machine
+### Responders beyond this machine
 
-An endpoint on another node, or one that hands each message to whichever of
+A responder on another node, or one that hands each message to whichever of
 several receivers is free, is a design consideration, not part of this
 proposal. It is why messages and workers are separate modules, why a
 message is a copied value, and why every request can fail. Nothing in either
@@ -242,7 +243,7 @@ module assumes the receiver shares the sender's process.
   message reaches the worker's stderr, not the error.
 - A message other than a `SharedBytes` crosses the boundary as bytes, so a
   large one is copied on each side.
-- The `shared` threads of 🧵② and the endpoints beyond this machine are not
+- The `shared` threads of 🧵② and the responders beyond this machine are not
   built. A host cannot serve workers as `shared` threads of one instance
   without changing what a worker keeps between requests, which lives in its
   instance's globals and memory.

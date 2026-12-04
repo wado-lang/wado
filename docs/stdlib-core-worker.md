@@ -4,10 +4,10 @@
 
 # core:worker
 
-Workers on the host's cores, each answering the requests its endpoint
-sends.
+Workers on the host's cores, each answering the requests sent to its
+responder.
 
-[`spawn`] starts a worker and returns a `core:message` `Endpoint`. A worker
+[`spawn`] starts a worker and returns a `core:message` `Responder`. A worker
 is another instance of the program's own component, and answers each
 request with the function the program exports as `respond`:
 
@@ -22,7 +22,7 @@ export(Respond::respond) fn experts(request: Message) -> Message { ... }
   holds a share of the program's data receives it in its first request.
 - A worker reaches the effects `respond` declares, with the program's
   grants, and nothing else.
-- Dropping the endpoint ends the worker.
+- Dropping the responder ends the worker.
 
 ## Results Do Not Depend on the Worker Count
 
@@ -38,9 +38,9 @@ the program's result would change with the machine.
 How many workers the host runs in parallel. The answer is fixed for the
 guest's lifetime.
 
-### `pub fn spawn() -> Result<Endpoint, SpawnError> with Worker`
+### `pub fn spawn() -> Result<Responder, SpawnError> with Worker`
 
-Starts a worker, which answers each request the endpoint sends with the
+Starts a worker, which answers each request sent to the responder with the
 program's `respond`.
 
 ## Effects
@@ -56,13 +56,13 @@ Starting workers on the host's cores.
 How many workers the host runs in parallel. Fixed for the guest's
 lifetime.
 
-#### `fn spawn() -> Result<Endpoint, SpawnError>`
+#### `fn spawn() -> Result<Responder, SpawnError>`
 
 `#[cm("core:worker/worker@0.1.0#spawn")]`
 
 Starts a worker: another instance of this component, whose `respond`
-export answers each request the endpoint sends. Dropping the endpoint
-ends the worker.
+export answers each request sent to the responder. Dropping the
+responder ends the worker.
 
 ### `pub interface Respond`
 

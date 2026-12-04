@@ -1,6 +1,7 @@
 //! The host for `core:worker` and `core:message`: a worker is another instance
 //! of the guest's component, in a store of its own on a thread of its own,
-//! whose `core:worker/respond` export answers each request its endpoint sends.
+//! whose `core:worker/respond` export answers each request sent to its
+//! responder.
 //!
 //! See WEP 2026-12-04 (Workers and Channels).
 
@@ -32,7 +33,7 @@ wasmtime::component::bindgen!({
     exports: { default: async | store },
     with: {
         "core:message/types.shared-bytes": SharedBytes,
-        "core:message/types.endpoint": Endpoint,
+        "core:message/types.responder": Responder,
     },
 });
 
@@ -50,12 +51,12 @@ pub struct SharedBytes(Arc<[u8]>);
 
 /// Where a guest sends the requests a worker answers. Dropping it ends the
 /// worker once the request it is answering, if any, is answered.
-pub struct Endpoint {
+pub struct Responder {
     jobs: mpsc::UnboundedSender<Job>,
     ended: Arc<AtomicBool>,
 }
 
-impl Drop for Endpoint {
+impl Drop for Responder {
     fn drop(&mut self) {
         self.ended.store(true, Ordering::Relaxed);
     }
@@ -193,22 +194,22 @@ impl types::HostSharedBytes for WorkerView<'_> {
     }
 }
 
-impl types::HostEndpoint for WorkerView<'_> {
-    fn drop(&mut self, endpoint: Resource<Endpoint>) -> wasmtime::Result<()> {
-        self.table.delete(endpoint)?;
+impl types::HostResponder for WorkerView<'_> {
+    fn drop(&mut self, responder: Resource<Responder>) -> wasmtime::Result<()> {
+        self.table.delete(responder)?;
         Ok(())
     }
 }
 
-impl<U: Send> types::HostEndpointWithStore<U> for WorkerHost {
+impl<U: Send> types::HostResponderWithStore<U> for WorkerHost {
     async fn request(
         store: &Accessor<U, Self>,
-        endpoint: Resource<Endpoint>,
+        responder: Resource<Responder>,
         message: Message,
     ) -> wasmtime::Result<Result<Message, RequestError>> {
         let (jobs, request) = store.with(|mut access| -> wasmtime::Result<_> {
             let view = access.get();
-            let jobs = view.table.get(&endpoint)?.jobs.clone();
+            let jobs = view.table.get(&responder)?.jobs.clone();
             Ok((jobs, Parcel::take(view.table, message)?))
         })?;
         let (answer, answered) = oneshot::channel();
@@ -231,7 +232,7 @@ impl worker::Host for WorkerView<'_> {
 }
 
 impl<U: Guest> worker::HostWithStore<U> for WorkerHost {
-    fn spawn(mut store: Access<'_, U, Self>) -> wasmtime::Result<Result<Resource<Endpoint>, SpawnError>> {
+    fn spawn(mut store: Access<'_, U, Self>) -> wasmtime::Result<Result<Resource<Responder>, SpawnError>> {
         let Some(template) = store.get().ctx.0.clone() else {
             return Ok(Err(SpawnError::Other(Some(
                 "this host offers no workers".to_string(),
@@ -251,7 +252,7 @@ impl<U: Guest> worker::HostWithStore<U> for WorkerHost {
         if let Err(e) = spawn_detached("wado-worker", move || worker.serve(state, received)) {
             return Ok(Err(SpawnError::Other(Some(e.to_string()))));
         }
-        Ok(Ok(store.get().table.push(Endpoint { jobs, ended })?))
+        Ok(Ok(store.get().table.push(Responder { jobs, ended })?))
     }
 }
 
@@ -259,13 +260,13 @@ impl<U: Guest> worker::HostWithStore<U> for WorkerHost {
 struct Worker {
     respond: WorkersPre<GuestState>,
     max_memory: Option<u64>,
-    /// Set once its endpoint is dropped, which interrupts the request it is
+    /// Set once its responder is dropped, which interrupts the request it is
     /// answering where its engine ticks an epoch.
     ended: Arc<AtomicBool>,
 }
 
 impl Worker {
-    /// Answers each request `jobs` receives, in order, until its endpoint is
+    /// Answers each request `jobs` receives, in order, until its responder is
     /// dropped. A trap answers the request it happened in with its reason, and
     /// every later one with `closed`.
     fn serve(self, state: GuestState, mut jobs: mpsc::UnboundedReceiver<Job>) {

@@ -2,7 +2,7 @@ package core:worker@0.1.0;
 
 /// Starting workers on the host's cores.
 interface worker {
-    use core:message/types@0.1.0.{endpoint};
+    use core:message/types@0.1.0.{responder};
 
     /// Why a worker did not start.
     variant spawn-error {
@@ -20,9 +20,9 @@ interface worker {
     available-parallelism: func() -> u32;
 
     /// Starts a worker: another instance of this component, whose `respond`
-    /// export answers each request the endpoint sends. Dropping the endpoint
-    /// ends the worker.
-    spawn: func() -> result<endpoint, spawn-error>;
+    /// export answers each request sent to the responder. Dropping the
+    /// responder ends the worker.
+    spawn: func() -> result<responder, spawn-error>;
 }
 
 /// What a worker runs, exported by a component that starts workers.
