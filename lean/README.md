@@ -131,10 +131,10 @@ if the translation stops matching them.
   is one whose code the input started with, and it consumed exactly that code.
   The proofs use only Lean's standard axioms.
 - `crc32_eq_spec`: the table-driven CRC-32 the oracle runs equals the
-  bit-at-a-time definition. `bv_decide` proves the step that makes a table
+  bit-at-a-time definition. `crcBit8_split` proves the step that makes a table
   possible: the eight bit steps of a byte split into those of its low byte and
-  a shift. Its proof trusts the compiler's evaluation of the SAT certificate
-  checker, which `#print axioms` lists as `_native` axioms.
+  a shift, since `crcBit_xor` makes each step linear over XOR. The proofs use
+  only Lean's standard axioms.
 - `TranslatedAdler32.adler32_eq`: the translated SIMD `adler32` returns
   `Zlib.adler32` of its bytes and leaves memory as it was. Decompression's
   checksum check calls it, and so does compression. The theorem takes a
