@@ -1,5 +1,6 @@
-//! The process's resident set size as the kernel reports it, in bytes. Only
-//! Linux's procfs is read; elsewhere every reading is `None`.
+//! The process's resident set size as the kernel reports it, in bytes, and the
+//! most it may hold. Only Linux's procfs and cgroupfs are read; elsewhere every
+//! reading is `None`.
 
 /// One reading of the current and peak resident set size.
 #[derive(Clone, Copy)]
@@ -65,6 +66,28 @@ pub(crate) fn live_suffix() -> Option<String> {
 /// The run's peak, as a summary line.
 pub(crate) fn summary_line() -> Option<String> {
     RssSample::read().map(|s| format!("rss:     peak {} MiB", to_mib(s.peak)))
+}
+
+/// The memory this process may hold before the kernel kills it: the tightest
+/// cgroup v2 `memory.max` on its path, or `None` where none is set.
+pub(crate) fn memory_limit() -> Option<u64> {
+    let membership = std::fs::read_to_string("/proc/self/cgroup").ok()?;
+    tightest_limit(&membership, |dir| {
+        std::fs::read_to_string(format!("/sys/fs/cgroup{dir}/memory.max")).ok()
+    })
+}
+
+/// The least `memory.max` from the cgroup v2 path in `membership` up to the
+/// root, each read by `read_max`.
+fn tightest_limit(membership: &str, read_max: impl Fn(&str) -> Option<String>) -> Option<u64> {
+    let path = membership
+        .lines()
+        .find_map(|line| line.strip_prefix("0::"))?;
+    std::iter::successors(Some(path.trim_end_matches('/')), |dir| {
+        (!dir.is_empty()).then(|| dir.rsplit_once('/').map_or("", |(parent, _)| parent))
+    })
+    .filter_map(|dir| read_max(dir)?.trim().parse::<u64>().ok())
+    .min()
 }
 
 #[cfg(test)]
@@ -141,5 +164,44 @@ Threads:\t8
     fn rounds_mib_to_nearest_rather_than_truncating_down() {
         let just_under_512_mib = 512 * 1024 * 1024 - 100 * 1024;
         assert_eq!(to_mib(just_under_512_mib), 512);
+    }
+
+    fn limits<'a>(maxes: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+        |dir| {
+            maxes
+                .iter()
+                .find(|(d, _)| *d == dir)
+                .map(|(_, max)| format!("{max}\n"))
+        }
+    }
+
+    #[test]
+    fn takes_the_tightest_limit_on_the_path() {
+        let maxes = [
+            ("/a/b/c", "max"),
+            ("/a/b", "300"),
+            ("/a", "200"),
+            ("", "max"),
+        ];
+        assert_eq!(tightest_limit("0::/a/b/c\n", limits(&maxes)), Some(200));
+    }
+
+    #[test]
+    fn no_limit_where_every_level_is_max() {
+        let maxes = [("/a", "max"), ("", "max")];
+        assert_eq!(tightest_limit("0::/a\n", limits(&maxes)), None);
+    }
+
+    #[test]
+    fn no_limit_without_a_cgroup_v2_entry() {
+        assert_eq!(
+            tightest_limit("1:memory:/a\n", limits(&[("/a", "5")])),
+            None
+        );
+    }
+
+    #[test]
+    fn reads_the_root_of_a_process_in_it() {
+        assert_eq!(tightest_limit("0::/\n", limits(&[("", "7")])), Some(7));
     }
 }

@@ -35,7 +35,7 @@ use crate::knobs::{
     CompileKnobOpt, CompileKnobs, HostKnobOpt, HostKnobs, RuntimeKnobOpt, RuntimeKnobs, cores,
 };
 use crate::manifest::package_root;
-use crate::rss::summary_line;
+use crate::rss::{memory_limit, summary_line};
 use crate::run_cache::RunCache;
 use crate::runtime::{self, ProfileMode, WasiState};
 use crate::test_cache::{self, Tally, TestCache};
@@ -261,7 +261,7 @@ impl Opt {
                 long: Some("parallel"),
                 short: Some('p'),
                 value: Some("<N>"),
-                desc: "Number of parallel workers (default: num CPUs)",
+                desc: "Number of parallel workers (default: num CPUs, fewer where a cgroup memory limit holds less than 2 GiB each)",
             },
             Self::Format => args::OptSpec {
                 long: Some("format"),
@@ -401,6 +401,22 @@ fn resolve_paths(paths: Vec<String>, extra_excludes: &[String]) -> Result<Vec<St
 /// The ceiling on `--parallel`. A worker holds a stdlib snapshot and the memory
 /// under it, and the prewarm barrier needs every worker inside tokio's pool.
 pub const MAX_JOBS: usize = 128;
+
+/// A worker's share of a run's peak RSS. `mise run test-wado` peaked at
+/// 15159 MiB with 8 workers and 12824 MiB with 4, so a share of the whole
+/// peak covers the part that does not grow with the workers too.
+const MEMORY_PER_JOB: u64 = 2 << 30;
+
+/// One worker per core, to saturate compile and execute, and no more than the
+/// memory the process may hold carries: past it the kernel kills the run. Load
+/// derives a lower cap internally (Cranelift JIT is multi-threaded; see `run`).
+/// Two at least, for a single-core machine.
+fn default_jobs() -> usize {
+    let by_memory = memory_limit().map_or(usize::MAX, |limit| {
+        usize::try_from(limit / MEMORY_PER_JOB).expect("a worker count fits in a usize")
+    });
+    cores().min(by_memory).max(2)
+}
 
 pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
     let usage = format_usage();
@@ -575,10 +591,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         });
     }
 
-    // Default to CPU count to saturate compile/execute. Load derives a
-    // lower cap internally (Cranelift JIT is multi-threaded; see `run`).
-    // `.max(2)` covers single-core environments.
-    let mut jobs = jobs.unwrap_or_else(|| cores().max(2)).min(MAX_JOBS);
+    let mut jobs = jobs.unwrap_or_else(default_jobs).min(MAX_JOBS);
 
     if matches!(profile, ProfileMode::Guest(_)) {
         if no_run {
