@@ -1,21 +1,24 @@
-// A program that loads `core:worker` exports `core:worker/respond` beside
-// what the selected world exports, provided by its `export fn respond`. The
-// function stays callable from Wado.
+// A program that starts a worker exports `core:worker/respond` beside what
+// the selected world exports. An entry may come from any of its modules, and
+// reach `spawn` through a parameter.
 #[allow(unportable_import)]
-use { spawn } from "core:worker";
+use { spawn, SpawnError, Worker } from "core:worker";
 #[allow(unportable_import)]
-use { decode, encode, Message } from "core:message";
-use { println, Stdout } from "core:cli";
+use { Message, Responder } from "core:message";
+use { tripled } from "./sub/worker_entry_dep.wado";
 
-export fn respond(request: Message) -> Message {
-    let n = decode::<i32>(&request).unwrap();
-    return encode(&(n * 2)).unwrap();
+fn start(entry: fn(Message) -> Message) -> Result<Responder, SpawnError> with Worker {
+    return spawn(entry);
 }
 
-export fn run() with Stdout {
-    let answer = respond(encode(&21).unwrap());
-    println(`${decode::<i32>(&answer).unwrap()}`);
+export fn run() with Worker {
+    let _ = start(tripled);
 }
 
 __DATA__
-{"stdout": "42\n"}
+{
+    "compile_only": true,
+    "wat_lines": [
+        {"contains": ["(export", "\"core:worker/respond@0.1.0\""]}
+    ]
+}

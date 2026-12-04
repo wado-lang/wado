@@ -14,6 +14,7 @@ pub mod serde_synth;
 pub mod template;
 pub mod traits;
 pub mod widen;
+pub mod worker_entries;
 
 use crate::compiler_host::Code;
 use crate::defs::DefId;
@@ -133,6 +134,9 @@ pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
     let mut project = project;
     affine_drop::elaborate_affine_drops(&mut project);
     effect_dispatch::rewrite_resource_drops(&project);
+
+    // Before CM bindings, which export the `respond` it writes.
+    worker_entries::synthesize_worker_entries(&mut project);
 
     let project = cm_binding::generate_adapters(project)?;
     Ok(project)

@@ -9,16 +9,17 @@ responder.
 
 [`spawn`] starts a worker and returns a `core:message` `Responder`. A worker
 is another instance of the program's own component, and answers each
-request with the function the program exports as `respond`:
+request with the function `spawn` was given:
 
 ```wado
-export fn respond(request: Message) -> Message { ... }
+fn experts(request: Message) -> Message { ... }
+
+let worker = spawn(experts)?;
 ```
 
-- A program that loads this module exports `respond` beside its world's
-  exports, and does not compile without one.
-- A program has one `respond`, so its workers tell kinds of work apart by
-  the message.
+- The function is one the program declares, in any of its modules or
+  packages, never a closure: it is the instance's own code that the worker
+  runs.
 - A worker shares no memory with the program or with another worker. What
   it keeps between requests stays in its own instance, so a worker that
   holds a share of the program's data receives it in its first request.
@@ -41,10 +42,10 @@ the program's result would change with the machine.
 How many workers the host runs in parallel. The answer is fixed for the
 guest's lifetime.
 
-### `pub fn spawn() -> Result<Responder, SpawnError> with Worker`
+### `pub fn spawn<effect E>(entry: fn(Message) -> Message with E) -> Result<Responder, SpawnError> with Worker`
 
-Starts a worker, which answers each request sent to the responder with the
-program's `respond`.
+Starts a worker, which answers each request sent to the responder with
+`entry`.
 
 ## Effects
 
@@ -59,14 +60,14 @@ Starting workers on the host's cores.
 How many workers the host runs in parallel. Fixed for the guest's
 lifetime.
 
-#### `fn spawn() -> Result<Responder, SpawnError>`
+#### `fn spawn(entry: u32) -> Result<Responder, SpawnError>`
 
-`#[cm("core:worker/worker@0.1.0#spawn")]`
+`#[cm("core:worker/worker@0.1.0#spawn")]` `#[cm_params("entry")]`
 
 Starts a worker: another instance of this component, whose `respond`
-export answers each request sent to the responder. Dropping the
-responder ends the worker once it has answered the request it is on,
-which a host may interrupt instead.
+export answers each request sent to the responder with `entry`. Dropping
+the responder ends the worker once it has answered the request it is
+on, which a host may interrupt instead.
 
 ## Variants
 

@@ -106,7 +106,7 @@ use crate::escape::quoted;
 use crate::module_path::entry_dir_of;
 use crate::resolve::Shadowed;
 use crate::wit_consume::module_host_leaf_imports;
-use crate::world_registry::{TEST_WORLD, WORKER_RESPOND_FN, WorldExportInfo, WorldInfo};
+use crate::world_registry::{TEST_WORLD, WorldExportInfo, WorldInfo};
 pub use stdlib_snapshot::prelude_names;
 pub use stdlib_snapshot::prewarm as prewarm_stdlib_snapshot;
 pub mod niri;
@@ -2278,19 +2278,6 @@ fn build_after_load<H: CompilerHost>(
         .zip(lib_entry_module.as_ref())
         .map(|(fq, entry)| synthesize_lib_world_info(fq, entry, &lib_surface.submodule_exports));
 
-    // A library's `respond` provides the worker's interface, exported beside
-    // the library's world, from whichever of its modules defines it.
-    let mut worker_respond_origin = None;
-    if sem.export_mappings.serves_worker()
-        && let Some(world) = lib_world_info.as_mut()
-        && let Some(at) = world
-            .exports
-            .iter()
-            .position(|e| e.name == WORKER_RESPOND_FN)
-    {
-        worker_respond_origin = world.exports.remove(at).reexport_origin;
-    }
-
     if options.lib_world.is_some()
         && let Some(world) = lib_world_info.as_ref()
         && let Some(dup) = first_duplicate(world.exports.iter().map(|e| e.name.as_str()))
@@ -2490,15 +2477,7 @@ fn build_after_load<H: CompilerHost>(
 
     // Apply options to package (must be before synthesis)
     let mut package = package;
-    package.set_export_mappings(export_mappings);
-    if let Some(origin) = worker_respond_origin {
-        package
-            .interface_exports
-            .iter_mut()
-            .find(|e| e.name == WORKER_RESPOND_FN)
-            .expect("a program that serves as a worker exports `respond`")
-            .reexport_origin = Some(origin);
-    }
+    package.export_mappings = export_mappings;
     if let Some(world) = options.target_world {
         package.target_world = world;
     }

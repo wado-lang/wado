@@ -894,9 +894,10 @@ fn collect_named_types(ty: &Type, out: &mut IndexMap<String, IndexSet<String>>) 
     }
 }
 
-/// The user function backing `component_export` where `world` is selected:
-/// the origin `pub fn` for an `export use` re-export, otherwise the one
-/// entry-module function providing it ([`ExportMappings::provided_export`]).
+/// The function backing `component_export` where `world` is selected: the
+/// origin `pub fn` for an `export use` re-export or for the worker's
+/// synthesized `respond`, otherwise the one entry-module function providing it
+/// ([`ExportMappings::provided_export`]).
 ///
 /// A world export with no function at all is a missing entry point, never
 /// silently stubbed. The test world exports `test` blocks instead, and reaches
@@ -908,9 +909,14 @@ fn find_export_user_func(
     component_export: ComponentExport<'_>,
 ) -> Result<Rc<RefCell<TirFunction>>, String> {
     let export = component_export.info();
+    assert!(
+        component_export.is_world() || export.reexport_origin.is_some(),
+        "the worker's `respond` is synthesized in `core:worker`"
+    );
     if let Some((origin_module, origin_name)) = &export.reexport_origin {
         assert!(
-            project.export_mappings.iter().all(|m| m.world != world),
+            !component_export.is_world()
+                || project.export_mappings.iter().all(|m| m.world != world),
             "a re-export arises only in a library world, which no `export(…)` can name"
         );
         return project
@@ -940,11 +946,6 @@ fn find_export_user_func(
             first.borrow().name,
             second.borrow().name,
             component_export.key(),
-        )),
-        (None, _) if !component_export.is_world() => Err(format!(
-            "a program that loads `core:worker` exports `{}` for its workers to run: \
-             `export fn {}(request: Message) -> Message`",
-            export.name, export.name
         )),
         (None, _)
             if entry_module

@@ -1252,6 +1252,12 @@ pub fn template_hole_local(serial: u32, k: usize) -> String {
 /// passes treat it as a root, so producer and consumers share this name.
 pub const MODULE_INIT_FUNCTION: &str = "$initialize_module";
 
+/// The global holding the value of a program's `index`th worker entry.
+#[must_use]
+pub fn worker_entry_global(index: usize) -> String {
+    format!("{INTERNAL_PREFIX}worker_entry{INTERNAL_PREFIX}{index}")
+}
+
 /// The function holding one global's initializer. Lowering splices these into
 /// [`MODULE_INIT_FUNCTION`] and drops them.
 #[must_use]

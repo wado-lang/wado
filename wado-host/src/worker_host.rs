@@ -296,6 +296,7 @@ impl worker::Host for WorkerView<'_> {
 impl<U: WorkerState> worker::HostWithStore<U> for WorkerHost {
     fn spawn(
         mut store: Access<'_, U, Self>,
+        entry: u32,
     ) -> wasmtime::Result<Result<Resource<Responder>, SpawnError>> {
         let Some(template) = store.get().ctx.0.clone() else {
             return Ok(Err(SpawnError::Other(Some(
@@ -313,6 +314,7 @@ impl<U: WorkerState> worker::HostWithStore<U> for WorkerHost {
         let ended = Arc::new(AtomicBool::new(false));
         let worker = Worker {
             respond,
+            entry,
             max_memory: template.max_memory,
             ended: Arc::clone(&ended),
         };
@@ -326,6 +328,8 @@ impl<U: WorkerState> worker::HostWithStore<U> for WorkerHost {
 /// What one worker's thread runs.
 struct Worker<T: 'static> {
     respond: WorkersPre<T>,
+    /// Which of the component's entries `respond` runs.
+    entry: u32,
     max_memory: Option<u64>,
     /// Set once its responder is dropped, which interrupts the request it is
     /// answering where its engine ticks an epoch.
@@ -359,7 +363,7 @@ impl<T: WorkerState> Worker<T> {
                 .map_err(trapped);
             while let Some(job) = jobs.recv().await {
                 let reply = match &instance {
-                    Ok(bindings) => answer(&mut store, bindings, job.request)
+                    Ok(bindings) => answer(&mut store, bindings, self.entry, job.request)
                         .await
                         .map_err(trapped),
                     Err(why) => Err(why.clone()),
@@ -381,10 +385,11 @@ fn trapped(error: wasmtime::Error) -> RequestError {
     RequestError::Trapped(format!("{error:#}"))
 }
 
-/// What `respond` answers `request` with.
+/// What `respond` answers `request` with, running `entry`.
 async fn answer<T: WorkerState>(
     store: &mut Store<T>,
     bindings: &Workers,
+    entry: u32,
     request: Parcel,
 ) -> wasmtime::Result<Parcel> {
     store
@@ -393,7 +398,7 @@ async fn answer<T: WorkerState>(
                 .with(|mut access| request.give(&mut access.data_mut().guest_mut().table))?;
             let reply = bindings
                 .core_worker_respond()
-                .call_respond(accessor, message)
+                .call_respond(accessor, entry, message)
                 .await?;
             accessor
                 .with(|mut access| Parcel::take(&mut access.data_mut().guest_mut().table, reply))

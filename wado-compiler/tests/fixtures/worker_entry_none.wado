@@ -1,0 +1,16 @@
+// A program that loads `core:worker` but starts no worker exports no
+// `core:worker/respond`.
+#[allow(unportable_import)]
+use { available_parallelism, Worker } from "core:worker";
+
+export fn run() with Worker {
+    let _ = available_parallelism();
+}
+
+__DATA__
+{
+    "compile_only": true,
+    "wat_lines": [
+        {"not_contains": ["\"core:worker/respond@0.1.0\""]}
+    ]
+}

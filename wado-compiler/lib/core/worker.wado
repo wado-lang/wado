@@ -4,16 +4,17 @@
 //!
 //! [`spawn`] starts a worker and returns a `core:message` `Responder`. A worker
 //! is another instance of the program's own component, and answers each
-//! request with the function the program exports as `respond`:
+//! request with the function `spawn` was given:
 //!
 //! ```wado
-//! export fn respond(request: Message) -> Message { ... }
+//! fn experts(request: Message) -> Message { ... }
+//!
+//! let worker = spawn(experts)?;
 //! ```
 //!
-//! - A program that loads this module exports `respond` beside its world's
-//!   exports, and does not compile without one.
-//! - A program has one `respond`, so its workers tell kinds of work apart by
-//!   the message.
+//! - The function is one the program declares, in any of its modules or
+//!   packages, never a closure: it is the instance's own code that the worker
+//!   runs.
 //! - A worker shares no memory with the program or with another worker. What
 //!   it keeps between requests stays in its own instance, so a worker that
 //!   holds a share of the program's data receives it in its first request.
@@ -29,7 +30,7 @@
 //! does not change. A float sum taken in another order rounds otherwise, and
 //! the program's result would change with the machine.
 
-use { Responder } from "core:message/types.wado";
+use { Message, Responder } from "core:message/types.wado";
 
 pub use { SpawnError, Worker } from "core:worker/worker.wado";
 
@@ -39,8 +40,28 @@ pub fn available_parallelism() -> i32 with Worker {
     return Worker::available_parallelism() as i32;
 }
 
-/// Starts a worker, which answers each request sent to the responder with the
-/// program's `respond`.
-pub fn spawn() -> Result<Responder, SpawnError> with Worker {
-    return Worker::spawn();
+/// Starts a worker, which answers each request sent to the responder with
+/// `entry`.
+pub fn spawn<effect E>(entry: fn(Message) -> Message with E) -> Result<Responder, SpawnError> with Worker {
+    let Some(index) = entry_index(entry) else {
+        panic("a worker's entry is a function the program declares, not a closure");
+    };
+    return Worker::spawn(index);
+}
+
+/// Where `entry` is among the functions the program takes as a worker's entry.
+/// The compiler writes the body.
+#[coverage(off)]
+fn entry_index<effect E>(entry: fn(Message) -> Message with E) -> Option<u32> {
+    // A program that starts a worker keeps `respond`, which nothing it writes
+    // calls.
+    let _ = respond;
+    unreachable();
+}
+
+/// What the entry at `index` answers `request` with. The compiler writes the
+/// body, and exports it as `core:worker/respond`.
+#[coverage(off)]
+fn respond(index: u32, request: Message) -> Message {
+    unreachable();
 }

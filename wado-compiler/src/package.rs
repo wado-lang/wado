@@ -78,7 +78,8 @@ pub struct Package {
     pub lib_world_info: Option<WorldInfo>,
     /// What each `export(World::name)` in the entry module names.
     pub export_mappings: ExportMappings,
-    /// [`ExportMappings::implied_interface_exports`].
+    /// The exports the component carries beside its world's: those of
+    /// `core:worker/respond`, once `synthesis::worker_entries` finds an entry.
     pub interface_exports: Vec<WorldExportInfo>,
     /// The tests kept as component exports (test world only); the rest are
     /// dropped before adapter synthesis so early DCE removes their bodies.
@@ -250,12 +251,6 @@ impl Package {
         self.lib_world_info
             .as_ref()
             .or_else(|| self.world_registry.get(&self.target_world))
-    }
-
-    /// Take `mappings` as what the entry module exports beyond its `export fn`s.
-    pub fn set_export_mappings(&mut self, mappings: ExportMappings) {
-        self.interface_exports = mappings.implied_interface_exports(&self.cm_interface_registry);
-        self.export_mappings = mappings;
     }
 
     /// The selected world's exports. The test world's are its tests, which

@@ -26,13 +26,14 @@ use crate::module_source::ModuleSource;
 use crate::name::to_cm_name;
 use crate::primitive::PrimitiveType;
 use crate::semantics::Semantics;
+use crate::synthesis::worker_entries::worker_entries;
 use crate::tir::{
     ResolvedType, StructDef, TirEnum, TirFlags, TirModule, TirNewtype, TirStruct, TirVariantDecl,
     TypeId,
 };
 use crate::type_table::TypeTable;
 use crate::unparse::unparse_type_into;
-use crate::world_registry::{ExportMappings, WorldRegistry, WorldSurface};
+use crate::world_registry::{ExportMappings, WORKER_RESPOND_FQ, WorldRegistry, WorldSurface};
 
 /// How much of the referenced interface graph to inline into the WIT document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -294,9 +295,6 @@ struct Emitter<'a> {
 /// One exported function gathered from the frontend, before WIT rendering.
 struct ExportedFn {
     name: String,
-    /// The interface it is a function of, where it provides one of
-    /// [`ExportMappings::implied_interface_exports`].
-    interface: Option<String>,
     params: Vec<(String, TypeId)>,
     /// The CM result type, which for an `async` export is what `task return`
     /// delivers.
@@ -374,22 +372,22 @@ impl<'a> Emitter<'a> {
         // Partition exports into world-conformance entry points (`run` /
         // `handle`, which map to a standard export interface like
         // `wasi:cli/run`) and ordinary user exports.
-        // An implied interface is exported as the world's are.
         let mut export_fqs: BTreeSet<String> = BTreeSet::new();
         let mut user_funcs: Vec<StandaloneFunc> = Vec::new();
         for export in &exports {
-            let fq = export.interface.clone().or_else(|| {
-                world_info
-                    .map_or(&[][..], |info| info.exports.as_slice())
+            if let Some(fq) = world_info.and_then(|info| {
+                info.exports
                     .iter()
                     .find(|e| e.name == export.name)
                     .and_then(|e| e.from_interface_fq.clone())
-            });
-            if let Some(fq) = fq {
+            }) {
                 export_fqs.insert(fq);
                 continue;
             }
             user_funcs.push(self.render_function(export)?);
+        }
+        if !worker_entries(self.tir_modules).is_empty() {
+            export_fqs.insert(WORKER_RESPOND_FQ.to_string());
         }
 
         // `full`-scope nested-package bodies need the full type closure over the
@@ -454,10 +452,6 @@ impl<'a> Emitter<'a> {
     /// Exported functions across every loaded user module, in module-then-decl
     /// order, each under the name it provides in `world`.
     fn collect_exported_functions(&self, world: &str) -> Vec<ExportedFn> {
-        let implied = self
-            .cm_interface_registry
-            .map(|registry| self.export_mappings.implied_interface_exports(registry))
-            .unwrap_or_default();
         let mut out = Vec::new();
         for module in self.tir_modules.values() {
             // Only user-authored modules contribute to the WIT contract; the
@@ -472,10 +466,6 @@ impl<'a> Emitter<'a> {
                 let Some(name) = self.export_mappings.provided_export(world, &func) else {
                     continue;
                 };
-                let interface = implied
-                    .iter()
-                    .find(|export| export.name == name)
-                    .and_then(|export| export.from_interface_fq.clone());
                 let params = func
                     .params
                     .iter()
@@ -490,7 +480,6 @@ impl<'a> Emitter<'a> {
                 };
                 out.push(ExportedFn {
                     name: name.to_string(),
-                    interface,
                     params,
                     return_type,
                     is_async: func.is_async,

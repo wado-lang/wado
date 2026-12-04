@@ -7,8 +7,9 @@ use { Message } from "core:message/types.wado";
 /// What a worker runs, exported by a component that starts workers.
 #[cm("core:worker/respond@0.1.0")]
 pub interface Respond {
-    /// Answers `request`. A trap answers it with an error.
+    /// Answers `request` with the component's entry `entry`. A trap answers it
+    /// with an error.
     #[cm("core:worker/respond@0.1.0#respond")]
-    #[cm_params("request")]
-    async fn respond(request: Message) -> AsyncCall<Message>;
+    #[cm_params("entry", "request")]
+    async fn respond(entry: u32, request: Message) -> AsyncCall<Message>;
 }

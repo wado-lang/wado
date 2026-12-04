@@ -156,24 +156,28 @@ a function mapped to `name`.
 
 ## The Worker Interface
 
-A program that loads `core:worker` exports `core:worker/respond` beside what
-the selected world exports, whichever world that is, the test world and a
-library's included. Its `export fn respond` provides it, and a program without
-one does not compile:
+A program that starts a worker exports `core:worker/respond` beside what the
+selected world exports, whichever world that is, the test world and a
+library's included. A worker's entry is a function of type
+`fn(Message) -> Message` the program declares, in any of its modules, and
+`spawn` takes it as a value, through a parameter or not:
 
-<!-- {"fixture":"worker_respond_beside_world.wado", "assert": false} -->
+<!-- {"fixture":"worker_entry_beside_world.wado", "assert": false} -->
 
 ```wado
-export fn respond(request: Message) -> Message {
-    let n = decode::<i32>(&request).unwrap();
-    return encode(&(n * 2)).unwrap();
+fn start(entry: fn(Message) -> Message) -> Result<Responder, SpawnError> with Worker {
+    return spawn(entry);
+}
+
+export fn run() with Worker {
+    let _ = start(tripled);
 }
 ```
 
-Its signature is checked as a world export's is. The interface declares
-`respond` `async`, and a function that is not may provide it: the component
-delivers what it returns. In a library, `respond` is not also one of the
-library's own exports.
+The component's `respond` runs the entry the worker was started with. A
+closure is no entry: `spawn` traps on one. A program that names no entry as a
+value exports no `respond`, and a library's own export named `respond` is
+another export.
 
 ## `wasi:cli/command`
 

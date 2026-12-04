@@ -42,8 +42,9 @@ Two standard library modules:
   responder and gets an answer back. What answers depends on how the program
   got the responder, not on the responder's type.
 - `core:worker` starts workers on the cores of the machine and hands back a
-  responder for each. A worker answers with the function the program exports
-  as `respond`, which is where the `Responder` takes its name.
+  responder for each. A worker answers with the function `spawn` was given,
+  through the component's export `respond`, which is where the `Responder`
+  takes its name.
 
 A channel, in Go or Rust, is a queue that many senders and receivers share, and
 nothing answers. The name is left to that meaning: what this proposal sends
@@ -109,48 +110,64 @@ reach the Windows path.
 
 - `available_parallelism()` is how many workers the machine runs in parallel,
   after the name of the Component Model's built-in.
-- `spawn()` starts a worker and returns its `Responder`. Dropping the
+- `spawn(entry)` starts a worker running `entry` and returns its `Responder`.
+  Dropping the
   responder ends the worker once it has answered the request it is on. A host
   whose engine ticks an epoch, as `wado test`'s does, interrupts that request
   instead.
 - A worker runs the program's own component, and its entry point is the
   interface `core:worker/respond`. The host calls `respond` once per request,
-  in order, and it returns the answer. `spawn` fails with
+  in order, with the index of the worker's entry, and it returns the answer.
+  `spawn` fails with
   `SpawnError::NoRespond` where a component exports none, which one Wado
   compiles never does.
 - A worker keeps what it holds between requests, in its own memory. A worker
   that holds a share of Loam's experts receives the share in its first request
   and computes on it in every later one.
 
-### A program that loads `core:worker` exports `respond`
+### `spawn` takes the function a worker runs
 
-A program that loads `core:worker` exports the interface `core:worker/respond`
-beside what its world exports, and provides it as it provides `run`:
+A worker's entry is a function the program declares, of type
+`fn(Message) -> Message`, in any module or package. `spawn` takes it as a
+value:
 
 ```wado
-export fn respond(request: Message) -> Message with Linear {
+fn experts(request: Message) -> Message with Linear {
     ...
 }
+
+let worker = spawn(experts)?;
 ```
 
-The selected world stays what `wado.toml` or `--world` chose, and `wado run`,
-`wado serve` and `wado test` reach the same `respond`. A program that loads the
-module and lacks a `respond` does not compile, so a worker always has one to
-run. No syntax is added: the export follows from the module the program loads,
-and a program has one `respond`.
+A function value cannot cross to another instance, but its declaration can,
+since every instance runs the same code. The compiler gives each function the
+program takes as a value of an entry's type an index, and holds its value in a
+global of its own, so every value of it is one object. `spawn` finds the index
+by identity and hands it to the host. The program then exports the interface
+`core:worker/respond` beside what its world exports, and its `respond` calls
+the entry at the index it is given.
+
+A closure is no entry: what it captured lives in the starter's instance alone.
+`spawn` traps on one. The selected world stays what `wado.toml` or `--world`
+chose, and the program's own names are untouched, so a library keeps an export
+of its own named `respond`. No syntax is added.
+
+The initializer of an entry's global is no more than the function's name, so
+an entry that starts a worker of its own reads that global. The specification
+lets it: such an initializer runs nothing, and depends on nothing through the
+function.
 
 Three other shapes were set aside:
 
+- One `export fn respond` per program, which every worker runs. A library
+  that starts workers then takes the name from the program that uses it, and
+  a program whose libraries each start workers needs one `respond` that
+  dispatches for all of them.
 - `export(Respond::respond)`, which would let a program export any interface
   by naming it as an `export(…)` target. Only workers need an interface
   exported beside a world, and the general form brings what each interface
   head must settle: its lift, its resource types, and the names it shares with
   the world's exports.
-
-- A type that only a function's name converts to, `spawn(Handler<E>)`, would
-  name each worker's function at the call. It adds a type to the language for
-  one function, and a function value carries no identity that a number across
-  instances could come from.
 - A worker that runs the world's entry point again and branches on its role,
   as Node's `worker_threads` does, adds no export, but each world's entry point
   differs (`wasi:http/service` has no `run`), and every program would begin by
@@ -182,8 +199,8 @@ kernel thread of its own: the parallelism Concurrency.md names for today.
 
 A component's imports are fixed, so a worker is given every import the program
 has, linked as the program's are, with the program's grants. The effect system
-keeps `respond` to the effects it declares, so a `respond` that declares no
-WebGPU effect never opens a device of its own.
+keeps an entry to the effects it declares, so an entry that declares no WebGPU
+effect never opens a device of its own.
 
 Only a `wado` host offers workers, so each binding module of both packages
 carries `#![wado_host_bound(runtime)]`, and the
@@ -225,9 +242,9 @@ module assumes the receiver shares the sender's process.
 ## Roadmap
 
 1. [x] The WIT of `core:message` and `core:worker`, and their Wado modules.
-2. [x] A program that loads `core:worker` exports `core:worker/respond`
-   beside its world's exports, provided by its `export fn respond`, and the
-   specification states the rule.
+2. [x] A program that starts a worker exports `core:worker/respond` beside its
+   world's exports, running the entry `spawn` was given, and the specification
+   states the rule.
 3. [x] The host: instances on threads of their own, in `wado run`,
    `wado test`, `run-webgpu`, `run-pjrt` and `wado exe`, with a `SharedBytes`
    copied into each receiver.
@@ -239,10 +256,10 @@ module assumes the receiver shares the sender's process.
 
 ## Known gaps
 
-- A program has one `respond`, so all its workers run the same entry point and
-  tell kinds of work apart by the message.
+- A generic function is no entry: `spawn` traps on an instance of one, as on a
+  closure.
 - A worker is linked every import its program is, with the program's grants,
-  whatever `respond` declares: the effect system alone keeps `respond` to its
+  whatever its entry declares: the effect system alone keeps the entry to its
   effects.
 - A request a trap ended answers the trap as wasmtime reports it. A panic's
   message reaches the worker's stderr, not the error.
