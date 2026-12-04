@@ -267,11 +267,12 @@ fn git_dependency_with_directory_selects_a_monorepo_subpackage() {
         .stdout(predicate::str::contains("from bar").not());
 }
 
-/// Submodules are populated by default: a git dependency whose repository has a
-/// submodule gets that submodule checked out into the materialized worktree, so
-/// the dependency's full source is present.
+/// A git dependency gets the submodules inside its package and inside every
+/// package it reaches by `path`, and no other: a monorepo's vendored test suites
+/// are not its source, and checking out test262's paths fails on Windows.
+#[cfg(unix)]
 #[test]
-fn git_dependency_materializes_submodules_by_default() {
+fn git_dependency_materializes_the_submodules_its_packages_hold() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let cache = root.join("wado-cache");
@@ -303,32 +304,79 @@ fn git_dependency_materializes_submodules_by_default() {
     git_cfg(&sub, &["add", "-A"]);
     git_cfg(&sub, &["commit", "-q", "-m", "sub"]);
 
-    // The dependency repository embeds it as a submodule.
-    let greet = root.join("greet");
-    fs::create_dir_all(greet.join("src")).unwrap();
-    git_cfg(&greet, &["init", "-q", "-b", "main"]);
-    fs::write(
-        greet.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"greet\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
-    )
-    .unwrap();
-    fs::write(
-        greet.join("src/lib.wado"),
-        "export fn hello() -> String { return \"hi\"; }\n",
-    )
-    .unwrap();
+    let package = |dir: &Path, name: &str, deps: &str| {
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(
+            dir.join("wado.toml"),
+            format!(
+                "[package]\nnamespace = \"acme\"\nname = \"{name}\"\nversion = \"0.1.0\"\n\
+                 lib = \"src/lib.wado\"\n\n{deps}"
+            ),
+        )
+        .unwrap();
+        fs::write(
+            dir.join("src/lib.wado"),
+            "export fn hello() -> String { return \"hi\"; }\n",
+        )
+        .unwrap();
+    };
+    let sub_url = format!("file://{}", sub.display());
+
+    // `shared` is a package of its own repository, holding a submodule, and so
+    // is `inner` below it.
+    let shared = root.join("shared");
+    fs::create_dir_all(&shared).unwrap();
+    git_cfg(&shared, &["init", "-q", "-b", "main"]);
+    package(&shared, "shared", "");
+    package(&shared.join("pkgs/inner"), "inner", "");
+    std::os::unix::fs::symlink("pkgs/inner/src", shared.join("up")).unwrap();
+    git_cfg(&shared, &["submodule", "add", &sub_url, "vendor/reached"]);
     git_cfg(
-        &greet,
-        &[
-            "submodule",
-            "add",
-            &format!("file://{}", sub.display()),
-            "vendor/sub",
-        ],
+        &shared,
+        &["submodule", "add", &sub_url, "pkgs/inner/vendor/deep"],
     );
-    git_cfg(&greet, &["add", "-A"]);
-    git_cfg(&greet, &["commit", "-q", "-m", "greet with submodule"]);
-    let url = format!("file://{}", greet.display());
+    git_cfg(&shared, &["add", "-A"]);
+    git_cfg(&shared, &["commit", "-q", "-m", "shared"]);
+
+    // A monorepo holding `shared` twice as a submodule. `greet` holds a
+    // submodule, reaches the root of `whole`, and reaches `inner` inside
+    // `pkgs/shared`, whose own other submodule stays out. It reaches `extra`
+    // through a symlink, past which `..` climbs as the filesystem climbs. A
+    // last submodule sits outside them all.
+    let mono = root.join("mono");
+    fs::create_dir_all(&mono).unwrap();
+    git_cfg(&mono, &["init", "-q", "-b", "main"]);
+    package(
+        &mono.join("pkgs/greet"),
+        "greet",
+        "[dependencies]\ninner = { path = \"../shared/up/../../inner\" }\n\
+         shared = { path = \"../whole\" }\n\
+         extra = { path = \"alias/../extra\" }\n\
+         linked = { path = \"link\" }\n\
+         into = { path = \"into\" }\n",
+    );
+    package(&mono.join("real/extra"), "extra", "");
+    package(&mono.join("real/linked"), "linked", "");
+    std::os::unix::fs::symlink("../../real/linked", mono.join("pkgs/greet/link")).unwrap();
+    std::os::unix::fs::symlink("../far/pkgs/inner", mono.join("pkgs/greet/into")).unwrap();
+    fs::create_dir_all(mono.join("real/sub")).unwrap();
+    fs::write(mono.join("real/sub/keep.txt"), "").unwrap();
+    std::os::unix::fs::symlink("../../real/sub", mono.join("pkgs/greet/alias")).unwrap();
+    let shared_url = format!("file://{}", shared.display());
+    for (url, path) in [
+        (&sub_url, "pkgs/greet/vendor/own"),
+        (&sub_url, "real/extra/vendor/x"),
+        (&sub_url, "real/linked/vendor/y"),
+        (&shared_url, "pkgs/shared"),
+        (&shared_url, "pkgs/whole"),
+        (&shared_url, "pkgs/far"),
+        (&sub_url, "vendor/other"),
+    ] {
+        git_cfg(&mono, &["submodule", "add", url, path]);
+    }
+    git_cfg(&mono, &["add", "-A"]);
+    git_cfg(&mono, &["commit", "-q", "-m", "mono with submodules"]);
+    let url = format!("file://{}", mono.display());
 
     let app = root.join("app");
     fs::create_dir_all(&app).unwrap();
@@ -336,7 +384,8 @@ fn git_dependency_materializes_submodules_by_default() {
         app.join("wado.toml"),
         format!(
             "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
-             [dependencies]\ngreet = {{ git = \"{url}\", ref = \"main\" }}\n"
+             [dependencies]\n\
+             greet = {{ git = \"{url}\", ref = \"main\", directory = \"pkgs/greet\" }}\n"
         ),
     )
     .unwrap();
@@ -354,7 +403,6 @@ fn git_dependency_materializes_submodules_by_default() {
         .assert()
         .success();
 
-    // The materialized worktree must contain the checked-out submodule file.
     let worktrees = cache
         .join(wado_manifest::cache::git_repo_relative(&url).unwrap())
         .join(".worktrees");
@@ -362,14 +410,69 @@ fn git_dependency_materializes_submodules_by_default() {
         .unwrap()
         .filter_map(Result::ok)
         .map(|e| e.path())
-        .find(|p| p.is_dir())
+        .find(|p| p.join(".git").is_file())
         .expect("a worktree exists");
-    let token = entry.join("vendor/sub/token.txt");
-    assert!(
-        token.is_file(),
-        "submodule file should be checked out at {}",
-        token.display()
-    );
+    let checked_out = |path: &str| entry.join(path).join("token.txt").is_file();
+    assert!(checked_out("pkgs/greet/vendor/own"));
+    assert!(checked_out("pkgs/shared/pkgs/inner/vendor/deep"));
+    assert!(checked_out("real/extra/vendor/x"));
+    assert!(checked_out("real/linked/vendor/y"));
+    assert!(checked_out("pkgs/far/pkgs/inner/vendor/deep"));
+    assert!(checked_out("pkgs/whole/vendor/reached"));
+    assert!(!checked_out("pkgs/shared/vendor/reached"));
+    assert!(!checked_out("vendor/other"));
+
+    // A run interrupted after cloning a submodule and before checking it out
+    // leaves only its `.git` and no package marker. The next run finishes it,
+    // on the path to a package and inside one alike.
+    let leave_only_git = |path: &str| {
+        for e in fs::read_dir(entry.join(path)).unwrap().map(Result::unwrap) {
+            if e.file_name() != ".git" {
+                let p = e.path();
+                if p.is_dir() {
+                    fs::remove_dir_all(p)
+                } else {
+                    fs::remove_file(p)
+                }
+                .unwrap();
+            }
+        }
+    };
+    leave_only_git("pkgs/far");
+    leave_only_git("pkgs/greet/vendor/own");
+    fs::remove_dir_all(format!("{}.packages", entry.display())).unwrap();
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .env("GIT_CONFIG_GLOBAL", &gitconfig)
+        .arg("fetch")
+        .assert()
+        .success();
+    assert!(checked_out("pkgs/far/pkgs/inner/vendor/deep"));
+    assert!(checked_out("pkgs/greet/vendor/own"));
+}
+
+/// An inline `directory` is held to the rule a manifest's is: one climbing out
+/// of the repository is refused before anything is fetched.
+#[test]
+fn inline_git_directory_outside_the_repository_is_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let script_dir = tmp.path().join("script");
+    fs::create_dir_all(&script_dir).unwrap();
+    fs::write(
+        script_dir.join("main.wado"),
+        "use { hello } from \"greet\" with { git: \"file:///nowhere\", ref: \"main\", directory: \"../up\" };\n\n\
+         export fn run() {\n    hello();\n}\n",
+    )
+    .unwrap();
+
+    wado_in(&script_dir)
+        .env("WADO_ROOT", tmp.path().join("wado-cache"))
+        .args(["run", "main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "must name a directory inside the repository",
+        ));
 }
 
 /// A single-file script (no `wado.toml`) pins a git source inline on the `use`
