@@ -92,8 +92,8 @@ mise run lean-translate
 
 This first writes the words Lean reads as tokens, which `wado lean` quotes in a
 name, to `wado-compiler/src/lean_reserved_words.txt`. It then translates
-`adler32`, `adler32_linear`, `adler32_combine`, `crc32` and `crc32_combine` from `core:zlib`'s
-source, the functions of `harness/loops.wado`, `harness/traps.wado` and
+`adler32`, `adler32_linear`, `adler32_combine`, `crc32` and `crc32_combine`
+from `core:zlib`'s source, the functions of `harness/loops.wado`, `harness/traps.wado` and
 `harness/globals.wado`, and `inflate` and `deflate` of
 `harness/zlib_entry.wado`, into `Translated/`, which `.gitignore` keeps out of
 the repository. Last, it builds `TranslatedChecksums.lean`,
