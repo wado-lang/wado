@@ -1285,7 +1285,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     }
 
     /// Bind a parameter in its function's body frame. A default is walked for
-    /// the facts it records only; reify re-emits it at each call site.
+    /// the facts it records only; reify emits it in the defaults' holder and
+    /// at each call site.
     fn bind_fn_param(
         &mut self,
         param: &ast::Param,
@@ -1296,6 +1297,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         if let Some(default_ast) = &param.default {
             self.check_param_default(default_ast, type_id, type_params, ctx);
         }
+        self.bind_body_param(param, type_id, ctx);
+    }
+
+    /// Bind a parameter in its function's body frame, leaving its default to
+    /// the walk of the declaration.
+    fn bind_body_param(&mut self, param: &ast::Param, type_id: TypeId, ctx: &mut FunctionContext) {
         self.refuse_held_mut_ref(type_id, Holder::Param, param.span);
         ctx.add_local_at(
             param.name.clone(),
@@ -2027,8 +2034,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let return_type = sig.return_type.unwrap_or(TypeTable::UNIT);
             let mut ctx = FunctionContext::new(return_type, func.name.clone());
             assert_eq!(sig.param_types.len(), func.params.len());
+            // [`Self::resolve_trait_param_defaults`] walks the defaults.
             for (param, &ty) in func.params.iter().zip(&sig.param_types) {
-                scope.bind_fn_param(param, ty, &func.type_params, &mut ctx);
+                scope.bind_body_param(param, ty, &mut ctx);
             }
             scope.walk_fn_body(func, return_type, &mut ctx);
         }
@@ -2041,7 +2049,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// [`Self::resolve_operation_param_defaults`] for a `trait`'s methods, whose
     /// scope binds `Self` as a slot rather than a concrete type.
     pub(super) fn resolve_trait_param_defaults(&mut self, trait_decl: &ast::TraitDecl) {
-        let methods = bodiless_with_defaults(&trait_decl.methods);
+        let methods = trait_methods_with_defaults(&trait_decl.methods);
         if methods.is_empty() {
             return;
         }
@@ -2544,10 +2552,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     }
 
     /// Walk each operation's parameter defaults in the declaring scope, the way
-    /// [`Self::resolve_function`] walks a free function's. A call site re-emits
-    /// the default from the AST, and reads back what this walk records: the
-    /// default's expression types, and the use→def edges that keep what it names
-    /// alive.
+    /// [`Self::resolve_function`] walks a free function's. The defaults' holder
+    /// and each call site emit the default from the AST, and read back what
+    /// this walk records: the default's expression types, and the use→def edges
+    /// that keep what it names alive.
     pub(super) fn resolve_operation_param_defaults(
         &mut self,
         owner: DefId,
@@ -3184,11 +3192,26 @@ impl TypeSystem {
 /// The methods giving a parameter a default that no body walk reaches. A
 /// method with a body walks its defaults in that body, and walking them again
 /// would rewrite facts one body already settled from another.
-fn bodiless_with_defaults(methods: &[ast::Function]) -> Vec<&ast::Function> {
+pub(super) fn bodiless_with_defaults(methods: &[ast::Function]) -> Vec<&ast::Function> {
     methods
         .iter()
-        .filter(|m| m.body.is_none() && m.params.iter().any(|p| p.default.is_some()))
+        .filter(|m| m.body.is_none() && has_default(m))
         .collect()
+}
+
+/// The trait methods giving a parameter a default, with a body or without. A
+/// trait body is walked within [`Elaborator::restoring_decls`], which keeps
+/// nothing a default declares, so the declaration walks them all. A clause
+/// holder restates its method's parameters, defaults and all.
+pub(super) fn trait_methods_with_defaults(methods: &[ast::Function]) -> Vec<&ast::Function> {
+    methods
+        .iter()
+        .filter(|m| !m.is_contract_holder() && has_default(m))
+        .collect()
+}
+
+fn has_default(method: &ast::Function) -> bool {
+    method.params.iter().any(|p| p.default.is_some())
 }
 
 /// Which declaration an operation belongs to. A resource's operations take a

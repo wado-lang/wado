@@ -303,24 +303,30 @@ pub(crate) fn rehydrate_tir_module(
     new_module.functions = snap_module
         .functions
         .iter()
-        .filter(|rc| kept_by(live, &rc.borrow()))
+        .filter(|rc| kept_by(Some(live), &rc.borrow()))
         .map(|rc| clone_fn_rc(rc, fn_remap))
         .collect();
     new_module
 }
 
-/// Whether the program keeps `f`, given the declarations liveness reached.
-/// An `unchecked` twin goes with the function it was split from. Any other
-/// synthesized function declares nothing, so nothing in the graph can name it
-/// and it is never dropped. Nor is a declaration stating its facts: the call
-/// naming it may be one synthesis mints later, and link snapshots it.
-pub(crate) fn kept_by(live: &IndexSet<DefId>, f: &TirFunction) -> bool {
-    let declaration = if let FunctionKind::UncheckedTwin { of } = f.kind {
-        Some(of)
-    } else {
-        f.def_id
+/// Whether the program keeps `f`, given the declarations liveness reached, or
+/// every declaration where `live` is `None`, as a snapshot being built does.
+/// An `unchecked` twin goes with the function it was split from, and a defaults
+/// holder, which nothing calls, never stays. Any other synthesized function
+/// declares nothing, so nothing in the graph can name it and it is never
+/// dropped. Nor is a declaration stating its facts: the call naming it may be
+/// one synthesis mints later, and link snapshots it.
+pub(crate) fn kept_by(live: Option<&IndexSet<DefId>>, f: &TirFunction) -> bool {
+    let declaration = match f.kind {
+        FunctionKind::UncheckedTwin { of } => Some(of),
+        FunctionKind::DefaultsHolder { .. } => return false,
+        FunctionKind::Regular
+        | FunctionKind::ValueCopy { .. }
+        | FunctionKind::ContractReport
+        | FunctionKind::FnCanonicalDispatch { .. } => f.def_id,
     };
-    declaration.is_none_or(|def| f.declared.is_some() || live.contains(&def))
+    declaration
+        .is_none_or(|def| f.declared.is_some() || live.is_none_or(|live| live.contains(&def)))
 }
 
 fn clone_fn_rc(
