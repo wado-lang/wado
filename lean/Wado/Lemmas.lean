@@ -161,7 +161,6 @@ theorem high_half (a b : Nat) (ha : a < 65536) (hb : b < 65536) :
   simp only [Nat.reduceMod, Nat.reducePow]
   omega
 
-/-- `a ||| b * 65536` for `a` below `2 ^ 16`. -/
 theorem or_mul65536 (a b : Nat) (ha : a < 65536) : a ||| b * 65536 = b * 65536 + a := by
   rw [Nat.or_comm, Nat.mul_comm, show (65536 : Nat) = 2 ^ 16 from rfl,
     ← Nat.two_pow_add_eq_or_of_lt (i := 16) (by omega)]

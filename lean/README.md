@@ -127,29 +127,30 @@ stops matching them.
 - `crc32_eq_spec`: the table-driven CRC-32 the oracle runs equals the
   bit-at-a-time definition. `bv_decide` proves the step that makes a table
   possible: the eight bit steps of a byte split into those of its low byte and
-  a shift. Its proof
-  trusts the compiler's evaluation of the SAT certificate checker, which
-  `#print axioms` lists as `_native` axioms.
+  a shift. Its proof trusts the compiler's evaluation of the SAT certificate
+  checker, which `#print axioms` lists as `_native` axioms.
 - `TranslatedAdler32.adler32_eq`: the translated `adler32` of any bytes a
   `List<u8>` can hold returns `Zlib.adler32` of them and leaves memory as it
   was, from any memory and with fuel of a sixteenth of the bytes plus 17.
   `adler32_yields` states it for starting sums below 65521, as a checksum
-  holds them, and any offset and length within the bytes. The
-  translation reduces both sums once per 5552 bytes; the proof shows that no
-  sum reaches 2^32 in between, and that one reduction then equals one per byte.
+  holds them, and any offset and length within the bytes. The translation
+  reduces both sums once per 5552 bytes; the proof shows that no sum reaches
+  2^32 in between, and that one reduction then equals one per byte.
   The proof uses only Lean's standard axioms.
 - `TranslatedAdler32Linear.adler32_linear_eq`: the translated SIMD
-  `adler32_linear`, which decompression's checksum check and compression at
-  level 1 and above call, returns `Zlib.adler32` of fewer than 2^31 bytes that
-  linear memory holds, written, at the array's block, and leaves memory as it
-  was. Fuel of a sixteenth of the bytes plus 2049 suffices. `checked_yields`
-  states it for starting sums below 65521 and any offset and length the
-  contract admits. The translation sums up to 2048 blocks of 16 bytes in four
-  32-bit lanes each of `sums`, `prefix_sums` and `weighted`, then folds them
-  into the two sums once. The proof shows that this equals the bytes one at a
-  time (`go_blocks`), and that no lane reaches 2^31 (`lanes_lt`), so the
-  signed lane extract reads each as it is. The proof uses only Lean's standard
-  axioms.
+  `adler32_linear` returns `Zlib.adler32` of its bytes and leaves memory as it
+  was. Decompression's checksum check calls it, and so does compression at
+  level 1 and above. The theorem takes fewer than 2^31 bytes, each written in
+  linear memory at the array's block, and fuel of a sixteenth of the bytes
+  plus 2049. `checked_yields` states it for starting sums below 65521 and any
+  offset and length the contract admits.
+
+  The translation keeps three vectors, `sums`, `prefix_sums` and `weighted`,
+  each of four 32-bit lanes. It adds up to 2048 blocks of 16 bytes into them,
+  then folds them into the two sums once. `go_blocks` proves that the fold
+  equals taking the bytes one at a time. `lanes_lt` proves that no lane
+  reaches 2^31, so the signed lane extract reads each lane as it is. The proofs
+  use only Lean's standard axioms.
 
 ### Choices the RFCs leave to a decoder
 
