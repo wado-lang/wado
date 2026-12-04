@@ -3533,7 +3533,7 @@ impl Monomorphizer {
                     local_index: temp_local_idx,
                     is_mut: false,
                     type_id: iterable_type,
-                    value: Some(iterable.clone()),
+                    value: Some(TirExpr::clone(iterable)),
                     storage: LetStorage::Planned,
                 },
                 span,
@@ -4433,7 +4433,7 @@ fn try_lower_comparison(
         );
 
         let method_call = TirExprKind::method_call(
-            Box::new(receiver),
+            receiver,
             FunctionRef {
                 module_source: method_module,
                 name: mangled_name,
@@ -4479,7 +4479,7 @@ fn try_lower_comparison(
 
         let cmp_call = TirExpr::new(
             TirExprKind::method_call(
-                Box::new(receiver),
+                receiver,
                 FunctionRef {
                     module_source: method_module,
                     name: mangled_name,

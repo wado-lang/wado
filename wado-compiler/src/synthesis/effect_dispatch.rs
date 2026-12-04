@@ -36,7 +36,7 @@ use crate::tir::{
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
 use crate::world_registry::GuestCallback;
-use crate::{Span, hashmap, tir, token};
+use crate::{Span, tir, token};
 
 /// An effect or resource **declaration**. `EffectMeta` carries its *template*
 /// operation list, shared across every instantiation. Call-site dispatch needs
@@ -1133,7 +1133,7 @@ fn build_resource_fallback_call(
         let receiver = iter.next().expect("instance op has receiver param");
         let rest: Vec<CallArg> = iter.map(|e| CallArg::new(e, false)).collect();
         TirExpr::new(
-            TirExprKind::method_call(Box::new(receiver), func_ref, vec![], rest),
+            TirExprKind::method_call(receiver, func_ref, vec![], rest),
             return_type,
             span,
         )
@@ -2314,7 +2314,7 @@ fn build_handler_op_closure(
             handler_type,
             span,
         );
-        TirExprKind::method_call(Box::new(receiver), template, vec![], arg_call_args)
+        TirExprKind::method_call(receiver, template, vec![], arg_call_args)
     } else {
         TirExprKind::Call {
             func: Box::new(static_handler_method_ref(
@@ -2363,7 +2363,7 @@ fn build_handler_op_closure(
             body: Box::new(body),
             captures,
             functor_id: None,
-            address_taken_locals: hashmap::IndexSet::default(),
+            address_taken_locals: Box::default(),
             // Synthetic dispatch closure; no body-level let-bindings.
             body_locals: Vec::new(),
         },
@@ -2441,7 +2441,7 @@ fn build_trap_closure(
             body: Box::new(trap_call),
             captures: Vec::new(),
             functor_id: None,
-            address_taken_locals: hashmap::IndexSet::default(),
+            address_taken_locals: Box::default(),
             // Synthetic trap stub; no body-level let-bindings.
             body_locals: Vec::new(),
         },
@@ -2492,7 +2492,7 @@ fn build_default_closure(
             body: Box::new(body),
             captures: Vec::new(),
             functor_id: None,
-            address_taken_locals: hashmap::IndexSet::default(),
+            address_taken_locals: Box::default(),
             body_locals: Vec::new(),
         },
         func_type,
@@ -2531,7 +2531,7 @@ fn build_forward_closure(
             body: Box::new(body),
             captures: Vec::new(),
             functor_id: None,
-            address_taken_locals: hashmap::IndexSet::default(),
+            address_taken_locals: Box::default(),
             // Synthetic forwarding stub; no body-level let-bindings.
             body_locals: Vec::new(),
         },

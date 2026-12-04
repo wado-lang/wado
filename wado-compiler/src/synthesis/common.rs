@@ -536,7 +536,7 @@ pub fn if_stmt(condition: TirExpr, then_block: TirBlock, else_block: Option<TirB
         TirStmtKind::If {
             condition,
             then_block,
-            else_block,
+            else_block: else_block.map(Box::new),
         },
         synth_span(),
     )
@@ -630,7 +630,10 @@ pub fn cm_canonical_call(
 
 fn cm_target_call(target: CmCallTarget, args: Vec<TirExpr>, return_type: TypeId) -> TirExpr {
     TirExpr::new(
-        TirExprKind::CmRawCall { target, args },
+        TirExprKind::CmRawCall {
+            target: Box::new(target),
+            args,
+        },
         return_type,
         synth_span(),
     )
@@ -710,7 +713,7 @@ pub fn case_chain(disc: impl Fn() -> TirExpr, arms: Vec<(i32, TirBlock)>, ty: Ty
             TirExprKind::If {
                 condition: Box::new(condition),
                 then_branch: arm,
-                else_branch: Some(chain),
+                else_branch: Some(Box::new(chain)),
             },
             ty,
             synth_span(),
@@ -850,7 +853,7 @@ pub fn generic_method_call(
     let mangled_name = info.to_mangled_name();
     TirExpr::new(
         TirExprKind::method_call(
-            Box::new(receiver),
+            receiver,
             FunctionRef {
                 module_source: method_module_source,
                 name: mangled_name,
@@ -882,7 +885,7 @@ pub fn generic_method_call_monomorphized(
     let mangled_name = info.to_mangled_name();
     TirExpr::new(
         TirExprKind::method_call(
-            Box::new(receiver),
+            receiver,
             FunctionRef {
                 module_source: method_module_source,
                 name: mangled_name.clone(),
@@ -1002,7 +1005,7 @@ pub fn write_str_stmt(
     let arg = TirExpr::new(TirExprKind::StringLiteral(text.into()), string_type, span);
     let call = TirExpr::new(
         TirExprKind::method_call(
-            Box::new(fmt),
+            fmt,
             FunctionRef {
                 module_source: ModuleSource::format(),
                 name: format!("{formatter_name}::write_str"),

@@ -459,7 +459,7 @@ fn build_literal_spread_call(
     );
     TirExpr::new(
         TirExprKind::method_call(
-            Box::new(receiver),
+            receiver,
             literal_callee_ref(spread),
             vec![],
             vec![CallArg::new(base, false)],
@@ -2517,7 +2517,10 @@ impl<'a> Reify<'a> {
                 value: Some(value),
                 storage: LetStorage::Planned,
             },
-            pattern => TirStmtKind::LetDestructure { pattern, value },
+            pattern => TirStmtKind::LetDestructure {
+                pattern: Box::new(pattern),
+                value,
+            },
         };
         TirStmt::new(kind, span)
     }
@@ -3456,10 +3459,10 @@ impl<'a> Reify<'a> {
                     vec![TirStmt::new(TirStmtKind::Expr(rendered), span)],
                     span,
                 ),
-                else_branch: Some(TirBlock::new(
+                else_branch: Some(Box::new(TirBlock::new(
                     vec![TirStmt::new(TirStmtKind::Expr(marker), span)],
                     span,
-                )),
+                ))),
             },
             string_type,
             span,
@@ -3511,10 +3514,10 @@ impl<'a> Reify<'a> {
                 )],
                 span,
             ),
-            else_branch: Some(TirBlock::new(
+            else_branch: Some(Box::new(TirBlock::new(
                 vec![TirStmt::new(TirStmtKind::Expr(inspected), span)],
                 span,
-            )),
+            ))),
         });
         (choice, None)
     }
@@ -4353,7 +4356,7 @@ impl<'a> Reify<'a> {
 
         TirStmt::new(
             TirStmtKind::VariadicForOf {
-                iterable,
+                iterable: Box::new(iterable),
                 binding_name,
                 binding_local,
                 is_mut,
@@ -4703,7 +4706,7 @@ impl<'a> Reify<'a> {
                         TirExprKind::If {
                             condition: Box::new(condition),
                             then_branch: inner_block,
-                            else_branch: else_block.cloned(),
+                            else_branch: else_block.cloned().map(Box::new),
                         },
                         value,
                         span,
@@ -4711,7 +4714,7 @@ impl<'a> Reify<'a> {
                     None => TirStmtKind::If {
                         condition,
                         then_block: inner_block,
-                        else_block: else_block.cloned(),
+                        else_block: else_block.cloned().map(Box::new),
                     },
                 };
                 TirStmt::new(kind, span)
@@ -4738,7 +4741,7 @@ impl<'a> Reify<'a> {
                     TirStmtKind::If {
                         condition,
                         then_block,
-                        else_block,
+                        else_block: else_block.map(Box::new),
                     },
                     if_stmt.span,
                 )
@@ -4819,7 +4822,7 @@ impl<'a> Reify<'a> {
             TirExprKind::If {
                 condition: Box::new(condition),
                 then_branch,
-                else_branch,
+                else_branch: else_branch.map(Box::new),
             },
             recorded_type,
             if_expr.span,
@@ -5845,7 +5848,10 @@ impl<'a> Reify<'a> {
             false,
         );
         let mut stmts = vec![TirStmt::new(
-            TirStmtKind::LetDestructure { pattern, value },
+            TirStmtKind::LetDestructure {
+                pattern: Box::new(pattern),
+                value,
+            },
             span,
         )];
         for (place, (name, index, type_id)) in places.into_iter().zip(bindings) {
@@ -6922,7 +6928,7 @@ impl<'a> Reify<'a> {
                 body: Box::new(body),
                 captures,
                 functor_id: None,
-                address_taken_locals,
+                address_taken_locals: Box::new(address_taken_locals),
                 body_locals,
             },
             func_type,
@@ -9127,12 +9133,12 @@ impl<'a> Reify<'a> {
                 .map(|gi| gi.type_args)
                 .unwrap_or_default();
             return TirExpr::new(
-                TirExprKind::FuncRef {
-                    module_source: self.current_module_source.clone(),
-                    name: ident.name.clone(),
+                TirExprKind::func_ref(
+                    self.current_module_source.clone(),
+                    ident.name.clone(),
                     type_args,
-                    template: self.template_at(ident.id),
-                },
+                    self.template_at(ident.id),
+                ),
                 recorded_type,
                 ident.span,
             );
@@ -9151,12 +9157,12 @@ impl<'a> Reify<'a> {
                 .map(|gi| gi.type_args)
                 .unwrap_or_default();
             return TirExpr::new(
-                TirExprKind::FuncRef {
-                    module_source: import_src,
-                    name: original_name,
+                TirExprKind::func_ref(
+                    import_src,
+                    original_name,
                     type_args,
-                    template: Some(self.tysys.signatures.declared_template(def)),
-                },
+                    Some(self.tysys.signatures.declared_template(def)),
+                ),
                 recorded_type,
                 ident.span,
             );
@@ -9176,12 +9182,12 @@ impl<'a> Reify<'a> {
                 .map(|gi| gi.type_args)
                 .unwrap_or_default();
             return TirExpr::new(
-                TirExprKind::FuncRef {
-                    module_source: symbol.module_source().clone(),
-                    name: symbol.name.clone(),
+                TirExprKind::func_ref(
+                    symbol.module_source().clone(),
+                    symbol.name.clone(),
                     type_args,
-                    template: self.template_at(ident.id),
-                },
+                    self.template_at(ident.id),
+                ),
                 recorded_type,
                 ident.span,
             );
@@ -9641,7 +9647,7 @@ impl<'a> Reify<'a> {
             lowered
         } else {
             TirPattern::PerInstance {
-                pattern,
+                pattern: Box::new(pattern),
                 scrutinee_type,
                 span: site,
             }
@@ -9786,7 +9792,13 @@ impl<'a> Reify<'a> {
         if is_mut {
             ctx.make_mutable(&collect_pattern_bindings_with_index(&pattern));
         }
-        TirStmt::new(TirStmtKind::LetDestructure { pattern, value }, span)
+        TirStmt::new(
+            TirStmtKind::LetDestructure {
+                pattern: Box::new(pattern),
+                value,
+            },
+            span,
+        )
     }
 
     /// `site` is where a diagnostic about the pattern points: the arm or
@@ -11091,7 +11103,7 @@ fn build_tir_method_call(
     span: Span,
 ) -> TirExpr {
     TirExpr::new(
-        TirExprKind::method_call(Box::new(receiver), func, type_args, args),
+        TirExprKind::method_call(receiver, func, type_args, args),
         return_type,
         span,
     )

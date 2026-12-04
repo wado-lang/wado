@@ -249,7 +249,7 @@ impl TirRefVisitor for CalleeCollector<'_> {
                 module_source,
                 name,
                 ..
-            } => Some((module_source, name)),
+            } => Some((&**module_source, name)),
             _ => None,
         };
         if let Some((module_source, name)) = named

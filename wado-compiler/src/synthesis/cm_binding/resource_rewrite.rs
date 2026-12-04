@@ -1330,7 +1330,7 @@ fn synthesize_stream_lift_func(
     let push = list_method("push");
     let push_call = TirExpr::new(
         TirExprKind::method_call(
-            Box::new(local_ref(arr_idx, "arr", array_type_id)),
+            local_ref(arr_idx, "arr", array_type_id),
             FunctionRef {
                 module_source: ModuleSource::list(),
                 name: push.to_mangled_name(),
@@ -1937,7 +1937,7 @@ pub(crate) fn resource_drop_call(
         method_info: Some(info),
     };
     TirExpr::new(
-        TirExprKind::method_call(Box::new(resource), func, vec![], vec![]),
+        TirExprKind::method_call(resource, func, vec![], vec![]),
         TypeTable::UNIT,
         synth_span(),
     )
@@ -1980,7 +1980,7 @@ pub(crate) fn end_drop_call(end: TirExpr, end_type: TypeId, tt: &TypeTable) -> T
         method_info: Some(info),
     };
     TirExpr::new(
-        TirExprKind::method_call(Box::new(end), func, vec![], vec![]),
+        TirExprKind::method_call(end, func, vec![], vec![]),
         TypeTable::UNIT,
         synth_span(),
     )

@@ -345,7 +345,7 @@ fn key_get_byte_as_i32_expr(
     func.retarget_to_unchecked_twin();
     let get_byte_call = TirExpr::new(
         TirExprKind::method_call(
-            Box::new(key_ref),
+            key_ref,
             func,
             vec![],
             vec![CallArg::new(index_expr, false)],
@@ -368,7 +368,7 @@ fn key_get_byte_as_i32_expr(
 fn byte_slice_len_expr(key_ref: TirExpr, span: Span, compiler_items: &CompilerItems) -> TirExpr {
     let func = byte_slice_method(CompilerItem::ByteSliceLen, None, compiler_items);
     TirExpr::new(
-        TirExprKind::method_call(Box::new(key_ref), func, vec![], vec![]),
+        TirExprKind::method_call(key_ref, func, vec![], vec![]),
         TypeTable::I32,
         span,
     )

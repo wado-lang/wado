@@ -628,7 +628,7 @@ pub(super) fn list_element(
     );
     TirExpr::new(
         TirExprKind::method_call(
-            Box::new(borrow_list(list, ctx)),
+            borrow_list(list, ctx),
             FunctionRef {
                 module_source: ModuleSource::list(),
                 name: info.to_mangled_name(),
@@ -976,7 +976,7 @@ pub(super) fn synthesize_lower_map_to_buffer(
         opt_tid,
         TirExpr::new(
             TirExprKind::method_call(
-                Box::new(local_ref(iter_local, "$map_iter", iter_tid)),
+                local_ref(iter_local, "$map_iter", iter_tid),
                 FunctionRef {
                     module_source: iter_source,
                     name: next_mangled,

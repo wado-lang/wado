@@ -1075,7 +1075,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 condition,
                 then_block,
                 else_block,
-            } => self.if_stmt(condition, then_block, else_block.as_ref())?,
+            } => self.if_stmt(condition, then_block, else_block.as_deref())?,
             TirStmtKind::Loop { body } => self.loop_stmt(body)?,
             TirStmtKind::LabeledBlock { label, block } => self.labeled(label, block)?,
             TirStmtKind::Break { label, value: None } => {
@@ -1352,7 +1352,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 condition,
                 then_branch,
                 else_branch,
-            } => self.if_stmt(condition, then_branch, else_branch.as_ref())?,
+            } => self.if_stmt(condition, then_branch, else_branch.as_deref())?,
             TirExprKind::Block(block) => self.block(block)?,
             TirExprKind::Unit => {}
             TirExprKind::Call { func, .. } if func.is_builtin_named("cold_path") => {}

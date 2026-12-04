@@ -2193,7 +2193,7 @@ impl TirRefVisitor for StoresWalker<'_> {
                 ..
             } => {
                 let referenced = FunctionRef {
-                    module_source: module_source.clone(),
+                    module_source: crate::module_source::ModuleSource::clone(module_source),
                     name: name.clone(),
                     template: None,
                     monomorph_info: None,

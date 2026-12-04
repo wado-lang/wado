@@ -1795,7 +1795,7 @@ fn generate_template_tail_fn(
     );
     let receiver = ref_expr(segment, tail_view.string_ref_type, span);
     let read = TirExpr::new(
-        TirExprKind::method_call(Box::new(receiver), tail_view.view.clone(), vec![], vec![]),
+        TirExprKind::method_call(receiver, tail_view.view.clone(), vec![], vec![]),
         tail_view.view_type,
         span,
     );
@@ -3813,7 +3813,7 @@ fn generate_eq_from_cmp_fn(
         .expect("a written `cmp` is its block's method");
     let order = TirExpr::new(
         TirExprKind::method_call(
-            Box::new(local_expr(0, "self", ref_type, span)),
+            local_expr(0, "self", ref_type, span),
             FunctionRef {
                 module_source: template.home(&trait_env.defs),
                 name: cmp.method_info.to_mangled_name(),
@@ -4478,8 +4478,12 @@ fn generate_enum_display_fn(
             TirExprKind::If {
                 condition: Box::new(cond),
                 then_branch: then_block,
-                else_branch: chain
-                    .map(|e| TirBlock::new(vec![TirStmt::new(TirStmtKind::Expr(e), span)], span)),
+                else_branch: chain.map(|e| {
+                    Box::new(TirBlock::new(
+                        vec![TirStmt::new(TirStmtKind::Expr(e), span)],
+                        span,
+                    ))
+                }),
             },
             TypeTable::UNIT,
             span,
@@ -4649,7 +4653,7 @@ fn extern_handle_inspect_body(
                 TirExprKind::If {
                     condition: Box::new(is_owner),
                     then_branch: common::block(vec![common::expr_stmt(owner_name)]),
-                    else_branch: Some(common::block(vec![common::expr_stmt(otherwise)])),
+                    else_branch: Some(Box::new(common::block(vec![common::expr_stmt(otherwise)]))),
                 },
                 string_type,
                 synth_span(),
@@ -5017,7 +5021,7 @@ pub(super) fn trait_call_on_type(
     let fn_name = info.to_mangled_name();
     TirExpr::new(
         TirExprKind::method_call(
-            Box::new(receiver),
+            receiver,
             FunctionRef {
                 module_source: impl_module,
                 name: fn_name,

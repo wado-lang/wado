@@ -73,7 +73,7 @@ impl TirRefVisitor for CallsOut<'_> {
                 module_source,
                 name,
                 ..
-            } => Some((module_source, name)),
+            } => Some((&**module_source, name)),
             _ => None,
         };
         if let Some((module_source, name)) = callee
