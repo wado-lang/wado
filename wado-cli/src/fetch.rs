@@ -65,9 +65,9 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
         .await
         .map_err(|e| CliExit::error(format!("resolving dependencies: {e}")))?;
 
-    // The lock names no directory, so only the project's own git dependencies,
-    // which the language server reads, get their package's submodules here; a
-    // transitive one gets them when a compile reaches it.
+    // The lock names no directory, so only the project's own git dependencies
+    // get their package's submodules here; a transitive one is checked out, and
+    // gets them when a compile reaches it.
     let directories: IndexMap<String, Option<String>> = project
         .manifest
         .dependencies

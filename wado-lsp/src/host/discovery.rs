@@ -341,11 +341,10 @@ fn git_dependency_entry(
         cache_root().ok_or_else(|| format!("no cache root for {name:?}; set `WADO_ROOT`"))?;
     let relative = wado_manifest::cache::git_worktree_relative(url, version, resolved_ref)
         .ok_or_else(|| format!("cannot place {name:?} in the cache (bad git url {url:?})"))?;
-    // The package's marker is written last, once it and the submodules it reads
-    // are checked out, so a cold or in-progress one points at `wado fetch`.
-    let marker = root.join(wado_manifest::cache::git_package_ready_relative(
-        &relative, directory,
-    ));
+    // The checkout's marker, not the package's: `wado fetch` checks out every
+    // git package but knows the directory of only the project's own, so it
+    // writes a package marker for those alone.
+    let marker = root.join(wado_manifest::cache::git_checkout_ready_relative(&relative));
     if !marker.is_file() {
         return Err(format!("{name:?} is not cached; run `wado fetch`"));
     }
