@@ -605,6 +605,10 @@ pub(crate) struct Reify<'a> {
     /// The ownership of the body being reified, which says what
     /// [`Self::reify_expr`] marks `Move`. `None` outside a body.
     pub(crate) body_ownership: Option<Rc<BodyOwnership>>,
+    /// The modules reify leaves out. See [`Self::copying_from`].
+    pub(crate) left_out: &'a IndexSet<ModuleSource>,
+    /// Whether the code reified so far copies text from one of them.
+    pub(crate) copied_left_out: bool,
 }
 
 /// What decides the places a body moves.
@@ -715,6 +719,7 @@ impl<'a> Reify<'a> {
         all_module_semantics: &'a IndexMap<ModuleSource, Rc<ModuleSemantics>>,
         symbols: &'a SymbolTable,
         loaded_modules: &'a IndexMap<ModuleSource, Module>,
+        left_out: &'a IndexSet<ModuleSource>,
     ) -> Self {
         Self {
             tysys,
@@ -745,6 +750,8 @@ impl<'a> Reify<'a> {
             probes_emitted: IndexSet::default(),
             probes_without_instance: IndexSet::default(),
             body_ownership: None,
+            left_out,
+            copied_left_out: false,
         }
     }
 
@@ -5512,11 +5519,14 @@ impl<'a> Reify<'a> {
                         let expected_field_ty = substitute(this, *raw_ty);
                         // A default's free names resolve in the struct's module.
                         let value = ctx.with_caller_bindings_hidden(|ctx| {
-                            this.with_module_perspective(&struct_module, |this| {
+                            this.copying_from(&struct_module, |this| {
                                 this.with_expr_ownership(default_expr, |this| {
                                     this.reify_expr(default_expr, ctx, Some(expected_field_ty))
                                 })
                             })
+                        });
+                        let value = value.unwrap_or_else(|| {
+                            TirExpr::new(TirExprKind::Unit, expected_field_ty, default_expr.span())
                         });
                         fields.push(TirStructField {
                             name: name.clone(),
@@ -7886,7 +7896,7 @@ impl<'a> Reify<'a> {
                 |r| &mut r.call_site_location,
                 Some(call_site),
                 |this| {
-                    this.with_module_perspective(callee_module, |this| {
+                    this.copying_from(callee_module, |this| {
                         ctx.with_caller_bindings_hidden(|ctx| {
                             // Every argument binds ahead of the defaults, in call order. A
                             // `&mut` place stays in the call, and a default takes `&mut` of it
@@ -8759,6 +8769,22 @@ impl<'a> Reify<'a> {
         (idx, canonical, Some(field_type))
     }
 
+    /// [`Self::with_module_perspective`], to copy `module`'s text (a default,
+    /// an associated constant's value) into the code being reified, or `None`
+    /// where `module` is one reify leaves out: nothing checked its text for
+    /// the copy, so the module being reified is left out too.
+    fn copying_from<R>(
+        &mut self,
+        module: &ModuleSource,
+        body: impl FnOnce(&mut Self) -> R,
+    ) -> Option<R> {
+        if self.left_out.contains(module) {
+            self.copied_left_out = true;
+            return None;
+        }
+        Some(self.with_module_perspective(module, body))
+    }
+
     /// Run `body` with reify's module perspective swapped to `module`, restoring
     /// it afterward. Reifying an AST fragment from another module (an associated
     /// constant's body, say) needs this because the `ann_*` accessors key on
@@ -9330,11 +9356,12 @@ impl<'a> Reify<'a> {
             module, ty, value, ..
         } = assoc;
         let resolved = ctx.with_caller_bindings_hidden(|ctx| {
-            self.with_module_perspective(&module, |this| {
+            self.copying_from(&module, |this| {
                 this.with_expr_ownership(&value, |this| this.reify_expr(&value, ctx, Some(ty)))
             })
         });
-        TirExpr::new(resolved.kind, ty, span)
+        let kind = resolved.map_or(TirExprKind::Unit, |resolved| resolved.kind);
+        TirExpr::new(kind, ty, span)
     }
 
     /// The value of the constant `pattern` names, as annotate's

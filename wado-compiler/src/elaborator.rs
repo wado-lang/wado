@@ -257,11 +257,6 @@ pub struct Elaborator<'a, H: CompilerHost> {
 pub(super) struct BodyFaults {
     pub(super) bodies: hashmap::IndexSet<BodyKey>,
     pub(super) errors: usize,
-    /// The body being walked, if any.
-    pub(super) walking: Option<BodyKey>,
-    /// See [`sem::ModuleSemantics::copied_defaults`].
-    pub(super) copied_defaults:
-        hashmap::IndexMap<Option<BodyKey>, hashmap::IndexSet<ast::AstIdSpace>>,
 }
 
 /// What a default body's author selected at one call through a bound.
@@ -2324,14 +2319,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             decls,
             default_method_facts,
             faulted_bodies,
-            copied_defaults,
         } = walked;
         assert!(
             default_method_facts.is_empty(),
             "a default method's walk synthesises no default methods of its own"
         );
         assert!(
-            faulted_bodies.is_empty() && copied_defaults.is_empty(),
+            faulted_bodies.is_empty(),
             "faults are recorded on the elaborator, not the lent facts"
         );
         self.sem.imports = imports;

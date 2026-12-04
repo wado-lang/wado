@@ -1285,7 +1285,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             !self.infer_holes.in_body && self.infer_holes.is_empty(),
             "a body starts outside every other, with no variable open"
         );
-        self.body_faults.walking = body;
         self.infer_holes.in_body = true;
         let mark = FactsMark {
             body: self.sem.types.body.lens(),
@@ -1299,7 +1298,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let walked = walk(self);
         self.finalize_infer_holes(&mark);
         let errors = self.logger.offered_error_count() - errors_before;
-        self.body_faults.walking = None;
         if let Some(body) = body
             && errors > 0
         {

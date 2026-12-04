@@ -958,8 +958,9 @@ fixtures pass unchanged after each, positions included.
   and keep the TIR an incomplete analysis reified.
 - [x] Fault only the body a syntax error or a misplaced `unchecked` stands in,
   and let a `#[wire(tag)]` fault, which reify never reads, fault none. A trait
-  default body's fault reaches every impl that inherits it, and a module reify
-  leaves out reaches each body or declaration copying one of its defaults.
+  default body's fault reaches every impl that inherits it, and a module whose
+  reify copies a default or an associated constant's value from a module reify
+  leaves out is left out too.
 - [x] Let a declaration that failed to resolve fault no body: a body reading
   it is reified against its error type, as one in another module always was.
 - [ ] Emit each parameter default, field default and `contract` clause once in

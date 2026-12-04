@@ -1,0 +1,12 @@
+// A misplaced `unchecked` in an associated constant is reported, and the
+// module reading the constant, which reify copies the value into, is left out.
+use { Limits } from "./sub/unchecked_misplaced_in_associated_const_lib.wado";
+
+export fn run() {
+    let max = Limits::MAX;
+}
+
+__DATA__
+{
+  "compile_error": "`unchecked` marks a call to a function with a `contract` clause"
+}

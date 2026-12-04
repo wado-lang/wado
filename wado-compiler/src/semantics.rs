@@ -97,7 +97,9 @@ pub struct Semantics {
     /// TIR modules produced by [`crate::elaborator::Elaborator::build_tir_from_state`].
     /// The batch compiler consumes these directly, and only when complete.
     /// Otherwise a module is left out when its walk, its parse or a misplaced
-    /// `unchecked` logged an error outside every body.
+    /// `unchecked` logged an error outside every body, or when its reify
+    /// copies a default or an associated constant's value from a module left
+    /// out.
     /// Each module kept lacks the bodies such an error stands in, so its calls
     /// and reads may name a function or global no module holds.
     pub(crate) tir_modules: IndexMap<ModuleSource, TirModule>,
@@ -2467,6 +2469,17 @@ mod tests {
         )
     }
 
+    /// Each instance of an expanding declaration holds a larger one, so the
+    /// move check's walk through a value of one ends only at its refusal.
+    #[test]
+    fn the_move_check_ends_on_an_expanding_declaration() {
+        let host = InMemoryCompilerHost::new();
+        let source = "variant Direct<T> { Leaf(T), Deeper(Direct<List<T>>) }
+             export fn run() { let n: Direct<i32> = Direct::Leaf(1); let m = n; }";
+        let sem = block_on(semantics(source, &host, Some("entry.wado")));
+        assert!(crate::affine_move_check::check_affine_moves_semantic(&sem).is_empty());
+    }
+
     /// A syntax error keeps only the body it stands in from reify.
     #[test]
     fn a_body_with_a_syntax_error_is_reified_without_its_siblings() {
@@ -2525,16 +2538,26 @@ mod tests {
     /// A declaration that fails to resolve keeps no body from reify.
     #[test]
     fn a_failed_declaration_keeps_no_body_from_reify() {
-        for declarations in [
-            "variant Nested<T> { Leaf(T), Deeper(List<Nested<List<T>>>) }",
-            "struct S {}
-             impl S { fn twice(&self) -> i32 { return 1; } }
-             impl S { fn twice(&self) -> i32 { return 2; } }",
+        for [declarations, use_site] in [
+            [
+                "variant Nested<T> { Leaf(T), Deeper(List<Nested<List<T>>>) }",
+                "let n: Nested<i32> = Nested::Leaf(1);",
+            ],
+            [
+                "variant Direct<T> { Leaf(T), Deeper(Direct<List<T>>) }",
+                "let n: Direct<i32> = Direct::Leaf(1);",
+            ],
+            [
+                "struct S {}
+                 impl S { fn twice(&self) -> i32 { return 1; } }
+                 impl S { fn twice(&self) -> i32 { return 2; } }",
+                "let n = S {}.twice();",
+            ],
         ] {
             let kept = reified(&format!(
                 "{declarations}
                  fn clean() -> i32 {{ return 1; }}
-                 export fn run() {{ clean(); }}"
+                 export fn run() {{ clean(); {use_site} }}"
             ));
             let kept = kept.unwrap_or_else(|| panic!("{declarations}"));
             assert!(kept.iter().any(|n| n == "clean"), "{kept:?}");

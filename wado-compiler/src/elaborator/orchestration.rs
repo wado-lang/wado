@@ -12,7 +12,7 @@ use std::sync::Arc;
 use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::ast::{
-    self, AstId, AstIdSpace, AstVisitor, Block, Expr, GenericParam, HandleClasses, Item, Module,
+    self, AstId, AstVisitor, Block, Expr, GenericParam, HandleClasses, Item, Module,
     Pattern, Stmt, Type, declared_handle_classes, declares_extern_handle, walk_expr, walk_stmt,
     walk_type, world_import_of,
 };
@@ -1573,16 +1573,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             Self::module_elaborator(state, sem, symbols, logger, entry_module_source);
         let errors_before = logger.offered_error_count();
         pass(&mut elaborator);
-        let BodyFaults {
-            bodies,
-            errors,
-            walking,
-            copied_defaults,
-        } = std::mem::take(&mut elaborator.body_faults);
-        assert!(walking.is_none(), "a pass ends outside every body");
+        let BodyFaults { bodies, errors } = std::mem::take(&mut elaborator.body_faults);
         let clean = logger.offered_error_count() - errors_before == errors;
         elaborator.sem.faulted_bodies.extend(bodies);
-        elaborator.sem.copied_defaults.extend(copied_defaults);
         state
             .module_semantics
             .insert(module_source.clone(), Rc::new(elaborator.sem));
@@ -1750,7 +1743,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let Some(module) = modules.get(module_source) else {
                 continue;
             };
-            let refused: Vec<(String, Span)> = module
+            let refused: Vec<(DefId, String, Span)> = module
                 .items
                 .iter()
                 .filter_map(|item| match item {
@@ -1758,11 +1751,15 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     Item::Variant(decl) => Some((decl.id, &decl.name, decl.span)),
                     _ => None,
                 })
-                .filter(|(id, _, _)| expanding.contains(&state.tysys.def_at(*id)))
-                .map(|(_, name, span)| (name.clone(), span))
+                .map(|(id, name, span)| (state.tysys.def_at(id), name.clone(), span))
+                .filter(|(def, _, _)| expanding.contains(def))
                 .collect();
             if refused.is_empty() {
                 continue;
+            }
+            for (def, _, _) in &refused {
+                Rc::make_mut(&mut state.tysys.data).refuse_members(*def);
+                Self::owned_semantics(state, module_source).decls.local.refuse_members(*def);
             }
             Self::run_module_pass(
                 state,
@@ -1772,7 +1769,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 &entry_module_source,
                 |elaborator| {
                     elaborator.current_module_source = module_source.clone();
-                    for (name, span) in refused {
+                    for (_, name, span) in refused {
                         let _ = elaborator.emit(TypeError::ExpandingRecursion { name, span });
                     }
                 },
@@ -1961,44 +1958,20 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             }
         }
         reify_eligible.retain(|module_source| !unsettled.contains(module_source));
-        // Reify copies a trait's default body into each impl, and a parameter
-        // or field default into each body and declaration that leaves it out,
-        // in any module. Nothing checked a module reify leaves out for those
-        // copies, so a declaration copying its text leaves its own module out
-        // too, and a body copying it is faulted.
-        let left_out_by = |reify_eligible: &IndexSet<ModuleSource>| -> Vec<ModuleSource> {
-            (sorted_sources.iter())
-                .filter(|source| walks_bodies_of(source) && !reify_eligible.contains(*source))
-                .cloned()
-                .collect()
-        };
-        let copies_from = |left_out: &IndexSet<AstIdSpace>, copied: &IndexSet<AstIdSpace>| {
-            copied.iter().any(|space| left_out.contains(space))
-        };
-        let left_out = loop {
-            let left_out: IndexSet<AstIdSpace> = (left_out_by(&reify_eligible).iter())
-                .map(|source| modules[source].ast_id_space())
-                .collect();
-            let before = reify_eligible.len();
-            reify_eligible.retain(|source| {
-                !(state.module_semantics[source].copied_defaults.get(&None))
-                    .is_some_and(|copied| copies_from(&left_out, copied))
-            });
-            if reify_eligible.len() == before {
-                break left_out;
-            }
-        };
-        for module_source in left_out_by(&reify_eligible) {
-            Self::owned_semantics(state, &module_source)
+        // Nothing checked the text of a module reify leaves out for the copies
+        // reify makes of it in other modules: a default, an associated
+        // constant's value, a trait's default body. An impl in any module
+        // inherits a trait's default body, so each of its trait bodies is
+        // faulted; any other copy leaves the copying module out
+        // (`Reify::copying_from`).
+        let left_out: IndexSet<ModuleSource> = (sorted_sources.iter())
+            .filter(|source| walks_bodies_of(source) && !reify_eligible.contains(*source))
+            .cloned()
+            .collect();
+        for module_source in &left_out {
+            Self::owned_semantics(state, module_source)
                 .faulted_bodies
-                .extend(BodyKey::trait_defaults(&modules[&module_source]));
-        }
-        for module_source in &reify_eligible {
-            let sem = Self::owned_semantics(state, module_source);
-            let copying: Vec<BodyKey> = (sem.copied_defaults.iter())
-                .filter_map(|(body, copied)| body.filter(|_| copies_from(&left_out, copied)))
-                .collect();
-            sem.faulted_bodies.extend(copying);
+                .extend(BodyKey::trait_defaults(&modules[module_source]));
         }
 
         // Liveness — source-level reachability over every module's recorded
@@ -2105,10 +2078,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     &state.module_semantics,
                     symbols,
                     modules,
+                    &left_out,
                 );
                 reify.coverage = state.coverage.as_ref();
                 reify.marks = state.marks.as_ref();
                 let mut reified = reify.reify_module(module, module_source.clone());
+                if reify.copied_left_out {
+                    continue;
+                }
                 // Every clean body reifies, live or not, so a check over its
                 // TIR sees a dead function too; only then is it pruned. The
                 // liveness graph traces bodies, global initializers, parameter

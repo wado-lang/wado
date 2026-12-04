@@ -4646,6 +4646,24 @@ pub(crate) struct DataDecls {
 }
 
 impl DataDecls {
+    /// Make each field and payload of `def` the error type. A refused
+    /// expanding declaration takes this: each of its instances holds a larger
+    /// one, so a walk through its members would never end.
+    pub(crate) fn refuse_members(&mut self, def: DefId) {
+        if let Some(info) = self.struct_fields.get_mut(&def) {
+            for (_, ty, _) in &mut info.fields {
+                *ty = TypeTable::ERROR;
+            }
+        }
+        if let Some(info) = self.variant_cases.get_mut(&def) {
+            for case in &mut info.cases {
+                if case.payload != TypeTable::UNIT {
+                    case.payload = TypeTable::ERROR;
+                }
+            }
+        }
+    }
+
     /// Take what `from` declares of the fields, cases and base of each of
     /// `defs`.
     pub(crate) fn publish<'d>(

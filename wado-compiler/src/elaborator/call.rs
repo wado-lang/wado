@@ -3216,9 +3216,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         walk: DefaultWalk,
         ctx: &mut FunctionContext,
     ) -> Vec<TypeId> {
-        let walking = self.body_faults.walking;
-        let copied = self.body_faults.copied_defaults.entry(walking).or_default();
-        copied.extend(walk.defaults.iter().map(|d| d.expr.span().space));
         let expected: Vec<TypeId> = walk.defaults.iter().map(|d| d.expected).collect();
         match self.defer_default_walk(walk) {
             Some(walk) => self.run_default_walk(walk, ctx),
