@@ -45,9 +45,7 @@ use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 use crate::unparse::unparse_type_into;
-use crate::world_registry::{
-    ComponentExport, ExportHead, TEST_WORLD, WorldExportInfo, WorldInfo,
-};
+use crate::world_registry::{ComponentExport, ExportHead, TEST_WORLD, WorldExportInfo, WorldInfo};
 
 use callback_export::{HostCalls, synthesize_callback_exports, synthesize_extern_slot_exports};
 use export_adapter::{
@@ -645,13 +643,8 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
                 cm_interface_registry: &project.cm_interface_registry,
                 interner: &project.interner,
             };
-            let adapter = synthesize_export_binding(
-                &key,
-                &binding_callee,
-                &callee_module,
-                &env,
-                strategy,
-            );
+            let adapter =
+                synthesize_export_binding(&key, &binding_callee, &callee_module, &env, strategy);
             if matches!(strategy, ExportReturnStrategy::ValueTaskReturn) {
                 expand_task_returns(&adapter);
             }
@@ -1037,12 +1030,8 @@ fn validate_export_mappings(
                 continue;
             }
         };
-        let func = find_export_user_func(
-            project,
-            entry_module,
-            world,
-            ComponentExport::World(export),
-        )?;
+        let func =
+            find_export_user_func(project, entry_module, world, ComponentExport::World(export))?;
         if selected_world == Some(world) {
             continue;
         }

@@ -272,74 +272,74 @@ fn build_world_export_plan(
     cm_interface_registry: &CmInterfaceRegistry,
     is_lib_world: bool,
 ) -> WorldExportPlan {
-            let export = component_export.info();
-            let key = component_export.key();
-            let is_lib_world = is_lib_world && component_export.is_world();
-            // Use export adapter if one was synthesized by synthesis::cm_binding
-            let core_func_name = export_binding_names
-                .get(&key)
-                .cloned()
-                .unwrap_or_else(|| key.clone());
-            let post_return_core_name = post_return_binding_names.get(&key).cloned();
+    let export = component_export.info();
+    let key = component_export.key();
+    let is_lib_world = is_lib_world && component_export.is_world();
+    // Use export adapter if one was synthesized by synthesis::cm_binding
+    let core_func_name = export_binding_names
+        .get(&key)
+        .cloned()
+        .unwrap_or_else(|| key.clone());
+    let post_return_core_name = post_return_binding_names.get(&key).cloned();
 
-            // Library exports carry their raw Wado types; codegen builds the
-            // CM value types (and the named types they reference) top-level via
-            // the CM type engine. The WASI worlds resolve to `CmExportType`
-            // here via the registry-backed `resolve_cm_export_type`, whose set
-            // of recognised shapes is the WASI export surface only.
-            // A parameter crosses under its CM name: a Wado parameter is
-            // snake_case, and a WASI world's is kebab already.
-            let (cm_params, cm_result, param_types, result_type) = if is_lib_world {
+    // Library exports carry their raw Wado types; codegen builds the
+    // CM value types (and the named types they reference) top-level via
+    // the CM type engine. The WASI worlds resolve to `CmExportType`
+    // here via the registry-backed `resolve_cm_export_type`, whose set
+    // of recognised shapes is the WASI export surface only.
+    // A parameter crosses under its CM name: a Wado parameter is
+    // snake_case, and a WASI world's is kebab already.
+    let (cm_params, cm_result, param_types, result_type) = if is_lib_world {
+        (
+            Vec::new(),
+            Some(CmExportType::Unit),
+            export
+                .params
+                .iter()
+                .map(|(name, ty)| (to_cm_name(name), ty.clone()))
+                .collect(),
+            export.return_type.clone(),
+        )
+    } else {
+        let cm_params = export
+            .params
+            .iter()
+            .map(|(name, ty)| {
                 (
-                    Vec::new(),
-                    Some(CmExportType::Unit),
-                    export
-                        .params
-                        .iter()
-                        .map(|(name, ty)| (to_cm_name(name), ty.clone()))
-                        .collect(),
-                    export.return_type.clone(),
+                    to_cm_name(name),
+                    resolve_cm_export_type(ty, cm_interface_registry),
                 )
-            } else {
-                let cm_params = export
-                    .params
-                    .iter()
-                    .map(|(name, ty)| {
-                        (
-                            to_cm_name(name),
-                            resolve_cm_export_type(ty, cm_interface_registry),
-                        )
-                    })
-                    .collect();
-                let cm_result = Some(
-                    export
-                        .return_type
-                        .as_ref()
-                        .map(|ty| resolve_cm_export_type(ty, cm_interface_registry))
-                        .unwrap_or(CmExportType::Unit),
-                );
-                (cm_params, cm_result, Vec::new(), None)
-            };
+            })
+            .collect();
+        let cm_result = Some(
+            export
+                .return_type
+                .as_ref()
+                .map(|ty| resolve_cm_export_type(ty, cm_interface_registry))
+                .unwrap_or(CmExportType::Unit),
+        );
+        (cm_params, cm_result, Vec::new(), None)
+    };
 
-            WorldExportPlan {
-                from_interface_fq: export.from_interface_fq.clone(),
-                cm_export_name: to_cm_name(&export.name),
-                name: key,
-                core_func_name,
-                is_async: export.is_async,
-                cm_params,
-                cm_result,
-                param_types,
-                result_type,
-                // A non-`async` export uses the synchronous lift; the canon
-                // lift's async-ness must match the export's function type
-                // (`.async_(is_async)`). This covers non-async `--lib` exports.
-                // `async` exports (WASI CLI / HTTP, the kiln generator's
-                // `generate`, async lib exports) keep the `task.return` lift.
-                sync_lift: !export.is_async,
-                post_return_core_name,
-                is_lib: is_lib_world,
-            }
+    WorldExportPlan {
+        from_interface_fq: export.from_interface_fq.clone(),
+        cm_export_name: to_cm_name(&export.name),
+        name: key,
+        core_func_name,
+        is_async: export.is_async,
+        cm_params,
+        cm_result,
+        param_types,
+        result_type,
+        // A non-`async` export uses the synchronous lift; the canon
+        // lift's async-ness must match the export's function type
+        // (`.async_(is_async)`). This covers non-async `--lib` exports.
+        // `async` exports (WASI CLI / HTTP, the kiln generator's
+        // `generate`, async lib exports) keep the `task.return` lift.
+        sync_lift: !export.is_async,
+        post_return_core_name,
+        is_lib: is_lib_world,
+    }
 }
 
 /// Resolve a Wado [`Type`] reachable from a world export signature into its

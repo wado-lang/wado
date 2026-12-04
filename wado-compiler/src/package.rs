@@ -16,8 +16,7 @@ use crate::symbol::SymbolTable;
 use crate::synthesis::effect_dispatch::ResourceWrapperIndex;
 use crate::tir::{TirModule, TirTest};
 use crate::world_registry::{
-    self, ComponentExport, ExportMappings, GuestCallback, WorldExportInfo, WorldInfo,
-    WorldRegistry,
+    self, ComponentExport, ExportMappings, GuestCallback, WorldExportInfo, WorldInfo, WorldRegistry,
 };
 use std::sync::Arc;
 
@@ -273,7 +272,11 @@ impl Package {
         self.world_exports()
             .iter()
             .map(ComponentExport::World)
-            .chain(self.interface_exports.iter().map(ComponentExport::Interface))
+            .chain(
+                self.interface_exports
+                    .iter()
+                    .map(ComponentExport::Interface),
+            )
             .collect()
     }
 
