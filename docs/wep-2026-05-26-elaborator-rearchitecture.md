@@ -519,6 +519,16 @@ frame, as the walk resolved it there: a parameter default, a field default, a
 `contract` clause. That copy is the one the checks read. The copies a call
 site materializes have the same source and are not checked again.
 
+- A function's parameter defaults go in a holder that takes its parameters
+  (`FunctionKind::DefaultsHolder`). Each default is a statement there, reified
+  with the parameters before it bound. A method without a body gets one too.
+  Nothing calls the holder, and the prune after the checks drops it.
+- A field default is the field's `default_expr`, reified in its struct's
+  frame.
+- A function's own `contract` clauses open its body. A trait's are in the
+  holder the parser makes for them, which each impl inherits as a default
+  body.
+
 A node reify synthesizes for a sugar carries the span of the source node whose
 meaning it stands for. The `&mut` and the `next` call of a `for` carry the
 operand's span, and a `?`'s early return carries the `?`'s. A diagnostic then
@@ -965,7 +975,7 @@ fixtures pass unchanged after each, positions included.
   leaves out is left out too.
 - [x] Let a declaration that failed to resolve fault only the bodies whose walk
   typed something with its error type, in any module.
-- [ ] Emit each parameter default, field default and `contract` clause once in
+- [x] Emit each parameter default, field default and `contract` clause once in
   its declaring frame.
 - [ ] Give each node reify synthesizes for a sugar the span of the source node
   it stands for.
