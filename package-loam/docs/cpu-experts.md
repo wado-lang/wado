@@ -172,13 +172,46 @@ A was built and measured, and it cannot reach the target:
 - A larger pool is not open either: pools of 5.5 GB run the device out of
   memory.
 
-So the decision is B, on every core. Its shape follows where WASI goes rather
-than a host feature of its own: the Component Model's `thread.new-indirect`
-starts a thread, which runs cooperatively until the shared-everything-threads
-proposal lets a `shared` function run in parallel (see
-`vendor/component-model/design/mvp/Concurrency.md`). Loam's workers are
-written against that shape, so that the host feature `wado run-webgpu` serves
-first is one a later WASI replaces without changing them.
+So the decision is B, on every core, shaped after where the Component Model
+goes rather than a host feature of its own.
+
+### Threads in the Component Model
+
+The Component Model specifies threads in two stages
+(`vendor/component-model/design/mvp/Concurrency.md` and `CanonicalABI.md`):
+
+| Stage                 | Built-ins                                                                                 | Runs                                              |
+| --------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| 🧵, cooperative       | `thread.new-indirect`, `thread.yield`, `thread.suspend`, `context.get` and the rest       | on one core, switching only where a thread yields |
+| 🧵②, `shared` threads | `thread.spawn-indirect shared`, `thread.spawn-ref shared`, `thread.available-parallelism` | in parallel with every other thread               |
+
+The second stage waits on the shared-everything-threads proposal, which
+annotates functions, tables and GC types `shared`. Until then, Concurrency.md
+says, "all available parallelism is already saturated by running independent
+component instances on separate kernel threads".
+
+wasmtime 51 refuses `thread.spawn-indirect`, `thread.spawn-ref` and
+`thread.available-parallelism` as unsupported intrinsics, calls its own
+`thread.new-indirect` very incomplete, and has removed wasi-threads. Wado emits
+none of the `thread.*` built-ins. Its values live on the GC heap, so running
+them in parallel needs `shared` GC types, the furthest part of the proposal.
+
+### The workers' shape
+
+Workers pass messages and share nothing, which both stages admit:
+
+- The API: `available_parallelism()`, and starting a worker on one function
+  that answers each input it is sent with an output.
+- Now: `wado run-webgpu` instantiates the worker component N times, each in a
+  store of its own on a kernel thread of its own, the parallelism the
+  Component Model names for today. Each worker is sent its share of the
+  experts once and holds it in its own memory, so the 10.5 GB is split, not
+  copied. A layer sends a worker the rows and picks it computes, and gets
+  their outputs back.
+- Later: the same API lowers to `thread.spawn-indirect shared` and
+  `thread.available-parallelism`. Holding every expert in one shared
+  `LinearArray64` then becomes an optimization under the API, not a change to
+  it.
 
 ## To measure
 
