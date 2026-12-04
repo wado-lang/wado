@@ -49,6 +49,31 @@ struct InitSite {
     /// Where a cycle through this initializer is reported.
     span: Span,
     refs: BodyRefs,
+    /// The function the initializer's value is, where it is no more than one:
+    /// it runs nothing, and whatever reads the global may call it.
+    held: Option<FunctionId>,
+}
+
+impl InitSite {
+    fn new(global: String, module_source: ModuleSource, value: &TirExpr, refs: BodyRefs) -> Self {
+        let held = if let TirExprKind::FuncRef {
+            module_source,
+            name,
+            ..
+        } = &value.kind
+        {
+            Some(FunctionId::free(module_source, name))
+        } else {
+            None
+        };
+        Self {
+            global,
+            module_source,
+            span: value.span,
+            refs,
+            held,
+        }
+    }
 }
 
 /// Reject a cycle among the initializers monomorphization kept, the entry
@@ -71,12 +96,12 @@ pub fn check_init_order(flat: &FlatPackage, errors: &dyn ErrorSink) -> Result<()
             };
             let mut refs = BodyRefs::default();
             refs.visit_block(body);
-            Some(InitSite {
+            Some(InitSite::new(
                 global,
-                module_source: func.module_source.clone(),
-                span: value.span,
+                func.module_source.clone(),
+                value,
                 refs,
-            })
+            ))
         })
         .collect();
     if sites.is_empty() {
@@ -190,12 +215,12 @@ pub fn extract(flat: &mut FlatPackage) {
         .map(|init| {
             let mut refs = BodyRefs::default();
             refs.visit_expr(&init.value);
-            InitSite {
-                global: init.global.clone(),
-                module_source: init.module_source.clone(),
-                span: init.value.span,
+            InitSite::new(
+                init.global.clone(),
+                init.module_source.clone(),
+                &init.value,
                 refs,
-            }
+            )
         })
         .collect();
     // The prune only drops edges from a graph `check_init_order` found acyclic.
@@ -400,6 +425,10 @@ fn global_refs_by_function(
 /// path-insensitive, as Go's is: a reference only some executions take orders the
 /// initializer the same as one they all take, and a cycle among them is an
 /// error even where no execution would close it.
+///
+/// An initializer that is no more than a function's name runs nothing, so it
+/// depends on nothing through that function. One that reads its global may
+/// call the function, and depends on what the function reaches instead.
 fn init_dependencies(
     sites: &[InitSite],
     refs_by_function: &IndexMap<FunctionId, IndexSet<GlobalKey>>,
@@ -409,22 +438,49 @@ fn init_dependencies(
         .enumerate()
         .map(|(i, site)| ((site.module_source.clone(), site.global.clone()), i))
         .collect();
-    sites
+    let indices = |keys: &mut dyn Iterator<Item = &GlobalKey>| -> IndexSet<usize> {
+        keys.filter_map(|key| key_to_idx.get(key).copied())
+            .collect()
+    };
+    let held: Vec<IndexSet<usize>> = sites
+        .iter()
+        .map(|site| {
+            indices(
+                &mut site
+                    .held
+                    .iter()
+                    .filter_map(|func| refs_by_function.get(func))
+                    .flatten(),
+            )
+        })
+        .collect();
+    let mut deps: Vec<IndexSet<usize>> = sites
         .iter()
         .map(|site| {
             let scan = &site.refs;
             let via_calls = scan
                 .callees
                 .iter()
+                .filter(|&callee| site.held.as_ref() != Some(callee))
                 .filter_map(|callee| refs_by_function.get(callee))
                 .flatten();
-            scan.globals
-                .iter()
-                .chain(via_calls)
-                .filter_map(|key| key_to_idx.get(key).copied())
-                .collect()
+            indices(&mut scan.globals.iter().chain(via_calls))
         })
-        .collect()
+        .collect();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for dep_set in &mut deps {
+            let reached: Vec<usize> = dep_set
+                .iter()
+                .flat_map(|&dep| held[dep].iter().copied())
+                .collect();
+            for dep in reached {
+                changed |= dep_set.insert(dep);
+            }
+        }
+    }
+    deps
 }
 
 /// Kahn's algorithm: each node after every one in its `deps`, ties in index

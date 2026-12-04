@@ -460,6 +460,31 @@ where it is written, though it runs only when called, and a use only some
 executions take counts as one they all take. A cycle among them is an error,
 an initializer that refers to its own global included.
 
+An initializer that is no more than a function's name runs nothing, so the
+function may read the global it initializes. An initializer that reads such a
+global depends on what the function reads or writes, since it may call it:
+
+<!-- {"fixture":"global_init_names_a_function.wado"} -->
+
+```wado
+global COUNTDOWN: fn(i32) -> i32 = countdown;
+
+fn countdown(n: i32) -> i32 {
+    if n == 0 {
+        return BASE.len();
+    }
+    return 1 + COUNTDOWN(n - 1);
+}
+
+global FROM_COUNTDOWN: i32 = COUNTDOWN(builtin::black_box(3));
+
+global BASE: String = `${builtin::black_box(10)}`;
+
+test {
+    assert FROM_COUNTDOWN == 5;
+}
+```
+
 A module's initializers run together, so two modules whose initializers depend
 on each other's globals are an error too, even where the initializers alone
 form no cycle.
