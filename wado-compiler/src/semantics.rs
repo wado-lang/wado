@@ -45,7 +45,9 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 use crate::unparse::unparse_contract_clause_renamed;
 use crate::wit_emit::{WitContract, WitEmitInput};
-use crate::world_registry::{ExportMapping, ExportMappings, WorldRegistry, world_key};
+use crate::world_registry::{
+    ExportMapping, ExportMappings, WorldRegistry, serves_worker, world_key,
+};
 use crate::{ast, load_erased, loader, parse, report_without_span, symbol_notation};
 
 /// A ready-to-query analysis result.
@@ -1882,7 +1884,7 @@ fn export_mappings_of(
             })
         })
         .collect();
-    ExportMappings::new(mappings)
+    ExportMappings::new(mappings, serves_worker(modules.keys(), entry))
 }
 
 /// Register the CM bindings the program's own modules and its dependencies

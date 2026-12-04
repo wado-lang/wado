@@ -223,15 +223,18 @@ pub const WORKER_RESPOND_FQ: &str = "core:worker/respond@0.1.0";
 /// provides.
 pub const WORKER_RESPOND_FN: &str = "respond";
 
-/// The exports a component of `modules` carries beside its world's: those of
-/// [`WORKER_RESPOND_FQ`], where one of them is `core:worker`.
-pub fn implied_interface_exports<'a>(
-    registry: &CmInterfaceRegistry,
-    modules: impl Iterator<Item = &'a ModuleSource>,
-) -> Vec<WorldExportInfo> {
-    if !loads_worker(modules) {
-        return Vec::new();
-    }
+/// Whether a component whose entry is `entry` serves as a worker: it loads
+/// `core:worker`, and is not that module compiled on its own.
+pub fn serves_worker<'a>(
+    mut modules: impl Iterator<Item = &'a ModuleSource>,
+    entry: &ModuleSource,
+) -> bool {
+    modules.any(|module| module.is_core_worker() && module != entry)
+}
+
+/// The exports of [`WORKER_RESPOND_FQ`], which a component that
+/// [`serves_worker`] carries beside its world's.
+fn worker_exports(registry: &CmInterfaceRegistry) -> Vec<WorldExportInfo> {
     let lookup = registry
         .export_lookup(WORKER_RESPOND_FQ)
         .expect("the stdlib registers the interface `core:worker` serves");
@@ -250,17 +253,12 @@ pub fn implied_interface_exports<'a>(
         .collect()
 }
 
-/// Whether a component of `modules` serves as a worker.
-pub fn loads_worker<'a>(mut modules: impl Iterator<Item = &'a ModuleSource>) -> bool {
-    modules.any(ModuleSource::is_core_worker)
-}
-
 /// An export of the component.
 #[derive(Debug, Clone, Copy)]
 pub enum ComponentExport<'a> {
     /// One the selected world declares.
     World(&'a WorldExportInfo),
-    /// One of [`implied_interface_exports`].
+    /// One of [`ExportMappings::implied_interface_exports`].
     Interface(&'a WorldExportInfo),
 }
 
@@ -296,20 +294,44 @@ impl<'a> ComponentExport<'a> {
     }
 }
 
-/// Every `export(World::name)` in the entry module.
+/// What the entry module exports beyond its `export fn`s: every
+/// `export(World::name)` in it, and whether it [`serves_worker`].
 #[derive(Debug, Clone, Default)]
-pub struct ExportMappings(Vec<ExportMapping>);
+pub struct ExportMappings {
+    mappings: Vec<ExportMapping>,
+    serves_worker: bool,
+}
 
 impl ExportMappings {
-    /// Wrap the mappings the entry module declares.
     #[must_use]
-    pub fn new(mappings: Vec<ExportMapping>) -> Self {
-        Self(mappings)
+    pub fn new(mappings: Vec<ExportMapping>, serves_worker: bool) -> Self {
+        Self {
+            mappings,
+            serves_worker,
+        }
     }
 
     /// Each mapping, in declaration order.
     pub fn iter(&self) -> std::slice::Iter<'_, ExportMapping> {
-        self.0.iter()
+        self.mappings.iter()
+    }
+
+    #[must_use]
+    pub fn serves_worker(&self) -> bool {
+        self.serves_worker
+    }
+
+    /// The exports the component carries beside its world's.
+    #[must_use]
+    pub fn implied_interface_exports(
+        &self,
+        registry: &CmInterfaceRegistry,
+    ) -> Vec<WorldExportInfo> {
+        if self.serves_worker {
+            worker_exports(registry)
+        } else {
+            Vec::new()
+        }
     }
 
     /// The export of `world` that `func` provides: the one `export(…)` maps it
@@ -321,7 +343,7 @@ impl ExportMappings {
             return None;
         }
         let mut mapped = self
-            .0
+            .mappings
             .iter()
             .filter(|m| func.def_id == Some(m.function))
             .peekable();

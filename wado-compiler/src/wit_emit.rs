@@ -32,9 +32,7 @@ use crate::tir::{
 };
 use crate::type_table::TypeTable;
 use crate::unparse::unparse_type_into;
-use crate::world_registry::{
-    ExportMappings, WorldRegistry, WorldSurface, implied_interface_exports,
-};
+use crate::world_registry::{ExportMappings, WorldRegistry, WorldSurface};
 
 /// How much of the referenced interface graph to inline into the WIT document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -297,7 +295,7 @@ struct Emitter<'a> {
 struct ExportedFn {
     name: String,
     /// The interface it is a function of, where it provides one of
-    /// [`implied_interface_exports`].
+    /// [`ExportMappings::implied_interface_exports`].
     interface: Option<String>,
     params: Vec<(String, TypeId)>,
     /// The CM result type, which for an `async` export is what `task return`
@@ -458,7 +456,7 @@ impl<'a> Emitter<'a> {
     fn collect_exported_functions(&self, world: &str) -> Vec<ExportedFn> {
         let implied = self
             .cm_interface_registry
-            .map(|registry| implied_interface_exports(registry, self.tir_modules.keys()))
+            .map(|registry| self.export_mappings.implied_interface_exports(registry))
             .unwrap_or_default();
         let mut out = Vec::new();
         for module in self.tir_modules.values() {
