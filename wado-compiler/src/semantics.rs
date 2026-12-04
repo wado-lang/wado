@@ -2564,6 +2564,20 @@ mod tests {
         }
     }
 
+    /// An assignment's span reaches its value, so a syntax error there stands
+    /// in the global initializer holding it.
+    #[test]
+    fn a_syntax_error_in_an_assigned_value_stands_in_its_initializer() {
+        let kept = reified(
+            "global mut target: i32 = 0;
+             fn value(x: i32) -> i32 { return x; }
+             global init: () = target = value(,);
+             fn clean() -> i32 { return 1; }
+             export fn run() { clean(); }",
+        );
+        assert!(kept.unwrap().iter().any(|n| n == "clean"));
+    }
+
     /// A syntax error outside every body keeps its module from reify.
     #[test]
     fn a_syntax_error_outside_every_body_keeps_its_module_from_reify() {

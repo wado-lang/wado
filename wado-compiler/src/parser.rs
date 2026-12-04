@@ -4222,11 +4222,12 @@ impl Parser {
             self.advance();
             // Right-associative; recover a missing value operand in place.
             let value = self.parse_operand_or_recover(&mut Self::parse_assignment_expr)?;
+            let span = start_span.merge(&value.span());
             return Ok(Expr::Assign(Box::new(AssignExpr {
                 id: self.alloc_ast_id(),
                 target: self.assign_target(expr),
                 value,
-                span: start_span,
+                span,
             })));
         }
 
