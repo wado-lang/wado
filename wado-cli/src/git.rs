@@ -166,17 +166,17 @@ impl Checkout {
         self.root.join(&self.worktree_rel)
     }
 
-    /// The checkout's completion marker exists only once the checkout is whole,
-    /// so a partial one (a concurrent or crashed `worktree add`) is never taken
-    /// for a warm hit.
+    /// Written last once the checkout is whole, so a partial one (a concurrent
+    /// or crashed `worktree add`) is never taken for a warm hit.
+    fn checkout_marker(&self) -> PathBuf {
+        self.root
+            .join(wado_manifest::cache::git_checkout_ready_relative(
+                &self.worktree_rel,
+            ))
+    }
+
     fn checked_out(&self) -> bool {
-        self.worktree().is_dir()
-            && self
-                .root
-                .join(wado_manifest::cache::git_checkout_ready_relative(
-                    &self.worktree_rel,
-                ))
-                .is_file()
+        self.worktree().is_dir() && self.checkout_marker().is_file()
     }
 
     fn package_marker(&self, directory: Option<&str>) -> PathBuf {
@@ -189,10 +189,15 @@ impl Checkout {
 }
 
 /// Materialize a per-version worktree at `sha` under the Wado root, returning its
-/// absolute path, with no submodule checked out. Idempotent: a complete warm
-/// worktree is reused lock-free; a missing or partial one is rebuilt under the
-/// per-repo lock, re-checking in case another process finished while we waited.
+/// absolute path, with no submodule checked out.
 pub fn materialize(url: &str, version: &str, sha: &str) -> Result<PathBuf, ProviderError> {
+    check_out(url, version, sha).map(|checkout| checkout.worktree())
+}
+
+/// Idempotent: a complete warm worktree is reused lock-free; a missing or
+/// partial one is rebuilt under the per-repo lock, re-checking in case another
+/// process finished while we waited.
+fn check_out(url: &str, version: &str, sha: &str) -> Result<Checkout, ProviderError> {
     let checkout = Checkout::locate(url, version, sha)?;
     if !checkout.checked_out() {
         let _lock = lock_repo(&checkout.repo_rel)?;
@@ -203,7 +208,7 @@ pub fn materialize(url: &str, version: &str, sha: &str) -> Result<PathBuf, Provi
             rebuild_worktree(&repo, &checkout, sha)?;
         }
     }
-    Ok(checkout.worktree())
+    Ok(checkout)
 }
 
 /// [`materialize`], then check out the submodules the package in `directory`
@@ -216,8 +221,8 @@ pub fn materialize_package(
     sha: &str,
     directory: Option<&str>,
 ) -> Result<PathBuf, ProviderError> {
-    let worktree = materialize(url, version, sha)?;
-    let checkout = Checkout::locate(url, version, sha)?;
+    let checkout = check_out(url, version, sha)?;
+    let worktree = checkout.worktree();
     let marker = checkout.package_marker(directory);
     if marker.is_file() {
         return Ok(worktree);
@@ -306,11 +311,7 @@ fn package_dirs(worktree: &Path, directory: Option<&str>) -> Result<Vec<String>,
 /// checkout's completion marker last.
 fn rebuild_worktree(repo: &Path, checkout: &Checkout, sha: &str) -> Result<(), ProviderError> {
     let worktree = checkout.worktree();
-    let marker = checkout
-        .root
-        .join(wado_manifest::cache::git_checkout_ready_relative(
-            &checkout.worktree_rel,
-        ));
+    let marker = checkout.checkout_marker();
     let _ = fs::remove_file(&marker);
     let _ = fs::remove_dir_all(checkout.root.join(
         wado_manifest::cache::git_package_markers_relative(&checkout.worktree_rel),
