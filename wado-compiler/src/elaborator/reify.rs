@@ -1075,13 +1075,9 @@ impl<'a> Reify<'a> {
                     }
                 }
                 Item::Trait(trait_decl) => {
-                    // A trait declaration lowers to no TIR of its own; the
-                    // elaborator registered its signatures on `TraitEnv`.
-                    self.reify_bodiless_defaults_holders(
-                        &trait_decl.name,
-                        &trait_decl.methods,
-                        &mut tir_module,
-                    );
+                    // A trait's signatures are on `TraitEnv`; it lowers only to
+                    // the holders of its methods' defaults.
+                    self.reify_trait_defaults_holders(trait_decl, &mut tir_module);
                 }
                 Item::Variant(variant_decl) => {
                     tir_module
@@ -1133,6 +1129,7 @@ impl<'a> Reify<'a> {
                     // the prune after reify keeps it.
                     self.reify_operation_defaults(
                         &effect_decl.name,
+                        effect_decl.id,
                         &effect_decl.methods,
                         &mut tir_module,
                     );
@@ -1141,6 +1138,7 @@ impl<'a> Reify<'a> {
                     tir_module.add_resource(self.reify_resource_decl(resource_decl));
                     self.reify_operation_defaults(
                         &resource_decl.name,
+                        resource_decl.id,
                         &resource_decl.methods,
                         &mut tir_module,
                     );
@@ -1534,8 +1532,7 @@ impl<'a> Reify<'a> {
         (tir_func, holder)
     }
 
-    /// [`Self::reify_defaults_holder`] for `decl`, which reify emitted as `of`:
-    /// the holder takes its name, parameters and generic frame.
+    /// [`Self::reify_defaults_holder`] for `decl`, which reify emitted as `of`.
     fn reify_defaults_holder_of(
         &mut self,
         decl: &ast::Function,
@@ -1543,24 +1540,19 @@ impl<'a> Reify<'a> {
         of: &TirFunction,
     ) -> Option<TirFunction> {
         let param_types: Vec<TypeId> = of.params.iter().map(|param| param.type_id).collect();
-        let mut holder = self.reify_defaults_holder(
+        self.reify_defaults_holder(
             decl,
             display_name,
             defaults_holder_name(&of.name),
             &param_types,
-        )?;
-        holder.type_params.clone_from(&of.type_params);
-        holder.effect_params.clone_from(&of.effect_params);
-        holder.impl_type_params.clone_from(&of.impl_type_params);
-        holder.impl_effect_params.clone_from(&of.impl_effect_params);
-        holder.impl_origin = of.impl_origin;
-        Some(holder)
+        )
     }
 
     /// The holder of `decl`'s parameter defaults, `None` where it declares
     /// none. Each default is a statement of its own, reified with the
     /// parameters ahead of it bound, as the declaring walk resolved it in the
-    /// frame `display_name` names. `param_types` types `decl.params`.
+    /// frame `display_name` names. `param_types` types `decl.params`. The
+    /// holder declares no generic frame: its declaration's signature is it.
     fn reify_defaults_holder(
         &mut self,
         decl: &ast::Function,
@@ -1604,33 +1596,54 @@ impl<'a> Reify<'a> {
         Some(holder)
     }
 
-    /// The holders of the parameter defaults `methods` declare without a body,
-    /// which `owner`'s declaration walked.
-    fn reify_bodiless_defaults_holders(
+    /// The holders of the parameter defaults `methods` of `owner` declare,
+    /// each typed by its signature, as `owner`'s frame walked them.
+    fn reify_declared_defaults_holders<'m>(
         &mut self,
         owner: &str,
-        methods: &[ast::Function],
+        methods: impl IntoIterator<Item = &'m ast::Function>,
+        signature: impl Fn(&Self, &ast::Function) -> Vec<TypeId>,
         tir_module: &mut TirModule,
     ) {
-        for method in bodiless_with_defaults(methods) {
+        for method in methods {
+            let param_types = signature(self, method);
             let display_name =
                 MethodName::format_local(&FqTypeName::binder(owner), None, &method.name);
-            let param_types = self
-                .ann_fn_param_types(method.id)
-                .expect("the declaration walk types every method whose defaults it walks");
-            let mut holder = self
-                .reify_defaults_holder(
-                    method,
-                    &method.name,
-                    defaults_holder_name(&display_name),
-                    &param_types,
-                )
-                .expect("the method declares a default");
-            holder.type_params = self
-                .ann_decl_type_params(method.id)
-                .expect("the declaration walk records the frame of every default it walks");
-            tir_module.add_function(holder);
+            if let Some(holder) = self.reify_defaults_holder(
+                method,
+                &method.name,
+                defaults_holder_name(&display_name),
+                &param_types,
+            ) {
+                tir_module.add_function(holder);
+            }
         }
+    }
+
+    /// The holders of `trait_decl`'s method defaults, bodiless or not, in the
+    /// trait's frame, where `Self` is a slot of its own.
+    fn reify_trait_defaults_holders(
+        &mut self,
+        trait_decl: &ast::TraitDecl,
+        tir_module: &mut TirModule,
+    ) {
+        let def = self.tysys.def_at(trait_decl.id);
+        // A clause holder restates its method's parameters, defaults and all.
+        let walked: Vec<&ast::Function> = (trait_decl.methods.iter())
+            .filter(|method| !method.is_contract_holder())
+            .filter(|method| method.body.is_none() || !self.faulted(BodyKey::Own(method.id)))
+            .collect();
+        self.reify_declared_defaults_holders(
+            &trait_decl.name,
+            walked,
+            |this, method| {
+                let sig = (this.tysys.trait_sig_of(&def))
+                    .and_then(|sig| sig.method(&method.name))
+                    .expect("a trait records each method it declares");
+                sig.sig.decl.param_types.clone()
+            },
+            tir_module,
+        );
     }
 
     /// A function or method as its declaring walk resolved it, not yet placed on
@@ -1772,8 +1785,12 @@ impl<'a> Reify<'a> {
             if self.faulted(BodyKey::Own(method.id)) {
                 continue;
             }
-            let (mut tir_func, holder) =
-                self.reify_method(method, &facts, concrete_owner.as_ref(), origin);
+            let mut tir_func = self.reify_method(method, &facts, concrete_owner.as_ref(), origin);
+            let display_name = self
+                .ann_method_names(method.id)
+                .expect("resolve_method records the names of every impl method reify emits")
+                .display;
+            let holder = self.reify_defaults_holder_of(method, &display_name, &tir_func);
             let twin = unchecked_twin(
                 method,
                 &mut tir_func,
@@ -1791,6 +1808,7 @@ impl<'a> Reify<'a> {
     fn reify_operation_defaults(
         &mut self,
         owner: &str,
+        owner_id: ast::AstId,
         methods: &[ast::Function],
         tir_module: &mut TirModule,
     ) {
@@ -1802,7 +1820,20 @@ impl<'a> Reify<'a> {
                 }
             }
         }
-        self.reify_bodiless_defaults_holders(owner, methods, tir_module);
+        let decl = self.tysys.def_at(owner_id);
+        self.reify_declared_defaults_holders(
+            owner,
+            bodiless_with_defaults(methods),
+            |this, method| {
+                let sig = (this
+                    .tysys
+                    .signatures
+                    .resource_method_sig(decl, &method.name))
+                .expect("an operation's declaration records its signature");
+                sig.decl.param_types.clone()
+            },
+            tir_module,
+        );
     }
 
     fn faulted(&self, body: BodyKey) -> bool {
@@ -1889,7 +1920,7 @@ impl<'a> Reify<'a> {
                 continue;
             };
 
-            let (mut tir_func, mut holder) = self.with_perspective(
+            let mut tir_func = self.with_perspective(
                 trait_module.clone(),
                 trait_items,
                 sem,
@@ -1906,11 +1937,7 @@ impl<'a> Reify<'a> {
             // A trait's default method is part of the implementation, so it is
             // public whatever its declaration says.
             tir_func.visibility = Visibility::Public;
-            if let Some(holder) = &mut holder {
-                holder.name = defaults_holder_name(&tir_func.name);
-            }
             out.push(tir_func);
-            out.extend(holder);
         }
 
         out
@@ -1929,7 +1956,7 @@ impl<'a> Reify<'a> {
         // sites resolve it directly (mirroring a monomorphized instance).
         concrete_owner: Option<&FqTypeName>,
         origin: DefId,
-    ) -> (TirFunction, Option<TirFunction>) {
+    ) -> TirFunction {
         let mut impl_type_params: Vec<TirTypeParam> =
             self.ann_method_impl_type_params(func.id).expect(
                 "resolve_method records the impl-type-param scheme for every \
@@ -1966,14 +1993,13 @@ impl<'a> Reify<'a> {
             impl_type_params = Vec::new();
         }
 
-        let mut tir_func = self.reify_callable(func, display_name.clone());
+        let mut tir_func = self.reify_callable(func, display_name);
         tir_func.name = mangled_name;
         tir_func.is_export = false;
         tir_func.place_in_impl(origin, &self.tysys.type_table.borrow());
         tir_func.impl_type_params = impl_type_params;
         tir_func.method_info = Some(method_info);
-        let holder = self.reify_defaults_holder_of(func, &display_name, &tir_func);
-        (tir_func, holder)
+        tir_func
     }
 
     /// Reify a `test "…" { … }` block. Returns the synthesised

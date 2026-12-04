@@ -521,8 +521,9 @@ site materializes have the same source and are not checked again.
 
 - A function's parameter defaults go in a holder that takes its parameters
   (`FunctionKind::DefaultsHolder`). Each default is a statement there, reified
-  with the parameters before it bound. A method without a body gets one too.
-  Nothing calls the holder, and the prune after the checks drops it.
+  with the parameters before it bound. A trait method's holder, with a body or
+  without, is the trait's, in its frame, rather than one per impl. Nothing
+  calls the holder, and the prune after the checks drops it, a snapshot's too.
 - A field default is the field's `default_expr`, reified in its struct's
   frame.
 - A function's own `contract` clauses open its body. A trait's are in the

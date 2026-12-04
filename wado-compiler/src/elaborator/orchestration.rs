@@ -2100,9 +2100,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 // liveness graph traces bodies, global initializers, parameter
                 // defaults, and struct field defaults, so every call site reify
                 // emits keeps its callee.
-                if let Some(live) = prune_to {
-                    reified.functions.retain(|f| kept_by(live, &f.borrow()));
-                }
+                reified.functions.retain(|f| kept_by(prune_to, &f.borrow()));
                 result.insert(module_source.clone(), reified);
             }
         }

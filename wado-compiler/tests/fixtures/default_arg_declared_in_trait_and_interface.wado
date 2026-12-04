@@ -1,0 +1,56 @@
+// A default declared on a trait method, with a body or without, or on an
+// interface operation is reified once in its declaration's frame, whether
+// every impl overrides the method, one inherits it, or nothing calls it.
+
+trait Scale<T> {
+    fn scale(&self, by: i32 = 2) -> i32;
+    fn shift(&self, by: i32 = 1, twice: i32 = by * 2) -> i32 {
+        return twice;
+    }
+}
+
+struct Plain {}
+
+impl Scale<i32> for Plain {
+    fn scale(&self, by: i32) -> i32 {
+        return by;
+    }
+}
+
+struct Overrides {}
+
+impl Scale<String> for Overrides {
+    fn scale(&self, by: i32) -> i32 {
+        return by * 10;
+    }
+    fn shift(&self, by: i32, twice: i32) -> i32 {
+        return by + twice;
+    }
+}
+
+interface Tally {
+    fn add(n: i32 = 1) -> i32;
+}
+
+struct Counter { total: i32 }
+
+impl Tally for Counter {
+    fn add(&mut self, n: i32) -> i32 {
+        self.total += n;
+        resume self.total
+    }
+}
+
+test "defaults declared on a trait and an interface" {
+    let p = Plain {};
+    assert p.scale() == 2;
+    assert p.shift() == 2;
+    let o = Overrides {};
+    assert o.scale() == 20;
+    assert o.shift(3) == 9;
+    let mut c = Counter { total: 0 };
+    with Tally => &mut c do {
+        assert Tally::add() == 1;
+        assert Tally::add(4) == 5;
+    }
+}

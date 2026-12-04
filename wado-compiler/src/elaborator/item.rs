@@ -2528,6 +2528,22 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
+    /// Check one method's parameter defaults against their parameter types, with
+    /// the earlier parameters in scope and `type_params`' own defaults applied.
+    fn check_param_defaults(&mut self, method: &ast::Function, type_params: &[ast::GenericParam]) {
+        let mut ctx = FunctionContext::new(TypeTable::UNIT, method.name.clone());
+        for param in &method.params {
+            if param.self_kind != SelfKind::None {
+                continue;
+            }
+            let type_id = self.resolve_type(&param.ty);
+            if let Some(default_ast) = &param.default {
+                self.check_param_default(default_ast, type_id, type_params, &mut ctx);
+            }
+            ctx.add_local_at(param.name.clone(), type_id, param.is_mut, None, param.span);
+        }
+    }
+
     /// Walk each operation's parameter defaults in the declaring scope, the way
     /// [`Self::resolve_function`] walks a free function's. The defaults' holder
     /// and each call site emit the default from the AST, and read back what
@@ -3016,30 +3032,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 }
 
 impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
-    /// Check one method's parameter defaults against their parameter types, with
-    /// the earlier parameters in scope and `type_params`' own defaults applied.
-    /// Record the parameter types and the frame, for reify to emit the
-    /// defaults' holder from.
-    fn check_param_defaults(&mut self, method: &ast::Function, type_params: &[ast::GenericParam]) {
-        let mut ctx = FunctionContext::new(TypeTable::UNIT, method.name.clone());
-        let mut param_types = Vec::with_capacity(method.params.len());
-        for param in &method.params {
-            let type_id = self.resolve_type(&param.ty);
-            param_types.push(type_id);
-            if param.self_kind != SelfKind::None {
-                continue;
-            }
-            if let Some(default_ast) = &param.default {
-                self.check_param_default(default_ast, type_id, type_params, &mut ctx);
-            }
-            ctx.add_local_at(param.name.clone(), type_id, param.is_mut, None, param.span);
-        }
-        let frame = self.project_type_params(type_params);
-        let types = &mut self.sem.types;
-        types.fn_param_types.insert(method.id, param_types);
-        types.decl_type_params.insert(method.id, frame);
-    }
-
     /// Walk a method's signature and body in the frame [`Elaborator::resolve_method`]
     /// entered, answering its resolved parameter types (the value ones, for a
     /// generic method), return type, parameter types, and type parameters.

@@ -2935,8 +2935,9 @@ pub enum FunctionKind {
     ContractReport,
     /// The parameter defaults of the function `of` declares, each reified once
     /// as a statement of a body taking its parameters, as the declaration's
-    /// walk resolved it. Checks read it; nothing calls it, and the prune after
-    /// them drops it.
+    /// walk resolved it. Its generic frame is `of`'s signature, so it declares
+    /// none. Checks read it; nothing calls it, and the prune after them drops
+    /// it.
     DefaultsHolder { of: DefId },
     /// Auto-derived `fn(..)^Inspect::inspect` dispatch stub. The TIR body is
     /// `unreachable()` — enough to register the function and resolve calls to
