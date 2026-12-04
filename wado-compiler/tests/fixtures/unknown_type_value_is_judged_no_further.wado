@@ -15,6 +15,10 @@ fn cast_then_call(x: i32) {
     let _v = (x as Result<i32, Lost>).unwrap().method();
 }
 
+fn through_cell(c: Shared<Vanished>) {
+    let _m = c.method();
+}
+
 test {
     let ys: List<Missing> = [];
     for let y of ys {
@@ -25,7 +29,7 @@ test {
 __DATA__
 {
     "compile_error": "unknown type '",
-    "compile_error_count": 4,
-    "compile_errors_contains": ["unknown type 'Nope'", "unknown type 'Gone'", "unknown type 'Lost'", "unknown type 'Missing'"],
+    "compile_error_count": 5,
+    "compile_errors_contains": ["unknown type 'Nope'", "unknown type 'Gone'", "unknown type 'Lost'", "unknown type 'Vanished'", "unknown type 'Missing'"],
     "compile_errors_not_contains": ["cannot walk", "no method"]
 }

@@ -8590,15 +8590,15 @@ impl<'a> Reify<'a> {
         }
 
         let Some(dispatch) = self.ann_method_dispatch(method_call.id) else {
-            // A receiver whose type was already reported dispatches nothing, and
-            // the elaborator says nothing more of it; any other lookup that
-            // failed reported, which kept its body from reify.
+            // A receiver whose type was already reported, wherever in it the
+            // fault sits (`&Gone`, `Shared<Gone>`), dispatches nothing, and the
+            // elaborator says nothing more of it; any other lookup that failed
+            // reported, which kept its body from reify.
             assert!(
                 self.tysys
                     .type_table
                     .borrow()
-                    .peel_refs(raw_receiver.type_id)
-                    == TypeTable::ERROR,
+                    .mentions_error(raw_receiver.type_id),
                 "reify_method_call: dispatch annotation missing for `{}` — \
                  annotate should have recorded or short-circuited via desugar",
                 method_call.method
