@@ -130,8 +130,21 @@ enum InsecureRandom {
     /// The same on every run, so a test's outcome, and what its run measures
     /// (fuel, coverage, a profile), is a function of the program:
     /// `HashMap::new` hashes under `insecure-seed`, and a seed changes how far
-    /// its probes go.
-    Fixed,
+    /// its probes go. A worker's seed is its own, derived from its starter's
+    /// and the order it was started in, so two workers draw apart.
+    Fixed { seed: u64 },
+}
+
+impl InsecureRandom {
+    /// What the `index`th worker a guest of `self` starts answers.
+    fn for_worker(self, index: u64) -> Self {
+        match self {
+            Self::Host => Self::Host,
+            Self::Fixed { seed } => Self::Fixed {
+                seed: random::derived_seed(seed, index),
+            },
+        }
+    }
 }
 
 /// The store data every guest has.
@@ -146,6 +159,8 @@ pub struct GuestState {
     /// What it was built from, so a worker it starts is granted the same.
     grants: Grants,
     workers: WorkersCtx,
+    /// How many workers it has started.
+    workers_started: u64,
     /// The fuel [`new_store`] filled the store with, where its engine meters.
     fuel_start: Option<u64>,
     /// How far [`new_store`] lets each memory grow.
@@ -224,7 +239,7 @@ impl GuestState {
                 stdout: stdout.clone(),
                 stderr: stderr.clone(),
             },
-            insecure_random: InsecureRandom::Fixed,
+            insecure_random: InsecureRandom::Fixed { seed: 0 },
         });
         Ok((state, stdout, stderr))
     }
@@ -250,12 +265,18 @@ impl GuestState {
         })
     }
 
-    /// The state of a worker this guest starts: its grants, and its workers.
+    /// The state of the next worker this guest starts: its grants, and its
+    /// workers.
     #[must_use]
-    pub(crate) fn worker_state(&self) -> Self {
+    pub(crate) fn worker_state(&mut self) -> Self {
+        let index = self.workers_started;
+        self.workers_started += 1;
         Self {
             workers: self.workers.clone(),
-            ..Self::build(self.grants.clone())
+            ..Self::build(Grants {
+                insecure_random: self.grants.insecure_random.for_worker(index),
+                ..self.grants.clone()
+            })
         }
     }
 
@@ -264,8 +285,8 @@ impl GuestState {
         let mut builder = WasiCtx::builder();
         match grants.insecure_random {
             InsecureRandom::Host => {}
-            InsecureRandom::Fixed => {
-                random::fixed_seed(&mut builder);
+            InsecureRandom::Fixed { seed } => {
+                random::fixed_seed(&mut builder, seed);
             }
         }
         let guest_stdio = match grants.stdio.clone() {
@@ -295,6 +316,7 @@ impl GuestState {
             process: ProcessCtx::new(grants.preopens.spawning.clone(), guest_stdio),
             grants,
             workers: WorkersCtx::default(),
+            workers_started: 0,
             fuel_start: None,
             limits: StoreLimits::default(),
         }

@@ -1,14 +1,19 @@
-use { Respond, available_parallelism, spawn } from "core:worker";
-use { Message, RequestError, SharedBytes, decode, encode } from "core:message";
+use { available_parallelism, spawn } from "core:worker";
+use { Message, RequestError, Responder, SharedBytes, decode, encode } from "core:message";
+use { InsecureSeed } from "wasi:random";
 
 global mut ANSWERED: i32 = 0;
 
 /// Doubles the number a request holds, keeps count of the requests it has
-/// answered, and traps on a negative one.
-export(Respond::respond) fn doubled(request: Message) -> Message with SharedBytes {
+/// answered, and traps on a negative one. Zero asks for the worker's
+/// insecure seed.
+export fn respond(request: Message) -> Message with (SharedBytes, InsecureSeed) {
     let n = decode::<i32>(&request).unwrap();
     if n < 0 {
         panic("a negative request");
+    }
+    if n == 0 {
+        return encode(&InsecureSeed::get_insecure_seed().0).unwrap();
     }
     ANSWERED += 1;
     if request.buffers.len() == 1 {
@@ -53,6 +58,14 @@ test "a trap answers its request with the reason, and every later one closed" {
     let worker = spawn().unwrap();
     assert worker.request(encode(&-1).unwrap()).wait() matches { Err(RequestError::Trapped(_)) };
     assert worker.request(encode(&1).unwrap()).wait() matches { Err(RequestError::Closed) };
+}
+
+test "each worker has an insecure seed of its own" {
+    let seed_of = |worker: Responder| decode::<u64>(&worker.request(encode(&0).unwrap()).wait().unwrap()).unwrap();
+    let first = seed_of(spawn().unwrap());
+    let second = seed_of(spawn().unwrap());
+    assert first != second;
+    assert first != InsecureSeed::get_insecure_seed().0;
 }
 
 test "the host runs at least one worker" {
