@@ -120,8 +120,10 @@ module assumes the receiver shares the sender's process.
 
 ### Deliberate omissions
 
-- No shared state a worker can write. A lock, an atomic or a writable shared
-  buffer would not survive the move to another node, and the Component Model
+- No shared state a worker can write, now or later: passing messages is how
+  workers avoid it. A worker that produces data answers with it, and the
+  sender owns what it receives. A lock, an atomic or a writable shared buffer
+  would also not survive the move to another node, and the Component Model
   offers none between instances.
 - No way to send a message without an answer. Every request answers, so a
   program learns of a worker that failed.
@@ -144,10 +146,5 @@ module assumes the receiver shares the sender's process.
   tell kinds of work apart by the message.
 - A message other than a `SharedBytes` crosses the boundary as bytes, so a
   large one is copied on each side.
-- A buffer several workers write. Unsynchronized writes to a memory that is
-  not `shared` have no defined meaning in Wasm, and the code generator may
-  assume no other thread changes it. Writing safely needs `shared` memory and
-  atomics, which no component boundary passes, and no node beyond this machine
-  could share it.
 - The `shared` threads of 🧵② and the endpoints beyond this machine are not
   built.
