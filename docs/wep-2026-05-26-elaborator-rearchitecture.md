@@ -978,12 +978,13 @@ fixtures pass unchanged after each, positions included.
   typed something with its error type, in any module.
 - [x] Emit each parameter default, field default and `contract` clause once in
   its declaring frame.
-- [ ] Move the prune after the checks, on the language service's path too.
-  It runs right after reify, ahead of the checks, which see dead code only
-  because they read the AST; a check ported to TIR would see live code alone.
-- [ ] Compute the ownership modes over TIR, after reify, and mark the moves
-  and extended temporaries there. `assert` asks the operand's TIR.
-- [ ] Port the affine move check to TIR.
+- [ ] Compute the ownership modes over TIR, after reify, mark the moves and
+  extended temporaries there, and port the affine move check onto them.
+  `assert` asks the operand's TIR. The modes and the move check land together:
+  drop elaboration and the move check read one answer, so neither moves alone.
+  The prune moves after them, on the language service's path too: it runs
+  right after reify, ahead of the checks, which see dead code only because
+  they read the AST.
 - [ ] Port the scoped-place check to TIR.
 - [ ] Delete what read a loop as sugar: `BodyFacts::walks_in_place`, and the
   `Stmt::ForOf` arms of the ownership, move and scoped-place checks.
