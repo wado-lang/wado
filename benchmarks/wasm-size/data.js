@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796366519768,
+  "lastUpdate": 1796397788270,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -87280,6 +87280,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "zlib",
             "value": 27632,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332795,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "12e4e1043eb83ab001345391a535a03bbaf39b73",
+          "message": "Merge pull request #2896 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(zlib): one SIMD adler32, proved in Lean, over a ListView",
+          "timestamp": "2026-12-05T00:06:54+09:00",
+          "tree_id": "689ee3bcd3af0114c97134fc195d7895080aa3c2",
+          "url": "https://github.com/wado-lang/wado/commit/12e4e1043eb83ab001345391a535a03bbaf39b73"
+        },
+        "date": 1796397787469,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3502,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7735,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27701,
             "unit": "bytes"
           },
           {
