@@ -4,13 +4,18 @@
 //!
 //! [`spawn`] starts a worker and returns a `core:channel` `Endpoint`. A worker
 //! is another instance of the program's own component, and answers each
-//! request with the handler `spawn` names: a function of the program that
-//! takes a `Message` and returns the answer.
+//! request with the function the program exports as `respond`:
 //!
+//! ```wado
+//! export(Respond::respond) fn experts(request: Message) -> Message { ... }
+//! ```
+//!
+//! - A program has one `respond`, so its workers tell kinds of work apart by
+//!   the message. Without one, `spawn` fails with `SpawnError::NoRespond`.
 //! - A worker shares no memory with the program or with another worker. What
 //!   it keeps between requests stays in its own instance, so a worker that
 //!   holds a share of the program's data receives it in its first request.
-//! - A worker reaches the effects its handler declares, with the program's
+//! - A worker reaches the effects `respond` declares, with the program's
 //!   grants, and nothing else.
 //! - Dropping the endpoint ends the worker.
 //!
@@ -23,7 +28,8 @@
 
 use { Endpoint } from "core:channel/types.wado";
 
-pub use { HandlerId, SpawnError, Worker } from "core:worker/worker.wado";
+pub use { SpawnError, Worker } from "core:worker/worker.wado";
+pub use { Respond } from "core:worker/respond.wado";
 
 /// How many workers the host runs in parallel. The answer is fixed for the
 /// guest's lifetime.
@@ -31,8 +37,8 @@ pub fn available_parallelism() -> i32 with Worker {
     return Worker::available_parallelism() as i32;
 }
 
-/// Starts a worker, which answers each request the endpoint sends with
-/// `handler`.
-pub fn spawn(handler: HandlerId) -> Result<Endpoint, SpawnError> with Worker {
-    return Worker::spawn(handler);
+/// Starts a worker, which answers each request the endpoint sends with the
+/// program's `respond`.
+pub fn spawn() -> Result<Endpoint, SpawnError> with Worker {
+    return Worker::spawn();
 }

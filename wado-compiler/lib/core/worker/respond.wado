@@ -1,0 +1,14 @@
+#![generated(by = "wado-from-idl", sources = ["wado-compiler/lib/core/worker/worker.wit"])]
+#![stdlib("core:worker/respond.wado")]
+#![wado_host_bound(runtime)]
+
+use { Message } from "core:channel/types.wado";
+
+/// What a worker runs, exported by a component that starts workers.
+#[cm("core:worker/respond@0.1.0")]
+pub interface Respond {
+    /// Answers `request`. A trap answers it with an error.
+    #[cm("core:worker/respond@0.1.0#respond")]
+    #[cm_params("request")]
+    async fn respond(request: Message) -> AsyncCall<Message>;
+}

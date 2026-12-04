@@ -52,13 +52,13 @@ sends to several endpoints before it waits on any:
 ```wado
 let mut pending: List<AsyncCall<Result<Message, ErrorCode>>> = [];
 for let i of 0..<workers.len() {
-    pending.push(workers[i].request(message(&rows[i]).unwrap()));
+    pending.push(workers[i].request(encode(&rows[i]).unwrap()));
 }
 ```
 
 A message is a value. Sending one copies it, and nothing the sender holds is
 shared with the receiver. A `Message` is bytes and the shared buffers it
-carries; `message` encodes a `Serialize` value with `core:cbor`, and `value`
+carries; `encode` encodes a `Serialize` value with `core:cbor`, and `decode`
 decodes one.
 
 Every request answers a `Result`, so a crash always reaches the caller. A
@@ -106,12 +106,45 @@ reach the Windows path.
   after the name of the Component Model's built-in.
 - `spawn()` starts a worker and returns its `Endpoint`. Dropping the endpoint
   ends the worker.
-- A worker runs the program's own component. The program provides its entry
-  point by exporting a handler, `export(Handler::handle)`, which takes a message
-  and returns the answer. The host calls it once per request, in order.
+- A worker runs the program's own component, and its entry point is the
+  interface `core:worker/respond`. The host calls `respond` once per request,
+  in order, and it returns the answer. `spawn` fails with
+  `SpawnError::NoRespond` where the program exports none.
 - A worker keeps what it holds between requests, in its own memory. A worker
   that holds a share of Loam's experts receives the share in its first request
   and computes on it in every later one.
+
+### A program exports an interface its world does not
+
+A component's exports are its world's, together with each interface the
+program exports on its own. `export(X::name)` takes an interface for `X`, as it
+takes a world: the function provides `name`, and the component exports `X`
+beside what the selected world exports.
+
+```wado
+export(Respond::respond) fn experts(request: Message) -> Message with Linear {
+    ...
+}
+```
+
+This is how a program hands its workers their entry point: the selected world
+stays what `wado.toml` or `--world` chose, and `wado run`, `wado serve` and
+`wado test` reach the same `respond`. A target that names a world keeps its
+meaning: a world other than the selected one exports nothing. `export Iface;`
+in a world, a function mapped to one of `Iface`'s names, and the interface
+exported on its own are one export, so naming two providers for one name does
+not compile.
+
+Two other shapes were set aside:
+
+- A type that only a function's name converts to, `spawn(Handler<E>)`, would
+  name each worker's function at the call. It adds a type to the language for
+  one function, and a function value carries no identity that a number across
+  instances could come from.
+- A worker that runs the world's entry point again and branches on its role,
+  as Node's `worker_threads` does, adds no export, but each world's entry point
+  differs (`wasi:http/service` has no `run`), and every program would begin by
+  asking which instance it is.
 
 ### Results do not depend on the worker count
 
@@ -133,11 +166,11 @@ A worker is an instance of the same component, in a store of its own, on a
 kernel thread of its own: the parallelism Concurrency.md names for today.
 
 A component's imports are fixed, so a worker is given every import the program
-has. The host links the interfaces of the effects its handler declares, with
-the program's grants, and the output a program writes without an effect
+has. The host links the interfaces of the effects `respond` declares, with the
+program's grants, and the output a program writes without an effect
 (`log_stdout`, `log_stderr`, a panic's message). It links every other import to
-a stub that traps. The effect system keeps the handler from calling one, so a
-handler that declares no WebGPU effect never opens a device of its own.
+a stub that traps. The effect system keeps `respond` from calling one, so a
+`respond` that declares no WebGPU effect never opens a device of its own.
 
 Only a `wado` host offers workers, so each binding module of both packages
 carries `#![wado_host_bound(runtime)]`, and the
@@ -179,8 +212,9 @@ module assumes the receiver shares the sender's process.
 ## Roadmap
 
 1. [x] The WIT of `core:channel` and `core:worker`, and their Wado modules.
-2. [ ] The handler export: `export(Handler::handle)` adds the worker interface
-   to the component's exports beside its world's.
+2. [ ] An interface exported on its own: `export(Respond::respond)` adds
+   `core:worker/respond` to the component's exports beside its world's, and
+   the specification states the rule.
 3. [ ] The host: instances on threads of their own, in every runtime host the
    table under The host lists.
 4. [ ] `SharedBytes`: copied into each receiver, then mapped where the OS
@@ -191,8 +225,10 @@ module assumes the receiver shares the sender's process.
 
 ## Known gaps
 
-- A program has one handler, so all its workers run the same entry point and
+- A program has one `respond`, so all its workers run the same entry point and
   tell kinds of work apart by the message.
+- That a program which starts workers exports `respond` is checked when
+  `spawn` runs, not when it compiles.
 - A message other than a `SharedBytes` crosses the boundary as bytes, so a
   large one is copied on each side.
 - The `shared` threads of 🧵② and the endpoints beyond this machine are not

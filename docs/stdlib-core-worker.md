@@ -9,13 +9,18 @@ sends.
 
 [`spawn`] starts a worker and returns a `core:channel` `Endpoint`. A worker
 is another instance of the program's own component, and answers each
-request with the handler `spawn` names: a function of the program that
-takes a `Message` and returns the answer.
+request with the function the program exports as `respond`:
 
+```wado
+export(Respond::respond) fn experts(request: Message) -> Message { ... }
+```
+
+- A program has one `respond`, so its workers tell kinds of work apart by
+  the message. Without one, `spawn` fails with `SpawnError::NoRespond`.
 - A worker shares no memory with the program or with another worker. What
   it keeps between requests stays in its own instance, so a worker that
   holds a share of the program's data receives it in its first request.
-- A worker reaches the effects its handler declares, with the program's
+- A worker reaches the effects `respond` declares, with the program's
   grants, and nothing else.
 - Dropping the endpoint ends the worker.
 
@@ -33,10 +38,10 @@ the program's result would change with the machine.
 How many workers the host runs in parallel. The answer is fixed for the
 guest's lifetime.
 
-### `pub fn spawn(handler: HandlerId) -> Result<Endpoint, SpawnError> with Worker`
+### `pub fn spawn() -> Result<Endpoint, SpawnError> with Worker`
 
-Starts a worker, which answers each request the endpoint sends with
-`handler`.
+Starts a worker, which answers each request the endpoint sends with the
+program's `respond`.
 
 ## Effects
 
@@ -51,17 +56,23 @@ Starting workers on the host's cores.
 How many workers the host runs in parallel. Fixed for the guest's
 lifetime.
 
-#### `fn spawn(handler: HandlerId) -> Result<Endpoint, SpawnError>`
+#### `fn spawn() -> Result<Endpoint, SpawnError>`
 
-`#[cm("core:worker/worker@0.1.0#spawn")]` `#[cm_params("handler")]`
+`#[cm("core:worker/worker@0.1.0#spawn")]`
 
-Starts a worker: another instance of this component, which answers
-each request the endpoint sends with `handler`. Dropping the endpoint
+Starts a worker: another instance of this component, whose `respond`
+export answers each request the endpoint sends. Dropping the endpoint
 ends the worker.
 
-## Types
+### `pub interface Respond`
 
-### `pub type HandlerId = u32`
+What a worker runs, exported by a component that starts workers.
+
+#### `async fn respond(request: Message) -> AsyncCall<Message>`
+
+`#[cm("core:worker/respond@0.1.0#respond")]` `#[cm_params("request")]`
+
+Answers `request`. A trap answers it with an error.
 
 ## Variants
 
@@ -73,6 +84,10 @@ Why a worker did not start.
 
 The host lacks a resource that starting a worker takes, or allows
 no more workers.
+
+#### `NoRespond`
+
+The component exports no `respond` for a worker to run.
 
 #### `Other(Option<String>)`
 
