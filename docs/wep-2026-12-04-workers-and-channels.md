@@ -63,6 +63,25 @@ the answer.
 Every request answers a `Result`. The receiver can fail: a worker can trap, and
 an endpoint whose worker trapped fails every later request.
 
+### Shared buffers
+
+`SharedBytes`, in `core:channel`, is a buffer that cannot change once made. A
+message may carry one, and like any value it is copied when sent. Since no one
+can write to it, a receiver cannot tell a copy from the buffer itself, so a
+host may hand over the same pages instead. A worker then reads a share of
+Loam's experts where the program loaded them, and no worker holds a copy.
+
+The `wado` host keeps a shared buffer in a memory file, and maps it into the
+address space of each worker's 64-bit memory that receives it. It creates
+every instance's linear memory itself (wasmtime's `MemoryCreator`), so that a
+memory never moves and the mapping stays where it was placed. A receiver reads
+the buffer as a `LinearArray64` over the mapped range.
+
+Where the host cannot map one (Windows), it copies the buffer into each
+receiver, which is what an endpoint beyond this machine would do too. A host
+switch turns the mapping off on any OS, so the copy is tested on Linux as well
+and the tests reach the Windows path.
+
 ### `core:worker`
 
 - `available_parallelism()` is how many workers the machine runs in parallel,
@@ -101,9 +120,9 @@ module assumes the receiver shares the sender's process.
 
 ### Deliberate omissions
 
-- No shared state between a program and its workers. A lock, an atomic or a
-  shared buffer would not survive the move to another host, and the Component
-  Model offers none between instances.
+- No shared state a worker can write. A lock, an atomic or a writable shared
+  buffer would not survive the move to another node, and the Component Model
+  offers none between instances.
 - No way to send a message without an answer. Every request answers, so a
   program learns of a worker that failed.
 
@@ -114,14 +133,21 @@ module assumes the receiver shares the sender's process.
    to the component's exports beside its world's.
 3. [ ] The host: instances on threads of their own, behind `wado run` and the
    runners that share its runner.
-4. [ ] Loam: the CPU experts of gpt-oss-20b, a share to each worker, measured
+4. [ ] `SharedBytes`: copied into each receiver, then mapped where the OS
+   allows, with the switch that forces the copy and tests for both.
+5. [ ] Loam: the CPU experts of gpt-oss-20b, a share to each worker, measured
    against the benchmark.
 
 ## Known gaps
 
 - A program has one handler, so all its workers run the same entry point and
   tell kinds of work apart by the message.
-- A message crosses the boundary as bytes, so a large one is copied on each
-  side. A worker's share of Loam's experts is copied once, when it is sent.
+- A message other than a `SharedBytes` crosses the boundary as bytes, so a
+  large one is copied on each side.
+- A buffer several workers write. Unsynchronized writes to a memory that is
+  not `shared` have no defined meaning in Wasm, and the code generator may
+  assume no other thread changes it. Writing safely needs `shared` memory and
+  atomics, which no component boundary passes, and no node beyond this machine
+  could share it.
 - The `shared` threads of 🧵② and the endpoints beyond this machine are not
   built.
