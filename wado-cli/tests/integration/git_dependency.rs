@@ -383,6 +383,30 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     assert!(!checked_out("vendor/other"));
 }
 
+/// An inline `directory` is held to the rule a manifest's is: one climbing out
+/// of the repository is refused before anything is fetched.
+#[test]
+fn inline_git_directory_outside_the_repository_is_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let script_dir = tmp.path().join("script");
+    fs::create_dir_all(&script_dir).unwrap();
+    fs::write(
+        script_dir.join("main.wado"),
+        "use { hello } from \"greet\" with { git: \"file:///nowhere\", ref: \"main\", directory: \"../up\" };\n\n\
+         export fn run() {\n    hello();\n}\n",
+    )
+    .unwrap();
+
+    wado_in(&script_dir)
+        .env("WADO_ROOT", tmp.path().join("wado-cache"))
+        .args(["run", "main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "must name a directory inside the repository",
+        ));
+}
+
 /// A single-file script (no `wado.toml`) pins a git source inline on the `use`
 /// clause. `wado run <file>` resolves the ref, materializes the worktree, and
 /// compiles the git-sourced library into the script.

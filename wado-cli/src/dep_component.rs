@@ -21,7 +21,7 @@
 use wado_compiler::path::is_cwd_relative;
 use wado_compiler::remote::is_remote;
 use wado_lsp::host::discovery::PackageFiles;
-use wado_manifest::Manifest;
+use wado_manifest::{Manifest, check_git_directory};
 
 use crate::cache::component_path;
 use crate::fetch::split_registry_id;
@@ -202,6 +202,9 @@ pub async fn resolve_inline_git_dependencies(
             ));
         }
         let directory = attrs.directory();
+        if let Some(directory) = &directory {
+            check_git_directory(&name, directory).map_err(|e| e.to_string())?;
+        }
         if tier == Acquisition::Analysis {
             out.unresolved.push((
                 name,
