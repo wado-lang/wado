@@ -65,8 +65,6 @@ impl WorkerState for WasiState {
         counts
     }
 
-    /// The runs of each region counted since the last report. Counts only
-    /// grow, so none is negative.
     fn report(&mut self) -> Self::Measured {
         let counted = self.measured();
         let since = counted
