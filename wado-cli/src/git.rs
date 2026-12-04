@@ -304,11 +304,13 @@ fn check_out_submodules_under(
     worktree: &Path,
     path: &Path,
 ) -> Result<Option<PathBuf>, ProviderError> {
-    let mut rest: Vec<PathBuf> = path
-        .components()
-        .rev()
-        .map(|c| PathBuf::from(c.as_os_str()))
-        .collect();
+    let reversed = |p: &Path| -> Vec<PathBuf> {
+        p.components()
+            .rev()
+            .map(|c| PathBuf::from(c.as_os_str()))
+            .collect()
+    };
+    let mut rest = reversed(path);
     let mut real = PathBuf::new();
     let mut links = 0;
     while let Some(next) = rest.pop() {
@@ -328,12 +330,7 @@ fn check_out_submodules_under(
                             message: format!("passes through more than {MAX_SYMLINKS} symlinks"),
                         });
                     }
-                    rest.extend(
-                        target
-                            .components()
-                            .rev()
-                            .map(|c| PathBuf::from(c.as_os_str())),
-                    );
+                    rest.extend(reversed(&target));
                     continue;
                 }
                 real = step;
