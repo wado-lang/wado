@@ -106,6 +106,7 @@ theorem foldl_go {β} (data : ByteArray) (f : β → UInt8 → β) (s : β) :
 /-! ## Integers that do not wrap -/
 
 theorem i32_lit (k : Nat) : (no_index (OfNat.ofNat k) : Int32) = Int32.ofNat k := rfl
+theorem u32_lit (k : Nat) : (no_index (OfNat.ofNat k) : UInt32) = UInt32.ofNat k := rfl
 theorem u64_lit (k : Nat) : (no_index (OfNat.ofNat k) : UInt64) = UInt64.ofNat k := rfl
 
 theorem i32_add (a b : Nat) : Int32.ofNat a + Int32.ofNat b = Int32.ofNat (a + b) :=
@@ -150,6 +151,46 @@ theorem i32_shr4 (n : Nat) (h : n < 2 ^ 31) :
   rw [BitVec.sshiftRight', BitVec.toNat_sshiftRight_of_msb_false hm]
   simp [Nat.shiftRight_eq_div_pow]
   omega
+
+theorem u32_add (a b : Nat) : UInt32.ofNat a + UInt32.ofNat b = UInt32.ofNat (a + b) :=
+  (UInt32.ofNat_add a b).symm
+
+theorem u32_mul (a b : Nat) : UInt32.ofNat a * UInt32.ofNat b = UInt32.ofNat (a * b) :=
+  (UInt32.ofNat_mul a b).symm
+
+theorem u32_sub (a b : Nat) (ha : a < 2 ^ 32) (h : b ≤ a) :
+    UInt32.ofNat a - UInt32.ofNat b = UInt32.ofNat (a - b) := by
+  apply UInt32.toNat_inj.mp
+  rw [UInt32.toNat_sub_of_le _ _ (by
+    rw [UInt32.le_iff_toNat_le, UInt32.toNat_ofNat', UInt32.toNat_ofNat']; omega)]
+  simp only [UInt32.toNat_ofNat']
+  omega
+
+theorem u32_le (a b : Nat) (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) :
+    (UInt32.ofNat a ≤ UInt32.ofNat b) = (a ≤ b) := by
+  rw [UInt32.le_iff_toNat_le, UInt32.toNat_ofNat', UInt32.toNat_ofNat', Nat.mod_eq_of_lt ha,
+    Nat.mod_eq_of_lt hb]
+
+theorem u32_rem (a b : Nat) (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) (h0 : b ≠ 0) :
+    WDiv.rem (UInt32.ofNat a) (UInt32.ofNat b) = (pure (UInt32.ofNat (a % b)) : M UInt32) := by
+  have : (UInt32.ofNat b == 0) = false := by
+    simp; intro e; have := congrArg UInt32.toNat e; simp [Nat.mod_eq_of_lt hb] at this; omega
+  simp only [WDiv.rem, this, Bool.false_eq_true, ↓reduceIte, UInt32.ofNat_mod ha hb]
+
+theorem i32_rem (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) (h1 : 1 < b) :
+    WDiv.rem (Int32.ofNat a) (Int32.ofNat b) = (pure (Int32.ofNat (a % b)) : M Int32) := by
+  have hz : (Int32.ofNat b == 0) = false := by
+    rw [show (0 : Int32) = Int32.ofNat 0 from rfl, i32_beq _ _ hb (by decide)]; simp; omega
+  have hm : (Int32.ofNat b == -1) = false := by
+    simp only [beq_eq_false_iff_ne, ne_eq]
+    intro e; have := congrArg Int32.toInt e
+    rw [Int32.toInt_ofNat_of_lt hb] at this; simp at this
+  simp only [WDiv.rem, hz, hm, Bool.false_eq_true, ↓reduceIte]
+  congr 1
+  apply Int32.toInt_inj.mp
+  rw [Int32.toInt_mod, Int32.toInt_ofNat_of_lt ha, Int32.toInt_ofNat_of_lt hb,
+    Int32.toInt_ofNat_of_lt (by have := Nat.mod_lt a (by omega : b > 0); omega)]
+  simp [Int.tmod_eq_emod_of_nonneg]
 
 theorem u64_rem (a b : Nat) (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) (h0 : b ≠ 0) :
     WDiv.rem (UInt64.ofNat a) (UInt64.ofNat b) = (pure (UInt64.ofNat (a % b)) : M UInt64) := by
@@ -210,6 +251,16 @@ theorem high_half (a b : Nat) (ha : a < 65536) (hb : b < 65536) :
 theorem or_mul65536 (a b : Nat) (ha : a < 65536) : a ||| b * 65536 = b * 65536 + a := by
   rw [Nat.or_comm, Nat.mul_comm, show (65536 : Nat) = 2 ^ 16 from rfl,
     ← Nat.two_pow_add_eq_or_of_lt (i := 16) (by omega)]
+
+theorem halves32 (a b : Nat) (ha : a < 65536) (hb : b < 65536) :
+    UInt32.ofNat a ||| UInt32.ofNat b <<< 16 = UInt32.ofNat (b * 65536 + a) := by
+  apply UInt32.toNat_inj.mp
+  rw [UInt32.toNat_or, UInt32.toNat_shiftLeft, UInt32.toNat_ofNat', UInt32.toNat_ofNat',
+    UInt32.toNat_ofNat', show (16 : UInt32).toNat = 16 from rfl, Nat.shiftLeft_eq]
+  simp only [Nat.reduceMod, Nat.reducePow]
+  rw [Nat.mod_eq_of_lt (a := a) (by omega), Nat.mod_eq_of_lt (a := b) (by omega),
+    Nat.mod_eq_of_lt (a := b * 65536 + a) (by omega), Nat.mod_eq_of_lt (a := b * 65536) (by omega),
+    or_mul65536 a b ha]
 
 theorem halves64 (a b : Nat) (ha : a < 65536) (hb : b < 65536) :
     UInt64.ofNat a ||| UInt64.ofNat b <<< 16 = UInt64.ofNat (b * 65536 + a) := by
