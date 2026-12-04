@@ -32,10 +32,7 @@ proposal.
 
 Independent instances share no memory, so they can only pass messages. Message
 passing is also a subset of what `shared` threads allow, so the API, starting a
-worker and sending it requests, stays meaningful under either. What a worker
-keeps between requests lives in its own instance's globals and memory, which
-`shared` threads of one instance would share; serving workers with them is a
-known gap.
+worker and sending it requests, stays meaningful under either.
 
 ## Decision
 
