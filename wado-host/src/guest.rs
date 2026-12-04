@@ -250,7 +250,7 @@ impl GuestState {
 
     /// The state of a worker this guest starts: its grants, and its workers.
     #[must_use]
-    pub fn worker_state(&self) -> Self {
+    pub(crate) fn worker_state(&self) -> Self {
         Self {
             workers: self.workers.clone(),
             ..Self::build(self.grants.clone())
@@ -299,7 +299,7 @@ impl GuestState {
     }
 
     /// The store's handle on `core:worker` and `core:message`.
-    pub fn worker_view(&mut self) -> WorkerView<'_> {
+    pub(crate) fn worker_view(&mut self) -> WorkerView<'_> {
         WorkerView {
             ctx: &mut self.workers,
             table: &mut self.table,

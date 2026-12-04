@@ -43,10 +43,10 @@ use crate::test_report::{
     CompileEvent, HeartbeatReporter, LoadEvent, PackageDoneArgs, TapReporter, TestReporter,
     VerboseReporter,
 };
+use wado_host::guest::Guest;
 use wado_host::process_host::ProcessGrant;
 use wado_host::runner::write_guest_profile;
 use wado_host::sync::{joined, lock};
-use wado_host::guest::Guest;
 use wado_host::ticker::Ticker;
 use wado_host::worker_host::WorkersCtx;
 

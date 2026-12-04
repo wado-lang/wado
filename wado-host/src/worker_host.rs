@@ -37,7 +37,7 @@ wasmtime::component::bindgen!({
     },
 });
 
-use self::core::message::types::{self, RequestError, Message};
+use self::core::message::types::{self, Message, RequestError};
 use self::core::worker::worker::{self, SpawnError};
 
 /// The name a component exports `respond` under.
@@ -226,13 +226,17 @@ impl<U: Send> types::HostResponderWithStore<U> for WorkerHost {
 
 impl worker::Host for WorkerView<'_> {
     fn available_parallelism(&mut self) -> wasmtime::Result<u32> {
-        Ok(std::thread::available_parallelism()
-            .map_or(1, |n| u32::try_from(n.get()).unwrap_or(u32::MAX)))
+        // The OS may not say, and one core is the parallelism every host has.
+        Ok(std::thread::available_parallelism().map_or(1, |n| {
+            u32::try_from(n.get()).expect("a machine's core count fits in a u32")
+        }))
     }
 }
 
 impl<U: Guest> worker::HostWithStore<U> for WorkerHost {
-    fn spawn(mut store: Access<'_, U, Self>) -> wasmtime::Result<Result<Resource<Responder>, SpawnError>> {
+    fn spawn(
+        mut store: Access<'_, U, Self>,
+    ) -> wasmtime::Result<Result<Resource<Responder>, SpawnError>> {
         let Some(template) = store.get().ctx.0.clone() else {
             return Ok(Err(SpawnError::Other(Some(
                 "this host offers no workers".to_string(),
@@ -249,8 +253,8 @@ impl<U: Guest> worker::HostWithStore<U> for WorkerHost {
             max_memory: template.max_memory,
             ended: Arc::clone(&ended),
         };
-        if let Err(e) = spawn_detached("wado-worker", move || worker.serve(state, received)) {
-            return Ok(Err(SpawnError::Other(Some(e.to_string()))));
+        if spawn_detached("wado-worker", move || worker.serve(state, received)).is_err() {
+            return Ok(Err(SpawnError::ResourceExhausted));
         }
         Ok(Ok(store.get().table.push(Responder { jobs, ended })?))
     }
@@ -284,24 +288,32 @@ impl Worker {
                 Ok(UpdateDeadline::Continue(1))
             });
             store.set_epoch_deadline(1);
-            let mut instance = Some(self.respond.instantiate_async(&mut store).await);
+            // The instance, or why the next request has no answer.
+            let mut instance = self
+                .respond
+                .instantiate_async(&mut store)
+                .await
+                .map_err(trapped);
             while let Some(job) = jobs.recv().await {
-                let answer = match instance.take() {
-                    None => Err(RequestError::Closed),
-                    Some(Err(e)) => Err(RequestError::Trapped(format!("{e:#}"))),
-                    Some(Ok(bindings)) => match answer(&mut store, &bindings, job.request).await {
-                        Ok(reply) => {
-                            instance = Some(Ok(bindings));
-                            Ok(reply)
-                        }
-                        Err(e) => Err(RequestError::Trapped(format!("{e:#}"))),
-                    },
+                let answer = match &instance {
+                    Ok(bindings) => answer(&mut store, bindings, job.request)
+                        .await
+                        .map_err(trapped),
+                    Err(why) => Err(why.clone()),
                 };
+                if answer.is_err() {
+                    instance = Err(RequestError::Closed);
+                }
                 // The guest that sent it may have stopped waiting.
                 let _ = job.answer.send(answer);
             }
         });
     }
+}
+
+/// What a request a trap ended answers.
+fn trapped(error: wasmtime::Error) -> RequestError {
+    RequestError::Trapped(format!("{error:#}"))
 }
 
 /// What `respond` answers `request` with.
