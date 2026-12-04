@@ -4066,6 +4066,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
             return TypeTable::ERROR;
         }
+        // A target naming a type that did not resolve was reported where it
+        // was written, and no conversion reaches it.
+        if self.tysys.type_table.borrow().mentions_error(target_type) {
+            self.resolve_expr(&cast.expr, ctx, Some(target_type));
+            return TypeTable::ERROR;
+        }
         if !self.holds_written_hole(target_type) {
             return self.resolve_cast_to(cast, ctx, target_type);
         }
@@ -5811,10 +5817,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // no impl converts to or from it.
         let needs_impl = {
             let tt = self.tysys.type_table.borrow();
-            let reported = |t| tt.mentions_error(t) || tt.contains_unknown(t);
             !tt.converts_without_impl(outer_err_type, inner_err_type)
-                && !reported(outer_err_type)
-                && !reported(inner_err_type)
+                && !tt.mentions_error(outer_err_type)
+                && !tt.mentions_error(inner_err_type)
         };
         if needs_impl {
             let from = {

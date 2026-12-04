@@ -1393,6 +1393,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     .iter()
                     .map(ToString::to_string),
             )
+            .chain(modules.values().flat_map(|module| {
+                module.items.iter().filter_map(|item| match item {
+                    Item::BuiltinTypeDecl(decl) => Some(decl.name.clone()),
+                    _ => None,
+                })
+            }))
             .collect();
 
         // Every module's type names are known here, so an unrecognized one is
@@ -2288,6 +2294,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 match item {
                     Item::Struct(struct_decl) => {
                         check.type_params = param_names(&struct_decl.type_params);
+                        check.type_params.push("Self");
                         check.bounds_of(&struct_decl.type_params);
                         for field in &struct_decl.fields {
                             check.visit_type(&field.ty);
@@ -2295,6 +2302,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     }
                     Item::Variant(variant_decl) => {
                         check.type_params = param_names(&variant_decl.type_params);
+                        check.type_params.push("Self");
                         check.bounds_of(&variant_decl.type_params);
                         for payload in variant_decl.cases.iter().filter_map(|c| c.payload.as_ref())
                         {
@@ -2312,6 +2320,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     }
                     Item::Impl(impl_block) => {
                         let mut type_params = param_names(&impl_block.type_params);
+                        type_params.push("Self");
                         // `impl Option<T>` declares `T` without `impl<T>`.
                         if let Type::Generic(g) = &impl_block.ty {
                             type_params.extend(g.args.iter().filter_map(|arg| match arg {
@@ -2812,7 +2821,7 @@ impl<'a, 'l, 'm, H: CompilerHost> TypeNameCheck<'a, 'l, 'm, H> {
         // A synthesized `ns$member` names the member, as the `ns::member`
         // an author writes does.
         let name = split_namespace_member(written).map_or(written, |(_, member)| member);
-        if !matches!(name, UNIT_TYPE_NAME | NEVER_TYPE_NAME | "Self")
+        if !matches!(name, UNIT_TYPE_NAME | NEVER_TYPE_NAME)
             && !self.type_params.contains(&name)
             && !self.known.contains(name)
         {
@@ -2920,6 +2929,10 @@ impl<H: CompilerHost> AstVisitor<'_> for TypeNameCheck<'_, '_, '_, H> {
     fn visit_type(&mut self, ty: &Type) {
         match ty {
             Type::Named(named) => self.check_type_name(&named.name, named.span),
+            Type::Generic(generic) => {
+                self.check_type_name(&generic.name, generic.span);
+                walk_type(self, ty);
+            }
             // A spread names a pack, or the element type it repeats.
             Type::TypePackSpread(spread) => self.check_type_name(&spread.name, spread.span),
             Type::Infer(span) if !self.allow_infer => {

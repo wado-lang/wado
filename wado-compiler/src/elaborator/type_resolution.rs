@@ -793,7 +793,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// A written argument resolves at the use site and a default under the
     /// declaration, which is the whole point of filling them apart.
     pub(super) fn type_args_of_application(&mut self, def: DefId, args: &[Type]) -> Vec<TypeId> {
-        let mut resolved: Vec<TypeId> = args.iter().map(|t| self.resolve_type(t)).collect();
+        // An argument whose name reaches no type was reported where the
+        // module's type names are checked, so the slot infers nothing more.
+        let mut resolved: Vec<TypeId> = args
+            .iter()
+            .map(|t| match (t, self.resolve_type(t)) {
+                (Type::Named(_) | Type::Generic(_), TypeTable::UNKNOWN) => TypeTable::ERROR,
+                (_, resolved) => resolved,
+            })
+            .collect();
         let arity = self
             .type_lookup()
             .declared_generic_params(def)
@@ -933,13 +941,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
         enforce_arity: bool,
     ) -> TypeId {
-        // Handle `Self` type reference in impl blocks
         if name == "Self" {
-            if let Some(self_type) = self.annotate_ctx.trait_ctx.self_type {
-                return self_type;
-            }
-            // Self used outside of impl block - return Unknown
-            return TypeTable::UNKNOWN;
+            return self
+                .annotate_ctx
+                .trait_ctx
+                .self_type
+                .unwrap_or(TypeTable::UNKNOWN);
         }
 
         if let Some(type_id) = site.and_then(|site| self.binder_at(site, name)) {
