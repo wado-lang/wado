@@ -31,10 +31,11 @@ proposal.
 ### Shared-nothing parallelism works today and later
 
 Independent instances share no memory, so they can only pass messages. Message
-passing is also a subset of what `shared` threads allow: a program written
-against it runs unchanged when its workers become `shared` threads. Writing to
-the shape both stages admit lets the program outlive the host feature that
-serves it first.
+passing is also a subset of what `shared` threads allow, so the API, starting a
+worker and sending it requests, stays meaningful under either. What a worker
+keeps between requests lives in its own instance's globals and memory, which
+`shared` threads of one instance would share; serving workers with them is a
+known gap.
 
 ## Decision
 
@@ -52,7 +53,10 @@ An `Endpoint` takes a message and answers it, asynchronously, so a program
 sends to several endpoints before it waits on any:
 
 ```wado
-let pending = [for let i of 0..<n { workers[i].request(&shares[i]) }];
+let mut pending: List<AsyncCall<Result<ByteList, ChannelError>>> = [];
+for let i of 0..<workers.len() {
+    pending.push(workers[i].request(&shares[i]));
+}
 ```
 
 A message is a value. Sending one copies it, and nothing the sender holds is
@@ -74,18 +78,20 @@ Loam's experts without holding a copy.
 A `SharedBytes` is made from bytes the program holds, or from a file. One made
 from a file is the file's own pages, mapped read-only, so the program never
 reads it in: Loam hands each worker its share of the experts straight from the
-checkpoint, and no instance holds the 10.5 GB.
+checkpoint, and no instance holds every expert.
 
 The `wado` host keeps a shared buffer in a memory file, and maps it into the
 address space of each worker's 64-bit memory that receives it. It creates
 every instance's linear memory itself (wasmtime's `MemoryCreator`), so that a
 memory never moves and the mapping stays where it was placed. A receiver reads
-the buffer as a `LinearArray64` over the mapped range.
+the buffer through the `SharedBytes` it received, which offers reads alone: no
+write reaches the read-only pages, and dropping it returns no page to the
+guest's allocator.
 
-Where the host cannot map one (Windows), it copies the buffer into each
-receiver, which is what an endpoint beyond this machine would do too. A host
-switch turns the mapping off on any OS, so the copy is tested on Linux as well
-and the tests reach the Windows path.
+Where the host cannot map one, it copies the buffer into each receiver, which
+is what an endpoint beyond this machine would do too. A host switch turns the
+mapping off on any OS, so the copy is tested on Linux as well and the tests
+reach the Windows path.
 
 ### `core:worker`
 
@@ -127,8 +133,18 @@ a device of its own.
 Only a `wado` host offers workers, so each binding module of both packages
 carries `#![wado_host_bound(runtime)]`, and the
 [`unportable_import`](./spec-diagnostics.md#the-unportable_import-lint) lint
-warns where another host would run the program. `wado run-webgpu` and
-`wado run-pjrt` share the runtime host's runner, so they offer workers too.
+warns where another host would run the program. Every runtime host offers
+workers; they part on whether a `SharedBytes` is mapped:
+
+| Host                                                     | Allocates instances | `SharedBytes`                   |
+| -------------------------------------------------------- | ------------------- | ------------------------------- |
+| `wado run`, `wado test`, `run-webgpu`, `run-pjrt`        | on demand           | mapped on Linux and macOS       |
+| `wado exe`                                               | on demand           | mapped on Linux and macOS       |
+| `wado serve`                                             | from a pool         | copied: a pool takes no creator |
+| any of them on Windows, or with the mapping switched off | either              | copied                          |
+
+`wado serve`'s pool also counts a worker's instance against the instances it
+holds, so its limit bounds the workers of all requests together.
 
 The interfaces ship as `core:worker@0.1.0` and `core:channel@0.1.0`, written in
 the shape a WASI proposal takes, as `core:process` does.
@@ -156,8 +172,8 @@ module assumes the receiver shares the sender's process.
 1. [ ] The WIT of `core:channel` and `core:worker`, and their Wado modules.
 2. [ ] The handler export: `export(Worker::handle)` adds the worker interface
    to the component's exports beside its world's.
-3. [ ] The host: instances on threads of their own, behind `wado run` and the
-   runners that share its runner.
+3. [ ] The host: instances on threads of their own, in every runtime host the
+   table under The host lists.
 4. [ ] `SharedBytes`: copied into each receiver, then mapped where the OS
    allows, with the switch that forces the copy and tests for both; then made
    from a file.
@@ -171,7 +187,9 @@ module assumes the receiver shares the sender's process.
 - A message other than a `SharedBytes` crosses the boundary as bytes, so a
   large one is copied on each side.
 - The `shared` threads of 🧵② and the endpoints beyond this machine are not
-  built.
+  built. A host cannot serve workers as `shared` threads of one instance
+  without changing what a worker keeps between requests, which lives in its
+  instance's globals and memory.
 - Each worker is an instance of its own: it runs the program's global
   initializers, and holds a GC heap and linear memories of its own.
 - A worker that traps is not restarted. A request cannot be cancelled once

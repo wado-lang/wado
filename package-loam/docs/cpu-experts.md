@@ -151,14 +151,14 @@ gap. The design has to remove the gaps rather than fill them.
 
 ## Parallelism: the decision
 
-In B, the host runs N instances of a kernel module, one thread each, and each
-holds a share of the experts in its own memory.
+In B, the host runs N instances of the program, one thread each, and each
+computes a share of the experts.
 
-| Option                 | Cores | Cost                                                       |
-| ---------------------- | ----- | ---------------------------------------------------------- |
-| A. One guest core      | 1     | none beyond the design                                     |
-| B. Worker instances    | N     | a host feature in `wado run-webgpu`, and a Wado API for it |
-| C. The PJRT CPU plugin | all   | both hosts in one runner; XLA's speed on 4-bit is unknown  |
+| Option                 | Cores | Cost                                                      |
+| ---------------------- | ----- | --------------------------------------------------------- |
+| A. One guest core      | 1     | none beyond the design                                    |
+| B. Worker instances    | N     | workers in the `wado` host, and a Wado API for them       |
+| C. The PJRT CPU plugin | all   | both hosts in one runner; XLA's speed on 4-bit is unknown |
 
 A was built and measured, and it cannot reach the target:
 
@@ -172,46 +172,11 @@ A was built and measured, and it cannot reach the target:
 - A larger pool is not open either: pools of 5.5 GB run the device out of
   memory.
 
-So the decision is B, on every core, shaped after where the Component Model
-goes rather than a host feature of its own.
-
-### Threads in the Component Model
-
-The Component Model specifies threads in two stages
-(`vendor/component-model/design/mvp/Concurrency.md` and `CanonicalABI.md`):
-
-| Stage                 | Built-ins                                                                                 | Runs                                              |
-| --------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| 🧵, cooperative       | `thread.new-indirect`, `thread.yield`, `thread.suspend`, `context.get` and the rest       | on one core, switching only where a thread yields |
-| 🧵②, `shared` threads | `thread.spawn-indirect shared`, `thread.spawn-ref shared`, `thread.available-parallelism` | in parallel with every other thread               |
-
-The second stage waits on the shared-everything-threads proposal, which
-annotates functions, tables and GC types `shared`. Until then, Concurrency.md
-says, "all available parallelism is already saturated by running independent
-component instances on separate kernel threads".
-
-wasmtime 51 refuses `thread.spawn-indirect`, `thread.spawn-ref` and
-`thread.available-parallelism` as unsupported intrinsics, calls its own
-`thread.new-indirect` very incomplete, and has removed wasi-threads. Wado emits
-none of the `thread.*` built-ins. Its values live on the GC heap, so running
-them in parallel needs `shared` GC types, the furthest part of the proposal.
-
-### The workers' shape
-
-Workers pass messages and share nothing, which both stages admit:
-
-- The API: `available_parallelism()`, and starting a worker on one function
-  that answers each input it is sent with an output.
-- Now: `wado run-webgpu` instantiates the worker component N times, each in a
-  store of its own on a kernel thread of its own, the parallelism the
-  Component Model names for today. Each worker is sent its share of the
-  experts once and holds it in its own memory, so the 10.5 GB is split, not
-  copied. A layer sends a worker the rows and picks it computes, and gets
-  their outputs back.
-- Later: the same API lowers to `thread.spawn-indirect shared` and
-  `thread.available-parallelism`. Holding every expert in one shared
-  `LinearArray64` then becomes an optimization under the API, not a change to
-  it.
+So the decision is B, on every core, through
+[WEP: Workers and Channels](../../docs/wep-2026-12-04-workers-and-channels.md).
+Each worker reads its share of the experts from the checkpoint as a
+`SharedBytes`, and a layer sends it the rows and picks it computes and gets
+their outputs back.
 
 ## To measure
 
