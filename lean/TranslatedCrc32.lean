@@ -20,6 +20,36 @@ namespace TranslatedCrc32
 
 abbrev Table := «core:prelude/list.wado/List<u32>»
 
+/-! ## Reading and writing a list -/
+
+theorem get_yields (r : Array UInt32) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 31) (i F : Nat)
+    (hi : i < n) (H : Mem → Prop) :
+    Yields F
+      («core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+        { repr := r, used := Int32.ofNat n } (Int32.ofNat i))
+      r[i]! H := by
+  simp (disch := omega) only [
+    «core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<u32>::len», i32_lit, i32_lt, i32_le,
+    Nat.zero_le, hi, decide_true, Bool.and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+    pure_bind, Builtin.array_get_value, Int32.toInt_ofNat_of_lt, Int.toNat_natCast,
+    Nat.not_lt_zero, getElem?_pos r i (by omega), getElem!_pos r i (by omega)]
+  exact Yields.pure _ _ _
+
+theorem set_yields (r : Array UInt32) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 31) (i F : Nat)
+    (hi : i < n) (v : UInt32) (H : Mem → Prop) :
+    Yields F
+      («core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»
+        { repr := r, used := Int32.ofNat n } (Int32.ofNat i) v)
+      ((), ({ repr := r.set! i v, used := Int32.ofNat n } : Table)) H := by
+  simp (disch := omega) only [«core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»,
+    «core:prelude/array.wado/Array<u32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»,
+    i32_lit, i32_lt, i32_le, Nat.zero_le, hi, decide_true, Bool.and_true, Builtin.array_set,
+    Int32.toInt_ofNat_of_lt, Int.toNat_natCast, hr, and_true, Bool.not_true,
+    Bool.false_eq_true, ↓reduceIte, pure_bind, show ∀ x : UInt32, Slot.write x = x from fun _ => rfl]
+  exact Yields.pure _ _ _
+
 /-! ## The table -/
 
 /-- The table after its first `i` rows are filled in. -/
@@ -87,13 +117,7 @@ def bits : Nat → UInt32 → UInt32
 /-- The translation's bit step is `Zlib.crcBit`. -/
 theorem bit_step (c : UInt32) :
     (if (c &&& 1) != 0 then (3988292384 : UInt32) ^^^ (c >>> 1) else c >>> 1) = Zlib.crcBit c := by
-  have h : (c &&& 1).toNat = c.toNat % 2 := by
-    rw [UInt32.toNat_and, show (1 : UInt32).toNat = 1 from rfl, Nat.and_one_is_mod]
-  have : c &&& 1 = 0 ∨ c &&& 1 = 1 := by
-    rcases Nat.mod_two_eq_zero_or_one c.toNat with e | e
-    · left; apply UInt32.toNat_inj.mp; rw [h, e]; rfl
-    · right; apply UInt32.toNat_inj.mp; rw [h, e]; rfl
-  rcases this with e | e <;> simp [Zlib.crcBit, e]
+  rcases Zlib.and_one_cases c with e | e <;> simp [Zlib.crcBit, e]
 
 theorem table_yields (F : Nat) (hF : 256 < F) (H : Mem → Prop) :
     Yields F build_crc_table ({ repr := rows 256, used := 256 } : Table) H := by
@@ -118,20 +142,16 @@ theorem table_yields (F : Nat) (hF : 256 < F) (H : Mem → Prop) :
       exact Yields.pure _ _ _
     · simp (disch := omega) only [i32_lt, Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
       exact Yields.pure _ _ _
-    · simp (disch := omega) only [«core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»,
-        «core:prelude/array.wado/Array<u32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»,
-        i32_lit, i32_lt, i32_le, Nat.zero_le, hi, decide_true, Bool.and_true, Builtin.array_set,
-        Int32.toInt_ofNat_of_lt, Int.toNat_natCast, rows_size, and_true, Bool.not_true,
-        Bool.false_eq_true, ↓reduceIte,
-        pure_bind, i32_add, show ∀ x : UInt32, Slot.write x = x from fun _ => rfl]
+    · refine Yields.bind (set_yields _ 256 (rows_size i) (by decide) i F hi _ H) ?_
       refine Yields.pure_of_eq ?_
       rw [show bits 8 (UInt32.ofNat i) = Zlib.crcBit8 i.toUInt32 from rfl, rows_set]
+      simp only [i32_add]
   · simp (disch := omega) only [i32_lit, i32_lt, Nat.lt_irrefl, decide_false, Bool.not_false,
       ↓reduceIte]
     exact Yields.pure _ _ _
   · exact Yields.pure _ _ _
 
-theorem rows_get (n : Nat) (h : n < 256) : (rows 256)[n]? = some Zlib.crcTable[n]! := by
+theorem rows_get (n : Nat) (h : n < 256) : (rows 256)[n]! = Zlib.crcTable[n]! := by
   rw [Zlib.crcTable, Zlib.tabulate_getElem! _ _ _ h]
   simp [rows, h]
 
@@ -143,14 +163,8 @@ theorem lookup_yields (x : UInt32) (hx : x.toNat < 256) (F : Nat) (H : Mem → P
       Zlib.crcTable[x.toNat]! H := by
   have hc : (Wado.cast x : Int32) = Int32.ofNat x.toNat := by
     simp only [Wado.cast, WInt.toInt, WInt.ofInt, Int32.ofInt_eq_ofNat]
-  simp (disch := omega) only [hc,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u32>::len», i32_lit, i32_lt, i32_le,
-    Nat.zero_le, hx, decide_true, Bool.and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-    pure_bind, Builtin.array_get_value, Int32.toInt_ofNat_of_lt, Int.toNat_natCast, rows_get,
-    Nat.not_lt_zero]
-  exact Yields.pure _ _ _
+  rw [hc, ← rows_get _ hx]
+  exact get_yields _ 256 (rows_size 256) (by decide) _ F hx H
 
 /-! ## The loop over the bytes -/
 

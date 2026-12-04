@@ -31,14 +31,6 @@ theorem bits_xor (n : Nat) (a b : UInt32) : bits n (a ^^^ b) = bits n a ^^^ bits
   | zero => rfl
   | succ n ih => rw [bits, ih, Zlib.crcBit_xor]; rfl
 
-/-- Proves an equation between XORs of the same words in another order. -/
-macro "xor_ac" : tactic => `(tactic| (
-  apply UInt32.toBitVec_inj.mp
-  simp only [UInt32.toBitVec_xor]
-  ext i hi
-  simp only [BitVec.getElem_xor]
-  simp [Bool.xor_comm, Bool.xor_left_comm]))
-
 /-- The register after `n` bytes from `s ^^^ d` is the one from `s`, XOR `d`
 taken through `8 * n` bit steps. -/
 theorem feed_xor (y : ByteArray) (n q : Nat) (s d : UInt32) :
@@ -105,34 +97,6 @@ theorem mix_full (a : Array UInt32) (f : UInt32 → UInt32) :
   simp only [Mat, mix]
   congr 2
 
-theorem get_yields (r : Array UInt32) (hr : r.size = 32) (i F : Nat) (hi : i < 32)
-    (H : Mem → Prop) :
-    Yields F
-      («core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
-        { repr := r, used := Int32.ofNat 32 } (Int32.ofNat i))
-      r[i]! H := by
-  simp (disch := omega) only [
-    «core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u32>::len», i32_lit, i32_lt, i32_le,
-    Nat.zero_le, hi, decide_true, Bool.and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-    pure_bind, Builtin.array_get_value, Int32.toInt_ofNat_of_lt, Int.toNat_natCast,
-    Nat.not_lt_zero, getElem?_pos r i (by omega), getElem!_pos r i (by omega)]
-  exact Yields.pure _ _ _
-
-theorem set_yields (r : Array UInt32) (hr : r.size = 32) (i F : Nat) (hi : i < 32) (v : UInt32)
-    (H : Mem → Prop) :
-    Yields F
-      («core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»
-        { repr := r, used := Int32.ofNat 32 } (Int32.ofNat i) v)
-      ((), ({ repr := r.set! i v, used := Int32.ofNat 32 } : Table)) H := by
-  simp (disch := omega) only [«core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»,
-    «core:prelude/array.wado/Array<u32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»,
-    i32_lit, i32_lt, i32_le, Nat.zero_le, hi, decide_true, Bool.and_true, Builtin.array_set,
-    Int32.toInt_ofNat_of_lt, Int.toNat_natCast, hr, and_true, Bool.not_true,
-    Bool.false_eq_true, ↓reduceIte, pure_bind, show ∀ x : UInt32, Slot.write x = x from fun _ => rfl]
-  exact Yields.pure _ _ _
-
 theorem mat_get (f : UInt32 → UInt32) (i : Nat) (hi : i < 32) :
     (Mat f).repr[i]! = f (UInt32.ofNat (2 ^ i)) := by
   simp [Mat, mix, hi]
@@ -193,7 +157,7 @@ theorem times_yields (f : UInt32 → UInt32) (lin : Linear f) (v : UInt32) (F : 
       simp only [hmod, hbit, Nat.mul_zero, Nat.add_zero]
     · simp only [hbit, show (1 = 0) = False from by decide, decide_false, Bool.not_false,
         ↓reduceIte]
-      refine Yields.bind (get_yields _ (mix_size _ _ _) i F (by omega) H) ?_
+      refine Yields.bind (get_yields _ 32 (mix_size _ _ _) (by decide) i F (by omega) H) ?_
       refine Yields.pure_of_eq ?_
       rw [show (mix #[] (fun k => f (UInt32.ofNat (2 ^ k))) 32)[i]! = f (UInt32.ofNat (2 ^ i))
           from mat_get f i (by omega), ← lin, ← u32_add_two_pow _ _ hlow (by omega), hmod, hbit,
@@ -216,11 +180,11 @@ theorem square_yields (a : Array UInt32) (ha : a.size = 32) (f : UInt32 → UInt
   · intro j hj
     simp (disch := omega) only [i32_lit, i32_lt, hj, decide_true, Bool.not_true,
       Bool.false_eq_true, ↓reduceIte, i32_add]
-    refine Yields.bind (get_yields _ (mix_size _ _ _) j F hj H) ?_
+    refine Yields.bind (get_yields _ 32 (mix_size _ _ _) (by decide) j F hj H) ?_
     rw [show (mix #[] (fun k => f (UInt32.ofNat (2 ^ k))) 32)[j]! = f (UInt32.ofNat (2 ^ j))
       from mat_get f j hj]
     refine Yields.bind (times_yields f lin _ F hF H) ?_
-    refine Yields.bind (set_yields _ (mix_size _ _ _) j F hj _ H) ?_
+    refine Yields.bind (set_yields _ 32 (mix_size _ _ _) (by decide) j F hj _ H) ?_
     refine Yields.pure_of_eq ?_
     rw [mix_set a (fun k => f (f (UInt32.ofNat (2 ^ k)))) j]
   · simp (disch := omega) only [i32_lit, i32_lt, Nat.lt_irrefl, decide_false, Bool.not_false,
@@ -271,7 +235,7 @@ theorem combine_yields (c1 c2 : UInt32) (L F : Nat) (hL : 0 < L) (hL' : L < 2 ^ 
     decide_false, Bool.false_eq_true, ↓reduceIte]
   refine Yields.bind (filled_yields 32 F (by decide) H) ?_
   refine Yields.bind (filled_yields 32 F (by decide) H) ?_
-  refine Yields.bind (set_yields _ (by simp) 0 F (by decide) _ H) ?_
+  refine Yields.bind (set_yields _ 32 (by simp) (by decide) 0 F (by decide) _ H) ?_
   refine Yields.bind (loop_yields _ _
     (fun i => (oddRows (i + 1), UInt32.ofNat (2 ^ i), Int32.ofNat (i + 1))) 31 F ?_ (by omega)
     ?_ ?_) ?_
@@ -281,7 +245,7 @@ theorem combine_yields (c1 c2 : UInt32) (L F : Nat) (hL : 0 < L) (hL' : L < 2 ^ 
   · intro i hi
     simp (disch := omega) only [i32_lt, show i + 1 < 32 by omega, decide_true, Bool.not_true,
       Bool.false_eq_true, ↓reduceIte, oddRows]
-    refine Yields.bind (set_yields _ (mix_size _ _ _) (i + 1) F (by omega) _ H) ?_
+    refine Yields.bind (set_yields _ 32 (mix_size _ _ _) (by decide) (i + 1) F (by omega) _ H) ?_
     refine Yields.pure_of_eq ?_
     rw [← crcBit_two_pow i hi, mix_set, crcBit_two_pow i hi]
     simp only [u32_lit, u32_shl _ 1 (by decide), ← Nat.pow_succ, i32_add]

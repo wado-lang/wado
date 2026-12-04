@@ -61,6 +61,14 @@ theorem and_one_cases (c : UInt32) : c &&& 1 = 0 ∨ c &&& 1 = 1 := by
   · left; apply UInt32.toNat_inj.mp; rw [h, e]; rfl
   · right; apply UInt32.toNat_inj.mp; rw [h, e]; rfl
 
+/-- Proves an equation between XORs of the same words in another order. -/
+macro "xor_ac" : tactic => `(tactic| (
+  apply UInt32.toBitVec_inj.mp
+  simp only [UInt32.toBitVec_xor]
+  ext i hi
+  simp only [BitVec.getElem_xor]
+  simp [Bool.xor_comm, Bool.xor_left_comm]))
+
 /-- A bit step is linear over XOR. -/
 theorem crcBit_xor (a b : UInt32) : crcBit (a ^^^ b) = crcBit a ^^^ crcBit b := by
   have hab : (a ^^^ b) &&& 1 = (a &&& 1) ^^^ (b &&& 1) := by
@@ -70,12 +78,7 @@ theorem crcBit_xor (a b : UInt32) : crcBit (a ^^^ b) = crcBit a ^^^ crcBit b := 
     simp only [BitVec.getElem_and, BitVec.getElem_xor]
     cases a.toBitVec[i] <;> cases b.toBitVec[i] <;> simp
   rcases and_one_cases a with ha | ha <;> rcases and_one_cases b with hb | hb <;>
-    simp_all [crcBit, UInt32.shiftRight_xor] <;>
-  · apply UInt32.toBitVec_inj.mp
-    simp only [UInt32.toBitVec_xor]
-    ext i hi
-    simp only [BitVec.getElem_xor]
-    simp [Bool.xor_comm, Bool.xor_left_comm]
+    simp_all [crcBit, UInt32.shiftRight_xor] <;> xor_ac
 
 theorem crcBit8_xor (a b : UInt32) : crcBit8 (a ^^^ b) = crcBit8 a ^^^ crcBit8 b := by
   simp only [crcBit8, crcBit_xor]
