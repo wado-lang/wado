@@ -2766,12 +2766,11 @@ impl<'w, 'a> Events<'w, 'a> {
         });
     }
 
-    /// Give each holder what every holder of a local its value is built from
-    /// reaches, wherever the walk met them, then the position it counts from.
+    /// End the uses the body's tail left open, give each holder what every
+    /// holder of a local its value is built from reaches, wherever the walk
+    /// met them, then the position it counts from.
     fn settle(&mut self) {
-        for use_index in std::mem::take(&mut self.open_uses) {
-            self.uses[use_index].0 = self.at;
-        }
+        self.end_uses(0);
         loop {
             let mut grew = false;
             for i in 0..self.holders.len() {
@@ -2803,6 +2802,15 @@ impl<'w, 'a> Events<'w, 'a> {
         }
     }
 
+    /// Place the uses opened since `open` after everything their statement
+    /// does: a callee reads what it is passed while it writes what it is lent.
+    fn end_uses(&mut self, open: usize) {
+        self.at += 1;
+        for use_index in self.open_uses.split_off(open) {
+            self.uses[use_index].0 = self.at;
+        }
+    }
+
     /// Visit `expr`'s operands, then take the position its own effect has.
     fn after_operands(&mut self, expr: &TirExpr) -> usize {
         let from = self.at;
@@ -2828,9 +2836,7 @@ impl TirRefVisitor for Events<'_, '_> {
     fn visit_stmt(&mut self, stmt: &TirStmt) {
         let open = self.open_uses.len();
         self.walk_stmt_events(stmt);
-        for use_index in self.open_uses.split_off(open) {
-            self.uses[use_index].0 = self.at;
-        }
+        self.end_uses(open);
     }
 
     fn visit_pattern(&mut self, pattern: &TirPattern) {

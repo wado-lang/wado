@@ -343,6 +343,21 @@ pub fn run() -> i32 {
 }
 
 #[test]
+fn a_reference_passed_to_the_call_writing_its_place_is_refused() {
+    let source = r#"
+struct P { x: i32 }
+fn update(p: &mut P, r: &P) -> i32 { p.x = 2; return r.x; }
+pub fn run() -> i32 {
+    let mut p = P { x: 1 };
+    let r = &p;
+    return update(&mut p, r);
+}
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`r`"), "{error}");
+}
+
+#[test]
 fn a_reference_a_block_yields_ahead_of_an_argument_writing_its_place_is_refused() {
     let source = r#"
 struct P { x: i32 }
