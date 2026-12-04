@@ -37,6 +37,14 @@ pub fn apart() -> i32 {
     return *a * 100 + *b;
 }
 
+/// A cell held in a list, written through the list and read through a copy.
+pub fn listed() -> i32 {
+    let cell = Shared::new(1);
+    let xs: List<Shared<i32>> = [cell];
+    *xs[0] += 4;
+    return *cell;
+}
+
 fn sum(view: &ListView<u8>) -> i32 {
     let mut total = 0;
     for let i of 0..<view.len() {
@@ -61,6 +69,10 @@ test "a copy of a struct shares the cell its field holds" {
 
 test "two cells are apart" {
     assert apart() == 1102;
+}
+
+test "a list holds the cell itself" {
+    assert listed() == 5;
 }
 
 test "a list converts to a view" {

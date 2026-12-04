@@ -18,6 +18,7 @@ def result (f : Wado.M α) : Option α := (Wado.run 100 (init *> f)).toOption
 #guard result (counted 3) == some 3
 #guard result flagged == some true
 #guard result apart == some 1102
+#guard result listed == some 5
 #guard result viewed == some 12
 
 end TranslatedCells
