@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796399675739,
+  "lastUpdate": 1796424510610,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -87353,6 +87353,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/865897c39d1d53769d091f969a58e1259a097c79"
         },
         "date": 1796399675226,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3502,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7735,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27701,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332795,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7e41f63aac761e5f1ace6916a423236b369a5d00",
+          "message": "Merge pull request #2895 from wado-lang/ccr-f0010f7e-dmdgyw\n\nfix(cli): a git dependency checks out only the submodules its packages hold",
+          "timestamp": "2026-12-05T07:33:27+09:00",
+          "tree_id": "e2f7f84d14aea5fb2dca2bb872a3bfebc348f6d0",
+          "url": "https://github.com/wado-lang/wado/commit/7e41f63aac761e5f1ace6916a423236b369a5d00"
+        },
+        "date": 1796424509700,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
