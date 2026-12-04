@@ -445,11 +445,6 @@ impl<'a> Translator<'a> {
         is_integer(self.tt, held) || held == TypeTable::CHAR || held == TypeTable::BOOL
     }
 
-    /// Whether `ty` is a cell, `Shared<T>`.
-    fn is_cell(&self, ty: TypeId) -> bool {
-        matches!(self.tt.get(ty), ResolvedType::Shared(_))
-    }
-
     /// What an array slot of `elem` holds. Wasm's `array.new_default` leaves a
     /// slot of a GC reference null, so that slot is an `Option`, and reading
     /// one never written traps.
@@ -1328,7 +1323,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 self.line(&format!("Wado.global_set (α := {ty}) {key} {value}"));
             }
             TirExprKind::Assign { target, value } => {
-                if let Some(cell) = self.cell_deref(target) {
+                if let Some(cell) = cell_deref(self.tr.tt, target) {
                     let [cell, value]: [String; 2] = self
                         .exprs([cell, &**value])?
                         .try_into()
@@ -1823,15 +1818,10 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         Ok(format!("{lean}.{}", ident(&name)))
     }
 
-    /// The cell `expr` reads or writes, where it is `*cell`.
-    fn cell_deref<'e>(&self, expr: &'e TirExpr) -> Option<&'e TirExpr> {
-        cell_deref(self.tr.tt, expr)
-    }
-
     /// The place `expr` names, where it names one. What a cell holds is in
     /// `Mem.cells`, not in a local.
     fn place(&self, expr: &TirExpr) -> Option<Place> {
-        if self.cell_deref(expr).is_some() {
+        if cell_deref(self.tr.tt, expr).is_some() {
             return None;
         }
         match &expr.kind {
@@ -2120,8 +2110,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 name,
             } => format!("(← {})", self.global(module_source, name)?),
             TirExprKind::Binary { left, op, right } => self.binary(left, *op, right)?,
-            TirExprKind::Unary { .. } if self.cell_deref(expr).is_some() => {
-                let cell = self.cell_deref(expr).expect("tested by the guard");
+            TirExprKind::Unary { .. } if let Some(cell) = cell_deref(self.tr.tt, expr) => {
                 let cell = self.expr(cell)?;
                 self.touches_memory = true;
                 format!("(← Wado.shared_get {cell})")
@@ -2406,7 +2395,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
 
     fn cast(&mut self, inner: &TirExpr, target: TypeId) -> Result<String, LeanError> {
         // `Shared::new` makes its cell as `&mut held as Shared<T>`.
-        if self.tr.is_cell(target)
+        if self.tr.tt.is_cell(target)
             && let TirExprKind::Unary {
                 op: TirUnaryOp::MutRef,
                 expr: held,
@@ -2595,7 +2584,7 @@ fn cell_deref<'e>(tt: &TypeTable, expr: &'e TirExpr) -> Option<&'e TirExpr> {
         TirExprKind::Unary {
             op: TirUnaryOp::Deref,
             expr: cell,
-        } if matches!(tt.get(cell.type_id), ResolvedType::Shared(_)) => Some(cell),
+        } if tt.is_cell(cell.type_id) => Some(cell),
         _ => None,
     }
 }
