@@ -1285,7 +1285,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     }
 
     /// Bind a parameter in its function's body frame. A default is walked for
-    /// the facts it records only; reify re-emits it at each call site.
+    /// the facts it records only; reify emits it in the defaults' holder and
+    /// at each call site.
     fn bind_fn_param(
         &mut self,
         param: &ast::Param,
@@ -2528,8 +2529,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     }
 
     /// Walk each operation's parameter defaults in the declaring scope, the way
-    /// [`Self::resolve_function`] walks a free function's. A call site re-emits
-    /// the default from the AST, and reads back what this walk records: the
+    /// [`Self::resolve_function`] walks a free function's. The defaults' holder
+    /// and each call site emit the default from the AST, and read back what
+    /// this walk records: the
     /// default's expression types, and the use→def edges that keep what it names
     /// alive.
     pub(super) fn resolve_operation_param_defaults(

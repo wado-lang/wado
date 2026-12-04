@@ -1136,20 +1136,10 @@ impl<'a> Reify<'a> {
                         &effect_decl.methods,
                         &mut tir_module,
                     );
-                    self.reify_bodiless_defaults_holders(
-                        &effect_decl.name,
-                        &effect_decl.methods,
-                        &mut tir_module,
-                    );
                 }
                 Item::Resource(resource_decl) => {
                     tir_module.add_resource(self.reify_resource_decl(resource_decl));
                     self.reify_operation_defaults(
-                        &resource_decl.name,
-                        &resource_decl.methods,
-                        &mut tir_module,
-                    );
-                    self.reify_bodiless_defaults_holders(
                         &resource_decl.name,
                         &resource_decl.methods,
                         &mut tir_module,
@@ -1536,7 +1526,6 @@ impl<'a> Reify<'a> {
         })
     }
 
-    /// Reify a free function.
     /// A function, and the holder of its parameter defaults where it declares
     /// one.
     fn reify_function(&mut self, func: &ast::Function) -> (TirFunction, Option<TirFunction>) {
@@ -1798,6 +1787,7 @@ impl<'a> Reify<'a> {
         out
     }
 
+    /// The functions and defaults' holders of `owner`'s operations.
     fn reify_operation_defaults(
         &mut self,
         owner: &str,
@@ -1807,12 +1797,12 @@ impl<'a> Reify<'a> {
         for method in default_impl_methods(owner, methods) {
             if !self.faulted(BodyKey::Own(method.id)) {
                 let (tir_func, holder) = self.reify_function(&method);
-                tir_module.add_function(tir_func);
-                if let Some(holder) = holder {
-                    tir_module.add_function(holder);
+                for reified in std::iter::once(tir_func).chain(holder) {
+                    tir_module.add_function(reified);
                 }
             }
         }
+        self.reify_bodiless_defaults_holders(owner, methods, tir_module);
     }
 
     fn faulted(&self, body: BodyKey) -> bool {
