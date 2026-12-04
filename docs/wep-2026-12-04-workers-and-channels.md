@@ -50,16 +50,16 @@ An `Endpoint` takes a message and answers it, asynchronously, so a program
 sends to several endpoints before it waits on any:
 
 ```wado
-let mut pending: List<AsyncCall<Result<ByteList, ChannelError>>> = [];
+let mut pending: List<AsyncCall<Result<Message, ErrorCode>>> = [];
 for let i of 0..<workers.len() {
-    pending.push(workers[i].request(&shares[i]));
+    pending.push(workers[i].request(message(&rows[i]).unwrap()));
 }
 ```
 
 A message is a value. Sending one copies it, and nothing the sender holds is
-shared with the receiver. On the boundary a message is bytes; the typed
-`request::<Req, Resp>` encodes a `Serialize` value with `core:cbor` and decodes
-the answer.
+shared with the receiver. A `Message` is bytes and the shared buffers it
+carries; `message` encodes a `Serialize` value with `core:cbor`, and `value`
+decodes one.
 
 Every request answers a `Result`, so a crash always reaches the caller. A
 worker runs only while it answers a request, so a trap ends one: that request
@@ -107,7 +107,7 @@ reach the Windows path.
 - `spawn()` starts a worker and returns its `Endpoint`. Dropping the endpoint
   ends the worker.
 - A worker runs the program's own component. The program provides its entry
-  point by exporting a handler, `export(Worker::handle)`, which takes a message
+  point by exporting a handler, `export(Handler::handle)`, which takes a message
   and returns the answer. The host calls it once per request, in order.
 - A worker keeps what it holds between requests, in its own memory. A worker
   that holds a share of Loam's experts receives the share in its first request
@@ -178,8 +178,8 @@ module assumes the receiver shares the sender's process.
 
 ## Roadmap
 
-1. [ ] The WIT of `core:channel` and `core:worker`, and their Wado modules.
-2. [ ] The handler export: `export(Worker::handle)` adds the worker interface
+1. [x] The WIT of `core:channel` and `core:worker`, and their Wado modules.
+2. [ ] The handler export: `export(Handler::handle)` adds the worker interface
    to the component's exports beside its world's.
 3. [ ] The host: instances on threads of their own, in every runtime host the
    table under The host lists.

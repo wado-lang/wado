@@ -157,3 +157,31 @@ interface storage {
     assert!(output.contains("use { ListView } from \"core:linear\";"));
     assert!(output.contains("fn write(&self, data: &ListView<u8>);"));
 }
+
+#[test]
+fn a_world_uses_the_types_its_functions_name() {
+    let wit = r"
+package test:example@0.1.0;
+
+interface types {
+    record message {
+        bytes: list<u8>,
+    }
+}
+
+world handler {
+    use types.{message};
+    export handle: func(m: message) -> message;
+}
+";
+    let mut resolve = Resolve::default();
+    let package = resolve
+        .push_str("<test>", wit)
+        .expect("Failed to parse WIT");
+    let module = Transformer::new(&resolve)
+        .transform_worlds(package)
+        .expect("Failed to transform worlds");
+    let output = WadoCodeGenerator::new().generate(&module);
+
+    assert!(output.contains("use { Message } from "), "{output}");
+}

@@ -1,0 +1,11 @@
+#![generated(by = "wado-from-idl", sources = ["wado-compiler/lib/core/worker/worker.wit"])]
+#![stdlib("core:worker/worlds.wado")]
+#![wado_host_bound(runtime)]
+
+use { Message } from "core:channel/types.wado";
+
+/// A component a worker runs: its `handle` answers each request.
+#[cm("core:worker/handler@0.1.0")]
+pub world Handler {
+    export async fn handle(message: Message) -> Message;
+}

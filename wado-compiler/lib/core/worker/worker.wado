@@ -1,0 +1,31 @@
+#![generated(by = "wado-from-idl", sources = ["wado-compiler/lib/core/worker/worker.wit"])]
+#![stdlib("core:worker/worker.wado")]
+#![wado_host_bound(runtime)]
+
+use { Endpoint } from "core:channel/types.wado";
+
+/// Why a worker did not start.
+#[cm("core:worker/worker@0.1.0#spawn-error")]
+pub variant SpawnError {
+    /// The host lacks a resource that starting a worker takes, or allows
+    /// no more workers.
+    #[cm("resource-exhausted")]
+    ResourceExhausted,
+    /// Anything else, with a message for a person where the host has one.
+    #[cm("other")]
+    Other(Option<String>),
+}
+
+/// Starting workers on the host's cores.
+#[cm("core:worker/worker@0.1.0")]
+pub interface Worker {
+    /// How many workers the host runs in parallel. Fixed for the guest's
+    /// lifetime.
+    #[cm("core:worker/worker@0.1.0#available-parallelism")]
+    fn available_parallelism() -> u32;
+    /// Starts a worker: another instance of this component, whose `handle`
+    /// export answers each request the endpoint sends. Dropping the endpoint
+    /// ends the worker.
+    #[cm("core:worker/worker@0.1.0#spawn")]
+    fn spawn() -> Result<Endpoint, SpawnError>;
+}

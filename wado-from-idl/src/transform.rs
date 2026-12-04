@@ -2,11 +2,11 @@
 
 use std::cell::RefCell;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use indexmap::IndexMap;
 use wit_parser::{
-    Function, FunctionKind, Handle, InterfaceId, Param, Resolve, Type, TypeDefKind, TypeId,
-    TypeOwner, WorldId, WorldItem, WorldKey,
+    Function, FunctionKind, Handle, InterfaceId, PackageId, Param, Resolve, Type, TypeDefKind,
+    TypeId, TypeOwner, WorldId, WorldItem, WorldKey,
 };
 
 use crate::ir::{
@@ -90,23 +90,53 @@ impl<'a> Transformer<'a> {
             });
         }
 
-        // Collect cross-interface imports grouped by source path
-        let raw_imports = self.pending_imports.borrow().clone();
-        let mut imports_by_path: IndexMap<String, Vec<String>> = IndexMap::new();
-        for (type_name, path) in raw_imports {
-            imports_by_path.entry(path).or_default().push(type_name);
-        }
-        for (from_path, mut type_names) in imports_by_path {
-            type_names.sort();
-            module.imports.push(WadoImport {
-                type_names,
-                from_path,
-            });
-        }
-
+        module.imports = self.take_imports();
         *self.current_interface.borrow_mut() = None;
 
         Ok(module)
+    }
+
+    /// Every world of `package` in one module, with the `use`s of the types
+    /// their functions name.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if type transformation fails.
+    pub fn transform_worlds(&self, package: PackageId) -> Result<WadoModule> {
+        let pkg = &self.resolve.packages[package];
+        let version = pkg
+            .name
+            .version
+            .as_ref()
+            .map_or_else(|| "0.0.0".to_string(), ToString::to_string);
+        let mut module = WadoModule::new(pkg.name.name.clone(), version);
+        self.pending_imports.borrow_mut().clear();
+        for (world_name, world_id) in &pkg.worlds {
+            let world = self
+                .transform_world(*world_id)
+                .with_context(|| format!("Failed to transform world {world_name}"))?;
+            module.worlds.push(world);
+        }
+        module.imports = self.take_imports();
+        Ok(module)
+    }
+
+    /// The foreign types named since the last take, grouped by source path.
+    fn take_imports(&self) -> Vec<WadoImport> {
+        let mut imports_by_path: IndexMap<String, Vec<String>> = IndexMap::new();
+        for (type_name, path) in self.pending_imports.borrow_mut().drain(..) {
+            imports_by_path.entry(path).or_default().push(type_name);
+        }
+        imports_by_path
+            .into_iter()
+            .map(|(from_path, mut type_names)| {
+                type_names.sort();
+                WadoImport {
+                    type_names,
+                    from_path,
+                }
+            })
+            .collect()
     }
 
     /// Transform a WIT world to a `WadoWorld`
@@ -334,6 +364,12 @@ impl<'a> Transformer<'a> {
 
     fn transform_type_id(&self, type_id: TypeId) -> Result<WadoType> {
         let ty = &self.resolve.types[type_id];
+
+        // A world's `use` names an interface's type: the module imports it
+        // from that interface.
+        if let (TypeOwner::World(_), TypeDefKind::Type(Type::Id(used))) = (ty.owner, &ty.kind) {
+            return self.transform_type_id(*used);
+        }
 
         // If the type has a name, return it as a named type
         if let Some(name) = &ty.name {

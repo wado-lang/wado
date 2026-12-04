@@ -1,0 +1,38 @@
+#![stdlib("core:worker")]
+//! Workers on the host's cores, each answering the requests its endpoint
+//! sends.
+//!
+//! [`spawn`] starts a worker and returns a `core:channel` `Endpoint`. A worker
+//! is another instance of the program's own component: the program exports
+//! the handler a worker runs, `export(Handler::handle)`, which takes a
+//! `Message` and returns the answer.
+//!
+//! - A worker shares no memory with the program or with another worker. What
+//!   it keeps between requests stays in its own instance, so a worker that
+//!   holds a share of the program's data receives it in its first request.
+//! - A worker reaches the effects its handler declares, with the program's
+//!   grants, and nothing else.
+//! - Dropping the endpoint ends the worker.
+//!
+//! ## Results Do Not Depend on the Worker Count
+//!
+//! [`available_parallelism`] differs from one machine to the next. A program
+//! that splits its work by it owes combining the answers in an order the count
+//! does not change. A float sum taken in another order rounds otherwise, and
+//! the program's result would change with the machine.
+
+use { Endpoint } from "core:channel/types.wado";
+
+pub use { SpawnError, Worker } from "core:worker/worker.wado";
+pub use { Handler } from "core:worker/worlds.wado";
+
+/// How many workers the host runs in parallel. The answer is fixed for the
+/// guest's lifetime.
+pub fn available_parallelism() -> i32 with Worker {
+    return Worker::available_parallelism() as i32;
+}
+
+/// Starts a worker, whose handler answers each request the endpoint sends.
+pub fn spawn() -> Result<Endpoint, SpawnError> with Worker {
+    return Worker::spawn();
+}

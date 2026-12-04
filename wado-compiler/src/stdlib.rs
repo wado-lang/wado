@@ -186,13 +186,20 @@ stdlib_table! {
     "core:process" => "core/process.wado",
     "core:process/process.wado" => "core/process/process.wado",
     "core:process/types.wado" => "core/process/types.wado",
+    "core:channel" => "core/channel.wado",
+    "core:channel/types.wado" => "core/channel/types.wado",
+    "core:worker" => "core/worker.wado",
+    "core:worker/worker.wado" => "core/worker/worker.wado",
+    "core:worker/worlds.wado" => "core/worker/worlds.wado",
 }
 
 /// The `core:*` packages whose submodules are generated from WIT, so their
 /// declarations carry `#[cm]` bindings the CM registry owns. Each facade
 /// (`core:<package>`) is hand-written; its submodules live under
 /// `core:<package>/`.
-pub const WIT_CORE_PACKAGES: &[&str] = &["kiln", "eval", "coverage", "fuel", "process"];
+pub const WIT_CORE_PACKAGES: &[&str] = &[
+    "kiln", "eval", "coverage", "fuel", "process", "channel", "worker",
+];
 
 /// Whether `name` (a `ModuleSource::Core` name such as `"kiln/types.wado"`)
 /// is a [`WIT_CORE_PACKAGES`] facade or one of its submodules.

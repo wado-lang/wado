@@ -331,15 +331,7 @@ fn run_directory_mode(
         }
 
         // Emit worlds file aggregating every world in this package
-        let mut worlds_module = wado_from_idl::WadoModule::new(pkg_name.clone(), version.clone());
-
-        for (world_name, world_id) in &pkg.worlds {
-            let world = transformer
-                .transform_world(*world_id)
-                .with_context(|| format!("Failed to transform world {world_name}"))?;
-            worlds_module.worlds.push(world);
-        }
-
+        let mut worlds_module = transformer.transform_worlds(current_pkg_id)?;
         if !worlds_module.worlds.is_empty() {
             worlds_module.source_files = sources;
             worlds_module.wado_host_bound = wado_host_bound;

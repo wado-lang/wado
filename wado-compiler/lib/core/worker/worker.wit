@@ -1,0 +1,32 @@
+package core:worker@0.1.0;
+
+/// Starting workers on the host's cores.
+interface worker {
+    use core:channel/types@0.1.0.{endpoint};
+
+    /// Why a worker did not start.
+    variant spawn-error {
+        /// The host lacks a resource that starting a worker takes, or allows
+        /// no more workers.
+        resource-exhausted,
+        /// Anything else, with a message for a person where the host has one.
+        other(option<string>),
+    }
+
+    /// How many workers the host runs in parallel. Fixed for the guest's
+    /// lifetime.
+    available-parallelism: func() -> u32;
+
+    /// Starts a worker: another instance of this component, whose `handle`
+    /// export answers each request the endpoint sends. Dropping the endpoint
+    /// ends the worker.
+    spawn: func() -> result<endpoint, spawn-error>;
+}
+
+/// A component a worker runs: its `handle` answers each request.
+world handler {
+    use core:channel/types@0.1.0.{message};
+
+    /// Answers `message`. A trap answers the request with an error.
+    export handle: async func(message: message) -> message;
+}

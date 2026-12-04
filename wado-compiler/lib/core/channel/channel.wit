@@ -1,0 +1,39 @@
+package core:channel@0.1.0;
+
+/// Endpoints a request is sent to, and the buffers a message may share.
+interface types {
+    /// A buffer that cannot change once made. Sending one copies it, so a
+    /// host may hand over its pages instead of a copy.
+    resource shared-bytes {
+        /// A buffer of a copy of `bytes`.
+        constructor(bytes: list<u8>);
+        /// Its length, in bytes.
+        len: func() -> u64;
+        /// The `len` bytes from `offset`. Traps where they pass the end.
+        read: func(offset: u64, len: u64) -> list<u8>;
+    }
+
+    /// What a request sends, and what it answers.
+    record message {
+        bytes: list<u8>,
+        /// The buffers it carries.
+        shared: list<shared-bytes>,
+    }
+
+    /// Why a request has no answer.
+    variant error-code {
+        /// What answers it trapped while answering it, for this reason.
+        trapped(string),
+        /// What answers it had already ended, by trapping on an earlier
+        /// request.
+        closed,
+    }
+
+    /// Where a request is sent. Dropping it ends what answers it.
+    resource endpoint {
+        /// Sends `message`, and answers what the receiver returns. The
+        /// receiver answers one request at a time, in the order they were
+        /// sent.
+        request: async func(message: message) -> result<message, error-code>;
+    }
+}
