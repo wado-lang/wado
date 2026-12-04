@@ -4,7 +4,8 @@ import Wado.Prelude
 # Lemmas for proofs about translations
 
 What a proof needs to run a translation step by step: `Yields` and the loop
-rule, the integer operations on values that do not wrap, loads from linear
+rule, folds over a range of bytes, the integer operations on values that do not
+wrap, loads from linear
 memory that holds known bytes, and the SIMD operations on vectors whose lanes
 do not wrap.
 -/
@@ -68,6 +69,40 @@ theorem loop_yields {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (R :
   intro mem hm
   exact h0 ▸ this F 0 (by omega) (Nat.zero_le _) mem hm
 
+/-! ## Folds over a byte range -/
+
+/-- `n` steps of `f` over `data` from index `q`. -/
+def go {β} (f : β → UInt8 → β) (data : ByteArray) : Nat → Nat → β → β
+  | 0, _, s => s
+  | n + 1, q, s => go f data n (q + 1) (f s data[q]!)
+
+theorem go_add {β} (f : β → UInt8 → β) (data : ByteArray) (m n q s) :
+    go f data (m + n) q s = go f data n (q + m) (go f data m q s) := by
+  induction m generalizing q s with
+  | zero => simp only [Nat.zero_add, Nat.add_zero, go]
+  | succ m ih => rw [Nat.add_right_comm, go, ih, go, Nat.add_assoc, Nat.add_comm 1 m]
+
+theorem go_succ {β} (f : β → UInt8 → β) (data : ByteArray) (n q s) :
+    go f data (n + 1) q s = f (go f data n q s) data[q + n]! := by
+  rw [go_add]; rfl
+
+theorem foldl_go {β} (data : ByteArray) (f : β → UInt8 → β) (s : β) :
+    data.foldl f s = go f data data.size 0 s := by
+  suffices ∀ i j s, j + i = data.size →
+      ByteArray.foldlM.loop (m := Id) (fun b a => pure (f b a)) data data.size (Nat.le_refl _) i j s
+        = go f data i j s by
+    simp only [ByteArray.foldl, ByteArray.foldlM, Nat.le_refl, ↓reduceDIte, Nat.sub_zero, Id.run]
+    exact this _ _ _ (Nat.zero_add _)
+  intro i
+  induction i with
+  | zero => intro j s _; rw [ByteArray.foldlM.loop]; split <;> rfl
+  | succ i ih =>
+    intro j s hij
+    rw [ByteArray.foldlM.loop, dite_eq_left_of_eq_true (eq_true (by omega)), go]
+    simp only [bind]
+    rw [ih (j + 1) _ (by omega), getElem!_pos data j (by omega)]
+    rfl
+
 /-! ## Integers that do not wrap -/
 
 theorem i32_lit (k : Nat) : (no_index (OfNat.ofNat k) : Int32) = Int32.ofNat k := rfl
@@ -128,9 +163,21 @@ theorem cast_u8_u64 (x : UInt8) : (Wado.cast x : UInt64) = UInt64.ofNat x.toNat 
   congr 1
   omega
 
+theorem cast_u8_u32 (x : UInt8) : (Wado.cast x : UInt32) = x.toUInt32 := by
+  have := x.toNat_lt
+  apply UInt32.toNat_inj.mp
+  simp only [Wado.cast, WInt.toInt, WInt.ofInt, UInt32.ofInt, UInt8.toNat_toUInt32]
+  simp
+  omega
+
 theorem cast_i32_u64 (n : Nat) (h : n < 2 ^ 31) :
     (Wado.cast (Int32.ofNat n) : UInt64) = UInt64.ofNat n := by
   simp only [Wado.cast, WInt.toInt, WInt.ofInt, Int32.toInt_ofNat_of_lt h, UInt64.ofInt]
+  congr 1; omega
+
+theorem cast_i32_u32 (n : Nat) (h : n < 2 ^ 31) :
+    (Wado.cast (Int32.ofNat n) : UInt32) = UInt32.ofNat n := by
+  simp only [Wado.cast, WInt.toInt, WInt.ofInt, Int32.toInt_ofNat_of_lt h, UInt32.ofInt]
   congr 1; omega
 
 theorem cast_u32_u64 (n : Nat) (h : n < 2 ^ 32) :

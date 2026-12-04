@@ -18,39 +18,7 @@ open Wado Translated
 
 namespace TranslatedAdler32
 
-/-! ## Folds over a byte range -/
-
-/-- `n` steps of `f` over `data` from index `q`. -/
-def go {β} (f : β → UInt8 → β) (data : ByteArray) : Nat → Nat → β → β
-  | 0, _, s => s
-  | n + 1, q, s => go f data n (q + 1) (f s data[q]!)
-
-theorem go_add {β} (f : β → UInt8 → β) (data : ByteArray) (m n q s) :
-    go f data (m + n) q s = go f data n (q + m) (go f data m q s) := by
-  induction m generalizing q s with
-  | zero => simp only [Nat.zero_add, Nat.add_zero, go]
-  | succ m ih => rw [Nat.add_right_comm, go, ih, go, Nat.add_assoc, Nat.add_comm 1 m]
-
-theorem go_succ {β} (f : β → UInt8 → β) (data : ByteArray) (n q s) :
-    go f data (n + 1) q s = f (go f data n q s) data[q + n]! := by
-  rw [go_add]; rfl
-
-theorem foldl_go {β} (data : ByteArray) (f : β → UInt8 → β) (s : β) :
-    data.foldl f s = go f data data.size 0 s := by
-  suffices ∀ i j s, j + i = data.size →
-      ByteArray.foldlM.loop (m := Id) (fun b a => pure (f b a)) data data.size (Nat.le_refl _) i j s
-        = go f data i j s by
-    simp only [ByteArray.foldl, ByteArray.foldlM, Nat.le_refl, ↓reduceDIte, Nat.sub_zero, Id.run]
-    exact this _ _ _ (Nat.zero_add _)
-  intro i
-  induction i with
-  | zero => intro j s _; rw [ByteArray.foldlM.loop]; split <;> rfl
-  | succ i ih =>
-    intro j s hij
-    rw [ByteArray.foldlM.loop, dite_eq_left_of_eq_true (eq_true (by omega)), go]
-    simp only [bind]
-    rw [ih (j + 1) _ (by omega), getElem!_pos data j (by omega)]
-    rfl
+/-! ## Adler-32 a byte at a time -/
 
 /-- A byte of Adler-32 as `Zlib.adler32` takes it. -/
 def modStep (s : Nat × Nat) (b : UInt8) : Nat × Nat :=

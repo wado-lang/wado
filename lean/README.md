@@ -37,13 +37,13 @@ the RFCs are the standard instead:
   Wasm's, pages of zeros that `memory.grow` adds to, and `realloc` runs the
   translated `core:allocator`, so blocks lie where the Wasm build puts them,
   for a build and a run [AGENTS.md](./AGENTS.md#rules) describes.
-- `TranslatedChecksums.lean` checks `core:zlib`'s `crc32`, as `wado lean`
-  translates it into `Translated/Zlib.lean`, against `Zlib/Checksum.lean`.
 - `Wado/Lemmas.lean` holds what proofs about a translation share: running it
-  step by step and through a loop, integers that do not wrap, loads from linear
-  memory that holds known bytes, and SIMD lanes that do not wrap.
-- `TranslatedAdler32.lean` proves the translated `adler32` equal to
-  `Zlib/Checksum.lean`'s.
+  step by step and through a loop, folds over a range of bytes, integers that
+  do not wrap, loads from linear memory that holds known bytes, and SIMD lanes
+  that do not wrap.
+- `TranslatedAdler32.lean` and `TranslatedCrc32.lean` prove the translated
+  `adler32` and `crc32`, as `wado lean` translates them into
+  `Translated/Zlib.lean`, equal to `Zlib/Checksum.lean`'s.
 - `TranslatedLoops.lean` checks the translation of `harness/loops.wado`, whose
   functions leave loops by `return`, by a `break` past two loops and by
   `continue`, and a `match` through a nested pattern, against what its tests
@@ -99,12 +99,11 @@ name, to `wado-compiler/src/lean_reserved_words.txt`. It then translates
 source, the functions of `harness/loops.wado`, `harness/traps.wado`,
 `harness/globals.wado` and `harness/cells.wado`, and `inflate` and `deflate` of
 `harness/zlib_entry.wado`, into `Translated/`, which `.gitignore` keeps out of
-the repository. Last, it builds `TranslatedChecksums.lean`,
-`TranslatedLoops.lean`, `TranslatedTraps.lean`, `TranslatedGlobals.lean`,
-`TranslatedCells.lean` and `TranslatedDeflate.lean`, whose checks run the
-translations on the same inputs
-as the definitions and the Wado tests, and `TranslatedAdler32.lean`, whose
-proofs fail to build if the translation stops matching them.
+the repository. Last, it builds `TranslatedLoops.lean`, `TranslatedTraps.lean`,
+`TranslatedGlobals.lean`, `TranslatedCells.lean` and `TranslatedDeflate.lean`,
+whose checks run the translations on the same inputs as the Wado tests, and
+`TranslatedAdler32.lean` and `TranslatedCrc32.lean`, whose proofs fail to build
+if the translation stops matching them.
 
 ### What is proved
 
@@ -146,6 +145,14 @@ proofs fail to build if the translation stops matching them.
   equals taking the bytes one at a time. `lanes_lt` proves that no lane
   reaches 2^31, so the signed lane extract reads each lane as it is. The proofs
   use only Lean's standard axioms.
+- `TranslatedCrc32.crc32_eq`: the translated `crc32` returns `Zlib.crc32` of
+  its bytes, and so by `crc32_eq_spec` the bit-at-a-time CRC-32, and leaves
+  memory as it was. Its hypotheses are `adler32_eq`'s, with fuel past the
+  larger of the length and 256. `checked_yields` states it for any starting
+  CRC, offset and length the contract admits. The translation builds the table
+  from the global `CRC_TABLE`'s initializer on each call, and `table_yields`
+  proves each row is the eight bit steps of its index. The proofs use only
+  Lean's standard axioms.
 
 ### Choices the RFCs leave to a decoder
 
@@ -195,7 +202,7 @@ the Lean decoder by a factor of three.
 - [ ] A fast decoder, proved equal to the spec one
 - [x] Translate Wado into Lean: `wado lean`, over monomorphized TIR
 - [x] Prove the translated SIMD `adler32` equals its definition on every input
-- [ ] Prove the translated `crc32` equals its definition on every input
+- [x] Prove the translated `crc32` equals its definition on every input
 - [x] Translate variants, `match`, `LinearArray` and SIMD, and run the
   translated `inflate` and `deflate`
 - [x] Translate a `Shared` cell of a scalar, and a `ListView`
