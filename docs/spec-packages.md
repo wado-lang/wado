@@ -269,7 +269,8 @@ path, or one with a `..` segment, is an error.
 
 Of the repository's git submodules, a git source checks out those inside the
 package's directory and inside every package it reaches by `path`, from its
-`[dependencies]` or `[build-dependencies]`. The rest are left out: in a
+`[dependencies]` or `[build-dependencies]`, and every submodule such a directory
+lies inside. The rest are left out: in a
 monorepo, they belong to other packages or to no package at all, such as a
 vendored test suite.
 

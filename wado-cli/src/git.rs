@@ -300,38 +300,19 @@ fn check_out_package_submodules(
 /// submodule `rel` lies inside is checked out first, outermost first, and the
 /// rest of `rel` is resolved in it.
 fn check_out_submodules_under(repo: &Path, rel: &str) -> Result<(), ProviderError> {
+    let update = |repo: &Path, args: &[&str]| {
+        let init = ["-c", LONG_PATHS, "submodule", "update", "--init"];
+        run_git(Some(repo), &[&init[..], args].concat())
+    };
     let mut repo = repo.to_path_buf();
     let mut rel = rel.to_string();
     while let Some(gitlink) = outermost_gitlink(&repo, &rel)? {
-        run_git(
-            Some(&repo),
-            &[
-                "-c",
-                LONG_PATHS,
-                "submodule",
-                "update",
-                "--init",
-                "--",
-                &gitlink,
-            ],
-        )?;
+        update(&repo, &["--", &gitlink])?;
         repo.push(&gitlink);
         rel = rel[gitlink.len()..].trim_start_matches('/').to_string();
     }
     let pathspec = if rel.is_empty() { "." } else { rel.as_str() };
-    run_git(
-        Some(&repo),
-        &[
-            "-c",
-            LONG_PATHS,
-            "submodule",
-            "update",
-            "--init",
-            "--recursive",
-            "--",
-            pathspec,
-        ],
-    )?;
+    update(&repo, &["--recursive", "--", pathspec])?;
     Ok(())
 }
 
