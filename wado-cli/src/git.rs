@@ -265,20 +265,7 @@ fn check_out_package_submodules(
             dir.strip_prefix(&worktree)
                 .expect("`check_git_directory` keeps `directory` in the worktree"),
         );
-        let pathspec = if rel.is_empty() { "." } else { rel.as_str() };
-        run_git(
-            Some(&worktree),
-            &[
-                "-c",
-                LONG_PATHS,
-                "submodule",
-                "update",
-                "--init",
-                "--recursive",
-                "--",
-                pathspec,
-            ],
-        )?;
+        check_out_submodules_under(&worktree, &rel)?;
         if dir.is_file() {
             continue;
         }
@@ -306,6 +293,68 @@ fn check_out_package_submodules(
         }
     }
     Ok(())
+}
+
+/// Check out the submodules under `rel`, a `/`-separated path in `repo`. git
+/// selects a submodule only by a path its own superproject tracks, so each
+/// submodule `rel` lies inside is checked out first, outermost first, and the
+/// rest of `rel` is resolved in it.
+fn check_out_submodules_under(repo: &Path, rel: &str) -> Result<(), ProviderError> {
+    let mut repo = repo.to_path_buf();
+    let mut rel = rel.to_string();
+    while let Some(gitlink) = outermost_gitlink(&repo, &rel)? {
+        run_git(
+            Some(&repo),
+            &[
+                "-c",
+                LONG_PATHS,
+                "submodule",
+                "update",
+                "--init",
+                "--",
+                &gitlink,
+            ],
+        )?;
+        repo.push(&gitlink);
+        rel = rel[gitlink.len()..].trim_start_matches('/').to_string();
+    }
+    let pathspec = if rel.is_empty() { "." } else { rel.as_str() };
+    run_git(
+        Some(&repo),
+        &[
+            "-c",
+            LONG_PATHS,
+            "submodule",
+            "update",
+            "--init",
+            "--recursive",
+            "--",
+            pathspec,
+        ],
+    )?;
+    Ok(())
+}
+
+/// The outermost submodule of `repo` that `rel` is or lies inside, as a path
+/// in `repo`.
+fn outermost_gitlink(repo: &Path, rel: &str) -> Result<Option<String>, ProviderError> {
+    if rel.is_empty() {
+        return Ok(None);
+    }
+    let ancestors: Vec<&str> = rel
+        .match_indices('/')
+        .map(|(i, _)| &rel[..i])
+        .chain([rel])
+        .collect();
+    let mut args = vec!["ls-tree", "-z", "HEAD", "--"];
+    args.extend(&ancestors);
+    let listing = run_git(Some(repo), &args)?;
+    Ok(listing
+        .split('\0')
+        .filter_map(|entry| entry.split_once('\t'))
+        .filter(|(meta, path)| meta.starts_with("160000 ") && ancestors.contains(path))
+        .map(|(_, path)| path.to_string())
+        .min_by_key(String::len))
 }
 
 /// Rebuild the worktree from scratch at `sha`: clear any partial leftover and

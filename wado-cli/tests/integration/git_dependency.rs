@@ -321,24 +321,34 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     };
     let sub_url = format!("file://{}", sub.display());
 
-    // `shared` is a package of its own repository, holding a submodule.
+    // `shared` is a package of its own repository, holding a submodule, and so
+    // is `inner` below it, which reaches `shared` by `path`.
     let shared = root.join("shared");
     fs::create_dir_all(&shared).unwrap();
     git_cfg(&shared, &["init", "-q", "-b", "main"]);
     package(&shared, "shared", "");
+    package(
+        &shared.join("pkgs/inner"),
+        "inner",
+        "[dependencies]\nshared = { path = \"../..\" }\n",
+    );
     git_cfg(&shared, &["submodule", "add", &sub_url, "vendor/reached"]);
+    git_cfg(
+        &shared,
+        &["submodule", "add", &sub_url, "pkgs/inner/vendor/deep"],
+    );
     git_cfg(&shared, &["add", "-A"]);
     git_cfg(&shared, &["commit", "-q", "-m", "shared"]);
 
-    // A monorepo: `greet` holds a submodule and reaches `shared`, a submodule
-    // itself, by `path`; a third submodule sits outside both packages.
+    // A monorepo: `greet` holds a submodule and reaches `inner` by `path`,
+    // inside `shared`, a submodule; a third submodule sits outside them all.
     let mono = root.join("mono");
     fs::create_dir_all(&mono).unwrap();
     git_cfg(&mono, &["init", "-q", "-b", "main"]);
     package(
         &mono.join("pkgs/greet"),
         "greet",
-        "[dependencies]\nshared = { path = \"../shared\" }\n",
+        "[dependencies]\ninner = { path = \"../shared/pkgs/inner\" }\n",
     );
     let shared_url = format!("file://{}", shared.display());
     for (url, path) in [
@@ -388,6 +398,7 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
         .expect("a worktree exists");
     let checked_out = |path: &str| entry.join(path).join("token.txt").is_file();
     assert!(checked_out("pkgs/greet/vendor/own"));
+    assert!(checked_out("pkgs/shared/pkgs/inner/vendor/deep"));
     assert!(checked_out("pkgs/shared/vendor/reached"));
     assert!(!checked_out("vendor/other"));
 }
