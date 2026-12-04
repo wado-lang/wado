@@ -1,0 +1,17 @@
+// A `?` into a `Result` whose error type is unknown reports the unknown type:
+// the conversion is not judged against a type that does not exist.
+
+struct Failure {}
+
+fn inner() -> Result<i32, Failure> {
+    return Result::Ok(1);
+}
+
+fn outer() -> Result<i32, Unknown> {
+    return Result::Ok(inner()?);
+}
+
+test {}
+
+__DATA__
+{"compile_error": ":10:27: analysis error: unknown type 'Unknown'"}
