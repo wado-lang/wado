@@ -1,0 +1,336 @@
+//! The host for `core:worker` and `core:channel`: a worker is another instance
+//! of the guest's component, in a store of its own on a thread of its own,
+//! whose `core:worker/respond` export answers each request its endpoint sends.
+//!
+//! See WEP 2026-12-04 (Workers and Channels).
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use anyhow::Result;
+use tokio::sync::{mpsc, oneshot};
+use wasmtime::component::{
+    Access, Accessor, Component, HasData, InstancePre, Resource, ResourceTable,
+};
+use wasmtime::{Engine, Store, Trap, UpdateDeadline};
+
+use crate::guest::{Guest, GuestState, host_linker, new_store};
+use crate::sync::spawn_detached;
+
+wasmtime::component::bindgen!({
+    inline: "package wado:worker-host; world workers {
+        import core:worker/worker@0.1.0;
+        export core:worker/respond@0.1.0;
+    }",
+    path: "../wado-compiler/lib/core/worker",
+    world: "wado:worker-host/workers",
+    require_store_data_send: true,
+    imports: {
+        "core:worker/worker.spawn": store | trappable,
+        default: trappable,
+    },
+    exports: { default: async | store },
+    with: {
+        "core:channel/types.shared-bytes": SharedBytes,
+        "core:channel/types.endpoint": Endpoint,
+    },
+});
+
+use self::core::channel::types::{self, ErrorCode, Message};
+use self::core::worker::worker::{self, SpawnError};
+
+/// The name a component exports `respond` under.
+const RESPOND: &str = "core:worker/respond@0.1.0";
+
+/// The name a component imports `core:worker/worker` under.
+const WORKER: &str = "core:worker/worker@0.1.0";
+
+/// A buffer no one can write to, so each holder may share its bytes.
+pub struct SharedBytes(Arc<[u8]>);
+
+/// Where a guest sends the requests a worker answers. Dropping it ends the
+/// worker once the request it is answering, if any, is answered.
+pub struct Endpoint {
+    jobs: mpsc::UnboundedSender<Job>,
+    ended: Arc<AtomicBool>,
+}
+
+impl Drop for Endpoint {
+    fn drop(&mut self) {
+        self.ended.store(true, Ordering::Relaxed);
+    }
+}
+
+/// A message between stores: its bytes, and the buffers it carries.
+struct Parcel {
+    bytes: Vec<u8>,
+    shared: Vec<Arc<[u8]>>,
+}
+
+impl Parcel {
+    /// Takes `message` out of the store whose table is `table`.
+    fn take(table: &mut ResourceTable, message: Message) -> wasmtime::Result<Self> {
+        let shared = message
+            .shared
+            .into_iter()
+            .map(|buffer| Ok(table.delete(buffer)?.0))
+            .collect::<wasmtime::Result<_>>()?;
+        Ok(Self {
+            bytes: message.bytes,
+            shared,
+        })
+    }
+
+    /// Gives the message to the store whose table is `table`.
+    fn give(self, table: &mut ResourceTable) -> wasmtime::Result<Message> {
+        let shared = self
+            .shared
+            .into_iter()
+            .map(|buffer| Ok(table.push(SharedBytes(buffer))?))
+            .collect::<wasmtime::Result<_>>()?;
+        Ok(Message {
+            bytes: self.bytes,
+            shared,
+        })
+    }
+}
+
+/// One request, and where its answer goes.
+struct Job {
+    request: Parcel,
+    answer: oneshot::Sender<Result<Parcel, ErrorCode>>,
+}
+
+/// What a guest's workers run: its component, where it exports `respond`.
+struct Pool {
+    respond: Option<WorkersPre<GuestState>>,
+    max_memory: Option<u64>,
+}
+
+/// A store's workers. A host that offers none leaves it empty, and `spawn`
+/// answers why.
+#[derive(Clone, Default)]
+pub struct WorkersCtx(Option<Arc<Pool>>);
+
+impl WorkersCtx {
+    /// Workers running `component` on `engine`, each memory growing to
+    /// `max_memory` bytes at most. A component that does not import
+    /// `core:worker/worker` starts none, so it gets the empty one.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the component's imports cannot be linked for a worker.
+    pub fn new(engine: &Engine, component: &Component, max_memory: Option<u64>) -> Result<Self> {
+        let imports_worker = component
+            .component_type()
+            .imports(engine)
+            .any(|(name, _)| name == WORKER);
+        if !imports_worker {
+            return Ok(Self::default());
+        }
+        let respond = if component.get_export_index(None, RESPOND).is_some() {
+            let mut linker = host_linker::<GuestState>(engine)?;
+            linker.define_unknown_imports_as_traps(component)?;
+            let pre: InstancePre<GuestState> = linker.instantiate_pre(component)?;
+            Some(WorkersPre::new(pre)?)
+        } else {
+            None
+        };
+        Ok(Self(Some(Arc::new(Pool {
+            respond,
+            max_memory,
+        }))))
+    }
+}
+
+/// A store's handle on `core:worker` and `core:channel`.
+pub struct WorkerView<'a> {
+    pub ctx: &'a mut WorkersCtx,
+    pub table: &'a mut ResourceTable,
+}
+
+struct WorkerHost;
+
+impl HasData for WorkerHost {
+    type Data<'a> = WorkerView<'a>;
+}
+
+impl types::Host for WorkerView<'_> {}
+
+impl types::HostSharedBytes for WorkerView<'_> {
+    fn new(&mut self, bytes: Vec<u8>) -> wasmtime::Result<Resource<SharedBytes>> {
+        Ok(self.table.push(SharedBytes(bytes.into()))?)
+    }
+
+    fn len(&mut self, buffer: Resource<SharedBytes>) -> wasmtime::Result<u64> {
+        Ok(self.table.get(&buffer)?.0.len() as u64)
+    }
+
+    fn read(
+        &mut self,
+        buffer: Resource<SharedBytes>,
+        offset: u64,
+        len: u64,
+    ) -> wasmtime::Result<Vec<u8>> {
+        let bytes = &self.table.get(&buffer)?.0;
+        let range = usize::try_from(offset)
+            .ok()
+            .zip(usize::try_from(len).ok())
+            .and_then(|(start, len)| Some(start..start.checked_add(len)?))
+            .filter(|range| range.end <= bytes.len());
+        let Some(range) = range else {
+            wasmtime::bail!(
+                "read of {len} bytes at {offset} passes the end of a {}-byte buffer",
+                bytes.len()
+            );
+        };
+        Ok(bytes[range].to_vec())
+    }
+
+    fn drop(&mut self, buffer: Resource<SharedBytes>) -> wasmtime::Result<()> {
+        self.table.delete(buffer)?;
+        Ok(())
+    }
+}
+
+impl types::HostEndpoint for WorkerView<'_> {
+    fn drop(&mut self, endpoint: Resource<Endpoint>) -> wasmtime::Result<()> {
+        self.table.delete(endpoint)?;
+        Ok(())
+    }
+}
+
+impl<U: Send> types::HostEndpointWithStore<U> for WorkerHost {
+    async fn request(
+        store: &Accessor<U, Self>,
+        endpoint: Resource<Endpoint>,
+        message: Message,
+    ) -> wasmtime::Result<Result<Message, ErrorCode>> {
+        let (jobs, request) = store.with(|mut access| -> wasmtime::Result<_> {
+            let view = access.get();
+            let jobs = view.table.get(&endpoint)?.jobs.clone();
+            Ok((jobs, Parcel::take(view.table, message)?))
+        })?;
+        let (answer, answered) = oneshot::channel();
+        if jobs.send(Job { request, answer }).is_err() {
+            return Ok(Err(ErrorCode::Closed));
+        }
+        match answered.await {
+            Ok(Ok(reply)) => store.with(|mut access| Ok(Ok(reply.give(access.get().table)?))),
+            Ok(Err(code)) => Ok(Err(code)),
+            Err(_) => Ok(Err(ErrorCode::Closed)),
+        }
+    }
+}
+
+impl worker::Host for WorkerView<'_> {
+    fn available_parallelism(&mut self) -> wasmtime::Result<u32> {
+        Ok(std::thread::available_parallelism()
+            .map_or(1, |n| u32::try_from(n.get()).unwrap_or(u32::MAX)))
+    }
+}
+
+impl<U: Guest> worker::HostWithStore<U> for WorkerHost {
+    fn spawn(mut store: Access<'_, U, Self>) -> wasmtime::Result<Result<Resource<Endpoint>, SpawnError>> {
+        let Some(pool) = store.get().ctx.0.clone() else {
+            return Ok(Err(SpawnError::Other(Some(
+                "this host offers no workers".to_string(),
+            ))));
+        };
+        let Some(respond) = pool.respond.clone() else {
+            return Ok(Err(SpawnError::NoRespond));
+        };
+        let state = store.data_mut().guest().sibling();
+        let (jobs, received) = mpsc::unbounded_channel();
+        let ended = Arc::new(AtomicBool::new(false));
+        let worker = Worker {
+            respond,
+            max_memory: pool.max_memory,
+            ended: Arc::clone(&ended),
+        };
+        if let Err(e) = spawn_detached("wado-worker", move || worker.serve(state, received)) {
+            return Ok(Err(SpawnError::Other(Some(e.to_string()))));
+        }
+        Ok(Ok(store.get().table.push(Endpoint { jobs, ended })?))
+    }
+}
+
+/// What one worker's thread runs.
+struct Worker {
+    respond: WorkersPre<GuestState>,
+    max_memory: Option<u64>,
+    /// Set once its endpoint is dropped, which interrupts the request it is
+    /// answering where its engine ticks an epoch.
+    ended: Arc<AtomicBool>,
+}
+
+impl Worker {
+    /// Answers each request `jobs` receives, in order, until its endpoint is
+    /// dropped. A trap answers the request it happened in with its reason, and
+    /// every later one with `closed`.
+    fn serve(self, state: GuestState, mut jobs: mpsc::UnboundedReceiver<Job>) {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a thread of its own can run a runtime");
+        runtime.block_on(async move {
+            let mut store = new_store(self.respond.engine(), state, self.max_memory);
+            let ended = Arc::clone(&self.ended);
+            store.epoch_deadline_callback(move |_| {
+                if ended.load(Ordering::Relaxed) {
+                    return Err(Trap::Interrupt.into());
+                }
+                Ok(UpdateDeadline::Continue(1))
+            });
+            store.set_epoch_deadline(1);
+            let mut instance = Some(self.respond.instantiate_async(&mut store).await);
+            while let Some(job) = jobs.recv().await {
+                let answer = match instance.take() {
+                    None => Err(ErrorCode::Closed),
+                    Some(Err(e)) => Err(ErrorCode::Trapped(format!("{e:#}"))),
+                    Some(Ok(bindings)) => match answer(&mut store, &bindings, job.request).await {
+                        Ok(reply) => {
+                            instance = Some(Ok(bindings));
+                            Ok(reply)
+                        }
+                        Err(e) => Err(ErrorCode::Trapped(format!("{e:#}"))),
+                    },
+                };
+                // The guest that sent it may have stopped waiting.
+                let _ = job.answer.send(answer);
+            }
+        });
+    }
+}
+
+/// What `respond` answers `request` with.
+async fn answer(
+    store: &mut Store<GuestState>,
+    bindings: &Workers,
+    request: Parcel,
+) -> wasmtime::Result<Parcel> {
+    store
+        .run_concurrent(async |accessor| {
+            let message = accessor.with(|mut access| request.give(&mut access.data_mut().table))?;
+            let reply = bindings
+                .core_worker_respond()
+                .call_respond(accessor, message)
+                .await?;
+            accessor.with(|mut access| Parcel::take(&mut access.data_mut().table, reply))
+        })
+        .await?
+}
+
+/// Link `core:worker` and `core:channel` into `linker`, reaching each store's
+/// state through `view`.
+///
+/// # Errors
+///
+/// Returns an error if the linker already defines the interfaces.
+pub fn add_to_linker<T: Guest>(
+    linker: &mut wasmtime::component::Linker<T>,
+    view: fn(&mut T) -> WorkerView<'_>,
+) -> wasmtime::Result<()> {
+    types::add_to_linker::<T, WorkerHost>(linker, view)?;
+    worker::add_to_linker::<T, WorkerHost>(linker, view)
+}

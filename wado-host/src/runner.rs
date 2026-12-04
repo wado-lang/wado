@@ -38,6 +38,7 @@ use crate::path_search::find_program;
 use crate::process_host::ProcessGrant;
 use crate::sync::lock;
 use crate::ticker::Ticker;
+use crate::worker_host::WorkersCtx;
 
 /// An option of `wado run` and the runners that no other subcommand shares.
 #[derive(Clone, Copy)]
@@ -632,6 +633,11 @@ async fn run_component<T: Guest>(
     linker.define_unknown_imports_as_traps(&component)?;
 
     let mut store = new_store(&engine, state, run_engine.knobs.max_memory);
+    store.data_mut().guest_mut().offer_workers(WorkersCtx::new(
+        &engine,
+        &component,
+        run_engine.knobs.max_memory,
+    )?);
     if run_engine.gc_log {
         gc_log::start();
     }

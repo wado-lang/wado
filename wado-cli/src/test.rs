@@ -46,7 +46,9 @@ use crate::test_report::{
 use wado_host::process_host::ProcessGrant;
 use wado_host::runner::write_guest_profile;
 use wado_host::sync::{joined, lock};
+use wado_host::guest::Guest;
 use wado_host::ticker::Ticker;
+use wado_host::worker_host::WorkersCtx;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
 /// What `--coverage` and `--pgo` multiply every test's timeout by: their
@@ -694,6 +696,8 @@ struct LoadedModule {
     engine: Arc<Engine>,
     component: Arc<Component>,
     linker: Arc<Linker<WasiState>>,
+    /// What each test's workers run.
+    workers: WorkersCtx,
     tests: Vec<ParsedTest>,
     is_todo_module: bool,
     /// `--profile`: the run's one sampler and its sampling period, shared with
@@ -1072,6 +1076,7 @@ fn instantiate_wasmtime(
     Arc<Engine>,
     Arc<Component>,
     Arc<Linker<WasiState>>,
+    WorkersCtx,
     Option<(GuestProfilerSlot, Duration)>,
 )> {
     let engine = Arc::new(runtime::create_test_engine(
@@ -1081,6 +1086,7 @@ fn instantiate_wasmtime(
     )?);
     let component = Arc::new(Component::new(&engine, wasm)?);
     let linker = Arc::new(runtime::create_test_linker(&component)?);
+    let workers = WorkersCtx::new(&engine, &component, runtime_knobs.max_memory)?;
     let profiler = match (profile, profiler_slot) {
         (ProfileMode::Guest(guest), Some(slot)) => {
             let interval = guest.interval;
@@ -1095,7 +1101,7 @@ fn instantiate_wasmtime(
         }
         _ => None,
     };
-    Ok((engine, component, linker, profiler))
+    Ok((engine, component, linker, workers, profiler))
 }
 
 /// **Stage 2 worker** — hand the wasm bytes to wasmtime: create an
@@ -1134,7 +1140,7 @@ fn load_module(
     observer.add_work(load_duration);
 
     match load_result {
-        Ok((engine, component, linker, profiler)) => {
+        Ok((engine, component, linker, workers, profiler)) => {
             // Recover original (lossless) test names from the custom section
             // the compiler embeds. Keyed by kebab export name. The compiler
             // emits an entry for every test export, so a discovered test
@@ -1192,6 +1198,7 @@ fn load_module(
                     engine,
                     component,
                     linker,
+                    workers,
                     tests,
                     is_todo_module: artifact.is_todo_module,
                     profiler,
@@ -1865,6 +1872,10 @@ async fn run_single_test(job: &TestJob, cpu_permit: OwnedSemaphorePermit) -> Tes
         Ok(v) => v,
         Err(e) => return fail_result(job, format!("failed to set up store: {e:#}"), start, None),
     };
+    store
+        .data_mut()
+        .guest_mut()
+        .offer_workers(module.workers.clone());
 
     // Profiling samples on every epoch tick, so it takes the deadline the
     // timeout was counted in; `parse_args` says so on the flag.

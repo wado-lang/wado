@@ -1,0 +1,61 @@
+use { available_parallelism, spawn } from "core:worker";
+use { Respond } from "core:worker";
+use { ErrorCode, Message, SharedBytes, decode, encode } from "core:channel";
+
+global mut ANSWERED: i32 = 0;
+
+/// Doubles the number a request holds, keeps count of the requests it has
+/// answered, and traps on a negative one.
+export(Respond::respond) fn doubled(request: Message) -> Message with SharedBytes {
+    let n = decode::<i32>(&request).unwrap();
+    if n < 0 {
+        panic("a negative request");
+    }
+    ANSWERED += 1;
+    if request.shared.len() == 1 {
+        let shared = &request.shared[0];
+        return Message {
+            bytes: encode(&(n * 2)).unwrap().bytes,
+            shared: [SharedBytes::new(shared.read(0, shared.len()) as List<u8>)],
+        };
+    }
+    return encode(&[n * 2, ANSWERED]).unwrap();
+}
+
+test "a worker answers each request, keeping what it holds between them" {
+    let worker = spawn().unwrap();
+    let first = worker.request(encode(&21).unwrap()).wait().unwrap();
+    assert decode::<[i32, i32]>(&first) matches { Ok([42, 1]) };
+    let second = worker.request(encode(&5).unwrap()).wait().unwrap();
+    assert decode::<[i32, i32]>(&second) matches { Ok([10, 2]) };
+}
+
+test "workers answer apart" {
+    let a = spawn().unwrap();
+    let b = spawn().unwrap();
+    let to_a = a.request(encode(&1).unwrap());
+    let to_b = b.request(encode(&2).unwrap());
+    assert decode::<[i32, i32]>(&to_b.wait().unwrap()) matches { Ok([4, 1]) };
+    assert decode::<[i32, i32]>(&to_a.wait().unwrap()) matches { Ok([2, 1]) };
+}
+
+test "a message carries its buffers both ways" {
+    let worker = spawn().unwrap();
+    let sent = Message {
+        bytes: encode(&3).unwrap().bytes,
+        shared: [SharedBytes::new(b"abc" as List<u8>)],
+    };
+    let reply = worker.request(sent).wait().unwrap();
+    assert reply.shared.len() == 1;
+    assert reply.shared[0].read(0, 3) == b"abc";
+}
+
+test "a trap answers its request with the reason, and every later one closed" {
+    let worker = spawn().unwrap();
+    assert worker.request(encode(&-1).unwrap()).wait() matches { Err(ErrorCode::Trapped(_)) };
+    assert worker.request(encode(&1).unwrap()).wait() matches { Err(ErrorCode::Closed) };
+}
+
+test "the host runs at least one worker" {
+    assert available_parallelism() >= 1;
+}

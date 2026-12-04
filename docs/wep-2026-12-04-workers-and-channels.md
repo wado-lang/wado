@@ -215,12 +215,13 @@ module assumes the receiver shares the sender's process.
 2. [x] An interface exported on its own: `export(Respond::respond)` adds
    `core:worker/respond` to the component's exports beside its world's, and
    the specification states the rule.
-3. [ ] The host: instances on threads of their own, in every runtime host the
-   table under The host lists.
-4. [ ] `SharedBytes`: copied into each receiver, then mapped where the OS
-   allows, with the switch that forces the copy and tests for both; then made
-   from a file.
-5. [ ] Loam: the CPU experts of gpt-oss-20b, a share to each worker, measured
+3. [x] The host: instances on threads of their own, in `wado run`,
+   `wado test`, `run-webgpu`, `run-pjrt` and `wado exe`, with a `SharedBytes`
+   copied into each receiver.
+4. [ ] Workers under `wado serve`, from its pool.
+5. [ ] `SharedBytes`: mapped where the OS allows, with the switch that forces
+   the copy and tests for both; then made from a file.
+6. [ ] Loam: the CPU experts of gpt-oss-20b, a share to each worker, measured
    against the benchmark.
 
 ## Known gaps
@@ -229,6 +230,12 @@ module assumes the receiver shares the sender's process.
   tell kinds of work apart by the message.
 - That a program which starts workers exports `respond` is checked when
   `spawn` runs, not when it compiles.
+- A worker is linked every interface the `wado` host serves every guest, with
+  the program's grants, whatever `respond` declares: the effect system alone
+  keeps `respond` to its effects. An import only a runner serves, such as
+  WebGPU, traps in a worker.
+- A request a trap ended answers the trap as wasmtime reports it. A panic's
+  message reaches the worker's stderr, not the error.
 - A message other than a `SharedBytes` crosses the boundary as bytes, so a
   large one is copied on each side.
 - The `shared` threads of 🧵② and the endpoints beyond this machine are not

@@ -28,6 +28,7 @@ pub mod ticker;
 pub mod timezone;
 pub mod tls_trust;
 pub mod user_config;
+pub mod worker_host;
 
 #[cfg(feature = "toolchain")]
 pub use stub_host::{HostStubs, StubHost};
