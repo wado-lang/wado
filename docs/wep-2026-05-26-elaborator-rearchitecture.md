@@ -531,8 +531,8 @@ site materializes have the same source and are not checked again.
   body.
 
 A node reify synthesizes for a sugar carries the span of the source node whose
-meaning it stands for. The `&mut` and the `next` call of a `for` carry the
-operand's span, and a `?`'s early return carries the `?`'s. A diagnostic then
+meaning it stands for. The `&mut` of a `for` carries the operand's span, its
+`into_iter` and `next` calls the `for`'s, and a `?`'s early return the `?`'s. A diagnostic then
 points where an AST check points, and the `compile_error` fixtures that pin
 positions hold it there.
 
@@ -978,8 +978,6 @@ fixtures pass unchanged after each, positions included.
   typed something with its error type, in any module.
 - [x] Emit each parameter default, field default and `contract` clause once in
   its declaring frame.
-- [ ] Give each node reify synthesizes for a sugar the span of the source node
-  it stands for.
 - [ ] Compute the ownership modes over TIR, after reify, and mark the moves
   and extended temporaries there. `assert` asks the operand's TIR.
 - [ ] Port the affine move check to TIR.
@@ -989,6 +987,10 @@ fixtures pass unchanged after each, positions included.
   `CaptureWritesCollector`.
 - [ ] Delete what read a loop as sugar: `BodyFacts::walks_in_place`, and the
   `Stmt::ForOf` arms of the checks.
+
+A port is finished when its diagnostics point where the AST check's did. Where
+a node reify synthesizes for a sugar carries another span, the port gives it
+the span of the source node the AST check reported at.
 
 Finishing it: the "Checks that match a sugar node" row reads 0.
 
