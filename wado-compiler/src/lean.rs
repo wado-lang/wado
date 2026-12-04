@@ -2641,11 +2641,18 @@ fn writes_in(expr: &TirExpr, tr: &Translator<'_>) -> IndexSet<u32> {
 /// A local given a reference, where [`stale_reference`] asks.
 struct Holder {
     local: u32,
+    /// Where the value it is given starts and ends running.
+    from: usize,
+    end: usize,
+    /// The first read in `from..=end` of a place it reaches, or `end`: a `&`
+    /// taken there sees no write before it. Set by [`Events::settle`].
     at: usize,
     /// The outermost loop around the binding, by index into `Events::loops`:
     /// the reference can live into any later pass of it.
     within: Option<usize>,
-    reaches: Vec<Path>,
+    /// The locals its value is built from.
+    sources: IndexSet<u32>,
+    reaches: IndexSet<Path>,
 }
 
 /// What a body does to its places, in the order it does it: the places it
@@ -2663,8 +2670,12 @@ struct Events<'w, 'a> {
     /// Each read of a local that may take a `&` to it: not one lent `&mut`,
     /// unless the call returns a reference, where it returns.
     reads: Vec<(usize, u32)>,
-    /// Each position a local is named at, lent or not.
+    /// Each local named, lent or not, at the end of the innermost statement
+    /// naming it: a value an argument reads is consumed only once the call
+    /// runs, after every later argument.
     uses: Vec<(usize, u32)>,
+    /// The `uses` whose statement has not ended.
+    open_uses: Vec<usize>,
     lending: bool,
     calls: CallWrites,
     declared: IndexSet<u32>,
@@ -2692,6 +2703,7 @@ impl<'w, 'a> Events<'w, 'a> {
             writes: Vec::new(),
             reads: Vec::new(),
             uses: Vec::new(),
+            open_uses: Vec::new(),
             lending: false,
             calls: CallWrites::WholeLent,
             declared: IndexSet::default(),
@@ -2742,33 +2754,50 @@ impl<'w, 'a> Events<'w, 'a> {
         }
     }
 
-    /// The holder counts from the first read since `from` of a place it
-    /// reaches: a `&` taken there sees no write before it, and a later read
-    /// cannot vouch for it.
     fn record(&mut self, func: &TirFunction, local: u32, source: &TirExpr, from: usize) {
-        let mut reaches = reached(func, self.tr.tt, source);
-        // A value built from a holder holds what that holder reaches.
-        let mentioned = mentioned_locals(source);
-        let inherited: Vec<Path> = self
-            .holders
-            .iter()
-            .filter(|holder| mentioned.contains(&holder.local))
-            .flat_map(|holder| holder.reaches.iter().cloned())
-            .collect();
-        reaches.extend(inherited);
-        let at = self
-            .reads
-            .iter()
-            .filter(|(at, read)| *at > from && reaches.iter().any(|(root, _)| root == read))
-            .map(|(at, _)| *at)
-            .min()
-            .unwrap_or(self.at);
         self.holders.push(Holder {
             local,
-            at,
+            from,
+            end: self.at,
+            at: self.at,
             within: self.open_loops.first().copied(),
-            reaches,
+            sources: mentioned_locals(source),
+            reaches: reached(func, self.tr.tt, source).into_iter().collect(),
         });
+    }
+
+    /// Give each holder what every holder of a local its value is built from
+    /// reaches, wherever the walk met them, then the position it counts from.
+    fn settle(&mut self) {
+        loop {
+            let mut grew = false;
+            for i in 0..self.holders.len() {
+                let inherited: Vec<Path> = self
+                    .holders
+                    .iter()
+                    .filter(|source| self.holders[i].sources.contains(&source.local))
+                    .flat_map(|source| source.reaches.iter().cloned())
+                    .collect();
+                for path in inherited {
+                    grew |= self.holders[i].reaches.insert(path);
+                }
+            }
+            if !grew {
+                break;
+            }
+        }
+        for holder in &mut self.holders {
+            holder.at = self
+                .reads
+                .iter()
+                .filter(|(at, read)| {
+                    (holder.from + 1..=holder.end).contains(at)
+                        && holder.reaches.iter().any(|(root, _)| root == read)
+                })
+                .map(|(at, _)| *at)
+                .min()
+                .unwrap_or(holder.end);
+        }
     }
 
     /// Visit `expr`'s operands, then take the position its own effect has.
@@ -2782,6 +2811,32 @@ impl<'w, 'a> Events<'w, 'a> {
 
 impl TirRefVisitor for Events<'_, '_> {
     fn visit_stmt(&mut self, stmt: &TirStmt) {
+        let open = self.open_uses.len();
+        self.walk_stmt_events(stmt);
+        for use_index in self.open_uses.split_off(open) {
+            self.uses[use_index].0 = self.at;
+        }
+    }
+
+    fn visit_pattern(&mut self, pattern: &TirPattern) {
+        if let TirPattern::Binding { local_index, .. } = pattern {
+            self.declared.insert(*local_index);
+        }
+        self.walk_pattern(pattern);
+    }
+
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        self.at += 1;
+        if let TirExprKind::Local { index, .. } = &expr.kind {
+            self.open_uses.push(self.uses.len());
+            self.uses.push((self.at, *index));
+        }
+        self.visit_expr_events(expr);
+    }
+}
+
+impl Events<'_, '_> {
+    fn walk_stmt_events(&mut self, stmt: &TirStmt) {
         self.at += 1;
         match &stmt.kind {
             // A binding holds its reference once its value has run.
@@ -2817,18 +2872,7 @@ impl TirRefVisitor for Events<'_, '_> {
         self.walk_stmt(stmt);
     }
 
-    fn visit_pattern(&mut self, pattern: &TirPattern) {
-        if let TirPattern::Binding { local_index, .. } = pattern {
-            self.declared.insert(*local_index);
-        }
-        self.walk_pattern(pattern);
-    }
-
-    fn visit_expr(&mut self, expr: &TirExpr) {
-        self.at += 1;
-        if let TirExprKind::Local { index, .. } = &expr.kind {
-            self.uses.push((self.at, *index));
-        }
+    fn visit_expr_events(&mut self, expr: &TirExpr) {
         match &expr.kind {
             TirExprKind::Assign { target, value } => {
                 let from = self.after_operands(expr);
@@ -3019,6 +3063,7 @@ fn overlaps(a: &Path, b: &Path) -> bool {
 fn stale_reference(func: &TirFunction, body: &TirBlock, tr: &Translator<'_>) -> Option<u32> {
     let mut events = Events::new(tr, Some(func));
     events.visit_block(body);
+    events.settle();
     let in_loop = |l: usize, at: usize| {
         let (first, last) = events.loops[l];
         (first..=last).contains(&at)

@@ -5786,7 +5786,7 @@ impl TypeTable {
     }
 
     fn erase_all(&mut self) {
-        let ids: Vec<TypeId> = self.iter_type_ids().collect();
+        let ids: Vec<TypeId> = self.types.ids().collect();
         for id in ids {
             self.erase_type(id);
         }
@@ -8749,6 +8749,18 @@ mod tests {
         );
         // Note: String is now a user-defined struct, not a builtin type
         assert_matches!(table.get(TypeTable::UNIT), ResolvedType::Unit);
+    }
+
+    #[test]
+    fn erasure_keeps_every_type_that_is_its_own_erasure() {
+        let mut table = TypeTable::new();
+        let cell = table.intern(ResolvedType::Shared(TypeTable::I32));
+        table.erase_newtypes_and_flags();
+        assert!(table.iter_type_ids().any(|id| id == TypeTable::BOOL));
+        assert!(table.iter_type_ids().any(|id| id == cell));
+        table.erase_cells();
+        assert!(table.iter_type_ids().any(|id| id == TypeTable::BOOL));
+        assert!(table.iter_type_ids().all(|id| id != cell));
     }
 
     /// A `&X` and a `&mut X` name one cell at any depth, and stay two types.

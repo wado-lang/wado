@@ -327,6 +327,61 @@ pub fn run() -> i32 {
 }
 
 #[test]
+fn a_reference_passed_ahead_of_an_argument_writing_its_place_is_refused() {
+    let source = r#"
+struct P { x: i32 }
+fn set(p: &mut P) -> i32 { p.x = 2; return 0; }
+fn read(r: &P, _n: i32) -> i32 { return r.x; }
+pub fn run() -> i32 {
+    let mut p = P { x: 1 };
+    let r = &p;
+    return read(r, set(&mut p));
+}
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`r`"), "{error}");
+}
+
+#[test]
+fn a_copy_of_a_match_bound_reference_read_after_its_place_is_written_is_refused() {
+    let source = r#"
+struct P { x: i32 }
+pub fn run() -> i32 {
+    let mut p = P { x: 1 };
+    let o: Option<&P> = Option::Some(&p);
+    let mut s = &P { x: 0 };
+    match o {
+        Some(v) => { s = v; },
+        null => {},
+    }
+    p.x = 2;
+    return s.x;
+}
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`s`"), "{error}");
+}
+
+#[test]
+fn a_reference_copied_to_itself_many_times_is_judged() {
+    let copies = "r = r; ".repeat(64);
+    let source = format!(
+        r#"
+struct P {{ x: i32 }}
+pub fn run() -> i32 {{
+    let mut p = P {{ x: 1 }};
+    let mut r = &p;
+    {copies}
+    p.x = 2;
+    return r.x;
+}}
+"#
+    );
+    let error = translate(&source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`r`"), "{error}");
+}
+
+#[test]
 fn a_reference_held_through_another_reference_is_refused_once_written() {
     let source = r#"
 struct P { x: i32 }
