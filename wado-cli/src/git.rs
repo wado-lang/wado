@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 
 use wado_lsp::host::discovery::{
     Disk, PackageFiles, absolutize, keyed_lib_entry, normalize_path, resolve_member_manifest,
-    slash_separated,
+    resolve_parent_dirs, slash_separated,
 };
 use wado_manifest::{DependencySource, GitTagInfo, MANIFEST_FILENAME, Manifest, ProviderError};
 
@@ -248,13 +248,15 @@ const LONG_PATHS: &str = "core.longpaths=true";
 /// package it reaches by `path` from its `[dependencies]` or
 /// `[build-dependencies]`: what compiling it reads. A directory's submodules
 /// are checked out before its manifest is read, since a package reached by
-/// `path` may be a submodule itself. A `path` out of the worktree holds none of
-/// its submodules, and a `path` naming a file is a pathspec that matches none.
+/// `path` may be a submodule itself. A `path` is resolved as the package
+/// resolver resolves it, `..` past a symlink included, so the worktree is
+/// canonical to compare against. A `path` out of the worktree holds none of its
+/// submodules, and a `path` naming a file is a pathspec that matches none.
 fn check_out_package_submodules(
     worktree: &Path,
     directory: Option<&str>,
 ) -> Result<(), ProviderError> {
-    let worktree = normalize_path(worktree);
+    let worktree = fs::canonicalize(worktree).map_err(|e| io_err(worktree, &e))?;
     let mut dirs = vec![normalize_path(
         &worktree.join(directory.unwrap_or("").trim_matches('/')),
     )];
@@ -285,7 +287,7 @@ fn check_out_package_submodules(
             .chain(manifest.build_dependencies.values())
         {
             if let DependencySource::Path { path, .. } = &dep.source {
-                let reached = normalize_path(&dir.join(path));
+                let reached = resolve_parent_dirs(&dir.join(path));
                 if reached.starts_with(&worktree) && !dirs.contains(&reached) {
                     dirs.push(reached);
                 }

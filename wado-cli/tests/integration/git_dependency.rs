@@ -270,6 +270,7 @@ fn git_dependency_with_directory_selects_a_monorepo_subpackage() {
 /// A git dependency gets the submodules inside its package and inside every
 /// package it reaches by `path`, and no other: a monorepo's vendored test suites
 /// are not its source, and checking out test262's paths fails on Windows.
+#[cfg(unix)]
 #[test]
 fn git_dependency_materializes_the_submodules_its_packages_hold() {
     let tmp = tempfile::tempdir().unwrap();
@@ -341,18 +342,26 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     git_cfg(&shared, &["commit", "-q", "-m", "shared"]);
 
     // A monorepo: `greet` holds a submodule and reaches `inner` by `path`,
-    // inside `shared`, a submodule; a third submodule sits outside them all.
+    // inside `shared`, a submodule; it reaches `extra` through a symlink, past
+    // which `..` climbs as the filesystem climbs; a third submodule sits
+    // outside them all.
     let mono = root.join("mono");
     fs::create_dir_all(&mono).unwrap();
     git_cfg(&mono, &["init", "-q", "-b", "main"]);
     package(
         &mono.join("pkgs/greet"),
         "greet",
-        "[dependencies]\ninner = { path = \"../shared/pkgs/inner\" }\n",
+        "[dependencies]\ninner = { path = \"../shared/pkgs/inner\" }\n\
+         extra = { path = \"alias/../extra\" }\n",
     );
+    package(&mono.join("real/extra"), "extra", "");
+    fs::create_dir_all(mono.join("real/sub")).unwrap();
+    fs::write(mono.join("real/sub/keep.txt"), "").unwrap();
+    std::os::unix::fs::symlink("../../real/sub", mono.join("pkgs/greet/alias")).unwrap();
     let shared_url = format!("file://{}", shared.display());
     for (url, path) in [
         (&sub_url, "pkgs/greet/vendor/own"),
+        (&sub_url, "real/extra/vendor/x"),
         (&shared_url, "pkgs/shared"),
         (&sub_url, "vendor/other"),
     ] {
@@ -399,6 +408,7 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     let checked_out = |path: &str| entry.join(path).join("token.txt").is_file();
     assert!(checked_out("pkgs/greet/vendor/own"));
     assert!(checked_out("pkgs/shared/pkgs/inner/vendor/deep"));
+    assert!(checked_out("real/extra/vendor/x"));
     assert!(checked_out("pkgs/shared/vendor/reached"));
     assert!(!checked_out("vendor/other"));
 }
