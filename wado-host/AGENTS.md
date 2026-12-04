@@ -50,8 +50,8 @@ The native host pieces that `wado-cli`, `wado-dev-tools`, the runners, and
 - `process_host.rs` — the `core:process` host: whether a guest may spawn, and
   the streams and kill of each child. `sandbox.rs` confines it.
 - `worker_host.rs` — the `core:worker` and `core:message` host: each worker
-  an instance of the guest's component on a thread of its own, granted what
-  the guest is. See
+  an instance of the guest's component on a thread of its own, on the guest's
+  own linker and granted what the guest is. See
   [WEP: Workers and Messages](../docs/wep-2026-12-04-workers-and-messages.md).
 - `http_hooks.rs` — the `wasi:http` client's connections, on the trust store of
   `tls_trust.rs`.

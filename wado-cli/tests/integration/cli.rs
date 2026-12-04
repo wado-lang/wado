@@ -617,6 +617,39 @@ fn test_run_answers_requests_on_workers() {
         .stdout("30\n");
 }
 
+/// A worker reaches what its program does under `wado run`, `core:eval`
+/// included, which only `wado` serves.
+#[test]
+fn test_run_worker_reaches_what_its_program_does() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("app.wado");
+    std::fs::write(
+        &file,
+        "use { print, Stdout } from \"core:cli\";\n\
+         use { eval, EvalHost } from \"core:eval\";\n\
+         use { spawn, Respond, Worker } from \"core:worker\";\n\
+         use { Message, Responder, decode, encode } from \"core:message\";\n\
+         export(Respond::respond) fn evaluated(request: Message) -> Message with EvalHost {\n\
+             let source = decode::<String>(&request).unwrap();\n\
+             return encode(&eval(source).unwrap().stdout).unwrap();\n\
+         }\n\
+         export fn run() with (Stdout, Worker, Responder) {\n\
+             let program = `use { println, Stdout } from \"core:cli\";\n\
+         export fn run() with Stdout { println(\"from a worker\"); }`;\n\
+             let answer = spawn().unwrap().request(encode(&program).unwrap()).wait().unwrap();\n\
+             print(decode::<String>(&answer).unwrap());\n\
+         }\n",
+    )
+    .unwrap();
+
+    wado()
+        .arg("run")
+        .arg(&file)
+        .assert()
+        .success()
+        .stdout("from a worker\n");
+}
+
 /// A program that exports no `respond` has nothing for a worker to run.
 #[test]
 fn test_run_spawns_no_worker_without_respond() {

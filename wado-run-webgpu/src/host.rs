@@ -10,6 +10,7 @@ use wado_host::guest_views;
 use wado_host::options::{CliExit, LogLevel};
 use wado_host::runner::{self, Program, RunOptions};
 use wado_host::sync;
+use wado_host::worker_host::WorkerState;
 use wasi_webgpu_wasmtime::wasi::webgpu::webgpu::{Gpu as GuestGpu, GpuRequestAdapterOptions};
 use wasi_webgpu_wasmtime::{
     Adapter, MpscPollNotifier, Owned, WasiWebGpuCtx, WasiWebGpuCtxView, WasiWebGpuOptions,
@@ -35,12 +36,30 @@ pub struct Gpu {
 
 struct Host {
     guest: GuestState,
-    gpu: Gpu,
+    gpu: Arc<Gpu>,
     poll_notifier: MpscPollNotifier,
     log_level: LogLevel,
 }
 
 guest_views!(Host, guest);
+
+impl WorkerState for Host {
+    type Measured = ();
+
+    /// A worker draws on the same instance, and asks the same poller.
+    fn for_worker(&mut self) -> Self {
+        Self {
+            guest: self.guest.for_worker(),
+            gpu: Arc::clone(&self.gpu),
+            poll_notifier: MpscPollNotifier(self.poll_notifier.0.clone()),
+            log_level: self.log_level,
+        }
+    }
+
+    fn measured(&self) {}
+
+    fn worker_measured(&mut self, _worker: u64, (): ()) {}
+}
 
 impl Host {
     /// What the host's own `request-adapter` answers, unless `--gpu-adapter`
@@ -135,7 +154,7 @@ pub async fn run(program: &Program, options: &RunOptions, gpu: Gpu) -> Result<()
         spawn_poller(Arc::clone(&gpu.instance)).map_err(anyhow::Error::from)?;
     let host = Host {
         guest,
-        gpu,
+        gpu: Arc::new(gpu),
         poll_notifier,
         log_level: options.log_level,
     };

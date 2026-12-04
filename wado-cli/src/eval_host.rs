@@ -853,6 +853,17 @@ impl EvalSession {
             test: None,
         }
     }
+
+    /// The session of a worker this session's program starts. A worker's time
+    /// is its own thread's, so no test's CPU budget or deadline holds it.
+    #[must_use]
+    pub fn for_worker(&self) -> Self {
+        Self {
+            host: Arc::clone(&self.host),
+            caller: self.caller.clone(),
+            test: None,
+        }
+    }
 }
 
 impl eval_host::Host for EvalSession {

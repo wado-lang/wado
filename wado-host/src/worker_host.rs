@@ -5,17 +5,16 @@
 //!
 //! See WEP 2026-12-04 (Workers and Messages).
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::any::Any;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use anyhow::Result;
 use tokio::sync::{mpsc, oneshot};
-use wasmtime::component::{
-    Access, Accessor, Component, HasData, InstancePre, Resource, ResourceTable,
-};
-use wasmtime::{Engine, Store, Trap, UpdateDeadline};
+use wasmtime::component::{Access, Accessor, Component, HasData, Linker, Resource, ResourceTable};
+use wasmtime::{Store, Trap, UpdateDeadline};
 
-use crate::guest::{Guest, GuestState, host_linker, new_store};
+use crate::guest::{Guest, GuestState, new_store};
 use crate::sync::spawn_detached;
 
 wasmtime::component::bindgen!({
@@ -46,12 +45,45 @@ const RESPOND: &str = "core:worker/respond@0.1.0";
 /// The name a component imports `core:worker/worker` under.
 const WORKER: &str = "core:worker/worker@0.1.0";
 
+/// A store's state, as a host that starts workers holds it. A worker runs on
+/// the linker of the store that starts it, so it reaches every import that
+/// store does.
+pub trait WorkerState: Guest + Sized {
+    /// What a worker's store measured for the store that started it, such as
+    /// the coverage of a test.
+    type Measured: Send + 'static;
+
+    /// The state of a worker this store starts: its grants, and a handle on
+    /// whatever else the host's imports reach.
+    fn for_worker(&mut self) -> Self;
+
+    /// All this store has measured, its own workers' included.
+    fn measured(&self) -> Self::Measured;
+
+    /// Take `measured`, all the worker `worker` has measured so far.
+    fn worker_measured(&mut self, worker: u64, measured: Self::Measured);
+}
+
+impl WorkerState for GuestState {
+    type Measured = ();
+
+    fn for_worker(&mut self) -> Self {
+        self.worker_state()
+    }
+
+    fn measured(&self) {}
+
+    fn worker_measured(&mut self, _worker: u64, (): ()) {}
+}
+
 /// A buffer no one can write to, so each holder may share its bytes.
 pub struct SharedBytes(Arc<[u8]>);
 
 /// Where a guest sends the requests a worker answers. Dropping it ends the
 /// worker once the request it is answering, if any, is answered.
 pub struct Responder {
+    /// Tells this worker's measurements apart from its siblings'.
+    id: u64,
     jobs: mpsc::UnboundedSender<Job>,
     ended: Arc<AtomicBool>,
 }
@@ -99,41 +131,51 @@ impl Parcel {
 /// One request, and where its answer goes.
 struct Job {
     request: Parcel,
-    answer: oneshot::Sender<Result<Parcel, RequestError>>,
+    answer: oneshot::Sender<Result<Answer, RequestError>>,
 }
 
-/// What a guest's workers run: its component, where it exports `respond`.
-struct Template {
-    respond: Option<WorkersPre<GuestState>>,
+/// A worker's reply, and all it has measured so far: a `T::Measured` of the
+/// worker's state `T`.
+struct Answer {
+    reply: Parcel,
+    measured: Box<dyn Any + Send>,
+}
+
+/// What a guest's workers run: its component on its own linker, where it
+/// exports `respond`.
+struct Template<T: 'static> {
+    respond: Option<WorkersPre<T>>,
     max_memory: Option<u64>,
 }
 
 /// A store's workers. A host that offers none leaves it empty, and `spawn`
 /// answers why.
 #[derive(Clone, Default)]
-pub struct WorkersCtx(Option<Arc<Template>>);
+pub struct WorkersCtx(Option<Arc<dyn Any + Send + Sync>>);
 
 impl WorkersCtx {
-    /// Workers running `component` on `engine`, each memory growing to
-    /// `max_memory` bytes at most. A component that does not import
-    /// `core:worker/worker` starts none, so it gets the empty one.
+    /// Workers running `component` on `linker`, the one the program itself is
+    /// instantiated on, each memory growing to `max_memory` bytes at most. A
+    /// component that does not import `core:worker/worker` starts none, so it
+    /// gets the empty one.
     ///
     /// # Errors
     ///
     /// Fails when the component's imports cannot be linked for a worker.
-    pub fn new(engine: &Engine, component: &Component, max_memory: Option<u64>) -> Result<Self> {
+    pub fn new<T: WorkerState>(
+        linker: &Linker<T>,
+        component: &Component,
+        max_memory: Option<u64>,
+    ) -> Result<Self> {
         let imports_worker = component
             .component_type()
-            .imports(engine)
+            .imports(component.engine())
             .any(|(name, _)| name == WORKER);
         if !imports_worker {
             return Ok(Self::default());
         }
         let respond = if component.get_export_index(None, RESPOND).is_some() {
-            let mut linker = host_linker::<GuestState>(engine)?;
-            linker.define_unknown_imports_as_traps(component)?;
-            let pre: InstancePre<GuestState> = linker.instantiate_pre(component)?;
-            Some(WorkersPre::new(pre)?)
+            Some(WorkersPre::new(linker.instantiate_pre(component)?)?)
         } else {
             None
         };
@@ -201,23 +243,30 @@ impl types::HostResponder for WorkerView<'_> {
     }
 }
 
-impl<U: Send> types::HostResponderWithStore<U> for WorkerHost {
+impl<U: WorkerState> types::HostResponderWithStore<U> for WorkerHost {
     async fn request(
         store: &Accessor<U, Self>,
         responder: Resource<Responder>,
         message: Message,
     ) -> wasmtime::Result<Result<Message, RequestError>> {
-        let (jobs, request) = store.with(|mut access| -> wasmtime::Result<_> {
+        let (worker, jobs, request) = store.with(|mut access| -> wasmtime::Result<_> {
             let view = access.get();
-            let jobs = view.table.get(&responder)?.jobs.clone();
-            Ok((jobs, Parcel::take(view.table, message)?))
+            let responder = view.table.get(&responder)?;
+            let (worker, jobs) = (responder.id, responder.jobs.clone());
+            Ok((worker, jobs, Parcel::take(view.table, message)?))
         })?;
         let (answer, answered) = oneshot::channel();
         if jobs.send(Job { request, answer }).is_err() {
             return Ok(Err(RequestError::Closed));
         }
         match answered.await {
-            Ok(Ok(reply)) => store.with(|mut access| Ok(Ok(reply.give(access.get().table)?))),
+            Ok(Ok(Answer { reply, measured })) => store.with(|mut access| {
+                let measured = measured
+                    .downcast::<U::Measured>()
+                    .expect("a worker runs on the state of the store that started it");
+                access.data_mut().worker_measured(worker, *measured);
+                Ok(Ok(reply.give(access.get().table)?))
+            }),
             Ok(Err(code)) => Ok(Err(code)),
             Err(_) => Ok(Err(RequestError::Closed)),
         }
@@ -238,7 +287,7 @@ impl worker::Host for WorkerView<'_> {
     }
 }
 
-impl<U: Guest> worker::HostWithStore<U> for WorkerHost {
+impl<U: WorkerState> worker::HostWithStore<U> for WorkerHost {
     fn spawn(
         mut store: Access<'_, U, Self>,
     ) -> wasmtime::Result<Result<Resource<Responder>, SpawnError>> {
@@ -247,10 +296,13 @@ impl<U: Guest> worker::HostWithStore<U> for WorkerHost {
                 "this host offers no workers".to_string(),
             ))));
         };
+        let template = template
+            .downcast::<Template<U>>()
+            .expect("a store's workers run on its own linker");
         let Some(respond) = template.respond.clone() else {
             return Ok(Err(SpawnError::NoRespond));
         };
-        let state = store.data_mut().guest().worker_state();
+        let state = store.data_mut().for_worker();
         let (jobs, received) = mpsc::unbounded_channel();
         let ended = Arc::new(AtomicBool::new(false));
         let worker = Worker {
@@ -261,24 +313,26 @@ impl<U: Guest> worker::HostWithStore<U> for WorkerHost {
         if spawn_detached("wado-worker", move || worker.serve(state, received)).is_err() {
             return Ok(Err(SpawnError::ResourceExhausted));
         }
-        Ok(Ok(store.get().table.push(Responder { jobs, ended })?))
+        static WORKERS: AtomicU64 = AtomicU64::new(0);
+        let id = WORKERS.fetch_add(1, Ordering::Relaxed);
+        Ok(Ok(store.get().table.push(Responder { id, jobs, ended })?))
     }
 }
 
 /// What one worker's thread runs.
-struct Worker {
-    respond: WorkersPre<GuestState>,
+struct Worker<T: 'static> {
+    respond: WorkersPre<T>,
     max_memory: Option<u64>,
     /// Set once its responder is dropped, which interrupts the request it is
     /// answering where its engine ticks an epoch.
     ended: Arc<AtomicBool>,
 }
 
-impl Worker {
+impl<T: WorkerState> Worker<T> {
     /// Answers each request `jobs` receives, in order, until its responder is
     /// dropped. A trap answers the request it happened in with its reason, and
     /// every later one with `closed`.
-    fn serve(self, state: GuestState, mut jobs: mpsc::UnboundedReceiver<Job>) {
+    fn serve(self, state: T, mut jobs: mpsc::UnboundedReceiver<Job>) {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -303,6 +357,10 @@ impl Worker {
                 let answer = match &instance {
                     Ok(bindings) => answer(&mut store, bindings, job.request)
                         .await
+                        .map(|reply| Answer {
+                            reply,
+                            measured: Box::new(store.data().measured()),
+                        })
                         .map_err(trapped),
                     Err(why) => Err(why.clone()),
                 };
@@ -322,19 +380,21 @@ fn trapped(error: wasmtime::Error) -> RequestError {
 }
 
 /// What `respond` answers `request` with.
-async fn answer(
-    store: &mut Store<GuestState>,
+async fn answer<T: WorkerState>(
+    store: &mut Store<T>,
     bindings: &Workers,
     request: Parcel,
 ) -> wasmtime::Result<Parcel> {
     store
         .run_concurrent(async |accessor| {
-            let message = accessor.with(|mut access| request.give(&mut access.data_mut().table))?;
+            let message = accessor
+                .with(|mut access| request.give(&mut access.data_mut().guest_mut().table))?;
             let reply = bindings
                 .core_worker_respond()
                 .call_respond(accessor, message)
                 .await?;
-            accessor.with(|mut access| Parcel::take(&mut access.data_mut().table, reply))
+            accessor
+                .with(|mut access| Parcel::take(&mut access.data_mut().guest_mut().table, reply))
         })
         .await?
 }
@@ -345,8 +405,8 @@ async fn answer(
 /// # Errors
 ///
 /// Returns an error if the linker already defines the interfaces.
-pub fn add_to_linker<T: Guest>(
-    linker: &mut wasmtime::component::Linker<T>,
+pub fn add_to_linker<T: WorkerState>(
+    linker: &mut Linker<T>,
     view: fn(&mut T) -> WorkerView<'_>,
 ) -> wasmtime::Result<()> {
     types::add_to_linker::<T, WorkerHost>(linker, view)?;

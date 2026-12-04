@@ -6,6 +6,7 @@ use wado_host::guest::GuestState;
 use wado_host::guest_views;
 use wado_host::options::CliExit;
 use wado_host::runner::{self, Program, RunOptions};
+use wado_host::worker_host::WorkerState;
 use wasmtime::component::{HasData, Resource};
 
 pub use crate::plugin::{Buffer, Executable};
@@ -36,6 +37,23 @@ struct Host {
 }
 
 guest_views!(Host, guest);
+
+impl WorkerState for Host {
+    type Measured = ();
+
+    /// A worker opens a client of its own on the same plugin.
+    fn for_worker(&mut self) -> Self {
+        Self {
+            guest: self.guest.for_worker(),
+            client: None,
+            plugin: Arc::clone(&self.plugin),
+        }
+    }
+
+    fn measured(&self) {}
+
+    fn worker_measured(&mut self, _worker: u64, (): ()) {}
+}
 
 impl Host {
     fn client(&mut self) -> Result<&Client, String> {

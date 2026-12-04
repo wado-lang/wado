@@ -163,7 +163,9 @@ owes, since only the program knows how it combines its answers.
 ### Under `wado test`
 
 A test may start workers, as any program may. The time a worker spends counts
-against the test's timeout, since the test waits on its answers.
+against the test's timeout, since the test waits on its answers. What a worker
+ran counts toward the test's coverage and profile: each answer carries all the
+worker has counted so far, its own workers' included.
 
 ### The host
 
@@ -235,10 +237,9 @@ module assumes the receiver shares the sender's process.
   tell kinds of work apart by the message.
 - That a program which starts workers exports `respond` is checked when
   `spawn` runs, not when it compiles.
-- A worker is linked every interface the `wado` host serves every guest, with
-  the program's grants, whatever `respond` declares: the effect system alone
-  keeps `respond` to its effects. An import only a runner serves, such as
-  WebGPU, traps in a worker.
+- A worker is linked every import its program is, with the program's grants,
+  whatever `respond` declares: the effect system alone keeps `respond` to its
+  effects.
 - A request a trap ended answers the trap as wasmtime reports it. A panic's
   message reaches the worker's stderr, not the error.
 - A message other than a `SharedBytes` crosses the boundary as bytes, so a
@@ -254,5 +255,5 @@ module assumes the receiver shares the sender's process.
 - A `SharedBytes` is freed once every holder drops it. The host's limit on
   open memory files bounds how many a program holds at once, and a mapping
   covers whole pages.
-- `wado test --coverage` and `--pgo` record what the program's own instance
-  ran. Code that ran only in a worker is missing from both.
+- `wado test --report-fuel` reports the fuel the test's own instance spent, and
+  the regions it measured. A worker's are missing.

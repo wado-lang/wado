@@ -37,7 +37,9 @@ use crate::process_host::{
 use crate::random;
 use crate::timezone::add_to_linker as add_timezone_to_linker;
 use crate::tls_trust::{build_root_cert_store, install_default_crypto_provider};
-use crate::worker_host::{WorkerView, WorkersCtx, add_to_linker as add_worker_to_linker};
+use crate::worker_host::{
+    WorkerState, WorkerView, WorkersCtx, add_to_linker as add_worker_to_linker,
+};
 
 /// Let `wasi:sockets` and `wasi:tls` reach the host network, as a native tool
 /// can: a guest is confined by what its effects reach, and one that names
@@ -541,7 +543,7 @@ fn worker_view<T: Guest>(state: &mut T) -> WorkerView<'_> {
 /// # Errors
 ///
 /// Returns an error if a binding cannot be added to the linker.
-pub fn host_linker<T: Guest>(engine: &Engine) -> Result<Linker<T>> {
+pub fn host_linker<T: WorkerState>(engine: &Engine) -> Result<Linker<T>> {
     let mut linker: Linker<T> = Linker::new(engine);
     wasmtime_wasi::p3::add_to_linker(&mut linker)?;
     wasmtime_wasi_http::p3::add_to_linker(&mut linker)?;

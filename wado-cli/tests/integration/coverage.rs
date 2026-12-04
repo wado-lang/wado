@@ -194,6 +194,48 @@ fn a_baseline_holds_the_regions_left_unrun_exactly() {
         ));
 }
 
+/// What a worker runs counts toward the test that started it, nested workers'
+/// included: `doubled` runs in workers alone.
+#[test]
+fn a_worker_reports_what_it_ran() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(
+        tmp.path().join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"cov\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("work_test.wado"),
+        "use { Respond, Worker, spawn } from \"core:worker\";\n\
+         use { Message, Responder, decode, encode } from \"core:message\";\n\
+         \n\
+         export(Respond::respond) fn doubled(request: Message) -> Message with (Worker, Responder) {\n\
+         \x20   let n = decode::<i32>(&request).unwrap();\n\
+         \x20   if n > 1 {\n\
+         \x20       let inner = spawn().unwrap().request(encode(&(n - 1)).unwrap()).wait().unwrap();\n\
+         \x20       return encode(&(decode::<i32>(&inner).unwrap() + 2)).unwrap();\n\
+         \x20   }\n\
+         \x20   return encode(&(n * 2)).unwrap();\n\
+         }\n\
+         \n\
+         test \"doubles\" {\n\
+         \x20   let answer = spawn().unwrap().request(encode(&3).unwrap()).wait().unwrap();\n\
+         \x20   assert decode::<i32>(&answer) matches { Ok(6) };\n\
+         }\n",
+    )
+    .unwrap();
+
+    wado_in(tmp.path())
+        .args(["test", "--coverage=lcov"])
+        .assert()
+        .success();
+
+    let lcov = fs::read_to_string(tmp.path().join("build/coverage/lcov.info")).unwrap();
+    assert!(lcov.contains("FNDA:3,doubled\n"), "{lcov}");
+    assert!(lcov.contains("DA:7,2\n"), "{lcov}");
+    assert!(lcov.contains("DA:10,1\n"), "{lcov}");
+}
+
 #[test]
 fn coverage_flags_need_coverage() {
     let tmp = tempfile::tempdir().unwrap();

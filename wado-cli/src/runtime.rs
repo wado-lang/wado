@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use anyhow::Result;
 use wado_compiler::coverage::TestReport;
 use wasmtime::component::{Component, Linker};
@@ -12,6 +14,7 @@ use wado_host::guest::{GuestState, create_config, host_linker};
 pub use wado_host::guest::{Preopens, fuel_spent, new_store};
 pub use wado_host::options::{ProfileMode, parse_profile};
 use wado_host::process_host::ProcessGrant;
+use wado_host::worker_host::WorkerState;
 
 /// A guest under `wado`: what every host serves, plus what only `wado` itself
 /// reaches.
@@ -21,6 +24,9 @@ pub struct WasiState {
     eval: Option<EvalSession>,
     /// `wado test` only: what this store reported through `core:coverage`.
     coverage: TestReport,
+    /// `wado test` only: the runs of each region every worker this store
+    /// started counted, by worker, as its latest answer had them.
+    worker_coverage: BTreeMap<u64, BTreeMap<u32, i64>>,
     /// `wado test` only: the regions this store measured through `core:fuel`.
     fuel_regions: Vec<FuelRegion>,
 }
@@ -33,8 +39,33 @@ impl From<GuestState> for WasiState {
             guest,
             eval: None,
             coverage: TestReport::default(),
+            worker_coverage: BTreeMap::new(),
             fuel_regions: Vec::new(),
         }
+    }
+}
+
+impl WorkerState for WasiState {
+    type Measured = BTreeMap<u32, i64>;
+
+    fn for_worker(&mut self) -> Self {
+        Self {
+            eval: self.eval.as_ref().map(EvalSession::for_worker),
+            ..self.guest.for_worker().into()
+        }
+    }
+
+    /// The runs of each region this store and its workers counted.
+    fn measured(&self) -> Self::Measured {
+        let mut counts = self.coverage.counts();
+        for (&region, &runs) in self.worker_coverage.values().flatten() {
+            *counts.entry(region).or_default() += runs;
+        }
+        counts
+    }
+
+    fn worker_measured(&mut self, worker: u64, measured: Self::Measured) {
+        self.worker_coverage.insert(worker, measured);
     }
 }
 

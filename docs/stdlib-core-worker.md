@@ -20,7 +20,8 @@ export(Respond::respond) fn experts(request: Message) -> Message { ... }
 - A worker shares no memory with the program or with another worker. What
   it keeps between requests stays in its own instance, so a worker that
   holds a share of the program's data receives it in its first request.
-- A worker holds the program's grants.
+- A worker holds the program's grants, and reaches every import the program
+  does.
 - Dropping the responder ends the worker.
 
 ## Results Do Not Depend on the Worker Count

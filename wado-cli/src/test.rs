@@ -48,7 +48,7 @@ use wado_host::process_host::ProcessGrant;
 use wado_host::runner::write_guest_profile;
 use wado_host::sync::{joined, lock};
 use wado_host::ticker::Ticker;
-use wado_host::worker_host::WorkersCtx;
+use wado_host::worker_host::{WorkerState, WorkersCtx};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
 /// What `--coverage` and `--pgo` multiply every test's timeout by: their
@@ -1100,7 +1100,7 @@ fn instantiate_wasmtime(
     )?);
     let component = Arc::new(Component::new(&engine, wasm)?);
     let linker = Arc::new(runtime::create_test_linker(&component)?);
-    let workers = WorkersCtx::new(&engine, &component, runtime_knobs.max_memory)?;
+    let workers = WorkersCtx::new(&linker, &component, runtime_knobs.max_memory)?;
     let profiler = match (profile, profiler_slot) {
         (ProfileMode::Guest(guest), Some(slot)) => {
             let interval = guest.interval;
@@ -1983,7 +1983,7 @@ async fn run_single_test(job: &TestJob, cpu_permit: OwnedSemaphorePermit) -> Tes
 
     if let Some((run, registration)) = &module.coverage {
         let test = format!("{}::{}", module.path, job.display_name);
-        run.record(registration, store.data_mut().coverage_report(), &test);
+        run.record(registration, &store.data().measured(), &test);
     }
 
     TestResult {
