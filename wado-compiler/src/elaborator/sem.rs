@@ -37,10 +37,10 @@ pub(crate) struct ModuleSemantics {
     pub(crate) default_method_facts: IndexMap<(AstId, AstId), DefaultMethodFacts>,
     /// The bodies reify skips: each holds an error its walk logged, an
     /// expression it typed with the error type, a syntax error or a misplaced
-    /// `unchecked`, or is a trait default body of a
-    /// module reify leaves out. The `unchecked` check skips those whose walk
-    /// or parse faulted them, whose facts are partial. A fault outside every
-    /// body keeps the whole module from reify.
+    /// `unchecked`, or is a trait default body of a module reify leaves out.
+    /// The `unchecked` check skips those whose walk or parse faulted them,
+    /// whose facts are partial. A fault outside every body keeps the whole
+    /// module from reify.
     pub(crate) faulted_bodies: IndexSet<BodyKey>,
 }
 
