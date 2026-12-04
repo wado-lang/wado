@@ -503,10 +503,12 @@ Reify is the one phase that reads sugar, so what it emits is the whole of what
 a body does. It emits every body whose walk logged no error, live or not, and
 "Liveness" below says why the gate moved after the checks. Each body qualifies
 on its own: an error in one function leaves the rest of its module reified. It
-qualifies when its walk logged no error and every declaration it names
-resolved. Reify reads a missing fact with an `.expect`, so a clean walk that
-names a broken declaration would otherwise panic, and on the language
-service's path a body beside a broken declaration is the common case.
+qualifies when its walk logged no error and typed nothing with the error type.
+A declaration that failed to resolve gives its readers the error type without
+a second diagnostic, and their walk records no fact below such an expression.
+Reify reads a missing fact with an `.expect`, so reifying one would panic, and
+on the language service's path a body beside a broken declaration is the common
+case.
 
 A module served from the snapshot is rehydrated, not reified, and copies only
 what liveness reached, since no check reads it. Both prunes read one predicate,
@@ -961,8 +963,8 @@ fixtures pass unchanged after each, positions included.
   default body's fault reaches every impl that inherits it, and a module whose
   reify copies a default or an associated constant's value from a module reify
   leaves out is left out too.
-- [x] Let a declaration that failed to resolve fault no body: a body reading
-  it is reified against its error type, as one in another module always was.
+- [x] Let a declaration that failed to resolve fault only the bodies whose walk
+  typed something with its error type, in any module.
 - [ ] Emit each parameter default, field default and `contract` clause once in
   its declaring frame.
 - [ ] Give each node reify synthesizes for a sugar the span of the source node

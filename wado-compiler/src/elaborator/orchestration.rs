@@ -1573,7 +1573,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             Self::module_elaborator(state, sem, symbols, logger, entry_module_source);
         let errors_before = logger.offered_error_count();
         pass(&mut elaborator);
-        let BodyFaults { bodies, errors } = std::mem::take(&mut elaborator.body_faults);
+        let BodyFaults {
+            bodies,
+            errors,
+            typed_an_error,
+        } = std::mem::take(&mut elaborator.body_faults);
+        assert!(!typed_an_error, "a pass ends outside every body");
         let clean = logger.offered_error_count() - errors_before == errors;
         elaborator.sem.faulted_bodies.extend(bodies);
         state
@@ -1714,9 +1719,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 }
             }
 
-            // A declaration that fails keeps no body from reify: a body reading
-            // it is reified against its error type, as one in another module
-            // always was.
+            // A declaration that fails faults no body here; a body typing
+            // something with its error type faults itself (`as_body`).
             Self::run_module_pass(
                 state,
                 module_source,

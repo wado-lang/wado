@@ -35,8 +35,9 @@ pub(crate) struct ModuleSemantics {
     /// synthesised once per impl, so one trait node legitimately carries a fact
     /// set per impl, which a flat map could not hold.
     pub(crate) default_method_facts: IndexMap<(AstId, AstId), DefaultMethodFacts>,
-    /// The bodies reify skips: each holds an error its walk logged, a syntax
-    /// error or a misplaced `unchecked`, or is a trait default body of a
+    /// The bodies reify skips: each holds an error its walk logged, an
+    /// expression it typed with the error type, a syntax error or a misplaced
+    /// `unchecked`, or is a trait default body of a
     /// module reify leaves out. The `unchecked` check skips those whose walk
     /// or parse faulted them, whose facts are partial. A fault outside every
     /// body keeps the whole module from reify.

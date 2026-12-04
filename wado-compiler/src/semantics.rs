@@ -1951,6 +1951,7 @@ mod tests {
     use futures::executor::block_on;
 
     use super::*;
+    use crate::affine_move_check::check_affine_moves_semantic;
     use crate::compiler_host::InMemoryCompilerHost;
     use crate::hashmap;
     use crate::load;
@@ -2477,7 +2478,7 @@ mod tests {
         let source = "variant Direct<T> { Leaf(T), Deeper(Direct<List<T>>) }
              export fn run() { let n: Direct<i32> = Direct::Leaf(1); let m = n; }";
         let sem = block_on(semantics(source, &host, Some("entry.wado")));
-        assert!(crate::affine_move_check::check_affine_moves_semantic(&sem).is_empty());
+        assert!(check_affine_moves_semantic(&sem).is_empty());
     }
 
     /// A syntax error keeps only the body it stands in from reify.
@@ -2535,32 +2536,45 @@ mod tests {
         assert!(!kept.iter().any(|n| n.ends_with("::f")), "{kept:?}");
     }
 
-    /// A declaration that fails to resolve keeps no body from reify.
+    /// A declaration that fails to resolve keeps from reify only the bodies
+    /// whose walk typed something with its error type.
     #[test]
-    fn a_failed_declaration_keeps_no_body_from_reify() {
-        for [declarations, use_site] in [
-            [
+    fn a_failed_declaration_keeps_only_its_error_typed_readers_from_reify() {
+        for (declarations, reader, reader_kept) in [
+            (
                 "variant Nested<T> { Leaf(T), Deeper(List<Nested<List<T>>>) }",
                 "let n: Nested<i32> = Nested::Leaf(1);",
-            ],
-            [
+                true,
+            ),
+            (
                 "variant Direct<T> { Leaf(T), Deeper(Direct<List<T>>) }",
                 "let n: Direct<i32> = Direct::Leaf(1);",
-            ],
-            [
+                true,
+            ),
+            (
+                "struct Chain<T> { value: T, next: Option<Chain<List<T>>> }",
+                "let c: Chain<i32> = Chain { value: 1, next: null }; let n = c.value.foo();",
+                false,
+            ),
+            (
                 "struct S {}
                  impl S { fn twice(&self) -> i32 { return 1; } }
                  impl S { fn twice(&self) -> i32 { return 2; } }",
                 "let n = S {}.twice();",
-            ],
+                true,
+            ),
         ] {
             let kept = reified(&format!(
                 "{declarations}
                  fn clean() -> i32 {{ return 1; }}
-                 export fn run() {{ clean(); {use_site} }}"
+                 fn reader() {{ {reader} }}
+                 export fn run() {{ clean(); reader(); }}"
             ));
             let kept = kept.unwrap_or_else(|| panic!("{declarations}"));
             assert!(kept.iter().any(|n| n == "clean"), "{kept:?}");
+            assert!(kept.iter().any(|n| n == "run"), "{kept:?}");
+            let reader_was_kept = kept.iter().any(|n| n == "reader");
+            assert_eq!(reader_was_kept, reader_kept, "{declarations}: {kept:?}");
         }
     }
 
