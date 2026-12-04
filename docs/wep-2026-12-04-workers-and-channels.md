@@ -64,8 +64,12 @@ shared with the receiver. On the boundary a message is bytes; the typed
 `request::<Req, Resp>` encodes a `Serialize` value with `core:cbor` and decodes
 the answer.
 
-Every request answers a `Result`. The receiver can fail: a worker can trap, and
-an endpoint whose worker trapped fails every later request.
+Every request answers a `Result`, so a crash always reaches the caller. A
+worker runs only while it answers a request, so a trap ends one: that request
+answers an error carrying the trap's reason, a panic's message among them, and
+every later request to the endpoint answers an error too. The host never
+restarts a worker. A program that wants one back spawns another and sends it
+its first request again.
 
 ### Shared buffers
 
@@ -79,6 +83,12 @@ A `SharedBytes` is made from bytes the program holds, or from a file. One made
 from a file is the file's own pages, mapped read-only, so the program never
 reads it in: Loam hands each worker its share of the experts straight from the
 checkpoint, and no instance holds every expert.
+
+A program that makes a `SharedBytes` from a file owes that the file does not
+change while the buffer lives: the buffer is as immutable as the file, and the
+module documentation states this as its contract. Where something rewrites the
+file in place, a receiver reads what it now holds, and where something cuts it
+short, a read past its new end faults.
 
 The `wado` host keeps a shared buffer in a memory file, and maps it into the
 address space of each worker's 64-bit memory that receives it. It creates
@@ -125,10 +135,12 @@ against the test's timeout, since the test waits on its answers.
 A worker is an instance of the same component, in a store of its own, on a
 kernel thread of its own: the parallelism Concurrency.md names for today.
 
-A worker imports only the interfaces of the effects its handler declares, with
-the program's grants. A handler that declares no `Stdout` cannot interleave its
-output with the program's, and one that declares no WebGPU effect never opens
-a device of its own.
+A component's imports are fixed, so a worker is given every import the program
+has. The host links the interfaces of the effects its handler declares, with
+the program's grants, and the output a program writes without an effect
+(`log_stdout`, `log_stderr`, a panic's message). It links every other import to
+a stub that traps. The effect system keeps the handler from calling one, so a
+handler that declares no WebGPU effect never opens a device of its own.
 
 Only a `wado` host offers workers, so each binding module of both packages
 carries `#![wado_host_bound(runtime)]`, and the
@@ -192,8 +204,8 @@ module assumes the receiver shares the sender's process.
   instance's globals and memory.
 - Each worker is an instance of its own: it runs the program's global
   initializers, and holds a GC heap and linear memories of its own.
-- A worker that traps is not restarted. A request cannot be cancelled once
-  sent, and a worker takes one request at a time.
+- A request cannot be cancelled once sent, and a worker takes one request at a
+  time.
 - A `SharedBytes` is freed once every holder drops it. The host's limit on
   open memory files bounds how many a program holds at once, and a mapping
   covers whole pages.
