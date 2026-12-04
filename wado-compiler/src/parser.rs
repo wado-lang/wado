@@ -2731,13 +2731,13 @@ impl Parser {
             let end_span = message
                 .as_ref()
                 .map_or_else(|| condition.span(), Expr::span);
-            clauses.push(Stmt::Assert(AssertStmt {
+            clauses.push(Stmt::Assert(Box::new(AssertStmt {
                 id,
                 condition,
                 message,
                 contract: true,
                 span: start_span.merge(&end_span),
-            }));
+            })));
         }
         Ok(clauses)
     }
@@ -3330,13 +3330,13 @@ impl Parser {
                 .map_or_else(|| condition.span(), Expr::span),
         )?;
 
-        Ok(Stmt::Assert(AssertStmt {
+        Ok(Stmt::Assert(Box::new(AssertStmt {
             id,
             condition,
             message,
             contract: false,
             span: start_span.merge(&semi_span),
-        }))
+        })))
     }
 
     fn parse_let_stmt(&mut self) -> ParseResult<Stmt> {
@@ -3410,7 +3410,7 @@ impl Parser {
             (None, end_span)
         };
 
-        Ok(Stmt::Let(LetStmt {
+        Ok(Stmt::Let(Box::new(LetStmt {
             id,
             attrs,
             pattern,
@@ -3420,7 +3420,7 @@ impl Parser {
             value,
             else_block,
             span: start_span.merge(&end_span),
-        }))
+        })))
     }
 
     fn parse_return_stmt(&mut self) -> ParseResult<Stmt> {
@@ -3470,13 +3470,13 @@ impl Parser {
         let id = self.alloc_ast_id();
         let (condition, then_block, else_block, span) =
             self.parse_if_parts(start_span, Self::parse_if_stmt)?;
-        Ok(Stmt::If(IfExpr {
+        Ok(Stmt::If(Box::new(IfExpr {
             id,
             condition,
             then_block,
             else_block,
             span,
-        }))
+        })))
     }
 
     /// An `if`'s condition and blocks from its `if` on, and its span. An
@@ -3661,12 +3661,12 @@ impl Parser {
         let body = self.parse_block()?;
         let span = start_span.merge(&body.span);
 
-        Ok(Stmt::While(WhileStmt {
+        Ok(Stmt::While(Box::new(WhileStmt {
             id,
             condition,
             body,
             span,
-        }))
+        })))
     }
 
     /// Parse for loop: either C-style or for-of
@@ -3702,14 +3702,14 @@ impl Parser {
                 let body = self.parse_block()?;
                 let span = start_span.merge(&body.span);
 
-                return Ok(Stmt::ForOf(ForOfStmt {
+                return Ok(Stmt::ForOf(Box::new(ForOfStmt {
                     id,
                     binding,
                     is_mut,
                     iterable,
                     body,
                     span,
-                }));
+                })));
             }
 
             // Not a for-of loop, backtrack and parse as C-style for
@@ -3769,14 +3769,14 @@ impl Parser {
         let body = self.parse_block()?;
         let span = start_span.merge(&body.span);
 
-        Ok(Stmt::For(ForStmt {
+        Ok(Stmt::For(Box::new(ForStmt {
             id,
             init,
             condition,
             update,
             body,
             span,
-        }))
+        })))
     }
 
     /// Parse infinite loop: `loop { body }`
