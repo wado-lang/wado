@@ -85,10 +85,7 @@ impl<'a> HintCollector<'a> {
 
     /// Position at the start of `span` — where a `name:` parameter label is anchored.
     fn position_before(&self, span: Span) -> Position {
-        self.position(
-            span.line.saturating_sub(1),
-            span.column.saturating_sub(1),
-        )
+        self.position(span.line.saturating_sub(1), span.column.saturating_sub(1))
     }
 
     fn position(&self, line: u32, codepoint_col: u32) -> Position {

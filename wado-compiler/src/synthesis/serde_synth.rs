@@ -344,12 +344,7 @@ fn key_get_byte_as_i32_expr(
     );
     func.retarget_to_unchecked_twin();
     let get_byte_call = TirExpr::new(
-        TirExprKind::method_call(
-            key_ref,
-            func,
-            vec![],
-            vec![CallArg::new(index_expr, false)],
-        ),
+        TirExprKind::method_call(key_ref, func, vec![], vec![CallArg::new(index_expr, false)]),
         TypeTable::U8,
         span,
     );

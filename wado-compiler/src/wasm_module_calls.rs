@@ -5,7 +5,7 @@
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::flat_package::FlatPackage;
 use crate::module_source::ModuleSource;
-use crate::tir::{TirExpr, TirExprKind};
+use crate::tir::TirExpr;
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 
@@ -65,18 +65,7 @@ impl CallsOut<'_> {
 
 impl TirRefVisitor for CallsOut<'_> {
     fn visit_expr(&mut self, expr: &TirExpr) {
-        // A function used as a value is called through it, so it is reached as
-        // a call is.
-        let callee = match &expr.kind {
-            TirExprKind::Call { func, .. } => Some((&func.module_source, &func.name)),
-            TirExprKind::FuncRef {
-                module_source,
-                name,
-                ..
-            } => Some((&**module_source, name)),
-            _ => None,
-        };
-        if let Some((module_source, name)) = callee
+        if let Some((module_source, name)) = expr.kind.reached_function()
             && !self.is_held(module_source)
         {
             self.found.push((name.clone(), expr.span));

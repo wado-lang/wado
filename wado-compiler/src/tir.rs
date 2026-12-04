@@ -1219,6 +1219,20 @@ impl TirExprKind {
         }
     }
 
+    /// The function this calls, or names as a value: one used as a value is
+    /// called through it, so it is reached as a call is.
+    pub(crate) fn reached_function(&self) -> Option<(&ModuleSource, &String)> {
+        match self {
+            TirExprKind::Call { func, .. } => Some((&func.module_source, &func.name)),
+            TirExprKind::FuncRef {
+                module_source,
+                name,
+                ..
+            } => Some((module_source, name)),
+            _ => None,
+        }
+    }
+
     /// Build `recv.m(args)`: a [`TirExprKind::Call`] whose receiver heads the
     /// argument list, so `args[i]` maps to the callee's `params[i]`.
     ///

@@ -8236,11 +8236,7 @@ mod tests {
             &src[func.params_span.range()],
             "(a: i32, c: fn(i32) -> i32, mut b: String = s)"
         );
-        let spans: Vec<&str> = func
-            .params
-            .iter()
-            .map(|p| &src[p.span.range()])
-            .collect();
+        let spans: Vec<&str> = func.params.iter().map(|p| &src[p.span.range()]).collect();
         assert_eq!(
             spans,
             vec!["a: i32", "c: fn(i32) -> i32", "mut b: String = s"]
@@ -9407,8 +9403,18 @@ mod tests {
                 .find(|e| e.message.contains(expected))
                 .unwrap_or_else(|| panic!("{template}: no `{expected}` in {errors:?}"));
             let want = source.find(blamed).expect("blamed substring");
-            assert_eq!(hit.span.range().start, want, "{template}: span {:?}", hit.span);
-            assert_eq!(widen(hit.span.column), want + 1, "{template}: span {:?}", hit.span);
+            assert_eq!(
+                hit.span.range().start,
+                want,
+                "{template}: span {:?}",
+                hit.span
+            );
+            assert_eq!(
+                widen(hit.span.column),
+                want + 1,
+                "{template}: span {:?}",
+                hit.span
+            );
         }
     }
 
@@ -10467,10 +10473,7 @@ line 2
             };
             let rest = impl_block.rest.expect("a rest clause");
             assert_eq!(rest.kind, kind);
-            assert_eq!(
-                &source[rest.keyword_span.range()],
-                word
-            );
+            assert_eq!(&source[rest.keyword_span.range()], word);
         }
     }
 
