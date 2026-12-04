@@ -1,0 +1,15 @@
+// The test world exports `core:worker/respond` beside its tests, as any world
+// does.
+#[allow(unportable_import)]
+use { spawn } from "core:worker";
+#[allow(unportable_import)]
+use { decode, encode, Message } from "core:message";
+
+export fn respond(request: Message) -> Message {
+    return request;
+}
+
+test {
+    let answer = respond(encode(&"hi").unwrap());
+    assert decode::<String>(&answer).unwrap() == "hi";
+}

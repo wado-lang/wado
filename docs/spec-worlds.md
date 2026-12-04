@@ -154,23 +154,26 @@ world's. Both are checked as the entry point's signature is. Two functions
 providing one export do not compile, and neither does an `export fn name` beside
 a function mapped to `name`.
 
-The head of a target may also be an interface with a `#[cm(…)]` name. The
-component then exports that interface beside what the selected world exports,
-whichever world that is, the test world included, and the function provides
-`name` in it:
+## The Worker Interface
 
-<!-- {"fixture":"export_mapping_interface_beside_world.wado", "assert": false} -->
+A program that loads `core:worker` exports `core:worker/respond` beside what
+the selected world exports, whichever world that is, the test world and a
+library's included. Its `export fn respond` provides it, and a program without
+one does not compile:
+
+<!-- {"fixture":"worker_respond_beside_world.wado", "assert": false} -->
 
 ```wado
-export(Respond::respond) fn doubled(request: Message) -> Message {
+export fn respond(request: Message) -> Message {
     let n = decode::<i32>(&request).unwrap();
     return encode(&(n * 2)).unwrap();
 }
 ```
 
-Each function of an exported interface needs a provider, and its signature is
-checked as a world export's is. An export the interface declares `async` may be
-provided by a function that is not: the component delivers what it returns.
+Its signature is checked as a world export's is. The interface declares
+`respond` `async`, and a function that is not may provide it: the component
+delivers what it returns. In a library, `respond` is not also one of the
+library's own exports.
 
 ## `wasi:cli/command`
 

@@ -32,7 +32,9 @@ use crate::tir::{
 };
 use crate::type_table::TypeTable;
 use crate::unparse::unparse_type_into;
-use crate::world_registry::{ExportMappings, Provided, WorldRegistry, WorldSurface};
+use crate::world_registry::{
+    ExportMappings, WorldRegistry, WorldSurface, implied_interface_exports,
+};
 
 /// How much of the referenced interface graph to inline into the WIT document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -455,6 +457,10 @@ impl<'a> Emitter<'a> {
     /// Exported functions across every loaded user module, in module-then-decl
     /// order, each under the name it provides in `world`.
     fn collect_exported_functions(&self, world: &str) -> Vec<ExportedFn> {
+        let implied = self
+            .cm_interface_registry
+            .map(|registry| implied_interface_exports(registry, self.tir_modules.keys()))
+            .unwrap_or_default();
         let mut out = Vec::new();
         for module in self.tir_modules.values() {
             // Only user-authored modules contribute to the WIT contract; the
@@ -466,11 +472,11 @@ impl<'a> Emitter<'a> {
             }
             for func_rc in &module.functions {
                 let func = func_rc.borrow();
-                for provided in self.export_mappings.provided(world, &func) {
-                    let (name, interface) = match provided {
-                        Provided::World(name) => (name, None),
-                        Provided::Interface { fq, name } => (name, Some(fq.to_string())),
-                    };
+                if let Some(name) = self.export_mappings.provided_export(world, &func) {
+                    let interface = implied
+                        .iter()
+                        .find(|export| export.name == name)
+                        .and_then(|export| export.from_interface_fq.clone());
                     let params = func
                         .params
                         .iter()

@@ -12,11 +12,13 @@ is another instance of the program's own component, and answers each
 request with the function the program exports as `respond`:
 
 ```wado
-export(Respond::respond) fn experts(request: Message) -> Message { ... }
+export fn respond(request: Message) -> Message { ... }
 ```
 
+- A program that loads this module exports `respond` beside its world's
+  exports, and does not compile without one.
 - A program has one `respond`, so its workers tell kinds of work apart by
-  the message. Without one, `spawn` fails with `SpawnError::NoRespond`.
+  the message.
 - A worker shares no memory with the program or with another worker. What
   it keeps between requests stays in its own instance, so a worker that
   holds a share of the program's data receives it in its first request.
@@ -65,16 +67,6 @@ Starts a worker: another instance of this component, whose `respond`
 export answers each request sent to the responder. Dropping the
 responder ends the worker once it has answered the request it is on,
 which a host may interrupt instead.
-
-### `pub interface Respond`
-
-What a worker runs, exported by a component that starts workers.
-
-#### `async fn respond(request: Message) -> AsyncCall<Message>`
-
-`#[cm("core:worker/respond@0.1.0#respond")]` `#[cm_params("request")]`
-
-Answers `request`. A trap answers it with an error.
 
 ## Variants
 

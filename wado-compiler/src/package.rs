@@ -78,8 +78,7 @@ pub struct Package {
     pub lib_world_info: Option<WorldInfo>,
     /// What each `export(World::name)` in the entry module names.
     pub export_mappings: ExportMappings,
-    /// The exports of each interface the entry module maps a function onto on
-    /// its own, which the component exports beside the world's.
+    /// [`world_registry::implied_interface_exports`].
     pub interface_exports: Vec<WorldExportInfo>,
     /// The tests kept as component exports (test world only); the rest are
     /// dropped before adapter synthesis so early DCE removes their bodies.
@@ -183,6 +182,8 @@ impl Package {
         builtin_registry: BuiltinRegistry,
         interner: std::rc::Rc<std::cell::RefCell<ModuleSourceInterner>>,
     ) -> Self {
+        let interface_exports =
+            world_registry::implied_interface_exports(&cm_interface_registry, tir_modules.keys());
         Self {
             entry_module_source,
             tir_modules,
@@ -206,7 +207,7 @@ impl Package {
             target_world: "wasi:cli/command".to_string(),
             lib_world_info: None,
             export_mappings: ExportMappings::default(),
-            interface_exports: Vec::new(),
+            interface_exports,
             test_selection: TestSelection::default(),
             // CM export adapter mapping
             export_binding_names: IndexMap::default(),
@@ -251,12 +252,6 @@ impl Package {
         self.lib_world_info
             .as_ref()
             .or_else(|| self.world_registry.get(&self.target_world))
-    }
-
-    /// Take `mappings` as what the entry module's `export(…)`s name.
-    pub fn set_export_mappings(&mut self, mappings: ExportMappings) {
-        self.interface_exports = mappings.interface_exports(&self.cm_interface_registry);
-        self.export_mappings = mappings;
     }
 
     /// The selected world's exports. The test world's are its tests, which

@@ -116,33 +116,36 @@ reach the Windows path.
 - A worker runs the program's own component, and its entry point is the
   interface `core:worker/respond`. The host calls `respond` once per request,
   in order, and it returns the answer. `spawn` fails with
-  `SpawnError::NoRespond` where the program exports none.
+  `SpawnError::NoRespond` where a component exports none, which one Wado
+  compiles never does.
 - A worker keeps what it holds between requests, in its own memory. A worker
   that holds a share of Loam's experts receives the share in its first request
   and computes on it in every later one.
 
-### A program exports an interface its world does not
+### A program that loads `core:worker` exports `respond`
 
-A component's exports are its world's, together with each interface the
-program exports on its own. `export(X::name)` takes an interface for `X`, as it
-takes a world: the function provides `name`, and the component exports `X`
-beside what the selected world exports.
+A program that loads `core:worker` exports the interface `core:worker/respond`
+beside what its world exports, and provides it as it provides `run`:
 
 ```wado
-export(Respond::respond) fn experts(request: Message) -> Message with Linear {
+export fn respond(request: Message) -> Message with Linear {
     ...
 }
 ```
 
-This is how a program hands its workers their entry point: the selected world
-stays what `wado.toml` or `--world` chose, and `wado run`, `wado serve` and
-`wado test` reach the same `respond`. A target that names a world keeps its
-meaning: a world other than the selected one exports nothing. `export Iface;`
-in a world, a function mapped to one of `Iface`'s names, and the interface
-exported on its own are one export, so naming two providers for one name does
-not compile.
+The selected world stays what `wado.toml` or `--world` chose, and `wado run`,
+`wado serve` and `wado test` reach the same `respond`. A program that loads the
+module and lacks a `respond` does not compile, so a worker always has one to
+run. No syntax is added: the export follows from the module the program loads,
+and a program has one `respond`.
 
-Two other shapes were set aside:
+Three other shapes were set aside:
+
+- `export(Respond::respond)`, which would let a program export any interface
+  by naming it as an `export(…)` target. Only workers need an interface
+  exported beside a world, and the general form brings what each interface
+  head must settle: its lift, its resource types, and the names it shares with
+  the world's exports.
 
 - A type that only a function's name converts to, `spawn(Handler<E>)`, would
   name each worker's function at the call. It adds a type to the language for
@@ -167,7 +170,10 @@ owes, since only the program knows how it combines its answers.
 A test may start workers, as any program may. The time a worker spends counts
 against the test's timeout, since the test waits on its answers. What a worker
 ran counts toward the test's coverage and profile: each answer carries all the
-worker has counted so far, its own workers' included.
+worker has counted so far, its own workers' included. A test's insecure seed is
+fixed, and each worker's is its own, derived from its starter's seed and the
+order it was started in, so workers draw apart and a run draws the same
+wherever it runs.
 
 ### The host
 
@@ -175,11 +181,9 @@ A worker is an instance of the same component, in a store of its own, on a
 kernel thread of its own: the parallelism Concurrency.md names for today.
 
 A component's imports are fixed, so a worker is given every import the program
-has. The host links the interfaces of the effects `respond` declares, with the
-program's grants, and the output a program writes without an effect
-(`log_stdout`, `log_stderr`, a panic's message). It links every other import to
-a stub that traps. The effect system keeps `respond` from calling one, so a
-`respond` that declares no WebGPU effect never opens a device of its own.
+has, linked as the program's are, with the program's grants. The effect system
+keeps `respond` to the effects it declares, so a `respond` that declares no
+WebGPU effect never opens a device of its own.
 
 Only a `wado` host offers workers, so each binding module of both packages
 carries `#![wado_host_bound(runtime)]`, and the
@@ -221,9 +225,9 @@ module assumes the receiver shares the sender's process.
 ## Roadmap
 
 1. [x] The WIT of `core:message` and `core:worker`, and their Wado modules.
-2. [x] An interface exported on its own: `export(Respond::respond)` adds
-   `core:worker/respond` to the component's exports beside its world's, and
-   the specification states the rule.
+2. [x] A program that loads `core:worker` exports `core:worker/respond`
+   beside its world's exports, provided by its `export fn respond`, and the
+   specification states the rule.
 3. [x] The host: instances on threads of their own, in `wado run`,
    `wado test`, `run-webgpu`, `run-pjrt` and `wado exe`, with a `SharedBytes`
    copied into each receiver.
@@ -237,8 +241,6 @@ module assumes the receiver shares the sender's process.
 
 - A program has one `respond`, so all its workers run the same entry point and
   tell kinds of work apart by the message.
-- That a program which starts workers exports `respond` is checked when
-  `spawn` runs, not when it compiles.
 - A worker is linked every import its program is, with the program's grants,
   whatever `respond` declares: the effect system alone keeps `respond` to its
   effects.

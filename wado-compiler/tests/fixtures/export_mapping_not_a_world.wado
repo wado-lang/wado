@@ -1,10 +1,8 @@
-// The head of a mapping names a world or an interface.
-struct Point {
-    x: i32,
-}
+// The head of a mapping names a world.
+use { Stdout } from "wasi:cli";
 
-export(Point::run) fn main() {
+export(Stdout::run) fn main() {
 }
 
 __DATA__
-{"compile_error": ":6:8: analysis error: `Point` in `export(…)` is neither a world nor an interface in scope"}
+{"compile_error": ":4:8: analysis error: `Stdout` in `export(…)` is not a world in scope"}

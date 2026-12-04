@@ -6,7 +6,7 @@
 //! Worlds are keyed by their fully-qualified name (e.g., "wasi:cli/command",
 //! "wasi:http/service") derived from the `#[cm("...")]` attribute.
 
-use crate::hashmap::{IndexMap, IndexSet};
+use crate::hashmap::IndexMap;
 
 use crate::ast::{
     Attribute, CmImport, Type, WorldDecl, WorldExport, WorldExportFn, WorldImport,
@@ -201,26 +201,12 @@ pub fn world_key(world: &WorldDecl) -> String {
     fq_name_from_attrs(&world.attrs).unwrap_or_else(|| world.name.clone())
 }
 
-/// What `X` in `export(X::name)` names.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ExportHead {
-    /// A world, by its [`world_key`]: the function provides that world's
-    /// export where that world is the selected one.
-    World(String),
-    /// An interface: the component exports it beside whichever world is
-    /// selected, under its CM name (`core:worker/respond@0.1.0`). One without
-    /// a `#[cm]` cannot be exported.
-    Interface {
-        name: String,
-        cm_name: Option<String>,
-    },
-}
-
-/// A function `export(X::name)` names as the export `name` of `head`.
+/// A function `export(World::name)` names as the export `name` of `world`.
 #[derive(Debug, Clone)]
 pub struct ExportMapping {
-    pub head: ExportHead,
-    /// The export it provides.
+    /// The [`world_key`] of the target world.
+    pub world: String,
+    /// The world export it provides.
     pub export_name: String,
     /// The Wado function providing it.
     pub function: DefId,
@@ -228,13 +214,40 @@ pub struct ExportMapping {
     pub function_name: String,
 }
 
-/// An export a function provides.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Provided<'a> {
-    /// The selected world's export of this name.
-    World(&'a str),
-    /// The function `name` of the interface `fq`, exported on its own.
-    Interface { fq: &'a str, name: &'a str },
+/// The interface a worker runs. A component that loads `core:worker` exports
+/// it beside whichever world is selected, so every instance of the program can
+/// serve as a worker.
+pub const WORKER_RESPOND_FQ: &str = "core:worker/respond@0.1.0";
+
+/// The function of [`WORKER_RESPOND_FQ`], which an `export fn` of that name
+/// provides.
+pub const WORKER_RESPOND_FN: &str = "respond";
+
+/// The exports a component of `modules` carries beside its world's: those of
+/// [`WORKER_RESPOND_FQ`], where one of them is `core:worker`.
+pub fn implied_interface_exports<'a>(
+    registry: &CmInterfaceRegistry,
+    mut modules: impl Iterator<Item = &'a ModuleSource>,
+) -> Vec<WorldExportInfo> {
+    if !modules.any(ModuleSource::is_core_worker) {
+        return Vec::new();
+    }
+    let lookup = registry
+        .export_lookup(WORKER_RESPOND_FQ)
+        .expect("the stdlib registers the interface `core:worker` serves");
+    let fq = lookup.cm_interface_fq;
+    lookup
+        .methods
+        .into_iter()
+        .map(|method| WorldExportInfo {
+            name: method.name,
+            is_async: method.is_async,
+            params: method.params,
+            return_type: method.return_type,
+            from_interface_fq: Some(fq.clone()),
+            reexport_origin: None,
+        })
+        .collect()
 }
 
 /// An export of the component.
@@ -242,7 +255,7 @@ pub enum Provided<'a> {
 pub enum ComponentExport<'a> {
     /// One the selected world declares.
     World(&'a WorldExportInfo),
-    /// A function of an interface `export(…)` maps a function onto on its own.
+    /// One of [`implied_interface_exports`].
     Interface(&'a WorldExportInfo),
 }
 
@@ -270,19 +283,6 @@ impl<'a> ComponentExport<'a> {
         matches!(self, Self::World(_))
     }
 
-    /// Whether it is `provided`.
-    #[must_use]
-    pub fn is(self, provided: Provided<'_>) -> bool {
-        match (self, provided) {
-            (Self::World(info), Provided::World(name)) => info.name == name,
-            (Self::Interface(info), Provided::Interface { fq, name }) => {
-                self.interface_fq() == fq && info.name == name
-            }
-            (Self::World(_), Provided::Interface { .. })
-            | (Self::Interface(_), Provided::World(_)) => false,
-        }
-    }
-
     fn interface_fq(self) -> &'a str {
         self.info()
             .from_interface_fq
@@ -307,67 +307,25 @@ impl ExportMappings {
         self.0.iter()
     }
 
-    /// The exports `func` provides where `world` is the selected one: those
-    /// `export(…)` maps it to, of `world` or of an interface, and otherwise
-    /// the export of its own name when it is an `export fn`.
-    pub fn provided<'a>(
-        &'a self,
-        world: &'a str,
-        func: &'a TirFunction,
-    ) -> impl Iterator<Item = Provided<'a>> {
+    /// The export of `world` that `func` provides: the one `export(…)` maps it
+    /// to, none when `export(…)` maps it only to other worlds, and otherwise
+    /// its own name when it is an `export fn`.
+    #[must_use]
+    pub fn provided_export<'a>(&'a self, world: &str, func: &'a TirFunction) -> Option<&'a str> {
+        if !func.is_export {
+            return None;
+        }
         let mut mapped = self
             .0
             .iter()
-            .filter(|m| func.is_export && func.def_id == Some(m.function))
+            .filter(|m| func.def_id == Some(m.function))
             .peekable();
-        let unmapped = (func.is_export && mapped.peek().is_none())
-            .then_some(Provided::World(func.name.as_str()));
-        let mapped = mapped.filter_map(move |m| match &m.head {
-            ExportHead::World(w) => (w == world).then_some(Provided::World(&m.export_name)),
-            ExportHead::Interface {
-                cm_name: Some(fq), ..
-            } => Some(Provided::Interface {
-                fq,
-                name: &m.export_name,
-            }),
-            ExportHead::Interface { cm_name: None, .. } => None,
-        });
-        unmapped.into_iter().chain(mapped)
-    }
-
-    /// The exports of each interface mapped on its own, which a component
-    /// carries beside its world's. An interface `registry` does not hold
-    /// contributes none; `export(…)`'s validation reports it.
-    pub fn interface_exports(&self, registry: &CmInterfaceRegistry) -> Vec<WorldExportInfo> {
-        self.interfaces()
-            .filter_map(|fq| registry.export_lookup(fq))
-            .flat_map(|lookup| {
-                let fq = lookup.cm_interface_fq;
-                lookup
-                    .methods
-                    .into_iter()
-                    .map(move |method| WorldExportInfo {
-                        name: method.name,
-                        is_async: method.is_async,
-                        params: method.params,
-                        return_type: method.return_type,
-                        from_interface_fq: Some(fq.clone()),
-                        reexport_origin: None,
-                    })
-            })
-            .collect()
-    }
-
-    /// The CM names of the interfaces mapped on their own, each once, in
-    /// declaration order.
-    fn interfaces(&self) -> impl Iterator<Item = &str> {
-        let mut seen = IndexSet::default();
-        self.0.iter().filter_map(move |m| match &m.head {
-            ExportHead::Interface {
-                cm_name: Some(fq), ..
-            } if seen.insert(fq.as_str()) => Some(fq.as_str()),
-            ExportHead::Interface { .. } | ExportHead::World(_) => None,
-        })
+        if mapped.peek().is_none() {
+            return Some(&func.name);
+        }
+        mapped
+            .find(|m| m.world == world)
+            .map(|m| m.export_name.as_str())
     }
 }
 

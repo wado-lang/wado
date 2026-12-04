@@ -45,7 +45,7 @@ use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 use crate::unparse::unparse_type_into;
-use crate::world_registry::{ComponentExport, ExportHead, TEST_WORLD, WorldExportInfo, WorldInfo};
+use crate::world_registry::{ComponentExport, TEST_WORLD, WorldExportInfo, WorldInfo};
 
 use callback_export::{HostCalls, synthesize_callback_exports, synthesize_extern_slot_exports};
 use export_adapter::{
@@ -896,7 +896,7 @@ fn collect_named_types(ty: &Type, out: &mut IndexMap<String, IndexSet<String>>) 
 
 /// The user function backing `component_export` where `world` is selected:
 /// the origin `pub fn` for an `export use` re-export, otherwise the one
-/// entry-module function providing it ([`ExportMappings::provided`]).
+/// entry-module function providing it ([`ExportMappings::provided_export`]).
 ///
 /// A world export with no function at all is a missing entry point, never
 /// silently stubbed. The test world exports `test` blocks instead, and reaches
@@ -910,10 +910,7 @@ fn find_export_user_func(
     let export = component_export.info();
     if let Some((origin_module, origin_name)) = &export.reexport_origin {
         assert!(
-            project
-                .export_mappings
-                .iter()
-                .all(|m| !matches!(&m.head, ExportHead::World(w) if w == world)),
+            project.export_mappings.iter().all(|m| m.world != world),
             "a re-export arises only in a library world, which no `export(…)` can name"
         );
         return project
@@ -934,10 +931,7 @@ fn find_export_user_func(
     }
 
     let mut providers = entry_module.functions.iter().filter(|f| {
-        project
-            .export_mappings
-            .provided(world, &f.borrow())
-            .any(|provided| component_export.is(provided))
+        project.export_mappings.provided_export(world, &f.borrow()) == Some(export.name.as_str())
     });
     match (providers.next(), providers.next()) {
         (Some(f), None) => Ok(f.clone()),
@@ -946,6 +940,11 @@ fn find_export_user_func(
             first.borrow().name,
             second.borrow().name,
             component_export.key(),
+        )),
+        (None, _) if !component_export.is_world() => Err(format!(
+            "a program that loads `core:worker` exports `{}` for its workers to run: \
+             `export fn {}(request: Message) -> Message`",
+            export.name, export.name
         )),
         (None, _)
             if entry_module
@@ -978,57 +977,24 @@ fn validate_export_mappings(
 ) -> Result<(), SynthesisError> {
     let entry_module = &project.tir_modules[&project.entry_module_source];
     for mapping in &project.export_mappings {
-        let (world, export) = match &mapping.head {
-            ExportHead::World(world) => {
-                if !project.world_registry.has_world(world) {
-                    return Err(format!(
-                        "`export(…) fn {}` names the world `{world}`, which no compilation \
-                         can target; only a standard library world can be",
-                        mapping.function_name
-                    )
-                    .into());
-                }
-                let Some(export) = project
-                    .world_registry
-                    .get_export(world, &mapping.export_name)
-                else {
-                    return Err(format!(
-                        "world `{world}` has no export `{}` for `fn {}` to provide",
-                        mapping.export_name, mapping.function_name
-                    )
-                    .into());
-                };
-                (world.as_str(), export)
-            }
-            ExportHead::Interface { name, cm_name } => {
-                let Some(fq) = cm_name else {
-                    return Err(format!(
-                        "`export(…) fn {}` names the interface `{name}`, which has no \
-                         `#[cm(…)]` name to export it under",
-                        mapping.function_name
-                    )
-                    .into());
-                };
-                let Some(export) = project.interface_exports.iter().find(|e| {
-                    e.from_interface_fq.as_deref() == Some(fq.as_str())
-                        && e.name == mapping.export_name
-                }) else {
-                    return Err(format!(
-                        "interface `{fq}` has no export `{}` for `fn {}` to provide",
-                        mapping.export_name, mapping.function_name
-                    )
-                    .into());
-                };
-                // The selected world's binding checks it, whichever world that is.
-                let world = selected_world.unwrap_or(TEST_WORLD);
-                find_export_user_func(
-                    project,
-                    entry_module,
-                    world,
-                    ComponentExport::Interface(export),
-                )?;
-                continue;
-            }
+        let world = mapping.world.as_str();
+        if !project.world_registry.has_world(world) {
+            return Err(format!(
+                "`export(…) fn {}` names the world `{world}`, which no compilation can \
+                 target; only a standard library world can be",
+                mapping.function_name
+            )
+            .into());
+        }
+        let Some(export) = project
+            .world_registry
+            .get_export(world, &mapping.export_name)
+        else {
+            return Err(format!(
+                "world `{world}` has no export `{}` for `fn {}` to provide",
+                mapping.export_name, mapping.function_name
+            )
+            .into());
         };
         let func =
             find_export_user_func(project, entry_module, world, ComponentExport::World(export))?;

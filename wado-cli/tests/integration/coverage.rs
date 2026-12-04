@@ -195,7 +195,7 @@ fn a_baseline_holds_the_regions_left_unrun_exactly() {
 }
 
 /// What a worker runs counts toward the test that started it, nested workers'
-/// included: `doubled` runs in workers alone.
+/// included: `respond` runs in workers alone.
 #[test]
 fn a_worker_reports_what_it_ran() {
     let tmp = tempfile::tempdir().unwrap();
@@ -206,10 +206,10 @@ fn a_worker_reports_what_it_ran() {
     .unwrap();
     fs::write(
         tmp.path().join("work_test.wado"),
-        "use { Respond, Worker, spawn } from \"core:worker\";\n\
+        "use { Worker, spawn } from \"core:worker\";\n\
          use { Message, Responder, decode, encode } from \"core:message\";\n\
          \n\
-         export(Respond::respond) fn doubled(request: Message) -> Message with (Worker, Responder) {\n\
+         export fn respond(request: Message) -> Message with (Worker, Responder) {\n\
          \x20   let n = decode::<i32>(&request).unwrap();\n\
          \x20   if n > 1 {\n\
          \x20       let inner = spawn().unwrap().request(encode(&(n - 1)).unwrap()).wait().unwrap();\n\
@@ -231,7 +231,7 @@ fn a_worker_reports_what_it_ran() {
         .success();
 
     let lcov = fs::read_to_string(tmp.path().join("build/coverage/lcov.info")).unwrap();
-    assert!(lcov.contains("FNDA:3,doubled\n"), "{lcov}");
+    assert!(lcov.contains("FNDA:3,respond\n"), "{lcov}");
     assert!(lcov.contains("DA:7,2\n"), "{lcov}");
     assert!(lcov.contains("DA:10,1\n"), "{lcov}");
 }
@@ -247,10 +247,10 @@ fn a_worker_reports_what_it_ran_before_a_trap() {
     .unwrap();
     fs::write(
         tmp.path().join("trap_test.wado"),
-        "use { Respond, spawn } from \"core:worker\";\n\
+        "use { spawn } from \"core:worker\";\n\
          use { Message, RequestError, encode } from \"core:message\";\n\
          \n\
-         export(Respond::respond) fn refused(request: Message) -> Message {\n\
+         export fn respond(request: Message) -> Message {\n\
          \x20   let reason = \"refused\";\n\
          \x20   panic(reason);\n\
          }\n\
@@ -268,7 +268,7 @@ fn a_worker_reports_what_it_ran_before_a_trap() {
         .success();
 
     let lcov = fs::read_to_string(tmp.path().join("build/coverage/lcov.info")).unwrap();
-    assert!(lcov.contains("FNDA:1,refused\n"), "{lcov}");
+    assert!(lcov.contains("FNDA:1,respond\n"), "{lcov}");
     assert!(lcov.contains("DA:5,1\n"), "{lcov}");
 }
 

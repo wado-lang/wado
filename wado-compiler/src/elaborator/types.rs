@@ -1553,9 +1553,9 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// `export(X::name)` where `X` names neither a world nor an interface.
-    ExportTargetUnknown {
-        target: String,
+    /// `export(World::name)` where `World` names no world.
+    ExportTargetNotWorld {
+        world: String,
         span: Span,
     },
 
@@ -3186,9 +3186,9 @@ impl TypeError {
                 ),
                 *span,
             ),
-            TypeError::ExportTargetUnknown { target, span } => (
+            TypeError::ExportTargetNotWorld { world, span } => (
                 Code::UnknownType,
-                format!("`{target}` in `export(…)` is neither a world nor an interface in scope"),
+                format!("`{world}` in `export(…)` is not a world in scope"),
                 *span,
             ),
             TypeError::LocalStructOuterParam {
