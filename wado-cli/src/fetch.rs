@@ -1,7 +1,8 @@
-//! `wado fetch` — download the project's registry dependencies.
+//! `wado fetch` — download the project's dependencies.
 //!
 //! Resolves the dependency graph (like `wado update`, but without rewriting the
-//! lock) and pulls each registry package's Component Model artifact.
+//! lock), pulls each registry package's Component Model artifact, and checks
+//! out each git package with the submodules it reads.
 //!
 //! A registry dependency is a prebuilt component. At compile time the compiler
 //! resolves `use … from "ns:pkg"` to a fetched component and composes it in
