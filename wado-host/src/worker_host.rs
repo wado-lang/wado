@@ -80,7 +80,8 @@ impl WorkerState for GuestState {
 pub struct SharedBytes(Arc<[u8]>);
 
 /// Where a guest sends the requests a worker answers. Dropping it ends the
-/// worker once the request it is answering, if any, is answered.
+/// worker once the request it is answering, if any, is answered, or where the
+/// engine ticks an epoch (`wado test`'s does), interrupts that request.
 pub struct Responder {
     /// Tells this worker's measurements apart from its siblings'.
     id: u64,
@@ -131,13 +132,13 @@ impl Parcel {
 /// One request, and where its answer goes.
 struct Job {
     request: Parcel,
-    answer: oneshot::Sender<Result<Answer, RequestError>>,
+    answer: oneshot::Sender<Answer>,
 }
 
 /// A worker's reply, and all it has measured so far: a `T::Measured` of the
 /// worker's state `T`.
 struct Answer {
-    reply: Parcel,
+    reply: Result<Parcel, RequestError>,
     measured: Box<dyn Any + Send>,
 }
 
@@ -259,17 +260,19 @@ impl<U: WorkerState> types::HostResponderWithStore<U> for WorkerHost {
         if jobs.send(Job { request, answer }).is_err() {
             return Ok(Err(RequestError::Closed));
         }
-        match answered.await {
-            Ok(Ok(Answer { reply, measured })) => store.with(|mut access| {
-                let measured = measured
-                    .downcast::<U::Measured>()
-                    .expect("a worker runs on the state of the store that started it");
-                access.data_mut().worker_measured(worker, *measured);
-                Ok(Ok(reply.give(access.get().table)?))
-            }),
-            Ok(Err(code)) => Ok(Err(code)),
-            Err(_) => Ok(Err(RequestError::Closed)),
-        }
+        let Ok(Answer { reply, measured }) = answered.await else {
+            return Ok(Err(RequestError::Closed));
+        };
+        store.with(|mut access| {
+            let measured = measured
+                .downcast::<U::Measured>()
+                .expect("a worker runs on the state of the store that started it");
+            access.data_mut().worker_measured(worker, *measured);
+            Ok(match reply {
+                Ok(reply) => Ok(reply.give(access.get().table)?),
+                Err(error) => Err(error),
+            })
+        })
     }
 }
 
@@ -354,21 +357,19 @@ impl<T: WorkerState> Worker<T> {
                 .await
                 .map_err(trapped);
             while let Some(job) = jobs.recv().await {
-                let answer = match &instance {
+                let reply = match &instance {
                     Ok(bindings) => answer(&mut store, bindings, job.request)
                         .await
-                        .map(|reply| Answer {
-                            reply,
-                            measured: Box::new(store.data().measured()),
-                        })
                         .map_err(trapped),
                     Err(why) => Err(why.clone()),
                 };
-                if answer.is_err() {
+                if reply.is_err() {
                     instance = Err(RequestError::Closed);
                 }
+                // A trap ends the request, not what the worker ran before it.
+                let measured = Box::new(store.data().measured());
                 // The guest that sent it may have stopped waiting.
-                let _ = job.answer.send(answer);
+                let _ = job.answer.send(Answer { reply, measured });
             }
         });
     }

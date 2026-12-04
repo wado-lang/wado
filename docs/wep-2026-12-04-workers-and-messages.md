@@ -110,7 +110,9 @@ reach the Windows path.
 - `available_parallelism()` is how many workers the machine runs in parallel,
   after the name of the Component Model's built-in.
 - `spawn()` starts a worker and returns its `Responder`. Dropping the
-  responder ends the worker.
+  responder ends the worker once it has answered the request it is on. A host
+  whose engine ticks an epoch, as `wado test`'s does, interrupts that request
+  instead.
 - A worker runs the program's own component, and its entry point is the
   interface `core:worker/respond`. The host calls `respond` once per request,
   in order, and it returns the answer. `spawn` fails with

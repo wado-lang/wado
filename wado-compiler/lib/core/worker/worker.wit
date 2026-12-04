@@ -21,7 +21,8 @@ interface worker {
 
     /// Starts a worker: another instance of this component, whose `respond`
     /// export answers each request sent to the responder. Dropping the
-    /// responder ends the worker.
+    /// responder ends the worker once it has answered the request it is on,
+    /// which a host may interrupt instead.
     spawn: func() -> result<responder, spawn-error>;
 }
 

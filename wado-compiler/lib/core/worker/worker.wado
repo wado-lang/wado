@@ -28,7 +28,8 @@ pub interface Worker {
     fn available_parallelism() -> u32;
     /// Starts a worker: another instance of this component, whose `respond`
     /// export answers each request sent to the responder. Dropping the
-    /// responder ends the worker.
+    /// responder ends the worker once it has answered the request it is on,
+    /// which a host may interrupt instead.
     #[cm("core:worker/worker@0.1.0#spawn")]
     fn spawn() -> Result<Responder, SpawnError>;
 }

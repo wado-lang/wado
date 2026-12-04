@@ -22,7 +22,8 @@ export(Respond::respond) fn experts(request: Message) -> Message { ... }
   holds a share of the program's data receives it in its first request.
 - A worker holds the program's grants, and reaches every import the program
   does.
-- Dropping the responder ends the worker.
+- Dropping the responder ends the worker once it has answered the request
+  it is on. `wado test` interrupts that request instead.
 
 ## Results Do Not Depend on the Worker Count
 
@@ -62,7 +63,8 @@ lifetime.
 
 Starts a worker: another instance of this component, whose `respond`
 export answers each request sent to the responder. Dropping the
-responder ends the worker.
+responder ends the worker once it has answered the request it is on,
+which a host may interrupt instead.
 
 ### `pub interface Respond`
 

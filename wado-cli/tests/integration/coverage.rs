@@ -236,6 +236,42 @@ fn a_worker_reports_what_it_ran() {
     assert!(lcov.contains("DA:10,1\n"), "{lcov}");
 }
 
+/// What a worker ran before a trap ended its request still counts.
+#[test]
+fn a_worker_reports_what_it_ran_before_a_trap() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(
+        tmp.path().join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"cov\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("trap_test.wado"),
+        "use { Respond, spawn } from \"core:worker\";\n\
+         use { Message, RequestError, encode } from \"core:message\";\n\
+         \n\
+         export(Respond::respond) fn refused(request: Message) -> Message {\n\
+         \x20   let reason = \"refused\";\n\
+         \x20   panic(reason);\n\
+         }\n\
+         \n\
+         test \"traps\" {\n\
+         \x20   let answer = spawn().unwrap().request(encode(&1).unwrap()).wait();\n\
+         \x20   assert answer matches { Err(RequestError::Trapped(_)) };\n\
+         }\n",
+    )
+    .unwrap();
+
+    wado_in(tmp.path())
+        .args(["test", "--coverage=lcov"])
+        .assert()
+        .success();
+
+    let lcov = fs::read_to_string(tmp.path().join("build/coverage/lcov.info")).unwrap();
+    assert!(lcov.contains("FNDA:1,refused\n"), "{lcov}");
+    assert!(lcov.contains("DA:5,1\n"), "{lcov}");
+}
+
 #[test]
 fn coverage_flags_need_coverage() {
     let tmp = tempfile::tempdir().unwrap();
