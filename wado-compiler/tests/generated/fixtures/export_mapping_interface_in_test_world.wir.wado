@@ -37,9 +37,9 @@ struct core:cbor//$tmpl$5e78859e7c0c83ce {  // TypeId(3)
     mut r1: ref "core:prelude/string.wado//String",
 }
 
-struct core:channel/types.wado//Message {  // TypeId(4)
+struct core:message/types.wado//Message {  // TypeId(4)
     mut bytes: ref "core:prelude/list.wado//List<u8>",
-    mut shared: ref null "core:prelude/list.wado//List<core:channel/types.wado/SharedBytes>",
+    mut buffers: ref null "core:prelude/list.wado//List<core:message/types.wado/SharedBytes>",
 }
 
 struct core:prelude/format.wado//Formatter {  // TypeId(5)
@@ -257,8 +257,8 @@ struct export_mapping_interface_in_test_world.wado//$tmpl$d48748ffcad618c0 {  //
     mut r1: ref "core:prelude/string.wado//String",
 }
 
-struct core:prelude/list.wado//List<core:channel/types.wado/SharedBytes> {  // TypeId(26)
-    mut repr: ref null "Array<core:channel/types.wado/SharedBytes>",
+struct core:prelude/list.wado//List<core:message/types.wado/SharedBytes> {  // TypeId(26)
+    mut repr: ref null "Array<core:message/types.wado/SharedBytes>",
     mut used: i32,
 }
 
@@ -312,15 +312,15 @@ struct tuple//[u8, u8, u64, bool] {  // TypeId(36)
     mut 3: bool,
 }
 
-array Array<core:channel/types.wado/SharedBytes> (mut ref null "core:prelude//$Resource");  // TypeId(37)
+array Array<core:message/types.wado/SharedBytes> (mut ref null "core:prelude//$Resource");  // TypeId(37)
 
 variant core:prelude/option.wado//Option<i32> {  // TypeId(38)
     None,
     Some(i32),
 }
 
-variant core:prelude/option.wado//Result<core:channel/types.wado/Message,core:serde/SerializeError> {  // TypeId(39)
-    Ok(ref null "core:channel/types.wado//Message"),
+variant core:prelude/option.wado//Result<core:message/types.wado/Message,core:serde/SerializeError> {  // TypeId(39)
+    Ok(ref null "core:message/types.wado//Message"),
     Err(ref "core:serde//SerializeError"),
 }
 
@@ -329,12 +329,12 @@ struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(40)
     payload_0: i32,
 }
 
-struct core:prelude/option.wado//Result<core:channel/types.wado/Message,core:serde/SerializeError>::Ok {  // TypeId(41)
+struct core:prelude/option.wado//Result<core:message/types.wado/Message,core:serde/SerializeError>::Ok {  // TypeId(41)
     discriminant: i32,
-    payload_0: ref null "core:channel/types.wado//Message",
+    payload_0: ref null "core:message/types.wado//Message",
 }
 
-struct core:prelude/option.wado//Result<core:channel/types.wado/Message,core:serde/SerializeError>::Err {  // TypeId(42)
+struct core:prelude/option.wado//Result<core:message/types.wado/Message,core:serde/SerializeError>::Err {  // TypeId(42)
     discriminant: i32,
     payload_0: ref "core:serde//SerializeError",
 }
@@ -361,7 +361,7 @@ type "functype//export_mapping_interface_in_test_world.wado/$cm_export__respond"
 
 type "functype//export_mapping_interface_in_test_world.wado/$cm_export__$test_0" = fn();  // TypeId(53)
 
-type "functype//export_mapping_interface_in_test_world.wado/$drop$Array<core:channel/types.wado/SharedBytes>" = fn(ref null "Array<core:channel/types.wado/SharedBytes>");  // TypeId(54)
+type "functype//export_mapping_interface_in_test_world.wado/$drop$Array<core:message/types.wado/SharedBytes>" = fn(ref null "Array<core:message/types.wado/SharedBytes>");  // TypeId(54)
 
 type "functype//export_mapping_interface_in_test_world.wado/$hole_fmt$export_mapping_interface_in_test_world.wado/$tmpl$d48748ffcad618c0$sroa[t.h0]" = fn(ref "core:prelude/string.wado//String", i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(55)
 
@@ -621,9 +621,9 @@ type "functype//export_mapping_interface_in_test_world.wado/export_mapping_inter
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<export_mapping_interface_in_test_world.wado/$tmpl$d48748ffcad618c0,[core:prelude/string.wado/String]>" = fn(ref "export_mapping_interface_in_test_world.wado//$tmpl$d48748ffcad618c0") -> ref "core:prelude/string.wado//String";  // TypeId(183)
 
-type "functype//core:prelude/option.wado/core:prelude/option.wado/Result<core:channel/types.wado/Message,core:serde/SerializeError>::unwrap" = fn(ref null "core:prelude/option.wado//Result<core:channel/types.wado/Message,core:serde/SerializeError>") -> ref null "core:channel/types.wado//Message";  // TypeId(184)
+type "functype//core:prelude/option.wado/core:prelude/option.wado/Result<core:message/types.wado/Message,core:serde/SerializeError>::unwrap" = fn(ref null "core:prelude/option.wado//Result<core:message/types.wado/Message,core:serde/SerializeError>") -> ref null "core:message/types.wado//Message";  // TypeId(184)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:channel/types.wado/SharedBytes>::grow" = fn(ref null "core:prelude/list.wado//List<core:channel/types.wado/SharedBytes>");  // TypeId(185)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:message/types.wado/SharedBytes>::grow" = fn(ref null "core:prelude/list.wado//List<core:message/types.wado/SharedBytes>");  // TypeId(185)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/string.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>" = fn(ref "core:prelude/string.wado//$tmpl$59e16269228f9c88") -> ref "core:prelude/string.wado//String";  // TypeId(186)
 
@@ -769,7 +769,7 @@ type "functype//core:prelude/string.wado/&core:prelude/string.wado/String^core:p
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$spec0$dae[start]" = fn(ref Array<u8>, i32, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(257)
 
-type "functype//wasi/resource-drop:core:channel/types.wado#SharedBytes" = fn(i32);  // TypeId(258)
+type "functype//wasi/resource-drop:core:message/types.wado#SharedBytes" = fn(i32);  // TypeId(258)
 
 type "functype//wasi/task-return:respond" = fn(i32, i32, i32, i32);  // TypeId(259)
 
@@ -791,7 +791,7 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-wait from "wasi/waitable-set-wait";
 import fn wasi/$wasi:cli/stderr@0.3.0#write-via-stream from "wasi/$wasi:cli/stderr@0.3.0#write-via-stream";
 import memory (1) from "mem/memory";
-import fn wasi/resource-drop:core:channel/types.wado#SharedBytes from "wasi/resource-drop:core:channel/types.wado#SharedBytes";
+import fn wasi/resource-drop:core:message/types.wado#SharedBytes from "wasi/resource-drop:core:message/types.wado#SharedBytes";
 import fn wasi/task-return:respond from "wasi/task-return:respond";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
@@ -837,18 +837,18 @@ global global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0: 
 
 fn "export_mapping_interface_in_test_world.wado/$test_0"() {
     let $load_0: ref "core:prelude/list.wado//List<u8>";
-    let $load_12: ref null "core:prelude/list.wado//List<core:channel/types.wado/SharedBytes>";
+    let $load_12: ref null "core:prelude/list.wado//List<core:message/types.wado/SharedBytes>";
     let de: ref "core:cbor//CborDeserializer";
     let $qm_e_31: ref "core:serde//DeserializeError";
     let v_32: ref "core:prelude/string.wado//String";
     let self_41: ref "core:prelude/slice.wado//Slice<u8>";
     let i: i32;
-    let $slots_1_53: ref null "Array<core:channel/types.wado/SharedBytes>";
+    let $slots_1_53: ref null "Array<core:message/types.wado/SharedBytes>";
     let $slot_4_56: ref null "core:prelude//$Resource";
     let $licm_repr_60: ref Array<u8>;
-    let request: ref null "core:channel/types.wado//Message";
-    request = "core:prelude/option.wado/core:prelude/option.wado/Result<core:channel/types.wado/Message,core:serde/SerializeError>::unwrap"(struct.new "core:prelude/option.wado//Result<core:channel/types.wado/Message,core:serde/SerializeError>::Ok" { discriminant: 0, payload_0: struct.new "core:channel/types.wado//Message" { bytes: struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(98, 104, 105), used: 3 }, shared: struct.new "core:prelude/list.wado//List<core:channel/types.wado/SharedBytes>" { repr: array.new_fixed<ref null "core:prelude//$Resource">(), used: 0 } } });
-    v_32 = $thread_$inline_core_channel_decode_core_prelude_string_wado_String__9: block -> ref "core:prelude/string.wado//String" {
+    let request: ref null "core:message/types.wado//Message";
+    request = "core:prelude/option.wado/core:prelude/option.wado/Result<core:message/types.wado/Message,core:serde/SerializeError>::unwrap"(struct.new "core:prelude/option.wado//Result<core:message/types.wado/Message,core:serde/SerializeError>::Ok" { discriminant: 0, payload_0: struct.new "core:message/types.wado//Message" { bytes: struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(98, 104, 105), used: 3 }, buffers: struct.new "core:prelude/list.wado//List<core:message/types.wado/SharedBytes>" { repr: array.new_fixed<ref null "core:prelude//$Resource">(), used: 0 } } });
+    v_32 = $thread_$inline_core_message_decode_core_prelude_string_wado_String__9: block -> ref "core:prelude/string.wado//String" {
         de = struct.new "core:cbor//CborDeserializer" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: local.tee $load_0(request.bytes).repr, start: 0, end: $load_0.used }, pos: 0 };
         let $mv$$vr_7$0: i32;
         let $mv$$vr_7$1: ref null "core:prelude/string.wado//String";
@@ -874,7 +874,7 @@ fn "export_mapping_interface_in_test_world.wado/$test_0"() {
             "core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<core:serde/DeserializeError>"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("called Result::unwrap() on an Err value"), used: 39 }, $qm_e_31);
             unreachable;
         }
-        break $thread_$inline_core_channel_decode_core_prelude_string_wado_String__9: v_32;
+        break $thread_$inline_core_message_decode_core_prelude_string_wado_String__9: v_32;
     };
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_17: block -> bool {
         if local.tee $mv$$vr_7$0(v_32.used) != 2 {
@@ -925,7 +925,7 @@ decode::<String>(&answer).unwrap(): "), used: 168 }, s1: struct.new "core:prelud
         unreachable;
     }
     if ref.is_null(request) == 0 {
-        if ref.is_null(local.tee $load_12(request.shared)) == 0 {
+        if ref.is_null(local.tee $load_12(request.buffers)) == 0 {
             $slots_1_53 = $load_12.repr;
             $mv$$vr_7$0 = $load_12.used;
             i = 0;
@@ -939,7 +939,7 @@ decode::<String>(&answer).unwrap(): "), used: 168 }, s1: struct.new "core:prelud
                             $cm_handle_7 = $slot_4_56.value;
                             $slot_4_56.value = 0;
                             $slot_4_56.backing = ref.null eq;
-                            "wasi/resource-drop:core:channel/types.wado#SharedBytes"($cm_handle_7);
+                            "wasi/resource-drop:core:message/types.wado#SharedBytes"($cm_handle_7);
                         }
                     }
                     i = i + 1;
@@ -947,7 +947,7 @@ decode::<String>(&answer).unwrap(): "), used: 168 }, s1: struct.new "core:prelud
                 };
             };
         }
-        request.shared = ref.null none;
+        request.buffers = ref.null none;
     }
 }
 
@@ -971,8 +971,8 @@ fn "export_mapping_interface_in_test_world.wado/$cm_export__respond"($p_0, $p_1,
     let arr: ref Array<u8>;
     let value_75: ref null "core:prelude//$Resource";
     let $held_7: ref null "core:prelude//$Resource";
-    let $sroa_$result_repr_100: ref null "Array<core:channel/types.wado/SharedBytes>";
-    let $sroa_write_back_102: ref null "core:prelude/list.wado//List<core:channel/types.wado/SharedBytes>";
+    let $sroa_$result_repr_100: ref null "Array<core:message/types.wado/SharedBytes>";
+    let $sroa_write_back_102: ref null "core:prelude/list.wado//List<core:message/types.wado/SharedBytes>";
     builtin::store_i32(local.tee $lift_tmp_4("mem/realloc"(0, 0, 4, 8)), $p_0);
     builtin::store_i32($lift_tmp_4 + 4, $p_1);
     $p_0 = builtin::load_i32($lift_tmp_4);
@@ -993,7 +993,7 @@ fn "export_mapping_interface_in_test_world.wado/$cm_export__respond"($p_0, $p_1,
             value_75 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($p_2 + ($i * 4)), backing: ref.null eq };
             if @unlikely($lift_tmp_4 >= builtin::array_len($sroa_$result_repr_100)) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<core:channel/types.wado/SharedBytes>::grow"(local.tee $sroa_write_back_102(struct.new "core:prelude/list.wado//List<core:channel/types.wado/SharedBytes>" { repr: $sroa_$result_repr_100, used: $lift_tmp_4 }));
+                "core:prelude/list.wado/core:prelude/list.wado/List<core:message/types.wado/SharedBytes>::grow"(local.tee $sroa_write_back_102(struct.new "core:prelude/list.wado//List<core:message/types.wado/SharedBytes>" { repr: $sroa_$result_repr_100, used: $lift_tmp_4 }));
                 $sroa_$result_repr_100 = $sroa_write_back_102.repr;
             }
             if ref.is_null(local.tee $held_7(builtin::array_get_value<ref null "core:prelude//$Resource">($sroa_$result_repr_100, $lift_tmp_4))) {
@@ -1005,7 +1005,7 @@ fn "export_mapping_interface_in_test_world.wado/$cm_export__respond"($p_0, $p_1,
                     $cm_handle_2 = $held_7.value;
                     $held_7.value = 0;
                     $held_7.backing = ref.null eq;
-                    "wasi/resource-drop:core:channel/types.wado#SharedBytes"($cm_handle_2);
+                    "wasi/resource-drop:core:message/types.wado#SharedBytes"($cm_handle_2);
                 }
                 $held_7.value = value_75.value;
                 $held_7.backing = value_75.backing;
@@ -1113,7 +1113,7 @@ fn "export_mapping_interface_in_test_world.wado/$cm_export__$test_0"() {
     "wasi/task-return"(0);
 }
 
-fn "export_mapping_interface_in_test_world.wado/$drop$Array<core:channel/types.wado/SharedBytes>"(value) {
+fn "export_mapping_interface_in_test_world.wado/$drop$Array<core:message/types.wado/SharedBytes>"(value) {
     let $end_1: i32;
     let $index_2: i32;
     let $slot_3: ref null "core:prelude//$Resource";
@@ -1129,7 +1129,7 @@ fn "export_mapping_interface_in_test_world.wado/$drop$Array<core:channel/types.w
                     $cm_handle_2 = $slot_3.value;
                     $slot_3.value = 0;
                     $slot_3.backing = ref.null eq;
-                    "wasi/resource-drop:core:channel/types.wado#SharedBytes"($cm_handle_2);
+                    "wasi/resource-drop:core:message/types.wado#SharedBytes"($cm_handle_2);
                 }
             }
             $index_2 = $index_2 + 1;
@@ -3473,27 +3473,27 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<export_mapp
     return out_3;
 }
 
-fn "core:prelude/option.wado/core:prelude/option.wado/Result<core:channel/types.wado/Message,core:serde/SerializeError>::unwrap"(self) {
-    let $load_0: ref null "core:prelude/list.wado//List<core:channel/types.wado/SharedBytes>";
-    let v: ref null "core:channel/types.wado//Message";
+fn "core:prelude/option.wado/core:prelude/option.wado/Result<core:message/types.wado/Message,core:serde/SerializeError>::unwrap"(self) {
+    let $load_0: ref null "core:prelude/list.wado//List<core:message/types.wado/SharedBytes>";
+    let v: ref null "core:message/types.wado//Message";
     let e: ref "core:serde//SerializeError";
-    let $drop_v_5: ref null "core:channel/types.wado//Message";
-    let $slots_1_13: ref null "Array<core:channel/types.wado/SharedBytes>";
+    let $drop_v_5: ref null "core:message/types.wado//Message";
+    let $slots_1_13: ref null "Array<core:message/types.wado/SharedBytes>";
     let $end_2_14: i32;
     let $index_3_15: i32;
     let $slot_4_16: ref null "core:prelude//$Resource";
-    v = (if @likely(ref.test "core:prelude/option.wado//Result<core:channel/types.wado/Message,core:serde/SerializeError>::Ok"(self)) -> ref null "core:channel/types.wado//Message" {
-        v = ref.cast "core:prelude/option.wado//Result<core:channel/types.wado/Message,core:serde/SerializeError>::Ok"(self).payload_0;
+    v = (if @likely(ref.test "core:prelude/option.wado//Result<core:message/types.wado/Message,core:serde/SerializeError>::Ok"(self)) -> ref null "core:message/types.wado//Message" {
+        v = ref.cast "core:prelude/option.wado//Result<core:message/types.wado/Message,core:serde/SerializeError>::Ok"(self).payload_0;
         self = ref.null none;
         v;
     } else {
-        e = ref.cast "core:prelude/option.wado//Result<core:channel/types.wado/Message,core:serde/SerializeError>::Err"(self).payload_0;
+        e = ref.cast "core:prelude/option.wado//Result<core:message/types.wado/Message,core:serde/SerializeError>::Err"(self).payload_0;
         "core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<core:serde/SerializeError>"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("called Result::unwrap() on an Err value"), used: 39 }, e);
         unreachable;
     });
     if ref.is_null(self) == 0 {
-        if ref.test "core:prelude/option.wado//Result<core:channel/types.wado/Message,core:serde/SerializeError>::Ok"(self) {
-            if ref.is_null(local.tee $load_0(local.tee $drop_v_5(ref.cast "core:prelude/option.wado//Result<core:channel/types.wado/Message,core:serde/SerializeError>::Ok"(self).payload_0).shared)) == 0 {
+        if ref.test "core:prelude/option.wado//Result<core:message/types.wado/Message,core:serde/SerializeError>::Ok"(self) {
+            if ref.is_null(local.tee $load_0(local.tee $drop_v_5(ref.cast "core:prelude/option.wado//Result<core:message/types.wado/Message,core:serde/SerializeError>::Ok"(self).payload_0).buffers)) == 0 {
                 $slots_1_13 = $load_0.repr;
                 $end_2_14 = $load_0.used;
                 $index_3_15 = 0;
@@ -3507,7 +3507,7 @@ fn "core:prelude/option.wado/core:prelude/option.wado/Result<core:channel/types.
                                 $cm_handle_2 = $slot_4_16.value;
                                 $slot_4_16.value = 0;
                                 $slot_4_16.backing = ref.null eq;
-                                "wasi/resource-drop:core:channel/types.wado#SharedBytes"($cm_handle_2);
+                                "wasi/resource-drop:core:message/types.wado#SharedBytes"($cm_handle_2);
                             }
                         }
                         $index_3_15 = $index_3_15 + 1;
@@ -3515,16 +3515,16 @@ fn "core:prelude/option.wado/core:prelude/option.wado/Result<core:channel/types.
                     };
                 };
             }
-            $drop_v_5.shared = ref.null none;
+            $drop_v_5.buffers = ref.null none;
         } else {
         }
     }
     return v;
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<core:channel/types.wado/SharedBytes>::grow"(self) {
-    let $load_0: ref null "Array<core:channel/types.wado/SharedBytes>";
-    let new_repr: ref null "Array<core:channel/types.wado/SharedBytes>";
+fn "core:prelude/list.wado/core:prelude/list.wado/List<core:message/types.wado/SharedBytes>::grow"(self) {
+    let $load_0: ref null "Array<core:message/types.wado/SharedBytes>";
+    let new_repr: ref null "Array<core:message/types.wado/SharedBytes>";
     let a: i32;
     new_repr = builtin::array_new<ref null "core:prelude//$Resource">(select i32(a > 4, local.tee a(builtin::array_len(local.tee $load_0(self.repr)) * 2), 4));
     a = self.used;
@@ -3534,7 +3534,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<core:channel/types.wado/S
         builtin::array_fill<ref null "core:prelude//$Resource">($load_0, 0, ref.null none, a);
     }
     if ref.is_null($load_0) == 0 {
-        "export_mapping_interface_in_test_world.wado/$drop$Array<core:channel/types.wado/SharedBytes>"($load_0);
+        "export_mapping_interface_in_test_world.wado/$drop$Array<core:message/types.wado/SharedBytes>"($load_0);
     }
     self.repr = new_repr;
 }

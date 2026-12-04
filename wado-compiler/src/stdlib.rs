@@ -186,8 +186,8 @@ stdlib_table! {
     "core:process" => "core/process.wado",
     "core:process/process.wado" => "core/process/process.wado",
     "core:process/types.wado" => "core/process/types.wado",
-    "core:channel" => "core/channel.wado",
-    "core:channel/types.wado" => "core/channel/types.wado",
+    "core:message" => "core/message.wado",
+    "core:message/types.wado" => "core/message/types.wado",
     "core:worker" => "core/worker.wado",
     "core:worker/worker.wado" => "core/worker/worker.wado",
     "core:worker/respond.wado" => "core/worker/respond.wado",
@@ -198,7 +198,7 @@ stdlib_table! {
 /// (`core:<package>`) is hand-written; its submodules live under
 /// `core:<package>/`.
 pub const WIT_CORE_PACKAGES: &[&str] = &[
-    "kiln", "eval", "coverage", "fuel", "process", "channel", "worker",
+    "kiln", "eval", "coverage", "fuel", "process", "message", "worker",
 ];
 
 /// Whether `name` (a `ModuleSource::Core` name such as `"kiln/types.wado"`)

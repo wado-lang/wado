@@ -1,22 +1,22 @@
-#![generated(by = "wado-from-idl", sources = ["wado-compiler/lib/core/channel/channel.wit"])]
-#![stdlib("core:channel/types.wado")]
+#![generated(by = "wado-from-idl", sources = ["wado-compiler/lib/core/message/message.wit"])]
+#![stdlib("core:message/types.wado")]
 #![wado_host_bound(runtime)]
 
 use { ListView } from "core:linear";
 
 /// What a request sends, and what it answers.
-#[cm("core:channel/types@0.1.0#message")]
+#[cm("core:message/types@0.1.0#message")]
 pub affine struct Message {
     #[cm("bytes")]
     pub bytes: ByteList,
     /// The buffers it carries.
-    #[cm("shared")]
-    pub shared: List<SharedBytes>,
+    #[cm("buffers")]
+    pub buffers: List<SharedBytes>,
 }
 
 /// Why a request has no answer.
-#[cm("core:channel/types@0.1.0#error-code")]
-pub variant ErrorCode {
+#[cm("core:message/types@0.1.0#request-error")]
+pub variant RequestError {
     /// What answers it trapped while answering it, for this reason.
     #[cm("trapped")]
     Trapped(String),
@@ -28,18 +28,18 @@ pub variant ErrorCode {
 
 /// A buffer that cannot change once made. Sending one copies it, so a
 /// host may hand over its pages instead of a copy.
-#[cm("core:channel/types@0.1.0#shared-bytes")]
+#[cm("core:message/types@0.1.0#shared-bytes")]
 pub resource SharedBytes {
     /// A buffer of a copy of `bytes`.
-    #[cm("core:channel/types@0.1.0#[constructor]shared-bytes")]
+    #[cm("core:message/types@0.1.0#[constructor]shared-bytes")]
     #[cm_params("bytes")]
     fn new(bytes: &ListView<u8>) -> SharedBytes;
     /// Its length, in bytes.
-    #[cm("core:channel/types@0.1.0#[method]shared-bytes.len")]
+    #[cm("core:message/types@0.1.0#[method]shared-bytes.len")]
     #[cm_params("self")]
     fn len(&self) -> u64;
     /// The `len` bytes from `offset`. Traps where they pass the end.
-    #[cm("core:channel/types@0.1.0#[method]shared-bytes.read")]
+    #[cm("core:message/types@0.1.0#[method]shared-bytes.read")]
     #[cm_params("self", "offset", "len")]
     fn read(&self, offset: u64, len: u64) -> ByteList;
     /// Drop the resource. Scope exit drops one that nothing moved.
@@ -48,14 +48,14 @@ pub resource SharedBytes {
 }
 
 /// Where a request is sent. Dropping it ends what answers it.
-#[cm("core:channel/types@0.1.0#endpoint")]
+#[cm("core:message/types@0.1.0#endpoint")]
 pub resource Endpoint {
     /// Sends `message`, and answers what the receiver returns. The
     /// receiver answers one request at a time, in the order they were
     /// sent.
-    #[cm("core:channel/types@0.1.0#[method]endpoint.request")]
+    #[cm("core:message/types@0.1.0#[method]endpoint.request")]
     #[cm_params("self", "message")]
-    async fn request(&self, message: Message) -> AsyncCall<Result<Message, ErrorCode>>;
+    async fn request(&self, message: Message) -> AsyncCall<Result<Message, RequestError>>;
     /// Drop the resource. Scope exit drops one that nothing moved.
     #[cm("resource-drop")]
     fn drop(self);

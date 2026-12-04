@@ -7,7 +7,7 @@
 Workers on the host's cores, each answering the requests its endpoint
 sends.
 
-[`spawn`] starts a worker and returns a `core:channel` `Endpoint`. A worker
+[`spawn`] starts a worker and returns a `core:message` `Endpoint`. A worker
 is another instance of the program's own component, and answers each
 request with the function the program exports as `respond`:
 

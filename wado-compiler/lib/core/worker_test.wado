@@ -1,6 +1,5 @@
-use { available_parallelism, spawn } from "core:worker";
-use { Respond } from "core:worker";
-use { ErrorCode, Message, SharedBytes, decode, encode } from "core:channel";
+use { Respond, available_parallelism, spawn } from "core:worker";
+use { Message, RequestError, SharedBytes, decode, encode } from "core:message";
 
 global mut ANSWERED: i32 = 0;
 
@@ -12,11 +11,11 @@ export(Respond::respond) fn doubled(request: Message) -> Message with SharedByte
         panic("a negative request");
     }
     ANSWERED += 1;
-    if request.shared.len() == 1 {
-        let shared = &request.shared[0];
+    if request.buffers.len() == 1 {
+        let buffer = &request.buffers[0];
         return Message {
             bytes: encode(&(n * 2)).unwrap().bytes,
-            shared: [SharedBytes::new(shared.read(0, shared.len()) as List<u8>)],
+            buffers: [SharedBytes::new(buffer.read(0, buffer.len()) as List<u8>)],
         };
     }
     return encode(&[n * 2, ANSWERED]).unwrap();
@@ -43,17 +42,17 @@ test "a message carries its buffers both ways" {
     let worker = spawn().unwrap();
     let sent = Message {
         bytes: encode(&3).unwrap().bytes,
-        shared: [SharedBytes::new(b"abc" as List<u8>)],
+        buffers: [SharedBytes::new(b"abc" as List<u8>)],
     };
     let reply = worker.request(sent).wait().unwrap();
-    assert reply.shared.len() == 1;
-    assert reply.shared[0].read(0, 3) == b"abc";
+    assert reply.buffers.len() == 1;
+    assert reply.buffers[0].read(0, 3) == b"abc";
 }
 
 test "a trap answers its request with the reason, and every later one closed" {
     let worker = spawn().unwrap();
-    assert worker.request(encode(&-1).unwrap()).wait() matches { Err(ErrorCode::Trapped(_)) };
-    assert worker.request(encode(&1).unwrap()).wait() matches { Err(ErrorCode::Closed) };
+    assert worker.request(encode(&-1).unwrap()).wait() matches { Err(RequestError::Trapped(_)) };
+    assert worker.request(encode(&1).unwrap()).wait() matches { Err(RequestError::Closed) };
 }
 
 test "the host runs at least one worker" {

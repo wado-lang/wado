@@ -9,7 +9,7 @@ Generates Wado binding modules from IDL files: the stdlib from WIT, and
   wasmtime's WIT. Regenerate with `mise run update-stdlib-wasi`; it requires the
   `vendor/wasmtime` submodule.
 - `core:kiln`, `core:eval`, `core:coverage`, `core:fuel`, `core:process`,
-  `core:channel` and `core:worker` — the submodules under
+  `core:message` and `core:worker` — the submodules under
   `wado-compiler/lib/core/<package>/`. Regenerate with
   `mise run update-stdlib-core-wit`. Each facade `lib/core/<package>.wado` is
   hand-written and must be preserved; `core:coverage` has none, since only

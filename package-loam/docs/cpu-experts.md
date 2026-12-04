@@ -173,7 +173,7 @@ A was built and measured, and it cannot reach the target:
   memory.
 
 So the decision is B, on every core, through
-[WEP: Workers and Channels](../../docs/wep-2026-12-04-workers-and-channels.md).
+[WEP: Workers and Messages](../../docs/wep-2026-12-04-workers-and-messages.md).
 Each worker reads its share of the experts from the checkpoint as a
 `SharedBytes`, and a layer sends it the rows and picks it computes and gets
 their outputs back.

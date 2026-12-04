@@ -714,7 +714,7 @@ set -xe -o pipefail
 CORE_MODULES="core:prelude core:cli core:collections core:fs core:base64 core:zlib \
   core:serde core:json core:jsonc core:args core:value core:cbor core:simd core:url core:uri core:kiln \
   core:benchmark core:router core:http_client core:digest core:prng core:secure_random core:uuid core:temporal core:log core:jwt \
-  core:icu core:eval core:fuel core:process core:channel core:worker core:linear"
+  core:icu core:eval core:fuel core:process core:message core:worker core:linear"
 WASI_MODULES="wasi:cli wasi:filesystem wasi:http wasi:clocks wasi:random wasi:sockets wasi:tls"
 
 tools/dev-bin.sh wado doc --format markdown -o 'docs/stdlib-{module}.md' \
@@ -949,7 +949,7 @@ cargo run -p wado-from-idl -- \
 """
 
 [tasks.update-stdlib-core-wit]
-description = "Regenerate the core:* stdlib submodules generated from WIT (core:kiln, core:eval, core:coverage, core:fuel, core:process, core:channel, core:worker; facades are hand-written)"
+description = "Regenerate the core:* stdlib submodules generated from WIT (core:kiln, core:eval, core:coverage, core:fuel, core:process, core:message, core:worker; facades are hand-written)"
 run = """
 #!/usr/bin/env bash
 set -xe -o pipefail
@@ -957,13 +957,13 @@ set -xe -o pipefail
 # `--package` leaves out the `deps/` a world includes, which `wasi:*` covers.
 # A package only a `wado` host links names that host, so every path to its
 # imports meets the `unportable_import` lint.
-# `core:worker` uses `core:channel`'s types, so it reads a copy of its WIT.
+# `core:worker` uses `core:message`'s types, so it reads a copy of its WIT.
 mkdir -p wado-compiler/lib/core/worker/deps
-cp wado-compiler/lib/core/channel/channel.wit wado-compiler/lib/core/worker/deps/
-for package in kiln eval coverage fuel process channel worker; do
+cp wado-compiler/lib/core/message/message.wit wado-compiler/lib/core/worker/deps/
+for package in kiln eval coverage fuel process message worker; do
     case "$package" in
         eval) bound=(--wado-host-bound toolchain) ;;
-        process | channel | worker) bound=(--wado-host-bound runtime) ;;
+        process | message | worker) bound=(--wado-host-bound runtime) ;;
         *) bound=() ;;
     esac
     rm -f "wado-compiler/lib/core/$package/"*.wado

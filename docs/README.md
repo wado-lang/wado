@@ -226,7 +226,7 @@
 - [Native Executables](./wep-2026-11-29-native-executables.md)
 - [Path-Scoped Visibility — `internal("./path")`](./wep-2026-11-29-path-scoped-visibility.md)
 - [Diagnostics Judge the Source as Written](./wep-2026-12-02-whole-program-diagnostics.md)
-- [Workers and Channels (`core:worker`, `core:channel`)](./wep-2026-12-04-workers-and-channels.md)
+- [Workers and Messages (`core:worker`, `core:message`)](./wep-2026-12-04-workers-and-messages.md)
 
 ## Standard Library
 
@@ -234,7 +234,6 @@
 - [core:base64](./stdlib-core-base64.md)
 - [core:benchmark](./stdlib-core-benchmark.md)
 - [core:cbor](./stdlib-core-cbor.md)
-- [core:channel](./stdlib-core-channel.md)
 - [core:cli](./stdlib-core-cli.md)
 - [core:collections](./stdlib-core-collections.md)
 - [core:digest](./stdlib-core-digest.md)

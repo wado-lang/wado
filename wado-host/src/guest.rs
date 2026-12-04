@@ -1,6 +1,6 @@
 //! What a guest reaches, whichever command hosts it: WASI, `wasi:http`,
 //! `wasi:tls`, `wasi:clocks/timezone`, `core:process`, and `core:worker` with
-//! `core:channel`, under the runtime
+//! `core:message`, under the runtime
 //! knobs of the command line. A host adds what it alone serves by embedding a
 //! [`GuestState`] in its store data and naming that field to [`guest_views`].
 
@@ -250,7 +250,7 @@ impl GuestState {
 
     /// The state of a worker this guest starts: its grants, and its workers.
     #[must_use]
-    pub fn sibling(&self) -> Self {
+    pub fn worker_state(&self) -> Self {
         Self {
             workers: self.workers.clone(),
             ..Self::build(self.grants.clone())
@@ -298,7 +298,7 @@ impl GuestState {
         }
     }
 
-    /// The store's handle on `core:worker` and `core:channel`.
+    /// The store's handle on `core:worker` and `core:message`.
     pub fn worker_view(&mut self) -> WorkerView<'_> {
         WorkerView {
             ctx: &mut self.workers,

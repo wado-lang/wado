@@ -1,6 +1,7 @@
-package core:channel@0.1.0;
+package core:message@0.1.0;
 
-/// Endpoints a request is sent to, and the buffers a message may share.
+/// Messages, the endpoints a request is sent to, and the buffers a message
+/// may share.
 interface types {
     /// A buffer that cannot change once made. Sending one copies it, so a
     /// host may hand over its pages instead of a copy.
@@ -17,11 +18,11 @@ interface types {
     record message {
         bytes: list<u8>,
         /// The buffers it carries.
-        shared: list<shared-bytes>,
+        buffers: list<shared-bytes>,
     }
 
     /// Why a request has no answer.
-    variant error-code {
+    variant request-error {
         /// What answers it trapped while answering it, for this reason.
         trapped(string),
         /// What answers it had already ended, by trapping on an earlier
@@ -34,6 +35,6 @@ interface types {
         /// Sends `message`, and answers what the receiver returns. The
         /// receiver answers one request at a time, in the order they were
         /// sent.
-        request: async func(message: message) -> result<message, error-code>;
+        request: async func(message: message) -> result<message, request-error>;
     }
 }

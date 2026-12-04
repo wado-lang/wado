@@ -606,7 +606,7 @@ needs with `#![wado_host_bound(…)]`:
 
 | Host        | Runs the component                                | Packages                                      |
 | ----------- | ------------------------------------------------- | --------------------------------------------- |
-| `runtime`   | `wado run`, `wado test`, `wado serve`, `wado exe` | `core:process`, `core:channel`, `core:worker` |
+| `runtime`   | `wado run`, `wado test`, `wado serve`, `wado exe` | `core:process`, `core:message`, `core:worker` |
 | `toolchain` | `wado run`, `wado test`, `wado serve`             | `core:eval`                                   |
 
 The `unportable_import` lint warns when a component built for a host that

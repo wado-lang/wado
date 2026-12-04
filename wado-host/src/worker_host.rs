@@ -1,4 +1,4 @@
-//! The host for `core:worker` and `core:channel`: a worker is another instance
+//! The host for `core:worker` and `core:message`: a worker is another instance
 //! of the guest's component, in a store of its own on a thread of its own,
 //! whose `core:worker/respond` export answers each request its endpoint sends.
 //!
@@ -31,12 +31,12 @@ wasmtime::component::bindgen!({
     },
     exports: { default: async | store },
     with: {
-        "core:channel/types.shared-bytes": SharedBytes,
-        "core:channel/types.endpoint": Endpoint,
+        "core:message/types.shared-bytes": SharedBytes,
+        "core:message/types.endpoint": Endpoint,
     },
 });
 
-use self::core::channel::types::{self, ErrorCode, Message};
+use self::core::message::types::{self, RequestError, Message};
 use self::core::worker::worker::{self, SpawnError};
 
 /// The name a component exports `respond` under.
@@ -64,33 +64,33 @@ impl Drop for Endpoint {
 /// A message between stores: its bytes, and the buffers it carries.
 struct Parcel {
     bytes: Vec<u8>,
-    shared: Vec<Arc<[u8]>>,
+    buffers: Vec<Arc<[u8]>>,
 }
 
 impl Parcel {
     /// Takes `message` out of the store whose table is `table`.
     fn take(table: &mut ResourceTable, message: Message) -> wasmtime::Result<Self> {
-        let shared = message
-            .shared
+        let buffers = message
+            .buffers
             .into_iter()
             .map(|buffer| Ok(table.delete(buffer)?.0))
             .collect::<wasmtime::Result<_>>()?;
         Ok(Self {
             bytes: message.bytes,
-            shared,
+            buffers,
         })
     }
 
     /// Gives the message to the store whose table is `table`.
     fn give(self, table: &mut ResourceTable) -> wasmtime::Result<Message> {
-        let shared = self
-            .shared
+        let buffers = self
+            .buffers
             .into_iter()
             .map(|buffer| Ok(table.push(SharedBytes(buffer))?))
             .collect::<wasmtime::Result<_>>()?;
         Ok(Message {
             bytes: self.bytes,
-            shared,
+            buffers,
         })
     }
 }
@@ -98,11 +98,11 @@ impl Parcel {
 /// One request, and where its answer goes.
 struct Job {
     request: Parcel,
-    answer: oneshot::Sender<Result<Parcel, ErrorCode>>,
+    answer: oneshot::Sender<Result<Parcel, RequestError>>,
 }
 
 /// What a guest's workers run: its component, where it exports `respond`.
-struct Pool {
+struct Template {
     respond: Option<WorkersPre<GuestState>>,
     max_memory: Option<u64>,
 }
@@ -110,7 +110,7 @@ struct Pool {
 /// A store's workers. A host that offers none leaves it empty, and `spawn`
 /// answers why.
 #[derive(Clone, Default)]
-pub struct WorkersCtx(Option<Arc<Pool>>);
+pub struct WorkersCtx(Option<Arc<Template>>);
 
 impl WorkersCtx {
     /// Workers running `component` on `engine`, each memory growing to
@@ -136,14 +136,14 @@ impl WorkersCtx {
         } else {
             None
         };
-        Ok(Self(Some(Arc::new(Pool {
+        Ok(Self(Some(Arc::new(Template {
             respond,
             max_memory,
         }))))
     }
 }
 
-/// A store's handle on `core:worker` and `core:channel`.
+/// A store's handle on `core:worker` and `core:message`.
 pub struct WorkerView<'a> {
     pub ctx: &'a mut WorkersCtx,
     pub table: &'a mut ResourceTable,
@@ -205,7 +205,7 @@ impl<U: Send> types::HostEndpointWithStore<U> for WorkerHost {
         store: &Accessor<U, Self>,
         endpoint: Resource<Endpoint>,
         message: Message,
-    ) -> wasmtime::Result<Result<Message, ErrorCode>> {
+    ) -> wasmtime::Result<Result<Message, RequestError>> {
         let (jobs, request) = store.with(|mut access| -> wasmtime::Result<_> {
             let view = access.get();
             let jobs = view.table.get(&endpoint)?.jobs.clone();
@@ -213,12 +213,12 @@ impl<U: Send> types::HostEndpointWithStore<U> for WorkerHost {
         })?;
         let (answer, answered) = oneshot::channel();
         if jobs.send(Job { request, answer }).is_err() {
-            return Ok(Err(ErrorCode::Closed));
+            return Ok(Err(RequestError::Closed));
         }
         match answered.await {
             Ok(Ok(reply)) => store.with(|mut access| Ok(Ok(reply.give(access.get().table)?))),
             Ok(Err(code)) => Ok(Err(code)),
-            Err(_) => Ok(Err(ErrorCode::Closed)),
+            Err(_) => Ok(Err(RequestError::Closed)),
         }
     }
 }
@@ -232,20 +232,20 @@ impl worker::Host for WorkerView<'_> {
 
 impl<U: Guest> worker::HostWithStore<U> for WorkerHost {
     fn spawn(mut store: Access<'_, U, Self>) -> wasmtime::Result<Result<Resource<Endpoint>, SpawnError>> {
-        let Some(pool) = store.get().ctx.0.clone() else {
+        let Some(template) = store.get().ctx.0.clone() else {
             return Ok(Err(SpawnError::Other(Some(
                 "this host offers no workers".to_string(),
             ))));
         };
-        let Some(respond) = pool.respond.clone() else {
+        let Some(respond) = template.respond.clone() else {
             return Ok(Err(SpawnError::NoRespond));
         };
-        let state = store.data_mut().guest().sibling();
+        let state = store.data_mut().guest().worker_state();
         let (jobs, received) = mpsc::unbounded_channel();
         let ended = Arc::new(AtomicBool::new(false));
         let worker = Worker {
             respond,
-            max_memory: pool.max_memory,
+            max_memory: template.max_memory,
             ended: Arc::clone(&ended),
         };
         if let Err(e) = spawn_detached("wado-worker", move || worker.serve(state, received)) {
@@ -286,14 +286,14 @@ impl Worker {
             let mut instance = Some(self.respond.instantiate_async(&mut store).await);
             while let Some(job) = jobs.recv().await {
                 let answer = match instance.take() {
-                    None => Err(ErrorCode::Closed),
-                    Some(Err(e)) => Err(ErrorCode::Trapped(format!("{e:#}"))),
+                    None => Err(RequestError::Closed),
+                    Some(Err(e)) => Err(RequestError::Trapped(format!("{e:#}"))),
                     Some(Ok(bindings)) => match answer(&mut store, &bindings, job.request).await {
                         Ok(reply) => {
                             instance = Some(Ok(bindings));
                             Ok(reply)
                         }
-                        Err(e) => Err(ErrorCode::Trapped(format!("{e:#}"))),
+                        Err(e) => Err(RequestError::Trapped(format!("{e:#}"))),
                     },
                 };
                 // The guest that sent it may have stopped waiting.
@@ -321,7 +321,7 @@ async fn answer(
         .await?
 }
 
-/// Link `core:worker` and `core:channel` into `linker`, reaching each store's
+/// Link `core:worker` and `core:message` into `linker`, reaching each store's
 /// state through `view`.
 ///
 /// # Errors

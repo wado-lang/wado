@@ -2,7 +2,7 @@ package core:worker@0.1.0;
 
 /// Starting workers on the host's cores.
 interface worker {
-    use core:channel/types@0.1.0.{endpoint};
+    use core:message/types@0.1.0.{endpoint};
 
     /// Why a worker did not start.
     variant spawn-error {
@@ -27,7 +27,7 @@ interface worker {
 
 /// What a worker runs, exported by a component that starts workers.
 interface respond {
-    use core:channel/types@0.1.0.{message};
+    use core:message/types@0.1.0.{message};
 
     /// Answers `request`. A trap answers it with an error.
     respond: async func(request: message) -> message;

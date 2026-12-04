@@ -1,4 +1,4 @@
-# Workers and Channels (`core:worker`, `core:channel`)
+# Workers and Messages (`core:worker`, `core:message`)
 
 ## Context
 
@@ -38,19 +38,23 @@ worker and sending it requests, stays meaningful under either.
 
 Two standard library modules:
 
-- `core:channel` is a request-reply endpoint: a program sends a message to it
-  and gets an answer back. Who answers depends on how the program got the
-  endpoint, not on the endpoint's type.
-- `core:worker` starts workers on the cores of the machine and hands back a
-  channel endpoint to each.
+- `core:message` is message passing: a program sends a message to an
+  endpoint and gets an answer back. Who answers depends on how the program got
+  the endpoint, not on the endpoint's type.
+- `core:worker` starts workers on the cores of the machine and hands back an
+  endpoint to each.
 
-### `core:channel`
+A channel, in Go or Rust, is a queue that many senders and receivers share, and
+nothing answers. The name is left to that meaning: what this proposal sends
+always gets an answer.
+
+### `core:message`
 
 An `Endpoint` takes a message and answers it, asynchronously, so a program
 sends to several endpoints before it waits on any:
 
 ```wado
-let mut pending: List<AsyncCall<Result<Message, ErrorCode>>> = [];
+let mut pending: List<AsyncCall<Result<Message, RequestError>>> = [];
 for let i of 0..<workers.len() {
     pending.push(workers[i].request(encode(&rows[i]).unwrap()));
 }
@@ -70,7 +74,7 @@ its first request again.
 
 ### Shared buffers
 
-`SharedBytes`, in `core:channel`, is a buffer that cannot change once made. A
+`SharedBytes`, in `core:message`, is a buffer that cannot change once made. A
 message may carry one, and like any value it is copied when sent. Since no one
 can write to it, a receiver cannot tell a copy from the buffer itself, so a
 host may hand over the same pages instead. A worker then reads its share of
@@ -188,14 +192,14 @@ workers; they part on whether a `SharedBytes` is mapped:
 `wado serve`'s pool also counts a worker's instance against the instances it
 holds, so its limit bounds the workers of all requests together.
 
-The interfaces ship as `core:worker@0.1.0` and `core:channel@0.1.0`, written in
+The interfaces ship as `core:worker@0.1.0` and `core:message@0.1.0`, written in
 the shape a WASI proposal takes, as `core:process` does.
 
 ### Endpoints beyond this machine
 
 An endpoint on another node, or one that hands each message to whichever of
 several receivers is free, is a design consideration, not part of this
-proposal. It is why the channel and the worker are separate modules, why a
+proposal. It is why messages and workers are separate modules, why a
 message is a copied value, and why every request can fail. Nothing in either
 module assumes the receiver shares the sender's process.
 
@@ -211,7 +215,7 @@ module assumes the receiver shares the sender's process.
 
 ## Roadmap
 
-1. [x] The WIT of `core:channel` and `core:worker`, and their Wado modules.
+1. [x] The WIT of `core:message` and `core:worker`, and their Wado modules.
 2. [x] An interface exported on its own: `export(Respond::respond)` adds
    `core:worker/respond` to the component's exports beside its world's, and
    the specification states the rule.

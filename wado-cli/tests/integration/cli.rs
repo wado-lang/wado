@@ -567,7 +567,7 @@ fn test_wit_exports_an_interface_beside_the_world() {
     std::fs::write(
         &file,
         "use { Respond } from \"core:worker\";\n\
-         use { Message } from \"core:channel\";\n\
+         use { Message } from \"core:message\";\n\
          export(Respond::respond) fn answer(request: Message) -> Message { return request; }\n\
          export fn run() {}\n",
     )

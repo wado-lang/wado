@@ -1,5 +1,5 @@
-#![stdlib("core:channel")]
-//! Endpoints that answer requests, and buffers a message may share.
+#![stdlib("core:message")]
+//! Messages, the endpoints that answer them, and buffers a message may share.
 //!
 //! An [`Endpoint`] takes a [`Message`] and answers one. Who answers depends on
 //! how the program got the endpoint: `core:worker`'s `spawn` hands out one a
@@ -15,20 +15,20 @@
 //!   request at a time, in the order they were sent.
 //! - Every request answers a `Result`, so a crash always reaches the sender. A
 //!   receiver that traps answers the request it was answering with
-//!   `ErrorCode::Trapped`, carrying the trap's reason, and every later request
-//!   with `ErrorCode::Closed`. Nothing restarts it.
+//!   `RequestError::Trapped`, carrying the trap's reason, and every later
+//!   request with `RequestError::Closed`. Nothing restarts it.
 //!
 //! ## Shared Buffers
 //!
 //! A [`SharedBytes`] cannot change once made. A message carries it in
-//! `Message::shared`, and like any value it is copied when sent. Since no one
+//! `Message::buffers`, and like any value it is copied when sent. Since no one
 //! can write to it, a receiver cannot tell a copy from the buffer itself, so a
 //! host may hand over the same pages instead.
 
 use cbor from "core:cbor";
 use { Deserialize, DeserializeError, Serialize, SerializeError } from "core:serde";
 
-pub use { Endpoint, ErrorCode, Message, SharedBytes } from "core:channel/types.wado";
+pub use { Endpoint, Message, RequestError, SharedBytes } from "core:message/types.wado";
 
 #[synopsis]
 test {
@@ -43,7 +43,7 @@ test {
 
 /// A message of `value`, encoded with `core:cbor`, that carries no buffer.
 pub fn encode<T: Serialize>(value: &T) -> Result<Message, SerializeError> {
-    return Result::Ok(Message { bytes: cbor::to_bytes(value)?, shared: [] });
+    return Result::Ok(Message { bytes: cbor::to_bytes(value)?, buffers: [] });
 }
 
 /// The value `message` holds, as [`encode`] encoded it.
