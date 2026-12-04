@@ -188,13 +188,8 @@ impl Checkout {
     }
 }
 
-/// Materialize a per-version worktree at `sha` under the Wado root, returning its
-/// absolute path, with no submodule checked out.
-pub fn materialize(url: &str, version: &str, sha: &str) -> Result<PathBuf, ProviderError> {
-    check_out(url, version, sha).map(|checkout| checkout.worktree())
-}
-
-/// Idempotent: a complete warm worktree is reused lock-free; a missing or
+/// Check out a per-version worktree at `sha` under the Wado root, with no
+/// submodule. Idempotent: a complete warm worktree is reused lock-free; a missing or
 /// partial one is rebuilt under the per-repo lock, re-checking in case another
 /// process finished while we waited.
 fn check_out(url: &str, version: &str, sha: &str) -> Result<Checkout, ProviderError> {
@@ -211,7 +206,7 @@ fn check_out(url: &str, version: &str, sha: &str) -> Result<Checkout, ProviderEr
     Ok(checkout)
 }
 
-/// [`materialize`], then check out the submodules the package in `directory`
+/// [`check_out`], then check out the submodules the package in `directory`
 /// reads (see [`check_out_package_submodules`]), returning the worktree's
 /// absolute path. The rest of the repository's submodules stay out: a
 /// monorepo's vendored test suites are not its packages' source.
@@ -711,7 +706,7 @@ mod tests {
         let manifest = fetch_manifest(&url, &sha, None).unwrap();
         assert_eq!(manifest.package.unwrap().version, "0.3.0");
 
-        let worktree = materialize(&url, "0.3.0", &sha).unwrap();
+        let worktree = materialize_package(&url, "0.3.0", &sha, None).unwrap();
         assert!(worktree.join("src/lib.wado").is_file());
         assert!(
             worktree.ends_with(format!(".worktrees/0.3.0-{}", &sha[..8])),
@@ -719,7 +714,10 @@ mod tests {
             worktree.display()
         );
         // A second call is a warm hit (idempotent).
-        assert_eq!(materialize(&url, "0.3.0", &sha).unwrap(), worktree);
+        assert_eq!(
+            materialize_package(&url, "0.3.0", &sha, None).unwrap(),
+            worktree
+        );
 
         unsafe { std::env::remove_var("WADO_ROOT") };
     }

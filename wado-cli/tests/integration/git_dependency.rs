@@ -342,18 +342,23 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     // submodule, reaches the root of `whole`, and reaches `inner` inside
     // `pkgs/shared`, whose own other submodule stays out. It reaches `extra`
     // through a symlink, past which `..` climbs as the filesystem climbs. A
-    // last submodule sits outside them all.
+    // last submodule sits outside them all. `greet` also reaches `inner` as a
+    // git dependency of its own, which `wado fetch` prepares as it does `greet`.
     let mono = root.join("mono");
     fs::create_dir_all(&mono).unwrap();
     git_cfg(&mono, &["init", "-q", "-b", "main"]);
+    let shared_url = format!("file://{}", shared.display());
     package(
         &mono.join("pkgs/greet"),
         "greet",
-        "[dependencies]\ninner = { path = \"../shared/up/../../inner\" }\n\
-         shared = { path = \"../whole\" }\n\
-         extra = { path = \"alias/../extra\" }\n\
-         linked = { path = \"link\" }\n\
-         into = { path = \"into\" }\n",
+        &format!(
+            "[dependencies]\ninner = {{ path = \"../shared/up/../../inner\" }}\n\
+             shared = {{ path = \"../whole\" }}\n\
+             extra = {{ path = \"alias/../extra\" }}\n\
+             linked = {{ path = \"link\" }}\n\
+             into = {{ path = \"into\" }}\n\
+             remote = {{ git = \"{shared_url}\", ref = \"main\", directory = \"pkgs/inner\" }}\n"
+        ),
     );
     package(&mono.join("real/extra"), "extra", "");
     package(&mono.join("real/linked"), "linked", "");
@@ -362,7 +367,6 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     fs::create_dir_all(mono.join("real/sub")).unwrap();
     fs::write(mono.join("real/sub/keep.txt"), "").unwrap();
     std::os::unix::fs::symlink("../../real/sub", mono.join("pkgs/greet/alias")).unwrap();
-    let shared_url = format!("file://{}", shared.display());
     for (url, path) in [
         (&sub_url, "pkgs/greet/vendor/own"),
         (&sub_url, "real/extra/vendor/x"),
@@ -403,16 +407,24 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
         .assert()
         .success();
 
-    let worktrees = cache
-        .join(wado_manifest::cache::git_repo_relative(&url).unwrap())
-        .join(".worktrees");
-    let entry = fs::read_dir(&worktrees)
-        .unwrap()
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .find(|p| p.join(".git").is_file())
-        .expect("a worktree exists");
+    let worktree_of = |url: &str| {
+        let worktrees = cache
+            .join(wado_manifest::cache::git_repo_relative(url).unwrap())
+            .join(".worktrees");
+        fs::read_dir(&worktrees)
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .find(|p| p.join(".git").is_file())
+            .expect("a worktree exists")
+    };
+    let entry = worktree_of(&url);
     let checked_out = |path: &str| entry.join(path).join("token.txt").is_file();
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(lock.contains("directory = \"pkgs/inner\""), "{lock}");
+    let remote = worktree_of(&shared_url);
+    assert!(remote.join("pkgs/inner/vendor/deep/token.txt").is_file());
+    assert!(!remote.join("vendor/reached/token.txt").is_file());
     assert!(checked_out("pkgs/greet/vendor/own"));
     assert!(checked_out("pkgs/shared/pkgs/inner/vendor/deep"));
     assert!(checked_out("real/extra/vendor/x"));

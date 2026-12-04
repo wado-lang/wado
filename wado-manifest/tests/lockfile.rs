@@ -96,6 +96,7 @@ fn roundtrip_preserves_data() {
                 id: "registry+https://wa.dev/ns:pkg".to_string(),
                 version: "1.0.0".to_string(),
                 resolved_ref: None,
+                directory: None,
                 integrity: Some("sha256:def456".to_string()),
                 dev: false,
                 world: world(&[("wasi:http/service", "src/server.wado")]),
@@ -105,6 +106,7 @@ fn roundtrip_preserves_data() {
                 id: "git+https://github.com/user/tool.git/user:tool".to_string(),
                 version: "2.0.0".to_string(),
                 resolved_ref: Some("abcdef1234567890".to_string()),
+                directory: Some("packages/tool".to_string()),
                 integrity: None,
                 dev: true,
                 world: world(&[("wasi:cli/command", "src/main.wado")]),
@@ -130,6 +132,7 @@ fn roundtrip_preserves_data() {
         .unwrap();
     assert!(git_pkg.dev);
     assert_eq!(git_pkg.resolved_ref.as_deref(), Some("abcdef1234567890"));
+    assert_eq!(git_pkg.directory.as_deref(), Some("packages/tool"));
     assert_eq!(
         git_pkg.world.get("wasi:cli/command").map(String::as_str),
         Some("src/main.wado")
