@@ -4,6 +4,10 @@ package core:worker@0.1.0;
 interface worker {
     use core:channel/types@0.1.0.{endpoint};
 
+    /// A function of this component that answers a worker's requests, as
+    /// `handlers` numbers it.
+    type handler-id = u32;
+
     /// Why a worker did not start.
     variant spawn-error {
         /// The host lacks a resource that starting a worker takes, or allows
@@ -17,16 +21,19 @@ interface worker {
     /// lifetime.
     available-parallelism: func() -> u32;
 
-    /// Starts a worker: another instance of this component, whose `handle`
-    /// export answers each request the endpoint sends. Dropping the endpoint
+    /// Starts a worker: another instance of this component, which answers
+    /// each request the endpoint sends with `handler`. Dropping the endpoint
     /// ends the worker.
-    spawn: func() -> result<endpoint, spawn-error>;
+    spawn: func(handler: handler-id) -> result<endpoint, spawn-error>;
 }
 
-/// A component a worker runs: its `handle` answers each request.
-world handler {
+/// The handlers a component's workers run, exported by a component that
+/// starts workers.
+interface handlers {
     use core:channel/types@0.1.0.{message};
+    use worker.{handler-id};
 
-    /// Answers `message`. A trap answers the request with an error.
-    export handle: async func(message: message) -> message;
+    /// Answers `message` with `handler`. A trap answers the request with an
+    /// error.
+    handle: async func(handler: handler-id, message: message) -> message;
 }

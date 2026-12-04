@@ -190,7 +190,7 @@ stdlib_table! {
     "core:channel/types.wado" => "core/channel/types.wado",
     "core:worker" => "core/worker.wado",
     "core:worker/worker.wado" => "core/worker/worker.wado",
-    "core:worker/worlds.wado" => "core/worker/worlds.wado",
+    "core:worker/handlers.wado" => "core/worker/handlers.wado",
 }
 
 /// The `core:*` packages whose submodules are generated from WIT, so their

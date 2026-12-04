@@ -8,9 +8,9 @@ Workers on the host's cores, each answering the requests its endpoint
 sends.
 
 [`spawn`] starts a worker and returns a `core:channel` `Endpoint`. A worker
-is another instance of the program's own component: the program exports
-the handler a worker runs, `export(Handler::handle)`, which takes a
-`Message` and returns the answer.
+is another instance of the program's own component, and answers each
+request with the handler `spawn` names: a function of the program that
+takes a `Message` and returns the answer.
 
 - A worker shares no memory with the program or with another worker. What
   it keeps between requests stays in its own instance, so a worker that
@@ -33,9 +33,10 @@ the program's result would change with the machine.
 How many workers the host runs in parallel. The answer is fixed for the
 guest's lifetime.
 
-### `pub fn spawn() -> Result<Endpoint, SpawnError> with Worker`
+### `pub fn spawn(handler: HandlerId) -> Result<Endpoint, SpawnError> with Worker`
 
-Starts a worker, whose handler answers each request the endpoint sends.
+Starts a worker, which answers each request the endpoint sends with
+`handler`.
 
 ## Effects
 
@@ -50,13 +51,17 @@ Starting workers on the host's cores.
 How many workers the host runs in parallel. Fixed for the guest's
 lifetime.
 
-#### `fn spawn() -> Result<Endpoint, SpawnError>`
+#### `fn spawn(handler: HandlerId) -> Result<Endpoint, SpawnError>`
 
-`#[cm("core:worker/worker@0.1.0#spawn")]`
+`#[cm("core:worker/worker@0.1.0#spawn")]` `#[cm_params("handler")]`
 
-Starts a worker: another instance of this component, whose `handle`
-export answers each request the endpoint sends. Dropping the endpoint
+Starts a worker: another instance of this component, which answers
+each request the endpoint sends with `handler`. Dropping the endpoint
 ends the worker.
+
+## Types
+
+### `pub type HandlerId = u32`
 
 ## Variants
 

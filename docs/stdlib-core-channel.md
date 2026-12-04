@@ -13,8 +13,8 @@ worker answers.
 ## Messages
 
 - A message is a value: sending one copies it, and the receiver shares
-  nothing the sender holds. [`message`] encodes a value with `core:cbor`,
-  and [`value`] decodes it.
+  nothing the sender holds. [`encode`] encodes a value with `core:cbor`,
+  and [`decode`] decodes it.
 - [`Endpoint::request`] answers asynchronously, so a program sends to
   several endpoints before it waits on any. The receiver answers one
   request at a time, in the order they were sent.
@@ -38,19 +38,19 @@ struct Rows {
     count: i32,
 }
 
-let sent = message(&Rows { first: 4, count: 2 }).unwrap();
-assert value::<Rows>(&sent) matches { Ok(r) && r.first == 4 && r.count == 2 };
+let sent = encode(&Rows { first: 4, count: 2 }).unwrap();
+assert decode::<Rows>(&sent) matches { Ok(r) && r.first == 4 && r.count == 2 };
 ```
 
 ## Functions
 
-### `pub fn message<T: Serialize>(value: &T) -> Result<Message, SerializeError>`
+### `pub fn encode<T: Serialize>(value: &T) -> Result<Message, SerializeError>`
 
 A message of `value`, encoded with `core:cbor`, that carries no buffer.
 
-### `pub fn value<T: Deserialize>(message: &Message) -> Result<T, DeserializeError>`
+### `pub fn decode<T: Deserialize>(message: &Message) -> Result<T, DeserializeError>`
 
-The value `message` holds, as [`message`] encoded it.
+The value `message` holds, as [`encode`] encoded it.
 
 ## Resources
 

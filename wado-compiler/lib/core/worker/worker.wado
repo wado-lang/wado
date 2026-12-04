@@ -4,6 +4,9 @@
 
 use { Endpoint } from "core:channel/types.wado";
 
+#[cm("core:worker/worker@0.1.0#handler-id")]
+pub type HandlerId = u32;
+
 /// Why a worker did not start.
 #[cm("core:worker/worker@0.1.0#spawn-error")]
 pub variant SpawnError {
@@ -23,9 +26,10 @@ pub interface Worker {
     /// lifetime.
     #[cm("core:worker/worker@0.1.0#available-parallelism")]
     fn available_parallelism() -> u32;
-    /// Starts a worker: another instance of this component, whose `handle`
-    /// export answers each request the endpoint sends. Dropping the endpoint
+    /// Starts a worker: another instance of this component, which answers
+    /// each request the endpoint sends with `handler`. Dropping the endpoint
     /// ends the worker.
     #[cm("core:worker/worker@0.1.0#spawn")]
-    fn spawn() -> Result<Endpoint, SpawnError>;
+    #[cm_params("handler")]
+    fn spawn(handler: HandlerId) -> Result<Endpoint, SpawnError>;
 }

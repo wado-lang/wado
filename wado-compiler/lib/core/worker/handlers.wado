@@ -1,0 +1,17 @@
+#![generated(by = "wado-from-idl", sources = ["wado-compiler/lib/core/worker/worker.wit"])]
+#![stdlib("core:worker/handlers.wado")]
+#![wado_host_bound(runtime)]
+
+use { Message } from "core:channel/types.wado";
+use { HandlerId } from "core:worker/worker.wado";
+
+/// The handlers a component's workers run, exported by a component that
+/// starts workers.
+#[cm("core:worker/handlers@0.1.0")]
+pub interface Handlers {
+    /// Answers `message` with `handler`. A trap answers the request with an
+    /// error.
+    #[cm("core:worker/handlers@0.1.0#handle")]
+    #[cm_params("handler", "message")]
+    async fn handle(handler: HandlerId, message: Message) -> AsyncCall<Message>;
+}
