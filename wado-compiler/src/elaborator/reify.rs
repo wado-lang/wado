@@ -43,7 +43,7 @@ use super::coercion::{
     unary_passes_expected_type,
 };
 use super::expr::UnionSource;
-use super::item::bodiless_with_defaults;
+use super::item::{bodiless_with_defaults, trait_methods_with_defaults};
 use super::operators::expected_type_use;
 use super::sem::{BodyKey, ModuleSemantics, TypeAnnotations};
 use super::transposition::Transposition;
@@ -1628,14 +1628,9 @@ impl<'a> Reify<'a> {
         tir_module: &mut TirModule,
     ) {
         let def = self.tysys.def_at(trait_decl.id);
-        // A clause holder restates its method's parameters, defaults and all.
-        let walked: Vec<&ast::Function> = (trait_decl.methods.iter())
-            .filter(|method| !method.is_contract_holder())
-            .filter(|method| method.body.is_none() || !self.faulted(BodyKey::Own(method.id)))
-            .collect();
         self.reify_declared_defaults_holders(
             &trait_decl.name,
-            walked,
+            trait_methods_with_defaults(&trait_decl.methods),
             |this, method| {
                 let sig = (this.tysys.trait_sig_of(&def))
                     .and_then(|sig| sig.method(&method.name))
