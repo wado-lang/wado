@@ -329,6 +329,7 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     git_cfg(&shared, &["init", "-q", "-b", "main"]);
     package(&shared, "shared", "");
     package(&shared.join("pkgs/inner"), "inner", "");
+    std::os::unix::fs::symlink("pkgs/inner/src", shared.join("up")).unwrap();
     git_cfg(&shared, &["submodule", "add", &sub_url, "vendor/reached"]);
     git_cfg(
         &shared,
@@ -348,7 +349,7 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     package(
         &mono.join("pkgs/greet"),
         "greet",
-        "[dependencies]\ninner = { path = \"../shared/pkgs/inner\" }\n\
+        "[dependencies]\ninner = { path = \"../shared/up/../../inner\" }\n\
          shared = { path = \"../whole\" }\n\
          extra = { path = \"alias/../extra\" }\n\
          linked = { path = \"link\" }\n",

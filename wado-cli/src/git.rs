@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
@@ -292,60 +292,65 @@ fn check_out_package_submodules(
 }
 
 /// Check out the submodules under `path` in `worktree`, returning where `path`
-/// really lies, or `None` when that is out of the worktree. git selects a
-/// submodule only by a path its own superproject tracks, and a symlink names
-/// none, so `path` is resolved as far as it exists, and each submodule it lies
-/// inside is checked out first, outermost first, before resolving it again.
+/// really lies, or `None` when that is out of the worktree. `path` is resolved
+/// a component at a time, as the OS resolves it: a symlink is followed and `..`
+/// leaves the directory reached so far. A submodule the path enters is checked
+/// out before the next component is resolved, since until then nothing inside
+/// it exists to resolve against.
 fn check_out_submodules_under(
     worktree: &Path,
     path: &Path,
 ) -> Result<Option<PathBuf>, ProviderError> {
-    let update = |repo: &Path, args: &[&str]| {
-        let init = ["-c", LONG_PATHS, "submodule", "update", "--init"];
-        run_git(Some(repo), &[&init[..], args].concat())
-    };
-    'resolve: loop {
-        let real = physical(path);
-        let Ok(in_worktree) = real.strip_prefix(worktree) else {
-            return Ok(None);
-        };
-        let mut repo = worktree.to_path_buf();
-        let mut rel = slash_separated(in_worktree);
-        while let Some(gitlink) = outermost_gitlink(&repo, &rel)? {
-            let checked_out = repo.join(&gitlink).join(".git").exists();
-            if !checked_out {
-                update(&repo, &["--", &gitlink])?;
-                continue 'resolve;
+    let mut real = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::Prefix(_) | Component::RootDir => real.push(component),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                real.pop();
             }
-            repo.push(&gitlink);
-            rel = rel[gitlink.len()..].trim_start_matches('/').to_string();
+            Component::Normal(name) => {
+                real.push(name);
+                if let Ok(resolved) = fs::canonicalize(&real) {
+                    real = resolved;
+                }
+                if real.starts_with(worktree) {
+                    check_out_if_submodule(&real)?;
+                }
+            }
         }
-        let pathspec = if rel.is_empty() { "." } else { rel.as_str() };
-        update(&repo, &["--recursive", "--", pathspec])?;
-        return Ok(Some(real));
     }
-}
-
-/// The outermost submodule of `repo` that `rel` is or lies inside, as a path
-/// in `repo`.
-fn outermost_gitlink(repo: &Path, rel: &str) -> Result<Option<String>, ProviderError> {
-    if rel.is_empty() {
+    if !real.starts_with(worktree) {
         return Ok(None);
     }
-    let ancestors: Vec<&str> = rel
-        .match_indices('/')
-        .map(|(i, _)| &rel[..i])
-        .chain([rel])
-        .collect();
-    let mut args = vec!["ls-tree", "-z", "HEAD", "--"];
-    args.extend(&ancestors);
-    let listing = run_git(Some(repo), &args)?;
-    Ok(listing
-        .split('\0')
-        .filter_map(|entry| entry.split_once('\t'))
-        .filter(|(meta, path)| meta.starts_with("160000 ") && ancestors.contains(path))
-        .map(|(_, path)| path.to_string())
-        .min_by_key(String::len))
+    if real.is_dir() {
+        submodule_update(&real, &["--recursive", "--", "."])?;
+    }
+    Ok(Some(real))
+}
+
+/// Check out `dir` if it is a submodule not yet checked out: git leaves one
+/// as an empty directory its superproject tracks as a gitlink.
+fn check_out_if_submodule(dir: &Path) -> Result<(), ProviderError> {
+    let (Some(parent), Some(name)) = (dir.parent(), dir.file_name()) else {
+        return Ok(());
+    };
+    let empty = fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_none());
+    if !empty {
+        return Ok(());
+    }
+    let name = name.to_string_lossy();
+    let entry = run_git(Some(parent), &["ls-files", "--stage", "--", &name])?;
+    if entry.starts_with("160000 ") {
+        submodule_update(parent, &["--", &name])?;
+    }
+    Ok(())
+}
+
+/// `git submodule update --init` in `cwd`, with `args` after it.
+fn submodule_update(cwd: &Path, args: &[&str]) -> Result<String, ProviderError> {
+    let init = ["-c", LONG_PATHS, "submodule", "update", "--init"];
+    run_git(Some(cwd), &[&init[..], args].concat())
 }
 
 /// Rebuild the worktree from scratch at `sha`: clear any partial leftover and
