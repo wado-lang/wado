@@ -584,7 +584,9 @@ def shared_get {α : Type} [CellValue α] (c : Shared α) : M α := do
   | none => throw .unreachable
 
 /-- `*c = v`. -/
-def shared_set {α : Type} [CellValue α] (c : Shared α) (v : α) : M Unit :=
-  modify fun mem => { mem with cells := mem.cells.set! c.id (CellValue.toInt v) }
+def shared_set {α : Type} [CellValue α] (c : Shared α) (v : α) : M Unit := do
+  let mem ← get
+  unless c.id < mem.cells.size do throw .unreachable
+  set { mem with cells := mem.cells.set! c.id (CellValue.toInt v) }
 
 end Wado

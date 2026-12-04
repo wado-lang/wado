@@ -298,6 +298,24 @@ pub fn run() -> i32 {
 }
 
 #[test]
+fn a_copy_of_a_reference_taken_later_in_a_loop_read_after_its_place_is_written_is_refused() {
+    let source = r#"
+struct P { x: i32 }
+pub fn run() -> i32 {
+    let mut p = P { x: 1 };
+    let q = P { x: 0 };
+    let mut r = &q;
+    let mut s = &q;
+    for let _ of 0..<2 { s = r; r = &p; }
+    p.x = 2;
+    return s.x;
+}
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`s`"), "{error}");
+}
+
+#[test]
 fn a_reference_held_through_another_reference_is_refused_once_written() {
     let source = r#"
 struct P { x: i32 }
