@@ -267,17 +267,12 @@ theorem load_yields [Bits α] (P q : Nat) (data : ByteArray) (lo hi F : Nat)
       (Bits.ofNat (digits 8 (fun k => data[q + k]!.toNat) (Bits.width α))) (Holds P data lo hi) := by
   intro mem ⟨hsz, h32, hb⟩
   have ha := address_add P q (by omega)
-  have hwr : ((List.range (Bits.width α)).all fun k => mem.written[P + q + k]! == 1) = true := by
-    simp only [List.all_eq_true, List.mem_range, beq_iff_eq]
-    intro k hk; rw [Nat.add_assoc]; exact (hb (q + k) (by omega) (by omega)).2
   have hd : (List.range (Bits.width α)).foldr (fun k acc => acc * 256 + mem.bytes[P + q + k]!.toNat) 0
       = digits 8 (fun k => data[q + k]!.toNat) (Bits.width α) := by
     rw [foldr_digits, Nat.zero_mul, Nat.add_zero]
     apply digits_congr; intro k hk; rw [Nat.add_assoc, (hb (q + k) (by omega) (by omega)).1]
-  have hin : ¬ P + q + Bits.width α > mem.bytes.size := by omega
-  simp only [Builtin.load, Builtin.peek, Builtin.inMemory, ha, hin, hd, hwr, bind, StateT.bind,
-    ReaderT.bind, Except.bind, get, getThe, MonadStateOf.get, StateT.get, pure, StateT.pure,
-    ReaderT.pure, Except.pure, ↓reduceIte]
+  rw [Builtin.load_ok _ _ _ (by rw [ha]; omega)
+    (fun k hk => by rw [ha, Nat.add_assoc]; exact (hb (q + k) (by omega) (by omega)).2), ha, hd]
 
 theorem load_u8_yields (P q : Nat) (data : ByteArray) (lo hi F : Nat) (hq : lo ≤ q) (hw : q < hi) :
     Yields F (Builtin.load (α := UInt8) (Int32.ofNat P + Int32.ofNat q)) data[q]! (Holds P data lo hi) := by

@@ -278,7 +278,7 @@ def array_set_u8 (a : Array UInt8) (i : Int32) (v : UInt8) : M (Array UInt8) :=
 
 /-- Whether `[at, at + n)` lies in an array of `size`: Wasm's bounds test for
 `array.fill` and `array.copy`. -/
-def inside (size : Nat) (at_ n : Int32) : Bool :=
+private def inside (size : Nat) (at_ n : Int32) : Bool :=
   0 ≤ at_.toInt && 0 ≤ n.toInt && at_.toInt + n.toInt ≤ size
 
 /-- `builtin::array_fill(&mut a, offset, v, n)`: `a` with elements `offset` to
@@ -322,11 +322,11 @@ def i32_as_char (v : Int32) : M UInt32 := pure v.toUInt32
 def size_of {α : Type} [Bits α] : M Int32 := pure (Int32.ofNat (Bits.width α))
 
 /-- `[a, a + n)` marked written (1) or unwritten (0). -/
-def mark (flag : UInt8) (written : ByteArray) (a n : Nat) : ByteArray :=
+private def mark (flag : UInt8) (written : ByteArray) (a n : Nat) : ByteArray :=
   (List.range n).foldl (fun w k => w.set! (a + k) flag) written
 
 /-- `[a, a + n)` marked unwritten, as far as memory reaches. -/
-def unwrite (a n : Nat) : M Unit :=
+private def unwrite (a n : Nat) : M Unit :=
   modify fun mem => { mem with
     written := mark 0 mem.written a (min n (mem.bytes.size - min a mem.bytes.size)) }
 
@@ -379,11 +379,11 @@ def memory_grow (n : Int32) : M Int32 := do
 
 /-- Trap unless `[a, a + n)` lies in memory, as a Wasm access past its end
 does. -/
-def inMemory (a n : Nat) : M Unit := do
+private def inMemory (a n : Nat) : M Unit := do
   if a + n > (← get).bytes.size then throw .outOfBounds
 
 /-- The `T` whose bytes start at `addr`, little-endian, written or not. -/
-def peek {α : Type} [Bits α] (addr : Int32) : M α := do
+private def peek {α : Type} [Bits α] (addr : Int32) : M α := do
   let a := address addr
   inMemory a (Bits.width α)
   let mem ← get
@@ -392,7 +392,7 @@ def peek {α : Type} [Bits α] (addr : Int32) : M α := do
 
 /-- `v`'s bytes from `addr`, little-endian, leaving what is written as it
 was. -/
-def poke {α : Type} [Bits α] (addr : Int32) (v : α) : M Unit := do
+private def poke {α : Type} [Bits α] (addr : Int32) (v : α) : M Unit := do
   let a := address addr
   inMemory a (Bits.width α)
   let n := Bits.toNat v
@@ -409,6 +409,20 @@ def load {α : Type} [Bits α] (addr : Int32) : M α := do
   unless (List.range (Bits.width α)).all (fun k => mem.written[address addr + k]! == 1) do
     throw .uninitialized
   return v
+
+/-- What `load` returns from memory that holds the bytes, written. A theorem
+rather than an unfolding, so a proof needs none of `load`'s private helpers. -/
+theorem load_ok {α : Type} [Bits α] (addr : Int32) (mem : Mem) (F : Nat)
+    (hin : address addr + Bits.width α ≤ mem.bytes.size)
+    (hw : ∀ k, k < Bits.width α → mem.written[address addr + k]! = 1) :
+    load (α := α) addr mem F = .ok (Bits.ofNat ((List.range (Bits.width α)).foldr
+      (fun k acc => acc * 256 + mem.bytes[address addr + k]!.toNat) 0), mem) := by
+  have hwr : ((List.range (Bits.width α)).all fun k => mem.written[address addr + k]! == 1) = true := by
+    simp only [List.all_eq_true, List.mem_range, beq_iff_eq]
+    exact hw
+  have hin' : ¬ address addr + Bits.width α > mem.bytes.size := by omega
+  simp only [load, peek, inMemory, hin', hwr, bind, StateT.bind, ReaderT.bind, Except.bind, get,
+    getThe, MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure, ↓reduceIte]
 
 /-- `builtin::store::<T>(addr, v)`: `v`'s bytes from `addr`, little-endian. -/
 def store {α : Type} [Bits α] (addr : Int32) (v : α) : M Unit := do
@@ -434,7 +448,7 @@ def memory_copy (dst src n : Int32) : M Unit := do
   modify fun mem => { mem with bytes := copy mem.bytes, written := copy mem.written }
 
 /-- `n` bytes of `v` from `dst`, leaving what is written as it was. -/
-def fill (dst : Int32) (v : UInt8) (n : Int32) : M Unit := do
+private def fill (dst : Int32) (v : UInt8) (n : Int32) : M Unit := do
   let a := address dst
   inMemory a (address n)
   modify fun mem => { mem with

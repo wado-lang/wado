@@ -51,9 +51,9 @@ the RFCs are the standard instead:
 - `TranslatedTraps.lean` checks the translation of `harness/traps.wado`,
   whose functions trap ahead of a unit payload, a panic or a guard's arm, on
   an array slot or a byte of linear memory never written, on a byte read
-  after its block was freed or grown into another, and on a double free or a free whose allocator
-  record was overwritten, and drop a value moved into a call once, against
-  what its tests assert.
+  after its block was freed or grown into another, and on a double free or a
+  free whose allocator record was overwritten, and drop a value moved into a
+  call once, against what its tests assert.
 - `TranslatedGlobals.lean` checks the translation of `harness/globals.wado`,
   whose functions trap in an initializer of a global they only write, or read
   on a branch not taken, which `init` runs first as Wasm does.
@@ -93,8 +93,8 @@ mise run lean-translate
 This first writes the words Lean reads as tokens, which `wado lean` quotes in a
 name, to `wado-compiler/src/lean_reserved_words.txt`. It then translates
 `adler32`, `adler32_linear`, `adler32_combine`, `crc32` and `crc32_combine`
-from `core:zlib`'s source, the functions of `harness/loops.wado`, `harness/traps.wado` and
-`harness/globals.wado`, and `inflate` and `deflate` of
+from `core:zlib`'s source, the functions of `harness/loops.wado`,
+`harness/traps.wado` and `harness/globals.wado`, and `inflate` and `deflate` of
 `harness/zlib_entry.wado`, into `Translated/`, which `.gitignore` keeps out of
 the repository. Last, it builds `TranslatedChecksums.lean`,
 `TranslatedLoops.lean`, `TranslatedTraps.lean`, `TranslatedGlobals.lean` and
@@ -124,9 +124,10 @@ stops matching them.
   it returns that symbol and consumes the code's bits. Every symbol it returns
   is one whose code the input started with, and it consumed exactly that code.
   The proofs use only Lean's standard axioms.
-- `crc32_eq_spec`: the table-driven CRC-32 the oracle runs equals the bit-at-a-time
-  definition. `bv_decide` proves the step that makes a table possible: the eight
-  bit steps of a byte split into those of its low byte and a shift. Its proof
+- `crc32_eq_spec`: the table-driven CRC-32 the oracle runs equals the
+  bit-at-a-time definition. `bv_decide` proves the step that makes a table
+  possible: the eight bit steps of a byte split into those of its low byte and
+  a shift. Its proof
   trusts the compiler's evaluation of the SAT certificate checker, which
   `#print axioms` lists as `_native` axioms.
 - `TranslatedAdler32.adler32_eq`: the translated `adler32` of any bytes a
@@ -139,7 +140,7 @@ stops matching them.
   The proof uses only Lean's standard axioms.
 - `TranslatedAdler32Linear.adler32_linear_eq`: the translated SIMD
   `adler32_linear`, which decompression's checksum check and compression at
-  level 1 and above call, returns `Zlib.adler32` of any bytes below 2^31 that
+  level 1 and above call, returns `Zlib.adler32` of fewer than 2^31 bytes that
   linear memory holds, written, at the array's block, and leaves memory as it
   was. Fuel of a sixteenth of the bytes plus 2049 suffices. `checked_yields`
   states it for starting sums below 65521 and any offset and length the

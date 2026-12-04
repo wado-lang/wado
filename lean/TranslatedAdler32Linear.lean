@@ -78,11 +78,11 @@ variable (data : ByteArray) (p : Nat)
 /-- Byte `k` of block `j` from `p`. -/
 def byte (j k : Nat) : Nat := data[p + 16 * j + k]!.toNat
 
-/-- What block `j` adds to lane `i` of `sums`: four bytes. -/
+/-- What a block of bytes `c` adds to lane `i` of `sums`: four bytes. -/
 abbrev quad (c : Nat → Nat) (i : Nat) : Nat :=
   c (2 * (2 * i)) + c (2 * (2 * i) + 1) + (c (2 * (2 * i + 1)) + c (2 * (2 * i + 1) + 1))
 
-/-- What block `j` adds to lane `i` of `weighted`: four bytes, each times the
+/-- What a block of bytes `c` adds to lane `i` of `weighted`: four bytes, each times the
 number of bytes of the block from it to the block's end. -/
 abbrev wt (c : Nat → Nat) (i : Nat) : Nat :=
   c (2 * i) * (16 - 2 * i) + c (2 * i + 1) * (16 - (2 * i + 1))
@@ -356,5 +356,14 @@ theorem adler32_linear_eq (data : ByteArray) (buf : «core:linear/LinearArray<u8
 
 /-- info: 'TranslatedAdler32Linear.adler32_linear_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms adler32_linear_eq
+
+/-- info: 'TranslatedAdler32Linear.checked_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms checked_yields
+
+/-- info: 'TranslatedAdler32Linear.go_blocks' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms go_blocks
+
+/-- info: 'TranslatedAdler32Linear.lanes_lt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms lanes_lt
 
 end TranslatedAdler32Linear
