@@ -72,15 +72,7 @@ theorem go_mod_shift (data : ByteArray) (n q a b : Nat) (ha : a < 65521) (hb : b
 theorem G_append (x y : ByteArray) :
     G (x ++ y) 1 0 0 (x ++ y).size
       = G y (G x 1 0 0 x.size).1 (G x 1 0 0 x.size).2 0 y.size := by
-  have get_left : ∀ i < x.size, (x ++ y)[0 + i]! = x[0 + i]! := fun i hi => by
-    rw [getElem!_pos (x ++ y) _ (by simp; omega), getElem!_pos x _ (by omega)]
-    simp only [Nat.zero_add]; exact ByteArray.getElem_append_left hi
-  have get_right : ∀ i < y.size, (x ++ y)[x.size + i]! = y[0 + i]! := fun i hi => by
-    rw [getElem!_pos (x ++ y) _ (by simp; omega), getElem!_pos y _ (by omega)]
-    rw [ByteArray.getElem_append_right (by omega)]; simp
-  simp only [G, ByteArray.size_append, go_add, Nat.zero_add]
-  rw [go_congr _ _ x _ 0 0 _ get_left]
-  exact go_congr _ _ y _ _ 0 _ (fun i hi => by simpa only [Nat.zero_add] using get_right i hi)
+  simp only [G, go_append]
 
 /-- The translated `adler32_combine`, given the checksums of `x` and `y` and
 `y`'s length, returns the checksum of `x ++ y`, and leaves memory as it was. -/

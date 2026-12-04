@@ -45,8 +45,9 @@ the RFCs are the standard instead:
 - `TranslatedAdler32.lean` and `TranslatedCrc32.lean` prove the translated
   `adler32` and `crc32`, as `wado lean` translates them into
   `Translated/Zlib.lean`, equal to `Zlib/Checksum.lean`'s.
-  `TranslatedAdler32Combine.lean` proves the translated `adler32_combine`
-  gives the checksum of a concatenation.
+  `TranslatedAdler32Combine.lean` and `TranslatedCrc32Combine.lean` prove the
+  translated `adler32_combine` and `crc32_combine` give the checksum of a
+  concatenation.
 - `TranslatedLoops.lean` checks the translation of `harness/loops.wado`, whose
   functions leave loops by `return`, by a `break` past two loops and by
   `continue`, and a `match` through a nested pattern, against what its tests
@@ -105,8 +106,9 @@ source, the functions of `harness/loops.wado`, `harness/traps.wado`,
 the repository. Last, it builds `TranslatedLoops.lean`, `TranslatedTraps.lean`,
 `TranslatedGlobals.lean`, `TranslatedCells.lean` and `TranslatedDeflate.lean`,
 whose checks run the translations on the same inputs as the Wado tests, and
-`TranslatedAdler32.lean`, `TranslatedAdler32Combine.lean` and
-`TranslatedCrc32.lean`, whose proofs fail to build
+`TranslatedAdler32.lean`, `TranslatedAdler32Combine.lean`,
+`TranslatedCrc32.lean` and `TranslatedCrc32Combine.lean`, whose proofs fail to
+build
 if the translation stops matching them.
 
 ### What is proved
@@ -164,6 +166,13 @@ if the translation stops matching them.
   sums, and `go_raw_shift` that starting `y`'s sums from `x`'s adds `x`'s first
   sum to `y`'s second once per byte. The proofs use only Lean's standard
   axioms.
+- `TranslatedCrc32Combine.crc32_combine_eq`: given `Zlib.crc32 x`,
+  `Zlib.crc32 y` and the length of `y`, below 2^31, the translated
+  `crc32_combine` returns `Zlib.crc32 (x ++ y)` and leaves memory as it was,
+  with fuel past 32. `crc32_append` proves the CRC of `x ++ y` is `y`'s XOR
+  `x`'s taken through a bit step for each bit of `y`. `times_yields` and
+  `square_yields` prove the translation's 32-word matrices apply and compose
+  those steps. The proofs use only Lean's standard axioms.
 
 ### Choices the RFCs leave to a decoder
 
@@ -216,7 +225,7 @@ the Lean decoder by a factor of three.
 - [x] Prove the translated `crc32` equals its definition on every input
 - [x] Prove the translated `adler32_combine` gives the checksum of a
   concatenation
-- [ ] Prove the translated `crc32_combine` gives the checksum of a
+- [x] Prove the translated `crc32_combine` gives the checksum of a
   concatenation
 - [x] Translate variants, `match`, `LinearArray` and SIMD, and run the
   translated `inflate` and `deflate`

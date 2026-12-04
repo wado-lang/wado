@@ -58,28 +58,26 @@ theorem rows_set (i : Nat) :
       · simp [hj, show j < i + 1 by omega]
       · simp [hj, show ¬ j < i + 1 by omega]
 
-theorem filled_yields (F : Nat) (H : Mem → Prop) :
-    Yields F («core:prelude/list.wado/core:prelude/list.wado/List<u32>::filled» 256 0)
-      ({ repr := rows 0, used := 256 } : Table) H := by
+theorem filled_yields (n F : Nat) (hn : n < 2 ^ 31) (H : Mem → Prop) :
+    Yields F («core:prelude/list.wado/core:prelude/list.wado/List<u32>::filled» (Int32.ofNat n) 0)
+      ({ repr := Array.replicate n 0, used := Int32.ofNat n } : Table) H := by
   intro mem _
-  have hfill : ∀ (l : List Nat) (a : Array UInt32), a = Array.replicate 256 0 →
+  have hfill : ∀ (l : List Nat) (a : Array UInt32), a = Array.replicate n 0 →
       l.foldl (fun acc k => acc.set! ((0 : Int32).toInt.toNat + k) (Slot.write (0 : UInt32))) a
-        = Array.replicate 256 0 := by
+        = Array.replicate n 0 := by
     intro l
     induction l with
     | nil => intro a h; exact h
     | cons k l ih =>
       intro a h
       exact ih _ (by subst h; exact replicate_set _ _ _)
+  have hn' := Int32.toInt_ofNat_of_lt hn
+  have hin : Builtin.inside n 0 (Int32.ofNat n) = true := by simp [Builtin.inside, hn']
   simp only [«core:prelude/list.wado/core:prelude/list.wado/List<u32>::filled», Builtin.array_new,
-    show ¬ (256 : Int32) < 0 by decide, ↓reduceIte, show (Int32.toInt 256).toNat = 256 from rfl,
-    pure_bind, Builtin.array_fill]
-  simp only [Array.size_replicate]
-  split
-  · simp only [hfill _ _ (rfl : (Array.replicate 256 default : Array UInt32) = Array.replicate 256 0),
-      pure_bind, rows_zero]
-    rfl
-  · exact absurd ‹_› (by decide)
+    show ¬ Int32.ofNat n < 0 by rw [Int32.lt_iff_toInt_lt, hn']; simp, ↓reduceIte, hn',
+    Int.toNat_natCast, pure_bind, Builtin.array_fill, Array.size_replicate, hin]
+  simp only [hfill _ _ (rfl : (Array.replicate n default : Array UInt32) = Array.replicate n 0)]
+  rfl
 
 /-- `n` bit steps from `c`. -/
 def bits : Nat → UInt32 → UInt32
@@ -100,9 +98,10 @@ theorem bit_step (c : UInt32) :
 theorem table_yields (F : Nat) (hF : 256 < F) (H : Mem → Prop) :
     Yields F build_crc_table ({ repr := rows 256, used := 256 } : Table) H := by
   simp only [build_crc_table]
-  refine Yields.bind (filled_yields F H) ?_
+  refine Yields.bind (filled_yields 256 F (by decide) H) ?_
   refine Yields.bind (loop_yields _ _
-    (fun i => (({ repr := rows i, used := 256 } : Table), Int32.ofNat i)) 256 F rfl hF ?_ ?_) ?_
+    (fun i => (({ repr := rows i, used := 256 } : Table), Int32.ofNat i)) 256 F
+    (by rw [rows_zero]; rfl) hF ?_ ?_) ?_
   · intro i hi
     have step : ∀ (c : UInt32) (n : Int32),
         (if (c &&& 1 != 0) = true then pure (Step.next ((3988292384 : UInt32) ^^^ c >>> 1, n))

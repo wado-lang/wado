@@ -287,7 +287,7 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
     simp only [Rout, hc, hc1]
     generalize hk : min ((len - 32768 * g) / 16) 2048 = nb at *
     have hnb : 0 < nb ∧ nb ≤ 2048 ∧ 32768 * g + 16 * nb ≤ len := by omega
-    simp (disch := omega) only [GE.ge, i32_sub, Nat.add_sub_add_left, i32_le, i32_shr4, ADLER_BLOCKS,
+    simp (disch := omega) only [GE.ge, i32_sub, Nat.add_sub_add_left, i32_le, i32_shr, Nat.reducePow, ADLER_BLOCKS,
       pure_bind, i32_lit, i32_min, hk]
     simp only [show 16 ≤ len - 32768 * g by omega, decide_true, Bool.not_true, Bool.false_eq_true,
       ↓reduceIte, «core:prelude/range.wado/core:prelude/range.wado/RangeExclusive<i32>^core:prelude/iter.wado/IntoIterator::into_iter»,

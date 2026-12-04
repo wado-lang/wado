@@ -280,7 +280,7 @@ def array_set_u8 (a : Array UInt8) (i : Int32) (v : UInt8) : M (Array UInt8) :=
 
 /-- Whether `[at, at + n)` lies in an array of `size`: Wasm's bounds test for
 `array.fill` and `array.copy`. -/
-private def inside (size : Nat) (at_ n : Int32) : Bool :=
+def inside (size : Nat) (at_ n : Int32) : Bool :=
   0 ≤ at_.toInt && 0 ≤ n.toInt && at_.toInt + n.toInt ≤ size
 
 /-- `builtin::array_fill(&mut a, offset, v, n)`: `a` with elements `offset` to
