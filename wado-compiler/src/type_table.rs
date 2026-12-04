@@ -1148,6 +1148,8 @@ impl TypeTable {
             | ResolvedType::Function { .. } => true,
             // A reference to nothing holds nothing, so it stays stackless.
             ResolvedType::Ref(_) | ResolvedType::MutRef(_) => !self.is_stackless(ty),
+            // Erasure makes a cell the `&mut` of what it holds.
+            ResolvedType::Shared(held) => !self.is_stackless(*held),
             // An extern handle is an `externref`, which holds no place to
             // write. An affine resource is its own box.
             ResolvedType::Resource { .. } => self.is_extern_handle(self.representation_head(ty)),

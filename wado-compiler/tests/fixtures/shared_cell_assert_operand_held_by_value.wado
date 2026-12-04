@@ -1,0 +1,30 @@
+// A `&` of a shared cell is a copy of the cell, so an `assert` operand of one
+// is held by value: nothing is boxed on the path the assertion passes.
+use { println, Stdout } from "core:cli";
+
+struct Holder {
+    flag: Shared<bool>,
+}
+
+fn sum_while_live(h: &Holder, n: i32) -> i32 {
+    let mut total = 0;
+    for let i of 0..<n {
+        assert !*h.flag, "live";
+        total += i;
+    }
+    return total;
+}
+
+export fn run() with Stdout {
+    let h = Holder { flag: builtin::black_box(Shared::new(false)) };
+    println(`${sum_while_live(&h, builtin::black_box(10))}`);
+}
+
+__DATA__
+{
+    "stdout": "45\n",
+    "wir_not_expect:O2": ["$Cell<$Cell<bool>>"],
+    "wir_contrast": {"O2": [
+        {"        assert !*h.flag, \"live\";\n": "        let mut flag = h.flag;\n        let _ = builtin::black_box(&mut flag);\n        assert !*flag, \"live\";\n"}
+    ]}
+}
