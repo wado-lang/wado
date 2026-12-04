@@ -84,9 +84,10 @@ impl BodyKey {
                 .find(|func| func.body.as_ref().is_some_and(|body| holds(&body.span)))
                 .map(|func| BodyKey::Own(func.id)),
             ItemBodies::Test(test) => holds(&test.body.span).then_some(BodyKey::Own(test.id)),
-            ItemBodies::Global(global) => {
-                holds(&global.initializer.span()).then_some(BodyKey::Own(global.id))
-            }
+            // From the initializer to the declaration's `;`, which an
+            // expression's own span may fall short of.
+            ItemBodies::Global(global) => holds(&global.initializer.span().merge(&global.span))
+                .then_some(BodyKey::Own(global.id)),
             ItemBodies::None => None,
         })
     }

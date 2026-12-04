@@ -2579,18 +2579,21 @@ mod tests {
         }
     }
 
-    /// An assignment's span reaches its value, so a syntax error there stands
-    /// in the global initializer holding it.
+    /// A syntax error anywhere in a global's initializer stands in it, past
+    /// where the initializer expression's own span ends.
     #[test]
-    fn a_syntax_error_in_an_assigned_value_stands_in_its_initializer() {
-        let kept = reified(
-            "global mut target: i32 = 0;
-             fn value(x: i32) -> i32 { return x; }
-             global init: () = target = value(,);
-             fn clean() -> i32 { return 1; }
-             export fn run() { clean(); }",
-        );
-        assert!(kept.unwrap().iter().any(|n| n == "clean"));
+    fn a_syntax_error_in_a_global_initializer_stands_in_it() {
+        for initializer in ["target = value(,)", "target = value as fn(i32, ,) -> i32"] {
+            let kept = reified(&format!(
+                "global mut target: i32 = 0;
+                 fn value(x: i32) -> i32 {{ return x; }}
+                 global init: () = {initializer};
+                 fn clean() -> i32 {{ return 1; }}
+                 export fn run() {{ clean(); }}"
+            ));
+            let kept = kept.unwrap_or_else(|| panic!("{initializer}"));
+            assert!(kept.iter().any(|n| n == "clean"), "{initializer}");
+        }
     }
 
     /// A declaration's own expression typed with the error type keeps its
