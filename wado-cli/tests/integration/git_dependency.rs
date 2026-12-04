@@ -303,22 +303,10 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     git_cfg(&sub, &["add", "-A"]);
     git_cfg(&sub, &["commit", "-q", "-m", "sub"]);
 
-    // A monorepo: `greet` reaches `shared` by `path`, and each holds a
-    // submodule; a third sits outside both packages.
-    let mono = root.join("mono");
-    fs::create_dir_all(&mono).unwrap();
-    git_cfg(&mono, &["init", "-q", "-b", "main"]);
-    for (dir, name, deps) in [
-        (
-            "pkgs/greet",
-            "greet",
-            "[dependencies]\nshared = { path = \"../shared\" }\n",
-        ),
-        ("pkgs/shared", "shared", ""),
-    ] {
-        fs::create_dir_all(mono.join(dir).join("src")).unwrap();
+    let package = |dir: &Path, name: &str, deps: &str| {
+        fs::create_dir_all(dir.join("src")).unwrap();
         fs::write(
-            mono.join(dir).join("wado.toml"),
+            dir.join("wado.toml"),
             format!(
                 "[package]\nnamespace = \"acme\"\nname = \"{name}\"\nversion = \"0.1.0\"\n\
                  lib = \"src/lib.wado\"\n\n{deps}"
@@ -326,18 +314,39 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
         )
         .unwrap();
         fs::write(
-            mono.join(dir).join("src/lib.wado"),
+            dir.join("src/lib.wado"),
             "export fn hello() -> String { return \"hi\"; }\n",
         )
         .unwrap();
-    }
+    };
     let sub_url = format!("file://{}", sub.display());
-    for path in [
-        "pkgs/greet/vendor/own",
-        "pkgs/shared/vendor/reached",
-        "vendor/other",
+
+    // `shared` is a package of its own repository, holding a submodule.
+    let shared = root.join("shared");
+    fs::create_dir_all(&shared).unwrap();
+    git_cfg(&shared, &["init", "-q", "-b", "main"]);
+    package(&shared, "shared", "");
+    git_cfg(&shared, &["submodule", "add", &sub_url, "vendor/reached"]);
+    git_cfg(&shared, &["add", "-A"]);
+    git_cfg(&shared, &["commit", "-q", "-m", "shared"]);
+
+    // A monorepo: `greet` holds a submodule and reaches `shared`, a submodule
+    // itself, by `path`; a third submodule sits outside both packages.
+    let mono = root.join("mono");
+    fs::create_dir_all(&mono).unwrap();
+    git_cfg(&mono, &["init", "-q", "-b", "main"]);
+    package(
+        &mono.join("pkgs/greet"),
+        "greet",
+        "[dependencies]\nshared = { path = \"../shared\" }\n",
+    );
+    let shared_url = format!("file://{}", shared.display());
+    for (url, path) in [
+        (&sub_url, "pkgs/greet/vendor/own"),
+        (&shared_url, "pkgs/shared"),
+        (&sub_url, "vendor/other"),
     ] {
-        git_cfg(&mono, &["submodule", "add", &sub_url, path]);
+        git_cfg(&mono, &["submodule", "add", url, path]);
     }
     git_cfg(&mono, &["add", "-A"]);
     git_cfg(&mono, &["commit", "-q", "-m", "mono with submodules"]);

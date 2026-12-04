@@ -212,9 +212,9 @@ fn check_out(url: &str, version: &str, sha: &str) -> Result<Checkout, ProviderEr
 }
 
 /// [`materialize`], then check out the submodules the package in `directory`
-/// reads (see [`package_dirs`]), returning the worktree's absolute path. The
-/// rest of the repository's submodules stay out: a monorepo's vendored test
-/// suites are not its packages' source.
+/// reads (see [`check_out_package_submodules`]), returning the worktree's
+/// absolute path. The rest of the repository's submodules stay out: a
+/// monorepo's vendored test suites are not its packages' source.
 pub fn materialize_package(
     url: &str,
     version: &str,
@@ -231,18 +231,7 @@ pub fn materialize_package(
     if marker.is_file() {
         return Ok(worktree);
     }
-    let dirs = package_dirs(&worktree, directory)?;
-    let mut args = vec![
-        "-c",
-        LONG_PATHS,
-        "submodule",
-        "update",
-        "--init",
-        "--recursive",
-        "--",
-    ];
-    args.extend(dirs.iter().map(String::as_str));
-    run_git(Some(&worktree), &args)?;
+    check_out_package_submodules(&worktree, directory)?;
     let parent = marker
         .parent()
         .expect("a package marker lies in a directory");
@@ -255,12 +244,16 @@ pub fn materialize_package(
 /// dependency's own files may pass; elsewhere git ignores it.
 const LONG_PATHS: &str = "core.longpaths=true";
 
-/// The directories, relative to `worktree` and `/`-separated, of the package in
-/// `directory` and of every package it reaches by `path` from its
-/// `[dependencies]` or `[build-dependencies]`: what compiling it reads. A `path`
-/// out of the worktree holds none of its submodules, and a `path` naming a file
-/// is a pathspec that matches none.
-fn package_dirs(worktree: &Path, directory: Option<&str>) -> Result<Vec<String>, ProviderError> {
+/// Check out the submodules inside the package in `directory` and inside every
+/// package it reaches by `path` from its `[dependencies]` or
+/// `[build-dependencies]`: what compiling it reads. A directory's submodules
+/// are checked out before its manifest is read, since a package reached by
+/// `path` may be a submodule itself. A `path` out of the worktree holds none of
+/// its submodules, and a `path` naming a file is a pathspec that matches none.
+fn check_out_package_submodules(
+    worktree: &Path,
+    directory: Option<&str>,
+) -> Result<(), ProviderError> {
     let worktree = normalize_path(worktree);
     let mut dirs = vec![normalize_path(
         &worktree.join(directory.unwrap_or("").trim_matches('/')),
@@ -268,6 +261,24 @@ fn package_dirs(worktree: &Path, directory: Option<&str>) -> Result<Vec<String>,
     let mut next = 0;
     while let Some(dir) = dirs.get(next).cloned() {
         next += 1;
+        let rel = slash_separated(
+            dir.strip_prefix(&worktree)
+                .expect("`check_git_directory` keeps `directory` in the worktree"),
+        );
+        let pathspec = if rel.is_empty() { "." } else { rel.as_str() };
+        run_git(
+            Some(&worktree),
+            &[
+                "-c",
+                LONG_PATHS,
+                "submodule",
+                "update",
+                "--init",
+                "--recursive",
+                "--",
+                pathspec,
+            ],
+        )?;
         if dir.is_file() {
             continue;
         }
@@ -294,16 +305,7 @@ fn package_dirs(worktree: &Path, directory: Option<&str>) -> Result<Vec<String>,
             }
         }
     }
-    Ok(dirs
-        .iter()
-        .map(|dir| {
-            let rel = slash_separated(
-                dir.strip_prefix(&worktree)
-                    .expect("`check_git_directory` keeps `directory` in the worktree"),
-            );
-            if rel.is_empty() { ".".to_string() } else { rel }
-        })
-        .collect())
+    Ok(())
 }
 
 /// Rebuild the worktree from scratch at `sha`: clear any partial leftover and
