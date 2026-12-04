@@ -230,9 +230,9 @@ macro "steps" : tactic => `(tactic| repeat (first
 /-- What `crc32_combine` computes for a length `L` past zero. -/
 theorem combine_yields (c1 c2 : UInt32) (L F : Nat) (hL : 0 < L) (hL' : L < 2 ^ 31) (hF : 32 < F)
     (H : Mem → Prop) :
-    Yields F (crc32_combine c1 c2 (Int32.ofNat L)) (bits (8 * L) c1 ^^^ c2) H := by
-  simp (disch := omega) only [crc32_combine, i32_lit, i32_le, show ¬ L ≤ 0 by omega,
-    decide_false, Bool.false_eq_true, ↓reduceIte]
+    Yields F («crc32_combine$unchecked» c1 c2 (Int32.ofNat L)) (bits (8 * L) c1 ^^^ c2) H := by
+  simp (disch := omega) only [«crc32_combine$unchecked», i32_lit, i32_beq,
+    show (L = 0) = False by simp; omega, decide_false, Bool.false_eq_true, ↓reduceIte]
   refine Yields.bind (filled_yields 32 F (by decide) H) ?_
   refine Yields.bind (filled_yields 32 F (by decide) H) ?_
   refine Yields.bind (set_yields _ 32 (by simp) (by decide) 0 F (by decide) _ H) ?_
@@ -353,16 +353,26 @@ theorem crc32_combine_eq (x y : ByteArray) (hy : y.size < 2 ^ 31) (mem : Mem) (F
     (hF : 32 < F) :
     crc32_combine (Zlib.crc32 x) (Zlib.crc32 y) (Int32.ofNat y.size) mem F
       = .ok (Zlib.crc32 (x ++ y), mem) := by
-  rw [crc32_append]
+  simp (disch := omega) only [crc32_append, crc32_combine, i32_lit, GE.ge, i32_le, Nat.zero_le,
+    decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   by_cases h0 : y.size = 0
   · have hy0 : Zlib.crc32 y = 0 := by
       rw [Zlib.crc32_eq_spec, Zlib.crc32Spec, foldl_go, h0, go, UInt32.xor_self]
-    simp only [crc32_combine, h0, hy0, i32_lit, i32_le 0 0 (by decide) (by decide), Nat.le_refl,
+    simp only [«crc32_combine$unchecked», h0, hy0, i32_lit, i32_beq 0 0 (by decide) (by decide),
       decide_true, ↓reduceIte, Nat.mul_zero, UInt32.xor_zero]
     rfl
   · exact combine_yields _ _ y.size F (by omega) hy hF (fun _ => True) mem trivial
 
 /-- info: 'TranslatedCrc32Combine.crc32_combine_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms crc32_combine_eq
+
+/-- info: 'TranslatedCrc32Combine.crc32_append' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms crc32_append
+
+/-- info: 'TranslatedCrc32Combine.times_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms times_yields
+
+/-- info: 'TranslatedCrc32Combine.square_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms square_yields
 
 end TranslatedCrc32Combine

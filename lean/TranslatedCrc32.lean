@@ -217,4 +217,10 @@ theorem crc32_eq (data : ByteArray) (buf : «core:linear/ListView<u8>») (P F : 
 /-- info: 'TranslatedCrc32.crc32_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms crc32_eq
 
+/-- info: 'TranslatedCrc32.checked_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms checked_yields
+
+/-- info: 'TranslatedCrc32.table_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms table_yields
+
 end TranslatedCrc32

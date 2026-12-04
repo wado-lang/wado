@@ -215,6 +215,21 @@ its five extra bits reach 32 values for the 31 lengths 227 to 257, and the 32nd,
 258, belongs to code 285. -/
 theorem lengthRows_tight : lengthRows.zipIdx.all (fun (r, i) => (i == 27) != r.tight) := by decide
 
+/-- info: 'Zlib.lengthRows_cover' depends on axioms: [propext] -/
+#guard_msgs in #print axioms lengthRows_cover
+
+/-- info: 'Zlib.distanceRows_cover' depends on axioms: [propext] -/
+#guard_msgs in #print axioms distanceRows_cover
+
+/-- info: 'Zlib.distanceRows_tight' does not depend on any axioms -/
+#guard_msgs in #print axioms distanceRows_tight
+
+/-- info: 'Zlib.rows_extra' does not depend on any axioms -/
+#guard_msgs in #print axioms rows_extra
+
+/-- info: 'Zlib.lengthRows_tight' does not depend on any axioms -/
+#guard_msgs in #print axioms lengthRows_tight
+
 /-- The value a row's code and extra bits stand for; none where the extra bits
 reach past the row, which only code 284's value 31 does. -/
 def Row.value (r : Row) : Dec Nat := do

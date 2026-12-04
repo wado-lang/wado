@@ -23,13 +23,13 @@ second input's length `n`. Its twelve cases, one for each way the two
 reductions can go, each run `omega` over the sums. -/
 theorem combine_yields (a1 b1 a2 b2 n F : Nat) (ha1 : a1 < 65521) (hb1 : b1 < 65521)
     (ha2 : a2 < 65521) (hb2 : b2 < 65521) (hn : n < 2 ^ 31) (H : Mem → Prop) :
-    Yields F (adler32_combine (UInt32.ofNat (b1 * 65536 + a1)) (UInt32.ofNat (b2 * 65536 + a2))
+    Yields F («adler32_combine$unchecked» (UInt32.ofNat (b1 * 65536 + a1)) (UInt32.ofNat (b2 * 65536 + a2))
         (Int32.ofNat n))
       (UInt32.ofNat (((n % 65521) * a1 % 65521 + b1 + b2 + 65521 - n % 65521) % 65521 * 65536
         + (a1 + a2 + 65520) % 65521)) H := by
   have hr := Nat.mod_lt n (show 65521 > 0 by decide)
   have hra : n % 65521 * a1 < 65521 * 65521 := Nat.mul_lt_mul'' hr ha1
-  simp (disch := omega) only [adler32_combine, low_half, high_half]
+  simp (disch := omega) only [«adler32_combine$unchecked», low_half, high_half]
   simp (disch := omega) only [i32_lit, i32_rem, pure_bind, cast_i32_u32, u32_lit, u32_mul, u32_rem,
     u32_add]
   generalize n % 65521 = r at hr hra ⊢
@@ -81,7 +81,8 @@ theorem adler32_combine_eq (x y : ByteArray) (hy : y.size < 2 ^ 31) (mem : Mem) 
       = .ok (Zlib.adler32 (x ++ y), mem) := by
   have hx := go_mod_lt x x.size 0 1 0 (by decide) (by decide)
   have hy2 := go_mod_lt y y.size 0 1 0 (by decide) (by decide)
-  simp only [spec_eq_G, G_append]
+  simp (disch := omega) only [spec_eq_G, G_append, adler32_combine, i32_lit, GE.ge, i32_le,
+    Nat.zero_le, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   refine (combine_yields _ _ _ _ y.size F hx.1 hx.2 hy2.1 hy2.2 hy (fun _ => True) mem trivial).trans
     (congrArg (fun v => Except.ok (v, mem)) ?_)
   simp only [G]
@@ -96,5 +97,11 @@ theorem adler32_combine_eq (x y : ByteArray) (hy : y.size < 2 ^ 31) (mem : Mem) 
 
 /-- info: 'TranslatedAdler32Combine.adler32_combine_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms adler32_combine_eq
+
+/-- info: 'TranslatedAdler32Combine.combine_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms combine_yields
+
+/-- info: 'TranslatedAdler32Combine.go_raw_shift' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms go_raw_shift
 
 end TranslatedAdler32Combine

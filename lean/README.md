@@ -108,8 +108,7 @@ the repository. Last, it builds `TranslatedLoops.lean`, `TranslatedTraps.lean`,
 whose checks run the translations on the same inputs as the Wado tests, and
 `TranslatedAdler32.lean`, `TranslatedAdler32Combine.lean`,
 `TranslatedCrc32.lean` and `TranslatedCrc32Combine.lean`, whose proofs fail to
-build
-if the translation stops matching them.
+build if the translation stops matching them.
 
 ### What is proved
 

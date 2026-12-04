@@ -304,6 +304,16 @@ test "crc32_combine" {
     assert c_full == c_joined, "crc32_combine must match full checksum";
 }
 
+#[expect_trap]
+test "adler32_combine refuses a negative length" {
+    adler32_combine(adler32_init(), adler32_init(), builtin::black_box(-1));
+}
+
+#[expect_trap]
+test "crc32_combine refuses a negative length" {
+    crc32_combine(crc32_init(), crc32_init(), builtin::black_box(-1));
+}
+
 test "inflate zlib Hello" {
     let expected: ByteList = [72, 101, 108, 108, 111];
     let compressed: ByteList = [120, 156, 243, 72, 205, 201, 201, 7, 0, 5, 140, 1, 245];
