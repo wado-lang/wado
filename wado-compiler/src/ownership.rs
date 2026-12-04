@@ -10,6 +10,8 @@ use crate::ast::{
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::symbol::{Symbol, SymbolKind};
 
+pub(crate) mod tir_modes;
+
 /// Whether `symbol` is a variable, a local or a global: what
 /// [`BodyFacts::names_variable`] asks of the symbol an identifier names.
 pub(crate) fn is_variable(symbol: &Symbol) -> bool {

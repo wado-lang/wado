@@ -627,6 +627,38 @@ struct ReifyFacts<'r, 'a> {
     affine_params: &'r [tir::TypeId],
 }
 
+impl ownership::tir_modes::TirFacts for ReifyFacts<'_, '_> {
+    fn is_affine(&self, ty: tir::TypeId) -> bool {
+        self.reify.tysys.is_affine(ty, self.affine_params)
+    }
+
+    fn is_mut_ref(&self, ty: tir::TypeId) -> bool {
+        self.reify.tysys.type_table.borrow().represents_mut_ref(ty)
+    }
+}
+
+/// TEMPORARY: what the TIR modes disagree with reify's marks on.
+struct ModeMismatches<'r, 'a> {
+    facts: &'r ReifyFacts<'r, 'a>,
+    found: Vec<String>,
+}
+
+impl ownership::tir_modes::ModeVisitor for ModeMismatches<'_, '_> {
+    fn decided(&mut self, expr: &TirExpr, mode: ownership::OperandMode, moved: bool) {
+        let moves = ownership::tir_modes::is_place(expr)
+            && mode == ownership::OperandMode::Consume
+            && ownership::tir_modes::TirFacts::is_affine(self.facts, expr.type_id);
+        if moves != moved {
+            self.found.push(format!(
+                "{}:{} moves={moves} moved={moved} {:?}",
+                expr.span.line,
+                expr.span.column,
+                std::mem::discriminant(&expr.kind)
+            ));
+        }
+    }
+}
+
 // Ownership reads the recorded type itself: a value holding an `Option<!>`
 // moves as the type it widens to does.
 impl ownership::BodyFacts for ReifyFacts<'_, '_> {
@@ -818,6 +850,29 @@ impl<'a> Reify<'a> {
             affine_params,
         }));
         util::replaced(self, |this| &mut this.body_ownership, ownership, reify).0
+    }
+
+    /// TEMPORARY: panic where the TIR modes disagree with reify's marks.
+    fn crosscheck_modes(&self, body: &TirBlock, affine_params: &[tir::TypeId]) {
+        let facts = ReifyFacts {
+            reify: self,
+            affine_params,
+        };
+        let mut walk = ownership::tir_modes::TirModeWalk::new(
+            &facts,
+            ModeMismatches {
+                facts: &facts,
+                found: Vec::new(),
+            },
+        );
+        walk.body(body);
+        for found in walk.into_visitor().found {
+            crate::compiler_trace!(
+                "tir_modes",
+                "{}:{found}",
+                self.current_module_source.source_path()
+            );
+        }
     }
 
     /// Answer `ask` about the body being reified; outside one, nothing moves.
@@ -1671,7 +1726,11 @@ impl<'a> Reify<'a> {
             let affine_params = self
                 .ann_fn_affine_params(func.id)
                 .expect("a walked body records its affine parameters");
-            self.with_body_ownership(b, affine_params, |this| this.reify_block(b, &mut ctx, None))
+            let block = self.with_body_ownership(b, affine_params.clone(), |this| {
+                this.reify_block(b, &mut ctx, None)
+            });
+            self.crosscheck_modes(&block, &affine_params);
+            block
         });
 
         // Projected while the type-param scope was alive, so defaults are
@@ -2024,6 +2083,7 @@ impl<'a> Reify<'a> {
         let body = self.with_body_ownership(&test_decl.body, Vec::new(), |this| {
             this.reify_block(&test_decl.body, &mut ctx, None)
         });
+        self.crosscheck_modes(&body, &[]);
 
         let tir_func = TirFunction {
             module_source: ModuleSource::default(),
