@@ -2670,7 +2670,7 @@ struct Events<'w, 'a> {
     /// Each read of a local that may take a `&` to it: not one lent `&mut`,
     /// unless the call returns a reference, where it returns.
     reads: Vec<(usize, u32)>,
-    /// Each local named, lent or not, at the end of the innermost statement
+    /// Each local named, lent or not, just after the innermost statement
     /// naming it that is not a block's tail: a value an argument reads is
     /// consumed only once the call runs, after every later argument.
     uses: Vec<(usize, u32)>,
