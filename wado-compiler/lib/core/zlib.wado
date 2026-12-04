@@ -2723,7 +2723,7 @@ fn zlib_wrap(deflated: &ByteList, level: i32, checksum: u32) -> ByteList {
 }
 
 fn zlib_compress(input: &ByteList, level: i32, strategy: i32) -> ByteList {
-    // The checksum runs a vector at a time over the copy the matcher reads.
+    // One copy into linear memory serves the checksum and, above level 0, the matcher.
     let lowered = lower_padded(input);
     let checksum = adler32(adler32_init(), &lowered, 0, input.len());
     let deflated = if level == 0 { deflate_stored(input) } else { deflate_lowered(input, lowered, level, strategy) };
