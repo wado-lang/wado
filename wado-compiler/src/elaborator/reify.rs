@@ -87,6 +87,7 @@ use crate::hashmap;
 use crate::lexer::defaults_to_float;
 use crate::name::{
     DeclaredHead, LocalMethodName, MethodName, assert_capture_name, assert_seen_name,
+    defaults_holder_name,
     assert_text_name, constant_pattern_local_name, deref_capture_name, display_function_name,
     effect_default_impl_name, for_body_label, mangle_local_item_name, minted_name, minted_what,
     range_local_name, template_block_label, template_hole_local, test_function_name,
@@ -1037,7 +1038,7 @@ impl<'a> Reify<'a> {
             }
             match item {
                 Item::Function(func) => {
-                    let mut tir_func = self.reify_function(func);
+                    let (mut tir_func, holder) = self.reify_function(func);
                     let twin = unchecked_twin(
                         func,
                         &mut tir_func,
@@ -1045,8 +1046,8 @@ impl<'a> Reify<'a> {
                         &mut self.tysys.type_table.borrow_mut(),
                     );
                     tir_module.add_function(tir_func);
-                    if let Some(twin) = twin {
-                        tir_module.add_function(twin);
+                    for synthesized in twin.into_iter().chain(holder) {
+                        tir_module.add_function(synthesized);
                     }
                 }
                 Item::Struct(struct_decl) => {
@@ -1520,8 +1521,61 @@ impl<'a> Reify<'a> {
     }
 
     /// Reify a free function.
-    fn reify_function(&mut self, func: &ast::Function) -> TirFunction {
-        self.reify_callable(func, func.name.clone())
+    /// A function, and the holder of its parameter defaults where it declares
+    /// one.
+    fn reify_function(&mut self, func: &ast::Function) -> (TirFunction, Option<TirFunction>) {
+        let tir_func = self.reify_callable(func, func.name.clone());
+        let holder = self.reify_defaults_holder(func, &func.name, &tir_func);
+        (tir_func, holder)
+    }
+
+    /// The holder of `decl`'s parameter defaults, `None` where it declares
+    /// none. Each default is a statement of its own, reified with the
+    /// parameters ahead of it bound, as the declaring walk resolved it.
+    /// `display_name` names the walk's frame, and `of` is what reify emitted
+    /// from `decl`, whose shape the holder takes.
+    fn reify_defaults_holder(
+        &mut self,
+        decl: &ast::Function,
+        display_name: &str,
+        of: &TirFunction,
+    ) -> Option<TirFunction> {
+        if decl.params.iter().all(|param| param.default.is_none()) {
+            return None;
+        }
+        let mut ctx = FunctionContext::new(TypeTable::UNIT, display_name.to_string());
+        let mut stmts = Vec::new();
+        let params = (decl.params.iter().zip(&of.params))
+            .map(|(param, bound)| {
+                if let Some(default) = &param.default {
+                    let value = self.with_expr_ownership(default, |this| {
+                        this.reify_expr(default, &mut ctx, Some(bound.type_id))
+                    });
+                    stmts.push(TirStmt::new(TirStmtKind::Expr(value), default.span()));
+                }
+                bind_param(param, bound.type_id, &mut ctx)
+            })
+            .collect();
+        Some(TirFunction {
+            name: defaults_holder_name(&of.name),
+            def_id: None,
+            kind: tir::FunctionKind::DefaultsHolder {
+                of: of.def_id.expect("a function declaring a default is declared"),
+            },
+            is_export: false,
+            is_async: false,
+            export_name: None,
+            compiler_item: None,
+            method_info: None,
+            params,
+            return_type: TypeTable::UNIT,
+            task_return_type: None,
+            body: Some(TirBlock::new(stmts, decl.params_span)),
+            local_count: ctx.local_count(),
+            locals: ctx.locals.clone(),
+            address_taken_locals: ctx.address_taken_locals,
+            ..of.clone()
+        })
     }
 
     /// A function or method as its declaring walk resolved it, not yet placed on
@@ -1539,33 +1593,16 @@ impl<'a> Reify<'a> {
         let param_types = self
             .ann_fn_param_types(func.id)
             .expect("the declaring walk records param types for every function reify emits");
-        let mut params = Vec::with_capacity(func.params.len());
-        for (p_idx, param) in func.params.iter().enumerate() {
-            let type_id = *param_types
-                .get(p_idx)
-                .expect("the declaring walk records one param type per func.params entry");
-            let name = if matches!(param.self_kind, ast::SelfKind::None) {
-                param.name.clone()
-            } else {
-                "self".to_string()
-            };
-            // A default is reified at each call site: one reified here would put
-            // its value local in this `ctx`, shadowing the parameter at -O0.
-            let local_index = ctx.add_local_at(
-                name.clone(),
-                type_id,
-                param.is_mut,
-                Some(param.id),
-                param.name_span,
-            );
-            params.push(TirParam {
-                name,
-                type_id,
-                local_index,
-                is_mut: param.is_mut,
-                span: param.span,
-            });
-        }
+        assert_eq!(
+            param_types.len(),
+            func.params.len(),
+            "the declaring walk records one param type per parameter"
+        );
+        // A default is reified in its holder: one reified here would put its
+        // value local in this `ctx`, shadowing the parameter at -O0.
+        let params = (func.params.iter().zip(&param_types))
+            .map(|(param, &type_id)| bind_param(param, type_id, &mut ctx))
+            .collect();
 
         let body = func.body.as_ref().map(|b| {
             let affine_params = self
@@ -1680,7 +1717,8 @@ impl<'a> Reify<'a> {
             if self.faulted(BodyKey::Own(method.id)) {
                 continue;
             }
-            let mut tir_func = self.reify_method(method, &facts, concrete_owner.as_ref(), origin);
+            let (mut tir_func, holder) =
+                self.reify_method(method, &facts, concrete_owner.as_ref(), origin);
             let twin = unchecked_twin(
                 method,
                 &mut tir_func,
@@ -1689,6 +1727,7 @@ impl<'a> Reify<'a> {
             );
             out.push(tir_func);
             out.extend(twin);
+            out.extend(holder);
         }
         out
     }
@@ -1701,7 +1740,11 @@ impl<'a> Reify<'a> {
     ) {
         for method in default_impl_methods(owner, methods) {
             if !self.faulted(BodyKey::Own(method.id)) {
-                tir_module.add_function(self.reify_function(&method));
+                let (tir_func, holder) = self.reify_function(&method);
+                tir_module.add_function(tir_func);
+                if let Some(holder) = holder {
+                    tir_module.add_function(holder);
+                }
             }
         }
     }
@@ -1790,7 +1833,7 @@ impl<'a> Reify<'a> {
                 continue;
             };
 
-            let mut tir_func = self.with_perspective(
+            let (mut tir_func, mut holder) = self.with_perspective(
                 trait_module.clone(),
                 trait_items,
                 sem,
@@ -1807,7 +1850,11 @@ impl<'a> Reify<'a> {
             // A trait's default method is part of the implementation, so it is
             // public whatever its declaration says.
             tir_func.visibility = Visibility::Public;
+            if let Some(holder) = &mut holder {
+                holder.name = defaults_holder_name(&tir_func.name);
+            }
             out.push(tir_func);
+            out.extend(holder);
         }
 
         out
@@ -1826,7 +1873,7 @@ impl<'a> Reify<'a> {
         // sites resolve it directly (mirroring a monomorphized instance).
         concrete_owner: Option<&FqTypeName>,
         origin: DefId,
-    ) -> TirFunction {
+    ) -> (TirFunction, Option<TirFunction>) {
         let mut impl_type_params: Vec<TirTypeParam> =
             self.ann_method_impl_type_params(func.id).expect(
                 "resolve_method records the impl-type-param scheme for every \
@@ -1863,13 +1910,14 @@ impl<'a> Reify<'a> {
             impl_type_params = Vec::new();
         }
 
-        let mut tir_func = self.reify_callable(func, display_name);
+        let mut tir_func = self.reify_callable(func, display_name.clone());
         tir_func.name = mangled_name;
         tir_func.is_export = false;
         tir_func.place_in_impl(origin, &self.tysys.type_table.borrow());
         tir_func.impl_type_params = impl_type_params;
         tir_func.method_info = Some(method_info);
-        tir_func
+        let holder = self.reify_defaults_holder(func, &display_name, &tir_func);
+        (tir_func, holder)
     }
 
     /// Reify a `test "…" { … }` block. Returns the synthesised
@@ -11398,6 +11446,28 @@ fn bind_trait_contracts(
         }
     }
     methods
+}
+
+/// `param` bound in `ctx` as the next of its function's parameters.
+fn bind_param(param: &ast::Param, type_id: TypeId, ctx: &mut FunctionContext) -> TirParam {
+    let name = match param.self_kind {
+        ast::SelfKind::None => param.name.clone(),
+        ast::SelfKind::Value | ast::SelfKind::Ref | ast::SelfKind::MutRef => RECEIVER.to_string(),
+    };
+    let local_index = ctx.add_local_at(
+        name.clone(),
+        type_id,
+        param.is_mut,
+        Some(param.id),
+        param.name_span,
+    );
+    TirParam {
+        name,
+        type_id,
+        local_index,
+        is_mut: param.is_mut,
+        span: param.span,
+    }
 }
 
 /// A call to `callee`, passing it `func`'s parameters and type parameters,

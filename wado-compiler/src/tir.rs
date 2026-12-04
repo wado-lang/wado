@@ -2933,6 +2933,11 @@ pub enum FunctionKind {
     UncheckedTwin { of: DefId },
     /// `F$contract_report{k}`: reports a failed `contract` clause, then traps.
     ContractReport,
+    /// The parameter defaults of the function `of` declares, each reified once
+    /// as a statement of a body taking its parameters, as the declaration's
+    /// walk resolved it. Checks read it; nothing calls it, and the prune after
+    /// them drops it.
+    DefaultsHolder { of: DefId },
     /// Auto-derived `fn(..)^Inspect::inspect` dispatch stub. The TIR body is
     /// `unreachable()` — enough to register the function and resolve calls to
     /// it — and WIR build supplies the real one, a `call_ref` through
