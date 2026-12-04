@@ -545,7 +545,10 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
     let is_kiln_generator = project
         .world_registry
         .is_generator_world(&project.target_world);
-    validate_exports_representable(project, &entry_type_table)?;
+    // The test world's component carries its tests, not the `export fn`s.
+    if selected_world.is_some() {
+        validate_exports_representable(project, &entry_type_table)?;
+    }
 
     // Collect adapters in a read-only pass (synthesize_export_binding needs &tir_modules)
     let mut export_adapters: Vec<(String, String, Rc<RefCell<TirFunction>>)> = Vec::new();
@@ -734,11 +737,7 @@ fn synthesize_guest_callback_bindings(project: &mut Package) {
             .find(|f| f.borrow().name == callback.wrapper)
             .expect("the wrapper is synthesized with its callback")
             .clone();
-        let params: Vec<(String, Type)> = info
-            .params
-            .iter()
-            .map(|(name, _, ty)| (name.clone(), ty.clone()))
-            .collect();
+        let params = info.wado_params();
         let env = ExportBindingEnv {
             tir_modules: &project.tir_modules,
             type_table: &entry_type_table,

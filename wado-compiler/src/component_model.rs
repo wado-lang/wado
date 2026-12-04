@@ -738,6 +738,14 @@ pub struct WorldFunctionSite {
 }
 
 impl CmFunctionInfo {
+    /// Each parameter by its Wado name.
+    pub fn wado_params(&self) -> Vec<(String, Type)> {
+        self.params
+            .iter()
+            .map(|(name, _, ty)| (name.clone(), ty.clone()))
+            .collect()
+    }
+
     /// The core function this import lowers to.
     pub fn local_alias_name(&self) -> String {
         cm_import_alias(&self.cm_identifier())
@@ -3827,12 +3835,13 @@ impl CmInterfaceRegistry {
         let methods = functions
             .iter()
             .map(|f| {
-                let params: Vec<(String, Type)> = f
-                    .params
-                    .iter()
-                    .map(|(name, _, ty)| (name.clone(), ty.clone()))
-                    .collect();
-                export_method(&f.method_name, f.is_async, &params, &f.return_type, self)
+                export_method(
+                    &f.method_name,
+                    f.is_async,
+                    &f.wado_params(),
+                    &f.return_type,
+                    self,
+                )
             })
             .collect();
         Some(InterfaceExportLookup {

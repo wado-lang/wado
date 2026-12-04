@@ -446,11 +446,9 @@ fn emission_phase(kind: ImportKind) -> u8 {
     }
 }
 
-/// Collect the CM interface FQs a world export's boundary type references, so a
-/// resource-defining interface is imported when an export's signature needs its
-/// types even if no function of it is called.
 /// Each named type `ty` reaches, by the interface declaring it and its Wado
-/// name.
+/// name, so that interface is imported when an export's signature needs its
+/// types even if no function of it is called.
 fn collect_export_named_types(ty: &CmExportType, out: &mut IndexSet<(String, String)>) {
     match ty {
         CmExportType::Unit => {}
