@@ -50,16 +50,6 @@ theorem combine_yields (a1 b1 a2 b2 n F : Nat) (ha1 : a1 < 65521) (hb1 : b1 < 65
 
 /-! ## The sums of a concatenation -/
 
-theorem go_congr {β} (f : β → UInt8 → β) (d e : ByteArray) (n q r : Nat) (s : β)
-    (h : ∀ i < n, d[q + i]! = e[r + i]!) : go f d n q s = go f e n r s := by
-  induction n generalizing q r s with
-  | zero => rfl
-  | succ n ih =>
-    have h0 := h 0 (by omega)
-    rw [Nat.add_zero, Nat.add_zero] at h0
-    rw [go, go, h0, ih (q + 1) (r + 1) _ fun i hi => by
-      rw [Nat.add_assoc, Nat.add_assoc, Nat.add_comm 1 i]; exact h (i + 1) (by omega)]
-
 /-- From `(a, b)`, `n` raw steps add what they add from `(0, 0)`, plus `a` to
 the second sum once per byte. -/
 theorem go_raw_shift (data : ByteArray) (n q a b : Nat) :

@@ -5,9 +5,8 @@ import Wado.Prelude
 
 What a proof needs to run a translation step by step: `Yields` and the loop
 rule, folds over a range of bytes, the integer operations on values that do not
-wrap, loads from linear
-memory that holds known bytes, and the SIMD operations on vectors whose lanes
-do not wrap.
+wrap, loads from linear memory that holds known bytes, and the SIMD operations
+on vectors whose lanes do not wrap.
 -/
 
 namespace Wado
@@ -85,6 +84,16 @@ theorem go_add {β} (f : β → UInt8 → β) (data : ByteArray) (m n q s) :
 theorem go_succ {β} (f : β → UInt8 → β) (data : ByteArray) (n q s) :
     go f data (n + 1) q s = f (go f data n q s) data[q + n]! := by
   rw [go_add]; rfl
+
+theorem go_congr {β} (f : β → UInt8 → β) (d e : ByteArray) (n q r : Nat) (s : β)
+    (h : ∀ i < n, d[q + i]! = e[r + i]!) : go f d n q s = go f e n r s := by
+  induction n generalizing q r s with
+  | zero => rfl
+  | succ n ih =>
+    have h0 := h 0 (by omega)
+    rw [Nat.add_zero, Nat.add_zero] at h0
+    rw [go, go, h0, ih (q + 1) (r + 1) _ fun i hi => by
+      rw [Nat.add_assoc, Nat.add_assoc, Nat.add_comm 1 i]; exact h (i + 1) (by omega)]
 
 theorem foldl_go {β} (data : ByteArray) (f : β → UInt8 → β) (s : β) :
     data.foldl f s = go f data data.size 0 s := by
