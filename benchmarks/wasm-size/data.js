@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796359769699,
+  "lastUpdate": 1796366519768,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -87221,6 +87221,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/8cfee99eb987bc6d1a8a3bdbffd3f9a95809bf0c"
         },
         "date": 1796359768725,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3502,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7735,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27632,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332795,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "091d36aa5b0225cf1597e9d03cb6136d9a7079d1",
+          "message": "Merge pull request #2893 from wado-lang/elaborator-reify-per-body-faults\n\nrefactor(elaborator): a fault costs reify one body, not its module",
+          "timestamp": "2026-12-04T15:26:14+09:00",
+          "tree_id": "7d3ab1cc38f5a3e7faa1e486228ff7d1a590cc14",
+          "url": "https://github.com/wado-lang/wado/commit/091d36aa5b0225cf1597e9d03cb6136d9a7079d1"
+        },
+        "date": 1796366519256,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
