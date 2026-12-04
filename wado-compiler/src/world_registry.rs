@@ -9,7 +9,8 @@
 use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::ast::{
-    Attribute, CmImport, Type, WorldDecl, WorldExport, WorldExportFn, WorldImport, cm_import_of,
+    Attribute, CmImport, Type, WorldDecl, WorldExport, WorldExportFn, WorldImport,
+    cm_function_path, cm_import_of,
 };
 use crate::component_model::CmInterfaceRegistry;
 use crate::defs::DefId;
@@ -227,6 +228,69 @@ pub struct ExportMapping {
     pub function_name: String,
 }
 
+/// An export a function provides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provided<'a> {
+    /// The selected world's export of this name.
+    World(&'a str),
+    /// The function `name` of the interface `fq`, exported on its own.
+    Interface { fq: &'a str, name: &'a str },
+}
+
+/// An export of the component.
+#[derive(Debug, Clone, Copy)]
+pub enum ComponentExport<'a> {
+    /// One the selected world declares.
+    World(&'a WorldExportInfo),
+    /// A function of an interface `export(…)` maps a function onto on its own.
+    Interface(&'a WorldExportInfo),
+}
+
+impl<'a> ComponentExport<'a> {
+    #[must_use]
+    pub fn info(self) -> &'a WorldExportInfo {
+        match self {
+            Self::World(info) | Self::Interface(info) => info,
+        }
+    }
+
+    /// What tells it apart from the component's other exports, and names its
+    /// binding: a world's own `respond` and `core:worker/respond`'s are two.
+    #[must_use]
+    pub fn key(self) -> String {
+        match self {
+            Self::World(info) => info.name.clone(),
+            Self::Interface(info) => cm_function_path(self.interface_fq(), &info.name),
+        }
+    }
+
+    /// Whether the selected world declares it.
+    #[must_use]
+    pub fn is_world(self) -> bool {
+        matches!(self, Self::World(_))
+    }
+
+    /// Whether it is `provided`.
+    #[must_use]
+    pub fn is(self, provided: Provided<'_>) -> bool {
+        match (self, provided) {
+            (Self::World(info), Provided::World(name)) => info.name == name,
+            (Self::Interface(info), Provided::Interface { fq, name }) => {
+                self.interface_fq() == fq && info.name == name
+            }
+            (Self::World(_), Provided::Interface { .. })
+            | (Self::Interface(_), Provided::World(_)) => false,
+        }
+    }
+
+    fn interface_fq(self) -> &'a str {
+        self.info()
+            .from_interface_fq
+            .as_deref()
+            .expect("an interface's export names the interface")
+    }
+}
+
 /// Every `export(World::name)` in the entry module.
 #[derive(Debug, Clone, Default)]
 pub struct ExportMappings(Vec<ExportMapping>);
@@ -243,29 +307,32 @@ impl ExportMappings {
         self.0.iter()
     }
 
-    /// The export of `world` that `func` provides: the one `export(…)` maps it
-    /// to, none when `export(…)` maps it only to other worlds, and otherwise
-    /// its own name when it is an `export fn`. An export of an interface
-    /// mapped on its own is one of every world's.
-    #[must_use]
-    pub fn provided_export<'a>(&'a self, world: &str, func: &'a TirFunction) -> Option<&'a str> {
-        if !func.is_export {
-            return None;
-        }
+    /// The exports `func` provides where `world` is the selected one: those
+    /// `export(…)` maps it to, of `world` or of an interface, and otherwise
+    /// the export of its own name when it is an `export fn`.
+    pub fn provided<'a>(
+        &'a self,
+        world: &'a str,
+        func: &'a TirFunction,
+    ) -> impl Iterator<Item = Provided<'a>> {
         let mut mapped = self
             .0
             .iter()
-            .filter(|m| func.def_id == Some(m.function))
+            .filter(|m| func.is_export && func.def_id == Some(m.function))
             .peekable();
-        if mapped.peek().is_none() {
-            return Some(&func.name);
-        }
-        mapped
-            .find(|m| match &m.head {
-                ExportHead::World(w) => w == world,
-                ExportHead::Interface { .. } => true,
-            })
-            .map(|m| m.export_name.as_str())
+        let unmapped = (func.is_export && mapped.peek().is_none())
+            .then_some(Provided::World(func.name.as_str()));
+        let mapped = mapped.filter_map(move |m| match &m.head {
+            ExportHead::World(w) => (w == world).then_some(Provided::World(&m.export_name)),
+            ExportHead::Interface {
+                cm_name: Some(fq), ..
+            } => Some(Provided::Interface {
+                fq,
+                name: &m.export_name,
+            }),
+            ExportHead::Interface { cm_name: None, .. } => None,
+        });
+        unmapped.into_iter().chain(mapped)
     }
 
     /// The exports of each interface mapped on its own, which a component

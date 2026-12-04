@@ -45,7 +45,9 @@ use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 use crate::unparse::unparse_type_into;
-use crate::world_registry::{ExportHead, TEST_WORLD, WorldExportInfo, WorldInfo};
+use crate::world_registry::{
+    ComponentExport, ExportHead, TEST_WORLD, WorldExportInfo, WorldInfo,
+};
 
 use callback_export::{HostCalls, synthesize_callback_exports, synthesize_extern_slot_exports};
 use export_adapter::{
@@ -560,7 +562,9 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
             .get(&entry_source)
             .expect("entry module should exist");
 
-        for export in &exports {
+        for &component_export in &exports {
+            let export = component_export.info();
+            let key = component_export.key();
             // A library spreads its `export fn`s across submodules; an
             // export defined outside the entry module carries its origin
             // module, and the adapter calls it there. The callee's module
@@ -571,7 +575,8 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
                 .as_ref()
                 .map(|(m, _)| m.clone())
                 .unwrap_or_else(|| entry_source.clone());
-            let user_func_rc = find_export_user_func(project, entry_module, &world_name, export)?;
+            let user_func_rc =
+                find_export_user_func(project, entry_module, &world_name, component_export)?;
             {
                 let user_func = user_func_rc.borrow();
                 let tt = entry_type_table.borrow();
@@ -604,7 +609,7 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
                     func,
                     return_type,
                     &flat_types,
-                    &CanonicalIntrinsic::TaskReturn(export.name.clone()),
+                    &CanonicalIntrinsic::TaskReturn(key.clone()),
                     &project.tir_modules,
                     &entry_type_table,
                     &project.cm_interface_registry,
@@ -612,7 +617,7 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
                 );
             };
             let strategy = if is_async_export {
-                let task_entry = split_task_entry(&user_func_rc, &export.name);
+                let task_entry = split_task_entry(&user_func_rc, &key);
                 expand_task_returns(&task_entry);
                 binding_callee = Rc::clone(&task_entry);
                 // The binding calls it through `callee_module`, so that is where the
@@ -620,7 +625,7 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
                 // submodules.
                 task_entries.push((callee_module.clone(), task_entry));
                 ExportReturnStrategy::AsyncTaskReturn
-            } else if is_lib_world && !is_kiln_generator {
+            } else if is_lib_world && component_export.is_world() && !is_kiln_generator {
                 // Library exports: synchronous lift. The core function
                 // returns the lowered value directly.
                 ExportReturnStrategy::SyncReturn
@@ -641,7 +646,7 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
                 interner: &project.interner,
             };
             let adapter = synthesize_export_binding(
-                &export.name,
+                &key,
                 &binding_callee,
                 &callee_module,
                 &env,
@@ -650,22 +655,14 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
             if matches!(strategy, ExportReturnStrategy::ValueTaskReturn) {
                 expand_task_returns(&adapter);
             }
-            export_adapters.push((
-                export.name.clone(),
-                cm_export_func_name(&export.name),
-                adapter,
-            ));
+            export_adapters.push((key.clone(), cm_export_func_name(&key), adapter));
 
             // `post-return` is illegal alongside `async`, so only a synchronous
             // lift can reclaim its return area this way.
             if matches!(strategy, ExportReturnStrategy::SyncReturn)
-                && let Some(post_return) = synthesize_post_return(&export.name, &env)
+                && let Some(post_return) = synthesize_post_return(&key, &env)
             {
-                post_returns.push((
-                    export.name.clone(),
-                    cm_post_return_func_name(&export.name),
-                    post_return,
-                ));
+                post_returns.push((key.clone(), cm_post_return_func_name(&key), post_return));
             }
         }
     }
@@ -904,9 +901,9 @@ fn collect_named_types(ty: &Type, out: &mut IndexMap<String, IndexSet<String>>) 
     }
 }
 
-/// The user function backing the export `export` of `world`: the origin `pub
-/// fn` for an `export use` re-export, otherwise the one entry-module function
-/// providing it ([`ExportMappings::provided_export`]).
+/// The user function backing `component_export` where `world` is selected:
+/// the origin `pub fn` for an `export use` re-export, otherwise the one
+/// entry-module function providing it ([`ExportMappings::provided`]).
 ///
 /// A world export with no function at all is a missing entry point, never
 /// silently stubbed. The test world exports `test` blocks instead, and reaches
@@ -915,8 +912,9 @@ fn find_export_user_func(
     project: &Package,
     entry_module: &TirModule,
     world: &str,
-    export: &WorldExportInfo,
+    component_export: ComponentExport<'_>,
 ) -> Result<Rc<RefCell<TirFunction>>, String> {
+    let export = component_export.info();
     if let Some((origin_module, origin_name)) = &export.reexport_origin {
         assert!(
             project
@@ -943,15 +941,18 @@ fn find_export_user_func(
     }
 
     let mut providers = entry_module.functions.iter().filter(|f| {
-        project.export_mappings.provided_export(world, &f.borrow()) == Some(export.name.as_str())
+        project
+            .export_mappings
+            .provided(world, &f.borrow())
+            .any(|provided| component_export.is(provided))
     });
     match (providers.next(), providers.next()) {
         (Some(f), None) => Ok(f.clone()),
         (Some(first), Some(second)) => Err(format!(
-            "both `fn {}` and `fn {}` provide the world export `{}`; keep one of them",
+            "both `fn {}` and `fn {}` provide the export `{}`; keep one of them",
             first.borrow().name,
             second.borrow().name,
-            export.name,
+            component_export.key(),
         )),
         (None, _)
             if entry_module
@@ -983,7 +984,6 @@ fn validate_export_mappings(
     entry_type_table: &RefCell<TypeTable>,
 ) -> Result<(), SynthesisError> {
     let entry_module = &project.tir_modules[&project.entry_module_source];
-    let interface_exports = project.interface_exports();
     for mapping in &project.export_mappings {
         let (world, export) = match &mapping.head {
             ExportHead::World(world) => {
@@ -1016,7 +1016,7 @@ fn validate_export_mappings(
                     )
                     .into());
                 };
-                let Some(export) = interface_exports.iter().find(|e| {
+                let Some(export) = project.interface_exports.iter().find(|e| {
                     e.from_interface_fq.as_deref() == Some(fq.as_str())
                         && e.name == mapping.export_name
                 }) else {
@@ -1028,11 +1028,21 @@ fn validate_export_mappings(
                 };
                 // The selected world's binding checks it, whichever world that is.
                 let world = selected_world.unwrap_or(TEST_WORLD);
-                find_export_user_func(project, entry_module, world, export)?;
+                find_export_user_func(
+                    project,
+                    entry_module,
+                    world,
+                    ComponentExport::Interface(export),
+                )?;
                 continue;
             }
         };
-        let func = find_export_user_func(project, entry_module, world, export)?;
+        let func = find_export_user_func(
+            project,
+            entry_module,
+            world,
+            ComponentExport::World(export),
+        )?;
         if selected_world == Some(world) {
             continue;
         }

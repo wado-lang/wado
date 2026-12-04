@@ -2477,7 +2477,7 @@ fn build_after_load<H: CompilerHost>(
 
     // Apply options to package (must be before synthesis)
     let mut package = package;
-    package.export_mappings = export_mappings;
+    package.set_export_mappings(export_mappings);
     if let Some(world) = options.target_world {
         package.target_world = world;
     }

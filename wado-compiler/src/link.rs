@@ -90,8 +90,7 @@ pub fn link(package: Package) -> FlatPackage {
     let entry_tests = &package.entry_module().tests;
     let component_plan = component_plan::build_component_plan(
         is_test_world,
-        package.world_exports(),
-        &package.interface_exports(),
+        &package.component_exports(),
         entry_tests,
         &package.test_selection,
         &package.export_binding_names,

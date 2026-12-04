@@ -10,7 +10,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::{test_export_name, to_cm_name};
 use crate::package::TestSelection;
 use crate::tir::TirTest;
-use crate::world_registry::{GuestCallback, WorldExportInfo};
+use crate::world_registry::{ComponentExport, GuestCallback};
 use wasm_encoder::PrimitiveValType;
 
 /// Plan for the Component Model structure.
@@ -59,8 +59,8 @@ impl ComponentPlan {
 /// A world export to create at the component boundary.
 #[derive(Debug, Clone)]
 pub struct WorldExportPlan {
-    /// Export function name (e.g., "run", "handle"). Used as-is for the core
-    /// module alias (`{name}-core`).
+    /// The export's [`ComponentExport::key`] (e.g., "run", "handle"), which
+    /// the core module exports its binding under.
     pub name: String,
     /// The CM extern name for the component boundary, `to_cm_name(name)`.
     /// Computed here so codegen emits the plan as-is rather than knowing a name
@@ -188,8 +188,7 @@ pub struct TestExportPlan {
 /// during WIR translation via `WirContext::ensure_canonical`.
 pub fn build_component_plan(
     is_test_world: bool,
-    world_exports: &[WorldExportInfo],
-    interface_exports: &[WorldExportInfo],
+    exports: &[ComponentExport<'_>],
     tests: &[TirTest],
     test_selection: &TestSelection,
     export_binding_names: &IndexMap<String, String>,
@@ -199,24 +198,18 @@ pub fn build_component_plan(
     host_core_exports: &[String],
     guest_callbacks: &[GuestCallback],
 ) -> ComponentPlan {
-    // An interface exported on its own names the types of the interfaces it
-    // uses, as a WASI world's export does.
-    let world_exports = build_world_export_plans(
-        world_exports,
-        export_binding_names,
-        post_return_binding_names,
-        cm_interface_registry,
-        is_lib_world,
-    )
-    .into_iter()
-    .chain(build_world_export_plans(
-        interface_exports,
-        export_binding_names,
-        post_return_binding_names,
-        cm_interface_registry,
-        false,
-    ))
-    .collect();
+    let world_exports = exports
+        .iter()
+        .map(|&export| {
+            build_world_export_plan(
+                export,
+                export_binding_names,
+                post_return_binding_names,
+                cm_interface_registry,
+                is_lib_world,
+            )
+        })
+        .collect();
 
     // Build test exports (only when targeting the test world)
     let test_exports: Vec<TestExportPlan> = if is_test_world {
@@ -269,24 +262,25 @@ pub fn build_component_plan(
     }
 }
 
-/// The plan of each of `exports`.
-fn build_world_export_plans(
-    exports: &[WorldExportInfo],
+/// The plan of `component_export`. A library world's own exports are lifted
+/// as a library's; an interface exported on its own names the types of the
+/// interfaces it uses, as a WASI world's export does.
+fn build_world_export_plan(
+    component_export: ComponentExport<'_>,
     export_binding_names: &IndexMap<String, String>,
     post_return_binding_names: &IndexMap<String, String>,
     cm_interface_registry: &CmInterfaceRegistry,
     is_lib_world: bool,
-) -> Vec<WorldExportPlan> {
-    exports
-        .iter()
-        .cloned()
-        .map(|export| {
+) -> WorldExportPlan {
+            let export = component_export.info();
+            let key = component_export.key();
+            let is_lib_world = is_lib_world && component_export.is_world();
             // Use export adapter if one was synthesized by synthesis::cm_binding
             let core_func_name = export_binding_names
-                .get(&export.name)
+                .get(&key)
                 .cloned()
-                .unwrap_or_else(|| export.name.clone());
-            let post_return_core_name = post_return_binding_names.get(&export.name).cloned();
+                .unwrap_or_else(|| key.clone());
+            let post_return_core_name = post_return_binding_names.get(&key).cloned();
 
             // Library exports carry their raw Wado types; codegen builds the
             // CM value types (and the named types they reference) top-level via
@@ -330,7 +324,7 @@ fn build_world_export_plans(
             WorldExportPlan {
                 from_interface_fq: export.from_interface_fq.clone(),
                 cm_export_name: to_cm_name(&export.name),
-                name: export.name,
+                name: key,
                 core_func_name,
                 is_async: export.is_async,
                 cm_params,
@@ -346,8 +340,6 @@ fn build_world_export_plans(
                 post_return_core_name,
                 is_lib: is_lib_world,
             }
-        })
-        .collect()
 }
 
 /// Resolve a Wado [`Type`] reachable from a world export signature into its

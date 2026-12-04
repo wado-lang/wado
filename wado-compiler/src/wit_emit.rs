@@ -32,7 +32,7 @@ use crate::tir::{
 };
 use crate::type_table::TypeTable;
 use crate::unparse::unparse_type_into;
-use crate::world_registry::{ExportMappings, WorldRegistry, WorldSurface};
+use crate::world_registry::{ExportMappings, Provided, WorldRegistry, WorldSurface};
 
 /// How much of the referenced interface graph to inline into the WIT document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -294,6 +294,9 @@ struct Emitter<'a> {
 /// One exported function gathered from the frontend, before WIT rendering.
 struct ExportedFn {
     name: String,
+    /// The interface it is a function of, where `export(…)` maps it onto one
+    /// exported on its own.
+    interface: Option<String>,
     params: Vec<(String, TypeId)>,
     /// The CM result type, which for an `async` export is what `task return`
     /// delivers.
@@ -373,20 +376,17 @@ impl<'a> Emitter<'a> {
         // `wasi:cli/run`) and ordinary user exports.
         // An interface a function is mapped onto on its own is exported as the
         // world's are.
-        let interface_exports = self
-            .cm_interface_registry
-            .map(|registry| self.export_mappings.interface_exports(registry))
-            .unwrap_or_default();
         let mut export_fqs: BTreeSet<String> = BTreeSet::new();
         let mut user_funcs: Vec<StandaloneFunc> = Vec::new();
         for export in &exports {
-            if let Some(fq) = world_info
-                .map_or(&[][..], |info| info.exports.as_slice())
-                .iter()
-                .chain(&interface_exports)
-                .find(|e| e.name == export.name)
-                .and_then(|e| e.from_interface_fq.clone())
-            {
+            let fq = export.interface.clone().or_else(|| {
+                world_info
+                    .map_or(&[][..], |info| info.exports.as_slice())
+                    .iter()
+                    .find(|e| e.name == export.name)
+                    .and_then(|e| e.from_interface_fq.clone())
+            });
+            if let Some(fq) = fq {
                 export_fqs.insert(fq);
                 continue;
             }
@@ -466,27 +466,31 @@ impl<'a> Emitter<'a> {
             }
             for func_rc in &module.functions {
                 let func = func_rc.borrow();
-                let Some(name) = self.export_mappings.provided_export(world, &func) else {
-                    continue;
-                };
-                let params = func
-                    .params
-                    .iter()
-                    .map(|p| (p.name.clone(), p.type_id))
-                    .collect();
-                // `async` exports erase `return_type` to unit; the real CM
-                // result travels via `task_return_type`.
-                let return_type = if func.is_async {
-                    func.task_return_type.unwrap_or(func.return_type)
-                } else {
-                    func.return_type
-                };
-                out.push(ExportedFn {
-                    name: name.to_string(),
-                    params,
-                    return_type,
-                    is_async: func.is_async,
-                });
+                for provided in self.export_mappings.provided(world, &func) {
+                    let (name, interface) = match provided {
+                        Provided::World(name) => (name, None),
+                        Provided::Interface { fq, name } => (name, Some(fq.to_string())),
+                    };
+                    let params = func
+                        .params
+                        .iter()
+                        .map(|p| (p.name.clone(), p.type_id))
+                        .collect();
+                    // `async` exports erase `return_type` to unit; the real CM
+                    // result travels via `task_return_type`.
+                    let return_type = if func.is_async {
+                        func.task_return_type.unwrap_or(func.return_type)
+                    } else {
+                        func.return_type
+                    };
+                    out.push(ExportedFn {
+                        name: name.to_string(),
+                        interface,
+                        params,
+                        return_type,
+                        is_async: func.is_async,
+                    });
+                }
             }
         }
         out
