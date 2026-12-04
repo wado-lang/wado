@@ -50,11 +50,19 @@ pub fn worker_entries(
     let Some((worker, respond)) = worker_module(modules) else {
         return IndexMap::default();
     };
-    // One table serves every module.
-    let type_table = worker.type_table.borrow();
+    entries_in(modules, &worker.type_table.borrow(), message_type(&respond))
+}
+
+/// [`worker_entries`], given what `core:worker` declares. One table serves
+/// every module.
+fn entries_in(
+    modules: &IndexMap<ModuleSource, TirModule>,
+    type_table: &TypeTable,
+    message: TypeId,
+) -> IndexMap<WorkerEntry, TypeId> {
     let mut collector = EntryCollector {
-        type_table: &type_table,
-        message: message_type(&respond),
+        type_table,
+        message,
         entries: IndexMap::default(),
     };
     for module in modules.values() {
@@ -159,16 +167,17 @@ impl TirMutVisitor for EntryRewriter<'_> {
 /// Give each entry its global, read every value of it from there, and write
 /// `entry_index` and `respond`. The program then exports `core:worker/respond`.
 pub fn synthesize_worker_entries(project: &mut Package) {
-    let entries = worker_entries(&project.tir_modules);
+    let Some((worker, respond)) = worker_module(&project.tir_modules) else {
+        return;
+    };
+    let type_table_rc = Rc::clone(&worker.type_table);
+    let message = message_type(&respond);
+    let entries = entries_in(&project.tir_modules, &type_table_rc.borrow(), message);
     if entries.is_empty() {
         return;
     }
-    let (worker, respond) =
-        worker_module(&project.tir_modules).expect("a program with entries starts a worker");
     let worker_source = worker.module_source.clone();
     let entry_index = stub(worker, ENTRY_INDEX).expect("`spawn` keeps `entry_index`");
-    let type_table_rc = Rc::clone(&worker.type_table);
-    let message = message_type(&respond);
     let globals: IndexMap<WorkerEntry, String> = entries
         .keys()
         .enumerate()

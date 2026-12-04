@@ -54,26 +54,17 @@ struct InitSite {
     held: Option<FunctionId>,
 }
 
-impl InitSite {
-    fn new(global: String, module_source: ModuleSource, value: &TirExpr, refs: BodyRefs) -> Self {
-        let held = if let TirExprKind::FuncRef {
-            module_source,
-            name,
-            ..
-        } = &value.kind
-        {
-            Some(FunctionId::free(module_source, name))
-        } else {
-            None
-        };
-        Self {
-            global,
-            module_source,
-            span: value.span,
-            refs,
-            held,
-        }
-    }
+/// The function an initializer's whole value is, where it is one.
+fn held_function(value: &TirExpr) -> Option<FunctionId> {
+    let TirExprKind::FuncRef {
+        module_source,
+        name,
+        ..
+    } = &value.kind
+    else {
+        return None;
+    };
+    Some(FunctionId::free(module_source, name))
 }
 
 /// Reject a cycle among the initializers monomorphization kept, the entry
@@ -96,12 +87,18 @@ pub fn check_init_order(flat: &FlatPackage, errors: &dyn ErrorSink) -> Result<()
             };
             let mut refs = BodyRefs::default();
             refs.visit_block(body);
-            Some(InitSite::new(
+            Some(InitSite {
                 global,
-                func.module_source.clone(),
-                value,
+                module_source: func.module_source.clone(),
+                span: value.span,
                 refs,
-            ))
+                // A statement ahead of the return may call what it returns.
+                held: if body.stmts.len() == 1 {
+                    held_function(value)
+                } else {
+                    None
+                },
+            })
         })
         .collect();
     if sites.is_empty() {
@@ -215,12 +212,13 @@ pub fn extract(flat: &mut FlatPackage) {
         .map(|init| {
             let mut refs = BodyRefs::default();
             refs.visit_expr(&init.value);
-            InitSite::new(
-                init.global.clone(),
-                init.module_source.clone(),
-                &init.value,
+            InitSite {
+                global: init.global.clone(),
+                module_source: init.module_source.clone(),
+                span: init.value.span,
                 refs,
-            )
+                held: held_function(&init.value),
+            }
         })
         .collect();
     // The prune only drops edges from a graph `check_init_order` found acyclic.
