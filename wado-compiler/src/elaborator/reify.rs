@@ -8969,6 +8969,27 @@ impl<'a> Reify<'a> {
         .0
     }
 
+    /// A reference to the function `name` in `module`, instantiated as
+    /// annotate recorded at `ident`.
+    fn ident_func_ref(
+        &self,
+        ident: &ast::IdentExpr,
+        recorded_type: TypeId,
+        module: ModuleSource,
+        name: String,
+        template: Option<TemplateId>,
+    ) -> TirExpr {
+        let type_args = self
+            .ann_generic_instantiations(ident.id)
+            .map(|gi| gi.type_args)
+            .unwrap_or_default();
+        TirExpr::new(
+            TirExprKind::func_ref(module, name, type_args, template),
+            recorded_type,
+            ident.span,
+        )
+    }
+
     /// Reify a bare identifier reference. Local lookup goes through
     /// the per-function context (`FunctionContext::lookup`, the walk-order
     /// invariant). Non-local idents (globals, function refs, enum / variant
@@ -9128,19 +9149,13 @@ impl<'a> Reify<'a> {
             .function_return_types
             .contains_key(&ident.name)
         {
-            let type_args = self
-                .ann_generic_instantiations(ident.id)
-                .map(|gi| gi.type_args)
-                .unwrap_or_default();
-            return TirExpr::new(
-                TirExprKind::func_ref(
-                    self.current_module_source.clone(),
-                    ident.name.clone(),
-                    type_args,
-                    self.template_at(ident.id),
-                ),
+            let template = self.template_at(ident.id);
+            return self.ident_func_ref(
+                ident,
                 recorded_type,
-                ident.span,
+                self.current_module_source.clone(),
+                ident.name.clone(),
+                template,
             );
         }
         if let Some(def) = self.tysys.resolutions.declared_if_walked(ident.id) {
@@ -9152,20 +9167,8 @@ impl<'a> Reify<'a> {
             // variant / enum / flags / resource cases were already handled
             // above and would have returned. Anything left here is a
             // function import.
-            let type_args = self
-                .ann_generic_instantiations(ident.id)
-                .map(|gi| gi.type_args)
-                .unwrap_or_default();
-            return TirExpr::new(
-                TirExprKind::func_ref(
-                    import_src,
-                    original_name,
-                    type_args,
-                    Some(self.tysys.signatures.declared_template(def)),
-                ),
-                recorded_type,
-                ident.span,
-            );
+            let template = Some(self.tysys.signatures.declared_template(def));
+            return self.ident_func_ref(ident, recorded_type, import_src, original_name, template);
         }
 
         // 6b. Imported free function reference resolved through the symbol
@@ -9177,19 +9180,13 @@ impl<'a> Reify<'a> {
             && let Some(symbol) = self.symbol_at(ident.id)
             && matches!(symbol.kind, SymbolKind::Function(_))
         {
-            let type_args = self
-                .ann_generic_instantiations(ident.id)
-                .map(|gi| gi.type_args)
-                .unwrap_or_default();
-            return TirExpr::new(
-                TirExprKind::func_ref(
-                    symbol.module_source().clone(),
-                    symbol.name.clone(),
-                    type_args,
-                    self.template_at(ident.id),
-                ),
+            let template = self.template_at(ident.id);
+            return self.ident_func_ref(
+                ident,
                 recorded_type,
-                ident.span,
+                symbol.module_source().clone(),
+                symbol.name.clone(),
+                template,
             );
         }
 

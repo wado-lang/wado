@@ -4417,34 +4417,31 @@ fn try_lower_comparison(
             })
     };
 
-    if matches!(op, TirBinaryOp::Eq | TirBinaryOp::NotEq) {
-        let receiver = make_ref(left, type_table);
-        let arg_ref = make_ref(right, type_table);
-        let method_info = LocalMethodName::new(base_struct_name, Some(eq_trait), "eq".to_string())
+    // `left.method(&right)` for the trait method `name` of `trait_fq`.
+    let operator_call = |trait_fq, name: &str, tt: &mut TypeTable| -> TirExprKind {
+        let receiver = make_ref(left, tt);
+        let arg_ref = make_ref(right, tt);
+        let method_info = LocalMethodName::new(base_struct_name, Some(trait_fq), name.to_string())
             .with_struct_type_args(&impl_type_args);
-        let mangled_name = method_info.to_mangled_name();
         let method_module = resolve_module(&method_info, type_module_source);
-        let template = trait_call_template(
-            trait_env,
-            &method_info,
-            left.type_id,
-            &method_module,
-            type_table,
-        );
-
-        let method_call = TirExprKind::method_call(
+        let template =
+            trait_call_template(trait_env, &method_info, left.type_id, &method_module, tt);
+        TirExprKind::method_call(
             receiver,
             FunctionRef {
                 module_source: method_module,
-                name: mangled_name,
+                name: method_info.to_mangled_name(),
                 template,
                 monomorph_info: None,
                 method_info: Some(method_info),
             },
             vec![],
             vec![CallArg::new(arg_ref, false)],
-        );
+        )
+    };
 
+    if matches!(op, TirBinaryOp::Eq | TirBinaryOp::NotEq) {
+        let method_call = operator_call(eq_trait, "eq", type_table);
         if op == TirBinaryOp::NotEq {
             return Some(TirExprKind::Unary {
                 op: TirUnaryOp::Not,
@@ -4458,38 +4455,12 @@ fn try_lower_comparison(
         op,
         TirBinaryOp::Lt | TirBinaryOp::Gt | TirBinaryOp::LtEq | TirBinaryOp::GtEq
     ) {
-        let receiver = make_ref(left, type_table);
-        let arg_ref = make_ref(right, type_table);
         let ordering_def = type_table
             .compiler_item_def(CompilerItem::Ordering)
             .expect("`Ordering` is a registered compiler item");
         let ordering_type_id = type_table.intern(ResolvedType::Enum { def: ordering_def });
-        let method_info =
-            LocalMethodName::new(base_struct_name, Some(ord_trait), "cmp".to_string())
-                .with_struct_type_args(&impl_type_args);
-        let mangled_name = method_info.to_mangled_name();
-        let method_module = resolve_module(&method_info, type_module_source);
-        let template = trait_call_template(
-            trait_env,
-            &method_info,
-            left.type_id,
-            &method_module,
-            type_table,
-        );
-
         let cmp_call = TirExpr::new(
-            TirExprKind::method_call(
-                receiver,
-                FunctionRef {
-                    module_source: method_module,
-                    name: mangled_name,
-                    template,
-                    monomorph_info: None,
-                    method_info: Some(method_info),
-                },
-                vec![],
-                vec![CallArg::new(arg_ref, false)],
-            ),
+            operator_call(ord_trait, "cmp", type_table),
             ordering_type_id,
             span,
         );
