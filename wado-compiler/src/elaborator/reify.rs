@@ -88,10 +88,10 @@ use crate::hashmap;
 use crate::lexer::defaults_to_float;
 use crate::name::{
     DeclaredHead, LocalMethodName, MethodName, assert_capture_name, assert_seen_name,
-    defaults_holder_name,
-    assert_text_name, constant_pattern_local_name, deref_capture_name, display_function_name,
-    effect_default_impl_name, for_body_label, mangle_local_item_name, minted_name, minted_what,
-    range_local_name, template_block_label, template_hole_local, test_function_name,
+    assert_text_name, constant_pattern_local_name, defaults_holder_name, deref_capture_name,
+    display_function_name, effect_default_impl_name, for_body_label, mangle_local_item_name,
+    minted_name, minted_what, range_local_name, template_block_label, template_hole_local,
+    test_function_name,
 };
 use crate::pgo::MarkMap;
 use crate::rarity::Mark;
