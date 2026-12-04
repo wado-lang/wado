@@ -5,8 +5,8 @@ use std::cell::RefCell;
 use anyhow::{Context, Result};
 use indexmap::IndexMap;
 use wit_parser::{
-    Function, FunctionKind, Handle, InterfaceId, PackageId, Param, Resolve, Type, TypeDefKind,
-    TypeId, TypeOwner, WorldId, WorldItem, WorldKey,
+    Function, FunctionKind, Handle, InterfaceId, PackageId, PackageName, Param, Resolve, Type,
+    TypeDefKind, TypeId, TypeOwner, WorldId, WorldItem, WorldKey,
 };
 
 use crate::ir::{
@@ -18,6 +18,14 @@ use crate::ir::{
 use crate::naming;
 use crate::naming::{to_snake_case, to_upper_camel_case, to_wado_identifier};
 use wado_compiler::wit_consume::{lent_list_elem, wit_holds_affine};
+
+/// The package's version, `0.0.0` where it declares none.
+#[must_use]
+pub fn package_version(name: &PackageName) -> String {
+    name.version
+        .as_ref()
+        .map_or_else(|| "0.0.0".to_string(), ToString::to_string)
+}
 
 pub struct Transformer<'a> {
     resolve: &'a Resolve,
@@ -104,12 +112,7 @@ impl<'a> Transformer<'a> {
     /// Returns an error if type transformation fails.
     pub fn transform_worlds(&self, package: PackageId) -> Result<WadoModule> {
         let pkg = &self.resolve.packages[package];
-        let version = pkg
-            .name
-            .version
-            .as_ref()
-            .map_or_else(|| "0.0.0".to_string(), ToString::to_string);
-        let mut module = WadoModule::new(pkg.name.name.clone(), version);
+        let mut module = WadoModule::new(pkg.name.name.clone(), package_version(&pkg.name));
         self.pending_imports.borrow_mut().clear();
         for (world_name, world_id) in &pkg.worlds {
             let world = self
@@ -248,12 +251,7 @@ impl<'a> Transformer<'a> {
             let pkg = &self.resolve.packages[pkg_id];
             let namespace = pkg.name.namespace.clone();
             let pkg_name = pkg.name.name.clone();
-            let version = pkg
-                .name
-                .version
-                .as_ref()
-                .map_or_else(|| "0.0.0".to_string(), ToString::to_string);
-            (namespace, pkg_name, iface_name, version)
+            (namespace, pkg_name, iface_name, package_version(&pkg.name))
         } else {
             (
                 "unknown".to_string(),
