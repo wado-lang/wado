@@ -252,6 +252,52 @@ pub fn run() -> i32 { let p = Shared::new(P { x: 1 }); return p.x; }
 }
 
 #[test]
+fn a_reference_last_read_before_its_place_is_written_is_translated() {
+    let source = r#"
+struct P { x: i32 }
+pub fn run() -> i32 { let mut p = P { x: 1 }; let r = &p; let v = r.x; p.x = 2; return v + p.x; }
+"#;
+    translate(source, &["run"]).unwrap();
+}
+
+#[test]
+fn a_copy_of_a_reference_read_after_its_place_is_written_is_refused() {
+    let source = r#"
+struct P { x: i32 }
+pub fn run() -> i32 { let mut p = P { x: 1 }; let r = &p; let s = r; p.x = 2; return s.x; }
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`s`"), "{error}");
+}
+
+#[test]
+fn a_reference_stored_in_a_struct_read_after_its_place_is_written_is_refused() {
+    let source = r#"
+struct P { x: i32 }
+struct H { r: &P }
+pub fn run() -> i32 { let mut p = P { x: 1 }; let r = &p; let h = H { r }; p.x = 2; return h.r.x; }
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`h`"), "{error}");
+}
+
+#[test]
+fn a_reference_read_in_a_later_pass_after_its_place_is_written_is_refused() {
+    let source = r#"
+struct P { x: i32 }
+pub fn run() -> i32 {
+    let mut p = P { x: 1 };
+    let r = &p;
+    let mut total = 0;
+    for let _ of 0..<2 { total += r.x; p.x += 1; }
+    return total;
+}
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`r`"), "{error}");
+}
+
+#[test]
 fn a_reference_held_through_another_reference_is_refused_once_written() {
     let source = r#"
 struct P { x: i32 }

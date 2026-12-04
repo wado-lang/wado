@@ -2674,6 +2674,8 @@ struct Events<'w, 'a> {
     /// Each read of a local that may take a `&` to it: not one lent `&mut`,
     /// unless the call returns a reference, where it returns.
     reads: Vec<(usize, u32)>,
+    /// Each position a local is named at, lent or not.
+    uses: Vec<(usize, u32)>,
     lending: bool,
     calls: CallWrites,
     declared: IndexSet<u32>,
@@ -2700,6 +2702,7 @@ impl<'w, 'a> Events<'w, 'a> {
             open_loops: Vec::new(),
             writes: Vec::new(),
             reads: Vec::new(),
+            uses: Vec::new(),
             lending: false,
             calls: CallWrites::WholeLent,
             declared: IndexSet::default(),
@@ -2754,7 +2757,16 @@ impl<'w, 'a> Events<'w, 'a> {
     /// reaches: a `&` taken there sees no write before it, and a later read
     /// cannot vouch for it.
     fn record(&mut self, func: &TirFunction, local: u32, source: &TirExpr, from: usize) {
-        let reaches = reached(func, self.tr.tt, source);
+        let mut reaches = reached(func, self.tr.tt, source);
+        // A value built from a holder holds what that holder reaches.
+        let mentioned = mentioned_locals(source);
+        let inherited: Vec<Path> = self
+            .holders
+            .iter()
+            .filter(|holder| mentioned.contains(&holder.local))
+            .flat_map(|holder| holder.reaches.iter().cloned())
+            .collect();
+        reaches.extend(inherited);
         let at = self
             .reads
             .iter()
@@ -2825,6 +2837,9 @@ impl TirRefVisitor for Events<'_, '_> {
 
     fn visit_expr(&mut self, expr: &TirExpr) {
         self.at += 1;
+        if let TirExprKind::Local { index, .. } = &expr.kind {
+            self.uses.push((self.at, *index));
+        }
         match &expr.kind {
             TirExprKind::Assign { target, value } => {
                 let from = self.after_operands(expr);
@@ -3004,32 +3019,41 @@ fn overlaps(a: &Path, b: &Path) -> bool {
     a.0 == b.0 && (a.1.starts_with(&b.1) || b.1.starts_with(&a.1))
 }
 
-/// A local of `func` given a `&` to a place the body writes after it, where
-/// that place is of a type mutated in place: Wado's reference sees the write,
-/// and the value Lean holds for it does not. A write inside any loop around
-/// where the `&` was given counts as after it. A `&` of a type replaced on
-/// assignment is a copy in Wado too, and a parameter's referent is the
-/// caller's, which no other path in the body reaches.
+/// A local of `func` given a `&` to a place the body writes after it, and
+/// named after that write, where that place is of a type mutated in place:
+/// Wado's reference sees the write, and the value Lean holds for it does not.
+/// Inside a loop around where the `&` was given, a write anywhere in the loop
+/// counts as after the `&`; inside a loop around the write, a use anywhere in
+/// it counts as after the write. A `&` of a type replaced on assignment is a
+/// copy in Wado too, and a parameter's referent is the caller's, which no
+/// other path in the body reaches.
 fn stale_reference(func: &TirFunction, body: &TirBlock, tr: &Translator<'_>) -> Option<u32> {
     let mut events = Events::new(tr, Some(func));
     events.visit_block(body);
-    let after = |holder: &Holder, at: usize| {
-        at > holder.at
-            || holder.within.is_some_and(|l| {
-                let (first, last) = events.loops[l];
-                (first..=last).contains(&at)
-            })
+    let in_loop = |l: usize, at: usize| {
+        let (first, last) = events.loops[l];
+        (first..=last).contains(&at)
+    };
+    let written_after = |holder: &Holder, at: usize| {
+        at > holder.at || holder.within.is_some_and(|l| in_loop(l, at))
+    };
+    let used_after = |written_at: usize, used_at: usize| {
+        used_at > written_at
+            || (0..events.loops.len()).any(|l| in_loop(l, written_at) && in_loop(l, used_at))
     };
     events
         .holders
         .iter()
         .find(|holder| {
-            events.writes.iter().any(|(at, written)| {
-                after(holder, *at)
+            events.writes.iter().any(|(written_at, written)| {
+                written_after(holder, *written_at)
                     && holder
                         .reaches
                         .iter()
                         .any(|reached| overlaps(reached, written))
+                    && events.uses.iter().any(|(used_at, local)| {
+                        *local == holder.local && used_after(*written_at, *used_at)
+                    })
             })
         })
         .map(|holder| holder.local)
