@@ -4,8 +4,8 @@
 `wado lean` translates Wado functions into Lean definitions that import this
 module. It holds the meaning of every operation the translation does not spell
 out in Lean: the monad a translated function runs in, the integer operators
-whose Wasm meaning differs from Lean's, `as` between integers, linear memory, and the
-`core:builtin` functions a translated body calls. Each definition follows
+whose Wasm meaning differs from Lean's, `as` between integers, linear memory,
+`Shared` cells, and the `core:builtin` functions a translated body calls. Each definition follows
 `docs/spec-expressions.md`, quoting the sentence, or the Wasm instruction it
 names.
 -/

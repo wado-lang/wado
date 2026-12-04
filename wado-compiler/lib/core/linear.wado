@@ -83,6 +83,16 @@ impl<T: AnyBits> ListView<T> {
     }
 }
 
+impl ListView<u8> {
+    /// The `U` whose bytes start at `offset`, little-endian, at any alignment.
+    pub fn load_at<U: AnyBits>(&self, offset: i32) -> U
+        contract 0 <= offset <= self.len - builtin::size_of::<U>()
+    {
+        assert !*self.released, "a view is read only while it lives";
+        return builtin::load::<U>(self.ptr + offset);
+    }
+}
+
 impl<T: AnyBits> Drop for ListView<T> {
     fn drop(self) {
         *self.released = true;

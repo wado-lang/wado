@@ -31,7 +31,7 @@
 //! untrusted input cannot expand without bound.
 //!
 
-use { LinearArray } from "core:linear";
+use { LinearArray, ListView } from "core:linear";
 use { i16x8 } from "core:simd";
 
 #[synopsis]
@@ -215,8 +215,8 @@ global ADLER_BLOCKS: i32 = 2048;
 // S + b_0 + … + b_k to s2, so the block adds 16·S + Σ (16 − k)·b_k to it.
 
 /// Computes an Adler-32 checksum over `buf[offset..<offset + len]`, starting from `adler`.
-pub fn adler32(adler: u32, buf: &LinearArray<u8>, offset: i32, len: i32) -> u32
-    contract 0 <= offset && 0 <= len <= buf.len() - offset
+pub fn adler32(adler: u32, buf: &ListView<u8>, offset: i32, len: i32) -> u32
+    contract 0 <= offset && 0 <= len <= buf.len - offset
 {
     let base: u64 = 65521;
     let mut s1 = (adler & 0xFFFF) as u64;
@@ -320,15 +320,13 @@ fn build_crc_table() -> List<u32> {
 }
 
 /// Computes a CRC-32 checksum over `buf[offset..<offset + len]`, starting from `crc`.
-pub fn crc32(crc: u32, buf: &ByteList, offset: i32, len: i32) -> u32 {
-    return crc32_over(crc, buf, offset, len);
-}
-
-fn crc32_over<affine B: IndexValue<i32, Output = u8>>(crc: u32, buf: &B, offset: i32, len: i32) -> u32 {
+pub fn crc32(crc: u32, buf: &ListView<u8>, offset: i32, len: i32) -> u32
+    contract 0 <= offset && 0 <= len <= buf.len - offset
+{
     let table = CRC_TABLE;
     let mut c = crc ^ 0xFFFFFFFF;
     for let mut i = 0; i < len; i += 1 {
-        let index = (c ^ buf[offset + i] as u32) & 0xFF;
+        let index = (c ^ unchecked buf.at(offset + i) as u32) & 0xFF;
         c = table[index as i32] ^ c >> 8;
     }
     return c ^ 0xFFFFFFFF;
@@ -2500,12 +2498,15 @@ fn deflate_raw(input: &ByteList, level: i32, strategy: i32) -> ByteList {
     return deflate_lowered(input, lower_padded(input), level, strategy);
 }
 
-// `deflate_raw` past level 0, over `lowered`, the input as `lower_padded` makes
-// it, which the caller may read too.
+// `deflate_raw` over `lowered`, the input as `lower_padded` makes it, which the
+// caller may read too.
 
 fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strategy: i32) -> ByteList
-    contract level != 0 && lowered.len() == input.len() + LOWERED_PAD
+    contract lowered.len() == input.len() + LOWERED_PAD
 {
+    if level == 0 {
+        return deflate_stored(input);
+    }
     let input_len = input.len();
 
     // Strategy: Z_FIXED always uses fixed Huffman
@@ -2726,8 +2727,7 @@ fn zlib_compress(input: &ByteList, level: i32, strategy: i32) -> ByteList {
     // One copy into linear memory serves the checksum and, above level 0, the matcher.
     let lowered = lower_padded(input);
     let checksum = adler32(adler32_init(), &lowered, 0, input.len());
-    let deflated = if level == 0 { deflate_stored(input) } else { deflate_lowered(input, lowered, level, strategy) };
-    return zlib_wrap(&deflated, level, checksum);
+    return zlib_wrap(&deflate_lowered(input, lowered, level, strategy), level, checksum);
 }
 
 // Gzip header constants
@@ -2854,7 +2854,7 @@ fn gzip_member_at(
         return Result::Err(ZlibError::TruncatedTrailer);
     }
 
-    let computed_crc = crc32_over(crc32_init(), &output.bytes, output.start, member_len);
+    let computed_crc = crc32(crc32_init(), &output.bytes, output.start, member_len);
     if computed_crc != linear.load_at::<u32>(trailer_pos) {
         builtin::cold_path();
         return Result::Err(ZlibError::Crc32Mismatch);
@@ -3003,7 +3003,10 @@ pub fn compress(
 }
 
 fn gzip_compress(input: &ByteList, level: i32, strategy: i32, header: &GzipHeader) -> ByteList {
-    let deflated = deflate_raw(input, level, strategy);
+    // One copy into linear memory serves the checksum and, above level 0, the matcher.
+    let lowered = lower_padded(input);
+    let checksum = crc32(crc32_init(), &lowered, 0, input.len());
+    let deflated = deflate_lowered(input, lowered, level, strategy);
     let mut output = ByteList::with_capacity(deflated.len() + 64);
 
     // Gzip header
@@ -3069,7 +3072,7 @@ fn gzip_compress(input: &ByteList, level: i32, strategy: i32, header: &GzipHeade
     }
 
     output.extend(&deflated);
-    output.push_le(crc32(crc32_init(), input, 0, input.len()));
+    output.push_le(checksum);
     output.push_le(input.len() as u32);  // ISIZE
     return output;
 }

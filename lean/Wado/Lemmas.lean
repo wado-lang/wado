@@ -32,6 +32,21 @@ theorem Yields.bind {F : Nat} {m : M α} {f : α → M β} {a : α} {b : β} {H 
   rw [h1 mem hm]
   exact h2 mem hm
 
+theorem Yields.mono {F : Nat} {m : M α} {a : α} {H H' : Mem → Prop} (h : Yields F m a H)
+    (hH : ∀ mem, H' mem → H mem) : Yields F m a H' :=
+  fun mem hm => h mem (hH mem hm)
+
+/-! ## Cells -/
+
+/-- Reading a cell every memory `H` holds of keeps `false` in, as a live
+`ListView`'s `released` does. -/
+theorem shared_get_false {F : Nat} {H : Mem → Prop} (c : Shared Bool)
+    (h : ∀ mem, H mem → mem.cells[c.id]? = some 0) : Yields F (shared_get c) false H := by
+  intro mem hm
+  simp only [shared_get, h mem hm, bind, StateT.bind, ReaderT.bind, Except.bind, get, getThe,
+    MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure, CellValue.ofInt]
+  rfl
+
 /-- A loop whose `i`-th pass takes its locals from `R i` to `R (i + 1)`, and
 whose pass `k` leaves it, ends with `R k`, given fuel for `k + 1` passes. -/
 theorem loop_yields {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (R : Nat → σ) (k F : Nat)
@@ -225,6 +240,10 @@ theorem foldr_digits (b : Nat → Nat) (n init : Nat) :
 def Holds (P : Nat) (data : ByteArray) (lo hi : Nat) (mem : Mem) : Prop :=
   P + hi ≤ mem.bytes.size ∧ P + hi ≤ 2 ^ 32 ∧
     ∀ k, lo ≤ k → k < hi → mem.bytes[P + k]! = data[k]! ∧ mem.written[P + k]! = 1
+
+/-- `Holds`, read through a live `ListView` whose `released` is the cell `c`. -/
+def Viewed (P : Nat) (data : ByteArray) (lo hi : Nat) (c : Shared Bool) (mem : Mem) : Prop :=
+  Holds P data lo hi mem ∧ mem.cells[c.id]? = some 0
 
 theorem address_add (P q : Nat) (h : P + q < 2 ^ 32) :
     address (Int32.ofNat P + Int32.ofNat q) = P + q := by

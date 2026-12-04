@@ -70,6 +70,12 @@ The element at `index`.
 
 The elements, copied into a `List`.
 
+#### `pub fn load_at<U: AnyBits>(&self, offset: i32) -> U`
+
+- `contract 0 <= offset <= self.len - builtin::size_of::<U>()`
+
+The `U` whose bytes start at `offset`, little-endian, at any alignment.
+
 #### `impl Drop for ListView<T>`
 
 ##### `fn drop(self)`

@@ -14,17 +14,20 @@ open Translated
 
 namespace TranslatedChecksums
 
-/-- `bytes` as the `List<u8>` a Wado caller passes. -/
-def list (bytes : ByteArray) : «core:prelude/list.wado/List<u8>» :=
-  ⟨bytes.data, Int32.ofNat bytes.size⟩
+/-- A live `ListView<u8>` of `bytes`, and a memory holding them written from
+address 0, whose one cell is the view's `released`, `false`. -/
+def viewed (bytes : ByteArray) : «core:linear/ListView<u8>» × Wado.Mem :=
+  ({ (default : «core:linear/ListView<u8>») with len := Int32.ofNat bytes.size, released := ⟨0⟩ },
+    ⟨bytes, ⟨Array.replicate bytes.size 1⟩, [], [], #[0]⟩)
 
 /-- `f` applied to all of `bytes`, with fuel for every loop it runs. A loop
 of `n` iterations takes `n + 1`, the last for the test that leaves it, and the
 longest is one iteration a byte, or the 256 that build the CRC-32 table. -/
-def whole (f : UInt32 → «core:prelude/list.wado/List<u8>» → Int32 → Int32 → Wado.M UInt32)
+def whole (f : UInt32 → «core:linear/ListView<u8>» → Int32 → Int32 → Wado.M UInt32)
     (init : UInt32) (bytes : ByteArray) : Option UInt32 :=
-  (Wado.run (max bytes.size 256 + 1)
-    (Translated.init *> f init (list bytes) 0 (Int32.ofNat bytes.size))).toOption
+  let (view, mem) := viewed bytes
+  (((Translated.init *> f init view 0 (Int32.ofNat bytes.size)).run' mem)
+    (max bytes.size 256 + 1)).toOption
 
 def samples : List ByteArray :=
   ["", "a", "123456789", String.ofList (List.replicate 6000 'z')].map String.toUTF8 ++
