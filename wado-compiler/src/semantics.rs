@@ -97,7 +97,8 @@ pub struct Semantics {
     /// TIR modules produced by [`crate::elaborator::Elaborator::build_tir_from_state`].
     /// The batch compiler consumes these directly, and only when complete.
     /// Otherwise a module is left out when its walk, its parse or a misplaced
-    /// `unchecked` logged an error outside every body, or when its reify
+    /// `unchecked` logged an error outside every body, when its walk typed an
+    /// expression there with the error type, or when its reify
     /// copies a default or an associated constant's value from a module left
     /// out.
     /// Each module kept lacks the bodies such an error stands in, so its calls
@@ -2590,6 +2591,38 @@ mod tests {
              export fn run() { clean(); }",
         );
         assert!(kept.unwrap().iter().any(|n| n == "clean"));
+    }
+
+    /// A declaration's own expression typed with the error type keeps its
+    /// module from reify, as an error outside every body does. A parameter
+    /// default is walked in its function's body and in each caller's, which
+    /// it faults instead.
+    #[test]
+    fn an_error_typed_declaration_expression_keeps_its_module_from_reify() {
+        let reified_with = |item: &str| {
+            reified(&format!(
+                "struct Chain<T> {{ value: T, next: Option<Chain<List<T>>> }}
+                 fn make() -> Chain<i32> {{ return Chain {{ value: 1, next: null }}; }}
+                 {item}
+                 fn clean() -> i32 {{ return 1; }}
+                 export fn run() {{ clean(); }}"
+            ))
+        };
+        for item in [
+            "struct Holder { x: i32 = make().value.foo() }",
+            "struct Limits {} impl Limits { const MAX: i32 = make().value.foo(); }
+             fn reads() -> i32 { return Limits::MAX; }",
+        ] {
+            assert_eq!(reified_with(item), None, "{item}");
+        }
+        assert_eq!(
+            reified_with(
+                "fn take(x: i32 = make().value.foo()) -> i32 { return x; }
+                 fn caller() -> i32 { return take(); }"
+            )
+            .unwrap(),
+            ["make", "clean", "run"]
+        );
     }
 
     /// A syntax error outside every body keeps its module from reify.

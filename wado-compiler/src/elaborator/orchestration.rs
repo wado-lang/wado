@@ -1558,8 +1558,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// Run `pass` on a per-module `Elaborator` owning `module_source`'s facts,
     /// and put them back, even after an error, so the LSP answers from what the
-    /// pass reached. Answers whether the pass logged no error outside the
-    /// bodies it records as faulted.
+    /// pass reached. Answers whether the pass logged no error, and typed no
+    /// expression with the error type, outside the bodies it records as
+    /// faulted.
     fn run_module_pass(
         state: &mut AnnotateState,
         module_source: &ModuleSource,
@@ -1577,9 +1578,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             bodies,
             errors,
             typed_an_error,
+            outside_bodies,
         } = std::mem::take(&mut elaborator.body_faults);
         assert!(!typed_an_error, "a pass ends outside every body");
-        let clean = logger.offered_error_count() - errors_before == errors;
+        let clean = logger.offered_error_count() - errors_before == errors && !outside_bodies;
         elaborator.sem.faulted_bodies.extend(bodies);
         state
             .module_semantics

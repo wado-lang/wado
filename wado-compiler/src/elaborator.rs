@@ -261,6 +261,9 @@ pub(super) struct BodyFaults {
     /// Its error was reported where that type failed, which may be outside
     /// the body, and the walk recorded none of its facts.
     pub(super) typed_an_error: bool,
+    /// Whether a declaration's own expression was typed with the error type,
+    /// which faults the module as an error logged outside every body does.
+    pub(super) outside_bodies: bool,
 }
 
 /// What a default body's author selected at one call through a bound.

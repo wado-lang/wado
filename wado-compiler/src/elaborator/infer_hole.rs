@@ -1276,7 +1276,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Walk one body with `walk` in a context of its own, settled where it
     /// ends: a variable never outlives its body. An error it logs, or an
     /// expression it types with the error type, faults `body`; with none, a
-    /// declaration's own expression, a logged error faults the module.
+    /// declaration's own expression, either faults the module.
     pub(super) fn as_body<R>(
         &mut self,
         body: Option<BodyKey>,
@@ -1300,11 +1300,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.finalize_infer_holes(&mark);
         let errors = self.logger.offered_error_count() - errors_before;
         let typed_an_error = std::mem::take(&mut self.body_faults.typed_an_error);
-        if let Some(body) = body {
-            self.body_faults.errors += errors;
-            if errors > 0 || typed_an_error {
-                self.body_faults.bodies.insert(body);
+        match body {
+            Some(body) => {
+                self.body_faults.errors += errors;
+                if errors > 0 || typed_an_error {
+                    self.body_faults.bodies.insert(body);
+                }
             }
+            None => self.body_faults.outside_bodies |= typed_an_error,
         }
         walked
     }
