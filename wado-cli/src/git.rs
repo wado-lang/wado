@@ -299,7 +299,7 @@ fn package_dirs(worktree: &Path, directory: Option<&str>) -> Result<Vec<String>,
         .map(|dir| {
             let rel = slash_separated(
                 dir.strip_prefix(&worktree)
-                    .expect("kept under the worktree"),
+                    .expect("`check_git_directory` keeps `directory` in the worktree"),
             );
             if rel.is_empty() { ".".to_string() } else { rel }
         })
