@@ -1606,4 +1606,13 @@ theorem Codes.enough_dists {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCo
     (ceil_le t13 K12 64 _ (by decide) r13) (ceil_le t14 K13 128 _ (by decide) r14)
     (ceil_le t15 K14 256 _ (by decide) r15)
 
+/-- info: 'TranslatedInflateTable.run_decode' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms run_decode
+
+/-- info: 'TranslatedInflateTable.Codes.enough_lens' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Codes.enough_lens
+
+/-- info: 'TranslatedInflateTable.Codes.enough_dists' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Codes.enough_dists
+
 end TranslatedInflateTable
