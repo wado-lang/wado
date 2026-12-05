@@ -1,0 +1,46 @@
+// A loop owns the affine value it walks, through a cast too, though its
+// `into_iter` takes it by reference: it drops as the loop ends.
+
+use { println, log_stdout, Stdout } from "core:cli";
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.id}`);
+    }
+}
+
+affine struct Bag {
+    items: List<Tok>,
+}
+
+type Alias = Bag;
+
+impl IntoIterator for Bag {
+    type Item = i32;
+    type Iter = RangeExclusiveIter<i32>;
+
+    fn into_iter(&self) -> RangeExclusiveIter<i32> {
+        return (0..<self.items.len()).into_iter();
+    }
+}
+
+export fn run() with Stdout {
+    let b = Bag { items: [Tok { id: 1 }] };
+    for let i of b {
+        println(`${i}`);
+    }
+    println("after the loop");
+
+    let c = Bag { items: [Tok { id: 2 }] };
+    for let i of c as Alias {
+        println(`${i}`);
+    }
+    println("after the cast loop");
+}
+
+__DATA__
+{"stdout": "0\ndrop 1\nafter the loop\n0\ndrop 2\nafter the cast loop\n"}

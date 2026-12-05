@@ -1580,6 +1580,18 @@ impl MoveWalker<'_, '_> {
                 self.visit_operands(expr);
                 self.visit_block(&w.body);
             }
+            // Every operand is evaluated before any comparison reads one, so a
+            // place a later operand moves is read after its move.
+            Expr::ComparisonChain(chain) => {
+                self.visit_operands(expr);
+                let operands = std::iter::once(&chain.first)
+                    .chain(chain.comparisons.iter().map(|cmp| &cmp.right));
+                for operand in operands {
+                    if let Some(place) = self.place_path(operand) {
+                        self.read(&place);
+                    }
+                }
+            }
             Expr::StructLiteral(s) => {
                 if let Some(spread) = s.spreads.first()
                     && self.implements_drop(expr)
@@ -1592,7 +1604,6 @@ impl MoveWalker<'_, '_> {
             Expr::Unary(_)
             | Expr::Binary(_)
             | Expr::CompoundAssign(_)
-            | Expr::ComparisonChain(_)
             | Expr::Index(_)
             | Expr::FieldAccess(_)
             | Expr::Cast(_)
@@ -1621,9 +1632,9 @@ impl MoveWalker<'_, '_> {
         let zipped = ownership::is_zip(call)
             .then(|| self.sem().expression_type(call.receiver.id()))
             .flatten()
-            .map(|receiver| types.reference_path(receiver))
-            .filter(|(kinds, referent)| {
-                !kinds.is_empty() && types.is_tuple(*referent) && self.is_affine(*referent)
+            .map(|receiver| (receiver, types.peel_refs(receiver)))
+            .filter(|&(receiver, referent)| {
+                referent != receiver && types.is_tuple(referent) && self.is_affine(referent)
             });
         if let Some((_, referent)) = zipped {
             let type_name = types.name(referent);

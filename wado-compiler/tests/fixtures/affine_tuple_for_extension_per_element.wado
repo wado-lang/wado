@@ -1,0 +1,31 @@
+// A tuple `for-of` decides which temporaries a `let` extends for each element
+// by that element's types: indexing a tuple extends the temporary, indexing a
+// list does not, whichever element came first.
+
+use { println, log_stdout, Stdout } from "core:cli";
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.id}`);
+    }
+}
+
+fn pass<affine T>(t: T) -> T {
+    return t;
+}
+
+export fn run() with Stdout {
+    let a = [Tok { id: 1 }, 9];
+    let b: List<Tok> = [Tok { id: 2 }];
+    for let v of [a, b] {
+        let _first = &pass(v)[0];
+        println("after");
+    }
+}
+
+__DATA__
+{"stdout": "after\ndrop 1\ndrop 2\nafter\n"}

@@ -1,0 +1,25 @@
+// A newtype's own `zip` is a method like any other, not the tuple's: calling
+// it through a reference moves nothing.
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+type Rows = &[[Tok, Tok], [i32, i32]];
+
+impl Rows {
+    fn zip(&self) -> i32 {
+        return 7;
+    }
+}
+
+test "a newtype's own zip borrows" {
+    let h = [[Tok { id: 1 }, Tok { id: 2 }], [1, 2]];
+    let r = &h as Rows;
+    assert r.zip() == 7;
+    assert h.0.0.id == 1;
+}

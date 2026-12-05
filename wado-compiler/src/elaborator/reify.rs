@@ -905,7 +905,12 @@ impl<'a> Reify<'a> {
     ) -> R {
         let mut stack = self.tuple_overlay_stack.clone();
         stack.extend(overlay);
-        util::replaced(self, |reify| &mut reify.tuple_overlay_stack, stack, body).0
+        // Which temporaries a `let` extends depends on the element's types.
+        let extended = self.extended.clone();
+        util::replaced(self, |reify| &mut reify.tuple_overlay_stack, stack, |this| {
+            util::replaced(this, |reify| &mut reify.extended, extended, body).0
+        })
+        .0
     }
 
     with_body_facts!(reify_annotation_accessors);
@@ -3858,18 +3863,20 @@ impl<'a> Reify<'a> {
         } else {
             let walked = match &info.start {
                 Some(start) => {
-                    // The loop owns what it walks, though `into_iter` may take
-                    // it by reference; a `&mut` it reborrows.
-                    let owned = ownership::tir_modes::is_place(&operand)
+                    // The loop owns what it walks, through a cast too; a
+                    // `&mut` it reborrows. An `into_iter` that takes it by
+                    // reference borrows it from a local the loop moves it to.
+                    let owned = tir_modes::is_place(uncast(&operand))
+                        && self.is_affine_type(operand.type_id)
                         && !self
                             .tysys
                             .type_table
                             .borrow()
                             .represents_mut_ref(operand.type_id);
-                    let operand = if owned {
-                        self.handed_on(operand)
-                    } else {
-                        operand
+                    let operand = match owned {
+                        false => operand,
+                        true if start.self_kind == ast::SelfKind::Value => moved_uncast(operand),
+                        true => bind_fresh(ctx, "walked", moved_uncast(operand), &mut prefix),
                     };
                     let receiver =
                         self.adjust_receiver_for(operand, start.self_kind, &start.func, ctx);
@@ -4631,7 +4638,10 @@ impl<'a> Reify<'a> {
     ) -> Option<TirStmt> {
         update.map(|u| {
             let tir = self.reify_expr(u, ctx, None);
-            tir.mark(|marks| marks.discarded = true);
+            // Only as written: `Tok::from(t)` reifies to `t`, and consumes it.
+            if reads_place_as_written(u) {
+                tir.mark(|marks| marks.discarded = true);
+            }
             TirStmt::new(TirStmtKind::Expr(tir), u.span()).of_source(SourceStmt::Plain)
         })
     }
@@ -11286,6 +11296,43 @@ fn pin_read(ctx: &mut FunctionContext, mut value: TirExpr, stmts: &mut Vec<TirSt
             value
         }
         None => bind_fresh(ctx, "m", value, stmts),
+    }
+}
+
+/// Whether the source `expr` reads a variable and computes nothing else: the
+/// variable, or a cast, field or dereference of such a read.
+fn reads_place_as_written(expr: &ast::Expr) -> bool {
+    match expr {
+        ast::Expr::Ident(_) => true,
+        ast::Expr::FieldAccess(fa) => reads_place_as_written(&fa.expr),
+        ast::Expr::Cast(cast) => reads_place_as_written(&cast.expr),
+        ast::Expr::Unary(u) if u.op == ast::UnaryOp::Deref => reads_place_as_written(&u.expr),
+        _ => false,
+    }
+}
+
+/// What `expr` reads under any casts.
+fn uncast(mut expr: &TirExpr) -> &TirExpr {
+    while let TirExprKind::Cast { expr: inner, .. } = &expr.kind {
+        expr = inner;
+    }
+    expr
+}
+
+/// `expr` with the place under its casts marked moved: a cast converts for
+/// free, so it takes what its operand takes.
+fn moved_uncast(mut expr: TirExpr) -> TirExpr {
+    match &mut expr.kind {
+        TirExprKind::Cast { expr: inner, .. } => {
+            let span = inner.span;
+            let operand = std::mem::replace(
+                &mut **inner,
+                TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span),
+            );
+            **inner = moved_uncast(operand);
+            expr
+        }
+        _ => expr.moved(),
     }
 }
 
