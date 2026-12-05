@@ -36,6 +36,13 @@ pub fn task_return(result: i32);
 #[side_effect(none)]
 pub fn i32_as_char(value: i32) -> char;
 
+/// `value as U` for a `value` already in `U`'s range, which lowers without the
+/// mask or sign extension that would bring it there. The optimizer writes it
+/// where a guard proves the range.
+#[storage(part_of_args)]
+#[side_effect(none)]
+internal fn narrow_exact<T, U>(value: T) -> U;
+
 /// Returns the bitwise AND of two i32 values.
 #[storage(none)]
 #[side_effect(none)]

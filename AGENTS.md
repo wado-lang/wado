@@ -69,7 +69,7 @@ mise run format          # format Rust, Markdown, and Wado files
 
 ## Tooling
 
-- Make every edit with the editing tools, never a shell rewrite (`sed`, `awk`, a script), however bulk the change. The exceptions are `wado-dev-tools rust-rename` and `rust-move` (the skills of those names), which rename a Rust symbol and move Rust items between files by what rust-analyzer resolves rather than where the text matches.
+- Make every edit with the editing tools or with a tool that edits by what the syntax or semantics resolve, such as `wado-dev-tools rust-rename` and `rust-move` (the skills of those names). Never rewrite by text (`sed`, `awk`, a script), however bulk the change: a text match both hits where it was not aimed and misses what it should reach, and finding both costs more than the rewrite saved.
 - Run a long job (`mise run test`, `test-wado`, `update-golden-fixtures`) in the background, one per invocation. Run one heavy job at a time; two starve each other.
 - A test job's timeout is 120 minutes.
 - `test`, `test-wado`, `test-stdlib`, `test-gale-o2` and `test-fuel` refuse to start while another of the same is running (`test-e2e` counts as `test`, and `update-baselines` as `test-fuel`), naming the holder's pid — where `flock` exists; `tools/exclusive.sh` says so on stderr and runs unlocked where it does not. Abandoning a job does not stop it, so restarting after an edit means killing that pid first.
@@ -116,6 +116,7 @@ mise run format          # format Rust, Markdown, and Wado files
 - Another implementation's code is never a source: its license does not reach this repository, and code written after reading it is a derivative. A rule comes from the specification; an implementation may be run as a black-box oracle. A package's `AGENTS.md` lists what it may read.
 - Write a rule from the specification's text, read for the change, never from memory: memory carries an implementation's habits into the rule. Quote the sentence the rule follows, and transcribe a table as the specification prints it. A DEFLATE length table written from memory in zlib's base-plus-extra form lost the upper bound of code 284, and an implementation and the model meant to judge it accepted the same invalid stream.
 - Write a script or a tool in Wado and run it with `wado run`. An oracle, or a checker that only judges what a generator emitted (a Lean proof checker, say), may be in another language.
+- A tool that edits hand-written source (a formatter, a rename, a fix) writes nothing by default: it prints what it would change, and `--apply` writes it. Git could undo a write, but a preview first is what a user expects of any tool. A generator that rewrites what it generates is not such a tool.
 - Do not commit a binary: its diff is unreadable. Where a text form means the same, commit that instead (`.wat` for `.wasm`, `.onnxtext` for `.onnx`).
 
 ## Instruction Files
@@ -161,7 +162,7 @@ stdlib whatever its features.
 
 The Wado formatter skips `wado-compiler/tests/**`, so an e2e fixture keeps its
 hand-authored layout. Naming a file bypasses the exclusion, so never
-`wado format -w` a fixture file directly. When the syntax changes, add tests to
+`wado format --apply` a fixture file directly. When the syntax changes, add tests to
 `wado-compiler/tests/format.rs` and the construct to
 `wado-compiler/tests/format.fixtures/all_dirty.wado`.
 

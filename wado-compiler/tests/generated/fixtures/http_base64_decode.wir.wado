@@ -2091,7 +2091,7 @@ fn "core:base64/decode_impl$dae[canonical]$spec0$sroa[input.repr]"(input, $mv$ta
                 if ((($load_2 >= 254) | ($m_3_28 >= 254)) | ($m_3_38 >= 254)) | ($cse_342 >= 254) {
                     return ref.null none;
                 }
-                $load_2 = (($load_2 << 2) | ($m_3_28 >> 4)) & 255;
+                $load_2 = ($load_2 << 2) | ($m_3_28 >> 4);
                 if @unlikely(local.tee $m_3_48(out.used) >= builtin::array_len($licm_repr_343)) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(out);
@@ -2099,7 +2099,7 @@ fn "core:base64/decode_impl$dae[canonical]$spec0$sroa[input.repr]"(input, $mv$ta
                 }
                 builtin::array_set_u8($licm_repr_343, $m_3_48, $load_2);
                 out.used = local.tee $load_2($m_3_48 + 1);
-                $m_3_28 = ((($m_3_28 & 15) << 4) | ($m_3_38 >> 2)) & 255;
+                $m_3_28 = ($m_3_28 << 4) | ($m_3_38 >> 2);
                 if @unlikely($load_2 >= builtin::array_len($licm_repr_343)) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(out);
@@ -2107,7 +2107,7 @@ fn "core:base64/decode_impl$dae[canonical]$spec0$sroa[input.repr]"(input, $mv$ta
                 }
                 builtin::array_set_u8($licm_repr_343, $load_2, $m_3_28);
                 out.used = local.tee $load_2($load_2 + 1);
-                $cse_342 = ((($m_3_38 & 3) << 6) | $cse_342) & 255;
+                $cse_342 = ($m_3_38 << 6) | $cse_342;
                 if @unlikely($load_2 >= builtin::array_len($licm_repr_343)) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(out);
@@ -2157,7 +2157,7 @@ fn "core:base64/decode_impl$dae[canonical]$spec0$sroa[input.repr]"(input, $mv$ta
                 if ((($load_2 >= 254) | ($m_3_28 >= 254)) | ($m_3_38 >= 254)) | ($cse_342 >= 254) {
                     return ref.null none;
                 }
-                $load_2 = (($load_2 << 2) | ($m_3_28 >> 4)) & 255;
+                $load_2 = ($load_2 << 2) | ($m_3_28 >> 4);
                 if @unlikely(local.tee $m_3_48(out.used) >= builtin::array_len($licm_repr_343)) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(out);
@@ -2165,7 +2165,7 @@ fn "core:base64/decode_impl$dae[canonical]$spec0$sroa[input.repr]"(input, $mv$ta
                 }
                 builtin::array_set_u8($licm_repr_343, $m_3_48, $load_2);
                 out.used = local.tee $load_2($m_3_48 + 1);
-                $m_3_28 = ((($m_3_28 & 15) << 4) | ($m_3_38 >> 2)) & 255;
+                $m_3_28 = ($m_3_28 << 4) | ($m_3_38 >> 2);
                 if @unlikely($load_2 >= builtin::array_len($licm_repr_343)) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(out);
@@ -2173,7 +2173,7 @@ fn "core:base64/decode_impl$dae[canonical]$spec0$sroa[input.repr]"(input, $mv$ta
                 }
                 builtin::array_set_u8($licm_repr_343, $load_2, $m_3_28);
                 out.used = local.tee $load_2($load_2 + 1);
-                $cse_342 = ((($m_3_38 & 3) << 6) | $cse_342) & 255;
+                $cse_342 = ($m_3_38 << 6) | $cse_342;
                 if @unlikely($load_2 >= builtin::array_len($licm_repr_343)) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(out);
@@ -2208,7 +2208,7 @@ fn "core:base64/decode_impl$dae[canonical]$spec0$sroa[input.repr]"(input, $mv$ta
         if (end >= 254) | ($mv$table$used >= 254) {
             return ref.null none;
         }
-        $mv$table$used = ((end << 2) | ($mv$table$used >> 4)) & 255;
+        $mv$table$used = (end << 2) | ($mv$table$used >> 4);
         if @unlikely(local.tee end(out.used) >= builtin::array_len(out.repr)) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(out);
@@ -2244,14 +2244,14 @@ fn "core:base64/decode_impl$dae[canonical]$spec0$sroa[input.repr]"(input, $mv$ta
         if ((end >= 254) | (remainder >= 254)) | ($mv$table$used >= 254) {
             return ref.null none;
         }
-        end = ((end << 2) | (remainder >> 4)) & 255;
+        end = (end << 2) | (remainder >> 4);
         if @unlikely(local.tee $contract_arg_0(out.used) >= builtin::array_len(out.repr)) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(out);
         }
         builtin::array_set_u8(local.tee input(out.repr), $contract_arg_0, end);
         out.used = local.tee end($contract_arg_0 + 1);
-        $mv$table$used = (((remainder & 15) << 4) | ($mv$table$used >> 2)) & 255;
+        $mv$table$used = (remainder << 4) | ($mv$table$used >> 2);
         if @unlikely(end >= builtin::array_len(input)) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(out);
@@ -2458,7 +2458,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
     let $load_0: i32;
     if c <u 128 {
-        "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self, c & 255);
+        "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self, c);
         return;
     }
     if @unlikely((local.tee $load_0(self.used) + 4) > builtin::array_len(self.repr)) {

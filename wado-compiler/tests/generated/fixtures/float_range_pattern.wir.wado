@@ -1614,7 +1614,7 @@ fn "float_range_pattern.wado/$test_2_a_half_compares_as_its_widened_value"() {
         exp_93 = (bits_91 >>u 23) & 255;
         bits_91 = bits_91 & 8388607;
         if exp_93 == 255 {
-            break $inline_f16__from_f32_spec0_0: (((sign_92 | 31744) & 65535) | select u16(bits_91 == 0, 0, 512)) & 65535;
+            break $inline_f16__from_f32_spec0_0: ((sign_92 | 31744) | select u16(bits_91 == 0, 0, 512)) & 65535;
         }
         if local.tee exp_93(exp_93 - 112) >= 31 {
             break $inline_f16__from_f32_spec0_0: (sign_92 | 31744) & 65535;
@@ -1663,7 +1663,7 @@ fn "float_range_pattern.wado/$test_2_a_half_compares_as_its_widened_value"() {
         exp_93 = (bits_91 >>u 23) & 255;
         bits_91 = bits_91 & 8388607;
         if exp_93 == 255 {
-            break $inline_f16__from_f32_spec1_1: (((sign_92 | 31744) & 65535) | select u16(bits_91 == 0, 0, 512)) & 65535;
+            break $inline_f16__from_f32_spec1_1: ((sign_92 | 31744) | select u16(bits_91 == 0, 0, 512)) & 65535;
         }
         if local.tee exp_93(exp_93 - 112) >= 31 {
             break $inline_f16__from_f32_spec1_1: (sign_92 | 31744) & 65535;
@@ -1955,7 +1955,7 @@ fn "float_range_pattern.wado/$test_4_a_float_range_on_a_type_parameter_means_wha
         exp = ($v_8 >>u 23) & 255;
         $v_8 = $v_8 & 8388607;
         if exp == 255 {
-            break $inline_f16__from_f32_spec2_0: (((sign | 31744) & 65535) | select u16($v_8 == 0, 0, 512)) & 65535;
+            break $inline_f16__from_f32_spec2_0: ((sign | 31744) | select u16($v_8 == 0, 0, 512)) & 65535;
         }
         if local.tee exp(exp - 112) >= 31 {
             break $inline_f16__from_f32_spec2_0: (sign | 31744) & 65535;
@@ -4869,7 +4869,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
     let start: i32;
     if c <u 128 {
-        c = c & 255;
         start = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 1);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self, start, c);
         return;

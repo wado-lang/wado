@@ -300,7 +300,6 @@ fn "loop_version_bce_lockstep_index.wado/run"() with Stdout {
         l10: loop {
             break_if b9 written_245 >= 8;
             written_245 = local.tee $cse_234(local.tee b(written_245) + 1);
-            $cse_234 = $cse_234 & 255;
             if @unlikely(0 > b) {
                 cold_path;
                 "core:linear/core:linear/LinearArray<u8>::set$contract_report0"(b, 64, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("loop_version_bce_lockstep_index.wado:25"), used: 39 });
@@ -1185,12 +1184,10 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let start_13: i32;
     let $licm_repr_30: ref Array<u8>;
     let $licm_arith_31: bool;
-    let $licm_arith_32: u8;
     let $hfs_used_33: i32;
     i = 0;
     $licm_repr_30 = self.repr;
     $licm_arith_31 = c <u 128;
-    $licm_arith_32 = c & 255;
     $hfs_used_33 = self.used;
     b147: block {
         l148: loop {
@@ -1208,7 +1205,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                     }
                     start_13 = $hfs_used_33;
                     $hfs_used_33 = new_used;
-                    builtin::array_set_u8($licm_repr_30, start_13, $licm_arith_32);
+                    builtin::array_set_u8($licm_repr_30, start_13, c);
                     break $inline_core_prelude_string_wado_String__push_0;
                 }
                 if @unlikely(($hfs_used_33 + 4) > builtin::array_len($licm_repr_30)) {

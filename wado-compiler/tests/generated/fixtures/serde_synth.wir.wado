@@ -2395,7 +2395,6 @@ fn "core:json/integral_digits$sroa[return]"($mv$n$neg, $mv$n$int_digits, $mv$n$e
                 }
                 $inline_core_prelude_string_wado_String__push_10: block {
                     if $mv$input$end <u 128 {
-                        $mv$input$end = $mv$input$end & 255;
                         if @unlikely(local.tee $cse_129(digits.used + 1) > builtin::array_len($licm_repr_168)) {
                             cold_path;
                             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(digits, $cse_129);
@@ -9417,7 +9416,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                             if exp >= 1000000000000000_i64 {
                                 break $inline_push_exponent_digit_34: exp;
                             }
-                            break $inline_push_exponent_digit_34: (exp * 10_i64) + builtin::i64_extend_i32_s(d_29);
+                            break $inline_push_exponent_digit_34: (exp * 10_i64) + builtin::i64_extend_i32_u(d_29);
                         };
                         pos = pos + 1;
                         continue l1311;
@@ -9436,7 +9435,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                             if exp >= 1000000000000000_i64 {
                                 break $inline_push_exponent_digit_34: exp;
                             }
-                            break $inline_push_exponent_digit_34: (exp * 10_i64) + builtin::i64_extend_i32_s(d_29);
+                            break $inline_push_exponent_digit_34: (exp * 10_i64) + builtin::i64_extend_i32_u(d_29);
                         };
                         pos = pos + 1;
                         continue l1314;
@@ -10276,7 +10275,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
     let new_used: i32;
     let start_9: i32;
     if c <u 128 {
-        c = c & 255;
         if @unlikely(local.tee new_used(self.used + 1) > builtin::array_len(self.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
@@ -12293,12 +12291,10 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let start_13: i32;
     let $licm_repr_36: ref Array<u8>;
     let $licm_arith_37: bool;
-    let $licm_arith_38: u8;
     let $hfs_used_39: i32;
     i = 0;
     $licm_repr_36 = self.repr;
     $licm_arith_37 = c <u 128;
-    $licm_arith_38 = c & 255;
     $hfs_used_39 = self.used;
     b1659: block {
         l1660: loop {
@@ -12322,7 +12318,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                         "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_13, new_used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
                         unreachable;
                     }
-                    builtin::array_set_u8($licm_repr_36, start_13, $licm_arith_38);
+                    builtin::array_set_u8($licm_repr_36, start_13, c);
                     break $inline_core_prelude_string_wado_String__push_0;
                 }
                 if @unlikely(($hfs_used_39 + 4) > builtin::array_len($licm_repr_36)) {
@@ -12359,7 +12355,6 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
         }
         break $inline_char__len_utf8_sroa_self_value__0: 4;
     }) == 1 {
-        c = c & 255;
         fill_len = 0;
         if ($mv$self$used >= 0) & ((at >= 0) & (n <= ($mv$self$used - at))) {
             b1671: block {
@@ -12405,9 +12400,18 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
     $sroa_encoded_repr_106 = builtin::array_new<u8>(4);
     $inline_core_prelude_string_wado_String__push_6: block {
         if c <u 128 {
+<<<<<<< HEAD
             c = c & 255;
             index_17 = 1;
             builtin::array_set_u8($sroa_encoded_repr_106, 0, c);
+||||||| ff872a78a48
+            c = c & 255;
+            encoded.used = 1;
+            builtin::array_set_u8(encoded.repr, 0, c);
+=======
+            encoded.used = 1;
+            builtin::array_set_u8(encoded.repr, 0, c);
+>>>>>>> origin/main
             break $inline_core_prelude_string_wado_String__push_6;
         }
         index_17 = "core:prelude/string.wado/encode_char"($sroa_encoded_repr_106, 0, c);

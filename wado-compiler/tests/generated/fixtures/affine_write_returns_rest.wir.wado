@@ -1466,16 +1466,25 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
             } else {
                 $inline_core_prelude_string_wado_String__push_129: block {
                     if b0 <u 128 {
-                        $cse_520 = b0 & 255;
-                        if @unlikely(local.tee $cse_521($hfs_used_522 + 1) > builtin::array_len($licm_repr_451)) {
+                        if @unlikely(local.tee $cse_520($hfs_used_522 + 1) > builtin::array_len($licm_repr_451)) {
                             cold_path;
+<<<<<<< HEAD
                             $mv$f$buf.used = $hfs_used_522;
                             "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$f$buf, $cse_521);
                             $licm_repr_451 = $mv$f$buf.repr;
+||||||| ff872a78a48
+                            self_10.used = $hfs_used_522;
+                            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_10, $cse_521);
+                            $licm_repr_451 = self_10.repr;
+=======
+                            self_10.used = $hfs_used_522;
+                            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_10, $cse_520);
+                            $licm_repr_451 = self_10.repr;
+>>>>>>> origin/main
                         }
-                        b0 = $hfs_used_522;
-                        $hfs_used_522 = $cse_521;
-                        builtin::array_set_u8($licm_repr_451, b0, $cse_520);
+                        $cse_521 = $hfs_used_522;
+                        $hfs_used_522 = $cse_520;
+                        builtin::array_set_u8($licm_repr_451, $cse_521, b0);
                         break $inline_core_prelude_string_wado_String__push_129;
                     }
                     if @unlikely(($hfs_used_522 + 4) > builtin::array_len($licm_repr_451)) {
@@ -2877,12 +2886,10 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let start_13: i32;
     let $licm_repr_30: ref Array<u8>;
     let $licm_arith_31: bool;
-    let $licm_arith_32: u8;
     let $hfs_used_33: i32;
     i = 0;
     $licm_repr_30 = self.repr;
     $licm_arith_31 = c <u 128;
-    $licm_arith_32 = c & 255;
     $hfs_used_33 = self.used;
     b383: block {
         l384: loop {
@@ -2900,7 +2907,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                     }
                     start_13 = $hfs_used_33;
                     $hfs_used_33 = new_used;
-                    builtin::array_set_u8($licm_repr_30, start_13, $licm_arith_32);
+                    builtin::array_set_u8($licm_repr_30, start_13, c);
                     break $inline_core_prelude_string_wado_String__push_0;
                 }
                 if @unlikely(($hfs_used_33 + 4) > builtin::array_len($licm_repr_30)) {

@@ -10,6 +10,7 @@ use wado_cli::args::CliExit;
 use wado_cli::build;
 use wado_cli::check;
 use wado_cli::compile::{self, OutputFormat};
+use wado_cli::format::FormatMode;
 use wado_cli::knobs::OptLevel;
 use wado_cli::lsp;
 use wado_cli::test::TestGrants;
@@ -860,38 +861,38 @@ fn format_basic() {
     let parser = Parser::from_args(&["input.wado"]);
     let opts = wado_cli::format::parse_args(parser).unwrap();
     assert_eq!(opts.inputs, vec!["input.wado"]);
-    assert!(!opts.write_in_place);
-    assert!(!opts.check);
+    assert_eq!(opts.mode, FormatMode::Preview);
 }
 
 #[test]
-fn format_write() {
-    let parser = Parser::from_args(&["-w", "input.wado"]);
+fn format_apply() {
+    let parser = Parser::from_args(&["--apply", "input.wado"]);
     let opts = wado_cli::format::parse_args(parser).unwrap();
-    assert!(opts.write_in_place);
+    assert_eq!(opts.mode, FormatMode::Apply);
 }
 
 #[test]
 fn format_check() {
     let parser = Parser::from_args(&["--check", "input.wado"]);
     let opts = wado_cli::format::parse_args(parser).unwrap();
-    assert!(opts.check);
+    assert_eq!(opts.mode, FormatMode::Check);
 }
 
 #[test]
-fn format_multiple_files_with_write() {
-    let parser = Parser::from_args(&["-w", "a.wado", "b.wado"]);
-    let opts = wado_cli::format::parse_args(parser).unwrap();
-    assert_eq!(opts.inputs, vec!["a.wado", "b.wado"]);
-}
-
-#[test]
-fn format_multiple_files_without_write() {
-    let parser = Parser::from_args(&["a.wado", "b.wado"]);
+fn format_apply_and_check_conflict() {
+    let parser = Parser::from_args(&["--apply", "--check", "input.wado"]);
     assert_err(
         wado_cli::format::parse_args(parser),
-        "multiple files require -w or --check",
+        "--apply and --check exclude each other",
     );
+}
+
+#[test]
+fn format_previews_multiple_files() {
+    let parser = Parser::from_args(&["a.wado", "b.wado"]);
+    let opts = wado_cli::format::parse_args(parser).unwrap();
+    assert_eq!(opts.inputs, vec!["a.wado", "b.wado"]);
+    assert_eq!(opts.mode, FormatMode::Preview);
 }
 
 #[test]
