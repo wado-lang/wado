@@ -5,18 +5,19 @@ description: Rename a Rust symbol across the workspace (an item, a method, a fie
 
 # rust-rename
 
-`wado-dev-tools rust-rename` asks rust-analyzer to rename a symbol and applies
-the edit it returns, moving a renamed module's file and directory too.
+`wado-dev-tools rust-rename` asks rust-analyzer to rename a symbol and reports
+the edit it returns. With `--apply` it writes that edit, moving a renamed
+module's file and directory too.
 
 ```sh
-tools/dev-bin.sh wado-dev-tools rust-rename [--workspace DIR] [--dry-run] LOCATOR NEW_NAME
+tools/dev-bin.sh wado-dev-tools rust-rename [--workspace DIR] [--apply] LOCATOR NEW_NAME
 ```
 
 - `--workspace DIR` is the Cargo workspace to load, the current directory by
   default. `wado-run-webgpu/` is a workspace of its own, so a rename there
   passes `--workspace wado-run-webgpu`.
-- `--dry-run` prints each site as ``file:line:col: `old` -> `new` `` and
-  writes nothing.
+- Without `--apply`, it prints each site as ``file:line:col: `old` -> `new` ``
+  and writes nothing.
 - The server is the `rust-analyzer` that rustup resolves in `DIR`, so
   `rust-toolchain.toml` pins its version.
 

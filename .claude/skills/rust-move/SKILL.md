@@ -11,11 +11,11 @@ each item starts and ends, who refers to it, and what the names in its body
 resolve to.
 
 ```sh
-tools/dev-bin.sh wado-dev-tools rust-move [--workspace DIR] [--dry-run] --to FILE LOCATOR...
+tools/dev-bin.sh wado-dev-tools rust-move [--workspace DIR] [--apply] --to FILE LOCATOR...
 ```
 
 - `--to FILE` is the destination, which must exist and be a module already.
-- `--dry-run` prints every step and writes nothing.
+- Without `--apply`, it prints every step and writes nothing.
 - `--workspace DIR` and the locators are `rust-rename`'s. A member of a generic
   `impl` block is named by its position: the symbol notation does not resolve
   it.

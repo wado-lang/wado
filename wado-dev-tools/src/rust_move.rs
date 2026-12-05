@@ -20,7 +20,9 @@ use serde_json::{Value, json};
 use crate::rust_rename::edit::{self, Position};
 use crate::rust_rename::lsp::{Client, file_uri, uri_path};
 use crate::rust_rename::symbol::Location;
-use crate::rust_rename::{Locator, Mode, await_workspace, display_path, start_server};
+use crate::rust_rename::{
+    Locator, Mode, await_workspace, display_path, report_dry_run, start_server,
+};
 use text::{Binding, UseItem, code_only, identifiers, is_keyword, use_items};
 
 /// `SymbolKind` values of the LSP specification.
@@ -30,17 +32,17 @@ const FIELD_KIND: u64 = 8;
 const OBJECT_KIND: u64 = 19;
 const ENUM_MEMBER_KIND: u64 = 22;
 
-const USAGE: &str = "usage: rust-move [--workspace DIR] [--dry-run] --to FILE LOCATOR...";
+const USAGE: &str = "usage: rust-move [--workspace DIR] [--apply] --to FILE LOCATOR...";
 
 pub fn run(mut parser: lexopt::Parser) {
     let mut workspace = PathBuf::from(".");
-    let mut mode = Mode::Apply;
+    let mut mode = Mode::DryRun;
     let mut to = None;
     let mut locators = Vec::new();
     while let Some(arg) = parser.next().expect("failed to parse args") {
         match arg {
             Long("workspace") => workspace = parser.value().unwrap().into(),
-            Long("dry-run") => mode = Mode::DryRun,
+            Long("apply") => mode = Mode::Apply,
             Long("to") => to = Some(PathBuf::from(parser.value().unwrap())),
             Positional(value) => locators.push(value.to_string_lossy().into_owned()),
             _ => panic!("unexpected argument: {arg:?}"),
@@ -58,6 +60,7 @@ pub fn run(mut parser: lexopt::Parser) {
             for line in report {
                 println!("{line}");
             }
+            report_dry_run(mode);
         }
         Err(message) => {
             eprintln!("error: {message}");

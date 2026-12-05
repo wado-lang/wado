@@ -65,23 +65,26 @@ impl Locator {
 
 pub fn run(mut parser: lexopt::Parser) {
     let mut workspace = PathBuf::from(".");
-    let mut mode = Mode::Apply;
+    let mut mode = Mode::DryRun;
     let mut positionals = Vec::new();
     while let Some(arg) = parser.next().expect("failed to parse args") {
         match arg {
             Long("workspace") => workspace = parser.value().unwrap().into(),
-            Long("dry-run") => mode = Mode::DryRun,
+            Long("apply") => mode = Mode::Apply,
             Positional(value) => positionals.push(value.to_string_lossy().into_owned()),
             _ => panic!("unexpected argument: {arg:?}"),
         }
     }
     let [locator, new_name] = <[String; 2]>::try_from(positionals).unwrap_or_else(|_| {
-        panic!("usage: rust-rename [--workspace DIR] [--dry-run] LOCATOR NEW_NAME")
+        panic!("usage: rust-rename [--workspace DIR] [--apply] LOCATOR NEW_NAME")
     });
     let result =
         Locator::parse(&locator).and_then(|locator| rename(&workspace, &locator, &new_name, mode));
     match result {
-        Ok(changes) => print_changes(&changes, mode),
+        Ok(changes) => {
+            print_changes(&changes, mode);
+            report_dry_run(mode);
+        }
         Err(message) => {
             eprintln!("error: {message}");
             process::exit(1);
@@ -201,6 +204,12 @@ fn request_rename(
         ));
     }
     Ok(changes)
+}
+
+pub fn report_dry_run(mode: Mode) {
+    if mode == Mode::DryRun {
+        eprintln!("dry run: nothing written; pass --apply to write");
+    }
 }
 
 fn print_changes(changes: &[Change], mode: Mode) {
