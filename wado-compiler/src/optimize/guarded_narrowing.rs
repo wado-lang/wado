@@ -297,9 +297,12 @@ fn guarded_range(
             && Some(*func_id) == select
             && let [condition, then_arm, else_arm] = &args[..]
         {
-            // Both arms run, but only the chosen one's value is read, so a cast
-            // in the other may produce anything.
-            let arm = |a: &ArenaCallArg| a.expr.as_expr().map(NodeRef::Expr) == Some(child);
+            // Both arms run, and only the chosen one's value is read, so the
+            // guard holds for a cast that is the arm itself. One nested deeper
+            // feeds a consumer that runs either way and may trap on it.
+            let arm = |a: &ArenaCallArg| {
+                child == at && a.expr.as_expr().map(NodeRef::Expr) == Some(child)
+            };
             if arm(then_arm) {
                 learn(condition.expr, true);
             } else if arm(else_arm) {
