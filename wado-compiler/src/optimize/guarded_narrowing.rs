@@ -293,16 +293,15 @@ fn guarded_range(
                 learn(condition, false);
             }
         } else if let NodeRef::Expr(call) = parent
+            // Both arms run, and only the chosen one's value is read, so the
+            // guard holds for a cast that is the arm itself. One nested deeper
+            // feeds a consumer that runs either way and may trap on it.
+            && child == at
             && let ExprKind::Call { func_id, args, .. } = &e.body.exprs[call].kind
             && Some(*func_id) == select
             && let [condition, then_arm, else_arm] = &args[..]
         {
-            // Both arms run, and only the chosen one's value is read, so the
-            // guard holds for a cast that is the arm itself. One nested deeper
-            // feeds a consumer that runs either way and may trap on it.
-            let arm = |a: &ArenaCallArg| {
-                child == at && a.expr.as_expr().map(NodeRef::Expr) == Some(child)
-            };
+            let arm = |a: &ArenaCallArg| a.expr.as_expr().map(NodeRef::Expr) == Some(child);
             if arm(then_arm) {
                 learn(condition.expr, true);
             } else if arm(else_arm) {
