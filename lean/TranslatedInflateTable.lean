@@ -1159,4 +1159,49 @@ theorem run_tab {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l (m -
         simp only [hw, ↓reduceIte]
         simp only [hs, hl, entry, (hb hy.1).1]
 
+/-- Every bit string starts with a code. -/
+theorem Codes.cover {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l (m - 1) + 1 = 2 ^ p.M) (b : Nat) :
+    ∃ i, i < m ∧ b % 2 ^ p.l i = rev (p.l i) (seqCode p.l i) := by
+  have hpos := h.pos
+  have hv : rev p.M b < (seqCode p.l (m - 1) + 1) * 2 ^ (p.M - p.l (m - 1)) := by
+    rw [hfull, h.last, Nat.sub_self, Nat.pow_zero, Nat.mul_one]; exact rev_lt _ _
+  obtain ⟨i, hi, lo, hi'⟩ := seqCode_cover p.M (m - 1) (by rw [show m - 1 + 1 = m by omega]; exact h.mono)
+    (fun i hi => h.le_M i (by omega)) _ hv
+  have hiM := h.le_M i (by omega)
+  have hq : rev p.M b / 2 ^ (p.M - p.l i) = seqCode p.l i := Nat.div_eq_of_lt_le lo hi'
+  refine ⟨i, by omega, ?_⟩
+  have := rev_low (p.M - p.l i) (p.l i) (rev p.M b)
+  rw [show p.l i + (p.M - p.l i) = p.M by omega, hq] at this
+  rw [← this, rev_rev, Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 hiM)]
+
+/-- The finished table decodes every bit string: the code it starts with is
+reached from the root index of its first `R` bits, and through the pointer
+there for a code longer than the root. -/
+theorem run_decode {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l (m - 1) + 1 = 2 ^ p.M)
+    (hR0 : p.l 0 ≤ p.R) (hR32 : p.R < 32) (cnt : Nat → Nat)
+    (hcnt : ∀ k, 1 ≤ k → cnt k = rem p.l m 0 k) (b : Nat) :
+    ∃ i, i < m ∧ b % 2 ^ p.l i = rev (p.l i) (seqCode p.l i) ∧
+      (p.l i ≤ p.R → (run p cnt m).tab (p.ts + b % 2 ^ p.R) = some (entry p i (p.l i))) ∧
+      (p.R < p.l i →
+        (run p cnt m).tab (p.ts + b % 2 ^ p.R) = some (ptrEntry p m (runStart p.l p.R i)) ∧
+        (run p cnt m).tab (base p m (runStart p.l p.R i) + b / 2 ^ p.R % 2 ^ (p.l (runEnd p.l m p.R i) - p.R)) =
+          some (entry p i (p.l i - p.R))) := by
+  obtain ⟨i, hi, hb⟩ := h.cover hfull b
+  have T := run_tab h hfull hR0 hR32 cnt hcnt m (Nat.le_refl _)
+  refine ⟨i, hi, hb, fun hR => T.root i _ hi ⟨hR, Nat.mod_lt _ (Nat.two_pow_pos _), ?_⟩, fun hR => ?_⟩
+  · rw [Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 hR), hb]
+  obtain ⟨o, pe, e, -⟩ := h.runStart_spec i hi hR
+  have hrs := runStart_le p.l p.R i
+  have hlow : b % 2 ^ p.R = rev p.R (pre p.l p.R (runStart p.l p.R i)) := by
+    rw [pe, ← huff_low _ _ _ (by omega), ← hb, Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 (by omega : p.R ≤ p.l i))]
+  refine ⟨by rw [hlow]; exact T.ptr _ (by omega) (by omega) o, ?_⟩
+  obtain ⟨a, b', -, -, -⟩ := runEnd_spec h.mono p.R (m - i - 1) i (by omega) hR
+  have hle := h.mono.le (runEnd p.l m p.R i - i) i (by omega)
+  rw [show i + (runEnd p.l m p.R i - i) = runEnd p.l m p.R i by omega] at hle
+  refine T.sub i _ hi ⟨hR, Nat.mod_lt _ (Nat.two_pow_pos _), ?_⟩
+  rw [Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 (by omega : p.l i - p.R ≤ p.l (runEnd p.l m p.R i) - p.R)),
+    ← Nat.mod_mul_right_div_self, ← Nat.pow_add, show p.R + (p.l i - p.R) = p.l i by omega, hb]
+  have := rev_high (p.l i - p.R) p.R (seqCode p.l i)
+  rwa [show p.R + (p.l i - p.R) = p.l i by omega] at this
+
 end TranslatedInflateTable
