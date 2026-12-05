@@ -145,8 +145,8 @@ them.
 - `Fuel.decode_nofuel` and `Fuel.decompress_nofuel`: no input makes `decode` or
   `decompress` fail with `outOfFuel`, in any format. `codes`, `readLengths` and
   `blocks` each get at least one more unit of fuel than there are bits left,
-  and each pass reads a bit before it recurses. `Fuel.skip_fuel` and
-  `Fuel.members_fuel`: the loops over a zero-terminated gzip field and over
+  and each pass reads a bit before it recurses. `Fuel.skip_enough` and
+  `Fuel.members_enough`: the loops over a zero-terminated gzip field and over
   gzip members get more fuel than any input uses, so more fuel changes nothing.
   The proofs use only Lean's standard axioms.
 - `crc32_eq_spec`: the table-driven CRC-32 the oracle runs equals the
@@ -207,7 +207,7 @@ them.
   by 852 and 598 under roots of 9 and 6 bits.
   `TranslatedInflateTableRun.pass_runs`: one pass of `passBody`, a copy of the
   translated loop body, moves its locals and the table in linear memory as
-  `step` does. `TranslatedInflateTableRun.main_loop_runs`: the whole loop
+  `step` does. `TranslatedInflateTableLoop.main_loop_runs`: the whole loop
   writes `run`'s table. The proofs use only Lean's standard axioms.
 
 ### Choices the RFCs leave to a decoder
@@ -279,8 +279,10 @@ the Lean decoder by a factor of three.
     - [x] A model of the main loop builds a table that decodes each code
     - [x] A copy of the translated loop body runs the model
     - [ ] Tie `passBody` to the translation, and run the code before the loop
-    - [ ] Bound the entries where `inflate_table` raises the root to the
-      shortest length, then lower `ENOUGH_DISTS` to the proved bound
+    - [ ] Cover the tables `run_decode` and the bounds leave out: a root
+      lowered to the longest length, the fixed tables (distance root 5), and
+      the one-code distance table; then lower `ENOUGH_DISTS` to the proved
+      bound
   - [ ] `decode` and `Output` equal the spec's decode, emit and copy
   - [ ] Stored blocks, dynamic tables, `inflate_codes` and `inflate_fast`
   - [ ] The whole `inflate`, for outputs within its memory bounds

@@ -13,9 +13,10 @@ there are bits left, and each pass reads a bit before it recurses, so fewer
 bits are left than fuel at every pass. `decode_nofuel` and `decompress_nofuel`
 conclude that no input makes them fail with `outOfFuel`. The loops over a
 zero-terminated gzip field and over gzip members end on running out of fuel
-with an error other than `outOfFuel`, or with none. Each gets more fuel than
-bytes left, and `skip_fuel` and `members_fuel` prove more fuel changes nothing,
-so the fuel is never what ends them.
+with an error other than `outOfFuel`, or with none. `skip_fuel` and
+`members_fuel` prove more fuel than bytes left changes nothing, and
+`skip_enough` and `members_enough` that the fuel the decoder passes is that
+much, so the fuel is never what ends them.
 -/
 
 namespace Zlib.Fuel
@@ -506,6 +507,17 @@ theorem members_fuel (input : ByteArray) :
         exact members_fuel input fuel k _ next (by omega)
     · rfl
 
+/-- The fuel `skipZeroTerminated` gives its loop is more than any input uses. -/
+theorem skip_enough (input : ByteArray) (i k : Nat) :
+    skipZeroTerminated input i = skipZeroTerminated.go input i (input.size - i + 1 + k) :=
+  skip_fuel input _ k i (by omega)
+
+/-- The fuel `decompress` gives its loop over gzip members is more than any
+input uses. -/
+theorem members_enough (input out : ByteArray) (i k : Nat) :
+    decompress.members input out i input.size = decompress.members input out i (input.size + k) :=
+  members_fuel input _ k out i (by omega)
+
 /-- info: 'Zlib.Fuel.decode_nofuel' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms decode_nofuel
 
@@ -517,5 +529,11 @@ theorem members_fuel (input : ByteArray) :
 
 /-- info: 'Zlib.Fuel.members_fuel' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms members_fuel
+
+/-- info: 'Zlib.Fuel.skip_enough' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms skip_enough
+
+/-- info: 'Zlib.Fuel.members_enough' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms members_enough
 
 end Zlib.Fuel

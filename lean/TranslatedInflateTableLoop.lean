@@ -9,7 +9,7 @@ derived from `run_at` and `run_layout` for a complete code.
 
 open Wado Translated TranslatedInflateTable TranslatedInflateTableRun
 
-namespace TranslatedInflateTableRun
+namespace TranslatedInflateTableLoop
 
 theorem run_cnt_le (p : Params) (cnt : Nat → Nat) (k : Nat) : ∀ i, (run p cnt i).cnt k ≤ cnt k
   | 0 => Nat.le_refl _
@@ -158,7 +158,7 @@ theorem main_loop_runs (p : Params) (n : Nat) (h : Codes p (n + 1)) (hfull : seq
     simp only [hdn, Bool.not_true, Bool.not_false, ↓reduceIte]
     exact Runs.pure _ _ _
 
-/-- info: 'TranslatedInflateTableRun.main_loop_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'TranslatedInflateTableLoop.main_loop_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms main_loop_runs
 
-end TranslatedInflateTableRun
+end TranslatedInflateTableLoop
