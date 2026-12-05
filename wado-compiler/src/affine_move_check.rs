@@ -1580,6 +1580,22 @@ impl MoveWalker<'_, '_> {
                 self.visit_operands(expr);
                 self.visit_block(&w.body);
             }
+            // Every operand is evaluated before any comparison reads one. An
+            // affine operand is read in place, so a place a later operand moves
+            // is read after its move; any other operand is copied as it is
+            // evaluated.
+            Expr::ComparisonChain(chain) => {
+                self.visit_operands(expr);
+                let operands = std::iter::once(&chain.first)
+                    .chain(chain.comparisons.iter().map(|cmp| &cmp.right));
+                for operand in operands {
+                    if self.expr_is_affine(operand.id())
+                        && let Some(place) = self.place_path(operand)
+                    {
+                        self.read(&place);
+                    }
+                }
+            }
             Expr::StructLiteral(s) => {
                 if let Some(spread) = s.spreads.first()
                     && self.implements_drop(expr)
@@ -1592,7 +1608,6 @@ impl MoveWalker<'_, '_> {
             Expr::Unary(_)
             | Expr::Binary(_)
             | Expr::CompoundAssign(_)
-            | Expr::ComparisonChain(_)
             | Expr::Index(_)
             | Expr::FieldAccess(_)
             | Expr::Cast(_)
@@ -1616,6 +1631,23 @@ impl MoveWalker<'_, '_> {
     /// can tell it from the referent.
     fn refuse_self_out_of_reference(&mut self, call: &ast::MethodCallExpr) {
         let types = &self.sem().types;
+        // A tuple's `zip()` builds its transposition from the receiver's
+        // elements, through any reference.
+        let zipped = ownership::is_zip(call)
+            .then(|| self.sem().expression_type(call.receiver.id()))
+            .flatten()
+            .map(|receiver| (receiver, types.peel_refs(receiver)))
+            .filter(|&(receiver, referent)| {
+                referent != receiver && types.is_tuple(referent) && self.is_affine(referent)
+            });
+        if let Some((_, referent)) = zipped {
+            let type_name = types.name(referent);
+            self.report(
+                MoveError::MoveOutOfReference { type_name },
+                call.receiver.span(),
+            );
+            return;
+        }
         let refusal = self
             .sem()
             .references_self_is_read_out_of(call.id)

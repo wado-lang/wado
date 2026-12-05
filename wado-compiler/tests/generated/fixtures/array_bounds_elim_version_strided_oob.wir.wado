@@ -196,7 +196,7 @@ fn "array_bounds_elim_version_strided_oob.wado/run"() with Stdout {
     let c: i32;
     let k: i32;
     let $ca_1: i32;
-    let value_16: i32;
+    let value_17: i32;
     repr = builtin::array_new<i32>(10);
     rows = black_box(4);
     cols = black_box(3);
@@ -207,17 +207,17 @@ fn "array_bounds_elim_version_strided_oob.wado/run"() with Stdout {
             l2: loop {
                 break_if b1 (builtin::i64_extend_i32_s(k) + 3_i64) >= builtin::i64_extend_i32_s(rows);
                 $ca_1 = (k * cols) + c;
-                value_16 = builtin::array_get_value<i32>(repr, $ca_1) + 1;
-                builtin::array_set<i32>(repr, $ca_1, value_16);
+                value_17 = builtin::array_get_value<i32>(repr, $ca_1) + 1;
+                builtin::array_set<i32>(repr, $ca_1, value_17);
                 $ca_1 = (local.tee k(k + 1) * cols) + c;
-                value_16 = builtin::array_get_value<i32>(repr, $ca_1) + 1;
-                builtin::array_set<i32>(repr, $ca_1, value_16);
+                value_17 = builtin::array_get_value<i32>(repr, $ca_1) + 1;
+                builtin::array_set<i32>(repr, $ca_1, value_17);
                 $ca_1 = (local.tee k(k + 1) * cols) + c;
-                value_16 = builtin::array_get_value<i32>(repr, $ca_1) + 1;
-                builtin::array_set<i32>(repr, $ca_1, value_16);
+                value_17 = builtin::array_get_value<i32>(repr, $ca_1) + 1;
+                builtin::array_set<i32>(repr, $ca_1, value_17);
                 $ca_1 = (local.tee k(k + 1) * cols) + c;
-                value_16 = builtin::array_get_value<i32>(repr, $ca_1) + 1;
-                builtin::array_set<i32>(repr, $ca_1, value_16);
+                value_17 = builtin::array_get_value<i32>(repr, $ca_1) + 1;
+                builtin::array_set<i32>(repr, $ca_1, value_17);
                 k = k + 1;
                 continue l2;
             };
@@ -226,8 +226,8 @@ fn "array_bounds_elim_version_strided_oob.wado/run"() with Stdout {
             l4: loop {
                 break_if b3 k >= rows;
                 $ca_1 = (k * cols) + c;
-                value_16 = builtin::array_get_value<i32>(repr, $ca_1) + 1;
-                builtin::array_set<i32>(repr, $ca_1, value_16);
+                value_17 = builtin::array_get_value<i32>(repr, $ca_1) + 1;
+                builtin::array_set<i32>(repr, $ca_1, value_17);
                 k = k + 1;
                 continue l4;
             };
@@ -236,12 +236,12 @@ fn "array_bounds_elim_version_strided_oob.wado/run"() with Stdout {
         b5: block {
             l6: loop {
                 break_if b5 k >= rows;
-                value_16 = if @unlikely(local.tee $ca_1((k * cols) + c) >=u 10) {
+                value_17 = if @unlikely(local.tee $ca_1((k * cols) + c) >=u 10) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($ca_1, 10, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_version_strided_oob.wado:9"), used: 44 });
                     unreachable;
                 }; builtin::array_get_value<i32>(repr, $ca_1) + 1;
-                builtin::array_set<i32>(repr, $ca_1, value_16);
+                builtin::array_set<i32>(repr, $ca_1, value_17);
                 k = k + 1;
                 continue l6;
             };

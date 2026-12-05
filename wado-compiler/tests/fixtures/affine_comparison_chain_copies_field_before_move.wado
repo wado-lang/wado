@@ -1,0 +1,24 @@
+// A chain operand that is not affine is a copy taken where it is evaluated, so
+// a later operand may move the value it was read from.
+
+use { log_stdout } from "core:cli";
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+fn finish(t: Tok) -> i32 {
+    return t.id + 100;
+}
+
+export fn run() {
+    let t = Tok { id: 1 };
+    log_stdout(`${t.id < finish(t) < 200}`);
+}
+
+__DATA__
+{"stdout": "true\n"}

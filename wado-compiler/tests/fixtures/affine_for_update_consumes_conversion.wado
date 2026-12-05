@@ -1,0 +1,27 @@
+// A `for` update that converts a place takes it, though `Tok::from(t)` is
+// `t` itself: the value drops at the update.
+
+use { println, log_stdout, Stdout } from "core:cli";
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.id}`);
+    }
+}
+
+export fn run() with Stdout {
+    let mut t = Tok { id: 1 };
+    for let mut i = 0; i < 2; Tok::from(t) {
+        i += 1;
+        t = Tok { id: 10 + i };
+        println(`body ${i}`);
+    }
+    println("end");
+}
+
+__DATA__
+{"stdout": "drop 1\nbody 1\ndrop 11\nbody 2\ndrop 12\nend\n"}

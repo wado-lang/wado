@@ -1272,8 +1272,8 @@ fn "core:prelude/async.wado/copy_result"(packed) {
 fn "core:prelude/async.wado/settled_copy"(handle, packed) {
     let $load_2: ref "Array<core:prelude/async.wado/CopySettlement>";
     let status: i32;
-    let self_32: ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>";
-    let self_38: i32;
+    let self_35: ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>";
+    let self_42: i32;
     if packed != -1 {
         return packed;
     }
@@ -1281,21 +1281,21 @@ fn "core:prelude/async.wado/settled_copy"(handle, packed) {
     b156: block {
         l157: loop {
             break_if b156 packed >= global:core:prelude/async.wado::SETTLED_COPIES.used;
-            if self_32 = global:core:prelude/async.wado::SETTLED_COPIES; self_38 = global:core:prelude/async.wado::SETTLED_COPIES.used; if @unlikely(packed >=u self_38) {
+            if self_35 = global:core:prelude/async.wado::SETTLED_COPIES; self_42 = global:core:prelude/async.wado::SETTLED_COPIES.used; if @unlikely(packed >=u self_42) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(packed, self_38, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:563"), used: 27 });
+                "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(packed, self_42, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:563"), used: 27 });
                 unreachable;
-            }; builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(self_32.repr, packed).handle == handle {
-                self_32 = global:core:prelude/async.wado::SETTLED_COPIES;
+            }; builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(self_35.repr, packed).handle == handle {
+                self_35 = global:core:prelude/async.wado::SETTLED_COPIES;
                 handle = global:core:prelude/async.wado::SETTLED_COPIES.used;
                 if @unlikely(packed >= handle) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>::remove$contract_report0"(packed, handle, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:640"), used: 27 });
                     unreachable;
                 }
-                handle = builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(local.tee $load_2(self_32.repr), packed).packed;
-                builtin::array_copy<ref "core:prelude/async.wado//CopySettlement">($load_2, packed, $load_2, packed + 1, (local.tee self_38(self_32.used) - 1) - packed);
-                self_32.used = local.tee packed(self_38 - 1);
+                handle = builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(local.tee $load_2(self_35.repr), packed).packed;
+                builtin::array_copy<ref "core:prelude/async.wado//CopySettlement">($load_2, packed, $load_2, packed + 1, (local.tee self_42(self_35.used) - 1) - packed);
+                self_35.used = local.tee packed(self_42 - 1);
                 builtin::array_set<ref "core:prelude/async.wado//CopySettlement">($load_2, packed, ref.null none);
                 return handle;
             }
@@ -1305,10 +1305,10 @@ fn "core:prelude/async.wado/settled_copy"(handle, packed) {
     };
     packed = "wasi/waitable-set-new"();
     "wasi/waitable-join"(handle, packed);
-    self_38 = "mem/realloc"(0, 0, 4, 8);
-    drop("wasi/waitable-set-wait"(packed, self_38));
-    status = builtin::load_i32(self_38 + 4);
-    drop("mem/realloc"(self_38, 8, 4, 0));
+    self_42 = "mem/realloc"(0, 0, 4, 8);
+    drop("wasi/waitable-set-wait"(packed, self_42));
+    status = builtin::load_i32(self_42 + 4);
+    drop("mem/realloc"(self_42, 8, 4, 0));
     "wasi/waitable-join"(handle, 0);
     "wasi/waitable-set-drop"(packed);
     return status;

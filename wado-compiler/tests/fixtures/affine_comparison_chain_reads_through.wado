@@ -1,0 +1,51 @@
+// A chain operand read through a cast, a field or a dereference is read in
+// place: the chain moves nothing, and every `Tok` drops once.
+
+use { println, log_stdout, Stdout } from "core:cli";
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.id}`);
+    }
+}
+
+type Tag = Tok;
+
+affine struct Pair {
+    t: Tok,
+}
+
+fn within(lo: &Tok, x: &Tok, hi: &Tok) -> bool {
+    return *lo <= *x <= *hi;
+}
+
+export fn run() with Stdout {
+    let a = Tok { id: 1 } as Tag;
+    let b = Tok { id: 2 };
+    let c = Tok { id: 3 } as Tag;
+    println(`${a < (b as Tag) < c}`);
+    println(`${b.id}`);
+
+    println(`${within(&(a as Tok), &b, &(c as Tok))}`);
+
+    let p = Pair { t: Tok { id: 4 } };
+    let r = &b;
+    println(`${*r < p.t < Tok { id: 5 }}`);
+    println(`${p.t.id}`);
+
+    // An `assert` captures a middle operand where it is evaluated, once.
+    let k = builtin::black_box(1);
+    assert k == 1 && *r < make(3) < p.t;
+}
+
+fn make(id: i32) -> Tok {
+    log_stdout(`make ${id}`);
+    return Tok { id };
+}
+
+__DATA__
+{"stdout": "true\n2\ntrue\ndrop 5\ntrue\n4\nmake 3\ndrop 3\ndrop 4\ndrop 3\ndrop 2\ndrop 1\n"}

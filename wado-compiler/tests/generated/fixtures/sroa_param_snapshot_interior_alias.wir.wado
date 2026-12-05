@@ -204,37 +204,37 @@ fn "sroa_param_snapshot_interior_alias.wado/shrink"(list) {
 fn "sroa_param_snapshot_interior_alias.wado/probe"(sink, h, out) {
     let $load_0: ref "core:prelude/list.wado//List<i32>";
     let i: i32;
-    let self_9: i32;
-    let value_11: i32;
+    let self_10: i32;
+    let value_12: i32;
     let used: i32;
-    let $licm_repr_25: ref Array<i32>;
-    let $licm_repr_26: ref Array<i32>;
-    let $bce_limit_27: i32;
-    self_9 = local.tee $load_0(h.data).used;
+    let $licm_repr_27: ref Array<i32>;
+    let $licm_repr_28: ref Array<i32>;
+    let $bce_limit_29: i32;
+    self_10 = local.tee $load_0(h.data).used;
     i = 0;
-    $licm_repr_25 = $load_0.repr;
-    $licm_repr_26 = out.repr;
-    $bce_limit_27 = self_9;
-    if self_9 <= $load_0.used {
+    $licm_repr_27 = $load_0.repr;
+    $licm_repr_28 = out.repr;
+    $bce_limit_29 = self_10;
+    if self_10 <= $load_0.used {
         b2: block {
             l3: loop {
-                break_if b2 i >= $bce_limit_27;
-                value_11 = builtin::array_get_value<i32>($licm_repr_25, i);
-                if @unlikely(local.tee used(out.used) >= builtin::array_len($licm_repr_26)) {
+                break_if b2 i >= $bce_limit_29;
+                value_12 = builtin::array_get_value<i32>($licm_repr_27, i);
+                if @unlikely(local.tee used(out.used) >= builtin::array_len($licm_repr_28)) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(out);
-                    if self_9 > $load_0.used {
-                        $bce_limit_27 = -2147483648;
+                    if self_10 > $load_0.used {
+                        $bce_limit_29 = -2147483648;
                     }
-                    $licm_repr_25 = $load_0.repr;
-                    $licm_repr_26 = out.repr;
+                    $licm_repr_27 = $load_0.repr;
+                    $licm_repr_28 = out.repr;
                 }
-                builtin::array_set<i32>($licm_repr_26, used, value_11);
+                builtin::array_set<i32>($licm_repr_28, used, value_12);
                 out.used = used + 1;
                 if i == 0 {
                     "sroa_param_snapshot_interior_alias.wado/shrink"(sink);
-                    if self_9 > $load_0.used {
-                        $bce_limit_27 = -2147483648;
+                    if self_10 > $load_0.used {
+                        $bce_limit_29 = -2147483648;
                     }
                 }
                 i = i + 1;
@@ -244,21 +244,21 @@ fn "sroa_param_snapshot_interior_alias.wado/probe"(sink, h, out) {
     }
     b8: block {
         l9: loop {
-            break_if b8 i >= self_9;
-            $bce_limit_27 = $load_0.used;
-            if @unlikely(i >= $bce_limit_27) {
+            break_if b8 i >= self_10;
+            $bce_limit_29 = $load_0.used;
+            if @unlikely(i >= $bce_limit_29) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, $bce_limit_27, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("sroa_param_snapshot_interior_alias.wado:21"), used: 42 });
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, $bce_limit_29, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("sroa_param_snapshot_interior_alias.wado:21"), used: 42 });
                 unreachable;
             }
-            value_11 = builtin::array_get_value<i32>($licm_repr_25, i);
-            if @unlikely(local.tee used(out.used) >= builtin::array_len($licm_repr_26)) {
+            value_12 = builtin::array_get_value<i32>($licm_repr_27, i);
+            if @unlikely(local.tee used(out.used) >= builtin::array_len($licm_repr_28)) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(out);
-                $licm_repr_25 = $load_0.repr;
-                $licm_repr_26 = out.repr;
+                $licm_repr_27 = $load_0.repr;
+                $licm_repr_28 = out.repr;
             }
-            builtin::array_set<i32>($licm_repr_26, used, value_11);
+            builtin::array_set<i32>($licm_repr_28, used, value_12);
             out.used = used + 1;
             if i == 0 {
                 "sroa_param_snapshot_interior_alias.wado/shrink"(sink);
@@ -996,41 +996,41 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let i: i32;
     let new_used: i32;
     let start_13: i32;
-    let $licm_repr_30: ref Array<u8>;
-    let $licm_arith_31: bool;
-    let $licm_arith_32: u8;
-    let $hfs_used_33: i32;
+    let $licm_repr_31: ref Array<u8>;
+    let $licm_arith_32: bool;
+    let $licm_arith_33: u8;
+    let $hfs_used_34: i32;
     i = 0;
-    $licm_repr_30 = self.repr;
-    $licm_arith_31 = c <u 128;
-    $licm_arith_32 = c & 255;
-    $hfs_used_33 = self.used;
+    $licm_repr_31 = self.repr;
+    $licm_arith_32 = c <u 128;
+    $licm_arith_33 = c & 255;
+    $hfs_used_34 = self.used;
     b118: block {
         l119: loop {
             if i >= n {
-                self.used = $hfs_used_33;
+                self.used = $hfs_used_34;
                 break b118;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
-                if $licm_arith_31 {
-                    if @unlikely(local.tee new_used($hfs_used_33 + 1) > builtin::array_len($licm_repr_30)) {
+                if $licm_arith_32 {
+                    if @unlikely(local.tee new_used($hfs_used_34 + 1) > builtin::array_len($licm_repr_31)) {
                         cold_path;
-                        self.used = $hfs_used_33;
+                        self.used = $hfs_used_34;
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
-                        $licm_repr_30 = self.repr;
+                        $licm_repr_31 = self.repr;
                     }
-                    start_13 = $hfs_used_33;
-                    $hfs_used_33 = new_used;
-                    builtin::array_set_u8($licm_repr_30, start_13, $licm_arith_32);
+                    start_13 = $hfs_used_34;
+                    $hfs_used_34 = new_used;
+                    builtin::array_set_u8($licm_repr_31, start_13, $licm_arith_33);
                     break $inline_core_prelude_string_wado_String__push_0;
                 }
-                if @unlikely(($hfs_used_33 + 4) > builtin::array_len($licm_repr_30)) {
+                if @unlikely(($hfs_used_34 + 4) > builtin::array_len($licm_repr_31)) {
                     cold_path;
-                    self.used = $hfs_used_33;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $hfs_used_33 + 4);
-                    $licm_repr_30 = self.repr;
+                    self.used = $hfs_used_34;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $hfs_used_34 + 4);
+                    $licm_repr_31 = self.repr;
                 }
-                $hfs_used_33 = $hfs_used_33 + "core:prelude/string.wado/encode_char"($licm_repr_30, $hfs_used_33, c);
+                $hfs_used_34 = $hfs_used_34 + "core:prelude/string.wado/encode_char"($licm_repr_31, $hfs_used_34, c);
             };
             i = i + 1;
             continue l119;

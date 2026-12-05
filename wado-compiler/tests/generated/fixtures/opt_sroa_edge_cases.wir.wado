@@ -1039,14 +1039,14 @@ fn "core:prelude/async.wado/cm_await_copy"(handle) {
 }
 
 fn "core:prelude/fpfmt.wado/pow10"(n) {
-    let self_5: ref "core:prelude/list.wado//List<u64>";
-    self_5 = global:core:prelude/fpfmt.wado::POW10;
+    let self_6: ref "core:prelude/list.wado//List<u64>";
+    self_6 = global:core:prelude/fpfmt.wado::POW10;
     if @unlikely(n >=u 20) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(n, 20, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:33"), used: 26 });
         unreachable;
     }
-    return builtin::array_get_value<u64>(self_5.repr, n);
+    return builtin::array_get_value<u64>(self_6.repr, n);
 }
 
 fn "core:prelude/fpfmt.wado/u64_bit_len"(x) {
@@ -1081,14 +1081,14 @@ fn "core:prelude/fpfmt.wado/unrounded_div"(u, d) {
 }
 
 fn "core:prelude/fpfmt.wado/pow10_fine"(i) {
-    let self_5: ref "core:prelude/list.wado//List<u64>";
-    self_5 = global:core:prelude/fpfmt.wado::POW10_FINE;
+    let self_6: ref "core:prelude/list.wado//List<u64>";
+    self_6 = global:core:prelude/fpfmt.wado::POW10_FINE;
     if @unlikely(i >=u 27) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, 27, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:185"), used: 27 });
         unreachable;
     }
-    return builtin::array_get_value<u64>(self_5.repr, i);
+    return builtin::array_get_value<u64>(self_6.repr, i);
 }
 
 fn "core:prelude/fpfmt.wado/mul_pow10"(p) {
@@ -1099,7 +1099,7 @@ fn "core:prelude/fpfmt.wado/mul_pow10"(p) {
     let p1_lo: i64;
     let p1_hi: i64;
     let p0_hi: i64;
-    let self_37: ref "core:prelude/list.wado//List<u64>";
+    let self_40: ref "core:prelude/list.wado//List<u64>";
     q = p / 27;
     if local.tee p(p % 27) < 0 {
         q = q - 1;
@@ -1107,13 +1107,13 @@ fn "core:prelude/fpfmt.wado/mul_pow10"(p) {
     }
     q = (q - -13) * 3;
     f = "core:prelude/fpfmt.wado/pow10_fine"(p);
-    multivalue_bind [p2_lo, p2_hi] = i64.mul_wide_u(self_37 = global:core:prelude/fpfmt.wado::POW10_COARSE; if @unlikely(((0 <= q) & (q < 76)) == 0) {
+    multivalue_bind [p2_lo, p2_hi] = i64.mul_wide_u(self_40 = global:core:prelude/fpfmt.wado::POW10_COARSE; if @unlikely(((0 <= q) & (q < 76)) == 0) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(q, 78, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:209"), used: 27 });
         unreachable;
-    }; builtin::array_get_value<u64>(self_37.repr, q), f);
-    multivalue_bind [p1_lo, p1_hi] = i64.mul_wide_u(self_37 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = q + 1; builtin::array_get_value<u64>(self_37.repr, p), f);
-    multivalue_bind [f, p0_hi] = i64.mul_wide_u(self_37 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = q + 2; builtin::array_get_value<u64>(self_37.repr, p), f);
+    }; builtin::array_get_value<u64>(self_40.repr, q), f);
+    multivalue_bind [p1_lo, p1_hi] = i64.mul_wide_u(self_40 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = q + 1; builtin::array_get_value<u64>(self_40.repr, p), f);
+    multivalue_bind [f, p0_hi] = i64.mul_wide_u(self_40 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = q + 2; builtin::array_get_value<u64>(self_40.repr, p), f);
     p1_lo = builtin::i64_extend_i32_u(local.tee p0_hi(p1_lo + p0_hi) <u p1_lo);
     p1_lo = local.tee p1_hi(p2_lo + p1_hi) + p1_lo;
     p2_lo = p2_hi + (builtin::i64_extend_i32_u(p1_hi <u p2_lo) + builtin::i64_extend_i32_u(p1_lo <u p1_hi));
@@ -1283,16 +1283,16 @@ fn "core:prelude/fpfmt.wado/i2a_second"(n) {
 fn "core:prelude/fpfmt.wado/write_decimal"(buf, d, p, nd) {
     let $load_0: ref Array<u8>;
     let start_6: i32;
-    let offset_57: i32;
+    let offset_60: i32;
     if local.tee p(nd + p) <= 0 {
         p = 0 - p;
         start_6 = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(buf, (2 + p) + nd);
         builtin::array_set_u8(local.tee $load_0(buf.repr), start_6, 48);
         builtin::array_set_u8($load_0, start_6 + 1, 46);
         $inline_zeros_at_sroa__mut_buf_repr___0: block {
-            offset_57 = start_6 + 2;
+            offset_60 = start_6 + 2;
             break_if $inline_zeros_at_sroa__mut_buf_repr___0 p <= 0;
-            builtin::array_fill<u8>($load_0, offset_57, 48, p);
+            builtin::array_fill<u8>($load_0, offset_60, 48, p);
         };
         "core:prelude/fpfmt.wado/write_digits_at$sroa[&mut(buf.repr)]"($load_0, (start_6 + 2) + p, d, nd);
     } else if p >= nd {
@@ -1960,29 +1960,29 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::shift_right"(se
     let $load_0: ref "core:prelude/string.wado//String";
     let index_6: i32;
     let value_7: u8;
-    let $licm_repr_27: ref Array<u8>;
+    let $licm_repr_29: ref Array<u8>;
     "core:prelude/string.wado/core:prelude/string.wado/String::append_byte_filled"(local.tee $load_0(self.buf), 0, gap);
     content_bytes = content_bytes - 1;
-    $licm_repr_27 = $load_0.repr;
+    $licm_repr_29 = $load_0.repr;
     gap = start_pos + gap;
     b176: block {
         l177: loop {
             break_if b176 (((content_bytes < 0) | ((content_bytes - 1) < 0)) | (((content_bytes - 1) - 1) < 0)) | ((((content_bytes - 1) - 1) - 1) < 0);
             index_6 = gap + content_bytes;
-            value_7 = builtin::array_get_value<u8>($licm_repr_27, start_pos + content_bytes);
-            builtin::array_set_u8($licm_repr_27, index_6, value_7);
+            value_7 = builtin::array_get_value<u8>($licm_repr_29, start_pos + content_bytes);
+            builtin::array_set_u8($licm_repr_29, index_6, value_7);
             content_bytes = content_bytes - 1;
             index_6 = gap + content_bytes;
-            value_7 = builtin::array_get_value<u8>($licm_repr_27, start_pos + content_bytes);
-            builtin::array_set_u8($licm_repr_27, index_6, value_7);
+            value_7 = builtin::array_get_value<u8>($licm_repr_29, start_pos + content_bytes);
+            builtin::array_set_u8($licm_repr_29, index_6, value_7);
             content_bytes = content_bytes - 1;
             index_6 = gap + content_bytes;
-            value_7 = builtin::array_get_value<u8>($licm_repr_27, start_pos + content_bytes);
-            builtin::array_set_u8($licm_repr_27, index_6, value_7);
+            value_7 = builtin::array_get_value<u8>($licm_repr_29, start_pos + content_bytes);
+            builtin::array_set_u8($licm_repr_29, index_6, value_7);
             content_bytes = content_bytes - 1;
             index_6 = gap + content_bytes;
-            value_7 = builtin::array_get_value<u8>($licm_repr_27, start_pos + content_bytes);
-            builtin::array_set_u8($licm_repr_27, index_6, value_7);
+            value_7 = builtin::array_get_value<u8>($licm_repr_29, start_pos + content_bytes);
+            builtin::array_set_u8($licm_repr_29, index_6, value_7);
             content_bytes = content_bytes - 1;
             continue l177;
         };
@@ -1991,8 +1991,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::shift_right"(se
         l179: loop {
             break_if b178 content_bytes < 0;
             index_6 = gap + content_bytes;
-            value_7 = builtin::array_get_value<u8>($licm_repr_27, start_pos + content_bytes);
-            builtin::array_set_u8($licm_repr_27, index_6, value_7);
+            value_7 = builtin::array_get_value<u8>($licm_repr_29, start_pos + content_bytes);
+            builtin::array_set_u8($licm_repr_29, index_6, value_7);
             content_bytes = content_bytes - 1;
             continue l179;
         };
@@ -2440,23 +2440,23 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::count_chars_fro
     let count: i32;
     let self_5: i32;
     let b: u8;
-    let $licm_repr_15: ref Array<u8>;
+    let $licm_repr_16: ref Array<u8>;
     self_5 = self.used;
     count = 0;
-    $licm_repr_15 = self.repr;
+    $licm_repr_16 = self.repr;
     b231: block {
         l232: loop {
             break_if b231 (builtin::i64_extend_i32_s(start_pos) + 3_i64) >= builtin::i64_extend_i32_s(self_5);
-            b = builtin::array_get_value<u8>($licm_repr_15, start_pos);
+            b = builtin::array_get_value<u8>($licm_repr_16, start_pos);
             count = count + ((b & 192) != 128);
             start_pos = start_pos + 1;
-            b = builtin::array_get_value<u8>($licm_repr_15, start_pos);
+            b = builtin::array_get_value<u8>($licm_repr_16, start_pos);
             count = count + ((b & 192) != 128);
             start_pos = start_pos + 1;
-            b = builtin::array_get_value<u8>($licm_repr_15, start_pos);
+            b = builtin::array_get_value<u8>($licm_repr_16, start_pos);
             count = count + ((b & 192) != 128);
             start_pos = start_pos + 1;
-            b = builtin::array_get_value<u8>($licm_repr_15, start_pos);
+            b = builtin::array_get_value<u8>($licm_repr_16, start_pos);
             count = count + ((b & 192) != 128);
             start_pos = start_pos + 1;
             continue l232;
@@ -2465,7 +2465,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::count_chars_fro
     b233: block {
         l234: loop {
             break_if b233 start_pos >= self_5;
-            b = builtin::array_get_value<u8>($licm_repr_15, start_pos);
+            b = builtin::array_get_value<u8>($licm_repr_16, start_pos);
             count = count + ((b & 192) != 128);
             start_pos = start_pos + 1;
             continue l234;
@@ -2477,29 +2477,29 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::count_chars_fro
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::shift_right$sroa[self.buf]"(self, start_pos, content_bytes, gap) {
     let index_6: i32;
     let value_7: u8;
-    let $licm_repr_26: ref Array<u8>;
+    let $licm_repr_28: ref Array<u8>;
     "core:prelude/string.wado/core:prelude/string.wado/String::append_byte_filled"(self, 0, gap);
     content_bytes = content_bytes - 1;
-    $licm_repr_26 = self.repr;
+    $licm_repr_28 = self.repr;
     gap = start_pos + gap;
     b235: block {
         l236: loop {
             break_if b235 (((content_bytes < 0) | ((content_bytes - 1) < 0)) | (((content_bytes - 1) - 1) < 0)) | ((((content_bytes - 1) - 1) - 1) < 0);
             index_6 = gap + content_bytes;
-            value_7 = builtin::array_get_value<u8>($licm_repr_26, start_pos + content_bytes);
-            builtin::array_set_u8($licm_repr_26, index_6, value_7);
+            value_7 = builtin::array_get_value<u8>($licm_repr_28, start_pos + content_bytes);
+            builtin::array_set_u8($licm_repr_28, index_6, value_7);
             content_bytes = content_bytes - 1;
             index_6 = gap + content_bytes;
-            value_7 = builtin::array_get_value<u8>($licm_repr_26, start_pos + content_bytes);
-            builtin::array_set_u8($licm_repr_26, index_6, value_7);
+            value_7 = builtin::array_get_value<u8>($licm_repr_28, start_pos + content_bytes);
+            builtin::array_set_u8($licm_repr_28, index_6, value_7);
             content_bytes = content_bytes - 1;
             index_6 = gap + content_bytes;
-            value_7 = builtin::array_get_value<u8>($licm_repr_26, start_pos + content_bytes);
-            builtin::array_set_u8($licm_repr_26, index_6, value_7);
+            value_7 = builtin::array_get_value<u8>($licm_repr_28, start_pos + content_bytes);
+            builtin::array_set_u8($licm_repr_28, index_6, value_7);
             content_bytes = content_bytes - 1;
             index_6 = gap + content_bytes;
-            value_7 = builtin::array_get_value<u8>($licm_repr_26, start_pos + content_bytes);
-            builtin::array_set_u8($licm_repr_26, index_6, value_7);
+            value_7 = builtin::array_get_value<u8>($licm_repr_28, start_pos + content_bytes);
+            builtin::array_set_u8($licm_repr_28, index_6, value_7);
             content_bytes = content_bytes - 1;
             continue l236;
         };
@@ -2508,8 +2508,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::shift_right$sro
         l238: loop {
             break_if b237 content_bytes < 0;
             index_6 = gap + content_bytes;
-            value_7 = builtin::array_get_value<u8>($licm_repr_26, start_pos + content_bytes);
-            builtin::array_set_u8($licm_repr_26, index_6, value_7);
+            value_7 = builtin::array_get_value<u8>($licm_repr_28, start_pos + content_bytes);
+            builtin::array_set_u8($licm_repr_28, index_6, value_7);
             content_bytes = content_bytes - 1;
             continue l238;
         };
@@ -2634,10 +2634,10 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
     let fill_len: i32;
     let encoded: ref "core:prelude/string.wado//String";
     let k: i32;
-    let index_25: i32;
-    let value_26: u8;
-    let $licm_arith_46: i32;
-    let $licm_repr_47: ref Array<u8>;
+    let index_26: i32;
+    let value_27: u8;
+    let $licm_arith_49: i32;
+    let $licm_repr_50: ref Array<u8>;
     if local.tee fill_len("core:prelude/primitive.wado/char::len_utf8$sroa[self.value]"(c)) == 1 {
         c = c & 255;
         fill_len = 0;
@@ -2653,30 +2653,30 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
     }
     "core:prelude/string.wado/core:prelude/string.wado/String::push"(local.tee encoded(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(4), used: 0 }), c);
     c = 0;
-    $licm_repr_47 = encoded.repr;
+    $licm_repr_50 = encoded.repr;
     b256: block {
         l257: loop {
             break_if b256 c >= n;
             k = 0;
-            $licm_arith_46 = at + (c * fill_len);
+            $licm_arith_49 = at + (c * fill_len);
             b258: block {
                 l259: loop {
                     break_if b258 (builtin::i64_extend_i32_s(k) + 3_i64) >= builtin::i64_extend_i32_s(fill_len);
-                    index_25 = $licm_arith_46 + k;
-                    value_26 = builtin::array_get_value<u8>($licm_repr_47, k);
-                    builtin::array_set_u8(self, index_25, value_26);
+                    index_26 = $licm_arith_49 + k;
+                    value_27 = builtin::array_get_value<u8>($licm_repr_50, k);
+                    builtin::array_set_u8(self, index_26, value_27);
                     k = k + 1;
-                    index_25 = $licm_arith_46 + k;
-                    value_26 = builtin::array_get_value<u8>($licm_repr_47, k);
-                    builtin::array_set_u8(self, index_25, value_26);
+                    index_26 = $licm_arith_49 + k;
+                    value_27 = builtin::array_get_value<u8>($licm_repr_50, k);
+                    builtin::array_set_u8(self, index_26, value_27);
                     k = k + 1;
-                    index_25 = $licm_arith_46 + k;
-                    value_26 = builtin::array_get_value<u8>($licm_repr_47, k);
-                    builtin::array_set_u8(self, index_25, value_26);
+                    index_26 = $licm_arith_49 + k;
+                    value_27 = builtin::array_get_value<u8>($licm_repr_50, k);
+                    builtin::array_set_u8(self, index_26, value_27);
                     k = k + 1;
-                    index_25 = $licm_arith_46 + k;
-                    value_26 = builtin::array_get_value<u8>($licm_repr_47, k);
-                    builtin::array_set_u8(self, index_25, value_26);
+                    index_26 = $licm_arith_49 + k;
+                    value_27 = builtin::array_get_value<u8>($licm_repr_50, k);
+                    builtin::array_set_u8(self, index_26, value_27);
                     k = k + 1;
                     continue l259;
                 };
@@ -2684,9 +2684,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
             b260: block {
                 l261: loop {
                     break_if b260 k >= fill_len;
-                    index_25 = $licm_arith_46 + k;
-                    value_26 = builtin::array_get_value<u8>($licm_repr_47, k);
-                    builtin::array_set_u8(self, index_25, value_26);
+                    index_26 = $licm_arith_49 + k;
+                    value_27 = builtin::array_get_value<u8>($licm_repr_50, k);
+                    builtin::array_set_u8(self, index_26, value_27);
                     k = k + 1;
                     continue l261;
                 };

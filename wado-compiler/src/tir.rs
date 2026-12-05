@@ -988,6 +988,9 @@ impl MarkCell {
     const MOVES: u8 = 2;
     const WRITTEN: u8 = 4;
     const EXTENDED: u8 = 8;
+    const REBORROWS: u8 = 16;
+    const TRANSPARENT: u8 = 32;
+    const DISCARDED: u8 = 64;
 
     fn unpack(bits: u8) -> ExprMarks {
         ExprMarks {
@@ -995,6 +998,9 @@ impl MarkCell {
             moves: bits & Self::MOVES != 0,
             written: bits & Self::WRITTEN != 0,
             extended: bits & Self::EXTENDED != 0,
+            reborrows: bits & Self::REBORROWS != 0,
+            transparent: bits & Self::TRANSPARENT != 0,
+            discarded: bits & Self::DISCARDED != 0,
         }
     }
 
@@ -1004,6 +1010,9 @@ impl MarkCell {
             (marks.moves, Self::MOVES),
             (marks.written, Self::WRITTEN),
             (marks.extended, Self::EXTENDED),
+            (marks.reborrows, Self::REBORROWS),
+            (marks.transparent, Self::TRANSPARENT),
+            (marks.discarded, Self::DISCARDED),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1057,9 +1066,20 @@ pub struct ExprMarks {
     /// A by-value argument whose storage the call's evaluation may write before
     /// the callee is done with it: a confined parameter still copies it.
     pub written: bool,
-    /// A temporary a `let` keeps borrowed ([`crate::ownership::Modes::extended`]),
+    /// A temporary a `let` keeps borrowed ([`crate::ownership::extended_temporaries`]),
     /// which drops as the `let`'s scope ends rather than its statement.
     pub extended: bool,
+    /// A `&mut` the source reborrows where its position alone would move it,
+    /// as any position whose type is stated does: a `&mut *p` reify folds to
+    /// `p`, the value of a `let` stating its type or binding no name to the
+    /// whole value, and an operand reify binds to a local ahead of its use.
+    pub reborrows: bool,
+    /// A block reify wraps around an operand, which yields its value in the
+    /// operand's own position: an `assert`'s capture.
+    pub transparent: bool,
+    /// A statement's value the source only reads, though a statement's
+    /// position takes what it holds: a C-style `for`'s update.
+    pub discarded: bool,
 }
 
 impl TirExpr {
@@ -1347,9 +1367,9 @@ pub enum TirExprKind {
         target_type: TypeId,
     },
     /// The affine value of the place `expr` names, moved out of it: the place
-    /// is empty afterwards (WEP: Affine Types). Reify marks the places
-    /// `ownership::Modes::moves` names, and synthesis marks those it moves
-    /// itself. Drop elaboration takes ownership here and nowhere else, then
+    /// is empty afterwards (WEP: Affine Types). `ownership::tir_modes::mark_moves`
+    /// marks the places a reified body consumes, and synthesis marks those it
+    /// moves itself. Drop elaboration takes ownership here and nowhere else, then
     /// removes the node.
     Move {
         expr: Box<TirExpr>,

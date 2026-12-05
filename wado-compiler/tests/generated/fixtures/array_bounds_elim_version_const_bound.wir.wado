@@ -197,18 +197,18 @@ fn "array_bounds_elim_version_const_bound.wado/run"() with Stdout {
     let limit: i32;
     let i: i32;
     let n_4: i32;
-    let repr_11: ref Array<i32>;
-    let out_41: ref "core:prelude/string.wado//String";
+    let repr_12: ref Array<i32>;
+    let out_44: ref "core:prelude/string.wado//String";
     let x: i64;
     let arr: ref Array<u8>;
     let q: u64;
     let tens: i32;
-    repr_11 = builtin::array_new<i32>(11);
+    repr_12 = builtin::array_new<i32>(11);
     limit = black_box(10);
     i = 0;
     if limit < 11 {
         if i <= limit {
-            builtin::array_fill<i32>(repr_11, i, 7, (limit + 1) - i);
+            builtin::array_fill<i32>(repr_12, i, 7, (limit + 1) - i);
         }
     } else {
         b2: block {
@@ -219,7 +219,7 @@ fn "array_bounds_elim_version_const_bound.wado/run"() with Stdout {
                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(i, 11);
                     unreachable;
                 }
-                builtin::array_set<i32>(repr_11, i, 7);
+                builtin::array_set<i32>(repr_12, i, 7);
                 i = i + 1;
                 continue l3;
             };
@@ -231,13 +231,13 @@ fn "array_bounds_elim_version_const_bound.wado/run"() with Stdout {
         b6: block {
             l7: loop {
                 break_if b6 (builtin::i64_extend_i32_s(n_4) + 3_i64) > builtin::i64_extend_i32_s(limit);
-                i = i + builtin::array_get_value<i32>(repr_11, n_4);
+                i = i + builtin::array_get_value<i32>(repr_12, n_4);
                 n_4 = n_4 + 1;
-                i = i + builtin::array_get_value<i32>(repr_11, n_4);
+                i = i + builtin::array_get_value<i32>(repr_12, n_4);
                 n_4 = n_4 + 1;
-                i = i + builtin::array_get_value<i32>(repr_11, n_4);
+                i = i + builtin::array_get_value<i32>(repr_12, n_4);
                 n_4 = n_4 + 1;
-                i = i + builtin::array_get_value<i32>(repr_11, n_4);
+                i = i + builtin::array_get_value<i32>(repr_12, n_4);
                 n_4 = n_4 + 1;
                 continue l7;
             };
@@ -245,7 +245,7 @@ fn "array_bounds_elim_version_const_bound.wado/run"() with Stdout {
         b8: block {
             l9: loop {
                 break_if b8 n_4 > limit;
-                i = i + builtin::array_get_value<i32>(repr_11, n_4);
+                i = i + builtin::array_get_value<i32>(repr_12, n_4);
                 n_4 = n_4 + 1;
                 continue l9;
             };
@@ -258,13 +258,13 @@ fn "array_bounds_elim_version_const_bound.wado/run"() with Stdout {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(n_4, 11, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_version_const_bound.wado:17"), used: 45 });
                     unreachable;
-                }; builtin::array_get_value<i32>(repr_11, n_4);
+                }; builtin::array_get_value<i32>(repr_12, n_4);
                 n_4 = n_4 + 1;
                 continue l11;
             };
         };
     }
-    out_41 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
+    out_44 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__internal_push_view_28: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_28;
     };
@@ -332,22 +332,22 @@ fn "array_bounds_elim_version_const_bound.wado/run"() with Stdout {
         break $inline_count_digits_u64_1: 20;
     };
     if limit {
-        if @unlikely(local.tee limit(0 + 1) > builtin::array_len(out_41.repr)) {
+        if @unlikely(local.tee limit(0 + 1) > builtin::array_len(out_44.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_41, limit);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_44, limit);
         }
-        n_4 = out_41.used;
-        out_41.used = limit;
-        builtin::array_set_u8(out_41.repr, n_4, 45);
+        n_4 = out_44.used;
+        out_44.used = limit;
+        builtin::array_set_u8(out_44.repr, n_4, 45);
     } else {
     }
-    if @unlikely(local.tee limit(out_41.used + i) > builtin::array_len(out_41.repr)) {
+    if @unlikely(local.tee limit(out_44.used + i) > builtin::array_len(out_44.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_41, limit);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_44, limit);
     }
-    n_4 = out_41.used;
-    out_41.used = limit;
-    arr = out_41.repr;
+    n_4 = out_44.used;
+    out_44.used = limit;
+    arr = out_44.repr;
     limit = n_4 + i;
     b35: block {
         l36: loop {
@@ -370,7 +370,7 @@ fn "array_bounds_elim_version_const_bound.wado/run"() with Stdout {
     limit = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     i = builtin::i32_wrap_i64(x >> 32_i64);
     limit = "array_bounds_elim_version_const_bound.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(limit);
-    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee n_4(out_41.used) + 1)), 0, out_41.repr, 0, n_4);
+    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee n_4(out_44.used) + 1)), 0, out_44.repr, 0, n_4);
     builtin::array_set_u8(arr, n_4, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -985,41 +985,41 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let i: i32;
     let new_used: i32;
     let start_13: i32;
-    let $licm_repr_30: ref Array<u8>;
-    let $licm_arith_31: bool;
-    let $licm_arith_32: u8;
-    let $hfs_used_33: i32;
+    let $licm_repr_31: ref Array<u8>;
+    let $licm_arith_32: bool;
+    let $licm_arith_33: u8;
+    let $hfs_used_34: i32;
     i = 0;
-    $licm_repr_30 = self.repr;
-    $licm_arith_31 = c <u 128;
-    $licm_arith_32 = c & 255;
-    $hfs_used_33 = self.used;
+    $licm_repr_31 = self.repr;
+    $licm_arith_32 = c <u 128;
+    $licm_arith_33 = c & 255;
+    $hfs_used_34 = self.used;
     b120: block {
         l121: loop {
             if i >= n {
-                self.used = $hfs_used_33;
+                self.used = $hfs_used_34;
                 break b120;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
-                if $licm_arith_31 {
-                    if @unlikely(local.tee new_used($hfs_used_33 + 1) > builtin::array_len($licm_repr_30)) {
+                if $licm_arith_32 {
+                    if @unlikely(local.tee new_used($hfs_used_34 + 1) > builtin::array_len($licm_repr_31)) {
                         cold_path;
-                        self.used = $hfs_used_33;
+                        self.used = $hfs_used_34;
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
-                        $licm_repr_30 = self.repr;
+                        $licm_repr_31 = self.repr;
                     }
-                    start_13 = $hfs_used_33;
-                    $hfs_used_33 = new_used;
-                    builtin::array_set_u8($licm_repr_30, start_13, $licm_arith_32);
+                    start_13 = $hfs_used_34;
+                    $hfs_used_34 = new_used;
+                    builtin::array_set_u8($licm_repr_31, start_13, $licm_arith_33);
                     break $inline_core_prelude_string_wado_String__push_0;
                 }
-                if @unlikely(($hfs_used_33 + 4) > builtin::array_len($licm_repr_30)) {
+                if @unlikely(($hfs_used_34 + 4) > builtin::array_len($licm_repr_31)) {
                     cold_path;
-                    self.used = $hfs_used_33;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $hfs_used_33 + 4);
-                    $licm_repr_30 = self.repr;
+                    self.used = $hfs_used_34;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $hfs_used_34 + 4);
+                    $licm_repr_31 = self.repr;
                 }
-                $hfs_used_33 = $hfs_used_33 + "core:prelude/string.wado/encode_char"($licm_repr_30, $hfs_used_33, c);
+                $hfs_used_34 = $hfs_used_34 + "core:prelude/string.wado/encode_char"($licm_repr_31, $hfs_used_34, c);
             };
             i = i + 1;
             continue l121;

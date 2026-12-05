@@ -891,7 +891,9 @@ a != b != c     // Error: != chaining not allowed
 A chain evaluates every operand exactly once, left to right, and then tests
 them. It does not short-circuit, so a later operand runs even where an earlier
 comparison already decided the answer. Write `&&` where an operand must not run
-on that path.
+on that path. Where a later operand writes an earlier one, as
+`a < f(&mut a) < c` does, which value of it the comparisons read is
+unspecified.
 
 Rationale: [WEP: Operator Precedence](./wep-2026-01-11-operator-precedence.md).
 

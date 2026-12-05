@@ -2082,7 +2082,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Resolve `a OP1 b OP2 c …` as `(a OP1 b) & (b OP2 c) …`, every operand
-    /// but the last bound once to a `$m_K` local, so each evaluates left to right.
+    /// bound once to a `$m_K` local, so each evaluates left to right.
     pub(super) fn desugar_comparison_chain(
         &mut self,
         chain: &ast::ComparisonChainExpr,
@@ -2121,16 +2121,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         );
         let mut prev = right0_tir;
 
-        let last_idx = chain.comparisons.len() - 1;
-        for idx in 1..chain.comparisons.len() {
-            let cmp = &chain.comparisons[idx];
+        for cmp in &chain.comparisons[1..] {
             // Coerce a literal `right` against `prev`'s type; non-literals
             // resolve normally (`resolve_expr` ignores `expected_type` when it
             // can't help).
             let right = self.resolve_expr(&cmp.right, ctx, Some(prev));
-            if idx != last_idx {
-                Self::bind_chain_operand(right, ctx);
-            }
+            Self::bind_chain_operand(right, ctx);
             let cmp_type = self.resolve_binary_op(
                 prev,
                 cmp.op,

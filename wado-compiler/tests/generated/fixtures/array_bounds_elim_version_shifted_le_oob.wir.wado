@@ -218,29 +218,29 @@ fn "array_bounds_elim_version_shifted_le_oob.wado/run"() with Stdout {
     let h: i32;
     let i: i32;
     let $contract_arg_0: i32;
-    let $licm_used_25: i32;
-    let $licm_repr_26: ref Array<i32>;
+    let $licm_used_28: i32;
+    let $licm_repr_29: ref Array<i32>;
     xs_0 = black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3, 4, 5), used: 5 });
     h = black_box(4);
     i = 0;
-    $licm_used_25 = xs_0.used;
-    $licm_repr_26 = xs_0.repr;
-    if ($licm_used_25 >= 1) & (h < ($licm_used_25 - 1)) {
+    $licm_used_28 = xs_0.used;
+    $licm_repr_29 = xs_0.repr;
+    if ($licm_used_28 >= 1) & (h < ($licm_used_28 - 1)) {
         b1: block {
             l2: loop {
                 break_if b1 (builtin::i64_extend_i32_s(i) + 3_i64) > builtin::i64_extend_i32_s(h);
                 $contract_arg_0 = i + 1;
-                $contract_arg_0 = builtin::array_get_value<i32>($licm_repr_26, $contract_arg_0);
-                builtin::array_set<i32>($licm_repr_26, i, $contract_arg_0);
+                $contract_arg_0 = builtin::array_get_value<i32>($licm_repr_29, $contract_arg_0);
+                builtin::array_set<i32>($licm_repr_29, i, $contract_arg_0);
                 $contract_arg_0 = local.tee i(i + 1) + 1;
-                $contract_arg_0 = builtin::array_get_value<i32>($licm_repr_26, $contract_arg_0);
-                builtin::array_set<i32>($licm_repr_26, i, $contract_arg_0);
+                $contract_arg_0 = builtin::array_get_value<i32>($licm_repr_29, $contract_arg_0);
+                builtin::array_set<i32>($licm_repr_29, i, $contract_arg_0);
                 $contract_arg_0 = local.tee i(i + 1) + 1;
-                $contract_arg_0 = builtin::array_get_value<i32>($licm_repr_26, $contract_arg_0);
-                builtin::array_set<i32>($licm_repr_26, i, $contract_arg_0);
+                $contract_arg_0 = builtin::array_get_value<i32>($licm_repr_29, $contract_arg_0);
+                builtin::array_set<i32>($licm_repr_29, i, $contract_arg_0);
                 $contract_arg_0 = local.tee i(i + 1) + 1;
-                $contract_arg_0 = builtin::array_get_value<i32>($licm_repr_26, $contract_arg_0);
-                builtin::array_set<i32>($licm_repr_26, i, $contract_arg_0);
+                $contract_arg_0 = builtin::array_get_value<i32>($licm_repr_29, $contract_arg_0);
+                builtin::array_set<i32>($licm_repr_29, i, $contract_arg_0);
                 i = i + 1;
                 continue l2;
             };
@@ -249,8 +249,8 @@ fn "array_bounds_elim_version_shifted_le_oob.wado/run"() with Stdout {
             l4: loop {
                 break_if b3 i > h;
                 $contract_arg_0 = i + 1;
-                $contract_arg_0 = builtin::array_get_value<i32>($licm_repr_26, $contract_arg_0);
-                builtin::array_set<i32>($licm_repr_26, i, $contract_arg_0);
+                $contract_arg_0 = builtin::array_get_value<i32>($licm_repr_29, $contract_arg_0);
+                builtin::array_set<i32>($licm_repr_29, i, $contract_arg_0);
                 i = i + 1;
                 continue l4;
             };
@@ -259,18 +259,18 @@ fn "array_bounds_elim_version_shifted_le_oob.wado/run"() with Stdout {
         b5: block {
             l6: loop {
                 break_if b5 i > h;
-                if @unlikely(local.tee $contract_arg_0(i + 1) >=u $licm_used_25) {
+                if @unlikely(local.tee $contract_arg_0(i + 1) >=u $licm_used_28) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, $licm_used_25, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_version_shifted_le_oob.wado:10"), used: 48 });
+                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, $licm_used_28, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_version_shifted_le_oob.wado:10"), used: 48 });
                     unreachable;
                 }
-                $contract_arg_0 = builtin::array_get_value<i32>($licm_repr_26, $contract_arg_0);
+                $contract_arg_0 = builtin::array_get_value<i32>($licm_repr_29, $contract_arg_0);
                 if @unlikely(0 > i) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(i, $licm_used_25);
+                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(i, $licm_used_28);
                     unreachable;
                 }
-                builtin::array_set<i32>($licm_repr_26, i, $contract_arg_0);
+                builtin::array_set<i32>($licm_repr_29, i, $contract_arg_0);
                 i = i + 1;
                 continue l6;
             };

@@ -147,12 +147,12 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "half_literal.wado/run"() {
-    let bits_111: u32;
+    let bits_117: u32;
     let sign: u16;
     let exp: i32;
-    let kept_119: u16;
-    let half_130: u32;
-    let v_141: f32;
+    let kept_125: u16;
+    let half_136: u32;
+    let v_147: f32;
     block {
     };
     block {
@@ -185,12 +185,12 @@ fn "half_literal.wado/run"() {
     };
     block {
     };
-    bits_111 = $inline_f16__from_f32_27: block -> u16 {
-        sign = (local.tee bits_111(builtin::i32_reinterpret_f32(black_box(0.33325195_f32))) >>u 16) & 32768;
-        exp = (bits_111 >>u 23) & 255;
-        bits_111 = bits_111 & 8388607;
+    bits_117 = $inline_f16__from_f32_27: block -> u16 {
+        sign = (local.tee bits_117(builtin::i32_reinterpret_f32(black_box(0.33325195_f32))) >>u 16) & 32768;
+        exp = (bits_117 >>u 23) & 255;
+        bits_117 = bits_117 & 8388607;
         if exp == 255 {
-            break $inline_f16__from_f32_27: (((sign | 31744) & 65535) | select u16(bits_111 == 0, 0, 512)) & 65535;
+            break $inline_f16__from_f32_27: (((sign | 31744) & 65535) | select u16(bits_117 == 0, 0, 512)) & 65535;
         }
         if local.tee exp(exp - 112) >= 31 {
             break $inline_f16__from_f32_27: (sign | 31744) & 65535;
@@ -199,58 +199,58 @@ fn "half_literal.wado/run"() {
             if exp < -10 {
                 break $inline_f16__from_f32_27: sign;
             }
-            bits_111 = bits_111 | 8388608;
+            bits_117 = bits_117 | 8388608;
             exp = 14 - exp;
-            kept_119 = (bits_111 >>u exp) & 65535;
-            bits_111 = $inline_round_to_even_32: block -> u16 {
-                half_130 = 1 << (exp - 1);
-                if local.tee bits_111(bits_111 & ((1 << exp) - 1)) >u half_130 {
-                    break $inline_round_to_even_32: (kept_119 + 1) & 65535;
+            kept_125 = (bits_117 >>u exp) & 65535;
+            bits_117 = $inline_round_to_even_32: block -> u16 {
+                half_136 = 1 << (exp - 1);
+                if local.tee bits_117(bits_117 & ((1 << exp) - 1)) >u half_136 {
+                    break $inline_round_to_even_32: (kept_125 + 1) & 65535;
                 }
-                if (bits_111 == half_130) & ((kept_119 & 1) == 1) {
-                    break $inline_round_to_even_32: (kept_119 + 1) & 65535;
+                if (bits_117 == half_136) & ((kept_125 & 1) == 1) {
+                    break $inline_round_to_even_32: (kept_125 + 1) & 65535;
                 }
-                break $inline_round_to_even_32: kept_119;
+                break $inline_round_to_even_32: kept_125;
             };
-            break $inline_f16__from_f32_27: (sign | bits_111) & 65535;
+            break $inline_f16__from_f32_27: (sign | bits_117) & 65535;
         }
-        exp = ((exp << 10) | (bits_111 >>u 13)) & 65535;
-        bits_111 = $inline_round_to_even_34: block -> u16 {
-            if local.tee bits_111(bits_111 & 8191) >u 4096 {
+        exp = ((exp << 10) | (bits_117 >>u 13)) & 65535;
+        bits_117 = $inline_round_to_even_34: block -> u16 {
+            if local.tee bits_117(bits_117 & 8191) >u 4096 {
                 break $inline_round_to_even_34: (exp + 1) & 65535;
             }
-            if (bits_111 == 4096) & ((exp & 1) == 1) {
+            if (bits_117 == 4096) & ((exp & 1) == 1) {
                 break $inline_round_to_even_34: (exp + 1) & 65535;
             }
             break $inline_round_to_even_34: exp;
         };
-        break $inline_f16__from_f32_27: (sign | bits_111) & 65535;
+        break $inline_f16__from_f32_27: (sign | bits_117) & 65535;
     };
-    if @unlikely(13653 != bits_111) {
+    if @unlikely(13653 != bits_117) {
         cold_path;
-        "half_literal.wado/run$cold1"(13653, bits_111);
+        "half_literal.wado/run$cold1"(13653, bits_117);
         unreachable;
     }
-    bits_111 = $inline_bf16__from_f32_38: block -> u16 {
-        bits_111 = builtin::i32_reinterpret_f32(local.tee v_141(black_box(1.0039063_f32)));
-        if v_141 != v_141 {
-            break $inline_bf16__from_f32_38: (bits_111 >>u 16) | 64;
+    bits_117 = $inline_bf16__from_f32_38: block -> u16 {
+        bits_117 = builtin::i32_reinterpret_f32(local.tee v_147(black_box(1.0039063_f32)));
+        if v_147 != v_147 {
+            break $inline_bf16__from_f32_38: (bits_117 >>u 16) | 64;
         }
-        sign = bits_111 >>u 16;
+        sign = bits_117 >>u 16;
         $inline_round_to_even_43: block -> u16 {
-            if local.tee bits_111(bits_111 & 65535) >u 32768 {
+            if local.tee bits_117(bits_117 & 65535) >u 32768 {
                 break $inline_round_to_even_43: (sign + 1) & 65535;
             }
-            if (bits_111 == 32768) & ((sign & 1) == 1) {
+            if (bits_117 == 32768) & ((sign & 1) == 1) {
                 break $inline_round_to_even_43: (sign + 1) & 65535;
             }
             break $inline_round_to_even_43: sign;
         };
         break $inline_bf16__from_f32_38;
     };
-    if @unlikely(16256 != bits_111) {
+    if @unlikely(16256 != bits_117) {
         cold_path;
-        "half_literal.wado/run$cold0"(16256, bits_111);
+        "half_literal.wado/run$cold0"(16256, bits_117);
         unreachable;
     }
 }

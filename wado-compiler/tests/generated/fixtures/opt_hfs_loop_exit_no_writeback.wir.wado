@@ -327,21 +327,21 @@ fn "opt_hfs_loop_exit_no_writeback.wado/$hole_fmt$opt_hfs_loop_exit_no_writeback
 }
 
 fn "opt_hfs_loop_exit_no_writeback.wado/process$spec0"(state) {
-    let $hfs_counter_17: i32;
-    $hfs_counter_17 = state.counter;
+    let $hfs_counter_19: i32;
+    $hfs_counter_19 = state.counter;
     b15: block {
         l16: loop {
-            if $hfs_counter_17 >= 5 {
-                state.counter = $hfs_counter_17;
+            if $hfs_counter_19 >= 5 {
+                state.counter = $hfs_counter_19;
                 break b15;
             }
-            state.total = state.total + if @unlikely($hfs_counter_17 >=u 5) {
+            state.total = state.total + if @unlikely($hfs_counter_19 >=u 5) {
                 cold_path;
-                state.counter = $hfs_counter_17;
-                "opt_hfs_loop_exit_no_writeback.wado/process$cold0$sroa[state.counter]"($hfs_counter_17, 5);
+                state.counter = $hfs_counter_19;
+                "opt_hfs_loop_exit_no_writeback.wado/process$cold0$sroa[state.counter]"($hfs_counter_19, 5);
                 unreachable;
-            }; builtin::array_get_value<i32>(global:opt_hfs_loop_exit_no_writeback.wado::$const_obj_1, $hfs_counter_17);
-            $hfs_counter_17 = $hfs_counter_17 + 1;
+            }; builtin::array_get_value<i32>(global:opt_hfs_loop_exit_no_writeback.wado::$const_obj_1, $hfs_counter_19);
+            $hfs_counter_19 = $hfs_counter_19 + 1;
             continue l16;
         };
     };

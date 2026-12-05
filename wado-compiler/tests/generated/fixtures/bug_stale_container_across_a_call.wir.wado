@@ -160,17 +160,17 @@ global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.
 
 fn "bug_stale_container_across_a_call.wado/pushed_then_indexed"() {
     let $load_2: ref "tuple//[i32, i32]";
-    let $sroa_v_repr_41: ref Array<[i32,i32]>;
-    let $sroa_write_back_43: ref "core:prelude/list.wado//List<[i32,i32]>";
-    "core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>::grow"(local.tee $sroa_write_back_43(struct.new "core:prelude/list.wado//List<[i32,i32]>" { repr: array.new_fixed<ref "tuple//[i32, i32]">(), used: 0 }));
-    builtin::array_set<ref "tuple//[i32, i32]">(local.tee $sroa_v_repr_41($sroa_write_back_43.repr), 0, struct.new "tuple//[i32, i32]" { 0: 1, 1: 10 });
-    if @unlikely(1 >= builtin::array_len($sroa_v_repr_41)) {
+    let $sroa_v_repr_45: ref Array<[i32,i32]>;
+    let $sroa_write_back_47: ref "core:prelude/list.wado//List<[i32,i32]>";
+    "core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>::grow"(local.tee $sroa_write_back_47(struct.new "core:prelude/list.wado//List<[i32,i32]>" { repr: array.new_fixed<ref "tuple//[i32, i32]">(), used: 0 }));
+    builtin::array_set<ref "tuple//[i32, i32]">(local.tee $sroa_v_repr_45($sroa_write_back_47.repr), 0, struct.new "tuple//[i32, i32]" { 0: 1, 1: 10 });
+    if @unlikely(1 >= builtin::array_len($sroa_v_repr_45)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>::grow"(local.tee $sroa_write_back_43(struct.new "core:prelude/list.wado//List<[i32,i32]>" { repr: $sroa_v_repr_41, used: 1 }));
-        $sroa_v_repr_41 = $sroa_write_back_43.repr;
+        "core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>::grow"(local.tee $sroa_write_back_47(struct.new "core:prelude/list.wado//List<[i32,i32]>" { repr: $sroa_v_repr_45, used: 1 }));
+        $sroa_v_repr_45 = $sroa_write_back_47.repr;
     }
-    builtin::array_set<ref "tuple//[i32, i32]">($sroa_v_repr_41, 1, struct.new "tuple//[i32, i32]" { 0: 2, 1: 20 });
-    return local.tee $load_2(builtin::array_get_value<ref "tuple//[i32, i32]">($sroa_v_repr_41, 1)).0 + $load_2.1;
+    builtin::array_set<ref "tuple//[i32, i32]">($sroa_v_repr_45, 1, struct.new "tuple//[i32, i32]" { 0: 2, 1: 20 });
+    return local.tee $load_2(builtin::array_get_value<ref "tuple//[i32, i32]">($sroa_v_repr_45, 1)).0 + $load_2.1;
 }
 
 fn "bug_stale_container_across_a_call.wado/$template_segment$bug_stale_container_across_a_call.wado/$tmpl$ebaa20f4a908b504"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {

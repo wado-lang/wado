@@ -531,8 +531,8 @@ site materializes have the same source and are not checked again.
   body.
 
 A node reify synthesizes for a sugar carries the span of the source node whose
-meaning it stands for. The `&mut` and the `next` call of a `for` carry the
-operand's span, and a `?`'s early return carries the `?`'s. A diagnostic then
+meaning it stands for. The `&mut` of a `for` carries the operand's span, its
+`into_iter` and `next` calls the `for`'s, and a `?`'s early return the `?`'s. A diagnostic then
 points where an AST check points, and the `compile_error` fixtures that pin
 positions hold it there.
 
@@ -966,7 +966,7 @@ fixtures pass unchanged after each, positions included.
 
 - [x] Reify on the language service's path too, and delete `build_tir`.
 - [x] Reify every clean body, live or not, and move the liveness gate to a
-  prune after the checks.
+  prune after reify.
 - [x] Skip from reify only a body whose walk logged an error, not its module,
   and keep the TIR an incomplete analysis reified.
 - [x] Fault only the body a syntax error or a misplaced `unchecked` stands in,
@@ -978,17 +978,34 @@ fixtures pass unchanged after each, positions included.
   typed something with its error type, in any module.
 - [x] Emit each parameter default, field default and `contract` clause once in
   its declaring frame.
-- [ ] Give each node reify synthesizes for a sugar the span of the source node
-  it stands for.
-- [ ] Compute the ownership modes over TIR, after reify, and mark the moves
-  and extended temporaries there. `assert` asks the operand's TIR.
-- [ ] Port the affine move check to TIR.
+- [x] Compute the ownership modes over TIR, after reify, and mark the moves
+  there (`ownership::tir_modes`). Reify spells what the TIR alone cannot say: a
+  reborrow (`ExprMarks::reborrows`), the block an `assert` capture wraps around
+  its operand (`ExprMarks::transparent`), and a `for`'s ownership of its
+  iterable. Temporary lifetime extension stays a rule of the `let`'s syntax,
+  as Rust's is: the TIR has lost `let _`, `let`-else and a list literal's
+  coercion, each of which decides it.
+- [ ] Port the affine move check onto the TIR modes, and delete
+  `ownership::body_modes`. Until then the move check reads the AST modes; the
+  two walks agree on every e2e fixture, the stdlib and the packages. A `(&mut t).eat()` reify folds to
+  `t.eat()` must still be refused as a move out of a reference. The prune
+  moves after the check, on the language service's path too: it runs right
+  after reify, ahead of the checks, which see dead code only because they read
+  the AST.
 - [ ] Port the scoped-place check to TIR.
-- [ ] Port the effect and purity checks to TIR.
-- [ ] Decide closure captures from the walk's record, and delete
-  `CaptureWritesCollector`.
 - [ ] Delete what read a loop as sugar: `BodyFacts::walks_in_place`, and the
-  `Stmt::ForOf` arms of the checks.
+  `Stmt::ForOf` arms of the ownership, move and scoped-place checks.
+- [ ] Decide closure captures in reify, from the walk's record, and delete
+  `CaptureWritesCollector`. The collector is a prepass of the walk, keyed by
+  name, whose `deref_overrides` change how the closure body resolves, so the
+  capture rewrite moves to reify with it. Nothing above waits on it.
+- [ ] Decide whether the effect and purity checks move to TIR whole, or only
+  lose their one sugar arm, the `for-of`'s `into_iter` and `next` calls. No
+  other sugar implies a call that may perform an effect.
+
+A port is finished when its diagnostics point where the AST check's did. Where
+a node reify synthesizes for a sugar carries another span, the port gives it
+the span of the source node the AST check reported at.
 
 Finishing it: the "Checks that match a sugar node" row reads 0.
 

@@ -85,87 +85,87 @@ fn "select_bool_arms_to_bitwise.wado/run"() with Stdout {
     let new_used_20: i32;
     let start_21: i32;
     let $cm_pair_7: i64;
-    let $sroa_$iter_0_index_98: i32;
-    let $licm_repr_100: ref Array<u8>;
-    let $hfs_used_101: i32;
+    let $sroa_$iter_0_index_100: i32;
+    let $licm_repr_102: ref Array<u8>;
+    let $hfs_used_103: i32;
     out = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-    $sroa_$iter_0_index_98 = 0;
-    $licm_repr_100 = out.repr;
-    $hfs_used_101 = 0;
+    $sroa_$iter_0_index_100 = 0;
+    $licm_repr_102 = out.repr;
+    $hfs_used_103 = 0;
     b0: block {
         l1: loop {
-            if $sroa_$iter_0_index_98 >= 6 {
-                out.used = $hfs_used_101;
+            if $sroa_$iter_0_index_100 >= 6 {
+                out.used = $hfs_used_103;
                 break b0;
             }
-            item = builtin::array_get_value<u8>(global:select_bool_arms_to_bitwise.wado::$const_obj_0, $sroa_$iter_0_index_98);
-            $sroa_$iter_0_index_98 = $sroa_$iter_0_index_98 + 1;
+            item = builtin::array_get_value<u8>(global:select_bool_arms_to_bitwise.wado::$const_obj_0, $sroa_$iter_0_index_100);
+            $sroa_$iter_0_index_100 = $sroa_$iter_0_index_100 + 1;
             $inline_core_prelude_string_wado_String__push_5: block {
                 if local.tee c_13(select char("select_bool_arms_to_bitwise.wado/plain"(item), 112, 45)) <u 128 {
                     c_13 = c_13 & 255;
-                    if @unlikely(local.tee new_used_20($hfs_used_101 + 1) > builtin::array_len($licm_repr_100)) {
+                    if @unlikely(local.tee new_used_20($hfs_used_103 + 1) > builtin::array_len($licm_repr_102)) {
                         cold_path;
-                        out.used = $hfs_used_101;
+                        out.used = $hfs_used_103;
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used_20);
-                        $licm_repr_100 = out.repr;
+                        $licm_repr_102 = out.repr;
                     }
-                    start_21 = $hfs_used_101;
-                    $hfs_used_101 = new_used_20;
-                    builtin::array_set_u8($licm_repr_100, start_21, c_13);
+                    start_21 = $hfs_used_103;
+                    $hfs_used_103 = new_used_20;
+                    builtin::array_set_u8($licm_repr_102, start_21, c_13);
                     break $inline_core_prelude_string_wado_String__push_5;
                 }
-                if @unlikely(($hfs_used_101 + 4) > builtin::array_len($licm_repr_100)) {
+                if @unlikely(($hfs_used_103 + 4) > builtin::array_len($licm_repr_102)) {
                     cold_path;
-                    out.used = $hfs_used_101;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, $hfs_used_101 + 4);
-                    $licm_repr_100 = out.repr;
+                    out.used = $hfs_used_103;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, $hfs_used_103 + 4);
+                    $licm_repr_102 = out.repr;
                 }
-                $hfs_used_101 = $hfs_used_101 + "core:prelude/string.wado/encode_char"($licm_repr_100, $hfs_used_101, c_13);
+                $hfs_used_103 = $hfs_used_103 + "core:prelude/string.wado/encode_char"($licm_repr_102, $hfs_used_103, c_13);
             };
             $inline_core_prelude_string_wado_String__push_13: block {
                 if local.tee item(select char("select_bool_arms_to_bitwise.wado/stop"(item), 115, 45)) <u 128 {
                     item = item & 255;
-                    if @unlikely(local.tee c_13($hfs_used_101 + 1) > builtin::array_len($licm_repr_100)) {
+                    if @unlikely(local.tee c_13($hfs_used_103 + 1) > builtin::array_len($licm_repr_102)) {
                         cold_path;
-                        out.used = $hfs_used_101;
+                        out.used = $hfs_used_103;
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, c_13);
-                        $licm_repr_100 = out.repr;
+                        $licm_repr_102 = out.repr;
                     }
-                    new_used_20 = $hfs_used_101;
-                    $hfs_used_101 = c_13;
-                    builtin::array_set_u8($licm_repr_100, new_used_20, item);
+                    new_used_20 = $hfs_used_103;
+                    $hfs_used_103 = c_13;
+                    builtin::array_set_u8($licm_repr_102, new_used_20, item);
                     break $inline_core_prelude_string_wado_String__push_13;
                 }
-                if @unlikely(($hfs_used_101 + 4) > builtin::array_len($licm_repr_100)) {
+                if @unlikely(($hfs_used_103 + 4) > builtin::array_len($licm_repr_102)) {
                     cold_path;
-                    out.used = $hfs_used_101;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, $hfs_used_101 + 4);
-                    $licm_repr_100 = out.repr;
+                    out.used = $hfs_used_103;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, $hfs_used_103 + 4);
+                    $licm_repr_102 = out.repr;
                 }
-                $hfs_used_101 = $hfs_used_101 + "core:prelude/string.wado/encode_char"($licm_repr_100, $hfs_used_101, item);
+                $hfs_used_103 = $hfs_used_103 + "core:prelude/string.wado/encode_char"($licm_repr_102, $hfs_used_103, item);
             };
             continue l1;
         };
     };
-    $sroa_$iter_0_index_98 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
-    $hfs_used_101 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$iter_0_index_98 = "select_bool_arms_to_bitwise.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_index_98);
-    builtin::array_copy<u8>(local.tee $licm_repr_100(builtin::array_new<u8>(local.tee item(out.used) + 1)), 0, out.repr, 0, item);
-    builtin::array_set_u8($licm_repr_100, item, 10);
+    $sroa_$iter_0_index_100 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
+    $hfs_used_103 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    $sroa_$iter_0_index_100 = "select_bool_arms_to_bitwise.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_index_100);
+    builtin::array_copy<u8>(local.tee $licm_repr_102(builtin::array_new<u8>(local.tee item(out.used) + 1)), 0, out.repr, 0, item);
+    builtin::array_set_u8($licm_repr_102, item, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
         item = item + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($hfs_used_101, $licm_repr_100, item);
+        "core:rt/cm_stream_write_raw_all_u8"($hfs_used_103, $licm_repr_102, item);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/stream-drop-writable"($hfs_used_101);
+        "wasi/stream-drop-writable"($hfs_used_103);
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$iter_0_index_98);
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$iter_0_index_100);
     }
 }
 

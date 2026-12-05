@@ -155,22 +155,22 @@ global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.
 
 fn "opt_bce_local_list_index_boxed.wado/sum_to"(n) {
     let k: i32;
-    let $sroa_v_repr_26: ref Array<i32>;
-    let $sroa_v_used_27: i32;
-    let $sroa_write_back_28: ref "core:prelude/list.wado//List<i32>";
-    $sroa_v_repr_26 = array.new_fixed<i32>();
-    $sroa_v_used_27 = 0;
+    let $sroa_v_repr_28: ref Array<i32>;
+    let $sroa_v_used_29: i32;
+    let $sroa_write_back_30: ref "core:prelude/list.wado//List<i32>";
+    $sroa_v_repr_28 = array.new_fixed<i32>();
+    $sroa_v_used_29 = 0;
     k = 0;
     b0: block {
         l1: loop {
             break_if b0 k >= n;
-            if @unlikely($sroa_v_used_27 >= builtin::array_len($sroa_v_repr_26)) {
+            if @unlikely($sroa_v_used_29 >= builtin::array_len($sroa_v_repr_28)) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_28(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_v_repr_26, used: $sroa_v_used_27 }));
-                $sroa_v_repr_26 = $sroa_write_back_28.repr;
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_30(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_v_repr_28, used: $sroa_v_used_29 }));
+                $sroa_v_repr_28 = $sroa_write_back_30.repr;
             }
-            builtin::array_set<i32>($sroa_v_repr_26, $sroa_v_used_27, k);
-            $sroa_v_used_27 = $sroa_v_used_27 + 1;
+            builtin::array_set<i32>($sroa_v_repr_28, $sroa_v_used_29, k);
+            $sroa_v_used_29 = $sroa_v_used_29 + 1;
             k = k + 1;
             continue l1;
         };
@@ -179,22 +179,22 @@ fn "opt_bce_local_list_index_boxed.wado/sum_to"(n) {
     k = 0;
     b3: block {
         l4: loop {
-            break_if b3 (builtin::i64_extend_i32_s(k) + 3_i64) >= builtin::i64_extend_i32_s($sroa_v_used_27);
-            n = n + builtin::array_get_value<i32>($sroa_v_repr_26, k);
+            break_if b3 (builtin::i64_extend_i32_s(k) + 3_i64) >= builtin::i64_extend_i32_s($sroa_v_used_29);
+            n = n + builtin::array_get_value<i32>($sroa_v_repr_28, k);
             k = k + 1;
-            n = n + builtin::array_get_value<i32>($sroa_v_repr_26, k);
+            n = n + builtin::array_get_value<i32>($sroa_v_repr_28, k);
             k = k + 1;
-            n = n + builtin::array_get_value<i32>($sroa_v_repr_26, k);
+            n = n + builtin::array_get_value<i32>($sroa_v_repr_28, k);
             k = k + 1;
-            n = n + builtin::array_get_value<i32>($sroa_v_repr_26, k);
+            n = n + builtin::array_get_value<i32>($sroa_v_repr_28, k);
             k = k + 1;
             continue l4;
         };
     };
     b5: block {
         l6: loop {
-            break_if b5 k >= $sroa_v_used_27;
-            n = n + builtin::array_get_value<i32>($sroa_v_repr_26, k);
+            break_if b5 k >= $sroa_v_used_29;
+            n = n + builtin::array_get_value<i32>($sroa_v_repr_28, k);
             k = k + 1;
             continue l6;
         };

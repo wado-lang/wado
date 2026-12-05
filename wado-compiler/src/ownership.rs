@@ -1,14 +1,22 @@
 //! Whether each expression a body evaluates takes ownership of its value
-//! (WEP: Affine Types). The move check and reify both read [`body_modes`], so
-//! the static rule and the drop elaboration it feeds agree on every place
-//! that moves.
+//! (WEP: Affine Types). The move check reads [`body_modes`] over the AST, and
+//! drop elaboration the moves [`tir_modes`] marks over the reified body: the
+//! two walks state one rule, until the move check reads the TIR too.
 
 use crate::ast::{
     AssignTarget, AstId, Block, Condition, ConditionElement, Expr, IdentExpr, Literal, MatchArm,
-    Pattern, Stmt, UnaryOp,
+    MethodCallExpr, Pattern, Stmt, UnaryOp,
 };
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::symbol::{Symbol, SymbolKind};
+
+pub(crate) mod tir_modes;
+
+/// Whether `call` is spelled as a tuple's `zip()`, which transposes the
+/// receiver from its elements; its receiver's type decides whether it is one.
+pub(crate) fn is_zip(call: &MethodCallExpr) -> bool {
+    call.method == "zip" && call.args.is_empty()
+}
 
 /// Whether `symbol` is a variable, a local or a global: what
 /// [`BodyFacts::names_variable`] asks of the symbol an identifier names.
@@ -20,7 +28,8 @@ pub(crate) fn is_variable(symbol: &Symbol) -> bool {
 pub(crate) trait BodyFacts {
     /// Whether the method call `call` takes its receiver by value.
     fn consumes_receiver(&self, call: AstId) -> bool;
-    /// Whether `base[i]` subscripts a tuple, whose `t[0]` is its field `t.0`.
+    /// Whether `base` is a tuple, behind any references: its `t[0]` is its
+    /// field `t.0`.
     fn indexes_tuple(&self, base: &Expr) -> bool;
     /// Whether the value of `expr` is move-only.
     fn is_affine(&self, expr: AstId) -> bool;
@@ -147,18 +156,13 @@ impl Modes {
             .expect("the body walk gives every expression a mode")
     }
 
-    /// Whether `expr` is a place the body moves its affine value out of. The
-    /// move check moves exactly these, and reify marks exactly these for drop
-    /// elaboration to take. `expr` may be one the body does not evaluate on
+    /// Whether `expr` is a place the body moves its affine value out of: what
+    /// the move check moves. `expr` may be one the body does not evaluate on
     /// its own: a projection's base, or no expression of this body.
     pub(crate) fn moves(&self, expr: &Expr, facts: &impl BodyFacts) -> bool {
-        place_path(expr, facts).is_some() && self.takes(expr, facts)
-    }
-
-    /// Whether the body takes ownership of the affine value of `expr`, which
-    /// a place holds or not.
-    pub(crate) fn takes(&self, expr: &Expr, facts: &impl BodyFacts) -> bool {
-        self.modes.get(&expr.id()) == Some(&OperandMode::Consume) && facts.is_affine(expr.id())
+        place_path(expr, facts).is_some()
+            && self.modes.get(&expr.id()) == Some(&OperandMode::Consume)
+            && facts.is_affine(expr.id())
     }
 }
 
@@ -172,22 +176,6 @@ pub(crate) fn body_modes(body: &Block, facts: &impl BodyFacts) -> Modes {
         labels: Vec::new(),
     };
     walk.block(body);
-    Modes {
-        modes: walk.modes,
-        extended: walk.extended,
-    }
-}
-
-/// The modes of `expr`, evaluated where no body walk reaches it: a default, a
-/// global's initializer, an associated constant.
-pub(crate) fn expr_modes(expr: &Expr, facts: &impl BodyFacts) -> Modes {
-    let mut walk = ModeWalk {
-        facts,
-        modes: IndexMap::default(),
-        extended: IndexSet::default(),
-        labels: Vec::new(),
-    };
-    walk.expr(expr, OperandMode::Consume);
     Modes {
         modes: walk.modes,
         extended: walk.extended,
@@ -247,7 +235,7 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
         match stmt {
             Stmt::Let(l) => {
                 if let Some(value) = &l.value {
-                    self.extend(value, false);
+                    self.extend(value);
                     // A pattern that binds no name to the whole value reaches
                     // through it, as a scrutinee does.
                     let binds_whole =
@@ -322,38 +310,8 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
         }
     }
 
-    /// Record the temporaries `expr`, a `let`'s initializer or an operand it
-    /// keeps, borrows where the `let` keeps the borrow: the operand of a
-    /// borrow, through a literal's operands and a cast, and what a field read
-    /// or a dereference of a kept borrow's operand reads from. `place`: `expr`
-    /// is a kept borrow's operand.
-    fn extend(&mut self, expr: &Expr, place: bool) {
-        match expr {
-            Expr::Unary(u) if matches!(u.op, UnaryOp::Ref | UnaryOp::MutRef) => {
-                self.extend(&u.expr, true);
-            }
-            Expr::Unary(u) if place && u.op == UnaryOp::Deref => self.extend(&u.expr, true),
-            Expr::FieldAccess(fa) if place => self.extend(&fa.expr, true),
-            Expr::Cast(c) => self.extend(&c.expr, place),
-            Expr::StructLiteral(_) | Expr::TupleLiteral(_) => {
-                if place {
-                    self.extended.insert(expr.id());
-                }
-                for (operand, _) in positions(expr) {
-                    self.extend(operand, false);
-                }
-            }
-            // A constant index into a tuple is its field.
-            Expr::Index(ix) if place && self.facts.indexes_tuple(&ix.expr) => {
-                self.extend(&ix.expr, true);
-            }
-            // An element is a place in what it is read from, not a temporary.
-            Expr::Index(_) => {}
-            _ if place && place_path(expr, self.facts).is_none() => {
-                self.extended.insert(expr.id());
-            }
-            _ => {}
-        }
+    fn extend(&mut self, value: &Expr) {
+        extend(value, false, self.facts, &mut self.extended);
     }
 
     /// A `let` in a condition consumes its scrutinee on the path it matches.
@@ -452,6 +410,13 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
         }
     }
 
+    /// Whether `expr` is a tuple's `zip()`, which no dispatch records: its
+    /// transposition is built from the receiver's elements, taking them.
+    fn transposes_tuple(&self, expr: &Expr) -> bool {
+        matches!(expr, Expr::MethodCall(mc)
+            if is_zip(mc) && self.facts.indexes_tuple(&mc.receiver))
+    }
+
     fn operands(&mut self, expr: &Expr, mode: OperandMode) {
         for (operand, position) in positions(expr) {
             let operand_mode = match position {
@@ -463,7 +428,9 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
                     OperandMode::Consume
                 }
                 Position::Projection => OperandMode::Borrow,
-                Position::Receiver if self.facts.consumes_receiver(expr.id()) => {
+                Position::Receiver
+                    if self.facts.consumes_receiver(expr.id()) || self.transposes_tuple(expr) =>
+                {
                     self.expected(operand)
                 }
                 Position::Receiver => OperandMode::Borrow,
@@ -471,6 +438,49 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
             };
             self.expr(operand, operand_mode);
         }
+    }
+}
+
+/// The temporaries `value`, a `let`'s initializer, borrows where the `let`
+/// keeps the borrow, which live as long as the `let`'s scope rather than its
+/// statement: Rust's temporary lifetime extension, a rule of the syntax.
+pub(crate) fn extended_temporaries(value: &Expr, facts: &impl BodyFacts) -> IndexSet<AstId> {
+    let mut found = IndexSet::default();
+    extend(value, false, facts, &mut found);
+    found
+}
+
+/// Record the temporaries `expr`, a `let`'s initializer or an operand it
+/// keeps, borrows where the `let` keeps the borrow: the operand of a borrow,
+/// through a literal's operands and a cast, and what a field read or a
+/// dereference of a kept borrow's operand reads from. `place`: `expr` is a
+/// kept borrow's operand.
+fn extend(expr: &Expr, place: bool, facts: &impl BodyFacts, found: &mut IndexSet<AstId>) {
+    match expr {
+        Expr::Unary(u) if matches!(u.op, UnaryOp::Ref | UnaryOp::MutRef) => {
+            extend(&u.expr, true, facts, found);
+        }
+        Expr::Unary(u) if place && u.op == UnaryOp::Deref => extend(&u.expr, true, facts, found),
+        Expr::FieldAccess(fa) if place => extend(&fa.expr, true, facts, found),
+        Expr::Cast(c) => extend(&c.expr, place, facts, found),
+        Expr::StructLiteral(_) | Expr::TupleLiteral(_) => {
+            if place {
+                found.insert(expr.id());
+            }
+            for operand in operands(expr) {
+                extend(operand, false, facts, found);
+            }
+        }
+        // A constant index into a tuple is its field.
+        Expr::Index(ix) if place && facts.indexes_tuple(&ix.expr) => {
+            extend(&ix.expr, true, facts, found);
+        }
+        // An element is a place in what it is read from, not a temporary.
+        Expr::Index(_) => {}
+        _ if place && place_path(expr, facts).is_none() => {
+            found.insert(expr.id());
+        }
+        _ => {}
     }
 }
 
