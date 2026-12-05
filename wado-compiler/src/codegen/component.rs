@@ -2298,9 +2298,17 @@ fn import_function_interface(
     // describes the imported interface, which exports each name once.
     let cm_functions = one_per_cm_name(supported_functions.iter().copied());
 
-    let needed_resources = project
-        .cm_interface_registry
-        .resources_in_signatures(&cm_functions);
+    // Every resource the interface defines, beside those its used signatures
+    // reach elsewhere: the plan imports an interface once, so this import is
+    // also the type source for a later one handing out a resource no function
+    // used here reaches.
+    let registry = &project.cm_interface_registry;
+    let mut needed_resources = registry.resources_in_signatures(&cm_functions);
+    needed_resources.extend(
+        registry
+            .resources_for_interface(&interface_info.path)
+            .map(|(wado_name, _)| (interface_info.path.clone(), wado_name.to_string())),
+    );
 
     let instance_type_name = format!("{}-instance-type", interface_info.interface);
     let instance_type_idx = ctx.register_type(&instance_type_name);
