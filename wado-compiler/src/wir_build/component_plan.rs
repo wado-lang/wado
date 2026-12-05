@@ -449,7 +449,6 @@ mod tests {
     mod resolver_helpers {
         use super::super::*;
         use crate::ast::{AstId, Item};
-        use crate::component_model::is_interface;
         use crate::stdlib_snapshot::stdlib_bindings;
         use crate::token::Span;
 
@@ -480,7 +479,7 @@ mod tests {
                     item_name == Some(name)
                         && registry
                             .interface_of_decl(item.id())
-                            .is_some_and(|fq| is_interface(fq, interface))
+                            .is_some_and(|fq| fq.split('@').next() == Some(interface))
                 })
                 .unwrap_or_else(|| panic!("`{interface}` declares `{name}`"))
                 .id();

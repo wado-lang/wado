@@ -2594,11 +2594,10 @@ fn import_resource_defining_interface(
 ) {
     let types_fq = interface.path.as_str();
     let pkg = fq_name_package(types_fq).to_string();
-    let types_prefix = types_fq.split('@').next().unwrap_or(types_fq).to_string();
 
     let http_resources: Vec<(String, String)> = project
         .cm_interface_registry
-        .resources_for_interface(&types_prefix)
+        .resources_for_interface(types_fq)
         .map(|(wado, cm)| (wado.to_string(), cm.to_string()))
         .collect();
 
