@@ -978,13 +978,20 @@ fixtures pass unchanged after each, positions included.
   typed something with its error type, in any module.
 - [x] Emit each parameter default, field default and `contract` clause once in
   its declaring frame.
-- [ ] Compute the ownership modes over TIR, after reify, mark the moves and
-  extended temporaries there, and port the affine move check onto them.
-  `assert` asks the operand's TIR. The modes and the move check land together:
-  drop elaboration and the move check read one answer, so neither moves alone.
-  The prune moves after them, on the language service's path too: it runs
-  right after reify, ahead of the checks, which see dead code only because
-  they read the AST.
+- [x] Compute the ownership modes over TIR, after reify, and mark the moves
+  there (`ownership::tir_modes`). Reify spells what the TIR alone cannot say: a
+  reborrow (`ExprMarks::reborrows`), the block an `assert` capture wraps around
+  its operand (`ExprMarks::transparent`), and a `for`'s ownership of its
+  iterable. Temporary lifetime extension stays a rule of the `let`'s syntax,
+  as Rust's is: the TIR has lost `let _`, `let`-else and a list literal's
+  coercion, each of which decides it.
+- [ ] Port the affine move check onto the TIR modes, and delete
+  `ownership::body_modes`. Until then the move check reads the AST modes; the
+  two walks agree on every e2e fixture. A `(&mut t).eat()` reify folds to
+  `t.eat()` must still be refused as a move out of a reference. The prune
+  moves after the check, on the language service's path too: it runs right
+  after reify, ahead of the checks, which see dead code only because they read
+  the AST.
 - [ ] Port the scoped-place check to TIR.
 - [ ] Delete what read a loop as sugar: `BodyFacts::walks_in_place`, and the
   `Stmt::ForOf` arms of the ownership, move and scoped-place checks.

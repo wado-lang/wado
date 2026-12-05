@@ -1058,7 +1058,7 @@ pub struct ExprMarks {
     /// A by-value argument whose storage the call's evaluation may write before
     /// the callee is done with it: a confined parameter still copies it.
     pub written: bool,
-    /// A temporary a `let` keeps borrowed ([`crate::ownership::Modes::extended`]),
+    /// A temporary a `let` keeps borrowed ([`crate::ownership::extended_temporaries`]),
     /// which drops as the `let`'s scope ends rather than its statement.
     pub extended: bool,
     /// A `&mut` the source reborrows where its position alone would move it:
@@ -1327,9 +1327,9 @@ pub enum TirExprKind {
         target_type: TypeId,
     },
     /// The affine value of the place `expr` names, moved out of it: the place
-    /// is empty afterwards (WEP: Affine Types). Reify marks the places
-    /// `ownership::Modes::moves` names, and synthesis marks those it moves
-    /// itself. Drop elaboration takes ownership here and nowhere else, then
+    /// is empty afterwards (WEP: Affine Types). `ownership::tir_modes::mark_moves`
+    /// marks the places a reified body consumes, and synthesis marks those it
+    /// moves itself. Drop elaboration takes ownership here and nowhere else, then
     /// removes the node.
     Move {
         expr: Box<TirExpr>,

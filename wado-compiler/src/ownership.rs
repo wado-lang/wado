@@ -1,7 +1,7 @@
 //! Whether each expression a body evaluates takes ownership of its value
-//! (WEP: Affine Types). The move check and reify both read [`body_modes`], so
-//! the static rule and the drop elaboration it feeds agree on every place
-//! that moves.
+//! (WEP: Affine Types). The move check reads [`body_modes`] over the AST, and
+//! drop elaboration the moves [`tir_modes`] marks over the reified body: the
+//! two walks state one rule, until the move check reads the TIR too.
 
 use crate::ast::{
     AssignTarget, AstId, Block, Condition, ConditionElement, Expr, IdentExpr, Literal, MatchArm,
