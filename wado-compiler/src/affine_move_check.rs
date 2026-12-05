@@ -17,7 +17,7 @@ use crate::elaborator::sem::types::{DestructuringFallback, FallbackSite};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::RefKind;
-use crate::ownership::{self, BodyFacts, Modes, OperandMode, PlacePath};
+use crate::ownership::{self, BodyFacts, OperandMode, PlacePath};
 use crate::semantics::{Destination, Operand, Semantics};
 use crate::symbol::SymbolKind;
 use crate::tir::TypeId;
@@ -431,12 +431,8 @@ impl<'a> Checker<'a> {
         drop_self: Option<AstId>,
         outside: Vec<(AstId, String)>,
     ) {
-        let facts = SemFacts {
-            sem: self.sem,
-            affine_params,
-        };
-        let modes = ownership::body_modes(body, &facts);
-        let mut walker = MoveWalker::new(self, Rc::new(modes), affine_params, drop_self);
+        let extended = ownership::body_extended_temporaries(body, &SemFacts { sem: self.sem });
+        let mut walker = MoveWalker::new(self, Rc::new(extended), affine_params, drop_self);
         walker.visit_block(body);
         walker.refuse_escapes(&outside);
     }
@@ -813,35 +809,18 @@ fn join_owners(mut a: Owners, a_flow: &Flow, mut b: Owners, b_flow: &Flow) -> Ow
         .collect()
 }
 
-/// What a body's modes read: the types the elaborator recorded, and the body's
-/// `affine` type parameters.
-pub(crate) struct SemFacts<'s> {
-    pub(crate) sem: &'s Semantics,
-    pub(crate) affine_params: &'s [TypeId],
+/// What a body's places read: the types and references the elaborator
+/// recorded.
+struct SemFacts<'s> {
+    sem: &'s Semantics,
 }
 
 impl BodyFacts for SemFacts<'_> {
-    fn consumes_receiver(&self, call: AstId) -> bool {
-        self.sem.method_call_consumes_receiver(call)
-    }
-
     fn indexes_tuple(&self, base: &Expr) -> bool {
         self.sem.expression_type(base.id()).is_some_and(|ty| {
             let types = &self.sem.types;
             types.is_tuple(types.peel_refs(ty))
         })
-    }
-
-    fn is_affine(&self, expr: AstId) -> bool {
-        self.sem
-            .expression_type(expr)
-            .is_some_and(|ty| self.sem.is_affine(ty, self.affine_params))
-    }
-
-    fn is_mut_ref(&self, expr: AstId) -> bool {
-        self.sem
-            .expression_type(expr)
-            .is_some_and(|ty| self.sem.types.represents_mut_ref(ty))
     }
 
     fn names_variable(&self, ident: &IdentExpr) -> bool {
@@ -850,16 +829,13 @@ impl BodyFacts for SemFacts<'_> {
             .and_then(|def| self.sem.symbol_at(def))
             .is_some_and(ownership::is_variable)
     }
-
-    fn walks_in_place(&self, for_of: AstId) -> bool {
-        self.sem.walks_in_place(for_of)
-    }
 }
 
 struct MoveWalker<'a, 'c> {
     checker: &'c mut Checker<'a>,
-    /// The body's modes, which a closure inside it shares.
-    modes: Rc<Modes>,
+    /// The temporaries the body's `let`s keep borrowed, which a closure inside
+    /// it shares.
+    extended: Rc<IndexSet<AstId>>,
     affine_params: &'a [TypeId],
     /// The `self` of a `Drop::drop` body, which may move its fields out.
     drop_self: Option<AstId>,
@@ -923,13 +899,13 @@ fn reach(point: &mut Option<Flow>, flow: Flow) {
 impl<'a, 'c> MoveWalker<'a, 'c> {
     fn new(
         checker: &'c mut Checker<'a>,
-        modes: Rc<Modes>,
+        extended: Rc<IndexSet<AstId>>,
         affine_params: &'a [TypeId],
         drop_self: Option<AstId>,
     ) -> Self {
         MoveWalker {
             checker,
-            modes,
+            extended,
             affine_params,
             drop_self,
             decomposed: IndexSet::default(),
@@ -954,7 +930,7 @@ impl<'a, 'c> MoveWalker<'a, 'c> {
     fn sub_walker(&mut self) -> MoveWalker<'a, '_> {
         let mut inner = MoveWalker::new(
             &mut *self.checker,
-            Rc::clone(&self.modes),
+            Rc::clone(&self.extended),
             self.affine_params,
             self.drop_self,
         );
@@ -983,10 +959,7 @@ impl MoveWalker<'_, '_> {
     }
 
     fn facts(&self) -> SemFacts<'_> {
-        SemFacts {
-            sem: self.sem(),
-            affine_params: self.affine_params,
-        }
+        SemFacts { sem: self.sem() }
     }
 
     fn is_affine(&self, type_id: TypeId) -> bool {
@@ -994,7 +967,9 @@ impl MoveWalker<'_, '_> {
     }
 
     fn expr_is_affine(&self, id: AstId) -> bool {
-        self.facts().is_affine(id)
+        self.sem()
+            .expression_type(id)
+            .is_some_and(|ty| self.is_affine(ty))
     }
 
     fn report(&mut self, kind: MoveError, span: Span) {
@@ -1503,9 +1478,25 @@ impl MoveWalker<'_, '_> {
         }
     }
 
+    /// The mode of `expr`'s position, as the reified body decides it: what
+    /// takes the value there takes it in the TIR, which drop elaboration reads.
+    fn mode_of(&self, expr: &Expr) -> OperandMode {
+        let consumed = &self.sem().consumed;
+        let taken = if self.place_path(expr).is_some() {
+            consumed.takes_place(expr.span())
+        } else {
+            consumed.takes_value(expr.span())
+        };
+        if taken {
+            OperandMode::Consume
+        } else {
+            OperandMode::Borrow
+        }
+    }
+
     /// Visit `expr` in the mode its position has.
     fn visit_at(&mut self, expr: &Expr) {
-        self.visit(expr, self.modes.of(expr));
+        self.visit(expr, self.mode_of(expr));
     }
 
     /// Visit `expr` in a position of `mode`, whose value is read.
@@ -1518,16 +1509,15 @@ impl MoveWalker<'_, '_> {
 
     /// Visit `expr`, whose value nothing reads: an expression statement's.
     fn visit_discarded(&mut self, expr: &Expr) {
-        self.walk_value(expr, self.modes.of(expr));
+        self.walk_value(expr, self.mode_of(expr));
     }
 
-    /// Walk `expr` in a position of `mode`. A place the modes move moves
-    /// unless `mode` reads it, and is read anywhere else; drop elaboration
-    /// takes ownership at the same places.
+    /// Walk `expr` in a position of `mode`. An affine place moves where `mode`
+    /// takes it, and is read anywhere else.
     fn walk_value(&mut self, expr: &Expr, mode: OperandMode) {
         let consumes = mode == OperandMode::Consume;
         if let Some(place) = self.place_path(expr) {
-            if consumes && self.modes.moves(expr, &self.facts()) {
+            if consumes && self.expr_is_affine(expr.id()) {
                 self.consume(expr, &place);
             } else {
                 self.read(&place);
@@ -2183,7 +2173,7 @@ impl MoveWalker<'_, '_> {
             .walked_in
             .get(&expr.id())
             .expect("a temporary is walked before a borrow of it is traced");
-        let region = if self.modes.extended(expr) {
+        let region = if self.extended.contains(&expr.id()) {
             walked_in.scope
         } else {
             walked_in.statement

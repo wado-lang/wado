@@ -26,7 +26,8 @@ use crate::name::{
     CONTRACT_CLAUSE_INTRINSIC, CONTRACT_SITE_INTRINSIC, FqTypeName, Receiver, RefKind, TypeHead,
     contract_owner_name, global_init_function, global_name, unchecked_twin_name,
 };
-use crate::ownership::{self, tir_modes};
+use crate::ownership::tir_modes::{self, Consumed};
+use crate::ownership;
 use crate::symbol::SymbolTable;
 use crate::tir::{
     self as tir, CallArg, GlobalInit, GlobalRole, InstancePattern, LetStorage, LocalFrame,
@@ -613,6 +614,8 @@ pub(crate) struct Reify<'a> {
     pub(crate) left_out: &'a IndexSet<ModuleSource>,
     /// Whether the code reified so far copies text from one of them.
     pub(crate) copied_left_out: bool,
+    /// Where the bodies reified so far take a value.
+    pub(crate) consumed: Consumed,
 }
 
 /// [`ownership::BodyFacts`] as reify reads them, through the active tuple
@@ -654,12 +657,6 @@ impl ownership::tir_modes::TirFacts for ReifyFacts<'_, '_> {
 // Ownership reads the recorded type itself: a value holding an `Option<!>`
 // moves as the type it widens to does.
 impl ownership::BodyFacts for ReifyFacts<'_, '_> {
-    fn consumes_receiver(&self, call: AstId) -> bool {
-        self.reify
-            .ann_method_dispatch(call)
-            .is_some_and(|dispatch| dispatch.consumes_self)
-    }
-
     fn indexes_tuple(&self, base: &ast::Expr) -> bool {
         self.reify
             .ann_recorded_expression_type(base.id())
@@ -667,18 +664,6 @@ impl ownership::BodyFacts for ReifyFacts<'_, '_> {
                 let tt = self.reify.tysys.type_table.borrow();
                 tt.is_tuple(tt.peel_refs(ty))
             })
-    }
-
-    fn is_affine(&self, expr: AstId) -> bool {
-        self.reify
-            .ann_recorded_expression_type(expr)
-            .is_some_and(|ty| self.reify.tysys.is_affine(ty, self.affine_params))
-    }
-
-    fn is_mut_ref(&self, expr: AstId) -> bool {
-        self.reify
-            .ann_recorded_expression_type(expr)
-            .is_some_and(|ty| self.reify.tysys.type_table.borrow().represents_mut_ref(ty))
     }
 
     fn names_variable(&self, ident: &ast::IdentExpr) -> bool {
@@ -701,12 +686,6 @@ impl ownership::BodyFacts for ReifyFacts<'_, '_> {
                 .or_else(|| self.reify.symbols.get(def))
                 .is_some_and(ownership::is_variable)
         })
-    }
-
-    fn walks_in_place(&self, for_of: AstId) -> bool {
-        self.reify
-            .ann_for_of_iterator(for_of)
-            .is_some_and(|info| info.in_place.is_some())
     }
 }
 
@@ -777,6 +756,7 @@ impl<'a> Reify<'a> {
             probes_without_instance: IndexSet::default(),
             body_affine_params: None,
             extended: IndexSet::default(),
+            consumed: Consumed::default(),
             left_out,
             copied_left_out: false,
         }
@@ -790,13 +770,14 @@ impl<'a> Reify<'a> {
         reify: impl FnOnce(&mut Self) -> TirBlock,
     ) -> TirBlock {
         let (mut body, affine_params) = self.with_affine_params(affine_params, reify);
-        ownership::tir_modes::mark_moves(
+        let consumed = ownership::tir_modes::mark_moves(
             &mut body,
             &ReifyFacts {
                 reify: self,
                 affine_params: &affine_params,
             },
         );
+        self.consumed.extend(consumed);
         body
     }
 

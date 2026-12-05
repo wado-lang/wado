@@ -985,16 +985,16 @@ fixtures pass unchanged after each, positions included.
   iterable. Temporary lifetime extension stays a rule of the `let`'s syntax,
   as Rust's is: the TIR has lost `let _`, `let`-else and a list literal's
   coercion, each of which decides it.
-- [ ] Port the affine move check onto the TIR modes, and delete
-  `ownership::body_modes`. Until then the move check reads the AST modes; the
-  two walks agree on every e2e fixture, the stdlib and the packages. A `(&mut t).eat()` reify folds to
-  `t.eat()` must still be refused as a move out of a reference. The prune
-  moves after the check, on the language service's path too: it runs right
-  after reify, ahead of the checks, which see dead code only because they read
-  the AST.
+- [x] Port the affine move check onto the TIR modes, and delete
+  `ownership::body_modes`. The walk that marks a body's moves also records, by
+  span, each source position where it takes a value (`tir_modes::Consumed`),
+  and the move check reads that record rather than deciding positions itself.
+  Reify records it before the prune, so a dead function is still checked. The
+  check still walks the AST for flow and owners; a `(&mut t).eat()` reify folds
+  to `t.eat()` is refused there as a move out of a reference.
 - [ ] Port the scoped-place check to TIR.
-- [ ] Delete what read a loop as sugar: `BodyFacts::walks_in_place`, and the
-  `Stmt::ForOf` arms of the ownership, move and scoped-place checks.
+- [ ] Delete what read a loop as sugar: `Semantics::walks_in_place`, and the
+  `Stmt::ForOf` arms of the move and scoped-place checks.
 - [ ] Decide closure captures in reify, from the walk's record, and delete
   `CaptureWritesCollector`. The collector is a prepass of the walk, keyed by
   name, whose `deref_overrides` change how the closure body resolves, so the

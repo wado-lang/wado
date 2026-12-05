@@ -19,6 +19,7 @@ use crate::component_model::{CmInterfaceRegistry, UserCmError, declares_cm_bindi
 use crate::coverage::{CoverageMap, CoverageScope, plan_module, render_plan};
 use crate::defs::DefId;
 use crate::effect_check::BodyFacts;
+use crate::ownership::tir_modes::Consumed;
 use crate::elaborator::Elaborator;
 use crate::elaborator::assert::render_plans;
 use crate::elaborator::liveness::{Liveness, LivenessScope};
@@ -121,6 +122,8 @@ pub struct Semantics {
     pub(crate) coverage: Option<CoverageMap>,
     /// Where the profile this compile applied marked code rare.
     pub(crate) marks: Option<MarkMap>,
+    /// Where the reified bodies take a value, which the move check reads.
+    pub(crate) consumed: Consumed,
     /// The modules served from the stdlib snapshot, whose own build checked
     /// them: a user's code cannot change what a check finds in one.
     pub(crate) snapshot_modules: IndexSet<ModuleSource>,
@@ -398,6 +401,7 @@ impl Semantics {
             published_names: IndexMap::default(),
             coverage: None,
             marks: None,
+            consumed: Consumed::default(),
             snapshot_modules: IndexSet::default(),
         }
     }
@@ -1853,6 +1857,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
     let liveness = std::mem::take(&mut state.liveness);
     let coverage = state.coverage.take();
     let marks = state.marks.take();
+    let consumed = std::mem::take(&mut state.consumed);
 
     let cm_bound = lower_ok && register_user_cm_bindings(&mut state, &load_result.modules, logger);
 
@@ -1896,6 +1901,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
         published_names,
         coverage,
         marks,
+        consumed,
         snapshot_modules,
     }
 }
