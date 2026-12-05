@@ -22,8 +22,7 @@ pub mod discovery;
 pub mod prefetch;
 
 use discovery::{
-    DependencyEntry, Disk, PackageFiles, absolutize, normalize_path, relative_path,
-    slash_separated,
+    DependencyEntry, Disk, PackageFiles, absolutize, normalize_path, relative_path, slash_separated,
 };
 
 /// Read the stdlib `wado-compiler` was built beside and hand it over, so a dev

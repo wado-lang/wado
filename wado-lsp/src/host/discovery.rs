@@ -178,11 +178,9 @@ fn prefix_spelling(prefix: Prefix<'_>) -> String {
         Prefix::Disk(drive) | Prefix::VerbatimDisk(drive) => {
             format!("{}:", char::from(drive.to_ascii_uppercase()))
         }
-        Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) => format!(
-            "//{}/{}",
-            server.to_string_lossy(),
-            share.to_string_lossy()
-        ),
+        Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) => {
+            format!("//{}/{}", server.to_string_lossy(), share.to_string_lossy())
+        }
         Prefix::Verbatim(name) => format!("//?/{}", name.to_string_lossy()),
         Prefix::DeviceNS(name) => format!("//./{}", name.to_string_lossy()),
     }
@@ -698,8 +696,7 @@ mod tests {
             segments: segments.iter().map(ToString::to_string).collect(),
         };
         assert_eq!(
-            spelled("C:/", &["Users", "x.wado"])
-                .relative_from(&spelled("D:/", &["a", "windrow"])),
+            spelled("C:/", &["Users", "x.wado"]).relative_from(&spelled("D:/", &["a", "windrow"])),
             "C:/Users/x.wado"
         );
     }
