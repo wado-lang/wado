@@ -55,18 +55,23 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
+    /// What the reads found so far demand of `name`. This round's reads count
+    /// too, so demand crosses a chain of copies in one round, not one per copy.
     fn local(&self, name: &str) -> u32 {
-        self.locals.get(name).copied().unwrap_or(0)
+        let last = self.locals.get(name).copied().unwrap_or(0);
+        last.max(self.reads.get(name).copied().unwrap_or(0))
     }
 
     /// Visit `instr`, whose readers see its low `bits`.
     fn visit(&mut self, instr: &mut WirInstr, bits: u32) {
         use WirInstr as I;
         match instr {
-            I::LocalGet { name, .. } => {
-                let read = self.reads.entry(name.clone()).or_insert(0);
-                *read = (*read).max(bits);
-            }
+            I::LocalGet { name, .. } => match self.reads.get_mut(name.as_str()) {
+                Some(read) => *read = (*read).max(bits),
+                None => {
+                    self.reads.insert(name.clone(), bits);
+                }
+            },
             I::LocalSet { name, value } => {
                 let bits = self.local(name);
                 self.visit(value, bits);
@@ -75,24 +80,17 @@ impl Walk<'_> {
                 let bits = bits.max(self.local(name));
                 self.visit(value, bits);
             }
-            I::I32And(..) | I::I64And(..) => {
-                let width = if matches!(instr, I::I32And(..)) {
-                    32
-                } else {
-                    64
-                };
-                let (I::I32And(l, r) | I::I64And(l, r)) = instr else {
-                    unreachable!("matched above");
-                };
-                if self.rewrite
-                    && let Some(kept) = unmasked(l, r, bits.min(width))
-                {
+            I::I32And(l, r) => {
+                if let Some(kept) = self.and(l, r, bits, 32) {
                     *instr = kept;
-                    return self.visit(instr, bits);
+                    self.visit(instr, bits);
                 }
-                let (lb, rb) = (mask_reach(r, bits), mask_reach(l, bits));
-                self.visit(l, lb);
-                self.visit(r, rb);
+            }
+            I::I64And(l, r) => {
+                if let Some(kept) = self.and(l, r, bits, 64) {
+                    *instr = kept;
+                    self.visit(instr, bits);
+                }
             }
             I::I32Or(l, r)
             | I::I32Xor(l, r)
@@ -107,29 +105,10 @@ impl Walk<'_> {
                 self.visit(l, bits);
                 self.visit(r, bits);
             }
-            I::I32Shl(..) | I::I64Shl(..) => {
-                let x_bits = match shift_amount(instr) {
-                    Some(s) => bits.saturating_sub(s),
-                    None => bits,
-                };
-                let (I::I32Shl(x, n) | I::I64Shl(x, n)) = instr else {
-                    unreachable!("matched above");
-                };
-                self.visit(x, x_bits);
-                self.visit(n, ALL);
-            }
-            I::I32ShrU(..) | I::I64ShrU(..) => {
-                let x_bits = match shift_amount(instr) {
-                    Some(_) if bits == 0 => 0,
-                    Some(s) => bits.saturating_add(s).min(ALL),
-                    None => ALL,
-                };
-                let (I::I32ShrU(x, n) | I::I64ShrU(x, n)) = instr else {
-                    unreachable!("matched above");
-                };
-                self.visit(x, x_bits);
-                self.visit(n, ALL);
-            }
+            I::I32Shl(x, n) => self.shl(x, n, bits, 32),
+            I::I64Shl(x, n) => self.shl(x, n, bits, 64),
+            I::I32ShrU(x, n) => self.shr_u(x, n, bits, 32),
+            I::I64ShrU(x, n) => self.shr_u(x, n, bits, 64),
             I::I32WrapI64(x) | I::I64ExtendI32U(x) | I::I64ExtendI32S(x) => {
                 self.visit(x, bits.min(32));
             }
@@ -183,19 +162,53 @@ impl Walk<'_> {
             other => other.for_each_child_mut(&mut |child| self.visit(child, ALL)),
         }
     }
+
+    /// Visit the operands of a `width`-bit `l & r`, or return the operand that
+    /// replaces it when the mask clears no bit read.
+    fn and(
+        &mut self,
+        l: &mut WirInstr,
+        r: &mut WirInstr,
+        bits: u32,
+        width: u32,
+    ) -> Option<WirInstr> {
+        if self.rewrite
+            && let Some(kept) = unmasked(l, r, bits.min(width))
+        {
+            return Some(kept);
+        }
+        let (lb, rb) = (mask_reach(r, bits), mask_reach(l, bits));
+        self.visit(l, lb);
+        self.visit(r, rb);
+        None
+    }
+
+    fn shl(&mut self, x: &mut WirInstr, n: &mut WirInstr, bits: u32, width: i64) {
+        let x_bits = match shift_amount(n, width) {
+            Some(s) => bits.saturating_sub(s),
+            None => bits,
+        };
+        self.visit(x, x_bits);
+        self.visit(n, ALL);
+    }
+
+    fn shr_u(&mut self, x: &mut WirInstr, n: &mut WirInstr, bits: u32, width: i64) {
+        let x_bits = match shift_amount(n, width) {
+            Some(_) if bits == 0 => 0,
+            Some(s) => bits.saturating_add(s).min(ALL),
+            None => ALL,
+        };
+        self.visit(x, x_bits);
+        self.visit(n, ALL);
+    }
 }
 
-/// The constant amount a shift shifts by, which Wasm takes modulo the width.
-fn shift_amount(shift: &WirInstr) -> Option<u32> {
-    use WirInstr as I;
-    let (width, n) = match shift {
-        I::I32Shl(_, n) | I::I32ShrU(_, n) => (32, n),
-        I::I64Shl(_, n) | I::I64ShrU(_, n) => (64, n),
-        _ => unreachable!("a shift"),
-    };
-    let amount = match **n {
-        I::I32Const(c) => i64::from(c),
-        I::I64Const(c) => c,
+/// The constant amount `n` shifts a `width`-bit value by, which Wasm takes
+/// modulo the width.
+fn shift_amount(n: &WirInstr, width: i64) -> Option<u32> {
+    let amount = match *n {
+        WirInstr::I32Const(c) => i64::from(c),
+        WirInstr::I64Const(c) => c,
         _ => return None,
     };
     Some(u32::try_from(amount & (width - 1)).expect("masked below the width"))

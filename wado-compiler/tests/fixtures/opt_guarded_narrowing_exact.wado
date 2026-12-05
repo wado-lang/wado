@@ -21,6 +21,14 @@ fn proven_signed(x: i32) -> i8 {
     return x as i8;
 }
 
+// The guard reaches the cast as a `select` over `x as u32 <= 255`, and the
+// branch stays a `select`.
+#[inline("never")]
+fn clamped(x: i32) -> u8 {
+    let b = if x >= 0 && x <= 255 { x as u8 } else { 255 };
+    return b;
+}
+
 #[inline("never")]
 fn unproven(arg: u64) -> u8 {
     if arg <= 0x1ff {
@@ -32,17 +40,19 @@ fn unproven(arg: u64) -> u8 {
 export fn run() with Stdout {
     println(`${proven(builtin::black_box(0xab))}`);
     println(`${proven_signed(builtin::black_box(-5))}`);
+    println(`${clamped(builtin::black_box(200))}`);
     println(`${unproven(builtin::black_box(0x1ab))}`);
 }
 
 __DATA__
 {
-    "stdout": "171\n-5\n171\n",
+    "stdout": "171\n-5\n200\n171\n",
     "wir_pass": {"O2": ["nir/exact_narrowing"]},
     "wir_lines": {
         "O2": [
             {"contains": ["return builtin::i32_wrap_i64(arg);"], "count": 1},
             {"contains": ["return x;"], "count": 1},
+            {"contains": ["return select u8(x <=u 255, x, 255);"], "count": 1},
             {"contains": ["return builtin::i32_wrap_i64(arg) & 255;"], "count": 1}
         ]
     }

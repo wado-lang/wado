@@ -7,8 +7,8 @@
 //! and the mask, inlined, can cost the writer its own inlining.
 //!
 //! A narrowing cast nothing widens again keeps its value under such a guard
-//! too, and late, once no pass reads its range any more, it becomes a builtin
-//! that lowers without the mask.
+//! too, and last, once no pass reads it as a cast any more, it becomes a
+//! builtin that lowers without the mask.
 //!
 //! `x` is a local with one version, so every guard on the way up read the
 //! value the cast reads.
@@ -30,6 +30,7 @@ use super::arena_query::{
     stmt_diverges,
 };
 use super::condition_implication::{Binds, collect_operands_as, if_parts, negated_operand};
+use super::select_lowering;
 
 pub(super) struct GuardedNarrowingRule;
 
@@ -48,7 +49,8 @@ impl Rule for GuardedNarrowingRule {
         if int_prim(e, target_type).is_none() {
             return false;
         }
-        let Some(local) = kept_by_guards(e, id, x, narrow, at) else {
+        // Runs ahead of `select_lowering`, so no `select` guards a cast yet.
+        let Some(local) = kept_by_guards(e, id, x, narrow, at, None) else {
             return false;
         };
         let x = match (at, x) {
@@ -66,9 +68,9 @@ impl Rule for GuardedNarrowingRule {
     }
 }
 
-/// `x as N` that no cast widens again, where `N` is narrow enough to lower to
-/// a mask or a sign extension, becomes `builtin::narrow_exact(x)`, which lowers
-/// to neither. Late, after every pass that reads a cast's range.
+/// A guarded `x as N`, where `N` is narrow enough to lower to a mask or a sign
+/// extension, becomes `builtin::narrow_exact(x)`, which lowers to neither. Last
+/// of the NIR passes, since none of the others reads the call as a cast.
 pub(super) fn lower_exact_narrowings(project: &mut NirPackage, exec: &Executor) -> bool {
     let rule = ExactNarrowingRule {
         narrow_exact: project.intern_extern(&FunctionRef {
@@ -77,12 +79,14 @@ pub(super) fn lower_exact_narrowings(project: &mut NirPackage, exec: &Executor) 
             monomorph_info: None,
             method_info: None,
         }),
+        select: select_lowering::intern_select(project),
     };
     visit_every_body(project, exec, |engine| engine.run(&[&rule]))
 }
 
 struct ExactNarrowingRule {
     narrow_exact: FuncId,
+    select: FuncId,
 }
 
 impl Rule for ExactNarrowingRule {
@@ -102,7 +106,7 @@ impl Rule for ExactNarrowingRule {
         }) else {
             return false;
         };
-        if kept_by_guards(e, id, x, narrow, None).is_none() {
+        if kept_by_guards(e, id, x, narrow, None, Some(self.select)).is_none() {
             return false;
         }
         let source = e.body.operand_type(x);
@@ -131,6 +135,7 @@ fn kept_by_guards(
     x: Operand,
     narrow: PrimitiveType,
     through: Option<StmtId>,
+    select: Option<FuncId>,
 ) -> Option<u32> {
     let local = operand_local(e.body, x)?;
     let prim = int_prim(e, e.body.operand_type(x))?;
@@ -151,7 +156,15 @@ fn kept_by_guards(
     {
         return None;
     }
-    let (lo, hi) = guarded_range(e, NodeRef::Expr(at), local, prim, holds, binding_loop);
+    let (lo, hi) = guarded_range(
+        e,
+        NodeRef::Expr(at),
+        local,
+        prim,
+        holds,
+        binding_loop,
+        select,
+    );
     (fits.0 <= lo && hi <= fits.1).then_some(local)
 }
 
@@ -237,7 +250,8 @@ fn fixed(e: &mut Engine, local: u32) -> Option<Fixed> {
 }
 
 /// The range of `local` at `at` that the guards dominating it leave, starting
-/// from `holds`, its type's. The walk ends at `stop`.
+/// from `holds`, its type's. The walk ends at `stop`. `select` is the
+/// `builtin::select` that `select_lowering` turned a guarding `if` into.
 fn guarded_range(
     e: &Engine,
     at: NodeRef,
@@ -245,6 +259,7 @@ fn guarded_range(
     prim: PrimitiveType,
     holds: (i128, i128),
     stop: Option<NodeRef>,
+    select: Option<FuncId>,
 ) -> (i128, i128) {
     let mut range = holds;
     let mut learn = |cond: Operand, held: bool| {
@@ -276,6 +291,19 @@ fn guarded_range(
             } else if else_block.is_some_and(|b| child == NodeRef::Block(b)) {
                 learn(condition, false);
             }
+        } else if let NodeRef::Expr(call) = parent
+            && let ExprKind::Call { func_id, args, .. } = &e.body.exprs[call].kind
+            && Some(*func_id) == select
+            && let [condition, then_arm, else_arm] = &args[..]
+        {
+            // Both arms run, but only the chosen one's value is read, so a cast
+            // in the other may produce anything.
+            let arm = |a: &ArenaCallArg| a.expr.as_expr().map(NodeRef::Expr) == Some(child);
+            if arm(then_arm) {
+                learn(condition.expr, true);
+            } else if arm(else_arm) {
+                learn(condition.expr, false);
+            }
         }
         child = parent;
     }
@@ -296,8 +324,8 @@ fn exit_guard(e: &Engine, s: StmtId) -> Option<Operand> {
 }
 
 /// The range, unbounded on one side, `local` is in where the comparison `op`
-/// evaluates to `holds`: `local` against a constant, either side, possibly
-/// under a `!`.
+/// evaluates to `holds`: `local`, or a widening of it, against a constant,
+/// either side, possibly under a `!`.
 fn comparison_range(
     e: &Engine,
     op: Operand,
@@ -309,22 +337,45 @@ fn comparison_range(
         return comparison_range(e, inner, local, prim, !holds);
     }
     let (left, cmp, right) = binary_parts(e.body, op)?;
-    let (cmp, c) = if operand_local(e.body, left) == Some(local) {
-        (cmp, int_const(e, right, prim)?)
-    } else if operand_local(e.body, right) == Some(local) {
-        (cmp.converse()?, int_const(e, left, prim)?)
+    let (cmp, seen, c) = if let Some(seen) = seen_as(e, left, local, prim) {
+        (cmp, seen, int_const(e, right, seen)?)
     } else {
-        return None;
+        let seen = seen_as(e, right, local, prim)?;
+        (cmp.converse()?, seen, int_const(e, left, seen)?)
     };
     let cmp = if holds { cmp } else { cmp.opposite()? };
-    Some(match cmp {
+    let (lo, hi) = match cmp {
         NirBinaryOp::Lt => (i128::MIN, c - 1),
         NirBinaryOp::LtEq => (i128::MIN, c),
         NirBinaryOp::Gt => (c + 1, i128::MAX),
         NirBinaryOp::GtEq => (c, i128::MAX),
         NirBinaryOp::Eq => (c, c),
         _ => return None,
-    })
+    };
+    let integer = "`seen_as` admits only integers";
+    let own = prim.int_range().expect(integer);
+    let wide = seen.int_range().expect(integer);
+    if wide.0 <= own.0 {
+        // A widening that keeps every value.
+        return Some((lo, hi));
+    }
+    // A signed `local` read as a wider-or-equal unsigned type: a negative value
+    // reads above every non-negative one, so only a bound below the signed
+    // maximum keeps it out.
+    (hi <= own.1).then_some((lo.max(0), hi))
+}
+
+/// The type `op` reads `local` as: its own, or one at least as wide that a
+/// cast reinterprets it to, as `unsigned_range_check` writes `x as u32`.
+fn seen_as(e: &Engine, op: Operand, local: u32, prim: PrimitiveType) -> Option<PrimitiveType> {
+    if operand_local(e.body, op) == Some(local) {
+        return Some(prim);
+    }
+    let (x, seen) = cast_parts(e, op)?;
+    let integer = "`int_prim` admits only integers";
+    (operand_local(e.body, x) == Some(local)
+        && seen.int_range().expect(integer).1 >= prim.int_range().expect(integer).1)
+        .then_some(seen)
 }
 
 /// `op` as a constant of the compared type `prim`, read by its signedness.
