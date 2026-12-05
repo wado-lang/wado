@@ -3409,7 +3409,7 @@ impl CmInterfaceRegistry {
             .or_else(|| self.get_flags_cm_name_by_source(interface_fq, name))
     }
 
-    /// Iterate over all structs from a specific interface (matched by prefix).
+    /// Iterate over all structs from a specific interface (see [`is_interface`]).
     /// Returns (`wado_name`, `cm_name`, fields) in insertion order.
     pub fn structs_for_interface(
         &self,
@@ -3418,7 +3418,7 @@ impl CmInterfaceRegistry {
         self.structs
             .iter()
             .filter_map(move |((source, name), (cm_name, fields, _))| {
-                if source.starts_with(interface_prefix) {
+                if is_interface(source, interface_prefix) {
                     Some((name.as_str(), cm_name.as_str(), fields.as_slice()))
                 } else {
                     None
@@ -3426,9 +3426,8 @@ impl CmInterfaceRegistry {
             })
     }
 
-    /// Iterate over variants from a specific interface (matched by prefix on
-    /// the source interface). Returns (`wado_name`, `cm_name`, cases) in
-    /// insertion order.
+    /// Iterate over variants from a specific interface (see [`is_interface`]).
+    /// Returns (`wado_name`, `cm_name`, cases) in insertion order.
     pub fn variants_for_interface(
         &self,
         interface_prefix: &str,
@@ -3436,7 +3435,7 @@ impl CmInterfaceRegistry {
         self.variants
             .iter()
             .filter_map(move |((source, name), (cm_name, cases))| {
-                if source.starts_with(interface_prefix) {
+                if is_interface(source, interface_prefix) {
                     Some((name.as_str(), cm_name.as_str(), cases.as_slice()))
                 } else {
                     None
@@ -3444,8 +3443,8 @@ impl CmInterfaceRegistry {
             })
     }
 
-    /// Iterate over all resources from a specific interface (matched by prefix).
-    /// Returns (`wado_name`, `cm_name`) in insertion order.
+    /// Iterate over all resources from a specific interface (see
+    /// [`is_interface`]). Returns (`wado_name`, `cm_name`) in insertion order.
     pub fn resources_for_interface(
         &self,
         interface_prefix: &str,
@@ -3453,7 +3452,7 @@ impl CmInterfaceRegistry {
         self.resources
             .iter()
             .filter_map(move |((source, name), cm_name)| {
-                if source.starts_with(interface_prefix) {
+                if is_interface(source, interface_prefix) {
                     Some((name.as_str(), cm_name.as_str()))
                 } else {
                     None
@@ -3461,7 +3460,7 @@ impl CmInterfaceRegistry {
             })
     }
 
-    /// Iterate over enums from a specific interface (matched by prefix).
+    /// Iterate over enums from a specific interface (see [`is_interface`]).
     /// Returns (`wado_name`, `cm_name`, `cm_variant_names`) in insertion order.
     pub fn enums_for_interface(
         &self,
@@ -3470,7 +3469,7 @@ impl CmInterfaceRegistry {
         self.enums
             .iter()
             .filter_map(move |((source, name), (cm_name, variants))| {
-                if source.starts_with(interface_prefix) {
+                if is_interface(source, interface_prefix) {
                     Some((name.as_str(), cm_name.as_str(), variants.as_slice()))
                 } else {
                     None
@@ -3478,7 +3477,7 @@ impl CmInterfaceRegistry {
             })
     }
 
-    /// Iterate over flags from a specific interface (matched by prefix).
+    /// Iterate over flags from a specific interface (see [`is_interface`]).
     /// Returns (`wado_name`, `cm_name`, `cm_member_names`) in insertion order.
     pub fn flags_for_interface(
         &self,
@@ -3487,7 +3486,7 @@ impl CmInterfaceRegistry {
         self.flags
             .iter()
             .filter_map(move |((source, name), (cm_name, members))| {
-                if source.starts_with(interface_prefix) {
+                if is_interface(source, interface_prefix) {
                     Some((name.as_str(), cm_name.as_str(), members.as_slice()))
                 } else {
                     None
@@ -3495,7 +3494,7 @@ impl CmInterfaceRegistry {
             })
     }
 
-    /// Iterate over newtypes from a specific interface (matched by prefix).
+    /// Iterate over newtypes from a specific interface (see [`is_interface`]).
     /// Returns (`wado_name`, `base_type`) in insertion order.
     pub fn newtypes_for_interface(
         &self,
@@ -3506,7 +3505,7 @@ impl CmInterfaceRegistry {
             .filter_map(move |((source, name), ty)| {
                 // An extern handle registers as a newtype but names no CM
                 // type, so no alias declares it.
-                if source.starts_with(interface_prefix)
+                if is_interface(source, interface_prefix)
                     && !self.is_unrestricted_resource(source, name)
                 {
                     Some((name.as_str(), ty))
@@ -5289,6 +5288,14 @@ impl CmPrimitiveType {
     }
 }
 
+/// Whether `fq`, a versioned interface name, is `interface`, which may leave
+/// the version out: `wasi:http/types@0.3.0` is `wasi:http/types`, and
+/// `wasi:http/types-ext@0.3.0` is not.
+pub fn is_interface(fq: &str, interface: &str) -> bool {
+    fq.strip_prefix(interface)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('@'))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5435,6 +5442,29 @@ mod tests {
             registry.own_error_code_cm_name("wasi:demo/plain@0.1.0"),
             None
         );
+    }
+
+    /// An interface is named with its version or without it, and a sibling
+    /// whose name extends it (`types-ext` beside `types`) is another one.
+    #[test]
+    fn an_interface_holds_its_own_types_not_a_longer_named_sibling() {
+        let registry = registry_from(
+            "wasi:demo",
+            r#"
+            #[cm("wasi:demo/types@0.1.0#thing")]
+            pub resource Thing {}
+
+            #[cm("wasi:demo/types-ext@0.1.0#other")]
+            pub resource Other {}
+            "#,
+        );
+        for interface in ["wasi:demo/types", "wasi:demo/types@0.1.0"] {
+            let resources: Vec<&str> = registry
+                .resources_for_interface(interface)
+                .map(|(_, cm)| cm)
+                .collect();
+            assert_eq!(resources, ["thing"], "{interface}");
+        }
     }
 
     /// Sizing a payload-less variant as the 4-byte handle of an unregistered

@@ -246,14 +246,10 @@ fn sroa_at_root(engine: &mut Engine, rule: &SroaRule) -> bool {
         }
         if !uses.escaped.contains(&c.local_index) {
             decomposed.insert(c.local_index);
-        } else if soft_escaped.contains(&c.local_index)
-            && c.kind != AggKind::Array
-            && !(c.referenced && c.is_mut)
-        {
+        } else if soft_escaped.contains(&c.local_index) && c.kind != AggKind::Array {
             // An array's reads are not the shape `reconstruct_aggregate` rebuilds.
-            // A `&`-bound literal escapes softly only to a multi-value parameter,
-            // which takes its fields rather than the reference; a `&mut` one is
-            // not handed field by field.
+            // A reference-bound literal escapes softly only to a multi-value
+            // parameter, which takes its fields rather than the reference.
             decomposed.insert(c.local_index);
             reconstruct_set.insert(c.local_index);
         } else {
@@ -370,6 +366,7 @@ fn sroa_at_root(engine: &mut Engine, rule: &SroaRule) -> bool {
                     aggregate_type_id: candidate.aggregate_type_id,
                     fields: candidate.fields.clone(),
                     referenced: candidate.referenced,
+                    is_mut: candidate.is_mut,
                 },
             );
         }
@@ -406,8 +403,10 @@ struct ReconstructInfo {
     struct_name: String,
     aggregate_type_id: TypeId,
     fields: Vec<(String, TypeId)>,
-    /// The candidate's `Let` bound `&Lit`, so a use rebuilds `&Lit`.
+    /// The candidate's `Let` bound `&Lit` or `&mut Lit`, so a use rebuilds
+    /// the same reference.
     referenced: bool,
+    is_mut: bool,
 }
 
 // -----------------------------------------------------------------------
@@ -1194,7 +1193,8 @@ impl SoftCtx<'_> {
                 for (i, (arg, is_mut)) in arg_ops.into_iter().enumerate() {
                     let Some(arg) = arg.as_expr() else { continue };
                     if self.multi_value_args.contains(&(callee_id, i))
-                        && let Some((index, through_ref)) = self.multi_value_handoff(body, arg)
+                        && let Some((index, through_ref)) =
+                            self.multi_value_handoff(body, arg, is_mut)
                     {
                         // Its fields are read where the argument stands, and
                         // the callee reads a reference's after every argument.
@@ -1236,13 +1236,14 @@ impl SoftCtx<'_> {
     }
 
     /// The candidate `arg` hands over whole, through a value copy or not, and
-    /// whether it hands a reference: `c` bound `&Lit`, or `&c`. A parameter
-    /// taking the multi-value ABI reads only fields, so the callee can tell a
-    /// rebuilt literal from the candidate by neither identity nor a write.
-    fn multi_value_handoff(&self, body: &Body, arg: ExprId) -> Option<(u32, bool)> {
+    /// whether it hands a reference: `c` bound `&Lit`, `&c`, or `c` as a `&mut`
+    /// argument (`is_mut`). A parameter taking the multi-value ABI reads only
+    /// fields, so the callee can tell a rebuilt literal from the candidate by
+    /// neither identity nor a write.
+    fn multi_value_handoff(&self, body: &Body, arg: ExprId, is_mut: bool) -> Option<(u32, bool)> {
         let arg = strip_one_value_copy(body, arg, self.value_copy_ids).unwrap_or(arg);
         if let Some(index) = is_candidate_local(body, arg, self.candidates) {
-            return Some((index, self.referenced.contains(&index)));
+            return Some((index, is_mut || self.referenced.contains(&index)));
         }
         immut_ref_to_candidate(body, arg, self.candidates)
             .filter(|index| !self.referenced.contains(index))
@@ -1900,7 +1901,11 @@ fn reconstruct_aggregate(engine: &mut Engine, id: ExprId, local_idx: u32, ctx: &
         engine.replace_expr_kind(
             id,
             ExprKind::Unary {
-                op: NirUnaryOp::Ref,
+                op: if info.is_mut {
+                    NirUnaryOp::MutRef
+                } else {
+                    NirUnaryOp::Ref
+                },
                 expr: literal.into(),
             },
         );
