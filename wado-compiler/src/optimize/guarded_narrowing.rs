@@ -139,11 +139,7 @@ fn kept_by_guards(
 ) -> Option<u32> {
     let local = operand_local(e.body, x)?;
     let prim = int_prim(e, e.body.operand_type(x))?;
-    let integer = "`int_prim` admits only integers";
-    let (fits, holds) = (
-        narrow.int_range().expect(integer),
-        prim.int_range().expect(integer),
-    );
+    let (fits, holds) = (range_of(narrow), range_of(prim));
     if fits.0 <= holds.0 && holds.1 <= fits.1 {
         // A widening `x as N` lowers to no mask.
         return None;
@@ -220,6 +216,11 @@ fn cast_parts(e: &Engine, op: Operand) -> Option<(Operand, PrimitiveType)> {
 
 fn int_prim(e: &Engine, ty: TypeId) -> Option<PrimitiveType> {
     const_eval::prim_of(ty, e.type_table()).filter(|p| p.int_range().is_some())
+}
+
+/// The range of `prim`, which `int_prim` admitted.
+fn range_of(prim: PrimitiveType) -> (i128, i128) {
+    prim.int_range().expect("`int_prim` admits only integers")
 }
 
 /// A local with one version: bound at most once, written nowhere else.
@@ -352,9 +353,7 @@ fn comparison_range(
         NirBinaryOp::Eq => (c, c),
         _ => return None,
     };
-    let integer = "`seen_as` admits only integers";
-    let own = prim.int_range().expect(integer);
-    let wide = seen.int_range().expect(integer);
+    let (own, wide) = (range_of(prim), range_of(seen));
     if wide.0 <= own.0 {
         // A widening that keeps every value.
         return Some((lo, hi));
@@ -372,9 +371,7 @@ fn seen_as(e: &Engine, op: Operand, local: u32, prim: PrimitiveType) -> Option<P
         return Some(prim);
     }
     let (x, seen) = cast_parts(e, op)?;
-    let integer = "`int_prim` admits only integers";
-    (operand_local(e.body, x) == Some(local)
-        && seen.int_range().expect(integer).1 >= prim.int_range().expect(integer).1)
+    (operand_local(e.body, x) == Some(local) && range_of(seen).1 >= range_of(prim).1)
         .then_some(seen)
 }
 
@@ -389,8 +386,7 @@ fn int_const(e: &Engine, op: Operand, prim: PrimitiveType) -> Option<i128> {
     if p != prim {
         return None;
     }
-    let (min, _) = prim.int_range().expect("compared as an integer");
-    Some(if min < 0 {
+    Some(if range_of(prim).0 < 0 {
         i128::from(value.cast_signed())
     } else {
         i128::from(value)
