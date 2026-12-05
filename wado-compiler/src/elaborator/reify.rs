@@ -6425,9 +6425,9 @@ impl<'a> Reify<'a> {
     }
 
     /// `let $m_K = value;` pushed onto `stmts`, answered by a read of `$m_K`.
-    /// An affine place is re-read instead: the comparisons only borrow it, a
-    /// binding would move it, and no copy of it exists to hold. A later
-    /// operand writing it is therefore seen, as a borrow of it would see.
+    /// An affine place is re-read instead: the comparisons only borrow it, and
+    /// a binding would move it. Which value a later operand's write leaves
+    /// for them to read is unspecified.
     fn bind_chain_operand(
         &self,
         value: TirExpr,
