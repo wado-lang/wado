@@ -2,6 +2,7 @@
 
 use std::io;
 use std::sync::{Arc, mpsc};
+use std::thread::{self, JoinHandle};
 
 use anyhow::{Result, bail};
 use wado_host::guest::GuestState;
@@ -12,7 +13,7 @@ use wado_host::sync;
 use wado_host::worker_host::WorkerState;
 use wasi_webgpu_wasmtime::wasi::webgpu::webgpu::{Gpu as GuestGpu, GpuRequestAdapterOptions};
 use wasi_webgpu_wasmtime::{
-    Adapter, MpscPollNotifier, Owned, WasiWebGpuCtx, WasiWebGpuCtxView, WasiWebGpuOptions,
+    Adapter, Owned, PollDevicesRequest, PollNotifier, WasiWebGpuCtx, WasiWebGpuCtxView, WasiWebGpuOptions,
     add_to_linker as add_webgpu_to_linker,
 };
 use wasmtime::Engine;
@@ -36,7 +37,7 @@ pub struct Gpu {
 struct Host {
     guest: GuestState,
     gpu: Arc<Gpu>,
-    poll_notifier: MpscPollNotifier,
+    polls: Polls,
     log_level: LogLevel,
 }
 
@@ -48,7 +49,7 @@ impl WorkerState for Host {
         Self {
             guest: self.guest.for_worker(),
             gpu: Arc::clone(&self.gpu),
-            poll_notifier: MpscPollNotifier(self.poll_notifier.0.clone()),
+            polls: self.polls.clone(),
             log_level: self.log_level,
         }
     }
@@ -135,7 +136,7 @@ impl WasiWebGpuCtxView for Host {
     fn webgpu_ctx(&mut self) -> WasiWebGpuCtx<'_> {
         WasiWebGpuCtx {
             instance: &self.gpu.instance,
-            poll_notifier: &self.poll_notifier,
+            poll_notifier: &self.polls,
             table: &mut self.guest.table,
             options: &self.gpu.options,
         }
@@ -145,41 +146,72 @@ impl WasiWebGpuCtxView for Host {
 /// Run a component that exports `wasi:cli/run`, on the GPU already found.
 pub async fn run(program: &Program, options: &RunOptions, gpu: Gpu) -> Result<(), CliExit> {
     let guest = options.guest(program)?;
-    let poll_notifier = spawn_poller(Arc::clone(&gpu.instance)).map_err(anyhow::Error::from)?;
+    let (polls, poller) = spawn_poller(Arc::clone(&gpu.instance)).map_err(anyhow::Error::from)?;
     let host = Host {
         guest,
         gpu: Arc::new(gpu),
-        poll_notifier,
+        polls: polls.clone(),
         log_level: options.log_level,
     };
-    runner::run(
+    let ran = runner::run(
         "wado-run-webgpu",
         &program.wasm,
         &options.engine(),
         host,
         link,
     )
-    .await
+    .await;
+    // Joined rather than left to the exit: the driver's teardown at exit
+    // deadlocks with a poll, or with the instance's drop, still running on
+    // another thread. A worker still answering keeps a notifier, so the
+    // poller is told to stop rather than left to see every one dropped.
+    polls.stop();
+    sync::join(poller);
+    ran
+}
+
+/// What the poller is asked.
+enum Poll {
+    Devices,
+    Stop,
 }
 
 /// wgpu fires a callback only when its instance is polled, and the host crate
 /// asks the notifier for a poll rather than polling itself. Each request waits
 /// until every submission has finished: the host crate's own poller checks
-/// every 1 ms instead, and the wake-up it misses cost GPT-2 13% a token. The
-/// thread returns once every holder of the notifier is dropped. Nothing joins
-/// it: a worker still answering holds one, and the run ends with the program,
-/// as `wado run`'s does.
-fn spawn_poller(instance: Arc<Global>) -> io::Result<MpscPollNotifier> {
+/// every 1 ms instead, and the wake-up it misses cost GPT-2 13% a token.
+#[derive(Clone)]
+struct Polls(mpsc::Sender<Poll>);
+
+impl Polls {
+    fn stop(&self) {
+        self.0.send(Poll::Stop).expect("the poller runs until it is stopped");
+    }
+}
+
+impl PollNotifier for Polls {
+    fn notify(&self, _: PollDevicesRequest) {
+        // A worker may ask after the run stopped the poller; the process is
+        // ending with it.
+        let _ = self.0.send(Poll::Devices);
+    }
+}
+
+fn spawn_poller(instance: Arc<Global>) -> io::Result<(Polls, JoinHandle<()>)> {
     let (sender, requests) = mpsc::channel();
-    sync::spawn_detached("wasi-webgpu-poll", move || {
-        while requests.recv().is_ok() {
-            requests.try_iter().for_each(drop);
-            instance
-                .poll_all_devices(true)
-                .expect("a device the guest waits on must poll");
-        }
-    })?;
-    Ok(MpscPollNotifier(sender))
+    let poller = thread::Builder::new()
+        .name("wasi-webgpu-poll".into())
+        .spawn(move || {
+            while let Ok(Poll::Devices) = requests.recv() {
+                if requests.try_iter().any(|poll| matches!(poll, Poll::Stop)) {
+                    return;
+                }
+                instance
+                    .poll_all_devices(true)
+                    .expect("a device the guest waits on must poll");
+            }
+        })?;
+    Ok((Polls(sender), poller))
 }
 
 fn link(engine: &Engine, component: &Component, linker: &mut Linker<Host>) -> Result<()> {
