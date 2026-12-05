@@ -1,6 +1,6 @@
 // A conversion moves its argument into a value no place owns, so a field read
 // or a borrow of it holds a temporary: the statement drops it, or the `let`
-// a reference to it extends.
+// a reference to it extends, through a newtype's cast too.
 
 use { log_stdout } from "core:cli";
 
@@ -26,7 +26,10 @@ export fn run() {
     let v = Tok { id: 3 };
     let r = &Tok::from(v);
     log_stdout(`r ${r.id}`);
+    let w = Tok { id: 4 };
+    let s = &Alias::from(w);
+    log_stdout(`s ${s.id}`);
 }
 
 __DATA__
-{"stdout": "drop 1\nn 1\ndrop 2\nm 2\nr 3\ndrop 3\n"}
+{"stdout": "drop 1\nn 1\ndrop 2\nm 2\nr 3\ns 4\ndrop 4\ndrop 3\n"}

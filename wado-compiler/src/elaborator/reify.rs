@@ -2855,7 +2855,9 @@ impl<'a> Reify<'a> {
             },
         );
         if self.extends(expr) {
-            tir.mark(|marks| marks.extended = true);
+            // Drop elaboration spills the value under the casts: a newtype
+            // conversion reifies to a cast of what it converts.
+            uncast(&tir).mark(|marks| marks.extended = true);
         }
         let span = tir.span;
         if let Some(ListViewConversion {
