@@ -191,7 +191,10 @@ pub fn run(opts: FormatOptions) -> Result<(), CliExit> {
             continue;
         }
         match opts.mode {
-            FormatMode::Preview => print!("{}", unified_diff(&input.to_string(), &original, &formatted)),
+            FormatMode::Preview => print!(
+                "{}",
+                unified_diff(&input.to_string(), &original, &formatted)
+            ),
             FormatMode::Apply => match fs::write(path, &formatted) {
                 Ok(()) => eprintln!("Formatted: {input} ({elapsed_ms}ms)"),
                 Err(e) => {
