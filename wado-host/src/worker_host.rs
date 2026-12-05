@@ -55,9 +55,8 @@ pub trait WorkerState: Guest + Sized {
     /// whatever else the host's imports reach.
     fn for_worker(&mut self) -> Self;
 
-    /// Hand what this worker's store measured, such as a test's coverage, to
-    /// the store its tree of workers started from. The worker calls it once,
-    /// as it ends.
+    /// Hand what this store measured, such as a test's coverage, to the
+    /// measure of its whole tree of workers. Called once, as the store ends.
     fn report(&mut self);
 }
 
@@ -154,8 +153,8 @@ impl TreeEnded {
 }
 
 impl WorkersCtx {
-    /// These workers, for a store whose workers, and theirs in turn, the
-    /// returned [`TreeEnded`] waits for along with the store itself.
+    /// These workers, for a store the returned [`TreeEnded`] waits on, along
+    /// with every worker under it.
     #[must_use]
     pub fn joined(self) -> (Self, TreeEnded) {
         let (tree, ended) = mpsc::channel(1);

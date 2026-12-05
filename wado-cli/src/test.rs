@@ -48,7 +48,7 @@ use wado_host::process_host::ProcessGrant;
 use wado_host::runner::write_guest_profile;
 use wado_host::sync::{joined, lock};
 use wado_host::ticker::Ticker;
-use wado_host::worker_host::WorkersCtx;
+use wado_host::worker_host::{WorkerState, WorkersCtx};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
 /// What `--coverage` and `--pgo` multiply every test's timeout by: their
@@ -1986,6 +1986,7 @@ async fn run_single_test(job: &TestJob, cpu_permit: OwnedSemaphorePermit) -> Tes
 
     let fuel = runtime::fuel_spent(&store);
     let fuel_regions = std::mem::take(store.data_mut().fuel_regions());
+    store.data_mut().report();
     let coverage = store.data().tree_coverage();
     // The test's workers end with its store, and what they ran and held is
     // whole and released once they have.
@@ -1993,7 +1994,7 @@ async fn run_single_test(job: &TestJob, cpu_permit: OwnedSemaphorePermit) -> Tes
     workers_ended.wait().await;
     if let Some((run, registration)) = &module.coverage {
         let test = format!("{}::{}", module.path, job.display_name);
-        run.record(registration, &coverage.total(), &test);
+        run.record(registration, &lock(&coverage), &test);
     }
 
     TestResult {
