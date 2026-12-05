@@ -3866,17 +3866,10 @@ impl<'a> Reify<'a> {
         } else {
             let walked = match &info.start {
                 Some(start) => {
-                    // The loop owns what it walks, through a cast too; a
-                    // `&mut` it reborrows. An `into_iter` that takes it by
-                    // reference borrows it from a local the loop moves it to.
-                    let owned = tir_modes::is_place(uncast(&operand))
-                        && self.is_affine_type(operand.type_id)
-                        && !self
-                            .tysys
-                            .type_table
-                            .borrow()
-                            .represents_mut_ref(operand.type_id);
-                    let operand = match owned {
+                    // The loop owns what it walks. An `into_iter` that takes
+                    // it by reference borrows it from a local the loop moves
+                    // it to.
+                    let operand = match self.takes_place(&operand) {
                         false => operand,
                         true if start.self_kind == ast::SelfKind::Value => moved_uncast(operand),
                         true => bind_fresh(ctx, "walked", moved_uncast(operand), &mut prefix),
@@ -4641,8 +4634,7 @@ impl<'a> Reify<'a> {
     ) -> Option<TirStmt> {
         update.map(|u| {
             let tir = self.reify_expr(u, ctx, None);
-            // Only as written: `Tok::from(t)` reifies to `t`, and consumes it.
-            if reads_place_as_written(u) {
+            if tir_modes::reads_place(&tir) {
                 tir.mark(|marks| marks.discarded = true);
             }
             TirStmt::new(TirStmtKind::Expr(tir), u.span()).of_source(SourceStmt::Plain)
@@ -7790,8 +7782,21 @@ impl<'a> Reify<'a> {
         )
     }
 
+    /// Whether a position that takes `operand` by value moves an affine place
+    /// out of it, through a cast too. A `&mut` it reborrows.
+    fn takes_place(&self, operand: &TirExpr) -> bool {
+        tir_modes::is_place(uncast(operand))
+            && self.is_affine_type(operand.type_id)
+            && !self
+                .tysys
+                .type_table
+                .borrow()
+                .represents_mut_ref(operand.type_id)
+    }
+
     /// `Type::from(x)` with no impl behind it, as annotate recorded it at
-    /// `call`: a reflexive or newtype conversion.
+    /// `call`: a reflexive or newtype conversion. It takes `x` by value, so
+    /// an affine place moves into the result.
     fn reify_conversion_without_impl(
         &mut self,
         call: AstId,
@@ -7806,6 +7811,10 @@ impl<'a> Reify<'a> {
             _ => return None,
         };
         let arg = self.reify_expr(&args[0], ctx, None);
+        let arg = match self.takes_place(&arg) {
+            true => moved_uncast(arg),
+            false => arg,
+        };
         Some(if cast {
             bare_cast(arg, recorded_type, span)
         } else {
@@ -11299,18 +11308,6 @@ fn pin_read(ctx: &mut FunctionContext, mut value: TirExpr, stmts: &mut Vec<TirSt
             value
         }
         None => bind_fresh(ctx, "m", value, stmts),
-    }
-}
-
-/// Whether the source `expr` reads a variable and computes nothing else: the
-/// variable, or a cast, field or dereference of such a read.
-fn reads_place_as_written(expr: &ast::Expr) -> bool {
-    match expr {
-        ast::Expr::Ident(_) => true,
-        ast::Expr::FieldAccess(fa) => reads_place_as_written(&fa.expr),
-        ast::Expr::Cast(cast) => reads_place_as_written(&cast.expr),
-        ast::Expr::Unary(u) if u.op == ast::UnaryOp::Deref => reads_place_as_written(&u.expr),
-        _ => false,
     }
 }
 

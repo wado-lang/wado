@@ -1581,16 +1581,20 @@ impl MoveWalker<'_, '_> {
                 self.visit_block(&w.body);
             }
             // Every operand is evaluated before any comparison reads one. An
-            // affine operand is read in place, so a place a later operand moves
-            // is read after its move; any other operand is copied as it is
-            // evaluated.
+            // affine operand is read in place, under its casts too, so a place
+            // a later operand moves is read after its move; any other operand
+            // is copied as it is evaluated.
             Expr::ComparisonChain(chain) => {
                 self.visit_operands(expr);
                 let operands = std::iter::once(&chain.first)
                     .chain(chain.comparisons.iter().map(|cmp| &cmp.right));
                 for operand in operands {
+                    let mut read = operand;
+                    while let Expr::Cast(cast) = read {
+                        read = &cast.expr;
+                    }
                     if self.expr_is_affine(operand.id())
-                        && let Some(place) = self.place_path(operand)
+                        && let Some(place) = self.place_path(read)
                     {
                         self.read(&place);
                     }

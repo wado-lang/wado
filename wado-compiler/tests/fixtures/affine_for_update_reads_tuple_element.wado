@@ -1,0 +1,26 @@
+// A `for` update that reads a tuple element by a constant index leaves it in
+// place, as a field read does.
+
+use { log_stdout } from "core:cli";
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.id}`);
+    }
+}
+
+export fn run() {
+    let ts = [Tok { id: 1 }, 5];
+    for let mut i = 0; i < 3; ts[0] {
+        i += 1;
+        log_stdout(`body ${ts[0].id}`);
+    }
+    log_stdout("end");
+}
+
+__DATA__
+{"stdout": "body 1\nbody 1\nbody 1\nend\ndrop 1\n"}

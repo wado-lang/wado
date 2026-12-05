@@ -1,0 +1,25 @@
+// A cast reads its operand in place, so a chain operand cast from a place a
+// later operand moves is read after its move.
+
+use { log_stdout } from "core:cli";
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+fn finish(t: Tok) -> Tok {
+    return Tok { id: t.id + 100 };
+}
+
+export fn run() {
+    let a = Tok { id: 1 };
+    let b = Tok { id: 2 };
+    log_stdout(`${(a as Tok) < b < finish(a)}`);
+}
+
+__DATA__
+{"compile_error": ":21:20: analysis error: affine value `a` used after it was moved (moved at 21:43)"}
