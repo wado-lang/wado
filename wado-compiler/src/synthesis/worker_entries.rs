@@ -122,7 +122,7 @@ fn entry_of(expr: &TirExpr, type_table: &TypeTable, message: TypeId) -> Option<W
     };
     (type_args.is_empty() && is_entry_type(type_table, expr.type_id, message)).then(|| {
         WorkerEntry {
-            module: module_source.clone(),
+            module: (**module_source).clone(),
             name: name.clone(),
         }
     })
@@ -209,12 +209,7 @@ pub fn synthesize_worker_entries(project: &mut Package) {
     for (entry, &ty) in &entries {
         let name = globals[entry].clone();
         let value = TirExpr::new(
-            TirExprKind::FuncRef {
-                module_source: entry.module.clone(),
-                name: entry.name.clone(),
-                type_args: Vec::new(),
-                template: None,
-            },
+            TirExprKind::func_ref(entry.module.clone(), entry.name.clone(), Vec::new(), None),
             ty,
             span,
         );
