@@ -8044,6 +8044,7 @@ impl<'a> Reify<'a> {
         // A default resolves in the callee's scope, which may name items the caller cannot
         // see. The caller's `ctx` stays, as the frame the walk's locals live in.
         let named = slots_named_by_defaults(args.len(), func_params);
+        let binds_ahead = named.contains(&true);
         let captured = names_captured_by_defaults(args.len(), func_params);
         let mut prelude = Vec::new();
         let mut mut_refs = MutRefPlaces::default();
@@ -8058,7 +8059,7 @@ impl<'a> Reify<'a> {
                             // Every argument binds ahead of the defaults, in call order. A
                             // `&mut` place stays in the call, and a default takes `&mut` of it
                             // again unless captured.
-                            if named.contains(&true) {
+                            if binds_ahead {
                                 for ((arg, (name, _)), named) in
                                     args.iter_mut().zip(func_params).zip(&named)
                                 {
@@ -8112,6 +8113,15 @@ impl<'a> Reify<'a> {
                                 mut_refs.visit_expr(&mut resolved);
                                 if *named {
                                     resolved = this.handed_on(bind_param_to_local(
+                                        ctx,
+                                        name,
+                                        resolved,
+                                        &mut prelude,
+                                    ));
+                                } else if binds_ahead {
+                                    // The call moves the arguments bound above, so a default
+                                    // reading one is evaluated ahead of it.
+                                    resolved = this.handed_on(bind_fresh(
                                         ctx,
                                         name,
                                         resolved,

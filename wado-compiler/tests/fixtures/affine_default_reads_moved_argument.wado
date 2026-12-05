@@ -1,0 +1,32 @@
+// A default reads an affine argument the call takes by value. The argument
+// moves into the call only after every default is evaluated.
+
+use { println, log_stdout, Stdout } from "core:cli";
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.id}`);
+    }
+}
+
+fn take_with(t: Tok, n: i32 = t.id * 10) -> i32 {
+    return t.id + n;
+}
+
+fn take_two(t: Tok, n: i32 = t.id * 10, m: i32 = n + 1) -> i32 {
+    return t.id + n + m;
+}
+
+export fn run() with Stdout {
+    let t = Tok { id: 5 };
+    println(`${take_with(t)}`);
+    println(`${take_with(Tok { id: 6 })}`);
+    println(`${take_two(Tok { id: 7 })}`);
+}
+
+__DATA__
+{"stdout": "drop 5\n55\ndrop 6\n66\ndrop 7\n148\n"}
