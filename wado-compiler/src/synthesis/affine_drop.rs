@@ -2258,7 +2258,8 @@ fn take_field(expr: &mut TirExpr, cx: &mut Cx) {
 /// Whether evaluating `expr` produces a fresh value rather than reading a
 /// place. Referencing such a value leaves it with no owner but the statement.
 /// A block ending in a place it does not move reads that place: synthesized
-/// code builds one to run statements ahead of a borrow.
+/// code builds one to run statements ahead of a borrow. A value moved out of
+/// its place (`Tok::from(t).id`) is fresh: the place no longer owns it.
 fn is_temporary(expr: &TirExpr) -> bool {
     if let TirExprKind::Block(block) = &expr.kind {
         return !block.stmts.last().is_some_and(
@@ -2268,6 +2269,7 @@ fn is_temporary(expr: &TirExpr) -> bool {
     matches!(
         expr.kind,
         TirExprKind::Call { .. }
+            | TirExprKind::Move { .. }
             | TirExprKind::CmRawCall { .. }
             | TirExprKind::IndirectCall { .. }
             | TirExprKind::StructLiteral { .. }

@@ -1,0 +1,32 @@
+// A conversion moves its argument into a value no place owns, so a field read
+// or a borrow of it holds a temporary: the statement drops it, or the `let`
+// a reference to it extends.
+
+use { log_stdout } from "core:cli";
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.id}`);
+    }
+}
+
+type Alias = Tok;
+
+export fn run() {
+    let t = Tok { id: 1 };
+    let n = Tok::from(t).id;
+    log_stdout(`n ${n}`);
+    let u = Tok { id: 2 };
+    let m = Alias::from(u).id;
+    log_stdout(`m ${m}`);
+    let v = Tok { id: 3 };
+    let r = &Tok::from(v);
+    log_stdout(`r ${r.id}`);
+}
+
+__DATA__
+{"stdout": "drop 1\nn 1\ndrop 2\nm 2\nr 3\ndrop 3\n"}
