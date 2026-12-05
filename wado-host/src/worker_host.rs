@@ -327,10 +327,11 @@ impl<T: WorkerState> Worker<T> {
             });
             store.set_epoch_deadline(1);
             // A worker waiting on the host runs no wasm for an epoch to
-            // interrupt.
+            // interrupt. The end goes first: a host call that returns as the
+            // responder drops resumes no guest code.
             select(
-                pin!(self.answer_each(&mut store, jobs)),
                 pin!(ending.changed()),
+                pin!(self.answer_each(&mut store, jobs)),
             )
             .await;
             store.data_mut().report();

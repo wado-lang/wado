@@ -2360,6 +2360,8 @@ fn test_test_times_out_a_guest_blocked_on_the_host() {
 
 /// A worker blocked on a host future runs no wasm either, so no epoch ends it:
 /// its test's timeout does, and frees the port it listens on for the next test.
+/// Each test polls for up to 4 s, so a slow host fails neither, while a worker
+/// left blocked in `sleep 30` still fails the second.
 #[cfg(unix)]
 #[test]
 fn test_test_timeout_ends_a_worker_blocked_on_the_host() {
@@ -2379,25 +2381,42 @@ fn test_test_timeout_ends_a_worker_blocked_on_the_host() {
             "use {{ cmd, Process }} from \"core:process\";\n\
              use {{ spawn }} from \"core:worker\";\n\
              use {{ Message, encode }} from \"core:message\";\n\
-             use {{ TcpSocket, IpAddressFamily, IpSocketAddress, Ipv4SocketAddress }} from \"wasi:sockets\";\n\n\
-             fn listening() -> TcpSocket with TcpSocket {{\n\
-                 let socket = TcpSocket::create(IpAddressFamily::Ipv4).unwrap();\n\
-                 socket.bind(IpSocketAddress::Ipv4(Ipv4SocketAddress {{ port: {port}, address: [127, 0, 0, 1] }})).unwrap();\n\
-                 let _ = socket.listen().unwrap();\n\
-                 return socket;\n\
+             use {{ TcpSocket, IpAddressFamily, IpSocketAddress, Ipv4SocketAddress, ErrorCode }} from \"wasi:sockets\";\n\n\
+             fn address() -> IpSocketAddress {{\n\
+                 return IpSocketAddress::Ipv4(Ipv4SocketAddress {{ port: {port}, address: [127, 0, 0, 1] }});\n\
+             }}\n\n\
+             fn listening() -> Result<TcpSocket, ErrorCode> with TcpSocket {{\n\
+                 let socket = TcpSocket::create(IpAddressFamily::Ipv4)?;\n\
+                 socket.bind(address())?;\n\
+                 let _ = socket.listen()?;\n\
+                 return Ok(socket);\n\
              }}\n\n\
              fn held(request: Message) -> Message with (Process, TcpSocket) {{\n\
-                 let _socket = listening();\n\
+                 let _socket = listening().unwrap();\n\
                  let _ = cmd`sleep 30`.status();\n\
                  return request;\n\
              }}\n\n\
-             #[timeout(seconds = 2)]\n\
+             #[timeout(seconds = 5)]\n\
              test \"a worker holds the port\" {{\n\
-                 let _ = spawn(held).unwrap().request(encode(&0).unwrap()).wait();\n\
+                 let worker = spawn(held).unwrap();\n\
+                 let call = worker.request(encode(&0).unwrap());\n\
+                 let mut holding = false;\n\
+                 for let _i of 0..<40 {{\n\
+                     let probe = TcpSocket::create(IpAddressFamily::Ipv4).unwrap();\n\
+                     holding = probe.connect(address()).wait() matches {{ Ok(_) }};\n\
+                     if holding {{ break; }}\n\
+                     let _ = cmd`sleep 0.1`.status();\n\
+                 }}\n\
+                 assert holding;\n\
+                 let _ = call.wait();\n\
              }}\n\n\
              test \"the port is free once that test times out\" {{\n\
-                 let _ = cmd`sleep 1`.status();\n\
-                 let _socket = listening();\n\
+                 let mut freed = false;\n\
+                 for let _i of 0..<40 {{\n\
+                     if let Ok(_socket) = listening() {{ freed = true; break; }}\n\
+                     let _ = cmd`sleep 0.1`.status();\n\
+                 }}\n\
+                 assert freed;\n\
              }}\n"
         ),
     )
@@ -2408,7 +2427,7 @@ fn test_test_timeout_ends_a_worker_blocked_on_the_host() {
         .timeout(Duration::from_secs(60))
         .assert()
         .failure()
-        .stdout(predicate::str::contains("test timed out after 2s"))
+        .stdout(predicate::str::contains("test timed out after 5s"))
         .stdout(predicate::str::contains("1 passed, 1 failed"));
 }
 
