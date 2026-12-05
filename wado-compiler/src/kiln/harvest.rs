@@ -13,7 +13,7 @@ use crate::module_path::{
 use crate::module_source::{ModuleSource, ModuleSourceInterner, PackageHost};
 use crate::name::packaged_module_name;
 use crate::parse;
-use crate::path::is_cwd_relative;
+use crate::path::{is_absolute, is_cwd_relative, normalize};
 use crate::remote::{Integrity, next_in_pin_order, pin_of};
 
 /// Every module the walk reached, keyed by the path it was reached through.
@@ -190,9 +190,12 @@ where
 }
 
 /// The key of the module the loader names `identity`, a path relative to the
-/// entry's directory: the same path, spelled from the walk's root.
+/// entry's directory: the same path, spelled from the walk's root. An absolute
+/// identity, a package on another drive, has no such spelling and is its own key.
 fn key_of(entry_key: &str, identity: &str) -> String {
-    if is_cwd_relative(identity) {
+    if is_absolute(identity) {
+        normalize(identity)
+    } else if is_cwd_relative(identity) {
         resolve_module_path(entry_key, identity)
     } else {
         resolve_module_path(entry_key, &format!("./{identity}"))
@@ -277,6 +280,18 @@ mod tests {
 
     fn ast_of(source: &str) -> Module {
         parse(source).ast
+    }
+
+    #[test]
+    fn a_key_is_spelled_from_the_entry_unless_it_is_absolute() {
+        for (identity, expected) in [
+            ("../dep/lib.wado", "dep/lib.wado"),
+            ("gen/x.wado", "src/gen/x.wado"),
+            ("C:/cache/pkg/lib.wado", "C:/cache/pkg/lib.wado"),
+            ("/cache/pkg/lib.wado", "/cache/pkg/lib.wado"),
+        ] {
+            assert_eq!(key_of("src/main.wado", identity), expected, "{identity:?}");
+        }
     }
 
     fn no_packages() -> TestPackages<impl Fn(&str) -> Option<String>> {

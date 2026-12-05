@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 
 use wado_manifest::dependency::{
     RegistryComponentNeed, best_matching_version, git_pins, registry_component_needs_locked,
@@ -109,6 +109,98 @@ pub fn normalize_path(path: &Path) -> PathBuf {
         }
     }
     out
+}
+
+/// `target` spelled relative to the directory `base`, `/`-separated: `..` for
+/// each level `target` sits above it, and `.` for `base` itself. Where `target`
+/// has a root `base` lacks (another drive, or `base` relative), no relative
+/// spelling exists, and `target` is spelled absolute, without a verbatim `\\?\`
+/// prefix, so a `Path::join` and the compiler's path normalization both read it
+/// back.
+///
+/// A relative `target` is spelled from the working directory alone, so `base`
+/// must be relative too and climb no higher than `target`: past that, the
+/// spelling would need the names of the directories it climbed out of.
+#[must_use]
+pub fn relative_path(base: &Path, target: &Path) -> String {
+    let (base_spelling, target_spelling) = (PathSpelling::of(base), PathSpelling::of(target));
+    assert!(
+        !target_spelling.root.is_empty()
+            || base_spelling.root.is_empty() && base_spelling.climbs() <= target_spelling.climbs(),
+        "a relative target needs a base no higher than itself: {} from {}",
+        target.display(),
+        base.display()
+    );
+    target_spelling.relative_from(&base_spelling)
+}
+
+/// A path as [`relative_path`] compares it: its root (`/`, `C:/`,
+/// `//server/share/`, or empty when relative) and its segments, `.` and `..`
+/// folded.
+struct PathSpelling {
+    root: String,
+    segments: Vec<String>,
+}
+
+impl PathSpelling {
+    fn of(path: &Path) -> Self {
+        let mut root = String::new();
+        let mut segments: Vec<String> = Vec::new();
+        for component in path.components() {
+            match component {
+                Component::Prefix(prefix) => root.push_str(&prefix_spelling(prefix.kind())),
+                Component::RootDir => root.push('/'),
+                Component::CurDir => {}
+                Component::ParentDir => {
+                    if matches!(segments.last().map(String::as_str), None | Some("..")) {
+                        segments.push("..".to_string());
+                    } else {
+                        segments.pop();
+                    }
+                }
+                Component::Normal(s) => segments.push(s.to_string_lossy().into_owned()),
+            }
+        }
+        Self { root, segments }
+    }
+
+    fn climbs(&self) -> usize {
+        self.segments.iter().take_while(|s| *s == "..").count()
+    }
+
+    fn relative_from(&self, base: &Self) -> String {
+        if self.root != base.root {
+            return format!("{}{}", self.root, self.segments.join("/"));
+        }
+        let common = base
+            .segments
+            .iter()
+            .zip(&self.segments)
+            .take_while(|(a, b)| a == b)
+            .count();
+        let mut parts = vec![".."; base.segments.len() - common];
+        parts.extend(self.segments[common..].iter().map(String::as_str));
+        if parts.is_empty() {
+            ".".to_string()
+        } else {
+            parts.join("/")
+        }
+    }
+}
+
+/// A Windows path prefix, one spelling for each place it names: `C:` and
+/// `\\?\c:` are the same drive.
+fn prefix_spelling(prefix: Prefix<'_>) -> String {
+    match prefix {
+        Prefix::Disk(drive) | Prefix::VerbatimDisk(drive) => {
+            format!("{}:", char::from(drive.to_ascii_uppercase()))
+        }
+        Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) => {
+            format!("//{}/{}", server.to_string_lossy(), share.to_string_lossy())
+        }
+        Prefix::Verbatim(name) => format!("//?/{}", name.to_string_lossy()),
+        Prefix::DeviceNS(name) => format!("//./{}", name.to_string_lossy()),
+    }
 }
 
 /// A relative `path` with `/` between its segments on every OS, as a module's
@@ -594,6 +686,57 @@ mod tests {
                 normalize_path(Path::new(input)),
                 Path::new(expected),
                 "{input:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn relative_path_climbs_from_the_base_to_the_target() {
+        for (base, target, expected) in [
+            ("/p/gen", "/p/gen", "."),
+            ("/p", "/p/a/b.wado", "a/b.wado"),
+            ("/p/src", "/p/shared/h.wado", "../shared/h.wado"),
+            ("/p/a/../src", "/p/src/x.wado", "x.wado"),
+            ("../pkg/src", "../pkg/shared/h.wado", "../shared/h.wado"),
+            ("../pkg", "../../x.wado", "../../x.wado"),
+        ] {
+            assert_eq!(
+                relative_path(Path::new(base), Path::new(target)),
+                expected,
+                "{base:?} to {target:?}"
+            );
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "a relative target needs a base no higher than itself")]
+    fn a_relative_target_below_its_base_has_no_spelling() {
+        let _ = relative_path(Path::new("../pkg"), Path::new("src/a.wado"));
+    }
+
+    #[test]
+    fn a_target_under_another_root_keeps_its_root() {
+        let spelled = |root: &str, segments: &[&str]| PathSpelling {
+            root: root.to_string(),
+            segments: segments.iter().map(ToString::to_string).collect(),
+        };
+        assert_eq!(
+            spelled("C:/", &["Users", "x.wado"]).relative_from(&spelled("D:/", &["a", "windrow"])),
+            "C:/Users/x.wado"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_drive_is_one_root_however_it_is_spelled() {
+        for (base, target, expected) in [
+            (r"D:\a\windrow", r"\\?\C:\Users\x.wado", "C:/Users/x.wado"),
+            (r"\\?\c:\p", r"C:\p\a.wado", "a.wado"),
+        ] {
+            assert_eq!(
+                relative_path(Path::new(base), Path::new(target)),
+                expected,
+                "{base:?} to {target:?}"
             );
         }
     }

@@ -353,6 +353,9 @@ jobs:
       - if: needs.build-wado.outputs.exe == 'true'
         shell: bash
         run: tools/test-exe.sh
+      # A drive prefix exists only on Windows, so only here can a test hand
+      # `relative_path` two drives.
+      - run: cargo test --locked -p wado-lsp --lib -- a_drive_is_one_root_however_it_is_spelled
 
   # `wado-run-webgpu` is its own workspace, so no job above builds, lints or
   # tests it. The corpus checks and benchmark/ ride here because this job

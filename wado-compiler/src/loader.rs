@@ -30,7 +30,7 @@ use crate::module_source::{
 use crate::name::wado_identifier;
 use crate::parallel::lock;
 use crate::parser::Parser;
-use crate::path::{is_cwd_relative, normalize};
+use crate::path::{is_absolute, is_cwd_relative, normalize};
 use crate::reach::written_paths;
 use crate::remote::{
     Integrity, PinnedBy, check_digest, is_remote, next_in_pin_order, pin_of, url_fault,
@@ -2647,7 +2647,7 @@ fn dir_prefix_to_keep<'a>(
     }
     let dir_end = module_source_str.rfind('/')?;
     let dir = &module_source_str[..dir_end];
-    (module_source_str.starts_with('/') || is_cwd_relative(module_source_str)).then_some(dir)
+    (is_absolute(module_source_str) || is_cwd_relative(module_source_str)).then_some(dir)
 }
 
 #[cfg(test)]
@@ -2687,6 +2687,12 @@ mod resolve_include_path_tests {
         let entry = "/abs/pkg/main.wado";
         let resolved = resolve(Some(entry), entry, "./runtime.wado");
         assert_eq!(resolved, "/abs/pkg/runtime.wado");
+    }
+
+    #[test]
+    fn a_module_on_a_drive_keeps_dir_prefix() {
+        let resolved = resolve(Some("./main.wado"), "C:/cache/pkg/lib.wado", "./data.txt");
+        assert_eq!(resolved, "C:/cache/pkg/data.txt");
     }
 
     #[test]
