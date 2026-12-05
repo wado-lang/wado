@@ -411,12 +411,17 @@ const MEMORY_PER_JOB: u64 = 2 << 30;
 /// One worker per core, to saturate compile and execute, and no more than the
 /// memory the process may hold carries: past it the kernel kills the run. Load
 /// derives a lower cap internally (Cranelift JIT is multi-threaded; see `run`).
-/// Two at least, for a single-core machine.
+/// Two at least on a single-core machine, and one where memory holds no more.
 fn default_jobs() -> usize {
     let by_memory = memory_limit().map_or(usize::MAX, |limit| {
         usize::try_from(limit / MEMORY_PER_JOB).expect("a worker count fits in a usize")
     });
-    cores().min(by_memory).max(2)
+    jobs_within(cores(), by_memory)
+}
+
+/// How many workers `cores` runs, at most `by_memory` and at least one.
+fn jobs_within(cores: usize, by_memory: usize) -> usize {
+    cores.max(2).min(by_memory.max(1))
 }
 
 pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
@@ -2778,6 +2783,14 @@ mod tests {
 
     fn parse(name: &str) -> TestExportName {
         parse_test_export(name).unwrap_or_else(|| panic!("expected `test-` prefix in {name:?}"))
+    }
+
+    #[test]
+    fn memory_bounds_the_workers_below_two() {
+        assert_eq!(jobs_within(8, 1), 1);
+        assert_eq!(jobs_within(8, 0), 1);
+        assert_eq!(jobs_within(1, usize::MAX), 2);
+        assert_eq!(jobs_within(8, 3), 3);
     }
 
     #[test]
