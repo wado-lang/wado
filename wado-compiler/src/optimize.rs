@@ -311,6 +311,11 @@ fn shape_for_wir(
     // After the final DCE, which a `HeapEffectsCache` must not outlive.
     let mut heap_effects = HeapEffectsCache::default();
     let mut bindings = BindingsMemo::default();
+    // Before `promote_fields`, which freezes a cast into the value pool, where
+    // no call can stand for it.
+    run_pass("nir/exact_narrowing", project, profiler, |p| {
+        guarded_narrowing::lower_exact_narrowings(p, exec)
+    });
     // FieldAccess promotion: scalar fields over stable receivers freeze to
     // operands (born-as-operands), so store-load forwarding / cse become
     // operand reads. Runs after the optimization loop (so the struct shape is

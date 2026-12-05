@@ -352,6 +352,11 @@ Fold a single-use scalar temp into its use.
 
 Collapse a clone of a clone into one.
 
+#### `exact_narrowing`
+
+Lower a narrowing cast without its mask or sign extension where a guard already
+holds the value in the target's range.
+
 #### `promote_fields`
 
 Fold pure field reads into the value pool, so the checks they bound read as
@@ -478,6 +483,11 @@ Keep a resource as its bare handle where no reference reaches its box.
 
 Drop a store to a local that every path overwrites, or leaves the function
 after, before reading it.
+
+### `drop_undemanded_masks`
+
+Drop an `and` whose mask clears only bits no reader of the result reads, such
+as the high bits of a value a byte store writes.
 
 ### `promote_const_global_inits`
 

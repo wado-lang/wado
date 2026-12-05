@@ -1,0 +1,43 @@
+// A mask whose cleared bits no reader ever sees is dropped: a value a local
+// holds only to store as a byte keeps its low eight bits whatever else it
+// carries. The `_kept` twins read the local whole, so the mask stays.
+
+use { println, Stdout } from "core:cli";
+
+#[inline("never")]
+fn store_low(buf: &mut ByteList, x: u32) {
+    buf.push(x as u8);
+}
+
+#[inline("never")]
+fn store_shifted(buf: &mut ByteList, x: u64) {
+    for let mut shift = 8; shift >= 0; shift -= 8 {
+        buf.push((x >> shift as u64) as u8);
+    }
+}
+
+#[inline("never")]
+fn kept(buf: &mut ByteList, x: u32) -> u8 {
+    let low = x as u8;
+    buf.push(low);
+    return low;
+}
+
+export fn run() with Stdout {
+    let mut buf: ByteList = [];
+    store_low(&mut buf, builtin::black_box(0x1234));
+    store_shifted(&mut buf, builtin::black_box(0xabcd));
+    let low = kept(&mut buf, builtin::black_box(0x5678));
+    println(`${buf:?} ${low}`);
+}
+
+__DATA__
+{
+    "stdout": "[52, 171, 205, 120] as ByteList 120\n",
+    "wir_pass": {"O2": ["wir/drop_undemanded_masks"]},
+    "wir_lines": {
+        "O2": [
+            {"contains": ["& 255"], "count": 1}
+        ]
+    }
+}

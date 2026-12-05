@@ -1,0 +1,49 @@
+// A narrowing cast nothing widens again, `x as u8`, keeps its value where a
+// guard already holds `x` in `u8`'s range, so it lowers to the bare wrap
+// without the mask. The `_unproven` twin's guard admits values the mask does
+// change, so the mask stays.
+
+use { println, Stdout } from "core:cli";
+
+#[inline("never")]
+fn proven(arg: u64) -> u8 {
+    if arg <= 0xff {
+        return arg as u8;
+    }
+    return 0;
+}
+
+#[inline("never")]
+fn proven_signed(x: i32) -> i8 {
+    if x < -128 || x > 127 {
+        return 0;
+    }
+    return x as i8;
+}
+
+#[inline("never")]
+fn unproven(arg: u64) -> u8 {
+    if arg <= 0x1ff {
+        return arg as u8;
+    }
+    return 0;
+}
+
+export fn run() with Stdout {
+    println(`${proven(builtin::black_box(0xab))}`);
+    println(`${proven_signed(builtin::black_box(-5))}`);
+    println(`${unproven(builtin::black_box(0x1ab))}`);
+}
+
+__DATA__
+{
+    "stdout": "171\n-5\n171\n",
+    "wir_pass": {"O2": ["nir/exact_narrowing"]},
+    "wir_lines": {
+        "O2": [
+            {"contains": ["return builtin::i32_wrap_i64(arg);"], "count": 1},
+            {"contains": ["return x;"], "count": 1},
+            {"contains": ["return builtin::i32_wrap_i64(arg) & 255;"], "count": 1}
+        ]
+    }
+}

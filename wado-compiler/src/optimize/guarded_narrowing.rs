@@ -6,21 +6,29 @@
 //! writes right after testing that it fits (`if arg <= 0xffff { buf.push_be(arg as u16) }`),
 //! and the mask, inlined, can cost the writer its own inlining.
 //!
+//! A narrowing cast nothing widens again keeps its value under such a guard
+//! too, and late, once no pass reads its range any more, it becomes a builtin
+//! that lowers without the mask.
+//!
 //! `x` is a local with one version, so every guard on the way up read the
 //! value the cast reads.
 
+use crate::call_args::CallArgs;
 use crate::const_eval::{self, Value};
-use crate::nir::NirBinaryOp;
-use crate::nir_arena::{ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
-use crate::nir_engine::{Engine, Rule};
+use crate::module_source::ModuleSource;
+use crate::nir::{FuncId, FunctionRef, NirBinaryOp};
+use crate::nir_arena::{ArenaCallArg, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
+use crate::nir_engine::{Engine, Rule, visit_every_body};
+use crate::nir_package::NirPackage;
 use crate::nir_value_graph::ValueKind;
+use crate::parallel::Executor;
 use crate::primitive::PrimitiveType;
 use crate::tir::TypeId;
 
 use super::arena_query::{
     ancestors, binary_parts, def_dominates, is_loop, local_read, operand_local, stmt_diverges,
 };
-use super::condition_implication::{Binds, collect_and_operands, if_parts, negated_operand};
+use super::condition_implication::{Binds, collect_operands_as, if_parts, negated_operand};
 
 pub(super) struct GuardedNarrowingRule;
 
@@ -36,36 +44,12 @@ impl Rule for GuardedNarrowingRule {
         let Some(Narrowing { x, narrow, at }) = narrowing(e, narrowed, id) else {
             return false;
         };
-        let (Some(local), Some(prim), Some(_)) = (
-            operand_local(e.body, x),
-            int_prim(e, e.body.operand_type(x)),
-            int_prim(e, target_type),
-        ) else {
+        if int_prim(e, target_type).is_none() {
+            return false;
+        }
+        let Some(local) = kept_by_guards(e, id, x, narrow, at) else {
             return false;
         };
-        let integer = "`int_prim` admits only integers";
-        let (fits, holds) = (
-            narrow.int_range().expect(integer),
-            prim.int_range().expect(integer),
-        );
-        if fits.0 <= holds.0 && holds.1 <= fits.1 {
-            // A widening `x as N` lowers to no mask.
-            return false;
-        }
-        let Some(Fixed { def, binding_loop }) = fixed(e, local) else {
-            return false;
-        };
-        // Read through a binding, `x` must hold there what it held at the
-        // binding: bound before it, so not again between the two.
-        if let Some(binding) = at
-            && def.is_some_and(|def| !def_dominates(e, def, binding))
-        {
-            return false;
-        }
-        let (lo, hi) = guarded_range(e, NodeRef::Expr(id), local, prim, holds, binding_loop);
-        if lo < fits.0 || fits.1 < hi {
-            return false;
-        }
         let x = match (at, x) {
             (Some(_), Operand::Expr(read)) => local_read(e, local, e.body.exprs[read].span),
             (_, x) => x,
@@ -79,6 +63,95 @@ impl Rule for GuardedNarrowingRule {
         );
         true
     }
+}
+
+/// `x as N` that no cast widens again, where `N` is narrow enough to lower to
+/// a mask or a sign extension, becomes `builtin::narrow_exact(x)`, which lowers
+/// to neither. Late, after every pass that reads a cast's range.
+pub(super) fn lower_exact_narrowings(project: &mut NirPackage, exec: &Executor) -> bool {
+    let rule = ExactNarrowingRule {
+        narrow_exact: project.intern_extern(&FunctionRef {
+            module_source: ModuleSource::builtin(),
+            name: "narrow_exact".to_string(),
+            monomorph_info: None,
+            method_info: None,
+        }),
+    };
+    visit_every_body(project, exec, |engine| engine.run(&[&rule]))
+}
+
+struct ExactNarrowingRule {
+    narrow_exact: FuncId,
+}
+
+impl Rule for ExactNarrowingRule {
+    fn apply_expr(&self, e: &mut Engine, id: ExprId) -> bool {
+        let ExprKind::Cast {
+            expr: x,
+            target_type,
+        } = e.body.exprs[id].kind
+        else {
+            return false;
+        };
+        let Some(narrow) = int_prim(e, target_type).filter(|p| {
+            matches!(
+                p,
+                PrimitiveType::I8 | PrimitiveType::U8 | PrimitiveType::I16 | PrimitiveType::U16
+            )
+        }) else {
+            return false;
+        };
+        if kept_by_guards(e, id, x, narrow, None).is_none() {
+            return false;
+        }
+        let source = e.body.operand_type(x);
+        e.replace_expr_kind(
+            id,
+            ExprKind::call(
+                self.narrow_exact,
+                vec![source, target_type],
+                CallArgs::free(vec![ArenaCallArg {
+                    expr: x,
+                    is_mut: false,
+                }]),
+            ),
+        );
+        true
+    }
+}
+
+/// The local `x` reads, where it is an integer local the guards above the cast
+/// `at` hold inside `narrow`'s range, and that range is narrower than its
+/// type's. `through` is the `let` `x` is read at, ahead of the cast, where the
+/// narrowing is read through a binding.
+fn kept_by_guards(
+    e: &mut Engine,
+    at: ExprId,
+    x: Operand,
+    narrow: PrimitiveType,
+    through: Option<StmtId>,
+) -> Option<u32> {
+    let local = operand_local(e.body, x)?;
+    let prim = int_prim(e, e.body.operand_type(x))?;
+    let integer = "`int_prim` admits only integers";
+    let (fits, holds) = (
+        narrow.int_range().expect(integer),
+        prim.int_range().expect(integer),
+    );
+    if fits.0 <= holds.0 && holds.1 <= fits.1 {
+        // A widening `x as N` lowers to no mask.
+        return None;
+    }
+    let Fixed { def, binding_loop } = fixed(e, local)?;
+    // Read through a binding, `x` must hold there what it held at the
+    // binding: bound before it, so not again between the two.
+    if let Some(binding) = through
+        && def.is_some_and(|def| !def_dominates(e, def, binding))
+    {
+        return None;
+    }
+    let (lo, hi) = guarded_range(e, NodeRef::Expr(at), local, prim, holds, binding_loop);
+    (fits.0 <= lo && hi <= fits.1).then_some(local)
 }
 
 /// `x as N`, with `N` an integer type.
@@ -179,14 +252,9 @@ fn guarded_range(
     stop: Option<NodeRef>,
 ) -> (i128, i128) {
     let mut range = holds;
-    // Only a condition that held splits: where `a && b` failed, neither did.
     let mut learn = |cond: Operand, held: bool| {
         let mut parts = Vec::new();
-        if held {
-            collect_and_operands(e, &Binds::default(), cond, &mut parts);
-        } else {
-            parts.push(cond);
-        }
+        collect_operands_as(e, &Binds::default(), cond, held, &mut parts);
         for part in parts {
             if let Some((lo, hi)) = comparison_range(e, part, local, prim, held) {
                 range = (range.0.max(lo), range.1.min(hi));

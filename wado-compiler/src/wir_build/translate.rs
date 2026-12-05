@@ -17,6 +17,7 @@ use crate::type_table::TypeTable;
 use crate::wir::{WirFunction, WirInstr, WirName, WirType, WirTypeDef, WirTypeId};
 
 use super::context::{SplitParam, WirContext};
+use super::primitive_ops::Narrowing;
 use super::types::ResourceField;
 use crate::canonical::CanonicalIntrinsic;
 use crate::name::{
@@ -2965,7 +2966,7 @@ impl FunctionTranslator<'_, '_> {
                     .values
                     .type_of(operand)
                     .expect("promoted Cast operand has no recorded type");
-                self.translate_cast(Operand::Value(operand), from_ty, target)
+                self.translate_cast(Operand::Value(operand), from_ty, target, Narrowing::Wraps)
             }
             ValueKind::Opaque(id) => self.local_get(self.body.values.promoted_opaque_local(id)),
             // A `Select` (control-merge of pure values) extracts as a
@@ -3280,7 +3281,12 @@ impl FunctionTranslator<'_, '_> {
                 target_type,
             } => {
                 // Type casts become appropriate conversion instructions
-                self.translate_cast(*inner, self.operand_type_id(*inner), *target_type)
+                self.translate_cast(
+                    *inner,
+                    self.operand_type_id(*inner),
+                    *target_type,
+                    Narrowing::Wraps,
+                )
             }
 
             ExprKind::If {

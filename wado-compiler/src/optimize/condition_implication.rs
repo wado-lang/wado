@@ -954,8 +954,12 @@ fn eq_false_operand(engine: &Engine, binds: &Binds, a: Operand, b: Operand) -> O
 /// Is this operand a constant `false`? A source `false` pools as a bool and the
 /// zero a lowering synthesises as an int, so both spellings are asked for.
 fn is_const_false(engine: &Engine, binds: &Binds, op: Operand) -> bool {
-    parse_const_i64(engine, binds, op) == Some(0)
-        || engine.body.operand_const_bool(resolve(engine, binds, op)) == Some(false)
+    is_const_bool(engine, binds, op, false)
+}
+
+fn is_const_bool(engine: &Engine, binds: &Binds, op: Operand, value: bool) -> bool {
+    parse_const_i64(engine, binds, op) == Some(i64::from(value))
+        || engine.body.operand_const_bool(resolve(engine, binds, op)) == Some(value)
 }
 
 /// One conjunct of the predicate a panic guard must be shown to hold.
@@ -1028,28 +1032,51 @@ pub(super) fn collect_and_operands(
     op: Operand,
     out: &mut Vec<Operand>,
 ) {
-    let Some((left, right)) = and_operands(engine, binds, op) else {
+    collect_operands_as(engine, binds, op, true, out);
+}
+
+/// Flatten `op` into the leaf operands that each evaluate to `held` wherever
+/// `op` does: a conjunction's where it held, a disjunction's where it failed.
+pub(super) fn collect_operands_as(
+    engine: &Engine,
+    binds: &Binds,
+    op: Operand,
+    held: bool,
+    out: &mut Vec<Operand>,
+) {
+    let Some((left, right)) = junction_operands(engine, binds, op, held) else {
         out.push(op);
         return;
     };
-    collect_and_operands(engine, binds, left, out);
-    collect_and_operands(engine, binds, right, out);
+    collect_operands_as(engine, binds, left, held, out);
+    collect_operands_as(engine, binds, right, held, out);
 }
 
-/// The two operands of a conjunction, in every form one takes: `&&` or a
-/// bool `&`, the `if a { b } else { false }` a captured operand turns `&&`
-/// into, and the pooled `Select(a, b, false)` of the promoted form.
-fn and_operands(engine: &Engine, binds: &Binds, op: Operand) -> Option<(Operand, Operand)> {
+/// The two operands of a conjunction (`held`) or a disjunction, in every form
+/// one takes: `&&` or a bool `&`, the `if a { b } else { false }` a captured
+/// operand turns `&&` into, and the pooled `Select(a, b, false)` of the
+/// promoted form; `||`, `|` and `if a { true } else { b }` likewise.
+fn junction_operands(
+    engine: &Engine,
+    binds: &Binds,
+    op: Operand,
+    held: bool,
+) -> Option<(Operand, Operand)> {
     let op = resolve_through_opaque(engine, binds, op);
+    let (short_circuit, bitwise) = if held {
+        (NirBinaryOp::And, NirBinaryOp::BitAnd)
+    } else {
+        (NirBinaryOp::Or, NirBinaryOp::BitOr)
+    };
     if let Some((left, kind, right)) = binary_parts(engine.body, op) {
         // `&` on two bools is `&&` without the short-circuit, so it splits the
         // same way. On integers it is not a conjunction at all.
-        let conjunction = kind == NirBinaryOp::And
-            || (kind == NirBinaryOp::BitAnd && operand_is_bool(engine, op));
-        return conjunction.then_some((left, right));
+        let junction = kind == short_circuit || (kind == bitwise && operand_is_bool(engine, op));
+        return junction.then_some((left, right));
     }
     let (cond, then, else_) = choice_arms(engine, op)?;
-    is_const_false(engine, binds, else_).then_some((cond, then))
+    let (absorbing, other) = if held { (else_, then) } else { (then, else_) };
+    is_const_bool(engine, binds, absorbing, !held).then_some((cond, other))
 }
 
 /// The `(condition, then, else)` of a two-armed choice, skeleton or promoted: an
