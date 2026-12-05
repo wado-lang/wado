@@ -352,11 +352,6 @@ Fold a single-use scalar temp into its use.
 
 Collapse a clone of a clone into one.
 
-#### `exact_narrowing`
-
-Lower a narrowing cast without its mask or sign extension where a guard already
-holds the value in the target's range.
-
 #### `promote_fields`
 
 Fold pure field reads into the value pool, so the checks they bound read as
@@ -402,6 +397,11 @@ Pass an aggregate read only by field as one parameter per field it reads.
 
 Fold the remaining pure arithmetic into the value pool, for WIR to emit as
 operands.
+
+#### `exact_narrowing`
+
+Lower a narrowing cast without its mask or sign extension where a guard already
+holds the value in the target's range.
 
 ## WIR Passes
 

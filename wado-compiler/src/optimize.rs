@@ -368,7 +368,7 @@ fn shape_for_wir(
 
     // Freeze re-emittable pure arithmetic (constants / local reads composed by
     // Binary/Unary/Cast) into operand values, materialised by the WIR
-    // extractor. Runs last so no binary-walking pass sees the promoted form;
+    // extractor. Runs after every binary-walking pass, so none sees the promoted form;
     // orphaned arith / local-read nodes become unreachable from the skeleton
     // root and are simply not emitted. (`FieldAccess` promotion ran above,
     // after SROA.)
