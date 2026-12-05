@@ -185,6 +185,12 @@ pub fn contract_holder_name(method: &str) -> String {
 
 const CONTRACT_HOLDER_PREFIX: &str = "$contract$";
 
+/// The name of the function holding the parameter defaults `function`
+/// declares.
+pub fn defaults_holder_name(function: &str) -> String {
+    format!("$defaults${function}")
+}
+
 /// Whether `function_name` names a trait's `contract` clause holder.
 pub fn is_contract_holder(function_name: &str) -> bool {
     function_name.contains(CONTRACT_HOLDER_PREFIX)
@@ -285,7 +291,7 @@ pub fn coverage_function_name(owner: Option<&str>, name: &str) -> String {
 /// How coverage and a profile name a closure written in the function named
 /// `outer`, at `line`.
 #[must_use]
-pub fn coverage_closure_name(outer: &str, line: usize) -> String {
+pub fn coverage_closure_name(outer: &str, line: u32) -> String {
     format!("{outer}::{{closure:{line}}}")
 }
 

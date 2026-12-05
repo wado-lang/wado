@@ -106,6 +106,10 @@ enum Slot {
     Node(NodeRef),
 }
 
+// As for `TirExpr`: a variant that grows the node is boxed instead.
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(size_of::<ExprNode>() <= 128);
+
 /// An expression node.
 #[derive(Debug, Clone)]
 pub struct ExprNode {
@@ -329,7 +333,7 @@ pub enum ExprKind {
         ceiling: Heat,
     },
     CmRawCall {
-        target: CmCallTarget,
+        target: Box<CmCallTarget>,
         args: Vec<Operand>,
     },
     FieldAccess {

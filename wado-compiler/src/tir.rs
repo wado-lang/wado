@@ -961,6 +961,11 @@ pub fn range_item(kind: RangeKind) -> CompilerItem {
     }
 }
 
+// A program holds hundreds of thousands of these, so a variant that grows one
+// is boxed instead.
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(size_of::<TirExpr>() <= 144 && size_of::<TirStmt>() <= 240);
+
 #[derive(Debug, Clone)]
 pub struct TirExpr {
     pub kind: TirExprKind,
@@ -1200,6 +1205,34 @@ impl CallArg {
 }
 
 impl TirExprKind {
+    pub(crate) fn func_ref(
+        module_source: ModuleSource,
+        name: String,
+        type_args: Vec<TypeId>,
+        template: Option<TemplateId>,
+    ) -> Self {
+        Self::FuncRef {
+            module_source: Box::new(module_source),
+            name,
+            type_args,
+            template: template.map(Box::new),
+        }
+    }
+
+    /// The function this calls, or names as a value: one used as a value is
+    /// called through it, so it is reached as a call is.
+    pub(crate) fn reached_function(&self) -> Option<(&ModuleSource, &String)> {
+        match self {
+            TirExprKind::Call { func, .. } => Some((&func.module_source, &func.name)),
+            TirExprKind::FuncRef {
+                module_source,
+                name,
+                ..
+            } => Some((module_source, name)),
+            _ => None,
+        }
+    }
+
     /// Build `recv.m(args)`: a [`TirExprKind::Call`] whose receiver heads the
     /// argument list, so `args[i]` maps to the callee's `params[i]`.
     ///
@@ -1210,7 +1243,7 @@ impl TirExprKind {
     /// from the callee's `self` parameter, which is where every consumer of it
     /// lives.
     pub(crate) fn method_call(
-        receiver: Box<TirExpr>,
+        receiver: TirExpr,
         func: FunctionRef,
         type_args: Vec<TypeId>,
         args: Vec<CallArg>,
@@ -1218,7 +1251,7 @@ impl TirExprKind {
         Self::Call {
             func: Box::new(func),
             type_args,
-            args: CallArgs::method(CallArg::new(*receiver, false), args),
+            args: CallArgs::method(CallArg::new(receiver, false), args),
         }
     }
 
@@ -1273,7 +1306,7 @@ pub enum TirExprKind {
         name: String,
     },
     FuncRef {
-        module_source: ModuleSource,
+        module_source: Box<ModuleSource>,
         name: String,
         /// Type arguments pinned for a generic function reference (either via
         /// turbofish `identity::<i32>` or inferred from an expected `fn(...)`
@@ -1282,7 +1315,7 @@ pub enum TirExprKind {
         /// instantiation and rewrites `name` to the mangled form.
         type_args: Vec<TypeId>,
         /// The function declaration referenced, as [`FunctionRef::template`].
-        template: Option<TemplateId>,
+        template: Option<Box<TemplateId>>,
     },
     /// Read a global variable
     GlobalVarGet {
@@ -1345,7 +1378,7 @@ pub enum TirExprKind {
     /// to flat CM types (i32, i64, f32, f64).
     CmRawCall {
         /// Which function this calls, by identity rather than by rendered name.
-        target: CmCallTarget,
+        target: Box<CmCallTarget>,
         /// Flat ABI arguments (already lowered to core Wasm types)
         args: Vec<TirExpr>,
     },
@@ -1364,7 +1397,7 @@ pub enum TirExprKind {
     If {
         condition: Box<TirExpr>,
         then_branch: TirBlock,
-        else_branch: Option<TirBlock>,
+        else_branch: Option<Box<TirBlock>>,
     },
     Match {
         expr: Box<TirExpr>,
@@ -1476,7 +1509,7 @@ pub enum TirExprKind {
         /// parent function's, so the parent's set would mis-box. Empty
         /// for synthesised closures (e.g. effect-handler dispatch),
         /// which never take addresses.
-        address_taken_locals: hashmap::IndexSet<u32>,
+        address_taken_locals: Box<hashmap::IndexSet<u32>>,
         /// Body-level let-bindings inside the closure, in declaration order,
         /// occupying `params.len()..` in its local-index namespace (the params
         /// themselves live in `params`). Captured at resolve time so pattern
@@ -1736,7 +1769,7 @@ pub enum TirPattern {
     /// parameter. What it names depends on the instance, so monomorphization
     /// settles `scrutinee_type` and `instance_patterns` judges and lowers it.
     PerInstance {
-        pattern: InstancePattern,
+        pattern: Box<InstancePattern>,
         scrutinee_type: TypeId,
         span: Span,
     },
@@ -2253,7 +2286,7 @@ pub enum TirStmtKind {
     If {
         condition: TirExpr,
         then_block: TirBlock,
-        else_block: Option<TirBlock>,
+        else_block: Option<Box<TirBlock>>,
     },
     /// Canonical loop: `loop { ... }` - infinite loop exited via break
     Loop {
@@ -2275,7 +2308,7 @@ pub enum TirStmtKind {
     /// Tuple destructuring let statement: `let [a, b] = tuple_expr;`
     LetDestructure {
         /// The pattern to bind (e.g., [a, b, c] or [x, [y, z]])
-        pattern: TirPattern,
+        pattern: Box<TirPattern>,
         /// The value expression (must be a tuple)
         value: TirExpr,
     },
@@ -2286,7 +2319,7 @@ pub enum TirStmtKind {
     /// the `TypePack` to a concrete tuple.
     VariadicForOf {
         /// The tuple iterable expression (type contains `TypePack` before substitution)
-        iterable: TirExpr,
+        iterable: Box<TirExpr>,
         /// The loop variable name
         binding_name: String,
         /// Local index for the loop variable
@@ -2933,6 +2966,12 @@ pub enum FunctionKind {
     UncheckedTwin { of: DefId },
     /// `F$contract_report{k}`: reports a failed `contract` clause, then traps.
     ContractReport,
+    /// The parameter defaults of the function `of` declares, each reified once
+    /// as a statement of a body taking its parameters, as the declaration's
+    /// walk resolved it. Its generic frame is `of`'s signature, so it declares
+    /// none. Checks read it; nothing calls it, and the prune after them drops
+    /// it.
+    DefaultsHolder { of: DefId },
     /// Auto-derived `fn(..)^Inspect::inspect` dispatch stub. The TIR body is
     /// `unreachable()` — enough to register the function and resolve calls to
     /// it — and WIR build supplies the real one, a `call_ref` through
@@ -4081,8 +4120,6 @@ pub struct TirTest {
     pub name: Option<String>,
     /// Generated function name (e.g., "$`test_0`", "$`test_trap_0`", or "$`test_todo_0`")
     pub function_name: String,
-    /// Source line number for unnamed test identification
-    pub line: usize,
     pub span: Span,
     /// Whether this test is expected to trap (from `#[expect_trap]` attribute)
     pub expect_trap: bool,

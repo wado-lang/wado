@@ -3305,7 +3305,6 @@ fn convert_test(test: &TirTest) -> NirTest {
     NirTest {
         name: test.name.clone(),
         function_name: test.function_name.clone(),
-        line: test.line,
         span: test.span,
         expect_trap: test.expect_trap,
         is_todo: test.is_todo,
@@ -3439,6 +3438,9 @@ fn convert_function_kind(kind: &tir::FunctionKind) -> nir::FunctionKind {
             nir::FunctionKind::ValueCopy { type_id: *type_id }
         }
         tir::FunctionKind::ContractReport => nir::FunctionKind::ContractReport,
+        tir::FunctionKind::DefaultsHolder { of } => {
+            unreachable!("the prune after the checks drops the defaults holder of {of:?}")
+        }
         tir::FunctionKind::FnCanonicalDispatch { arity, return_type } => {
             nir::FunctionKind::FnCanonicalDispatch {
                 arity: *arity,

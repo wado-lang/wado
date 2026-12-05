@@ -49,6 +49,7 @@ use {
     decompress,
     compress,
 } from "core:zlib";
+use { LinearArray } from "core:linear";
 
 // The container formats, and the streams that run through them.
 
@@ -229,15 +230,54 @@ test "other constants" {
 }
 
 test "adler32" {
-    let data: ByteList = [72, 101, 108, 108, 111];  // "Hello"
-    let checksum = adler32(adler32_init(), &data, 0, 5);
-    assert checksum == 93061621;
+    let data = b"Hello";
+    assert adler32(adler32_init(), &data, 0, 5) == 93061621;
+}
+
+// RFC 1950 section 8.2, one byte at a time.
+
+fn adler32_bytewise(adler: u32, bytes: &ByteList, offset: i32, len: i32) -> u32 {
+    let mut s1 = adler & 0xFFFF;
+    let mut s2 = adler >> 16;
+    for let i of offset..<offset + len {
+        s1 = (s1 + bytes[i] as u32) % 65521;
+        s2 = (s2 + s1) % 65521;
+    }
+    return s1 | s2 << 16;
+}
+
+test "adler32 across block and group boundaries" {
+    let mut mixed: ByteList = [];
+    for let i of 0..<70001 {
+        mixed.push((i * 7 + i / 251) as u8);
+    }
+    let full = ByteList::filled(70001, 0xFF);
+    for let bytes of [mixed, full] {
+        let linear = LinearArray::<u8>::of_bytes(&bytes, 0, bytes.len());
+        for let [offset, len] of [
+            [0, 0],
+            [0, 15],
+            [3, 16],
+            [1, 33],
+            [0, 32768],
+            [5, 32791],
+            [0, 70001],
+        ] as List<[i32, i32]> {
+            assert adler32(7, &linear, offset, len) == adler32_bytewise(7, &bytes, offset, len);
+        }
+    }
 }
 
 test "crc32" {
     let data: ByteList = [72, 101, 108, 108, 111];  // "Hello"
     let crc = crc32(crc32_init(), &data, 0, 5);
     assert crc == 4157704578;
+}
+
+test "the checksums read a slice of a longer list" {
+    let data: ByteList = [0, 72, 101, 108, 108, 111, 0];  // "\0Hello\0"
+    assert crc32(crc32_init(), data.slice(1, 6), 0, 5) == 4157704578;
+    assert adler32(adler32_init(), data.slice(1, 6), 0, 5) == 93061621;
 }
 
 test "adler32_combine" {
@@ -262,6 +302,16 @@ test "crc32_combine" {
     let c_full = crc32(crc32_init(), &combined, 0, combined.len());
     let c_joined = crc32_combine(c1, c2, seg2.len());
     assert c_full == c_joined, "crc32_combine must match full checksum";
+}
+
+#[expect_trap]
+test "adler32_combine refuses a negative length" {
+    adler32_combine(adler32_init(), adler32_init(), builtin::black_box(-1));
+}
+
+#[expect_trap]
+test "crc32_combine refuses a negative length" {
+    crc32_combine(crc32_init(), crc32_init(), builtin::black_box(-1));
 }
 
 test "inflate zlib Hello" {
@@ -1277,16 +1327,17 @@ test "every ZlibError renders a distinct reason" {
 
 test "combined checksums match the whole at every split" {
     let data = make_incompressible(70000);
-    let whole_adler = adler32(adler32_init(), &data, 0, data.len());
-    let whole_crc = crc32(crc32_init(), &data, 0, data.len());
+    let linear = LinearArray::<u8>::of_bytes(&data, 0, data.len());
+    let whole_adler = adler32(adler32_init(), &linear, 0, data.len());
+    let whole_crc = crc32(crc32_init(), &linear, 0, data.len());
     let splits: List<i32> = [0, 1, 2, 3, 100, 4096, 65520, 65521, 65522, 69000, 69998, 69999, 70000];
     for let split of splits {
         let rest = data.len() - split;
-        let adler_head = adler32(adler32_init(), &data, 0, split);
-        let adler_tail = adler32(adler32_init(), &data, split, rest);
+        let adler_head = adler32(adler32_init(), &linear, 0, split);
+        let adler_tail = adler32(adler32_init(), &linear, split, rest);
         assert adler32_combine(adler_head, adler_tail, rest) == whole_adler;
-        let crc_head = crc32(crc32_init(), &data, 0, split);
-        let crc_tail = crc32(crc32_init(), &data, split, rest);
+        let crc_head = crc32(crc32_init(), &linear, 0, split);
+        let crc_tail = crc32(crc32_init(), &linear, split, rest);
         assert crc32_combine(crc_head, crc_tail, rest) == whole_crc;
     }
 

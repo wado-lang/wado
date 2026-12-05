@@ -31,7 +31,7 @@ pub struct ReachEntry {
     pub subject: Subject,
     /// The declaring module's path in its package.
     pub module: String,
-    pub line: usize,
+    pub line: u32,
     /// The modifier, then the module's bound where it has one.
     pub written: Vec<String>,
     /// The modules it admits beside its own, by path.

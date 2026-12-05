@@ -503,10 +503,12 @@ Reify is the one phase that reads sugar, so what it emits is the whole of what
 a body does. It emits every body whose walk logged no error, live or not, and
 "Liveness" below says why the gate moved after the checks. Each body qualifies
 on its own: an error in one function leaves the rest of its module reified. It
-qualifies when its walk logged no error and every declaration it names
-resolved. Reify reads a missing fact with an `.expect`, so a clean walk that
-names a broken declaration would otherwise panic, and on the language
-service's path a body beside a broken declaration is the common case.
+qualifies when its walk logged no error and typed nothing with the error type.
+A declaration that failed to resolve gives its readers the error type without
+a second diagnostic, and their walk records no fact below such an expression.
+Reify reads a missing fact with an `.expect`, so reifying one would panic, and
+on the language service's path a body beside a broken declaration is the common
+case.
 
 A module served from the snapshot is rehydrated, not reified, and copies only
 what liveness reached, since no check reads it. Both prunes read one predicate,
@@ -516,6 +518,17 @@ Reify emits each expression attached to a declaration once, in its declaring
 frame, as the walk resolved it there: a parameter default, a field default, a
 `contract` clause. That copy is the one the checks read. The copies a call
 site materializes have the same source and are not checked again.
+
+- A function's parameter defaults go in a holder that takes its parameters
+  (`FunctionKind::DefaultsHolder`). Each default is a statement there, reified
+  with the parameters before it bound. A trait method's holder, with a body or
+  without, is the trait's, in its frame, rather than one per impl. Nothing
+  calls the holder, and the prune after the checks drops it, a snapshot's too.
+- A field default is the field's `default_expr`, reified in its struct's
+  frame.
+- A function's own `contract` clauses open its body. A trait's are in the
+  holder the parser makes for them, which each impl inherits as a default
+  body.
 
 A node reify synthesizes for a sugar carries the span of the source node whose
 meaning it stands for. The `&mut` and the `next` call of a `for` carry the
@@ -956,11 +969,14 @@ fixtures pass unchanged after each, positions included.
   prune after the checks.
 - [x] Skip from reify only a body whose walk logged an error, not its module,
   and keep the TIR an incomplete analysis reified.
-- [ ] Decide the rest of reify eligibility per body: a syntax error, a
-  misplaced `unchecked`, a `#[wire(tag)]` fault and a declaration that failed
-  to resolve each fault only the bodies they reach, whatever the module's other
-  bodies hold.
-- [ ] Emit each parameter default, field default and `contract` clause once in
+- [x] Fault only the body a syntax error or a misplaced `unchecked` stands in,
+  and let a `#[wire(tag)]` fault, which reify never reads, fault none. A trait
+  default body's fault reaches every impl that inherits it, and a module whose
+  reify copies a default or an associated constant's value from a module reify
+  leaves out is left out too.
+- [x] Let a declaration that failed to resolve fault only the bodies whose walk
+  typed something with its error type, in any module.
+- [x] Emit each parameter default, field default and `contract` clause once in
   its declaring frame.
 - [ ] Give each node reify synthesizes for a sugar the span of the source node
   it stands for.

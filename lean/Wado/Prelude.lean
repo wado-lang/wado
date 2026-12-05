@@ -4,10 +4,10 @@
 `wado lean` translates Wado functions into Lean definitions that import this
 module. It holds the meaning of every operation the translation does not spell
 out in Lean: the monad a translated function runs in, the integer operators
-whose Wasm meaning differs from Lean's, `as` between integers, linear memory, and the
-`core:builtin` functions a translated body calls. Each definition follows
-`docs/spec-expressions.md`, quoting the sentence, or the Wasm instruction it
-names.
+whose Wasm meaning differs from Lean's, `as` between integers, linear memory,
+`Shared` cells, and the `core:builtin` functions a translated body calls. Each
+definition follows `docs/spec-expressions.md`, quoting the sentence, or the
+Wasm instruction it names.
 -/
 
 namespace Wado
@@ -59,11 +59,13 @@ structure Mem where
   blocks : List (Nat × Nat)
   /-- Each mutable global written, by its name. -/
   globals : List (String × Int)
+  /-- What each `Shared<T>` cell holds, by the order `Shared::new` made them. -/
+  cells : Array Int
 
 /-- The memory a Wado module starts with: one page of zeros, holding the start
-of the heap. -/
+of the heap, and no cell. -/
 instance : Inhabited Mem :=
-  ⟨⟨ByteArray.mk (Array.replicate pageSize 0), ByteArray.mk (Array.replicate pageSize 0), [], []⟩⟩
+  ⟨⟨ByteArray.mk (Array.replicate pageSize 0), ByteArray.mk (Array.replicate pageSize 0), [], [], #[]⟩⟩
 
 /-- A translated function reads the fuel each of its loops may spend, reads
 and writes linear memory, and either returns or traps. The fuel stands in for
@@ -281,6 +283,10 @@ def array_set_u8 (a : Array UInt8) (i : Int32) (v : UInt8) : M (Array UInt8) :=
 private def inside (size : Nat) (at_ n : Int32) : Bool :=
   0 ≤ at_.toInt && 0 ≤ n.toInt && at_.toInt + n.toInt ≤ size
 
+/-- A whole array lies in itself, for a proof about filling all of one. -/
+theorem inside_whole (n : Nat) (h : n < 2 ^ 31) : inside n 0 (Int32.ofNat n) = true := by
+  simp [inside, Int32.toInt_ofNat_of_lt h]
+
 /-- `builtin::array_fill(&mut a, offset, v, n)`: `a` with elements `offset` to
 `offset + n` replaced, trapping where that range leaves the array as Wasm's
 `array.fill` does. -/
@@ -410,6 +416,20 @@ def load {α : Type} [Bits α] (addr : Int32) : M α := do
     throw .uninitialized
   return v
 
+/-- What `load` returns from memory that holds the bytes, written. A theorem
+rather than an unfolding, so a proof needs none of `load`'s private helpers. -/
+theorem load_ok {α : Type} [Bits α] (addr : Int32) (mem : Mem) (F : Nat)
+    (hin : address addr + Bits.width α ≤ mem.bytes.size)
+    (hw : ∀ k, k < Bits.width α → mem.written[address addr + k]! = 1) :
+    load (α := α) addr mem F = .ok (Bits.ofNat ((List.range (Bits.width α)).foldr
+      (fun k acc => acc * 256 + mem.bytes[address addr + k]!.toNat) 0), mem) := by
+  have hwr : ((List.range (Bits.width α)).all fun k => mem.written[address addr + k]! == 1) = true := by
+    simp only [List.all_eq_true, List.mem_range, beq_iff_eq]
+    exact hw
+  have hin' : ¬ address addr + Bits.width α > mem.bytes.size := by omega
+  simp only [load, peek, inMemory, hin', hwr, bind, StateT.bind, ReaderT.bind, Except.bind, get,
+    getThe, MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure, ↓reduceIte]
+
 /-- `builtin::store::<T>(addr, v)`: `v`'s bytes from `addr`, little-endian. -/
 def store {α : Type} [Bits α] (addr : Int32) (v : α) : M Unit := do
   poke addr v
@@ -533,5 +553,44 @@ def global_get {α : Type} [WInt α] (name : String) (init : M α) : M α := do
 def global_set {α : Type} [WInt α] (name : String) (v : α) : M Unit :=
   modify fun mem => { mem with
     globals := (name, WInt.toInt v) :: mem.globals.filter (·.1 != name) }
+
+/-! ## Shared cells
+
+"A `Shared<T>` is a reference that is one object under every copy, written
+through a `&` and without `mut`." A cell of an integer, a `char` or a `bool`
+is the index of what it holds in `Mem.cells`, so every copy reads and writes
+the same entry. -/
+
+/-- What a cell holds, as the integer `Mem.cells` keeps. -/
+class CellValue (α : Type) where
+  toInt : α → Int
+  ofInt : Int → α
+
+instance [WInt α] : CellValue α := ⟨WInt.toInt, WInt.ofInt⟩
+instance : CellValue Bool := ⟨fun b => if b then 1 else 0, fun i => i != 0⟩
+
+/-- A `Shared<T>`: the index of its cell in `Mem.cells`. -/
+structure Shared (α : Type) where
+  id : Nat
+  deriving Inhabited, BEq
+
+/-- `Shared::new(v)`: a new cell holding `v`. -/
+def shared_new {α : Type} [CellValue α] (v : α) : M (Shared α) := do
+  let mem ← get
+  set { mem with cells := mem.cells.push (CellValue.toInt v) }
+  return ⟨mem.cells.size⟩
+
+/-- `*c`: what the cell holds. Only `shared_new` makes a cell, so every cell a
+program holds is in `Mem.cells`. -/
+def shared_get {α : Type} [CellValue α] (c : Shared α) : M α := do
+  match (← get).cells[c.id]? with
+  | some v => return CellValue.ofInt v
+  | none => throw .unreachable
+
+/-- `*c = v`. -/
+def shared_set {α : Type} [CellValue α] (c : Shared α) (v : α) : M Unit := do
+  let mem ← get
+  unless c.id < mem.cells.size do throw .unreachable
+  set { mem with cells := mem.cells.set! c.id (CellValue.toInt v) }
 
 end Wado

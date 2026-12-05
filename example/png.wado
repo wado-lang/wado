@@ -52,7 +52,7 @@ fn push_chunk(out: &mut ByteList, kind: ByteList, data: &ByteList) {
     let start = out.len();
     out.extend(&kind);
     out.extend(data);
-    out.push_be(crc32(crc32_init(), out, start, out.len() - start));
+    out.push_be(crc32(crc32_init(), out.slice(start, out.len()), 0, out.len() - start));
 }
 
 fn paeth(a: i32, b: i32, c: i32) -> i32 {

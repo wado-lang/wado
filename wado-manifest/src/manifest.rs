@@ -429,6 +429,8 @@ pub enum ManifestError {
     ConflictingSource { dep_name: String, message: String },
     /// Git dependency needs exactly one of `version` or `ref`.
     GitVersionRefConflict { dep_name: String },
+    /// A git dependency's `directory` is absolute or climbs out with `..`.
+    GitDirectoryOutsideRepository { dep_name: String, directory: String },
     /// Bare version without prefix.
     BareVersion { dep_name: String, version: String },
     /// Invalid version string.
@@ -487,6 +489,15 @@ impl fmt::Display for ManifestError {
                 write!(
                     f,
                     "dependency {dep_name:?}: git dependency must have exactly one of `version` or `ref`"
+                )
+            }
+            ManifestError::GitDirectoryOutsideRepository {
+                dep_name,
+                directory,
+            } => {
+                write!(
+                    f,
+                    "dependency {dep_name:?}: `directory` {directory:?} must name a directory inside the repository"
                 )
             }
             ManifestError::BareVersion { dep_name, version } => {
@@ -1094,11 +1105,31 @@ fn build_git_source(name: &str, raw: &RawDependency) -> Result<DependencySource,
         GitPin::Ref(raw.git_ref.clone().unwrap())
     };
 
+    if let Some(directory) = &raw.directory {
+        check_git_directory(name, directory)?;
+    }
+
     Ok(DependencySource::Git {
         url,
         pin,
         directory: raw.directory.clone(),
     })
+}
+
+/// A git source's `directory` must stay inside the repository it is read
+/// against: relative on every OS, and never stepping out with `..`.
+///
+/// # Errors
+/// [`ManifestError::GitDirectoryOutsideRepository`] for any other `directory`.
+pub fn check_git_directory(dep_name: &str, directory: &str) -> Result<(), ManifestError> {
+    let absolute = directory.starts_with(['/', '\\']) || directory.as_bytes().get(1) == Some(&b':');
+    if absolute || directory.split(['/', '\\']).any(|segment| segment == "..") {
+        return Err(ManifestError::GitDirectoryOutsideRepository {
+            dep_name: dep_name.to_string(),
+            directory: directory.to_string(),
+        });
+    }
+    Ok(())
 }
 
 // `package` is the resolved identity: the `package` field, or the key itself
@@ -1544,6 +1575,19 @@ router = { git = "https://example.com/r.git", version = "^1.0.0", ref = "main" }
 "#;
         let err = toml.parse::<Manifest>().unwrap_err();
         assert_matches!(err, ManifestError::GitVersionRefConflict { .. });
+    }
+
+    #[test]
+    fn git_directory_outside_the_repository_rejected() {
+        for directory in ["../sibling", "pkgs/../../up", "/abs"] {
+            let toml = format!(
+                "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+                 [dependencies]\n\
+                 router = {{ git = \"https://example.com/r.git\", ref = \"main\", directory = \"{directory}\" }}\n"
+            );
+            let err = toml.parse::<Manifest>().unwrap_err();
+            assert_matches!(err, ManifestError::GitDirectoryOutsideRepository { .. });
+        }
     }
 
     #[test]

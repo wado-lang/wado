@@ -14,7 +14,7 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::IndexMap;
 use crate::lower::plan::closure::ClosurePlan;
 use crate::module_source::ModuleSource;
-use crate::tir::{FunctionRef, TirExpr, TirExprKind};
+use crate::tir::{FunctionRef, TirExpr};
 use crate::tir_visitor::TirRefVisitor;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -243,16 +243,7 @@ struct CalleeCollector<'a> {
 
 impl TirRefVisitor for CalleeCollector<'_> {
     fn visit_expr(&mut self, expr: &TirExpr) {
-        let named = match &expr.kind {
-            TirExprKind::Call { func, .. } => Some((&func.module_source, &func.name)),
-            TirExprKind::FuncRef {
-                module_source,
-                name,
-                ..
-            } => Some((module_source, name)),
-            _ => None,
-        };
-        if let Some((module_source, name)) = named
+        if let Some((module_source, name)) = expr.kind.reached_function()
             && let Some(id) = self.index.id(module_source, name)
         {
             self.callees.push(id);

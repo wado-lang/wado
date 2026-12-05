@@ -1,0 +1,24 @@
+// A default on a trait method with a body may declare a local struct, whether
+// or not an impl inherits the method.
+
+trait Unused {
+    fn get(&self, x: i32 = b: { struct Local { v: i32 } let l = Local { v: 3 }; l.v }) -> i32 {
+        return x;
+    }
+}
+
+trait Used {
+    fn get(&self, x: i32 = b: { struct Local { v: i32 } let l = Local { v: 4 }; l.v }) -> i32 {
+        return x;
+    }
+}
+
+struct Plain {}
+
+impl Used for Plain {}
+
+test "a trait method's default declares a local struct" {
+    let p = Plain {};
+    assert p.get() == 4;
+    assert p.get(7) == 7;
+}

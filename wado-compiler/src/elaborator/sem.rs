@@ -16,10 +16,11 @@ pub(crate) use decls::ModuleDecls;
 pub(crate) use imports::ModuleImports;
 pub(crate) use types::TypeAnnotations;
 
-use crate::ast::{AstId, GlobalDecl, Item, TestDecl};
+use crate::ast::{AstId, GlobalDecl, Item, ItemBodies, Module, TestDecl};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::symbol::Symbol;
 use crate::tir::TypeId;
+use crate::token::Span;
 
 /// Per-module semantic facts. See the module-level documentation for the
 /// membership rules and ownership story.
@@ -34,8 +35,12 @@ pub(crate) struct ModuleSemantics {
     /// synthesised once per impl, so one trait node legitimately carries a fact
     /// set per impl, which a flat map could not hold.
     pub(crate) default_method_facts: IndexMap<(AstId, AstId), DefaultMethodFacts>,
-    /// The bodies whose walk logged an error. Reify skips each: its facts are
-    /// partial. An error outside every body keeps the whole module from reify.
+    /// The bodies reify skips: each holds an error its walk logged, an
+    /// expression it typed with the error type, a syntax error or a misplaced
+    /// `unchecked`, or is a trait default body of a module reify leaves out.
+    /// The `unchecked` check skips those whose walk or parse faulted them,
+    /// whose facts are partial. A fault outside every body keeps the whole
+    /// module from reify.
     pub(crate) faulted_bodies: IndexSet<BodyKey>,
 }
 
@@ -52,12 +57,39 @@ impl BodyKey {
     /// The body `item` holds as an item, a test's or a global initializer's.
     /// A function's body is walked, and keyed, as a function.
     pub(crate) fn of_item(item: &Item) -> Option<BodyKey> {
-        match item {
-            Item::Test(TestDecl { id, .. }) | Item::Global(GlobalDecl { id, .. }) => {
+        match item.bodies() {
+            ItemBodies::Test(TestDecl { id, .. }) | ItemBodies::Global(GlobalDecl { id, .. }) => {
                 Some(BodyKey::Own(*id))
             }
-            _ => None,
+            ItemBodies::Functions(_) | ItemBodies::None => None,
         }
+    }
+
+    /// The default bodies `module`'s traits declare, which each impl of the
+    /// trait inherits.
+    pub(crate) fn trait_defaults(module: &Module) -> impl Iterator<Item = BodyKey> {
+        (module.items.iter())
+            .filter_map(Item::as_trait)
+            .flat_map(|decl| &decl.methods)
+            .filter(|method| method.body.is_some())
+            .map(|method| BodyKey::Own(method.id))
+    }
+
+    /// The body of `module` that `span` falls in, or `None` outside every
+    /// body. A function declared inside a body is part of it.
+    pub(crate) fn enclosing(module: &Module, span: &Span) -> Option<BodyKey> {
+        let holds = |body: &Span| body.encloses(span);
+        module.items.iter().find_map(|item| match item.bodies() {
+            ItemBodies::Functions(functions) => (functions.iter())
+                .find(|func| func.body.as_ref().is_some_and(|body| holds(&body.span)))
+                .map(|func| BodyKey::Own(func.id)),
+            ItemBodies::Test(test) => holds(&test.body.span).then_some(BodyKey::Own(test.id)),
+            // From the initializer to the declaration's `;`, which an
+            // expression's own span may fall short of.
+            ItemBodies::Global(global) => holds(&global.initializer.span().merge(&global.span))
+                .then_some(BodyKey::Own(global.id)),
+            ItemBodies::None => None,
+        })
     }
 }
 

@@ -1135,12 +1135,7 @@ impl<'a> AdapterBuilder<'a> {
     /// A `FuncRef` to a function this adapter synthesizes beside itself.
     fn func_ref(&self, name: String, fn_type: TypeId) -> TirExpr {
         TirExpr::new(
-            TirExprKind::FuncRef {
-                module_source: self.entry_source.clone(),
-                name,
-                type_args: Vec::new(),
-                template: None,
-            },
+            TirExprKind::func_ref(self.entry_source.clone(), name, Vec::new(), None),
             fn_type,
             synth_span(),
         )

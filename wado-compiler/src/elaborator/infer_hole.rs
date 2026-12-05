@@ -56,7 +56,7 @@ pub(crate) struct InferHoleTable {
     pub(super) statement: Option<Span>,
     /// Whether a body is being walked, which settles everything here when it
     /// ends.
-    in_body: bool,
+    pub(super) in_body: bool,
     /// Struct literals whose field defaults were not walked, since a slot they
     /// are typed by was a hole. An unsolved hole reports itself; a solved one
     /// came too late for the defaults, so the literal reports it.
@@ -236,10 +236,11 @@ struct Extent {
 
 impl Extent {
     fn of(span: &Span) -> Self {
+        let (start, end) = span.bounds();
         Extent {
             space: span.space,
-            start: (span.line, span.column),
-            end: (span.end_line, span.end_column),
+            start: (start.line, start.column),
+            end: (end.line, end.column),
         }
     }
 
@@ -1274,8 +1275,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Walk one body with `walk` in a context of its own, settled where it
-    /// ends: a variable never outlives its body. An error it logs faults
-    /// `body`; with none, a declaration's own expression, it faults the module.
+    /// ends: a variable never outlives its body. An error it logs, or an
+    /// expression it types with the error type, faults `body`; with none, a
+    /// declaration's own expression, either faults the module.
     pub(super) fn as_body<R>(
         &mut self,
         body: Option<BodyKey>,
@@ -1298,11 +1300,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let walked = walk(self);
         self.finalize_infer_holes(&mark);
         let errors = self.logger.offered_error_count() - errors_before;
-        if let Some(body) = body
-            && errors > 0
-        {
-            self.body_faults.bodies.insert(body);
-            self.body_faults.errors += errors;
+        let typed_an_error = std::mem::take(&mut self.body_faults.typed_an_error);
+        match body {
+            Some(body) => {
+                self.body_faults.errors += errors;
+                if errors > 0 || typed_an_error {
+                    self.body_faults.bodies.insert(body);
+                }
+            }
+            None => self.body_faults.outside_bodies |= typed_an_error,
         }
         walked
     }

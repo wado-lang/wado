@@ -38,9 +38,9 @@ assert weights.to_list() == [0.0, 0.0, 1.5, 0.0];
 
 ### `pub affine trait ListArg<T: AnyBits> with ()`
 
-What converts to a `&ListView<T>` argument: `List<T>` by copying its
-elements into a block of the view's own, `&LinearArray<T>` by lending its
-block.
+What converts to a `&ListView<T>` argument: `List<T>` and `Slice<T>` by
+copying their elements into a block of the view's own, `&LinearArray<T>` by
+lending its block.
 
 #### `fn lowered(&self) -> ListView<T>`
 
@@ -69,6 +69,12 @@ The element at `index`.
 #### `pub fn to_list(&self) -> List<T>`
 
 The elements, copied into a `List`.
+
+#### `pub fn load_at<U: AnyBits>(&self, offset: i32) -> U`
+
+- `contract 0 <= offset <= self.len - builtin::size_of::<U>()`
+
+The `U` whose bytes start at `offset`, little-endian, at any alignment.
 
 #### `impl Drop for ListView<T>`
 

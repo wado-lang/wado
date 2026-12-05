@@ -294,7 +294,6 @@ mod tests {
         TirTest {
             name: name.map(str::to_string),
             function_name: "$test_0".to_string(),
-            line: 1,
             span: Span::default(),
             expect_trap: false,
             is_todo: false,

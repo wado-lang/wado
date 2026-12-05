@@ -205,6 +205,7 @@ pub fn resolve_all(
     let lock = read_lock(manifest_dir, files);
     let git = lock.as_ref().map(git_pins).unwrap_or_default();
     let registry = registry_pins(manifest, lock.as_ref());
+    let root = cache_root();
 
     let mut out: Vec<(String, Result<DependencyEntry, String>)> = manifest
         .dependencies
@@ -215,10 +216,16 @@ pub fn resolve_all(
                     keyed_lib_entry(name, Some(&dep.source), &manifest_dir.join(path), files)
                         .map(DependencyEntry::Source)
                 }
-                DependencySource::Git { url, directory, .. } => {
-                    git_dependency_entry(&git, name, &dep.source, url, directory.as_deref(), files)
-                        .map(DependencyEntry::Source)
-                }
+                DependencySource::Git { url, directory, .. } => git_dependency_entry(
+                    &git,
+                    name,
+                    &dep.source,
+                    url,
+                    directory.as_deref(),
+                    files,
+                    root.as_deref(),
+                )
+                .map(DependencyEntry::Source),
                 DependencySource::Registry { .. } => return None,
                 DependencySource::Workspace => return None,
             };
@@ -228,7 +235,7 @@ pub fn resolve_all(
 
     let mut cold = Vec::new();
     out.extend(
-        registry_component_needs_locked(manifest, &registry, cache_root().as_deref())
+        registry_component_needs_locked(manifest, &registry, root.as_deref())
             .into_iter()
             .map(|need| match need {
                 Ok(need) if need.cache_path.is_file() => {
@@ -324,7 +331,8 @@ fn cached_versions(dir: &Path) -> Vec<String> {
 }
 
 /// The entry module of a git dependency, from `wado.lock` + the warm worktree
-/// cache: the checked-out `[package].lib`, honoring `directory`.
+/// cache under `cache_root`: the `[package].lib` of the package in `directory`,
+/// once its submodules are checked out.
 fn git_dependency_entry(
     locked: &BTreeMap<String, (String, String)>,
     name: &str,
@@ -332,24 +340,22 @@ fn git_dependency_entry(
     url: &str,
     directory: Option<&str>,
     files: &dyn PackageFiles,
+    cache_root: Option<&Path>,
 ) -> Result<PathBuf, String> {
     let id = format!("git+{url}/{name}");
     let (version, resolved_ref) = locked
         .get(&id)
         .ok_or_else(|| format!("no `wado.lock` entry for {name:?}; run `wado update`"))?;
-    let root =
-        cache_root().ok_or_else(|| format!("no cache root for {name:?}; set `WADO_ROOT`"))?;
+    let root = cache_root.ok_or_else(|| format!("no cache root for {name:?}; set `WADO_ROOT`"))?;
     let relative = wado_manifest::cache::git_worktree_relative(url, version, resolved_ref)
         .ok_or_else(|| format!("cannot place {name:?} in the cache (bad git url {url:?})"))?;
-    let worktree_root = root.join(relative);
-    // The `.ready` completion marker (written last by `wado-cli`'s materializer)
-    // guards against reading a partial worktree mid-materialize; without it, a
-    // cold or in-progress worktree points the user at `wado fetch`.
-    let mut marker = worktree_root.clone().into_os_string();
-    marker.push(".ready");
-    if !worktree_root.is_dir() || !Path::new(&marker).is_file() {
+    let marker = root.join(wado_manifest::cache::git_package_ready_relative(
+        &relative, directory,
+    ));
+    if !marker.is_file() {
         return Err(format!("{name:?} is not cached; run `wado fetch`"));
     }
+    let worktree_root = root.join(relative);
     let pkg_dir = match directory {
         Some(dir) => worktree_root.join(dir),
         None => worktree_root,
@@ -469,6 +475,55 @@ pub fn lib_package(entry: &Path, files: &dyn PackageFiles) -> Option<(PathBuf, M
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_git_package_reads_once_its_submodules_are_checked_out() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (url, version, sha) = ("https://example.com/org/mono.git", "0.1.0", "0".repeat(40));
+        let relative = wado_manifest::cache::git_worktree_relative(url, version, &sha).unwrap();
+        let package = tmp.path().join(&relative).join("pkgs/foo");
+        std::fs::create_dir_all(package.join("src")).unwrap();
+        std::fs::write(
+            package.join(MANIFEST_FILENAME),
+            "[package]\nnamespace = \"acme\"\nname = \"foo\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
+        )
+        .unwrap();
+        std::fs::write(package.join("src/lib.wado"), "").unwrap();
+        let checkout_marker = tmp
+            .path()
+            .join(wado_manifest::cache::git_checkout_ready_relative(&relative));
+        std::fs::write(&checkout_marker, "").unwrap();
+        let locked = BTreeMap::from([(format!("git+{url}/foo"), (version.to_string(), sha))]);
+        let source = DependencySource::Git {
+            url: url.to_string(),
+            pin: wado_manifest::GitPin::Ref("main".to_string()),
+            directory: Some("pkgs/foo".to_string()),
+        };
+        let entry = || {
+            git_dependency_entry(
+                &locked,
+                "foo",
+                &source,
+                url,
+                Some("pkgs/foo"),
+                &Disk,
+                Some(tmp.path()),
+            )
+        };
+
+        let reason = entry().expect_err("checked out, submodules not yet");
+        assert!(reason.contains("wado fetch"), "{reason}");
+
+        let package_marker = tmp
+            .path()
+            .join(wado_manifest::cache::git_package_ready_relative(
+                &relative,
+                Some("pkgs/foo"),
+            ));
+        std::fs::create_dir_all(package_marker.parent().unwrap()).unwrap();
+        std::fs::write(&package_marker, "").unwrap();
+        assert_eq!(entry().unwrap(), package.join("src/lib.wado"));
+    }
 
     /// A workspace root with one `members` entry, and that member's directory.
     fn workspace_with_member(member: &str) -> (tempfile::TempDir, PathBuf) {

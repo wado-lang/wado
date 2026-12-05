@@ -233,7 +233,7 @@ fn yielded(expr: &TirExpr, leaf: &dyn Fn(&TirExpr) -> Option<Span>) -> Option<Sp
             else_branch,
             ..
         } => std::iter::once(then_branch)
-            .chain(else_branch)
+            .chain(else_branch.as_deref())
             .filter_map(TirBlock::tail_expr)
             .find_map(|value| yielded(value, leaf)),
         TirExprKind::Match { arms, .. } => arms.iter().find_map(|arm| yielded(&arm.body, leaf)),

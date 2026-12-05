@@ -18,7 +18,7 @@ use crate::ast::{
 };
 use crate::bail_with;
 use crate::builtin_registry::BuiltinRegistry;
-use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan};
+use crate::compiler_host::{Code, CompilerHost, DiagnosticSpan};
 use crate::compiler_item::CompilerItem;
 use crate::component_model::CmInterfaceRegistry;
 use crate::coverage::{CoverageMap, CoverageScope};
@@ -53,13 +53,13 @@ use crate::elaborator::item::{
 };
 use crate::elaborator::liveness::{CompilerNamed, Liveness, LivenessScope, References};
 use crate::elaborator::reify::Reify;
-use crate::elaborator::sem::ModuleSemantics;
+use crate::elaborator::sem::{BodyKey, ModuleSemantics};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::elaborator::trait_env::{
     ImplHeader, ImplTargetKey, TraitEnv, inherent_impl_overlaps, is_user_local,
     namespace_imports_of, written_arg_nodes,
 };
-use crate::elaborator::unchecked::misplaced_unchecked;
+use crate::elaborator::unchecked::{Misplaced, misplaced_unchecked};
 use crate::elaborator::{
     build_func_index, collect_unavailable, liveness, scope, sig, transposition,
 };
@@ -583,6 +583,15 @@ pub(crate) struct AnnotateState {
     pub(crate) coverage: Option<CoverageMap>,
     /// Where the profile marks code rare, applied alongside the coverage plan.
     pub(crate) marks: Option<MarkMap>,
+}
+
+impl AnnotateState {
+    /// What the phases after the elaborator read, the rest dropped here: a
+    /// partly moved state keeps the per-module annotations to the end of the
+    /// compile, through its peak.
+    pub(crate) fn into_parts(self) -> (TypeSystem, std::sync::Arc<WorldRegistry>) {
+        (self.tysys, self.world_registry)
+    }
 }
 
 /// The passes of [`Elaborator::annotate_modules`] that collect and check the
@@ -1552,10 +1561,23 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         Rc::into_inner(sem).expect("a module this compile walks owns its facts")
     }
 
+    /// The facts of `module_source`, a module this compile walks.
+    fn owned_semantics<'s>(
+        state: &'s mut AnnotateState,
+        module_source: &ModuleSource,
+    ) -> &'s mut ModuleSemantics {
+        let sem = state
+            .module_semantics
+            .get_mut(module_source)
+            .expect("module_semantics is pre-populated by annotate_modules");
+        Rc::get_mut(sem).expect("a module this compile walks owns its facts")
+    }
+
     /// Run `pass` on a per-module `Elaborator` owning `module_source`'s facts,
     /// and put them back, even after an error, so the LSP answers from what the
-    /// pass reached. Answers whether the pass logged no error outside the
-    /// bodies it records as faulted.
+    /// pass reached. Answers whether the pass logged no error, and typed no
+    /// expression with the error type, outside the bodies it records as
+    /// faulted.
     fn run_module_pass(
         state: &mut AnnotateState,
         module_source: &ModuleSource,
@@ -1569,8 +1591,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             Self::module_elaborator(state, sem, symbols, logger, entry_module_source);
         let errors_before = logger.offered_error_count();
         pass(&mut elaborator);
-        let BodyFaults { bodies, errors } = std::mem::take(&mut elaborator.body_faults);
-        let clean = logger.offered_error_count() - errors_before == errors;
+        let BodyFaults {
+            bodies,
+            errors,
+            typed_an_error,
+            outside_bodies,
+        } = std::mem::take(&mut elaborator.body_faults);
+        assert!(!typed_an_error, "a pass ends outside every body");
+        let clean = logger.offered_error_count() - errors_before == errors && !outside_bodies;
         elaborator.sem.faulted_bodies.extend(bodies);
         state
             .module_semantics
@@ -1644,12 +1672,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // swap each module's `ModuleSemantics` in and out, which would
         // otherwise conflict with borrowing `state.sorted_sources`.
         let sorted_sources = state.sorted_sources.clone();
-        // User modules whose Phase 1 body walk succeeded and whose AST is
-        // well-formed — the set the reify pass emits.
+        // User modules whose every fault stands in a body — the set the reify
+        // pass emits, each without its faulted bodies.
         let mut reify_eligible: IndexSet<ModuleSource> = IndexSet::default();
-        // Modules whose own decl pass logged an error; excluded from reify
-        // even when their body walk stays clean.
-        let mut decl_failed: IndexSet<ModuleSource> = IndexSet::default();
 
         // Phase 1a — `annotate_decls`: every module's declaration facts
         // resolve before any body walk, so bodies see complete decl
@@ -1713,7 +1738,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 }
             }
 
-            let clean = Self::run_module_pass(
+            // A declaration that fails faults no body here; a body typing
+            // something with its error type faults itself (`as_body`).
+            Self::run_module_pass(
                 state,
                 module_source,
                 symbols,
@@ -1731,9 +1758,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     elaborator.register_assoc_type_sigs(module);
                 },
             );
-            if !clean {
-                decl_failed.insert(module_source.clone());
-            }
             Self::publish_impl_sigs(state, module_source);
         }
         Self::publish_data_decls(state, &sorted_sources);
@@ -1742,7 +1766,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let Some(module) = modules.get(module_source) else {
                 continue;
             };
-            let refused: Vec<(String, Span)> = module
+            let refused: Vec<(DefId, String, Span)> = module
                 .items
                 .iter()
                 .filter_map(|item| match item {
@@ -1750,11 +1774,18 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     Item::Variant(decl) => Some((decl.id, &decl.name, decl.span)),
                     _ => None,
                 })
-                .filter(|(id, _, _)| expanding.contains(&state.tysys.def_at(*id)))
-                .map(|(_, name, span)| (name.clone(), span))
+                .map(|(id, name, span)| (state.tysys.def_at(id), name.clone(), span))
+                .filter(|(def, _, _)| expanding.contains(def))
                 .collect();
             if refused.is_empty() {
                 continue;
+            }
+            for (def, _, _) in &refused {
+                Rc::make_mut(&mut state.tysys.data).refuse_members(*def);
+                Self::owned_semantics(state, module_source)
+                    .decls
+                    .local
+                    .refuse_members(*def);
             }
             Self::run_module_pass(
                 state,
@@ -1764,12 +1795,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 &entry_module_source,
                 |elaborator| {
                     elaborator.current_module_source = module_source.clone();
-                    for (name, span) in refused {
+                    for (_, name, span) in refused {
                         let _ = elaborator.emit(TypeError::ExpandingRecursion { name, span });
                     }
                 },
             );
-            decl_failed.insert(module_source.clone());
         }
 
         {
@@ -1827,7 +1857,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             &state.tysys.type_table.borrow(),
         ) {
             let _ = logger.error_in(&module_source, violation);
-            decl_failed.insert(module_source);
         }
         // Every declaration is resolved, so the solver reads them all at once.
         // Selection asks it, so it is built in every profile.
@@ -1843,7 +1872,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 continue;
             }
             let module = modules.get(module_source).expect("module should exist");
-            let clean = Self::run_module_pass(
+            Self::run_module_pass(
                 state,
                 module_source,
                 symbols,
@@ -1851,9 +1880,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 &entry_module_source,
                 |elaborator| elaborator.check_impl_headers(module, module_source.clone()),
             );
-            if !clean {
-                decl_failed.insert(module_source.clone());
-            }
         }
 
         // Imported globals: a `use`-brought global's type is the declaring
@@ -1872,12 +1898,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 &entry_module_source,
                 symbols,
             );
-            let sem = state
-                .module_semantics
-                .get_mut(module_source)
-                .expect("module_semantics is pre-populated by annotate_modules");
-            Rc::get_mut(sem)
-                .expect("a module this compile walks owns its facts")
+            Self::owned_semantics(state, module_source)
                 .decls
                 .imported_globals = imported;
         }
@@ -1915,15 +1936,17 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 |elaborator| elaborator.annotate_module_bodies(module, module_source.clone()),
             );
 
-            // Eligible for reify (Phase 2) when THIS module's decl pass logged
-            // no error, its body walk none outside the bodies it records as
-            // faulted, which reify skips, and the AST is well-formed:
-            // recovered syntax errors leave `Error` placeholder nodes reify
+            // Eligible for reify (Phase 2) when its body walk and its parse
+            // logged no error outside the bodies they fault, which reify skips:
+            // a recovered syntax error leaves `Error` placeholder nodes reify
             // must not walk.
-            if module_walk_clean
-                && !decl_failed.contains(module_source)
-                && !module.has_syntax_errors()
+            let parse_faults: Option<Vec<BodyKey>> = (module.syntax_error_spans())
+                .map(|span| BodyKey::enclosing(module, span))
+                .collect();
+            if let Some(parse_faults) = parse_faults
+                && module_walk_clean
             {
+                (Self::owned_semantics(state, module_source).faulted_bodies).extend(parse_faults);
                 reify_eligible.insert(module_source.clone());
             }
         }
@@ -1936,23 +1959,46 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // `unchecked` reads the callees the body walks settled, so it waits
         // for every module's walk. Only a clean walk settled them all.
         // `#[wire(tag)]` reads its cases' payloads and their `Serialize` impls,
-        // so it waits for the same.
-        reify_eligible.retain(|module_source| {
+        // so it waits for the same; reify reads neither, so it faults nothing.
+        let mut unsettled: Vec<ModuleSource> = Vec::new();
+        for module_source in &reify_eligible {
             let module = &modules[module_source];
-            let faults: Vec<Diagnostic> = misplaced_unchecked(
+            for diagnostic in internal_tag_faults(module, &state.tysys, modules) {
+                let _ = logger.error_in(module_source, diagnostic);
+            }
+            let misplaced = misplaced_unchecked(
                 module,
                 &state.module_semantics[module_source],
                 &state.tysys.resolutions,
                 modules,
-            )
-            .into_iter()
-            .chain(internal_tag_faults(module, &state.tysys, modules))
-            .collect();
-            for diagnostic in &faults {
-                let _ = logger.error_in(module_source, diagnostic.clone());
+            );
+            let sem = Self::owned_semantics(state, module_source);
+            for Misplaced { body, diagnostic } in misplaced {
+                let _ = logger.error_in(module_source, diagnostic);
+                match body {
+                    Some(body) => {
+                        sem.faulted_bodies.insert(body);
+                    }
+                    None => unsettled.push(module_source.clone()),
+                }
             }
-            faults.is_empty()
-        });
+        }
+        reify_eligible.retain(|module_source| !unsettled.contains(module_source));
+        // Nothing checked the text of a module reify leaves out for the copies
+        // reify makes of it in other modules: a default, an associated
+        // constant's value, a trait's default body. An impl in any module
+        // inherits a trait's default body, so each of its trait bodies is
+        // faulted; any other copy leaves the copying module out
+        // (`Reify::copying_from`).
+        let left_out: IndexSet<ModuleSource> = (sorted_sources.iter())
+            .filter(|source| walks_bodies_of(source) && !reify_eligible.contains(*source))
+            .cloned()
+            .collect();
+        for module_source in &left_out {
+            Self::owned_semantics(state, module_source)
+                .faulted_bodies
+                .extend(BodyKey::trait_defaults(&modules[module_source]));
+        }
 
         // Liveness — source-level reachability over every module's recorded
         // references, between `annotate_bodies` and `reify` (WEP 2026-05-26
@@ -2058,18 +2104,20 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     &state.module_semantics,
                     symbols,
                     modules,
+                    &left_out,
                 );
                 reify.coverage = state.coverage.as_ref();
                 reify.marks = state.marks.as_ref();
                 let mut reified = reify.reify_module(module, module_source.clone());
+                if reify.copied_left_out {
+                    continue;
+                }
                 // Every clean body reifies, live or not, so a check over its
                 // TIR sees a dead function too; only then is it pruned. The
                 // liveness graph traces bodies, global initializers, parameter
                 // defaults, and struct field defaults, so every call site reify
                 // emits keeps its callee.
-                if let Some(live) = prune_to {
-                    reified.functions.retain(|f| kept_by(live, &f.borrow()));
-                }
+                reified.functions.retain(|f| kept_by(prune_to, &f.borrow()));
                 result.insert(module_source.clone(), reified);
             }
         }

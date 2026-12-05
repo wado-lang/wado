@@ -14,7 +14,7 @@ pub use lockfile::{LOCK_FILENAME, LockFile, LockFileError, LockedPackage, Locked
 pub use manifest::{
     Dependency, DependencySource, FormatSettings, GitPin, Manifest, ManifestError, ManifestWarning,
     Package, TestSettings, Workspace, WorkspaceManifest, WorkspacePackage, WorldEntry,
-    read_workspace_members, registry_url, resolve_member,
+    check_git_directory, read_workspace_members, registry_url, resolve_member,
 };
 pub use metadata::{
     LICENSE_SECTION, MetadataSection, REPOSITORY_DIRECTORY_SECTION, license_ref_id,

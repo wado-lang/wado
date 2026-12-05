@@ -36,7 +36,7 @@ use crate::tir::{
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
 use crate::world_registry::GuestCallback;
-use crate::{Span, hashmap, tir, token};
+use crate::{Span, tir, token};
 
 /// An effect or resource **declaration**. `EffectMeta` carries its *template*
 /// operation list, shared across every instantiation. Call-site dispatch needs
@@ -1133,7 +1133,7 @@ fn build_resource_fallback_call(
         let receiver = iter.next().expect("instance op has receiver param");
         let rest: Vec<CallArg> = iter.map(|e| CallArg::new(e, false)).collect();
         TirExpr::new(
-            TirExprKind::method_call(Box::new(receiver), func_ref, vec![], rest),
+            TirExprKind::method_call(receiver, func_ref, vec![], rest),
             return_type,
             span,
         )
@@ -2314,7 +2314,7 @@ fn build_handler_op_closure(
             handler_type,
             span,
         );
-        TirExprKind::method_call(Box::new(receiver), template, vec![], arg_call_args)
+        TirExprKind::method_call(receiver, template, vec![], arg_call_args)
     } else {
         TirExprKind::Call {
             func: Box::new(static_handler_method_ref(
@@ -2363,7 +2363,7 @@ fn build_handler_op_closure(
             body: Box::new(body),
             captures,
             functor_id: None,
-            address_taken_locals: hashmap::IndexSet::default(),
+            address_taken_locals: Box::default(),
             // Synthetic dispatch closure; no body-level let-bindings.
             body_locals: Vec::new(),
         },
@@ -2428,21 +2428,29 @@ fn build_trap_closure(
     type_table: &std::rc::Rc<std::cell::RefCell<TypeTable>>,
 ) -> TirExpr {
     let span = synth_span();
-    let closure_params = op_closure_params(op, span);
-    let closure_ret = op.return_type;
-    let trap_call = unreachable_call(closure_ret, span);
-    let param_types: Vec<TypeId> = closure_params.iter().map(|p| p.type_id).collect();
+    op_stub_closure(op, unreachable_call(op.return_type, span), type_table)
+}
+
+/// A closure of `op`'s signature whose whole body is `body`: no captures and
+/// no locals of its own.
+fn op_stub_closure(
+    op: &TirEffectOp,
+    body: TirExpr,
+    type_table: &std::rc::Rc<std::cell::RefCell<TypeTable>>,
+) -> TirExpr {
+    let span = body.span;
+    let params = op_closure_params(op, span);
+    let param_types: Vec<TypeId> = params.iter().map(|p| p.type_id).collect();
     let func_type = type_table
         .borrow_mut()
-        .make_function(param_types, closure_ret, vec![]);
+        .make_function(param_types, op.return_type, vec![]);
     TirExpr::new(
         TirExprKind::Closure {
-            params: closure_params,
-            body: Box::new(trap_call),
+            params,
+            body: Box::new(body),
             captures: Vec::new(),
             functor_id: None,
-            address_taken_locals: hashmap::IndexSet::default(),
-            // Synthetic trap stub; no body-level let-bindings.
+            address_taken_locals: Box::default(),
             body_locals: Vec::new(),
         },
         func_type,
@@ -2464,7 +2472,6 @@ fn build_default_closure(
     type_table: &std::rc::Rc<std::cell::RefCell<TypeTable>>,
 ) -> TirExpr {
     let span = synth_span();
-    let closure_params = op_closure_params(op, span);
     let args = forwarded_args(op, span);
     let body = TirExpr::new(
         TirExprKind::Call {
@@ -2481,23 +2488,7 @@ fn build_default_closure(
         op.return_type,
         span,
     );
-
-    let param_types: Vec<TypeId> = closure_params.iter().map(|p| p.type_id).collect();
-    let func_type = type_table
-        .borrow_mut()
-        .make_function(param_types, op.return_type, vec![]);
-    TirExpr::new(
-        TirExprKind::Closure {
-            params: closure_params,
-            body: Box::new(body),
-            captures: Vec::new(),
-            functor_id: None,
-            address_taken_locals: hashmap::IndexSet::default(),
-            body_locals: Vec::new(),
-        },
-        func_type,
-        span,
-    )
+    op_stub_closure(op, body, type_table)
 }
 
 /// Build the stub for an operation a `..forward` block leaves out: call the
@@ -2511,33 +2502,14 @@ fn build_forward_closure(
     type_table: &std::rc::Rc<std::cell::RefCell<TypeTable>>,
 ) -> TirExpr {
     let span = synth_span();
-    let closure_params = op_closure_params(op, span);
     let args = forwarded_args(op, span);
-    let closure_ret = op.return_type;
     let wrapper_name = plan
         .wrapper_names
         .get(&op.name)
         .expect("wrapper name registered for every op in the plan")
         .clone();
-    let body = wrapper_call(wrapper_name, args, closure_ret, span, entry_source);
-
-    let param_types: Vec<TypeId> = closure_params.iter().map(|p| p.type_id).collect();
-    let func_type = type_table
-        .borrow_mut()
-        .make_function(param_types, closure_ret, vec![]);
-    TirExpr::new(
-        TirExprKind::Closure {
-            params: closure_params,
-            body: Box::new(body),
-            captures: Vec::new(),
-            functor_id: None,
-            address_taken_locals: hashmap::IndexSet::default(),
-            // Synthetic forwarding stub; no body-level let-bindings.
-            body_locals: Vec::new(),
-        },
-        func_type,
-        span,
-    )
+    let body = wrapper_call(wrapper_name, args, op.return_type, span, entry_source);
+    op_stub_closure(op, body, type_table)
 }
 
 /// Rewrite every effect-operation call site to route through a dispatch wrapper.

@@ -231,7 +231,7 @@ fn build_if(
     span: Span,
 ) -> TirExpr {
     let then_block = expr_to_block(body, span);
-    let else_block = else_expr.as_ref().map(|e| expr_to_block(e, span));
+    let else_block = else_expr.as_ref().map(|e| Box::new(expr_to_block(e, span)));
     TirExpr::new(
         TirExprKind::If {
             condition: Box::new(condition),

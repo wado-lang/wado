@@ -111,7 +111,7 @@ impl Monomorphizer {
                 type_args,
                 template,
             } => {
-                module_source.clone_from(&key.module_source);
+                (**module_source).clone_from(&key.module_source);
                 *name = mangled;
                 type_args.clear();
                 *template = None;

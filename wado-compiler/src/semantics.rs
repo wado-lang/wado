@@ -96,11 +96,13 @@ pub struct Semantics {
     pub(crate) fact_home: IndexMap<(AstId, FactKind), u32>,
     /// TIR modules produced by [`crate::elaborator::Elaborator::build_tir_from_state`].
     /// The batch compiler consumes these directly, and only when complete.
-    /// Otherwise a module is left out when its source has a syntax error, its
-    /// decl pass logged one, its walk logged one outside every body, or a
-    /// misplaced `unchecked` or `#[wire(tag)]` fault is in it. Each module kept
-    /// lacks the bodies whose walk logged an error, so its calls and reads may
-    /// name a function or global no module holds.
+    /// Otherwise a module is left out when its walk, its parse or a misplaced
+    /// `unchecked` logged an error outside every body, when its walk typed an
+    /// expression there with the error type, or when its reify
+    /// copies a default or an associated constant's value from a module left
+    /// out.
+    /// Each module kept lacks the bodies such an error stands in, so its calls
+    /// and reads may name a function or global no module holds.
     pub(crate) tir_modules: IndexMap<ModuleSource, TirModule>,
     /// Source-level liveness produced between `annotate_bodies` and `reify`.
     /// `dead_items` feeds the unused-diagnostics emitter; `emit_live` is the
@@ -1950,6 +1952,7 @@ mod tests {
     use futures::executor::block_on;
 
     use super::*;
+    use crate::affine_move_check::check_affine_moves_semantic;
     use crate::compiler_host::InMemoryCompilerHost;
     use crate::hashmap;
     use crate::load;
@@ -2251,7 +2254,7 @@ mod tests {
         let space = sem.modules[&sem.entry_module_source].ast_id_space();
         let call = Span {
             line: 2,
-            column: f.find("g(i)").expect("the call") + 1,
+            column: u32::try_from(f.find("g(i)").expect("the call") + 1).unwrap(),
             space,
             ..Span::default()
         };
@@ -2452,22 +2455,183 @@ mod tests {
         assert_eq!(kept, ["clean", "run"]);
     }
 
-    /// A trait's default body that its own reading rejects is not reified from
-    /// an impl's reading that happens to accept it.
-    #[test]
-    fn a_trait_body_the_trait_rejects_keeps_its_module_from_reify() {
+    /// The names of the functions `source`'s entry module reifies to, or `None`
+    /// where the module is left out.
+    fn reified(source: &str) -> Option<Vec<String>> {
         let host = InMemoryCompilerHost::new();
-        let sem = block_on(semantics(
+        let sem = block_on(semantics(source, &host, Some("entry.wado")));
+        assert!(!sem.is_complete());
+        let module = sem.tir_modules.get(&sem.entry_module_source)?;
+        Some(
+            module
+                .functions
+                .iter()
+                .map(|f| f.borrow().name.clone())
+                .collect(),
+        )
+    }
+
+    /// Each instance of an expanding declaration holds a larger one, so the
+    /// move check's walk through a value of one ends only at its refusal.
+    #[test]
+    fn the_move_check_ends_on_an_expanding_declaration() {
+        let host = InMemoryCompilerHost::new();
+        let source = "variant Direct<T> { Leaf(T), Deeper(Direct<List<T>>) }
+             export fn run() { let n: Direct<i32> = Direct::Leaf(1); let m = n; }";
+        let sem = block_on(semantics(source, &host, Some("entry.wado")));
+        assert!(check_affine_moves_semantic(&sem).is_empty());
+    }
+
+    /// A syntax error keeps only the body it stands in from reify.
+    #[test]
+    fn a_body_with_a_syntax_error_is_reified_without_its_siblings() {
+        let kept = reified(
+            "fn broken() -> i32 { let x = ; return 1; }
+             fn clean() -> i32 { return 1; }
+             export fn run() { broken(); clean(); }",
+        );
+        assert_eq!(kept.unwrap(), ["clean", "run"]);
+    }
+
+    /// A trait default body with a syntax error is left out of every impl
+    /// that inherits it, and a method's of its impl.
+    #[test]
+    fn a_method_with_a_syntax_error_is_reified_without_its_siblings() {
+        let kept = reified(
+            "trait T { fn f(&self) -> i32 { return ); } fn g(&self) -> i32 { return 2; } }
+             struct S {}
+             impl S { fn h(&self) -> i32 { return ]; } fn k(&self) -> i32 { return 3; } }
+             impl T for S {}
+             export fn run() { let s = S {}; s.f(); s.g(); s.h(); s.k(); }",
+        );
+        let kept = kept.unwrap();
+        let names: Vec<&str> = kept.iter().map(String::as_str).collect();
+        assert!(names.contains(&"run"), "{names:?}");
+        assert!(
+            ["::g", "::k"]
+                .iter()
+                .all(|kept| names.iter().any(|n| n.ends_with(kept))),
+            "{names:?}"
+        );
+        assert!(
+            !names
+                .iter()
+                .any(|n| n.ends_with("::f") || n.ends_with("::h")),
+            "{names:?}"
+        );
+    }
+
+    /// A trait default body its trait's reading rejects is left out of an impl
+    /// whose own reading happens to accept it.
+    #[test]
+    fn a_trait_body_the_trait_rejects_is_left_out_of_its_impls() {
+        let kept = reified(
             "trait T { fn f(&self) -> i32 { return self.g(); } }
              struct S {}
              impl S { fn g(&self) -> i32 { return 1; } }
              impl T for S {}
              export fn run() { let s = S {}; s.f(); }",
-            &host,
-            Some("entry.wado"),
-        ));
-        assert!(!sem.is_complete());
-        assert!(!sem.tir_modules.contains_key(&sem.entry_module_source));
+        );
+        let kept = kept.unwrap();
+        assert!(kept.iter().any(|n| n.ends_with("::g")), "{kept:?}");
+        assert!(!kept.iter().any(|n| n.ends_with("::f")), "{kept:?}");
+    }
+
+    /// A declaration that fails to resolve keeps from reify only the bodies
+    /// whose walk typed something with its error type.
+    #[test]
+    fn a_failed_declaration_keeps_only_its_error_typed_readers_from_reify() {
+        for (declarations, reader, reader_kept) in [
+            (
+                "variant Nested<T> { Leaf(T), Deeper(List<Nested<List<T>>>) }",
+                "let n: Nested<i32> = Nested::Leaf(1);",
+                true,
+            ),
+            (
+                "variant Direct<T> { Leaf(T), Deeper(Direct<List<T>>) }",
+                "let n: Direct<i32> = Direct::Leaf(1);",
+                true,
+            ),
+            (
+                "struct Chain<T> { value: T, next: Option<Chain<List<T>>> }",
+                "let c: Chain<i32> = Chain { value: 1, next: null }; let n = c.value.foo();",
+                false,
+            ),
+            (
+                "struct S {}
+                 impl S { fn twice(&self) -> i32 { return 1; } }
+                 impl S { fn twice(&self) -> i32 { return 2; } }",
+                "let n = S {}.twice();",
+                true,
+            ),
+        ] {
+            let kept = reified(&format!(
+                "{declarations}
+                 fn clean() -> i32 {{ return 1; }}
+                 fn reader() {{ {reader} }}
+                 export fn run() {{ clean(); reader(); }}"
+            ));
+            let kept = kept.unwrap_or_else(|| panic!("{declarations}"));
+            assert!(kept.iter().any(|n| n == "clean"), "{kept:?}");
+            assert!(kept.iter().any(|n| n == "run"), "{kept:?}");
+            let reader_was_kept = kept.iter().any(|n| n == "reader");
+            assert_eq!(reader_was_kept, reader_kept, "{declarations}: {kept:?}");
+        }
+    }
+
+    /// A syntax error anywhere in a global's initializer stands in it, past
+    /// where the initializer expression's own span ends.
+    #[test]
+    fn a_syntax_error_in_a_global_initializer_stands_in_it() {
+        for initializer in ["target = value(,)", "target = value as fn(i32, ,) -> i32"] {
+            let kept = reified(&format!(
+                "global mut target: i32 = 0;
+                 fn value(x: i32) -> i32 {{ return x; }}
+                 global init: () = {initializer};
+                 fn clean() -> i32 {{ return 1; }}
+                 export fn run() {{ clean(); }}"
+            ));
+            let kept = kept.unwrap_or_else(|| panic!("{initializer}"));
+            assert!(kept.iter().any(|n| n == "clean"), "{initializer}");
+        }
+    }
+
+    /// A declaration's own expression typed with the error type keeps its
+    /// module from reify, as an error outside every body does. A parameter
+    /// default is walked in its function's body and in each caller's, which
+    /// it faults instead.
+    #[test]
+    fn an_error_typed_declaration_expression_keeps_its_module_from_reify() {
+        let reified_with = |item: &str| {
+            reified(&format!(
+                "struct Chain<T> {{ value: T, next: Option<Chain<List<T>>> }}
+                 fn make() -> Chain<i32> {{ return Chain {{ value: 1, next: null }}; }}
+                 {item}
+                 fn clean() -> i32 {{ return 1; }}
+                 export fn run() {{ clean(); }}"
+            ))
+        };
+        for item in [
+            "struct Holder { x: i32 = make().value.foo() }",
+            "struct Limits {} impl Limits { const MAX: i32 = make().value.foo(); }
+             fn reads() -> i32 { return Limits::MAX; }",
+        ] {
+            assert_eq!(reified_with(item), None, "{item}");
+        }
+        assert_eq!(
+            reified_with(
+                "fn take(x: i32 = make().value.foo()) -> i32 { return x; }
+                 fn caller() -> i32 { return take(); }"
+            )
+            .unwrap(),
+            ["make", "clean", "run"]
+        );
+    }
+
+    /// A syntax error outside every body keeps its module from reify.
+    #[test]
+    fn a_syntax_error_outside_every_body_keeps_its_module_from_reify() {
+        assert_eq!(reified("struct S { x: }\n export fn run() { }"), None);
     }
 
     /// A test is named by its place among the module's tests, so a faulted

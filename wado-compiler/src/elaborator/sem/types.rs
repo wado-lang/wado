@@ -1085,7 +1085,7 @@ pub(crate) struct AssertCaptureInfo {
     /// The condition as source, quoted on the failure's `condition:` line.
     pub(crate) condition_source: String,
     /// 1-based line of the `assert`.
-    pub(crate) line: usize,
+    pub(crate) line: u32,
     pub(crate) slots: Vec<AssertSlot>,
 }
 

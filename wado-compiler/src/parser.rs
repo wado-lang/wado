@@ -484,7 +484,7 @@ impl Parser {
                 .tokens
                 .get(self.pos)
                 .map(|t| t.span.start)
-                .unwrap_or(usize::MAX);
+                .unwrap_or(u32::MAX);
             if self.comments[self.comment_cursor].span.start < next_token_start {
                 let mut leading: Vec<Comment> = Vec::new();
                 while self.comment_cursor < self.comments.len()
@@ -696,7 +696,7 @@ impl Parser {
             }
         }
 
-        let has_syntax_errors = !self.errors.is_empty();
+        let syntax_errors = self.errors.iter().map(|e| e.span).collect();
         let mut module = Module::with_metadata(
             Arc::clone(&self.source),
             items,
@@ -706,7 +706,7 @@ impl Parser {
             std::mem::take(&mut self.include_paths),
             self.ast_id_space,
             self.next_ast_id,
-            has_syntax_errors,
+            syntax_errors,
             std::mem::take(&mut self.contextual_keywords),
         );
         module.add_path_scopes(std::mem::take(&mut self.path_scopes));
@@ -2731,13 +2731,13 @@ impl Parser {
             let end_span = message
                 .as_ref()
                 .map_or_else(|| condition.span(), Expr::span);
-            clauses.push(Stmt::Assert(AssertStmt {
+            clauses.push(Stmt::Assert(Box::new(AssertStmt {
                 id,
                 condition,
                 message,
                 contract: true,
                 span: start_span.merge(&end_span),
-            }));
+            })));
         }
         Ok(clauses)
     }
@@ -3330,13 +3330,13 @@ impl Parser {
                 .map_or_else(|| condition.span(), Expr::span),
         )?;
 
-        Ok(Stmt::Assert(AssertStmt {
+        Ok(Stmt::Assert(Box::new(AssertStmt {
             id,
             condition,
             message,
             contract: false,
             span: start_span.merge(&semi_span),
-        }))
+        })))
     }
 
     fn parse_let_stmt(&mut self) -> ParseResult<Stmt> {
@@ -3410,7 +3410,7 @@ impl Parser {
             (None, end_span)
         };
 
-        Ok(Stmt::Let(LetStmt {
+        Ok(Stmt::Let(Box::new(LetStmt {
             id,
             attrs,
             pattern,
@@ -3420,7 +3420,7 @@ impl Parser {
             value,
             else_block,
             span: start_span.merge(&end_span),
-        }))
+        })))
     }
 
     fn parse_return_stmt(&mut self) -> ParseResult<Stmt> {
@@ -3470,13 +3470,13 @@ impl Parser {
         let id = self.alloc_ast_id();
         let (condition, then_block, else_block, span) =
             self.parse_if_parts(start_span, Self::parse_if_stmt)?;
-        Ok(Stmt::If(IfExpr {
+        Ok(Stmt::If(Box::new(IfExpr {
             id,
             condition,
             then_block,
             else_block,
             span,
-        }))
+        })))
     }
 
     /// An `if`'s condition and blocks from its `if` on, and its span. An
@@ -3661,12 +3661,12 @@ impl Parser {
         let body = self.parse_block()?;
         let span = start_span.merge(&body.span);
 
-        Ok(Stmt::While(WhileStmt {
+        Ok(Stmt::While(Box::new(WhileStmt {
             id,
             condition,
             body,
             span,
-        }))
+        })))
     }
 
     /// Parse for loop: either C-style or for-of
@@ -3702,14 +3702,14 @@ impl Parser {
                 let body = self.parse_block()?;
                 let span = start_span.merge(&body.span);
 
-                return Ok(Stmt::ForOf(ForOfStmt {
+                return Ok(Stmt::ForOf(Box::new(ForOfStmt {
                     id,
                     binding,
                     is_mut,
                     iterable,
                     body,
                     span,
-                }));
+                })));
             }
 
             // Not a for-of loop, backtrack and parse as C-style for
@@ -3769,14 +3769,14 @@ impl Parser {
         let body = self.parse_block()?;
         let span = start_span.merge(&body.span);
 
-        Ok(Stmt::For(ForStmt {
+        Ok(Stmt::For(Box::new(ForStmt {
             id,
             init,
             condition,
             update,
             body,
             span,
-        }))
+        })))
     }
 
     /// Parse infinite loop: `loop { body }`
@@ -4222,11 +4222,12 @@ impl Parser {
             self.advance();
             // Right-associative; recover a missing value operand in place.
             let value = self.parse_operand_or_recover(&mut Self::parse_assignment_expr)?;
+            let span = start_span.merge(&value.span());
             return Ok(Expr::Assign(Box::new(AssignExpr {
                 id: self.alloc_ast_id(),
                 target: self.assign_target(expr),
                 value,
-                span: start_span,
+                span,
             })));
         }
 
@@ -8115,6 +8116,7 @@ mod tests {
     };
     use crate::lexer::lex;
     use crate::name::minted_name;
+    use crate::token::widen;
     use crate::unparse::Unparser;
     use crate::{ast, format};
     use std::assert_matches;
@@ -8216,8 +8218,8 @@ mod tests {
         let Type::Generic(inner) = &outer.args[0] else {
             panic!("expected a generic argument");
         };
-        assert_eq!(&src[inner.span.start..inner.span.end], "List<i32>");
-        assert_eq!(&src[outer.span.start..outer.span.end], "List<List<i32>>");
+        assert_eq!(&src[inner.span.range()], "List<i32>");
+        assert_eq!(&src[outer.span.range()], "List<List<i32>>");
     }
 
     /// A parameter's span covers the whole parameter, and the parameter list's
@@ -8231,14 +8233,10 @@ mod tests {
             panic!("expected a function");
         };
         assert_eq!(
-            &src[func.params_span.start..func.params_span.end],
+            &src[func.params_span.range()],
             "(a: i32, c: fn(i32) -> i32, mut b: String = s)"
         );
-        let spans: Vec<&str> = func
-            .params
-            .iter()
-            .map(|p| &src[p.span.start..p.span.end])
-            .collect();
+        let spans: Vec<&str> = func.params.iter().map(|p| &src[p.span.range()]).collect();
         assert_eq!(
             spans,
             vec!["a: i32", "c: fn(i32) -> i32", "mut b: String = s"]
@@ -9265,7 +9263,7 @@ mod tests {
     /// does not index the file names the wrong text, or none at all.
     struct IdentPositions<'a> {
         source: &'a str,
-        found: Vec<(String, usize, usize)>,
+        found: Vec<(String, u32, u32)>,
     }
 
     impl AstVisitor<'_> for IdentPositions<'_> {
@@ -9273,7 +9271,7 @@ mod tests {
             if let Expr::Ident(ident) = expr {
                 let span = ident.span;
                 self.found.push((
-                    self.source[span.start..span.end].to_string(),
+                    self.source[span.range()].to_string(),
                     span.line,
                     span.column,
                 ));
@@ -9405,8 +9403,18 @@ mod tests {
                 .find(|e| e.message.contains(expected))
                 .unwrap_or_else(|| panic!("{template}: no `{expected}` in {errors:?}"));
             let want = source.find(blamed).expect("blamed substring");
-            assert_eq!(hit.span.start, want, "{template}: span {:?}", hit.span);
-            assert_eq!(hit.span.column, want + 1, "{template}: span {:?}", hit.span);
+            assert_eq!(
+                hit.span.range().start,
+                want,
+                "{template}: span {:?}",
+                hit.span
+            );
+            assert_eq!(
+                widen(hit.span.column),
+                want + 1,
+                "{template}: span {:?}",
+                hit.span
+            );
         }
     }
 
@@ -9440,8 +9448,7 @@ mod tests {
             .find(|e| e.message.contains("empty interpolation expression"))
             .unwrap_or_else(|| panic!("no empty-interpolation error in {errors:?}"));
         let want = source.find("${}").expect("interpolation");
-        assert_eq!(hit.span.start, want, "span {:?}", hit.span);
-        assert_eq!(hit.span.end, want + 2, "span {:?}", hit.span);
+        assert_eq!(hit.span.range(), want..want + 2, "span {:?}", hit.span);
     }
 
     /// A path directly before a template literal tags it; the tag may be
@@ -9992,7 +9999,7 @@ line 2
 
     /// Extract the substring covered by `span` (byte offsets).
     fn slice<'a>(source: &'a str, span: &Span) -> &'a str {
-        &source[span.start..span.end]
+        &source[span.range()]
     }
 
     #[test]
@@ -10466,10 +10473,7 @@ line 2
             };
             let rest = impl_block.rest.expect("a rest clause");
             assert_eq!(rest.kind, kind);
-            assert_eq!(
-                &source[rest.keyword_span.start..rest.keyword_span.end],
-                word
-            );
+            assert_eq!(&source[rest.keyword_span.range()], word);
         }
     }
 
@@ -10733,7 +10737,7 @@ line 2
         let read: Vec<(usize, &str)> = module
             .contextual_keywords()
             .iter()
-            .map(|span| (span.start, &source[span.start..span.end]))
+            .map(|span| (span.range().start, &source[span.range()]))
             .collect();
         assert_eq!(
             read,

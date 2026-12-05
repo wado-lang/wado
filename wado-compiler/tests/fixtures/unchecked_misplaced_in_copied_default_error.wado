@@ -1,0 +1,18 @@
+// A misplaced `unchecked` in a default reaches every body that copies it: one
+// copied through a field default that calls the function, and one marking a
+// closure call, which no `contract` binds.
+use { answer, closure_answer } from "./sub/unchecked_misplaced_in_copied_default_lib.wado";
+
+struct Holder {
+    value: i32 = answer(),
+}
+
+export fn run() {
+    let holder = Holder {};
+    let n = closure_answer();
+}
+
+__DATA__
+{
+  "compile_error": "`unchecked` marks a call to a function with a `contract` clause"
+}
