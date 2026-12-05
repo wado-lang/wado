@@ -17,7 +17,6 @@ use crate::ast::{
     world_import_of,
 };
 use crate::bail_with;
-use crate::ownership::tir_modes::Consumed;
 use crate::builtin_registry::BuiltinRegistry;
 use crate::compiler_host::{Code, CompilerHost, DiagnosticSpan};
 use crate::compiler_item::CompilerItem;
@@ -26,6 +25,7 @@ use crate::coverage::{CoverageMap, CoverageScope};
 use crate::effect_check::OwnedEffectData;
 use crate::logger::{Bail, Logger, ModuleDiag};
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
+use crate::ownership::tir_modes::Consumed;
 use crate::pgo::{Applied, MarkMap};
 use crate::symbol::SymbolTable;
 use crate::tir::{TirModule, TypeId};
