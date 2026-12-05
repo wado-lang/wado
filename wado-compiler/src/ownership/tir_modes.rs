@@ -188,7 +188,7 @@ impl<'f, F: TirFacts> TirModeWalk<'f, F> {
                 condition,
                 then_block,
                 else_block,
-            } => self.branches(condition, then_block, else_block.as_ref(), mode),
+            } => self.branches(condition, then_block, else_block.as_deref(), mode),
             TirStmtKind::LabeledBlock { label, block } => self.labeled(label, block, mode),
             _ => self.stmt(tail),
         }
@@ -232,7 +232,7 @@ impl<'f, F: TirFacts> TirModeWalk<'f, F> {
                 condition,
                 then_block,
                 else_block,
-            } => self.branches(condition, then_block, else_block.as_ref(), Consume),
+            } => self.branches(condition, then_block, else_block.as_deref(), Consume),
             TirStmtKind::Loop { body } => self.valued_block(body, Consume),
             TirStmtKind::LabeledBlock { label, block } => self.labeled(label, block, Consume),
             TirStmtKind::VariadicForOf { iterable, body, .. } => {
@@ -316,7 +316,7 @@ impl<'f, F: TirFacts> TirModeWalk<'f, F> {
                 condition,
                 then_branch,
                 else_branch,
-            } => self.branches(condition, then_branch, else_branch.as_ref(), mode),
+            } => self.branches(condition, then_branch, else_branch.as_deref(), mode),
             TirExprKind::Match {
                 expr: scrutinee,
                 arms,
