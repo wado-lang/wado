@@ -3509,7 +3509,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                         if exp >= 1000000000000000_i64 {
                             break $inline_push_exponent_digit_21: exp;
                         }
-                        break $inline_push_exponent_digit_21: (exp * 10_i64) + builtin::i64_extend_i32_s(d_29);
+                        break $inline_push_exponent_digit_21: (exp * 10_i64) + builtin::i64_extend_i32_u(d_29);
                     };
                     pos = pos + 1;
                     continue l467;
@@ -3762,7 +3762,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
     let new_used: i32;
     let start_9: i32;
     if c <u 128 {
-        c = c & 255;
         if @unlikely(local.tee new_used(self.used + 1) > builtin::array_len(self.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
@@ -4821,15 +4820,37 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let i: i32;
     let new_used: i32;
     let start_13: i32;
+<<<<<<< HEAD
     let $licm_repr_31: ref Array<u8>;
     let $licm_arith_32: bool;
     let $licm_arith_33: u8;
     let $hfs_used_34: i32;
+||||||| 0aa58c7fda3d
+    let $licm_repr_30: ref Array<u8>;
+    let $licm_arith_31: bool;
+    let $licm_arith_32: u8;
+    let $hfs_used_33: i32;
+=======
+    let $licm_repr_30: ref Array<u8>;
+    let $licm_arith_31: bool;
+    let $hfs_used_33: i32;
+>>>>>>> origin/main
     i = 0;
+<<<<<<< HEAD
     $licm_repr_31 = self.repr;
     $licm_arith_32 = c <u 128;
     $licm_arith_33 = c & 255;
     $hfs_used_34 = self.used;
+||||||| 0aa58c7fda3d
+    $licm_repr_30 = self.repr;
+    $licm_arith_31 = c <u 128;
+    $licm_arith_32 = c & 255;
+    $hfs_used_33 = self.used;
+=======
+    $licm_repr_30 = self.repr;
+    $licm_arith_31 = c <u 128;
+    $hfs_used_33 = self.used;
+>>>>>>> origin/main
     b624: block {
         l625: loop {
             if i >= n {
@@ -4844,9 +4865,19 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
                         $licm_repr_31 = self.repr;
                     }
+<<<<<<< HEAD
                     start_13 = $hfs_used_34;
                     $hfs_used_34 = new_used;
                     builtin::array_set_u8($licm_repr_31, start_13, $licm_arith_33);
+||||||| 0aa58c7fda3d
+                    start_13 = $hfs_used_33;
+                    $hfs_used_33 = new_used;
+                    builtin::array_set_u8($licm_repr_30, start_13, $licm_arith_32);
+=======
+                    start_13 = $hfs_used_33;
+                    $hfs_used_33 = new_used;
+                    builtin::array_set_u8($licm_repr_30, start_13, c);
+>>>>>>> origin/main
                     break $inline_core_prelude_string_wado_String__push_0;
                 }
                 if @unlikely(($hfs_used_34 + 4) > builtin::array_len($licm_repr_31)) {

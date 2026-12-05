@@ -2425,7 +2425,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
     let new_used: i32;
     let start_9: i32;
     if c <u 128 {
-        c = c & 255;
         if @unlikely(local.tee new_used(self.used + 1) > builtin::array_len(self.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
@@ -3428,10 +3427,21 @@ fn "core:uuid/core:uuid/Uuid::write_to$sroa[self.bytes]"(self, out) {
                 i8x16.extract_lane_u(14, self);
             };
             $inline_core_prelude_string_wado_String__push_8: block {
+<<<<<<< HEAD
                 start_20 = (new_used_19 >> 4) & 15;
                 if local.tee start_20(select char(start_20 < 10, (48 + (start_20 & 255)) & 255, (97 + ((start_20 - 10) & 255)) & 255)) <u 128 {
                     start_20 = start_20 & 255;
                     if @unlikely(local.tee new_used_58($hfs_used_122 + 1) > builtin::array_len($licm_repr_121)) {
+||||||| 0aa58c7fda3d
+                start_18 = (new_used_17 >> 4) & 15;
+                if local.tee start_18(select char(start_18 < 10, (48 + (start_18 & 255)) & 255, (97 + ((start_18 - 10) & 255)) & 255)) <u 128 {
+                    start_18 = start_18 & 255;
+                    if @unlikely(local.tee new_used_53($hfs_used_112 + 1) > builtin::array_len($licm_repr_111)) {
+=======
+                start_18 = (new_used_17 >> 4) & 15;
+                if local.tee start_18(select char(start_18 < 10, (48 + start_18) & 255, (97 + (start_18 - 10)) & 255)) <u 128 {
+                    if @unlikely(local.tee new_used_53($hfs_used_112 + 1) > builtin::array_len($licm_repr_111)) {
+>>>>>>> origin/main
                         cold_path;
                         out.used = $hfs_used_122;
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used_58);
@@ -3457,10 +3467,21 @@ fn "core:uuid/core:uuid/Uuid::write_to$sroa[self.bytes]"(self, out) {
                 $hfs_used_122 = $hfs_used_122 + "core:prelude/string.wado/encode_char"($licm_repr_121, $hfs_used_122, start_20);
             };
             $inline_core_prelude_string_wado_String__push_18: block {
+<<<<<<< HEAD
                 new_used_19 = new_used_19 & 15;
                 if local.tee new_used_19(select char(new_used_19 < 10, (48 + (new_used_19 & 255)) & 255, (97 + ((new_used_19 - 10) & 255)) & 255)) <u 128 {
                     new_used_19 = new_used_19 & 255;
                     if @unlikely(local.tee start_20($hfs_used_122 + 1) > builtin::array_len($licm_repr_121)) {
+||||||| 0aa58c7fda3d
+                new_used_17 = new_used_17 & 15;
+                if local.tee new_used_17(select char(new_used_17 < 10, (48 + (new_used_17 & 255)) & 255, (97 + ((new_used_17 - 10) & 255)) & 255)) <u 128 {
+                    new_used_17 = new_used_17 & 255;
+                    if @unlikely(local.tee start_18($hfs_used_112 + 1) > builtin::array_len($licm_repr_111)) {
+=======
+                new_used_17 = new_used_17 & 15;
+                if local.tee new_used_17(select char(new_used_17 < 10, (48 + new_used_17) & 255, (97 + (new_used_17 - 10)) & 255)) <u 128 {
+                    if @unlikely(local.tee start_18($hfs_used_112 + 1) > builtin::array_len($licm_repr_111)) {
+>>>>>>> origin/main
                         cold_path;
                         out.used = $hfs_used_122;
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, start_20);

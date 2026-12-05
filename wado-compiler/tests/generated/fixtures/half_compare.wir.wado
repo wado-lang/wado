@@ -595,7 +595,7 @@ fn "half_compare.wado/run"() {
         exp_244 = ($v_0 >>u 23) & 255;
         $v_0 = $v_0 & 8388607;
         if exp_244 == 255 {
-            break $inline_f16__from_f32_spec2_0: ((($v_1 | 31744) & 65535) | select u16($v_0 == 0, 0, 512)) & 65535;
+            break $inline_f16__from_f32_spec2_0: (($v_1 | 31744) | select u16($v_0 == 0, 0, 512)) & 65535;
         }
         if local.tee exp_244(exp_244 - 112) >= 31 {
             break $inline_f16__from_f32_spec2_0: ($v_1 | 31744) & 65535;
@@ -652,7 +652,7 @@ fn "half_compare.wado/run"() {
         exp_244 = ($v_0 >>u 23) & 255;
         $v_0 = $v_0 & 8388607;
         if exp_244 == 255 {
-            break $inline_f16__from_f32_spec4_1: ((($v_1 | 31744) & 65535) | select u16($v_0 == 0, 0, 512)) & 65535;
+            break $inline_f16__from_f32_spec4_1: (($v_1 | 31744) | select u16($v_0 == 0, 0, 512)) & 65535;
         }
         if local.tee exp_244(exp_244 - 112) >= 31 {
             break $inline_f16__from_f32_spec4_1: ($v_1 | 31744) & 65535;
@@ -790,7 +790,7 @@ f16::from_f32(3.0): "), used: 21 }, s4: struct.new "core:prelude/string.wado//St
         exp_244 = ($v_0 >>u 23) & 255;
         $v_0 = $v_0 & 8388607;
         if exp_244 == 255 {
-            break $inline_f16__from_f32_spec6_2: ((($v_1 | 31744) & 65535) | select u16($v_0 == 0, 0, 512)) & 65535;
+            break $inline_f16__from_f32_spec6_2: (($v_1 | 31744) | select u16($v_0 == 0, 0, 512)) & 65535;
         }
         if local.tee exp_244(exp_244 - 112) >= 31 {
             break $inline_f16__from_f32_spec6_2: ($v_1 | 31744) & 65535;
@@ -2680,7 +2680,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
     let $load_0: i32;
     if c <u 128 {
-        "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self, c & 255);
+        "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self, c);
         return;
     }
     if @unlikely((local.tee $load_0(self.used) + 4) > builtin::array_len(self.repr)) {
@@ -3528,7 +3528,6 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
     let $licm_arith_49: i32;
     let $licm_repr_50: ref Array<u8>;
     if local.tee fill_len("core:prelude/primitive.wado/char::len_utf8$sroa[self.value]"(c)) == 1 {
-        c = c & 255;
         fill_len = 0;
         b403: block {
             l404: loop {
@@ -3608,7 +3607,7 @@ fn "core:prelude/half.wado/f16::from_f32$spec0$dae[v]"() {
     exp = (bits_0 >>u 23) & 255;
     bits_0 = bits_0 & 8388607;
     if exp == 255 {
-        return (((sign | 31744) & 65535) | select u16(bits_0 == 0, 0, 512)) & 65535;
+        return ((sign | 31744) | select u16(bits_0 == 0, 0, 512)) & 65535;
     }
     if local.tee exp(exp - 112) >= 31 {
         return (sign | 31744) & 65535;
@@ -3655,7 +3654,7 @@ fn "core:prelude/half.wado/f16::from_f32$spec1$dae[v]"() {
     exp = (bits_0 >>u 23) & 255;
     bits_0 = bits_0 & 8388607;
     if exp == 255 {
-        return (((sign | 31744) & 65535) | select u16(bits_0 == 0, 0, 512)) & 65535;
+        return ((sign | 31744) | select u16(bits_0 == 0, 0, 512)) & 65535;
     }
     if local.tee exp(exp - 112) >= 31 {
         return (sign | 31744) & 65535;
@@ -3702,7 +3701,7 @@ fn "core:prelude/half.wado/f16::from_f32$spec3$dae[v]"() {
     exp = (bits_0 >>u 23) & 255;
     bits_0 = bits_0 & 8388607;
     if exp == 255 {
-        return (((sign | 31744) & 65535) | select u16(bits_0 == 0, 0, 512)) & 65535;
+        return ((sign | 31744) | select u16(bits_0 == 0, 0, 512)) & 65535;
     }
     if local.tee exp(exp - 112) >= 31 {
         return (sign | 31744) & 65535;
@@ -3749,7 +3748,7 @@ fn "core:prelude/half.wado/f16::from_f32$spec5$dae[v]"() {
     exp = (bits_0 >>u 23) & 255;
     bits_0 = bits_0 & 8388607;
     if exp == 255 {
-        return (((sign | 31744) & 65535) | select u16(bits_0 == 0, 0, 512)) & 65535;
+        return ((sign | 31744) | select u16(bits_0 == 0, 0, 512)) & 65535;
     }
     if local.tee exp(exp - 112) >= 31 {
         return (sign | 31744) & 65535;

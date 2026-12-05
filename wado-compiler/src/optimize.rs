@@ -34,6 +34,7 @@ mod extract;
 mod field_facts;
 mod field_scalarize;
 mod gate;
+mod guarded_narrowing;
 mod heap_effect;
 mod identity_cast;
 mod if_chain_to_match;
@@ -367,12 +368,15 @@ fn shape_for_wir(
 
     // Freeze re-emittable pure arithmetic (constants / local reads composed by
     // Binary/Unary/Cast) into operand values, materialised by the WIR
-    // extractor. Runs last so no binary-walking pass sees the promoted form;
+    // extractor. Runs after every binary-walking pass, so none sees the promoted form;
     // orphaned arith / local-read nodes become unreachable from the skeleton
     // root and are simply not emitted. (`FieldAccess` promotion ran above,
     // after SROA.)
     run_pass("nir/freeze_pure_arith", project, profiler, |p| {
         extract::freeze_pure_arith(p, exec, &mut bindings, None)
+    });
+    run_pass("nir/exact_narrowing", project, profiler, |p| {
+        guarded_narrowing::lower_exact_narrowings(p, exec)
     });
 }
 

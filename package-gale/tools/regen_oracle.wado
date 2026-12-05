@@ -226,7 +226,7 @@ ${tests}`;
         Some(path) => path,
         null => "target/debug/wado",
     };
-    if let Err(e) = Command::new(wado_bin).args(["format", "-w", out]).read() {
+    if let Err(e) = Command::new(wado_bin).args(["format", "--apply", out]).read() {
         return Err(`${e}`);
     }
     eprintln(`// ${target.key}: ${count} cases, ${todo} #[TODO] (Gale diverges from ANTLR4).`);

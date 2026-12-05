@@ -1,0 +1,115 @@
+// A narrowing cast widened back, `x as u16 as u64`, is `x` where a guard
+// already holds `x` in `u16`'s range: the mask it lowers to changes nothing.
+// Each function below is one guard shape; each `_unproven` twin leaves a value
+// the mask does change, so the mask stays and the result is truncated.
+
+use { println, Stdout } from "core:cli";
+
+#[inline("never")]
+fn then_branch(arg: u64) -> u64 {
+    if arg <= 0xffff {
+        return arg as u16 as u64;
+    }
+    return 0;
+}
+
+#[inline("never")]
+fn else_branch(arg: u64) -> u64 {
+    if arg > 0xff {
+        return 1;
+    } else {
+        return arg as u8 as u64;
+    }
+}
+
+#[inline("never")]
+fn early_exit(arg: u64) -> u64 {
+    if arg >= 0x1_0000_0000 {
+        return 2;
+    }
+    return arg as u32 as u64;
+}
+
+#[inline("never")]
+fn panic_guard(arg: u64) -> u64 {
+    if arg > 0xff {
+        panic("out of range");
+    }
+    return arg as u8 as u64;
+}
+
+#[inline("never")]
+fn signed_conjunction(x: i64) -> i64 {
+    if x >= 0 && x < 256 {
+        return x as u8 as i64;
+    }
+    return -1;
+}
+
+#[inline("never")]
+fn widened_elsewhere(arg: u64) -> u32 {
+    if arg <= 0xffff {
+        return arg as u16 as u32;
+    }
+    return 0;
+}
+
+#[inline("never")]
+fn signed_unproven(x: i64) -> i64 {
+    if x < 256 {
+        return x as u8 as i64;
+    }
+    return -1;
+}
+
+#[inline("never")]
+fn written_unproven(arg: u64) -> u64 {
+    let mut a = arg;
+    if a <= 0xff {
+        a += 0x1000;
+        return a as u8 as u64;
+    }
+    return 0;
+}
+
+#[inline("never")]
+fn push_be_head(buf: &mut ByteList, arg: u64) {
+    if arg <= 0xffff {
+        buf.push_be(arg as u16);
+    } else if arg <= 0xffffffff {
+        buf.push_be(arg as u32);
+    }
+}
+
+export fn run() with Stdout {
+    println(`${then_branch(builtin::black_box(0xabcd))}`);
+    println(`${else_branch(builtin::black_box(0xab))}`);
+    println(`${early_exit(builtin::black_box(0xdeadbeef))}`);
+    println(`${panic_guard(builtin::black_box(0x7f))}`);
+    println(`${signed_conjunction(builtin::black_box(200))}`);
+    println(`${widened_elsewhere(builtin::black_box(0xffff))}`);
+    println(`${signed_unproven(builtin::black_box(-2))}`);
+    println(`${written_unproven(builtin::black_box(0x12))}`);
+    let mut buf: ByteList = [];
+    push_be_head(&mut buf, builtin::black_box(0x1234));
+    push_be_head(&mut buf, builtin::black_box(0x56789abc));
+    println(`${buf:?}`);
+}
+
+__DATA__
+{
+    "stdout": "43981\n171\n3735928559\n127\n200\n65535\n254\n18\n[18, 52, 86, 120, 154, 188] as ByteList\n",
+    "wir_pass": {"O2": ["nir/peephole/guarded_narrowing", "nir/exact_narrowing", "wir/drop_undemanded_masks"]},
+    "wir_contrast": {"O2": [{"a += 0x1000;": ""}]},
+    "wir_lines": {
+        "O2": [
+            {"contains": ["return arg;"], "count": 4},
+            {"contains": ["return x;"], "count": 1},
+            {"contains": ["return builtin::i32_wrap_i64(arg);"], "count": 1},
+            {"contains": ["& 65535"], "count": 0},
+            {"contains": ["i64_extend_i32_u(builtin::i32_wrap_i64(arg))"], "count": 0},
+            {"contains": ["return builtin::i64_extend_i32_u(builtin::i32_wrap_i64(x) & 255);"], "count": 1},
+            {"contains": ["builtin::i32_wrap_i64(arg + 4096_i64) & 255"], "count": 1}
+        ]
+    }
+}

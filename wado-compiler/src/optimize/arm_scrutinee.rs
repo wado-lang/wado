@@ -5,10 +5,10 @@
 //! it.
 
 use crate::const_eval::Value;
-use crate::nir_arena::{ExprId, ExprKind, NodeRef, Operand, StmtKind};
+use crate::nir_arena::{ExprId, ExprKind, NodeRef, Operand};
 use crate::nir_engine::{Engine, Rule};
 
-use super::arena_query::PureShape;
+use super::arena_query::{PureShape, bound_once};
 use super::match_to_switch::{CaseKey, case_key};
 use super::writes::Summaries;
 
@@ -92,18 +92,7 @@ fn bound_value(engine: &mut Engine, scrutinee: ExprId, matched: ExprId) -> Optio
     let ExprKind::Local { index, .. } = engine.body.exprs[scrutinee].kind else {
         return None;
     };
-    if !engine.local_has_one_version(index) {
-        return None;
-    }
-    let def = engine.local_def(index)?;
-    let StmtKind::Let {
-        is_mut: false,
-        value: Some(value),
-        ..
-    } = engine.body.stmts[def].kind
-    else {
-        return None;
-    };
+    let (def, value) = bound_once(engine, index)?;
     let Some(NodeRef::Stmt(held)) = engine.parent_of(NodeRef::Expr(matched)) else {
         return None;
     };

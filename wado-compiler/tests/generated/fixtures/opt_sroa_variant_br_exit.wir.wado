@@ -4191,7 +4191,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                             if exp >= 1000000000000000_i64 {
                                 break $inline_push_exponent_digit_40: exp;
                             }
-                            break $inline_push_exponent_digit_40: (exp * 10_i64) + builtin::i64_extend_i32_s(d_29);
+                            break $inline_push_exponent_digit_40: (exp * 10_i64) + builtin::i64_extend_i32_u(d_29);
                         };
                         pos_5 = pos_5 + 1;
                         continue l578;
@@ -4210,7 +4210,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                             if exp >= 1000000000000000_i64 {
                                 break $inline_push_exponent_digit_40: exp;
                             }
-                            break $inline_push_exponent_digit_40: (exp * 10_i64) + builtin::i64_extend_i32_s(d_29);
+                            break $inline_push_exponent_digit_40: (exp * 10_i64) + builtin::i64_extend_i32_u(d_29);
                         };
                         pos_5 = pos_5 + 1;
                         continue l581;
@@ -4616,7 +4616,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
     let start: i32;
     if c <u 128 {
-        c = c & 255;
         start = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 1);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self, start, c);
         return;
