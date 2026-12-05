@@ -174,6 +174,12 @@ pub affine trait Backend: Graph + RefMut with _ {
         return null;
     }
 
+    /// Holds `weight`, every expert of the weight at `place` of the layer whose
+    /// host step is `step`, where [`Self::experts_on_host`] answers.
+    fn held_on_host(&mut self, _step: i32, _place: i32, _weight: &HostWeight) {
+        panic("a backend that holds no experts on the host is handed none");
+    }
+
     /// The `count` weights a pass reads, `load(at)` the `at`th on the host,
     /// which the parameters `record` records take from its `first` on: each
     /// laid out from its stored bytes for the operations the recorded pass

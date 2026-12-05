@@ -118,8 +118,9 @@ use {
     runs_by_picks,
 } from "./experts.wado";
 use { HostWeight, stored_bytes } from "./weight.wado";
-use { ExpertsOnHost, HostProjection, computes_on_host, expert_row } from "./cpu_experts.wado";
+use { ExpertsOnHost, computes_on_host } from "./cpu_experts.wado";
 use { LinearArray } from "core:linear";
+use { Responder } from "core:message";
 
 /// A pass recorded once per shape class and planned into kernels, which each
 /// call launches, and the values of the nodes that read no argument, kept on
@@ -334,16 +335,15 @@ impl Backend for WebGpuBackend {
         self.written_slot(on_device(pool).unwrap(), slot, &row);
     }
 
-    fn experts_on_host(&mut self, quantized: &Quantized, pool: &Any<WebGpuBackend>) -> Option<&mut ExpertsOnHost> {
+    fn experts_on_host(&mut self, quantized: &Quantized, _pool: &Any<WebGpuBackend>) -> Option<&mut ExpertsOnHost> {
         if !computes_on_host(quantized) {
             return null;
         }
-        let buffer = on_device(pool).unwrap().slot;
-        if !self.experts_on_host_at.contains_key(buffer) {
-            self.experts_on_host_at[buffer] = self.experts_on_host.len();
-            self.experts_on_host.push(ExpertsOnHost::new());
-        }
-        return Option::Some(&mut self.experts_on_host[self.experts_on_host_at[buffer]]);
+        return Option::Some(&mut self.experts_on_host);
+    }
+
+    fn held_on_host(&mut self, step: i32, place: i32, weight: &HostWeight) with Responder {
+        self.experts_on_host.held(step, place, weight);
     }
 }
 
@@ -897,7 +897,7 @@ impl Graph for WebGpuBackend {
         held: &Held<WebGpuBackend>,
         ffn: &[Projection<WebGpuBackend, E>, Projection<WebGpuBackend, E>],
         experts: &Experts,
-    ) -> Placed<f32, [Picked, Hidden]> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+    ) -> Placed<f32, [Picked, Hidden]> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, Responder) {
         if runs_by_picks(self, rows, routing, experts)
             && let Some(mixed) = by_picks(self, rows, routing, held, ffn, experts) {
             return Placed::Device(mixed);
@@ -916,7 +916,7 @@ fn by_picks<E: Float>(
     held: &Held<WebGpuBackend>,
     ffn: &[Projection<WebGpuBackend, E>, Projection<WebGpuBackend, E>],
     experts: &Experts,
-) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, Responder) {
     let picks = g.host(&routing.picks).data;
     let slots = g.host(&held.slots).data;
     let k = experts.k;
@@ -971,23 +971,29 @@ fn by_picks<E: Float>(
         g.flush();
         let up_at = ProjectionNode::of(&ffn.0).places(0);
         let down_at = ProjectionNode::of(&ffn.1).places(up_at.end);
-        // The layer's first pool, as `HeldExperts` hands `experts_on_host`.
-        let host = &g.experts_on_host[g.experts_on_host_at[up.packed.slot]];
-        let host_up = host_projection(host, &up_at, up.shape, experts.step);
-        let host_down = host_projection(host, &down_at, down.shape, experts.step);
         let hidden = x.extents[1];
+        // The picks the host computes, each by its place among the tokens'.
+        let mut computed_picks: List<i32> = [];
+        let mut rows: List<List<f32>> = [];
+        let mut chosen: List<i32> = [];
+        for let pick of 0..<tokens * k {
+            if slot_of(pick) < 0 && host_weights[pick] > 0.0 {
+                let t = pick / k;
+                computed_picks.push(pick);
+                rows.push(host_rows[t * hidden..<(t + 1) * hidden].to_list());
+                chosen.push(picks[pick] as i32);
+            }
+        }
+        let outs = g.experts_on_host.outputs(&up_at, &down_at, up.shape, down.shape, experts, &rows, &chosen);
+        let mut next = 0;
         for let t of 0..<tokens {
             let mut sum = List::<f32>::filled(hidden, 0.0);
-            let row = host_rows[t * hidden..<(t + 1) * hidden].to_list();
-            for let j of 0..<k {
-                let weight = host_weights[t * k + j];
-                if slot_of(t * k + j) >= 0 || !(weight > 0.0) {
-                    continue;
-                }
-                let out = expert_row(&host_up, &host_down, picks[t * k + j] as i32, &row, experts);
+            while next < computed_picks.len() && computed_picks[next] / k == t {
+                let weight = host_weights[computed_picks[next]];
                 for let i of 0..<hidden {
-                    sum[i] += weight * out[i];
+                    sum[i] += weight * outs[next][i];
                 }
+                next += 1;
             }
             let computed = g.upload(&Tensor::<f32, [Picked, Hidden]> {
                 data: sum,
@@ -1008,26 +1014,6 @@ fn by_picks<E: Float>(
         });
     }
     return Option::Some(g.device_view(&mixed.unwrap()));
-}
-
-/// A projection of every expert of the layer whose host step is `step`, as
-/// `host` holds it at `at` among the layer's weights.
-fn host_projection(host: &ExpertsOnHost, at: &ProjectionPlaces, shape: ProjectionShape, step: i32) -> HostProjection {
-    let scales = host.of(step, at.scales);
-    return HostProjection {
-        packed: host.of(step, at.packed).bytes(),
-        scales: scales.bytes(),
-        bias: match at.bias {
-            Some(b) => Option::Some(host.of(step, b).bytes()),
-            null => null,
-        },
-        zero_points: match at.zero_points {
-            Some(z) => Option::Some(host.of(step, z).bytes()),
-            null => null,
-        },
-        kind: scales.kind,
-        shape,
-    };
 }
 
 /// `p`'s pools on the device.
@@ -1118,7 +1104,7 @@ internal fn contracted_axes(recorded: &Recorded, first: i32, count: i32) -> List
 
 /// What `Cpu` computed, which is never a weight it keeps.
 fn hosted<E: Element, Axes>(t: CpuTensor<E, Axes>) -> Placed<E, Axes> {
-    return Placed::Host(t.into_value());
+    return Placed::Host(*t.value());
 }
 
 /// The products of each `Joined` and `Paired` launch `recorded` plans into,

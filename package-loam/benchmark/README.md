@@ -173,10 +173,10 @@ llama.cpp is the arm to reach. It keeps the experts of the first layers on the
 CPU, as its `--n-cpu-moe` does, and the rest on the device; with none on the
 CPU, the device runs out of memory. Its release reads ggml-org's MXFP4 GGUF,
 the precision OpenAI released the experts in. Loam reads the `q4f16` export
-`example/gpt-oss-20b/fetch.sh` downloads, holds 5 GB of its experts on the
-device and all of them in host memory. The prompt writes the rest to the
-device as it picks them. A generated token writes at most 2 of them a layer,
-and computes the others on one host core.
+`example/gpt-oss-20b/fetch.sh` downloads and holds 5 GB of its experts on the
+device. The prompt writes the rest to the device from the files as it picks
+them. A generated token writes none, and computes them on workers, one for
+every two hardware threads, each holding its share of every expert's rows.
 
 | Arm                  | Program                                                        |
 | -------------------- | -------------------------------------------------------------- |
@@ -191,4 +191,4 @@ the first 8 that `example/gpt-oss-20b/generate.json` records.
 | llama.cpp Vulkan, 10 layers on the CPU | 40.35 tokens/s |  793.142 ms | 1.00x   |
 | llama.cpp Vulkan, 14 layers on the CPU | 33.48 tokens/s |  955.899 ms | 1.21x   |
 | llama.cpp Vulkan, 24 layers on the CPU | 22.29 tokens/s | 1435.814 ms | 1.81x   |
-| **Loam** `WebGpuBackend`               |  9.82 tokens/s | 3257.547 ms | 4.11x   |
+| **Loam** `WebGpuBackend`               | 12.43 tokens/s | 2575.125 ms | 3.25x   |

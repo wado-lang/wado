@@ -4,6 +4,7 @@
 //!     wado run-webgpu --no-spectre-mitigation --dir ../example/gemma3-270m gemma3_270m/q4f16_webgpu.wado
 
 use { eprintln, Environment, Stderr, Stdout } from "core:cli";
+use { Responder } from "core:message";
 use { Preopens } from "core:fs";
 use { MonotonicClock } from "wasi:clocks";
 use {
@@ -29,7 +30,7 @@ use { Tokenizer } from "../../example/gemma3-270m/model.wado";
 use { Q4f16Model } from "../../example/gemma3-270m/q4f16.wado";
 use { Generator, STEPS, timed_by } from "../generate.wado";
 
-export fn run() with (Environment, Stdout, Stderr, Preopens, MonotonicClock, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
+export fn run() with (Environment, Stdout, Stderr, Preopens, MonotonicClock, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
     let Some(gpu) = WebGpuBackend::new() else {
         eprintln("no WebGPU adapter");
         return;

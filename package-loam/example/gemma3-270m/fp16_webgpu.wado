@@ -3,6 +3,7 @@
 //! `shader-f16` does.
 
 use { args, Environment, eprintln, Stderr, Stdout } from "core:cli";
+use { Responder } from "core:message";
 use { Preopens } from "core:fs";
 use {
     Webgpu,
@@ -25,7 +26,7 @@ use {
 use { WebGpuBackend } from "wado-lang:loam";
 use { checked } from "./fp16.wado";
 
-export fn run() with (Environment, Stdout, Stderr, Preopens, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
+export fn run() with (Environment, Stdout, Stderr, Preopens, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
     let Some(mut gpu) = WebGpuBackend::new() else {
         eprintln("no WebGPU adapter");
         return;
