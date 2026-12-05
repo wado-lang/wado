@@ -23,13 +23,18 @@ each callee's declaration as written, so it judges the function alone, as
 every diagnostic judges the source as written. `#[allow(unused_effects)]`
 waives it. It is an unused lint, so the language service fades the entry.
 
-It reports nothing for a declaration the body cannot judge:
+It judges only an entry the body can judge, which leaves out:
 
 - a trait method's clause, which binds every impl, and an operation of an
   `interface` or `resource`;
 - an effect parameter (`E`, `_`), whose members are unknown;
 - an `#[ambient]` argument, which waives a declaration rather than making one;
-- a module in no package of the workspace (the standard library, a dependency).
+- a module outside the unit being edited (the standard library, a dependency).
+
+The unit is the workspace enclosing the file, the package where no workspace
+does, and the file alone where no package does. The fix below removes only an
+entry the lint judges, and adds only to a function in the unit that is neither
+a trait method nor an operation.
 
 `pub` and `export` functions are judged like any other. Narrowing a public
 declaration is a change a caller across a package boundary sees, and the fix
@@ -43,9 +48,10 @@ Neither answer comes from a second walk of the body.
 
 ### The fix
 
-Given the workspace, the fix computes each editable function's declaration as
-the least fixpoint of what its body demands. Each editable function starts
-from an empty declaration, the checker runs with those declarations, and every
+Given the unit, the fix computes the judged entries of each function as the
+least fixpoint of what its body demands. Each function starts with its judged
+entries emptied and every other entry kept (an effect parameter stays, and
+`with _` is never removed), the checker runs with those declarations, and every
 reported missing effect is added to the function it names, until no run adds
 one. An entry the function already writes stays when it covers a demand, so
 `with Stdout` is kept rather than replaced by the `Stream` it implies. A
@@ -78,9 +84,9 @@ other actions of `wado edit`.
 wado edit effects [PATH] [--json] [--apply]
 ```
 
-`PATH` is a file or directory inside a workspace, the current directory by
-default. The run covers the whole workspace, so a `pub` function's callers in
-another package are edited with it.
+`PATH` is a file or directory, the current directory by default. The run covers
+the unit enclosing it, so a `pub` function's callers in another package of the
+workspace are edited with it.
 
 Without `--apply`, it prints each edit and writes nothing. That is the default
 for every tool that edits hand-written source, not a choice of this one. With `--apply`, it
@@ -88,10 +94,14 @@ writes, under these conditions:
 
 - An error other than a missing effect stops the run before any write, since a
   partial analysis computes a wrong fixpoint.
-- Each file's content is hashed when it is read and checked before it is
-  written. A file that changed in between stops the run with nothing written.
-- Every edit is computed before the first write, and each file is replaced
-  whole by rename.
+- Every edit is computed first. Then every file to be edited is checked against
+  the hash of what was read, all before the first write, and one that changed
+  stops the run with nothing written.
+- Each file is then replaced whole by rename, so a reader never sees half a
+  file. Two things this does not cover: a file changed between the check and
+  its rename loses that change, and a write that fails leaves the files
+  replaced before it. Version control is the recovery for both, and the run
+  names every file it wrote.
 - After writing, the workspace is checked again. A `MISSING_EFFECT` or
   `unused_effects` left in an edited function is a defect of the fix, and the
   run reports it.
@@ -114,8 +124,8 @@ The playground reaches the same through the engine.
 
 ## Roadmap
 
-- [ ] Record which clause entry each demand used, and report `unused_effects`,
-  with e2e fixtures and a section in `spec-diagnostics.md`.
+- [ ] Record which clause entry each demand used, and report `unused_effects`
+  with e2e fixtures, lifting the note in `spec-diagnostics.md`.
 - [ ] Record the span of a function's whole `with` clause.
 - [ ] The fixpoint solver in `wado-compiler`, with the name an effect has in a
   module.

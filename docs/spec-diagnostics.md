@@ -46,6 +46,7 @@ The lints are:
 | [`dead_code`](#the-dead_code-lint)                         | an unused or test-only free function or global                                  |
 | [`unused_imports`](#the-unused_imports-lint)               | a `use` bringing in a name its module never refers to                           |
 | [`unused_variables`](#the-unused_variables-lint)           | a variable or parameter nothing reads                                           |
+| [`unused_effects`](#the-unused_effects-lint)               | an entry of a `with` clause that nothing in the body needs                      |
 | [`stale_reference`](#the-stale_reference-lint)             | a read of a `&` that an assignment to its place left behind                     |
 | [`lost_write`](#the-lost_write-lint)                       | a write that a scoped `&mut` may overwrite when it stores back                  |
 
@@ -555,6 +556,28 @@ The alternatives of an or-pattern bind one variable, so `A(n) | B(n)` is read
 when either `n` is.
 
 Rationale: [WEP: Unused Diagnostics](./wep-2026-05-16-unused-diagnostics.md).
+
+## The `unused_effects` Lint
+
+> Not yet implemented: no entry is reported yet.
+
+The `unused_effects` lint warns about an entry of a function's `with` clause
+that nothing in its body needs: no call, operation or installed handler demands
+it or anything it implies, or another entry of the clause already implies it
+(`Stream` beside `Stdout`, see
+[Implied Resources](./spec-effects.md#implied-resources)). A callee is read by
+the clause it writes, so the lint judges each function alone.
+
+Some entries are not reported, because the body cannot judge them:
+
+- The clause of a trait method, which binds every implementation, and an
+  operation of an `interface` or a `resource`.
+- An effect parameter (`E`, `_`), whose members are unknown.
+- An `#[ambient]` argument, which waives a declaration rather than making one.
+
+A `pub` or `export` function is reported like any other.
+
+Rationale: [WEP: Effect Edits](./wep-2026-12-05-effect-edits.md).
 
 ## The `stale_reference` Lint
 
