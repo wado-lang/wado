@@ -23,21 +23,54 @@ fn kept(buf: &mut ByteList, x: u32) -> u8 {
     return low;
 }
 
+// The shift discards the bits the mask clears, so the byte reads none of them.
+#[inline("never")]
+fn shifted_mask(buf: &mut ByteList, v: u32) {
+    buf.push(((v & 0xff00) >> 8) as u8);
+}
+
+// A packed array element and a packed field keep only their low bits.
+#[inline("never")]
+fn fixed_bytes(v: u32) -> List<u8> {
+    return [(v >> 8) as u8, v as u8];
+}
+
+struct Rgb { r: u8, g: u8, b: u8 }
+
+#[inline("never")]
+fn push_rgb(out: &mut List<Rgb>, v: u32) {
+    out.push(Rgb { r: (v >> 16) as u8, g: (v >> 8) as u8, b: v as u8 });
+}
+
+// `extend8_s` reads bit 7, which the mask clears, so the mask stays.
+#[inline("never")]
+fn sign_bit_kept(x: i32) -> i32 {
+    return ((x & 0x7f) as i8) as i32;
+}
+
 export fn run() with Stdout {
     let mut buf: ByteList = [];
     store_low(&mut buf, builtin::black_box(0x1234));
     store_shifted(&mut buf, builtin::black_box(0xabcd));
     let low = kept(&mut buf, builtin::black_box(0x5678));
+    shifted_mask(&mut buf, builtin::black_box(0x1234_5678));
     println(`${buf:?} ${low}`);
+    let bytes = fixed_bytes(builtin::black_box(0x0102));
+    let mut rgb: List<Rgb> = [];
+    push_rgb(&mut rgb, builtin::black_box(0x123456));
+    println(`${bytes:?} ${rgb[0].r} ${rgb[0].g} ${rgb[0].b} ${sign_bit_kept(builtin::black_box(0xff))}`);
 }
 
 __DATA__
 {
-    "stdout": "[52, 171, 205, 120] as ByteList 120\n",
+    "stdout": "[52, 171, 205, 120, 86] as ByteList 120\n[1, 2] 18 52 86 127\n",
     "wir_pass": {"O2": ["wir/drop_undemanded_masks"]},
+    "wir_contrast": {"O2": [{"((x & 0x7f) as i8)": "((x & 0xff) as i8)"}]},
     "wir_lines": {
         "O2": [
-            {"contains": ["& 255"], "count": 1}
+            {"contains": ["& 255"], "count": 1},
+            {"contains": ["& 65280"], "count": 0},
+            {"contains": ["& 127"], "count": 1}
         ]
     }
 }
