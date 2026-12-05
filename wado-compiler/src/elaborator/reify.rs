@@ -6373,7 +6373,7 @@ impl<'a> Reify<'a> {
     }
 
     /// Reify a comparison chain `a < b < c …` into
-    /// `let $m_0 = a; let $m_1 = b; ($m_0 < $m_1) & ($m_1 < c) …`.
+    /// `let $m_0 = a; let $m_1 = b; let $m_2 = c; ($m_0 < $m_1) & ($m_1 < $m_2) …`.
     fn reify_comparison_chain(
         &mut self,
         chain: &ast::ComparisonChainExpr,
@@ -6386,47 +6386,37 @@ impl<'a> Reify<'a> {
         let ctx = &mut ctx.enter_scope();
         let mut stmts: Vec<TirStmt> = Vec::new();
 
-        let cmp0 = &chain.comparisons[0];
-        let first_tir = self.reify_expr(&chain.first, ctx, None);
-        let right0_tir = self.reify_expr(&cmp0.right, ctx, Some(first_tir.type_id));
-        let first_ref = self.bind_chain_operand(first_tir, &mut stmts, ctx);
-        let right0_ref = self.bind_chain_operand(right0_tir, &mut stmts, ctx);
-
-        let mut acc_tir = self.reify_binary_op(
-            cmp0.id,
-            cmp0.op,
-            first_ref,
-            right0_ref.clone(),
-            TypeTable::BOOL,
-            cmp0.op_span,
-        );
-        let mut prev_tir = right0_ref;
-
-        for cmp in &chain.comparisons[1..] {
-            let raw_right = self.reify_expr(&cmp.right, ctx, Some(prev_tir.type_id));
-            let right_tir = self.bind_chain_operand(raw_right, &mut stmts, ctx);
-            let next_prev = right_tir.clone();
+        let first = self.reify_expr(&chain.first, ctx, None);
+        let mut prev = self.bind_chain_operand(first, &mut stmts, ctx);
+        let mut acc: Option<TirExpr> = None;
+        for cmp in &chain.comparisons {
+            let right = self.reify_expr(&cmp.right, ctx, Some(prev.type_id));
+            let right = self.bind_chain_operand(right, &mut stmts, ctx);
             let cmp_tir = self.reify_binary_op(
                 cmp.id,
                 cmp.op,
-                prev_tir,
-                right_tir,
+                prev,
+                right.clone(),
                 TypeTable::BOOL,
                 cmp.op_span,
             );
-            acc_tir = TirExpr::new(
-                TirExprKind::Binary {
-                    left: Box::new(acc_tir),
-                    op: TirBinaryOp::BitAnd,
-                    right: Box::new(cmp_tir),
-                },
-                TypeTable::BOOL,
-                chain.span,
-            );
-            prev_tir = next_prev;
+            acc = Some(match acc {
+                None => cmp_tir,
+                Some(acc) => TirExpr::new(
+                    TirExprKind::Binary {
+                        left: Box::new(acc),
+                        op: TirBinaryOp::BitAnd,
+                        right: Box::new(cmp_tir),
+                    },
+                    TypeTable::BOOL,
+                    chain.span,
+                ),
+            });
+            prev = right;
         }
+        let acc = acc.expect("a chain holds at least two comparisons");
 
-        stmts.push(TirStmt::new(TirStmtKind::Expr(acc_tir), chain.span));
+        stmts.push(TirStmt::new(TirStmtKind::Expr(acc), chain.span));
         TirExpr::new(
             TirExprKind::Block(TirBlock::new(stmts, chain.span)),
             TypeTable::BOOL,
