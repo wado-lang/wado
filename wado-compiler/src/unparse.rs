@@ -82,7 +82,7 @@ fn in_source_order<'a>(members: impl Iterator<Item = Member<'a>>) -> Vec<Member<
     ordered
 }
 
-fn effective_start_line(attrs: &[Attribute], span_line: usize) -> usize {
+fn effective_start_line(attrs: &[Attribute], span_line: u32) -> u32 {
     attrs
         .first()
         .map_or(span_line, |attr| attr.span.line.min(span_line))
@@ -390,18 +390,18 @@ pub struct Unparser<'a> {
     all_comments: Vec<Comment>,
     output: String,
     indent_level: usize,
-    emitted_comments: IndexSet<usize>,
-    last_source_line: usize,
+    emitted_comments: IndexSet<u32>,
+    last_source_line: u32,
     /// What the output's last line holds; `None` at the start of a body.
     last_unit: Option<Unit>,
     /// The starts of the `//!` lines that document the module: those ahead of
     /// its first item. Any other `//!` documents nothing.
-    module_doc_lines: IndexSet<usize>,
+    module_doc_lines: IndexSet<u32>,
     /// The span start of the one call whose arguments must take their wrapped
     /// form. Keyed by span rather than set as a flag: what needs to wrap is the
     /// call that *ends* the line, and a flag any nested rendering may consume
     /// lands on whichever call the recursion reaches first instead.
-    force_wrap: Option<usize>,
+    force_wrap: Option<u32>,
     /// The output positions where a list opened its wrapped form, so a chain
     /// can tell that its own line broke and wrap at its dots instead.
     per_line_opens: Vec<usize>,
@@ -468,7 +468,7 @@ impl<'a> Unparser<'a> {
     /// A construct asks this before rendering itself on one line: the compact
     /// form has no slot for an interior comment, so it must take the form that
     /// gives every entry its own line.
-    fn has_comment_in_range(&self, start: usize, end: usize) -> bool {
+    fn has_comment_in_range(&self, start: u32, end: u32) -> bool {
         self.pending_comments(start, end).next().is_some()
     }
 
@@ -477,7 +477,7 @@ impl<'a> Unparser<'a> {
     /// rules it serves are in `docs/formatter.md`. Call it only where the
     /// output is at the start of a line: a line comment written mid-line would
     /// comment out what follows.
-    fn flush_comments_before(&mut self, pos: usize, spacing: Spacing) {
+    fn flush_comments_before(&mut self, pos: u32, spacing: Spacing) {
         self.flush_comments_in(0, pos, spacing);
     }
 
@@ -488,7 +488,7 @@ impl<'a> Unparser<'a> {
     /// where comments are not kept, nor for the block the parser builds around
     /// an `else if` or a bare `return`, and then the body's statements own the
     /// comments the head left. Returns where the body's comments start.
-    fn open_brace(&mut self, head: usize, brace: usize) -> usize {
+    fn open_brace(&mut self, head: u32, brace: u32) -> u32 {
         let is_token = self
             .trivia
             .is_some_and(|trivia| trivia.is_open_brace(brace));
@@ -502,7 +502,7 @@ impl<'a> Unparser<'a> {
 
     /// Open the body whose `{` is at `brace` on a line of its own, the
     /// comments in `head..brace` indented under the head.
-    fn open_brace_on_own_line(&mut self, head: usize, brace: usize) {
+    fn open_brace_on_own_line(&mut self, head: u32, brace: u32) {
         self.output.push('\n');
         self.indent_level += 1;
         self.flush_comments_in(head, brace, Spacing::Tight);
@@ -515,7 +515,7 @@ impl<'a> Unparser<'a> {
     /// the one `{` in `search..body`, from the head's last part to the body's
     /// first entry or its end. `None` where comments are not kept, and so none
     /// can come between.
-    fn open_brace_between(&mut self, head: usize, search: usize, body: usize) -> Option<Span> {
+    fn open_brace_between(&mut self, head: u32, search: u32, body: u32) -> Option<Span> {
         let Some(trivia) = self.trivia else {
             self.output.push_str(" {\n");
             return None;
@@ -527,7 +527,7 @@ impl<'a> Unparser<'a> {
 
     /// [`Self::flush_comments_before`] bounded below as well, for a construct
     /// that must not adopt a comment written before it.
-    fn flush_comments_in(&mut self, lo: usize, hi: usize, spacing: Spacing) {
+    fn flush_comments_in(&mut self, lo: u32, hi: u32, spacing: Spacing) {
         assert!(
             self.output.is_empty() || self.output.ends_with('\n'),
             "a comment flush must start at the start of a line",
@@ -541,14 +541,14 @@ impl<'a> Unparser<'a> {
     /// Open a member's line: whatever the members before it had no slot for,
     /// then its own leading comments — in that order, so nothing lands between
     /// a doc comment and what it documents.
-    fn open_member(&mut self, id: AstId, start: usize, attrs: &[Attribute], unit: Unit) {
+    fn open_member(&mut self, id: AstId, start: u32, attrs: &[Attribute], unit: Unit) {
         self.flush_comments_before(self.leading_start(id, start), Spacing::KeepBlankLines);
         self.emit_leading_for(id, attrs, unit);
     }
 
     /// Where `id`'s leading run begins: the first leading comment no construct
     /// has placed, else `fallback`.
-    fn leading_start(&self, id: AstId, fallback: usize) -> usize {
+    fn leading_start(&self, id: AstId, fallback: u32) -> u32 {
         self.first_unplaced_leading(id)
             .map_or(fallback, |c| c.span.start)
     }
@@ -565,7 +565,7 @@ impl<'a> Unparser<'a> {
     /// Emit the unplaced comments in `lo..pos`, then the indent for the entry
     /// that follows. A line comment takes a line of its own; a block comment
     /// stays ahead of the entry, so `/*flag=*/false` reads as its annotation.
-    fn open_entry_line(&mut self, lo: usize, pos: usize) {
+    fn open_entry_line(&mut self, lo: u32, pos: u32) {
         for comment in &self.pending_comments_in(lo, pos) {
             self.emitted_comments.insert(comment.span.start);
             self.indent_if_at_line_start();
@@ -583,7 +583,7 @@ impl<'a> Unparser<'a> {
     /// Emit the unplaced block comments in `lo..hi` inline, each followed by a
     /// space. A line comment cannot go inline, so it stays pending and the
     /// caller's one-line rendering is rejected for leaving it there.
-    fn emit_inline_comments_in(&mut self, lo: usize, hi: usize) {
+    fn emit_inline_comments_in(&mut self, lo: u32, hi: u32) {
         for comment in &self.pending_comments_in(lo, hi) {
             if comment.kind != CommentKind::Block {
                 continue;
@@ -595,7 +595,7 @@ impl<'a> Unparser<'a> {
     }
 
     /// The comments in `lo..hi` no construct has placed, in source order.
-    fn pending_comments(&self, lo: usize, hi: usize) -> impl Iterator<Item = &Comment> {
+    fn pending_comments(&self, lo: u32, hi: u32) -> impl Iterator<Item = &Comment> {
         let first = self.all_comments.partition_point(|c| c.span.start < lo);
         self.all_comments[first..]
             .iter()
@@ -605,7 +605,7 @@ impl<'a> Unparser<'a> {
 
     /// [`Self::pending_comments`] as an owned list, for a caller that emits
     /// them and so cannot hold the borrow.
-    fn pending_comments_in(&self, lo: usize, hi: usize) -> Vec<Comment> {
+    fn pending_comments_in(&self, lo: u32, hi: u32) -> Vec<Comment> {
         self.pending_comments(lo, hi).cloned().collect()
     }
 
@@ -670,7 +670,7 @@ impl<'a> Unparser<'a> {
 
     /// Emit the blank lines before `next`, which the source starts on
     /// `target_line`. A gap of any size in the source counts as one.
-    fn emit_blank_lines_to(&mut self, target_line: usize, next: Unit) {
+    fn emit_blank_lines_to(&mut self, target_line: u32, next: Unit) {
         let source_blanks =
             usize::from(self.last_source_line > 0 && target_line > self.last_source_line + 1);
         for _ in 0..blank_lines(self.last_unit, next, source_blanks) {
@@ -741,7 +741,7 @@ impl<'a> Unparser<'a> {
 
         // Everything left: comments after the last item, plus anything no
         // construct placed. Closes the no-loss guarantee for the whole file.
-        self.flush_comments_before(usize::MAX, Spacing::KeepBlankLines);
+        self.flush_comments_before(u32::MAX, Spacing::KeepBlankLines);
     }
 
     fn unparse_item(&mut self, item: &Item) {
@@ -1648,7 +1648,7 @@ impl<'a> Unparser<'a> {
     }
 
     /// `block`'s statements, taking no comment written before `floor`.
-    fn unparse_block(&mut self, block: &Block, floor: usize) {
+    fn unparse_block(&mut self, block: &Block, floor: u32) {
         let saved_line = self.last_source_line;
         self.last_source_line = block.span.line;
         self.last_unit = None;
@@ -2239,7 +2239,7 @@ impl<'a> Unparser<'a> {
         op: &str,
         parts: &[T],
         render: impl Fn(&mut Self, &T, bool),
-        tail_call: impl Fn(&T) -> Option<usize>,
+        tail_call: impl Fn(&T) -> Option<u32>,
     ) {
         self.chain_breaks.push(self.block_depth);
         render(self, &parts[0], true);
@@ -2482,7 +2482,7 @@ impl<'a> Unparser<'a> {
     /// Single-line `(arg1, arg2, ...)` form. A block comment before an
     /// argument is emitted inline immediately before it, so `foo(/*x=*/1)`
     /// round-trips; anything else inside stays unplaced and the caller wraps.
-    fn emit_inline_call_args(&mut self, args: &[Expr], open: usize) {
+    fn emit_inline_call_args(&mut self, args: &[Expr], open: u32) {
         self.output.push('(');
         for (i, arg) in args.iter().enumerate() {
             if i > 0 {
@@ -2526,14 +2526,14 @@ impl<'a> Unparser<'a> {
 
     /// A construct's `{ … }` body after the head starting at `head`: the brace,
     /// the statements one level in, and the `}`, with nothing after it.
-    fn braced_block(&mut self, head: usize, b: &Block) {
+    fn braced_block(&mut self, head: u32, b: &Block) {
         let floor = self.open_brace(head, b.span.start);
         self.block_rest(b, floor);
     }
 
     /// A closure's or a match arm's body after the head starting at `head`, a
     /// body other than a block in parentheses when `parens` says so.
-    fn unparse_body(&mut self, head: usize, body: &Expr, parens: bool) {
+    fn unparse_body(&mut self, head: u32, body: &Expr, parens: bool) {
         if let Expr::Block(b) = body {
             self.braced_block(head, b);
         } else {
@@ -2543,7 +2543,7 @@ impl<'a> Unparser<'a> {
     }
 
     /// A block after its `{` line: the statements one level in, and the `}`.
-    fn block_rest(&mut self, b: &Block, floor: usize) {
+    fn block_rest(&mut self, b: &Block, floor: u32) {
         self.indent_level += 1;
         self.block_depth += 1;
         self.unparse_block(b, floor);
@@ -3019,7 +3019,7 @@ impl<'a> Unparser<'a> {
 
     /// The comments in `lo..hi` of a path scope, which `unparse` set aside for
     /// it: a block comment inline, a line comment ending its line.
-    fn emit_scope_comments(&mut self, lo: usize, hi: usize) {
+    fn emit_scope_comments(&mut self, lo: u32, hi: u32) {
         let first = self.all_comments.partition_point(|c| c.span.start < lo);
         let comments: Vec<Comment> = self.all_comments[first..]
             .iter()
@@ -3097,7 +3097,7 @@ impl<'a> Unparser<'a> {
             self.last_source_line = self.last_source_line.max(attr.span.line);
             // A comment among the attributes keeps the source's spacing.
             self.last_unit = Some(Unit::Other);
-            let next = attrs.get(i + 1).map_or(usize::MAX, |next| next.span.start);
+            let next = attrs.get(i + 1).map_or(u32::MAX, |next| next.span.start);
             for comment in leading {
                 if !(attr.span.end..next).contains(&comment.span.start)
                     || !self.emitted_comments.insert(comment.span.start)
@@ -3256,7 +3256,7 @@ impl<'a> Unparser<'a> {
     /// The doc comment goes last: a comment written inside the declaration's
     /// head, after `pub`, say, is among them, and must not part the two.
     fn emit_leading_for(&mut self, id: AstId, attrs: &[Attribute], owner: Unit) {
-        let end = attrs.first().map_or(usize::MAX, |attr| attr.span.start);
+        let end = attrs.first().map_or(u32::MAX, |attr| attr.span.start);
         let (docs, others): (Vec<&Comment>, Vec<&Comment>) = self
             .leading_of(id)
             .iter()
@@ -3344,7 +3344,7 @@ impl<'a> Unparser<'a> {
 
     /// Emit the pending comments in `end.end..hi` that start on `end`'s last
     /// line, save one the `next` entry follows on its line: the trivia map's rule.
-    fn emit_line_end_comments(&mut self, end: Span, next: Option<Span>, hi: usize) {
+    fn emit_line_end_comments(&mut self, end: Span, next: Option<Span>, hi: u32) {
         let hi = next.map_or(hi, |next| next.start);
         let on_line: Vec<Comment> = self
             .pending_comments(end.end, hi)
@@ -3458,7 +3458,7 @@ pub fn get_item_id(item: &Item) -> AstId {
 
 /// The first source line of an item, its attributes included, so a doc comment
 /// above an attribute does not grow a blank line on every formatting pass.
-fn get_item_first_line(item: &Item) -> usize {
+fn get_item_first_line(item: &Item) -> u32 {
     effective_start_line(item.attrs(), get_item_span(item).line)
 }
 
@@ -3592,7 +3592,7 @@ fn collect_logical_chain_expr<'a>(expr: &'a Expr, op: BinaryOp, parts: &mut Vec<
 /// the right spine, where the rendering's last token is, and stops at an
 /// operand the unparser would parenthesize: there the last token is the paren,
 /// not the call.
-fn tail_call_span_start(expr: &Expr) -> Option<usize> {
+fn tail_call_span_start(expr: &Expr) -> Option<u32> {
     match expr {
         Expr::Call(c) if !c.args.is_empty() => Some(c.span.start),
         Expr::MethodCall(m) if !m.args.is_empty() => Some(m.span.start),

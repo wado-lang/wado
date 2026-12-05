@@ -291,7 +291,7 @@ pub fn coverage_function_name(owner: Option<&str>, name: &str) -> String {
 /// How coverage and a profile name a closure written in the function named
 /// `outer`, at `line`.
 #[must_use]
-pub fn coverage_closure_name(outer: &str, line: usize) -> String {
+pub fn coverage_closure_name(outer: &str, line: u32) -> String {
     format!("{outer}::{{closure:{line}}}")
 }
 

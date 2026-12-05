@@ -25,6 +25,7 @@ use crate::cut_memo::CutWalk;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::plan::value_copy::{analyze, is_scalar_type};
+use crate::module_source::ModuleSource;
 use crate::tir::{
     BuiltinDeclaration, BuiltinDeclarations, DeclarationTable, FunctionRef, ResolvedType,
     RetainInto, RetainSpec, ReturnConvention, TirBlock, TirExpr, TirExprKind, TirFunction,
@@ -2193,7 +2194,7 @@ impl TirRefVisitor for StoresWalker<'_> {
                 ..
             } => {
                 let referenced = FunctionRef {
-                    module_source: module_source.clone(),
+                    module_source: ModuleSource::clone(module_source),
                     name: name.clone(),
                     template: None,
                     monomorph_info: None,

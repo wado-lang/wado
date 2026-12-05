@@ -892,7 +892,7 @@ impl ClosureLowerer {
             TirStmt::new(
                 TirStmtKind::Expr(TirExpr::new(
                     TirExprKind::method_call(
-                        Box::new(fmt_local.clone()),
+                        fmt_local.clone(),
                         FunctionRef {
                             module_source: ModuleSource::format(),
                             name: mangle_local_method(&fmt.fq.to_string(), &fmt.write_literal),
@@ -937,7 +937,7 @@ impl ClosureLowerer {
                 TirStmtKind::If {
                     condition: alternate_field,
                     then_block: TirBlock::new(vec![write_str(alternate)], span),
-                    else_block: Some(TirBlock::new(vec![write_str(plain)], span)),
+                    else_block: Some(Box::new(TirBlock::new(vec![write_str(plain)], span))),
                 },
                 span,
             )],
@@ -1296,7 +1296,7 @@ impl TirMutVisitor for CollectClosuresVisitor<'_> {
                 return_type: body.type_id,
                 func_type_id,
                 span,
-                address_taken_locals: address_taken_locals.clone(),
+                address_taken_locals: IndexSet::clone(address_taken_locals),
             });
         }
     }
@@ -1333,7 +1333,7 @@ impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
             };
             let span = expr.span;
             let func_name = name.clone();
-            let func_module = func_module.clone();
+            let func_module = ModuleSource::clone(func_module);
 
             let closure_params: Vec<TirLocal> = sig
                 .params
@@ -1410,7 +1410,7 @@ impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
                 body: Box::new(body),
                 captures: Vec::new(),
                 functor_id: None,
-                address_taken_locals: IndexSet::default(),
+                address_taken_locals: Box::default(),
                 body_locals: Vec::new(),
             };
             expr.type_id = func_type;
@@ -1912,7 +1912,7 @@ impl TirMutVisitor for ClosureCallSiteLowerer<'_> {
                     let call_args =
                         make_call_method_args(args_owned, &functor.call_method.borrow());
                     expr.kind = TirExprKind::method_call(
-                        Box::new(callee_owned),
+                        callee_owned,
                         FunctionRef::from_resolved(
                             &functor.call_method.borrow(),
                             self.module_source.clone(),

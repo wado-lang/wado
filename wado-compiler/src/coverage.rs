@@ -22,7 +22,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::lexer::normalize_line_breaks;
 use crate::module_source::ModuleSource;
 use crate::name::{self, COLD_PATH_INTRINSIC};
-use crate::token::Span;
+use crate::token::{Span, widen};
 use crate::unparse::unparse_impl_head;
 
 /// Name of the custom section embedded in instrumented test-world components.
@@ -139,15 +139,15 @@ pub struct Pos {
 impl Pos {
     pub(crate) fn start(span: Span) -> Self {
         Self {
-            line: span.line as u32,
-            column: span.column as u32,
+            line: span.line,
+            column: span.column,
         }
     }
 
     fn end(span: Span) -> Self {
         Self {
-            line: span.end_line as u32,
-            column: span.end_column as u32,
+            line: span.end_line,
+            column: span.end_column,
         }
     }
 }
@@ -788,12 +788,12 @@ impl Planner<'_> {
         self.function = self.plan.functions.len() as u32;
         self.plan.functions.push(PlannedFunction {
             name,
-            line: at.line as u32,
+            line: at.line,
             region: self.plan.regions.len() as u32,
             hash: 0,
         });
         self.texts.push(FunctionText {
-            bytes: at.start..body.end,
+            bytes: widen(at.start)..widen(body.end),
             start: Pos::start(at),
             declared,
         });
@@ -834,7 +834,7 @@ impl Planner<'_> {
         let region = self
             .region
             .expect("a statement is planned inside a function");
-        self.plan.lines.push((span.line as u32, region));
+        self.plan.lines.push((span.line, region));
     }
 
     /// Whether `expr` calls `unreachable` with nothing to evaluate first: its
@@ -1158,8 +1158,8 @@ impl AstVisitor<'_> for Planner<'_> {
                 let name = name::coverage_closure_name(outer_name, c.span.line);
                 let declared = Declared::Closure {
                     function: self.function,
-                    line: c.span.line as u32 - self.texts[self.function as usize].start.line,
-                    column: c.span.column as u32,
+                    line: c.span.line - self.texts[self.function as usize].start.line,
+                    column: c.span.column,
                 };
                 let saved = (self.function, self.region);
                 let region =

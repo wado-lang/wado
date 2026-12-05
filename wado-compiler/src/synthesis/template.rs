@@ -474,7 +474,7 @@ fn trait_fmt_call(
 
     let call = TirExpr::new(
         TirExprKind::method_call(
-            Box::new(receiver),
+            receiver,
             FunctionRef {
                 module_source: impl_module,
                 name: mangled,

@@ -585,6 +585,15 @@ pub(crate) struct AnnotateState {
     pub(crate) marks: Option<MarkMap>,
 }
 
+impl AnnotateState {
+    /// What the phases after the elaborator read, the rest dropped here: a
+    /// partly moved state keeps the per-module annotations to the end of the
+    /// compile, through its peak.
+    pub(crate) fn into_parts(self) -> (TypeSystem, std::sync::Arc<WorldRegistry>) {
+        (self.tysys, self.world_registry)
+    }
+}
+
 /// The passes of [`Elaborator::annotate_modules`] that collect and check the
 /// program's declarations, over what they all read.
 struct DeclPasses<'p, 'a, H: CompilerHost> {

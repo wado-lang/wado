@@ -153,14 +153,6 @@ impl AstVisitor<'_> for IncludePathFinder {
 }
 
 fn span_contains(span: &Span, line: usize, col: usize) -> bool {
-    if line < span.line || line > span.end_line {
-        return false;
-    }
-    if line == span.line && col < span.column {
-        return false;
-    }
-    if line == span.end_line && col > span.end_column {
-        return false;
-    }
-    true
+    let (start, end) = span.bounds();
+    (start.line, start.column) <= (line, col) && (line, col) <= (end.line, end.column)
 }

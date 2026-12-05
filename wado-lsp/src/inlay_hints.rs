@@ -78,17 +78,14 @@ impl<'a> HintCollector<'a> {
     /// Position immediately after `span` ends — where a `: T` label is anchored.
     fn position_after(&self, span: Span) -> Position {
         self.position(
-            span.end_line.saturating_sub(1) as u32,
-            span.end_column.saturating_sub(1) as u32,
+            span.end_line.saturating_sub(1),
+            span.end_column.saturating_sub(1),
         )
     }
 
     /// Position at the start of `span` — where a `name:` parameter label is anchored.
     fn position_before(&self, span: Span) -> Position {
-        self.position(
-            span.line.saturating_sub(1) as u32,
-            span.column.saturating_sub(1) as u32,
-        )
+        self.position(span.line.saturating_sub(1), span.column.saturating_sub(1))
     }
 
     fn position(&self, line: u32, codepoint_col: u32) -> Position {
@@ -282,13 +279,14 @@ fn path_form_param_names(func: &Function) -> Vec<&str> {
 impl AstVisitor<'_> for HintCollector<'_> {
     fn visit_stmt(&mut self, stmt: &Stmt) {
         match stmt {
-            Stmt::Let(LetStmt {
-                pattern,
-                ty,
-                value,
-                else_block,
-                ..
-            }) => {
+            Stmt::Let(let_stmt) => {
+                let LetStmt {
+                    pattern,
+                    ty,
+                    value,
+                    else_block,
+                    ..
+                } = &**let_stmt;
                 // Only hint when the user did not annotate the binding.
                 if ty.is_none() {
                     self.hint_pattern_bindings(pattern);
@@ -301,12 +299,13 @@ impl AstVisitor<'_> for HintCollector<'_> {
                     self.visit_block(eb);
                 }
             }
-            Stmt::ForOf(ForOfStmt {
-                binding,
-                iterable,
-                body,
-                ..
-            }) => {
+            Stmt::ForOf(for_of) => {
+                let ForOfStmt {
+                    binding,
+                    iterable,
+                    body,
+                    ..
+                } = &**for_of;
                 // `for x of items` has no `: T` annotation slot, so every
                 // simple binding gets a hint.
                 self.hint_pattern_bindings(binding);

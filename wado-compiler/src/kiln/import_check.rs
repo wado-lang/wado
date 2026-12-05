@@ -286,7 +286,7 @@ pub fn inject_kiln_request_adapter(
         has_trailing_comma: false,
         span,
     }));
-    let let_stmt = Stmt::Let(LetStmt {
+    let let_stmt = Stmt::Let(Box::new(LetStmt {
         id: module.alloc_ast_id(),
         attrs: Vec::new(),
         pattern: Pattern::Ident {
@@ -300,7 +300,7 @@ pub fn inject_kiln_request_adapter(
         value: Some(request_lit),
         else_block: None,
         span,
-    });
+    }));
 
     // `with &mut KilnLogSink {} do { return $kiln_generate(<param_name>); }`,
     // the call filled in below.

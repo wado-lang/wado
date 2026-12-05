@@ -420,7 +420,7 @@ impl TirRefVisitor for Callees<'_> {
                 name,
                 template,
                 ..
-            } => self.push(module_source, name, template.as_ref()),
+            } => self.push(module_source, name, template.as_deref()),
             // `globals::extract` runs a global's initializer before its first
             // use, so a use is the edge to it.
             TirExprKind::GlobalVarGet {

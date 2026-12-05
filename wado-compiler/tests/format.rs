@@ -4504,7 +4504,8 @@ fn token_starts(source: &str) -> Vec<(usize, usize, usize)> {
 
     fn collect(tokens: &[Token], out: &mut Vec<(usize, usize, usize)>) {
         for token in tokens {
-            out.push((token.span.start, token.span.line, token.span.column));
+            let (start, _) = token.span.bounds();
+            out.push((start.offset, start.line, start.column));
             let TokenKind::TemplateStringLit { parts, .. } = &token.kind else {
                 continue;
             };

@@ -105,6 +105,7 @@ use crate::elaborator::trait_env::TraitEnv;
 use crate::escape::quoted;
 use crate::module_path::entry_dir_of;
 use crate::resolve::Shadowed;
+use crate::token::widen;
 use crate::wit_consume::module_host_leaf_imports;
 use crate::world_registry::{TEST_WORLD, WorldExportInfo, WorldInfo};
 pub use stdlib_snapshot::prelude_names;
@@ -2392,8 +2393,15 @@ fn build_after_load<H: CompilerHost>(
         coverage,
         space_modules,
         marks,
+        modules,
+        types,
+        fact_home,
+        liveness,
         ..
     } = sem;
+    // A partly moved `sem` keeps its other fields to the end of the compile,
+    // so the ASTs and the elaborator's tables would sit through the peak.
+    drop((modules, types, fact_home, liveness));
 
     // `is_complete()` was checked above, so the full pipeline ran and `state`
     // is populated.
@@ -2408,8 +2416,7 @@ fn build_after_load<H: CompilerHost>(
     // degrade gracefully — it would surface as a panic deep inside
     // synthesis. The `debug_assert!` below makes that contract loud at
     // the leak site instead of one stage later.
-    let world_registry = state.world_registry;
-    let mut tysys = state.tysys;
+    let (mut tysys, world_registry) = state.into_parts();
 
     // For `--lib`, augment the shared stdlib CM registry with the package's own
     // named types. `Arc::make_mut` copies-on-write — the stdlib snapshot still
@@ -3114,8 +3121,8 @@ fn dropped_comment(before: &str, after: &str) -> Option<DroppedComment> {
             let snippet: String = c.text.chars().take(40).collect();
             return Some(DroppedComment {
                 text: format!("{}{snippet}", delim(c.kind)),
-                line: c.span.line,
-                column: c.span.column,
+                line: widen(c.span.line),
+                column: widen(c.span.column),
             });
         }
     }
@@ -3317,8 +3324,8 @@ impl CompileError {
     pub fn from_lex_error(e: &lexer::LexError, filename: Option<&str>) -> Self {
         CompileError::Lexer {
             message: e.to_string(),
-            line: e.span.line,
-            column: e.span.column,
+            line: widen(e.span.line),
+            column: widen(e.span.column),
             filename: filename.map(String::from),
         }
     }
@@ -3333,8 +3340,8 @@ impl CompileError {
     ) -> Self {
         CompileError::Parser {
             message: e.message.clone(),
-            line: e.span.line,
-            column: e.span.column,
+            line: widen(e.span.line),
+            column: widen(e.span.column),
             filename: filename.map(String::from),
             is_todo_module,
         }

@@ -1004,7 +1004,7 @@ fn synthesize_lift_map(
     let mangled = info.to_mangled_name();
     loop_stmts.push(expr_stmt(TirExpr::new(
         TirExprKind::method_call(
-            Box::new(local_ref(result_local, "$map", map_type_id)),
+            local_ref(result_local, "$map", map_type_id),
             FunctionRef {
                 module_source: map_source,
                 name: mangled,

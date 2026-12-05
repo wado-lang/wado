@@ -1330,7 +1330,7 @@ fn synthesize_stream_lift_func(
     let push = list_method("push");
     let push_call = TirExpr::new(
         TirExprKind::method_call(
-            Box::new(local_ref(arr_idx, "arr", array_type_id)),
+            local_ref(arr_idx, "arr", array_type_id),
             FunctionRef {
                 module_source: ModuleSource::list(),
                 name: push.to_mangled_name(),
@@ -1929,15 +1929,20 @@ pub(crate) fn resource_drop_call(
     let def = tt.nominal_def(head).expect("a resource is declared");
     let mut info = LocalMethodName::new(tt.fq_base_type_name(head), None, "drop".to_string());
     info.cm_name = Some(RESOURCE_DROP.to_string());
+    drop_call(resource, tt.def_module(def), info)
+}
+
+/// The call of the `drop` that `info` names, declared in `module`.
+fn drop_call(receiver: TirExpr, module: &ModuleSource, info: LocalMethodName) -> TirExpr {
     let func = FunctionRef {
-        module_source: tt.def_module(def).clone(),
+        module_source: module.clone(),
         name: info.to_mangled_name(),
         template: None,
         monomorph_info: None,
         method_info: Some(info),
     };
     TirExpr::new(
-        TirExprKind::method_call(Box::new(resource), func, vec![], vec![]),
+        TirExprKind::method_call(receiver, func, vec![], vec![]),
         TypeTable::UNIT,
         synth_span(),
     )
@@ -1972,18 +1977,7 @@ pub(crate) fn end_drop_call(end: TirExpr, end_type: TypeId, tt: &TypeTable) -> T
     let mut info = LocalMethodName::new(tt.fq_base_type_name(head), None, "drop".to_string())
         .with_struct_type_args(&type_args);
     info.cm_name = Some(cm_name.to_string());
-    let func = FunctionRef {
-        module_source: tt.def_module(def).clone(),
-        name: info.to_mangled_name(),
-        template: None,
-        monomorph_info: None,
-        method_info: Some(info),
-    };
-    TirExpr::new(
-        TirExprKind::method_call(Box::new(end), func, vec![], vec![]),
-        TypeTable::UNIT,
-        synth_span(),
-    )
+    drop_call(end, tt.def_module(def), info)
 }
 
 /// Drop and cancel are the canonical import itself, so the parameterized name

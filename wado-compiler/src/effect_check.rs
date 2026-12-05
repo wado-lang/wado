@@ -88,8 +88,8 @@ pub enum EffectFault {
     /// the expression is in where it is not the one reported.
     WidensClosedRow {
         module: Option<String>,
-        line: usize,
-        column: usize,
+        line: u32,
+        column: u32,
     },
 }
 

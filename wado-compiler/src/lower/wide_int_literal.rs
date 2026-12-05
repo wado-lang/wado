@@ -305,7 +305,7 @@ fn trait_method_call(
     let method_info = LocalMethodName::new(struct_name, Some(trait_name), method.to_string());
     TirExpr::new(
         TirExprKind::method_call(
-            Box::new(receiver),
+            receiver,
             FunctionRef {
                 module_source,
                 name: method_info.to_mangled_name(),

@@ -129,10 +129,10 @@ pub fn compute(source: &str, sem: Option<&Semantics>) -> Vec<SemanticToken> {
         .into_iter()
         .filter(|token| token.span.line == token.span.end_line)
         .map(|token| SemanticToken {
-            line: token.span.line.saturating_sub(1) as u32,
-            start_char: token.span.column.saturating_sub(1) as u32,
+            line: token.span.line.saturating_sub(1),
+            start_char: token.span.column.saturating_sub(1),
             length: source
-                .get(token.span.start..token.span.end)
+                .get(token.span.range())
                 .map(|text| text.chars().count() as u32)
                 .unwrap_or(0),
             token_type: token.token_type,
@@ -198,7 +198,7 @@ fn classify_into(
     tokens: &[Token],
     index: usize,
     ast_spans: &AstSpans,
-    sem_classes: Option<&IndexMap<usize, (u32, u32)>>,
+    sem_classes: Option<&IndexMap<u32, (u32, u32)>>,
     out: &mut Vec<ClassifiedToken>,
 ) {
     let token = &tokens[index];
@@ -228,7 +228,7 @@ fn expand_template(
     token: &Token,
     parts: &[TemplateTokenPart],
     ast_spans: &AstSpans,
-    sem_classes: Option<&IndexMap<usize, (u32, u32)>>,
+    sem_classes: Option<&IndexMap<u32, (u32, u32)>>,
     out: &mut Vec<ClassifiedToken>,
 ) {
     let (mut cursor, end) = token.span.bounds();
@@ -327,7 +327,7 @@ pub fn delta_encode(
 struct AstSpans {
     /// byte start -> token type for identifiers the AST classifies: type
     /// names, type parameters, and the contextual keywords.
-    map: IndexMap<usize, u32>,
+    map: IndexMap<u32, u32>,
     /// `AstId` of every function / closure parameter binding. A resolved
     /// `Variable` symbol whose definition id is in this set is a parameter
     /// (the symbol table records no parameter/local distinction, so it is
@@ -338,22 +338,22 @@ struct AstSpans {
     /// rather than being refined by it: the shorthand `{ state }` resolves to
     /// the binding it reads, which would colour it `variable` wherever a
     /// snapshot exists.
-    field_names: IndexSet<usize>,
+    field_names: IndexSet<u32>,
     /// byte start of every declared or called method name, where `self` and
     /// `Self` are names rather than keywords.
-    method_names: IndexSet<usize>,
+    method_names: IndexSet<u32>,
     /// byte start of every token the parse read against its lexical class: an
     /// identifier read as a keyword (`test "…" { }`), or a keyword read as a
     /// name (`let type = 1`). Every other token is what it lexes as.
-    contextual: IndexSet<usize>,
+    contextual: IndexSet<u32>,
 }
 
 impl AstSpans {
-    fn insert(&mut self, start: usize, token_type: u32) {
+    fn insert(&mut self, start: u32, token_type: u32) {
         self.map.insert(start, token_type);
     }
 
-    fn get(&self, start: usize) -> Option<u32> {
+    fn get(&self, start: u32) -> Option<u32> {
         self.map.get(&start).copied()
     }
 
@@ -365,23 +365,23 @@ impl AstSpans {
         self.param_ids.contains(&id)
     }
 
-    fn mark_field_name(&mut self, start: usize) {
+    fn mark_field_name(&mut self, start: u32) {
         self.field_names.insert(start);
     }
 
-    fn is_field_name(&self, start: usize) -> bool {
+    fn is_field_name(&self, start: u32) -> bool {
         self.field_names.contains(&start)
     }
 
-    fn mark_method_name(&mut self, start: usize) {
+    fn mark_method_name(&mut self, start: u32) {
         self.method_names.insert(start);
     }
 
-    fn is_member_name(&self, start: usize) -> bool {
+    fn is_member_name(&self, start: u32) -> bool {
         self.field_names.contains(&start) || self.method_names.contains(&start)
     }
 
-    fn is_contextual(&self, start: usize) -> bool {
+    fn is_contextual(&self, start: u32) -> bool {
         self.contextual.contains(&start)
     }
 }
@@ -563,7 +563,7 @@ fn classify_token(
     tokens: &[Token],
     index: usize,
     ast_spans: &AstSpans,
-    sem_classes: Option<&IndexMap<usize, (u32, u32)>>,
+    sem_classes: Option<&IndexMap<u32, (u32, u32)>>,
 ) -> Option<(u32, u32)> {
     let token = &tokens[index];
     if token.kind == TokenKind::Eof || token.span.start == token.span.end {
@@ -631,7 +631,7 @@ fn classify_name(
     tokens: &[Token],
     index: usize,
     ast_spans: &AstSpans,
-    sem_classes: Option<&IndexMap<usize, (u32, u32)>>,
+    sem_classes: Option<&IndexMap<u32, (u32, u32)>>,
 ) -> (u32, u32) {
     let start = tokens[index].span.start;
     if ast_spans.is_field_name(start) {
@@ -652,9 +652,9 @@ fn classify_name(
 /// token's `span.start`, so [`classify_token`] resolves identifiers with a
 /// single map lookup. Tokens absent from the map (field access, unresolved
 /// method receivers, …) fall back to the heuristic classifier.
-fn build_semantic_classes(sem: &Semantics, ast_spans: &AstSpans) -> IndexMap<usize, (u32, u32)> {
+fn build_semantic_classes(sem: &Semantics, ast_spans: &AstSpans) -> IndexMap<u32, (u32, u32)> {
     let entry = &sem.entry_module_source;
-    let mut classes: IndexMap<usize, (u32, u32)> = IndexMap::default();
+    let mut classes: IndexMap<u32, (u32, u32)> = IndexMap::default();
 
     // Declaration sites: the binding's own name span.
     for (id, symbol) in sem.iter_symbols() {
@@ -1442,10 +1442,10 @@ mod tests {
         let marker = src.find("__DATA__").expect("marker");
         let muted = classify_all(src, None)
             .into_iter()
-            .find(|t| t.span.start == marker)
+            .find(|t| t.span.range().start == marker)
             .expect("the data section is classified");
         assert_eq!(muted.token_type, token_type::COMMENT);
-        assert_eq!(muted.span.end, src.len());
+        assert_eq!(muted.span.range().end, src.len());
         assert!(
             compute(src, None).iter().all(|t| t.line < 1),
             "a multi-line run cannot go on the LSP wire",
