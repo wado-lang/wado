@@ -37,7 +37,8 @@ pub fn fixed_seed(builder: &mut WasiCtxBuilder, seed: u64) -> &mut WasiCtxBuilde
 
 /// The seed of the `index`th worker a guest seeded with `parent` starts: a
 /// function of the two alone, so a run draws the same wherever it runs, and
-/// apart from `parent` and every sibling's. SplitMix64's finalizer mixes it.
+/// apart from `parent` and every sibling's. The finalizer of `SplitMix64` mixes
+/// it.
 #[must_use]
 pub fn derived_seed(parent: u64, index: u64) -> u64 {
     fn mix(mut z: u64) -> u64 {

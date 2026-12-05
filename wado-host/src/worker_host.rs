@@ -362,6 +362,10 @@ impl<T: WorkerState> Worker<T> {
                 .await
                 .map_err(trapped);
             while let Some(job) = jobs.recv().await {
+                // The guest stopped waiting before the worker got to it.
+                if job.answer.is_closed() {
+                    continue;
+                }
                 let reply = match &instance {
                     Ok(bindings) => answer(&mut store, bindings, self.entry, job.request)
                         .await
@@ -373,7 +377,7 @@ impl<T: WorkerState> Worker<T> {
                 }
                 // A trap ends the request, not what the worker ran before it.
                 let measured = Box::new(store.data_mut().report());
-                // The guest that sent it may have stopped waiting.
+                // The guest may have stopped waiting while it ran.
                 let _ = job.answer.send(Answer { reply, measured });
             }
         });
