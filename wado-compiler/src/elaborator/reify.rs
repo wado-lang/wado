@@ -7811,9 +7811,10 @@ impl<'a> Reify<'a> {
             _ => return None,
         };
         let arg = self.reify_expr(&args[0], ctx, None);
-        let arg = match self.takes_place(&arg) {
-            true => moved_uncast(arg),
-            false => arg,
+        let arg = if self.takes_place(&arg) {
+            moved_uncast(arg)
+        } else {
+            arg
         };
         Some(if cast {
             bare_cast(arg, recorded_type, span)
