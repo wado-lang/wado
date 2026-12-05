@@ -347,8 +347,9 @@ For a type, `hover` also lists its `impl` blocks. `references` loads every
 The `wado format` command formats Wado source code.
 
 ```sh
-wado format file.wado          # print the result
-wado format --apply file.wado  # rewrite in place
+wado format src/               # print a unified diff of what would change
+wado format --apply src/       # rewrite in place
+wado format --check src/       # exit 1 if a file would change
 ```
 
 In the wado repository, `mise run format` formats the whole workspace. Every

@@ -27,9 +27,9 @@ Four promises, each covered by a test in [Tests](#tests).
 
 ## Running it
 
-`wado format FILE` prints the result. `--apply` rewrites files in place and
-`--check` exits non-zero when a file would change; more than one input requires
-one of the two. `mise run format` formats the whole repository, Rust and
+`wado format PATH...` prints a unified diff of each file that would change and
+writes nothing. `--apply` rewrites the files in place, and `--check` exits
+non-zero when a file would change. `mise run format` formats the whole repository, Rust and
 Markdown included.
 
 `**/generated/**` and `**/build/**` are skipped in every package, because

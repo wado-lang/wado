@@ -83,7 +83,7 @@ default. The run covers the whole workspace, so a `pub` function's callers in
 another package are edited with it.
 
 Without `--apply`, it prints each edit and writes nothing. That is the default
-for every tool that edits files, not a choice of this one. With `--apply`, it
+for every tool that edits hand-written source, not a choice of this one. With `--apply`, it
 writes, under these conditions:
 
 - An error other than a missing effect stops the run before any write, since a

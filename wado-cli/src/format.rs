@@ -10,8 +10,16 @@ use crate::discover;
 
 pub struct FormatOptions {
     pub inputs: Vec<String>,
-    pub apply: bool,
-    pub check: bool,
+    pub mode: FormatMode,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FormatMode {
+    /// Print a unified diff of each file that would change, and write nothing.
+    Preview,
+    Apply,
+    /// Name each file that would change, and fail if any would.
+    Check,
 }
 
 #[derive(Clone, Copy)]
@@ -74,7 +82,7 @@ fn format_usage() -> String {
     writeln!(buf).unwrap();
     writeln!(
         buf,
-        "Without --apply, outputs formatted code to stdout (single file only)."
+        "Without --apply or --check, prints what --apply would change as a unified diff."
     )
     .unwrap();
     buf
@@ -104,25 +112,19 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<FormatOptions, CliExit> 
         return Err(CliExit::error_with_usage("no input file specified", &usage));
     }
 
-    if apply && check {
-        return Err(CliExit::error_with_usage(
-            "--apply and --check exclude each other",
-            &usage,
-        ));
-    }
+    let mode = match (apply, check) {
+        (false, false) => FormatMode::Preview,
+        (true, false) => FormatMode::Apply,
+        (false, true) => FormatMode::Check,
+        (true, true) => {
+            return Err(CliExit::error_with_usage(
+                "--apply and --check exclude each other",
+                &usage,
+            ));
+        }
+    };
 
-    if inputs.len() > 1 && !apply && !check {
-        return Err(CliExit::error_with_usage(
-            "multiple files require --apply or --check",
-            &usage,
-        ));
-    }
-
-    Ok(FormatOptions {
-        inputs,
-        apply,
-        check,
-    })
+    Ok(FormatOptions { inputs, mode })
 }
 
 /// Expand the raw input paths into a concrete list of `*.wado` files. An
@@ -157,13 +159,6 @@ fn format_filters(
 
 pub fn run(opts: FormatOptions) -> Result<(), CliExit> {
     let files = resolve_inputs(&opts.inputs)?;
-
-    if !opts.apply && !opts.check && files.len() > 1 {
-        return Err(CliExit::error(
-            "multiple files require --apply or --check (a directory expanded to several files)",
-        ));
-    }
-
     let mut any_would_reformat = false;
     let mut any_error = false;
 
@@ -192,37 +187,51 @@ pub fn run(opts: FormatOptions) -> Result<(), CliExit> {
         };
         let elapsed_ms = start.elapsed().as_millis();
 
-        if opts.check {
-            if original != formatted {
+        if original == formatted {
+            continue;
+        }
+        match opts.mode {
+            FormatMode::Preview => print!("{}", unified_diff(&input.to_string(), &original, &formatted)),
+            FormatMode::Apply => match fs::write(path, &formatted) {
+                Ok(()) => eprintln!("Formatted: {input} ({elapsed_ms}ms)"),
+                Err(e) => {
+                    eprintln!("Error writing '{input}': {e}");
+                    any_error = true;
+                }
+            },
+            FormatMode::Check => {
                 eprintln!("{input}: would reformat");
                 any_would_reformat = true;
             }
-        } else if opts.apply {
-            if original != formatted {
-                match fs::write(path, &formatted) {
-                    Ok(()) => {
-                        eprintln!("Formatted: {input} ({elapsed_ms}ms)");
-                    }
-                    Err(e) => {
-                        eprintln!("Error writing '{input}': {e}");
-                        any_error = true;
-                    }
-                }
-            }
-        } else {
-            print!("{formatted}");
         }
     }
 
-    if any_error || (opts.check && any_would_reformat) {
+    if any_error || any_would_reformat {
         return Err(CliExit::silent_failure(1));
     }
     Ok(())
 }
 
+/// What `--apply` would change in `path`, as `diff -u` prints it.
+fn unified_diff(path: &str, original: &str, formatted: &str) -> String {
+    similar::TextDiff::from_lines(original, formatted)
+        .unified_diff()
+        .header(&format!("a/{path}"), &format!("b/{path}"))
+        .to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_is_a_unified_diff() {
+        let diff = unified_diff("x.wado", "fn f(){}\nfn g() {}\n", "fn f() {}\nfn g() {}\n");
+        assert_eq!(
+            diff,
+            "--- a/x.wado\n+++ b/x.wado\n@@ -1,2 +1,2 @@\n-fn f(){}\n+fn f() {}\n fn g() {}\n"
+        );
+    }
     use std::collections::BTreeSet;
 
     use crate::discover::fixture::{one, touch, write_manifest};
