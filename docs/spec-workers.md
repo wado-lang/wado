@@ -90,9 +90,9 @@ is another export.
   which answers `RequestError::Trapped` with the trap's reason, and every later
   request answers `RequestError::Closed`. Nothing restarts the worker: a
   program that wants one back starts another.
-- Dropping the responder ends the worker once it has answered the request it
-  is on. A host whose engine ticks an epoch, as `wado test`'s does, interrupts
-  that request instead.
+- Dropping the responder ends the worker. A request it is waiting on the host
+  for ends at once. One it is running code for ends once answered, or at once
+  on a host whose engine ticks an epoch, as `wado test`'s does.
 
 <!-- {"source":"wado-compiler/lib/core/worker_test.wado"} -->
 

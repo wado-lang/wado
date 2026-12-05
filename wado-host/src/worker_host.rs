@@ -6,11 +6,12 @@
 //! See WEP 2026-12-04 (Workers and Messages).
 
 use std::any::Any;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::pin::pin;
 use std::sync::{Arc, OnceLock};
 
 use anyhow::Result;
-use tokio::sync::{mpsc, oneshot};
+use futures::future::select;
+use tokio::sync::{mpsc, oneshot, watch};
 use wasmtime::component::{Access, Accessor, Component, HasData, Linker, Resource, ResourceTable};
 use wasmtime::{Store, Trap, UpdateDeadline};
 
@@ -72,17 +73,13 @@ impl WorkerState for GuestState {
 pub struct SharedBytes(Arc<[u8]>);
 
 /// Where a guest sends the requests a worker answers. Dropping it ends the
-/// worker once the request it is answering, if any, is answered, or where the
-/// engine ticks an epoch (`wado test`'s does), interrupts that request.
+/// worker: at once while the worker waits on the host, and once the request it
+/// is running wasm for is answered, or where the engine ticks an epoch
+/// (`wado test`'s does), at the next tick.
 pub struct Responder {
     jobs: mpsc::UnboundedSender<Job>,
-    ended: Arc<AtomicBool>,
-}
-
-impl Drop for Responder {
-    fn drop(&mut self) {
-        self.ended.store(true, Ordering::Relaxed);
-    }
+    /// Never sent on: dropping it is the signal.
+    _ended: watch::Sender<()>,
 }
 
 /// A message between stores: its bytes, and the buffers it carries.
@@ -286,17 +283,20 @@ impl<U: WorkerState> worker::HostWithStore<U> for WorkerHost {
         };
         let state = store.data_mut().for_worker();
         let (jobs, received) = mpsc::unbounded_channel();
-        let ended = Arc::new(AtomicBool::new(false));
+        let (ended, ending) = watch::channel(());
         let worker = Worker {
             respond,
             entry,
             max_memory: template.max_memory,
-            ended: Arc::clone(&ended),
+            ending,
         };
         if spawn_detached("wado-worker", move || worker.serve(state, received)).is_err() {
             return Ok(Err(SpawnError::ResourceExhausted));
         }
-        Ok(Ok(store.get().table.push(Responder { jobs, ended })?))
+        Ok(Ok(store.get().table.push(Responder {
+            jobs,
+            _ended: ended,
+        })?))
     }
 }
 
@@ -306,56 +306,67 @@ struct Worker<T: 'static> {
     /// Which of the component's entries `respond` runs.
     entry: u32,
     max_memory: Option<u64>,
-    /// Set once its responder is dropped, which interrupts the request it is
-    /// answering where its engine ticks an epoch.
-    ended: Arc<AtomicBool>,
+    /// Closed once its responder is dropped.
+    ending: watch::Receiver<()>,
 }
 
 impl<T: WorkerState> Worker<T> {
     /// Answers each request `jobs` receives, in order, until its responder is
     /// dropped. A trap answers the request it happened in with its reason, and
     /// every later one with `closed`.
-    fn serve(self, state: T, mut jobs: mpsc::UnboundedReceiver<Job>) {
+    fn serve(self, state: T, jobs: mpsc::UnboundedReceiver<Job>) {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .expect("a thread of its own can run a runtime");
         runtime.block_on(async move {
             let mut store = new_store(self.respond.engine(), state, self.max_memory);
-            let ended = Arc::clone(&self.ended);
+            let ending = self.ending.clone();
             store.epoch_deadline_callback(move |_| {
-                if ended.load(Ordering::Relaxed) {
+                if ending.has_changed().is_err() {
                     return Err(Trap::Interrupt.into());
                 }
                 Ok(UpdateDeadline::Continue(1))
             });
             store.set_epoch_deadline(1);
-            // The instance, or why the next request has no answer.
-            let mut instance = self
-                .respond
-                .instantiate_async(&mut store)
-                .await
-                .map_err(trapped);
-            while let Some(job) = jobs.recv().await {
-                // The guest stopped waiting before the worker got to it.
-                if job.answer.is_closed() {
-                    continue;
-                }
-                let reply = match &instance {
-                    Ok(bindings) => answer(&mut store, bindings, self.entry, job.request)
-                        .await
-                        .map_err(trapped),
-                    Err(why) => Err(why.clone()),
-                };
-                if reply.is_err() {
-                    instance = Err(RequestError::Closed);
-                }
-                // A trap ends the request, not what the worker ran before it.
-                store.data_mut().report();
-                // The guest may have stopped waiting while it ran.
-                let _ = job.answer.send(reply);
-            }
+            // A worker waiting on the host runs no wasm for an epoch to
+            // interrupt.
+            let mut ending = self.ending.clone();
+            select(
+                pin!(self.answer_each(&mut store, jobs)),
+                pin!(ending.changed()),
+            )
+            .await;
+            store.data_mut().report();
         });
+    }
+
+    async fn answer_each(&self, store: &mut Store<T>, mut jobs: mpsc::UnboundedReceiver<Job>) {
+        // The instance, or why the next request has no answer.
+        let mut instance = self
+            .respond
+            .instantiate_async(&mut *store)
+            .await
+            .map_err(trapped);
+        while let Some(job) = jobs.recv().await {
+            // The guest stopped waiting before the worker got to it.
+            if job.answer.is_closed() {
+                continue;
+            }
+            let reply = match &instance {
+                Ok(bindings) => answer(store, bindings, self.entry, job.request)
+                    .await
+                    .map_err(trapped),
+                Err(why) => Err(why.clone()),
+            };
+            if reply.is_err() {
+                instance = Err(RequestError::Closed);
+            }
+            // A trap ends the request, not what the worker ran before it.
+            store.data_mut().report();
+            // The guest may have stopped waiting while it ran.
+            let _ = job.answer.send(reply);
+        }
     }
 }
 

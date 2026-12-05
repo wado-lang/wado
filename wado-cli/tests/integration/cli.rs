@@ -2358,6 +2358,60 @@ fn test_test_times_out_a_guest_blocked_on_the_host() {
         .stdout(predicate::str::contains("test timed out after 1s"));
 }
 
+/// A worker blocked on a host future runs no wasm either, so no epoch ends it:
+/// its test's timeout does, and frees the port it listens on for the next test.
+#[cfg(unix)]
+#[test]
+fn test_test_timeout_ends_a_worker_blocked_on_the_host() {
+    if sandbox::availability() != sandbox::Availability::Available {
+        return;
+    }
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("held_test.wado");
+    std::fs::write(
+        &file,
+        format!(
+            "use {{ cmd, Process }} from \"core:process\";\n\
+             use {{ spawn }} from \"core:worker\";\n\
+             use {{ Message, encode }} from \"core:message\";\n\
+             use {{ TcpSocket, IpAddressFamily, IpSocketAddress, Ipv4SocketAddress }} from \"wasi:sockets\";\n\n\
+             fn listening() -> TcpSocket with TcpSocket {{\n\
+                 let socket = TcpSocket::create(IpAddressFamily::Ipv4).unwrap();\n\
+                 socket.bind(IpSocketAddress::Ipv4(Ipv4SocketAddress {{ port: {port}, address: [127, 0, 0, 1] }})).unwrap();\n\
+                 let _ = socket.listen().unwrap();\n\
+                 return socket;\n\
+             }}\n\n\
+             fn held(request: Message) -> Message with (Process, TcpSocket) {{\n\
+                 let _socket = listening();\n\
+                 let _ = cmd`sleep 30`.status();\n\
+                 return request;\n\
+             }}\n\n\
+             #[timeout(seconds = 2)]\n\
+             test \"a worker holds the port\" {{\n\
+                 let _ = spawn(held).unwrap().request(encode(&0).unwrap()).wait();\n\
+             }}\n\n\
+             test \"the port is free once that test times out\" {{\n\
+                 let _ = cmd`sleep 1`.status();\n\
+                 let _socket = listening();\n\
+             }}\n"
+        ),
+    )
+    .unwrap();
+    wado_test()
+        .args(["--parallel", "1"])
+        .arg(&file)
+        .timeout(Duration::from_secs(60))
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("test timed out after 2s"))
+        .stdout(predicate::str::contains("1 passed, 1 failed"));
+}
+
 /// `--process-read` lets a child read a path outside the guest's grants, and
 /// that path alone.
 #[cfg(unix)]
