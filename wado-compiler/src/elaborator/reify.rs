@@ -907,9 +907,12 @@ impl<'a> Reify<'a> {
         stack.extend(overlay);
         // Which temporaries a `let` extends depends on the element's types.
         let extended = self.extended.clone();
-        util::replaced(self, |reify| &mut reify.tuple_overlay_stack, stack, |this| {
-            util::replaced(this, |reify| &mut reify.extended, extended, body).0
-        })
+        util::replaced(
+            self,
+            |reify| &mut reify.tuple_overlay_stack,
+            stack,
+            |this| util::replaced(this, |reify| &mut reify.extended, extended, body).0,
+        )
         .0
     }
 
