@@ -8,13 +8,14 @@ Each loop of the spec decoder takes fuel so that it is a structural recursion.
 This file proves the fuel is never what ends a loop, so the decoder means what
 the RFCs say rather than what its fuel allows.
 
-`codes`, `readLengths` and `blocks` get one more unit of fuel than there are
-bits left, and each pass reads a bit before it recurses, so fewer bits are left
-than fuel at every pass. `decode_nofuel` and `decompress_nofuel` conclude that
-no input makes them fail with `outOfFuel`. The loops that end without an error
-when their fuel runs out, over a zero-terminated gzip field and over gzip
-members, get more fuel than bytes left, and `skip_fuel` and `members_fuel`
-prove more fuel changes nothing.
+`codes`, `readLengths` and `blocks` get at least one more unit of fuel than
+there are bits left, and each pass reads a bit before it recurses, so fewer
+bits are left than fuel at every pass. `decode_nofuel` and `decompress_nofuel`
+conclude that no input makes them fail with `outOfFuel`. The loops over a
+zero-terminated gzip field and over gzip members end on running out of fuel
+with an error other than `outOfFuel`, or with none. Each gets more fuel than
+bytes left, and `skip_fuel` and `members_fuel` prove more fuel changes nothing,
+so the fuel is never what ends them.
 -/
 
 namespace Zlib.Fuel

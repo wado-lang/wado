@@ -190,10 +190,10 @@ theorem filled_succ (tab : Nat → Option Nat) (next curr hb h here i : Nat) (hc
 
 /-! ## The main loop's body
 
-`passBody` is the body of `inflate_table`'s main loop as `wado lean` writes it,
-over the locals the loop reads but does not write. The proof about
-`inflate_table` unifies it with the translation, so a translation that changes
-fails to build there. -/
+`passBody` is a copy of the body of `inflate_table`'s main loop as `wado lean`
+writes it, over the locals the loop reads but does not write. No theorem ties
+the copy to the translation yet, so a change to the translation does not break
+these proofs. -/
 
 abbrev Locals := Table × L16 × UInt32 × Int32 × Int32 × Int32 × Int32 × Int32 × UInt32 × Int32 × Bool
 

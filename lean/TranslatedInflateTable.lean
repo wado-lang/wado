@@ -1,7 +1,7 @@
 import TranslatedInflateBits
 
 /-!
-# `inflate_table`, as `wado lean` translates it, decodes the canonical code
+# A model of `inflate_table`'s main loop builds a table that decodes the canonical code
 
 A Huffman code is read most significant bit first (RFC 1951 section 3.1.1),
 and the bit buffer holds the first bit read in its least significant bit, so
