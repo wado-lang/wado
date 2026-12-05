@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796484193467,
+  "lastUpdate": 1796505164327,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -87769,6 +87769,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 332795,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "09dcdce483b7646f0cb36d79aaaae18159f7da4d",
+          "message": "Merge pull request #2905 from wado-lang/ccr-019bb214-phxqoq\n\nperf(optimizer): drop narrowing masks a guard or the readers make redundant",
+          "timestamp": "2026-12-06T05:57:24+09:00",
+          "tree_id": "6aedab9815527738976edcd8d7c4c0244e29d38a",
+          "url": "https://github.com/wado-lang/wado/commit/09dcdce483b7646f0cb36d79aaaae18159f7da4d"
+        },
+        "date": 1796505163060,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3499,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7732,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27597,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332792,
             "unit": "bytes"
           }
         ]
