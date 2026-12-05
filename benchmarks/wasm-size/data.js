@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796471253749,
+  "lastUpdate": 1796472350045,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -87661,6 +87661,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/305e04128fa872d295b13d5c589f98cb1b8c64d2"
         },
         "date": 1796471253256,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3502,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7735,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27701,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332795,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0aa58c7fda3d8fc5a33917b509fe2dc4b2fca76b",
+          "message": "Merge pull request #2903 from wado-lang/ccr-f0010f7e-dmdgyw\n\nfix(lsp): resolve a git dependency cached on another Windows drive",
+          "timestamp": "2026-12-05T20:46:53+09:00",
+          "tree_id": "3feb2c359eea278befe1f2d4f46580bf957792ee",
+          "url": "https://github.com/wado-lang/wado/commit/0aa58c7fda3d8fc5a33917b509fe2dc4b2fca76b"
+        },
+        "date": 1796472349357,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
