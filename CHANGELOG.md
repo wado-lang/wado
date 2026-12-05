@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.0.45](https://github.com/wado-lang/wado/compare/v0.0.44...v0.0.45) - 2026-12-05
+
+- perf(loam): write gpt-oss-20b's experts from guest memory in place by @gfx in https://github.com/wado-lang/wado/pull/2890
+- feat(lean): prove core:zlib's adler32 equals its definition on every input by @gfx in https://github.com/wado-lang/wado/pull/2891
+- feat(lean): prove the SIMD adler32_linear computes Adler-32 on every input by @gfx in https://github.com/wado-lang/wado/pull/2894
+- refactor(elaborator): a fault costs reify one body, not its module by @gfx in https://github.com/wado-lang/wado/pull/2893
+- feat(zlib): one SIMD adler32, proved in Lean, over a ListView by @gfx in https://github.com/wado-lang/wado/pull/2896
+- refactor(elaborator): reify each parameter default once, in its declaring frame by @gfx in https://github.com/wado-lang/wado/pull/2897
+- fix(cli): a git dependency checks out only the submodules its packages hold by @gfx in https://github.com/wado-lang/wado/pull/2895
+- perf(compiler): cut a compile's peak memory by a third by @gfx in https://github.com/wado-lang/wado/pull/2898
+- feat(lean): prove every core:zlib checksum equal to its definition by @gfx in https://github.com/wado-lang/wado/pull/2899
+- feat(lock): wado fetch prepares every git package, transitive ones included by @gfx in https://github.com/wado-lang/wado/pull/2900
+
 ## [v0.0.44](https://github.com/wado-lang/wado/compare/v0.0.43...v0.0.44) - 2026-12-03
 
 - refactor(elaborator): reify every clean body on every path, then prune to the live set by @gfx in https://github.com/wado-lang/wado/pull/2875
