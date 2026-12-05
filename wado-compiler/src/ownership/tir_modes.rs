@@ -53,7 +53,7 @@ fn read_through_shared(expr: &TirExpr, facts: &impl TirFacts) -> bool {
 }
 
 /// Wrap in a [`TirExprKind::Move`] each affine place `body` consumes, where
-/// reify spelled none: what drop elaboration and the move check read.
+/// reify spelled none: what drop elaboration reads.
 pub(crate) fn mark_moves(body: &mut TirBlock, facts: &impl TirFacts) {
     let mut walk = TirModeWalk::new(facts);
     walk.valued_block(body, OperandMode::Consume);

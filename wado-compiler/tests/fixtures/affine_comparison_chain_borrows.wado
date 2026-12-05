@@ -13,6 +13,12 @@ impl Drop for Tok {
     }
 }
 
+fn renumber(t: &mut Tok) -> Tok {
+    let old = Tok { id: t.id + 1 };
+    t.id = 99;
+    return old;
+}
+
 export fn run() with Stdout {
     let a = Tok { id: 1 };
     let b = Tok { id: 2 };
@@ -27,7 +33,12 @@ export fn run() with Stdout {
     // Temporaries at the ends drop with the chain.
     println(`${Tok { id: 0 } < b < Tok { id: 9 }}`);
     println(`${b.id}`);
+
+    // A borrowed place sees what a later operand writes through `&mut`.
+    let mut d = Tok { id: 1 };
+    println(`${d < renumber(&mut d) < c}`);
+    println(`${d.id}`);
 }
 
 __DATA__
-{"stdout": "true\n1 2 3\ntrue\ndrop 0\ntrue\ndrop 9\n2\ndrop 3\ndrop 2\ndrop 1\n"}
+{"stdout": "true\n1 2 3\ntrue\ndrop 9\ndrop 0\ntrue\n2\ndrop 2\nfalse\n99\ndrop 99\ndrop 3\ndrop 2\ndrop 1\n"}

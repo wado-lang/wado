@@ -1061,9 +1061,10 @@ pub struct ExprMarks {
     /// A temporary a `let` keeps borrowed ([`crate::ownership::extended_temporaries`]),
     /// which drops as the `let`'s scope ends rather than its statement.
     pub extended: bool,
-    /// A `&mut` the source reborrows where its position alone would move it:
-    /// a `&mut *p` folded to `p`, or the value of a `let` stating its type, as
-    /// any position of a stated type reborrows.
+    /// A `&mut` the source reborrows where its position alone would move it,
+    /// as any position whose type is stated does: a `&mut *p` reify folds to
+    /// `p`, the value of a `let` stating its type or binding no name to the
+    /// whole value, and an operand reify binds to a local ahead of its use.
     pub reborrows: bool,
     /// A block reify wraps around an operand, which yields its value in the
     /// operand's own position: an `assert`'s capture.

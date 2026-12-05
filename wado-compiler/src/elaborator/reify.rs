@@ -607,7 +607,7 @@ pub(crate) struct Reify<'a> {
     /// The `affine` type parameters of the body being reified. `None` outside
     /// a body.
     pub(crate) body_affine_params: Option<Vec<tir::TypeId>>,
-    /// The temporaries the `let`s reified so far keep borrowed.
+    /// The temporaries the `let`s of the body being reified keep borrowed.
     pub(crate) extended: IndexSet<AstId>,
     /// The modules reify leaves out. See [`Self::copying_from`].
     pub(crate) left_out: &'a IndexSet<ModuleSource>,
@@ -814,7 +814,8 @@ impl<'a> Reify<'a> {
         value
     }
 
-    /// Run `reify` with `affine_params` as the body's, and hand them back.
+    /// Run `reify` over a body with `affine_params` as its own, and hand them
+    /// back. The body's extended temporaries are its own too.
     fn with_affine_params<R>(
         &mut self,
         affine_params: Vec<tir::TypeId>,
@@ -824,7 +825,7 @@ impl<'a> Reify<'a> {
             self,
             |this| &mut this.body_affine_params,
             Some(affine_params),
-            reify,
+            |this| util::replaced(this, |this| &mut this.extended, IndexSet::default(), reify).0,
         );
         (
             result,
@@ -6401,15 +6402,9 @@ impl<'a> Reify<'a> {
         );
         let mut prev_tir = right0_ref;
 
-        let last_idx = chain.comparisons.len() - 1;
-        for idx in 1..chain.comparisons.len() {
-            let cmp = &chain.comparisons[idx];
+        for cmp in &chain.comparisons[1..] {
             let raw_right = self.reify_expr(&cmp.right, ctx, Some(prev_tir.type_id));
-            let right_tir = if idx == last_idx {
-                raw_right
-            } else {
-                self.bind_chain_operand(raw_right, &mut stmts, ctx)
-            };
+            let right_tir = self.bind_chain_operand(raw_right, &mut stmts, ctx);
             let next_prev = right_tir.clone();
             let cmp_tir = self.reify_binary_op(
                 cmp.id,
@@ -6440,8 +6435,9 @@ impl<'a> Reify<'a> {
     }
 
     /// `let $m_K = value;` pushed onto `stmts`, answered by a read of `$m_K`.
-    /// An affine place is re-read instead: the comparisons only borrow it,
-    /// and a binding would move it.
+    /// An affine place is re-read instead: the comparisons only borrow it, a
+    /// binding would move it, and no copy of it exists to hold. A later
+    /// operand writing it is therefore seen, as a borrow of it would see.
     fn bind_chain_operand(
         &self,
         value: TirExpr,
