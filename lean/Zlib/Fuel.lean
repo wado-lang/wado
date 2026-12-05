@@ -289,9 +289,8 @@ theorem blocks_within : ∀ fuel, Within fuel (blocks fuel)
 theorem inflateAt_fuel (input : ByteArray) (start window : Nat) :
     inflateAt input start window ≠ .error .outOfFuel ∧
       ∀ out pos, inflateAt input start window = .ok (out, pos) → start * 8 ≤ pos := by
-  have h := blocks_within (input.size * 8 + 1) ⟨input, window⟩ ⟨start * 8, .empty⟩
+  obtain ⟨h1, h2⟩ := blocks_within (input.size * 8 + 1) ⟨input, window⟩ ⟨start * 8, .empty⟩
     (by unfold left; dsimp only; omega)
-  obtain ⟨h1, h2⟩ := h
   unfold inflateAt
   simp only [ReaderT.run, StateT.run, bind, Except.bind, pure, Except.pure]
   rcases hr : blocks (input.size * 8 + 1) ⟨input, window⟩ ⟨start * 8, .empty⟩ with err | ⟨a, s⟩
