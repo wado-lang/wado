@@ -1789,7 +1789,7 @@ fn recognize_early_exit(engine: &Engine, s: StmtId, binds: &Binds) -> Option<(u3
 
 /// The condition of an early exit `if cond { exit }`: no `else`, and a `then`
 /// that always leaves, so `cond` is false past it.
-pub(super) fn early_exit_condition(engine: &Engine, s: StmtId) -> Option<Operand> {
+fn early_exit_condition(engine: &Engine, s: StmtId) -> Option<Operand> {
     let StmtKind::If {
         condition,
         then_block,
@@ -2894,31 +2894,18 @@ fn stmt_written_value(engine: &Engine, s: StmtId, var: u32) -> Option<Operand> {
 /// A panic-guard `if <check> { panic }` (no else, `then` a panic block): the
 /// implicit bounds check every `arr[i]` lowers to. Returns its check condition.
 pub(super) fn panic_guard_check(engine: &Engine, node: NodeRef) -> Option<Operand> {
-    let (cond, then_b) = match node {
-        NodeRef::Stmt(s) => match &engine.body.stmts[s].kind {
-            StmtKind::If {
-                condition,
-                then_block,
-                else_block: None,
-            } => (*condition, *then_block),
-            _ => return None,
-        },
-        NodeRef::Expr(e) => match &engine.body.exprs[e].kind {
-            ExprKind::If {
-                condition,
-                then_branch,
-                else_branch: None,
-            } => (*condition, *then_branch),
-            _ => return None,
-        },
-        _ => return None,
+    let (cond, then_b, None) = if_parts(engine, node)? else {
+        return None;
     };
     is_panic_block(engine, then_b).then_some(cond)
 }
 
 /// The `if`'s `(condition, then, else)` when `node` is a `StmtKind::If` /
 /// `ExprKind::If` — the two share a shape but different field names.
-fn if_parts(engine: &Engine, node: NodeRef) -> Option<(Operand, BlockId, Option<BlockId>)> {
+pub(super) fn if_parts(
+    engine: &Engine,
+    node: NodeRef,
+) -> Option<(Operand, BlockId, Option<BlockId>)> {
     match node {
         NodeRef::Stmt(s) => match &engine.body.stmts[s].kind {
             StmtKind::If {

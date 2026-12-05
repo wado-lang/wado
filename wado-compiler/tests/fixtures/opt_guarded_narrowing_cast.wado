@@ -31,6 +31,14 @@ fn early_exit(arg: u64) -> u64 {
 }
 
 #[inline("never")]
+fn panic_guard(arg: u64) -> u64 {
+    if arg > 0xff {
+        panic("out of range");
+    }
+    return arg as u8 as u64;
+}
+
+#[inline("never")]
 fn signed_conjunction(x: i64) -> i64 {
     if x >= 0 && x < 256 {
         return x as u8 as i64;
@@ -77,6 +85,7 @@ export fn run() with Stdout {
     println(`${then_branch(builtin::black_box(0xabcd))}`);
     println(`${else_branch(builtin::black_box(0xab))}`);
     println(`${early_exit(builtin::black_box(0xdeadbeef))}`);
+    println(`${panic_guard(builtin::black_box(0x7f))}`);
     println(`${signed_conjunction(builtin::black_box(200))}`);
     println(`${widened_elsewhere(builtin::black_box(0xffff))}`);
     println(`${signed_unproven(builtin::black_box(-2))}`);
@@ -89,12 +98,12 @@ export fn run() with Stdout {
 
 __DATA__
 {
-    "stdout": "43981\n171\n3735928559\n200\n65535\n254\n18\n[18, 52, 86, 120, 154, 188] as ByteList\n",
+    "stdout": "43981\n171\n3735928559\n127\n200\n65535\n254\n18\n[18, 52, 86, 120, 154, 188] as ByteList\n",
     "wir_pass": {"O2": ["nir/peephole/guarded_narrowing"]},
     "wir_contrast": {"O2": [{"a += 0x1000;": ""}]},
     "wir_lines": {
         "O2": [
-            {"contains": ["return arg;"], "count": 3},
+            {"contains": ["return arg;"], "count": 4},
             {"contains": ["return x;"], "count": 1},
             {"contains": ["return builtin::i32_wrap_i64(arg);"], "count": 1},
             {"contains": ["& 65535"], "count": 0},

@@ -1,27 +1,26 @@
 //! A narrowing cast widened again, `x as u16 as u64`, is `x as u64` where a
 //! guard holds `x` inside the narrow type's range: the narrowing changes no
 //! value, and the mask it lowers to is wasted. The guards are the condition of
-//! an enclosing `if` (its negation in the `else`), and an early exit ahead of
-//! the cast. Typed serialization narrows a value to the width it writes right
-//! after testing that it fits (`if arg <= 0xffff { buf.push_be(arg as u16) }`),
+//! an enclosing `if` (its negation in the `else`), and an early exit or a panic
+//! ahead of the cast. Typed serialization narrows a value to the width it
+//! writes right after testing that it fits (`if arg <= 0xffff { buf.push_be(arg as u16) }`),
 //! and the mask, inlined, can cost the writer its own inlining.
 //!
-//! `x` is a local bound at most once and written nowhere else, so every guard
-//! on the way up read the value the cast reads.
+//! `x` is a local with one version, so every guard on the way up read the
+//! value the cast reads.
 
 use crate::const_eval::{self, Value};
-use crate::nir::{NirBinaryOp, NirUnaryOp};
-use crate::nir_arena::{ExprId, ExprKind, NodeRef, Operand, PatKind, StmtId, StmtKind};
+use crate::nir::NirBinaryOp;
+use crate::nir_arena::{ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
 use crate::nir_engine::{Engine, Rule};
 use crate::nir_value_graph::ValueKind;
 use crate::primitive::PrimitiveType;
 use crate::tir::TypeId;
 
 use super::arena_query::{
-    ancestors, binary_parts, def_dominates, is_loop, local_read, operand_local,
+    ancestors, binary_parts, def_dominates, is_loop, local_read, operand_local, stmt_diverges,
 };
-use super::condition_implication::{Binds, collect_and_operands, early_exit_condition};
-use super::writes::modifies_any_root;
+use super::condition_implication::{Binds, collect_and_operands, if_parts, negated_operand};
 
 pub(super) struct GuardedNarrowingRule;
 
@@ -44,22 +43,22 @@ impl Rule for GuardedNarrowingRule {
         ) else {
             return false;
         };
-        let (Some(fits), Some(holds)) = (narrow.int_range(), prim.int_range()) else {
-            return false;
-        };
+        let integer = "`int_prim` admits only integers";
+        let (fits, holds) = (
+            narrow.int_range().expect(integer),
+            prim.int_range().expect(integer),
+        );
         if fits.0 <= holds.0 && holds.1 <= fits.1 {
-            // Not narrowing: a rule of its own.
+            // A widening `x as N` lowers to no mask.
             return false;
         }
-        let Some(Fixed { binding_loop }) = single_assignment(e, local) else {
+        let Some(Fixed { def, binding_loop }) = fixed(e, local) else {
             return false;
         };
         // Read through a binding, `x` must hold there what it held at the
         // binding: bound before it, so not again between the two.
         if let Some(binding) = at
-            && !e.is_param(local)
-            && e.local_def(local)
-                .is_none_or(|def| !def_dominates(e, def, binding))
+            && def.is_some_and(|def| !def_dominates(e, def, binding))
         {
             return false;
         }
@@ -93,7 +92,7 @@ struct Narrowing {
 /// `op` as `x as N`, skeleton or promoted, or as a read of a local bound once,
 /// ahead of `cast`, to one: an inlined callee takes the narrowed value as a
 /// parameter and widens it statements later.
-fn narrowing(e: &Engine, op: Operand, cast: ExprId) -> Option<Narrowing> {
+fn narrowing(e: &mut Engine, op: Operand, cast: ExprId) -> Option<Narrowing> {
     if let Some(local) = operand_local(e.body, op) {
         let def = e.local_def(local)?;
         let StmtKind::Let {
@@ -106,7 +105,7 @@ fn narrowing(e: &Engine, op: Operand, cast: ExprId) -> Option<Narrowing> {
             NodeRef::Stmt(s) => Some(s),
             _ => None,
         })?;
-        if single_assignment(e, local).is_none() || !def_dominates(e, def, cast_stmt) {
+        if !e.local_has_one_version(local) || !def_dominates(e, def, cast_stmt) {
             return None;
         }
         let (x, narrow) = cast_parts(e, value)?;
@@ -142,41 +141,31 @@ fn int_prim(e: &Engine, ty: TypeId) -> Option<PrimitiveType> {
     const_eval::prim_of(ty, e.type_table()).filter(|p| p.int_range().is_some())
 }
 
-/// A local bound at most once and written nowhere else.
+/// A local with one version: bound at most once, written nowhere else.
 struct Fixed {
+    /// Its binding statement; `None` for a parameter.
+    def: Option<StmtId>,
     /// The loop around its binding, past which a guard may have read an
     /// earlier iteration's value.
     binding_loop: Option<NodeRef>,
 }
 
-fn single_assignment(e: &Engine, local: u32) -> Option<Fixed> {
-    let body = &*e.body;
-    let mut bindings: Vec<NodeRef> = Vec::new();
-    body.for_each_reachable_node(|n| {
-        let binds = match n {
-            NodeRef::Stmt(s) => {
-                matches!(body.stmts[s].kind, StmtKind::Let { local_index, .. } if local_index == local)
-            }
-            NodeRef::Pat(p) => {
-                matches!(body.pats[p].kind, PatKind::Binding { local_index, .. } if local_index == local)
-            }
-            NodeRef::Expr(_) | NodeRef::Block(_) => false,
-        };
-        if binds {
-            bindings.push(n);
-        }
-    });
-    let binding = match (e.is_param(local), bindings.as_slice()) {
-        (true, []) => None,
-        (false, &[b]) => Some(b),
-        _ => return None,
-    };
-    if modifies_any_root(e, NodeRef::Block(body.root()), &[local]) {
+fn fixed(e: &mut Engine, local: u32) -> Option<Fixed> {
+    if !e.local_has_one_version(local) {
         return None;
     }
-    Some(Fixed {
-        binding_loop: binding.and_then(|b| ancestors(e, b).skip(1).find(|&n| is_loop(body, n))),
-    })
+    // A pattern binding has no statement to place its loop by.
+    let def = match e.local_def(local) {
+        Some(def) => Some(def),
+        None if e.local_bindings(local) == 0 => None,
+        None => return None,
+    };
+    let binding_loop = def.and_then(|d| {
+        ancestors(e, NodeRef::Stmt(d))
+            .skip(1)
+            .find(|&n| is_loop(e.body, n))
+    });
+    Some(Fixed { def, binding_loop })
 }
 
 /// The range of `local` at `at` that the guards dominating it leave, starting
@@ -209,54 +198,43 @@ fn guarded_range(
         if Some(parent) == stop {
             break;
         }
-        match parent {
-            NodeRef::Stmt(s) => {
-                if let StmtKind::If {
-                    condition,
-                    then_block,
-                    else_block,
-                } = e.body.stmts[s].kind
-                {
-                    if child == NodeRef::Block(then_block) {
-                        learn(condition, true);
-                    } else if else_block.is_some_and(|b| child == NodeRef::Block(b)) {
-                        learn(condition, false);
-                    }
+        if let NodeRef::Block(b) = parent {
+            for &s in &e.body.blocks[b].stmts {
+                if NodeRef::Stmt(s) == child {
+                    break;
+                }
+                if let Some(cond) = exit_guard(e, s) {
+                    learn(cond, false);
                 }
             }
-            NodeRef::Expr(x) => {
-                if let ExprKind::If {
-                    condition,
-                    then_branch,
-                    else_branch,
-                } = e.body.exprs[x].kind
-                {
-                    if child == NodeRef::Block(then_branch) {
-                        learn(condition, true);
-                    } else if else_branch.is_some_and(|b| child == NodeRef::Block(b)) {
-                        learn(condition, false);
-                    }
-                }
+        } else if let Some((condition, then_block, else_block)) = if_parts(e, parent) {
+            if child == NodeRef::Block(then_block) {
+                learn(condition, true);
+            } else if else_block.is_some_and(|b| child == NodeRef::Block(b)) {
+                learn(condition, false);
             }
-            NodeRef::Block(b) => {
-                for &s in &e.body.blocks[b].stmts {
-                    if NodeRef::Stmt(s) == child {
-                        break;
-                    }
-                    if let Some(cond) = early_exit_condition(e, s) {
-                        learn(cond, false);
-                    }
-                }
-            }
-            NodeRef::Pat(_) => {}
         }
         child = parent;
     }
     range
 }
 
-/// The range `local` is in where the comparison `op` evaluates to `holds`:
-/// `local` against a constant, either side, possibly under a `!`.
+/// The condition of `if cond { … }` with no `else` and a `then` that never
+/// falls through, so `cond` is false past it: a `return`, a `break`, a panic.
+fn exit_guard(e: &Engine, s: StmtId) -> Option<Operand> {
+    let (cond, then_block, None) = if_parts(e, NodeRef::Stmt(s))? else {
+        return None;
+    };
+    e.body.blocks[then_block]
+        .stmts
+        .iter()
+        .any(|&t| stmt_diverges(e.body, t, e.type_table()))
+        .then_some(cond)
+}
+
+/// The range, unbounded on one side, `local` is in where the comparison `op`
+/// evaluates to `holds`: `local` against a constant, either side, possibly
+/// under a `!`.
 fn comparison_range(
     e: &Engine,
     op: Operand,
@@ -264,47 +242,26 @@ fn comparison_range(
     prim: PrimitiveType,
     holds: bool,
 ) -> Option<(i128, i128)> {
-    if let Some(inner) = negated(e, op) {
+    if let Some(inner) = negated_operand(e, &Binds::default(), op) {
         return comparison_range(e, inner, local, prim, !holds);
     }
     let (left, cmp, right) = binary_parts(e.body, op)?;
     let (cmp, c) = if operand_local(e.body, left) == Some(local) {
         (cmp, int_const(e, right, prim)?)
     } else if operand_local(e.body, right) == Some(local) {
-        (mirrored(cmp)?, int_const(e, left, prim)?)
+        (cmp.converse()?, int_const(e, left, prim)?)
     } else {
         return None;
     };
-    let cmp = if holds { cmp } else { negation(cmp)? };
-    let (min, max) = prim.int_range()?;
+    let cmp = if holds { cmp } else { cmp.opposite()? };
     Some(match cmp {
-        NirBinaryOp::Lt => (min, c - 1),
-        NirBinaryOp::LtEq => (min, c),
-        NirBinaryOp::Gt => (c + 1, max),
-        NirBinaryOp::GtEq => (c, max),
+        NirBinaryOp::Lt => (i128::MIN, c - 1),
+        NirBinaryOp::LtEq => (i128::MIN, c),
+        NirBinaryOp::Gt => (c + 1, i128::MAX),
+        NirBinaryOp::GtEq => (c, i128::MAX),
         NirBinaryOp::Eq => (c, c),
         _ => return None,
     })
-}
-
-fn negated(e: &Engine, op: Operand) -> Option<Operand> {
-    match op {
-        Operand::Expr(x) => match e.body.exprs[x].kind {
-            ExprKind::Unary {
-                op: NirUnaryOp::Not,
-                expr,
-            } => Some(expr),
-            _ => None,
-        },
-        Operand::Value(v) => match *e.body.values.kind(v) {
-            ValueKind::Unary {
-                op: NirUnaryOp::Not,
-                operand,
-                ..
-            } => Some(Operand::Value(operand)),
-            _ => None,
-        },
-    }
 }
 
 /// `op` as a constant of the compared type `prim`, read by its signedness.
@@ -318,36 +275,10 @@ fn int_const(e: &Engine, op: Operand, prim: PrimitiveType) -> Option<i128> {
     if p != prim {
         return None;
     }
-    let (min, _) = prim.int_range()?;
+    let (min, _) = prim.int_range().expect("compared as an integer");
     Some(if min < 0 {
         i128::from(value.cast_signed())
     } else {
         i128::from(value)
-    })
-}
-
-/// `b op a` for `a op' b`.
-fn mirrored(op: NirBinaryOp) -> Option<NirBinaryOp> {
-    Some(match op {
-        NirBinaryOp::Lt => NirBinaryOp::Gt,
-        NirBinaryOp::LtEq => NirBinaryOp::GtEq,
-        NirBinaryOp::Gt => NirBinaryOp::Lt,
-        NirBinaryOp::GtEq => NirBinaryOp::LtEq,
-        NirBinaryOp::Eq => NirBinaryOp::Eq,
-        NirBinaryOp::NotEq => NirBinaryOp::NotEq,
-        _ => return None,
-    })
-}
-
-/// The comparison that holds where `op` fails.
-fn negation(op: NirBinaryOp) -> Option<NirBinaryOp> {
-    Some(match op {
-        NirBinaryOp::Lt => NirBinaryOp::GtEq,
-        NirBinaryOp::LtEq => NirBinaryOp::Gt,
-        NirBinaryOp::Gt => NirBinaryOp::LtEq,
-        NirBinaryOp::GtEq => NirBinaryOp::Lt,
-        NirBinaryOp::Eq => NirBinaryOp::NotEq,
-        NirBinaryOp::NotEq => NirBinaryOp::Eq,
-        _ => return None,
     })
 }
