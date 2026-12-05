@@ -619,7 +619,12 @@ impl FunctionTranslator<'_, '_> {
         inner: Operand,
         from_type: TypeId,
         to_type: TypeId,
+        narrowing: Narrowing,
     ) -> WirInstr {
+        let truncate = |instr: WirInstr, to_prim: &PrimitiveType| match narrowing {
+            Narrowing::Wraps => Self::truncate_to_sub_i32(instr, to_prim),
+            Narrowing::Exact => instr,
+        };
         // Optimize: int-const cast to i64/u64 → emit I64Const directly to avoid
         // i32 truncation. A pure scalar constant lives in the value pool.
         let int_const = self.body.operand_const_int(inner);
@@ -683,10 +688,7 @@ impl FunctionTranslator<'_, '_> {
                     | PrimitiveType::Bool
                     | PrimitiveType::Char),
                 ),
-            ) => {
-                let wrapped = WirInstr::I32WrapI64(Box::new(inner_instr));
-                Self::truncate_to_sub_i32(wrapped, to_prim)
-            }
+            ) => truncate(WirInstr::I32WrapI64(Box::new(inner_instr)), to_prim),
             // i32-like signed → f64
             (
                 ResolvedType::Primitive(
@@ -834,7 +836,7 @@ impl FunctionTranslator<'_, '_> {
                     | PrimitiveType::I16
                     | PrimitiveType::U16),
                 ),
-            ) => Self::truncate_to_sub_i32(inner_instr, to_prim),
+            ) => truncate(inner_instr, to_prim),
             // A diverging operand traps before the cast runs, so any target
             // representation holds: nothing is ever converted.
             (ResolvedType::Never, _) => inner_instr,
@@ -1071,4 +1073,14 @@ fn with_prelude(mut prelude: Vec<WirInstr>, value: WirInstr) -> WirInstr {
     }
     prelude.push(value);
     WirInstr::Seq(prelude)
+}
+
+/// Whether a narrowing integer cast must bring its value into the target's
+/// range.
+#[derive(Clone, Copy)]
+pub(super) enum Narrowing {
+    /// It wraps, as `as` does: a mask, or a sign extension.
+    Wraps,
+    /// The value is already in range: `builtin::narrow_exact`.
+    Exact,
 }

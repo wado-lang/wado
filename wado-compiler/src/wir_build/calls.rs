@@ -15,7 +15,7 @@ use crate::type_table::TypeTable;
 use crate::wir::{WirInstr, WirMemoryRef, WirType, WirTypeDef, WirTypeId};
 
 use super::context::WirContext;
-use super::primitive_ops::FloatWidth;
+use super::primitive_ops::{FloatWidth, Narrowing};
 use super::translate::{FunctionTranslator, LabelEntry, declare_and_set_local};
 use super::types::ResourceField;
 use crate::lower::plan::value_copy;
@@ -601,6 +601,15 @@ impl FunctionTranslator<'_, '_> {
 
         if let Some(mark) = Mark::of_builtin(builtin_name) {
             return Some(WirInstr::Rare(mark));
+        }
+        if builtin_name == "narrow_exact" {
+            let value = args[0].expr;
+            return Some(self.translate_cast(
+                value,
+                self.operand_type_id(value),
+                result_type_id,
+                Narrowing::Exact,
+            ));
         }
         if builtin_name == "size_of" {
             let width = self

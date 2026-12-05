@@ -699,7 +699,6 @@ fn "core:json/integral_digits$sroa[return]"($mv$n$neg, $mv$n$int_digits, $mv$n$e
                 }
                 $inline_core_prelude_string_wado_String__push_8: block {
                     if $mv$n$int_digits <u 128 {
-                        $mv$n$int_digits = $mv$n$int_digits & 255;
                         if @unlikely(local.tee $mv$n$mantissa_end(digits.used + 1) > builtin::array_len($licm_repr_143)) {
                             cold_path;
                             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(digits, $mv$n$mantissa_end);
@@ -1647,16 +1646,15 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
             } else {
                 $inline_core_prelude_string_wado_String__push_129: block {
                     if b0 <u 128 {
-                        $cse_520 = b0 & 255;
-                        if @unlikely(local.tee $cse_521($hfs_used_522 + 1) > builtin::array_len($licm_repr_451)) {
+                        if @unlikely(local.tee $cse_520($hfs_used_522 + 1) > builtin::array_len($licm_repr_451)) {
                             cold_path;
                             self_10.used = $hfs_used_522;
-                            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_10, $cse_521);
+                            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_10, $cse_520);
                             $licm_repr_451 = self_10.repr;
                         }
-                        b0 = $hfs_used_522;
-                        $hfs_used_522 = $cse_521;
-                        builtin::array_set_u8($licm_repr_451, b0, $cse_520);
+                        $cse_521 = $hfs_used_522;
+                        $hfs_used_522 = $cse_520;
+                        builtin::array_set_u8($licm_repr_451, $cse_521, b0);
                         break $inline_core_prelude_string_wado_String__push_129;
                     }
                     if @unlikely(($hfs_used_522 + 4) > builtin::array_len($licm_repr_451)) {
@@ -2470,7 +2468,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                         if exp >= 1000000000000000_i64 {
                             break $inline_push_exponent_digit_21: exp;
                         }
-                        break $inline_push_exponent_digit_21: (exp * 10_i64) + builtin::i64_extend_i32_s(d_23);
+                        break $inline_push_exponent_digit_21: (exp * 10_i64) + builtin::i64_extend_i32_u(d_23);
                     };
                     pos = pos + 1;
                     continue l332;
@@ -2775,7 +2773,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
     let new_used: i32;
     let start_9: i32;
     if c <u 128 {
-        c = c & 255;
         if @unlikely(local.tee new_used(self.used + 1) > builtin::array_len(self.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
@@ -3815,12 +3812,10 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let start_13: i32;
     let $licm_repr_30: ref Array<u8>;
     let $licm_arith_31: bool;
-    let $licm_arith_32: u8;
     let $hfs_used_33: i32;
     i = 0;
     $licm_repr_30 = self.repr;
     $licm_arith_31 = c <u 128;
-    $licm_arith_32 = c & 255;
     $hfs_used_33 = self.used;
     b507: block {
         l508: loop {
@@ -3838,7 +3833,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                     }
                     start_13 = $hfs_used_33;
                     $hfs_used_33 = new_used;
-                    builtin::array_set_u8($licm_repr_30, start_13, $licm_arith_32);
+                    builtin::array_set_u8($licm_repr_30, start_13, c);
                     break $inline_core_prelude_string_wado_String__push_0;
                 }
                 if @unlikely(($hfs_used_33 + 4) > builtin::array_len($licm_repr_30)) {

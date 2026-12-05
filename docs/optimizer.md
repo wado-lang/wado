@@ -211,6 +211,11 @@ Decide a `match` over a variant whose case is known.
 Inside an arm of an integer `match` or `switch` that one value reaches, fold
 each recomputation of the scrutinee to that value.
 
+##### `guarded_narrowing`
+
+Fold `x as u16 as u64` to `x` where an enclosing `if` or an earlier early exit
+already holds `x` in `u16`'s range, so the narrowing's mask changes nothing.
+
 ##### `identity_cast`
 
 Drop a cast between types that share one representation.
@@ -393,6 +398,11 @@ Pass an aggregate read only by field as one parameter per field it reads.
 Fold the remaining pure arithmetic into the value pool, for WIR to emit as
 operands.
 
+#### `exact_narrowing`
+
+Lower a narrowing cast without its mask or sign extension where a guard already
+holds the value in the target's range.
+
 ## WIR Passes
 
 A WIR pass stays only if it changes the emitted Wasm. One that NIR or another
@@ -473,6 +483,11 @@ Keep a resource as its bare handle where no reference reaches its box.
 
 Drop a store to a local that every path overwrites, or leaves the function
 after, before reading it.
+
+### `drop_undemanded_masks`
+
+Drop an `and` whose mask clears only bits no reader of the result reads, such
+as the high bits of a value a byte store writes.
 
 ### `promote_const_global_inits`
 

@@ -1906,6 +1906,22 @@ pub(super) fn ancestors<'e>(
     std::iter::successors(Some(node), |&n| engine.parent_of(n))
 }
 
+/// The `let` that binds `local` and the value it binds, where that `let` is the
+/// local's one version.
+pub(super) fn bound_once(engine: &mut Engine, local: u32) -> Option<(StmtId, Operand)> {
+    if !engine.local_has_one_version(local) {
+        return None;
+    }
+    let def = engine.local_def(local)?;
+    let StmtKind::Let {
+        value: Some(value), ..
+    } = engine.body.stmts[def].kind
+    else {
+        return None;
+    };
+    Some((def, value))
+}
+
 /// Build a `Local` read expression for `index`.
 pub(super) fn local_read(engine: &mut Engine, index: u32, span: Span) -> Operand {
     let ty = engine.locals()[index as usize].type_id;

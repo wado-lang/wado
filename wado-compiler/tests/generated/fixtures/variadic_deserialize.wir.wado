@@ -1120,7 +1120,6 @@ fn "core:json/integral_digits$sroa[return]$dae[start]"($mv$n$neg, $mv$n$int_digi
                 }
                 $inline_core_prelude_string_wado_String__push_12: block {
                     if $mv$input$end <u 128 {
-                        $mv$input$end = $mv$input$end & 255;
                         if @unlikely(local.tee $cse_132(digits.used + 1) > builtin::array_len($licm_repr_168)) {
                             cold_path;
                             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(digits, $cse_132);
@@ -3641,7 +3640,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                             if exp >= 1000000000000000_i64 {
                                 break $inline_push_exponent_digit_40: exp;
                             }
-                            break $inline_push_exponent_digit_40: (exp * 10_i64) + builtin::i64_extend_i32_s(d_23);
+                            break $inline_push_exponent_digit_40: (exp * 10_i64) + builtin::i64_extend_i32_u(d_23);
                         };
                         pos_5 = pos_5 + 1;
                         continue l541;
@@ -3660,7 +3659,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                             if exp >= 1000000000000000_i64 {
                                 break $inline_push_exponent_digit_40: exp;
                             }
-                            break $inline_push_exponent_digit_40: (exp * 10_i64) + builtin::i64_extend_i32_s(d_23);
+                            break $inline_push_exponent_digit_40: (exp * 10_i64) + builtin::i64_extend_i32_u(d_23);
                         };
                         pos_5 = pos_5 + 1;
                         continue l544;
@@ -3961,7 +3960,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
     let new_used: i32;
     let start_9: i32;
     if c <u 128 {
-        c = c & 255;
         if @unlikely(local.tee new_used(self.used + 1) > builtin::array_len(self.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
