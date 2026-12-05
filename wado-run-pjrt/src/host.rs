@@ -39,8 +39,6 @@ struct Host {
 guest_views!(Host, guest);
 
 impl WorkerState for Host {
-    type Measured = ();
-
     /// A worker opens a client of its own on the same plugin.
     fn for_worker(&mut self) -> Self {
         Self {
@@ -51,8 +49,6 @@ impl WorkerState for Host {
     }
 
     fn report(&mut self) {}
-
-    fn absorb(&mut self, (): ()) {}
 }
 
 impl Host {

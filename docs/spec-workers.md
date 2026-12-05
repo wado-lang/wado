@@ -138,7 +138,8 @@ A test may start workers, as any program may.
 - What a worker runs counts toward the test's
   [coverage](./spec-testing.md#coverage) and
   [profile](./spec-pgo.md#recording-a-profile), its own workers' included.
-  Each answer carries what the worker counted since its last.
+  A worker adds what it ran to the test's as it finishes each request, whether
+  or not the test still waits on the answer.
 - A test's insecure seed is fixed, and each worker's is its own: a function of
   its starter's seed and the order it was started in. Workers draw apart, and a
   run draws the same on every machine.

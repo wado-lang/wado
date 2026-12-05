@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
 use wado_compiler::coverage::TestReport;
@@ -14,6 +15,7 @@ use wado_host::guest::{GuestState, create_config, host_linker};
 pub use wado_host::guest::{Preopens, fuel_spent, new_store};
 pub use wado_host::options::{ProfileMode, parse_profile};
 use wado_host::process_host::ProcessGrant;
+use wado_host::sync::lock;
 use wado_host::worker_host::WorkerState;
 
 /// A guest under `wado`: what every host serves, plus what only `wado` itself
@@ -24,10 +26,12 @@ pub struct WasiState {
     eval: Option<EvalSession>,
     /// `wado test` only: what this store reported through `core:coverage`.
     coverage: TestReport,
-    /// `wado test` only: the runs of each region the workers this store
-    /// started counted.
-    worker_coverage: BTreeMap<u32, i64>,
-    /// `wado test` only, in a worker: the runs of each region it has reported.
+    /// `wado test` only: the runs of each region every worker under the test
+    /// counted, which each worker adds to as it answers. One map serves the
+    /// test's whole tree of workers.
+    worker_coverage: Arc<Mutex<BTreeMap<u32, i64>>>,
+    /// `wado test` only, in a worker: the runs of each region it has added to
+    /// `worker_coverage`.
     reported_coverage: BTreeMap<u32, i64>,
     /// `wado test` only: the regions this store measured through `core:fuel`.
     fuel_regions: Vec<FuelRegion>,
@@ -41,7 +45,7 @@ impl From<GuestState> for WasiState {
             guest,
             eval: None,
             coverage: TestReport::default(),
-            worker_coverage: BTreeMap::new(),
+            worker_coverage: Arc::default(),
             reported_coverage: BTreeMap::new(),
             fuel_regions: Vec::new(),
         }
@@ -49,45 +53,34 @@ impl From<GuestState> for WasiState {
 }
 
 impl WorkerState for WasiState {
-    type Measured = BTreeMap<u32, i64>;
-
     fn for_worker(&mut self) -> Self {
         Self {
             eval: self.eval.as_ref().map(EvalSession::for_worker),
+            worker_coverage: Arc::clone(&self.worker_coverage),
             ..self.guest.for_worker().into()
         }
     }
 
-    fn report(&mut self) -> Self::Measured {
-        let counted = self.measured();
-        let since = counted
-            .iter()
-            .filter_map(|(&region, &runs)| {
-                let new = runs - self.reported_coverage.get(&region).copied().unwrap_or(0);
-                assert!(new >= 0, "a region's runs only grow");
-                (new > 0).then_some((region, new))
-            })
-            .collect();
+    fn report(&mut self) {
+        let counted = self.coverage.counts();
+        let mut reported = lock(&self.worker_coverage);
+        for (&region, &runs) in &counted {
+            let new = runs - self.reported_coverage.get(&region).copied().unwrap_or(0);
+            assert!(new >= 0, "a region's runs only grow");
+            *reported.entry(region).or_default() += new;
+        }
+        drop(reported);
         self.reported_coverage = counted;
-        since
-    }
-
-    fn absorb(&mut self, measured: Self::Measured) {
-        add_runs(&mut self.worker_coverage, &measured);
-    }
-}
-
-fn add_runs(counts: &mut BTreeMap<u32, i64>, runs: &BTreeMap<u32, i64>) {
-    for (&region, &more) in runs {
-        *counts.entry(region).or_default() += more;
     }
 }
 
 impl WasiState {
-    /// The runs of each region this store and its workers counted.
+    /// The runs of each region this store and every worker under it counted.
     pub fn measured(&self) -> BTreeMap<u32, i64> {
         let mut counts = self.coverage.counts();
-        add_runs(&mut counts, &self.worker_coverage);
+        for (&region, &runs) in lock(&self.worker_coverage).iter() {
+            *counts.entry(region).or_default() += runs;
+        }
         counts
     }
 

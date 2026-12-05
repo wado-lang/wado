@@ -49,32 +49,23 @@ const WORKER: &str = "core:worker/worker@0.1.0";
 /// the linker of the store that starts it, so it reaches every import that
 /// store does.
 pub trait WorkerState: Guest + Sized {
-    /// What a worker's store measured for the store that started it, such as
-    /// the coverage of a test.
-    type Measured: Send + 'static;
-
     /// The state of a worker this store starts: its grants, and a handle on
     /// whatever else the host's imports reach.
     fn for_worker(&mut self) -> Self;
 
-    /// What this store has measured since it last reported, its own workers'
-    /// included.
-    fn report(&mut self) -> Self::Measured;
-
-    /// Add `measured`, a report of a worker this store started.
-    fn absorb(&mut self, measured: Self::Measured);
+    /// Hand what this worker's store measured since it last reported, such as
+    /// a test's coverage, to the store its tree of workers started from. The
+    /// worker calls it after each request, whether or not anyone still waits
+    /// on the answer.
+    fn report(&mut self);
 }
 
 impl WorkerState for GuestState {
-    type Measured = ();
-
     fn for_worker(&mut self) -> Self {
         self.worker_state()
     }
 
     fn report(&mut self) {}
-
-    fn absorb(&mut self, (): ()) {}
 }
 
 /// A buffer no one can write to, so each holder may share its bytes.
@@ -131,14 +122,7 @@ impl Parcel {
 /// One request, and where its answer goes.
 struct Job {
     request: Parcel,
-    answer: oneshot::Sender<Answer>,
-}
-
-/// A worker's reply, and its report: a `T::Measured` of the worker's state
-/// `T`.
-struct Answer {
-    reply: Result<Parcel, RequestError>,
-    measured: Box<dyn Any + Send>,
+    answer: oneshot::Sender<Result<Parcel, RequestError>>,
 }
 
 /// What a guest's workers run: its component on its own linker, where it
@@ -258,14 +242,10 @@ impl<U: WorkerState> types::HostResponderWithStore<U> for WorkerHost {
         if jobs.send(Job { request, answer }).is_err() {
             return Ok(Err(RequestError::Closed));
         }
-        let Ok(Answer { reply, measured }) = answered.await else {
+        let Ok(reply) = answered.await else {
             return Ok(Err(RequestError::Closed));
         };
         store.with(|mut access| {
-            let measured = measured
-                .downcast::<U::Measured>()
-                .expect("a worker runs on the state of the store that started it");
-            access.data_mut().absorb(*measured);
             Ok(match reply {
                 Ok(reply) => Ok(reply.give(access.get().table)?),
                 Err(error) => Err(error),
@@ -371,9 +351,9 @@ impl<T: WorkerState> Worker<T> {
                     instance = Err(RequestError::Closed);
                 }
                 // A trap ends the request, not what the worker ran before it.
-                let measured = Box::new(store.data_mut().report());
+                store.data_mut().report();
                 // The guest may have stopped waiting while it ran.
-                let _ = job.answer.send(Answer { reply, measured });
+                let _ = job.answer.send(reply);
             }
         });
     }
