@@ -121,7 +121,9 @@ pub fn normalize_path(path: &Path) -> PathBuf {
 pub fn relative_path(base: &Path, target: &Path) -> String {
     assert!(
         target.is_absolute() || !base.is_absolute(),
-        "a relative target must be relative to a relative base: {target:?} from {base:?}"
+        "a relative target needs a relative base: {} from {}",
+        target.display(),
+        base.display()
     );
     PathSpelling::of(target).relative_from(&PathSpelling::of(base))
 }
