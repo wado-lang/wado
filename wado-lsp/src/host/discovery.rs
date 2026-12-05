@@ -493,8 +493,7 @@ mod tests {
             .path()
             .join(wado_manifest::cache::git_checkout_ready_relative(&relative));
         std::fs::write(&checkout_marker, "").unwrap();
-        let locked =
-            BTreeMap::from([(format!("git+{url}/foo"), (version.to_string(), sha))]);
+        let locked = BTreeMap::from([(format!("git+{url}/foo"), (version.to_string(), sha))]);
         let source = DependencySource::Git {
             url: url.to_string(),
             pin: wado_manifest::GitPin::Ref("main".to_string()),

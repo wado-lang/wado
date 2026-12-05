@@ -189,9 +189,9 @@ impl Checkout {
 }
 
 /// Check out a per-version worktree at `sha` under the Wado root, with no
-/// submodule. Idempotent: a complete warm worktree is reused lock-free; a missing or
-/// partial one is rebuilt under the per-repo lock, re-checking in case another
-/// process finished while we waited.
+/// submodule. Idempotent: a complete warm worktree is reused lock-free; a
+/// missing or partial one is rebuilt under the per-repo lock, re-checking in
+/// case another process finished while we waited.
 fn check_out(url: &str, version: &str, sha: &str) -> Result<Checkout, ProviderError> {
     let checkout = Checkout::locate(url, version, sha)?;
     if !checkout.checked_out() {
