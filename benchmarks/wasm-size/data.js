@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796505164327,
+  "lastUpdate": 1796506272833,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -87793,6 +87793,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/09dcdce483b7646f0cb36d79aaaae18159f7da4d"
         },
         "date": 1796505163060,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3499,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7732,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27597,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332792,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cc603030c63197283c28e9fe2dd3c917bce37a31",
+          "message": "Merge pull request #2906 from wado-lang/ccr-6c1463dd-9vz5zb\n\nfeat!: editing tools preview by default and write under --apply",
+          "timestamp": "2026-12-06T05:58:09+09:00",
+          "tree_id": "84a0a84607c8b4788f4e8e206b6f58b6abd812ee",
+          "url": "https://github.com/wado-lang/wado/commit/cc603030c63197283c28e9fe2dd3c917bce37a31"
+        },
+        "date": 1796506272268,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
