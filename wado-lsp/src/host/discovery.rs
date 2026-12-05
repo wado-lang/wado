@@ -112,13 +112,17 @@ pub fn normalize_path(path: &Path) -> PathBuf {
 }
 
 /// `target` spelled relative to the directory `base`, `/`-separated: `..` for
-/// each level `target` sits above it, and `.` for `base` itself. Where the two
-/// have different roots (another drive, or one absolute and one relative), no
-/// relative spelling exists,
-/// and `target` is spelled absolute, without a verbatim `\\?\` prefix, so a
-/// `Path::join` and the compiler's path normalization both read it back.
+/// each level `target` sits above it, and `.` for `base` itself. Where `target`
+/// has a root `base` lacks (another drive, or `base` relative), no relative
+/// spelling exists, and `target` is spelled absolute, without a verbatim `\\?\`
+/// prefix, so a `Path::join` and the compiler's path normalization both read it
+/// back.
 #[must_use]
 pub fn relative_path(base: &Path, target: &Path) -> String {
+    assert!(
+        target.is_absolute() || !base.is_absolute(),
+        "a relative target must be relative to a relative base: {target:?} from {base:?}"
+    );
     PathSpelling::of(target).relative_from(&PathSpelling::of(base))
 }
 
