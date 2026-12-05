@@ -26,7 +26,7 @@ use crate::name::{
     CONTRACT_CLAUSE_INTRINSIC, CONTRACT_SITE_INTRINSIC, FqTypeName, Receiver, RefKind, TypeHead,
     contract_owner_name, global_init_function, global_name, unchecked_twin_name,
 };
-use crate::ownership;
+use crate::ownership::{self, tir_modes};
 use crate::symbol::SymbolTable;
 use crate::tir::{
     self as tir, CallArg, GlobalInit, GlobalRole, InstancePattern, LetStorage, LocalFrame,
@@ -859,11 +859,6 @@ impl<'a> Reify<'a> {
     /// Whether `expr` is a temporary a `let` keeps borrowed.
     fn extends(&self, expr: &ast::Expr) -> bool {
         self.extended.contains(&expr.id())
-    }
-
-    fn is_affine(&self, expr: &ast::Expr) -> bool {
-        self.body_facts()
-            .is_some_and(|facts| ownership::BodyFacts::is_affine(&facts, expr.id()))
     }
 
     /// `read` marked moved where its value is affine. `read` reads a local
@@ -3315,8 +3310,10 @@ impl<'a> Reify<'a> {
 
         // Re-read rather than bind: straight-line code makes the read exact,
         // and a binding would keep an aggregate live across the assert. A
-        // binding would also move an affine place the condition only borrows.
-        let rereads = is_place && (!conditional || self.is_affine(expr));
+        // binding would also move an affine value the condition only borrows,
+        // so one that reads a place is re-read wherever it stands.
+        let affine_read = self.is_affine_type(type_id) && tir_modes::reads_place(&resolved);
+        let rereads = (is_place && !conditional) || affine_read;
         if rereads {
             let cap_ctx = ctx
                 .reify_assert_capture_ctx
@@ -3324,7 +3321,11 @@ impl<'a> Reify<'a> {
                 .expect("reify_assert_capture_ctx survives recursive reify");
             // The failure branch reads the place, which the condition may
             // have moved out of.
-            cap_ctx.slots[slot_idx].place_expr = Some(resolved.clone());
+            cap_ctx.slots[slot_idx].place_expr = Some(if tir_modes::reads_place(&resolved) {
+                tir_modes::read_again(&resolved)
+            } else {
+                resolved.clone()
+            });
             if !conditional {
                 cap_ctx.slots[slot_idx].emitted = true;
                 cap_ctx.slots[slot_idx].type_id = Some(type_id);
@@ -4628,6 +4629,7 @@ impl<'a> Reify<'a> {
     ) -> Option<TirStmt> {
         update.map(|u| {
             let tir = self.reify_expr(u, ctx, None);
+            tir.mark(|marks| marks.discarded = true);
             TirStmt::new(TirStmtKind::Expr(tir), u.span()).of_source(SourceStmt::Plain)
         })
     }
@@ -6425,20 +6427,19 @@ impl<'a> Reify<'a> {
     }
 
     /// `let $m_K = value;` pushed onto `stmts`, answered by a read of `$m_K`.
-    /// An affine place is re-read instead: the comparisons only borrow it, and
-    /// a binding would move it. Which value a later operand's write leaves
-    /// for them to read is unspecified.
+    /// An affine value is [`pin_read`] instead: the comparisons only borrow
+    /// it, and a binding would move it. Which value a later operand's write
+    /// leaves for them to read is unspecified.
     fn bind_chain_operand(
         &self,
         value: TirExpr,
         stmts: &mut Vec<TirStmt>,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
-        if ownership::tir_modes::is_place(&value) && self.is_affine_type(value.type_id) {
-            return value;
+        if self.is_affine_type(value.type_id) {
+            return pin_read(ctx, value, stmts);
         }
-        let name = minted_name("m", ctx.fresh_serial());
-        bind_to_local(ctx, name, value, stmts)
+        bind_fresh(ctx, "m", value, stmts)
     }
 
     /// Reify an `expr[idx]` index expression into one of three shapes: a tuple
@@ -11255,6 +11256,33 @@ fn bind_to_local(
         span,
     ));
     TirExpr::new(TirExprKind::Local { index, name }, type_id, span)
+}
+
+/// `value`, an affine operand its position only borrows, as a read of a place
+/// that reading again repeats exactly. What it reads through is bound ahead
+/// into `stmts`: a temporary into a local owning it, a computed reference into
+/// a local holding the reference.
+fn pin_read(ctx: &mut FunctionContext, mut value: TirExpr, stmts: &mut Vec<TirStmt>) -> TirExpr {
+    if tir_modes::reads_place(&value) {
+        return value;
+    }
+    let span = value.span;
+    match &mut value.kind {
+        TirExprKind::Cast { expr, .. }
+        | TirExprKind::FieldAccess { expr, .. }
+        | TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr,
+        } => {
+            let inner = std::mem::replace(
+                &mut **expr,
+                TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span),
+            );
+            **expr = pin_read(ctx, inner, stmts);
+            value
+        }
+        _ => bind_fresh(ctx, "m", value, stmts),
+    }
 }
 
 /// [`bind_to_local`] under a name minted from `what`.

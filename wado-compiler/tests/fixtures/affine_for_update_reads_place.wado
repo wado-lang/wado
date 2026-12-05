@@ -1,0 +1,34 @@
+// A `for` update that only reads an affine place leaves it where it is.
+
+use { println, log_stdout, Stdout } from "core:cli";
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.id}`);
+    }
+}
+
+affine struct Pair {
+    t: Tok,
+}
+
+export fn run() with Stdout {
+    let t = Tok { id: 1 };
+    for let mut i = 0; i < 2; t {
+        i += 1;
+    }
+    println(`${t.id}`);
+
+    let p = Pair { t: Tok { id: 2 } };
+    for let mut i = 0; i < 2; p.t {
+        i += 1;
+    }
+    println(`${p.t.id}`);
+}
+
+__DATA__
+{"stdout": "1\n2\ndrop 2\ndrop 1\n"}

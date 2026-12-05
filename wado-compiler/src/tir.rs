@@ -985,6 +985,7 @@ impl MarkCell {
     const EXTENDED: u8 = 8;
     const REBORROWS: u8 = 16;
     const TRANSPARENT: u8 = 32;
+    const DISCARDED: u8 = 64;
 
     fn unpack(bits: u8) -> ExprMarks {
         ExprMarks {
@@ -994,6 +995,7 @@ impl MarkCell {
             extended: bits & Self::EXTENDED != 0,
             reborrows: bits & Self::REBORROWS != 0,
             transparent: bits & Self::TRANSPARENT != 0,
+            discarded: bits & Self::DISCARDED != 0,
         }
     }
 
@@ -1005,6 +1007,7 @@ impl MarkCell {
             (marks.extended, Self::EXTENDED),
             (marks.reborrows, Self::REBORROWS),
             (marks.transparent, Self::TRANSPARENT),
+            (marks.discarded, Self::DISCARDED),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1069,6 +1072,9 @@ pub struct ExprMarks {
     /// A block reify wraps around an operand, which yields its value in the
     /// operand's own position: an `assert`'s capture.
     pub transparent: bool,
+    /// A statement's value the source only reads, though a statement's
+    /// position takes what it holds: a C-style `for`'s update.
+    pub discarded: bool,
 }
 
 impl TirExpr {

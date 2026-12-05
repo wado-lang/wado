@@ -19,6 +19,7 @@ use crate::divergence;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
+use crate::ownership::tir_modes;
 use crate::name::{
     DROP_GLUE_PREFIX, Receiver, checked_name, drop_glue_name, is_contract_holder, minted_name,
 };
@@ -1425,11 +1426,18 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
 
         TirStmtKind::Expr(expr) => {
             let mut elaborated = expr;
-            elab_expr(&mut elaborated, tail != Tail::Referenced, cx);
+            // A `for` update is read and discarded; a value it computes is a
+            // temporary, dropped as one.
+            let consuming = tail != Tail::Referenced && !elaborated.marks().discarded;
+            elab_expr(&mut elaborated, consuming, cx);
             // An assignment is typed as the value it stores, which its target
             // now owns: nothing is discarded.
             let discards = !matches!(elaborated.kind, TirExprKind::Assign { .. });
-            if tail == Tail::Discarded && discards && cx.carries_affine(elaborated.type_id) {
+            if consuming
+                && tail == Tail::Discarded
+                && discards
+                && cx.carries_affine(elaborated.type_id)
+            {
                 out.extend(drop_discarded(elaborated, cx));
             } else {
                 out.push(TirStmt::new(TirStmtKind::Expr(elaborated), span));
@@ -1558,7 +1566,7 @@ fn elab_value_expr(mut expr: TirExpr, cx: &mut Cx) -> TirExpr {
 /// The match is exhaustive so a new `TirExprKind` cannot silently escape
 /// ownership accounting: a missed move drops twice, a missed reference leaks.
 fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
-    if !consuming && is_temporary(expr, cx) && cx.carries_affine(expr.type_id) {
+    if !consuming && is_temporary(expr) && cx.carries_affine(expr.type_id) {
         let lifetime = if expr.marks().extended {
             Lifetime::LetScope
         } else {
@@ -2231,7 +2239,7 @@ fn take_field(expr: &mut TirExpr, cx: &mut Cx) {
     let TirExprKind::FieldAccess { expr: base, .. } = &mut expr.kind else {
         unreachable!("`take_field` takes a field access");
     };
-    if is_temporary(base, cx) {
+    if is_temporary(base) {
         elab_expr(base, true, cx);
         let type_id = base.type_id;
         let (local, name) = spill_as_local(base, Lifetime::Owner, cx);
@@ -2251,10 +2259,10 @@ fn take_field(expr: &mut TirExpr, cx: &mut Cx) {
 /// place. Referencing such a value leaves it with no owner but the statement.
 /// A block ending in a place it does not move reads that place: synthesized
 /// code builds one to run statements ahead of a borrow.
-fn is_temporary(expr: &TirExpr, cx: &Cx) -> bool {
+fn is_temporary(expr: &TirExpr) -> bool {
     if let TirExprKind::Block(block) = &expr.kind {
         return !block.stmts.last().is_some_and(
-            |stmt| matches!(&stmt.kind, TirStmtKind::Expr(tail) if is_place(tail, cx)),
+            |stmt| matches!(&stmt.kind, TirStmtKind::Expr(tail) if tir_modes::reads_place(tail)),
         );
     }
     matches!(
@@ -2599,7 +2607,7 @@ fn consumed_scrutinee(
     assert!(!moved, "only a place moves: {:?}", scrutinee.span);
     // A value read through a reference (`*self`), or a block ending in a place,
     // is still its owner's: entering an arm drops none of it.
-    if !is_temporary(scrutinee, cx) {
+    if !is_temporary(scrutinee) {
         elab_expr(scrutinee, extracts, cx);
         return None;
     }

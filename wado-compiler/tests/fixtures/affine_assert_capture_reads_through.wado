@@ -1,0 +1,45 @@
+// An `assert` capture read through a cast, a field or a dereference is read
+// in place, under a short-circuit too: the assert moves nothing.
+
+use { println, log_stdout, Stdout } from "core:cli";
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.id}`);
+    }
+}
+
+type Tag = Tok;
+
+affine struct Pair {
+    t: Tok,
+}
+
+fn is_two(t: &Tag) -> bool {
+    return t.id == 2;
+}
+
+fn id_of(t: &Tok) -> i32 {
+    return t.id;
+}
+
+export fn run() with Stdout {
+    let k = builtin::black_box(1);
+    let b = Tok { id: 2 };
+    assert k == 1 && is_two(&(b as Tag));
+    assert is_two(&(b as Tag));
+    println(`${b.id}`);
+
+    let p = Pair { t: Tok { id: 4 } };
+    let r = &p;
+    assert k == 1 && id_of(&r.t) == 4;
+    assert k == 1 && (r.t as Tag).id == 4;
+    println(`${p.t.id}`);
+}
+
+__DATA__
+{"stdout": "2\n4\ndrop 4\ndrop 2\n"}

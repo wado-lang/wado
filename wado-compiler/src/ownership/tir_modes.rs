@@ -34,6 +34,49 @@ pub(crate) fn is_place(expr: &TirExpr) -> bool {
     }
 }
 
+/// Whether `expr` reads a place and computes nothing else: a place, or a cast,
+/// field or dereference of such a read, an `assert` capture around any of
+/// these included. [`read_again`] repeats it.
+pub(crate) fn reads_place(expr: &TirExpr) -> bool {
+    match &expr.kind {
+        TirExprKind::Cast { expr, .. }
+        | TirExprKind::FieldAccess { expr, .. }
+        | TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr,
+        } => reads_place(expr),
+        TirExprKind::Block(block) if expr.marks().transparent => reads_place(captured(block)),
+        _ => is_place(expr),
+    }
+}
+
+/// A read [`reads_place`] accepts, with each `assert` capture in it replaced by
+/// what it captured, so that reading it again records nothing.
+pub(crate) fn read_again(expr: &TirExpr) -> TirExpr {
+    let mut read = match &expr.kind {
+        TirExprKind::Block(block) if expr.marks().transparent => return read_again(captured(block)),
+        _ => expr.clone(),
+    };
+    match &mut read.kind {
+        TirExprKind::Cast { expr, .. }
+        | TirExprKind::FieldAccess { expr, .. }
+        | TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr,
+        } => **expr = read_again(expr),
+        _ => assert!(is_place(&read), "only a read of a place is read again"),
+    }
+    read
+}
+
+/// The value an `assert` capture block yields: its tail.
+fn captured(block: &TirBlock) -> &TirExpr {
+    match block.stmts.last().map(|stmt| &stmt.kind) {
+        Some(TirStmtKind::Expr(value)) => value,
+        _ => unreachable!("a capture ends in its value"),
+    }
+}
+
 /// Whether evaluating `expr` in `mode` moves an affine value out of the place
 /// it names. A `&mut` read through a `&` reads as a `&`, which copies.
 fn moves(expr: &TirExpr, mode: OperandMode, facts: &impl TirFacts) -> bool {
@@ -130,7 +173,7 @@ impl<'f, F: TirFacts> TirModeWalk<'f, F> {
             self.stmt(stmt);
         }
         match &tail.kind {
-            TirStmtKind::Expr(e) => self.expr(e, self.tail(e, mode)),
+            TirStmtKind::Expr(e) if !e.marks().discarded => self.expr(e, self.tail(e, mode)),
             TirStmtKind::If {
                 condition,
                 then_block,
@@ -157,6 +200,7 @@ impl<'f, F: TirFacts> TirModeWalk<'f, F> {
                 }
             }
             TirStmtKind::LetDestructure { value, .. } => self.expr(value, self.expected(value)),
+            TirStmtKind::Expr(e) if e.marks().discarded => self.expr(e, OperandMode::Borrow),
             TirStmtKind::Expr(e) | TirStmtKind::TaskReturn { value: e } => self.expr(e, Consume),
             TirStmtKind::Return { value } => {
                 if let Some(value) = value {
