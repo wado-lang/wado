@@ -680,4 +680,42 @@ theorem Codes.opens_subBits {p : Params} {m : Nat} (h : Codes p m) (hfull : seqC
       rw [show i + (runEnd p.l m p.R k - i) = runEnd p.l m p.R k by omega] at hle
       exact hle
 
+/-! ## Where each pass writes -/
+
+instance (l : Nat → Nat) (R k : Nat) : Decidable (Opens l R k) := by
+  unfold Opens; infer_instance
+
+/-- The entries of the sub-tables opened before the `i`-th code. -/
+def subSum (l : Nat → Nat) (m R : Nat) : Nat → Nat
+  | 0 => 0
+  | i + 1 => subSum l m R i + if Opens l R i then 2 ^ (l (runEnd l m R i) - R) else 0
+
+/-- `subBits` reads the counts only at the lengths past `drop`. -/
+theorem subBits_congr (f g : Nat → Nat) (drop M : Nat) (hfg : ∀ k, drop < k → f k = g k) :
+    ∀ n curr (left : Int), M = curr + drop + n → 0 < curr →
+      subBits f drop M curr left = subBits g drop M curr left
+  | 0, curr, left, h, _ => by
+    rw [subBits.eq_1 f, subBits.eq_1 g]
+    simp [show ¬ curr + drop < M by omega]
+  | n + 1, curr, left, h, hc => by
+    rw [subBits.eq_1 f, subBits.eq_1 g, hfg (curr + drop) (by omega),
+      subBits_congr f g drop M hfg n (curr + 1) _ (by omega) (by omega)]
+
+theorem rev_inj (R a b : Nat) (ha : a < 2 ^ R) (hb : b < 2 ^ R) (h : rev R a = rev R b) : a = b := by
+  have := congrArg (rev R) h
+  rwa [rev_rev, rev_rev, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] at this
+
+theorem Codes.pre_lt {p : Params} {m : Nat} (h : Codes p m) (i : Nat) (hi : i < m) (hR : p.R ≤ p.l i) :
+    pre p.l p.R i < 2 ^ p.R := by
+  have hf := h.fits i hi
+  show seqCode p.l i / 2 ^ (p.l i - p.R) < 2 ^ p.R
+  rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add, show p.R + (p.l i - p.R) = p.l i by omega]
+  exact hf
+
+/-- The root index of a code longer than the root: its first bits, reversed. -/
+theorem huff_low (l : Nat → Nat) (R i : Nat) (hR : R ≤ l i) :
+    rev (l i) (seqCode l i) % 2 ^ R = rev R (pre l R i) := by
+  have := rev_low (l i - R) R (seqCode l i)
+  rwa [show R + (l i - R) = l i by omega] at this
+
 end TranslatedInflateTable
