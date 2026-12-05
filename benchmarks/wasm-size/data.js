@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796424510610,
+  "lastUpdate": 1796435548271,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -87397,6 +87397,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7e41f63aac761e5f1ace6916a423236b369a5d00"
         },
         "date": 1796424509700,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3502,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7735,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27701,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332795,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d99ac96dd32297d490b86de0145d8804b407958c",
+          "message": "Merge pull request #2898 from wado-lang/ccr-97788dbe-7fvmsx\n\nperf(compiler): cut a compile's peak memory by a third",
+          "timestamp": "2026-12-05T10:33:51+09:00",
+          "tree_id": "ca0fd9a5d1c01c3c4d72bcf9b6a97db0dea56eea",
+          "url": "https://github.com/wado-lang/wado/commit/d99ac96dd32297d490b86de0145d8804b407958c"
+        },
+        "date": 1796435546929,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
