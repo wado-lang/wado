@@ -480,7 +480,8 @@ impl Semantics {
     /// per call site — and one node's kinds need not come from one walk.
     fn fact_home<V>(&self, fact: Fact<V>, id: AstId) -> Option<(u32, &ModuleSemantics)> {
         let module_semantics = &self.state.as_ref()?.module_semantics;
-        self.fact_homes.latest_first(id).find_map(|home| {
+        let parser = parsed_by(module_semantics, &self.space_modules, id.space());
+        self.fact_homes.latest_first(id, parser).find_map(|home| {
             let (_source, sem) = module_semantics.get_index(home as usize)?;
             fact.all(sem, id).next().is_some().then_some((home, &**sem))
         })
@@ -1630,33 +1631,41 @@ fn semantics_of_erased(
     )
 }
 
-/// Which modules' walks recorded a fact at a node, as positions in
-/// [`AnnotateState::module_semantics`]: the module that parsed it, and the few
-/// others that reached it too. Kept per parse rather than per fact, since
-/// nearly every fact is at a node of the module that recorded it.
+/// Which modules' walks recorded a fact at a node besides the module that
+/// parsed it, as positions in [`AnnotateState::module_semantics`]. Nearly
+/// every fact is at a node of the module that recorded it, so only the rest
+/// are listed.
 #[derive(Debug, Default)]
 pub(crate) struct FactHomes {
-    parsed_by: IndexMap<AstIdSpace, u32>,
     also: IndexMap<AstId, Vec<u32>>,
+}
+
+/// The position of the module that parsed `space`, among those with facts.
+fn parsed_by(
+    module_semantics: &IndexMap<ModuleSource, Rc<ModuleSemantics>>,
+    parses: &ParseModules,
+    space: AstIdSpace,
+) -> Option<u32> {
+    let source = parses.module_of_space(space)?;
+    module_semantics.get_index_of(source).map(position)
 }
 
 impl FactHomes {
     fn build(
         module_semantics: &IndexMap<ModuleSource, Rc<ModuleSemantics>>,
-        modules: &IndexMap<ModuleSource, Module>,
+        parses: &ParseModules,
     ) -> Self {
         let mut homes = Self::default();
-        for (home, source) in module_semantics.keys().enumerate() {
-            if let Some(module) = modules.get(source) {
-                homes
-                    .parsed_by
-                    .insert(module.ast_id_space(), position(home));
-            }
-        }
         for (home, sem) in module_semantics.values().enumerate() {
             let home = position(home);
+            let mut last: Option<(AstIdSpace, Option<u32>)> = None;
             for id in sem.fact_sites() {
-                if homes.parsed_by.get(&id.space()) == Some(&home) {
+                let parser = match last {
+                    Some((space, parser)) if space == id.space() => parser,
+                    _ => parsed_by(module_semantics, parses, id.space()),
+                };
+                last = Some((id.space(), parser));
+                if parser == Some(home) {
                     continue;
                 }
                 let also = homes.also.entry(id).or_default();
@@ -1665,17 +1674,20 @@ impl FactHomes {
                 }
             }
         }
+        debug_assert!(
+            homes.also.iter().all(|(id, also)| {
+                let parser = parsed_by(module_semantics, parses, id.space());
+                also.is_sorted() && parser.is_none_or(|by| !also.contains(&by))
+            }),
+            "a node's other homes are ascending and leave out its parser"
+        );
         homes
     }
 
-    /// Every module that may hold a fact at `id`, the latest first.
-    fn latest_first(&self, id: AstId) -> impl Iterator<Item = u32> + '_ {
-        let parsed_by = self.parsed_by.get(&id.space()).copied();
+    /// Every module that may hold a fact at `id`, the latest first, given the
+    /// one that parsed it.
+    fn latest_first(&self, id: AstId, parsed_by: Option<u32>) -> impl Iterator<Item = u32> + '_ {
         let also = self.also.get(&id).map_or(&[][..], Vec::as_slice);
-        debug_assert!(
-            also.is_sorted() && parsed_by.is_none_or(|by| !also.contains(&by)),
-            "the other homes of {id:?} are ascending and leave out its parser"
-        );
         let (earlier, later) =
             also.split_at(also.partition_point(|&home| parsed_by.is_some_and(|by| home < by)));
         later
@@ -1828,7 +1840,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
     // `state.tysys.type_table`.
     let types = state.tysys.type_table.borrow().clone();
 
-    let fact_homes = FactHomes::build(&state.module_semantics, &load_result.modules);
+    let fact_homes = FactHomes::build(&state.module_semantics, &space_modules);
 
     // A recovered syntax error anywhere in the loaded set means the parse was
     // partial (covers block-internal errors that leave no `Item::Error` node),
