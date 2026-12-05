@@ -8056,9 +8056,10 @@ impl<'a> Reify<'a> {
                 |this| {
                     this.copying_from(callee_module, |this| {
                         ctx.with_caller_bindings_hidden(|ctx| {
-                            // Every argument binds ahead of the defaults, in call order. A
-                            // `&mut` place stays in the call, and a default takes `&mut` of it
-                            // again unless captured.
+                            // Where a default names a parameter, every argument and default
+                            // binds ahead, in call order, so the call moves none before a
+                            // default reads it. A `&mut` place stays in the call, and a
+                            // default takes `&mut` of it again unless captured.
                             if binds_ahead {
                                 for ((arg, (name, _)), named) in
                                     args.iter_mut().zip(func_params).zip(&named)
@@ -8119,8 +8120,6 @@ impl<'a> Reify<'a> {
                                         &mut prelude,
                                     ));
                                 } else if binds_ahead {
-                                    // The call moves the arguments bound above, so a default
-                                    // reading one is evaluated ahead of it.
                                     resolved = this.handed_on(bind_fresh(
                                         ctx,
                                         name,
