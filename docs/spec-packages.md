@@ -659,6 +659,7 @@ Each `[[package]]` entry is one resolved package, direct or transitive. Each
 | `id`           | every entry           | The package's source and identity                            |
 | `version`      | every entry           | The exact version                                            |
 | `resolved-ref` | a git package         | The commit SHA the version resolved to                       |
+| `directory`    | a git package         | The source's `directory`; absent for the repository's root   |
 | `integrity`    | a registry package    | The digest of the downloaded package, as `sha256:<hex>`      |
 | `dev`          | a development package | `true` when only `[dev-dependencies]` reach the package      |
 | `world`        | when it has any       | The package's `[world]` table, as an inline table            |

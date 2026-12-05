@@ -113,6 +113,7 @@ struct VerData {
     world: IndexMap<String, String>,
     integrity: Option<String>,
     resolved_ref: Option<String>,
+    directory: Option<String>,
 }
 
 pub async fn resolve(
@@ -358,6 +359,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     world: world_of(&info.manifest),
                     integrity: Some(info.integrity),
                     resolved_ref: None,
+                    directory: None,
                 })
             }
             Fetch::Git { url, directory, .. } => {
@@ -375,6 +377,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     world: world_of(&manifest),
                     integrity: None,
                     resolved_ref: Some(sha),
+                    directory,
                 })
             }
         }
@@ -430,6 +433,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     id: id.clone(),
                     version: version.to_string(),
                     resolved_ref: data.resolved_ref.clone(),
+                    directory: data.directory.clone(),
                     integrity: data.integrity.clone(),
                     dev: !nondev.contains(id),
                     world: data.world.clone(),
