@@ -101,47 +101,17 @@ pub(crate) struct DefaultMethodFacts {
     pub(crate) types: TypeAnnotations,
 }
 
-/// The fact kinds [`crate::semantics::Semantics`] answers by `AstId`, and so
-/// routes to a module by.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub(crate) enum FactKind {
-    Reference,
-    LocalSymbol,
-    LocalType,
-    ExpressionType,
-    DestructuredType,
-    MethodDispatch,
-    StaticMethodDispatch,
-    CallParamTypes,
-    Coercion,
-    Desugar,
-    ForOfIndexWalk,
-    ForOfIterator,
-}
-
-/// Where a routed fact lives: a binding is recorded once per module, a body
-/// fact once per walk that reached the node — the module's own and one per
-/// tuple `for-of` element ([`types::TypeAnnotations::all`]).
-pub(crate) enum FactMap<V: 'static> {
+/// A fact kind [`crate::semantics::Semantics`] answers by `AstId`, by where it
+/// lives: a binding is recorded once per module, a body fact once per walk
+/// that reached the node — the module's own and one per tuple `for-of` element
+/// ([`types::TypeAnnotations::all`]).
+pub(crate) enum Fact<V: 'static> {
     Bindings(fn(&ModuleBindings) -> &IndexMap<AstId, V>),
     Body(fn(&types::BodyFacts) -> &IndexMap<AstId, V>),
 }
 
-/// A routed fact kind and the map it lives in, paired once: a query names a
-/// [`Fact`], so it cannot route by one kind and read another.
-pub(crate) struct Fact<V: 'static> {
-    pub(crate) kind: FactKind,
-    map: FactMap<V>,
-}
-
-// Hand-written so the copy does not demand `V: Copy`: a `Fact` is a kind and
-// a function pointer whatever it maps to.
-impl<V> Clone for FactMap<V> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-impl<V> Copy for FactMap<V> {}
+// Hand-written so the copy does not demand `V: Copy`: a `Fact` is a function
+// pointer whatever it maps to.
 impl<V> Clone for Fact<V> {
     fn clone(&self) -> Self {
         *self
@@ -150,20 +120,16 @@ impl<V> Clone for Fact<V> {
 impl<V> Copy for Fact<V> {}
 
 impl<V> Fact<V> {
-    const fn new(kind: FactKind, map: FactMap<V>) -> Self {
-        Self { kind, map }
-    }
-
     /// Every `(site, value)` this module's walks recorded, a site repeated once
     /// per walk that reached it.
     pub(crate) fn entries(self, sem: &ModuleSemantics) -> impl Iterator<Item = (AstId, &V)> {
-        let bindings = match self.map {
-            FactMap::Bindings(map) => Some(map(&sem.bindings).iter()),
-            FactMap::Body(_) => None,
+        let bindings = match self {
+            Self::Bindings(map) => Some(map(&sem.bindings).iter()),
+            Self::Body(_) => None,
         };
-        let body = match self.map {
-            FactMap::Bindings(_) => None,
-            FactMap::Body(map) => Some(sem.types.walks().flat_map(move |facts| map(facts).iter())),
+        let body = match self {
+            Self::Bindings(_) => None,
+            Self::Body(map) => Some(sem.types.walks().flat_map(move |facts| map(facts).iter())),
         };
         bindings
             .into_iter()
@@ -175,80 +141,56 @@ impl<V> Fact<V> {
     /// Every value recorded for `id`: at most one for a binding, and for a body
     /// fact the module's own walk's first, then one per tuple `for-of` element.
     pub(crate) fn all(self, sem: &ModuleSemantics, id: AstId) -> impl Iterator<Item = &V> {
-        let binding = match self.map {
-            FactMap::Bindings(map) => map(&sem.bindings).get(&id),
-            FactMap::Body(_) => None,
+        let binding = match self {
+            Self::Bindings(map) => map(&sem.bindings).get(&id),
+            Self::Body(_) => None,
         };
-        let body = match self.map {
-            FactMap::Bindings(_) => None,
-            FactMap::Body(map) => Some(sem.types.all(map, id)),
+        let body = match self {
+            Self::Bindings(_) => None,
+            Self::Body(map) => Some(sem.types.all(map, id)),
         };
         binding.into_iter().chain(body.into_iter().flatten())
     }
 
-    fn keys(self, sem: &ModuleSemantics) -> impl Iterator<Item = (AstId, FactKind)> + '_ {
-        self.entries(sem).map(move |(id, _)| (id, self.kind))
+    fn sites(self, sem: &ModuleSemantics) -> impl Iterator<Item = AstId> + '_ {
+        self.entries(sem).map(|(id, _)| id)
     }
 }
 
 impl ModuleSemantics {
-    pub(crate) const REFERENCES: Fact<AstId> =
-        Fact::new(FactKind::Reference, FactMap::Bindings(|b| &b.references));
-    pub(crate) const LOCAL_SYMBOLS: Fact<Symbol> = Fact::new(
-        FactKind::LocalSymbol,
-        FactMap::Bindings(|b| &b.local_symbols),
-    );
-    pub(crate) const LOCAL_TYPES: Fact<TypeId> =
-        Fact::new(FactKind::LocalType, FactMap::Body(|t| &t.local_types));
-    pub(crate) const EXPRESSION_TYPES: Fact<TypeId> = Fact::new(
-        FactKind::ExpressionType,
-        FactMap::Body(|t| &t.expression_types),
-    );
-    pub(crate) const DESTRUCTURED_TYPES: Fact<TypeId> = Fact::new(
-        FactKind::DestructuredType,
-        FactMap::Body(|t| &t.destructured_types),
-    );
-    pub(crate) const METHOD_DISPATCH: Fact<types::MethodDispatch> = Fact::new(
-        FactKind::MethodDispatch,
-        FactMap::Body(|t| &t.method_dispatch),
-    );
-    pub(crate) const STATIC_METHOD_DISPATCH: Fact<types::StaticMethodDispatch> = Fact::new(
-        FactKind::StaticMethodDispatch,
-        FactMap::Body(|t| &t.static_method_dispatch),
-    );
-    pub(crate) const CALL_PARAM_TYPES: Fact<Vec<TypeId>> = Fact::new(
-        FactKind::CallParamTypes,
-        FactMap::Body(|t| &t.call_param_types),
-    );
-    pub(crate) const COERCIONS: Fact<types::CoercionChoice> =
-        Fact::new(FactKind::Coercion, FactMap::Body(|t| &t.coercions));
-    pub(crate) const DESUGARS: Fact<types::DesugarKind> =
-        Fact::new(FactKind::Desugar, FactMap::Body(|t| &t.desugars));
-    pub(crate) const FOR_OF_INDEX_WALKS: Fact<types::ForOfIndexWalk> = Fact::new(
-        FactKind::ForOfIndexWalk,
-        FactMap::Body(|t| &t.for_of_index_walks),
-    );
-    pub(crate) const FOR_OF_ITERATORS: Fact<types::ForOfIteratorInfo> = Fact::new(
-        FactKind::ForOfIterator,
-        FactMap::Body(|t| &t.for_of_iterator),
-    );
+    pub(crate) const REFERENCES: Fact<AstId> = Fact::Bindings(|b| &b.references);
+    pub(crate) const LOCAL_SYMBOLS: Fact<Symbol> = Fact::Bindings(|b| &b.local_symbols);
+    pub(crate) const LOCAL_TYPES: Fact<TypeId> = Fact::Body(|t| &t.local_types);
+    pub(crate) const EXPRESSION_TYPES: Fact<TypeId> = Fact::Body(|t| &t.expression_types);
+    pub(crate) const DESTRUCTURED_TYPES: Fact<TypeId> = Fact::Body(|t| &t.destructured_types);
+    pub(crate) const METHOD_DISPATCH: Fact<types::MethodDispatch> =
+        Fact::Body(|t| &t.method_dispatch);
+    pub(crate) const STATIC_METHOD_DISPATCH: Fact<types::StaticMethodDispatch> =
+        Fact::Body(|t| &t.static_method_dispatch);
+    pub(crate) const CALL_PARAM_TYPES: Fact<Vec<TypeId>> = Fact::Body(|t| &t.call_param_types);
+    pub(crate) const COERCIONS: Fact<types::CoercionChoice> = Fact::Body(|t| &t.coercions);
+    pub(crate) const DESUGARS: Fact<types::DesugarKind> = Fact::Body(|t| &t.desugars);
+    pub(crate) const FOR_OF_INDEX_WALKS: Fact<types::ForOfIndexWalk> =
+        Fact::Body(|t| &t.for_of_index_walks);
+    pub(crate) const FOR_OF_ITERATORS: Fact<types::ForOfIteratorInfo> =
+        Fact::Body(|t| &t.for_of_iterator);
 
-    /// Every fact this module's walk recorded that `Semantics` answers from —
-    /// the list its routing is built over.
-    pub(crate) fn routed_facts(&self) -> impl Iterator<Item = (AstId, FactKind)> + '_ {
+    /// The node of every fact this module's walk recorded that `Semantics`
+    /// answers from — the list its routing is built over.
+    pub(crate) fn fact_sites(&self) -> impl Iterator<Item = AstId> + '_ {
         Self::REFERENCES
-            .keys(self)
-            .chain(Self::LOCAL_SYMBOLS.keys(self))
-            .chain(Self::LOCAL_TYPES.keys(self))
-            .chain(Self::EXPRESSION_TYPES.keys(self))
-            .chain(Self::DESTRUCTURED_TYPES.keys(self))
-            .chain(Self::METHOD_DISPATCH.keys(self))
-            .chain(Self::STATIC_METHOD_DISPATCH.keys(self))
-            .chain(Self::CALL_PARAM_TYPES.keys(self))
-            .chain(Self::COERCIONS.keys(self))
-            .chain(Self::DESUGARS.keys(self))
-            .chain(Self::FOR_OF_INDEX_WALKS.keys(self))
-            .chain(Self::FOR_OF_ITERATORS.keys(self))
+            .sites(self)
+            .chain(Self::LOCAL_SYMBOLS.sites(self))
+            .chain(Self::LOCAL_TYPES.sites(self))
+            .chain(Self::EXPRESSION_TYPES.sites(self))
+            .chain(Self::DESTRUCTURED_TYPES.sites(self))
+            .chain(Self::METHOD_DISPATCH.sites(self))
+            .chain(Self::STATIC_METHOD_DISPATCH.sites(self))
+            .chain(Self::CALL_PARAM_TYPES.sites(self))
+            .chain(Self::COERCIONS.sites(self))
+            .chain(Self::DESUGARS.sites(self))
+            .chain(Self::FOR_OF_INDEX_WALKS.sites(self))
+            .chain(Self::FOR_OF_ITERATORS.sites(self))
     }
 }
 

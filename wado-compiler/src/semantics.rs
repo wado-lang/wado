@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use crate::analyze::Analyzer;
 use crate::ast::{
-    AstId, AstVisitor, Expr, IdCollector, ImplBlock, Item, Module, SelfKind, Visibility,
+    AstId, AstIdSpace, AstVisitor, Expr, IdCollector, ImplBlock, Item, Module, SelfKind, Visibility,
 };
 use crate::ast_index::{AstIndex, FunctionLocation};
 use crate::compiler_host::{Code, CompilerHost, ErasedHost, LocalBoxFuture, LogLevel};
@@ -26,7 +26,7 @@ use crate::elaborator::orchestration::{AnnotateState, rt_unreachable_calls};
 use crate::elaborator::sem::types::{
     CoercionKind, DesugarKind, FallbackSite, MethodDispatch, TypeAnnotations,
 };
-use crate::elaborator::sem::{Fact, FactKind, ModuleSemantics};
+use crate::elaborator::sem::{Fact, ModuleSemantics};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::InvocationIndex;
 use crate::kiln::import_check::inject_kiln_request_adapter;
@@ -86,14 +86,9 @@ pub struct Semantics {
     /// bare-`AstId` facts be resolved back to their owning module (spans, URIs)
     /// without carrying a module in every key.
     pub(crate) space_modules: ParseModules,
-    /// The [`ModuleSemantics`] holding each fact the body walk recorded, as a
-    /// position in [`AnnotateState::module_semantics`] — the routing every
+    /// Which [`ModuleSemantics`] may hold a fact at a node — the routing every
     /// `AstId`-keyed query below reads through, in place of a second copy.
-    /// Keyed by [`FactKind`] too: one node's kinds need not come from one walk.
-    /// Several walks can still hold one kind for one node — a callee's
-    /// parameter default is typed once per call site — and the last module in
-    /// [`AnnotateState::module_semantics`] order is the one routed to.
-    pub(crate) fact_home: IndexMap<(AstId, FactKind), u32>,
+    pub(crate) fact_homes: FactHomes,
     /// TIR modules produced by [`crate::elaborator::Elaborator::build_tir_from_state`].
     /// The batch compiler consumes these directly, and only when complete.
     /// Otherwise a module is left out when its walk, its parse or a misplaced
@@ -394,7 +389,7 @@ impl Semantics {
             ast_indices,
             state: None,
             space_modules,
-            fact_home: IndexMap::default(),
+            fact_homes: FactHomes::default(),
             tir_modules: IndexMap::default(),
             liveness: Liveness::default(),
             is_complete: false,
@@ -479,30 +474,26 @@ impl Semantics {
         })
     }
 
+    /// The position in [`AnnotateState::module_semantics`] of the module that
+    /// answers for `fact` at `id`: the last that holds one. Several walks can
+    /// hold one kind for one node — a callee's parameter default is typed once
+    /// per call site — and one node's kinds need not come from one walk.
+    fn fact_home<V>(&self, fact: Fact<V>, id: AstId) -> Option<(u32, &ModuleSemantics)> {
+        let module_semantics = &self.state.as_ref()?.module_semantics;
+        self.fact_homes.latest_first(id).find_map(|home| {
+            let (_source, sem) = module_semantics.get_index(home as usize)?;
+            fact.all(sem, id).next().is_some().then_some((home, &**sem))
+        })
+    }
+
     /// Every value recorded for `fact` at `id`, from the module
     /// [`Self::fact_home`] routes it to: one for a binding, and for a body fact
     /// one per walk that reached the node — the module's own, then each
     /// element's of a tuple `for-of` whose unrolled body holds the node.
     fn facts_at<V>(&self, fact: Fact<V>, id: AstId) -> impl Iterator<Item = &V> {
-        let home = self.fact_home.get(&(id, fact.kind)).copied();
-        let sem = home
-            .and_then(|home| {
-                self.state
-                    .as_ref()?
-                    .module_semantics
-                    .get_index(home as usize)
-            })
-            .map(|(_source, sem)| sem);
-        let mut found = sem
+        self.fact_home(fact, id)
             .into_iter()
-            .flat_map(move |sem| fact.all(sem, id))
-            .peekable();
-        debug_assert!(
-            home.is_none() || found.peek().is_some(),
-            "fact_home routed {id:?}/{:?} to a module that does not hold it",
-            fact.kind
-        );
-        found
+            .flat_map(move |(_home, sem)| fact.all(sem, id))
     }
 
     /// Every entry [`Self::fact_at`] would answer with — iteration through the
@@ -515,9 +506,10 @@ impl Semantics {
             .into_iter()
             .flat_map(|state| state.module_semantics.values().enumerate())
             .flat_map(move |(home, sem)| {
-                let home = u32::try_from(home).expect("module count fits in u32");
-                fact.entries(sem)
-                    .filter(move |(id, _)| self.fact_home.get(&(*id, fact.kind)) == Some(&home))
+                let home = position(home);
+                fact.entries(sem).filter(move |(id, _)| {
+                    self.fact_home(fact, *id).map(|(at, _)| at) == Some(home)
+                })
             })
             .filter(move |(id, _)| seen.insert(*id))
     }
@@ -1638,6 +1630,67 @@ fn semantics_of_erased(
     )
 }
 
+/// Which modules' walks recorded a fact at a node, as positions in
+/// [`AnnotateState::module_semantics`]: the module that parsed it, and the few
+/// others that reached it too. Kept per parse rather than per fact, since
+/// nearly every fact is at a node of the module that recorded it.
+#[derive(Debug, Default)]
+pub(crate) struct FactHomes {
+    parsed_by: IndexMap<AstIdSpace, u32>,
+    also: IndexMap<AstId, Vec<u32>>,
+}
+
+impl FactHomes {
+    fn build(
+        module_semantics: &IndexMap<ModuleSource, Rc<ModuleSemantics>>,
+        modules: &IndexMap<ModuleSource, Module>,
+    ) -> Self {
+        let mut homes = Self::default();
+        for (home, source) in module_semantics.keys().enumerate() {
+            if let Some(module) = modules.get(source) {
+                homes
+                    .parsed_by
+                    .insert(module.ast_id_space(), position(home));
+            }
+        }
+        for (home, sem) in module_semantics.values().enumerate() {
+            let home = position(home);
+            for id in sem.fact_sites() {
+                if homes.parsed_by.get(&id.space()) == Some(&home) {
+                    continue;
+                }
+                let also = homes.also.entry(id).or_default();
+                if also.last() != Some(&home) {
+                    also.push(home);
+                }
+            }
+        }
+        homes
+    }
+
+    /// Every module that may hold a fact at `id`, the latest first.
+    fn latest_first(&self, id: AstId) -> impl Iterator<Item = u32> + '_ {
+        let parsed_by = self.parsed_by.get(&id.space()).copied();
+        let also = self.also.get(&id).map_or(&[][..], Vec::as_slice);
+        debug_assert!(
+            also.is_sorted() && parsed_by.is_none_or(|by| !also.contains(&by)),
+            "the other homes of {id:?} are ascending and leave out its parser"
+        );
+        let (earlier, later) =
+            also.split_at(also.partition_point(|&home| parsed_by.is_some_and(|by| home < by)));
+        later
+            .iter()
+            .rev()
+            .copied()
+            .chain(parsed_by)
+            .chain(earlier.iter().rev().copied())
+    }
+}
+
+fn position(home: usize) -> u32 {
+    u32::try_from(home).expect("module count fits in u32")
+}
+
 /// Logger-sharing variant. Internal: lets callers that already maintain a
 /// `Logger` for the full compile pipeline nest analyze/resolve trace
 /// spans under the same root. Reify instruments for `coverage` and marks
@@ -1775,16 +1828,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
     // `state.tysys.type_table`.
     let types = state.tysys.type_table.borrow().clone();
 
-    // Route each fact to the module that holds it, rather than copying it out:
-    // where two walks reached a node, each kind goes to the walk that has it,
-    // and a kind both hold to the later module.
-    let mut fact_home: IndexMap<(AstId, FactKind), u32> = IndexMap::default();
-    for (home, sem) in state.module_semantics.values().enumerate() {
-        let home = u32::try_from(home).expect("module count fits in u32");
-        for fact in sem.routed_facts() {
-            fact_home.insert(fact, home);
-        }
-    }
+    let fact_homes = FactHomes::build(&state.module_semantics, &load_result.modules);
 
     // A recovered syntax error anywhere in the loaded set means the parse was
     // partial (covers block-internal errors that leave no `Item::Error` node),
@@ -1831,7 +1875,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
         ast_indices,
         state: Some(state),
         space_modules,
-        fact_home,
+        fact_homes,
         tir_modules,
         liveness,
         is_complete: cm_bound && no_syntax_errors,

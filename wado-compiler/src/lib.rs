@@ -2395,13 +2395,13 @@ fn build_after_load<H: CompilerHost>(
         marks,
         modules,
         types,
-        fact_home,
+        fact_homes,
         liveness,
         ..
     } = sem;
     // A partly moved `sem` keeps its other fields to the end of the compile,
     // so the ASTs and the elaborator's tables would sit through the peak.
-    drop((modules, types, fact_home, liveness));
+    drop((modules, types, fact_homes, liveness));
 
     // `is_complete()` was checked above, so the full pipeline ran and `state`
     // is populated.
