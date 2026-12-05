@@ -3780,7 +3780,7 @@ fn "core:uuid/core:uuid/Uuid^core:prelude/traits.wado/FromStr::from_str<&core:pr
                     if select i32($cse_309, 1, $cse_311) {
                         return 1, ref.null none, global:core:builtin::$unit_case$core:uuid//ParseError$2;
                     }
-                    hi = ((if @unlikely($cse_309) {
+                    hi = (if @unlikely($cse_309) {
                         cold_path;
                         "core:prelude/primitive.wado/char::hex_digit_value$contract_report0"(struct.new "core:prelude//$Cell<char>" { value: hi }, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:uuid:201"), used: 13 });
                         unreachable;
@@ -3814,7 +3814,7 @@ fn "core:uuid/core:uuid/Uuid^core:prelude/traits.wado/FromStr::from_str<&core:pr
                         cold_path;
                         "core:rt/unreachable"();
                         unreachable;
-                    }) & 255;
+                    };
                     if @unlikely($cse_77 >= builtin::array_len($sroa_out_repr_258)) {
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(local.tee $sroa_write_back_262(struct.new "core:prelude/list.wado//List<u8>" { repr: $sroa_out_repr_258, used: $cse_77 }));
@@ -4053,12 +4053,10 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let start_13: i32;
     let $licm_repr_36: ref Array<u8>;
     let $licm_arith_37: bool;
-    let $licm_arith_38: u8;
     let $hfs_used_39: i32;
     i = 0;
     $licm_repr_36 = self.repr;
     $licm_arith_37 = c <u 128;
-    $licm_arith_38 = c & 255;
     $hfs_used_39 = self.used;
     b545: block {
         l546: loop {
@@ -4082,7 +4080,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                         "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_13, new_used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
                         unreachable;
                     }
-                    builtin::array_set_u8($licm_repr_36, start_13, $licm_arith_38);
+                    builtin::array_set_u8($licm_repr_36, start_13, c);
                     break $inline_core_prelude_string_wado_String__push_0;
                 }
                 if @unlikely(($hfs_used_39 + 4) > builtin::array_len($licm_repr_36)) {

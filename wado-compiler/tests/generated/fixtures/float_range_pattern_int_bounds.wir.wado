@@ -791,7 +791,7 @@ fn "float_range_pattern_int_bounds.wado/$test_1_an_integer_range_is_a_float_rang
         exp = ($v_0 >>u 23) & 255;
         $v_0 = $v_0 & 8388607;
         if exp == 255 {
-            break $inline_f16__from_f32_0: ((($v_4 | 31744) & 65535) | select u16($v_0 == 0, 0, 512)) & 65535;
+            break $inline_f16__from_f32_0: (($v_4 | 31744) | select u16($v_0 == 0, 0, 512)) & 65535;
         }
         if local.tee exp(exp - 112) >= 31 {
             break $inline_f16__from_f32_0: ($v_4 | 31744) & 65535;
@@ -2942,7 +2942,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
     let start: i32;
     if c <u 128 {
-        c = c & 255;
         start = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 1);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self, start, c);
         return;

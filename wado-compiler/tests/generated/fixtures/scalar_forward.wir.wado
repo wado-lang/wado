@@ -150,7 +150,6 @@ fn "scalar_forward.wado/run"() with Stdout {
     s_0 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
     $inline_core_prelude_string_wado_String__push_1: block {
         if local.tee c_43(black_box(65)) <u 128 {
-            c_43 = c_43 & 255;
             if @unlikely(1 > builtin::array_len(s_0.repr)) {
                 cold_path;
                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s_0, 1);
@@ -168,7 +167,6 @@ fn "scalar_forward.wado/run"() with Stdout {
     };
     $inline_core_prelude_string_wado_String__push_9: block {
         if local.tee c_43(black_box(90)) <u 128 {
-            c_43 = c_43 & 255;
             if @unlikely(local.tee start_51(s_0.used + 1) > builtin::array_len(s_0.repr)) {
                 cold_path;
                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s_0, start_51);
@@ -679,12 +677,10 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let start_13: i32;
     let $licm_repr_30: ref Array<u8>;
     let $licm_arith_31: bool;
-    let $licm_arith_32: u8;
     let $hfs_used_33: i32;
     i = 0;
     $licm_repr_30 = self.repr;
     $licm_arith_31 = c <u 128;
-    $licm_arith_32 = c & 255;
     $hfs_used_33 = self.used;
     b74: block {
         l75: loop {
@@ -702,7 +698,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                     }
                     start_13 = $hfs_used_33;
                     $hfs_used_33 = new_used;
-                    builtin::array_set_u8($licm_repr_30, start_13, $licm_arith_32);
+                    builtin::array_set_u8($licm_repr_30, start_13, c);
                     break $inline_core_prelude_string_wado_String__push_0;
                 }
                 if @unlikely(($hfs_used_33 + 4) > builtin::array_len($licm_repr_30)) {

@@ -983,7 +983,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
     let new_used: i32;
     let start_9: i32;
     if c <u 128 {
-        c = c & 255;
         if @unlikely(local.tee new_used(self.used + 1) > builtin::array_len(self.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
@@ -1126,7 +1125,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::from_iter<core:pre
                     };
                     $inline_core_prelude_string_wado_String__push_1: block {
                         if b0 <u 128 {
-                            b0 = b0 & 255;
                             if @unlikely(local.tee $sroa_slot_97($hfs_used_105 + 1) > builtin::array_len($licm_repr_103)) {
                                 cold_path;
                                 s.used = $hfs_used_105;

@@ -190,7 +190,7 @@ fn "half_literal.wado/run"() {
         exp = (bits_111 >>u 23) & 255;
         bits_111 = bits_111 & 8388607;
         if exp == 255 {
-            break $inline_f16__from_f32_27: (((sign | 31744) & 65535) | select u16(bits_111 == 0, 0, 512)) & 65535;
+            break $inline_f16__from_f32_27: ((sign | 31744) | select u16(bits_111 == 0, 0, 512)) & 65535;
         }
         if local.tee exp(exp - 112) >= 31 {
             break $inline_f16__from_f32_27: (sign | 31744) & 65535;
@@ -621,7 +621,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
     let $load_0: i32;
     if c <u 128 {
-        "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self, c & 255);
+        "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self, c);
         return;
     }
     if @unlikely((local.tee $load_0(self.used) + 4) > builtin::array_len(self.repr)) {
