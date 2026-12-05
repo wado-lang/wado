@@ -1022,7 +1022,12 @@ pub(super) fn check_conjuncts_with_le(
 }
 
 /// Flatten a conjunction tree into its leaf operands.
-fn collect_and_operands(engine: &Engine, binds: &Binds, op: Operand, out: &mut Vec<Operand>) {
+pub(super) fn collect_and_operands(
+    engine: &Engine,
+    binds: &Binds,
+    op: Operand,
+    out: &mut Vec<Operand>,
+) {
     let Some((left, right)) = and_operands(engine, binds, op) else {
         out.push(op);
         return;
@@ -1784,7 +1789,7 @@ fn recognize_early_exit(engine: &Engine, s: StmtId, binds: &Binds) -> Option<(u3
 
 /// The condition of an early exit `if cond { exit }`: no `else`, and a `then`
 /// that always leaves, so `cond` is false past it.
-fn early_exit_condition(engine: &Engine, s: StmtId) -> Option<Operand> {
+pub(super) fn early_exit_condition(engine: &Engine, s: StmtId) -> Option<Operand> {
     let StmtKind::If {
         condition,
         then_block,

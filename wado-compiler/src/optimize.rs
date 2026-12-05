@@ -34,6 +34,7 @@ mod extract;
 mod field_facts;
 mod field_scalarize;
 mod gate;
+mod guarded_narrowing;
 mod heap_effect;
 mod identity_cast;
 mod if_chain_to_match;

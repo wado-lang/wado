@@ -211,6 +211,11 @@ Decide a `match` over a variant whose case is known.
 Inside an arm of an integer `match` or `switch` that one value reaches, fold
 each recomputation of the scrutinee to that value.
 
+##### `guarded_narrowing`
+
+Fold `x as u16 as u64` to `x` where an enclosing `if` or an earlier early exit
+already holds `x` in `u16`'s range, so the narrowing's mask changes nothing.
+
 ##### `identity_cast`
 
 Drop a cast between types that share one representation.
