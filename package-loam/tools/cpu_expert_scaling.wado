@@ -1,0 +1,127 @@
+//! How `cpu_experts.wado`'s experts scale over workers: each worker computes
+//! 40 experts of gpt-oss-20b's shapes on weights of its own, and a phase asks
+//! that of N workers at once.
+//!
+//!     wado run -O2 --no-spectre-mitigation tools/cpu_expert_scaling.wado
+
+use { println, Stdout } from "core:cli";
+use { Benchmark } from "core:benchmark";
+use { LinearArray64 } from "core:linear";
+use { Message, RequestError, Responder, encode, decode } from "core:message";
+use { spawn, Worker } from "core:worker";
+use { MonotonicClock } from "wasi:clocks";
+use { HostProjection, expert_row } from "../src/runtime/cpu_experts.wado";
+use { Experts, ProjectionShape } from "../src/runtime/experts.wado";
+use { Quantized } from "../src/runtime/hlo.wado";
+use { ElementKind } from "../src/runtime/tensor.wado";
+
+global EXPERTS: i32 = 40;
+global HIDDEN: i32 = 2880;
+/// The bytes the q4f16 export stores one expert in, f16 scales and biases.
+global EXPERT_BYTES: i32 = 14_014_080;
+
+/// `rows` rows of `cols` 4-bit values for each of `EXPERTS` experts, with f16
+/// scales and biases, all made up.
+fn weights(rows: i32, cols: i32) -> [LinearArray64<u8>, LinearArray64<u8>, LinearArray64<u8>] {
+    let blocks = cols / 32;
+    let all = EXPERTS as i64 * rows as i64;
+    let mut packed = LinearArray64::<u8>::filled(all * blocks as i64 * 16, 0);
+    for let i of 0..<packed.len() {
+        unchecked packed.set(i, (i * 37 % 256) as u8);
+    }
+    let mut scales = LinearArray64::<u8>::filled(2 * all * blocks as i64, 0);
+    for let i of 0..<all * blocks as i64 {
+        scales.store_at::<u16>(2 * i, ((0.001 * (1 + i % 7) as f32) as f16).to_bits());
+    }
+    let mut bias = LinearArray64::<u8>::filled(2 * all, 0);
+    for let i of 0..<all {
+        bias.store_at::<u16>(2 * i, ((0.01 * (i % 5) as f32) as f16).to_bits());
+    }
+    return [packed, scales, bias];
+}
+
+/// A worker's weights, made on its first request.
+global mut UP: Option<[LinearArray64<u8>, LinearArray64<u8>, LinearArray64<u8>]> = null;
+global mut DOWN: Option<[LinearArray64<u8>, LinearArray64<u8>, LinearArray64<u8>]> = null;
+
+fn shape(rows: i32, cols: i32) -> ProjectionShape {
+    return ProjectionShape { rows, blocks: cols / 32, blob: 16, zero_bytes: 0 };
+}
+
+/// Computes the 40 experts on this worker's weights, and answers a checksum.
+fn computed(request: Message) -> Message {
+    let _ = request;
+    if UP matches { null } {
+        UP = Option::Some(weights(2 * HIDDEN, HIDDEN));
+        DOWN = Option::Some(weights(HIDDEN, HIDDEN));
+    }
+    let Some(up_weights) = &UP else {
+        unreachable();
+    };
+    let Some(down_weights) = &DOWN else {
+        unreachable();
+    };
+    let up = HostProjection {
+        packed: &up_weights.0,
+        scales: &up_weights.1,
+        bias: Option::Some(&up_weights.2),
+        zero_points: null,
+        kind: ElementKind::F16,
+        shape: shape(2 * HIDDEN, HIDDEN),
+    };
+    let down = HostProjection {
+        packed: &down_weights.0,
+        scales: &down_weights.1,
+        bias: Option::Some(&down_weights.2),
+        zero_points: null,
+        kind: ElementKind::F16,
+        shape: shape(HIDDEN, HIDDEN),
+    };
+    let experts = Experts {
+        k: 4,
+        normalized: true,
+        alpha: 1.702,
+        beta: 1.0,
+        limit: 7.0,
+        quantized: Quantized { bits: 4, block: 32 },
+        step: 0,
+    };
+    let x: List<f32> = (0..<HIDDEN).into_iter().map(|i| (i * 11 % 200 - 100) as f32 * 0.01).collect();
+    let mut checksum: f32 = 0.0;
+    for let e of 0..<EXPERTS {
+        checksum += expert_row(&up, &down, e, &x, &experts)[7];
+    }
+    return encode(&checksum).unwrap();
+}
+
+export fn run() with (Stdout, MonotonicClock, Worker, Responder) {
+    let mut workers: List<Responder> = [];
+    for let _i of 0..<8 {
+        workers.push(spawn(computed).unwrap());
+    }
+    // Every worker makes its weights before any phase is timed.
+    let mut made: List<AsyncCall<Result<Message, RequestError>>> = [];
+    for let i of 0..<8 {
+        made.push(workers[i].request(encode(&0).unwrap()));
+    }
+    for let call of made {
+        let _ = call.wait().unwrap();
+    }
+    let mut bench = Benchmark { name: "gpt-oss-20b experts over workers" };
+    for let n of [1, 2, 3, 4, 5, 6, 7, 8] {
+        bench.work_per_iter = Option::Some(n as f64 * EXPERTS as f64 * EXPERT_BYTES as f64 / 1e9);
+        bench.unit = "GB";
+        bench.run(`${n} workers`, || {
+            let mut pending: List<AsyncCall<Result<Message, RequestError>>> = [];
+            for let i of 0..<n {
+                pending.push(workers[i].request(encode(&0).unwrap()));
+            }
+            let mut sum: f32 = 0.0;
+            for let call of pending {
+                sum += decode::<f32>(&call.wait().unwrap()).unwrap();
+            }
+            return sum;
+        });
+    }
+    println("done");
+}

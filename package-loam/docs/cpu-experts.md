@@ -39,6 +39,7 @@ AVX-512. One expert is 14,014,080 bytes as the `q4f16` export stores it.
 | --------------------------------------------------------------------- | --------------------------------------- |
 | One guest core, one product of i8 activations alone, DRAM             | 10.84 GB/s of stored bytes              |
 | One guest core, `cpu_experts.wado`'s whole expert, 15-bit activations | 4.68 GB/s                               |
+| The same over workers, 40 experts each: 1, 4 and 8 workers            | 4.36, 16.52 and 28.71 GB/s              |
 | Host time of a write to a slot, one layer's `gate_up_proj` at once    | 3.96 GB/s                               |
 | A slot's copy out of host memory, the write's first step              | 16.5 GB/s                               |
 | GPU pools of 5 GB, `LayerOrder`: a step's experts held                | 80.8% of 1344, 258 MB loaded a token    |
@@ -50,6 +51,7 @@ AVX-512. One expert is 14,014,080 bytes as the `q4f16` export stores it.
 
 ```sh
 (cd package-loam && wado run -O2 --no-spectre-mitigation tools/cpu_expert_speed.wado)
+(cd package-loam && wado run -O2 --no-spectre-mitigation tools/cpu_expert_scaling.wado)
 (cd package-loam && wado run tools/expert_eviction.wado -- \
     example/gpt-oss-20b/build/fetches.json 5000000000 6300000000)
 (cd package-loam/example/gpt-oss-20b && \
