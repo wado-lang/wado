@@ -10,14 +10,12 @@ use { Responder } from "core:message";
 use { Worker } from "core:worker";
 use { MonotonicClock } from "wasi:clocks";
 use { ExpertsOnHost } from "../src/runtime/cpu_experts.wado";
-use { Experts, ProjectionShape } from "../src/runtime/experts.wado";
-use { Quantized } from "../src/runtime/hlo.wado";
 use { ProjectionPlaces } from "../src/runtime/recorded.wado";
 use { ElementKind } from "../src/runtime/tensor.wado";
 use { HostWeight } from "../src/runtime/weight.wado";
+use { HIDDEN, activations, gpt_oss, shape } from "./made_up_experts.wado";
 
 global EXPERTS: i32 = 32;
-global HIDDEN: i32 = 2880;
 
 /// A weight of `kind` and `extents`, its bytes made up: the scales small f16.
 fn weight(kind: ElementKind, extents: List<i32>) -> HostWeight {
@@ -52,18 +50,10 @@ export fn run() with (Stdout, Environment, MonotonicClock, Worker, Responder) {
     }
     let up_at = ProjectionPlaces { packed: 0, scales: 1, bias: Option::Some(2), zero_points: null, end: 3 };
     let down_at = ProjectionPlaces { packed: 3, scales: 4, bias: Option::Some(5), zero_points: null, end: 6 };
-    let up = ProjectionShape { rows: 2 * HIDDEN, blocks, blob: 16, zero_bytes: 0 };
-    let down = ProjectionShape { rows: HIDDEN, blocks, blob: 16, zero_bytes: 0 };
-    let experts = Experts {
-        k: 4,
-        normalized: true,
-        alpha: 1.702,
-        beta: 1.0,
-        limit: 7.0,
-        quantized: Quantized { bits: 4, block: 32 },
-        step: 0,
-    };
-    let x: List<f32> = (0..<HIDDEN).into_iter().map(|i| (i * 11 % 200 - 100) as f32 * 0.01).collect();
+    let up = shape(2 * HIDDEN, HIDDEN);
+    let down = shape(HIDDEN, HIDDEN);
+    let routing = gpt_oss();
+    let x = activations();
     for let picks of [1, 2] {
         let rows: List<List<f32>> = (0..<picks).into_iter().map(|_| x).collect();
         let chosen: List<i32> = (0..<picks).into_iter().map(|i| i * 5).collect();
@@ -72,7 +62,7 @@ export fn run() with (Stdout, Environment, MonotonicClock, Worker, Responder) {
         let mut kept: f32 = 0.0;
         let began = MonotonicClock::now();
         for let _ of 0..<times {
-            kept += host.outputs(&up_at, &down_at, up, down, &experts, &rows, &chosen)[0][7];
+            kept += host.outputs(&up_at, &down_at, up, down, &routing, &rows, &chosen)[0][7];
         }
         let spent = (MonotonicClock::now() - began) as f64;
         println(`${workers} workers, ${picks} picks: ${spent / times as f64 / 1e6:.2} ms (${kept})`);

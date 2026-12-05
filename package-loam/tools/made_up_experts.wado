@@ -1,0 +1,70 @@
+//! Made-up experts of gpt-oss-20b's shapes, for the tools that time
+//! `cpu_experts.wado`.
+
+use { LinearArray64 } from "core:linear";
+use { HostProjection } from "../src/runtime/cpu_experts.wado";
+use { Experts, ProjectionShape } from "../src/runtime/experts.wado";
+use { Quantized } from "../src/runtime/hlo.wado";
+use { ElementKind } from "../src/runtime/tensor.wado";
+
+pub global HIDDEN: i32 = 2880;
+
+/// The bytes the q4f16 export stores one expert in, f16 scales and biases.
+pub global EXPERT_BYTES: i32 = 14_014_080;
+
+/// A projection's packed values, scales and biases.
+pub type Weights = [LinearArray64<u8>, LinearArray64<u8>, LinearArray64<u8>];
+
+/// `rows` rows of `cols` 4-bit values for each of `experts` experts, with f16
+/// scales and biases.
+pub fn weights(experts: i32, rows: i32, cols: i32) -> Weights {
+    let blocks = cols / 32;
+    let all = experts as i64 * rows as i64;
+    let mut packed = LinearArray64::<u8>::filled(all * blocks as i64 * 16, 0);
+    for let i of 0..<packed.len() {
+        unchecked packed.set(i, (i * 37 % 256) as u8);
+    }
+    let mut scales = LinearArray64::<u8>::filled(2 * all * blocks as i64, 0);
+    for let i of 0..<all * blocks as i64 {
+        scales.store_at::<u16>(2 * i, ((0.001 * (1 + i % 7) as f32) as f16).to_bits());
+    }
+    let mut bias = LinearArray64::<u8>::filled(2 * all, 0);
+    for let i of 0..<all {
+        bias.store_at::<u16>(2 * i, ((0.01 * (i % 5) as f32) as f16).to_bits());
+    }
+    return [packed, scales, bias];
+}
+
+/// `w`, `rows` rows of `cols` values, as `expert_row` reads it.
+pub fn projection(w: &Weights, rows: i32, cols: i32) -> HostProjection {
+    return HostProjection {
+        packed: &w.0,
+        scales: &w.1,
+        bias: Option::Some(&w.2),
+        zero_points: null,
+        kind: ElementKind::F16,
+        shape: shape(rows, cols),
+    };
+}
+
+pub fn shape(rows: i32, cols: i32) -> ProjectionShape {
+    return ProjectionShape { rows, blocks: cols / 32, blob: 16, zero_bytes: 0 };
+}
+
+/// gpt-oss-20b's routing and SwiGLU.
+pub fn gpt_oss() -> Experts {
+    return Experts {
+        k: 4,
+        normalized: true,
+        alpha: 1.702,
+        beta: 1.0,
+        limit: 7.0,
+        quantized: Quantized { bits: 4, block: 32 },
+        step: 0,
+    };
+}
+
+/// A row of the hidden width.
+pub fn activations() -> List<f32> {
+    return (0..<HIDDEN).into_iter().map(|i| (i * 11 % 200 - 100) as f32 * 0.01).collect();
+}

@@ -70,14 +70,14 @@ expert once.
 
 The benchmark's 32 tokens, with the GPU's pools at 5 GB:
 
-| Experts the pools lack                                                | Throughput     |
-| --------------------------------------------------------------------- | -------------- |
-| Written into a slot from the files                                    | 1.59 tokens/s  |
-| Computed on one guest core, as `cpu_experts.wado` does                | 5.69 tokens/s  |
-| Written from host memory, at most 2 a layer a step, the rest computed | 10.65 tokens/s |
-| Computed on 8 workers, none written in a step                         | 12.43 tokens/s |
+| Experts the pools lack                                                 | Throughput     |
+| ---------------------------------------------------------------------- | -------------- |
+| Written into a slot from the files                                     | 1.59 tokens/s  |
+| Computed on one guest core, as `cpu_experts.wado` does                 | 5.69 tokens/s  |
+| Written from host memory, at most 2 a layer a step, the rest computed  | 10.65 tokens/s |
+| Computed on 8 workers, none written in a step                          | 12.43 tokens/s |
 | Computed on 8 workers, at most 2 a layer a step written from the files | 7.01 tokens/s  |
-| Not written, nor computed (the bound the pass sets)                   | 24.28 tokens/s |
+| Not written, nor computed (the bound the pass sets)                    | 24.28 tokens/s |
 
 ```sh
 (cd package-loam/benchmark && mise run gpt-oss-20b)
@@ -209,9 +209,12 @@ left a garbage copy of it on each worker's heap.
 (cd package-loam && wado run -O2 --no-spectre-mitigation tools/cpu_expert_workers.wado -- 8)
 ```
 
-The workers keep the main instance's host memory to what it was: the peak RSS
-of `example/gpt-oss-20b/webgpu.wado` under `/usr/bin/time -v` is 18.0 GB
-without workers and 19.9 GB with 8.
+The main instance keeps no copy of what the workers hold:
+
+| `example/gpt-oss-20b/webgpu.wado`'s peak RSS, by `/usr/bin/time -v` | RSS     |
+| ------------------------------------------------------------------- | ------- |
+| Without workers                                                     | 18.0 GB |
+| 8 workers                                                           | 19.9 GB |
 
 ## Where a write's host time goes
 

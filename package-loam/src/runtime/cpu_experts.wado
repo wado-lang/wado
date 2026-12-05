@@ -170,13 +170,11 @@ impl ExpertsOnHost {
             _::Gated => 2,
             _::Down => 1,
         };
-        let width = rows[0].len();
-        let mut flat = LinearArray::<u8>::filled(4 * width * rows.len(), 0);
-        for let i of 0..<rows.len() {
-            for let j of 0..<width {
-                flat.store_at::<f32>(4 * (i * width + j), rows[i][j]);
-            }
+        let mut values: List<f32> = [];
+        for let row of rows {
+            values.extend(row);
         }
+        let flat = LinearArray::from_slice(&values).cast::<u8>();
         let mut pending: List<AsyncCall<Result<Message, RequestError>>> = [];
         for let w of 0..<self.workers.len() {
             let [_, count] = rows_of(shape.rows, self.workers.len(), w);
@@ -185,7 +183,7 @@ impl ExpertsOnHost {
                 at: *at,
                 shape: ProjectionShape { ..shape, rows: count },
                 experts: *experts,
-                width,
+                width: rows[0].len(),
                 picks: *picks,
             };
             let mut message = encode(&Request::Work(work)).unwrap();
@@ -207,7 +205,7 @@ impl ExpertsOnHost {
 
     /// A projection of every expert of the layer whose host step is `step`, as
     /// held at `at` among the layer's weights.
-    pub fn projection(&self, at: &ProjectionPlaces, shape: ProjectionShape, step: i32) -> HostProjection {
+    fn projection(&self, at: &ProjectionPlaces, shape: ProjectionShape, step: i32) -> HostProjection {
         let scales = self.of(step, at.scales);
         return HostProjection {
             packed: self.of(step, at.packed).bytes(),
@@ -338,29 +336,22 @@ struct Work {
 }
 
 /// What a worker holds: its rows of every weight handed to it.
-global mut HELD: Option<ExpertsOnHost> = null;
+global mut HELD: ExpertsOnHost = ExpertsOnHost::new();
 
 /// A worker's answer to a [`Request`].
 fn answered(request: Message) -> Message with SharedBytes {
-    if HELD matches { null } {
-        HELD = Option::Some(ExpertsOnHost::new());
-    }
-    let Some(held) = &mut HELD else {
-        unreachable();
-    };
     return match decode::<Request>(&request).unwrap() {
         Hold(h) => {
             let stored = copied(&request.buffers[0]);
-            held.kept(h.step, h.place, HostExperts { kind: h.kind, extents: h.extents, stored });
-            encode(&0).unwrap()
+            HELD.kept(h.step, h.place, HostExperts { kind: h.kind, extents: h.extents, stored });
+            encode(&0).unwrap();
         },
         Work(w) => {
-            let out = held.computed(&w, &floats_of(&request.buffers[0]));
-            let mut bytes = LinearArray::<u8>::filled(4 * out.len(), 0);
-            for let i of 0..<out.len() {
-                bytes.store_at::<f32>(4 * i, out[i]);
-            }
-            Message { bytes: [], buffers: [SharedBytes::new(&bytes)] }
+            let out = LinearArray::from_slice(&HELD.computed(&w, &floats_of(&request.buffers[0]))).cast::<u8>();
+            Message {
+                bytes: [],
+                buffers: [SharedBytes::new(&out)],
+            };
         },
     };
 }

@@ -6,90 +6,27 @@
 
 use { println, Stdout } from "core:cli";
 use { Benchmark } from "core:benchmark";
-use { LinearArray64 } from "core:linear";
 use { Message, RequestError, Responder, encode, decode } from "core:message";
 use { spawn, Worker } from "core:worker";
 use { MonotonicClock } from "wasi:clocks";
-use { HostProjection, expert_row } from "../src/runtime/cpu_experts.wado";
-use { Experts, ProjectionShape } from "../src/runtime/experts.wado";
-use { Quantized } from "../src/runtime/hlo.wado";
-use { ElementKind } from "../src/runtime/tensor.wado";
+use { expert_row } from "../src/runtime/cpu_experts.wado";
+use { EXPERT_BYTES, HIDDEN, Weights, activations, gpt_oss, projection, weights } from "./made_up_experts.wado";
 
 global EXPERTS: i32 = 40;
-global HIDDEN: i32 = 2880;
-/// The bytes the q4f16 export stores one expert in, f16 scales and biases.
-global EXPERT_BYTES: i32 = 14_014_080;
-
-/// `rows` rows of `cols` 4-bit values for each of `EXPERTS` experts, with f16
-/// scales and biases, all made up.
-fn weights(rows: i32, cols: i32) -> [LinearArray64<u8>, LinearArray64<u8>, LinearArray64<u8>] {
-    let blocks = cols / 32;
-    let all = EXPERTS as i64 * rows as i64;
-    let mut packed = LinearArray64::<u8>::filled(all * blocks as i64 * 16, 0);
-    for let i of 0..<packed.len() {
-        unchecked packed.set(i, (i * 37 % 256) as u8);
-    }
-    let mut scales = LinearArray64::<u8>::filled(2 * all * blocks as i64, 0);
-    for let i of 0..<all * blocks as i64 {
-        scales.store_at::<u16>(2 * i, ((0.001 * (1 + i % 7) as f32) as f16).to_bits());
-    }
-    let mut bias = LinearArray64::<u8>::filled(2 * all, 0);
-    for let i of 0..<all {
-        bias.store_at::<u16>(2 * i, ((0.01 * (i % 5) as f32) as f16).to_bits());
-    }
-    return [packed, scales, bias];
-}
 
 /// A worker's weights, made on its first request.
-global mut UP: Option<[LinearArray64<u8>, LinearArray64<u8>, LinearArray64<u8>]> = null;
-global mut DOWN: Option<[LinearArray64<u8>, LinearArray64<u8>, LinearArray64<u8>]> = null;
-
-fn shape(rows: i32, cols: i32) -> ProjectionShape {
-    return ProjectionShape { rows, blocks: cols / 32, blob: 16, zero_bytes: 0 };
-}
+global UP: Weights = weights(EXPERTS, 2 * HIDDEN, HIDDEN);
+global DOWN: Weights = weights(EXPERTS, HIDDEN, HIDDEN);
 
 /// Computes the 40 experts on this worker's weights, and answers a checksum.
-fn computed(request: Message) -> Message {
-    let _ = request;
-    if UP matches { null } {
-        UP = Option::Some(weights(2 * HIDDEN, HIDDEN));
-        DOWN = Option::Some(weights(HIDDEN, HIDDEN));
-    }
-    let Some(up_weights) = &UP else {
-        unreachable();
-    };
-    let Some(down_weights) = &DOWN else {
-        unreachable();
-    };
-    let up = HostProjection {
-        packed: &up_weights.0,
-        scales: &up_weights.1,
-        bias: Option::Some(&up_weights.2),
-        zero_points: null,
-        kind: ElementKind::F16,
-        shape: shape(2 * HIDDEN, HIDDEN),
-    };
-    let down = HostProjection {
-        packed: &down_weights.0,
-        scales: &down_weights.1,
-        bias: Option::Some(&down_weights.2),
-        zero_points: null,
-        kind: ElementKind::F16,
-        shape: shape(HIDDEN, HIDDEN),
-    };
-    let experts = Experts {
-        k: 4,
-        normalized: true,
-        alpha: 1.702,
-        beta: 1.0,
-        limit: 7.0,
-        quantized: Quantized { bits: 4, block: 32 },
-        step: 0,
-    };
-    let x: List<f32> = (0..<HIDDEN).into_iter().map(|i| (i * 11 % 200 - 100) as f32 * 0.01).collect();
+fn computed(_request: Message) -> Message {
+    let up = projection(&UP, 2 * HIDDEN, HIDDEN);
+    let down = projection(&DOWN, HIDDEN, HIDDEN);
+    let routing = gpt_oss();
+    let x = activations();
     let mut checksum: f32 = 0.0;
     for let e of 0..<EXPERTS {
-        checksum += expert_row(&up, &down, e, &x, &experts)[7];
+        checksum += expert_row(&up, &down, e, &x, &routing)[7];
     }
     return encode(&checksum).unwrap();
 }

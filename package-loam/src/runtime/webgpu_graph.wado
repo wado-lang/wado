@@ -335,7 +335,7 @@ impl Backend for WebGpuBackend {
         self.written_slot(on_device(pool).unwrap(), slot, &row);
     }
 
-    fn experts_on_host(&mut self, quantized: &Quantized, _pool: &Any<WebGpuBackend>) -> Option<&mut ExpertsOnHost> {
+    fn experts_on_host(&mut self, quantized: &Quantized) -> Option<&mut ExpertsOnHost> {
         if !computes_on_host(quantized) {
             return null;
         }

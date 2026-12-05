@@ -544,7 +544,7 @@ impl HeldExperts {
                 if !run.shared() {
                     let experts: List<i32> = (0..<layout.experts).into_iter().collect();
                     written(g, source, &layout.layers[run.first], &experts, &experts, &mut pools);
-                } else if g.experts_on_host(&layout.quantized, &pools[0]) matches { Some(_) } {
+                } else if g.experts_on_host(&layout.quantized) matches { Some(_) } {
                     for let layer of run.first..<run.first + run.count {
                         held_on_host(g, source, &layout.layers[layer], layout.experts, layout.steps[layer]);
                     }
@@ -596,7 +596,7 @@ impl HeldExperts {
         let slot_bytes = layout.slot_bytes();
         let first = shared.run.first;
         let mut pools: List<Any<G>> = layout.weights[first].into_iter().map(|p| weights[p]).collect();
-        let on_host = g.experts_on_host(&layout.quantized, &pools[0]);
+        let on_host = g.experts_on_host(&layout.quantized);
         let step_fills = match &on_host {
             Some(host) && host.holds_whole() => self.step_fills,
             // Workers hold only rows, so a fill reads the files: at 2 a step,
