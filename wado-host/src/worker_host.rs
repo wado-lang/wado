@@ -288,9 +288,8 @@ impl<U: WorkerState> worker::HostWithStore<U> for WorkerHost {
             respond,
             entry,
             max_memory: template.max_memory,
-            ending,
         };
-        if spawn_detached("wado-worker", move || worker.serve(state, received)).is_err() {
+        if spawn_detached("wado-worker", move || worker.serve(state, received, ending)).is_err() {
             return Ok(Err(SpawnError::ResourceExhausted));
         }
         Ok(Ok(store.get().table.push(Responder {
@@ -306,24 +305,22 @@ struct Worker<T: 'static> {
     /// Which of the component's entries `respond` runs.
     entry: u32,
     max_memory: Option<u64>,
-    /// Closed once its responder is dropped.
-    ending: watch::Receiver<()>,
 }
 
 impl<T: WorkerState> Worker<T> {
-    /// Answers each request `jobs` receives, in order, until its responder is
-    /// dropped. A trap answers the request it happened in with its reason, and
-    /// every later one with `closed`.
-    fn serve(self, state: T, jobs: mpsc::UnboundedReceiver<Job>) {
+    /// Answers each request `jobs` receives, in order, until `ending` closes
+    /// with its responder's drop. A trap answers the request it happened in
+    /// with its reason, and every later one with `closed`.
+    fn serve(self, state: T, jobs: mpsc::UnboundedReceiver<Job>, mut ending: watch::Receiver<()>) {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .expect("a thread of its own can run a runtime");
         runtime.block_on(async move {
             let mut store = new_store(self.respond.engine(), state, self.max_memory);
-            let ending = self.ending.clone();
+            let ended = ending.clone();
             store.epoch_deadline_callback(move |_| {
-                if ending.has_changed().is_err() {
+                if ended.has_changed().is_err() {
                     return Err(Trap::Interrupt.into());
                 }
                 Ok(UpdateDeadline::Continue(1))
@@ -331,7 +328,6 @@ impl<T: WorkerState> Worker<T> {
             store.set_epoch_deadline(1);
             // A worker waiting on the host runs no wasm for an epoch to
             // interrupt.
-            let mut ending = self.ending.clone();
             select(
                 pin!(self.answer_each(&mut store, jobs)),
                 pin!(ending.changed()),
