@@ -435,6 +435,71 @@ def store {α : Type} [Bits α] (addr : Int32) (v : α) : M Unit := do
   poke addr v
   modify fun mem => { mem with written := mark 1 mem.written (address addr) (Bits.width α) }
 
+theorem get!_set! (b : ByteArray) (i j : Nat) (v : UInt8) :
+    (b.set! i v)[j]! = if i = j ∧ i < b.size then v else b[j]! := by
+  by_cases hj : j < b.size
+  · rw [getElem!_pos (b.set! i v) j (by simpa using hj), getElem!_pos b j hj]
+    rcases b with ⟨d⟩
+    show (d.set! i v)[j]'(by simpa [ByteArray.size] using hj) = _
+    simp only [Array.set!, Array.setIfInBounds]
+    have hd : j < d.size := hj
+    show _ = if i = j ∧ i < d.size then v else d[j]
+    by_cases hi : i < d.size
+    · simp only [hi, ↓reduceDIte, Array.getElem_set, and_true]
+    · simp only [hi, ↓reduceDIte, and_false, ↓reduceIte]
+  · rw [getElem!_neg (b.set! i v) j (by simpa using hj), getElem!_neg b j hj]
+    split
+    · omega
+    · rfl
+
+theorem foldl_set! (a : Nat) (f : Nat → UInt8) : ∀ n (b : ByteArray),
+    ((List.range n).foldl (fun b k => b.set! (a + k) (f k)) b).size = b.size ∧
+    ∀ j, ((List.range n).foldl (fun b k => b.set! (a + k) (f k)) b)[j]! =
+      if a ≤ j ∧ j < a + n ∧ j < b.size then f (j - a) else b[j]!
+  | 0, b => ⟨rfl, fun j => by simp only [List.range_zero, List.foldl_nil]; split <;> first | omega | rfl⟩
+  | n + 1, b => by
+    obtain ⟨hs, hg⟩ := foldl_set! a f n b
+    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, ByteArray.size_set!]
+    refine ⟨hs, fun j => ?_⟩
+    rw [get!_set!, hg, hs]
+    by_cases h1 : a + n = j ∧ a + n < b.size
+    · simp only [h1, and_self, ↓reduceIte, show a ≤ j ∧ j < a + (n + 1) ∧ j < b.size by omega,
+        show j - a = n by omega]
+    · simp only [h1, ↓reduceIte]
+      by_cases h2 : a ≤ j ∧ j < a + n ∧ j < b.size
+      · simp only [h2, and_self, ↓reduceIte, show a ≤ j ∧ j < a + (n + 1) ∧ j < b.size by omega]
+      · simp only [h2, ↓reduceIte, show ¬ (a ≤ j ∧ j < a + (n + 1) ∧ j < b.size) by omega]
+
+/-- What `store` leaves in memory: `v`'s bytes, written, and every other byte
+as it was. A theorem rather than an unfolding, so a proof needs none of
+`store`'s private helpers. -/
+theorem store_ok {α : Type} [Bits α] (addr : Int32) (v : α) (mem : Mem) (F : Nat)
+    (hin : address addr + Bits.width α ≤ mem.bytes.size)
+    (hw : address addr + Bits.width α ≤ mem.written.size) :
+    ∃ mem', store addr v mem F = .ok ((), mem') ∧
+      mem'.bytes.size = mem.bytes.size ∧ mem'.written.size = mem.written.size ∧
+      mem'.blocks = mem.blocks ∧ mem'.globals = mem.globals ∧ mem'.cells = mem.cells ∧
+      ∀ j, if address addr ≤ j ∧ j < address addr + Bits.width α then
+          mem'.bytes[j]! = UInt8.ofNat (Bits.toNat v / 256 ^ (j - address addr)) ∧ mem'.written[j]! = 1
+        else mem'.bytes[j]! = mem.bytes[j]! ∧ mem'.written[j]! = mem.written[j]! := by
+  have hin' : ¬ address addr + Bits.width α > mem.bytes.size := by omega
+  obtain ⟨hbs, hbg⟩ := foldl_set! (address addr) (fun k => UInt8.ofNat (Bits.toNat v / 256 ^ k))
+    (Bits.width α) mem.bytes
+  obtain ⟨hws, hwg⟩ := foldl_set! (address addr) (fun _ => 1) (Bits.width α) mem.written
+  refine ⟨{ mem with
+      bytes := (List.range (Bits.width α)).foldl
+        (fun bytes k => bytes.set! (address addr + k) (UInt8.ofNat (Bits.toNat v / 256 ^ k))) mem.bytes
+      written := mark 1 mem.written (address addr) (Bits.width α) }, ?_, hbs, hws, rfl, rfl, rfl, fun j => ?_⟩
+  · simp only [store, poke, inMemory, hin', ↓reduceIte, bind, StateT.bind, ReaderT.bind, Except.bind, get,
+      getThe, MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure, modify, modifyGet,
+      MonadStateOf.modifyGet, StateT.modifyGet]
+  · simp only [mark, hbg, hwg]
+    by_cases h : address addr ≤ j ∧ j < address addr + Bits.width α
+    · simp only [h, and_self, ↓reduceIte, show j < mem.bytes.size by omega, show j < mem.written.size by omega]
+    · simp only [h, ↓reduceIte, show ¬ (address addr ≤ j ∧ j < address addr + Bits.width α ∧ j < mem.bytes.size)
+        by omega, show ¬ (address addr ≤ j ∧ j < address addr + Bits.width α ∧ j < mem.written.size) by omega,
+        and_self]
+
 def i32_load (addr : Int32) : M Int32 := load addr
 def i32_store (addr : Int32) (v : Int32) : M Unit := store addr v
 def i64_load (addr : Int32) : M Int64 := load addr
