@@ -6,6 +6,8 @@ use std::fs;
 use std::path::Path;
 
 use predicates::prelude::*;
+#[cfg(unix)]
+use wado_host::sandbox;
 
 use crate::common::wado_in;
 
@@ -314,6 +316,9 @@ fn a_worker_reports_what_it_ran_before_a_trap() {
 #[cfg(unix)]
 #[test]
 fn a_worker_reports_what_it_ran_before_its_test_timed_out() {
+    if sandbox::availability() != sandbox::Availability::Available {
+        return;
+    }
     let tmp = tempfile::tempdir().unwrap();
     fs::write(
         tmp.path().join("wado.toml"),
