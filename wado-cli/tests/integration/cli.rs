@@ -678,6 +678,40 @@ fn test_run_worker_reaches_what_its_program_does() {
         .stdout("from a worker\n");
 }
 
+/// A worker's `eval` runs while the test that started it waits, even where
+/// that test holds the runner's only CPU.
+#[test]
+fn test_worker_evaluates_while_its_test_waits() {
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::write(
+        tmp.path().join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"evals\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        tmp.path().join("evals_test.wado"),
+        "use { eval, EvalHost } from \"core:eval\";\n\
+         use { spawn } from \"core:worker\";\n\
+         use { Message, decode, encode } from \"core:message\";\n\
+         fn evaluated(request: Message) -> Message with EvalHost {\n\
+             let source = decode::<String>(&request).unwrap();\n\
+             return encode(&eval(source).unwrap().stdout).unwrap();\n\
+         }\n\
+         test \"a worker evaluates\" {\n\
+             let program = `use { println, Stdout } from \"core:cli\";\n\
+         export fn run() with Stdout { println(\"evaluated\"); }`;\n\
+             let answer = spawn(evaluated).unwrap().request(encode(&program).unwrap()).wait().unwrap();\n\
+             assert decode::<String>(&answer).unwrap() == \"evaluated\\n\";\n\
+         }\n",
+    )
+    .unwrap();
+
+    wado_in(tmp.path())
+        .args(["test", "--parallel", "1"])
+        .assert()
+        .success();
+}
+
 #[test]
 fn test_wit_lib_conflicts_with_world() {
     wado()
