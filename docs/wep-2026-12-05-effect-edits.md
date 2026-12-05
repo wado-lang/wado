@@ -16,29 +16,24 @@ The language service has no code actions, and `wado query` only reads.
 
 ### The `unused_effects` lint
 
-A warning on an entry of a function's `with` clause that no demand of its body
-needs. That covers an entry no call, operation or installed handler needs, and
-one another entry already implies (`Stream` beside `Stdout`). The lint reads
-each callee's declaration as written, so it judges the function alone, as
-every diagnostic judges the source as written. `#[allow(unused_effects)]`
-waives it. It is an unused lint, so the language service fades the entry.
-
-It judges only an entry the body can judge, which leaves out:
-
-- a trait method's clause, which binds every impl, and an operation of an
-  `interface` or `resource`;
-- an effect parameter (`E`, `_`), whose members are unknown;
-- an `#[ambient]` argument, which waives a declaration rather than making one;
-- a module outside the unit being edited (the standard library, a dependency).
-
-The unit is the workspace enclosing the file, the package where no workspace
-does, and the file alone where no package does. The fix below removes only an
-entry the lint judges, and adds only to a function in the unit that is neither
-a trait method nor an operation.
+A warning on an entry of a `with` clause that nothing in the function's body
+needs, as
+[the specification](./spec-diagnostics.md#the-unused_effects-lint) states it.
+It reads each callee's clause as written, so it judges the function alone, as
+every diagnostic judges the source as written. It is an unused lint, so the
+language service fades the entry.
 
 `pub` and `export` functions are judged like any other. Narrowing a public
 declaration is a change a caller across a package boundary sees, and the fix
 below edits those callers in the same run.
+
+### The unit of an edit
+
+The unit is the workspace enclosing the file, the package where no workspace
+does, and the file alone where no package does. A module outside it, such as
+the standard library or a dependency, is never edited. The fix removes only an
+entry the lint judges, so an effect parameter and `with _` stay, and adds only
+to a function of the unit that is neither a trait method nor an operation.
 
 ### One checker, two answers
 
@@ -50,8 +45,8 @@ Neither answer comes from a second walk of the body.
 
 Given the unit, the fix computes the judged entries of each function as the
 least fixpoint of what its body demands. Each function starts with its judged
-entries emptied and every other entry kept (an effect parameter stays, and
-`with _` is never removed), the checker runs with those declarations, and every
+entries emptied and every other entry kept, the checker runs with those
+declarations, and every
 reported missing effect is added to the function it names, until no run adds
 one. An entry the function already writes stays when it covers a demand, so
 `with Stdout` is kept rather than replaced by the `Stream` it implies. A
