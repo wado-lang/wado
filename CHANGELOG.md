@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.0.46](https://github.com/wado-lang/wado/compare/v0.0.45...v0.0.46) - 2026-12-05
+
+- feat: run work on every core with core:worker by @gfx in https://github.com/wado-lang/wado/pull/2901
+- perf(compiler): route semantic facts by parse, read walks lazily by @gfx in https://github.com/wado-lang/wado/pull/2904
+- fix(lsp): resolve a git dependency cached on another Windows drive by @gfx in https://github.com/wado-lang/wado/pull/2903
+
 ## [v0.0.45](https://github.com/wado-lang/wado/compare/v0.0.44...v0.0.45) - 2026-12-05
 
 - perf(loam): write gpt-oss-20b's experts from guest memory in place by @gfx in https://github.com/wado-lang/wado/pull/2890
