@@ -738,6 +738,37 @@ theorem runEnd_same (l : Nat → Nat) (m R i : Nat) (hi : i + 1 < m) (hR : R < l
     (hp : pre l R (i + 1) = pre l R i) : runEnd l m R i = runEnd l m R (i + 1) := by
   rw [runEnd]; simp only [hi, hR, hp, and_self, ↓reduceIte]
 
+/-- A pass opens a sub-table exactly where the next code opens a run. -/
+theorem opening_iff {p : Params} {m : Nat} (h : Codes p m) (hR32 : p.R < 32) (s : St) (i : Nat) (hi : i + 1 < m)
+    (hlen : s.len' p = p.l (i + 1)) (hdone : s.done' p = false)
+    (hhuff : bincr s.huff s.len = rev (p.l (i + 1)) (seqCode p.l (i + 1)))
+    (hroot : p.l i ≤ p.R → s.low = 2 ^ 32 - 1) (hsub : p.R < p.l i → s.low = rev p.R (pre p.l p.R i)) :
+    s.Opening p ↔ Opens p.l p.R (i + 1) := by
+  have hmono := h.mono i hi
+  have hfar : ∀ v, v % 2 ^ p.R ≠ 2 ^ 32 - 1 := fun v => by
+    have := Nat.mod_lt v (Nat.two_pow_pos p.R)
+    have : 2 ^ p.R ≤ 2 ^ 31 := Nat.pow_le_pow_right (by omega) (by omega)
+    omega
+  constructor
+  · rintro ⟨-, h2, h3⟩
+    rw [hlen] at h2
+    refine ⟨h2, Or.inr ?_⟩
+    by_cases hRi : p.l i ≤ p.R
+    · exact Or.inl (by simpa using hRi)
+    · refine Or.inr fun e => h3 ?_
+      simp only [Nat.add_sub_cancel] at e
+      rw [hhuff, huff_low _ _ _ (by omega), hsub (by omega), e]
+  · rintro ⟨h1, h0 | hle | hne⟩
+    · simp at h0
+    · simp only [Nat.add_sub_cancel] at hle
+      exact ⟨hdone, by omega, by rw [hroot hle]; exact hfar _⟩
+    · simp only [Nat.add_sub_cancel] at hne
+      refine ⟨hdone, by omega, ?_⟩
+      by_cases hRi : p.l i ≤ p.R
+      · rw [hroot hRi]; exact hfar _
+      · rw [hhuff, huff_low _ _ _ (by omega), hsub (by omega)]
+        exact fun e => hne (rev_inj _ _ _ (h.pre_lt _ hi (by omega)) (h.pre_lt _ (by omega) (by omega)) e).symm
+
 /-- The sub-table locals as the `i`-th code is written: at the root while the
 codes fit it, then at the sub-table of the code's root index. -/
 theorem run_layout {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l (m - 1) + 1 = 2 ^ p.M)
@@ -776,20 +807,16 @@ theorem run_layout {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l (
     have hmono := h.mono i hi
     have hss : subSum p.l m p.R (i + 1 + 1) = subSum p.l m p.R (i + 1) +
         if Opens p.l p.R (i + 1) then 2 ^ (p.l (runEnd p.l m p.R (i + 1)) - p.R) else 0 := rfl
+    have hopen := opening_iff h hR32 s i hi hlen' hdone' hh' (fun hr => (ha hr).2.2.2.1) (fun hr => (hb hr).2.1)
     by_cases hRi : p.l i ≤ p.R
     · obtain ⟨d0, n0, c0, lo0, u0⟩ := ha hRi
       by_cases hR1 : p.l (i + 1) ≤ p.R
-      · have hno : ¬ s.Opening p := fun ⟨_, h2, _⟩ => by omega
+      · have hno : ¬ s.Opening p := fun o => by have := (hopen.mp o).1; omega
         refine ⟨fun _ => ?_, fun h' => absurd hR1 (by omega)⟩
         simp only [step, hno, false_and, ↓reduceIte]
         exact ⟨d0, n0, c0, lo0, u0⟩
-      · have hlow : bincr s.huff s.len % 2 ^ p.R ≠ s.low := by
-          rw [lo0]
-          have := Nat.mod_lt (bincr s.huff s.len) (Nat.two_pow_pos p.R)
-          have : 2 ^ p.R ≤ 2 ^ 31 := Nat.pow_le_pow_right (by omega) (by omega)
-          omega
-        have hop : s.Opening p := ⟨hdone', by omega, hlow⟩
-        have ho : Opens p.l p.R (i + 1) := ⟨by omega, Or.inr (Or.inl (by simpa using hRi))⟩
+      · have ho : Opens p.l p.R (i + 1) := ⟨by omega, Or.inr (Or.inl (by simpa using hRi))⟩
+        have hop := hopen.mpr ho
         have h0 := subSum_zero p.l m p.R (i + 1) fun j hj => by
           have := h.mono.le (i - j) j (by omega)
           rw [show j + (i - j) = i by omega] at this
@@ -803,20 +830,118 @@ theorem run_layout {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l (
       have hlo := hhuff'.resolve_right (by omega)
       refine ⟨fun h' => absurd h' (by omega), fun _ => ?_⟩
       by_cases hpe : pre p.l p.R (i + 1) = pre p.l p.R i
-      · have hno : ¬ s.Opening p := fun ⟨_, _, h3⟩ => h3 (by rw [hlo, lo0, hpe])
-        have hnot : ¬ Opens p.l p.R (i + 1) := by
+      · have hnot : ¬ Opens p.l p.R (i + 1) := by
           rintro ⟨-, h0 | hle | hne⟩
           · simp at h0
           · simp at hle; omega
           · exact hne (by simpa using hpe.symm)
+        have hno : ¬ s.Opening p := fun o => hnot (hopen.mp o)
         simp only [step, hno, false_and, ↓reduceIte, hss, hnot, Nat.add_zero,
           ← runEnd_same p.l m p.R i hi hR1 hpe]
         exact ⟨d0, by rw [lo0, hpe], c0, u0, n0, n1⟩
-      · have hop : s.Opening p := ⟨hdone', by omega, by
-          rw [hlo, lo0]
-          exact fun e => hpe (rev_inj _ _ _ (h.pre_lt _ hi (by omega)) (h.pre_lt _ (by omega) (by omega)) e)⟩
-        have ho : Opens p.l p.R (i + 1) := ⟨hR1, Or.inr (Or.inr (by simpa using Ne.symm hpe))⟩
+      · have ho : Opens p.l p.R (i + 1) := ⟨hR1, Or.inr (Or.inr (by simpa using Ne.symm hpe))⟩
+        have hop := hopen.mpr ho
         simp only [step, hop, true_and, d0, ite_self, hlen', hcurr ho, hlo, ↓reduceIte, hss, ho]
         and_intros <;> omega
+
+/-! ## What the table holds -/
+
+/-- The reversed code's high bits are its last bits, reversed. -/
+theorem rev_high : ∀ d r c, rev (r + d) c / 2 ^ r = rev d (c % 2 ^ d)
+  | 0, r, c => by simp [Nat.div_eq_of_lt (rev_lt r c), rev]
+  | d + 1, r, c => by
+    have h1 : c % 2 ^ (d + 1) / 2 = c / 2 % 2 ^ d := by rw [Nat.pow_succ', Nat.mod_mul_right_div_self]
+    have h2 : c % 2 ^ (d + 1) % 2 = c % 2 := by rw [Nat.pow_succ', Nat.mod_mul_right_mod]
+    rw [← Nat.add_assoc, rev, Nat.pow_add, Nat.mul_comm (2 ^ r), ← Nat.mul_assoc,
+      Nat.add_mul_div_right _ _ (Nat.two_pow_pos r), rev_high d r (c / 2), rev, h1, h2]
+
+theorem rev_split (R d c : Nat) : rev (R + d) c = rev R (c / 2 ^ d) + 2 ^ R * rev d (c % 2 ^ d) := by
+  rw [← rev_low, ← rev_high]
+  exact (Nat.mod_add_div _ _).symm
+
+theorem mod_split (R d a b : Nat) (ha : a < 2 ^ R) :
+    (a + 2 ^ R * b) % 2 ^ (R + d) = a + 2 ^ R * (b % 2 ^ d) := by
+  have hb := Nat.mod_add_div b (2 ^ d)
+  have hlt : 2 ^ R * (b % 2 ^ d + 1) ≤ 2 ^ R * 2 ^ d :=
+    Nat.mul_le_mul_left _ (Nat.mod_lt _ (Nat.two_pow_pos d))
+  rw [Nat.mul_succ] at hlt
+  have he : a + 2 ^ R * b = a + 2 ^ R * (b % 2 ^ d) + 2 ^ (R + d) * (b / 2 ^ d) := by
+    rw [Nat.pow_add, Nat.mul_assoc, Nat.add_assoc, ← Nat.mul_add, hb]
+  rw [he, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by rw [Nat.pow_add]; omega)]
+
+theorem Codes.disjoint_lt {p : Params} {m : Nat} (h : Codes p m) (i j z : Nat) (hi : i < m) (hj : j < m)
+    (hlt : j < i) (zi : z % 2 ^ p.l i = rev (p.l i) (seqCode p.l i))
+    (zj : z % 2 ^ p.l j = rev (p.l j) (seqCode p.l j)) : False := by
+  have hl : p.l j ≤ p.l i := by
+    have := h.mono.le (i - j) j (by omega); rwa [show j + (i - j) = i by omega] at this
+  have hmod : z % 2 ^ p.l j = z % 2 ^ p.l i % 2 ^ p.l j :=
+    (Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 hl)).symm
+  have hlow := rev_low (p.l i - p.l j) (p.l j) (seqCode p.l i)
+  rw [show p.l j + (p.l i - p.l j) = p.l i by omega] at hlow
+  rw [hmod, zi, hlow] at zj
+  have hfi := h.fits i hi
+  have hq : seqCode p.l i / 2 ^ (p.l i - p.l j) < 2 ^ p.l j := by
+    rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add, show p.l j + (p.l i - p.l j) = p.l i by omega]
+    exact hfi
+  have he := rev_inj _ _ _ hq (h.fits j hj) zj
+  have := seqCode_div_lt h.mono j i (p.l j) hlt hi (Nat.le_refl _)
+  simp only [Nat.sub_self, Nat.pow_zero, Nat.div_one] at this
+  omega
+
+/-- The first code of the `i`-th code's run. -/
+def runStart (l : Nat → Nat) (R : Nat) : Nat → Nat
+  | 0 => 0
+  | i + 1 => if Opens l R (i + 1) then i + 1 else runStart l R i
+
+theorem runStart_le (l : Nat → Nat) (R : Nat) : ∀ i, runStart l R i ≤ i
+  | 0 => Nat.le_refl _
+  | i + 1 => by
+    have := runStart_le l R i
+    simp only [runStart]; split <;> omega
+
+theorem runStart_mono (l : Nat → Nat) (R : Nat) : ∀ d i, runStart l R i ≤ runStart l R (i + d)
+  | 0, _ => Nat.le_refl _
+  | d + 1, i => by
+    have := runStart_mono l R d i
+    have := runStart_le l R (i + d)
+    rw [← Nat.add_assoc]; simp only [runStart]; split <;> omega
+
+theorem subSum_mono (l : Nat → Nat) (m R : Nat) : ∀ d a, subSum l m R a ≤ subSum l m R (a + d)
+  | 0, _ => Nat.le_refl _
+  | d + 1, a => by
+    have := subSum_mono l m R d a
+    rw [← Nat.add_assoc, subSum]; omega
+
+/-- A long code's run opens at its first code, and its sub-table follows those
+of the runs before. -/
+theorem Codes.runStart_spec {p : Params} {m : Nat} (h : Codes p m) :
+    ∀ i, i < m → p.R < p.l i →
+      Opens p.l p.R (runStart p.l p.R i) ∧ pre p.l p.R (runStart p.l p.R i) = pre p.l p.R i ∧
+      runEnd p.l m p.R (runStart p.l p.R i) = runEnd p.l m p.R i ∧
+      subSum p.l m p.R (i + 1) = subSum p.l m p.R (runStart p.l p.R i) + 2 ^ (p.l (runEnd p.l m p.R i) - p.R)
+  | 0, _, hR => by
+    have ho : Opens p.l p.R 0 := ⟨hR, Or.inl rfl⟩
+    simp [runStart, subSum, ho]
+  | i + 1, hi, hR => by
+    have hss : subSum p.l m p.R (i + 1 + 1) = subSum p.l m p.R (i + 1) +
+        if Opens p.l p.R (i + 1) then 2 ^ (p.l (runEnd p.l m p.R (i + 1)) - p.R) else 0 := rfl
+    by_cases ho : Opens p.l p.R (i + 1)
+    · simp only [runStart, ho, ↓reduceIte, hss, true_and]
+    · have hRi : p.R < p.l i := by
+        refine Nat.lt_of_not_le fun hle => ho ⟨hR, Or.inr (Or.inl (by simpa using hle))⟩
+      have hpe : pre p.l p.R (i + 1) = pre p.l p.R i :=
+        Classical.byContradiction fun hne => ho ⟨hR, Or.inr (Or.inr (by simpa using Ne.symm hne))⟩
+      obtain ⟨a, b, c, e⟩ := h.runStart_spec i (by omega) hRi
+      have hre := runEnd_same p.l m p.R i hi hR hpe
+      simp only [runStart, ho, ↓reduceIte, hss, Nat.add_zero, e, ← hre]
+      exact ⟨a, b.trans hpe.symm, c, trivial⟩
+
+/-- No index starts with two codes. -/
+theorem Codes.disjoint {p : Params} {m : Nat} (h : Codes p m) (i j z : Nat) (hi : i < m) (hj : j < m)
+    (hij : i ≠ j) (zi : z % 2 ^ p.l i = rev (p.l i) (seqCode p.l i))
+    (zj : z % 2 ^ p.l j = rev (p.l j) (seqCode p.l j)) : False := by
+  rcases Nat.lt_or_gt_of_ne hij with hlt | hlt
+  · exact h.disjoint_lt j i z hj hi hlt zj zi
+  · exact h.disjoint_lt i j z hi hj hlt zi zj
 
 end TranslatedInflateTable
