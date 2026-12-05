@@ -461,8 +461,10 @@ executions take counts as one they all take. A cycle among them is an error,
 an initializer that refers to its own global included.
 
 An initializer that is no more than a function's name runs nothing, so the
-function may read the global it initializes. An initializer that reads such a
-global depends on what the function reads or writes, since it may call it:
+function may read the global it initializes. One that is no more than another
+global's name holds what that global holds, and runs nothing past the read. An
+initializer that reads such a global depends on what the function reads or
+writes, since it may call it:
 
 <!-- {"fixture":"global_init_names_a_function.wado"} -->
 

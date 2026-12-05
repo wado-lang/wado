@@ -1,0 +1,27 @@
+// A global may hold a worker's entry, and the entry may start a worker
+// through it.
+#[allow(unportable_import)]
+use { spawn, Worker } from "core:worker";
+#[allow(unportable_import)]
+use { Message, Responder } from "core:message";
+
+global RELAY: fn(Message) -> Message with (Worker, Responder) = relayed;
+
+fn relayed(request: Message) -> Message with (Worker, Responder) {
+    if request.bytes.is_empty() {
+        return request;
+    }
+    return spawn(RELAY).unwrap().request(Message { bytes: [], buffers: [] }).wait().unwrap();
+}
+
+export fn run() with Worker {
+    let _ = spawn(RELAY);
+}
+
+__DATA__
+{
+    "compile_only": true,
+    "wat_lines": [
+        {"contains": ["(export", "\"core:worker/respond@0.1.0\""]}
+    ]
+}

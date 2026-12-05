@@ -49,22 +49,37 @@ struct InitSite {
     /// Where a cycle through this initializer is reported.
     span: Span,
     refs: BodyRefs,
-    /// The function the initializer's value is, where it is no more than one:
-    /// it runs nothing, and whatever reads the global may call it.
-    held: Option<FunctionId>,
+    /// What the initializer's value is, where it is no more than a name: it
+    /// runs nothing past reading a global, and whatever reads this one may call
+    /// the function it holds.
+    held: Option<Held>,
 }
 
-/// The function an initializer's whole value is, where it is one.
-fn held_function(value: &TirExpr) -> Option<FunctionId> {
-    let TirExprKind::FuncRef {
-        module_source,
-        name,
-        ..
-    } = &value.kind
-    else {
-        return None;
-    };
-    Some(FunctionId::free(module_source, name))
+/// A value an initializer is no more than.
+enum Held {
+    /// A function's name.
+    Function(Box<FunctionId>),
+    /// Another global's name: a copy of what that one holds.
+    Global(GlobalKey),
+}
+
+/// What an initializer's whole value holds, where it is no more than a name.
+fn held_value(value: &TirExpr) -> Option<Held> {
+    match &value.kind {
+        TirExprKind::FuncRef {
+            module_source,
+            name,
+            ..
+        } => Some(Held::Function(Box::new(FunctionId::free(
+            module_source,
+            name,
+        )))),
+        TirExprKind::GlobalVarGet {
+            module_source,
+            name,
+        } => Some(Held::Global((module_source.clone(), name.clone()))),
+        _ => None,
+    }
 }
 
 /// Reject a cycle among the initializers monomorphization kept, the entry
@@ -94,7 +109,7 @@ pub fn check_init_order(flat: &FlatPackage, errors: &dyn ErrorSink) -> Result<()
                 refs,
                 // A statement ahead of the return may call what it returns.
                 held: if body.stmts.len() == 1 {
-                    held_function(value)
+                    held_value(value)
                 } else {
                     None
                 },
@@ -217,7 +232,7 @@ pub fn extract(flat: &mut FlatPackage) {
                 module_source: init.module_source.clone(),
                 span: init.value.span,
                 refs,
-                held: held_function(&init.value),
+                held: held_value(&init.value),
             }
         })
         .collect();
@@ -424,9 +439,10 @@ fn global_refs_by_function(
 /// initializer the same as one they all take, and a cycle among them is an
 /// error even where no execution would close it.
 ///
-/// An initializer that is no more than a function's name runs nothing, so it
-/// depends on nothing through that function. One that reads its global may
-/// call the function, and depends on what the function reaches instead.
+/// An initializer that is no more than a function's or a global's name runs
+/// nothing past that read, so it depends on nothing through the function the
+/// name holds. One that reads such a global may call the function, and depends
+/// on what the function reaches instead.
 fn init_dependencies(
     sites: &[InitSite],
     refs_by_function: &IndexMap<FunctionId, IndexSet<GlobalKey>>,
@@ -440,18 +456,31 @@ fn init_dependencies(
         keys.filter_map(|key| key_to_idx.get(key).copied())
             .collect()
     };
-    let held: Vec<IndexSet<usize>> = sites
+    // What calling the function each global holds may reach.
+    let mut reached_by_call: Vec<IndexSet<usize>> = sites
         .iter()
-        .map(|site| {
-            indices(
-                &mut site
-                    .held
-                    .iter()
-                    .filter_map(|func| refs_by_function.get(func))
-                    .flatten(),
-            )
+        .map(|site| match &site.held {
+            Some(Held::Function(func)) => {
+                indices(&mut refs_by_function.get(&**func).into_iter().flatten())
+            }
+            Some(Held::Global(_)) | None => IndexSet::default(),
         })
         .collect();
+    let copied: Vec<(usize, usize)> = sites
+        .iter()
+        .enumerate()
+        .filter_map(|(i, site)| match &site.held {
+            Some(Held::Global(key)) => Some((i, *key_to_idx.get(key)?)),
+            Some(Held::Function(_)) | None => None,
+        })
+        .collect();
+    close(&mut reached_by_call, |reached| {
+        copied
+            .iter()
+            .map(|&(copy, original)| (copy, reached[original].iter().copied().collect()))
+            .collect()
+    });
+
     let mut deps: Vec<IndexSet<usize>> = sites
         .iter()
         .map(|site| {
@@ -459,26 +488,49 @@ fn init_dependencies(
             let via_calls = scan
                 .callees
                 .iter()
-                .filter(|&callee| site.held.as_ref() != Some(callee))
+                .filter(|&callee| {
+                    !matches!(&site.held, Some(Held::Function(func)) if **func == *callee)
+                })
                 .filter_map(|callee| refs_by_function.get(callee))
                 .flatten();
             indices(&mut scan.globals.iter().chain(via_calls))
         })
         .collect();
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for dep_set in &mut deps {
-            let reached: Vec<usize> = dep_set
-                .iter()
-                .flat_map(|&dep| held[dep].iter().copied())
-                .collect();
-            for dep in reached {
-                changed |= dep_set.insert(dep);
+    // Only an initializer that is more than a name may call what it reads.
+    let callers: Vec<usize> = (0..sites.len())
+        .filter(|&i| sites[i].held.is_none())
+        .collect();
+    close(&mut deps, |deps| {
+        callers
+            .iter()
+            .map(|&caller| {
+                let more = deps[caller]
+                    .iter()
+                    .flat_map(|&dep| reached_by_call[dep].iter().copied())
+                    .collect();
+                (caller, more)
+            })
+            .collect()
+    });
+    deps
+}
+
+/// Add to each set what `step` returns for it until a step adds nothing.
+fn close(
+    sets: &mut [IndexSet<usize>],
+    step: impl Fn(&[IndexSet<usize>]) -> Vec<(usize, Vec<usize>)>,
+) {
+    loop {
+        let mut changed = false;
+        for (at, more) in step(sets) {
+            for item in more {
+                changed |= sets[at].insert(item);
             }
         }
+        if !changed {
+            return;
+        }
     }
-    deps
 }
 
 /// Kahn's algorithm: each node after every one in its `deps`, ties in index
