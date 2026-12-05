@@ -791,9 +791,13 @@ impl WebGpuBackend {
     /// of every expert's rows: before a model loads its experts. Two hardware
     /// threads share a core's SIMD units, so it starts one worker for every
     /// two: on 8 cores of 16 threads, gpt-oss-20b's expert ran 1.26 times as
-    /// fast on 8 workers as on 16.
+    /// fast on 8 workers as on 16. One worker ran it slower than the host
+    /// alone, so with fewer than 4 threads the host keeps computing them.
     pub fn spread_experts(&mut self) with Worker {
-        self.experts_on_host.spread(i32::max(1, available_parallelism() / 2));
+        let workers = available_parallelism() / 2;
+        if workers > 1 {
+            self.experts_on_host.spread(workers);
+        }
     }
 
     /// The device's storage buffer offset alignment, in f32 elements: where a

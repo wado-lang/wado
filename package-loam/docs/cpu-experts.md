@@ -42,7 +42,7 @@ AVX-512. One expert is 14,014,080 bytes as the `q4f16` export stores it.
 | The same over workers, 40 experts each: 1, 4 and 8 workers            | 4.36, 16.52 and 28.71 GB/s              |
 | Host time of a write to a slot, one layer's `gate_up_proj` at once    | 3.96 GB/s                               |
 | A slot's copy out of host memory, the write's first step              | 16.5 GB/s                               |
-| A host step's round trip: a kernel's row of 2880 f32 read, written    | 166 to 173 us                           |
+| A host step's round trip: a kernel's row of 2880 f32 read, written    | 0.06 times one expert on one core       |
 | GPU pools of 5 GB, `LayerOrder`: a step's experts held                | 80.8% of 1344, 258 MB loaded a token    |
 | The same, a step filling at most 2 slots a layer                      | 80.4%, 0.8% on the host, 253 MB a token |
 | The same, a step filling at most 1                                    | 80.0%, 5.2% on the host, 199 MB a token |
@@ -197,13 +197,13 @@ A request carries its rows, and an answer its values, as f32 in a
 worker reads its share of a weight 1 MiB at a time: a whole share read at once
 left a garbage copy of it on each worker's heap.
 
-| One expert of gpt-oss-20b, on the machine above | Time    |
-| ----------------------------------------------- | ------- |
-| On the host alone                               | 2.73 ms |
-| 1 worker                                        | 3.16 ms |
-| 4 workers                                       | 1.03 ms |
-| 8 workers                                       | 0.86 ms |
-| 16 workers                                      | 1.08 ms |
+| One expert of gpt-oss-20b, on the machine above | Time, the host alone's as 1 |
+| ----------------------------------------------- | --------------------------- |
+| On the host alone                               | 1.00                        |
+| 1 worker                                        | 1.16                        |
+| 4 workers                                       | 0.38                        |
+| 8 workers                                       | 0.32                        |
+| 16 workers                                      | 0.40                        |
 
 ```sh
 (cd package-loam && wado run -O2 --no-spectre-mitigation tools/cpu_expert_workers.wado -- 8)
