@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796453785941,
+  "lastUpdate": 1796471253749,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -87617,6 +87617,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/ff872a78a4856854f11e469252fce90fcf9a5acd"
         },
         "date": 1796453785335,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3502,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7735,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27701,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332795,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "305e04128fa872d295b13d5c589f98cb1b8c64d2",
+          "message": "Merge pull request #2904 from wado-lang/ccr-97788dbe-7fvmsx\n\nperf(compiler): route semantic facts by parse, read walks lazily",
+          "timestamp": "2026-12-05T20:34:28+09:00",
+          "tree_id": "8396292ec35ccdf24fdf048a3d03769ab32a9754",
+          "url": "https://github.com/wado-lang/wado/commit/305e04128fa872d295b13d5c589f98cb1b8c64d2"
+        },
+        "date": 1796471253256,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
