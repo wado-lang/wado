@@ -286,6 +286,98 @@ theorem kraft_step (l : Nat → Nat) (m D : Nat) :
           show ¬ D + 1 ≤ D by omega]; omega
       · simp only [h1, h2, show ¬ l j ≤ D + 1 by omega, ↓reduceIte]; omega
 
+/-! ## Runs: the codes under one root index -/
+
+/-- The first `R` bits of the `i`-th code. -/
+def pre (l : Nat → Nat) (R i : Nat) : Nat := seqCode l i / 2 ^ (l i - R)
+
+/-- The `k`-th code is the first longer than `R` bits under its root index. -/
+def Opens (l : Nat → Nat) (R k : Nat) : Prop :=
+  R < l k ∧ (k = 0 ∨ l (k - 1) ≤ R ∨ pre l R (k - 1) ≠ pre l R k)
+
+theorem pre_mono {l : Nat → Nat} {m : Nat} (hm : Mono l m) (R j i : Nat) (hji : j ≤ i) (hi : i < m)
+    (hR : R ≤ l j) : pre l R j ≤ pre l R i :=
+  seqCode_div_mono hm j i R hji hi hR
+
+/-- The first code under its root index starts that index's subtree. -/
+theorem opens_aligned {l : Nat → Nat} {m : Nat} (hm : Mono l m) (R k : Nat) (hk : k < m)
+    (ho : Opens l R k) : seqCode l k = pre l R k * 2 ^ (l k - R) := by
+  obtain ⟨hR, h0 | hle | hne⟩ := ho
+  · subst h0; simp [pre, seqCode]
+  · obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by
+      rcases Nat.eq_zero_or_pos k with h | h
+      · subst h; simp at hle; omega
+      · omega⟩
+    simp only [Nat.add_sub_cancel] at hle
+    have hm1 := hm j hk
+    have hc : seqCode l (j + 1) = (seqCode l j + 1) * 2 ^ (R - l j) * 2 ^ (l (j + 1) - R) := by
+      rw [seqCode, Nat.mul_assoc, ← Nat.pow_add]; congr 2; omega
+    rw [pre, hc, Nat.mul_div_cancel _ (Nat.two_pow_pos _)]
+  · obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by
+      rcases Nat.eq_zero_or_pos k with h | h
+      · subst h; exact absurd rfl hne
+      · omega⟩
+    simp only [Nat.add_sub_cancel] at hne
+    have hm1 := hm j hk
+    by_cases hlj : l j ≤ R
+    · have hc : seqCode l (j + 1) = (seqCode l j + 1) * 2 ^ (R - l j) * 2 ^ (l (j + 1) - R) := by
+        rw [seqCode, Nat.mul_assoc, ← Nat.pow_add]; congr 2; omega
+      rw [pre, hc, Nat.mul_div_cancel _ (Nat.two_pow_pos _)]
+    have hsplit : 2 ^ (l (j + 1) - R) = 2 ^ (l (j + 1) - l j) * 2 ^ (l j - R) := by
+      rw [← Nat.pow_add]; congr 1; omega
+    have hpk : pre l R (j + 1) = (seqCode l j + 1) / 2 ^ (l j - R) := by
+      rw [pre, seqCode, hsplit, ← Nat.div_div_eq_div_mul, Nat.mul_div_cancel _ (Nat.two_pow_pos _)]
+    have hdvd : (seqCode l j + 1) % 2 ^ (l j - R) = 0 := by
+      have hne' : seqCode l j / 2 ^ (l j - R) ≠ (seqCode l j + 1) / 2 ^ (l j - R) := by
+        rw [← hpk]; exact hne
+      have hq := Nat.two_pow_pos (l j - R)
+      generalize 2 ^ (l j - R) = q at hne' hq ⊢
+      have h1 := Nat.div_add_mod (seqCode l j) q
+      have h2 := Nat.div_add_mod (seqCode l j + 1) q
+      have h3 := Nat.mod_lt (seqCode l j) hq
+      have hle : seqCode l j / q ≤ (seqCode l j + 1) / q := Nat.div_le_div_right (Nat.le_succ _)
+      have hlt : seqCode l j / q + 1 ≤ (seqCode l j + 1) / q := by omega
+      have := Nat.mul_le_mul_left q hlt
+      rw [Nat.mul_succ] at this
+      omega
+    rw [hpk, seqCode, hsplit, Nat.mul_comm (2 ^ (l (j + 1) - l j)), ← Nat.mul_assoc,
+      Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero hdvd)]
+
+/-- The codes under one root index lie together. -/
+theorem run_between {l : Nat → Nat} {m : Nat} (hm : Mono l m) (R j i i' : Nat) (h1 : j ≤ i) (h2 : i ≤ i')
+    (hi' : i' < m) (hR : R < l j) (hp : pre l R j = pre l R i') : R < l i ∧ pre l R i = pre l R j := by
+  have hl : l j ≤ l i := by simpa [show j + (i - j) = i by omega] using hm.le (i - j) j (by omega)
+  have a := pre_mono hm R j i h1 (by omega) (by omega)
+  have b := pre_mono hm R i i' h2 hi' (by omega)
+  exact ⟨by omega, by omega⟩
+
+/-- The last code under the `k`-th code's root index. -/
+def runEnd (l : Nat → Nat) (m R k : Nat) : Nat :=
+  if k + 1 < m ∧ R < l (k + 1) ∧ pre l R (k + 1) = pre l R k then runEnd l m R (k + 1) else k
+termination_by m - k
+
+theorem runEnd_spec {l : Nat → Nat} {m : Nat} (hm : Mono l m) (R : Nat) :
+    ∀ d k, m = k + 1 + d → R < l k →
+      k ≤ runEnd l m R k ∧ runEnd l m R k < m ∧ R < l (runEnd l m R k) ∧
+        pre l R (runEnd l m R k) = pre l R k ∧
+        ∀ i, k ≤ i → i < m → R < l i → pre l R i = pre l R k → i ≤ runEnd l m R k
+  | d, k, hmk, hR => by
+    rw [runEnd]
+    split
+    · rename_i hc
+      obtain ⟨hk1, hR1, hp1⟩ := hc
+      obtain ⟨a, b, c, e, f⟩ := runEnd_spec hm R (d - 1) (k + 1) (by omega) hR1
+      refine ⟨by omega, b, c, e.trans hp1, fun i h1 h2 h3 h4 => ?_⟩
+      rcases Nat.eq_or_lt_of_le h1 with h | h
+      · omega
+      · exact f i h h2 h3 (h4.trans hp1.symm)
+    · rename_i hc
+      refine ⟨Nat.le_refl _, by omega, hR, rfl, fun i h1 h2 h3 h4 => ?_⟩
+      refine Nat.le_of_not_lt fun hlt => hc ?_
+      obtain ⟨a, b⟩ := run_between hm R k (k + 1) i (by omega) (by omega) h2 hR h4.symm
+      exact ⟨by omega, a, b⟩
+termination_by d => d
+
 /-- Where some code is longer than `D`, a first one is. -/
 theorem first_longer (l : Nat → Nat) (m D : Nat) (h : ∃ i, i < m ∧ D < l i) :
     ∃ i, (i < m ∧ D < l i) ∧ (i = 0 ∨ l (i - 1) ≤ D) := by
@@ -548,5 +640,44 @@ theorem run_at {p : Params} {m : Nat} (h : Codes p m) (cnt : Nat → Nat)
     split
     · exact ⟨rfl, rfl, rfl, rfl, hcnt'⟩
     · exact ⟨rfl, rfl, rfl, rfl, hcnt'⟩
+
+/-- Every bit string starts with a code: the codes take all `2 ^ D` slots at
+any depth no code passes. -/
+theorem Codes.kraft_full {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l (m - 1) + 1 = 2 ^ p.M)
+    (D : Nat) (hD : ∀ i, i < m → p.l i ≤ D) : kraft p.l m 0 D = 2 ^ D := by
+  have hpos := h.pos
+  have ht := kraft_tele h.mono D (m - 1) (by omega) (hD _ (by omega))
+  rw [kraft_succ _ _ _ _ (by omega), kraft_end _ _ _ _ (by omega)] at ht
+  have hMD : p.M ≤ D := h.last ▸ hD (m - 1) (by omega)
+  simp only [h.last, hMD, ↓reduceIte, Nat.add_zero] at ht
+  rw [← ht, show 2 ^ (D - p.M) + seqCode p.l (m - 1) * 2 ^ (D - p.M) = (seqCode p.l (m - 1) + 1) * 2 ^ (D - p.M)
+    by rw [Nat.add_mul, Nat.one_mul, Nat.add_comm], hfull, ← Nat.pow_add]
+  congr 1; omega
+
+/-- A sub-table opened at the `k`-th code takes the bits its longest code
+needs past the root. -/
+theorem Codes.opens_subBits {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l (m - 1) + 1 = 2 ^ p.M)
+    (k : Nat) (hk : k < m) (ho : Opens p.l p.R k) :
+    subBits (rem p.l m k) p.R p.M (p.l k - p.R) (2 ^ (p.l k - p.R)) = p.l (runEnd p.l m p.R k) - p.R := by
+  obtain ⟨a, b, c, e, f⟩ := runEnd_spec h.mono p.R (m - k - 1) k (by omega) ho.1
+  refine subBits_run h.mono (h.kraft_full hfull) p.M p.R k (pre p.l p.R k) _ hk ho.1
+    (opens_aligned h.mono p.R k hk ho) ?_ (h.le_M _ b) ⟨_, b, c, e, rfl⟩ ?_
+  · have hf := h.fits k hk
+    show seqCode p.l k / 2 ^ (p.l k - p.R) < 2 ^ p.R
+    rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add, show p.R + (p.l k - p.R) = p.l k by
+      have := ho.1; omega]
+    exact hf
+  · intro i hi hRi hpi
+    have hpi' : pre p.l p.R i = pre p.l p.R k := hpi
+    rcases Nat.lt_or_ge i k with hik | hik
+    · exfalso
+      obtain ⟨-, h0 | hle | hne⟩ := ho
+      · omega
+      · have := (run_between h.mono p.R i (k - 1) k (by omega) (by omega) hk hRi hpi').1; omega
+      · exact hne ((run_between h.mono p.R i (k - 1) k (by omega) (by omega) hk hRi hpi').2.trans hpi')
+    · have := f i hik hi hRi hpi'
+      have hle := h.mono.le (runEnd p.l m p.R k - i) i (by omega)
+      rw [show i + (runEnd p.l m p.R k - i) = runEnd p.l m p.R k by omega] at hle
+      exact hle
 
 end TranslatedInflateTable
