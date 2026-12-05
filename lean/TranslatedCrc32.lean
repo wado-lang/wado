@@ -102,10 +102,9 @@ theorem filled_yields (n F : Nat) (hn : n < 2 ^ 31) (H : Mem → Prop) :
       intro a h
       exact ih _ (by subst h; exact replicate_set _ _ _)
   have hn' := Int32.toInt_ofNat_of_lt hn
-  have hin : Builtin.inside n 0 (Int32.ofNat n) = true := by simp [Builtin.inside, hn']
   simp only [«core:prelude/list.wado/core:prelude/list.wado/List<u32>::filled», Builtin.array_new,
     show ¬ Int32.ofNat n < 0 by rw [Int32.lt_iff_toInt_lt, hn']; simp, ↓reduceIte, hn',
-    Int.toNat_natCast, pure_bind, Builtin.array_fill, Array.size_replicate, hin]
+    Int.toNat_natCast, pure_bind, Builtin.array_fill, Array.size_replicate, Builtin.inside_whole n hn]
   simp only [hfill _ _ (rfl : (Array.replicate n default : Array UInt32) = Array.replicate n 0)]
   rfl
 

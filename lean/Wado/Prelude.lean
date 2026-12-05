@@ -280,8 +280,12 @@ def array_set_u8 (a : Array UInt8) (i : Int32) (v : UInt8) : M (Array UInt8) :=
 
 /-- Whether `[at, at + n)` lies in an array of `size`: Wasm's bounds test for
 `array.fill` and `array.copy`. -/
-def inside (size : Nat) (at_ n : Int32) : Bool :=
+private def inside (size : Nat) (at_ n : Int32) : Bool :=
   0 ≤ at_.toInt && 0 ≤ n.toInt && at_.toInt + n.toInt ≤ size
+
+/-- A whole array lies in itself, for a proof about filling all of one. -/
+theorem inside_whole (n : Nat) (h : n < 2 ^ 31) : inside n 0 (Int32.ofNat n) = true := by
+  simp [inside, Int32.toInt_ofNat_of_lt h]
 
 /-- `builtin::array_fill(&mut a, offset, v, n)`: `a` with elements `offset` to
 `offset + n` replaced, trapping where that range leaves the array as Wasm's
