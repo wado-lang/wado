@@ -174,8 +174,9 @@ export fn run() with Worker {
 }
 ```
 
-The component's `respond` runs the entry the worker was started with. A
-closure is no entry: `spawn` traps on one. A program that names no entry as a
+The component's `respond` runs the entry the worker was started with. Neither
+a closure nor a generic function's instance is an entry: `spawn` traps on
+either. A program that names no entry as a
 value exports no `respond`, and a library's own export named `respond` is
 another export.
 
