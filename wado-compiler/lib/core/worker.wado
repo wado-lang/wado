@@ -44,19 +44,22 @@ pub fn available_parallelism() -> i32 with Worker {
 /// `entry`.
 pub fn spawn<effect E>(entry: fn(Message) -> Message with E) -> Result<Responder, SpawnError> with Worker {
     let Some(index) = entry_index(entry) else {
-        panic("a worker's entry is a function the program declares, not a closure");
+        panic(
+            "a worker's entry is a function the program declares, neither a closure nor a generic function's instance",
+        );
     };
     return Worker::spawn(index);
 }
 
 /// Where `entry` is among the functions the program takes as a worker's entry.
-/// The compiler writes the body.
+/// The compiler writes the body where the program takes one; this body is what
+/// a program taking none answers.
 #[coverage(off)]
 fn entry_index<effect E>(entry: fn(Message) -> Message with E) -> Option<u32> {
     // A program that starts a worker keeps `respond`, which nothing it writes
     // calls.
     let _ = respond;
-    unreachable();
+    return null;
 }
 
 /// What the entry at `index` answers `request` with. The compiler writes the

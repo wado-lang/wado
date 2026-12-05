@@ -618,6 +618,33 @@ fn test_run_answers_requests_on_workers() {
         .stdout("30\n");
 }
 
+/// `spawn` refuses a closure with its reason, in a program that names no
+/// entry as well as in one that does.
+#[test]
+fn test_run_spawn_refuses_a_closure() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("app.wado");
+    std::fs::write(
+        &file,
+        "use { spawn, Worker } from \"core:worker\";\n\
+         use { Message } from \"core:message\";\n\
+         export fn run() with Worker {\n\
+             let tag = 1;\n\
+             let _ = spawn(|request: Message| { let _ = tag; return request; });\n\
+         }\n",
+    )
+    .unwrap();
+
+    wado()
+        .arg("run")
+        .arg(&file)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "a worker's entry is a function the program declares",
+        ));
+}
+
 /// A worker reaches what its program does under `wado run`, `core:eval`
 /// included, which only `wado` serves.
 #[test]
