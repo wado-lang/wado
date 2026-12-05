@@ -606,18 +606,13 @@ pub(crate) struct Reify<'a> {
     pub(crate) probes_without_instance: IndexSet<u32>,
     /// The `affine` type parameters of the body being reified. `None` outside
     /// a body.
-    pub(crate) body_ownership: Option<Rc<BodyOwnership>>,
+    pub(crate) body_affine_params: Option<Vec<tir::TypeId>>,
     /// The temporaries the `let`s reified so far keep borrowed.
     pub(crate) extended: IndexSet<AstId>,
     /// The modules reify leaves out. See [`Self::copying_from`].
     pub(crate) left_out: &'a IndexSet<ModuleSource>,
     /// Whether the code reified so far copies text from one of them.
     pub(crate) copied_left_out: bool,
-}
-
-/// What decides the places a body moves.
-pub(crate) struct BodyOwnership {
-    affine_params: Vec<tir::TypeId>,
 }
 
 /// [`ownership::BodyFacts`] as reify reads them, through the active tuple
@@ -638,7 +633,11 @@ impl ownership::tir_modes::TirFacts for ReifyFacts<'_, '_> {
     }
 
     fn is_shared_ref(&self, ty: tir::TypeId) -> bool {
-        self.reify.tysys.type_table.borrow().represented_ref_kind(ty)
+        self.reify
+            .tysys
+            .type_table
+            .borrow()
+            .represented_ref_kind(ty)
             == Some(crate::name::RefKind::ImmutableReference)
     }
 
@@ -776,55 +775,72 @@ impl<'a> Reify<'a> {
             marks: None,
             probes_emitted: IndexSet::default(),
             probes_without_instance: IndexSet::default(),
-            body_ownership: None,
+            body_affine_params: None,
             extended: IndexSet::default(),
             left_out,
             copied_left_out: false,
         }
     }
 
-    /// Run `reify` over a body, a function's or a test's, whose `affine` type
-    /// parameters are `affine_params`.
-    fn with_body_ownership<R>(
+    /// Reify a body, a function's or a test's, whose `affine` type parameters
+    /// are `affine_params`, and wrap in a `Move` each affine place it consumes.
+    fn reify_owning_body(
         &mut self,
         affine_params: Vec<tir::TypeId>,
-        reify: impl FnOnce(&mut Self) -> R,
-    ) -> R {
-        let ownership = Some(Rc::new(BodyOwnership { affine_params }));
-        util::replaced(self, |this| &mut this.body_ownership, ownership, reify).0
-    }
-
-    /// Wrap in a `Move` each affine place `body`, reified with
-    /// `affine_params`, consumes.
-    fn mark_moves(&self, body: &mut TirBlock, affine_params: &[tir::TypeId]) {
+        reify: impl FnOnce(&mut Self) -> TirBlock,
+    ) -> TirBlock {
+        let (mut body, affine_params) = self.with_affine_params(affine_params, reify);
         ownership::tir_modes::mark_moves(
-            body,
+            &mut body,
             &ReifyFacts {
                 reify: self,
-                affine_params,
+                affine_params: &affine_params,
             },
         );
+        body
     }
 
-    /// [`Self::mark_moves`] for a value reified where no body is: a default
-    /// or a global's initializer.
-    fn mark_value_moves(&self, value: &mut TirExpr) {
+    /// [`Self::reify_owning_body`] for a value evaluated where no body is: a
+    /// default or a global's initializer.
+    fn reify_owning_value(&mut self, reify: impl FnOnce(&mut Self) -> TirExpr) -> TirExpr {
+        let (mut value, _) = self.with_affine_params(Vec::new(), reify);
         ownership::tir_modes::mark_value_moves(
-            value,
+            &mut value,
             &ReifyFacts {
                 reify: self,
                 affine_params: &[],
             },
         );
+        value
+    }
+
+    /// Run `reify` with `affine_params` as the body's, and hand them back.
+    fn with_affine_params<R>(
+        &mut self,
+        affine_params: Vec<tir::TypeId>,
+        reify: impl FnOnce(&mut Self) -> R,
+    ) -> (R, Vec<tir::TypeId>) {
+        let (result, left) = util::replaced(
+            self,
+            |this| &mut this.body_affine_params,
+            Some(affine_params),
+            reify,
+        );
+        (
+            result,
+            left.expect("reify leaves the body's parameters in place"),
+        )
     }
 
     /// What the body being reified reads off its types; `None` outside one,
     /// where nothing is affine.
     fn body_facts(&self) -> Option<ReifyFacts<'_, 'a>> {
-        self.body_ownership.as_ref().map(|body| ReifyFacts {
-            reify: self,
-            affine_params: &body.affine_params,
-        })
+        self.body_affine_params
+            .as_deref()
+            .map(|affine_params| ReifyFacts {
+                reify: self,
+                affine_params,
+            })
     }
 
     /// Record the temporaries `value`, a `let`'s initializer, keeps borrowed.
@@ -1565,10 +1581,9 @@ impl<'a> Reify<'a> {
         let params = (decl.params.iter().zip(param_types))
             .map(|(param, &type_id)| {
                 if let Some(default) = &param.default {
-                    let mut value = self.with_body_ownership(Vec::new(), |this| {
+                    let value = self.reify_owning_value(|this| {
                         this.reify_expr(default, &mut ctx, Some(type_id))
                     });
-                    self.mark_value_moves(&mut value);
                     stmts.push(TirStmt::new(TirStmtKind::Expr(value), default.span()));
                 }
                 bind_param(param, type_id, &mut ctx)
@@ -1668,11 +1683,7 @@ impl<'a> Reify<'a> {
             let affine_params = self
                 .ann_fn_affine_params(func.id)
                 .expect("a walked body records its affine parameters");
-            let mut block = self.with_body_ownership(affine_params.clone(), |this| {
-                this.reify_block(b, &mut ctx, None)
-            });
-            self.mark_moves(&mut block, &affine_params);
-            block
+            self.reify_owning_body(affine_params, |this| this.reify_block(b, &mut ctx, None))
         });
 
         // Projected while the type-param scope was alive, so defaults are
@@ -2022,10 +2033,9 @@ impl<'a> Reify<'a> {
 
         let return_type = TypeTable::UNIT;
         let mut ctx = FunctionContext::new(return_type, function_name.clone());
-        let mut body = self.with_body_ownership(Vec::new(), |this| {
+        let body = self.reify_owning_body(Vec::new(), |this| {
             this.reify_block(&test_decl.body, &mut ctx, None)
         });
-        self.mark_moves(&mut body, &[]);
 
         let tir_func = TirFunction {
             module_source: ModuleSource::default(),
@@ -2104,10 +2114,9 @@ impl<'a> Reify<'a> {
             ty,
             global_name(&self.current_module_source, &global_decl.name),
         );
-        let mut initializer = self.with_body_ownership(Vec::new(), |this| {
+        let initializer = self.reify_owning_value(|this| {
             this.reify_expr(&global_decl.initializer, &mut ctx, Some(ty))
         });
-        self.mark_value_moves(&mut initializer);
         let param = self.types.global_params.get(&global_decl.id).cloned();
         let span = global_decl.span;
 
@@ -2828,7 +2837,7 @@ impl<'a> Reify<'a> {
         }
 
         let conversion = self.ann_list_view_conversions(expr.id());
-        let tir = self.reify_unmoved(
+        let tir = self.reify_unadjusted(
             expr,
             ctx,
             if conversion.is_some() {
@@ -2892,7 +2901,9 @@ impl<'a> Reify<'a> {
             .unwrap_or(TypeTable::UNKNOWN)
     }
 
-    fn reify_unmoved(
+    /// [`Self::reify_expr`] without what its position adds: the view or the
+    /// widening a slot takes, and the mark of a kept temporary.
+    fn reify_unadjusted(
         &mut self,
         expr: &ast::Expr,
         ctx: &mut FunctionContext,
@@ -3843,10 +3854,12 @@ impl<'a> Reify<'a> {
                 Some(start) => {
                     // The loop owns what it walks, though `into_iter` may take
                     // it by reference; a `&mut` it reborrows.
-                    let tt = self.tysys.type_table.borrow();
                     let owned = ownership::tir_modes::is_place(&operand)
-                        && !tt.represents_mut_ref(operand.type_id);
-                    drop(tt);
+                        && !self
+                            .tysys
+                            .type_table
+                            .borrow()
+                            .represents_mut_ref(operand.type_id);
                     let operand = if owned {
                         self.handed_on(operand)
                     } else {
@@ -9479,9 +9492,7 @@ impl<'a> Reify<'a> {
             module, ty, value, ..
         } = assoc;
         let resolved = ctx.with_caller_bindings_hidden(|ctx| {
-            self.copying_from(&module, |this| {
-                this.reify_expr(&value, ctx, Some(ty))
-            })
+            self.copying_from(&module, |this| this.reify_expr(&value, ctx, Some(ty)))
         });
         let kind = resolved.map_or(TirExprKind::Unit, |resolved| resolved.kind);
         TirExpr::new(kind, ty, span)
