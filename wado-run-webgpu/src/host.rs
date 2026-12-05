@@ -13,8 +13,8 @@ use wado_host::sync;
 use wado_host::worker_host::WorkerState;
 use wasi_webgpu_wasmtime::wasi::webgpu::webgpu::{Gpu as GuestGpu, GpuRequestAdapterOptions};
 use wasi_webgpu_wasmtime::{
-    Adapter, Owned, PollDevicesRequest, PollNotifier, WasiWebGpuCtx, WasiWebGpuCtxView, WasiWebGpuOptions,
-    add_to_linker as add_webgpu_to_linker,
+    Adapter, Owned, PollDevicesRequest, PollNotifier, WasiWebGpuCtx, WasiWebGpuCtxView,
+    WasiWebGpuOptions, add_to_linker as add_webgpu_to_linker,
 };
 use wasmtime::Engine;
 use wasmtime::component::{Accessor, Component, Linker, Resource};
@@ -185,7 +185,9 @@ struct Polls(mpsc::Sender<Poll>);
 
 impl Polls {
     fn stop(&self) {
-        self.0.send(Poll::Stop).expect("the poller runs until it is stopped");
+        self.0
+            .send(Poll::Stop)
+            .expect("the poller runs until it is stopped");
     }
 }
 
