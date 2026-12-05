@@ -309,6 +309,45 @@ fn a_worker_reports_what_it_ran_before_a_trap() {
     assert!(lcov.contains("DA:5,1\n"), "{lcov}");
 }
 
+/// What a worker ran counts though its test timed out while the worker waited
+/// on the host: the test's record waits for the worker to end.
+#[cfg(unix)]
+#[test]
+fn a_worker_reports_what_it_ran_before_its_test_timed_out() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(
+        tmp.path().join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"cov\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("stall_test.wado"),
+        "use { cmd, Process } from \"core:process\";\n\
+         use { spawn } from \"core:worker\";\n\
+         use { Message, encode } from \"core:message\";\n\
+         \n\
+         fn stalled(request: Message) -> Message with Process {\n\
+         \x20   let _ = cmd`sleep 30`.status();\n\
+         \x20   return request;\n\
+         }\n\
+         \n\
+         #[timeout(seconds = 1)]\n\
+         test \"times out\" {\n\
+         \x20   let _ = spawn(stalled).unwrap().request(encode(&1).unwrap()).wait();\n\
+         }\n",
+    )
+    .unwrap();
+
+    wado_in(tmp.path())
+        .args(["test", "--coverage=lcov"])
+        .assert()
+        .failure()
+        .stdout(predicates::str::contains("test timed out after"));
+
+    let lcov = fs::read_to_string(tmp.path().join("build/coverage/lcov.info")).unwrap();
+    assert!(lcov.contains("FNDA:1,stalled\n"), "{lcov}");
+}
+
 #[test]
 fn coverage_flags_need_coverage() {
     let tmp = tempfile::tempdir().unwrap();

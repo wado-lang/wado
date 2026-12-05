@@ -6,6 +6,7 @@
 //! See WEP 2026-12-04 (Workers and Messages).
 
 use std::any::Any;
+use std::convert::Infallible;
 use std::pin::pin;
 use std::sync::{Arc, OnceLock};
 
@@ -54,10 +55,9 @@ pub trait WorkerState: Guest + Sized {
     /// whatever else the host's imports reach.
     fn for_worker(&mut self) -> Self;
 
-    /// Hand what this worker's store measured since it last reported, such as
-    /// a test's coverage, to the store its tree of workers started from. The
-    /// worker calls it after each request, whether or not anyone still waits
-    /// on the answer.
+    /// Hand what this worker's store measured, such as a test's coverage, to
+    /// the store its tree of workers started from. The worker calls it once,
+    /// as it ends.
     fn report(&mut self);
 }
 
@@ -132,9 +132,42 @@ struct Template<T: 'static> {
 /// A store's workers. A host that offers none leaves it empty, and `spawn`
 /// answers why.
 #[derive(Clone, Default)]
-pub struct WorkersCtx(Option<Arc<dyn Any + Send + Sync>>);
+pub struct WorkersCtx {
+    template: Option<Arc<dyn Any + Send + Sync>>,
+    /// Held by every store of a tree [`WorkersCtx::joined`] started, so the
+    /// tree has ended once none holds it. Never sent on.
+    _tree: Option<mpsc::Sender<Infallible>>,
+}
+
+/// Resolves once every store of a tree has dropped.
+pub struct TreeEnded(mpsc::Receiver<Infallible>);
+
+impl TreeEnded {
+    /// Waits for every store of the tree to drop, the workers' included. A
+    /// worker ends at the drop of the store that started it, whatever it was
+    /// doing, so this waits no longer than a host call that blocks its thread.
+    pub async fn wait(mut self) {
+        if let Some(never) = self.0.recv().await {
+            match never {}
+        }
+    }
+}
 
 impl WorkersCtx {
+    /// These workers, for a store whose workers, and theirs in turn, the
+    /// returned [`TreeEnded`] waits for along with the store itself.
+    #[must_use]
+    pub fn joined(self) -> (Self, TreeEnded) {
+        let (tree, ended) = mpsc::channel(1);
+        (
+            Self {
+                _tree: Some(tree),
+                ..self
+            },
+            TreeEnded(ended),
+        )
+    }
+
     /// Workers running `component` on `linker`, the one the program itself is
     /// instantiated on, each memory growing to `max_memory` bytes at most. A
     /// component that does not import `core:worker/worker` starts none, so it
@@ -160,10 +193,13 @@ impl WorkersCtx {
         } else {
             None
         };
-        Ok(Self(Some(Arc::new(Template {
-            respond,
-            max_memory,
-        }))))
+        Ok(Self {
+            template: Some(Arc::new(Template {
+                respond,
+                max_memory,
+            })),
+            _tree: None,
+        })
     }
 }
 
@@ -270,7 +306,7 @@ impl<U: WorkerState> worker::HostWithStore<U> for WorkerHost {
         mut store: Access<'_, U, Self>,
         entry: u32,
     ) -> wasmtime::Result<Result<Resource<Responder>, SpawnError>> {
-        let Some(template) = store.get().ctx.0.clone() else {
+        let Some(template) = store.get().ctx.template.clone() else {
             return Ok(Err(SpawnError::Other(Some(
                 "this host offers no workers".to_string(),
             ))));
@@ -359,8 +395,6 @@ impl<T: WorkerState> Worker<T> {
             if reply.is_err() {
                 instance = Err(RequestError::Closed);
             }
-            // A trap ends the request, not what the worker ran before it.
-            store.data_mut().report();
             // The guest may have stopped waiting while it ran.
             let _ = job.answer.send(reply);
         }

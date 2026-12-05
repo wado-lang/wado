@@ -2359,9 +2359,8 @@ fn test_test_times_out_a_guest_blocked_on_the_host() {
 }
 
 /// A worker blocked on a host future runs no wasm either, so no epoch ends it:
-/// its test's timeout does, and frees the port it listens on for the next test.
-/// Each test polls for up to 4 s, so a slow host fails neither, while a worker
-/// left blocked in `sleep 30` still fails the second.
+/// its test's timeout does, and the port it listens on is free before the next
+/// test starts. The first test waits up to 4 s for the worker to listen.
 #[cfg(unix)]
 #[test]
 fn test_test_timeout_ends_a_worker_blocked_on_the_host() {
@@ -2413,12 +2412,7 @@ fn test_test_timeout_ends_a_worker_blocked_on_the_host() {
                  let _ = call.wait();\n\
              }}\n\n\
              test \"the port is free once that test times out\" {{\n\
-                 let mut freed = false;\n\
-                 for let _i of 0..<40 {{\n\
-                     if let Ok(_socket) = listening() {{ freed = true; break; }}\n\
-                     let _ = cmd`sleep 0.1`.status();\n\
-                 }}\n\
-                 assert freed;\n\
+                 assert listening() matches {{ Ok(_) }};\n\
              }}\n"
         ),
     )

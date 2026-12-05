@@ -27,12 +27,9 @@ pub struct WasiState {
     /// `wado test` only: what this store reported through `core:coverage`.
     coverage: TestReport,
     /// `wado test` only: the runs of each region every worker under the test
-    /// counted, which each worker adds to as it answers. One map serves the
+    /// counted, which each worker adds to as it ends. One map serves the
     /// test's whole tree of workers.
     worker_coverage: Arc<Mutex<BTreeMap<u32, i64>>>,
-    /// `wado test` only, in a worker: the runs of each region it has added to
-    /// `worker_coverage`.
-    reported_coverage: BTreeMap<u32, i64>,
     /// `wado test` only: the regions this store measured through `core:fuel`.
     fuel_regions: Vec<FuelRegion>,
 }
@@ -46,7 +43,6 @@ impl From<GuestState> for WasiState {
             eval: None,
             coverage: TestReport::default(),
             worker_coverage: Arc::default(),
-            reported_coverage: BTreeMap::new(),
             fuel_regions: Vec::new(),
         }
     }
@@ -62,26 +58,37 @@ impl WorkerState for WasiState {
     }
 
     fn report(&mut self) {
-        let counted = self.coverage.counts();
         let mut reported = lock(&self.worker_coverage);
-        for (&region, &runs) in &counted {
-            let new = runs - self.reported_coverage.get(&region).copied().unwrap_or(0);
-            assert!(new >= 0, "a region's runs only grow");
-            *reported.entry(region).or_default() += new;
+        for (region, runs) in self.coverage.counts() {
+            *reported.entry(region).or_default() += runs;
         }
-        drop(reported);
-        self.reported_coverage = counted;
+    }
+}
+
+/// The runs of each region a store counted, and the map its workers add to.
+pub struct TreeCoverage {
+    own: BTreeMap<u32, i64>,
+    workers: Arc<Mutex<BTreeMap<u32, i64>>>,
+}
+
+impl TreeCoverage {
+    /// The runs of each region the store and every worker under it counted:
+    /// whole once the tree has ended.
+    pub fn total(self) -> BTreeMap<u32, i64> {
+        let mut counts = self.own;
+        for (&region, &runs) in lock(&self.workers).iter() {
+            *counts.entry(region).or_default() += runs;
+        }
+        counts
     }
 }
 
 impl WasiState {
-    /// The runs of each region this store and every worker under it counted.
-    pub fn measured(&self) -> BTreeMap<u32, i64> {
-        let mut counts = self.coverage.counts();
-        for (&region, &runs) in lock(&self.worker_coverage).iter() {
-            *counts.entry(region).or_default() += runs;
+    pub fn tree_coverage(&self) -> TreeCoverage {
+        TreeCoverage {
+            own: self.coverage.counts(),
+            workers: Arc::clone(&self.worker_coverage),
         }
-        counts
     }
 
     /// See [`GuestState::new_no_inherit_env_with_preopens`]; `eval` is the

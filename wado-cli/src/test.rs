@@ -1891,10 +1891,8 @@ async fn run_single_test(job: &TestJob, cpu_permit: OwnedSemaphorePermit) -> Tes
         Ok(v) => v,
         Err(e) => return fail_result(job, format!("failed to set up store: {e:#}"), start, None),
     };
-    store
-        .data_mut()
-        .guest_mut()
-        .offer_workers(module.workers.clone());
+    let (workers, workers_ended) = module.workers.clone().joined();
+    store.data_mut().guest_mut().offer_workers(workers);
 
     // Profiling samples on every epoch tick, so it takes the deadline the
     // timeout was counted in; `parse_args` says so on the flag.
@@ -1986,9 +1984,16 @@ async fn run_single_test(job: &TestJob, cpu_permit: OwnedSemaphorePermit) -> Tes
         ),
     };
 
+    let fuel = runtime::fuel_spent(&store);
+    let fuel_regions = std::mem::take(store.data_mut().fuel_regions());
+    let coverage = store.data().tree_coverage();
+    // The test's workers end with its store, and what they ran and held is
+    // whole and released once they have.
+    drop(store);
+    workers_ended.wait().await;
     if let Some((run, registration)) = &module.coverage {
         let test = format!("{}::{}", module.path, job.display_name);
-        run.record(registration, &store.data().measured(), &test);
+        run.record(registration, &coverage.total(), &test);
     }
 
     TestResult {
@@ -1998,8 +2003,8 @@ async fn run_single_test(job: &TestJob, cpu_permit: OwnedSemaphorePermit) -> Tes
         outcome,
         error,
         duration: start.elapsed(),
-        fuel: runtime::fuel_spent(&store),
-        fuel_regions: std::mem::take(store.data_mut().fuel_regions()),
+        fuel,
+        fuel_regions,
         stdout: String::from_utf8_lossy(&stdout_pipe.contents()).into_owned(),
         stderr: String::from_utf8_lossy(&stderr_pipe.contents()).into_owned(),
     }
