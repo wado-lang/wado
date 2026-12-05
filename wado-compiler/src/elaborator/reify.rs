@@ -23,7 +23,7 @@ use crate::lower::plan::value_copy::place::{
 use crate::lower::wide_int_literal::{create_literal, method_ref};
 use crate::module_source::ModuleSource;
 use crate::name::{
-    CONTRACT_CLAUSE_INTRINSIC, CONTRACT_SITE_INTRINSIC, FqTypeName, Receiver, TypeHead,
+    CONTRACT_CLAUSE_INTRINSIC, CONTRACT_SITE_INTRINSIC, FqTypeName, Receiver, RefKind, TypeHead,
     contract_owner_name, global_init_function, global_name, unchecked_twin_name,
 };
 use crate::ownership;
@@ -638,7 +638,7 @@ impl ownership::tir_modes::TirFacts for ReifyFacts<'_, '_> {
             .type_table
             .borrow()
             .represented_ref_kind(ty)
-            == Some(crate::name::RefKind::ImmutableReference)
+            == Some(RefKind::ImmutableReference)
     }
 
     fn is_template(&self, ty: tir::TypeId) -> bool {
