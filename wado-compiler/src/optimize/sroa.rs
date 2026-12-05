@@ -18,9 +18,9 @@ use super::arena_query::{
     MarkerBuiltins, RareRuns, operand_read_locals, promoted_reads, rebound_locals,
     strip_one_value_copy,
 };
-use super::multi_value_param::multi_value_params;
 use super::gate::{FunctionGate, GatedPass};
 use super::heap_effect::{HeapEffects, HeapEffectsCache};
+use super::multi_value_param::multi_value_params;
 use super::until_quiet;
 use crate::compiler_trace;
 use crate::hashmap::{IndexMap, IndexSet};
@@ -1054,7 +1054,7 @@ struct SoftEscapes {
 }
 
 /// The shared immutable inputs of the soft-escape walk, bundled so the walk
-/// threads one borrow instead of the former seven positional params.
+/// threads one borrow.
 #[derive(Clone, Copy)]
 struct SoftCtx<'a> {
     candidates: &'a IndexSet<u32>,

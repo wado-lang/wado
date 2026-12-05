@@ -177,8 +177,7 @@ fn settle_forwards(candidates: &mut IndexMap<ParamKey, Candidate>) -> bool {
 fn chooses_param_abi(f: &NirFunction) -> bool {
     !f.is_dead
         && f.body.is_some()
-        && (f.only_reached_by_direct_call()
-            || f.is_closure_call() && is_dae_sroa_eligible(f, true))
+        && (f.only_reached_by_direct_call() || f.is_closure_call() && is_dae_sroa_eligible(f, true))
 }
 
 fn collect_candidates(
@@ -194,9 +193,6 @@ fn collect_candidates(
         }
         let body = func.body.as_ref().expect("checked above");
         for (param_idx, param) in func.params.iter().enumerate() {
-            // A `&mut` parameter's writes have to reach the caller's storage,
-            // and split fields are copies. A `mut` binding is reassigned whole,
-            // which the split locals have no base local to hold.
             // A `mut` binding is reassigned whole, which the split locals have
             // no base local to hold. A `&mut` one is split like a `&`: a write
             // of a field reads it whole (`ReadWalk`), and a write through a

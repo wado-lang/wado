@@ -508,9 +508,11 @@ impl Signatures {
                     .collect(),
                 has_body: func.body.is_some() && !func.is_dead,
                 param_fixed: func.params.iter().map(is_param_fixed).collect(),
-                literal_specializable: !func.params.iter().enumerate().any(|(i, p)| {
-                    p.is_mut_ref && effects.writes_through_param(index, i)
-                }),
+                literal_specializable: !func
+                    .params
+                    .iter()
+                    .enumerate()
+                    .any(|(i, p)| p.is_mut_ref && effects.writes_through_param(index, i)),
                 on_cycle: recursive.contains(&FuncId::new(index)),
             }
         });
@@ -1612,9 +1614,8 @@ pub(super) fn specialize_const_params(
     let mut reachable =
         reachable_function_positions(project, descriptors, reachability, gate.exec(), cached);
     let mut memos = RoundMemos::default();
-    let changed = until_quiet(|| {
-        specialize_round(project, state, gate, heap, &mut memos, &mut reachable)
-    });
+    let changed =
+        until_quiet(|| specialize_round(project, state, gate, heap, &mut memos, &mut reachable));
     gate.catch_up(GatedPass::ParamSpec, project.functions.len());
     changed
 }

@@ -298,13 +298,13 @@ pub fn register_closure_wrappers(ctx: &mut WirContext<'_>) {
         // Which wrapper local to forward into the inner `$call` per surviving
         // param, so DAE can freely shrink `$call.params` without breaking the
         // wrapper.
-        let sources = functor.call_param_sources();
         let call_id = functor
             .call_method
             .borrow()
             .id
             .expect("a functor method is stamped with an id");
-        let live_param_sources: Vec<(CallWrapperArg, Option<SplitFields>)> = sources
+        let live_param_sources: Vec<(CallWrapperArg, Option<SplitFields>)> = functor
+            .call_param_sources()
             .into_iter()
             .enumerate()
             .filter_map(|(at, source)| {
@@ -411,6 +411,36 @@ fn forwarded(name: String, ty: WirType, split: Option<&[(String, WirType)]>) -> 
         .collect()
 }
 
+/// Declare `local` as a non-null `type_id` reference and set it to `from`,
+/// of type `from_ty`, cast down to that type.
+fn cast_into_local(
+    local: &str,
+    type_id: &WirTypeId,
+    from: &str,
+    from_ty: &WirType,
+) -> [WirInstr; 2] {
+    [
+        WirInstr::DeclareLocal {
+            name: local.to_string(),
+            ty: WirType::Ref {
+                type_id: type_id.clone(),
+                nullable: false,
+            },
+        },
+        WirInstr::LocalSet {
+            name: local.to_string(),
+            value: Box::new(WirInstr::RefCast {
+                type_id: type_id.clone(),
+                nullable: false,
+                expr: Box::new(WirInstr::LocalGet {
+                    name: from.to_string(),
+                    result_ty: from_ty.clone(),
+                }),
+            }),
+        },
+    ]
+}
+
 /// Source of an argument the wrapper forwards into the inner `$call`.
 /// One entry per surviving `call_method.params` slot.
 #[derive(Debug, Clone, Copy)]
@@ -452,24 +482,12 @@ fn register_call_wrapper(
 
     let mut body = Vec::new();
     if needs_typed_env {
-        body.push(WirInstr::DeclareLocal {
-            name: typed_env_local.clone(),
-            ty: WirType::Ref {
-                type_id: functor_struct_type_id.clone(),
-                nullable: false,
-            },
-        });
-        body.push(WirInstr::LocalSet {
-            name: typed_env_local.clone(),
-            value: Box::new(WirInstr::RefCast {
-                type_id: functor_struct_type_id.clone(),
-                nullable: false,
-                expr: Box::new(WirInstr::LocalGet {
-                    name: env_local.clone(),
-                    result_ty: abstract_struct_nullable,
-                }),
-            }),
-        });
+        body.extend(cast_into_local(
+            &typed_env_local,
+            &functor_struct_type_id,
+            &env_local,
+            &abstract_struct_nullable,
+        ));
     }
 
     let call_args: Vec<WirInstr> = live_param_sources
@@ -583,44 +601,20 @@ fn register_inspect_wrapper(
 
             let mut body = Vec::new();
             if needs_typed_env {
-                body.push(WirInstr::DeclareLocal {
-                    name: typed_env_local.clone(),
-                    ty: WirType::Ref {
-                        type_id: functor_struct_type_id.clone(),
-                        nullable: false,
-                    },
-                });
-                body.push(WirInstr::LocalSet {
-                    name: typed_env_local.clone(),
-                    value: Box::new(WirInstr::RefCast {
-                        type_id: functor_struct_type_id.clone(),
-                        nullable: false,
-                        expr: Box::new(WirInstr::LocalGet {
-                            name: env_local.clone(),
-                            result_ty: abstract_struct_nullable.clone(),
-                        }),
-                    }),
-                });
+                body.extend(cast_into_local(
+                    &typed_env_local,
+                    &functor_struct_type_id,
+                    &env_local,
+                    &abstract_struct_nullable,
+                ));
             }
             if let Some(formatter_tid) = &formatter {
-                body.push(WirInstr::DeclareLocal {
-                    name: typed_formatter_local.clone(),
-                    ty: WirType::Ref {
-                        type_id: formatter_tid.clone(),
-                        nullable: false,
-                    },
-                });
-                body.push(WirInstr::LocalSet {
-                    name: typed_formatter_local.clone(),
-                    value: Box::new(WirInstr::RefCast {
-                        type_id: formatter_tid.clone(),
-                        nullable: false,
-                        expr: Box::new(WirInstr::LocalGet {
-                            name: formatter_local.clone(),
-                            result_ty: abstract_struct_nullable,
-                        }),
-                    }),
-                });
+                body.extend(cast_into_local(
+                    &typed_formatter_local,
+                    formatter_tid,
+                    &formatter_local,
+                    &abstract_struct_nullable,
+                ));
             }
 
             let impl_id = functor
