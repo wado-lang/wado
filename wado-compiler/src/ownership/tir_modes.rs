@@ -419,7 +419,8 @@ fn positions<'e>(expr: &'e TirExpr, facts: &impl TirFacts) -> Vec<(&'e TirExpr, 
         TirExprKind::TupleLiteral { elements } | TirExprKind::ArrayLiteral { elements } => {
             elements.iter().map(|el| (el, expected)).collect()
         }
-        TirExprKind::TupleZip { expr } => vec![(&**expr, Position::Is(Consume))],
+        // Its expansion moves each cell out of the receiver itself.
+        TirExprKind::TupleZip { expr } => vec![(&**expr, borrow)],
         TirExprKind::TupleLen { expr }
         | TirExprKind::VariantTag { expr }
         | TirExprKind::VariantTest { expr, .. } => vec![(&**expr, borrow)],

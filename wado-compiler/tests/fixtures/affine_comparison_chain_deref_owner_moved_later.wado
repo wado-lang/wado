@@ -1,0 +1,27 @@
+// A chain reads an affine operand through a reference in place, after every
+// operand is evaluated, so a later operand moving the owner leaves the
+// reference dangling.
+
+use { log_stdout } from "core:cli";
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+fn finish(t: Tok) -> Tok {
+    return Tok { id: t.id + 100 };
+}
+
+export fn run() {
+    let a = Tok { id: 1 };
+    let b = Tok { id: 2 };
+    let r = &a;
+    log_stdout(`${*r < b < finish(a)}`);
+}
+
+__DATA__
+{"compile_error": ":23:20: analysis error: `r` refers into `a`, which moved at 23:35"}

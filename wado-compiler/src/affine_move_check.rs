@@ -1067,6 +1067,23 @@ impl MoveWalker<'_, '_> {
         })
     }
 
+    /// The place `expr` reads when it computes nothing else: a place, or a
+    /// cast, field or dereference of such a read. Reading the place checks a
+    /// reference it reads through, too.
+    fn place_read<'e>(&self, mut expr: &'e Expr) -> Option<PlacePath<'e>> {
+        loop {
+            if let Some(place) = self.place_path(expr) {
+                return Some(place);
+            }
+            expr = match expr {
+                Expr::Cast(cast) => &cast.expr,
+                Expr::FieldAccess(fa) => &fa.expr,
+                Expr::Unary(u) if u.op == ast::UnaryOp::Deref => &u.expr,
+                _ => return None,
+            };
+        }
+    }
+
     fn read(&mut self, place: &PlacePath<'_>) {
         let Some(def) = self.local_use(place.root) else {
             return;
@@ -1581,20 +1598,16 @@ impl MoveWalker<'_, '_> {
                 self.visit_block(&w.body);
             }
             // Every operand is evaluated before any comparison reads one. An
-            // affine operand is read in place, under its casts too, so a place
-            // a later operand moves is read after its move; any other operand
-            // is copied as it is evaluated.
+            // affine operand is read in place, so a place a later operand moves
+            // is read after its move; any other operand is copied as it is
+            // evaluated.
             Expr::ComparisonChain(chain) => {
                 self.visit_operands(expr);
                 let operands = std::iter::once(&chain.first)
                     .chain(chain.comparisons.iter().map(|cmp| &cmp.right));
                 for operand in operands {
-                    let mut read = operand;
-                    while let Expr::Cast(cast) = read {
-                        read = &cast.expr;
-                    }
                     if self.expr_is_affine(operand.id())
-                        && let Some(place) = self.place_path(read)
+                        && let Some(place) = self.place_read(operand)
                     {
                         self.read(&place);
                     }

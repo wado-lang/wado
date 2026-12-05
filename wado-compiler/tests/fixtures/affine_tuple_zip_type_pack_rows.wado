@@ -1,0 +1,27 @@
+// `zip` over rows of a type pack expands once the pack is known, moving each
+// affine cell out of the receiver once.
+
+use { log_stdout } from "core:cli";
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.id}`);
+    }
+}
+
+fn pair<affine ..A>(a: [..A], b: [..A]) -> i32 {
+    let _columns = [a, b].zip();
+    log_stdout("zipped");
+    return 1;
+}
+
+export fn run() {
+    log_stdout(`${pair([Tok { id: 1 }, Tok { id: 3 }], [Tok { id: 2 }, Tok { id: 4 }])}`);
+}
+
+__DATA__
+{"stdout": "zipped\ndrop 1\ndrop 2\ndrop 3\ndrop 4\n1\n"}
