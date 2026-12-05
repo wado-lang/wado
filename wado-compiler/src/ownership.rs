@@ -180,22 +180,6 @@ pub(crate) fn body_modes(body: &Block, facts: &impl BodyFacts) -> Modes {
     }
 }
 
-/// The modes of `expr`, evaluated where no body walk reaches it: a default, a
-/// global's initializer, an associated constant.
-pub(crate) fn expr_modes(expr: &Expr, facts: &impl BodyFacts) -> Modes {
-    let mut walk = ModeWalk {
-        facts,
-        modes: IndexMap::default(),
-        extended: IndexSet::default(),
-        labels: Vec::new(),
-    };
-    walk.expr(expr, OperandMode::Consume);
-    Modes {
-        modes: walk.modes,
-        extended: walk.extended,
-    }
-}
-
 struct ModeWalk<'f, F> {
     facts: &'f F,
     modes: IndexMap<AstId, OperandMode>,
@@ -249,7 +233,7 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
         match stmt {
             Stmt::Let(l) => {
                 if let Some(value) = &l.value {
-                    self.extend(value, false);
+                    self.extend(value);
                     // A pattern that binds no name to the whole value reaches
                     // through it, as a scrutinee does.
                     let binds_whole =
@@ -324,38 +308,8 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
         }
     }
 
-    /// Record the temporaries `expr`, a `let`'s initializer or an operand it
-    /// keeps, borrows where the `let` keeps the borrow: the operand of a
-    /// borrow, through a literal's operands and a cast, and what a field read
-    /// or a dereference of a kept borrow's operand reads from. `place`: `expr`
-    /// is a kept borrow's operand.
-    fn extend(&mut self, expr: &Expr, place: bool) {
-        match expr {
-            Expr::Unary(u) if matches!(u.op, UnaryOp::Ref | UnaryOp::MutRef) => {
-                self.extend(&u.expr, true);
-            }
-            Expr::Unary(u) if place && u.op == UnaryOp::Deref => self.extend(&u.expr, true),
-            Expr::FieldAccess(fa) if place => self.extend(&fa.expr, true),
-            Expr::Cast(c) => self.extend(&c.expr, place),
-            Expr::StructLiteral(_) | Expr::TupleLiteral(_) => {
-                if place {
-                    self.extended.insert(expr.id());
-                }
-                for (operand, _) in positions(expr) {
-                    self.extend(operand, false);
-                }
-            }
-            // A constant index into a tuple is its field.
-            Expr::Index(ix) if place && self.facts.indexes_tuple(&ix.expr) => {
-                self.extend(&ix.expr, true);
-            }
-            // An element is a place in what it is read from, not a temporary.
-            Expr::Index(_) => {}
-            _ if place && place_path(expr, self.facts).is_none() => {
-                self.extended.insert(expr.id());
-            }
-            _ => {}
-        }
+    fn extend(&mut self, value: &Expr) {
+        extend(value, false, self.facts, &mut self.extended);
     }
 
     /// A `let` in a condition consumes its scrutinee on the path it matches.
@@ -473,6 +427,49 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
             };
             self.expr(operand, operand_mode);
         }
+    }
+}
+
+/// The temporaries `value`, a `let`'s initializer, borrows where the `let`
+/// keeps the borrow, which live as long as the `let`'s scope rather than its
+/// statement: Rust's temporary lifetime extension, a rule of the syntax.
+pub(crate) fn extended_temporaries(value: &Expr, facts: &impl BodyFacts) -> IndexSet<AstId> {
+    let mut found = IndexSet::default();
+    extend(value, false, facts, &mut found);
+    found
+}
+
+/// Record the temporaries `expr`, a `let`'s initializer or an operand it
+/// keeps, borrows where the `let` keeps the borrow: the operand of a borrow,
+/// through a literal's operands and a cast, and what a field read or a
+/// dereference of a kept borrow's operand reads from. `place`: `expr` is a
+/// kept borrow's operand.
+fn extend(expr: &Expr, place: bool, facts: &impl BodyFacts, found: &mut IndexSet<AstId>) {
+    match expr {
+        Expr::Unary(u) if matches!(u.op, UnaryOp::Ref | UnaryOp::MutRef) => {
+            extend(&u.expr, true, facts, found);
+        }
+        Expr::Unary(u) if place && u.op == UnaryOp::Deref => extend(&u.expr, true, facts, found),
+        Expr::FieldAccess(fa) if place => extend(&fa.expr, true, facts, found),
+        Expr::Cast(c) => extend(&c.expr, place, facts, found),
+        Expr::StructLiteral(_) | Expr::TupleLiteral(_) => {
+            if place {
+                found.insert(expr.id());
+            }
+            for operand in operands(expr) {
+                extend(operand, false, facts, found);
+            }
+        }
+        // A constant index into a tuple is its field.
+        Expr::Index(ix) if place && facts.indexes_tuple(&ix.expr) => {
+            extend(&ix.expr, true, facts, found);
+        }
+        // An element is a place in what it is read from, not a temporary.
+        Expr::Index(_) => {}
+        _ if place && place_path(expr, facts).is_none() => {
+            found.insert(expr.id());
+        }
+        _ => {}
     }
 }
 

@@ -983,7 +983,8 @@ impl MarkCell {
     const MOVES: u8 = 2;
     const WRITTEN: u8 = 4;
     const EXTENDED: u8 = 8;
-    const STATED: u8 = 16;
+    const REBORROWS: u8 = 16;
+    const TRANSPARENT: u8 = 32;
 
     fn unpack(bits: u8) -> ExprMarks {
         ExprMarks {
@@ -991,7 +992,8 @@ impl MarkCell {
             moves: bits & Self::MOVES != 0,
             written: bits & Self::WRITTEN != 0,
             extended: bits & Self::EXTENDED != 0,
-            stated: bits & Self::STATED != 0,
+            reborrows: bits & Self::REBORROWS != 0,
+            transparent: bits & Self::TRANSPARENT != 0,
         }
     }
 
@@ -1001,7 +1003,8 @@ impl MarkCell {
             (marks.moves, Self::MOVES),
             (marks.written, Self::WRITTEN),
             (marks.extended, Self::EXTENDED),
-            (marks.stated, Self::STATED),
+            (marks.reborrows, Self::REBORROWS),
+            (marks.transparent, Self::TRANSPARENT),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1058,9 +1061,13 @@ pub struct ExprMarks {
     /// A temporary a `let` keeps borrowed ([`crate::ownership::Modes::extended`]),
     /// which drops as the `let`'s scope ends rather than its statement.
     pub extended: bool,
-    /// The value of a `let` that states its type, where a `&mut` is reborrowed
-    /// rather than moved, as it is at any position of a stated type.
-    pub stated: bool,
+    /// A `&mut` the source reborrows where its position alone would move it:
+    /// a `&mut *p` folded to `p`, or the value of a `let` stating its type, as
+    /// any position of a stated type reborrows.
+    pub reborrows: bool,
+    /// A block reify wraps around an operand, which yields its value in the
+    /// operand's own position: an `assert`'s capture.
+    pub transparent: bool,
 }
 
 impl TirExpr {

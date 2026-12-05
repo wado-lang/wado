@@ -4,6 +4,8 @@
 //! sugar's reading of it.
 
 use super::OperandMode;
+use crate::hashmap::IndexSet;
+use crate::tir_visitor::TirMutVisitor;
 use crate::tir::{
     CallArg, TirBlock, TirExpr, TirExprKind, TirMatchArm, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
 };
@@ -14,6 +16,8 @@ pub(crate) trait TirFacts {
     fn is_affine(&self, ty: TypeId) -> bool;
     /// Whether `ty` is a `&mut`.
     fn is_mut_ref(&self, ty: TypeId) -> bool;
+    /// Whether `ty` is a `&`.
+    fn is_shared_ref(&self, ty: TypeId) -> bool;
     /// Whether `ty` is a template's value, which reads its holes in place.
     fn is_template(&self, ty: TypeId) -> bool;
 }
@@ -30,11 +34,95 @@ pub(crate) fn is_place(expr: &TirExpr) -> bool {
     }
 }
 
+/// Whether evaluating `expr` in `mode` moves an affine value out of the place
+/// it names. A `&mut` read through a `&` reads as a `&`, which copies.
+pub(crate) fn moves(expr: &TirExpr, mode: OperandMode, facts: &impl TirFacts) -> bool {
+    mode == OperandMode::Consume
+        && is_place(expr)
+        && facts.is_affine(expr.type_id)
+        && !(facts.is_mut_ref(expr.type_id) && read_through_shared(expr, facts))
+}
+
+fn read_through_shared(expr: &TirExpr, facts: &impl TirFacts) -> bool {
+    match &expr.kind {
+        TirExprKind::FieldAccess { expr: base, .. } => {
+            facts.is_shared_ref(base.type_id) || read_through_shared(base, facts)
+        }
+        _ => false,
+    }
+}
+
 /// A node whose mode the walk decided.
 pub(crate) trait ModeVisitor {
     /// `expr` is evaluated in `mode`; `moved` says whether reify wrapped it in
     /// a [`TirExprKind::Move`].
     fn decided(&mut self, expr: &TirExpr, mode: OperandMode, moved: bool);
+}
+
+/// Wrap in a [`TirExprKind::Move`] each affine place `body` consumes, where
+/// reify spelled none: what drop elaboration and the move check read.
+pub(crate) fn mark_moves(body: &mut TirBlock, facts: &impl TirFacts) {
+    let mut walk = TirModeWalk::new(facts, Consumed::new(facts));
+    walk.body(body);
+    walk.into_visitor().wrap_block(body);
+}
+
+/// [`mark_moves`] for an expression evaluated where no body is: a default, a
+/// global's initializer, an associated constant.
+pub(crate) fn mark_value_moves(value: &mut TirExpr, facts: &impl TirFacts) {
+    let mut walk = TirModeWalk::new(facts, Consumed::new(facts));
+    walk.value(value);
+    walk.into_visitor().wrap(value);
+}
+
+/// The places a walk found consumed, by identity: the walk holds the body by
+/// reference, and wraps them once it lets go.
+struct Consumed<'f, F> {
+    facts: &'f F,
+    places: IndexSet<*const TirExpr>,
+}
+
+impl<'f, F: TirFacts> Consumed<'f, F> {
+    fn new(facts: &'f F) -> Self {
+        Self {
+            facts,
+            places: IndexSet::default(),
+        }
+    }
+
+    fn wrap_block(mut self, block: &mut TirBlock) {
+        if !self.places.is_empty() {
+            self.walk_block(block);
+        }
+    }
+
+    fn wrap(mut self, expr: &mut TirExpr) {
+        if !self.places.is_empty() {
+            self.visit_expr(expr);
+        }
+    }
+}
+
+impl<F: TirFacts> ModeVisitor for Consumed<'_, F> {
+    fn decided(&mut self, expr: &TirExpr, mode: OperandMode, moved: bool) {
+        if !moved && moves(expr, mode, self.facts) {
+            self.places.insert(expr);
+        }
+    }
+}
+
+impl<F> TirMutVisitor for Consumed<'_, F> {
+    fn visit_expr(&mut self, expr: &mut TirExpr) {
+        if self.places.contains(&(&raw const *expr)) {
+            let place = std::mem::replace(
+                expr,
+                TirExpr::new(TirExprKind::Unit, expr.type_id, expr.span),
+            );
+            *expr = place.moved();
+        } else {
+            self.walk_expr(expr);
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -49,7 +137,6 @@ pub(crate) struct TirModeWalk<'f, F, V> {
     facts: &'f F,
     visitor: V,
     labels: Vec<(String, OperandMode)>,
-    stack: Vec<String>,
 }
 
 impl<'f, F: TirFacts, V: ModeVisitor> TirModeWalk<'f, F, V> {
@@ -58,7 +145,6 @@ impl<'f, F: TirFacts, V: ModeVisitor> TirModeWalk<'f, F, V> {
             facts,
             visitor,
             labels: Vec::new(),
-            stack: Vec::new(),
         }
     }
 
@@ -111,12 +197,7 @@ impl<'f, F: TirFacts, V: ModeVisitor> TirModeWalk<'f, F, V> {
         match &stmt.kind {
             TirStmtKind::Let { value, .. } => {
                 if let Some(value) = value {
-                    let mode = if value.marks().stated {
-                        self.expected(value)
-                    } else {
-                        Consume
-                    };
-                    self.expr(value, mode);
+                    self.expr(value, Consume);
                 }
             }
             TirStmtKind::LetDestructure { value, .. } => self.expr(value, self.expected(value)),
@@ -192,40 +273,30 @@ impl<'f, F: TirFacts, V: ModeVisitor> TirModeWalk<'f, F, V> {
     }
 
     fn expr(&mut self, expr: &TirExpr, mode: OperandMode) {
-        // A `Move` spells a sugar's consumption where the position alone would
-        // borrow: a `for` hands its iterable to an `into_iter(&self)`.
-        if matches!(expr.kind, TirExprKind::Move { .. }) && mode == OperandMode::Borrow {
-            crate::compiler_trace!(
-                "tir_modes",
-                "sugar-move {}:{} {:?}",
-                expr.span.line,
-                expr.span.column,
-                self.stack
-            );
-        }
         let (inner, moved, mode) = match &expr.kind {
+            // A `Move` spells a sugar's consumption where the position alone
+            // would borrow: a `for` hands its iterable to an `into_iter(&self)`.
             TirExprKind::Move { expr: inner } => (&**inner, true, OperandMode::Consume),
+            _ if expr.marks().reborrows && self.facts.is_mut_ref(expr.type_id) => {
+                (expr, false, OperandMode::Borrow)
+            }
             _ => (expr, false, mode),
         };
         self.visitor.decided(inner, mode, moved);
         if is_place(inner) {
             return;
         }
-        self.stack.push(format!(
-            "{:?}/{mode:?}/{}",
-            std::mem::discriminant(&inner.kind),
-            match &inner.kind {
-                TirExprKind::Unary { op, .. } => format!("{op:?}"),
-                TirExprKind::Call { func, .. } => func.name.clone(),
-                _ => String::new(),
-            }
-        ));
-        self.expr_inner(inner, mode);
-        self.stack.pop();
-    }
-
-    fn expr_inner(&mut self, inner: &TirExpr, mode: OperandMode) {
         match &inner.kind {
+            TirExprKind::Block(block) if inner.marks().transparent => {
+                let (tail, init) = block.stmts.split_last().expect("a capture yields a value");
+                for stmt in init {
+                    self.stmt(stmt);
+                }
+                let TirStmtKind::Expr(value) = &tail.kind else {
+                    unreachable!("a capture ends in its value");
+                };
+                self.expr(value, mode);
+            }
             TirExprKind::Block(block) => self.valued_block(block, mode),
             TirExprKind::LabeledBlock { label, block, .. } => self.labeled(label, block, mode),
             TirExprKind::If {
@@ -237,7 +308,7 @@ impl<'f, F: TirFacts, V: ModeVisitor> TirModeWalk<'f, F, V> {
             TirExprKind::Closure { body, .. } => self.expr(body, OperandMode::Consume),
             TirExprKind::WithHandler { bindings, body, .. } => {
                 for binding in bindings {
-                    self.expr(&binding.handler, OperandMode::Consume);
+                    self.expr(&binding.handler, self.expected(&binding.handler));
                 }
                 self.valued_block(body, OperandMode::Consume);
             }
@@ -296,8 +367,9 @@ fn positions<'e>(expr: &'e TirExpr, facts: &impl TirFacts) -> Vec<(&'e TirExpr, 
         TirExprKind::Assign { target, value } => vec![(&**target, borrow), (&**value, expected)],
         TirExprKind::Cast { expr, .. }
         | TirExprKind::TupleSpread { expr }
-        | TirExprKind::ListViewOf { value: expr, .. }
         | TirExprKind::Widen { value: expr } => vec![(&**expr, Position::Inherit)],
+        // The view stands where its value would, and reads a `&mut` through.
+        TirExprKind::ListViewOf { value, .. } => vec![(&**value, expected)],
         TirExprKind::Call { func, args, .. } => {
             // `is_moved` tests the place it reads; taking it would empty it.
             let position = if func.is_builtin_named("is_moved") {
