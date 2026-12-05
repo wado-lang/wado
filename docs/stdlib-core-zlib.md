@@ -135,6 +135,8 @@ Returns the initial Adler-32 checksum value (1).
 
 ### `pub fn adler32_combine(adler1: u32, adler2: u32, len2: i32) -> u32`
 
+- `contract len2 >= 0`
+
 Combines two Adler-32 checksums into one for concatenated data.
 
 `adler1` and `adler2` are the checksums of the first and second segments;
@@ -151,6 +153,8 @@ Computes a CRC-32 checksum over `buf[offset..<offset + len]`, starting from `crc
 Returns the initial CRC-32 checksum value (0).
 
 ### `pub fn crc32_combine(crc1: u32, crc2: u32, len2: i32) -> u32`
+
+- `contract len2 >= 0`
 
 Combines two CRC-32 checksums into one for concatenated data.
 

@@ -343,4 +343,19 @@ theorem fixed_dist_codes : fixedDistLengths.length = 32 ∧
     (List.range 32).all (fun d => fixedDistLengths.toArray[d]! == 5 && code fixedDistLengths.toArray d == d) := by
   decide +kernel
 
+/-- info: 'Zlib.Canonical.rfc_example' does not depend on any axioms -/
+#guard_msgs in #print axioms rfc_example
+
+/-- info: 'Zlib.Canonical.fixed_lit_codes' does not depend on any axioms -/
+#guard_msgs in #print axioms fixed_lit_codes
+
+/-- info: 'Zlib.Canonical.fixed_dist_codes' does not depend on any axioms -/
+#guard_msgs in #print axioms fixed_dist_codes
+
+/-- info: 'Zlib.Canonical.decode_canonical' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms decode_canonical
+
+/-- info: 'Zlib.Canonical.decode_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms decode_sound
+
 end Zlib.Canonical
