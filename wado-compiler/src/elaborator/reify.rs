@@ -6397,14 +6397,8 @@ impl<'a> Reify<'a> {
             // Evaluated where it first stands; the next comparison reads it
             // again, an `assert` capture included.
             let next = tir_modes::read_again(&right);
-            let cmp_tir = self.reify_binary_op(
-                cmp.id,
-                cmp.op,
-                prev,
-                right,
-                TypeTable::BOOL,
-                cmp.op_span,
-            );
+            let cmp_tir =
+                self.reify_binary_op(cmp.id, cmp.op, prev, right, TypeTable::BOOL, cmp.op_span);
             acc = Some(match acc {
                 None => cmp_tir,
                 Some(acc) => TirExpr::new(

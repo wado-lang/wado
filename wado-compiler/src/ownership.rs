@@ -5,12 +5,18 @@
 
 use crate::ast::{
     AssignTarget, AstId, Block, Condition, ConditionElement, Expr, IdentExpr, Literal, MatchArm,
-    Pattern, Stmt, UnaryOp,
+    MethodCallExpr, Pattern, Stmt, UnaryOp,
 };
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::symbol::{Symbol, SymbolKind};
 
 pub(crate) mod tir_modes;
+
+/// Whether `call` is spelled as a tuple's `zip()`, which transposes the
+/// receiver from its elements; its receiver's type decides whether it is one.
+pub(crate) fn is_zip(call: &MethodCallExpr) -> bool {
+    call.method == "zip" && call.args.is_empty()
+}
 
 /// Whether `symbol` is a variable, a local or a global: what
 /// [`BodyFacts::names_variable`] asks of the symbol an identifier names.
@@ -408,7 +414,7 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
     /// transposition is built from the receiver's elements, taking them.
     fn transposes_tuple(&self, expr: &Expr) -> bool {
         matches!(expr, Expr::MethodCall(mc)
-            if mc.method == "zip" && mc.args.is_empty() && self.facts.indexes_tuple(&mc.receiver))
+            if is_zip(mc) && self.facts.indexes_tuple(&mc.receiver))
     }
 
     fn operands(&mut self, expr: &Expr, mode: OperandMode) {

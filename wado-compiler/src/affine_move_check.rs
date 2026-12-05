@@ -1618,7 +1618,7 @@ impl MoveWalker<'_, '_> {
         let types = &self.sem().types;
         // A tuple's `zip()` builds its transposition from the receiver's
         // elements, through any reference.
-        let zipped = (call.method == "zip" && call.args.is_empty())
+        let zipped = ownership::is_zip(call)
             .then(|| self.sem().expression_type(call.receiver.id()))
             .flatten()
             .map(|receiver| types.reference_path(receiver))
@@ -1627,7 +1627,10 @@ impl MoveWalker<'_, '_> {
             });
         if let Some((_, referent)) = zipped {
             let type_name = types.name(referent);
-            self.report(MoveError::MoveOutOfReference { type_name }, call.receiver.span());
+            self.report(
+                MoveError::MoveOutOfReference { type_name },
+                call.receiver.span(),
+            );
             return;
         }
         let refusal = self
