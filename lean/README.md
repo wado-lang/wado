@@ -25,6 +25,8 @@ the RFCs are the standard instead:
   as `core:zlib`'s `decode` and `decompress` do.
 - `Zlib/Canonical.lean` assigns Huffman codes by RFC 1951 section 3.2.2,
   apart from the decoder, and proves the decoder reads exactly those codes.
+- `Zlib/Fuel.lean` proves the fuel never ends a loop of the decoder or of
+  the containers.
 - `Zlib/Checksum.lean` defines Adler-32 and CRC-32.
 - `Zlib/Lz77.lean` models literals and back-references.
 - `Main.lean` is `zlib-oracle`, which judges a corpus against the decoder.
@@ -131,6 +133,14 @@ build if the translation stops matching them.
   it returns that symbol and consumes the code's bits. Every symbol it returns
   is one whose code the input started with, and it consumed exactly that code.
   The proofs use only Lean's standard axioms.
+- `Fuel.decode_nofuel` and `Fuel.decompress_nofuel`: no input makes `decode` or
+  `decompress` fail with `outOfFuel`, in any format. `codes`, `readLengths` and
+  `blocks` each get one more unit of fuel than there are bits left, and each
+  pass reads a bit before it recurses. `Fuel.skip_fuel` and `Fuel.members_fuel`:
+  the loops over a zero-terminated gzip field and over gzip members end without
+  an error when their fuel runs out, and the fuel they get is more than any
+  input uses, so more fuel changes nothing. The proofs use only Lean's standard
+  axioms.
 - `crc32_eq_spec`: the table-driven CRC-32 the oracle runs equals the
   bit-at-a-time definition. `crcBit8_split` proves the step that makes a table
   possible: the eight bit steps of a byte split into those of its low byte and
@@ -214,7 +224,7 @@ the Lean decoder by a factor of three.
 - [x] LZ77 round trip; CRC-32 table equal to its definition
 - [x] Prove `Huffman.decode` returns the symbol whose canonical code (RFC 1951
   section 3.2.2) the input starts with
-- [ ] Prove the fuel never runs out, so `outOfFuel` is unreachable
+- [x] Prove the fuel never runs out, so `outOfFuel` is unreachable
 - [ ] Prove that lengths `Huffman.check` accepts give every symbol a code that
   fits in its length, so `decode_canonical` covers every symbol (the encoder
   side of Huffman)
