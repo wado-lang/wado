@@ -943,7 +943,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
     let new_used: i32;
     let start_9: i32;
     if c <u 128 {
-        c = c & 255;
         if @unlikely(local.tee new_used(self.used + 1) > builtin::array_len(self.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
@@ -1013,7 +1012,6 @@ fn "newtype_inherent_method_in_generic_body.wado/newtype_inherent_method_in_gene
                     }
                     break $inline_hex_digit_3: (97 + nibble_18) - 10;
                 }) <u 128 {
-                    nibble_18 = nibble_18 & 255;
                     if @unlikely(local.tee new_used_28($hfs_used_82 + 1) > builtin::array_len($licm_repr_77)) {
                         cold_path;
                         s.used = $hfs_used_82;
@@ -1040,7 +1038,6 @@ fn "newtype_inherent_method_in_generic_body.wado/newtype_inherent_method_in_gene
                     }
                     break $inline_hex_digit_14: (97 + b) - 10;
                 }) <u 128 {
-                    b = b & 255;
                     if @unlikely(local.tee nibble_18($hfs_used_82 + 1) > builtin::array_len($licm_repr_77)) {
                         cold_path;
                         s.used = $hfs_used_82;

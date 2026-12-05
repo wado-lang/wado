@@ -1328,7 +1328,6 @@ fn "core:prelude/fpfmt.wado/write_exp$dae[upper]"(buf, d, p, nd) {
                 unreachable;
             }
             if p <u 128 {
-                p = p & 255;
                 if @unlikely(local.tee nd(buf.used + 1) > builtin::array_len(buf.repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, nd);
@@ -1361,7 +1360,6 @@ fn "core:prelude/fpfmt.wado/write_exp$dae[upper]"(buf, d, p, nd) {
                 unreachable;
             }
             if nd <u 128 {
-                nd = nd & 255;
                 if @unlikely(local.tee $av_372(buf.used + 1) > builtin::array_len(buf.repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, $av_372);
@@ -1393,7 +1391,6 @@ fn "core:prelude/fpfmt.wado/write_exp$dae[upper]"(buf, d, p, nd) {
                 unreachable;
             }
             if p <u 128 {
-                p = p & 255;
                 if @unlikely(local.tee nd(buf.used + 1) > builtin::array_len(buf.repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, nd);
@@ -1426,7 +1423,6 @@ fn "core:prelude/fpfmt.wado/write_exp$dae[upper]"(buf, d, p, nd) {
                 unreachable;
             }
             if nd <u 128 {
-                nd = nd & 255;
                 if @unlikely(local.tee $av_372(buf.used + 1) > builtin::array_len(buf.repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, $av_372);
@@ -1458,7 +1454,6 @@ fn "core:prelude/fpfmt.wado/write_exp$dae[upper]"(buf, d, p, nd) {
                 unreachable;
             }
             if nd <u 128 {
-                nd = nd & 255;
                 if @unlikely(local.tee $av_372(buf.used + 1) > builtin::array_len(buf.repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, $av_372);
@@ -1490,7 +1485,6 @@ fn "core:prelude/fpfmt.wado/write_exp$dae[upper]"(buf, d, p, nd) {
                 unreachable;
             }
             if p <u 128 {
-                p = p & 255;
                 if @unlikely(local.tee nd(buf.used + 1) > builtin::array_len(buf.repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, nd);
@@ -3089,7 +3083,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
     let new_used: i32;
     let start_9: i32;
     if c <u 128 {
-        c = c & 255;
         if @unlikely(local.tee new_used(self.used + 1) > builtin::array_len(self.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
@@ -3915,12 +3908,10 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let start_13: i32;
     let $licm_repr_36: ref Array<u8>;
     let $licm_arith_37: bool;
-    let $licm_arith_38: u8;
     let $hfs_used_39: i32;
     i = 0;
     $licm_repr_36 = self.repr;
     $licm_arith_37 = c <u 128;
-    $licm_arith_38 = c & 255;
     $hfs_used_39 = self.used;
     b495: block {
         l496: loop {
@@ -3944,7 +3935,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                         "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_13, new_used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
                         unreachable;
                     }
-                    builtin::array_set_u8($licm_repr_36, start_13, $licm_arith_38);
+                    builtin::array_set_u8($licm_repr_36, start_13, c);
                     break $inline_core_prelude_string_wado_String__push_0;
                 }
                 if @unlikely(($hfs_used_39 + 4) > builtin::array_len($licm_repr_36)) {
@@ -4069,7 +4060,6 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
         }
         break $inline_char__len_utf8_sroa_self_value__0: 4;
     }) == 1 {
-        c = c & 255;
         fill_len = 0;
         $licm_used_95 = self.used;
         $licm_repr_96 = self.repr;
@@ -4117,7 +4107,6 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
     encoded = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(4), used: 0 };
     $inline_core_prelude_string_wado_String__push_6: block {
         if c <u 128 {
-            c = c & 255;
             encoded.used = 1;
             builtin::array_set_u8(encoded.repr, 0, c);
             break $inline_core_prelude_string_wado_String__push_6;

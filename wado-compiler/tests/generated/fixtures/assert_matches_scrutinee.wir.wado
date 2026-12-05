@@ -600,7 +600,6 @@ fn "core:prelude/fpfmt.wado/write_exp$dae[upper]"(buf, d, p, nd) {
     if local.tee p(select i32(p < 0, 0 - p, p)) < 10 {
         $inline_core_prelude_string_wado_String__push_9: block {
             if local.tee p(48 + p) <u 128 {
-                p = p & 255;
                 if @unlikely(local.tee nd(buf.used + 1) > builtin::array_len(buf.repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, nd);
@@ -619,7 +618,6 @@ fn "core:prelude/fpfmt.wado/write_exp$dae[upper]"(buf, d, p, nd) {
     } else if p < 100 {
         $inline_core_prelude_string_wado_String__push_12: block {
             if local.tee nd(48 + (p / 10)) <u 128 {
-                nd = nd & 255;
                 if @unlikely(local.tee $av_280(buf.used + 1) > builtin::array_len(buf.repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, $av_280);
@@ -637,7 +635,6 @@ fn "core:prelude/fpfmt.wado/write_exp$dae[upper]"(buf, d, p, nd) {
         };
         $inline_core_prelude_string_wado_String__push_16: block {
             if local.tee p(48 + (p % 10)) <u 128 {
-                p = p & 255;
                 if @unlikely(local.tee nd(buf.used + 1) > builtin::array_len(buf.repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, nd);
@@ -656,7 +653,6 @@ fn "core:prelude/fpfmt.wado/write_exp$dae[upper]"(buf, d, p, nd) {
     } else {
         $inline_core_prelude_string_wado_String__push_20: block {
             if local.tee nd(48 + (p / 100)) <u 128 {
-                nd = nd & 255;
                 if @unlikely(local.tee $av_280(buf.used + 1) > builtin::array_len(buf.repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, $av_280);
@@ -674,7 +670,6 @@ fn "core:prelude/fpfmt.wado/write_exp$dae[upper]"(buf, d, p, nd) {
         };
         $inline_core_prelude_string_wado_String__push_23: block {
             if local.tee nd(48 + ((p % 100) / 10)) <u 128 {
-                nd = nd & 255;
                 if @unlikely(local.tee $av_280(buf.used + 1) > builtin::array_len(buf.repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, $av_280);
@@ -692,7 +687,6 @@ fn "core:prelude/fpfmt.wado/write_exp$dae[upper]"(buf, d, p, nd) {
         };
         $inline_core_prelude_string_wado_String__push_27: block {
             if local.tee p(48 + ((p % 100) % 10)) <u 128 {
-                p = p & 255;
                 if @unlikely(local.tee nd(buf.used + 1) > builtin::array_len(buf.repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, nd);
@@ -1408,12 +1402,10 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let start_27: i32;
     let $licm_repr_30: ref Array<u8>;
     let $licm_arith_31: bool;
-    let $licm_arith_32: u8;
     let $hfs_used_33: i32;
     i = 0;
     $licm_repr_30 = self.repr;
     $licm_arith_31 = c <u 128;
-    $licm_arith_32 = c & 255;
     $hfs_used_33 = self.used;
     b174: block {
         l175: loop {
@@ -1431,7 +1423,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                     }
                     start_27 = $hfs_used_33;
                     $hfs_used_33 = new_used;
-                    builtin::array_set_u8($licm_repr_30, start_27, $licm_arith_32);
+                    builtin::array_set_u8($licm_repr_30, start_27, c);
                     break $inline_core_prelude_string_wado_String__push_0;
                 }
                 if @unlikely(($hfs_used_33 + 4) > builtin::array_len($licm_repr_30)) {

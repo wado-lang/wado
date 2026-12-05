@@ -11,6 +11,7 @@ mod const_forward;
 mod const_global;
 mod dce;
 mod dedupe_const_globals;
+mod demanded_bits;
 mod elide_local;
 mod elide_struct;
 mod empty_work;
@@ -47,6 +48,7 @@ use cleanup::{cleanup, cleanup_global_inits};
 use const_forward::forward_struct_field_constants;
 use const_global::promote_const_global_inits;
 use dedupe_const_globals::dedupe_const_globals;
+use demanded_bits::drop_undemanded_masks;
 use elide_local::elide_dead_stores;
 use elide_struct::{elide_adjacent_box_locals, flatten_seq_assignments, unwrap_box_locals};
 use empty_work::elide_empty_work;
@@ -244,6 +246,11 @@ fn optimize_scoped(
     // `$pair_temp_N`) are out of every TIR pass's reach.
     wir_pass(scope, "elide_dead_stores", module, profiler, |m| {
         elide_dead_stores(m, exec);
+    });
+    // After dead-store elimination, whose dropped reads demand nothing, and
+    // before local coalescing, which joins the reads of two locals into one.
+    wir_pass(scope, "drop_undemanded_masks", module, profiler, |m| {
+        drop_undemanded_masks(m, exec);
     });
 
     // Phase 7: global cleanup, then final body cleanup (Nops, dead
