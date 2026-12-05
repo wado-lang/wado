@@ -264,7 +264,15 @@ dropped from a tag before it is read, so `v1.2.0` and `release1.2.0` both name
 `1.2.0`. A tag that is not a version after that is ignored.
 
 `directory` is accepted only beside `git`. A path source names its directory
-directly.
+directly. A `directory` is relative and stays inside the repository: an absolute
+path, or one with a `..` segment, is an error.
+
+Of the repository's git submodules, a git source checks out those inside the
+package's directory and inside every package it reaches by `path`, from its
+`[dependencies]` or `[build-dependencies]`, and every submodule such a directory
+lies inside. The rest are left out: in a
+monorepo, they belong to other packages or to no package at all, such as a
+vendored test suite.
 
 ### Registry Sources
 
@@ -651,6 +659,7 @@ Each `[[package]]` entry is one resolved package, direct or transitive. Each
 | `id`           | every entry           | The package's source and identity                            |
 | `version`      | every entry           | The exact version                                            |
 | `resolved-ref` | a git package         | The commit SHA the version resolved to                       |
+| `directory`    | a git package         | The source's `directory`; absent for the repository's root   |
 | `integrity`    | a registry package    | The digest of the downloaded package, as `sha256:<hex>`      |
 | `dev`          | a development package | `true` when only `[dev-dependencies]` reach the package      |
 | `world`        | when it has any       | The package's `[world]` table, as an inline table            |

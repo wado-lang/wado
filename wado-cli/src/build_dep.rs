@@ -92,6 +92,7 @@ impl ResolvedBuildDep {
             id: registry_lock_id(&self.registry_url, &self.coordinate),
             version: self.version.clone(),
             resolved_ref: None,
+            directory: None,
             integrity: Some(integrity),
             dev: false,
             // Record which world of the package is pinned; the entry path is

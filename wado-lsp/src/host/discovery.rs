@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 
 use wado_manifest::dependency::{
     RegistryComponentNeed, best_matching_version, git_pins, registry_component_needs_locked,
@@ -111,6 +111,98 @@ pub fn normalize_path(path: &Path) -> PathBuf {
     out
 }
 
+/// `target` spelled relative to the directory `base`, `/`-separated: `..` for
+/// each level `target` sits above it, and `.` for `base` itself. Where `target`
+/// has a root `base` lacks (another drive, or `base` relative), no relative
+/// spelling exists, and `target` is spelled absolute, without a verbatim `\\?\`
+/// prefix, so a `Path::join` and the compiler's path normalization both read it
+/// back.
+///
+/// A relative `target` is spelled from the working directory alone, so `base`
+/// must be relative too and climb no higher than `target`: past that, the
+/// spelling would need the names of the directories it climbed out of.
+#[must_use]
+pub fn relative_path(base: &Path, target: &Path) -> String {
+    let (base_spelling, target_spelling) = (PathSpelling::of(base), PathSpelling::of(target));
+    assert!(
+        !target_spelling.root.is_empty()
+            || base_spelling.root.is_empty() && base_spelling.climbs() <= target_spelling.climbs(),
+        "a relative target needs a base no higher than itself: {} from {}",
+        target.display(),
+        base.display()
+    );
+    target_spelling.relative_from(&base_spelling)
+}
+
+/// A path as [`relative_path`] compares it: its root (`/`, `C:/`,
+/// `//server/share/`, or empty when relative) and its segments, `.` and `..`
+/// folded.
+struct PathSpelling {
+    root: String,
+    segments: Vec<String>,
+}
+
+impl PathSpelling {
+    fn of(path: &Path) -> Self {
+        let mut root = String::new();
+        let mut segments: Vec<String> = Vec::new();
+        for component in path.components() {
+            match component {
+                Component::Prefix(prefix) => root.push_str(&prefix_spelling(prefix.kind())),
+                Component::RootDir => root.push('/'),
+                Component::CurDir => {}
+                Component::ParentDir => {
+                    if matches!(segments.last().map(String::as_str), None | Some("..")) {
+                        segments.push("..".to_string());
+                    } else {
+                        segments.pop();
+                    }
+                }
+                Component::Normal(s) => segments.push(s.to_string_lossy().into_owned()),
+            }
+        }
+        Self { root, segments }
+    }
+
+    fn climbs(&self) -> usize {
+        self.segments.iter().take_while(|s| *s == "..").count()
+    }
+
+    fn relative_from(&self, base: &Self) -> String {
+        if self.root != base.root {
+            return format!("{}{}", self.root, self.segments.join("/"));
+        }
+        let common = base
+            .segments
+            .iter()
+            .zip(&self.segments)
+            .take_while(|(a, b)| a == b)
+            .count();
+        let mut parts = vec![".."; base.segments.len() - common];
+        parts.extend(self.segments[common..].iter().map(String::as_str));
+        if parts.is_empty() {
+            ".".to_string()
+        } else {
+            parts.join("/")
+        }
+    }
+}
+
+/// A Windows path prefix, one spelling for each place it names: `C:` and
+/// `\\?\c:` are the same drive.
+fn prefix_spelling(prefix: Prefix<'_>) -> String {
+    match prefix {
+        Prefix::Disk(drive) | Prefix::VerbatimDisk(drive) => {
+            format!("{}:", char::from(drive.to_ascii_uppercase()))
+        }
+        Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) => {
+            format!("//{}/{}", server.to_string_lossy(), share.to_string_lossy())
+        }
+        Prefix::Verbatim(name) => format!("//?/{}", name.to_string_lossy()),
+        Prefix::DeviceNS(name) => format!("//./{}", name.to_string_lossy()),
+    }
+}
+
 /// A relative `path` with `/` between its segments on every OS, as a module's
 /// name spells it.
 #[must_use]
@@ -205,6 +297,7 @@ pub fn resolve_all(
     let lock = read_lock(manifest_dir, files);
     let git = lock.as_ref().map(git_pins).unwrap_or_default();
     let registry = registry_pins(manifest, lock.as_ref());
+    let root = cache_root();
 
     let mut out: Vec<(String, Result<DependencyEntry, String>)> = manifest
         .dependencies
@@ -215,10 +308,16 @@ pub fn resolve_all(
                     keyed_lib_entry(name, Some(&dep.source), &manifest_dir.join(path), files)
                         .map(DependencyEntry::Source)
                 }
-                DependencySource::Git { url, directory, .. } => {
-                    git_dependency_entry(&git, name, &dep.source, url, directory.as_deref(), files)
-                        .map(DependencyEntry::Source)
-                }
+                DependencySource::Git { url, directory, .. } => git_dependency_entry(
+                    &git,
+                    name,
+                    &dep.source,
+                    url,
+                    directory.as_deref(),
+                    files,
+                    root.as_deref(),
+                )
+                .map(DependencyEntry::Source),
                 DependencySource::Registry { .. } => return None,
                 DependencySource::Workspace => return None,
             };
@@ -228,7 +327,7 @@ pub fn resolve_all(
 
     let mut cold = Vec::new();
     out.extend(
-        registry_component_needs_locked(manifest, &registry, cache_root().as_deref())
+        registry_component_needs_locked(manifest, &registry, root.as_deref())
             .into_iter()
             .map(|need| match need {
                 Ok(need) if need.cache_path.is_file() => {
@@ -324,7 +423,8 @@ fn cached_versions(dir: &Path) -> Vec<String> {
 }
 
 /// The entry module of a git dependency, from `wado.lock` + the warm worktree
-/// cache: the checked-out `[package].lib`, honoring `directory`.
+/// cache under `cache_root`: the `[package].lib` of the package in `directory`,
+/// once its submodules are checked out.
 fn git_dependency_entry(
     locked: &BTreeMap<String, (String, String)>,
     name: &str,
@@ -332,24 +432,22 @@ fn git_dependency_entry(
     url: &str,
     directory: Option<&str>,
     files: &dyn PackageFiles,
+    cache_root: Option<&Path>,
 ) -> Result<PathBuf, String> {
     let id = format!("git+{url}/{name}");
     let (version, resolved_ref) = locked
         .get(&id)
         .ok_or_else(|| format!("no `wado.lock` entry for {name:?}; run `wado update`"))?;
-    let root =
-        cache_root().ok_or_else(|| format!("no cache root for {name:?}; set `WADO_ROOT`"))?;
+    let root = cache_root.ok_or_else(|| format!("no cache root for {name:?}; set `WADO_ROOT`"))?;
     let relative = wado_manifest::cache::git_worktree_relative(url, version, resolved_ref)
         .ok_or_else(|| format!("cannot place {name:?} in the cache (bad git url {url:?})"))?;
-    let worktree_root = root.join(relative);
-    // The `.ready` completion marker (written last by `wado-cli`'s materializer)
-    // guards against reading a partial worktree mid-materialize; without it, a
-    // cold or in-progress worktree points the user at `wado fetch`.
-    let mut marker = worktree_root.clone().into_os_string();
-    marker.push(".ready");
-    if !worktree_root.is_dir() || !Path::new(&marker).is_file() {
+    let marker = root.join(wado_manifest::cache::git_package_ready_relative(
+        &relative, directory,
+    ));
+    if !marker.is_file() {
         return Err(format!("{name:?} is not cached; run `wado fetch`"));
     }
+    let worktree_root = root.join(relative);
     let pkg_dir = match directory {
         Some(dir) => worktree_root.join(dir),
         None => worktree_root,
@@ -470,6 +568,55 @@ pub fn lib_package(entry: &Path, files: &dyn PackageFiles) -> Option<(PathBuf, M
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_git_package_reads_once_its_submodules_are_checked_out() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (url, version, sha) = ("https://example.com/org/mono.git", "0.1.0", "0".repeat(40));
+        let relative = wado_manifest::cache::git_worktree_relative(url, version, &sha).unwrap();
+        let package = tmp.path().join(&relative).join("pkgs/foo");
+        std::fs::create_dir_all(package.join("src")).unwrap();
+        std::fs::write(
+            package.join(MANIFEST_FILENAME),
+            "[package]\nnamespace = \"acme\"\nname = \"foo\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
+        )
+        .unwrap();
+        std::fs::write(package.join("src/lib.wado"), "").unwrap();
+        let checkout_marker = tmp
+            .path()
+            .join(wado_manifest::cache::git_checkout_ready_relative(&relative));
+        std::fs::write(&checkout_marker, "").unwrap();
+        let locked = BTreeMap::from([(format!("git+{url}/foo"), (version.to_string(), sha))]);
+        let source = DependencySource::Git {
+            url: url.to_string(),
+            pin: wado_manifest::GitPin::Ref("main".to_string()),
+            directory: Some("pkgs/foo".to_string()),
+        };
+        let entry = || {
+            git_dependency_entry(
+                &locked,
+                "foo",
+                &source,
+                url,
+                Some("pkgs/foo"),
+                &Disk,
+                Some(tmp.path()),
+            )
+        };
+
+        let reason = entry().expect_err("checked out, submodules not yet");
+        assert!(reason.contains("wado fetch"), "{reason}");
+
+        let package_marker = tmp
+            .path()
+            .join(wado_manifest::cache::git_package_ready_relative(
+                &relative,
+                Some("pkgs/foo"),
+            ));
+        std::fs::create_dir_all(package_marker.parent().unwrap()).unwrap();
+        std::fs::write(&package_marker, "").unwrap();
+        assert_eq!(entry().unwrap(), package.join("src/lib.wado"));
+    }
+
     /// A workspace root with one `members` entry, and that member's directory.
     fn workspace_with_member(member: &str) -> (tempfile::TempDir, PathBuf) {
         let tmp = tempfile::tempdir().unwrap();
@@ -539,6 +686,57 @@ mod tests {
                 normalize_path(Path::new(input)),
                 Path::new(expected),
                 "{input:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn relative_path_climbs_from_the_base_to_the_target() {
+        for (base, target, expected) in [
+            ("/p/gen", "/p/gen", "."),
+            ("/p", "/p/a/b.wado", "a/b.wado"),
+            ("/p/src", "/p/shared/h.wado", "../shared/h.wado"),
+            ("/p/a/../src", "/p/src/x.wado", "x.wado"),
+            ("../pkg/src", "../pkg/shared/h.wado", "../shared/h.wado"),
+            ("../pkg", "../../x.wado", "../../x.wado"),
+        ] {
+            assert_eq!(
+                relative_path(Path::new(base), Path::new(target)),
+                expected,
+                "{base:?} to {target:?}"
+            );
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "a relative target needs a base no higher than itself")]
+    fn a_relative_target_below_its_base_has_no_spelling() {
+        let _ = relative_path(Path::new("../pkg"), Path::new("src/a.wado"));
+    }
+
+    #[test]
+    fn a_target_under_another_root_keeps_its_root() {
+        let spelled = |root: &str, segments: &[&str]| PathSpelling {
+            root: root.to_string(),
+            segments: segments.iter().map(ToString::to_string).collect(),
+        };
+        assert_eq!(
+            spelled("C:/", &["Users", "x.wado"]).relative_from(&spelled("D:/", &["a", "windrow"])),
+            "C:/Users/x.wado"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_drive_is_one_root_however_it_is_spelled() {
+        for (base, target, expected) in [
+            (r"D:\a\windrow", r"\\?\C:\Users\x.wado", "C:/Users/x.wado"),
+            (r"\\?\c:\p", r"C:\p\a.wado", "a.wado"),
+        ] {
+            assert_eq!(
+                relative_path(Path::new(base), Path::new(target)),
+                expected,
+                "{base:?} to {target:?}"
             );
         }
     }

@@ -1969,12 +1969,10 @@ fn emit_world_exports(
     let no_resources: IndexMap<&str, u32> = IndexMap::default();
 
     for export in &component_plan.world_exports {
-        // The Component Model requires kebab-case extern names. Core export
-        // names allow underscores, so a `--lib` export `fn id_bool` is aliased
-        // from the core module by its underscore name but exported at the
-        // component boundary as `id-bool` (computed at plan time as
-        // `cm_export_name`). WASI world names (`run`, `handle`, `generate`) are
-        // already kebab-safe, so this equals `export.name` for them.
+        // The Component Model requires kebab-case extern names. A core export
+        // name is any string, so the core module exports the binding under the
+        // export's key (`id_bool`, `core:worker/respond@0.1.0#respond`), and
+        // the component boundary under `cm_export_name` (`id-bool`, `respond`).
         let cm_name = export.cm_export_name.as_str();
         let core_name = format!("{}-core", export.name);
         let func_type_name = format!("{}-func-type", export.name);
@@ -2068,7 +2066,7 @@ fn emit_world_exports(
             func_type
         };
 
-        ctx.register_comp_func(cm_name);
+        ctx.register_comp_func(&export.name);
         // `realloc` is always supplied to the canon. The Wado runtime always
         // exports a `realloc` (the chosen allocator), and wasm-tools accepts
         // the option even on canons whose lift code never calls back into it
@@ -2108,7 +2106,7 @@ fn emit_world_exports(
             builder.export(
                 cm_name,
                 ComponentExportKind::Func,
-                ctx.comp_func_idx(cm_name),
+                ctx.comp_func_idx(&export.name),
                 None,
             );
             ctx.skip_comp_func_idx();
@@ -3426,13 +3424,10 @@ fn append_interface_instance_exports(
             .map(|(name, idx)| (name.as_str(), ComponentExportKind::Type, *idx))
             .collect();
         for export in group {
-            // The instance item name and the lifted-func lookup both use the
-            // kebab CM name (`emit_world_exports` registers under it); the
-            // underscore `export.name` is only the core-module symbol.
             items.push((
                 export.cm_export_name.as_str(),
                 ComponentExportKind::Func,
-                ctx.comp_func_idx(&export.cm_export_name),
+                ctx.comp_func_idx(&export.name),
             ));
         }
 

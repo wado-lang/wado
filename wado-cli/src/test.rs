@@ -35,7 +35,7 @@ use crate::knobs::{
     CompileKnobOpt, CompileKnobs, HostKnobOpt, HostKnobs, RuntimeKnobOpt, RuntimeKnobs, cores,
 };
 use crate::manifest::package_root;
-use crate::rss::summary_line;
+use crate::rss::{memory_limit, summary_line};
 use crate::run_cache::RunCache;
 use crate::runtime::{self, ProfileMode, WasiState};
 use crate::test_cache::{self, Tally, TestCache};
@@ -43,10 +43,12 @@ use crate::test_report::{
     CompileEvent, HeartbeatReporter, LoadEvent, PackageDoneArgs, TapReporter, TestReporter,
     VerboseReporter,
 };
+use wado_host::guest::Guest;
 use wado_host::process_host::ProcessGrant;
 use wado_host::runner::write_guest_profile;
 use wado_host::sync::{joined, lock};
 use wado_host::ticker::Ticker;
+use wado_host::worker_host::{WorkerState, WorkersCtx};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
 /// What `--coverage` and `--pgo` multiply every test's timeout by: their
@@ -259,7 +261,7 @@ impl Opt {
                 long: Some("parallel"),
                 short: Some('p'),
                 value: Some("<N>"),
-                desc: "Number of parallel workers (default: num CPUs)",
+                desc: "Number of parallel workers (default: num CPUs, fewer where a cgroup memory limit holds less than 2 GiB each)",
             },
             Self::Format => args::OptSpec {
                 long: Some("format"),
@@ -399,6 +401,28 @@ fn resolve_paths(paths: Vec<String>, extra_excludes: &[String]) -> Result<Vec<St
 /// The ceiling on `--parallel`. A worker holds a stdlib snapshot and the memory
 /// under it, and the prewarm barrier needs every worker inside tokio's pool.
 pub const MAX_JOBS: usize = 128;
+
+/// A worker's share of a run's peak RSS. `mise run test-wado` peaked at
+/// 12824 MiB with 4 workers, 15159 MiB with 8 and 20872 MiB with 14, so a
+/// share of the whole peak covers the part that does not grow with the
+/// workers too.
+const MEMORY_PER_JOB: u64 = 2 << 30;
+
+/// One worker per core, to saturate compile and execute, and no more than the
+/// memory the process may hold carries: past it the kernel kills the run. Load
+/// derives a lower cap internally (Cranelift JIT is multi-threaded; see `run`).
+/// Two at least on a single-core machine, and one where memory holds no more.
+fn default_jobs() -> usize {
+    let by_memory = memory_limit().map_or(usize::MAX, |limit| {
+        usize::try_from(limit / MEMORY_PER_JOB).expect("a worker count fits in a usize")
+    });
+    jobs_within(cores(), by_memory)
+}
+
+/// How many workers `cores` runs, at most `by_memory` and at least one.
+fn jobs_within(cores: usize, by_memory: usize) -> usize {
+    cores.max(2).min(by_memory.max(1))
+}
 
 pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
     let usage = format_usage();
@@ -573,10 +597,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         });
     }
 
-    // Default to CPU count to saturate compile/execute. Load derives a
-    // lower cap internally (Cranelift JIT is multi-threaded; see `run`).
-    // `.max(2)` covers single-core environments.
-    let mut jobs = jobs.unwrap_or_else(|| cores().max(2)).min(MAX_JOBS);
+    let mut jobs = jobs.unwrap_or_else(default_jobs).min(MAX_JOBS);
 
     if matches!(profile, ProfileMode::Guest(_)) {
         if no_run {
@@ -694,6 +715,8 @@ struct LoadedModule {
     engine: Arc<Engine>,
     component: Arc<Component>,
     linker: Arc<Linker<WasiState>>,
+    /// What each test's workers run.
+    workers: WorkersCtx,
     tests: Vec<ParsedTest>,
     is_todo_module: bool,
     /// `--profile`: the run's one sampler and its sampling period, shared with
@@ -1072,6 +1095,7 @@ fn instantiate_wasmtime(
     Arc<Engine>,
     Arc<Component>,
     Arc<Linker<WasiState>>,
+    WorkersCtx,
     Option<(GuestProfilerSlot, Duration)>,
 )> {
     let engine = Arc::new(runtime::create_test_engine(
@@ -1081,6 +1105,7 @@ fn instantiate_wasmtime(
     )?);
     let component = Arc::new(Component::new(&engine, wasm)?);
     let linker = Arc::new(runtime::create_test_linker(&component)?);
+    let workers = WorkersCtx::new(&linker, &component, runtime_knobs.max_memory)?;
     let profiler = match (profile, profiler_slot) {
         (ProfileMode::Guest(guest), Some(slot)) => {
             let interval = guest.interval;
@@ -1095,7 +1120,7 @@ fn instantiate_wasmtime(
         }
         _ => None,
     };
-    Ok((engine, component, linker, profiler))
+    Ok((engine, component, linker, workers, profiler))
 }
 
 /// **Stage 2 worker** — hand the wasm bytes to wasmtime: create an
@@ -1134,7 +1159,7 @@ fn load_module(
     observer.add_work(load_duration);
 
     match load_result {
-        Ok((engine, component, linker, profiler)) => {
+        Ok((engine, component, linker, workers, profiler)) => {
             // Recover original (lossless) test names from the custom section
             // the compiler embeds. Keyed by kebab export name. The compiler
             // emits an entry for every test export, so a discovered test
@@ -1192,6 +1217,7 @@ fn load_module(
                     engine,
                     component,
                     linker,
+                    workers,
                     tests,
                     is_todo_module: artifact.is_todo_module,
                     profiler,
@@ -1865,6 +1891,8 @@ async fn run_single_test(job: &TestJob, cpu_permit: OwnedSemaphorePermit) -> Tes
         Ok(v) => v,
         Err(e) => return fail_result(job, format!("failed to set up store: {e:#}"), start, None),
     };
+    let (workers, workers_ended) = module.workers.clone().joined();
+    store.data_mut().guest_mut().offer_workers(workers);
 
     // Profiling samples on every epoch tick, so it takes the deadline the
     // timeout was counted in; `parse_args` says so on the flag.
@@ -1956,9 +1984,17 @@ async fn run_single_test(job: &TestJob, cpu_permit: OwnedSemaphorePermit) -> Tes
         ),
     };
 
+    let fuel = runtime::fuel_spent(&store);
+    let fuel_regions = std::mem::take(store.data_mut().fuel_regions());
+    store.data_mut().report();
+    let coverage = store.data().tree_coverage();
+    // The test's workers end with its store, and what they ran and held is
+    // whole and released once they have.
+    drop(store);
+    workers_ended.wait().await;
     if let Some((run, registration)) = &module.coverage {
         let test = format!("{}::{}", module.path, job.display_name);
-        run.record(registration, store.data_mut().coverage_report(), &test);
+        run.record(registration, &lock(&coverage), &test);
     }
 
     TestResult {
@@ -1968,8 +2004,8 @@ async fn run_single_test(job: &TestJob, cpu_permit: OwnedSemaphorePermit) -> Tes
         outcome,
         error,
         duration: start.elapsed(),
-        fuel: runtime::fuel_spent(&store),
-        fuel_regions: std::mem::take(store.data_mut().fuel_regions()),
+        fuel,
+        fuel_regions,
         stdout: String::from_utf8_lossy(&stdout_pipe.contents()).into_owned(),
         stderr: String::from_utf8_lossy(&stderr_pipe.contents()).into_owned(),
     }
@@ -2753,6 +2789,14 @@ mod tests {
 
     fn parse(name: &str) -> TestExportName {
         parse_test_export(name).unwrap_or_else(|| panic!("expected `test-` prefix in {name:?}"))
+    }
+
+    #[test]
+    fn memory_bounds_the_workers_below_two() {
+        assert_eq!(jobs_within(8, 1), 1);
+        assert_eq!(jobs_within(8, 0), 1);
+        assert_eq!(jobs_within(1, usize::MAX), 2);
+        assert_eq!(jobs_within(8, 3), 3);
     }
 
     #[test]

@@ -459,7 +459,7 @@ fn build_literal_spread_call(
     );
     TirExpr::new(
         TirExprKind::method_call(
-            Box::new(receiver),
+            receiver,
             literal_callee_ref(spread),
             vec![],
             vec![CallArg::new(base, false)],
@@ -2073,7 +2073,6 @@ impl<'a> Reify<'a> {
         let tir_test = TirTest {
             name: test_decl.name.as_deref().map(str::to_owned),
             function_name,
-            line: test_decl.span.line,
             span: test_decl.span,
             expect_trap,
             is_todo,
@@ -2527,7 +2526,10 @@ impl<'a> Reify<'a> {
                 value: Some(value),
                 storage: LetStorage::Planned,
             },
-            pattern => TirStmtKind::LetDestructure { pattern, value },
+            pattern => TirStmtKind::LetDestructure {
+                pattern: Box::new(pattern),
+                value,
+            },
         };
         TirStmt::new(kind, span)
     }
@@ -3474,10 +3476,10 @@ impl<'a> Reify<'a> {
                     vec![TirStmt::new(TirStmtKind::Expr(rendered), span)],
                     span,
                 ),
-                else_branch: Some(TirBlock::new(
+                else_branch: Some(Box::new(TirBlock::new(
                     vec![TirStmt::new(TirStmtKind::Expr(marker), span)],
                     span,
-                )),
+                ))),
             },
             string_type,
             span,
@@ -3529,10 +3531,10 @@ impl<'a> Reify<'a> {
                 )],
                 span,
             ),
-            else_branch: Some(TirBlock::new(
+            else_branch: Some(Box::new(TirBlock::new(
                 vec![TirStmt::new(TirStmtKind::Expr(inspected), span)],
                 span,
-            )),
+            ))),
         });
         (choice, None)
     }
@@ -3654,7 +3656,7 @@ impl<'a> Reify<'a> {
 
         // Header + `condition: <source>` + one `<label>: <text>` line per
         // emitted slot.
-        let line = span.line as u64;
+        let line = u64::from(span.line);
         let file = self
             .tysys
             .trait_env
@@ -4382,7 +4384,7 @@ impl<'a> Reify<'a> {
 
         TirStmt::new(
             TirStmtKind::VariadicForOf {
-                iterable,
+                iterable: Box::new(iterable),
                 binding_name,
                 binding_local,
                 is_mut,
@@ -4733,7 +4735,7 @@ impl<'a> Reify<'a> {
                         TirExprKind::If {
                             condition: Box::new(condition),
                             then_branch: inner_block,
-                            else_branch: else_block.cloned(),
+                            else_branch: else_block.cloned().map(Box::new),
                         },
                         value,
                         span,
@@ -4741,7 +4743,7 @@ impl<'a> Reify<'a> {
                     None => TirStmtKind::If {
                         condition,
                         then_block: inner_block,
-                        else_block: else_block.cloned(),
+                        else_block: else_block.cloned().map(Box::new),
                     },
                 };
                 TirStmt::new(kind, span)
@@ -4768,7 +4770,7 @@ impl<'a> Reify<'a> {
                     TirStmtKind::If {
                         condition,
                         then_block,
-                        else_block,
+                        else_block: else_block.map(Box::new),
                     },
                     if_stmt.span,
                 )
@@ -4849,7 +4851,7 @@ impl<'a> Reify<'a> {
             TirExprKind::If {
                 condition: Box::new(condition),
                 then_branch,
-                else_branch,
+                else_branch: else_branch.map(Box::new),
             },
             recorded_type,
             if_expr.span,
@@ -5873,7 +5875,10 @@ impl<'a> Reify<'a> {
             false,
         );
         let mut stmts = vec![TirStmt::new(
-            TirStmtKind::LetDestructure { pattern, value },
+            TirStmtKind::LetDestructure {
+                pattern: Box::new(pattern),
+                value,
+            },
             span,
         )];
         for (place, (name, index, type_id)) in places.into_iter().zip(bindings) {
@@ -6937,7 +6942,7 @@ impl<'a> Reify<'a> {
                 body: Box::new(body),
                 captures,
                 functor_id: None,
-                address_taken_locals,
+                address_taken_locals: Box::new(address_taken_locals),
                 body_locals,
             },
             func_type,
@@ -8747,18 +8752,22 @@ impl<'a> Reify<'a> {
             }
         }
 
-        let dispatch = self.ann_method_dispatch(method_call.id).unwrap_or_else(|| {
-            // Method lookup failed during annotate (error-recovery
-            // path). Reify produces a placeholder `Unit` of `ERROR`
-            // type so downstream phases see the same shape annotate
-            // would have built; the actual diagnostic was already
-            // emitted by the elaborator.
-            panic!(
+        let Some(dispatch) = self.ann_method_dispatch(method_call.id) else {
+            // A receiver whose type was already reported, wherever in it the
+            // fault sits (`&Gone`, `Shared<Gone>`), dispatches nothing, and the
+            // elaborator says nothing more of it; any other lookup that failed
+            // reported, which kept its body from reify.
+            assert!(
+                self.tysys
+                    .type_table
+                    .borrow()
+                    .mentions_error(raw_receiver.type_id),
                 "reify_method_call: dispatch annotation missing for `{}` — \
-                     annotate should have recorded or short-circuited via desugar",
+                 annotate should have recorded or short-circuited via desugar",
                 method_call.method
-            )
-        });
+            );
+            return TirExpr::new(TirExprKind::Unit, TypeTable::ERROR, method_call.span);
+        };
         self.reify_dispatched_method_call(method_call, raw_receiver, dispatch, recorded_type, ctx)
     }
 
@@ -8987,6 +8996,27 @@ impl<'a> Reify<'a> {
         .0
     }
 
+    /// A reference to the function `name` in `module`, instantiated as
+    /// annotate recorded at `ident`.
+    fn ident_func_ref(
+        &self,
+        ident: &ast::IdentExpr,
+        recorded_type: TypeId,
+        module: ModuleSource,
+        name: String,
+        template: Option<TemplateId>,
+    ) -> TirExpr {
+        let type_args = self
+            .ann_generic_instantiations(ident.id)
+            .map(|gi| gi.type_args)
+            .unwrap_or_default();
+        TirExpr::new(
+            TirExprKind::func_ref(module, name, type_args, template),
+            recorded_type,
+            ident.span,
+        )
+    }
+
     /// Reify a bare identifier reference. Local lookup goes through
     /// the per-function context (`FunctionContext::lookup`, the walk-order
     /// invariant). Non-local idents (globals, function refs, enum / variant
@@ -9146,19 +9176,13 @@ impl<'a> Reify<'a> {
             .function_return_types
             .contains_key(&ident.name)
         {
-            let type_args = self
-                .ann_generic_instantiations(ident.id)
-                .map(|gi| gi.type_args)
-                .unwrap_or_default();
-            return TirExpr::new(
-                TirExprKind::FuncRef {
-                    module_source: self.current_module_source.clone(),
-                    name: ident.name.clone(),
-                    type_args,
-                    template: self.template_at(ident.id),
-                },
+            let template = self.template_at(ident.id);
+            return self.ident_func_ref(
+                ident,
                 recorded_type,
-                ident.span,
+                self.current_module_source.clone(),
+                ident.name.clone(),
+                template,
             );
         }
         if let Some(def) = self.tysys.resolutions.declared_if_walked(ident.id) {
@@ -9170,20 +9194,8 @@ impl<'a> Reify<'a> {
             // variant / enum / flags / resource cases were already handled
             // above and would have returned. Anything left here is a
             // function import.
-            let type_args = self
-                .ann_generic_instantiations(ident.id)
-                .map(|gi| gi.type_args)
-                .unwrap_or_default();
-            return TirExpr::new(
-                TirExprKind::FuncRef {
-                    module_source: import_src,
-                    name: original_name,
-                    type_args,
-                    template: Some(self.tysys.signatures.declared_template(def)),
-                },
-                recorded_type,
-                ident.span,
-            );
+            let template = Some(self.tysys.signatures.declared_template(def));
+            return self.ident_func_ref(ident, recorded_type, import_src, original_name, template);
         }
 
         // 6b. Imported free function reference resolved through the symbol
@@ -9195,19 +9207,13 @@ impl<'a> Reify<'a> {
             && let Some(symbol) = self.symbol_at(ident.id)
             && matches!(symbol.kind, SymbolKind::Function(_))
         {
-            let type_args = self
-                .ann_generic_instantiations(ident.id)
-                .map(|gi| gi.type_args)
-                .unwrap_or_default();
-            return TirExpr::new(
-                TirExprKind::FuncRef {
-                    module_source: symbol.module_source().clone(),
-                    name: symbol.name.clone(),
-                    type_args,
-                    template: self.template_at(ident.id),
-                },
+            let template = self.template_at(ident.id);
+            return self.ident_func_ref(
+                ident,
                 recorded_type,
-                ident.span,
+                symbol.module_source().clone(),
+                symbol.name.clone(),
+                template,
             );
         }
 
@@ -9346,8 +9352,8 @@ impl<'a> Reify<'a> {
             ast::Literal::LocationLine => {
                 // `#line`, 1-indexed (`I32`); in a default, the call-site line.
                 let line = match &self.call_site_location {
-                    Some(loc) => loc.span.line as u64,
-                    None => lit.span.line as u64,
+                    Some(loc) => u64::from(loc.span.line),
+                    None => u64::from(lit.span.line),
                 };
                 return TirExpr::new(
                     TirExprKind::IntLiteral {
@@ -9663,7 +9669,7 @@ impl<'a> Reify<'a> {
             lowered
         } else {
             TirPattern::PerInstance {
-                pattern,
+                pattern: Box::new(pattern),
                 scrutinee_type,
                 span: site,
             }
@@ -9808,7 +9814,13 @@ impl<'a> Reify<'a> {
         if is_mut {
             ctx.make_mutable(&collect_pattern_bindings_with_index(&pattern));
         }
-        TirStmt::new(TirStmtKind::LetDestructure { pattern, value }, span)
+        TirStmt::new(
+            TirStmtKind::LetDestructure {
+                pattern: Box::new(pattern),
+                value,
+            },
+            span,
+        )
     }
 
     /// `site` is where a diagnostic about the pattern points: the arm or
@@ -11113,7 +11125,7 @@ fn build_tir_method_call(
     span: Span,
 ) -> TirExpr {
     TirExpr::new(
-        TirExprKind::method_call(Box::new(receiver), func, type_args, args),
+        TirExprKind::method_call(receiver, func, type_args, args),
         return_type,
         span,
     )

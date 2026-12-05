@@ -293,16 +293,14 @@ pub(crate) fn tir_stmt_always_exits(tt: &TypeTable, stmt: &TirStmt) -> bool {
             .is_some_and(|value| tir_expr_always_exits(tt, value)),
         TirStmtKind::LetDestructure { value, .. }
         | TirStmtKind::Expr(value)
-        | TirStmtKind::TaskReturn { value }
-        | TirStmtKind::VariadicForOf {
-            iterable: value, ..
-        } => tir_expr_always_exits(tt, value),
+        | TirStmtKind::TaskReturn { value } => tir_expr_always_exits(tt, value),
+        TirStmtKind::VariadicForOf { iterable, .. } => tir_expr_always_exits(tt, iterable),
         TirStmtKind::Return { .. } | TirStmtKind::Break { .. } | TirStmtKind::Continue => true,
         TirStmtKind::If {
             condition,
             then_block,
             else_block,
-        } => tir_if_always_exits(tt, condition, then_block, else_block.as_ref()),
+        } => tir_if_always_exits(tt, condition, then_block, else_block.as_deref()),
         TirStmtKind::Loop { body } => !tir_loop_can_escape(body),
         TirStmtKind::LabeledBlock { label, block } => {
             tir_labeled_block_always_exits(tt, block, label)
@@ -371,7 +369,7 @@ fn tir_expr_always_exits(tt: &TypeTable, expr: &TirExpr) -> bool {
             condition,
             then_branch,
             else_branch,
-        } => tir_if_always_exits(tt, condition, then_branch, else_branch.as_ref()),
+        } => tir_if_always_exits(tt, condition, then_branch, else_branch.as_deref()),
         TirExprKind::Match { expr, arms } => {
             exits(expr) || (!arms.is_empty() && arms.iter().all(|arm| exits(&arm.body)))
         }

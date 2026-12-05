@@ -26,13 +26,14 @@ use crate::module_source::ModuleSource;
 use crate::name::to_cm_name;
 use crate::primitive::PrimitiveType;
 use crate::semantics::Semantics;
+use crate::synthesis::worker_entries::worker_entries;
 use crate::tir::{
     ResolvedType, StructDef, TirEnum, TirFlags, TirModule, TirNewtype, TirStruct, TirVariantDecl,
     TypeId,
 };
 use crate::type_table::TypeTable;
 use crate::unparse::unparse_type_into;
-use crate::world_registry::{ExportMappings, WorldRegistry, WorldSurface};
+use crate::world_registry::{ExportMappings, WORKER_RESPOND_FQ, WorldRegistry, WorldSurface};
 
 /// How much of the referenced interface graph to inline into the WIT document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -384,6 +385,9 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             user_funcs.push(self.render_function(export)?);
+        }
+        if !worker_entries(self.tir_modules).is_empty() {
+            export_fqs.insert(WORKER_RESPOND_FQ.to_string());
         }
 
         // `full`-scope nested-package bodies need the full type closure over the

@@ -13,7 +13,7 @@ use wado_compiler::world_registry::TEST_WORLD;
 use wado_compiler::{
     CodegenFlags, CompilerHost as _, Diagnostic, LogLevel, Logger, Severity, wit_bundle,
 };
-use wado_lsp::host::discovery::{Disk, PackageFiles, normalize_path};
+use wado_lsp::host::discovery::{Disk, PackageFiles, normalize_path, relative_path};
 use wado_lsp::host::{PackageWalk, dependency_key};
 
 use crate::args::{self, CliExit};
@@ -25,8 +25,8 @@ use crate::dep_component::{
     resolve_inline_git_dependencies,
 };
 use crate::fingerprint::Input;
-use crate::git::materialize;
-use crate::kiln_provider::{CliGeneratorProvider, RegistryContext, relative_to};
+use crate::git::materialize_package;
+use crate::kiln_provider::{CliGeneratorProvider, RegistryContext};
 use crate::knobs::{CompileKnobOpt, CompileKnobs, EmbedOpt, EmbedOptions, HostKnobOpt, HostKnobs};
 use crate::manifest;
 use crate::manifest::{DiscoveryError, absolute, manifest_in, openable_dir};
@@ -750,8 +750,8 @@ fn bind_once(
 /// Materialize every locked git dependency's worktree so the build path reads a
 /// git dep straight from the warm cache — no separate `wado fetch`. Lock-pinned:
 /// a git dep with no `wado.lock` entry is left for the offline arm to report
-/// (pointing at `wado update`); a warm worktree is a fast no-op inside
-/// [`crate::git::materialize`].
+/// (pointing at `wado update`); a warm package is a fast no-op inside
+/// [`crate::git::materialize_package`].
 ///
 /// Only `[dependencies]` are materialized, mirroring `dependency_index_from`,
 /// which indexes only `[dependencies]`. `[dev-dependencies]` of any source are
@@ -764,15 +764,21 @@ async fn materialize_git_dependencies(
 ) -> Result<(), String> {
     let locked = wado_lsp::host::discovery::locked_git_packages(manifest_root, files);
     for (name, dep) in &manifest.dependencies {
-        let DependencySource::Git { url, .. } = &dep.source else {
+        let DependencySource::Git { url, directory, .. } = &dep.source else {
             continue;
         };
         let Some((version, sha)) = locked.get(&format!("git+{url}/{name}")) else {
             continue;
         };
-        let (url, version, sha) = (url.clone(), version.clone(), sha.clone());
-        joined(tokio::task::spawn_blocking(move || materialize(&url, &version, &sha)).await)
-            .map_err(|e| format!("materializing git dependency {name:?}: {e}"))?;
+        let (url, version, sha, directory) =
+            (url.clone(), version.clone(), sha.clone(), directory.clone());
+        joined(
+            tokio::task::spawn_blocking(move || {
+                materialize_package(&url, &version, &sha, directory.as_deref())
+            })
+            .await,
+        )
+        .map_err(|e| format!("materializing git dependency {name:?}: {e}"))?;
     }
     Ok(())
 }
@@ -1300,7 +1306,7 @@ fn build_dep_generator_local_path(
         return Ok(None);
     };
     let entry = normalize_path(&package_dir.join(entry));
-    let rebased = relative_to(&absolute(manifest_root), &entry);
+    let rebased = relative_path(&absolute(manifest_root), &entry);
     Ok(Some(wado_compiler::kiln::InvocationPath::normalize(
         &rebased,
     )))
@@ -1361,7 +1367,7 @@ async fn collect_inline_invocations_for_entry_with_identities(
     let entry_identity = entry_identity
         .map(str::to_string)
         .unwrap_or_else(|| entry_file.to_string_lossy().to_string());
-    let entry_key = relative_to(&absolute(manifest_root), &absolute(entry_file));
+    let entry_key = relative_path(&absolute(manifest_root), &absolute(entry_file));
     // An unreadable entry harvests nothing; the compile that follows reports it.
     let Ok(entry_source) = fs::read_to_string(entry_file) else {
         return Harvested::default();

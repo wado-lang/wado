@@ -1,0 +1,21 @@
+// An initializer that reads a global holding a function may call it, so it
+// depends on what the function reads: here, itself.
+
+use { println, Stdout } from "core:cli";
+
+global TWICE: fn() -> i32 = twice;
+
+fn twice() -> i32 {
+    return COUNT * 2;
+}
+
+global COUNT: i32 = TWICE();
+
+export fn run() with Stdout {
+    println(`${COUNT}`);
+}
+
+__DATA__
+{
+    "compile_error": "the initializer of `COUNT` may use `COUNT` before it has been given a value."
+}

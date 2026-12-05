@@ -25,7 +25,7 @@ use crate::type_table::TypeTable;
 /// gone, for the check that runs once the functions are monomorphized.
 #[derive(Default)]
 pub struct StaleReferenceScope {
-    waived: IndexMap<ModuleSource, Vec<(usize, usize)>>,
+    waived: IndexMap<ModuleSource, Vec<(u32, u32)>>,
 }
 
 impl StaleReferenceScope {
@@ -48,7 +48,7 @@ impl StaleReferenceScope {
     }
 }
 
-fn waived(extents: &[(usize, usize)], span: &Span) -> bool {
+fn waived(extents: &[(u32, u32)], span: &Span) -> bool {
     extents
         .iter()
         .any(|&(start, end)| start <= span.start && span.end <= end)
@@ -57,8 +57,8 @@ fn waived(extents: &[(usize, usize)], span: &Span) -> bool {
 /// The extent of each piece of code an `allow(stale_reference)` covers.
 #[derive(Default)]
 struct Waivers {
-    open: Option<(usize, usize)>,
-    extents: Vec<(usize, usize)>,
+    open: Option<(u32, u32)>,
+    extents: Vec<(u32, u32)>,
 }
 
 impl AstVisitor<'_> for Waivers {
@@ -67,7 +67,7 @@ impl AstVisitor<'_> for Waivers {
             body(self);
             return;
         }
-        self.open = Some((usize::MAX, 0));
+        self.open = Some((u32::MAX, 0));
         body(self);
         let (start, end) = self.open.take().unwrap();
         if start <= end {
@@ -92,7 +92,7 @@ pub fn stale_reference_diagnostics(
     scope: &StaleReferenceScope,
 ) -> Vec<Diagnostic> {
     let type_table = flat.type_table.borrow();
-    let mut seen: IndexSet<(ModuleSource, usize, usize)> = IndexSet::default();
+    let mut seen: IndexSet<(ModuleSource, u32, u32)> = IndexSet::default();
     let mut out = Vec::new();
     for func in &flat.functions {
         let func = func.borrow();

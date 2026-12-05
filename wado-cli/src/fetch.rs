@@ -1,7 +1,8 @@
-//! `wado fetch` — download the project's registry dependencies.
+//! `wado fetch` — download the project's dependencies.
 //!
 //! Resolves the dependency graph (like `wado update`, but without rewriting the
-//! lock) and pulls each registry package's Component Model artifact.
+//! lock), pulls each registry package's Component Model artifact, and checks
+//! out each git package with the submodules it reads.
 //!
 //! A registry dependency is a prebuilt component. At compile time the compiler
 //! resolves `use … from "ns:pkg"` to a fetched component and composes it in
@@ -11,12 +12,14 @@
 
 use std::fmt::Write as _;
 
+use indexmap::IndexMap;
+
 use crate::args::{self, CliExit};
 use crate::build_dep::{
     fetch_build_dependencies, locked_generator_versions, resolve_build_dependencies,
 };
 use crate::cache::{component_path, generator_path};
-use crate::git::materialize;
+use crate::git::materialize_package;
 use crate::manifest::{ProjectManifest, discover, emit_manifest_warnings};
 use crate::oci;
 use crate::registry::FilesystemProvider;
@@ -91,9 +94,13 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
                 .ok_or_else(|| CliExit::error(format!("unexpected lock id {:?}", package.id)))?
                 .to_string();
             let (version, sha) = (package.version.clone(), sha.clone());
+            let directory = package.directory.clone();
             let url_for_msg = url.clone();
             let worktree = joined(
-                tokio::task::spawn_blocking(move || materialize(&url, &version, &sha)).await,
+                tokio::task::spawn_blocking(move || {
+                    materialize_package(&url, &version, &sha, directory.as_deref())
+                })
+                .await,
             )
             .map_err(|e| CliExit::error(format!("materializing {}: {e}", package.id)))?;
             eprintln!(
@@ -130,7 +137,7 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
 /// non-fatal warning.
 async fn fetch_generators(
     project: &ProjectManifest,
-    locked: &indexmap::IndexMap<String, String>,
+    locked: &IndexMap<String, String>,
 ) -> Result<usize, String> {
     let build_deps = resolve_build_dependencies(&project.manifest, locked).await?;
     let generators = fetch_build_dependencies(&build_deps).await?;

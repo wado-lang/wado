@@ -22,7 +22,8 @@ use crate::name::{
 use crate::primitive::PrimitiveType;
 use crate::tir::{
     CallArg, FunctionRef, ResolvedType, TirBinaryOp, TirExpr, TirExprKind, TirFunction, TirLocal,
-    TirMatchArm, TirModule, TirParam, TirStmt, TirStruct, TirVariantCase, TirVariantDecl, TypeId,
+    TirMatchArm, TirModule, TirParam, TirStmt, TirStmtKind, TirStruct, TirVariantCase,
+    TirVariantDecl, TypeId,
 };
 use crate::type_table::TypeTable;
 
@@ -1471,6 +1472,15 @@ pub(super) enum ExportReturnStrategy {
     /// Async export returning `Result<T, E>`: match Ok/Err, lower the active
     /// payload into the joined flat slots, then `task-return`.
     ResultTaskReturn,
+    /// Async export a synchronous function provides, returning any other
+    /// value: the binding delivers it with a `task return`, which
+    /// `expand_task_returns_in_func` lowers as it lowers an `export async fn`'s.
+    ValueTaskReturn {
+        /// Under `wado test --coverage` or `--pgo`: calls
+        /// `core:rt::coverage_report` before the `task-return`, so a worker
+        /// answering several requests reports each one's runs.
+        report_coverage: bool,
+    },
 }
 
 /// Compilation context an export binding is synthesized against.
@@ -1535,9 +1545,9 @@ pub(super) fn synthesize_export_binding(
         ExportReturnStrategy::VoidTaskReturn { .. } | ExportReturnStrategy::AsyncTaskReturn => {
             TypeTable::UNIT
         }
-        ExportReturnStrategy::SyncReturn | ExportReturnStrategy::ResultTaskReturn => {
-            user_return_type
-        }
+        ExportReturnStrategy::SyncReturn
+        | ExportReturnStrategy::ResultTaskReturn
+        | ExportReturnStrategy::ValueTaskReturn { .. } => user_return_type,
     };
     let call_user = build_call_user(user_func, callee_module, call_args, call_return_type);
 
@@ -1545,11 +1555,7 @@ pub(super) fn synthesize_export_binding(
         ExportReturnStrategy::VoidTaskReturn { report_coverage } => {
             body_stmts.push(expr_stmt(call_user));
             if report_coverage {
-                body_stmts.push(expr_stmt(internal_call(
-                    CompilerItem::CoverageReport.attr_name(),
-                    Vec::new(),
-                    TypeTable::UNIT,
-                )));
+                body_stmts.push(coverage_report_stmt());
             }
             body_stmts.push(expr_stmt(cm_canonical_call(
                 CanonicalIntrinsic::TaskReturn(String::new()),
@@ -1584,6 +1590,21 @@ pub(super) fn synthesize_export_binding(
             );
             TypeTable::UNIT
         }
+        ExportReturnStrategy::ValueTaskReturn { report_coverage } => {
+            let value = if report_coverage {
+                let answer = alloc_local(&mut next_local, &mut locals, user_return_type);
+                body_stmts.push(let_stmt("$answer", answer, user_return_type, call_user));
+                body_stmts.push(coverage_report_stmt());
+                local_ref(answer, "$answer", user_return_type)
+            } else {
+                call_user
+            };
+            body_stmts.push(TirStmt::new(
+                TirStmtKind::TaskReturn { value },
+                synth_span(),
+            ));
+            TypeTable::UNIT
+        }
     };
 
     finalize_export_binding(
@@ -1593,6 +1614,15 @@ pub(super) fn synthesize_export_binding(
         body_stmts,
         locals,
     )
+}
+
+/// `core:rt::coverage_report()`, reporting the runs past each region's first.
+fn coverage_report_stmt() -> TirStmt {
+    expr_stmt(internal_call(
+        CompilerItem::CoverageReport.attr_name(),
+        Vec::new(),
+        TypeTable::UNIT,
+    ))
 }
 
 /// Build the call to the user's export function, threading each user param's

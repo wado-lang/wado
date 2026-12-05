@@ -30,12 +30,12 @@ use crate::module_source::{
 use crate::name::wado_identifier;
 use crate::parallel::lock;
 use crate::parser::Parser;
-use crate::path::{is_cwd_relative, normalize};
+use crate::path::{is_absolute, is_cwd_relative, normalize};
 use crate::reach::written_paths;
 use crate::remote::{
     Integrity, PinnedBy, check_digest, is_remote, next_in_pin_order, pin_of, url_fault,
 };
-use crate::token::Span;
+use crate::token::{Span, widen};
 use crate::wit_consume::{ComponentBindings, ExportedInterface, build_bindings};
 use crate::{bind, demanded_imports, hashmap, parser, stdlib};
 
@@ -134,8 +134,8 @@ impl LoadError {
         LoadError::LexError {
             module_source,
             message: e.to_string(),
-            line: e.span.line,
-            column: e.span.column,
+            line: widen(e.span.line),
+            column: widen(e.span.column),
         }
     }
 
@@ -144,8 +144,8 @@ impl LoadError {
         LoadError::ParseError {
             module_source,
             message: e.message.clone(),
-            line: e.span.line,
-            column: e.span.column,
+            line: widen(e.span.line),
+            column: widen(e.span.column),
         }
     }
 }
@@ -1166,9 +1166,9 @@ fn parse_bind_stdlib(label: &str, source: &str) -> Module {
                 "lexer",
                 label,
                 source,
-                e.span.line,
-                e.span.column,
-                Some(e.span.end_column),
+                widen(e.span.line),
+                widen(e.span.column),
+                Some(widen(e.span.end_column)),
                 &e.to_string(),
             )
         );
@@ -1184,9 +1184,9 @@ fn parse_bind_stdlib(label: &str, source: &str) -> Module {
                 "parser",
                 label,
                 source,
-                e.span.line,
-                e.span.column,
-                Some(e.span.end_column),
+                widen(e.span.line),
+                widen(e.span.column),
+                Some(widen(e.span.end_column)),
                 &e.message,
             )
         );
@@ -1234,8 +1234,8 @@ fn stdlib_identity_of<'a>(module: &'a Module, file: &str) -> Result<Option<&'a s
         None => Err(LoadError::StdlibIdentity {
             path: path.map(str::to_string),
             file: file.to_string(),
-            line: attribute.span.line,
-            column: attribute.span.column,
+            line: widen(attribute.span.line),
+            column: widen(attribute.span.column),
         }),
     }
 }
@@ -2647,7 +2647,7 @@ fn dir_prefix_to_keep<'a>(
     }
     let dir_end = module_source_str.rfind('/')?;
     let dir = &module_source_str[..dir_end];
-    (module_source_str.starts_with('/') || is_cwd_relative(module_source_str)).then_some(dir)
+    (is_absolute(module_source_str) || is_cwd_relative(module_source_str)).then_some(dir)
 }
 
 #[cfg(test)]
@@ -2687,6 +2687,12 @@ mod resolve_include_path_tests {
         let entry = "/abs/pkg/main.wado";
         let resolved = resolve(Some(entry), entry, "./runtime.wado");
         assert_eq!(resolved, "/abs/pkg/runtime.wado");
+    }
+
+    #[test]
+    fn a_module_on_a_drive_keeps_dir_prefix() {
+        let resolved = resolve(Some("./main.wado"), "C:/cache/pkg/lib.wado", "./data.txt");
+        assert_eq!(resolved, "C:/cache/pkg/data.txt");
     }
 
     #[test]

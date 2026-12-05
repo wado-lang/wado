@@ -291,7 +291,7 @@ pub fn coverage_function_name(owner: Option<&str>, name: &str) -> String {
 /// How coverage and a profile name a closure written in the function named
 /// `outer`, at `line`.
 #[must_use]
-pub fn coverage_closure_name(outer: &str, line: usize) -> String {
+pub fn coverage_closure_name(outer: &str, line: u32) -> String {
     format!("{outer}::{{closure:{line}}}")
 }
 
@@ -1257,6 +1257,12 @@ pub fn template_hole_local(serial: u32, k: usize) -> String {
 /// module's global initializers. The optimizer's liveness / const-object
 /// passes treat it as a root, so producer and consumers share this name.
 pub const MODULE_INIT_FUNCTION: &str = "$initialize_module";
+
+/// The global holding the value of a program's `index`th worker entry.
+#[must_use]
+pub fn worker_entry_global(index: usize) -> String {
+    format!("{INTERNAL_PREFIX}worker_entry{INTERNAL_PREFIX}{index}")
+}
 
 /// The function holding one global's initializer. Lowering splices these into
 /// [`MODULE_INIT_FUNCTION`] and drops them.

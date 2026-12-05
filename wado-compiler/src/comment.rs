@@ -47,7 +47,7 @@ impl Comment {
 /// The doc comment of a declaration whose first line is `item_line`: the `///`
 /// lines of `leading` that end it, each on the line above the next, joined by
 /// newlines. Any other comment, or a blank line, ends the block.
-pub fn doc_block(leading: &[Comment], item_line: usize) -> Option<String> {
+pub fn doc_block(leading: &[Comment], item_line: u32) -> Option<String> {
     let mut expected_line = item_line;
     let mut start = leading.len();
     for comment in leading.iter().rev() {
@@ -88,7 +88,7 @@ pub struct TriviaMap {
     /// The starts of the `///` lines that document a declaration: the block
     /// of consecutive ones nearest it, blank lines between the block and it
     /// ignored. Any other `///` documents nothing.
-    doc_lines: BTreeSet<usize>,
+    doc_lines: BTreeSet<u32>,
 }
 
 impl TriviaMap {
@@ -122,7 +122,7 @@ impl TriviaMap {
     }
 
     /// The one `{` token in `lo..hi`.
-    pub fn only_open_brace_in(&self, lo: usize, hi: usize) -> Span {
+    pub fn only_open_brace_in(&self, lo: u32, hi: u32) -> Span {
         let first = self.open_braces.partition_point(|b| b.start < lo);
         let end = self.open_braces.partition_point(|b| b.start < hi);
         match self.open_braces[first..end] {
@@ -133,7 +133,7 @@ impl TriviaMap {
 
     /// Whether a `{` token is at `pos`. A block the parser builds around an
     /// `else if` or a bare `return` starts at none.
-    pub fn is_open_brace(&self, pos: usize) -> bool {
+    pub fn is_open_brace(&self, pos: u32) -> bool {
         self.open_braces
             .binary_search_by_key(&pos, |b| b.start)
             .is_ok()
@@ -142,7 +142,7 @@ impl TriviaMap {
     /// Record the `///` lines ending `before`, the comments between a
     /// declaration and the token ahead of it, as documenting that declaration.
     pub fn mark_doc_lines(&mut self, before: &[Comment]) {
-        let mut below: Option<usize> = None;
+        let mut below: Option<u32> = None;
         for c in before.iter().rev() {
             let adjoins = below.is_none_or(|line| c.span.line + 1 == line);
             if c.kind != CommentKind::DocLine || !adjoins {
@@ -160,7 +160,7 @@ impl TriviaMap {
     }
 
     /// Whether the `///` line starting at `pos` documents a declaration.
-    pub fn is_doc_line(&self, pos: usize) -> bool {
+    pub fn is_doc_line(&self, pos: u32) -> bool {
         self.doc_lines.contains(&pos)
     }
 
@@ -223,18 +223,18 @@ struct NodeLookup {
     /// The bucket for a line holds every node whose span ends on that
     /// line; the candidate filter in [`NodeLookup::trailing_owner`]
     /// only needs to scan this bucket.
-    by_end_line: BTreeMap<usize, Vec<(AstId, Span)>>,
+    by_end_line: BTreeMap<u32, Vec<(AstId, Span)>>,
     /// `span.start` byte positions, grouped by the node's start line
     /// and sorted ascending. Used to binary-search the
     /// "is there a node starting after `c.span.end` on `c`'s end
     /// line?" disqualification check.
-    starts_by_line: BTreeMap<usize, Vec<usize>>,
+    starts_by_line: BTreeMap<u32, Vec<u32>>,
 }
 
 impl NodeLookup {
     fn build(nodes: &[(AstId, Span)]) -> Self {
-        let mut by_end_line: BTreeMap<usize, Vec<(AstId, Span)>> = BTreeMap::new();
-        let mut starts_by_line: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        let mut by_end_line: BTreeMap<u32, Vec<(AstId, Span)>> = BTreeMap::new();
+        let mut starts_by_line: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
         for (id, span) in nodes {
             by_end_line
                 .entry(span.end_line())
@@ -316,7 +316,7 @@ pub fn populate_trailing(trivia: &mut TriviaMap, module: &Module) {
 /// statement's end and the closing `}` — contains `c`. Returns `None`
 /// if `c` is not inside any block's interior. Innermost = smallest end
 /// position among the candidate set.
-fn inner_tail_owner(c: &Comment, blocks: &[(AstId, usize, usize)]) -> Option<AstId> {
+fn inner_tail_owner(c: &Comment, blocks: &[(AstId, u32, u32)]) -> Option<AstId> {
     blocks
         .iter()
         .filter(|(_, after, end)| *after <= c.span.start && c.span.start < *end)
@@ -330,8 +330,8 @@ fn inner_tail_owner(c: &Comment, blocks: &[(AstId, usize, usize)]) -> Option<Ast
 /// is `block.span.end`. The interval `[after, end)` is the block's
 /// "inner-tail" range — the source bytes between its content and its
 /// closing brace.
-fn collect_block_ranges(module: &Module) -> Vec<(AstId, usize, usize)> {
-    struct Collector(Vec<(AstId, usize, usize)>);
+fn collect_block_ranges(module: &Module) -> Vec<(AstId, u32, u32)> {
+    struct Collector(Vec<(AstId, u32, u32)>);
     impl AstVisitor<'_> for Collector {
         fn visit_block(&mut self, b: &Block) {
             let after = b.stmts.last().map_or(b.span.start, |last| last.span().end);
@@ -358,7 +358,7 @@ pub fn populate_inner_tail(trivia: &mut TriviaMap, module: &Module) {
 
 /// AST-shape-free core of [`populate_inner_tail`]. Exposed for unit
 /// tests that construct synthetic block tables.
-fn populate_inner_tail_from_blocks(trivia: &mut TriviaMap, blocks: &[(AstId, usize, usize)]) {
+fn populate_inner_tail_from_blocks(trivia: &mut TriviaMap, blocks: &[(AstId, u32, u32)]) {
     let leading_ids: Vec<AstId> = trivia.leading.keys().copied().collect();
     for id in leading_ids {
         let comments = trivia.leading.remove(&id).expect("key was just listed");

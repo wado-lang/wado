@@ -27,7 +27,7 @@ use crate::gc_log;
 use crate::guest::create_config;
 #[cfg(not(feature = "cranelift"))]
 use crate::guest::run_config;
-use crate::guest::{Guest, GuestState, fuel_spent, host_linker, new_store};
+use crate::guest::{GuestState, fuel_spent, host_linker, new_store};
 use crate::options::{
     CliExit, CompileKnobOpt, DirGrants, HELP_SPEC, HostKnobOpt, LogLevel, NO_DIR_SPEC, OptLevel,
     OptSpec, OptsHelp, ParamOpt, ProfileMode, RuntimeKnobOpt, RuntimeKnobs, match_opt, next_arg,
@@ -38,6 +38,7 @@ use crate::path_search::find_program;
 use crate::process_host::ProcessGrant;
 use crate::sync::lock;
 use crate::ticker::Ticker;
+use crate::worker_host::{WorkerState, WorkersCtx};
 
 /// An option of `wado run` and the runners that no other subcommand shares.
 #[derive(Clone, Copy)]
@@ -577,7 +578,7 @@ impl RunEngine<'_> {
 /// Fails when the program does not load, traps or exits with an error, or when
 /// its profile cannot be written.
 #[cfg(feature = "cranelift")]
-pub async fn run<T: Guest>(
+pub async fn run<T: WorkerState>(
     runner: &str,
     wasm: &[u8],
     engine: &RunEngine<'_>,
@@ -601,7 +602,7 @@ pub async fn run<T: Guest>(
 /// # Errors
 ///
 /// As [`run`].
-pub async fn run_loaded<T: Guest>(
+pub async fn run_loaded<T: WorkerState>(
     runner: &str,
     engine: &RunEngine<'_>,
     configure: impl FnOnce(&mut Config),
@@ -614,7 +615,7 @@ pub async fn run_loaded<T: Guest>(
         .map_err(|e| run_error(&e))
 }
 
-async fn run_component<T: Guest>(
+async fn run_component<T: WorkerState>(
     runner: &str,
     run_engine: &RunEngine<'_>,
     configure: impl FnOnce(&mut Config),
@@ -632,6 +633,11 @@ async fn run_component<T: Guest>(
     linker.define_unknown_imports_as_traps(&component)?;
 
     let mut store = new_store(&engine, state, run_engine.knobs.max_memory);
+    store.data_mut().guest_mut().offer_workers(WorkersCtx::new(
+        &linker,
+        &component,
+        run_engine.knobs.max_memory,
+    )?);
     if run_engine.gc_log {
         gc_log::start();
     }

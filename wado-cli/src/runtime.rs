@@ -1,3 +1,6 @@
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
 use anyhow::Result;
 use wado_compiler::coverage::TestReport;
 use wasmtime::component::{Component, Linker};
@@ -12,6 +15,8 @@ use wado_host::guest::{GuestState, create_config, host_linker};
 pub use wado_host::guest::{Preopens, fuel_spent, new_store};
 pub use wado_host::options::{ProfileMode, parse_profile};
 use wado_host::process_host::ProcessGrant;
+use wado_host::sync::lock;
+use wado_host::worker_host::WorkerState;
 
 /// A guest under `wado`: what every host serves, plus what only `wado` itself
 /// reaches.
@@ -21,6 +26,10 @@ pub struct WasiState {
     eval: Option<EvalSession>,
     /// `wado test` only: what this store reported through `core:coverage`.
     coverage: TestReport,
+    /// `wado test` only: the runs of each region every store of the test's
+    /// tree counted, the test's own and its workers', which each adds to as it
+    /// ends.
+    tree_coverage: Arc<Mutex<BTreeMap<u32, i64>>>,
     /// `wado test` only: the regions this store measured through `core:fuel`.
     fuel_regions: Vec<FuelRegion>,
 }
@@ -33,12 +42,36 @@ impl From<GuestState> for WasiState {
             guest,
             eval: None,
             coverage: TestReport::default(),
+            tree_coverage: Arc::default(),
             fuel_regions: Vec::new(),
         }
     }
 }
 
+impl WorkerState for WasiState {
+    fn for_worker(&mut self) -> Self {
+        Self {
+            eval: self.eval.as_ref().map(EvalSession::for_worker),
+            tree_coverage: Arc::clone(&self.tree_coverage),
+            ..self.guest.for_worker().into()
+        }
+    }
+
+    fn report(&mut self) {
+        let mut reported = lock(&self.tree_coverage);
+        for (region, runs) in self.coverage.counts() {
+            *reported.entry(region).or_default() += runs;
+        }
+    }
+}
+
 impl WasiState {
+    /// Where every store of this one's tree adds what it counted as it ends,
+    /// this one included once it reports.
+    pub fn tree_coverage(&self) -> Arc<Mutex<BTreeMap<u32, i64>>> {
+        Arc::clone(&self.tree_coverage)
+    }
+
     /// See [`GuestState::new_no_inherit_env_with_preopens`]; `eval` is the
     /// store's handle on `core:eval`.
     #[must_use]

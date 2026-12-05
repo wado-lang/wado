@@ -11,7 +11,9 @@ use lexopt::Arg::Long;
 use wit_parser::{PackageId, PackageSourceMap, Resolve};
 
 use wado_compiler::WadoHost;
-use wado_from_idl::{Transformer, WadoCodeGenerator, naming::to_snake_case};
+use wado_from_idl::{
+    Transformer, WadoCodeGenerator, naming::to_snake_case, transform::package_version,
+};
 
 // Helper functions for lexopt argument parsing
 
@@ -274,11 +276,7 @@ fn run_directory_mode(
 
         let sources = package_sources(&source_map, current_pkg_id, &base_dir);
 
-        let version = pkg
-            .name
-            .version
-            .as_ref()
-            .map_or_else(|| "0.0.0".to_string(), std::string::ToString::to_string);
+        let version = package_version(&pkg.name);
 
         // Create a subdirectory for this package (e.g., wasi/filesystem/)
         let pkg_dir = output_dir.join(pkg_name.as_str());
@@ -331,15 +329,7 @@ fn run_directory_mode(
         }
 
         // Emit worlds file aggregating every world in this package
-        let mut worlds_module = wado_from_idl::WadoModule::new(pkg_name.clone(), version.clone());
-
-        for (world_name, world_id) in &pkg.worlds {
-            let world = transformer
-                .transform_world(*world_id)
-                .with_context(|| format!("Failed to transform world {world_name}"))?;
-            worlds_module.worlds.push(world);
-        }
-
+        let mut worlds_module = transformer.transform_worlds(current_pkg_id)?;
         if !worlds_module.worlds.is_empty() {
             worlds_module.source_files = sources;
             worlds_module.wado_host_bound = wado_host_bound;

@@ -150,9 +150,11 @@ pub(crate) fn document(ctx: &QueryContext, root: &str) -> ScipDocument {
 /// The declaration at `name_span` as hover renders it, its code fence
 /// stripped.
 fn signature(ctx: &QueryContext, name_span: &Span) -> Option<String> {
-    let line = u32::try_from(name_span.line - 1).expect("line fits in u32");
-    let column = u32::try_from(name_span.column - 1).expect("column fits in u32");
-    let hover = find_hover_opts(ctx, ctx.position_at(line, column), false)?;
+    let hover = find_hover_opts(
+        ctx,
+        ctx.position_at(zero_based(name_span.line), zero_based(name_span.column)),
+        false,
+    )?;
     let text = hover.contents.value;
     let code = text
         .strip_prefix("```wado\n")
@@ -161,8 +163,12 @@ fn signature(ctx: &QueryContext, name_span: &Span) -> Option<String> {
     Some(code.to_string())
 }
 
+fn zero_based(position: u32) -> u32 {
+    position.checked_sub(1).expect("a span position is 1-based")
+}
+
 fn scip_range(span: &Span) -> ScipRange {
-    let n = |v: usize| i32::try_from(v - 1).expect("position fits in i32");
+    let n = |v: u32| i32::try_from(zero_based(v)).expect("position fits in i32");
     if span.line == span.end_line {
         vec![n(span.line), n(span.column), n(span.end_column)]
     } else {

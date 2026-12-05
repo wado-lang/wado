@@ -77,6 +77,32 @@ pub fn git_worktree_relative(url: &str, version: &str, resolved_ref: &str) -> Op
     Some(format!("{repo}/.worktrees/{version}-{short}"))
 }
 
+/// Beside the worktree at `worktree_relative`, the marker written last once its
+/// checkout is complete, submodules aside.
+#[must_use]
+pub fn git_checkout_ready_relative(worktree_relative: &str) -> String {
+    format!("{worktree_relative}.ready")
+}
+
+/// Beside the worktree at `worktree_relative`, the directory holding one marker
+/// per package of it: see [`git_package_ready_relative`].
+#[must_use]
+pub fn git_package_markers_relative(worktree_relative: &str) -> String {
+    format!("{worktree_relative}.packages")
+}
+
+/// The marker written last once the package in `directory` of the worktree at
+/// `worktree_relative` can be read: checked out, with the submodules inside it
+/// and inside every package it reaches by `path`. `None` is the repository root.
+#[must_use]
+pub fn git_package_ready_relative(worktree_relative: &str, directory: Option<&str>) -> String {
+    let markers = git_package_markers_relative(worktree_relative);
+    match directory.map(|d| d.trim_matches('/')) {
+        Some(dir) if !dir.is_empty() => format!("{markers}/{dir}/.ready"),
+        Some(_) | None => format!("{markers}/.ready"),
+    }
+}
+
 /// Normalize a git URL to `{host}/{owner}/{repo}`, stripping a scheme, an
 /// optional `user@`, a trailing `.git`, and any trailing slash. Handles the
 /// scp-like `git@host:owner/repo` form (colon after the host) as well as URL

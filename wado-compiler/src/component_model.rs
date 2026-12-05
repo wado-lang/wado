@@ -738,6 +738,14 @@ pub struct WorldFunctionSite {
 }
 
 impl CmFunctionInfo {
+    /// Each parameter by its Wado name.
+    pub fn wado_params(&self) -> Vec<(String, Type)> {
+        self.params
+            .iter()
+            .map(|(name, _, ty)| (name.clone(), ty.clone()))
+            .collect()
+    }
+
     /// The core function this import lowers to.
     pub fn local_alias_name(&self) -> String {
         cm_import_alias(&self.cm_identifier())
@@ -1323,32 +1331,36 @@ impl InterfaceDeclTable {
         let methods = entry
             .methods
             .iter()
-            .map(|m| InterfaceExportMethod {
-                name: m.name.clone(),
-                is_async: m.is_async,
-                params: m
-                    .params
-                    .iter()
-                    .map(|(n, ty)| (n.clone(), registry.peel_cm_newtype(ty)))
-                    .collect(),
-                return_type: m
-                    .return_type
-                    .as_ref()
-                    .map(|ty| {
-                        unwrap_async_call_if_async(
-                            m.is_async,
-                            &Some(ty.clone()),
-                            &registry.type_decls,
-                        )
-                    })
-                    .unwrap_or(None)
-                    .or_else(|| m.return_type.clone()),
-            })
+            .map(|m| export_method(&m.name, m.is_async, &m.params, &m.return_type, registry))
             .collect();
         Some(InterfaceExportLookup {
             cm_interface_fq: entry.cm_interface_fq.clone(),
             methods,
         })
+    }
+}
+
+/// A function of an interface as a component exports it: each parameter's
+/// newtype peeled, and an `async` result the value its `AsyncCall` delivers.
+fn export_method(
+    name: &str,
+    is_async: bool,
+    params: &[(String, Type)],
+    return_type: &Option<Type>,
+    registry: &CmInterfaceRegistry,
+) -> InterfaceExportMethod {
+    InterfaceExportMethod {
+        name: name.to_string(),
+        is_async,
+        params: params
+            .iter()
+            .map(|(n, ty)| (n.clone(), registry.peel_cm_newtype(ty)))
+            .collect(),
+        return_type: return_type
+            .as_ref()
+            .map(|ty| unwrap_async_call_if_async(is_async, &Some(ty.clone()), &registry.type_decls))
+            .unwrap_or(None)
+            .or_else(|| return_type.clone()),
     }
 }
 
@@ -3813,6 +3825,28 @@ impl CmInterfaceRegistry {
                 functions: functions.clone(),
                 resource_type,
             }
+        })
+    }
+
+    /// The functions of the interface `fq` (`core:worker/respond@0.1.0`) as a
+    /// component exports them.
+    pub fn export_lookup(&self, fq: &str) -> Option<InterfaceExportLookup> {
+        let functions = self.interfaces.get(fq)?;
+        let methods = functions
+            .iter()
+            .map(|f| {
+                export_method(
+                    &f.method_name,
+                    f.is_async,
+                    &f.wado_params(),
+                    &f.return_type,
+                    self,
+                )
+            })
+            .collect();
+        Some(InterfaceExportLookup {
+            cm_interface_fq: fq.to_string(),
+            methods,
         })
     }
 

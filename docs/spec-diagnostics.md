@@ -604,10 +604,10 @@ Some standard library packages work only on a `wado` host, which links imports
 no other host supplies. Each binding module of the package says which host it
 needs with `#![wado_host_bound(…)]`:
 
-| Host        | Runs the component                                | Packages       |
-| ----------- | ------------------------------------------------- | -------------- |
-| `runtime`   | `wado run`, `wado test`, `wado serve`, `wado exe` | `core:process` |
-| `toolchain` | `wado run`, `wado test`, `wado serve`             | `core:eval`    |
+| Host        | Runs the component                                | Packages                                      |
+| ----------- | ------------------------------------------------- | --------------------------------------------- |
+| `runtime`   | `wado run`, `wado test`, `wado serve`, `wado exe` | `core:process`, `core:message`, `core:worker` |
+| `toolchain` | `wado run`, `wado test`, `wado serve`             | `core:eval`                                   |
 
 The `unportable_import` lint warns when a component built for a host that
 lacks such a module imports it. Only what the component imports counts: a

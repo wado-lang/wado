@@ -272,8 +272,13 @@ functionReturnType
     ;
 
 // 6.5
+// LOCAL: `(COLON typeParamBounds?)?` and the `whereClause?` after the type,
+// absent upstream. The Reference's production is `type IDENTIFIER
+// GenericParams? ( : Bounds? )? WhereClause? ( = Type WhereClause? )? ;`, and
+// "A type alias, when used as an associated type in a trait, must not include a
+// Type specification but may include Bounds."
 typeAlias
-    : KW_TYPE identifier genericParams? whereClause? (EQ type_)? SEMI
+    : KW_TYPE identifier genericParams? (COLON typeParamBounds?)? whereClause? (EQ type_ whereClause?)? SEMI
     ;
 
 // 6.6

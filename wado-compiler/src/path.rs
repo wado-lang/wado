@@ -75,6 +75,12 @@ fn split_root(path: &str) -> (String, &str) {
     (String::new(), path)
 }
 
+/// `true` for a path [`normalize`] roots: under `/` or a Windows drive.
+#[must_use]
+pub fn is_absolute(path: &str) -> bool {
+    !split_root(&path.replace('\\', "/")).0.is_empty()
+}
+
 /// Wado's relative-path notation matches gitignore / shell convention:
 /// `./` is "next to me" and `../` is "up one". Anything else is interpreted
 /// by the host (`core:`, `wasi:`, absolute, ...) and is not our concern.

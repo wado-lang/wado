@@ -1,0 +1,19 @@
+// An initializer that is no more than another global's name runs nothing past
+// that read, so a function the global holds may read the copy.
+
+global COUNTDOWN: fn(i32) -> i32 = countdown;
+
+global ALIAS: fn(i32) -> i32 = COUNTDOWN;
+
+fn countdown(n: i32) -> i32 {
+    if n == 0 {
+        return 0;
+    }
+    return 1 + ALIAS(n - 1);
+}
+
+global FROM_ALIAS: i32 = ALIAS(builtin::black_box(3));
+
+test {
+    assert FROM_ALIAS == 3;
+}

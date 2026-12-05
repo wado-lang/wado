@@ -1479,7 +1479,7 @@ impl<'a> PatternLowerer<'a> {
             .unwrap_or_else(ModuleSource::string);
         TirExpr::new(
             TirExprKind::method_call(
-                Box::new(receiver),
+                receiver,
                 FunctionRef {
                     module_source,
                     name: mangled_name,

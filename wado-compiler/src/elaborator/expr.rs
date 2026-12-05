@@ -4066,6 +4066,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
             return TypeTable::ERROR;
         }
+        // A target naming a type that did not resolve was reported where it
+        // was written, and no conversion reaches it.
+        if self.tysys.type_table.borrow().mentions_error(target_type) {
+            self.resolve_expr(&cast.expr, ctx, Some(target_type));
+            return TypeTable::ERROR;
+        }
         if !self.holds_written_hole(target_type) {
             return self.resolve_cast_to(cast, ctx, target_type);
         }
@@ -5807,12 +5813,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // same type or across a newtype boundary, records nothing, and reify
         // casts. Reported here rather than at the call, so an unreached
         // function is held to it too.
-        let converts_without_impl = self
-            .tysys
-            .type_table
-            .borrow()
-            .converts_without_impl(outer_err_type, inner_err_type);
-        if !converts_without_impl {
+        // A side naming a type that did not resolve is already reported, and
+        // no impl converts to or from it.
+        let needs_impl = {
+            let tt = self.tysys.type_table.borrow();
+            !tt.converts_without_impl(outer_err_type, inner_err_type)
+                && !tt.mentions_error(outer_err_type)
+                && !tt.mentions_error(inner_err_type)
+        };
+        if needs_impl {
             let from = {
                 let tt = self.tysys.type_table.borrow();
                 tt.compiler_trait_fq(CompilerItem::From)

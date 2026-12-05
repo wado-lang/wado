@@ -149,7 +149,7 @@ impl Formatter {
 
     async fn format(&self, markdown: &str) -> String {
         let mut builder = WasiCtx::builder();
-        random::fixed_seed(&mut builder);
+        random::fixed_seed(&mut builder, 0);
         builder.inherit_stderr();
         let mut store = guest_store(
             &self.engine,

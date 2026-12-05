@@ -9,7 +9,7 @@
 use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{ErrorKind, Read, Seek, SeekFrom};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use wado_compiler::remote::Integrity;
@@ -21,7 +21,9 @@ use wado_compiler::{
 pub mod discovery;
 pub mod prefetch;
 
-use discovery::{DependencyEntry, Disk, PackageFiles, absolutize, normalize_path, slash_separated};
+use discovery::{
+    DependencyEntry, Disk, PackageFiles, absolutize, normalize_path, relative_path, slash_separated,
+};
 
 /// Read the stdlib `wado-compiler` was built beside and hand it over, so a dev
 /// build serves what is on disk now and the compiler itself reads no file.
@@ -361,7 +363,8 @@ pub fn dependency_key(entry: &Path, base: &Path) -> String {
 /// `path` as the OS reaches it: its deepest existing ancestor with symlinks
 /// resolved, and the rest of it appended. A path nothing of which resolves (as
 /// on a host with no filesystem) is taken lexically.
-fn physical(path: &Path) -> PathBuf {
+#[must_use]
+pub fn physical(path: &Path) -> PathBuf {
     let path = absolutize(path);
     for ancestor in path.ancestors() {
         if let Ok(real) = std::fs::canonicalize(ancestor) {
@@ -526,40 +529,6 @@ fn manifest_path(dir: &Path) -> String {
         .join(wado_manifest::MANIFEST_FILENAME)
         .display()
         .to_string()
-}
-
-/// Lexical relative path from directory `from_dir` to file `to_file`. Both
-/// must be absolute; symlinks are not resolved.
-fn relative_path(from_dir: &Path, to_file: &Path) -> String {
-    let from = normalized_components(from_dir);
-    let to = normalized_components(to_file);
-    let common = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
-    let mut parts: Vec<String> = vec!["..".to_string(); from.len() - common];
-    parts.extend(to[common..].iter().cloned());
-    if parts.is_empty() {
-        ".".to_string()
-    } else {
-        parts.join("/")
-    }
-}
-
-fn normalized_components(p: &Path) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for comp in p.components() {
-        match comp {
-            Component::CurDir | Component::Prefix(_) => {}
-            Component::RootDir => out.push(String::new()),
-            Component::ParentDir => {
-                if matches!(out.last().map(String::as_str), None | Some("..")) {
-                    out.push("..".to_string());
-                } else {
-                    out.pop();
-                }
-            }
-            Component::Normal(s) => out.push(s.to_string_lossy().into_owned()),
-        }
-    }
-    out
 }
 
 #[cfg(test)]

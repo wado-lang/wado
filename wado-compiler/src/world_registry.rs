@@ -9,8 +9,10 @@
 use crate::hashmap::IndexMap;
 
 use crate::ast::{
-    Attribute, CmImport, Type, WorldDecl, WorldExport, WorldExportFn, WorldImport, cm_import_of,
+    Attribute, CmImport, Type, WorldDecl, WorldExport, WorldExportFn, WorldImport,
+    cm_function_path, cm_import_of,
 };
+use crate::component_model::CmInterfaceRegistry;
 use crate::defs::DefId;
 use crate::kiln::GENERATOR_WORLD_FQ;
 use crate::module_source::ModuleSource;
@@ -210,6 +212,72 @@ pub struct ExportMapping {
     pub function: DefId,
     /// That function's name, for diagnostics.
     pub function_name: String,
+}
+
+/// The interface a worker runs. A component that takes a worker's entry
+/// exports it beside whichever world is selected, so every instance of the
+/// program can serve as a worker.
+pub const WORKER_RESPOND_FQ: &str = "core:worker/respond@0.1.0";
+
+/// The exports of [`WORKER_RESPOND_FQ`].
+pub fn worker_exports(registry: &CmInterfaceRegistry) -> Vec<WorldExportInfo> {
+    let lookup = registry
+        .export_lookup(WORKER_RESPOND_FQ)
+        .expect("the stdlib registers the interface `core:worker` serves");
+    let fq = lookup.cm_interface_fq;
+    lookup
+        .methods
+        .into_iter()
+        .map(|method| WorldExportInfo {
+            name: method.name,
+            is_async: method.is_async,
+            params: method.params,
+            return_type: method.return_type,
+            from_interface_fq: Some(fq.clone()),
+            reexport_origin: None,
+        })
+        .collect()
+}
+
+/// An export of the component.
+#[derive(Debug, Clone, Copy)]
+pub enum ComponentExport<'a> {
+    /// One the selected world declares.
+    World(&'a WorldExportInfo),
+    /// One of [`worker_exports`], exported beside the world's.
+    Interface(&'a WorldExportInfo),
+}
+
+impl<'a> ComponentExport<'a> {
+    #[must_use]
+    pub fn info(self) -> &'a WorldExportInfo {
+        match self {
+            Self::World(info) | Self::Interface(info) => info,
+        }
+    }
+
+    /// What tells it apart from the component's other exports, and names its
+    /// binding: a world's own `respond` and `core:worker/respond`'s are two.
+    #[must_use]
+    pub fn key(self) -> String {
+        match self {
+            Self::World(info) => info.name.clone(),
+            Self::Interface(info) => cm_function_path(self.interface_fq(), &info.name),
+        }
+    }
+
+    /// Whether the selected world declares it.
+    #[must_use]
+    pub fn is_world(self) -> bool {
+        matches!(self, Self::World(_))
+    }
+
+    fn interface_fq(self) -> &'a str {
+        self.info()
+            .from_interface_fq
+            .as_deref()
+            .expect("an interface's export names the interface")
+    }
 }
 
 /// Every `export(World::name)` in the entry module.

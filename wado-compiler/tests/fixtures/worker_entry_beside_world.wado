@@ -1,0 +1,24 @@
+// A program that starts a worker exports `core:worker/respond` beside what
+// the selected world exports. An entry may come from any of its modules, and
+// reach `spawn` through a parameter.
+#[allow(unportable_import)]
+use { spawn, SpawnError, Worker } from "core:worker";
+#[allow(unportable_import)]
+use { Message, Responder } from "core:message";
+use { tripled } from "./sub/worker_entry_dep.wado";
+
+fn start(entry: fn(Message) -> Message) -> Result<Responder, SpawnError> with Worker {
+    return spawn(entry);
+}
+
+export fn run() with Worker {
+    let _ = start(tripled);
+}
+
+__DATA__
+{
+    "compile_only": true,
+    "wat_lines": [
+        {"contains": ["(export", "\"core:worker/respond@0.1.0\""]}
+    ]
+}

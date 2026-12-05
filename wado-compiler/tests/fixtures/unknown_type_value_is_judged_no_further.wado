@@ -1,0 +1,35 @@
+// A value whose type names no type is judged no further: the unknown name is
+// the one report, not the walk or the call it reaches.
+
+fn walk(xs: List<Nope>) {
+    for let x of xs {
+        let _y = x;
+    }
+}
+
+fn call(n: Gone) {
+    let _m = n.method();
+}
+
+fn cast_then_call(x: i32) {
+    let _v = (x as Result<i32, Lost>).unwrap().method();
+}
+
+fn through_cell(c: Shared<Vanished>) {
+    let _m = c.method();
+}
+
+test {
+    let ys: List<Missing> = [];
+    for let y of ys {
+        let _z = y;
+    }
+}
+
+__DATA__
+{
+    "compile_error": "unknown type '",
+    "compile_error_count": 5,
+    "compile_errors_contains": ["unknown type 'Nope'", "unknown type 'Gone'", "unknown type 'Lost'", "unknown type 'Vanished'", "unknown type 'Missing'"],
+    "compile_errors_not_contains": ["cannot walk", "no method"]
+}

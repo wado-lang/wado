@@ -10,7 +10,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::{test_export_name, to_cm_name};
 use crate::package::TestSelection;
 use crate::tir::TirTest;
-use crate::world_registry::{GuestCallback, WorldExportInfo, WorldInfo, WorldRegistry};
+use crate::world_registry::{ComponentExport, GuestCallback};
 use wasm_encoder::PrimitiveValType;
 
 /// Plan for the Component Model structure.
@@ -59,8 +59,8 @@ impl ComponentPlan {
 /// A world export to create at the component boundary.
 #[derive(Debug, Clone)]
 pub struct WorldExportPlan {
-    /// Export function name (e.g., "run", "handle"). Used as-is for the core
-    /// module alias (`{name}-core`).
+    /// The export's [`ComponentExport::key`] (e.g., "run", "handle"), which
+    /// the core module exports its binding under.
     pub name: String,
     /// The CM extern name for the component boundary, `to_cm_name(name)`.
     /// Computed here so codegen emits the plan as-is rather than knowing a name
@@ -188,33 +188,28 @@ pub struct TestExportPlan {
 /// during WIR translation via `WirContext::ensure_canonical`.
 pub fn build_component_plan(
     is_test_world: bool,
-    target_world: &str,
+    exports: &[ComponentExport<'_>],
     tests: &[TirTest],
     test_selection: &TestSelection,
     export_binding_names: &IndexMap<String, String>,
     post_return_binding_names: &IndexMap<String, String>,
-    world_registry: &WorldRegistry,
     cm_interface_registry: &CmInterfaceRegistry,
-    lib_world: Option<&WorldInfo>,
     is_lib_world: bool,
     host_core_exports: &[String],
     guest_callbacks: &[GuestCallback],
 ) -> ComponentPlan {
-    // Build world exports from registry.
-    // For the test world, there are no world exports — only test exports.
-    let world_exports = if is_test_world {
-        vec![]
-    } else {
-        build_world_export_plans(
-            target_world,
-            export_binding_names,
-            post_return_binding_names,
-            world_registry,
-            cm_interface_registry,
-            lib_world,
-            is_lib_world,
-        )
-    };
+    let world_exports = exports
+        .iter()
+        .map(|&export| {
+            build_world_export_plan(
+                export,
+                export_binding_names,
+                post_return_binding_names,
+                cm_interface_registry,
+                is_lib_world,
+            )
+        })
+        .collect();
 
     // Build test exports (only when targeting the test world)
     let test_exports: Vec<TestExportPlan> = if is_test_world {
@@ -267,101 +262,84 @@ pub fn build_component_plan(
     }
 }
 
-/// Build world export plans from the world registry.
-fn build_world_export_plans(
-    target_world: &str,
+/// The plan of `component_export`. A library world's own exports are lifted
+/// as a library's; an interface exported on its own names the types of the
+/// interfaces it uses, as a WASI world's export does.
+fn build_world_export_plan(
+    component_export: ComponentExport<'_>,
     export_binding_names: &IndexMap<String, String>,
     post_return_binding_names: &IndexMap<String, String>,
-    world_registry: &WorldRegistry,
     cm_interface_registry: &CmInterfaceRegistry,
-    lib_world: Option<&WorldInfo>,
     is_lib_world: bool,
-) -> Vec<WorldExportPlan> {
-    // The synthesized library world (`--lib`) takes priority over the static
-    // registry, which cannot hold a per-package world.
-    let world = lib_world.or_else(|| world_registry.get(target_world));
-    let exports: Vec<WorldExportInfo> = world.map(|w| w.exports.clone()).unwrap_or_else(|| {
-        // Fallback to a default run export for unknown worlds
-        vec![WorldExportInfo {
-            name: "run".to_string(),
-            is_async: true,
-            params: vec![],
-            return_type: None,
-            from_interface_fq: None,
-            reexport_origin: None,
-        }]
-    });
+) -> WorldExportPlan {
+    let export = component_export.info();
+    let key = component_export.key();
+    let is_lib_world = is_lib_world && component_export.is_world();
+    // Use export adapter if one was synthesized by synthesis::cm_binding
+    let core_func_name = export_binding_names
+        .get(&key)
+        .cloned()
+        .unwrap_or_else(|| key.clone());
+    let post_return_core_name = post_return_binding_names.get(&key).cloned();
 
-    exports
-        .into_iter()
-        .map(|export| {
-            // Use export adapter if one was synthesized by synthesis::cm_binding
-            let core_func_name = export_binding_names
-                .get(&export.name)
-                .cloned()
-                .unwrap_or_else(|| export.name.clone());
-            let post_return_core_name = post_return_binding_names.get(&export.name).cloned();
-
-            // Library exports carry their raw Wado types; codegen builds the
-            // CM value types (and the named types they reference) top-level via
-            // the CM type engine. The WASI worlds resolve to `CmExportType`
-            // here via the registry-backed `resolve_cm_export_type`, whose set
-            // of recognised shapes is the WASI export surface only.
-            // A parameter crosses under its CM name: a Wado parameter is
-            // snake_case, and a WASI world's is kebab already.
-            let (cm_params, cm_result, param_types, result_type) = if is_lib_world {
+    // Library exports carry their raw Wado types; codegen builds the
+    // CM value types (and the named types they reference) top-level via
+    // the CM type engine. The WASI worlds resolve to `CmExportType`
+    // here via the registry-backed `resolve_cm_export_type`, whose set
+    // of recognised shapes is the WASI export surface only.
+    // A parameter crosses under its CM name: a Wado parameter is
+    // snake_case, and a WASI world's is kebab already.
+    let (cm_params, cm_result, param_types, result_type) = if is_lib_world {
+        (
+            Vec::new(),
+            Some(CmExportType::Unit),
+            export
+                .params
+                .iter()
+                .map(|(name, ty)| (to_cm_name(name), ty.clone()))
+                .collect(),
+            export.return_type.clone(),
+        )
+    } else {
+        let cm_params = export
+            .params
+            .iter()
+            .map(|(name, ty)| {
                 (
-                    Vec::new(),
-                    Some(CmExportType::Unit),
-                    export
-                        .params
-                        .iter()
-                        .map(|(name, ty)| (to_cm_name(name), ty.clone()))
-                        .collect(),
-                    export.return_type.clone(),
+                    to_cm_name(name),
+                    resolve_cm_export_type(ty, cm_interface_registry),
                 )
-            } else {
-                let cm_params = export
-                    .params
-                    .iter()
-                    .map(|(name, ty)| {
-                        (
-                            to_cm_name(name),
-                            resolve_cm_export_type(ty, cm_interface_registry),
-                        )
-                    })
-                    .collect();
-                let cm_result = Some(
-                    export
-                        .return_type
-                        .as_ref()
-                        .map(|ty| resolve_cm_export_type(ty, cm_interface_registry))
-                        .unwrap_or(CmExportType::Unit),
-                );
-                (cm_params, cm_result, Vec::new(), None)
-            };
+            })
+            .collect();
+        let cm_result = Some(
+            export
+                .return_type
+                .as_ref()
+                .map(|ty| resolve_cm_export_type(ty, cm_interface_registry))
+                .unwrap_or(CmExportType::Unit),
+        );
+        (cm_params, cm_result, Vec::new(), None)
+    };
 
-            WorldExportPlan {
-                from_interface_fq: export.from_interface_fq.clone(),
-                cm_export_name: to_cm_name(&export.name),
-                name: export.name,
-                core_func_name,
-                is_async: export.is_async,
-                cm_params,
-                cm_result,
-                param_types,
-                result_type,
-                // A non-`async` export uses the synchronous lift; the canon
-                // lift's async-ness must match the export's function type
-                // (`.async_(is_async)`). This covers non-async `--lib` exports.
-                // `async` exports (WASI CLI / HTTP, the kiln generator's
-                // `generate`, async lib exports) keep the `task.return` lift.
-                sync_lift: !export.is_async,
-                post_return_core_name,
-                is_lib: is_lib_world,
-            }
-        })
-        .collect()
+    WorldExportPlan {
+        from_interface_fq: export.from_interface_fq.clone(),
+        cm_export_name: to_cm_name(&export.name),
+        name: key,
+        core_func_name,
+        is_async: export.is_async,
+        cm_params,
+        cm_result,
+        param_types,
+        result_type,
+        // A non-`async` export uses the synchronous lift; the canon
+        // lift's async-ness must match the export's function type
+        // (`.async_(is_async)`). This covers non-async `--lib` exports.
+        // `async` exports (WASI CLI / HTTP, the kiln generator's
+        // `generate`, async lib exports) keep the `task.return` lift.
+        sync_lift: !export.is_async,
+        post_return_core_name,
+        is_lib: is_lib_world,
+    }
 }
 
 /// Resolve a Wado [`Type`] reachable from a world export signature into its

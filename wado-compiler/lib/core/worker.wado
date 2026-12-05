@@ -1,0 +1,63 @@
+#![stdlib("core:worker")]
+//! Runs work on the host's other cores.
+//!
+//! Write the work as a function from one `core:message` `Message` to another,
+//! and start a worker running it with [`spawn`]. Send it requests through the
+//! `Responder` that comes back:
+//!
+//! ```wado
+//! fn experts(request: Message) -> Message { ... }
+//!
+//! let worker = spawn(experts)?;
+//! let answer = worker.request(encode(&rows)?).wait()?;
+//! ```
+//!
+//! A worker shares nothing with the program, so what it works on comes in its
+//! requests. It keeps what it holds between them: send a worker its share of
+//! the data in its first request, and only the work in the later ones.
+//!
+//! To use every core, start [`available_parallelism`] workers and send each a
+//! share. Combine their answers in an order the worker count does not change,
+//! or the result changes with the machine: a float sum taken in another order
+//! rounds otherwise.
+//!
+//! [Workers and Messages](./spec-workers.md) states what a worker does.
+
+use { Message, Responder } from "core:message/types.wado";
+
+pub use { SpawnError, Worker } from "core:worker/worker.wado";
+
+/// How many workers the host runs in parallel. The answer is fixed for the
+/// guest's lifetime.
+pub fn available_parallelism() -> i32 with Worker {
+    return Worker::available_parallelism() as i32;
+}
+
+/// Starts a worker, which answers each request sent to the responder with
+/// `entry`.
+pub fn spawn<effect E>(entry: fn(Message) -> Message with E) -> Result<Responder, SpawnError> with Worker {
+    let Some(index) = entry_index(entry) else {
+        panic(
+            "a worker's entry is a function the program declares, neither a closure nor a generic function's instance",
+        );
+    };
+    return Worker::spawn(index);
+}
+
+/// Where `entry` is among the functions the program takes as a worker's entry.
+/// The compiler writes the body where the program takes one; this body is what
+/// a program taking none answers.
+#[coverage(off)]
+fn entry_index<effect E>(entry: fn(Message) -> Message with E) -> Option<u32> {
+    // A program that starts a worker keeps `respond`, which nothing it writes
+    // calls.
+    let _ = respond;
+    return null;
+}
+
+/// What the entry at `index` answers `request` with. The compiler writes the
+/// body, and exports it as `core:worker/respond`.
+#[coverage(off)]
+fn respond(index: u32, request: Message) -> Message {
+    unreachable();
+}

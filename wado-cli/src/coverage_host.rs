@@ -239,16 +239,16 @@ impl CoverageRun {
         Some(Registration { report, registered })
     }
 
-    /// Record what `test` ran in the plans `registration` names.
-    pub fn record(&self, registration: &Registration, report: &TestReport, test: &str) {
-        let counts = report.counts();
+    /// Record `counts`, the runs of each region `test` ran, in the plans
+    /// `registration` names.
+    pub fn record(&self, registration: &Registration, counts: &BTreeMap<u32, i64>, test: &str) {
         // A profile names no test.
         let test = matches!(self.measurement, Measurement::Coverage(_)).then_some(test);
         if let Ok(reports) = lock(&self.reports).as_mut() {
             reports
                 .get_mut(&registration.report)
                 .expect("`register` added the report")
-                .record(&registration.registered, &counts, test);
+                .record(&registration.registered, counts, test);
         }
     }
 

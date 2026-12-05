@@ -1380,6 +1380,12 @@ impl ModuleSource {
         matches!(self, Self::Core { name } if name == "builtin")
     }
 
+    /// Check if this is the `core:worker` module.
+    #[must_use]
+    pub fn is_core_worker(&self) -> bool {
+        matches!(self, Self::Core { name } if name == "worker")
+    }
+
     /// Whether declarations here are compiler intrinsics rather than compiled
     /// source: `core:builtin` and the bundled wasm assets.
     #[must_use]

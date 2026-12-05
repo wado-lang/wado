@@ -447,18 +447,26 @@ pub struct Token {
     pub span: Span,
 }
 
+/// The largest source, in bytes, whose positions a [`Span`] holds. Every AST,
+/// TIR and NIR node carries one or more, so a field is a `u32`, not a `usize`.
+/// One short of `u32::MAX`: a 1-based exclusive end line or column runs one
+/// past the length.
+pub const MAX_SOURCE_LEN: usize = u32::MAX as usize - 1;
+
+const _: () = assert!(size_of::<Span>() == 28);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Span {
-    pub start: usize,
-    pub end: usize,
-    pub line: usize,
-    pub column: usize,
-    pub end_line: usize,
+    pub start: u32,
+    pub end: u32,
+    pub line: u32,
+    pub column: u32,
+    pub end_line: u32,
     /// 1-based column of the first position past the end of the token (exclusive end).
     /// For a single-line ASCII token, this equals `column + (end - start)`.
     /// For multi-line or multi-byte content, callers must supply the value explicitly
     /// via `Span::with_end`; lexer tracks this via its own cursor state.
-    pub end_column: usize,
+    pub end_column: u32,
     /// The parse whose text these offsets index, so a location stays whole
     /// however far it travels from the walk that read it.
     /// [`crate::ast::AstIdSpace::FRESH`] for a synthesized span, which indexes
@@ -484,13 +492,20 @@ impl Span {
     /// `[line:column, end_line:end_column)`.
     #[must_use]
     pub fn contains(&self, line: usize, column: usize) -> bool {
-        (self.line, self.column) <= (line, column)
-            && (line, column) < (self.end_line, self.end_column)
+        let at = (line, column);
+        (widen(self.line), widen(self.column)) <= at
+            && at < (widen(self.end_line), widen(self.end_column))
     }
 
     #[must_use]
     pub fn byte_len(&self) -> usize {
-        self.end.saturating_sub(self.start)
+        widen(self.end.saturating_sub(self.start))
+    }
+
+    /// The byte offsets this span covers, to slice the text it indexes.
+    #[must_use]
+    pub fn range(&self) -> std::ops::Range<usize> {
+        widen(self.start)..widen(self.end)
     }
 
     /// The positions this span runs between — the inverse of
@@ -499,14 +514,14 @@ impl Span {
     pub fn bounds(&self) -> (Position, Position) {
         (
             Position {
-                offset: self.start,
-                line: self.line,
-                column: self.column,
+                offset: widen(self.start),
+                line: widen(self.line),
+                column: widen(self.column),
             },
             Position {
-                offset: self.end,
-                line: self.end_line,
-                column: self.end_column,
+                offset: widen(self.end),
+                line: widen(self.end_line),
+                column: widen(self.end_column),
             },
         )
     }
@@ -526,15 +541,7 @@ impl Span {
     /// `end_column` defaults to `column + (end - start)`, which is correct for
     /// single-line tokens whose byte length equals their column width.
     pub fn new(start: usize, end: usize, line: usize, column: usize) -> Self {
-        Self {
-            start,
-            end,
-            line,
-            column,
-            end_line: line,
-            end_column: column + (end - start),
-            space: AstIdSpace::FRESH,
-        }
+        Self::with_end(start, end, line, column, line, column + (end - start))
     }
 
     /// Create a span with explicit end line and end column (1-based, exclusive).
@@ -548,17 +555,17 @@ impl Span {
         end_column: usize,
     ) -> Self {
         Self {
-            start,
-            end,
-            line,
-            column,
-            end_line,
-            end_column,
+            start: narrow(start),
+            end: narrow(end),
+            line: narrow(line),
+            column: narrow(column),
+            end_line: narrow(end_line),
+            end_column: narrow(end_column),
             space: AstIdSpace::FRESH,
         }
     }
 
-    pub fn end_line(&self) -> usize {
+    pub fn end_line(&self) -> u32 {
         self.end_line
     }
 
@@ -579,4 +586,16 @@ impl Span {
         self.space = space;
         self
     }
+}
+
+/// A position as a [`Span`] holds it. The lexer refuses a source past
+/// [`MAX_SOURCE_LEN`], so every position in one fits.
+fn narrow(position: usize) -> u32 {
+    u32::try_from(position).expect("the lexer refuses a source past MAX_SOURCE_LEN")
+}
+
+/// A [`Span`] position as the `usize` text is indexed by.
+#[must_use]
+pub fn widen(position: u32) -> usize {
+    position as usize
 }

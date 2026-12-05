@@ -270,7 +270,9 @@ pub fn adler32_init() -> u32 {
 ///
 /// `adler1` and `adler2` are the checksums of the first and second segments;
 /// `len2` is the length of the second segment.
-pub fn adler32_combine(adler1: u32, adler2: u32, len2: i32) -> u32 {
+pub fn adler32_combine(adler1: u32, adler2: u32, len2: i32) -> u32
+    contract len2 >= 0
+{
     let base: u32 = 65521;
     let rem = (len2 % 65521) as u32;
 
@@ -363,8 +365,10 @@ fn gf2_matrix_square(square: &mut List<u32>, mat: &List<u32>) {
 ///
 /// `crc1` and `crc2` are the checksums of the first and second segments;
 /// `len2` is the length of the second segment.
-pub fn crc32_combine(crc1: u32, crc2: u32, len2: i32) -> u32 {
-    if len2 <= 0 {
+pub fn crc32_combine(crc1: u32, crc2: u32, len2: i32) -> u32
+    contract len2 >= 0
+{
+    if len2 == 0 {
         return crc1;
     }
 

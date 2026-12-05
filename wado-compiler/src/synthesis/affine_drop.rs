@@ -955,7 +955,7 @@ fn drop_value(scrutinee: TirExpr, type_id: TypeId, cx: &mut Cx) -> Vec<TirStmt> 
 
 fn call_drop_impl(scrutinee: TirExpr, drop_impl: &FunctionRef) -> TirStmt {
     expr_stmt(TirExpr::new(
-        TirExprKind::method_call(Box::new(scrutinee), drop_impl.clone(), vec![], vec![]),
+        TirExprKind::method_call(scrutinee, drop_impl.clone(), vec![], vec![]),
         TypeTable::UNIT,
         synth_span(),
     ))

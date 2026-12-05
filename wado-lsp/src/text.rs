@@ -127,9 +127,10 @@ pub(crate) fn line_without_terminator(line: &str) -> &str {
 #[must_use]
 pub fn span_to_range(span: &Span, source: Option<&str>, encoding: PositionEncoding) -> Range {
     let lines = source.map(LineIndex::new);
+    let (start, end) = span.bounds();
     range_from_codepoints(
-        (span.line, span.column),
-        (span.end_line, span.end_column),
+        (start.line, start.column),
+        (end.line, end.column),
         lines.as_ref(),
         encoding,
     )
@@ -171,9 +172,10 @@ pub(crate) fn span_to_range_indexed(
     lines: &LineIndex<'_>,
     encoding: PositionEncoding,
 ) -> Range {
+    let (start, end) = span.bounds();
     range_from_codepoints(
-        (span.line, span.column),
-        (span.end_line, span.end_column),
+        (start.line, start.column),
+        (end.line, end.column),
         Some(lines),
         encoding,
     )

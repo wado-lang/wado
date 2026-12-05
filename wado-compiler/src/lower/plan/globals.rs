@@ -49,6 +49,37 @@ struct InitSite {
     /// Where a cycle through this initializer is reported.
     span: Span,
     refs: BodyRefs,
+    /// What the initializer's value is, where it is no more than a name: it
+    /// runs nothing past reading a global, and whatever reads this one may call
+    /// the function it holds.
+    held: Option<Held>,
+}
+
+/// A value an initializer is no more than.
+enum Held {
+    /// A function's name.
+    Function(Box<FunctionId>),
+    /// Another global's name: a copy of what that one holds.
+    Global(GlobalKey),
+}
+
+/// What an initializer's whole value holds, where it is no more than a name.
+fn held_value(value: &TirExpr) -> Option<Held> {
+    match &value.kind {
+        TirExprKind::FuncRef {
+            module_source,
+            name,
+            ..
+        } => Some(Held::Function(Box::new(FunctionId::free(
+            module_source,
+            name,
+        )))),
+        TirExprKind::GlobalVarGet {
+            module_source,
+            name,
+        } => Some(Held::Global((module_source.clone(), name.clone()))),
+        _ => None,
+    }
 }
 
 /// Reject a cycle among the initializers monomorphization kept, the entry
@@ -76,6 +107,12 @@ pub fn check_init_order(flat: &FlatPackage, errors: &dyn ErrorSink) -> Result<()
                 module_source: func.module_source.clone(),
                 span: value.span,
                 refs,
+                // A statement ahead of the return may call what it returns.
+                held: if body.stmts.len() == 1 {
+                    held_value(value)
+                } else {
+                    None
+                },
             })
         })
         .collect();
@@ -195,6 +232,7 @@ pub fn extract(flat: &mut FlatPackage) {
                 module_source: init.module_source.clone(),
                 span: init.value.span,
                 refs,
+                held: held_value(&init.value),
             }
         })
         .collect();
@@ -400,6 +438,11 @@ fn global_refs_by_function(
 /// path-insensitive, as Go's is: a reference only some executions take orders the
 /// initializer the same as one they all take, and a cycle among them is an
 /// error even where no execution would close it.
+///
+/// An initializer that is no more than a function's or a global's name runs
+/// nothing past that read, so it depends on nothing through the function the
+/// name holds. One that reads such a global may call the function, and depends
+/// on what the function reaches instead.
 fn init_dependencies(
     sites: &[InitSite],
     refs_by_function: &IndexMap<FunctionId, IndexSet<GlobalKey>>,
@@ -409,22 +452,85 @@ fn init_dependencies(
         .enumerate()
         .map(|(i, site)| ((site.module_source.clone(), site.global.clone()), i))
         .collect();
-    sites
+    let indices = |keys: &mut dyn Iterator<Item = &GlobalKey>| -> IndexSet<usize> {
+        keys.filter_map(|key| key_to_idx.get(key).copied())
+            .collect()
+    };
+    // What calling the function each global holds may reach.
+    let mut reached_by_call: Vec<IndexSet<usize>> = sites
+        .iter()
+        .map(|site| match &site.held {
+            Some(Held::Function(func)) => {
+                indices(&mut refs_by_function.get(&**func).into_iter().flatten())
+            }
+            Some(Held::Global(_)) | None => IndexSet::default(),
+        })
+        .collect();
+    let copied: Vec<(usize, usize)> = sites
+        .iter()
+        .enumerate()
+        .filter_map(|(i, site)| match &site.held {
+            Some(Held::Global(key)) => Some((i, *key_to_idx.get(key)?)),
+            Some(Held::Function(_)) | None => None,
+        })
+        .collect();
+    close(&mut reached_by_call, |reached| {
+        copied
+            .iter()
+            .map(|&(copy, original)| (copy, reached[original].iter().copied().collect()))
+            .collect()
+    });
+
+    let mut deps: Vec<IndexSet<usize>> = sites
         .iter()
         .map(|site| {
             let scan = &site.refs;
             let via_calls = scan
                 .callees
                 .iter()
+                .filter(|&callee| {
+                    !matches!(&site.held, Some(Held::Function(func)) if **func == *callee)
+                })
                 .filter_map(|callee| refs_by_function.get(callee))
                 .flatten();
-            scan.globals
-                .iter()
-                .chain(via_calls)
-                .filter_map(|key| key_to_idx.get(key).copied())
-                .collect()
+            indices(&mut scan.globals.iter().chain(via_calls))
         })
-        .collect()
+        .collect();
+    // Only an initializer that is more than a name may call what it reads.
+    let callers: Vec<usize> = (0..sites.len())
+        .filter(|&i| sites[i].held.is_none())
+        .collect();
+    close(&mut deps, |deps| {
+        callers
+            .iter()
+            .map(|&caller| {
+                let more = deps[caller]
+                    .iter()
+                    .flat_map(|&dep| reached_by_call[dep].iter().copied())
+                    .collect();
+                (caller, more)
+            })
+            .collect()
+    });
+    deps
+}
+
+/// Add to each set what `step` returns for it until a step adds nothing.
+fn close(
+    sets: &mut [IndexSet<usize>],
+    step: impl Fn(&[IndexSet<usize>]) -> Vec<(usize, Vec<usize>)>,
+) {
+    loop {
+        let mut changed = false;
+        for (at, more) in step(sets) {
+            for item in more {
+                changed |= sets[at].insert(item);
+            }
+        }
+        if !changed {
+            return;
+        }
+    }
 }
 
 /// Kahn's algorithm: each node after every one in its `deps`, ties in index

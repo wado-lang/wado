@@ -7,14 +7,15 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
 use wado_lsp::host::discovery::{
     Disk, PackageFiles, absolutize, keyed_lib_entry, resolve_member_manifest, slash_separated,
 };
-use wado_manifest::{GitTagInfo, MANIFEST_FILENAME, Manifest, ProviderError};
+use wado_lsp::host::physical;
+use wado_manifest::{DependencySource, GitTagInfo, MANIFEST_FILENAME, Manifest, ProviderError};
 
 use crate::cache::{hold, root};
 use crate::discover::checkout_root;
@@ -144,35 +145,244 @@ impl PackageFiles for Commit<'_> {
     }
 }
 
-/// Materialize a per-version worktree at `sha` under the Wado root, returning its
-/// absolute path. Idempotent: a valid warm worktree (see [`worktree_is_valid`])
-/// is reused lock-free; a missing or partial one is rebuilt under the per-repo
-/// lock, re-checking in case another process finished while we waited.
-pub fn materialize(url: &str, version: &str, sha: &str) -> Result<PathBuf, ProviderError> {
-    let repo_rel = repo_relative(url)?;
-    let worktree_rel = wado_manifest::cache::git_worktree_relative(url, version, sha)
-        .ok_or_else(|| bad_url(url))?;
-    let root = wado_root()?;
-    let worktree = root.join(&worktree_rel);
-    if worktree_is_valid(&worktree) {
+/// Where one commit of a git dependency lives under the Wado root.
+struct Checkout {
+    root: PathBuf,
+    repo_rel: String,
+    worktree_rel: String,
+}
+
+impl Checkout {
+    fn locate(url: &str, version: &str, sha: &str) -> Result<Self, ProviderError> {
+        Ok(Self {
+            root: wado_root()?,
+            repo_rel: repo_relative(url)?,
+            worktree_rel: wado_manifest::cache::git_worktree_relative(url, version, sha)
+                .ok_or_else(|| bad_url(url))?,
+        })
+    }
+
+    fn worktree(&self) -> PathBuf {
+        self.root.join(&self.worktree_rel)
+    }
+
+    /// Written last once the checkout is whole, so a partial one (a concurrent
+    /// or crashed `worktree add`) is never taken for a warm hit.
+    fn checkout_marker(&self) -> PathBuf {
+        self.root
+            .join(wado_manifest::cache::git_checkout_ready_relative(
+                &self.worktree_rel,
+            ))
+    }
+
+    fn checked_out(&self) -> bool {
+        self.worktree().is_dir() && self.checkout_marker().is_file()
+    }
+
+    fn package_marker(&self, directory: Option<&str>) -> PathBuf {
+        self.root
+            .join(wado_manifest::cache::git_package_ready_relative(
+                &self.worktree_rel,
+                directory,
+            ))
+    }
+}
+
+/// Check out a per-version worktree at `sha` under the Wado root, with no
+/// submodule. Idempotent: a complete warm worktree is reused lock-free; a
+/// missing or partial one is rebuilt under the per-repo lock, re-checking in
+/// case another process finished while we waited.
+fn check_out(url: &str, version: &str, sha: &str) -> Result<Checkout, ProviderError> {
+    let checkout = Checkout::locate(url, version, sha)?;
+    if !checkout.checked_out() {
+        let _lock = lock_repo(&checkout.repo_rel)?;
+        if !checkout.checked_out() {
+            let repo = checkout.root.join(&checkout.repo_rel);
+            ensure_repo(url, &repo)?;
+            ensure_commit(url, &repo, sha)?;
+            rebuild_worktree(&repo, &checkout, sha)?;
+        }
+    }
+    Ok(checkout)
+}
+
+/// [`check_out`], then check out the submodules the package in `directory`
+/// reads (see [`check_out_package_submodules`]), returning the worktree's
+/// absolute path. The rest of the repository's submodules stay out: a
+/// monorepo's vendored test suites are not its packages' source.
+pub fn materialize_package(
+    url: &str,
+    version: &str,
+    sha: &str,
+    directory: Option<&str>,
+) -> Result<PathBuf, ProviderError> {
+    let checkout = check_out(url, version, sha)?;
+    let worktree = checkout.worktree();
+    let marker = checkout.package_marker(directory);
+    if marker.is_file() {
         return Ok(worktree);
     }
-    let repo = root.join(&repo_rel);
-    let _lock = lock_repo(&repo_rel)?;
-    if worktree_is_valid(&worktree) {
+    let _lock = lock_repo(&checkout.repo_rel)?;
+    if marker.is_file() {
         return Ok(worktree);
     }
-    ensure_repo(url, &repo)?;
-    ensure_commit(url, &repo, sha)?;
-    rebuild_worktree(&repo, &worktree, sha)?;
+    check_out_package_submodules(&worktree, directory)?;
+    let parent = marker
+        .parent()
+        .expect("a package marker lies in a directory");
+    fs::create_dir_all(parent).map_err(|e| io_err(parent, &e))?;
+    fs::write(&marker, "").map_err(|e| io_err(&marker, &e))?;
     Ok(worktree)
 }
 
-/// Rebuild the worktree from scratch at `sha`: clear any partial leftover, add
-/// the checkout, verify `HEAD`, populate submodules, then publish the completion
-/// marker last so the worktree is only ever seen ready once fully usable.
-fn rebuild_worktree(repo: &Path, worktree: &Path, sha: &str) -> Result<(), ProviderError> {
-    let _ = std::fs::remove_file(ready_marker(worktree));
+/// Lifts Windows' 260-character path limit on what git checks out, which a
+/// dependency's own files may pass; elsewhere git ignores it.
+const LONG_PATHS: &str = "core.longpaths=true";
+
+/// Check out the submodules inside the package in `directory` and inside every
+/// package it reaches by `path` from its `[dependencies]` or
+/// `[build-dependencies]`: what compiling it reads. A directory's submodules
+/// are checked out before its manifest is read, since a package reached by
+/// `path` may be a submodule itself. A `path` out of the worktree holds none of
+/// its submodules, and a `path` naming a file is a pathspec that matches none.
+fn check_out_package_submodules(
+    worktree: &Path,
+    directory: Option<&str>,
+) -> Result<(), ProviderError> {
+    let worktree = physical(worktree);
+    let mut pending = vec![worktree.join(directory.unwrap_or("").trim_matches('/'))];
+    let mut visited: Vec<PathBuf> = Vec::new();
+    while let Some(reached) = pending.pop() {
+        let Some(dir) = check_out_submodules_under(&worktree, &reached)? else {
+            continue;
+        };
+        if visited.contains(&dir) {
+            continue;
+        }
+        visited.push(dir.clone());
+        if dir.is_file() {
+            continue;
+        }
+        let manifest_path = dir.join(MANIFEST_FILENAME);
+        let text = Disk
+            .read(&manifest_path)
+            .map_err(|e| io_err(&manifest_path, &e))?;
+        let manifest = resolve_member_manifest(&dir, &text, &Disk).map_err(|e| {
+            ProviderError::InvalidManifest {
+                source: manifest_path.display().to_string(),
+                message: e.to_string(),
+            }
+        })?;
+        for dep in manifest
+            .dependencies
+            .values()
+            .chain(manifest.build_dependencies.values())
+        {
+            if let DependencySource::Path { path, .. } = &dep.source {
+                pending.push(dir.join(path));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// How many symlinks one path may pass through, as Linux bounds it (`ELOOP`).
+const MAX_SYMLINKS: usize = 40;
+
+/// Check out the submodules under `path` in `worktree`, returning where `path`
+/// really lies, or `None` when that is out of the worktree. `path` is resolved
+/// a component at a time, as the OS resolves it: a symlink's target takes its
+/// place and `..` leaves the directory reached so far. A submodule the path
+/// enters, its own or a symlink's, is checked out before the next component is
+/// resolved, since until then nothing inside it exists to resolve against.
+fn check_out_submodules_under(
+    worktree: &Path,
+    path: &Path,
+) -> Result<Option<PathBuf>, ProviderError> {
+    let reversed = |p: &Path| -> Vec<PathBuf> {
+        p.components()
+            .rev()
+            .map(|c| PathBuf::from(c.as_os_str()))
+            .collect()
+    };
+    let mut rest = reversed(path);
+    let mut real = PathBuf::new();
+    let mut links = 0;
+    while let Some(next) = rest.pop() {
+        match next.components().next().expect("one component per entry") {
+            Component::Prefix(_) | Component::RootDir => real.push(&next),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                real.pop();
+            }
+            Component::Normal(name) => {
+                let step = real.join(name);
+                if let Ok(target) = fs::read_link(&step) {
+                    links += 1;
+                    if links > MAX_SYMLINKS {
+                        return Err(ProviderError::IoError {
+                            path: path.display().to_string(),
+                            message: format!("passes through more than {MAX_SYMLINKS} symlinks"),
+                        });
+                    }
+                    rest.extend(reversed(&target));
+                    continue;
+                }
+                real = step;
+                if real.starts_with(worktree) {
+                    check_out_if_submodule(&real)?;
+                }
+            }
+        }
+    }
+    if !real.starts_with(worktree) {
+        return Ok(None);
+    }
+    if real.is_dir() {
+        submodule_update(&real, &["--recursive", "--", "."])?;
+    }
+    Ok(Some(real))
+}
+
+/// Check out `dir` if it is a submodule not yet checked out: git leaves one
+/// as an empty directory its superproject tracks as a gitlink, or with only
+/// its `.git` when cut off between the clone and the checkout.
+fn check_out_if_submodule(dir: &Path) -> Result<(), ProviderError> {
+    let (Some(parent), Some(name)) = (dir.parent(), dir.file_name()) else {
+        return Ok(());
+    };
+    let unpopulated = fs::read_dir(dir)
+        .is_ok_and(|mut entries| entries.all(|e| e.is_ok_and(|e| e.file_name() == ".git")));
+    if !unpopulated {
+        return Ok(());
+    }
+    let name = name.to_string_lossy();
+    let entry = run_git(Some(parent), &["ls-files", "--stage", "--", &name])?;
+    if entry.starts_with("160000 ") {
+        submodule_update(parent, &["--", &name])?;
+    }
+    Ok(())
+}
+
+/// `git submodule update --init --force` in `cwd`, with `args` after it.
+/// `--force` checks out a submodule already at its commit too: a run cut off
+/// between a submodule's clone and its checkout leaves it there, files missing,
+/// and the package's missing marker brings the walk back to finish it.
+fn submodule_update(cwd: &Path, args: &[&str]) -> Result<String, ProviderError> {
+    let init = ["-c", LONG_PATHS, "submodule", "update", "--init", "--force"];
+    run_git(Some(cwd), &[&init[..], args].concat())
+}
+
+/// Rebuild the worktree from scratch at `sha`: clear any partial leftover and
+/// every package marker, add the checkout, verify `HEAD`, then publish the
+/// checkout's completion marker last.
+fn rebuild_worktree(repo: &Path, checkout: &Checkout, sha: &str) -> Result<(), ProviderError> {
+    let worktree = checkout.worktree();
+    let marker = checkout.checkout_marker();
+    let _ = fs::remove_file(&marker);
+    let _ = fs::remove_dir_all(checkout.root.join(
+        wado_manifest::cache::git_package_markers_relative(&checkout.worktree_rel),
+    ));
     let _ = run_git(Some(repo), &["worktree", "prune"]);
     if worktree.exists() {
         let _ = run_git(
@@ -183,6 +393,8 @@ fn rebuild_worktree(repo: &Path, worktree: &Path, sha: &str) -> Result<(), Provi
     run_git(
         Some(repo),
         &[
+            "-c",
+            LONG_PATHS,
             "worktree",
             "add",
             "--detach",
@@ -190,19 +402,14 @@ fn rebuild_worktree(repo: &Path, worktree: &Path, sha: &str) -> Result<(), Provi
             sha,
         ],
     )?;
-    let head = run_git(Some(worktree), &["rev-parse", "HEAD"])?;
+    let head = run_git(Some(&worktree), &["rev-parse", "HEAD"])?;
     if !head.trim().starts_with(sha) {
         return Err(ProviderError::IoError {
             path: worktree.display().to_string(),
             message: format!("worktree did not check out to {sha}"),
         });
     }
-    run_git(
-        Some(worktree),
-        &["submodule", "update", "--init", "--recursive"],
-    )?;
-    let marker = ready_marker(worktree);
-    std::fs::write(&marker, sha).map_err(|e| io_err(&marker, &e))
+    fs::write(&marker, sha).map_err(|e| io_err(&marker, &e))
 }
 
 /// Clone the canonical repository if it is not already present. The clone is a
@@ -257,7 +464,7 @@ pub fn materialize_entry(
     sha: &str,
     directory: Option<&str>,
 ) -> Result<String, ProviderError> {
-    let worktree = materialize(url, version, sha)?;
+    let worktree = materialize_package(url, version, sha, directory)?;
     let pkg_dir = match directory {
         Some(dir) => worktree.join(dir),
         None => worktree,
@@ -283,24 +490,6 @@ fn commit_present(repo: &Path, sha: &str) -> bool {
         &["cat-file", "-e", &format!("{sha}^{{commit}}")],
     )
     .is_ok()
-}
-
-/// A worktree is ready once its completion marker exists. The marker is written
-/// as the very last step of materialization — after the checkout, the `HEAD`
-/// verification, and submodules — so a partial worktree (a concurrent or crashed
-/// `worktree add`) is never mistaken for a warm hit and always carries its
-/// submodules.
-fn worktree_is_valid(worktree: &Path) -> bool {
-    worktree.is_dir() && ready_marker(worktree).is_file()
-}
-
-/// The completion marker beside the worktree, inside `.worktrees/` (so
-/// `wado clean` removes it and ghq ignores it), not in the checkout itself.
-/// Kept in sync with the reader in `wado_lsp::host::discovery`.
-fn ready_marker(worktree: &Path) -> PathBuf {
-    let mut marker = worktree.as_os_str().to_os_string();
-    marker.push(".ready");
-    PathBuf::from(marker)
 }
 
 /// A `git` that finds its repository from where it runs, whatever repository
@@ -517,7 +706,7 @@ mod tests {
         let manifest = fetch_manifest(&url, &sha, None).unwrap();
         assert_eq!(manifest.package.unwrap().version, "0.3.0");
 
-        let worktree = materialize(&url, "0.3.0", &sha).unwrap();
+        let worktree = materialize_package(&url, "0.3.0", &sha, None).unwrap();
         assert!(worktree.join("src/lib.wado").is_file());
         assert!(
             worktree.ends_with(format!(".worktrees/0.3.0-{}", &sha[..8])),
@@ -525,7 +714,10 @@ mod tests {
             worktree.display()
         );
         // A second call is a warm hit (idempotent).
-        assert_eq!(materialize(&url, "0.3.0", &sha).unwrap(), worktree);
+        assert_eq!(
+            materialize_package(&url, "0.3.0", &sha, None).unwrap(),
+            worktree
+        );
 
         unsafe { std::env::remove_var("WADO_ROOT") };
     }

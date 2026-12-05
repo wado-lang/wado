@@ -151,14 +151,14 @@ gap. The design has to remove the gaps rather than fill them.
 
 ## Parallelism: the decision
 
-In B, the host runs N instances of a kernel module, one thread each, and each
-holds a share of the experts in its own memory.
+In B, the host runs N instances of the program, one thread each, and each
+computes a share of the experts.
 
-| Option                 | Cores | Cost                                                       |
-| ---------------------- | ----- | ---------------------------------------------------------- |
-| A. One guest core      | 1     | none beyond the design                                     |
-| B. Worker instances    | N     | a host feature in `wado run-webgpu`, and a Wado API for it |
-| C. The PJRT CPU plugin | all   | both hosts in one runner; XLA's speed on 4-bit is unknown  |
+| Option                 | Cores | Cost                                                      |
+| ---------------------- | ----- | --------------------------------------------------------- |
+| A. One guest core      | 1     | none beyond the design                                    |
+| B. Worker instances    | N     | workers in the `wado` host, and a Wado API for them       |
+| C. The PJRT CPU plugin | all   | both hosts in one runner; XLA's speed on 4-bit is unknown |
 
 A was built and measured, and it cannot reach the target:
 
@@ -172,13 +172,11 @@ A was built and measured, and it cannot reach the target:
 - A larger pool is not open either: pools of 5.5 GB run the device out of
   memory.
 
-So the decision is B, on every core. Its shape follows where WASI goes rather
-than a host feature of its own: the Component Model's `thread.new-indirect`
-starts a thread, which runs cooperatively until the shared-everything-threads
-proposal lets a `shared` function run in parallel (see
-`vendor/component-model/design/mvp/Concurrency.md`). Loam's workers are
-written against that shape, so that the host feature `wado run-webgpu` serves
-first is one a later WASI replaces without changing them.
+So the decision is B, on every core, through
+[WEP: Workers and Messages](../../docs/wep-2026-12-04-workers-and-messages.md).
+Each worker reads its share of the experts from the checkpoint as a
+`SharedBytes`, and a layer sends it the rows and picks it computes and gets
+their outputs back.
 
 ## To measure
 

@@ -785,6 +785,19 @@ test "attr: an unsafe attribute with a value" {
     assert r.ok();
 }
 
+// An associated type in a trait may carry bounds, and a type alias a where
+// clause after its type.
+
+test "type alias: an associated type with bounds" {
+    let r = rlex_prs("trait W {\n    type M: Send + 'static;\n    type N:;\n}");
+    assert r.ok();
+}
+
+test "type alias: a where clause after the type" {
+    let r = rlex_prs("trait W {\n    type M<T> = Vec<T> where T: Copy;\n}");
+    assert r.ok();
+}
+
 // Destructuring assignment (Rust 1.59): `_` is an expression on the left of
 // `=`, discarding that element.
 

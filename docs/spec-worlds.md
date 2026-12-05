@@ -154,6 +154,12 @@ world's. Both are checked as the entry point's signature is. Two functions
 providing one export do not compile, and neither does an `export fn name` beside
 a function mapped to `name`.
 
+## The Worker Interface
+
+A program that starts a worker exports `core:worker/respond` beside what the
+selected world exports, whichever world that is.
+[The `respond` Export](./spec-workers.md#the-respond-export) states the rule.
+
 ## `wasi:cli/command`
 
 `wasi:cli/command` is the world of a command-line program. `wado run` compiles a

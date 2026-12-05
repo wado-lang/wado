@@ -6,6 +6,8 @@ use std::fs;
 use std::path::Path;
 
 use predicates::prelude::*;
+#[cfg(unix)]
+use wado_host::sandbox;
 
 use crate::common::wado_in;
 
@@ -192,6 +194,163 @@ fn a_baseline_holds_the_regions_left_unrun_exactly() {
         .stderr(predicate::str::contains(
             "run now, remove from the baseline: lib.wado: one: fn 0",
         ));
+}
+
+/// What a worker runs counts toward the test that started it, nested workers'
+/// included: `doubled` runs in workers alone.
+#[test]
+fn a_worker_reports_what_it_ran() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(
+        tmp.path().join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"cov\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("work_test.wado"),
+        "use { Worker, spawn } from \"core:worker\";\n\
+         use { Message, Responder, decode, encode } from \"core:message\";\n\
+         \n\
+         fn doubled(request: Message) -> Message with (Worker, Responder) {\n\
+         \x20   let n = decode::<i32>(&request).unwrap();\n\
+         \x20   if n > 1 {\n\
+         \x20       let inner = spawn(doubled).unwrap().request(encode(&(n - 1)).unwrap()).wait().unwrap();\n\
+         \x20       return encode(&(decode::<i32>(&inner).unwrap() + 2)).unwrap();\n\
+         \x20   }\n\
+         \x20   return encode(&(n * 2)).unwrap();\n\
+         }\n\
+         \n\
+         test \"doubles\" {\n\
+         \x20   let answer = spawn(doubled).unwrap().request(encode(&3).unwrap()).wait().unwrap();\n\
+         \x20   assert decode::<i32>(&answer) matches { Ok(6) };\n\
+         }\n",
+    )
+    .unwrap();
+
+    wado_in(tmp.path())
+        .args(["test", "--coverage=lcov"])
+        .assert()
+        .success();
+
+    let lcov = fs::read_to_string(tmp.path().join("build/coverage/lcov.info")).unwrap();
+    assert!(lcov.contains("FNDA:3,doubled\n"), "{lcov}");
+    assert!(lcov.contains("DA:7,2\n"), "{lcov}");
+    assert!(lcov.contains("DA:10,1\n"), "{lcov}");
+}
+
+/// A worker reports each request's runs, not only what ran first.
+#[test]
+fn a_worker_reports_every_request() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(
+        tmp.path().join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"cov\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("each_test.wado"),
+        "use { spawn } from \"core:worker\";\n\
+         use { Message } from \"core:message\";\n\
+         \n\
+         fn echoed(request: Message) -> Message {\n\
+         \x20   return request;\n\
+         }\n\
+         \n\
+         test \"echoes\" {\n\
+         \x20   let worker = spawn(echoed).unwrap();\n\
+         \x20   for let _i of 0..<3 {\n\
+         \x20       let request = Message { bytes: [], buffers: [] };\n\
+         \x20       assert worker.request(request).wait() matches { Ok(_) };\n\
+         \x20   }\n\
+         }\n",
+    )
+    .unwrap();
+
+    wado_in(tmp.path())
+        .args(["test", "--coverage=lcov"])
+        .assert()
+        .success();
+
+    let lcov = fs::read_to_string(tmp.path().join("build/coverage/lcov.info")).unwrap();
+    assert!(lcov.contains("FNDA:3,echoed\n"), "{lcov}");
+}
+
+/// What a worker ran before a trap ended its request still counts.
+#[test]
+fn a_worker_reports_what_it_ran_before_a_trap() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(
+        tmp.path().join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"cov\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("trap_test.wado"),
+        "use { spawn } from \"core:worker\";\n\
+         use { Message, RequestError, encode } from \"core:message\";\n\
+         \n\
+         fn refused(request: Message) -> Message {\n\
+         \x20   let reason = \"refused\";\n\
+         \x20   panic(reason);\n\
+         }\n\
+         \n\
+         test \"traps\" {\n\
+         \x20   let answer = spawn(refused).unwrap().request(encode(&1).unwrap()).wait();\n\
+         \x20   assert answer matches { Err(RequestError::Trapped(_)) };\n\
+         }\n",
+    )
+    .unwrap();
+
+    wado_in(tmp.path())
+        .args(["test", "--coverage=lcov"])
+        .assert()
+        .success();
+
+    let lcov = fs::read_to_string(tmp.path().join("build/coverage/lcov.info")).unwrap();
+    assert!(lcov.contains("FNDA:1,refused\n"), "{lcov}");
+    assert!(lcov.contains("DA:5,1\n"), "{lcov}");
+}
+
+/// What a worker ran counts though its test timed out while the worker waited
+/// on the host: the test's record waits for the worker to end.
+#[cfg(unix)]
+#[test]
+fn a_worker_reports_what_it_ran_before_its_test_timed_out() {
+    if sandbox::availability() != sandbox::Availability::Available {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(
+        tmp.path().join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"cov\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("stall_test.wado"),
+        "use { cmd, Process } from \"core:process\";\n\
+         use { spawn } from \"core:worker\";\n\
+         use { Message, encode } from \"core:message\";\n\
+         \n\
+         fn stalled(request: Message) -> Message with Process {\n\
+         \x20   let _ = cmd`sleep 30`.status();\n\
+         \x20   return request;\n\
+         }\n\
+         \n\
+         #[timeout(seconds = 1)]\n\
+         test \"times out\" {\n\
+         \x20   let _ = spawn(stalled).unwrap().request(encode(&1).unwrap()).wait();\n\
+         }\n",
+    )
+    .unwrap();
+
+    wado_in(tmp.path())
+        .args(["test", "--coverage=lcov"])
+        .assert()
+        .failure()
+        .stdout(predicates::str::contains("test timed out after"));
+
+    let lcov = fs::read_to_string(tmp.path().join("build/coverage/lcov.info")).unwrap();
+    assert!(lcov.contains("FNDA:1,stalled\n"), "{lcov}");
 }
 
 #[test]

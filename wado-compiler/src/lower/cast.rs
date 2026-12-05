@@ -257,7 +257,7 @@ fn wide_int_source_cast(
             .intern(ResolvedType::Ref(source_base));
         let receiver = to_layers_of(inner, ref_type, &type_table.borrow());
         TirExpr::new(
-            TirExprKind::method_call(Box::new(receiver), func, vec![], vec![]),
+            TirExprKind::method_call(receiver, func, vec![], vec![]),
             result_type,
             span,
         )

@@ -8,7 +8,7 @@
 //! See `docs/spec-modules.md` § Path-Scoped Reach.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use wado_path_pattern::{PathPattern, path_outside};
 
@@ -102,6 +102,10 @@ pub struct Reaches {
     paths: IndexMap<ModuleSource, String>,
     scopes: IndexMap<AstId, Arc<PathSet>>,
     bounds: IndexMap<ModuleSource, Arc<PathSet>>,
+    /// Each comparison of sets already made: every item's signature asks the
+    /// same few again. Keyed by the sets' addresses; an entry holds the sets,
+    /// so no address is reused while it is a key.
+    within: Mutex<IndexMap<(Vec<usize>, usize), Within>>,
 }
 
 impl Reaches {
@@ -290,9 +294,30 @@ impl Reaches {
                 inner_package == outer_package
                     && outer_sets
                         .iter()
-                        .all(|outer| path_outside(&patterns(inner_sets), &outer.patterns).is_none())
+                        .all(|outer| self.sets_within(inner_sets, outer))
             }
         }
+    }
+
+    /// Whether every path all of `inner` admit, `outer` admits too.
+    fn sets_within(&self, inner: &[Arc<PathSet>], outer: &Arc<PathSet>) -> bool {
+        // The meet lies within each of its own sets.
+        if inner.iter().any(|set| Arc::ptr_eq(set, outer)) {
+            return true;
+        }
+        let key = (
+            inner.iter().map(|set| Arc::as_ptr(set) as usize).collect(),
+            Arc::as_ptr(outer) as usize,
+        );
+        self.within
+            .lock()
+            .unwrap()
+            .entry(key)
+            .or_insert_with(|| Within {
+                answer: path_outside(&patterns(inner), &outer.patterns).is_none(),
+                _held: (inner.to_vec(), Arc::clone(outer)),
+            })
+            .answer
     }
 
     /// The modules both reaches admit.
@@ -334,6 +359,13 @@ impl Reaches {
             }
         }
     }
+}
+
+/// One answer of [`Reaches::sets_within`], with the sets its key addresses.
+#[derive(Debug)]
+struct Within {
+    answer: bool,
+    _held: (Vec<Arc<PathSet>>, Arc<PathSet>),
 }
 
 fn patterns(sets: &[Arc<PathSet>]) -> Vec<&[PathPattern]> {

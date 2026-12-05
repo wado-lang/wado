@@ -2,11 +2,11 @@
 
 use std::cell::RefCell;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use indexmap::IndexMap;
 use wit_parser::{
-    Function, FunctionKind, Handle, InterfaceId, Param, Resolve, Type, TypeDefKind, TypeId,
-    TypeOwner, WorldId, WorldItem, WorldKey,
+    Function, FunctionKind, Handle, InterfaceId, PackageId, PackageName, Param, Resolve, Type,
+    TypeDefKind, TypeId, TypeOwner, WorldId, WorldItem, WorldKey,
 };
 
 use crate::ir::{
@@ -18,6 +18,14 @@ use crate::ir::{
 use crate::naming;
 use crate::naming::{to_snake_case, to_upper_camel_case, to_wado_identifier};
 use wado_compiler::wit_consume::{lent_list_elem, wit_holds_affine};
+
+/// The package's version, `0.0.0` where it declares none.
+#[must_use]
+pub fn package_version(name: &PackageName) -> String {
+    name.version
+        .as_ref()
+        .map_or_else(|| "0.0.0".to_string(), ToString::to_string)
+}
 
 pub struct Transformer<'a> {
     resolve: &'a Resolve,
@@ -90,23 +98,61 @@ impl<'a> Transformer<'a> {
             });
         }
 
-        // Collect cross-interface imports grouped by source path
-        let raw_imports = self.pending_imports.borrow().clone();
-        let mut imports_by_path: IndexMap<String, Vec<String>> = IndexMap::new();
-        for (type_name, path) in raw_imports {
-            imports_by_path.entry(path).or_default().push(type_name);
-        }
-        for (from_path, mut type_names) in imports_by_path {
-            type_names.sort();
-            module.imports.push(WadoImport {
-                type_names,
-                from_path,
-            });
-        }
-
+        module.imports = self.take_imports();
         *self.current_interface.borrow_mut() = None;
 
         Ok(module)
+    }
+
+    /// Every world of `package` in one module, with the `use`s of the types
+    /// their functions name.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if type transformation fails.
+    pub fn transform_worlds(&self, package: PackageId) -> Result<WadoModule> {
+        let pkg = &self.resolve.packages[package];
+        let mut module = WadoModule::new(pkg.name.name.clone(), package_version(&pkg.name));
+        self.pending_imports.borrow_mut().clear();
+        for (world_name, world_id) in &pkg.worlds {
+            let world = self
+                .transform_world(*world_id)
+                .with_context(|| format!("Failed to transform world {world_name}"))?;
+            module.worlds.push(world);
+        }
+        module.imports = self.take_imports();
+        Ok(module)
+    }
+
+    /// Record that the module imports `name` from `path`. A module imports a
+    /// name from one path only.
+    fn import(&self, name: &str, path: String) -> Result<()> {
+        let mut imports = self.pending_imports.borrow_mut();
+        if let Some(other) = imports.get(name)
+            && *other != path
+        {
+            anyhow::bail!("`{name}` names a type of both `{other}` and `{path}` in one module");
+        }
+        imports.insert(name.to_string(), path);
+        Ok(())
+    }
+
+    /// The foreign types named since the last take, grouped by source path.
+    fn take_imports(&self) -> Vec<WadoImport> {
+        let mut imports_by_path: IndexMap<String, Vec<String>> = IndexMap::new();
+        for (type_name, path) in self.pending_imports.borrow_mut().drain(..) {
+            imports_by_path.entry(path).or_default().push(type_name);
+        }
+        imports_by_path
+            .into_iter()
+            .map(|(from_path, mut type_names)| {
+                type_names.sort();
+                WadoImport {
+                    type_names,
+                    from_path,
+                }
+            })
+            .collect()
     }
 
     /// Transform a WIT world to a `WadoWorld`
@@ -218,12 +264,7 @@ impl<'a> Transformer<'a> {
             let pkg = &self.resolve.packages[pkg_id];
             let namespace = pkg.name.namespace.clone();
             let pkg_name = pkg.name.name.clone();
-            let version = pkg
-                .name
-                .version
-                .as_ref()
-                .map_or_else(|| "0.0.0".to_string(), ToString::to_string);
-            (namespace, pkg_name, iface_name, version)
+            (namespace, pkg_name, iface_name, package_version(&pkg.name))
         } else {
             (
                 "unknown".to_string(),
@@ -335,6 +376,12 @@ impl<'a> Transformer<'a> {
     fn transform_type_id(&self, type_id: TypeId) -> Result<WadoType> {
         let ty = &self.resolve.types[type_id];
 
+        // A world's `use` names an interface's type: the module imports it
+        // from that interface.
+        if let (TypeOwner::World(_), TypeDefKind::Type(Type::Id(used))) = (ty.owner, &ty.kind) {
+            return self.transform_type_id(*used);
+        }
+
         // If the type has a name, return it as a named type
         if let Some(name) = &ty.name {
             let wado_name = to_upper_camel_case(name);
@@ -342,10 +389,7 @@ impl<'a> Transformer<'a> {
             if let TypeOwner::Interface(owner_iface) = ty.owner {
                 let current = *self.current_interface.borrow();
                 if current != Some(owner_iface) {
-                    let source_path = self.get_wasi_path_for_interface(owner_iface);
-                    self.pending_imports
-                        .borrow_mut()
-                        .insert(wado_name.clone(), source_path);
+                    self.import(&wado_name, self.get_wasi_path_for_interface(owner_iface))?;
                 }
             }
             return Ok(WadoType::Named(wado_name));
@@ -398,9 +442,7 @@ impl<'a> Transformer<'a> {
             TypeDefKind::Map(key, value) => {
                 // `HashMap` lives in `core:collections`, not the prelude, so
                 // naming it only resolves once the module imports it.
-                self.pending_imports
-                    .borrow_mut()
-                    .insert("HashMap".to_string(), "core:collections".to_string());
+                self.import("HashMap", "core:collections".to_string())?;
                 let key = self.transform_type(*key)?;
                 let value = self.transform_type(*value)?;
                 Ok(WadoType::HashMap(Box::new(key), Box::new(value)))

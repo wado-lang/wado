@@ -15,7 +15,9 @@ use crate::pgo::HeatMap;
 use crate::symbol::SymbolTable;
 use crate::synthesis::effect_dispatch::ResourceWrapperIndex;
 use crate::tir::{TirModule, TirTest};
-use crate::world_registry::{self, ExportMappings, GuestCallback, WorldInfo, WorldRegistry};
+use crate::world_registry::{
+    self, ComponentExport, ExportMappings, GuestCallback, WorldExportInfo, WorldInfo, WorldRegistry,
+};
 use std::sync::Arc;
 
 /// A Wado package in per-module form.
@@ -76,15 +78,18 @@ pub struct Package {
     pub lib_world_info: Option<WorldInfo>,
     /// What each `export(World::name)` in the entry module names.
     pub export_mappings: ExportMappings,
+    /// The exports the component carries beside its world's: those of
+    /// `core:worker/respond`, once `synthesis::worker_entries` finds an entry.
+    pub interface_exports: Vec<WorldExportInfo>,
     /// The tests kept as component exports (test world only); the rest are
     /// dropped before adapter synthesis so early DCE removes their bodies.
     pub test_selection: TestSelection,
 
-    /// Maps world export name → adapter function name.
+    /// Maps an export's [`ComponentExport::key`] → adapter function name.
     /// Populated by `synthesis::cm_binding` when export adapters are synthesized.
     /// For example: `"run"` → `"$cm_export__run"`.
     pub export_binding_names: IndexMap<String, String>,
-    /// Maps world export name → `post-return` function name, for the sync-lifted
+    /// Maps an export's key → `post-return` function name, for the sync-lifted
     /// exports that return indirectly. Populated alongside
     /// `export_binding_names`; absent for every other export, which gets no
     /// `post-return` canonical option.
@@ -201,6 +206,7 @@ impl Package {
             target_world: "wasi:cli/command".to_string(),
             lib_world_info: None,
             export_mappings: ExportMappings::default(),
+            interface_exports: Vec::new(),
             test_selection: TestSelection::default(),
             // CM export adapter mapping
             export_binding_names: IndexMap::default(),
@@ -247,6 +253,27 @@ impl Package {
             .or_else(|| self.world_registry.get(&self.target_world))
     }
 
+    /// The selected world's exports. The test world's are its tests, which
+    /// this leaves out.
+    pub fn world_exports(&self) -> &[WorldExportInfo] {
+        self.active_world_info()
+            .map_or(&[], |world| world.exports.as_slice())
+    }
+
+    /// Every export the component carries: [`Self::world_exports`], and then
+    /// [`Self::interface_exports`].
+    pub fn component_exports(&self) -> Vec<ComponentExport<'_>> {
+        self.world_exports()
+            .iter()
+            .map(ComponentExport::World)
+            .chain(
+                self.interface_exports
+                    .iter()
+                    .map(ComponentExport::Interface),
+            )
+            .collect()
+    }
+
     /// Check if any function from the given WASI interface is used.
     /// Interface names are like "Stdout", "Stderr", "Environment", etc.
     pub fn has_interface(&self, interface_name: &str) -> bool {
@@ -267,7 +294,6 @@ mod tests {
         TirTest {
             name: name.map(str::to_string),
             function_name: "$test_0".to_string(),
-            line: 1,
             span: Span::default(),
             expect_trap: false,
             is_todo: false,

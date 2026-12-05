@@ -3048,21 +3048,21 @@ pub struct Block {
 
 #[derive(Debug, Clone)]
 pub enum Stmt {
-    Let(LetStmt),
+    Let(Box<LetStmt>),
     Expr(ExprStmt),
     Return(ReturnStmt),
     /// `task return expr;` — delivers the async task result without terminating the function.
     /// Only valid inside `export async fn` bodies.
     TaskReturn(TaskReturnStmt),
-    If(IfExpr),
-    While(WhileStmt),
-    For(ForStmt),
-    ForOf(ForOfStmt),
+    If(Box<IfExpr>),
+    While(Box<WhileStmt>),
+    For(Box<ForStmt>),
+    ForOf(Box<ForOfStmt>),
     Loop(LoopStmt),
     Match(Box<MatchExpr>),
     Break(BreakStmt),
     Continue(ContinueStmt),
-    Assert(AssertStmt),
+    Assert(Box<AssertStmt>),
     LabeledBlock(LabeledBlockStmt),
     /// A type/impl declaration local to the enclosing block: `struct`,
     /// `enum`, `variant`, `flags`, `type` (newtype), `impl`, or `trait`.
