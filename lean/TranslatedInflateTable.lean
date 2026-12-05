@@ -128,6 +128,33 @@ theorem seqCode_cover {l : Nat → Nat} (M : Nat) :
       exact ⟨i, by omega, h⟩
     · exact ⟨m + 1, Nat.le_refl _, by omega, hv⟩
 
+/-- The slots at depth `D` the codes from the `j`-th to the `m`-th take, those
+no longer than `D`: `2 ^ (D - l)` for a code of length `l`. -/
+def kraft (l : Nat → Nat) (m j D : Nat) : Nat :=
+  if j < m then (if l j ≤ D then 2 ^ (D - l j) else 0) + kraft l m (j + 1) D else 0
+termination_by m - j
+
+theorem kraft_succ (l : Nat → Nat) (m j D : Nat) (h : j < m) :
+    kraft l m j D = (if l j ≤ D then 2 ^ (D - l j) else 0) + kraft l m (j + 1) D := by
+  rw [kraft]; simp [h]
+
+theorem kraft_end (l : Nat → Nat) (m j D : Nat) (h : m ≤ j) : kraft l m j D = 0 := by
+  rw [kraft]; simp; omega
+
+/-- The codes before the `j`-th fill depth `D` up to where the `j`-th starts:
+the codes from the `j`-th take what the codes from the first take, less that. -/
+theorem kraft_tele {l : Nat → Nat} {m : Nat} (hm : Mono l m) (D : Nat) :
+    ∀ j, j < m → l j ≤ D → kraft l m j D + seqCode l j * 2 ^ (D - l j) = kraft l m 0 D
+  | 0, _, _ => by simp [seqCode]
+  | j + 1, hj, hD => by
+    have h1 := hm j hj
+    have ih := kraft_tele hm D j (by omega) (by omega)
+    rw [kraft_succ l m j D (by omega)] at ih
+    simp only [show l j ≤ D by omega, ↓reduceIte] at ih
+    rw [← ih, seqCode, Nat.mul_assoc, ← Nat.pow_add,
+      show l (j + 1) - l j + (D - l (j + 1)) = D - l j by omega, Nat.add_mul, Nat.one_mul]
+    omega
+
 /-! ## The backwards increment -/
 
 /-- `inflate_table`'s step from one reversed code of `k` bits to the next:
@@ -189,6 +216,196 @@ theorem rem_pos (l : Nat → Nat) (m k : Nat) : ∀ d i, m = i + d → 0 < rem l
       obtain ⟨j, h1, h2, h3⟩ := rem_pos l m k d (i + 1) (by omega) h
       exact ⟨j, by omega, h2, h3⟩
 
+/-- A later code, cut to `D` bits, is past an earlier one cut to them, by one
+at the earlier one's own length. -/
+theorem seqCode_div_lt {l : Nat → Nat} {m : Nat} (hm : Mono l m) (j i D : Nat) (hji : j < i) (hi : i < m)
+    (hD : D ≤ l j) : (seqCode l j + 1) / 2 ^ (l j - D) ≤ seqCode l i / 2 ^ (l i - D) := by
+  have hg := seqCode_gap hm j (i - j - 1) (by omega)
+  rw [show j + (i - j - 1) + 1 = i by omega] at hg
+  have hl : l j ≤ l i := by simpa [show j + (i - j) = i by omega] using hm.le (i - j) j (by omega)
+  have hsplit : 2 ^ (l i - D) = 2 ^ (l i - l j) * 2 ^ (l j - D) := by rw [← Nat.pow_add]; congr 1; omega
+  rw [hsplit, ← Nat.div_div_eq_div_mul]
+  exact Nat.div_le_div_right ((Nat.le_div_iff_mul_le (Nat.two_pow_pos _)).mpr hg)
+
+theorem seqCode_div_mono {l : Nat → Nat} {m : Nat} (hm : Mono l m) (j i D : Nat) (hji : j ≤ i) (hi : i < m)
+    (hD : D ≤ l j) : seqCode l j / 2 ^ (l j - D) ≤ seqCode l i / 2 ^ (l i - D) := by
+  rcases Nat.eq_or_lt_of_le hji with h | h
+  · subst h; exact Nat.le_refl _
+  · exact Nat.le_trans (Nat.div_le_div_right (Nat.le_succ _)) (seqCode_div_lt hm j i D h hi hD)
+
+theorem kraft_zero (l : Nat → Nat) (m D : Nat) :
+    ∀ d k, m = k + d → (∀ j, k ≤ j → j < m → D < l j) → kraft l m k D = 0
+  | 0, k, h, _ => kraft_end _ _ _ _ (by omega)
+  | d + 1, k, h, hl => by
+    rw [kraft_succ _ _ _ _ (by omega), kraft_zero l m D d (k + 1) (by omega) (fun j h1 h2 => hl j (by omega) h2)]
+    simp only [show ¬ l k ≤ D from Nat.not_le.mpr (hl k (Nat.le_refl _) (by omega)), ↓reduceIte]
+
+/-- The codes no longer than `D` fill depth `D` up to where a longer code
+starts, cut to `D` bits, and exactly there for the first longer one. -/
+theorem kraft_front {l : Nat → Nat} {m : Nat} (hm : Mono l m) (D : Nat) :
+    ∀ i, i < m → D < l i → kraft l m 0 D ≤ seqCode l i / 2 ^ (l i - D) ∧
+      ((i = 0 ∨ l (i - 1) ≤ D) → kraft l m 0 D = seqCode l i / 2 ^ (l i - D))
+  | 0, hi, hD => by
+    have hz := kraft_zero l m D m 0 (by omega) (fun j _ hj => Nat.lt_of_lt_of_le hD (by simpa using hm.le j 0 (by omega)))
+    simp [hz, seqCode]
+  | i + 1, hi, hD => by
+    by_cases hle : l i ≤ D
+    · have ht := kraft_tele hm D i (by omega) hle
+      have hz := kraft_zero l m D (m - (i + 1)) (i + 1) (by omega)
+        (fun j h1 h2 => Nat.lt_of_lt_of_le hD (by
+          simpa [show i + 1 + (j - (i + 1)) = j by omega] using hm.le (j - (i + 1)) (i + 1) (by omega)))
+      rw [kraft_succ _ _ _ _ (by omega), hz] at ht
+      simp only [hle, ↓reduceIte, Nat.add_zero] at ht
+      have hm1 := hm i hi
+      have he : seqCode l (i + 1) / 2 ^ (l (i + 1) - D) = (seqCode l i + 1) * 2 ^ (D - l i) := by
+        rw [seqCode, show l (i + 1) - l i = (D - l i) + (l (i + 1) - D) by omega, Nat.pow_add, ← Nat.mul_assoc,
+          Nat.mul_div_cancel _ (Nat.two_pow_pos _)]
+      have : kraft l m 0 D = (seqCode l i + 1) * 2 ^ (D - l i) := by rw [← ht, Nat.add_mul, Nat.one_mul]; omega
+      rw [he, this]
+      exact ⟨Nat.le_refl _, fun _ => rfl⟩
+    · obtain ⟨ih, -⟩ := kraft_front hm D i (by omega) (by omega)
+      refine ⟨Nat.le_trans ih (seqCode_div_mono hm i (i + 1) D (by omega) hi (by omega)), fun h => ?_⟩
+      simp only [Nat.add_sub_cancel] at h
+      omega
+
+/-- A depth's slot count steps to the next depth: each slot splits in two, and
+the codes of the next length take one each. -/
+theorem kraft_step (l : Nat → Nat) (m D : Nat) :
+    ∀ d j, m = j + d → kraft l m j (D + 1) = 2 * kraft l m j D + rem l m j (D + 1)
+  | 0, j, h => by
+    rw [kraft_end _ _ _ _ (by omega), kraft_end _ _ _ _ (by omega), h, Nat.add_zero, rem_end]
+  | d + 1, j, h => by
+    rw [kraft_succ l m j (D + 1) (by omega), kraft_succ l m j D (by omega), rem_succ _ _ _ _ (by omega),
+      kraft_step l m D d (j + 1) (by omega)]
+    by_cases h1 : l j ≤ D
+    · simp only [h1, show l j ≤ D + 1 by omega, show l j ≠ D + 1 by omega, ↓reduceIte,
+        show D + 1 - l j = D - l j + 1 by omega, Nat.pow_succ]
+      omega
+    · by_cases h2 : l j = D + 1
+      · simp only [h2, Nat.le_refl, ↓reduceIte, Nat.sub_self, Nat.pow_zero,
+          show ¬ D + 1 ≤ D by omega]; omega
+      · simp only [h1, h2, show ¬ l j ≤ D + 1 by omega, ↓reduceIte]; omega
+
+/-- Where some code is longer than `D`, a first one is. -/
+theorem first_longer (l : Nat → Nat) (m D : Nat) (h : ∃ i, i < m ∧ D < l i) :
+    ∃ i, (i < m ∧ D < l i) ∧ (i = 0 ∨ l (i - 1) ≤ D) := by
+  obtain ⟨i, hi⟩ := h
+  induction i with
+  | zero => exact ⟨0, hi, Or.inl rfl⟩
+  | succ i ih =>
+    by_cases hle : l i ≤ D
+    · exact ⟨i + 1, hi, Or.inr hle⟩
+    · exact ih ⟨by omega, by omega⟩
+
+/-- The index bits of a sub-table: the fewest, from `curr`, whose codes left to
+take fill it. -/
+def subBits (cnt : Nat → Nat) (drop M curr : Nat) (left : Int) : Nat :=
+  if curr + drop < M then
+    if left - cnt (curr + drop) ≤ 0 then curr
+    else subBits cnt drop M (curr + 1) ((left - cnt (curr + drop)) * 2)
+  else curr
+termination_by M - (curr + drop)
+
+/-- A sub-table's index bits are its longest code's length less the root
+table's bits.
+
+The sub-table opens at the `k0`-th code, the first whose first `R` bits are
+`P`, a code `R` bits long cut from the tree; `X` is the longest length among the
+codes that start with `P`. At depth `R + d`, `subBits` holds the slots of the
+sub-table those codes have not yet taken. -/
+theorem subBits_run {l : Nat → Nat} {m : Nat} (hm : Mono l m)
+    (hfull : ∀ D, (∀ i, i < m → l i ≤ D) → kraft l m 0 D = 2 ^ D)
+    (M R k0 P X : Nat) (hk0 : k0 < m) (hR : R < l k0) (hP : seqCode l k0 = P * 2 ^ (l k0 - R))
+    (hPR : P < 2 ^ R) (hXM : X ≤ M)
+    (hX : ∃ i, i < m ∧ R < l i ∧ seqCode l i / 2 ^ (l i - R) = P ∧ l i = X)
+    (hXmax : ∀ i, i < m → R < l i → seqCode l i / 2 ^ (l i - R) = P → l i ≤ X) :
+    subBits (rem l m k0) R M (l k0 - R) (2 ^ (l k0 - R)) = X - R := by
+  have hpk0 : seqCode l k0 / 2 ^ (l k0 - R) = P := by rw [hP, Nat.mul_div_cancel _ (Nat.two_pow_pos _)]
+  have hlk0 : l k0 ≤ X := hXmax k0 hk0 hR hpk0
+  -- The slots of depth `R + d` the sub-table's codes leave, against the
+  -- frontier of every code at that depth.
+  have hfront : ∀ d, l k0 ≤ R + d → kraft l m k0 (R + d) + P * 2 ^ d = kraft l m 0 (R + d) := by
+    intro d hd
+    have := kraft_tele hm (R + d) k0 hk0 hd
+    rw [hP, Nat.mul_assoc, ← Nat.pow_add, show l k0 - R + (R + d - l k0) = d by omega] at this
+    exact this
+  have hstop : ∀ d, l k0 ≤ R + d → R + d ≤ X → (2 ^ d ≤ kraft l m k0 (R + d) ↔ R + d = X) := by
+    intro d hd hdX
+    rw [← Nat.add_le_add_iff_right (n := P * 2 ^ d), hfront d hd,
+      show 2 ^ d + P * 2 ^ d = (P + 1) * 2 ^ d by rw [Nat.add_mul, Nat.one_mul, Nat.add_comm]]
+    constructor
+    · intro hge
+      refine Nat.le_antisymm hdX (Nat.not_lt.mp fun hne => ?_)
+      obtain ⟨i, hi, hRi, hpi, hli⟩ := hX
+      obtain ⟨hle, -⟩ := kraft_front hm (R + d) i hi (by omega)
+      have hlt : seqCode l i / 2 ^ (l i - (R + d)) < (P + 1) * 2 ^ d := by
+        rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), Nat.mul_assoc, ← Nat.pow_add,
+          show d + (l i - (R + d)) = l i - R by omega, ← hpi, Nat.mul_comm]
+        exact Nat.lt_mul_div_succ _ (Nat.two_pow_pos _)
+      omega
+    · intro hDX
+      by_cases hex : ∃ i, i < m ∧ R + d < l i
+      · obtain ⟨i, hi, hfirst⟩ := first_longer l m (R + d) hex
+        obtain ⟨-, heq⟩ := kraft_front hm (R + d) i hi.1 hi.2
+        rw [heq hfirst]
+        have hik : k0 < i := by
+          refine Nat.lt_of_not_le fun hc => ?_
+          have := hm.le (k0 - i) i (by omega)
+          rw [show i + (k0 - i) = k0 by omega] at this
+          omega
+        have hpre : P + 1 ≤ seqCode l i / 2 ^ (l i - R) := by
+          have hmono := seqCode_div_mono hm k0 i R (by omega) hi.1 (by omega)
+          rw [hpk0] at hmono
+          rcases Nat.eq_or_lt_of_le hmono with h | h
+          · have := hXmax i hi.1 (by omega) h.symm; omega
+          · exact h
+        have hsplit : 2 ^ (l i - R) = 2 ^ (l i - (R + d)) * 2 ^ d := by
+          rw [← Nat.pow_add]; congr 1; omega
+        rw [hsplit, ← Nat.div_div_eq_div_mul] at hpre
+        exact (Nat.le_div_iff_mul_le (Nat.two_pow_pos _)).mp hpre
+      · rw [hfull (R + d) (fun i hi => Nat.not_lt.mp fun h => hex ⟨i, hi, h⟩), Nat.pow_add]
+        exact Nat.mul_le_mul_right _ (by omega)
+  -- Walk `d` up from the first code's length to `X`.
+  have hwalk : ∀ n d (left : Int), X = R + d + n → l k0 ≤ R + d →
+      left = (2 ^ d : Nat) - 2 * (kraft l m k0 (R + d - 1) : Int) →
+      subBits (rem l m k0) R M d left = X - R := by
+    intro n
+    induction n with
+    | zero =>
+      intro d left hXd hd hleft
+      rw [subBits]
+      by_cases hM : d + R < M
+      · have hs := kraft_step l m (R + d - 1) (m - k0) k0 (by omega)
+        rw [show R + d - 1 + 1 = d + R by omega] at hs
+        have := (hstop d hd (by omega)).mpr (by omega)
+        rw [show R + d = d + R by omega] at this
+        have hle : left - (rem l m k0 (d + R) : Int) ≤ 0 := by rw [hleft]; omega
+        simp only [hM, hle, ↓reduceIte]
+        omega
+      · simp only [hM, ↓reduceIte]; omega
+    | succ n ih =>
+      intro d left hXd hd hleft
+      rw [subBits]
+      have hM : d + R < M := by omega
+      have hs := kraft_step l m (R + d - 1) (m - k0) k0 (by omega)
+      rw [show R + d - 1 + 1 = d + R by omega] at hs
+      have hlt : ¬ 2 ^ d ≤ kraft l m k0 (R + d) := fun h => by
+        have := (hstop d hd (by omega)).mp h; omega
+      rw [show R + d = d + R by omega] at hlt
+      have hgt : ¬ left - (rem l m k0 (d + R) : Int) ≤ 0 := by rw [hleft]; omega
+      simp only [hM, hgt, ↓reduceIte]
+      refine ih (d + 1) _ (by omega) (by omega) ?_
+      rw [show R + (d + 1) - 1 = d + R by omega, hleft, Nat.pow_succ]
+      push_cast
+      omega
+  exact hwalk (X - l k0) (l k0 - R) _ (by omega) (by omega) (by
+    rw [show R + (l k0 - R) - 1 = l k0 - 1 by omega,
+      kraft_zero l m (l k0 - 1) (m - k0) k0 (by omega) (fun j h1 h2 => by
+        have := hm.le (j - k0) k0 (by omega)
+        rw [show k0 + (j - k0) = j by omega] at this
+        omega)]
+    simp)
+
 /-- An entry as `code_pack` lays it out: the operation in the low byte, then
 the bits, then the value. -/
 def pack (op bits val : Nat) : Nat := op + bits * 256 + val * 65536
@@ -213,15 +430,6 @@ def Fills (next curr hb h x : Nat) : Prop := next ≤ x ∧ x - next < 2 ^ curr 
 
 instance (next curr hb h x : Nat) : Decidable (Fills next curr hb h x) := by
   unfold Fills; infer_instance
-
-/-- The index bits of a sub-table: the fewest, from `curr`, whose codes left to
-take fill it. -/
-def subBits (cnt : Nat → Nat) (drop M curr : Nat) (left : Int) : Nat :=
-  if curr + drop < M then
-    if left - cnt (curr + drop) ≤ 0 then curr
-    else subBits cnt drop M (curr + 1) ((left - cnt (curr + drop)) * 2)
-  else curr
-termination_by M - (curr + drop)
 
 /-- What the loop knows besides its locals: the lengths in canonical order, the
 operation and value of each code's entry, the longest length, the root table's
