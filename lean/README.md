@@ -75,7 +75,8 @@ the RFCs are the standard instead:
 - `TranslatedInflateBits.lean` proves that the translated decompressor's bit
   buffer reads the bits the spec decoder reads.
 - `TranslatedInflateTable.lean` models `inflate_table`'s main loop as `step`
-  and proves the table it builds decodes each code.
+  and proves the table it builds holds each code's entry where the code's bits
+  index it.
   `TranslatedInflateTableRun.lean` proves one pass of a copy of the translated
   loop body runs `step`, and `TranslatedInflateTableLoop.lean` the whole loop.
 
@@ -201,9 +202,9 @@ them.
   was. The proofs use only Lean's standard axioms.
 - `TranslatedInflateTable.run_decode`: for a complete code whose shortest
   length fits the root, the model's table, after the main loop's last pass,
-  maps any bits to the code they start with. A short code is in the root table.
-  A long code's root entry points to a sub-table, and its sub-table entry gives
-  the code. `Codes.enough_lens` and `Codes.enough_dists` bound the entries used
+  holds, for any bits, the entry of the code they start with. A short code's
+  entry is in the root table. A long code's root entry points to a sub-table,
+  which holds the code's entry. How the decoder reads the entries is open work. `Codes.enough_lens` and `Codes.enough_dists` bound the entries used
   by 852 and 598 under roots of 9 and 6 bits.
   `TranslatedInflateTableRun.pass_runs`: one pass of `passBody`, a copy of the
   translated loop body, moves its locals and the table in linear memory as
@@ -276,7 +277,7 @@ the Lean decoder by a factor of three.
 - [ ] Prove the translated `inflate` equals `Zlib.decompress .zlib`
   - [x] Its bit buffer reads the spec decoder's bits
   - [ ] `inflate_table` builds a table that decodes `Huffman.ofLengths`
-    - [x] A model of the main loop builds a table that decodes each code
+    - [x] A model of the main loop holds each code's entry where its bits index
     - [x] A copy of the translated loop body runs the model
     - [ ] Tie `passBody` to the translation, and run the code before the loop
     - [ ] Cover the tables `run_decode` and the bounds leave out: a root

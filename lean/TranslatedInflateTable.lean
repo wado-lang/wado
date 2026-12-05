@@ -1,7 +1,7 @@
 import TranslatedInflateBits
 
 /-!
-# A model of `inflate_table`'s main loop builds a table that decodes the canonical code
+# A model of `inflate_table`'s main loop holds each canonical code's entry where its bits index
 
 A Huffman code is read most significant bit first (RFC 1951 section 3.1.1),
 and the bit buffer holds the first bit read in its least significant bit, so
@@ -1174,9 +1174,10 @@ theorem Codes.cover {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l 
   rw [show p.l i + (p.M - p.l i) = p.M by omega, hq] at this
   rw [← this, rev_rev, Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 hiM)]
 
-/-- The finished table decodes every bit string: the code it starts with is
-reached from the root index of its first `R` bits, and through the pointer
-there for a code longer than the root. -/
+/-- The finished table holds, at the root index of each bit string's first `R`
+bits, the entry of the code the string starts with, or for a code longer than
+the root a pointer to the sub-table entry that holds it. How the decoder reads
+these entries is not stated here. -/
 theorem run_decode {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l (m - 1) + 1 = 2 ^ p.M)
     (hR0 : p.l 0 ≤ p.R) (hR32 : p.R < 32) (cnt : Nat → Nat)
     (hcnt : ∀ k, 1 ≤ k → cnt k = rem p.l m 0 k) (b : Nat) :
