@@ -113,7 +113,8 @@ pub fn normalize_path(path: &Path) -> PathBuf {
 
 /// `target` spelled relative to the directory `base`, `/`-separated: `..` for
 /// each level `target` sits above it, and `.` for `base` itself. Where the two
-/// have different roots (another Windows drive), no relative spelling exists,
+/// have different roots (another drive, or one absolute and one relative), no
+/// relative spelling exists,
 /// and `target` is spelled absolute, without a verbatim `\\?\` prefix, so a
 /// `Path::join` and the compiler's path normalization both read it back.
 #[must_use]
