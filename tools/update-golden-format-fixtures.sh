@@ -24,7 +24,7 @@ for f in "$FIXTURES_DIR"/*_dirty.wado; do
   name=$(basename "$f" _dirty.wado)
   clean="$GOLDEN_DIR/$name.clean.wado"
   cp "$f" "$clean"
-  "$WADO" format -w "$clean"
+  "$WADO" format --apply "$clean"
   echo "  Generated $clean"
   live_names["$name"]=1
 done

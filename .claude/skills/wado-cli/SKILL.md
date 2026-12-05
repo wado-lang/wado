@@ -347,7 +347,9 @@ For a type, `hover` also lists its `impl` blocks. `references` loads every
 The `wado format` command formats Wado source code.
 
 ```sh
-wado format -w file.wado  # rewrite in place
+wado format src/               # print a unified diff of what would change
+wado format --apply src/       # rewrite in place
+wado format --check src/       # exit 1 if a file would change
 ```
 
 In the wado repository, `mise run format` formats the whole workspace. Every
@@ -356,10 +358,10 @@ package skips `**/generated/**` and `**/build/**` plus its own `[format] exclude
 hand-authored layouts that are part of the test.
 
 A directory argument is walked from the package that encloses it, so the
-patterns match as authored whichever subdirectory you name. `wado format -w wado-compiler/tests` formats nothing and reports that directory as empty.
+patterns match as authored whichever subdirectory you name. `wado format --apply wado-compiler/tests` formats nothing and reports that directory as empty.
 
 **Caution:** naming a file bypasses the filters. The golden-fixture scripts
-rewrite excluded fixtures that way, so `wado format -w wado-compiler/tests/fixtures/x.wado` reformats it too, silently discarding a
+rewrite excluded fixtures that way, so `wado format --apply wado-compiler/tests/fixtures/x.wado` reformats it too, silently discarding a
 layout the test depends on. When the syntax is updated, make sure to add tests
 to `wado-compiler/tests/format.rs`.
 

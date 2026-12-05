@@ -549,11 +549,11 @@ run = 'WADO="$(tools/dev-bin.sh --path wado)" tools/dev-bin.sh wado run package-
 
 [tasks.oracle-re]
 description = "Regenerate Re's oracle-pinned tests from Node's RegExp (package-re/tools/oracle.mjs)"
-run = "node package-re/tools/oracle.mjs && tools/dev-bin.sh wado format -w package-re/tests/generated/oracle_test.wado package-re/tests/generated/test262_oracle_test.wado"
+run = "node package-re/tools/oracle.mjs && tools/dev-bin.sh wado format --apply package-re/tests/generated/oracle_test.wado package-re/tests/generated/test262_oracle_test.wado"
 
 [tasks.test262-re]
 description = "Regenerate Re's test262 syntax test and input corpus from vendor/test262, then the oracle tests"
-run = "node package-re/tools/test262.mjs && node package-re/tools/test262-inputs.mjs && tools/dev-bin.sh wado format -w package-re/tests/generated/test262_test.wado package-re/tests/generated/test262_syntax_test.wado && mise run oracle-re"
+run = "node package-re/tools/test262.mjs && node package-re/tools/test262-inputs.mjs && tools/dev-bin.sh wado format --apply package-re/tests/generated/test262_test.wado package-re/tests/generated/test262_syntax_test.wado && mise run oracle-re"
 
 [tasks.suite-jade]
 description = "Regenerate Jade's tests from the JSON Schema Test Suite's Draft 2020-12 cases in vendor/JSON-Schema-Test-Suite"
@@ -676,7 +676,7 @@ run = "tools/dev-bin.sh wado run package-marl/src/main.wado"
 [tasks.format-wado]
 description = "Format Wado files"
 wait_for = ["format-rust"]
-run = "tools/dev-bin.sh wado format -w ."
+run = "tools/dev-bin.sh wado format --apply ."
 
 [tasks.clippy]
 description = "Run clippy checks"
@@ -896,7 +896,7 @@ cargo run -p wado-from-idl -- \
 cargo run -p wado-from-idl -- \
     --wit-dir vendor/wasi-webgpu/wit \
     --output-dir wado-compiler/lib/wasi
-find wado-compiler/lib/wasi -type f -name '*.wado' -exec tools/dev-bin.sh wado format -w {} +
+find wado-compiler/lib/wasi -type f -name '*.wado' -exec tools/dev-bin.sh wado format --apply {} +
 # The Kiln generator world imports two of `wasi:random`'s interfaces and
 # `wasi:cli`'s stdout and stderr, whose worlds name clocks, filesystem and sockets.
 cp vendor/wasmtime/crates/wasi/src/p3/wit/deps/{random,cli,clocks,filesystem,sockets}.wit wado-compiler/lib/core/kiln/deps/
@@ -977,7 +977,7 @@ for package in kiln eval coverage fuel process message worker; do
         --package "$package" \
         --skip-flat-reexport \
         "${bound[@]}"
-    find "wado-compiler/lib/core/$package" -maxdepth 1 -name '*.wado' -exec tools/dev-bin.sh wado format -w {} +
+    find "wado-compiler/lib/core/$package" -maxdepth 1 -name '*.wado' -exec tools/dev-bin.sh wado format --apply {} +
 done
 """
 
@@ -1005,7 +1005,7 @@ set -xe -o pipefail
 # The `properties` interface and the facade over it, from ICU4X's own names. A
 # host tool, so the target is named over the crate's wasm32 default.
 (cd wado-bundled-icu && cargo run -p icu-gen-properties --target "$(rustc -vV | grep host: | cut -d' ' -f2)" -- "$PWD/..")
-tools/dev-bin.sh wado format -w wado-compiler/lib/core/icu/properties.wado
+tools/dev-bin.sh wado format --apply wado-compiler/lib/core/icu/properties.wado
 # --emit-relocs keeps the `linking` and `reloc.*` sections the data-reference
 # map is resolved from; STRIP=none keeps the `name` section it is keyed by.
 # A subshell, as in `update-bundled`.
