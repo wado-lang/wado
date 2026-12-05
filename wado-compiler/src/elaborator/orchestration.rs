@@ -1402,11 +1402,18 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     .iter()
                     .map(ToString::to_string),
             )
+            .chain(modules.values().flat_map(|module| {
+                module.items.iter().filter_map(|item| match item {
+                    Item::BuiltinTypeDecl(decl) => Some(decl.name.clone()),
+                    _ => None,
+                })
+            }))
             .collect();
 
         // Every module's type names are known here, so an unrecognized one is
         // undefined rather than left to become UNKNOWN in pre-resolution.
-        Self::validate_type_definitions(modules, &known_type_names, logger, &served)?;
+        let unknown_type_sites =
+            Self::validate_type_definitions(modules, &known_type_names, logger, &served)?;
 
         // Pre-build function name → index maps for all loaded modules (O(1) lookup)
         let loaded_module_func_indices: IndexMap<ModuleSource, IndexMap<String, usize>> = {
@@ -1488,6 +1495,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             included_files,
             loaded_module_func_indices: Rc::new(loaded_module_func_indices),
             unavailable: Rc::new(unavailable),
+            unknown_type_sites: Rc::new(unknown_type_sites),
             // Assembled by `build_tir_from_state` between the decl and body
             // passes, once every module's own declarations are resolved.
             signatures: Rc::new(sig::Signatures::default()),
@@ -2290,14 +2298,15 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     }
 
     /// Validate that all named types in type definitions and explicit type annotations
-    /// refer to known types. Runs after the second sub-pass when all type names from
-    /// all modules have been collected.
+    /// refer to known types, answering the sites of those that do not. Runs after the
+    /// second sub-pass when all type names from all modules have been collected.
     fn validate_type_definitions(
         modules: &IndexMap<ModuleSource, Module>,
         known_type_names: &IndexSet<String>,
         logger: &Logger<'_, H>,
         served: &IndexSet<ModuleSource>,
-    ) -> Result<(), Bail> {
+    ) -> Result<IndexSet<AstId>, Bail> {
+        let mut unknown = IndexSet::default();
         for (module_source, module) in modules {
             if served.contains(module_source) {
                 continue;
@@ -2332,10 +2341,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             }
 
             for item in &module.items {
-                let mut check = TypeNameCheck::new(&module_known_names, logger);
+                let mut check = TypeNameCheck::new(&module_known_names, logger, &mut unknown);
                 match item {
                     Item::Struct(struct_decl) => {
                         check.type_params = param_names(&struct_decl.type_params);
+                        check.type_params.push("Self");
                         check.bounds_of(&struct_decl.type_params);
                         for field in &struct_decl.fields {
                             check.visit_type(&field.ty);
@@ -2343,6 +2353,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     }
                     Item::Variant(variant_decl) => {
                         check.type_params = param_names(&variant_decl.type_params);
+                        check.type_params.push("Self");
                         check.bounds_of(&variant_decl.type_params);
                         for payload in variant_decl.cases.iter().filter_map(|c| c.payload.as_ref())
                         {
@@ -2360,6 +2371,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     }
                     Item::Impl(impl_block) => {
                         let mut type_params = param_names(&impl_block.type_params);
+                        type_params.push("Self");
                         // `impl Option<T>` declares `T` without `impl<T>`.
                         if let Type::Generic(g) = &impl_block.ty {
                             type_params.extend(g.args.iter().filter_map(|arg| match arg {
@@ -2371,7 +2383,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         }
                         check.type_params.clone_from(&type_params);
                         check.bounds_of(&impl_block.type_params);
-                        // The trait's head is left to resolution, as a generic's is.
+                        // The trait's head names a trait, which resolution judges.
                         if let Some(trait_type) = &impl_block.trait_type {
                             for arg in written_arg_nodes(trait_type) {
                                 check.visit_type(arg);
@@ -2410,7 +2422,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 check.result?;
             }
         }
-        Ok(())
+        Ok(unknown)
     }
 
     /// Pre-pass: scan all modules and register `generic_assoc_type_defs` for every
@@ -2793,16 +2805,23 @@ struct TypeNameCheck<'a, 'l, 'm, H: CompilerHost> {
     logger: &'a ModuleDiag<'l, 'm, H>,
     allow_infer: bool,
     result: Result<(), Bail>,
+    /// The sites it reported.
+    unknown: &'a mut IndexSet<AstId>,
 }
 
 impl<'a, 'l, 'm, H: CompilerHost> TypeNameCheck<'a, 'l, 'm, H> {
-    fn new(known: &'a IndexSet<String>, logger: &'a ModuleDiag<'l, 'm, H>) -> Self {
+    fn new(
+        known: &'a IndexSet<String>,
+        logger: &'a ModuleDiag<'l, 'm, H>,
+        unknown: &'a mut IndexSet<AstId>,
+    ) -> Self {
         Self {
             known: Cow::Borrowed(known),
             type_params: Vec::new(),
             logger,
             allow_infer: false,
             result: Ok(()),
+            unknown,
         }
     }
 
@@ -2856,14 +2875,15 @@ impl<'a, 'l, 'm, H: CompilerHost> TypeNameCheck<'a, 'l, 'm, H> {
         self.allow_infer = outer;
     }
 
-    fn check_type_name(&mut self, written: &str, span: Span) {
+    fn check_type_name(&mut self, site: AstId, written: &str, span: Span) {
         // A synthesized `ns$member` names the member, as the `ns::member`
         // an author writes does.
         let name = split_namespace_member(written).map_or(written, |(_, member)| member);
-        if !matches!(name, UNIT_TYPE_NAME | NEVER_TYPE_NAME | "Self")
+        if !matches!(name, UNIT_TYPE_NAME | NEVER_TYPE_NAME)
             && !self.type_params.contains(&name)
             && !self.known.contains(name)
         {
+            self.unknown.insert(site);
             self.report(TypeError::UnknownType {
                 name: written.to_string(),
                 span,
@@ -2967,9 +2987,15 @@ impl<H: CompilerHost> AstVisitor<'_> for TypeNameCheck<'_, '_, '_, H> {
 
     fn visit_type(&mut self, ty: &Type) {
         match ty {
-            Type::Named(named) => self.check_type_name(&named.name, named.span),
+            Type::Named(named) => self.check_type_name(named.id, &named.name, named.span),
+            Type::Generic(generic) => {
+                self.check_type_name(generic.id, &generic.name, generic.span);
+                walk_type(self, ty);
+            }
             // A spread names a pack, or the element type it repeats.
-            Type::TypePackSpread(spread) => self.check_type_name(&spread.name, spread.span),
+            Type::TypePackSpread(spread) => {
+                self.check_type_name(spread.id, &spread.name, spread.span);
+            }
             Type::Infer(span) if !self.allow_infer => {
                 self.report(TypeError::InferPlaceholderNotAllowed { span: *span });
             }

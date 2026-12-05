@@ -1,0 +1,19 @@
+// `Self` names a type only inside a struct, a variant, an `impl` or a trait.
+// A free function's signature, a global and a test body have none.
+
+fn outer() -> Option<Self> {
+    return null;
+}
+
+global G: Option<Self> = null;
+
+test {
+    let x: Option<Self> = null;
+}
+
+__DATA__
+{
+    "compile_error": "unknown type 'Self'",
+    "compile_error_count": 3,
+    "compile_errors_not_contains": ["cannot infer"]
+}

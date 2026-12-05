@@ -1,0 +1,36 @@
+// A type naming no type is reported once, wherever it is written. The value
+// checked against it infers nothing else: no parameter of `Result` is
+// reported as uninferred, and no cast to it is judged.
+
+struct S {
+    e: Result<i32, Unknown>,
+}
+
+fn outer() -> Result<i32, Unknown> {
+    return Result::Ok(1);
+}
+
+fn applied() -> Result<i32, Unknown<i32>> {
+    return Result::Ok(1);
+}
+
+fn nested(x: Option<Nope<i32>>) {}
+
+test {
+    let s = S { e: Result::Ok(1) };
+    let r: Result<i32, Missing> = Result::Ok(1);
+    let t = Result::Ok(1) as Result<i32, Gone>;
+}
+
+__DATA__
+{
+    "compile_error": "unknown type '",
+    "compile_error_count": 6,
+    "compile_errors_contains": [
+        "unknown type 'Unknown'",
+        "unknown type 'Nope'",
+        "unknown type 'Missing'",
+        "unknown type 'Gone'"
+    ],
+    "compile_errors_not_contains": ["cannot"]
+}

@@ -1,0 +1,50 @@
+#![stdlib("core:message")]
+//! Messages, the responders that answer them, and buffers a message may share.
+//!
+//! [`encode`] turns a value into a [`Message`], and [`decode`] turns one back.
+//! Send a message to a [`Responder`], such as a worker `core:worker`'s `spawn`
+//! started, with [`Responder::request`]. A request answers asynchronously, so
+//! send to every responder before waiting on any:
+//!
+//! ```wado
+//! let mut pending: List<AsyncCall<Result<Message, RequestError>>> = [];
+//! for let i of 0..<workers.len() {
+//!     pending.push(workers[i].request(encode(&rows[i]).unwrap()));
+//! }
+//! ```
+//!
+//! Each answer is a `Result`. `RequestError::Trapped` says the receiver trapped
+//! on this request, and `RequestError::Closed` that it had already trapped on
+//! an earlier one; nothing restarts it.
+//!
+//! A message copies what it carries. Put bytes that every receiver reads and
+//! none changes, such as a model's weights, in a [`SharedBytes`] in
+//! `Message::buffers`: a host may hand over its pages rather than a copy.
+//!
+//! [Workers and Messages](./spec-workers.md) states what a request does.
+
+use cbor from "core:cbor";
+use { Deserialize, DeserializeError, Serialize, SerializeError } from "core:serde";
+
+pub use { Message, RequestError, Responder, SharedBytes } from "core:message/types.wado";
+
+#[synopsis]
+test {
+    struct Rows {
+        first: i32,
+        count: i32,
+    }
+
+    let sent = encode(&Rows { first: 4, count: 2 }).unwrap();
+    assert decode::<Rows>(&sent) matches { Ok(r) && r.first == 4 && r.count == 2 };
+}
+
+/// A message of `value`, encoded with `core:cbor`, that carries no buffer.
+pub fn encode<T: Serialize>(value: &T) -> Result<Message, SerializeError> {
+    return Result::Ok(Message { bytes: cbor::to_bytes(value)?, buffers: [] });
+}
+
+/// The value `message` holds, as [`encode`] encoded it.
+pub fn decode<T: Deserialize>(message: &Message) -> Result<T, DeserializeError> {
+    return cbor::from_bytes::<T, ByteSlice>(message.bytes.as_byte_slice());
+}

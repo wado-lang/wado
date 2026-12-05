@@ -1,0 +1,97 @@
+use { available_parallelism, spawn } from "core:worker";
+use { Message, RequestError, SharedBytes, decode, encode } from "core:message";
+use { InsecureSeed } from "wasi:random";
+
+global mut ANSWERED: i32 = 0;
+
+/// Doubles the number a request holds, keeps count of the requests it has
+/// answered, and traps on a negative one.
+fn doubled(request: Message) -> Message with SharedBytes {
+    let n = decode::<i32>(&request).unwrap();
+    if n < 0 {
+        panic("a negative request");
+    }
+    ANSWERED += 1;
+    if request.buffers.len() == 1 {
+        let buffer = &request.buffers[0];
+        return Message {
+            bytes: encode(&(n * 2)).unwrap().bytes,
+            buffers: [SharedBytes::new(buffer.read(0, buffer.len()) as List<u8>)],
+        };
+    }
+    return encode(&[n * 2, ANSWERED]).unwrap();
+}
+
+/// The worker's insecure seed, whatever the request.
+fn seed(_request: Message) -> Message with InsecureSeed {
+    return encode(&InsecureSeed::get_insecure_seed().0).unwrap();
+}
+
+test "a worker answers each request, keeping what it holds between them" {
+    let worker = spawn(doubled).unwrap();
+    let first = worker.request(encode(&21).unwrap()).wait().unwrap();
+    assert decode::<[i32, i32]>(&first) matches { Ok([42, 1]) };
+    let second = worker.request(encode(&5).unwrap()).wait().unwrap();
+    assert decode::<[i32, i32]>(&second) matches { Ok([10, 2]) };
+}
+
+test "workers answer apart" {
+    let a = spawn(doubled).unwrap();
+    let b = spawn(doubled).unwrap();
+    let to_a = a.request(encode(&1).unwrap());
+    let to_b = b.request(encode(&2).unwrap());
+    assert decode::<[i32, i32]>(&to_b.wait().unwrap()) matches { Ok([4, 1]) };
+    assert decode::<[i32, i32]>(&to_a.wait().unwrap()) matches { Ok([2, 1]) };
+}
+
+test "each worker runs the entry it was started with" {
+    let doubling = spawn(doubled).unwrap();
+    let seeding = spawn(seed).unwrap();
+    assert decode::<[i32, i32]>(&doubling.request(encode(&4).unwrap()).wait().unwrap()) matches { Ok([8, 1]) };
+    assert decode::<u64>(&seeding.request(encode(&4).unwrap()).wait().unwrap()).is_ok();
+}
+
+test "an entry passed on as a value is the same entry" {
+    let entry = doubled;
+    let worker = spawn(entry).unwrap();
+    assert decode::<[i32, i32]>(&worker.request(encode(&3).unwrap()).wait().unwrap()) matches { Ok([6, 1]) };
+}
+
+#[expect_trap]
+test "a closure is no worker's entry" {
+    let offset = 1;
+    let closure = |request: Message| encode(&(decode::<i32>(&request).unwrap() + offset)).unwrap();
+    let _ = spawn(closure);
+}
+
+test "a message carries its buffers both ways" {
+    let worker = spawn(doubled).unwrap();
+    let sent = Message {
+        bytes: encode(&3).unwrap().bytes,
+        buffers: [SharedBytes::new(b"abc" as List<u8>)],
+    };
+    let reply = worker.request(sent).wait().unwrap();
+    assert reply.buffers.len() == 1;
+    assert reply.buffers[0].read(0, 3) == b"abc";
+}
+
+test "a trap answers its request with the reason, and every later one closed" {
+    let worker = spawn(doubled).unwrap();
+    assert worker.request(encode(&-1).unwrap()).wait() matches { Err(RequestError::Trapped(_)) };
+    assert worker.request(encode(&1).unwrap()).wait() matches { Err(RequestError::Closed) };
+}
+
+test "each worker has an insecure seed of its own" {
+    let first = spawn(seed).unwrap().request(encode(&0).unwrap()).wait().unwrap();
+    let second = spawn(seed).unwrap().request(encode(&0).unwrap()).wait().unwrap();
+    let [first, second] = [
+        decode::<u64>(&first).unwrap(),
+        decode::<u64>(&second).unwrap(),
+    ];
+    assert first != second;
+    assert first != InsecureSeed::get_insecure_seed().0;
+}
+
+test "the host runs at least one worker" {
+    assert available_parallelism() >= 1;
+}

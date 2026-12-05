@@ -35,6 +35,7 @@
 - [Kiln Generators](./spec-kiln.md)
 - [Worlds and Entry Points](./spec-worlds.md)
 - [Components](./spec-components.md)
+- [Workers and Messages](./spec-workers.md)
 - [Serialization](./spec-serialization.md)
 - [Compiler Attributes](./spec-attributes.md)
 - [Diagnostics](./spec-diagnostics.md)
@@ -226,6 +227,7 @@
 - [Native Executables](./wep-2026-11-29-native-executables.md)
 - [Path-Scoped Visibility — `internal("./path")`](./wep-2026-11-29-path-scoped-visibility.md)
 - [Diagnostics Judge the Source as Written](./wep-2026-12-02-whole-program-diagnostics.md)
+- [Workers and Messages (`core:worker`, `core:message`)](./wep-2026-12-04-workers-and-messages.md)
 
 ## Standard Library
 
@@ -247,6 +249,7 @@
 - [core:kiln](./stdlib-core-kiln.md)
 - [core:linear](./stdlib-core-linear.md)
 - [core:log](./stdlib-core-log.md)
+- [core:message](./stdlib-core-message.md)
 - [core:prelude](./stdlib-core-prelude.md)
 - [core:prng](./stdlib-core-prng.md)
 - [core:process](./stdlib-core-process.md)
@@ -259,6 +262,7 @@
 - [core:url](./stdlib-core-url.md)
 - [core:uuid](./stdlib-core-uuid.md)
 - [core:value](./stdlib-core-value.md)
+- [core:worker](./stdlib-core-worker.md)
 - [core:zlib](./stdlib-core-zlib.md)
 - [WASI WebGPU Standard Library](./stdlib-wasi-webgpu.md)
 - [WASI Standard Library](./stdlib-wasi.md)

@@ -215,6 +215,14 @@ impl EvalHost {
             .expect("the CPU semaphore is never closed")
     }
 
+    /// A permit for work about to use a CPU on `budget`, none on a worker's.
+    async fn permit_on(&self, budget: Budget) -> Option<OwnedSemaphorePermit> {
+        match budget {
+            Budget::Runner => Some(self.cpu_permit().await),
+            Budget::Worker => None,
+        }
+    }
+
     fn dependencies_of(&self, caller: &Path) -> Arc<Dependencies> {
         let mut dependencies = lock(&self.dependencies);
         Arc::clone(
@@ -224,12 +232,18 @@ impl EvalHost {
         )
     }
 
-    async fn outcome(self: &Arc<Self>, caller: &Path, source: String, fuel: u64) -> Outcome {
+    async fn outcome(
+        self: &Arc<Self>,
+        caller: &Path,
+        source: String,
+        fuel: u64,
+        budget: Budget,
+    ) -> Outcome {
         let deps = self.dependencies_of(caller);
         let key = self.key(&source, fuel, &deps);
         let slot = Arc::clone(lock(&self.slots).entry(key).or_default());
         let outcome = slot
-            .get_or_init(|| self.cached_or_evaluate(key, source, fuel, deps))
+            .get_or_init(|| self.cached_or_evaluate(key, source, fuel, deps, budget))
             .await
             .clone();
         let mut slots = lock(&self.slots);
@@ -246,6 +260,7 @@ impl EvalHost {
         source: String,
         fuel: u64,
         deps: Arc<Dependencies>,
+        budget: Budget,
     ) -> Outcome {
         let path = deps
             .cache_dir
@@ -260,7 +275,7 @@ impl EvalHost {
         {
             return entry.outcome;
         }
-        let (inputs, outcome) = self.evaluate(source, fuel, deps).await;
+        let (inputs, outcome) = self.evaluate(source, fuel, deps, budget).await;
         let Some(inputs) = inputs else {
             return outcome;
         };
@@ -278,15 +293,16 @@ impl EvalHost {
         source: String,
         fuel: u64,
         deps: Arc<Dependencies>,
+        budget: Budget,
     ) -> (Option<Vec<Input>>, Outcome) {
-        let (compiled, inputs) = self.compile(source, deps).await;
+        let (compiled, inputs) = self.compile(source, deps, budget).await;
         let wasm = match compiled {
             Compiled::Wasm(wasm) => wasm,
             Compiled::Failed(failure) => return (inputs, Outcome::CompileFailed(failure)),
             Compiled::TimedOut => return (inputs, Outcome::CompileTimedOut),
         };
         let host = Arc::clone(self);
-        let permit = self.cpu_permit().await;
+        let permit = self.permit_on(budget).await;
         // The AOT compile takes seconds, so it runs off the async workers, on a
         // runtime of its own as the compile does.
         let outcome = joined(
@@ -313,13 +329,14 @@ impl EvalHost {
         &self,
         source: String,
         deps: Arc<Dependencies>,
+        budget: Budget,
     ) -> (Compiled, Option<Vec<Input>>) {
         let options = CompilerOptions {
             opt_level: self.knobs.compiler_opt_level(),
             codegen_flags: self.knobs.codegen_flags.clone(),
             ..CompilerOptions::default()
         };
-        let held = Arc::new(Mutex::new(vec![self.cpu_permit().await]));
+        let held = Arc::new(Mutex::new(Vec::from_iter(self.permit_on(budget).await)));
         let worker = lock(&self.idle).pop().unwrap_or_else(Worker::spawn);
         let report = worker.compile(source, options, deps, Arc::clone(&held));
         match tokio::time::timeout(COMPILE_TIME_LIMIT, report).await {
@@ -738,7 +755,7 @@ async fn run(engine: &Engine, linker: &Linker<Program>, wasm: &[u8], fuel: u64) 
     let stdout = MemoryOutputPipe::new(CAPTURED_STDIO_CAPACITY);
     let stderr = MemoryOutputPipe::new(CAPTURED_STDIO_CAPACITY);
     let mut builder = WasiCtx::builder();
-    random::fixed_seed(&mut builder);
+    random::fixed_seed(&mut builder, 0);
     builder.stdout(stdout.clone());
     builder.stderr(stderr.clone());
     let mut store = Store::new(
@@ -815,6 +832,19 @@ pub struct EvalSession {
     host: Arc<EvalHost>,
     caller: PathBuf,
     test: Option<TestHold>,
+    budget: Budget,
+}
+
+/// Whose CPUs an `eval` runs on.
+#[derive(Clone, Copy)]
+enum Budget {
+    /// The runner's, which a test running on one of them gives back inside
+    /// `eval`.
+    Runner,
+    /// A worker's own thread's. The test that started the worker keeps its
+    /// permit while it waits on the answer, so a worker drawing on the runner's
+    /// would wait on that test.
+    Worker,
 }
 
 /// What a test holds outside `eval`: the CPU permit it runs on, empty only
@@ -840,6 +870,7 @@ impl EvalSession {
                 cpu: Some(cpu),
                 clock,
             }),
+            budget: Budget::Runner,
         }
     }
 
@@ -851,6 +882,19 @@ impl EvalSession {
             host,
             caller: PathBuf::from(caller),
             test: None,
+            budget: Budget::Runner,
+        }
+    }
+
+    /// The session of a worker this session's program starts. A worker's time
+    /// is its own thread's, so no test's CPU budget or deadline holds it.
+    #[must_use]
+    pub fn for_worker(&self) -> Self {
+        Self {
+            host: Arc::clone(&self.host),
+            caller: self.caller.clone(),
+            test: None,
+            budget: Budget::Worker,
         }
     }
 }
@@ -865,7 +909,10 @@ impl eval_host::Host for EvalSession {
                     .expect("a test enters eval on its CPU permit"),
             );
         }
-        let outcome = self.host.outcome(&self.caller, source, fuel).await;
+        let outcome = self
+            .host
+            .outcome(&self.caller, source, fuel, self.budget)
+            .await;
         if let Some(test) = &mut self.test {
             test.cpu = Some(self.host.cpu_permit().await);
             let mut eval = lock(&test.clock.eval);

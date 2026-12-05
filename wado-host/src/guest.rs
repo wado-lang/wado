@@ -1,5 +1,6 @@
 //! What a guest reaches, whichever command hosts it: WASI, `wasi:http`,
-//! `wasi:tls`, `wasi:clocks/timezone` and `core:process`, under the runtime
+//! `wasi:tls`, `wasi:clocks/timezone`, `core:process`, and `core:worker` with
+//! `core:message`, under the runtime
 //! knobs of the command line. A host adds what it alone serves by embedding a
 //! [`GuestState`] in its store data and naming that field to [`guest_views`].
 
@@ -36,6 +37,9 @@ use crate::process_host::{
 use crate::random;
 use crate::timezone::add_to_linker as add_timezone_to_linker;
 use crate::tls_trust::{build_root_cert_store, install_default_crypto_provider};
+use crate::worker_host::{
+    WorkerState, WorkerView, WorkersCtx, add_to_linker as add_worker_to_linker,
+};
 
 /// Let `wasi:sockets` and `wasi:tls` reach the host network, as a native tool
 /// can: a guest is confined by what its effects reach, and one that names
@@ -105,6 +109,7 @@ impl TlsProvider for WadoTlsProvider {
 pub const CAPTURED_STDIO_CAPACITY: usize = 1024 * 1024;
 
 /// Selects where a [`GuestState`]'s stdout/stderr go.
+#[derive(Clone)]
 enum Stdio {
     /// Pass through to the host's real stdout/stderr.
     Inherit,
@@ -116,6 +121,7 @@ enum Stdio {
 }
 
 /// What a [`GuestState`]'s `wasi:random/insecure` and `insecure-seed` answer.
+#[derive(Clone, Copy)]
 enum InsecureRandom {
     /// The host's randomness. `insecure-seed` seeds a hash map's protection
     /// against denial of service, so a guest serving untrusted input needs it
@@ -124,8 +130,21 @@ enum InsecureRandom {
     /// The same on every run, so a test's outcome, and what its run measures
     /// (fuel, coverage, a profile), is a function of the program:
     /// `HashMap::new` hashes under `insecure-seed`, and a seed changes how far
-    /// its probes go.
-    Fixed,
+    /// its probes go. A worker's seed is its own, derived from its starter's
+    /// and the order it was started in, so two workers draw apart.
+    Fixed { seed: u64 },
+}
+
+impl InsecureRandom {
+    /// What the `index`th worker a guest of `self` starts answers.
+    fn for_worker(self, index: u64) -> Self {
+        match self {
+            Self::Host => Self::Host,
+            Self::Fixed { seed } => Self::Fixed {
+                seed: random::derived_seed(seed, index),
+            },
+        }
+    }
 }
 
 /// The store data every guest has.
@@ -137,10 +156,25 @@ pub struct GuestState {
     http_hooks: WadoHttpHooks,
     tls: WasiTlsCtx,
     process: ProcessCtx,
+    /// What it was built from, so a worker it starts is granted the same.
+    grants: Grants,
+    workers: WorkersCtx,
+    /// How many workers it has started.
+    workers_started: u64,
     /// The fuel [`new_store`] filled the store with, where its engine meters.
     fuel_start: Option<u64>,
     /// How far [`new_store`] lets each memory grow.
     limits: StoreLimits,
+}
+
+/// What [`GuestState::build`] decides a guest reaches from.
+#[derive(Clone)]
+struct Grants {
+    preopens: Preopens,
+    args: Vec<String>,
+    inherit_env: bool,
+    stdio: Stdio,
+    insecure_random: InsecureRandom,
 }
 
 impl GuestState {
@@ -163,14 +197,13 @@ impl GuestState {
         args: &[String],
         process: ProcessGrant,
     ) -> Result<Self> {
-        let preopens = Preopens::open(preopened_dirs, process)?;
-        Ok(Self::build(
-            &preopens,
-            args,
-            true,
-            Stdio::Inherit,
-            InsecureRandom::Host,
-        ))
+        Ok(Self::build(Grants {
+            preopens: Preopens::open(preopened_dirs, process)?,
+            args: args.to_vec(),
+            inherit_env: true,
+            stdio: Stdio::Inherit,
+            insecure_random: InsecureRandom::Host,
+        }))
     }
 
     /// Like [`Self::new`], but captures the guest's stdout/stderr into
@@ -198,16 +231,16 @@ impl GuestState {
     ) -> Result<(Self, MemoryOutputPipe, MemoryOutputPipe)> {
         let stdout = MemoryOutputPipe::new(CAPTURED_STDIO_CAPACITY);
         let stderr = MemoryOutputPipe::new(CAPTURED_STDIO_CAPACITY);
-        let state = Self::build(
-            &Preopens::open(preopened_dirs, process)?,
-            args,
-            true,
-            Stdio::Captured {
+        let state = Self::build(Grants {
+            preopens: Preopens::open(preopened_dirs, process)?,
+            args: args.to_vec(),
+            inherit_env: true,
+            stdio: Stdio::Captured {
                 stdout: stdout.clone(),
                 stderr: stderr.clone(),
             },
-            InsecureRandom::Fixed,
-        );
+            insecure_random: InsecureRandom::Fixed { seed: 0 },
+        });
         Ok((state, stdout, stderr))
     }
 
@@ -223,25 +256,40 @@ impl GuestState {
     /// credentials, API tokens) that must not leak into handler components.
     #[must_use]
     pub fn new_no_inherit_env_with_preopens(preopens: &Preopens, args: &[String]) -> Self {
-        Self::build(preopens, args, false, Stdio::Inherit, InsecureRandom::Host)
+        Self::build(Grants {
+            preopens: preopens.clone(),
+            args: args.to_vec(),
+            inherit_env: false,
+            stdio: Stdio::Inherit,
+            insecure_random: InsecureRandom::Host,
+        })
+    }
+
+    /// The state of the next worker this guest starts: its grants, and its
+    /// workers.
+    #[must_use]
+    pub(crate) fn worker_state(&mut self) -> Self {
+        let index = self.workers_started;
+        self.workers_started += 1;
+        Self {
+            workers: self.workers.clone(),
+            ..Self::build(Grants {
+                insecure_random: self.grants.insecure_random.for_worker(index),
+                ..self.grants.clone()
+            })
+        }
     }
 
     /// The one place that decides what a guest reaches.
-    fn build(
-        preopens: &Preopens,
-        args: &[String],
-        inherit_env: bool,
-        stdio: Stdio,
-        insecure_random: InsecureRandom,
-    ) -> Self {
+    fn build(grants: Grants) -> Self {
         let mut builder = WasiCtx::builder();
-        match insecure_random {
+        match grants.insecure_random {
             InsecureRandom::Host => {}
-            InsecureRandom::Fixed => {
-                random::fixed_seed(&mut builder);
+            InsecureRandom::Fixed { seed } => {
+                random::fixed_seed(&mut builder, seed);
             }
         }
-        let guest_stdio = match stdio {
+        let guest_stdio = match grants.stdio.clone() {
             Stdio::Inherit => {
                 builder.inherit_stdio();
                 GuestStdio::Host
@@ -252,23 +300,39 @@ impl GuestState {
                 GuestStdio::Captured { stdout, stderr }
             }
         };
-        if inherit_env {
+        if grants.inherit_env {
             builder.inherit_env();
         }
-        builder.args(args);
+        builder.args(&grants.args);
         grant_host_network(&mut builder);
         let mut ctx = builder.build();
-        *ctx.filesystem() = preopens.filesystem.clone();
+        *ctx.filesystem() = grants.preopens.filesystem.clone();
         Self {
             ctx,
             table: ResourceTable::new(),
             http: WasiHttpCtx::new(),
             http_hooks: WadoHttpHooks::new(),
             tls: build_wasi_tls_ctx(),
-            process: ProcessCtx::new(preopens.spawning.clone(), guest_stdio),
+            process: ProcessCtx::new(grants.preopens.spawning.clone(), guest_stdio),
+            grants,
+            workers: WorkersCtx::default(),
+            workers_started: 0,
             fuel_start: None,
             limits: StoreLimits::default(),
         }
+    }
+
+    /// The store's handle on `core:worker` and `core:message`.
+    pub(crate) fn worker_view(&mut self) -> WorkerView<'_> {
+        WorkerView {
+            ctx: &mut self.workers,
+            table: &mut self.table,
+        }
+    }
+
+    /// Lets this guest start workers running `workers`.
+    pub fn offer_workers(&mut self, workers: WorkersCtx) {
+        self.workers = workers;
     }
 
     /// The store's handle on `core:process`.
@@ -291,6 +355,7 @@ impl GuestState {
 /// The underlying `cap_std::fs::Dir` handles are reference-counted inside
 /// wasmtime's `Dir` (`Arc<cap_std::fs::Dir>`), so cloning a `Preopens`
 /// only bumps refcounts.
+#[derive(Clone)]
 pub struct Preopens {
     filesystem: WasiFilesystemCtx,
     /// Whether a guest granted these directories may spawn.
@@ -491,18 +556,23 @@ fn process_view<T: Guest>(state: &mut T) -> ProcessView<'_> {
     state.guest_mut().process_view()
 }
 
+fn worker_view<T: Guest>(state: &mut T) -> WorkerView<'_> {
+    state.guest_mut().worker_view()
+}
+
 /// A linker holding what every guest may reach.
 ///
 /// # Errors
 ///
 /// Returns an error if a binding cannot be added to the linker.
-pub fn host_linker<T: Guest>(engine: &Engine) -> Result<Linker<T>> {
+pub fn host_linker<T: WorkerState>(engine: &Engine) -> Result<Linker<T>> {
     let mut linker: Linker<T> = Linker::new(engine);
     wasmtime_wasi::p3::add_to_linker(&mut linker)?;
     wasmtime_wasi_http::p3::add_to_linker(&mut linker)?;
     wasmtime_wasi_tls::p3::add_to_linker(&mut linker)?;
     add_timezone_to_linker(&mut linker)?;
     add_process_to_linker(&mut linker, process_view::<T>)?;
+    add_worker_to_linker(&mut linker, worker_view::<T>)?;
     Ok(linker)
 }
 

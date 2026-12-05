@@ -58,6 +58,11 @@ impl AssocTarget {
 
 impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn resolve_type(&mut self, ty: &Type) -> TypeId {
+        if let Type::Named(NamedType { id, .. }) | Type::Generic(GenericType { id, .. }) = ty
+            && self.tysys.unknown_type_sites.contains(id)
+        {
+            return TypeTable::ERROR;
+        }
         match ty {
             Type::Named(named) => self.resolve_named_type(named.id, &named.name, named.span, true),
             Type::Generic(generic) => {
@@ -933,13 +938,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
         enforce_arity: bool,
     ) -> TypeId {
-        // Handle `Self` type reference in impl blocks
         if name == "Self" {
-            if let Some(self_type) = self.annotate_ctx.trait_ctx.self_type {
-                return self_type;
-            }
-            // Self used outside of impl block - return Unknown
-            return TypeTable::UNKNOWN;
+            return self
+                .annotate_ctx
+                .trait_ctx
+                .self_type
+                .unwrap_or(TypeTable::UNKNOWN);
         }
 
         if let Some(type_id) = site.and_then(|site| self.binder_at(site, name)) {

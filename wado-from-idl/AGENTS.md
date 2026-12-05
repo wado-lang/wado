@@ -8,12 +8,12 @@ Generates Wado binding modules from IDL files: the stdlib from WIT, and
 - `wasi:*` — the WASI P3 bindings in `wado-compiler/lib/wasi/`, generated from
   wasmtime's WIT. Regenerate with `mise run update-stdlib-wasi`; it requires the
   `vendor/wasmtime` submodule.
-- `core:kiln`, `core:eval`, `core:coverage`, `core:fuel` and `core:process` —
-  the submodules under `wado-compiler/lib/core/kiln/`, `lib/core/eval/`,
-  `lib/core/coverage/`, `lib/core/fuel/` and `lib/core/process/`. Regenerate
-  with `mise run update-stdlib-core-wit`. The facades `lib/core/kiln.wado`,
-  `lib/core/eval.wado`, `lib/core/fuel.wado` and `lib/core/process.wado` are
-  hand-written and must be preserved; `core:coverage` has none, since only `core:rt` calls it.
+- `core:kiln`, `core:eval`, `core:coverage`, `core:fuel`, `core:process`,
+  `core:message` and `core:worker` — the submodules under
+  `wado-compiler/lib/core/<package>/`. Regenerate with
+  `mise run update-stdlib-core-wit`. Each facade `lib/core/<package>.wado` is
+  hand-written and must be preserved; `core:coverage` has none, since only
+  `core:rt` calls it.
 - `wado-lang:pjrt` — `wado-run-pjrt/src/pjrt/`, generated from
   `wado-run-pjrt/assets/pjrt.wit`. Regenerate with
   `mise run update-package-pjrt`; the facade `wado-run-pjrt/src/pjrt.wado` is

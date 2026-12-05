@@ -1,0 +1,36 @@
+package core:worker@0.1.0;
+
+/// Starting workers on the host's cores.
+interface worker {
+    use core:message/types@0.1.0.{responder};
+
+    /// Why a worker did not start.
+    variant spawn-error {
+        /// The host lacks a resource that starting a worker takes, or allows
+        /// no more workers.
+        resource-exhausted,
+        /// The component exports no `respond` for a worker to run.
+        no-respond,
+        /// Anything else, with a message for a person where the host has one.
+        other(option<string>),
+    }
+
+    /// How many workers the host runs in parallel. Fixed for the guest's
+    /// lifetime.
+    available-parallelism: func() -> u32;
+
+    /// Starts a worker: another instance of this component, whose `respond`
+    /// export answers each request sent to the responder with `entry`. Dropping
+    /// the responder ends the worker once it has answered the request it is
+    /// on, which a host may interrupt instead.
+    spawn: func(entry: u32) -> result<responder, spawn-error>;
+}
+
+/// What a worker runs, exported by a component that starts workers.
+interface respond {
+    use core:message/types@0.1.0.{message};
+
+    /// Answers `request` with the component's entry `entry`. A trap answers it
+    /// with an error.
+    respond: async func(entry: u32, request: message) -> message;
+}

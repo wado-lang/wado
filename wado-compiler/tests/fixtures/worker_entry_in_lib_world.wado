@@ -1,0 +1,30 @@
+// A library that starts a worker exports `core:worker/respond` beside its own
+// functions, one of which may be named `respond`: the two are different
+// exports.
+#[allow(unportable_import)]
+use { spawn, Worker } from "core:worker";
+#[allow(unportable_import)]
+use { decode, encode, Message } from "core:message";
+
+fn doubled(request: Message) -> Message {
+    let n = decode::<i32>(&request).unwrap();
+    return encode(&(n * 2)).unwrap();
+}
+
+export fn start() -> bool with Worker {
+    return spawn(doubled) matches { Ok(_) };
+}
+
+export fn respond() -> i32 {
+    return 1;
+}
+
+__DATA__
+{
+    "lib_world": "test:respond/respond@0.1.0",
+    "compile_only": true,
+    "wat_lines": [
+        {"contains": ["(export", "\"core:worker/respond@0.1.0\""]},
+        {"contains": ["(export", "\"respond\"", "(func"]}
+    ]
+}

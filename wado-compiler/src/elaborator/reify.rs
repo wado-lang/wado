@@ -8729,18 +8729,22 @@ impl<'a> Reify<'a> {
             }
         }
 
-        let dispatch = self.ann_method_dispatch(method_call.id).unwrap_or_else(|| {
-            // Method lookup failed during annotate (error-recovery
-            // path). Reify produces a placeholder `Unit` of `ERROR`
-            // type so downstream phases see the same shape annotate
-            // would have built; the actual diagnostic was already
-            // emitted by the elaborator.
-            panic!(
+        let Some(dispatch) = self.ann_method_dispatch(method_call.id) else {
+            // A receiver whose type was already reported, wherever in it the
+            // fault sits (`&Gone`, `Shared<Gone>`), dispatches nothing, and the
+            // elaborator says nothing more of it; any other lookup that failed
+            // reported, which kept its body from reify.
+            assert!(
+                self.tysys
+                    .type_table
+                    .borrow()
+                    .mentions_error(raw_receiver.type_id),
                 "reify_method_call: dispatch annotation missing for `{}` — \
-                     annotate should have recorded or short-circuited via desugar",
+                 annotate should have recorded or short-circuited via desugar",
                 method_call.method
-            )
-        });
+            );
+            return TirExpr::new(TirExprKind::Unit, TypeTable::ERROR, method_call.span);
+        };
         self.reify_dispatched_method_call(method_call, raw_receiver, dispatch, recorded_type, ctx)
     }
 

@@ -2654,9 +2654,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // Resolve the iterable to determine its type
         let iterable_type_id = self.resolve_expr(actual_iterable, ctx, None);
 
-        if self.tysys.type_table.borrow().is_never(iterable_type_id) {
+        // A walk over a value already reported, or never reached, is judged no
+        // further; its binding is the same.
+        let unwalked = {
+            let tt = self.tysys.type_table.borrow();
+            if tt.is_never(iterable_type_id) {
+                Some(TypeTable::NEVER)
+            } else if tt.mentions_error(iterable_type_id) {
+                Some(TypeTable::ERROR)
+            } else {
+                None
+            }
+        };
+        if let Some(element) = unwalked {
             self.record_desugar(for_of.id, DesugarKind::ForOfNever);
-            let binding_type = self.for_of_binding_type(is_enumerate, TypeTable::NEVER);
+            let binding_type = self.for_of_binding_type(is_enumerate, element);
             let mut scope = ctx.enter_scope();
             self.resolve_let_pattern(
                 &for_of.binding,

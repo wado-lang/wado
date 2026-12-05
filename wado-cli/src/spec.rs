@@ -45,6 +45,7 @@ const DOCUMENTS: &[(&str, &str)] = &[
     ("kiln", include_str!("../../docs/spec-kiln.md")),
     ("worlds", include_str!("../../docs/spec-worlds.md")),
     ("components", include_str!("../../docs/spec-components.md")),
+    ("workers", include_str!("../../docs/spec-workers.md")),
     (
         "serialization",
         include_str!("../../docs/spec-serialization.md"),

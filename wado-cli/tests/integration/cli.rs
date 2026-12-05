@@ -559,6 +559,159 @@ fn test_wit_names_mapped_export_by_world() {
         .stdout(predicate::str::contains("export main").not());
 }
 
+/// A program that starts a worker exports its interface beside the world's
+/// own, whatever its entry is named.
+#[test]
+fn test_wit_exports_the_worker_interface_beside_the_world() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("app.wado");
+    std::fs::write(
+        &file,
+        "use { spawn, Worker } from \"core:worker\";\n\
+         use { Message } from \"core:message\";\n\
+         fn respond(request: Message) -> Message { return request; }\n\
+         export fn run() with Worker { let _ = spawn(respond); }\n",
+    )
+    .unwrap();
+
+    wado()
+        .arg("wit")
+        .arg(&file)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("export wasi:cli/run@"))
+        .stdout(predicate::str::contains("export core:worker/respond@0.1.0"))
+        .stdout(predicate::str::contains("export respond").not());
+}
+
+/// `wado run` starts workers, each answering with the entry it was given.
+#[test]
+fn test_run_answers_requests_on_workers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("app.wado");
+    std::fs::write(
+        &file,
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { spawn, Worker } from \"core:worker\";\n\
+         use { Message, RequestError, Responder, decode, encode } from \"core:message\";\n\
+         fn squared(request: Message) -> Message {\n\
+             let n = decode::<i32>(&request).unwrap();\n\
+             return encode(&(n * n)).unwrap();\n\
+         }\n\
+         export fn run() with (Stdout, Worker, Responder) {\n\
+             let mut workers: List<Responder> = [];\n\
+             for let _i of 0..<4 { workers.push(spawn(squared).unwrap()); }\n\
+             let mut pending: List<AsyncCall<Result<Message, RequestError>>> = [];\n\
+             for let i of 0..<4 { pending.push(workers[i].request(encode(&(i + 1)).unwrap())); }\n\
+             let mut sum = 0;\n\
+             for let call of pending { sum += decode::<i32>(&call.wait().unwrap()).unwrap(); }\n\
+             println(`${sum}`);\n\
+         }\n",
+    )
+    .unwrap();
+
+    wado()
+        .arg("run")
+        .arg(&file)
+        .assert()
+        .success()
+        .stdout("30\n");
+}
+
+/// `spawn` refuses a closure with its reason, in a program that names no
+/// entry as well as in one that does.
+#[test]
+fn test_run_spawn_refuses_a_closure() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("app.wado");
+    std::fs::write(
+        &file,
+        "use { spawn, Worker } from \"core:worker\";\n\
+         use { Message } from \"core:message\";\n\
+         export fn run() with Worker {\n\
+             let tag = 1;\n\
+             let _ = spawn(|request: Message| { let _ = tag; return request; });\n\
+         }\n",
+    )
+    .unwrap();
+
+    wado()
+        .arg("run")
+        .arg(&file)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "a worker's entry is a function the program declares",
+        ));
+}
+
+/// A worker reaches what its program does under `wado run`, `core:eval`
+/// included, which only `wado` serves.
+#[test]
+fn test_run_worker_reaches_what_its_program_does() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("app.wado");
+    std::fs::write(
+        &file,
+        "use { print, Stdout } from \"core:cli\";\n\
+         use { eval, EvalHost } from \"core:eval\";\n\
+         use { spawn, Worker } from \"core:worker\";\n\
+         use { Message, Responder, decode, encode } from \"core:message\";\n\
+         fn evaluated(request: Message) -> Message with EvalHost {\n\
+             let source = decode::<String>(&request).unwrap();\n\
+             return encode(&eval(source).unwrap().stdout).unwrap();\n\
+         }\n\
+         export fn run() with (Stdout, Worker, Responder) {\n\
+             let program = `use { println, Stdout } from \"core:cli\";\n\
+         export fn run() with Stdout { println(\"from a worker\"); }`;\n\
+             let answer = spawn(evaluated).unwrap().request(encode(&program).unwrap()).wait().unwrap();\n\
+             print(decode::<String>(&answer).unwrap());\n\
+         }\n",
+    )
+    .unwrap();
+
+    wado()
+        .arg("run")
+        .arg(&file)
+        .assert()
+        .success()
+        .stdout("from a worker\n");
+}
+
+/// A worker's `eval` runs while the test that started it waits, even where
+/// that test holds the runner's only CPU.
+#[test]
+fn test_worker_evaluates_while_its_test_waits() {
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::write(
+        tmp.path().join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"evals\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        tmp.path().join("evals_test.wado"),
+        "use { eval, EvalHost } from \"core:eval\";\n\
+         use { spawn } from \"core:worker\";\n\
+         use { Message, decode, encode } from \"core:message\";\n\
+         fn evaluated(request: Message) -> Message with EvalHost {\n\
+             let source = decode::<String>(&request).unwrap();\n\
+             return encode(&eval(source).unwrap().stdout).unwrap();\n\
+         }\n\
+         test \"a worker evaluates\" {\n\
+             let program = `use { println, Stdout } from \"core:cli\";\n\
+         export fn run() with Stdout { println(\"evaluated\"); }`;\n\
+             let answer = spawn(evaluated).unwrap().request(encode(&program).unwrap()).wait().unwrap();\n\
+             assert decode::<String>(&answer).unwrap() == \"evaluated\\n\";\n\
+         }\n",
+    )
+    .unwrap();
+
+    wado_in(tmp.path())
+        .args(["test", "--parallel", "1"])
+        .assert()
+        .success();
+}
+
 #[test]
 fn test_wit_lib_conflicts_with_world() {
     wado()
@@ -2203,6 +2356,76 @@ fn test_test_times_out_a_guest_blocked_on_the_host() {
         .assert()
         .failure()
         .stdout(predicate::str::contains("test timed out after 1s"));
+}
+
+/// A worker blocked on a host future runs no wasm either, so no epoch ends it:
+/// its test's timeout does, and the port it listens on is free before the next
+/// test starts. The first test waits up to 4 s for the worker to listen.
+#[cfg(unix)]
+#[test]
+fn test_test_timeout_ends_a_worker_blocked_on_the_host() {
+    if sandbox::availability() != sandbox::Availability::Available {
+        return;
+    }
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("held_test.wado");
+    std::fs::write(
+        &file,
+        format!(
+            "use {{ println, Stdout }} from \"core:cli\";\n\
+             use {{ cmd, Process }} from \"core:process\";\n\
+             use {{ spawn }} from \"core:worker\";\n\
+             use {{ Message, encode }} from \"core:message\";\n\
+             use {{ TcpSocket, IpAddressFamily, IpSocketAddress, Ipv4SocketAddress, ErrorCode }} from \"wasi:sockets\";\n\n\
+             fn address() -> IpSocketAddress {{\n\
+                 return IpSocketAddress::Ipv4(Ipv4SocketAddress {{ port: {port}, address: [127, 0, 0, 1] }});\n\
+             }}\n\n\
+             fn listening() -> Result<TcpSocket, ErrorCode> with TcpSocket {{\n\
+                 let socket = TcpSocket::create(IpAddressFamily::Ipv4)?;\n\
+                 socket.bind(address())?;\n\
+                 let _ = socket.listen()?;\n\
+                 return Ok(socket);\n\
+             }}\n\n\
+             fn held(request: Message) -> Message with (Process, TcpSocket) {{\n\
+                 let _socket = listening().unwrap();\n\
+                 let _ = cmd`sleep 30`.status();\n\
+                 return request;\n\
+             }}\n\n\
+             #[timeout(seconds = 5)]\n\
+             test \"a worker holds the port\" {{\n\
+                 let worker = spawn(held).unwrap();\n\
+                 let call = worker.request(encode(&0).unwrap());\n\
+                 let mut holding = false;\n\
+                 for let _i of 0..<40 {{\n\
+                     let probe = TcpSocket::create(IpAddressFamily::Ipv4).unwrap();\n\
+                     holding = probe.connect(address()).wait() matches {{ Ok(_) }};\n\
+                     if holding {{ break; }}\n\
+                     let _ = cmd`sleep 0.1`.status();\n\
+                 }}\n\
+                 assert holding;\n\
+                 println(\"the worker holds the port\");\n\
+                 let _ = call.wait();\n\
+             }}\n\n\
+             test \"the port is free once that test times out\" {{\n\
+                 assert listening() matches {{ Ok(_) }};\n\
+             }}\n"
+        ),
+    )
+    .unwrap();
+    wado_test()
+        .args(["--parallel", "1"])
+        .arg(&file)
+        .timeout(Duration::from_secs(60))
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("the worker holds the port"))
+        .stdout(predicate::str::contains("test timed out after 5s"))
+        .stdout(predicate::str::contains("1 passed, 1 failed"));
 }
 
 /// `--process-read` lets a child read a path outside the guest's grants, and
