@@ -17,7 +17,7 @@ use crate::call_args::CallArgs;
 use crate::const_eval::{self, Value};
 use crate::module_source::ModuleSource;
 use crate::nir::{FuncId, FunctionRef, NirBinaryOp};
-use crate::nir_arena::{ArenaCallArg, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
+use crate::nir_arena::{ArenaCallArg, ExprId, ExprKind, NodeRef, Operand, StmtId};
 use crate::nir_engine::{Engine, Rule, visit_every_body};
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::ValueKind;
@@ -26,7 +26,8 @@ use crate::primitive::PrimitiveType;
 use crate::tir::TypeId;
 
 use super::arena_query::{
-    ancestors, binary_parts, def_dominates, is_loop, local_read, operand_local, stmt_diverges,
+    ancestors, binary_parts, bound_once, def_dominates, is_loop, local_read, operand_local,
+    stmt_diverges,
 };
 use super::condition_implication::{Binds, collect_operands_as, if_parts, negated_operand};
 
@@ -167,18 +168,12 @@ struct Narrowing {
 /// parameter and widens it statements later.
 fn narrowing(e: &mut Engine, op: Operand, cast: ExprId) -> Option<Narrowing> {
     if let Some(local) = operand_local(e.body, op) {
-        let def = e.local_def(local)?;
-        let StmtKind::Let {
-            value: Some(value), ..
-        } = e.body.stmts[def].kind
-        else {
-            return None;
-        };
+        let (def, value) = bound_once(e, local)?;
         let cast_stmt = ancestors(e, NodeRef::Expr(cast)).find_map(|n| match n {
             NodeRef::Stmt(s) => Some(s),
             _ => None,
         })?;
-        if !e.local_has_one_version(local) || !def_dominates(e, def, cast_stmt) {
+        if !def_dominates(e, def, cast_stmt) {
             return None;
         }
         let (x, narrow) = cast_parts(e, value)?;
