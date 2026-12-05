@@ -1442,12 +1442,12 @@ theorem enough_chain (K1 K2 K3 K4 K5 K6 K7 K8 K9 : Nat)
   omega
 
 /-- `B` times a count of root indices whose first `⌊K / B⌋` are taken. -/
-theorem ceil_le (t K B : Nat) (hB : 0 < B) (h : t + K / B ≤ 512) : B * t + K + 1 ≤ 512 * B + B := by
+theorem ceil_le (t K B P : Nat) (hB : 0 < B) (h : t + K / B ≤ P) : B * t + K + 1 ≤ P * B + B := by
   have hd := Nat.div_add_mod K B
   have hr := Nat.mod_lt K hB
   have := Nat.mul_le_mul_left B h
   rw [Nat.mul_add] at this
-  rw [Nat.mul_comm 512 B]
+  rw [Nat.mul_comm P B]
   omega
 
 /-- The slots of depths 0 to 15, from the codes of each length: they sum to
@@ -1530,7 +1530,80 @@ theorem Codes.enough_lens {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCod
       c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15 hc k0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 k15
   exact enough_lens_arith m S t10 t11 t12 t13 t14 t15 K1 K2 K3 K4 K5 K6 K7 K8 K9 K10 K11 K12 K13 K14 hm hE
     (by rw [hS]; simp) budget d2 d3 d4 d5 d6 d7 d8 d9 e10 e11 e12 e13 e14 r10
-    (ceil_le t11 K10 2 (by decide) r11) (ceil_le t12 K11 4 (by decide) r12) (ceil_le t13 K12 8 (by decide) r13)
-    (ceil_le t14 K13 16 (by decide) r14) (ceil_le t15 K14 32 (by decide) r15)
+    (ceil_le t11 K10 2 _ (by decide) r11) (ceil_le t12 K11 4 _ (by decide) r12)
+    (ceil_le t13 K12 8 _ (by decide) r13) (ceil_le t14 K13 16 _ (by decide) r14)
+    (ceil_le t15 K14 32 _ (by decide) r15)
+
+/-- The arithmetic of `enough_dists`, as `enough_lens_arith` is that of `enough_lens`. -/
+theorem enough_dists_arith (m S t7 t8 t9 t10 t11 t12 t13 t14 t15
+    K1 K2 K3 K4 K5 K6 K7 K8 K9 K10 K11 K12 K13 K14 : Nat) (hm : m ≤ 32)
+    (hS : S = 2 * t7 + 2 * t8 + 4 * t9 + 8 * t10 + 16 * t11 + 32 * t12 + 64 * t13 + 128 * t14 + 256 * t15)
+    (budget : m + K1 + K2 + K3 + K4 + K5 + K6 + K7 + K8 + K9 + K10 + K11 + K12 + K13 + K14 = 32768)
+    (d2 : 2 * K1 ≤ K2) (d3 : 2 * K2 ≤ K3) (d4 : 2 * K3 ≤ K4) (d5 : 2 * K4 ≤ K5) (d6 : 2 * K5 ≤ K6)
+    (b7 : t7 + K6 ≤ 64) (b8 : 2 * t8 + K7 + 1 ≤ 64 * 2 + 2) (b9 : 4 * t9 + K8 + 1 ≤ 64 * 4 + 4)
+    (b10 : 8 * t10 + K9 + 1 ≤ 64 * 8 + 8) (b11 : 16 * t11 + K10 + 1 ≤ 64 * 16 + 16)
+    (b12 : 32 * t12 + K11 + 1 ≤ 64 * 32 + 32) (b13 : 64 * t13 + K12 + 1 ≤ 64 * 64 + 64)
+    (b14 : 128 * t14 + K13 + 1 ≤ 64 * 128 + 128) (b15 : 256 * t15 + K14 + 1 ≤ 64 * 256 + 256) :
+    64 + S ≤ 598 := by
+  omega
+
+/-- A distance code of at most 32 symbols takes at most 598 entries under a
+6-bit root: the 2 ^ 6 root entries and 534 in sub-tables. -/
+theorem Codes.enough_dists {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l (m - 1) + 1 = 2 ^ p.M)
+    (hR : p.R = 6) (hM : p.M ≤ 15) (hm : m ≤ 32) : 2 ^ p.R + subSum p.l m p.R m ≤ 598 := by
+  have hS := h.subSum_reach 9 (by omega) m (Nat.le_refl _)
+  have r7 := h.reach_kraft hfull 7 (by omega)
+  have r8 := h.reach_kraft hfull 8 (by omega)
+  have r9 := h.reach_kraft hfull 9 (by omega)
+  have r10 := h.reach_kraft hfull 10 (by omega)
+  have r11 := h.reach_kraft hfull 11 (by omega)
+  have r12 := h.reach_kraft hfull 12 (by omega)
+  have r13 := h.reach_kraft hfull 13 (by omega)
+  have r14 := h.reach_kraft hfull 14 (by omega)
+  have r15 := h.reach_kraft hfull 15 (by omega)
+  have k15 := h.kraft_full hfull 15 fun i hi => Nat.le_trans (h.le_M i hi) hM
+  obtain ⟨k0, hc, hk⟩ := h.slots hM
+  have s1 := hk 0; have s2 := hk 1; have s3 := hk 2; have s4 := hk 3; have s5 := hk 4; have s6 := hk 5
+  have s7 := hk 6; have s8 := hk 7; have s9 := hk 8; have s10 := hk 9; have s11 := hk 10; have s12 := hk 11
+  have s13 := hk 12; have s14 := hk 13; have s15 := hk 14
+  clear hk
+  simp only [hR, reach, sumFrom, weight, Nat.reduceAdd, Nat.reduceSub, Nat.reducePow, ↓reduceIte, Nat.div_one]
+    at hS r7 r8 r9 r10 r11 r12 r13 r14 r15 k15 hc s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 ⊢
+  clear h hfull hR hM
+  generalize subSum p.l m 6 m = S at *
+  generalize countBelow (fun j => Opens p.l 6 j ∧ 7 ≤ p.l (runEnd p.l m 6 j)) m = t7 at *
+  generalize countBelow (fun j => Opens p.l 6 j ∧ 8 ≤ p.l (runEnd p.l m 6 j)) m = t8 at *
+  generalize countBelow (fun j => Opens p.l 6 j ∧ 9 ≤ p.l (runEnd p.l m 6 j)) m = t9 at *
+  generalize countBelow (fun j => Opens p.l 6 j ∧ 10 ≤ p.l (runEnd p.l m 6 j)) m = t10 at *
+  generalize countBelow (fun j => Opens p.l 6 j ∧ 11 ≤ p.l (runEnd p.l m 6 j)) m = t11 at *
+  generalize countBelow (fun j => Opens p.l 6 j ∧ 12 ≤ p.l (runEnd p.l m 6 j)) m = t12 at *
+  generalize countBelow (fun j => Opens p.l 6 j ∧ 13 ≤ p.l (runEnd p.l m 6 j)) m = t13 at *
+  generalize countBelow (fun j => Opens p.l 6 j ∧ 14 ≤ p.l (runEnd p.l m 6 j)) m = t14 at *
+  generalize countBelow (fun j => Opens p.l 6 j ∧ 15 ≤ p.l (runEnd p.l m 6 j)) m = t15 at *
+  generalize kraft p.l m 0 0 = K0 at *; generalize kraft p.l m 0 1 = K1 at *
+  generalize kraft p.l m 0 2 = K2 at *; generalize kraft p.l m 0 3 = K3 at *
+  generalize kraft p.l m 0 4 = K4 at *; generalize kraft p.l m 0 5 = K5 at *
+  generalize kraft p.l m 0 6 = K6 at *; generalize kraft p.l m 0 7 = K7 at *
+  generalize kraft p.l m 0 8 = K8 at *; generalize kraft p.l m 0 9 = K9 at *
+  generalize kraft p.l m 0 10 = K10 at *; generalize kraft p.l m 0 11 = K11 at *
+  generalize kraft p.l m 0 12 = K12 at *; generalize kraft p.l m 0 13 = K13 at *
+  generalize kraft p.l m 0 14 = K14 at *; generalize kraft p.l m 0 15 = K15 at *
+  generalize rem p.l m 0 1 = c1 at *; generalize rem p.l m 0 2 = c2 at *
+  generalize rem p.l m 0 3 = c3 at *; generalize rem p.l m 0 4 = c4 at *
+  generalize rem p.l m 0 5 = c5 at *; generalize rem p.l m 0 6 = c6 at *
+  generalize rem p.l m 0 7 = c7 at *; generalize rem p.l m 0 8 = c8 at *
+  generalize rem p.l m 0 9 = c9 at *; generalize rem p.l m 0 10 = c10 at *
+  generalize rem p.l m 0 11 = c11 at *; generalize rem p.l m 0 12 = c12 at *
+  generalize rem p.l m 0 13 = c13 at *; generalize rem p.l m 0 14 = c14 at *
+  generalize rem p.l m 0 15 = c15 at *
+  obtain ⟨budget, d2, d3, d4, d5, d6, -⟩ :=
+    enough_slots m K0 K1 K2 K3 K4 K5 K6 K7 K8 K9 K10 K11 K12 K13 K14 K15
+      c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15 hc k0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 k15
+  exact enough_dists_arith m S t7 t8 t9 t10 t11 t12 t13 t14 t15 K1 K2 K3 K4 K5 K6 K7 K8 K9 K10 K11 K12 K13 K14
+    hm (by rw [hS]; simp) budget d2 d3 d4 d5 d6 r7
+    (ceil_le t8 K7 2 _ (by decide) r8) (ceil_le t9 K8 4 _ (by decide) r9) (ceil_le t10 K9 8 _ (by decide) r10)
+    (ceil_le t11 K10 16 _ (by decide) r11) (ceil_le t12 K11 32 _ (by decide) r12)
+    (ceil_le t13 K12 64 _ (by decide) r13) (ceil_le t14 K13 128 _ (by decide) r14)
+    (ceil_le t15 K14 256 _ (by decide) r15)
 
 end TranslatedInflateTable
