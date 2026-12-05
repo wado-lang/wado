@@ -50,29 +50,20 @@ A channel, in Go or Rust, is a queue that many senders and receivers share, and
 nothing answers. The name is left to that meaning: what this proposal sends
 always gets an answer.
 
+[Workers and Messages](./spec-workers.md) states the rules. What follows is why
+they are these.
+
 ### `core:message`
 
-A `Responder` takes a message and answers it, asynchronously, so a program
-sends to several responders before it waits on any:
-
-```wado
-let mut pending: List<AsyncCall<Result<Message, RequestError>>> = [];
-for let i of 0..<workers.len() {
-    pending.push(workers[i].request(encode(&rows[i]).unwrap()));
-}
-```
-
-A message is a value. Sending one copies it, and nothing the sender holds is
-shared with the receiver. A `Message` is bytes and the shared buffers it
-carries; `encode` encodes a `Serialize` value with `core:cbor`, and `decode`
-decodes one.
+A message is a value, copied when sent, so nothing the sender holds is shared
+with the receiver: that is all two instances can do today, and all a receiver
+on another node could do later. `encode` and `decode` go through `core:cbor`,
+so any `Serialize` value is a message.
 
 Every request answers a `Result`, so a crash always reaches the caller. A
-worker runs only while it answers a request, so a trap ends one: that request
-answers an error carrying the trap's reason, a panic's message among them, and
-every later request to the responder answers an error too. The host never
-restarts a worker. A program that wants one back spawns another and sends it
-its first request again.
+worker runs only while it answers a request, so a trap ends one, and the host
+never restarts it: what a worker held before the trap is gone, and only the
+program knows what to send a new one first.
 
 ### Shared buffers
 
@@ -108,36 +99,12 @@ reach the Windows path.
 
 ### `core:worker`
 
-- `available_parallelism()` is how many workers the machine runs in parallel,
-  after the name of the Component Model's built-in.
-- `spawn(entry)` starts a worker running `entry` and returns its `Responder`.
-  Dropping the
-  responder ends the worker once it has answered the request it is on. A host
-  whose engine ticks an epoch, as `wado test`'s does, interrupts that request
-  instead.
-- A worker runs the program's own component, and its entry point is the
-  interface `core:worker/respond`. The host calls `respond` once per request,
-  in order, with the index of the worker's entry, and it returns the answer.
-  `spawn` fails with
-  `SpawnError::NoRespond` where a component exports none, which one Wado
-  compiles never does.
-- A worker keeps what it holds between requests, in its own memory. A worker
-  that holds a share of Loam's experts receives the share in its first request
-  and computes on it in every later one.
+`available_parallelism()` takes the name of the Component Model's built-in.
+A worker keeps what it holds between requests, in its own memory, so a worker
+that holds a share of Loam's experts receives the share in its first request
+and computes on it in every later one.
 
 ### `spawn` takes the function a worker runs
-
-A worker's entry is a function the program declares, of type
-`fn(Message) -> Message`, in any module or package. `spawn` takes it as a
-value:
-
-```wado
-fn experts(request: Message) -> Message with Linear {
-    ...
-}
-
-let worker = spawn(experts)?;
-```
 
 A function value cannot cross to another instance, but its declaration can,
 since every instance runs the same code. The compiler gives each function the
@@ -145,17 +112,15 @@ program takes as a value of an entry's type an index, and holds its value in a
 global of its own, so every value of it is one object. `spawn` finds the index
 by identity and hands it to the host. The program then exports the interface
 `core:worker/respond` beside what its world exports, and its `respond` calls
-the entry at the index it is given.
+the entry at the index it is given. No syntax is added, and the selected world
+and the program's own names stay as they are.
 
-A closure is no entry: what it captured lives in the starter's instance alone.
-`spawn` traps on one. The selected world stays what `wado.toml` or `--world`
-chose, and the program's own names are untouched, so a library keeps an export
-of its own named `respond`. No syntax is added.
+A closure is no entry because what it captured lives in the starter's instance
+alone.
 
-The initializer of an entry's global is no more than the function's name, so
-an entry that starts a worker of its own reads that global. The specification
-lets it: such an initializer runs nothing, and depends on nothing through the
-function.
+The initializer of an entry's global is no more than the function's name, and
+an entry that starts a worker of its own reads that global. The rule that such
+an initializer runs nothing is what admits it.
 
 Three other shapes were set aside:
 
@@ -175,22 +140,17 @@ Three other shapes were set aside:
 
 ### Results do not depend on the worker count
 
-`available_parallelism()` differs from one machine to the next. A program that
-splits its work by it must combine the answers in an order the count does not
-change, or its result changes with the machine: a float sum taken in another
-order rounds otherwise, and Loam would pick other tokens than
-`generate.json` records. The module documentation states this as what a program
-owes, since only the program knows how it combines its answers.
+A result that changes with `available_parallelism()` changes with the machine:
+Loam would pick other tokens than `generate.json` records. The specification
+puts this on the program, since only the program knows how it combines its
+answers.
 
 ### Under `wado test`
 
-A test may start workers, as any program may. The time a worker spends counts
-against the test's timeout, since the test waits on its answers. What a worker
-ran counts toward the test's coverage and profile: each answer carries what the
-worker has counted since its last, its own workers' included. A test's insecure seed is
-fixed, and each worker's is its own, derived from its starter's seed and the
-order it was started in, so workers draw apart and a run draws the same
-wherever it runs.
+A test waits on its workers' answers, so their time is the test's time, and
+what they ran is what the test reached. Each worker's insecure seed is derived
+from its starter's and its place in the starting order, so workers draw apart
+and a test still draws the same on every run.
 
 ### The host
 

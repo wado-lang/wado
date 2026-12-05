@@ -77,6 +77,7 @@ test {
 - [`core:fuel`](./stdlib-core-fuel.md) belongs to the `test` world too. A program for any other world that reaches it does not compile
 - Only the test blocks of the file being tested run. A test block in a module it imports is compiled but not run, so each test runs once, from the file that declares it
 - `wasi:random/insecure` and `wasi:random/insecure-seed` answer the same on every run, which both interfaces permit, so a test that hashes or draws from them behaves the same on every run
+- A test may start workers. [Under `wado test`](./spec-workers.md#under-wado-test) states how they count toward its timeout, coverage and profile, and what seeds them
 
 ### `#[expect_trap]` Attribute
 

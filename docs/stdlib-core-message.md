@@ -6,29 +6,27 @@
 
 Messages, the responders that answer them, and buffers a message may share.
 
-A [`Responder`] takes a [`Message`] and answers one. What answers depends on
-how the program got the responder: `core:worker`'s `spawn` hands out one a
-worker stands behind.
+[`encode`] turns a value into a [`Message`], and [`decode`] turns one back.
+Send a message to a [`Responder`], such as a worker `core:worker`'s `spawn`
+started, with [`Responder::request`]. A request answers asynchronously, so
+send to every responder before waiting on any:
 
-## Messages
+```wado
+let mut pending: List<AsyncCall<Result<Message, RequestError>>> = [];
+for let i of 0..<workers.len() {
+    pending.push(workers[i].request(encode(&rows[i]).unwrap()));
+}
+```
 
-- A message is a value: sending one copies it, and the receiver shares
-  nothing the sender holds. [`encode`] encodes a value with `core:cbor`,
-  and [`decode`] decodes it.
-- [`Responder::request`] answers asynchronously, so a program sends to
-  several responders before it waits on any. The receiver answers one
-  request at a time, in the order they were sent.
-- Every request answers a `Result`, so a crash always reaches the sender. A
-  receiver that traps answers the request it was answering with
-  `RequestError::Trapped`, carrying the trap's reason, and every later
-  request with `RequestError::Closed`. Nothing restarts it.
+Each answer is a `Result`. `RequestError::Trapped` says the receiver trapped
+on this request, and `RequestError::Closed` that it had already trapped on
+an earlier one; nothing restarts it.
 
-## Shared Buffers
+A message copies what it carries. Put bytes that every receiver reads and
+none changes, such as a model's weights, in a [`SharedBytes`] in
+`Message::buffers`: a host may hand over its pages rather than a copy.
 
-A [`SharedBytes`] cannot change once made. A message carries it in
-`Message::buffers`, and like any value it is copied when sent. Since no one
-can write to it, a receiver cannot tell a copy from the buffer itself, so a
-host may hand over the same pages instead.
+[Workers and Messages](./spec-workers.md) states what a request does.
 
 ## Synopsis
 

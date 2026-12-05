@@ -1,34 +1,27 @@
 #![stdlib("core:worker")]
-//! Workers on the host's cores, each answering the requests sent to its
-//! responder.
+//! Runs work on the host's other cores.
 //!
-//! [`spawn`] starts a worker and returns a `core:message` `Responder`. A worker
-//! is another instance of the program's own component, and answers each
-//! request with the function `spawn` was given:
+//! Write the work as a function from one `core:message` `Message` to another,
+//! and start a worker running it with [`spawn`]. Send it requests through the
+//! `Responder` that comes back:
 //!
 //! ```wado
 //! fn experts(request: Message) -> Message { ... }
 //!
 //! let worker = spawn(experts)?;
+//! let answer = worker.request(encode(&rows)?).wait()?;
 //! ```
 //!
-//! - The function is one the program declares, in any of its modules or
-//!   packages, never a closure: it is the instance's own code that the worker
-//!   runs.
-//! - A worker shares no memory with the program or with another worker. What
-//!   it keeps between requests stays in its own instance, so a worker that
-//!   holds a share of the program's data receives it in its first request.
-//! - A worker holds the program's grants, and reaches every import the program
-//!   does.
-//! - Dropping the responder ends the worker once it has answered the request
-//!   it is on. `wado test` interrupts that request instead.
+//! A worker shares nothing with the program, so what it works on comes in its
+//! requests. It keeps what it holds between them: send a worker its share of
+//! the data in its first request, and only the work in the later ones.
 //!
-//! ## Results Do Not Depend on the Worker Count
+//! To use every core, start [`available_parallelism`] workers and send each a
+//! share. Combine their answers in an order the worker count does not change,
+//! or the result changes with the machine: a float sum taken in another order
+//! rounds otherwise.
 //!
-//! [`available_parallelism`] differs from one machine to the next. A program
-//! that splits its work by it owes combining the answers in an order the count
-//! does not change. A float sum taken in another order rounds otherwise, and
-//! the program's result would change with the machine.
+//! [Workers and Messages](./spec-workers.md) states what a worker does.
 
 use { Message, Responder } from "core:message/types.wado";
 
