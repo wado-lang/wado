@@ -987,7 +987,7 @@ fixtures pass unchanged after each, positions included.
   coercion, each of which decides it.
 - [ ] Port the affine move check onto the TIR modes, and delete
   `ownership::body_modes`. Until then the move check reads the AST modes; the
-  two walks agree on every e2e fixture. A `(&mut t).eat()` reify folds to
+  two walks agree on every e2e fixture, the stdlib and the packages. A `(&mut t).eat()` reify folds to
   `t.eat()` must still be refused as a move out of a reference. The prune
   moves after the check, on the language service's path too: it runs right
   after reify, ahead of the checks, which see dead code only because they read
