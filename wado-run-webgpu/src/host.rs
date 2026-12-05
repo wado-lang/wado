@@ -2,7 +2,6 @@
 
 use std::io;
 use std::sync::{Arc, mpsc};
-use std::thread::{self, JoinHandle};
 
 use anyhow::{Result, bail};
 use wado_host::guest::GuestState;
@@ -44,8 +43,6 @@ struct Host {
 guest_views!(Host, guest);
 
 impl WorkerState for Host {
-    type Measured = ();
-
     /// A worker draws on the same instance, and asks the same poller.
     fn for_worker(&mut self) -> Self {
         Self {
@@ -57,8 +54,6 @@ impl WorkerState for Host {
     }
 
     fn report(&mut self) {}
-
-    fn absorb(&mut self, (): ()) {}
 }
 
 impl Host {
@@ -150,44 +145,41 @@ impl WasiWebGpuCtxView for Host {
 /// Run a component that exports `wasi:cli/run`, on the GPU already found.
 pub async fn run(program: &Program, options: &RunOptions, gpu: Gpu) -> Result<(), CliExit> {
     let guest = options.guest(program)?;
-    let (poll_notifier, poller) =
-        spawn_poller(Arc::clone(&gpu.instance)).map_err(anyhow::Error::from)?;
+    let poll_notifier = spawn_poller(Arc::clone(&gpu.instance)).map_err(anyhow::Error::from)?;
     let host = Host {
         guest,
         gpu: Arc::new(gpu),
         poll_notifier,
         log_level: options.log_level,
     };
-    let ran = runner::run(
+    runner::run(
         "wado-run-webgpu",
         &program.wasm,
         &options.engine(),
         host,
         link,
     )
-    .await;
-    sync::join(poller);
-    ran
+    .await
 }
 
 /// wgpu fires a callback only when its instance is polled, and the host crate
 /// asks the notifier for a poll rather than polling itself. Each request waits
 /// until every submission has finished: the host crate's own poller checks
 /// every 1 ms instead, and the wake-up it misses cost GPT-2 13% a token. The
-/// thread returns once the host, which holds the notifier, is dropped.
-fn spawn_poller(instance: Arc<Global>) -> io::Result<(MpscPollNotifier, JoinHandle<()>)> {
+/// thread returns once every holder of the notifier is dropped. Nothing joins
+/// it: a worker still answering holds one, and the run ends with the program,
+/// as `wado run`'s does.
+fn spawn_poller(instance: Arc<Global>) -> io::Result<MpscPollNotifier> {
     let (sender, requests) = mpsc::channel();
-    let poller = thread::Builder::new()
-        .name("wasi-webgpu-poll".into())
-        .spawn(move || {
-            while requests.recv().is_ok() {
-                requests.try_iter().for_each(drop);
-                instance
-                    .poll_all_devices(true)
-                    .expect("a device the guest waits on must poll");
-            }
-        })?;
-    Ok((MpscPollNotifier(sender), poller))
+    sync::spawn_detached("wasi-webgpu-poll", move || {
+        while requests.recv().is_ok() {
+            requests.try_iter().for_each(drop);
+            instance
+                .poll_all_devices(true)
+                .expect("a device the guest waits on must poll");
+        }
+    })?;
+    Ok(MpscPollNotifier(sender))
 }
 
 fn link(engine: &Engine, component: &Component, linker: &mut Linker<Host>) -> Result<()> {
