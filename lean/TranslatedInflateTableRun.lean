@@ -1,10 +1,10 @@
 import TranslatedInflateTable
 
 /-!
-# `inflate_table`'s main loop, as `wado lean` translates it, runs the model
+# A copy of `inflate_table`'s translated loop body runs the model
 
-Each pass of the translated loop takes its locals and the table in linear
-memory as `TranslatedInflateTable.step` takes the model's.
+Each pass of `passBody` takes its locals and the table in linear memory as
+`TranslatedInflateTable.step` takes the model's.
 -/
 
 open Wado Translated TranslatedInflateTable
@@ -670,7 +670,7 @@ def entOf (wa ea ba : Array UInt16) (mv j : Nat) : Nat × Nat :=
   if w + 1 < mv then (0, w) else if mv ≤ w then (ea[w - mv]!.toNat, ba[w - mv]!.toNat) else (96, 0)
 
 set_option maxHeartbeats 4000000 in
-/-- One pass of `inflate_table`'s main loop moves the locals as the model's `step`
+/-- One pass of `passBody` moves the locals as the model's `step`
 moves its state, and the table as `step` moves `tab`. -/
 theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt16) (nw : Nat) (mv : Nat)
     (ea ba la : Array UInt16) (nl off E F : Nat)

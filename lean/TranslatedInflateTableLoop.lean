@@ -1,7 +1,7 @@
 import TranslatedInflateTableRun
 
 /-!
-# `inflate_table`'s main loop, start to end, writes the model's table
+# The loop over `passBody`, start to end, writes the model's table
 
 `TranslatedInflateTableRun.pass_runs` at every pass of `run`, its hypotheses
 derived from `run_at` and `run_layout` for a complete code.
@@ -57,7 +57,7 @@ theorem run_used_le {p : Params} {n : Nat} (h : Codes p (n + 1)) (hfull : seqCod
     simp only [hno, ↓reduceIte]
     exact below n (by omega)
 
-/-- `inflate_table`'s main loop, from its start to its end, writes the table the
+/-- The loop over `passBody`, from its start to its end, writes the table the
 model's `run` holds after the last code. -/
 theorem main_loop_runs (p : Params) (n : Nat) (h : Codes p (n + 1)) (hfull : seqCode p.l n + 1 = 2 ^ p.M)
     (hR0 : p.l 0 ≤ p.R) (hM15 : p.M ≤ 15) (hR15 : p.R ≤ 15) (cnt : Nat → Nat)
