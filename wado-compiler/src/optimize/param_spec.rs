@@ -35,6 +35,7 @@ use super::dae::callers_are_contract;
 use super::dce::{DescriptorCache, ReachabilityCache, reachable_function_positions};
 use super::extract::is_place_read;
 use super::gate::{FunctionGate, GatedPass};
+use super::heap_effect::{HeapEffects, HeapEffectsCache};
 use super::inline::{body_callees, recursive_functions};
 use super::until_quiet;
 use crate::ast::Visibility;
@@ -463,7 +464,7 @@ struct Signature {
     /// slot the body reassigns, references or aliases holds more than the argument.
     param_fixed: Vec<bool>,
     /// Whether a literal scalar argument may move into a clone. A callee
-    /// writing through a reference is one a compile-time frame runs for those
+    /// writing through a `&mut` is one a compile-time frame runs for those
     /// writes, and a constant it no longer receives is one that frame cannot
     /// see — which costs a whole folded region to save a parameter. A constant
     /// read from a field the caller holds constant is exempt, and only
@@ -481,6 +482,7 @@ impl Signatures {
     fn build(
         project: &NirPackage,
         types: &TypeTable,
+        effects: &HeapEffects,
         recursive: &IndexSet<FuncId>,
         exec: &Executor,
     ) -> Self {
@@ -506,7 +508,9 @@ impl Signatures {
                     .collect(),
                 has_body: func.body.is_some() && !func.is_dead,
                 param_fixed: func.params.iter().map(is_param_fixed).collect(),
-                literal_specializable: !func.params.iter().any(|p| p.is_mut_ref),
+                literal_specializable: !func.params.iter().enumerate().any(|(i, p)| {
+                    p.is_mut_ref && effects.writes_through_param(index, i)
+                }),
                 on_cycle: recursive.contains(&FuncId::new(index)),
             }
         });
@@ -1602,13 +1606,15 @@ pub(super) fn specialize_const_params(
     gate: &mut FunctionGate,
     descriptors: &mut DescriptorCache,
     reachability: &mut ReachabilityCache,
+    heap: &mut HeapEffectsCache,
 ) -> bool {
     let cached = state.cached_clones(project);
     let mut reachable =
         reachable_function_positions(project, descriptors, reachability, gate.exec(), cached);
     let mut memos = RoundMemos::default();
-    let changed =
-        until_quiet(|| specialize_round(project, state, gate, &mut memos, &mut reachable));
+    let changed = until_quiet(|| {
+        specialize_round(project, state, gate, heap, &mut memos, &mut reachable)
+    });
     gate.catch_up(GatedPass::ParamSpec, project.functions.len());
     changed
 }
@@ -1630,6 +1636,7 @@ fn specialize_round(
     project: &mut NirPackage,
     state: &mut ParamSpecState,
     gate: &mut FunctionGate,
+    heap: &mut HeapEffectsCache,
     memos: &mut RoundMemos,
     reachable: &mut IndexSet<usize>,
 ) -> bool {
@@ -1640,7 +1647,8 @@ fn specialize_round(
         let types = project.type_table.borrow();
         let recursive =
             recursive_functions(state.callees.refresh(project, gate.exec(), body_callees));
-        Signatures::build(project, &types, &recursive, gate.exec())
+        let effects = heap.effects(project, &types, gate.exec());
+        Signatures::build(project, &types, &effects, &recursive, gate.exec())
     };
     let facts = summarize_params(project, &signatures, &mut memos.param_uses, gate.exec());
     let markers = MarkerBuiltins::of(project);

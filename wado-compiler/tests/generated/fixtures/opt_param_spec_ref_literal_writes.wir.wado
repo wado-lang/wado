@@ -30,7 +30,7 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(9)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(10)
 
-type "functype//opt_param_spec_ref_literal_writes.wado/show" = fn(ref "opt_param_spec_ref_literal_writes.wado//Fmt") -> i32;  // TypeId(11)
+type "functype//opt_param_spec_ref_literal_writes.wado/show" = fn(bool, i32) -> i32;  // TypeId(11)
 
 type "functype//opt_param_spec_ref_literal_writes.wado/flip" = fn(ref "opt_param_spec_ref_literal_writes.wado//Fmt");  // TypeId(12)
 
@@ -81,13 +81,11 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "opt_param_spec_ref_literal_writes.wado/show"(f) {
-    let $av_1: i32;
-    $av_1 = f.width;
-    if f.alt {
-        return $av_1 + 100;
+fn "opt_param_spec_ref_literal_writes.wado/show"($mv$f$alt, $mv$f$width) {
+    if $mv$f$alt {
+        return $mv$f$width + 100;
     }
-    return $av_1;
+    return $mv$f$width;
 }
 
 fn "opt_param_spec_ref_literal_writes.wado/flip"(f) {
@@ -108,7 +106,7 @@ fn "opt_param_spec_ref_literal_writes.wado/run"() with Stdout {
     b.width = $sroa_$deref_val_5_width_20;
     "opt_param_spec_ref_literal_writes.wado/flip"(local.tee c(struct.new "opt_param_spec_ref_literal_writes.wado//Fmt" { alt: 0, width: 4 }));
     let $mv$message_6$repr: ref Array<u8>;
-    multivalue_bind [$mv$message_6$repr, $sroa_a_alt_38] = ($sroa_a_alt_38 = "opt_param_spec_ref_literal_writes.wado/show$spec0$sroa[f.alt]"($sroa_a_alt_38); $sroa_$deref_val_5_width_20 = "opt_param_spec_ref_literal_writes.wado/show"(b); let $mv_field_3: i32; $mv_field_3 = "opt_param_spec_ref_literal_writes.wado/show$spec1$sroa[f.alt]"(c.alt); let $mv_field_5: ref "core:prelude/string.wado//String"; $mv_field_5 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }; let $mv_field_7: ref "core:prelude/string.wado//String"; $mv_field_7 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }; let $mv_field_9: ref "core:prelude/string.wado//String"; $mv_field_9 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }; let $mv_field_11: ref "core:prelude/string.wado//String"; $mv_field_11 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }; let $mv_field_13: ref "core:prelude/string.wado//String"; $mv_field_13 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }; "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_param_spec_ref_literal_writes.wado/$tmpl$746b3bd30636aac0,[i32,i32,i32,i32]>"($sroa_a_alt_38, $sroa_$deref_val_5_width_20, $mv_field_3, $mv_field_5, $mv_field_7, $mv_field_9, $mv_field_11, $mv_field_13));
+    multivalue_bind [$mv$message_6$repr, $sroa_a_alt_38] = ($sroa_a_alt_38 = "opt_param_spec_ref_literal_writes.wado/show$spec0$sroa[f.alt]"($sroa_a_alt_38); $sroa_$deref_val_5_width_20 = "opt_param_spec_ref_literal_writes.wado/show"(b.alt, $sroa_$deref_val_5_width_20); let $mv_field_3: i32; $mv_field_3 = "opt_param_spec_ref_literal_writes.wado/show$spec1$sroa[f.alt]"(c.alt); let $mv_field_5: ref "core:prelude/string.wado//String"; $mv_field_5 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }; let $mv_field_7: ref "core:prelude/string.wado//String"; $mv_field_7 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }; let $mv_field_9: ref "core:prelude/string.wado//String"; $mv_field_9 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }; let $mv_field_11: ref "core:prelude/string.wado//String"; $mv_field_11 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }; let $mv_field_13: ref "core:prelude/string.wado//String"; $mv_field_13 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }; "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_param_spec_ref_literal_writes.wado/$tmpl$746b3bd30636aac0,[i32,i32,i32,i32]>"($sroa_a_alt_38, $sroa_$deref_val_5_width_20, $mv_field_3, $mv_field_5, $mv_field_7, $mv_field_9, $mv_field_11, $mv_field_13));
     $sroa_$deref_val_5_width_20 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $mv_field_3 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$deref_val_5_width_20 = "opt_param_spec_ref_literal_writes.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$deref_val_5_width_20);

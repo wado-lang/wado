@@ -298,16 +298,25 @@ pub fn register_closure_wrappers(ctx: &mut WirContext<'_>) {
         // Which wrapper local to forward into the inner `$call` per surviving
         // param, so DAE can freely shrink `$call.params` without breaking the
         // wrapper.
-        let live_param_sources: Vec<CallWrapperArg> = functor
-            .call_param_sources()
+        let sources = functor.call_param_sources();
+        let call_id = functor
+            .call_method
+            .borrow()
+            .id
+            .expect("a functor method is stamped with an id");
+        let live_param_sources: Vec<(CallWrapperArg, Option<SplitFields>)> = sources
             .into_iter()
-            .filter_map(|source| match source {
-                CallParamSource::Env => Some(CallWrapperArg::TypedEnv),
-                // A unit-typed param is erased from both the wrapper and
-                // `$call`'s own WIR signature, so nothing is forwarded.
-                CallParamSource::User(idx) => {
-                    canonical_to_wrapper[idx].map(CallWrapperArg::UserParam)
-                }
+            .enumerate()
+            .filter_map(|(at, source)| {
+                let arg = match source {
+                    CallParamSource::Env => Some(CallWrapperArg::TypedEnv),
+                    // A unit-typed param is erased from both the wrapper and
+                    // `$call`'s own WIR signature, so nothing is forwarded.
+                    CallParamSource::User(idx) => {
+                        canonical_to_wrapper[idx].map(CallWrapperArg::UserParam)
+                    }
+                }?;
+                Some((arg, split_param_fields(ctx, type_table, call_id, at)))
             })
             .collect();
 
@@ -356,6 +365,52 @@ pub fn register_closure_wrappers(ctx: &mut WirContext<'_>) {
     }
 }
 
+/// The fields a parameter taking the multi-value ABI is passed, and the WIR
+/// type of each.
+type SplitFields = Vec<(String, WirType)>;
+
+/// The fields `func`'s parameter `param` takes, where it takes the
+/// multi-value ABI.
+fn split_param_fields(
+    ctx: &WirContext<'_>,
+    type_table: &TypeTable,
+    func: FuncId,
+    param: usize,
+) -> Option<SplitFields> {
+    let split = ctx.multi_value_param_funcs.get(&func)?.get(&param)?;
+    Some(
+        split
+            .fields
+            .iter()
+            .map(|(name, ty)| (name.clone(), ctx.type_id_to_wir_type(type_table, *ty)))
+            .collect(),
+    )
+}
+
+/// What a wrapper hands a parameter for the local `name` of type `ty`: its
+/// value, or the fields `split` names, read off it.
+fn forwarded(name: String, ty: WirType, split: Option<&[(String, WirType)]>) -> Vec<WirInstr> {
+    let value = WirInstr::LocalGet {
+        name,
+        result_ty: ty.clone(),
+    };
+    let Some(fields) = split else {
+        return vec![value];
+    };
+    let WirType::Ref { type_id, .. } = ty else {
+        unreachable!("a split parameter holds a struct or a reference to one");
+    };
+    fields
+        .iter()
+        .map(|(field_name, result_ty)| WirInstr::StructGet {
+            type_id: type_id.clone(),
+            field_name: field_name.clone(),
+            expr: Box::new(value.clone()),
+            result_ty: result_ty.clone(),
+        })
+        .collect()
+}
+
 /// Source of an argument the wrapper forwards into the inner `$call`.
 /// One entry per surviving `call_method.params` slot.
 #[derive(Debug, Clone, Copy)]
@@ -368,7 +423,8 @@ enum CallWrapperArg {
 
 /// Build a call wrapper: refcast `env` to `&$Closure_N` (only when the
 /// surviving `$call` still expects `self`), then `call $Closure_N::$call`
-/// with the surviving args. The wrapper's external signature stays
+/// with the surviving args, each split where its parameter takes the
+/// multi-value ABI. The wrapper's external signature stays
 /// `(env, canonical_user_params...) -> canonical_return` regardless of
 /// which `$call` params have been DAE'd.
 fn register_call_wrapper(
@@ -381,7 +437,7 @@ fn register_call_wrapper(
     user_params: Vec<WirType>,
     has_result: bool,
     call_func_id: WirFuncId,
-    live_param_sources: &[CallWrapperArg],
+    live_param_sources: &[(CallWrapperArg, Option<SplitFields>)],
 ) -> WirFuncId {
     let env_local = "$env".to_string();
     let typed_env_local = "$typed_env".to_string();
@@ -392,7 +448,7 @@ fn register_call_wrapper(
 
     let needs_typed_env = live_param_sources
         .iter()
-        .any(|s| matches!(s, CallWrapperArg::TypedEnv));
+        .any(|(s, _)| matches!(s, CallWrapperArg::TypedEnv));
 
     let mut body = Vec::new();
     if needs_typed_env {
@@ -406,7 +462,7 @@ fn register_call_wrapper(
         body.push(WirInstr::LocalSet {
             name: typed_env_local.clone(),
             value: Box::new(WirInstr::RefCast {
-                type_id: functor_struct_type_id,
+                type_id: functor_struct_type_id.clone(),
                 nullable: false,
                 expr: Box::new(WirInstr::LocalGet {
                     name: env_local.clone(),
@@ -418,15 +474,14 @@ fn register_call_wrapper(
 
     let call_args: Vec<WirInstr> = live_param_sources
         .iter()
-        .map(|src| match src {
-            CallWrapperArg::TypedEnv => WirInstr::LocalGet {
-                name: typed_env_local.clone(),
-                result_ty: functor_wir_type.clone(),
-            },
-            CallWrapperArg::UserParam(idx) => WirInstr::LocalGet {
-                name: positional_param_name(idx),
-                result_ty: user_params[*idx].clone(),
-            },
+        .flat_map(|(src, split)| {
+            let (name, ty) = match src {
+                CallWrapperArg::TypedEnv => (typed_env_local.clone(), functor_wir_type.clone()),
+                CallWrapperArg::UserParam(idx) => {
+                    (positional_param_name(*idx), user_params[*idx].clone())
+                }
+            };
+            forwarded(name, ty, split.as_deref())
         })
         .collect();
 
@@ -568,27 +623,33 @@ fn register_inspect_wrapper(
                 });
             }
 
+            let impl_id = functor
+                .inspect_method
+                .borrow()
+                .id
+                .expect("a functor method is stamped with an id");
+            let type_table = &*ctx.package.type_table.borrow();
             let call_args: Vec<WirInstr> = impl_params
                 .iter()
-                .map(|(name, _)| match name.as_str() {
-                    "self" => WirInstr::LocalGet {
-                        name: typed_env_local.clone(),
-                        result_ty: WirType::Ref {
-                            type_id: functor_struct_type_id.clone(),
-                            nullable: false,
-                        },
-                    },
-                    "f" => WirInstr::LocalGet {
-                        name: typed_formatter_local.clone(),
-                        result_ty: WirType::Ref {
-                            type_id: formatter.clone().expect("found with `f`"),
-                            nullable: false,
-                        },
-                    },
-                    other => panic!(
-                        "closure {impl_name} param `{other}` is neither self nor \
-                         formatter; the canonical layout is `(self, f)`."
-                    ),
+                .enumerate()
+                .flat_map(|(at, (name, _))| {
+                    let (local, type_id) = match name.as_str() {
+                        "self" => (typed_env_local.clone(), functor_struct_type_id.clone()),
+                        "f" => (
+                            typed_formatter_local.clone(),
+                            formatter.clone().expect("found with `f`"),
+                        ),
+                        other => panic!(
+                            "closure {impl_name} param `{other}` is neither self nor \
+                             formatter; the canonical layout is `(self, f)`."
+                        ),
+                    };
+                    let ty = WirType::Ref {
+                        type_id,
+                        nullable: false,
+                    };
+                    let split = split_param_fields(ctx, type_table, impl_id, at);
+                    forwarded(local, ty, split.as_deref())
                 })
                 .collect();
 

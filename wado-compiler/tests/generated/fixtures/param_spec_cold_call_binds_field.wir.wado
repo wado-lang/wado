@@ -38,7 +38,7 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(11)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(12)
 
-type "functype//param_spec_cold_call_binds_field.wado/pad_slow" = fn(ref null "param_spec_cold_call_binds_field.wado//Style");  // TypeId(13)
+type "functype//param_spec_cold_call_binds_field.wado/pad_slow" = fn(i32, char, ref "core:prelude/string.wado//String");  // TypeId(13)
 
 type "functype//param_spec_cold_call_binds_field.wado/pad" = fn(ref null "param_spec_cold_call_binds_field.wado//Style");  // TypeId(14)
 
@@ -95,20 +95,15 @@ import fn wasi/task-return from "wasi/task-return";
 
 global global:param_spec_cold_call_binds_field.wado::$const_obj_0: ref Array<i32> = array.new_fixed<i32>(1, -1, 2);
 
-fn "param_spec_cold_call_binds_field.wado/pad_slow"(style) {
+fn "param_spec_cold_call_binds_field.wado/pad_slow"($mv$style$width, $mv$style$fill, $mv$style$buf) {
     let $iter_0: ref "core:prelude/range.wado//RangeExclusiveIter<i32>";
-    let $licm_buf_4: ref "core:prelude/string.wado//String";
-    let $licm_fill_5: char;
-    $iter_0 = struct.new "core:prelude/range.wado//RangeExclusiveIter<i32>" { next: 0, end: style.width };
-    $licm_buf_4 = style.buf;
-    $licm_fill_5 = style.fill;
+    $iter_0 = struct.new "core:prelude/range.wado//RangeExclusiveIter<i32>" { next: 0, end: $mv$style$width };
     b0: block {
         l1: loop {
-            let $mv$$match_2$0: i32;
             let $mv$$match_2$1: i32;
-            multivalue_bind [$mv$$match_2$0, $mv$$match_2$1] = "core:prelude/range.wado/core:prelude/range.wado/RangeExclusiveIter<i32>^core:prelude/iter.wado/Iterator::next$sroa[return]"($iter_0);
-            if $mv$$match_2$0 == 1 {
-                "core:prelude/string.wado/core:prelude/string.wado/String::push"($licm_buf_4, $licm_fill_5);
+            multivalue_bind [$mv$style$width, $mv$$match_2$1] = "core:prelude/range.wado/core:prelude/range.wado/RangeExclusiveIter<i32>^core:prelude/iter.wado/Iterator::next$sroa[return]"($iter_0);
+            if $mv$style$width == 1 {
+                "core:prelude/string.wado/core:prelude/string.wado/String::push"($mv$style$buf, $mv$style$fill);
             } else {
                 break b0;
             }
@@ -118,8 +113,9 @@ fn "param_spec_cold_call_binds_field.wado/pad_slow"(style) {
 }
 
 fn "param_spec_cold_call_binds_field.wado/pad"(style) {
-    if style.width > 0 {
-        "param_spec_cold_call_binds_field.wado/pad_slow"(style);
+    let $load_0: i32;
+    if local.tee $load_0(style.width) > 0 {
+        "param_spec_cold_call_binds_field.wado/pad_slow"($load_0, style.fill, style.buf);
     }
 }
 

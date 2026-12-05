@@ -168,7 +168,7 @@ type "functype//trait_overload_selects_by_function_effects.wado/fn(i32)->i32with
 
 type "functype//trait_overload_selects_by_function_effects.wado/trait_overload_selects_by_function_effects.wado/$Closure_7::$call$dae[self]" = fn(i32) -> i32;  // TypeId(60)
 
-type "functype//trait_overload_selects_by_function_effects.wado/trait_overload_selects_by_function_effects.wado/$Closure_7^core:prelude/traits.wado/Inspect::inspect$dae[self]" = fn(ref null "core:prelude/format.wado//Formatter");  // TypeId(61)
+type "functype//trait_overload_selects_by_function_effects.wado/trait_overload_selects_by_function_effects.wado/$Closure_7^core:prelude/traits.wado/Inspect::inspect$dae[self]" = fn(bool, ref "core:prelude/string.wado//String");  // TypeId(61)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(62)
 
@@ -1043,26 +1043,24 @@ fn "trait_overload_selects_by_function_effects.wado/trait_overload_selects_by_fu
     return x;
 }
 
-fn "trait_overload_selects_by_function_effects.wado/trait_overload_selects_by_function_effects.wado/$Closure_7^core:prelude/traits.wado/Inspect::inspect$dae[self]"(f) {
-    let self_1: ref "core:prelude/string.wado//String";
-    let new_used_13: i32;
+fn "trait_overload_selects_by_function_effects.wado/trait_overload_selects_by_function_effects.wado/$Closure_7^core:prelude/traits.wado/Inspect::inspect$dae[self]"($mv$f$alternate, $mv$f$buf) {
     let start_14: i32;
-    if f.alternate {
-        if @unlikely(local.tee new_used_13(local.tee self_1(f.buf).used + 50) > builtin::array_len(self_1.repr)) {
+    if $mv$f$alternate {
+        if @unlikely(local.tee $mv$f$alternate($mv$f$buf.used + 50) > builtin::array_len($mv$f$buf.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_1, new_used_13);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$f$buf, $mv$f$alternate);
         }
-        start_14 = self_1.used;
-        self_1.used = new_used_13;
-        builtin::array_copy<u8>(self_1.repr, start_14, global:trait_overload_selects_by_function_effects.wado::$const_obj_7, 0, 50);
+        start_14 = $mv$f$buf.used;
+        $mv$f$buf.used = $mv$f$alternate;
+        builtin::array_copy<u8>($mv$f$buf.repr, start_14, global:trait_overload_selects_by_function_effects.wado::$const_obj_7, 0, 50);
     } else {
-        if @unlikely(local.tee new_used_13(local.tee self_1(f.buf).used + 12) > builtin::array_len(self_1.repr)) {
+        if @unlikely(local.tee $mv$f$alternate($mv$f$buf.used + 12) > builtin::array_len($mv$f$buf.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_1, new_used_13);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$f$buf, $mv$f$alternate);
         }
-        start_14 = self_1.used;
-        self_1.used = new_used_13;
-        builtin::array_copy<u8>(self_1.repr, start_14, global:trait_overload_selects_by_function_effects.wado::$const_obj_6, 0, 12);
+        start_14 = $mv$f$buf.used;
+        $mv$f$buf.used = $mv$f$alternate;
+        builtin::array_copy<u8>($mv$f$buf.repr, start_14, global:trait_overload_selects_by_function_effects.wado::$const_obj_6, 0, 12);
     }
 }
 
@@ -1141,7 +1139,8 @@ fn "closure/trait_overload_selects_by_function_effects.wado/$closure_wrapper_0"(
 }
 
 fn "closure/trait_overload_selects_by_function_effects.wado/$closure_inspect_wrapper_0"($env, $formatter) {
-    "trait_overload_selects_by_function_effects.wado/trait_overload_selects_by_function_effects.wado/$Closure_7^core:prelude/traits.wado/Inspect::inspect$dae[self]"(ref.cast "core:prelude/format.wado//Formatter"($formatter));
+    let $typed_formatter: ref "core:prelude/format.wado//Formatter";
+    "trait_overload_selects_by_function_effects.wado/trait_overload_selects_by_function_effects.wado/$Closure_7^core:prelude/traits.wado/Inspect::inspect$dae[self]"(local.tee $typed_formatter(ref.cast "core:prelude/format.wado//Formatter"($formatter)).alternate, $typed_formatter.buf);
 }
 
 export fn "trait_overload_selects_by_function_effects.wado/$cm_export__run" as "run"

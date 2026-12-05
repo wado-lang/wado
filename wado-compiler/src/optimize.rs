@@ -310,6 +310,16 @@ fn shape_for_wir(
     // After the final DCE, which a `HeapEffectsCache` must not outlive.
     let mut heap_effects = HeapEffectsCache::default();
     let mut bindings = BindingsMemo::default();
+    // No pass from here on reads a parameter whole that was read only by field,
+    // so which take the ABI is settled. SROA then splits an aggregate local
+    // that is handed only to such a parameter, before `promote_fields` buries
+    // its field reads in values.
+    run_pass("nir/multi_value_param", project, profiler, |p| {
+        multi_value_param::classify_multi_value_params(p, exec, &mut heap_effects)
+    });
+    run_bounded_fixpoint("nir/sroa", project, profiler, exec, |p, g| {
+        scalar_replace_aggregates(p, g, &mut heap_effects)
+    });
     // FieldAccess promotion: scalar fields over stable receivers freeze to
     // operands (born-as-operands), so store-load forwarding / cse become
     // operand reads. Runs after the optimization loop (so the struct shape is
@@ -355,14 +365,10 @@ fn shape_for_wir(
         split_and_condition::split_and_conditions(p, exec)
     });
 
-    // The multi-value ABI, both sides. These run after every other
-    // transformation, so each sees the final NIR shape.
+    // The multi-value ABI's return side runs after every other transformation,
+    // so it sees the final NIR shape.
     run_pass("nir/multi_value_return", project, profiler, |p| {
         multi_value_return::classify_multi_value_returns(p, exec)
-    });
-
-    run_pass("nir/multi_value_param", project, profiler, |p| {
-        multi_value_param::classify_multi_value_params(p, exec, &mut heap_effects)
     });
 
     // Freeze re-emittable pure arithmetic (constants / local reads composed by
@@ -1104,6 +1110,7 @@ fn run_optimization_passes(
                     g,
                     descriptor_cache,
                     &mut reachability,
+                    &mut heap_effects,
                 )
             });
             gated!("nir/licm", GatedPass::Licm, |p, g| {

@@ -115,6 +115,13 @@ pub(super) fn promoted_reads_at(body: &Body, node: NodeRef, out: &mut IndexSet<u
     });
 }
 
+/// Every local a reachable operand reads through a promoted value.
+pub(super) fn promoted_reads(body: &Body) -> IndexSet<u32> {
+    let mut out = IndexSet::default();
+    body.for_each_reachable_node(|node| promoted_reads_at(body, node, &mut out));
+    out
+}
+
 /// The values of the reachable operands that are exactly `Opaque(Local idx)`.
 /// A pass rewriting *every* read of `idx` — globalizing it, propagating it away
 /// — can replace these, because the local fills the slot whole;
