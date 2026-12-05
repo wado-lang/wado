@@ -164,7 +164,6 @@ impl PathSpelling {
         Self { root, segments }
     }
 
-    /// How many leading `..` a relative path takes above the working directory.
     fn climbs(&self) -> usize {
         self.segments.iter().take_while(|s| *s == "..").count()
     }
