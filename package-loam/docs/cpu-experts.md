@@ -42,6 +42,7 @@ AVX-512. One expert is 14,014,080 bytes as the `q4f16` export stores it.
 | The same over workers, 40 experts each: 1, 4 and 8 workers            | 4.36, 16.52 and 28.71 GB/s              |
 | Host time of a write to a slot, one layer's `gate_up_proj` at once    | 3.96 GB/s                               |
 | A slot's copy out of host memory, the write's first step              | 16.5 GB/s                               |
+| A host step's round trip: a kernel's row of 2880 f32 read, written    | 166 to 173 us                           |
 | GPU pools of 5 GB, `LayerOrder`: a step's experts held                | 80.8% of 1344, 258 MB loaded a token    |
 | The same, a step filling at most 2 slots a layer                      | 80.4%, 0.8% on the host, 253 MB a token |
 | The same, a step filling at most 1                                    | 80.0%, 5.2% on the host, 199 MB a token |
@@ -179,11 +180,6 @@ So the decision is B, on every core, through
 Each worker reads its share of the experts from the checkpoint as a
 `SharedBytes`, and a layer sends it the rows and picks it computes and gets
 their outputs back.
-
-## To measure
-
-- The round trip of one host step on `wado run-webgpu`: a download of the
-  picks and the rows, then an upload of the outputs.
 
 ## Where a write's host time goes
 
