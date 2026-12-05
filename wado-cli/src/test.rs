@@ -48,7 +48,7 @@ use wado_host::process_host::ProcessGrant;
 use wado_host::runner::write_guest_profile;
 use wado_host::sync::{joined, lock};
 use wado_host::ticker::Ticker;
-use wado_host::worker_host::{WorkerState, WorkersCtx};
+use wado_host::worker_host::WorkersCtx;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
 /// What `--coverage` and `--pgo` multiply every test's timeout by: their

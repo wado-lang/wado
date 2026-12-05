@@ -57,9 +57,6 @@ pub trait WorkerState: Guest + Sized {
     /// whatever else the host's imports reach.
     fn for_worker(&mut self) -> Self;
 
-    /// All this store has measured, its own workers' included.
-    fn measured(&self) -> Self::Measured;
-
     /// What this store has measured since it last reported, its own workers'
     /// included.
     fn report(&mut self) -> Self::Measured;
@@ -74,8 +71,6 @@ impl WorkerState for GuestState {
     fn for_worker(&mut self) -> Self {
         self.worker_state()
     }
-
-    fn measured(&self) {}
 
     fn report(&mut self) {}
 

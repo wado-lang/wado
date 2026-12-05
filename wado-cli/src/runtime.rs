@@ -58,13 +58,6 @@ impl WorkerState for WasiState {
         }
     }
 
-    /// The runs of each region this store and its workers counted.
-    fn measured(&self) -> Self::Measured {
-        let mut counts = self.coverage.counts();
-        add_runs(&mut counts, &self.worker_coverage);
-        counts
-    }
-
     fn report(&mut self) -> Self::Measured {
         let counted = self.measured();
         let since = counted
@@ -91,6 +84,13 @@ fn add_runs(counts: &mut BTreeMap<u32, i64>, runs: &BTreeMap<u32, i64>) {
 }
 
 impl WasiState {
+    /// The runs of each region this store and its workers counted.
+    pub fn measured(&self) -> BTreeMap<u32, i64> {
+        let mut counts = self.coverage.counts();
+        add_runs(&mut counts, &self.worker_coverage);
+        counts
+    }
+
     /// See [`GuestState::new_no_inherit_env_with_preopens`]; `eval` is the
     /// store's handle on `core:eval`.
     #[must_use]
