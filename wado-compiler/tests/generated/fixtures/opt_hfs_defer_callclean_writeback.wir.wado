@@ -868,33 +868,33 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::chars"($mv$self$
 
 fn "opt_hfs_defer_callclean_writeback.wado/opt_hfs_defer_callclean_writeback.wado/Cursor::skip_spaces"(self) {
     let b: i32;
-    let $licm_data_14: ref "core:prelude/list.wado//List<u8>";
-    let $licm_used_15: i32;
-    let $licm_repr_16: ref Array<u8>;
-    let $hfs_pos_17: i32;
-    $licm_used_15 = local.tee $licm_data_14(self.data).used;
-    $licm_repr_16 = $licm_data_14.repr;
-    $hfs_pos_17 = self.pos;
+    let $licm_data_16: ref "core:prelude/list.wado//List<u8>";
+    let $licm_used_17: i32;
+    let $licm_repr_18: ref Array<u8>;
+    let $hfs_pos_19: i32;
+    $licm_used_17 = local.tee $licm_data_16(self.data).used;
+    $licm_repr_18 = $licm_data_16.repr;
+    $hfs_pos_19 = self.pos;
     b97: block {
         l98: loop {
-            if $hfs_pos_17 >= $licm_used_15 {
-                self.pos = $hfs_pos_17;
+            if $hfs_pos_19 >= $licm_used_17 {
+                self.pos = $hfs_pos_19;
                 break b97;
             }
-            if @unlikely($hfs_pos_17 >=u $licm_used_15) {
+            if @unlikely($hfs_pos_19 >=u $licm_used_17) {
                 cold_path;
-                self.pos = $hfs_pos_17;
-                "opt_hfs_defer_callclean_writeback.wado/opt_hfs_defer_callclean_writeback.wado/Cursor::skip_spaces$cold0$sroa[self.pos]"($hfs_pos_17, $licm_used_15);
+                self.pos = $hfs_pos_19;
+                "opt_hfs_defer_callclean_writeback.wado/opt_hfs_defer_callclean_writeback.wado/Cursor::skip_spaces$cold0$sroa[self.pos]"($hfs_pos_19, $licm_used_17);
                 unreachable;
             }
-            if local.tee b(builtin::array_get_value<u8>($licm_repr_16, $hfs_pos_17)) > 32 {
-                self.pos = $hfs_pos_17;
+            if local.tee b(builtin::array_get_value<u8>($licm_repr_18, $hfs_pos_19)) > 32 {
+                self.pos = $hfs_pos_19;
                 return;
             }
             if b == 32 {
-                $hfs_pos_17 = $hfs_pos_17 + 1;
+                $hfs_pos_19 = $hfs_pos_19 + 1;
             } else {
-                self.pos = $hfs_pos_17;
+                self.pos = $hfs_pos_19;
                 return;
             }
             continue l98;

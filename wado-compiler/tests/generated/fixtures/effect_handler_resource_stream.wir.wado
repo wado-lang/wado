@@ -293,7 +293,7 @@ fn "effect_handler_resource_stream.wado/run"() with Stdout {
     let $local_2_230: ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StreamWritable<u8>]";
     let $cm_pair_5_233: i64;
     let $sroa_t_h1_287: i32;
-    let start_415: i32;
+    let start_417: i32;
     s = struct.new "effect_handler_resource_stream.wado//MockStream" { log: struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(), used: 0 }, drops: 0 };
     global:effect_handler_resource_stream.wado::$effect_core:prelude/async.wado/Stream<u8> = struct.new "effect_handler_resource_stream.wado//$Dispatch_core:prelude/async.wado/Stream<u8>" { outer: local.tee $save_core:prelude/async.wado/Stream<u8>(global:effect_handler_resource_stream.wado::$effect_core:prelude/async.wado/Stream<u8>), op_new: struct.new "canonical//CanonicalClosure_0" { env: struct.new "effect_handler_resource_stream.wado//$Closure_0" { $capture_0: s }, func: ref.func "closure/effect_handler_resource_stream.wado/$closure_wrapper_0" }, op_drop: struct.new "canonical//CanonicalClosure_1" { env: struct.new "effect_handler_resource_stream.wado//$Closure_3" { $capture_0: s }, func: ref.func "closure/effect_handler_resource_stream.wado/$closure_wrapper_1" } };
     global:effect_handler_resource_stream.wado::$effect_core:prelude/async.wado/StreamWritable<u8> = struct.new "effect_handler_resource_stream.wado//$Dispatch_core:prelude/async.wado/StreamWritable<u8>" { outer: local.tee $save_core:prelude/async.wado/StreamWritable<u8>(global:effect_handler_resource_stream.wado::$effect_core:prelude/async.wado/StreamWritable<u8>), op_write_raw_all: struct.new "canonical//CanonicalClosure_2" { env: struct.new "effect_handler_resource_stream.wado//$Closure_6" { $capture_0: s }, func: ref.func "closure/effect_handler_resource_stream.wado/$closure_wrapper_2" }, op_drop: struct.new "canonical//CanonicalClosure_1" { env: struct.new "effect_handler_resource_stream.wado//$Closure_7" { $capture_0: s }, func: ref.func "closure/effect_handler_resource_stream.wado/$closure_wrapper_3" } };
@@ -432,9 +432,9 @@ CopyResult::Completed: "), used: 24 }, s3: struct.new "core:prelude/string.wado/
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv_arg_3, is_negative_115);
     }
-    start_415 = $mv_arg_3.used;
+    start_417 = $mv_arg_3.used;
     $mv_arg_3.used = is_negative_115;
-    "core:prelude/numeric.wado/write_decimal_digits"(local.tee $load_53($mv_arg_3.repr), start_415, $cm_pair_5_233, $local_4);
+    "core:prelude/numeric.wado/write_decimal_digits"(local.tee $load_53($mv_arg_3.repr), start_417, $cm_pair_5_233, $local_4);
     if @unlikely(local.tee $local_4(is_negative_115 + 7) > builtin::array_len($load_53)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv_arg_3, $local_4);
@@ -1116,41 +1116,41 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let i: i32;
     let new_used: i32;
     let start_13: i32;
-    let $licm_repr_30: ref Array<u8>;
-    let $licm_arith_31: bool;
-    let $licm_arith_32: u8;
-    let $hfs_used_33: i32;
+    let $licm_repr_31: ref Array<u8>;
+    let $licm_arith_32: bool;
+    let $licm_arith_33: u8;
+    let $hfs_used_34: i32;
     i = 0;
-    $licm_repr_30 = self.repr;
-    $licm_arith_31 = c <u 128;
-    $licm_arith_32 = c & 255;
-    $hfs_used_33 = self.used;
+    $licm_repr_31 = self.repr;
+    $licm_arith_32 = c <u 128;
+    $licm_arith_33 = c & 255;
+    $hfs_used_34 = self.used;
     b116: block {
         l117: loop {
             if i >= n {
-                self.used = $hfs_used_33;
+                self.used = $hfs_used_34;
                 break b116;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
-                if $licm_arith_31 {
-                    if @unlikely(local.tee new_used($hfs_used_33 + 1) > builtin::array_len($licm_repr_30)) {
+                if $licm_arith_32 {
+                    if @unlikely(local.tee new_used($hfs_used_34 + 1) > builtin::array_len($licm_repr_31)) {
                         cold_path;
-                        self.used = $hfs_used_33;
+                        self.used = $hfs_used_34;
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
-                        $licm_repr_30 = self.repr;
+                        $licm_repr_31 = self.repr;
                     }
-                    start_13 = $hfs_used_33;
-                    $hfs_used_33 = new_used;
-                    builtin::array_set_u8($licm_repr_30, start_13, $licm_arith_32);
+                    start_13 = $hfs_used_34;
+                    $hfs_used_34 = new_used;
+                    builtin::array_set_u8($licm_repr_31, start_13, $licm_arith_33);
                     break $inline_core_prelude_string_wado_String__push_0;
                 }
-                if @unlikely(($hfs_used_33 + 4) > builtin::array_len($licm_repr_30)) {
+                if @unlikely(($hfs_used_34 + 4) > builtin::array_len($licm_repr_31)) {
                     cold_path;
-                    self.used = $hfs_used_33;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $hfs_used_33 + 4);
-                    $licm_repr_30 = self.repr;
+                    self.used = $hfs_used_34;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $hfs_used_34 + 4);
+                    $licm_repr_31 = self.repr;
                 }
-                $hfs_used_33 = $hfs_used_33 + "core:prelude/string.wado/encode_char"($licm_repr_30, $hfs_used_33, c);
+                $hfs_used_34 = $hfs_used_34 + "core:prelude/string.wado/encode_char"($licm_repr_31, $hfs_used_34, c);
             };
             i = i + 1;
             continue l117;

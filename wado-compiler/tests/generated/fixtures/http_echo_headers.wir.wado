@@ -405,34 +405,34 @@ fn "http_echo_headers.wado/$cm_task_entry__handle"(request) with Request, Respon
     let _tx_future: ref null "core:prelude//$Resource";
     let $cm_pair_183: i64;
     let $pattern_temp_1: ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";
-    let $sroa_$pattern_temp_0_0_199: i32;
-    let $sroa_$pattern_temp_0_1_200: i32;
+    let $sroa_$pattern_temp_0_0_201: i32;
+    let $sroa_$pattern_temp_0_1_202: i32;
     req_headers = "http_echo_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-headers"(request);
-    $sroa_$pattern_temp_0_0_199 = builtin::i32_wrap_i64(local.tee $cm_pair_183("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
-    $sroa_$pattern_temp_0_1_200 = builtin::i32_wrap_i64($cm_pair_183 >> 32_i64);
+    $sroa_$pattern_temp_0_0_201 = builtin::i32_wrap_i64(local.tee $cm_pair_183("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
+    $sroa_$pattern_temp_0_1_202 = builtin::i32_wrap_i64($cm_pair_183 >> 32_i64);
     resp_headers = "http_echo_headers.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"();
     if "http_echo_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$spec0"(req_headers, global:http_echo_headers.wado::$const_obj_2) {
         if local.tee values("http_echo_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.get$spec0"(req_headers, global:http_echo_headers.wado::$const_obj_2)).used > 0 {
             drop("http_echo_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$spec0"(resp_headers, global:http_echo_headers.wado::$const_obj_1, builtin::array_get_value<ref "core:prelude/list.wado//List<u8>">(values.repr, 0)));
         }
     }
-    response = local.tee $pattern_temp_1("http_echo_headers.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"(resp_headers, global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0, $sroa_$pattern_temp_0_0_199)).0;
+    response = local.tee $pattern_temp_1("http_echo_headers.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"(resp_headers, global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0, $sroa_$pattern_temp_0_0_201)).0;
     _tx_future = $pattern_temp_1.1;
     if @unlikely(ref.is_null(local.tee response(ref.cast "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some"(struct.new "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some" { discriminant: 1, payload_0: response }).payload_0).backing) == 0) {
         unreachable;
     }
-    $sroa_$pattern_temp_0_0_199 = response.value;
-    "wasi/task-return:handle"(0, $sroa_$pattern_temp_0_0_199, 0, 0_i64, 0, 0, 0, 0);
+    $sroa_$pattern_temp_0_0_201 = response.value;
+    "wasi/task-return:handle"(0, $sroa_$pattern_temp_0_0_201, 0, 0_i64, 0, 0, 0, 0);
     drop("http_echo_headers.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
-    }; $sroa_$pattern_temp_0_1_200, global:http_echo_headers.wado::$const_obj_0));
+    }; $sroa_$pattern_temp_0_1_202, global:http_echo_headers.wado::$const_obj_0));
     if ref.is_null(_tx_future) == 0 {
         if ref.is_null(_tx_future.backing) == 0 {
         } else {
-            $sroa_$pattern_temp_0_0_199 = _tx_future.value;
+            $sroa_$pattern_temp_0_0_201 = _tx_future.value;
             _tx_future.value = 0;
             _tx_future.backing = ref.null eq;
-            "wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_199);
+            "wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_201);
         }
     }
     if (req_headers == 0) == 0 {

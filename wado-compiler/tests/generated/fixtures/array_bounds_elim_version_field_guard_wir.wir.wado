@@ -330,16 +330,16 @@ fn "array_bounds_elim_version_field_guard_wir.wado/$cm_export__run"() {
 fn "array_bounds_elim_version_field_guard_wir.wado/first_row$sroa[shape.per_row]$spec0"(xs, shape) {
     let sum: i32;
     let v: i32;
-    let $licm_repr_26: ref Array<i32>;
-    let $cse_27: i32;
+    let $licm_repr_30: ref Array<i32>;
+    let $cse_31: i32;
     sum = 0;
     v = 0;
-    $licm_repr_26 = xs.repr;
+    $licm_repr_30 = xs.repr;
     if (((((builtin::i64_extend_i32_s(shape) + -2_i64) + 1_i64) < 6_i64) & (v >= 0)) & (v <= 2147483646)) & (shape <= 2147483645) {
         b31: block {
             l32: loop {
-                break_if b31 local.tee $cse_27(v + 1) >= shape;
-                sum = sum + (builtin::array_get_value<i32>($licm_repr_26, v) + builtin::array_get_value<i32>($licm_repr_26, $cse_27));
+                break_if b31 local.tee $cse_31(v + 1) >= shape;
+                sum = sum + (builtin::array_get_value<i32>($licm_repr_30, v) + builtin::array_get_value<i32>($licm_repr_30, $cse_31));
                 v = v + 2;
                 continue l32;
             };
@@ -347,12 +347,12 @@ fn "array_bounds_elim_version_field_guard_wir.wado/first_row$sroa[shape.per_row]
     } else {
         b33: block {
             l34: loop {
-                break_if b33 local.tee $cse_27(v + 1) >= shape;
+                break_if b33 local.tee $cse_31(v + 1) >= shape;
                 sum = sum + (if @unlikely(((0 <= v) & (v < 5)) == 0) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(v, 6, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_version_field_guard_wir.wado:16"), used: 49 });
                     unreachable;
-                }; builtin::array_get_value<i32>($licm_repr_26, v) + builtin::array_get_value<i32>($licm_repr_26, $cse_27));
+                }; builtin::array_get_value<i32>($licm_repr_30, v) + builtin::array_get_value<i32>($licm_repr_30, $cse_31));
                 v = v + 2;
                 continue l34;
             };
@@ -887,41 +887,41 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let i: i32;
     let new_used: i32;
     let start_13: i32;
-    let $licm_repr_30: ref Array<u8>;
-    let $licm_arith_31: bool;
-    let $licm_arith_32: u8;
-    let $hfs_used_33: i32;
+    let $licm_repr_31: ref Array<u8>;
+    let $licm_arith_32: bool;
+    let $licm_arith_33: u8;
+    let $hfs_used_34: i32;
     i = 0;
-    $licm_repr_30 = self.repr;
-    $licm_arith_31 = c <u 128;
-    $licm_arith_32 = c & 255;
-    $hfs_used_33 = self.used;
+    $licm_repr_31 = self.repr;
+    $licm_arith_32 = c <u 128;
+    $licm_arith_33 = c & 255;
+    $hfs_used_34 = self.used;
     b106: block {
         l107: loop {
             if i >= n {
-                self.used = $hfs_used_33;
+                self.used = $hfs_used_34;
                 break b106;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
-                if $licm_arith_31 {
-                    if @unlikely(local.tee new_used($hfs_used_33 + 1) > builtin::array_len($licm_repr_30)) {
+                if $licm_arith_32 {
+                    if @unlikely(local.tee new_used($hfs_used_34 + 1) > builtin::array_len($licm_repr_31)) {
                         cold_path;
-                        self.used = $hfs_used_33;
+                        self.used = $hfs_used_34;
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
-                        $licm_repr_30 = self.repr;
+                        $licm_repr_31 = self.repr;
                     }
-                    start_13 = $hfs_used_33;
-                    $hfs_used_33 = new_used;
-                    builtin::array_set_u8($licm_repr_30, start_13, $licm_arith_32);
+                    start_13 = $hfs_used_34;
+                    $hfs_used_34 = new_used;
+                    builtin::array_set_u8($licm_repr_31, start_13, $licm_arith_33);
                     break $inline_core_prelude_string_wado_String__push_0;
                 }
-                if @unlikely(($hfs_used_33 + 4) > builtin::array_len($licm_repr_30)) {
+                if @unlikely(($hfs_used_34 + 4) > builtin::array_len($licm_repr_31)) {
                     cold_path;
-                    self.used = $hfs_used_33;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $hfs_used_33 + 4);
-                    $licm_repr_30 = self.repr;
+                    self.used = $hfs_used_34;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $hfs_used_34 + 4);
+                    $licm_repr_31 = self.repr;
                 }
-                $hfs_used_33 = $hfs_used_33 + "core:prelude/string.wado/encode_char"($licm_repr_30, $hfs_used_33, c);
+                $hfs_used_34 = $hfs_used_34 + "core:prelude/string.wado/encode_char"($licm_repr_31, $hfs_used_34, c);
             };
             i = i + 1;
             continue l107;

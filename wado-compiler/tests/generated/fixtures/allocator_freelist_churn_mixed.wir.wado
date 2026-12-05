@@ -241,126 +241,126 @@ global global:allocator_freelist_churn_mixed.wado::$const_obj_1: ref Array<i32> 
 global global:core:prelude/numeric.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "allocator_freelist_churn_mixed.wado/run"() with Stdout {
-    let item_40: i32;
-    let item_70: i32;
+    let item_44: i32;
+    let item_76: i32;
     let $cm_pair_7: i64;
-    let $sroa_primed_repr_110: ref Array<i32>;
-    let $sroa_primed_used_111: i32;
-    let $sroa_write_back_116: ref "core:prelude/list.wado//List<i32>";
+    let $sroa_primed_repr_118: ref Array<i32>;
+    let $sroa_primed_used_119: i32;
+    let $sroa_write_back_124: ref "core:prelude/list.wado//List<i32>";
     let new_repr: ref Array<u8>;
-    let $sroa_$iter_0_index_139: i32;
-    let $sroa_$iter_3_index_142: i32;
-    $sroa_primed_repr_110 = array.new_fixed<i32>();
-    $sroa_primed_used_111 = 0;
-    $sroa_$iter_0_index_139 = 0;
+    let $sroa_$iter_0_index_147: i32;
+    let $sroa_$iter_3_index_150: i32;
+    $sroa_primed_repr_118 = array.new_fixed<i32>();
+    $sroa_primed_used_119 = 0;
+    $sroa_$iter_0_index_147 = 0;
     b0: block {
         l1: loop {
-            break_if b0 $sroa_$iter_0_index_139 >= 8;
-            item_40 = builtin::array_get_value<i32>(global:allocator_freelist_churn_mixed.wado::$const_obj_1, $sroa_$iter_0_index_139);
-            $sroa_$iter_0_index_139 = $sroa_$iter_0_index_139 + 1;
-            item_40 = "mem/realloc"(0, 0, 8, item_40);
-            if @unlikely($sroa_primed_used_111 >= builtin::array_len($sroa_primed_repr_110)) {
+            break_if b0 $sroa_$iter_0_index_147 >= 8;
+            item_44 = builtin::array_get_value<i32>(global:allocator_freelist_churn_mixed.wado::$const_obj_1, $sroa_$iter_0_index_147);
+            $sroa_$iter_0_index_147 = $sroa_$iter_0_index_147 + 1;
+            item_44 = "mem/realloc"(0, 0, 8, item_44);
+            if @unlikely($sroa_primed_used_119 >= builtin::array_len($sroa_primed_repr_118)) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_116(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_primed_repr_110, used: $sroa_primed_used_111 }));
-                $sroa_primed_repr_110 = $sroa_write_back_116.repr;
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_124(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_primed_repr_118, used: $sroa_primed_used_119 }));
+                $sroa_primed_repr_118 = $sroa_write_back_124.repr;
             }
-            builtin::array_set<i32>($sroa_primed_repr_110, $sroa_primed_used_111, item_40);
-            $sroa_primed_used_111 = $sroa_primed_used_111 + 1;
+            builtin::array_set<i32>($sroa_primed_repr_118, $sroa_primed_used_119, item_44);
+            $sroa_primed_used_119 = $sroa_primed_used_119 + 1;
             continue l1;
         };
     };
-    $sroa_$iter_0_index_139 = 0;
-    if 8 <= $sroa_primed_used_111 {
+    $sroa_$iter_0_index_147 = 0;
+    if 8 <= $sroa_primed_used_119 {
         b4: block {
             l5: loop {
-                break_if b4 $sroa_$iter_0_index_139 >= 8;
-                drop("mem/realloc"(builtin::array_get_value<i32>($sroa_primed_repr_110, $sroa_$iter_0_index_139), builtin::array_get_value<i32>(global:allocator_freelist_churn_mixed.wado::$const_obj_1, $sroa_$iter_0_index_139), 8, 0));
-                $sroa_$iter_0_index_139 = $sroa_$iter_0_index_139 + 1;
+                break_if b4 $sroa_$iter_0_index_147 >= 8;
+                drop("mem/realloc"(builtin::array_get_value<i32>($sroa_primed_repr_118, $sroa_$iter_0_index_147), builtin::array_get_value<i32>(global:allocator_freelist_churn_mixed.wado::$const_obj_1, $sroa_$iter_0_index_147), 8, 0));
+                $sroa_$iter_0_index_147 = $sroa_$iter_0_index_147 + 1;
                 continue l5;
             };
         };
     } else {
         b6: block {
             l7: loop {
-                break_if b6 $sroa_$iter_0_index_139 >= 8;
-                if @unlikely($sroa_$iter_0_index_139 >= $sroa_primed_used_111) {
+                break_if b6 $sroa_$iter_0_index_147 >= 8;
+                if @unlikely($sroa_$iter_0_index_147 >= $sroa_primed_used_119) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($sroa_$iter_0_index_139, $sroa_primed_used_111, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("allocator_freelist_churn_mixed.wado:17"), used: 38 });
+                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($sroa_$iter_0_index_147, $sroa_primed_used_119, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("allocator_freelist_churn_mixed.wado:17"), used: 38 });
                     unreachable;
                 }
-                drop("mem/realloc"(builtin::array_get_value<i32>($sroa_primed_repr_110, $sroa_$iter_0_index_139), builtin::array_get_value<i32>(global:allocator_freelist_churn_mixed.wado::$const_obj_1, $sroa_$iter_0_index_139), 8, 0));
-                $sroa_$iter_0_index_139 = $sroa_$iter_0_index_139 + 1;
+                drop("mem/realloc"(builtin::array_get_value<i32>($sroa_primed_repr_118, $sroa_$iter_0_index_147), builtin::array_get_value<i32>(global:allocator_freelist_churn_mixed.wado::$const_obj_1, $sroa_$iter_0_index_147), 8, 0));
+                $sroa_$iter_0_index_147 = $sroa_$iter_0_index_147 + 1;
                 continue l7;
             };
         };
     }
-    drop("mem/realloc"(local.tee $sroa_primed_used_111("mem/realloc"(0, 0, 8, 1024)), 1024, 8, 0));
-    $sroa_$iter_0_index_139 = 0;
+    drop("mem/realloc"(local.tee $sroa_primed_used_119("mem/realloc"(0, 0, 8, 1024)), 1024, 8, 0));
+    $sroa_$iter_0_index_147 = 0;
     b9: block {
         l10: loop {
-            break_if b9 $sroa_$iter_0_index_139 >= 1000;
-            $sroa_primed_repr_110 = array.new_fixed<i32>();
-            item_40 = 0;
-            $sroa_$iter_3_index_142 = 0;
+            break_if b9 $sroa_$iter_0_index_147 >= 1000;
+            $sroa_primed_repr_118 = array.new_fixed<i32>();
+            item_44 = 0;
+            $sroa_$iter_3_index_150 = 0;
             b11: block {
                 l12: loop {
-                    break_if b11 $sroa_$iter_3_index_142 >= 8;
-                    item_70 = builtin::array_get_value<i32>(global:allocator_freelist_churn_mixed.wado::$const_obj_1, $sroa_$iter_3_index_142);
-                    $sroa_$iter_3_index_142 = $sroa_$iter_3_index_142 + 1;
-                    item_70 = "mem/realloc"(0, 0, 8, item_70);
-                    if @unlikely(item_40 >= builtin::array_len($sroa_primed_repr_110)) {
+                    break_if b11 $sroa_$iter_3_index_150 >= 8;
+                    item_76 = builtin::array_get_value<i32>(global:allocator_freelist_churn_mixed.wado::$const_obj_1, $sroa_$iter_3_index_150);
+                    $sroa_$iter_3_index_150 = $sroa_$iter_3_index_150 + 1;
+                    item_76 = "mem/realloc"(0, 0, 8, item_76);
+                    if @unlikely(item_44 >= builtin::array_len($sroa_primed_repr_118)) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_116(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_primed_repr_110, used: item_40 }));
-                        $sroa_primed_repr_110 = $sroa_write_back_116.repr;
+                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_124(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_primed_repr_118, used: item_44 }));
+                        $sroa_primed_repr_118 = $sroa_write_back_124.repr;
                     }
-                    builtin::array_set<i32>($sroa_primed_repr_110, item_40, item_70);
-                    item_40 = item_40 + 1;
+                    builtin::array_set<i32>($sroa_primed_repr_118, item_44, item_76);
+                    item_44 = item_44 + 1;
                     continue l12;
                 };
             };
-            $sroa_$iter_3_index_142 = item_40 - 1;
+            $sroa_$iter_3_index_150 = item_44 - 1;
             b14: block {
                 l15: loop {
-                    break_if b14 $sroa_$iter_3_index_142 < 0;
-                    if @unlikely($sroa_$iter_3_index_142 >= item_40) {
+                    break_if b14 $sroa_$iter_3_index_150 < 0;
+                    if @unlikely($sroa_$iter_3_index_150 >= item_44) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($sroa_$iter_3_index_142, item_40, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("allocator_freelist_churn_mixed.wado:36"), used: 38 });
+                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($sroa_$iter_3_index_150, item_44, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("allocator_freelist_churn_mixed.wado:36"), used: 38 });
                         unreachable;
                     }
-                    drop("mem/realloc"(builtin::array_get_value<i32>($sroa_primed_repr_110, $sroa_$iter_3_index_142), if @unlikely($sroa_$iter_3_index_142 >= 8) {
+                    drop("mem/realloc"(builtin::array_get_value<i32>($sroa_primed_repr_118, $sroa_$iter_3_index_150), if @unlikely($sroa_$iter_3_index_150 >= 8) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($sroa_$iter_3_index_142, 8, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("allocator_freelist_churn_mixed.wado:36"), used: 38 });
+                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($sroa_$iter_3_index_150, 8, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("allocator_freelist_churn_mixed.wado:36"), used: 38 });
                         unreachable;
-                    }; builtin::array_get_value<i32>(global:allocator_freelist_churn_mixed.wado::$const_obj_1, $sroa_$iter_3_index_142), 8, 0));
-                    $sroa_$iter_3_index_142 = $sroa_$iter_3_index_142 - 1;
+                    }; builtin::array_get_value<i32>(global:allocator_freelist_churn_mixed.wado::$const_obj_1, $sroa_$iter_3_index_150), 8, 0));
+                    $sroa_$iter_3_index_150 = $sroa_$iter_3_index_150 - 1;
                     continue l15;
                 };
             };
-            $sroa_$iter_0_index_139 = $sroa_$iter_0_index_139 + 1;
+            $sroa_$iter_0_index_147 = $sroa_$iter_0_index_147 + 1;
             continue l10;
         };
     };
-    if @unlikely(local.tee $sroa_$iter_0_index_139("mem/realloc"(0, 0, 8, 1024)) != $sroa_primed_used_111) {
+    if @unlikely(local.tee $sroa_$iter_0_index_147("mem/realloc"(0, 0, 8, 1024)) != $sroa_primed_used_119) {
         cold_path;
-        "allocator_freelist_churn_mixed.wado/run$cold0"($sroa_primed_used_111, $sroa_$iter_0_index_139);
+        "allocator_freelist_churn_mixed.wado/run$cold0"($sroa_primed_used_119, $sroa_$iter_0_index_147);
         unreachable;
     }
-    drop("mem/realloc"($sroa_$iter_0_index_139, 1024, 8, 0));
-    $sroa_primed_used_111 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
-    $sroa_$iter_0_index_139 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_primed_used_111 = "allocator_freelist_churn_mixed.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_primed_used_111);
+    drop("mem/realloc"($sroa_$iter_0_index_147, 1024, 8, 0));
+    $sroa_primed_used_119 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
+    $sroa_$iter_0_index_147 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    $sroa_primed_used_119 = "allocator_freelist_churn_mixed.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_primed_used_119);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(3)), 0, global:allocator_freelist_churn_mixed.wado::$const_obj_0, 0, 2);
     builtin::array_set_u8(new_repr, 2, 10);
     "core:rt/cm_stream_write_raw_all_u8$spec0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
-    }; $sroa_$iter_0_index_139, new_repr);
+    }; $sroa_$iter_0_index_147, new_repr);
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/stream-drop-writable"($sroa_$iter_0_index_139);
+        "wasi/stream-drop-writable"($sroa_$iter_0_index_147);
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_primed_used_111);
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_primed_used_119);
     }
 }
 

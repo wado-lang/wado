@@ -298,10 +298,10 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_cold_pa
     let q: u64;
     let pair: i32;
     let tens: i32;
-    let $sroa_slot_610: ref null Array<u8>;
-    let $sroa_out_repr_616: ref Array<u8>;
-    let $sroa_write_back_627: ref "core:prelude/string.wado//String";
-    $sroa_out_repr_616 = builtin::array_new<u8>(33);
+    let $sroa_slot_615: ref null Array<u8>;
+    let $sroa_out_repr_621: ref Array<u8>;
+    let $sroa_write_back_632: ref "core:prelude/string.wado//String";
+    $sroa_out_repr_621 = builtin::array_new<u8>(33);
     $inline_core_prelude_string_wado_String__internal_push_view_13: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_13;
     };
@@ -312,23 +312,23 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_cold_pa
             break_if b29 pos_166 < 2;
             q = t_167 /u 100_i64;
             tens = local.tee pair(builtin::i32_wrap_i64(t_167 - (q * 100_i64))) / 10;
-            builtin::array_set_u8($sroa_out_repr_616, pos_166 - 1, (48 + pair) - (tens * 10));
-            builtin::array_set_u8($sroa_out_repr_616, pos_166 - 2, 48 + tens);
+            builtin::array_set_u8($sroa_out_repr_621, pos_166 - 1, (48 + pair) - (tens * 10));
+            builtin::array_set_u8($sroa_out_repr_621, pos_166 - 2, 48 + tens);
             pos_166 = pos_166 - 2;
             t_167 = q;
             continue l30;
         };
     };
     if pos_166 > 0 {
-        builtin::array_set_u8($sroa_out_repr_616, 0, 48 + builtin::i32_wrap_i64(t_167 %u 10_i64));
+        builtin::array_set_u8($sroa_out_repr_621, 0, 48 + builtin::i32_wrap_i64(t_167 %u 10_i64));
     }
     pos_166 = 2;
-    builtin::array_copy<u8>($sroa_out_repr_616, 1, global:core:prelude/string.wado::$const_obj_5, 0, 1);
+    builtin::array_copy<u8>($sroa_out_repr_621, 1, global:core:prelude/string.wado::$const_obj_5, 0, 1);
     if t {
-        $sroa_slot_610 = array.new_fixed<u8>(116, 114, 117, 101);
+        $sroa_slot_615 = array.new_fixed<u8>(116, 114, 117, 101);
         t = 4;
     } else {
-        $sroa_slot_610 = array.new_data<u8>("false");
+        $sroa_slot_615 = array.new_data<u8>("false");
         t = 5;
     }
     $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__spec0_sroa_self_buf__2: block {
@@ -336,17 +336,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_cold_pa
             break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__spec0_sroa_self_buf__2__$inline_core_prelude_string_wado_String__internal_push_string_2 t == 0;
             if @unlikely(local.tee pos_166(2 + t) > 33) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_627(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_616, used: 2 }), pos_166);
-                $sroa_out_repr_616 = $sroa_write_back_627.repr;
+                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_632(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_621, used: 2 }), pos_166);
+                $sroa_out_repr_621 = $sroa_write_back_632.repr;
             }
-            builtin::array_copy<u8>($sroa_out_repr_616, 2, $sroa_slot_610, 0, t);
+            builtin::array_copy<u8>($sroa_out_repr_621, 2, $sroa_slot_615, 0, t);
         };
         break $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__spec0_sroa_self_buf__2;
     };
     $inline_core_prelude_string_wado_String__internal_push_view_52: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_52;
     };
-    return $sroa_out_repr_616, pos_166;
+    return $sroa_out_repr_621, pos_166;
 }
 
 export fn "pgo_cold_path_conflict.wado/$cm_export__run" as "run"
