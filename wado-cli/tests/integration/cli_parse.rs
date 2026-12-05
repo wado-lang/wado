@@ -879,6 +879,15 @@ fn format_check() {
 }
 
 #[test]
+fn format_apply_and_check_conflict() {
+    let parser = Parser::from_args(&["--apply", "--check", "input.wado"]);
+    assert_err(
+        wado_cli::format::parse_args(parser),
+        "--apply and --check exclude each other",
+    );
+}
+
+#[test]
 fn format_multiple_files_with_apply() {
     let parser = Parser::from_args(&["--apply", "a.wado", "b.wado"]);
     let opts = wado_cli::format::parse_args(parser).unwrap();

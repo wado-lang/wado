@@ -34,7 +34,8 @@ const ENUM_MEMBER_KIND: u64 = 22;
 
 const USAGE: &str = "usage: rust-move [--workspace DIR] [--apply] --to FILE LOCATOR...";
 
-pub fn run(mut parser: lexopt::Parser) {
+/// The workspace, the mode, the destination, and the locators.
+fn parse_args(mut parser: lexopt::Parser) -> (PathBuf, Mode, PathBuf, Vec<String>) {
     let mut workspace = PathBuf::from(".");
     let mut mode = Mode::DryRun;
     let mut to = None;
@@ -50,6 +51,11 @@ pub fn run(mut parser: lexopt::Parser) {
     }
     let to = to.unwrap_or_else(|| panic!("{USAGE}"));
     assert!(!locators.is_empty(), "{USAGE}");
+    (workspace, mode, to, locators)
+}
+
+pub fn run(parser: lexopt::Parser) {
+    let (workspace, mode, to, locators) = parse_args(parser);
     let result = locators
         .iter()
         .map(|text| Locator::parse(text))
@@ -1266,6 +1272,13 @@ mod tests {
 
     use super::*;
     use crate::rust_rename::tests::{probe, read};
+
+    #[test]
+    fn only_apply_writes() {
+        let mode = |args: &[&str]| parse_args(lexopt::Parser::from_args(args)).1;
+        assert!(mode(&["--to", "src/b.rs", "probe::f"]) == Mode::DryRun);
+        assert!(mode(&["--apply", "--to", "src/b.rs", "probe::f"]) == Mode::Apply);
+    }
 
     const MAIN: &str = "mod shape;\nmod area;\n\nfn main() {\n    \
                         let s = shape::Shape { side: 2 };\n    println!(\"{}\", s.doubled());\n}\n";

@@ -104,6 +104,13 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<FormatOptions, CliExit> 
         return Err(CliExit::error_with_usage("no input file specified", &usage));
     }
 
+    if apply && check {
+        return Err(CliExit::error_with_usage(
+            "--apply and --check exclude each other",
+            &usage,
+        ));
+    }
+
     if inputs.len() > 1 && !apply && !check {
         return Err(CliExit::error_with_usage(
             "multiple files require --apply or --check",

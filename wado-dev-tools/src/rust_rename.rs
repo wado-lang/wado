@@ -63,7 +63,8 @@ impl Locator {
     }
 }
 
-pub fn run(mut parser: lexopt::Parser) {
+/// The workspace, the mode, and the locator and new name.
+fn parse_args(mut parser: lexopt::Parser) -> (PathBuf, Mode, [String; 2]) {
     let mut workspace = PathBuf::from(".");
     let mut mode = Mode::DryRun;
     let mut positionals = Vec::new();
@@ -75,9 +76,14 @@ pub fn run(mut parser: lexopt::Parser) {
             _ => panic!("unexpected argument: {arg:?}"),
         }
     }
-    let [locator, new_name] = <[String; 2]>::try_from(positionals).unwrap_or_else(|_| {
+    let positionals = <[String; 2]>::try_from(positionals).unwrap_or_else(|_| {
         panic!("usage: rust-rename [--workspace DIR] [--apply] LOCATOR NEW_NAME")
     });
+    (workspace, mode, positionals)
+}
+
+pub fn run(parser: lexopt::Parser) {
+    let (workspace, mode, [locator, new_name]) = parse_args(parser);
     let result =
         Locator::parse(&locator).and_then(|locator| rename(&workspace, &locator, &new_name, mode));
     match result {
@@ -311,6 +317,13 @@ impl fmt::Display for Foo {
 }
 fn main() { let f = Foo { width: 1 }; println!(\"{} {}\", f, Shape::area(&f)); }
 ";
+
+    #[test]
+    fn only_apply_writes() {
+        let mode = |args: &[&str]| parse_args(lexopt::Parser::from_args(args)).1;
+        assert!(mode(&["probe::Foo", "Bar"]) == Mode::DryRun);
+        assert!(mode(&["--apply", "probe::Foo", "Bar"]) == Mode::Apply);
+    }
 
     #[test]
     fn locator_is_a_position_only_with_two_numbers() {

@@ -59,6 +59,9 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      # This file is the merge ref's, but the binaries are the head's: a step
+      # passes them only flags every open branch knows, or calls a `mise` task
+      # every branch has, whose flags the head's tree holds.
       # One compile serves every binary-dependent step below. WADO_PREBUILT
       # keeps tools/dev-bin.sh from building again, so no step after this
       # one takes the cargo lock until clippy.
@@ -102,7 +105,7 @@ jobs:
             run: mise run format-md
           - name: Format Wado sources
             if: steps.precheck.outputs.should-run == 'true'
-            run: tools/dev-bin.sh wado format --apply .
+            run: mise run format-wado
 
       # Last: a second compile, and rustfmt has to follow clippy-fix's rewrites.
       - name: Clippy autofix and rustfmt
