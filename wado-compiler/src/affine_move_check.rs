@@ -1077,9 +1077,8 @@ impl MoveWalker<'_, '_> {
             }
             expr = match expr {
                 Expr::Cast(cast) => &cast.expr,
-                Expr::FieldAccess(fa) => &fa.expr,
                 Expr::Unary(u) if u.op == ast::UnaryOp::Deref => &u.expr,
-                _ => return None,
+                _ => self.field_step(expr)?.0,
             };
         }
     }
