@@ -236,6 +236,43 @@ fn a_worker_reports_what_it_ran() {
     assert!(lcov.contains("DA:10,1\n"), "{lcov}");
 }
 
+/// A worker reports each request's runs, not only what ran first.
+#[test]
+fn a_worker_reports_every_request() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(
+        tmp.path().join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"cov\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("each_test.wado"),
+        "use { spawn } from \"core:worker\";\n\
+         use { Message } from \"core:message\";\n\
+         \n\
+         fn echoed(request: Message) -> Message {\n\
+         \x20   return request;\n\
+         }\n\
+         \n\
+         test \"echoes\" {\n\
+         \x20   let worker = spawn(echoed).unwrap();\n\
+         \x20   for let _i of 0..<3 {\n\
+         \x20       let request = Message { bytes: [], buffers: [] };\n\
+         \x20       assert worker.request(request).wait() matches { Ok(_) };\n\
+         \x20   }\n\
+         }\n",
+    )
+    .unwrap();
+
+    wado_in(tmp.path())
+        .args(["test", "--coverage=lcov"])
+        .assert()
+        .success();
+
+    let lcov = fs::read_to_string(tmp.path().join("build/coverage/lcov.info")).unwrap();
+    assert!(lcov.contains("FNDA:3,echoed\n"), "{lcov}");
+}
+
 /// What a worker ran before a trap ended its request still counts.
 #[test]
 fn a_worker_reports_what_it_ran_before_a_trap() {

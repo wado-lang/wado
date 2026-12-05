@@ -531,6 +531,11 @@ fn generate_import_adapters(project: &mut Package) -> HostCalls {
 fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisError> {
     let entry_type_table = entry_type_table(project);
     let selected_world = project.active_world_info().map(|w| w.fq_name.as_str());
+    assert_eq!(
+        selected_world.is_none(),
+        project.is_test_world(),
+        "the compile refuses a target world it does not know"
+    );
     validate_export_mappings(project, selected_world, &entry_type_table)?;
     let world_name = selected_world.unwrap_or(TEST_WORLD).to_string();
     let exports = project.component_exports();
@@ -546,7 +551,7 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
         .world_registry
         .is_generator_world(&project.target_world);
     // The test world's component carries its tests, not the `export fn`s.
-    if selected_world.is_some() {
+    if !project.is_test_world() {
         validate_exports_representable(project, &entry_type_table)?;
     }
 
@@ -632,6 +637,7 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
                     &user_func_rc.borrow(),
                     export,
                     &entry_type_table.borrow(),
+                    project.coverage_section.is_some(),
                 )
             };
 
@@ -645,7 +651,7 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
             };
             let adapter =
                 synthesize_export_binding(&key, &binding_callee, &callee_module, &env, strategy);
-            if matches!(strategy, ExportReturnStrategy::ValueTaskReturn) {
+            if matches!(strategy, ExportReturnStrategy::ValueTaskReturn { .. }) {
                 expand_task_returns(&adapter);
             }
             export_adapters.push((key.clone(), cm_export_func_name(&key), adapter));
@@ -1244,11 +1250,13 @@ fn validate_flat_shape_agrees(
 }
 
 /// Return strategy for a sync export in a task-return world, driven by the
-/// user function's actual return type (signature-driven).
+/// user function's actual return type (signature-driven). `report_coverage`
+/// is whether the component reports its runs to `wado test`.
 fn sync_wasi_export_strategy(
     user_func: &TirFunction,
     export: &WorldExportInfo,
     tt: &TypeTable,
+    report_coverage: bool,
 ) -> ExportReturnStrategy {
     if tt.is_result(user_func.return_type) {
         // Result<T, E> return: full lowering adapter
@@ -1256,12 +1264,10 @@ fn sync_wasi_export_strategy(
     }
     // The simple void adapter applies only with no params AND unit return.
     if export.params.is_empty() && matches!(tt.get(user_func.return_type), ResolvedType::Unit) {
-        return ExportReturnStrategy::VoidTaskReturn {
-            report_coverage: false,
-        };
+        return ExportReturnStrategy::VoidTaskReturn { report_coverage };
     }
     if export.is_async {
-        return ExportReturnStrategy::ValueTaskReturn;
+        return ExportReturnStrategy::ValueTaskReturn { report_coverage };
     }
     // Sync export returning a plain value (not a `Result`), e.g. a `--lib`
     // export like `fn count() -> u32`. It uses the synchronous canon lift —
