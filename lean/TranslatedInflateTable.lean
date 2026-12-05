@@ -1204,4 +1204,333 @@ theorem run_decode {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l (
   have := rev_high (p.l i - p.R) p.R (seqCode p.l i)
   rwa [show p.R + (p.l i - p.R) = p.l i by omega] at this
 
+/-! ## How many entries the table takes
+
+The root table takes `2 ^ R` entries and each run's sub-table `2 ^ (X - R)`,
+`X` the run's longest length. Counted by length instead, the runs that reach
+length `L` are those under the root indices the codes of length `L` or more
+start in: at most the root indices past where the shorter codes end. -/
+
+/-- How many of the first `k` indices satisfy `P`. -/
+def countBelow (P : Nat → Prop) [DecidablePred P] : Nat → Nat
+  | 0 => 0
+  | k + 1 => countBelow P k + if P k then 1 else 0
+
+theorem countBelow_mono (P Q : Nat → Prop) [DecidablePred P] [DecidablePred Q] :
+    ∀ k, (∀ j, j < k → P j → Q j) → countBelow P k ≤ countBelow Q k
+  | 0, _ => Nat.le_refl _
+  | k + 1, h => by
+    have := countBelow_mono P Q k (fun j hj => h j (by omega))
+    simp only [countBelow]
+    by_cases hp : P k
+    · simp only [hp, h k (by omega) hp, ↓reduceIte]; omega
+    · simp only [hp, ↓reduceIte]; split <;> omega
+
+theorem countBelow_zero (P : Nat → Prop) [DecidablePred P] :
+    ∀ k, (∀ j, j < k → ¬ P j) → countBelow P k = 0
+  | 0, _ => rfl
+  | k + 1, h => by
+    simp only [countBelow, countBelow_zero P k (fun j hj => h j (by omega)), h k (by omega), ↓reduceIte]
+
+/-- The runs from the `j0`-th code on start at distinct root indices, in
+increasing order. -/
+theorem Codes.openers_le {p : Params} {m : Nat} (h : Codes p m) (j0 : Nat) (ho : Opens p.l p.R j0) :
+    ∀ d, j0 + 1 + d ≤ m →
+      countBelow (fun j => j0 ≤ j ∧ Opens p.l p.R j) (j0 + 1 + d) + pre p.l p.R j0 ≤ pre p.l p.R (j0 + d) + 1
+  | 0, _ => by
+    have := countBelow_zero (fun j => j0 ≤ j ∧ Opens p.l p.R j) j0 (fun j hj hp => by omega)
+    simp only [countBelow, Nat.add_zero, this, Nat.le_refl, ho, and_self, ↓reduceIte]
+    omega
+  | d + 1, hk => by
+    have ih := h.openers_le j0 ho d (by omega)
+    have hlong : p.R < p.l (j0 + d) := by
+      have := h.mono.le d j0 (by omega); have := ho.1; omega
+    have hpm := pre_mono h.mono p.R (j0 + d) (j0 + d + 1) (by omega) (by omega) (by omega)
+    rw [show j0 + 1 + (d + 1) = j0 + 1 + d + 1 by omega, countBelow]
+    by_cases hk' : Opens p.l p.R (j0 + 1 + d)
+    · have hne : pre p.l p.R (j0 + d) ≠ pre p.l p.R (j0 + d + 1) := by
+        obtain ⟨-, h0 | hle | hne⟩ := hk'
+        · omega
+        · simp only [show j0 + 1 + d - 1 = j0 + d by omega] at hle; omega
+        · simpa [show j0 + 1 + d - 1 = j0 + d by omega, show j0 + 1 + d = j0 + d + 1 by omega] using hne
+      simp only [show j0 ≤ j0 + 1 + d by omega, hk', and_self, ↓reduceIte]
+      rw [show j0 + (d + 1) = j0 + d + 1 by omega]
+      omega
+    · simp only [hk', and_false, ↓reduceIte, Nat.add_zero]
+      rw [show j0 + (d + 1) = j0 + d + 1 by omega]
+      omega
+
+/-- The runs that reach length `L` start at or after the run of the first code
+that long. -/
+theorem Codes.reach_le {p : Params} {m : Nat} (h : Codes p m) (L iL : Nat) (hRL : p.R < L) (hiL : iL < m)
+    (hlen : L ≤ p.l iL) (hfirst : iL = 0 ∨ p.l (iL - 1) < L) :
+    countBelow (fun j => Opens p.l p.R j ∧ L ≤ p.l (runEnd p.l m p.R j)) m + pre p.l p.R iL ≤ 2 ^ p.R := by
+  obtain ⟨o, pe, -, -⟩ := h.runStart_spec iL hiL (by omega)
+  have hrs := runStart_le p.l p.R iL
+  generalize hj0 : runStart p.l p.R iL = j0 at o pe hrs
+  have hsub : countBelow (fun j => Opens p.l p.R j ∧ L ≤ p.l (runEnd p.l m p.R j)) m ≤
+      countBelow (fun j => j0 ≤ j ∧ Opens p.l p.R j) m := by
+    refine countBelow_mono _ _ m fun j hj ⟨oj, hX⟩ => ⟨Nat.le_of_not_lt fun hlt => ?_, oj⟩
+    obtain ⟨a, b, c, e, -⟩ := runEnd_spec h.mono p.R (m - j - 1) j (by omega) oj.1
+    by_cases hre : j0 ≤ runEnd p.l m p.R j
+    · -- the run of `j` would hold the code before `j0`, and `j0` opens none
+      have h1 := run_between h.mono p.R j (j0 - 1) (runEnd p.l m p.R j) (by omega) (by omega) b oj.1 e.symm
+      have h2 := run_between h.mono p.R j j0 (runEnd p.l m p.R j) (by omega) hre b oj.1 e.symm
+      obtain ⟨-, h0 | hle | hne⟩ := o
+      · omega
+      · omega
+      · exact hne (h1.2.trans h2.2.symm)
+    · have hl := h.mono.le (iL - 1 - runEnd p.l m p.R j) (runEnd p.l m p.R j) (by omega)
+      rw [show runEnd p.l m p.R j + (iL - 1 - runEnd p.l m p.R j) = iL - 1 by omega] at hl
+      omega
+  have := h.openers_le j0 o (m - 1 - j0) (by omega)
+  rw [show j0 + 1 + (m - 1 - j0) = m by omega, show j0 + (m - 1 - j0) = m - 1 by omega] at this
+  have hlast := h.pre_lt (m - 1) (by have := h.pos; omega) (by
+    have := h.le_M iL hiL; have := h.last; omega)
+  omega
+
+/-- How many runs reach length `L`. -/
+def reach (l : Nat → Nat) (m R L : Nat) : Nat :=
+  countBelow (fun j => Opens l R j ∧ L ≤ l (runEnd l m R j)) m
+
+/-- The runs reaching length `L` start in the root indices the codes shorter
+than `L` leave. -/
+theorem Codes.reach_kraft {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l (m - 1) + 1 = 2 ^ p.M)
+    (L : Nat) (hRL : p.R < L) : reach p.l m p.R L + kraft p.l m 0 (L - 1) / 2 ^ (L - 1 - p.R) ≤ 2 ^ p.R := by
+  have hpos := h.pos
+  by_cases hL : L ≤ p.M
+  · obtain ⟨iL, ⟨hiL, hlong⟩, hfirst⟩ :=
+      first_longer p.l m (L - 1) ⟨m - 1, by omega, by have := h.last; omega⟩
+    have hK := (kraft_front h.mono (L - 1) iL hiL hlong).2 hfirst
+    have hpre : pre p.l p.R iL = kraft p.l m 0 (L - 1) / 2 ^ (L - 1 - p.R) := by
+      rw [hK, Nat.div_div_eq_div_mul, ← Nat.pow_add, pre]
+      congr 2; omega
+    rw [← hpre]
+    exact h.reach_le L iL hRL hiL (by omega) (by omega)
+  · have h0 : reach p.l m p.R L = 0 := countBelow_zero _ m fun j hj ⟨oj, hX⟩ => by
+      obtain ⟨-, b, -⟩ := runEnd_spec h.mono p.R (m - j - 1) j (by omega) oj.1
+      have := h.le_M _ b; omega
+    have hK := h.kraft_full hfull (L - 1) fun i hi => by have := h.le_M i hi; omega
+    rw [h0, hK, Nat.pow_div (by omega) (by omega), show L - 1 - (L - 1 - p.R) = p.R by omega]
+    omega
+
+/-- What a run of longest length `R + n` adds at its `n`-th length past the root. -/
+def weight (R L : Nat) : Nat := if L = R + 1 then 2 else 2 ^ (L - R - 1)
+
+/-- `f a + … + f (a + n - 1)`. -/
+def sumFrom (f : Nat → Nat) (a : Nat) : Nat → Nat
+  | 0 => 0
+  | n + 1 => sumFrom f a n + f (a + n)
+
+theorem sumFrom_add (f g : Nat → Nat) (a : Nat) :
+    ∀ n, sumFrom (fun x => f x + g x) a n = sumFrom f a n + sumFrom g a n
+  | 0 => rfl
+  | n + 1 => by simp only [sumFrom, sumFrom_add f g a n]; omega
+
+theorem sumFrom_weight (R : Nat) : ∀ n, 1 ≤ n → sumFrom (weight R) (R + 1) n = 2 ^ n
+  | 0, h => absurd h (by omega)
+  | 1, _ => by simp [sumFrom, weight]
+  | n + 2, _ => by
+    rw [show sumFrom (weight R) (R + 1) (n + 2) = sumFrom (weight R) (R + 1) (n + 1) + weight R (R + 1 + (n + 1))
+      from rfl, sumFrom_weight R (n + 1) (by omega)]
+    simp only [weight, show ¬ R + 1 + (n + 1) = R + 1 by omega, ↓reduceIte,
+      show R + 1 + (n + 1) - R - 1 = n + 1 by omega, Nat.pow_succ]
+    omega
+
+/-- The weights up to length `X` sum to the entries of a sub-table `X - R` bits wide. -/
+theorem sumFrom_weight_upto (R X : Nat) (hX : R < X) :
+    ∀ n, X - R ≤ n → sumFrom (fun L => weight R L * if L ≤ X then 1 else 0) (R + 1) n = 2 ^ (X - R) := by
+  have below : ∀ n, n ≤ X - R →
+      sumFrom (fun L => weight R L * if L ≤ X then 1 else 0) (R + 1) n = sumFrom (weight R) (R + 1) n := by
+    intro n
+    induction n with
+    | zero => intro; rfl
+    | succ n ih => intro hn; simp only [sumFrom, ih (by omega), show R + 1 + n ≤ X by omega, ↓reduceIte, Nat.mul_one]
+  intro n hn
+  induction n with
+  | zero => omega
+  | succ n ih =>
+    by_cases he : n + 1 = X - R
+    · rw [below _ (by omega), he, sumFrom_weight R _ (by omega)]
+    · simp only [sumFrom, ih (by omega), show ¬ R + 1 + n ≤ X by omega, ↓reduceIte, Nat.mul_zero, Nat.add_zero]
+
+theorem sumFrom_zero (a : Nat) : ∀ n, sumFrom (fun _ => 0) a n = 0
+  | 0 => rfl
+  | n + 1 => by simp only [sumFrom, sumFrom_zero a n]
+
+theorem sumFrom_one (v a : Nat) :
+    ∀ n, sumFrom (fun k => if v = k then 1 else 0) a n = if a ≤ v ∧ v < a + n then 1 else 0
+  | 0 => by simp [sumFrom]
+  | n + 1 => by
+    simp only [sumFrom, sumFrom_one v a n]
+    by_cases h1 : v = a + n
+    · simp only [h1, ↓reduceIte, Nat.le_add_right, true_and, show ¬ a + n < a + n by omega,
+        show a + n < a + (n + 1) by omega]
+    · simp only [h1, ↓reduceIte, Nat.add_zero]
+      by_cases h2 : a ≤ v ∧ v < a + n
+      · simp only [h2, and_self, ↓reduceIte, show v < a + (n + 1) by omega]
+      · simp only [h2, ↓reduceIte]
+        split <;> omega
+
+/-- The sub-tables' entries, counted by length: at each length past the root,
+the runs that reach it. -/
+theorem Codes.subSum_reach {p : Params} {m : Nat} (h : Codes p m) (n : Nat) (hn : p.M ≤ p.R + n) :
+    ∀ k, k ≤ m → subSum p.l m p.R k = sumFrom (fun L => weight p.R L *
+      countBelow (fun j => Opens p.l p.R j ∧ L ≤ p.l (runEnd p.l m p.R j)) k) (p.R + 1) n
+  | 0, _ => (sumFrom_zero _ n).symm
+  | k + 1, hk => by
+    rw [subSum, h.subSum_reach n hn k (by omega)]
+    have hsplit : (fun L => weight p.R L *
+        countBelow (fun j => Opens p.l p.R j ∧ L ≤ p.l (runEnd p.l m p.R j)) (k + 1)) =
+        fun L => weight p.R L * countBelow (fun j => Opens p.l p.R j ∧ L ≤ p.l (runEnd p.l m p.R j)) k +
+          weight p.R L * if Opens p.l p.R k ∧ L ≤ p.l (runEnd p.l m p.R k) then 1 else 0 :=
+      funext fun L => by simp only [countBelow, Nat.mul_add]
+    rw [hsplit, sumFrom_add]
+    congr 1
+    by_cases ho : Opens p.l p.R k
+    · obtain ⟨-, b, c, -⟩ := runEnd_spec h.mono p.R (m - k - 1) k (by omega) ho.1
+      have := h.le_M _ b
+      simp only [ho, true_and, ↓reduceIte]
+      exact (sumFrom_weight_upto p.R _ c n (by omega)).symm
+    · simp only [ho, false_and, ↓reduceIte, Nat.mul_zero]
+      exact (sumFrom_zero _ n).symm
+
+theorem Codes.subSum_even {p : Params} {m : Nat} (h : Codes p m) : ∀ k, k ≤ m → subSum p.l m p.R k % 2 = 0
+  | 0, _ => rfl
+  | k + 1, hk => by
+    have ih := h.subSum_even k (by omega)
+    rw [subSum]
+    split
+    · rename_i ho
+      have := (runEnd_spec h.mono p.R (m - k - 1) k (by omega) ho.1).2.2.1
+      rw [show p.l (runEnd p.l m p.R k) - p.R = (p.l (runEnd p.l m p.R k) - p.R - 1) + 1 by omega,
+        Nat.pow_succ]
+      omega
+    · omega
+
+/-- Every code has a length from 1 to 15, so the counts of the lengths sum to the codes. -/
+theorem rem_sum (l : Nat → Nat) (m : Nat) (hl : ∀ i, i < m → 1 ≤ l i ∧ l i ≤ 15) :
+    ∀ d i, m = i + d → sumFrom (rem l m i) 1 15 = d
+  | 0, i, h => by
+    rw [show i = m by omega, show rem l m m = fun _ => 0 from funext fun k => rem_end l m k]
+    exact sumFrom_zero 1 15
+  | d + 1, i, h => by
+    have hi := hl i (by omega)
+    rw [show rem l m i = fun k => (if l i = k then 1 else 0) + rem l m (i + 1) k from
+      funext fun k => rem_succ l m i k (by omega), sumFrom_add, sumFrom_one, rem_sum l m hl d (i + 1) (by omega)]
+    simp only [show 1 ≤ l i ∧ l i < 1 + 15 by omega, and_self, ↓reduceIte]
+    omega
+
+/-- The facts the bounds read, for codes at most 15 bits long: the slots each
+depth's codes take, and how many runs reach each length past the root. -/
+theorem Codes.slots {p : Params} {m : Nat} (h : Codes p m) (hM : p.M ≤ 15) :
+    kraft p.l m 0 0 = 0 ∧ sumFrom (rem p.l m 0) 1 15 = m ∧
+      ∀ D, kraft p.l m 0 (D + 1) = 2 * kraft p.l m 0 D + rem p.l m 0 (D + 1) := by
+  have hl : ∀ i, i < m → 1 ≤ p.l i ∧ p.l i ≤ 15 := fun i hi =>
+    ⟨Nat.le_trans h.first (by simpa using h.mono.le i 0 (by omega)), Nat.le_trans (h.le_M i hi) hM⟩
+  exact ⟨kraft_zero p.l m 0 m 0 (by omega) (fun j _ hj => (hl j hj).1), rem_sum p.l m hl m 0 (by omega),
+    fun D => kraft_step p.l m D m 0 (by omega)⟩
+
+/-- Slots at depths 1 to 9, each depth at least doubling the last: where the
+codes leave at least 738 of them taken, depth 9 holds two more than the depths
+above it together. -/
+theorem enough_chain (K1 K2 K3 K4 K5 K6 K7 K8 K9 : Nat)
+    (d2 : 2 * K1 ≤ K2) (d3 : 2 * K2 ≤ K3) (d4 : 2 * K3 ≤ K4) (d5 : 2 * K4 ≤ K5)
+    (d6 : 2 * K5 ≤ K6) (d7 : 2 * K6 ≤ K7) (d8 : 2 * K7 ≤ K8) (d9 : 2 * K8 ≤ K9) (h9 : K9 ≤ 512)
+    (hb : 738 ≤ K1 + K2 + K3 + K4 + K5 + K6 + K7 + K8 + K9) :
+    K1 + K2 + K3 + K4 + K5 + K6 + K7 + K8 + 2 ≤ K9 := by
+  omega
+
+/-- `B` times a count of root indices whose first `⌊K / B⌋` are taken. -/
+theorem ceil_le (t K B : Nat) (hB : 0 < B) (h : t + K / B ≤ 512) : B * t + K + 1 ≤ 512 * B + B := by
+  have hd := Nat.div_add_mod K B
+  have hr := Nat.mod_lt K hB
+  have := Nat.mul_le_mul_left B h
+  rw [Nat.mul_add] at this
+  rw [Nat.mul_comm 512 B]
+  omega
+
+/-- The slots of depths 0 to 15, from the codes of each length: they sum to
+what depth 15 holds less the codes, and each depth at least doubles the last. -/
+theorem enough_slots (m K0 K1 K2 K3 K4 K5 K6 K7 K8 K9 K10 K11 K12 K13 K14 K15
+    c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15 : Nat)
+    (hc : 0 + c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8 + c9 + c10 + c11 + c12 + c13 + c14 + c15 = m)
+    (k0 : K0 = 0) (s1 : K1 = 2 * K0 + c1) (s2 : K2 = 2 * K1 + c2) (s3 : K3 = 2 * K2 + c3)
+    (s4 : K4 = 2 * K3 + c4) (s5 : K5 = 2 * K4 + c5) (s6 : K6 = 2 * K5 + c6) (s7 : K7 = 2 * K6 + c7)
+    (s8 : K8 = 2 * K7 + c8) (s9 : K9 = 2 * K8 + c9) (s10 : K10 = 2 * K9 + c10) (s11 : K11 = 2 * K10 + c11)
+    (s12 : K12 = 2 * K11 + c12) (s13 : K13 = 2 * K12 + c13) (s14 : K14 = 2 * K13 + c14)
+    (s15 : K15 = 2 * K14 + c15) (k15 : K15 = 32768) :
+    m + K1 + K2 + K3 + K4 + K5 + K6 + K7 + K8 + K9 + K10 + K11 + K12 + K13 + K14 = 32768 ∧
+    2 * K1 ≤ K2 ∧ 2 * K2 ≤ K3 ∧ 2 * K3 ≤ K4 ∧ 2 * K4 ≤ K5 ∧ 2 * K5 ≤ K6 ∧ 2 * K6 ≤ K7 ∧ 2 * K7 ≤ K8 ∧
+    2 * K8 ≤ K9 ∧ K10 ≤ 1024 ∧ K11 ≤ 2048 ∧ K12 ≤ 4096 ∧ K13 ≤ 8192 ∧ K14 ≤ 16384 := by
+  subst k0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 hc
+  omega
+
+/-- The arithmetic of `enough_lens`: the sub-table entries are even, and the
+runs reaching each length are bounded by the slots the shorter codes leave. -/
+theorem enough_lens_arith (m S t10 t11 t12 t13 t14 t15 K1 K2 K3 K4 K5 K6 K7 K8 K9 K10 K11 K12 K13 K14 : Nat)
+    (hm : m ≤ 286) (hE : S % 2 = 0) (hS : S = 2 * t10 + 2 * t11 + 4 * t12 + 8 * t13 + 16 * t14 + 32 * t15)
+    (budget : m + K1 + K2 + K3 + K4 + K5 + K6 + K7 + K8 + K9 + K10 + K11 + K12 + K13 + K14 = 32768)
+    (d2 : 2 * K1 ≤ K2) (d3 : 2 * K2 ≤ K3) (d4 : 2 * K3 ≤ K4) (d5 : 2 * K4 ≤ K5)
+    (d6 : 2 * K5 ≤ K6) (d7 : 2 * K6 ≤ K7) (d8 : 2 * K7 ≤ K8) (d9 : 2 * K8 ≤ K9)
+    (e10 : K10 ≤ 1024) (e11 : K11 ≤ 2048) (e12 : K12 ≤ 4096) (e13 : K13 ≤ 8192) (e14 : K14 ≤ 16384)
+    (b10 : t10 + K9 ≤ 512) (b11 : 2 * t11 + K10 + 1 ≤ 512 * 2 + 2) (b12 : 4 * t12 + K11 + 1 ≤ 512 * 4 + 4)
+    (b13 : 8 * t13 + K12 + 1 ≤ 512 * 8 + 8) (b14 : 16 * t14 + K13 + 1 ≤ 512 * 16 + 16)
+    (b15 : 32 * t15 + K14 + 1 ≤ 512 * 32 + 32) : 512 + S ≤ 852 := by
+  have chain := enough_chain K1 K2 K3 K4 K5 K6 K7 K8 K9 d2 d3 d4 d5 d6 d7 d8 d9 (by omega) (by omega)
+  clear d2 d3 d4 d5 d6 d7 d8 d9 e10 e11 e12 e13 e14
+  omega
+
+/-- A literal/length code of at most 286 symbols takes at most 852 entries
+under a 9-bit root: the 2 ^ 9 root entries and 340 in sub-tables. -/
+theorem Codes.enough_lens {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l (m - 1) + 1 = 2 ^ p.M)
+    (hR : p.R = 9) (hM : p.M ≤ 15) (hm : m ≤ 286) : 2 ^ p.R + subSum p.l m p.R m ≤ 852 := by
+  have hS := h.subSum_reach 6 (by omega) m (Nat.le_refl _)
+  have hE := h.subSum_even m (Nat.le_refl _)
+  have r10 := h.reach_kraft hfull 10 (by omega)
+  have r11 := h.reach_kraft hfull 11 (by omega)
+  have r12 := h.reach_kraft hfull 12 (by omega)
+  have r13 := h.reach_kraft hfull 13 (by omega)
+  have r14 := h.reach_kraft hfull 14 (by omega)
+  have r15 := h.reach_kraft hfull 15 (by omega)
+  have k15 := h.kraft_full hfull 15 fun i hi => Nat.le_trans (h.le_M i hi) hM
+  obtain ⟨k0, hc, hk⟩ := h.slots hM
+  have s1 := hk 0; have s2 := hk 1; have s3 := hk 2; have s4 := hk 3; have s5 := hk 4; have s6 := hk 5
+  have s7 := hk 6; have s8 := hk 7; have s9 := hk 8; have s10 := hk 9; have s11 := hk 10; have s12 := hk 11
+  have s13 := hk 12; have s14 := hk 13; have s15 := hk 14
+  clear hk
+  simp only [hR, reach, sumFrom, weight, Nat.reduceAdd, Nat.reduceSub, Nat.reducePow, ↓reduceIte, Nat.div_one]
+    at hS hE r10 r11 r12 r13 r14 r15 k15 hc s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 ⊢
+  clear h hfull hR hM
+  generalize subSum p.l m 9 m = S at *
+  generalize countBelow (fun j => Opens p.l 9 j ∧ 10 ≤ p.l (runEnd p.l m 9 j)) m = t10 at *
+  generalize countBelow (fun j => Opens p.l 9 j ∧ 11 ≤ p.l (runEnd p.l m 9 j)) m = t11 at *
+  generalize countBelow (fun j => Opens p.l 9 j ∧ 12 ≤ p.l (runEnd p.l m 9 j)) m = t12 at *
+  generalize countBelow (fun j => Opens p.l 9 j ∧ 13 ≤ p.l (runEnd p.l m 9 j)) m = t13 at *
+  generalize countBelow (fun j => Opens p.l 9 j ∧ 14 ≤ p.l (runEnd p.l m 9 j)) m = t14 at *
+  generalize countBelow (fun j => Opens p.l 9 j ∧ 15 ≤ p.l (runEnd p.l m 9 j)) m = t15 at *
+  generalize kraft p.l m 0 0 = K0 at *; generalize kraft p.l m 0 1 = K1 at *
+  generalize kraft p.l m 0 2 = K2 at *; generalize kraft p.l m 0 3 = K3 at *
+  generalize kraft p.l m 0 4 = K4 at *; generalize kraft p.l m 0 5 = K5 at *
+  generalize kraft p.l m 0 6 = K6 at *; generalize kraft p.l m 0 7 = K7 at *
+  generalize kraft p.l m 0 8 = K8 at *; generalize kraft p.l m 0 9 = K9 at *
+  generalize kraft p.l m 0 10 = K10 at *; generalize kraft p.l m 0 11 = K11 at *
+  generalize kraft p.l m 0 12 = K12 at *; generalize kraft p.l m 0 13 = K13 at *
+  generalize kraft p.l m 0 14 = K14 at *; generalize kraft p.l m 0 15 = K15 at *
+  generalize rem p.l m 0 1 = c1 at *; generalize rem p.l m 0 2 = c2 at *
+  generalize rem p.l m 0 3 = c3 at *; generalize rem p.l m 0 4 = c4 at *
+  generalize rem p.l m 0 5 = c5 at *; generalize rem p.l m 0 6 = c6 at *
+  generalize rem p.l m 0 7 = c7 at *; generalize rem p.l m 0 8 = c8 at *
+  generalize rem p.l m 0 9 = c9 at *; generalize rem p.l m 0 10 = c10 at *
+  generalize rem p.l m 0 11 = c11 at *; generalize rem p.l m 0 12 = c12 at *
+  generalize rem p.l m 0 13 = c13 at *; generalize rem p.l m 0 14 = c14 at *
+  generalize rem p.l m 0 15 = c15 at *
+  obtain ⟨budget, d2, d3, d4, d5, d6, d7, d8, d9, e10, e11, e12, e13, e14⟩ :=
+    enough_slots m K0 K1 K2 K3 K4 K5 K6 K7 K8 K9 K10 K11 K12 K13 K14 K15
+      c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15 hc k0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 k15
+  exact enough_lens_arith m S t10 t11 t12 t13 t14 t15 K1 K2 K3 K4 K5 K6 K7 K8 K9 K10 K11 K12 K13 K14 hm hE
+    (by rw [hS]; simp) budget d2 d3 d4 d5 d6 d7 d8 d9 e10 e11 e12 e13 e14 r10
+    (ceil_le t11 K10 2 (by decide) r11) (ceil_le t12 K11 4 (by decide) r12) (ceil_le t13 K12 8 (by decide) r13)
+    (ceil_le t14 K13 16 (by decide) r14) (ceil_le t15 K14 32 (by decide) r15)
+
 end TranslatedInflateTable
