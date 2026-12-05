@@ -117,15 +117,21 @@ pub fn normalize_path(path: &Path) -> PathBuf {
 /// spelling exists, and `target` is spelled absolute, without a verbatim `\\?\`
 /// prefix, so a `Path::join` and the compiler's path normalization both read it
 /// back.
+///
+/// A relative `target` is spelled from the working directory alone, so `base`
+/// must be relative too and climb no higher than `target`: past that, the
+/// spelling would need the names of the directories it climbed out of.
 #[must_use]
 pub fn relative_path(base: &Path, target: &Path) -> String {
+    let (base_spelling, target_spelling) = (PathSpelling::of(base), PathSpelling::of(target));
     assert!(
-        target.is_absolute() || !base.is_absolute(),
-        "a relative target needs a relative base: {} from {}",
+        !target_spelling.root.is_empty()
+            || base_spelling.root.is_empty() && base_spelling.climbs() <= target_spelling.climbs(),
+        "a relative target needs a base no higher than itself: {} from {}",
         target.display(),
         base.display()
     );
-    PathSpelling::of(target).relative_from(&PathSpelling::of(base))
+    target_spelling.relative_from(&base_spelling)
 }
 
 /// A path as [`relative_path`] compares it: its root (`/`, `C:/`,
@@ -156,6 +162,11 @@ impl PathSpelling {
             }
         }
         Self { root, segments }
+    }
+
+    /// How many leading `..` a relative path takes above the working directory.
+    fn climbs(&self) -> usize {
+        self.segments.iter().take_while(|s| *s == "..").count()
     }
 
     fn relative_from(&self, base: &Self) -> String {
@@ -687,6 +698,8 @@ mod tests {
             ("/p", "/p/a/b.wado", "a/b.wado"),
             ("/p/src", "/p/shared/h.wado", "../shared/h.wado"),
             ("/p/a/../src", "/p/src/x.wado", "x.wado"),
+            ("../pkg/src", "../pkg/shared/h.wado", "../shared/h.wado"),
+            ("../pkg", "../../x.wado", "../../x.wado"),
         ] {
             assert_eq!(
                 relative_path(Path::new(base), Path::new(target)),
@@ -694,6 +707,12 @@ mod tests {
                 "{base:?} to {target:?}"
             );
         }
+    }
+
+    #[test]
+    #[should_panic(expected = "a relative target needs a base no higher than itself")]
+    fn a_relative_target_below_its_base_has_no_spelling() {
+        let _ = relative_path(Path::new("../pkg"), Path::new("src/a.wado"));
     }
 
     #[test]
