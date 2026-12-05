@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796437734613,
+  "lastUpdate": 1796438590787,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -87485,6 +87485,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/e6bc3dfd9e0fd72764a9720df55985c2b039180f"
         },
         "date": 1796437733736,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3502,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7735,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27701,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332795,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "48a00f36ef7ac053e7e69a91aca8afef6dfe661f",
+          "message": "Merge pull request #2900 from wado-lang/ccr-f0010f7e-dmdgyw\n\nfeat(lock): wado fetch prepares every git package, transitive ones included",
+          "timestamp": "2026-12-05T11:16:47+09:00",
+          "tree_id": "028dcf0717a161b77112e2708ef4bea0febc9908",
+          "url": "https://github.com/wado-lang/wado/commit/48a00f36ef7ac053e7e69a91aca8afef6dfe661f"
+        },
+        "date": 1796438589900,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
