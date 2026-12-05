@@ -2729,7 +2729,9 @@ impl<'a> Reify<'a> {
         });
         self.extend_temporaries(ast_value);
         let value = self.reify_expr(ast_value, ctx, annotated_type);
-        if annotated_type.is_some() {
+        // A stated type reborrows, and so does a pattern binding no name to the
+        // whole value, which reaches through it as a scrutinee does.
+        if annotated_type.is_some() || simple_binding_id.is_none() {
             value.mark(|marks| marks.reborrows = true);
         }
         let type_id = annotated_type.unwrap_or(value.type_id);
@@ -3321,7 +3323,7 @@ impl<'a> Reify<'a> {
                 .expect("reify_assert_capture_ctx survives recursive reify");
             // The failure branch reads the place, which the condition may
             // have moved out of.
-            cap_ctx.slots[slot_idx].place_expr = Some(resolved.unmoved().clone());
+            cap_ctx.slots[slot_idx].place_expr = Some(resolved.clone());
             if !conditional {
                 cap_ctx.slots[slot_idx].emitted = true;
                 cap_ctx.slots[slot_idx].type_id = Some(type_id);
@@ -6386,8 +6388,8 @@ impl<'a> Reify<'a> {
         let cmp0 = &chain.comparisons[0];
         let first_tir = self.reify_expr(&chain.first, ctx, None);
         let right0_tir = self.reify_expr(&cmp0.right, ctx, Some(first_tir.type_id));
-        let first_ref = Self::bind_chain_operand(first_tir, &mut stmts, ctx);
-        let right0_ref = Self::bind_chain_operand(right0_tir, &mut stmts, ctx);
+        let first_ref = self.bind_chain_operand(first_tir, &mut stmts, ctx);
+        let right0_ref = self.bind_chain_operand(right0_tir, &mut stmts, ctx);
 
         let mut acc_tir = self.reify_binary_op(
             cmp0.id,
@@ -6406,7 +6408,7 @@ impl<'a> Reify<'a> {
             let right_tir = if idx == last_idx {
                 raw_right
             } else {
-                Self::bind_chain_operand(raw_right, &mut stmts, ctx)
+                self.bind_chain_operand(raw_right, &mut stmts, ctx)
             };
             let next_prev = right_tir.clone();
             let cmp_tir = self.reify_binary_op(
@@ -6438,11 +6440,17 @@ impl<'a> Reify<'a> {
     }
 
     /// `let $m_K = value;` pushed onto `stmts`, answered by a read of `$m_K`.
+    /// An affine place is re-read instead: the comparisons only borrow it,
+    /// and a binding would move it.
     fn bind_chain_operand(
+        &self,
         value: TirExpr,
         stmts: &mut Vec<TirStmt>,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
+        if ownership::tir_modes::is_place(&value) && self.is_affine_type(value.type_id) {
+            return value;
+        }
         let name = minted_name("m", ctx.fresh_serial());
         bind_to_local(ctx, name, value, stmts)
     }

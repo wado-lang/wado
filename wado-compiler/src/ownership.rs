@@ -149,18 +149,13 @@ impl Modes {
             .expect("the body walk gives every expression a mode")
     }
 
-    /// Whether `expr` is a place the body moves its affine value out of. The
-    /// move check moves exactly these, and reify marks exactly these for drop
-    /// elaboration to take. `expr` may be one the body does not evaluate on
+    /// Whether `expr` is a place the body moves its affine value out of: what
+    /// the move check moves. `expr` may be one the body does not evaluate on
     /// its own: a projection's base, or no expression of this body.
     pub(crate) fn moves(&self, expr: &Expr, facts: &impl BodyFacts) -> bool {
-        place_path(expr, facts).is_some() && self.takes(expr, facts)
-    }
-
-    /// Whether the body takes ownership of the affine value of `expr`, which
-    /// a place holds or not.
-    pub(crate) fn takes(&self, expr: &Expr, facts: &impl BodyFacts) -> bool {
-        self.modes.get(&expr.id()) == Some(&OperandMode::Consume) && facts.is_affine(expr.id())
+        place_path(expr, facts).is_some()
+            && self.modes.get(&expr.id()) == Some(&OperandMode::Consume)
+            && facts.is_affine(expr.id())
     }
 }
 

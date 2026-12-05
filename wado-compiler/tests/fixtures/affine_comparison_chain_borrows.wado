@@ -1,0 +1,33 @@
+// A comparison chain borrows its operands: an affine place stays usable after
+// it, in a closure too, and every `Tok` drops once.
+
+use { println, log_stdout, Stdout } from "core:cli";
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.id}`);
+    }
+}
+
+export fn run() with Stdout {
+    let a = Tok { id: 1 };
+    let b = Tok { id: 2 };
+    let c = Tok { id: 3 };
+    println(`${a < b < c}`);
+    println(`${a.id} ${b.id} ${c.id}`);
+
+    // Inside a closure, the operands are captures.
+    let f = || a < b < c;
+    println(`${f()}`);
+
+    // Temporaries at the ends drop with the chain.
+    println(`${Tok { id: 0 } < b < Tok { id: 9 }}`);
+    println(`${b.id}`);
+}
+
+__DATA__
+{"stdout": "true\n1 2 3\ntrue\ndrop 0\ntrue\ndrop 9\n2\ndrop 3\ndrop 2\ndrop 1\n"}
