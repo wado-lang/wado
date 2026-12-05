@@ -185,3 +185,37 @@ world handler {
 
     assert!(output.contains("use { Message } from "), "{output}");
 }
+
+#[test]
+fn two_types_of_one_name_in_one_module_are_refused() {
+    let wit = r"
+package test:example@0.1.0;
+
+interface left {
+    record message { value: u32 }
+}
+
+interface right {
+    record message { value: string }
+}
+
+world first {
+    use left.{message};
+    export handle: func(m: message);
+}
+
+world second {
+    use right.{message};
+    export handle: func(m: message);
+}
+";
+    let mut resolve = Resolve::default();
+    let package = resolve
+        .push_str("<test>", wit)
+        .expect("Failed to parse WIT");
+    let error = Transformer::new(&resolve)
+        .transform_worlds(package)
+        .expect_err("one module cannot import two types as `Message`");
+
+    assert!(format!("{error:#}").contains("`Message`"), "{error:#}");
+}

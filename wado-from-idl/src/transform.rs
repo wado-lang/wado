@@ -124,6 +124,19 @@ impl<'a> Transformer<'a> {
         Ok(module)
     }
 
+    /// Record that the module imports `name` from `path`. A module imports a
+    /// name from one path only.
+    fn import(&self, name: &str, path: String) -> Result<()> {
+        let mut imports = self.pending_imports.borrow_mut();
+        if let Some(other) = imports.get(name)
+            && *other != path
+        {
+            anyhow::bail!("`{name}` names a type of both `{other}` and `{path}` in one module");
+        }
+        imports.insert(name.to_string(), path);
+        Ok(())
+    }
+
     /// The foreign types named since the last take, grouped by source path.
     fn take_imports(&self) -> Vec<WadoImport> {
         let mut imports_by_path: IndexMap<String, Vec<String>> = IndexMap::new();
@@ -376,10 +389,7 @@ impl<'a> Transformer<'a> {
             if let TypeOwner::Interface(owner_iface) = ty.owner {
                 let current = *self.current_interface.borrow();
                 if current != Some(owner_iface) {
-                    let source_path = self.get_wasi_path_for_interface(owner_iface);
-                    self.pending_imports
-                        .borrow_mut()
-                        .insert(wado_name.clone(), source_path);
+                    self.import(&wado_name, self.get_wasi_path_for_interface(owner_iface))?;
                 }
             }
             return Ok(WadoType::Named(wado_name));
@@ -432,9 +442,7 @@ impl<'a> Transformer<'a> {
             TypeDefKind::Map(key, value) => {
                 // `HashMap` lives in `core:collections`, not the prelude, so
                 // naming it only resolves once the module imports it.
-                self.pending_imports
-                    .borrow_mut()
-                    .insert("HashMap".to_string(), "core:collections".to_string());
+                self.import("HashMap", "core:collections".to_string())?;
                 let key = self.transform_type(*key)?;
                 let value = self.transform_type(*value)?;
                 Ok(WadoType::HashMap(Box::new(key), Box::new(value)))
