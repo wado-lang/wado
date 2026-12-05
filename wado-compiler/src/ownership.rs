@@ -22,7 +22,8 @@ pub(crate) fn is_variable(symbol: &Symbol) -> bool {
 pub(crate) trait BodyFacts {
     /// Whether the method call `call` takes its receiver by value.
     fn consumes_receiver(&self, call: AstId) -> bool;
-    /// Whether `base[i]` subscripts a tuple, whose `t[0]` is its field `t.0`.
+    /// Whether `base` is a tuple, behind any references: its `t[0]` is its
+    /// field `t.0`.
     fn indexes_tuple(&self, base: &Expr) -> bool;
     /// Whether the value of `expr` is move-only.
     fn is_affine(&self, expr: AstId) -> bool;
@@ -403,6 +404,13 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
         }
     }
 
+    /// Whether `expr` is a tuple's `zip()`, which no dispatch records: its
+    /// transposition is built from the receiver's elements, taking them.
+    fn transposes_tuple(&self, expr: &Expr) -> bool {
+        matches!(expr, Expr::MethodCall(mc)
+            if mc.method == "zip" && mc.args.is_empty() && self.facts.indexes_tuple(&mc.receiver))
+    }
+
     fn operands(&mut self, expr: &Expr, mode: OperandMode) {
         for (operand, position) in positions(expr) {
             let operand_mode = match position {
@@ -414,7 +422,10 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
                     OperandMode::Consume
                 }
                 Position::Projection => OperandMode::Borrow,
-                Position::Receiver if self.facts.consumes_receiver(expr.id()) => {
+                Position::Receiver
+                    if self.facts.consumes_receiver(expr.id())
+                        || self.transposes_tuple(expr) =>
+                {
                     self.expected(operand)
                 }
                 Position::Receiver => OperandMode::Borrow,

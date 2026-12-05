@@ -1,0 +1,22 @@
+// A tuple's `zip()` takes its receiver's elements, so an affine receiver is
+// moved.
+
+use { log_stdout } from "core:cli";
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+export fn run() {
+    let h = [[Tok { id: 1 }, Tok { id: 2 }], [1, 2]];
+    let z = h.zip();
+    log_stdout(`${z.0.1}`);
+    log_stdout(`${h.0.0.id}`);
+}
+
+__DATA__
+{"compile_error": ":18:19: affine value `h` used after it was moved (moved at 16:13)"}
