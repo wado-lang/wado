@@ -660,7 +660,11 @@ depends = ["format-rust", "format-md", "format-wado"]
 
 [tasks.format-rust]
 description = "Format Rust files"
-run = "cargo fmt --all"
+# wado-run-webgpu is a workspace of its own, which `--all` does not reach.
+run = [
+    "cargo fmt --all",
+    "cargo fmt --all --manifest-path wado-run-webgpu/Cargo.toml",
+]
 
 [tasks.format-md]
 description = "Format Markdown files"
