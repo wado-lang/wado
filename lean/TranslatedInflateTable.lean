@@ -533,24 +533,35 @@ structure Params where
   R : Nat
   ts : Nat
 
+/-- The counts once a pass takes its code. -/
+def St.cnt' (s : St) : Nat → Nat := fun k => if k = s.len then s.cnt k - 1 else s.cnt k
+
+/-- The last code is taken. -/
+def St.done' (p : Params) (s : St) : Bool := decide (s.cnt' s.len = 0 ∧ s.len = p.M)
+
+/-- The length of the next code. -/
+def St.len' (p : Params) (s : St) : Nat := if s.cnt' s.len = 0 ∧ s.len ≠ p.M then p.l (s.sym + 1) else s.len
+
+/-- The next code reaches past the root, under a root index no sub-table holds yet. -/
+def St.Opening (p : Params) (s : St) : Prop :=
+  s.done' p = false ∧ p.R < s.len' p ∧ bincr s.huff s.len % 2 ^ p.R ≠ s.low
+
+instance (p : Params) (s : St) : Decidable (s.Opening p) := by unfold St.Opening; infer_instance
+
 /-- One pass of the main loop. -/
 def step (p : Params) (s : St) : St :=
   let hb := s.len - s.drop
   let here := pack (p.ent s.sym).1 hb (p.ent s.sym).2
   let tab := fun x => if Fills s.next s.curr hb (s.huff / 2 ^ s.drop) x then some here else s.tab x
   let huff := bincr s.huff s.len
-  let sym := s.sym + 1
-  let cnt := fun k => if k = s.len then s.cnt k - 1 else s.cnt k
-  let done := decide (cnt s.len = 0 ∧ s.len = p.M)
-  let len := if cnt s.len = 0 ∧ s.len ≠ p.M then p.l sym else s.len
-  if !done ∧ p.R < len ∧ huff % 2 ^ p.R ≠ s.low then
-    let drop := if s.drop = 0 then p.R else s.drop
-    let next := s.next + 2 ^ s.curr
-    let curr := subBits cnt drop p.M (len - drop) (2 ^ (len - drop))
-    let low := huff % 2 ^ p.R
-    { tab := fun x => if x = p.ts + low then some (pack curr p.R (next - p.ts)) else tab x,
-      cnt, huff, sym, len, next, curr, drop, low, used := s.used + 2 ^ curr, done }
-  else { s with tab := tab, cnt := cnt, huff := huff, sym := sym, len := len, done := done }
+  let len := s.len' p
+  let drop := if s.Opening p ∧ s.drop = 0 then p.R else s.drop
+  let next := if s.Opening p then s.next + 2 ^ s.curr else s.next
+  let curr := if s.Opening p then subBits s.cnt' drop p.M (len - drop) (2 ^ (len - drop)) else s.curr
+  let low := if s.Opening p then huff % 2 ^ p.R else s.low
+  { tab := fun x => if s.Opening p ∧ x = p.ts + low then some (pack curr p.R (next - p.ts)) else tab x,
+    cnt := s.cnt', huff, sym := s.sym + 1, len, next, curr, drop, low,
+    used := if s.Opening p then s.used + 2 ^ curr else s.used, done := s.done' p }
 
 /-- The locals as the loop starts it. -/
 def start (p : Params) (cnt : Nat → Nat) : St :=
@@ -635,11 +646,9 @@ theorem run_at {p : Params} {m : Nat} (h : Codes p m) (cnt : Nat → Nat)
       · have := rem_succ p.l m i k (by omega)
         simp only [hki, ↓reduceIte, hc k hk, this, show ¬ p.l i = k from fun e => hki e.symm, Nat.zero_add]
     rw [show run p cnt (i + 1) = step p (run p cnt i) from rfl]
-    unfold step
-    simp only [hs, hl, hh, ↓reduceIte, hcl, hnotM, decide_false, hlen, huff_next h i hi]
-    split
-    · exact ⟨rfl, rfl, rfl, rfl, hcnt'⟩
-    · exact ⟨rfl, rfl, rfl, rfl, hcnt'⟩
+    simp only [step, St.len', St.done', St.cnt', hs, hl, hh, ↓reduceIte, hcl, hnotM, decide_false, hlen,
+      huff_next h i hi]
+    exact ⟨trivial, trivial, trivial, trivial, hcnt'⟩
 
 /-- Every bit string starts with a code: the codes take all `2 ^ D` slots at
 any depth no code passes. -/
@@ -717,5 +726,97 @@ theorem huff_low (l : Nat → Nat) (R i : Nat) (hR : R ≤ l i) :
     rev (l i) (seqCode l i) % 2 ^ R = rev R (pre l R i) := by
   have := rev_low (l i - R) R (seqCode l i)
   rwa [show R + (l i - R) = l i by omega] at this
+
+theorem subSum_zero (l : Nat → Nat) (m R : Nat) : ∀ k, (∀ j, j < k → l j ≤ R) → subSum l m R k = 0
+  | 0, _ => rfl
+  | k + 1, h => by
+    have := h k (by omega)
+    simp only [subSum, subSum_zero l m R k (fun j hj => h j (by omega)), Opens, show ¬ R < l k by omega,
+      false_and, ↓reduceIte]
+
+theorem runEnd_same (l : Nat → Nat) (m R i : Nat) (hi : i + 1 < m) (hR : R < l (i + 1))
+    (hp : pre l R (i + 1) = pre l R i) : runEnd l m R i = runEnd l m R (i + 1) := by
+  rw [runEnd]; simp only [hi, hR, hp, and_self, ↓reduceIte]
+
+/-- The sub-table locals as the `i`-th code is written: at the root while the
+codes fit it, then at the sub-table of the code's root index. -/
+theorem run_layout {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l (m - 1) + 1 = 2 ^ p.M)
+    (hR0 : p.l 0 ≤ p.R) (hR32 : p.R < 32) (cnt : Nat → Nat)
+    (hcnt : ∀ k, 1 ≤ k → cnt k = rem p.l m 0 k) :
+    ∀ i, i < m →
+      (p.l i ≤ p.R → (run p cnt i).drop = 0 ∧ (run p cnt i).next = p.ts ∧ (run p cnt i).curr = p.R ∧
+        (run p cnt i).low = 2 ^ 32 - 1 ∧ (run p cnt i).used = 2 ^ p.R) ∧
+      (p.R < p.l i → (run p cnt i).drop = p.R ∧ (run p cnt i).low = rev p.R (pre p.l p.R i) ∧
+        (run p cnt i).curr = p.l (runEnd p.l m p.R i) - p.R ∧
+        (run p cnt i).used = 2 ^ p.R + subSum p.l m p.R (i + 1) ∧
+        (run p cnt i).next + 2 ^ (run p cnt i).curr = p.ts + (run p cnt i).used ∧
+        p.ts + 2 ^ p.R ≤ (run p cnt i).next)
+  | 0, _ => ⟨fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩, fun h' => absurd hR0 (by omega)⟩
+  | i + 1, hi => by
+    obtain ⟨ha, hb⟩ := run_layout h hfull hR0 hR32 cnt hcnt i (by omega)
+    obtain ⟨hs', hl', hh', hd', hc'⟩ := run_at h cnt hcnt (i + 1) hi
+    have hrun : run p cnt (i + 1) = step p (run p cnt i) := rfl
+    generalize run p cnt i = s at ha hb hrun
+    rw [hrun] at hs' hl' hh' hd' hc' ⊢
+    have hlen' : s.len' p = p.l (i + 1) := hl'
+    have hdone' : s.done' p = false := hd'
+    have hhuff' : bincr s.huff s.len % 2 ^ p.R = rev p.R (pre p.l p.R (i + 1)) ∨ p.l (i + 1) < p.R := by
+      rcases Nat.lt_or_ge (p.l (i + 1)) p.R with hlt | hge
+      · exact Or.inr hlt
+      · exact Or.inl (by rw [show bincr s.huff s.len = _ from hh', huff_low _ _ _ hge])
+    have hcurr : Opens p.l p.R (i + 1) →
+        subBits s.cnt' p.R p.M (p.l (i + 1) - p.R) (2 ^ (p.l (i + 1) - p.R)) =
+          p.l (runEnd p.l m p.R (i + 1)) - p.R := by
+      intro ho
+      have := h.le_M (i + 1) hi
+      have := ho.1
+      rw [subBits_congr s.cnt' (rem p.l m (i + 1)) p.R p.M (fun k hk => hc' k (by omega))
+        (p.M - p.l (i + 1)) _ _ (by omega) (by omega)]
+      exact h.opens_subBits hfull (i + 1) hi ho
+    have hmono := h.mono i hi
+    have hss : subSum p.l m p.R (i + 1 + 1) = subSum p.l m p.R (i + 1) +
+        if Opens p.l p.R (i + 1) then 2 ^ (p.l (runEnd p.l m p.R (i + 1)) - p.R) else 0 := rfl
+    by_cases hRi : p.l i ≤ p.R
+    · obtain ⟨d0, n0, c0, lo0, u0⟩ := ha hRi
+      by_cases hR1 : p.l (i + 1) ≤ p.R
+      · have hno : ¬ s.Opening p := fun ⟨_, h2, _⟩ => by omega
+        refine ⟨fun _ => ?_, fun h' => absurd hR1 (by omega)⟩
+        simp only [step, hno, false_and, ↓reduceIte]
+        exact ⟨d0, n0, c0, lo0, u0⟩
+      · have hlow : bincr s.huff s.len % 2 ^ p.R ≠ s.low := by
+          rw [lo0]
+          have := Nat.mod_lt (bincr s.huff s.len) (Nat.two_pow_pos p.R)
+          have : 2 ^ p.R ≤ 2 ^ 31 := Nat.pow_le_pow_right (by omega) (by omega)
+          omega
+        have hop : s.Opening p := ⟨hdone', by omega, hlow⟩
+        have ho : Opens p.l p.R (i + 1) := ⟨by omega, Or.inr (Or.inl (by simpa using hRi))⟩
+        have h0 := subSum_zero p.l m p.R (i + 1) fun j hj => by
+          have := h.mono.le (i - j) j (by omega)
+          rw [show j + (i - j) = i by omega] at this
+          omega
+        have hlo := hhuff'.resolve_right (by omega)
+        refine ⟨fun h' => absurd h' hR1, fun _ => ?_⟩
+        simp only [step, hop, true_and, d0, ↓reduceIte, hlen', hcurr ho, hlo, n0, u0, c0, hss, h0, ho]
+        and_intros <;> omega
+    · obtain ⟨d0, lo0, c0, u0, n0, n1⟩ := hb (by omega)
+      have hR1 : p.R < p.l (i + 1) := by omega
+      have hlo := hhuff'.resolve_right (by omega)
+      refine ⟨fun h' => absurd h' (by omega), fun _ => ?_⟩
+      by_cases hpe : pre p.l p.R (i + 1) = pre p.l p.R i
+      · have hno : ¬ s.Opening p := fun ⟨_, _, h3⟩ => h3 (by rw [hlo, lo0, hpe])
+        have hnot : ¬ Opens p.l p.R (i + 1) := by
+          rintro ⟨-, h0 | hle | hne⟩
+          · simp at h0
+          · simp at hle; omega
+          · exact hne (by simpa using hpe.symm)
+        simp only [step, hno, false_and, ↓reduceIte, hss, hnot, Nat.add_zero,
+          ← runEnd_same p.l m p.R i hi hR1 hpe]
+        exact ⟨d0, by rw [lo0, hpe], c0, u0, n0, n1⟩
+      · have hop : s.Opening p := ⟨hdone', by omega, by
+          rw [hlo, lo0]
+          exact fun e => hpe (rev_inj _ _ _ (h.pre_lt _ hi (by omega)) (h.pre_lt _ (by omega) (by omega)) e)⟩
+        have ho : Opens p.l p.R (i + 1) := ⟨hR1, Or.inr (Or.inr (by simpa using Ne.symm hpe))⟩
+        simp only [step, hop, true_and, d0, ite_self, hlen', hcurr ho, hlo, ↓reduceIte, hss, ho]
+        and_intros <;> omega
 
 end TranslatedInflateTable
