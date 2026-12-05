@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796435548271,
+  "lastUpdate": 1796437734613,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -87441,6 +87441,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d99ac96dd32297d490b86de0145d8804b407958c"
         },
         "date": 1796435546929,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3502,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7735,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27701,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332795,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e6bc3dfd9e0fd72764a9720df55985c2b039180f",
+          "message": "Merge pull request #2899 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove every core:zlib checksum equal to its definition",
+          "timestamp": "2026-12-05T11:16:32+09:00",
+          "tree_id": "1b0e31b004a022c1d71f947a15dadea6cfadb22e",
+          "url": "https://github.com/wado-lang/wado/commit/e6bc3dfd9e0fd72764a9720df55985c2b039180f"
+        },
+        "date": 1796437733736,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
