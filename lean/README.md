@@ -72,6 +72,8 @@ the RFCs are the standard instead:
   reads back. For one sample at level 9, the bytes match what the Wasm build
   writes, and the compressor never reads a byte of linear memory that it did
   not write.
+- `TranslatedInflateBits.lean` proves that the translated decompressor's bit
+  buffer reads the bits the spec decoder reads.
 
 ### Running
 
@@ -109,7 +111,8 @@ the repository. Last, it builds `TranslatedLoops.lean`, `TranslatedTraps.lean`,
 `TranslatedGlobals.lean`, `TranslatedCells.lean` and `TranslatedDeflate.lean`,
 whose checks run the translations on the same inputs as the Wado tests, and
 `TranslatedAdler32.lean`, `TranslatedAdler32Combine.lean`,
-`TranslatedCrc32.lean` and `TranslatedCrc32Combine.lean`, whose proofs fail to
+`TranslatedCrc32.lean`, `TranslatedCrc32Combine.lean` and
+`TranslatedInflateBits.lean`, whose proofs fail to
 build if the translation stops matching them.
 
 ### What is proved
@@ -182,6 +185,16 @@ build if the translation stops matching them.
   `x`'s taken through a bit step for each bit of `y`. `times_yields` and
   `square_yields` prove the translation's 32-word matrices apply and compose
   those steps. The proofs use only Lean's standard axioms.
+- `TranslatedInflateBits`: the translated `InflateState` holds `b` bits from
+  bit `pos` of its input, least significant first, in `hold`, with `next` at
+  the byte after them (`seek`). `need_bits_checked_yields`: `need_bits` pulls
+  whole bytes until it holds `n` bits, or fails with `InvalidDeflateData`
+  where the input ends first. `take_bits_yields` and
+  `drop_to_byte_boundary_yields`: taking bits returns the next `n` and moves
+  `pos` past them, and the boundary is where a stored block starts. `bits_run`:
+  `Zlib.bits` returns the same `n` bits. The translations leave memory as it
+  was. The
+  proofs use only Lean's standard axioms.
 
 ### Choices the RFCs leave to a decoder
 
@@ -246,4 +259,10 @@ the Lean decoder by a factor of three.
 - [x] Translate `core:allocator` in place of `Mem`'s own `realloc`, so a
   translation lays blocks out as the Wasm build does
 - [ ] Translate recursion
+- [ ] Prove the translated `inflate` equals `Zlib.decompress .zlib`
+  - [x] Its bit buffer reads the spec decoder's bits
+  - [ ] `inflate_table` builds a table that decodes `Huffman.ofLengths`
+  - [ ] `decode` and `Output` equal the spec's decode, emit and copy
+  - [ ] Stored blocks, dynamic tables, `inflate_codes` and `inflate_fast`
+  - [ ] The whole `inflate`, for outputs within its memory bounds
 - [ ] Prove the translated `inflate` inverts the translated `deflate`
