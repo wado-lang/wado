@@ -860,15 +860,15 @@ fn format_basic() {
     let parser = Parser::from_args(&["input.wado"]);
     let opts = wado_cli::format::parse_args(parser).unwrap();
     assert_eq!(opts.inputs, vec!["input.wado"]);
-    assert!(!opts.write_in_place);
+    assert!(!opts.apply);
     assert!(!opts.check);
 }
 
 #[test]
-fn format_write() {
-    let parser = Parser::from_args(&["-w", "input.wado"]);
+fn format_apply() {
+    let parser = Parser::from_args(&["--apply", "input.wado"]);
     let opts = wado_cli::format::parse_args(parser).unwrap();
-    assert!(opts.write_in_place);
+    assert!(opts.apply);
 }
 
 #[test]
@@ -879,18 +879,18 @@ fn format_check() {
 }
 
 #[test]
-fn format_multiple_files_with_write() {
-    let parser = Parser::from_args(&["-w", "a.wado", "b.wado"]);
+fn format_multiple_files_with_apply() {
+    let parser = Parser::from_args(&["--apply", "a.wado", "b.wado"]);
     let opts = wado_cli::format::parse_args(parser).unwrap();
     assert_eq!(opts.inputs, vec!["a.wado", "b.wado"]);
 }
 
 #[test]
-fn format_multiple_files_without_write() {
+fn format_multiple_files_without_apply() {
     let parser = Parser::from_args(&["a.wado", "b.wado"]);
     assert_err(
         wado_cli::format::parse_args(parser),
-        "multiple files require -w or --check",
+        "multiple files require --apply or --check",
     );
 }
 

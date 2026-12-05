@@ -27,7 +27,7 @@ Four promises, each covered by a test in [Tests](#tests).
 
 ## Running it
 
-`wado format FILE` prints the result. `-w` rewrites files in place and
+`wado format FILE` prints the result. `--apply` rewrites files in place and
 `--check` exits non-zero when a file would change; more than one input requires
 one of the two. `mise run format` formats the whole repository, Rust and
 Markdown included.
@@ -39,10 +39,10 @@ paths, and `[format] include` carves any of them back in.
 layouts that are part of the test.
 
 A directory argument is walked from the package that encloses it, so the
-patterns match as authored whichever subdirectory you name. `wado format -w wado-compiler/tests` formats nothing and reports that directory as empty.
+patterns match as authored whichever subdirectory you name. `wado format --apply wado-compiler/tests` formats nothing and reports that directory as empty.
 
 Naming a file bypasses the filters. The golden-fixture scripts rely on that to
-rewrite excluded fixtures, so never run `wado format -w` on a fixture file
+rewrite excluded fixtures, so never run `wado format --apply` on a fixture file
 yourself.
 
 ## Layout

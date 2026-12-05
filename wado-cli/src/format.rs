@@ -10,25 +10,25 @@ use crate::discover;
 
 pub struct FormatOptions {
     pub inputs: Vec<String>,
-    pub write_in_place: bool,
+    pub apply: bool,
     pub check: bool,
 }
 
 #[derive(Clone, Copy)]
 enum Opt {
-    Write,
+    Apply,
     Check,
     Help,
 }
 
 impl Opt {
-    const ALL: &[Self] = &[Self::Write, Self::Check, Self::Help];
+    const ALL: &[Self] = &[Self::Apply, Self::Check, Self::Help];
 
     const fn spec(self) -> args::OptSpec {
         match self {
-            Self::Write => args::OptSpec {
-                long: Some("write"),
-                short: Some('w'),
+            Self::Apply => args::OptSpec {
+                long: Some("apply"),
+                short: None,
                 value: None,
                 desc: "Write formatted output back to file",
             },
@@ -74,7 +74,7 @@ fn format_usage() -> String {
     writeln!(buf).unwrap();
     writeln!(
         buf,
-        "Without -w, outputs formatted code to stdout (single file only)."
+        "Without --apply, outputs formatted code to stdout (single file only)."
     )
     .unwrap();
     buf
@@ -83,13 +83,13 @@ fn format_usage() -> String {
 pub fn parse_args(mut parser: lexopt::Parser) -> Result<FormatOptions, CliExit> {
     let usage = format_usage();
     let mut inputs: Vec<String> = Vec::new();
-    let mut write_in_place = false;
+    let mut apply = false;
     let mut check = false;
 
     while let Some(arg) = args::next_arg(&mut parser)? {
         if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
             match opt {
-                Opt::Write => write_in_place = true,
+                Opt::Apply => apply = true,
                 Opt::Check => check = true,
                 Opt::Help => return Err(CliExit::help(usage)),
             }
@@ -104,17 +104,16 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<FormatOptions, CliExit> 
         return Err(CliExit::error_with_usage("no input file specified", &usage));
     }
 
-    // Multiple files require -w or --check
-    if inputs.len() > 1 && !write_in_place && !check {
+    if inputs.len() > 1 && !apply && !check {
         return Err(CliExit::error_with_usage(
-            "multiple files require -w or --check",
+            "multiple files require --apply or --check",
             &usage,
         ));
     }
 
     Ok(FormatOptions {
         inputs,
-        write_in_place,
+        apply,
         check,
     })
 }
@@ -152,9 +151,9 @@ fn format_filters(
 pub fn run(opts: FormatOptions) -> Result<(), CliExit> {
     let files = resolve_inputs(&opts.inputs)?;
 
-    if !opts.write_in_place && !opts.check && files.len() > 1 {
+    if !opts.apply && !opts.check && files.len() > 1 {
         return Err(CliExit::error(
-            "multiple files require -w or --check (a directory expanded to several files)",
+            "multiple files require --apply or --check (a directory expanded to several files)",
         ));
     }
 
@@ -178,7 +177,7 @@ pub fn run(opts: FormatOptions) -> Result<(), CliExit> {
             Ok(f) => f,
             Err(e) => {
                 // `format` takes a string, so its errors carry no path, and
-                // under `format -w .` the message alone names no file.
+                // under `format --apply .` the message alone names no file.
                 eprintln!("{}", e.with_filename(&input.to_string()));
                 any_error = true;
                 continue;
@@ -191,7 +190,7 @@ pub fn run(opts: FormatOptions) -> Result<(), CliExit> {
                 eprintln!("{input}: would reformat");
                 any_would_reformat = true;
             }
-        } else if opts.write_in_place {
+        } else if opts.apply {
             if original != formatted {
                 match fs::write(path, &formatted) {
                     Ok(()) => {

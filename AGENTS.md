@@ -162,7 +162,7 @@ stdlib whatever its features.
 
 The Wado formatter skips `wado-compiler/tests/**`, so an e2e fixture keeps its
 hand-authored layout. Naming a file bypasses the exclusion, so never
-`wado format -w` a fixture file directly. When the syntax changes, add tests to
+`wado format --apply` a fixture file directly. When the syntax changes, add tests to
 `wado-compiler/tests/format.rs` and the construct to
 `wado-compiler/tests/format.fixtures/all_dirty.wado`.
 
