@@ -91,8 +91,8 @@ is another export.
   request answers `RequestError::Closed`. Nothing restarts the worker: a
   program that wants one back starts another.
 - Dropping the responder ends the worker, and with it the request it is
-  answering, without waiting for either: what the worker holds is released
-  after the drop returns. A request running code may still run to its answer
+  answering, without waiting for either: what the worker holds may outlive
+  the drop. A request running code may still run to its answer
   first, except under `wado test`, which interrupts it.
 
 <!-- {"source":"wado-compiler/lib/core/worker_test.wado"} -->

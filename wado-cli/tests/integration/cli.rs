@@ -2378,7 +2378,8 @@ fn test_test_timeout_ends_a_worker_blocked_on_the_host() {
     std::fs::write(
         &file,
         format!(
-            "use {{ cmd, Process }} from \"core:process\";\n\
+            "use {{ println, Stdout }} from \"core:cli\";\n\
+             use {{ cmd, Process }} from \"core:process\";\n\
              use {{ spawn }} from \"core:worker\";\n\
              use {{ Message, encode }} from \"core:message\";\n\
              use {{ TcpSocket, IpAddressFamily, IpSocketAddress, Ipv4SocketAddress, ErrorCode }} from \"wasi:sockets\";\n\n\
@@ -2408,6 +2409,7 @@ fn test_test_timeout_ends_a_worker_blocked_on_the_host() {
                      let _ = cmd`sleep 0.1`.status();\n\
                  }}\n\
                  assert holding;\n\
+                 println(\"the worker holds the port\");\n\
                  let _ = call.wait();\n\
              }}\n\n\
              test \"the port is free once that test times out\" {{\n\
@@ -2427,6 +2429,7 @@ fn test_test_timeout_ends_a_worker_blocked_on_the_host() {
         .timeout(Duration::from_secs(60))
         .assert()
         .failure()
+        .stdout(predicate::str::contains("the worker holds the port"))
         .stdout(predicate::str::contains("test timed out after 5s"))
         .stdout(predicate::str::contains("1 passed, 1 failed"));
 }
