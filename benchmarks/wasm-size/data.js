@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796440733575,
+  "lastUpdate": 1796453785941,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -87573,6 +87573,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/76b8570ea6e0ad9793ae526f5780c134497bac87"
         },
         "date": 1796440732732,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3502,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7735,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27701,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332795,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ff872a78a4856854f11e469252fce90fcf9a5acd",
+          "message": "Merge pull request #2901 from wado-lang/loam/workers\n\nfeat: run work on every core with core:worker",
+          "timestamp": "2026-12-05T15:43:34+09:00",
+          "tree_id": "b188672eeeaf0539eb0af3ea74ffe03612947bd7",
+          "url": "https://github.com/wado-lang/wado/commit/ff872a78a4856854f11e469252fce90fcf9a5acd"
+        },
+        "date": 1796453785335,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
