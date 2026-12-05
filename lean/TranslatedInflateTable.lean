@@ -944,4 +944,219 @@ theorem Codes.disjoint {p : Params} {m : Nat} (h : Codes p m) (i j z : Nat) (hi 
   · exact h.disjoint_lt j i z hj hi hlt zj zi
   · exact h.disjoint_lt i j z hi hj hlt zi zj
 
+theorem rev_join (R d c y : Nat) (hy : y % 2 ^ d = rev d (c % 2 ^ d)) :
+    (rev R (c / 2 ^ d) + 2 ^ R * y) % 2 ^ (R + d) = rev (R + d) c := by
+  rw [mod_split _ _ _ _ (rev_lt _ _), hy, rev_split]
+
+/-- Where the `k`-th code's sub-table starts: past the root table and the
+sub-tables of the runs before. -/
+def base (p : Params) (m k : Nat) : Nat := p.ts + 2 ^ p.R + subSum p.l m p.R k
+
+/-- Root index `y` starts with the `j`-th code, one that fits the root. -/
+def RootHit (p : Params) (j y : Nat) : Prop :=
+  p.l j ≤ p.R ∧ y < 2 ^ p.R ∧ y % 2 ^ p.l j = rev (p.l j) (seqCode p.l j)
+
+/-- Index `y` of its run's sub-table goes on with the rest of the `j`-th code. -/
+def SubHit (p : Params) (m j y : Nat) : Prop :=
+  p.R < p.l j ∧ y < 2 ^ (p.l (runEnd p.l m p.R j) - p.R) ∧
+    y % 2 ^ (p.l j - p.R) = rev (p.l j - p.R) (seqCode p.l j % 2 ^ (p.l j - p.R))
+
+/-- The `j`-th code's entry, `bits` of it past the index it is reached by. -/
+def entry (p : Params) (j bits : Nat) : Nat := pack (p.ent j).1 bits (p.ent j).2
+
+/-- The root entry of the run the `k`-th code opens. -/
+def ptrEntry (p : Params) (m k : Nat) : Nat :=
+  pack (p.l (runEnd p.l m p.R k) - p.R) p.R (2 ^ p.R + subSum p.l m p.R k)
+
+/-- The table once the codes before the `i`-th are written. -/
+structure TabOk (p : Params) (m i : Nat) (tab : Nat → Option Nat) : Prop where
+  root : ∀ j y, j < i → RootHit p j y → tab (p.ts + y) = some (entry p j (p.l j))
+  ptr : ∀ k, k ≤ i → k < m → Opens p.l p.R k → tab (p.ts + rev p.R (pre p.l p.R k)) = some (ptrEntry p m k)
+  sub : ∀ j y, j < i → SubHit p m j y → tab (base p m (runStart p.l p.R j) + y) = some (entry p j (p.l j - p.R))
+
+theorem Codes.root_ptr {p : Params} {m : Nat} (h : Codes p m) (j y k : Nat) (hj : j < m) (hk : k < m)
+    (hy : RootHit p j y) (hR : p.R < p.l k) : y ≠ rev p.R (pre p.l p.R k) := by
+  intro e
+  obtain ⟨hjR, -, hyj⟩ := hy
+  refine h.disjoint k j (rev (p.l k) (seqCode p.l k)) hk hj (fun e => by subst e; omega)
+    (Nat.mod_eq_of_lt (rev_lt _ _)) ?_
+  rw [← Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 hjR), huff_low _ _ _ (by omega), ← e, hyj]
+
+theorem Codes.opens_pre_ne {p : Params} {m : Nat} (h : Codes p m) (k k' : Nat) (hkk : k < k') (hk' : k' < m)
+    (ho : Opens p.l p.R k) (ho' : Opens p.l p.R k') : pre p.l p.R k ≠ pre p.l p.R k' := by
+  intro e
+  have hb := run_between h.mono p.R k (k' - 1) k' (by omega) (by omega) hk' ho.1 e
+  obtain ⟨-, h0 | hle | hne⟩ := ho'
+  · omega
+  · omega
+  · exact hne (hb.2.trans e)
+
+theorem Codes.sub_sub {p : Params} {m : Nat} (h : Codes p m) (i j y : Nat) (hi : i < m) (hj : j < m)
+    (hij : i ≠ j) (hp : pre p.l p.R i = pre p.l p.R j) (si : SubHit p m i y) (sj : SubHit p m j y) : False := by
+  have key : ∀ c, SubHit p m c y →
+      (rev p.R (pre p.l p.R c) + 2 ^ p.R * y) % 2 ^ p.l c = rev (p.l c) (seqCode p.l c) := by
+    intro c hs
+    have hj := rev_join p.R (p.l c - p.R) (seqCode p.l c) y hs.2.2
+    have := hs.1
+    rwa [show p.R + (p.l c - p.R) = p.l c by omega] at hj
+  refine h.disjoint i j _ hi hj hij (key i si) ?_
+  rw [hp]; exact key j sj
+
+/-- Every entry the passes write survives the later ones. -/
+theorem run_tab {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l (m - 1) + 1 = 2 ^ p.M)
+    (hR0 : p.l 0 ≤ p.R) (hR32 : p.R < 32) (cnt : Nat → Nat)
+    (hcnt : ∀ k, 1 ≤ k → cnt k = rem p.l m 0 k) :
+    ∀ i, i ≤ m → TabOk p m i (run p cnt i).tab
+  | 0, _ => ⟨fun _ _ hj => absurd hj (Nat.not_lt_zero _),
+      fun k hk _ ho => absurd ho.1 (by rw [show k = 0 by omega]; omega), fun _ _ hj => absurd hj (Nat.not_lt_zero _)⟩
+  | i + 1, hi => by
+    have ih := run_tab h hfull hR0 hR32 cnt hcnt i (by omega)
+    obtain ⟨hs, hl, hh, -, hc⟩ := run_at h cnt hcnt i (by omega)
+    obtain ⟨ha, hb⟩ := run_layout h hfull hR0 hR32 cnt hcnt i (by omega)
+    have h1 : 1 ≤ p.l i := Nat.le_trans h.first (by simpa using h.mono.le i 0 (by omega))
+    have htab : ∀ x, (run p cnt (i + 1)).tab x =
+        if (run p cnt i).Opening p ∧ x = p.ts + (run p cnt (i + 1)).low then
+          some (pack (run p cnt (i + 1)).curr p.R ((run p cnt (i + 1)).next - p.ts))
+        else if Fills (run p cnt i).next (run p cnt i).curr ((run p cnt i).len - (run p cnt i).drop)
+            ((run p cnt i).huff / 2 ^ (run p cnt i).drop) x then
+          some (pack (p.ent (run p cnt i).sym).1 ((run p cnt i).len - (run p cnt i).drop) (p.ent (run p cnt i).sym).2)
+        else (run p cnt i).tab x := fun _ => rfl
+    -- The pointer this pass writes: the next code's, where that code opens a run.
+    have hopen : (run p cnt i).Opening p ↔ i + 1 < m ∧ Opens p.l p.R (i + 1) := by
+      by_cases hi1 : i + 1 < m
+      · obtain ⟨-, hl', hh', hd', -⟩ := run_at h cnt hcnt (i + 1) hi1
+        rw [opening_iff h hR32 _ i hi1 hl' hd' hh' (fun hr => (ha hr).2.2.2.1) (fun hr => (hb hr).2.1)]
+        exact ⟨fun o => ⟨hi1, o⟩, fun o => o.2⟩
+      · refine ⟨fun o => absurd o.1 ?_, fun o => absurd o.1 hi1⟩
+        have hrem := rem_succ p.l m i (p.l i) (by omega)
+        rw [show i + 1 = m by omega, rem_end] at hrem
+        simp at hrem
+        have hlM : p.l i = p.M := by rw [show i = m - 1 by omega]; exact h.last
+        have hcM : (run p cnt i).cnt p.M = 1 := by rw [← hlM, hc _ h1, hrem]
+        simp [St.done', St.cnt', hl, hlM, hcM]
+    have hptr : i + 1 < m → Opens p.l p.R (i + 1) →
+        (run p cnt (i + 1)).low = rev p.R (pre p.l p.R (i + 1)) ∧
+        pack (run p cnt (i + 1)).curr p.R ((run p cnt (i + 1)).next - p.ts) = ptrEntry p m (i + 1) := by
+      intro hi1 ho
+      obtain ⟨-, lo, cu, us, ne, -⟩ := (run_layout h hfull hR0 hR32 cnt hcnt (i + 1) hi1).2 ho.1
+      have hss : subSum p.l m p.R (i + 1 + 1) = subSum p.l m p.R (i + 1) +
+          if Opens p.l p.R (i + 1) then 2 ^ (p.l (runEnd p.l m p.R (i + 1)) - p.R) else 0 := rfl
+      simp only [ho, ↓reduceIte] at hss
+      refine ⟨lo, ?_⟩
+      rw [ptrEntry, ← cu, show (run p cnt (i + 1)).next - p.ts = 2 ^ p.R + subSum p.l m p.R (i + 1) by
+        rw [cu] at ne; omega]
+    -- What this pass's own code writes.
+    have hW : ∀ x, Fills (run p cnt i).next (run p cnt i).curr ((run p cnt i).len - (run p cnt i).drop)
+        ((run p cnt i).huff / 2 ^ (run p cnt i).drop) x ↔
+        (p.l i ≤ p.R ∧ ∃ y, x = p.ts + y ∧ RootHit p i y) ∨
+        (p.R < p.l i ∧ ∃ y, x = base p m (runStart p.l p.R i) + y ∧ SubHit p m i y) := by
+      intro x
+      by_cases hRi : p.l i ≤ p.R
+      · obtain ⟨d0, n0, c0, -, -⟩ := ha hRi
+        simp only [Fills, d0, n0, c0, hl, hh, Nat.sub_zero, Nat.pow_zero, Nat.div_one, RootHit, hRi,
+          true_and, show ¬ p.R < p.l i by omega, false_and, or_false]
+        constructor
+        · rintro ⟨a, b, c⟩; exact ⟨x - p.ts, by omega, b, c⟩
+        · rintro ⟨y, rfl, b, c⟩; simp only [Nat.add_sub_cancel_left]; exact ⟨by omega, b, c⟩
+      · obtain ⟨d0, -, c0, u0, n0, -⟩ := hb (by omega)
+        obtain ⟨-, -, e0, s0⟩ := h.runStart_spec i (by omega) (by omega)
+        have hnext : (run p cnt i).next = base p m (runStart p.l p.R i) := by
+          rw [base]; rw [c0] at n0; omega
+        have hhigh : (run p cnt i).huff / 2 ^ p.R = rev (p.l i - p.R) (seqCode p.l i % 2 ^ (p.l i - p.R)) := by
+          rw [hh, ← rev_high, show p.R + (p.l i - p.R) = p.l i by omega]
+        simp only [Fills, d0, hnext, c0, hl, hhigh, SubHit, hRi, false_and, false_or,
+          show p.R < p.l i by omega, true_and]
+        constructor
+        · rintro ⟨a, b, c⟩; exact ⟨x - base p m (runStart p.l p.R i), by omega, b, c⟩
+        · rintro ⟨y, rfl, b, c⟩; simp only [Nat.add_sub_cancel_left]; exact ⟨by omega, b, c⟩
+    have hbase : ∀ k, p.ts + 2 ^ p.R ≤ base p m k := fun k => by rw [base]; omega
+    have hptrlt : ∀ k, p.ts + rev p.R (pre p.l p.R k) < p.ts + 2 ^ p.R := fun k => by
+      have := rev_lt p.R (pre p.l p.R k); omega
+    refine ⟨fun j y hj hy => ?_, fun k hk hkm ho => ?_, fun j y hj hy => ?_⟩
+    · -- a root entry
+      rw [htab]
+      have hnp : ¬ ((run p cnt i).Opening p ∧ p.ts + y = p.ts + (run p cnt (i + 1)).low) := by
+        rintro ⟨o, e⟩
+        obtain ⟨hi1, ho⟩ := hopen.mp o
+        rw [(hptr hi1 ho).1] at e
+        exact h.root_ptr j y (i + 1) (by omega) hi1 hy ho.1 (by omega)
+      simp only [hnp, ↓reduceIte]
+      rcases Nat.lt_or_ge j i with hji | hji
+      · have hnw : ¬ Fills (run p cnt i).next (run p cnt i).curr ((run p cnt i).len - (run p cnt i).drop)
+            ((run p cnt i).huff / 2 ^ (run p cnt i).drop) (p.ts + y) := by
+          rw [hW]
+          rintro (⟨-, y', e, hy'⟩ | ⟨-, y', e, -⟩)
+          · rw [show y' = y by omega] at hy'
+            exact h.disjoint i j y (by omega) (by omega) (by omega) hy'.2.2 hy.2.2
+          · have := hbase (runStart p.l p.R i); have := hy.2.1; omega
+        simp only [hnw, ↓reduceIte]
+        exact ih.root j y hji hy
+      · rw [show j = i by omega] at hy ⊢
+        have hw := (hW _).mpr (Or.inl ⟨hy.1, y, rfl, hy⟩)
+        simp only [hw, ↓reduceIte]
+        simp only [hs, hl, entry, (ha hy.1).1, Nat.sub_zero]
+    · -- a pointer
+      rw [htab]
+      rcases Nat.lt_or_ge k (i + 1) with hki | hki
+      · have hnp : ¬ ((run p cnt i).Opening p ∧
+            p.ts + rev p.R (pre p.l p.R k) = p.ts + (run p cnt (i + 1)).low) := by
+          rintro ⟨o, e⟩
+          obtain ⟨hi1, ho'⟩ := hopen.mp o
+          rw [(hptr hi1 ho').1] at e
+          exact h.opens_pre_ne k (i + 1) hki hi1 ho ho'
+            (rev_inj _ _ _ (h.pre_lt _ hkm (by have := ho.1; omega)) (h.pre_lt _ hi1 (by have := ho'.1; omega))
+              (by omega))
+        have hnw : ¬ Fills (run p cnt i).next (run p cnt i).curr ((run p cnt i).len - (run p cnt i).drop)
+            ((run p cnt i).huff / 2 ^ (run p cnt i).drop) (p.ts + rev p.R (pre p.l p.R k)) := by
+          rw [hW]
+          rintro (⟨-, y', e, hy'⟩ | ⟨-, y', e, -⟩)
+          · rw [show y' = rev p.R (pre p.l p.R k) by omega] at hy'
+            exact h.root_ptr i _ k (by omega) hkm hy' ho.1 rfl
+          · have := hbase (runStart p.l p.R i); have := hptrlt k; omega
+        simp only [hnp, hnw, ↓reduceIte]
+        exact ih.ptr k (by omega) hkm ho
+      · rw [show k = i + 1 by omega] at ho hkm ⊢
+        obtain ⟨lo, pe⟩ := hptr hkm ho
+        have hw : (run p cnt i).Opening p ∧
+            p.ts + rev p.R (pre p.l p.R (i + 1)) = p.ts + (run p cnt (i + 1)).low := ⟨hopen.mpr ⟨hkm, ho⟩, by rw [lo]⟩
+        simp only [hw, and_self, ↓reduceIte, pe]
+    · -- a sub-table entry
+      rw [htab]
+      have hnp : ¬ ((run p cnt i).Opening p ∧
+          base p m (runStart p.l p.R j) + y = p.ts + (run p cnt (i + 1)).low) := by
+        rintro ⟨o, e⟩
+        obtain ⟨hi1, ho'⟩ := hopen.mp o
+        rw [(hptr hi1 ho').1] at e
+        have := hbase (runStart p.l p.R j); have := hptrlt (i + 1); omega
+      simp only [hnp, ↓reduceIte]
+      obtain ⟨oj, pj, ej, sj⟩ := h.runStart_spec j (by omega) hy.1
+      rcases Nat.lt_or_ge j i with hji | hji
+      · have hnw : ¬ Fills (run p cnt i).next (run p cnt i).curr ((run p cnt i).len - (run p cnt i).drop)
+            ((run p cnt i).huff / 2 ^ (run p cnt i).drop) (base p m (runStart p.l p.R j) + y) := by
+          rw [hW]
+          rintro (⟨-, y', e, hy'⟩ | ⟨hRi, y', e, hy'⟩)
+          · have := hbase (runStart p.l p.R j); have := hy'.2.1; omega
+          · obtain ⟨oi, pi, ei, si⟩ := h.runStart_spec i (by omega) hRi
+            by_cases hrs : runStart p.l p.R j = runStart p.l p.R i
+            · rw [hrs, Nat.add_left_cancel_iff] at e
+              subst e
+              exact h.sub_sub i j y (by omega) (by omega) (by omega) (pi.symm.trans (hrs ▸ pj)) hy' hy
+            · have hle := runStart_mono p.l p.R (i - j) j
+              rw [show j + (i - j) = i by omega] at hle
+              have hlt : runStart p.l p.R j + 1 ≤ runStart p.l p.R i := by omega
+              have hm := subSum_mono p.l m p.R (runStart p.l p.R i - (runStart p.l p.R j + 1))
+                (runStart p.l p.R j + 1)
+              rw [show runStart p.l p.R j + 1 + (runStart p.l p.R i - (runStart p.l p.R j + 1)) =
+                runStart p.l p.R i by omega, subSum] at hm
+              simp only [oj, ↓reduceIte, ej] at hm
+              have := hy.2.1
+              rw [base, base] at e
+              omega
+        simp only [hnw, ↓reduceIte]
+        exact ih.sub j y hji hy
+      · rw [show j = i by omega] at hy ⊢
+        have hw := (hW _).mpr (Or.inr ⟨hy.1, y, rfl, hy⟩)
+        simp only [hw, ↓reduceIte]
+        simp only [hs, hl, entry, (hb hy.1).1]
+
 end TranslatedInflateTable
