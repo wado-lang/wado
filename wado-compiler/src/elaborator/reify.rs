@@ -11267,21 +11267,16 @@ fn pin_read(ctx: &mut FunctionContext, mut value: TirExpr, stmts: &mut Vec<TirSt
         return value;
     }
     let span = value.span;
-    match &mut value.kind {
-        TirExprKind::Cast { expr, .. }
-        | TirExprKind::FieldAccess { expr, .. }
-        | TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr,
-        } => {
-            let inner = std::mem::replace(
-                &mut **expr,
+    match tir_modes::read_through_mut(&mut value) {
+        Some(inner) => {
+            let read = std::mem::replace(
+                inner,
                 TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span),
             );
-            **expr = pin_read(ctx, inner, stmts);
+            *inner = pin_read(ctx, read, stmts);
             value
         }
-        _ => bind_fresh(ctx, "m", value, stmts),
+        None => bind_fresh(ctx, "m", value, stmts),
     }
 }
 

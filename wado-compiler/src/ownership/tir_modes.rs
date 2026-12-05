@@ -54,19 +54,29 @@ pub(crate) fn reads_place(expr: &TirExpr) -> bool {
 /// what it captured, so that reading it again records nothing.
 pub(crate) fn read_again(expr: &TirExpr) -> TirExpr {
     let mut read = match &expr.kind {
-        TirExprKind::Block(block) if expr.marks().transparent => return read_again(captured(block)),
+        TirExprKind::Block(block) if expr.marks().transparent => {
+            return read_again(captured(block));
+        }
         _ => expr.clone(),
     };
+    match read_through_mut(&mut read) {
+        Some(inner) => *inner = read_again(inner),
+        None => assert!(is_place(&read), "only a read of a place is read again"),
+    }
+    read
+}
+
+/// What `read`, a cast, field or dereference, reads from.
+pub(crate) fn read_through_mut(read: &mut TirExpr) -> Option<&mut TirExpr> {
     match &mut read.kind {
         TirExprKind::Cast { expr, .. }
         | TirExprKind::FieldAccess { expr, .. }
         | TirExprKind::Unary {
             op: TirUnaryOp::Deref,
             expr,
-        } => **expr = read_again(expr),
-        _ => assert!(is_place(&read), "only a read of a place is read again"),
+        } => Some(expr),
+        _ => None,
     }
-    read
 }
 
 /// The value an `assert` capture block yields: its tail.

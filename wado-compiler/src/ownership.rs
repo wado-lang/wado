@@ -423,8 +423,7 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
                 }
                 Position::Projection => OperandMode::Borrow,
                 Position::Receiver
-                    if self.facts.consumes_receiver(expr.id())
-                        || self.transposes_tuple(expr) =>
+                    if self.facts.consumes_receiver(expr.id()) || self.transposes_tuple(expr) =>
                 {
                     self.expected(operand)
                 }
