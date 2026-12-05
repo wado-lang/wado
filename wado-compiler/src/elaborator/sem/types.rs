@@ -575,12 +575,16 @@ pub(crate) enum AssignPlace {
 }
 
 impl BodyFacts {
-    /// Append this walk and every default-argument walk nested under it.
-    fn collect_walks<'a>(&'a self, out: &mut Vec<&'a BodyFacts>) {
-        out.push(self);
-        for nested in self.default_overlays.values() {
-            nested.collect_walks(out);
-        }
+    /// This walk, then every default-argument walk nested under it, depth
+    /// first. Lazy, so a query answered by the first walk reads no other.
+    fn walks(&self) -> impl Iterator<Item = &BodyFacts> {
+        let mut pending: Vec<&BodyFacts> = vec![];
+        let mut next = Some(self);
+        std::iter::from_fn(move || {
+            let facts = next.take().or_else(|| pending.pop())?;
+            pending.extend(facts.default_overlays.values().rev());
+            Some(facts)
+        })
     }
 
     /// Every callee a dispatch decision in this walk names, as
@@ -654,13 +658,9 @@ impl TypeAnnotations {
     /// peeled off them, each followed by the default-argument walks nested
     /// under it.
     pub(crate) fn walks(&self) -> impl Iterator<Item = &BodyFacts> {
-        let mut out = Vec::new();
-        for facts in
-            std::iter::once(&self.body).chain(self.tuple_overlays.values().flatten().flatten())
-        {
-            facts.collect_walks(&mut out);
-        }
-        out.into_iter()
+        std::iter::once(&self.body)
+            .chain(self.tuple_overlays.values().flatten().flatten())
+            .flat_map(BodyFacts::walks)
     }
 
     /// Every value recorded for `id` in `map`: the module's own walk's first,

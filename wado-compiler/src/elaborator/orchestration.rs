@@ -1479,7 +1479,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .module_semantics
                 .iter()
                 .filter(|(ms, _)| !(modules.contains_key(*ms) && is_snapshot_hit(snapshot, ms)))
-                .all(|(_, sem)| sem.routed_facts().next().is_none()
+                .all(|(_, sem)| sem.fact_sites().next().is_none()
                     && sem.default_method_facts.is_empty())),
             "a snapshot module carrying facts must be served to this compile"
         );
