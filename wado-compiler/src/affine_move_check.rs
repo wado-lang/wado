@@ -1616,6 +1616,20 @@ impl MoveWalker<'_, '_> {
     /// can tell it from the referent.
     fn refuse_self_out_of_reference(&mut self, call: &ast::MethodCallExpr) {
         let types = &self.sem().types;
+        // A tuple's `zip()` builds its transposition from the receiver's
+        // elements, through any reference.
+        let zipped = (call.method == "zip" && call.args.is_empty())
+            .then(|| self.sem().expression_type(call.receiver.id()))
+            .flatten()
+            .map(|receiver| types.reference_path(receiver))
+            .filter(|(kinds, referent)| {
+                !kinds.is_empty() && types.is_tuple(*referent) && self.is_affine(*referent)
+            });
+        if let Some((_, referent)) = zipped {
+            let type_name = types.name(referent);
+            self.report(MoveError::MoveOutOfReference { type_name }, call.receiver.span());
+            return;
+        }
         let refusal = self
             .sem()
             .references_self_is_read_out_of(call.id)

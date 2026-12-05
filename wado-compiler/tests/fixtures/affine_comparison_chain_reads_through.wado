@@ -36,7 +36,16 @@ export fn run() with Stdout {
     let r = &b;
     println(`${*r < p.t < Tok { id: 5 }}`);
     println(`${p.t.id}`);
+
+    // An `assert` captures a middle operand where it is evaluated, once.
+    let k = builtin::black_box(1);
+    assert k == 1 && *r < make(3) < p.t;
+}
+
+fn make(id: i32) -> Tok {
+    log_stdout(`make ${id}`);
+    return Tok { id };
 }
 
 __DATA__
-{"stdout": "true\n2\ntrue\ndrop 5\ntrue\n4\ndrop 4\ndrop 3\ndrop 2\ndrop 1\n"}
+{"stdout": "true\n2\ntrue\ndrop 5\ntrue\n4\nmake 3\ndrop 3\ndrop 4\ndrop 3\ndrop 2\ndrop 1\n"}

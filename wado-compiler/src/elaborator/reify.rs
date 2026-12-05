@@ -6394,11 +6394,14 @@ impl<'a> Reify<'a> {
         for cmp in &chain.comparisons {
             let right = self.reify_expr(&cmp.right, ctx, Some(prev.type_id));
             let right = self.bind_chain_operand(right, &mut stmts, ctx);
+            // Evaluated where it first stands; the next comparison reads it
+            // again, an `assert` capture included.
+            let next = tir_modes::read_again(&right);
             let cmp_tir = self.reify_binary_op(
                 cmp.id,
                 cmp.op,
                 prev,
-                right.clone(),
+                right,
                 TypeTable::BOOL,
                 cmp.op_span,
             );
@@ -6414,7 +6417,7 @@ impl<'a> Reify<'a> {
                     chain.span,
                 ),
             });
-            prev = right;
+            prev = next;
         }
         let acc = acc.expect("a chain holds at least two comparisons");
 

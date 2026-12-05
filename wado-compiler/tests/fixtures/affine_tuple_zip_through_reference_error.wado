@@ -1,0 +1,23 @@
+// A tuple's `zip()` takes its receiver's elements, so zipping through a
+// reference to affine ones moves them out of the reference.
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+fn second(r: &[[Tok, Tok], [i32, i32]]) -> i32 {
+    let z = r.zip();
+    return z.1.1;
+}
+
+export fn run() {
+    let h = [[Tok { id: 1 }, Tok { id: 2 }], [1, 2]];
+    second(&h);
+}
+
+__DATA__
+{"compile_error": ":13:13: analysis error: cannot move affine type `[[Tok, Tok], [i32, i32]]` out of a reference"}
