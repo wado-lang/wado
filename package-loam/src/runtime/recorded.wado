@@ -1295,7 +1295,9 @@ fn weights_only(recorded: &Recorded, arguments: i32) -> List<bool> {
     for let node of &recorded.nodes {
         only.push(match &node.op {
             Parameter(i) => *i >= arguments,
-            Fetched(_) | _::Carried | _::Yield | Repeat(_) | Case(_) | Attention(_) | Routing(_) | Part(_) => false,
+            // A node of several outputs, and each `Part` of it, follows its
+            // operands, so the part is computed again where its node is.
+            Fetched(_) | _::Carried | _::Yield | Repeat(_) | Case(_) => false,
             _ => node.operands.into_iter().all(|o| only[o]),
         });
     }
