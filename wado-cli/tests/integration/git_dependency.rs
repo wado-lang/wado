@@ -337,26 +337,10 @@ fn run_a_member_with_its_own_lock(
 
     let workspace = root.join("ws");
     let app = workspace.join("app");
-    fs::create_dir_all(app.join("src")).unwrap();
+    write_greeter(&app, &format!("{{ git = \"{url}\", ref = \"main\" }}"));
     fs::write(
         workspace.join("wado-workspace.toml"),
         "[workspace]\nmembers = [\"app\"]\n",
-    )
-    .unwrap();
-    fs::write(
-        app.join("wado.toml"),
-        format!(
-            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
-             [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
-             [dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"
-        ),
-    )
-    .unwrap();
-    fs::write(
-        app.join("src/main.wado"),
-        "use { println, Stdout } from \"core:cli\";\n\
-         use { hello } from \"lib:greet\";\n\n\
-         export fn run() with Stdout {\n    println(hello());\n}\n",
     )
     .unwrap();
     let id = wado_manifest::dependency::git_lock_id(&url, None);

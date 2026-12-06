@@ -19,13 +19,13 @@ use std::fmt;
 
 use indexmap::IndexMap;
 use pubgrub::{
-    DefaultStringReporter, OfflineDependencyProvider, PubGrubError, Ranges, Reporter,
-    resolve as pubgrub_solve,
+    DefaultStringReporter, Dependencies, DependencyProvider as Solver, OfflineDependencyProvider,
+    PackageResolutionStatistics, PubGrubError, Ranges, Reporter, resolve as pubgrub_solve,
 };
 
 use crate::dependency::{git_lock_id, registry_lock_id};
 use crate::lockfile::LockedPackage;
-use crate::manifest::{Dependency, DependencySource, GitPin, Manifest, registry_url};
+use crate::manifest::{Dependency, DependencySource, GitPin, Manifest, Package, registry_url};
 use crate::provider::{DependencyProvider, ProviderError};
 use crate::version::{Version, VersionSpecifier};
 
@@ -781,19 +781,19 @@ struct PinsFirst {
     pins: BTreeMap<String, Version>,
 }
 
-impl pubgrub::DependencyProvider for PinsFirst {
+impl Solver for PinsFirst {
     type P = String;
     type V = Version;
     type VS = Ranges<Version>;
     type M = String;
     type Err = Infallible;
-    type Priority = <OfflineDependencyProvider<String, Ranges<Version>> as pubgrub::DependencyProvider>::Priority;
+    type Priority = <OfflineDependencyProvider<String, Ranges<Version>> as Solver>::Priority;
 
     fn prioritize(
         &self,
         package: &String,
         range: &Ranges<Version>,
-        statistics: &pubgrub::PackageResolutionStatistics,
+        statistics: &PackageResolutionStatistics,
     ) -> Self::Priority {
         self.graph.prioritize(package, range, statistics)
     }
@@ -813,7 +813,7 @@ impl pubgrub::DependencyProvider for PinsFirst {
         &self,
         package: &String,
         version: &Version,
-    ) -> Result<pubgrub::Dependencies<String, Ranges<Version>, String>, Infallible> {
+    ) -> Result<Dependencies<String, Ranges<Version>, String>, Infallible> {
         self.graph.get_dependencies(package, version)
     }
 }
@@ -908,7 +908,7 @@ fn flattened_key(manifest: &Manifest, base: &Base) -> String {
         Base::Local(dir) => manifest
             .package
             .as_ref()
-            .map_or_else(|| dir.clone(), crate::manifest::Package::coordinate),
+            .map_or_else(|| dir.clone(), Package::coordinate),
         Base::Registry => unreachable!("a registry package names no path manifest"),
     }
 }
