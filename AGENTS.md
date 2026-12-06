@@ -186,6 +186,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `wado-bundled-icu/` — the ICU4X component behind `core:icu`, bundled into the compiler as a Wasm component; also where `core:icu` is designed and its open work tracked.
 - `docs/` — the language spec (`docs/spec-*.md`), the compiler and formatter guides (`docs/compiler.md`, `docs/optimizer.md`, `docs/formatter.md`), stdlib docs, and the Wado Evolution Proposals (`docs/wep-*.md`).
 - `benchmark/`, `wasm-size/` — performance and code-size measurement.
+- `benchmark-wasm/` — what Wasm does well and badly: one algorithm in C, Rust and Wado, natively and on wasmtime.
 - `example/` — standalone Wado programs: CLI tools, HTTP servers and clients, SIMD and numeric demos.
 - `tools/` — the scripts `mise` tasks and CI run, the baselines they check against, and `tools/bin`, the wrappers on `PATH`.
 - `cloudflare-worker/` — serves a `wasi:http/service` component from a Cloudflare Worker, via jco.

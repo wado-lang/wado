@@ -1,0 +1,54 @@
+// Binary-trees: build and walk many short-lived perfect binary trees beside
+// one long-lived tree. Allocation-bound: each node is its own GC object.
+
+use { Stdout } from "core:cli";
+use { MonotonicClock } from "wasi:clocks";
+use { Benchmark } from "core:benchmark";
+
+struct Node {
+    left: Option<Node>,
+    right: Option<Node>,
+}
+
+fn create(depth: i32) -> Node {
+    if depth > 0 {
+        return Node {
+            left: Some(create(depth - 1)),
+            right: Some(create(depth - 1)),
+        };
+    }
+    return Node { left: null, right: null };
+}
+
+fn check(node: &Node) -> i64 {
+    if let Some(left) = &node.left && let Some(right) = &node.right {
+        return 1 + check(left) + check(right);
+    }
+    return 1;
+}
+
+/// Every node allocated, counted by walking the trees.
+fn binary_trees(max_depth: i32) -> i64 {
+    let min_depth = 4;
+    let mut total = check(&create(max_depth + 1));
+    let long_lived = create(max_depth);
+    for let mut depth = min_depth; depth <= max_depth; depth += 2 {
+        let iterations = 1 << max_depth - depth + min_depth;
+        for let _ of 0..<iterations {
+            total += check(&create(depth));
+        }
+    }
+    return total + check(&long_lived);
+}
+
+test "depth 6" {
+    assert binary_trees(6) == 4398;
+}
+
+export fn run() with (Stdout, MonotonicClock) {
+    let depth = 14;
+    let nodes = binary_trees(depth);
+    let mut b = Benchmark { name: "binary-trees", work_per_iter: Option::Some(nodes as f64), unit: "nodes" };
+    let total = b.run("", || binary_trees(builtin::black_box(depth)));
+    b.println(`result: ${total}`);
+}

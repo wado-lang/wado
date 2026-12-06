@@ -1,0 +1,36 @@
+# Each benchmark here runs one algorithm, written the way each language would
+# write it, as C, Rust and Wado: C and Rust natively and on wasmtime, Wado on
+# wasmtime. See README.md. `run.sh` builds and runs every row.
+#
+# The Wasm rows need the wasmtime CLI that `mise run build-wasmtime` builds at
+# the repository root, the version Wado embeds.
+
+[tools]
+"github:WebAssembly/wasi-sdk" = "latest" # clang + wasm-ld + wasi-sysroot for C Wasm
+
+[tasks.all]
+description = "Run every Wasm characteristics benchmark serially"
+run = """
+#!/usr/bin/env bash
+set -e
+MISE_JOBS=1 mise run nbody
+MISE_JOBS=1 mise run fannkuch
+MISE_JOBS=1 mise run binary-trees
+MISE_JOBS=1 mise run interp
+"""
+
+[tasks.nbody]
+description = "Scalar f64 arithmetic over a small array of structs"
+run = "bash run.sh nbody"
+
+[tasks.fannkuch]
+description = "Small integer arrays and short data-dependent loops"
+run = "bash run.sh fannkuch"
+
+[tasks.binary-trees]
+description = "Allocation of many small, short-lived objects"
+run = "bash run.sh binary_trees"
+
+[tasks.interp]
+description = "A bytecode interpreter's dispatch loop"
+run = "bash run.sh interp"
