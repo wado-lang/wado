@@ -1,0 +1,263 @@
+# WEP: The Concurrency Surface, Rebuilt from the Component Model
+
+## Context
+
+Wado's concurrency surface grew one proposal at a time:
+[Generic `AsyncCall<T>`](./wep-2026-04-22-subtask-generic.md),
+[Async Canonical Options for Streams](./wep-2026-07-25-async-stream-canonical.md),
+[Stream Copy Results](./wep-2026-08-30-stream-copy-result.md),
+[Concurrent Stream Copies](./wep-2026-10-22-concurrent-stream-copies.md),
+[Affine Types](./wep-2026-10-17-affine-types.md) and
+[Extern Handles](./wep-2026-11-14-extern-handles.md). Each settled its own
+question, and no one reviewed the whole. This WEP records the ground the
+surface stands on, what the surface is today, and what is wrong with it. It
+proposes no design yet: the questions it ends with are open.
+
+### What the Component Model provides
+
+The source is `vendor/component-model/design/mvp/Concurrency.md` and
+`CanonicalABI.md` at commit `585526a`. Wado supports what wasmtime implements,
+so each item is also checked against the pinned wasmtime 51 and wasmparser
+0.263.
+
+#### Calls
+
+A call to an `async func` import may block. "If the caller used the _async_
+ABI, then control flow returns to Core WebAssembly, indicating that the call
+"blocked" by returning the non-zero index of a new subtask." With the sync ABI,
+"the caller immediately suspends", so the caller blocks itself.
+
+A subtask moves through `STARTING`, `STARTED`, and one of three terminal states:
+`RETURNED`, `CANCELLED_BEFORE_STARTED` and `CANCELLED_BEFORE_RETURNED`. "A
+subtask in one of these terminal states is said to be **resolved**."
+`subtask.drop` traps until the resolution has been delivered to the caller
+(`trap_if(not self.resolve_delivered())`), not merely reached.
+
+Cancellation is cooperative. "The caller may still receive a return value"
+after it asks for one, since the subtask "may have already racily returned".
+
+#### Exports
+
+An `async` export returns by calling `task.return`, and "returning values by
+calling `task.return` allows a task to continue executing even after it has
+passed its initial results to the caller."
+
+#### Streams and futures
+
+"Futures and streams are, semantically, unidirectional unbuffered channels with
+a dynamically-enforced session type describing the passing of exactly 1 or 0..N
+values". A `stream` or `future` in a signature "always refers to the transfer of
+unique ownership of the _readable end_". The writable end comes only from
+`{stream,future}.new`.
+
+A read or write is completion-based: it completes "only once one or more values
+have been copied to or from the memory buffer passed in at the start of the
+operation". A zero-length one may instead wait until the other end is ready, but
+"there is _no_ guarantee that a subsequent non-zero-length
+`stream.{read,write}` call will succeed without blocking."
+
+A copy ends in one `CopyResult`: `COMPLETED`, `DROPPED` (the other end has
+dropped) or `CANCELLED`, which "is only possible after _this_ end has performed a
+`{stream,future}.{read,write}` followed by a `{stream,future}.cancel-{read,write}`".
+
+The specification also has `{stream,future}.forward`. wasmtime 51 refuses both
+(`bail!("unimplemented stream.forward")` in
+`crates/environ/src/component/translate.rs`).
+
+#### Waiting
+
+"Subtasks are a kind of **waitable**", and so are "the readable and writable
+ends of streams and futures", so "a single waitable set can uniformly wait on
+all the kinds of heterogeneous I/O available in the Component Model". The set
+is used through `waitable-set.new`, `waitable.join`, `waitable-set.wait`,
+`waitable-set.poll` and `waitable-set.drop`. "A waitable can be associated
+with at most one set and can contain at most one pending event", and delivering
+the event clears it, so each is reported once. An event is `SUBTASK`,
+`STREAM_READ`, `STREAM_WRITE`, `FUTURE_READ`, `FUTURE_WRITE` or
+`TASK_CANCELLED`.
+
+#### Threads
+
+The `thread.*` built-ins (`thread.new-indirect`, `thread.suspend` and the rest)
+let a component run several threads of its own. wasmparser gates them behind
+`cm_threading`, which `wado-host/src/engine.rs` leaves off. A Wado program
+therefore runs one thread per export call. The only concurrency it has is
+calls and copies it starts and has not yet waited for.
+
+#### What Wado enables
+
+`wado-host/src/engine.rs` turns on `cm_async` (by default),
+`cm_more_async_builtins` and `cm_async_stackful`. The second admits the
+synchronous `stream.read`, `stream.write`, `future.read` and `future.write`,
+and the asynchronous cancels. The third admits an async lift without a
+callback.
+
+Wado lifts a world export such as `wasi:cli/run` or `wasi:http/handler`
+asynchronously and stackfully, and a library export synchronously
+(`WorldExportPlan::sync_lift`). It lowers an `async func` import asynchronously
+and every other import synchronously (`codegen/component.rs`).
+
+### What Wado has today
+
+#### Types
+
+All of these live in `core:prelude` (`lib/core/prelude/async.wado`).
+
+| Name                                       | What it is                                                      | Component Model counterpart                 |
+| ------------------------------------------ | --------------------------------------------------------------- | ------------------------------------------- |
+| `Future<T>`                                | a future's readable end                                         | `future<T>` readable end                    |
+| `FutureWritable<T>`                        | a future's writable end                                         | `future<T>` writable end                    |
+| `FutureReadCopy<T>`                        | a future read started and not waited for                        | `future.read` that blocked                  |
+| `FutureWrite<T>`, `FutureWriteResult`      | what a future write did not deliver, and how it ended           | the result of `future.write`                |
+| `Stream<T>`                                | a stream's readable end                                         | `stream<T>` readable end                    |
+| `StreamWritable<T>`                        | a stream's writable end                                         | `stream<T>` writable end                    |
+| `StartedRead<T>`, `StartedWrite<T>`        | a copy as a handler answers it, holding no end                  | `stream.read` / `stream.write` that blocked |
+| `ReadCopy<T>`, `WriteCopy<T>`              | a copy as a program starts it, holding the end                  | `stream.read` / `stream.write` that blocked |
+| `StreamChunk<T>`, `StreamWrite<T>`         | what a read copy moved, and what a write copy did not deliver   | the copy's count and result                 |
+| `ReadInto`                                 | where a read copy lands: fresh memory, or memory `core:*` lends | the read's buffer                           |
+| `CopyResult`                               | how a copy ended                                                | `CopyResult`                                |
+| `Subtask`                                  | the raw subtask handle                                          | subtask                                     |
+| `AsyncCall<T>`                             | an async import call in flight, with its result buffer          | subtask, plus the result's memory           |
+| `CallState`                                | the state a call moved to                                       | `Subtask.State`                             |
+| `Waitable`, `WaitOn`                       | what a set can hold, and how it learns the member is ready      | waitable                                    |
+| `WaitableSet<W>`, `Ready<W>`, `ReadyEvent` | a set owning its members, and a member it hands back            | waitable set, event                         |
+| `ErrorContext`                             | a debug message across components                               | `error-context`                             |
+
+An `AsyncCall` may hold a JavaScript promise in place of a subtask, for an
+`async` web import ([Extern Handles](./wep-2026-11-14-extern-handles.md)).
+
+#### Declarations
+
+- An operation for an `async func` import is declared
+  `async fn op(…) -> AsyncCall<T>`. Its handler is a plain `fn op(…) -> T` that
+  resumes with a `T` ([Async Operations](./spec-effects.md#async-operations)).
+- An `export async fn` delivers its result with `task return`
+  ([Async Exports](./spec-components.md#async-exports)).
+
+#### The rules each piece follows
+
+Every `resource` is an effect, and calling one of its operations, a method of
+its own `impl` included, demands it. A drop is ambient
+([Resources as Effects](./spec-effects.md#resources-as-effects)). A held effect
+also holds the resources its operations mention, so `with Client` holds
+`Subtask` through `Client::send`'s `AsyncCall`
+([Implied Resources](./spec-effects.md#implied-resources)). "A resource its
+signature mentions is not held"
+([Resources a Function Holds](./spec-effects.md#resources-a-function-holds)).
+
+These experiments, each a function handed the value as a parameter and
+declaring no effect, show what finishing each in-flight value demands:
+
+| Finishing                   | Declares                     | The base rules demand       |
+| --------------------------- | ---------------------------- | --------------------------- |
+| `AsyncCall::wait`           | `with Subtask`               | nothing                     |
+| `AsyncCall::cancel`         | `with Subtask`               | nothing                     |
+| `ReadCopy::finish`          | `with Stream`                | `Stream`, for `lift_copied` |
+| `WriteCopy::finish`         | nothing                      | nothing                     |
+| `FutureReadCopy::finish`    | `with Future`                | `Future`, for `lift_read`   |
+| `WaitableSet::wait`, `poll` | `#[ambient(RawWaitableSet)]` | `RawWaitableSet`, waived    |
+
+The first row was found by deleting `with Subtask` from `wait`: the stdlib and
+a caller handed an `AsyncCall` then compiled and ran. Deleting `with Stream`
+from `ReadCopy::finish` failed with "missing resource 'Stream' required by
+'lift_copied'".
+
+### What is wrong
+
+#### Waiting is judged two ways
+
+`WaitableSet::wait` performs its effect ambiently, since "waiting grants no
+capability". `AsyncCall::wait` declares `Subtask`, since "waiting is something a
+caller observes". Both quotes are from
+[Affine Types](./wep-2026-10-17-affine-types.md), about the same act. Neither is
+a consequence of the base rules: the first waives a demand they make, and the
+second declares one they do not make.
+
+Finishing a read demands its resource and finishing a write does not. That
+follows from where the lift is written, a method of the readable end, and not
+from anything waiting does.
+
+#### A WEP contradicts the specification
+
+[Affine Types](./wep-2026-10-17-affine-types.md) says "A function that names
+the call in its signature holds `Subtask` the same way". The specification says
+a resource a signature mentions is not held, and a function handed an
+`AsyncCall` is refused with "missing resource 'Subtask' required by 'wait'".
+
+#### A type error is a trap
+
+`AsyncCall` implements `Waitable`, but its `wait_on` panics on a call a promise
+settles. A set taking one compiles and traps when it runs.
+
+#### Two drops for one copy
+
+A `StartedRead` or `StartedWrite` dropped in flight waits for its copy. A
+`ReadCopy` or `WriteCopy` dropped in flight cancels it. Both are public, and
+which one a program holds decides whether a drop blocks.
+
+#### States no program can see
+
+`CallState` has `Starting` and `Started`, but a set hands back only a call that
+resolved, and a call settled without the host is `Returned`. A program matching
+on a `ReadyEvent::Call` handles two cases that never arrive.
+
+#### Names that disagree
+
+- `Future<T>` is a channel end. A reader expecting a future to be a pending
+  result finds that in `AsyncCall<T>`.
+- The writable ends are `FutureWritable` and `StreamWritable`, but the readable
+  ends are `Future` and `Stream`, not `FutureReadable` and `StreamReadable`.
+- A started future read is `FutureReadCopy`, and a started stream read is
+  `ReadCopy`, with no `Stream` in front.
+- `StreamWrite` is the result of a write, beside `StartedWrite` and
+  `WriteCopy`, which are writes in flight. `FutureWrite` is likewise a result.
+- `FutureWriteResult::Pending` names a state, not a pending value.
+
+#### A declaration says one thing twice
+
+`async fn op(…) -> AsyncCall<T>` marks the operation async twice. Its handler is
+`fn op(…) -> T`, so the declaration and its handler disagree on the return
+type.
+
+#### A research note has gone stale
+
+[Wasm Stack Switching](./research-wasm-stack-switching.md) names wasmparser
+0.252 and wasmtime 49 as pinned. The workspace pins 0.263 and 51.
+
+### What the language can express
+
+A design has to fit these, each checked by compiling a program:
+
+- No value can stand in for every in-flight kind. A closure captures variables
+  by reference and cannot carry an affine value out of the body that made it
+  ("cannot return a reference into `slot`, which drops as the body returns"),
+  and there are no existential types.
+- A trait can. `affine trait P with _ { affine type Output; fn wait(self) -> Self::Output; }`
+  lets each impl declare its own effects, and a wrapper applying a function to
+  the result carries that function's effect row in its type.
+- A pack cannot be mapped through a type. `[..P::Output]` and
+  `[..AsyncCall<T>]` are parse errors, so a typed `join` over a tuple of calls
+  cannot be written.
+- Anonymous unions are proposed but not built
+  ([Union Types](./wep-2026-11-28-union-types.md)), so a set of mixed kinds
+  needs a declared `variant`.
+- A promise cannot join a Component Model waitable set. A listener runs outside
+  any Component Model task, where nothing can wait on a subtask at all.
+- A handler answers only an operation of the resource it handles, so
+  `begin_read` and `begin_write` stay public operations of the stream ends.
+  Packages outside `core` implement them in their tests.
+
+## Open questions
+
+- What waiting demands: nothing, the resource the in-flight value came from, or
+  something else, and stated by which rule.
+- Whether a set owns its members, or the program keeps them and the set only
+  watches.
+- How a program waits on values of different kinds at once.
+- Whether a promise-backed call is the same type as a Component Model call.
+- How an `async` operation is declared, and what its handler returns.
+- What each type is named, and whether one vocabulary covers calls and copies.
+- Whether the copy a handler answers and the copy a program starts are two
+  types.
+- Which programs the design is measured against. The next step collects them
+  from the repository's own users of calls, streams and futures.
