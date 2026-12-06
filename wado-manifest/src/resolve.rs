@@ -422,12 +422,30 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
     }
 
     /// Expand a manifest's dependency table into edges, flattening path deps
-    /// into their declarer.
+    /// into their declarer, and register where each package it names is
+    /// fetched from, first come first kept. A table that fails registers
+    /// nothing: the candidate declaring it is passed over, and a source only
+    /// it named must not stand in for another candidate's.
     async fn expand(
         &mut self,
         deps: &IndexMap<String, Dependency>,
         registries: &IndexMap<String, String>,
         base: Base,
+    ) -> Result<Vec<Edge>, ResolveError> {
+        let mut sources = BTreeMap::new();
+        let edges = self.expand_staged(deps, registries, base, &mut sources).await?;
+        for (id, source) in sources {
+            self.sources.entry(id).or_insert(source);
+        }
+        Ok(edges)
+    }
+
+    async fn expand_staged(
+        &self,
+        deps: &IndexMap<String, Dependency>,
+        registries: &IndexMap<String, String>,
+        base: Base,
+        sources: &mut BTreeMap<String, Fetch>,
     ) -> Result<Vec<Edge>, ResolveError> {
         let mut edges = Vec::new();
         // Path deps flatten in; a stack avoids async recursion. A package
@@ -450,7 +468,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                             .ok_or_else(|| ResolveError::NoRegistry { dep: key.clone() })?;
                         let spec = parse_req(key, version)?;
                         let id = registry_lock_id(&url, package);
-                        self.sources.entry(id.clone()).or_insert(Fetch::Registry {
+                        sources.entry(id.clone()).or_insert(Fetch::Registry {
                             url,
                             package: package.clone(),
                         });
@@ -466,7 +484,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                             GitPin::Version(v) => Want::Version(parse_req(key, v)?),
                             GitPin::Ref(git_ref) => Want::Ref(git_ref.clone()),
                         };
-                        self.sources.entry(id.clone()).or_insert(Fetch::Git {
+                        sources.entry(id.clone()).or_insert(Fetch::Git {
                             url: url.clone(),
                             directory: directory.clone(),
                         });
@@ -1141,6 +1159,51 @@ default = "https://wa.dev"
             assert_eq!(p.integrity.as_deref(), Some("sha256:beef"));
             assert!(!p.dev);
             assert!(p.deps.is_empty(), "{:?}", p.deps);
+        });
+    }
+
+    #[test]
+    fn a_rejected_release_registers_no_source() {
+        block_on(async {
+            let ssh = "git@github.com:acme/x";
+            let release = |version: &str, deps: &str| RegistryPackageInfo {
+                manifest: format!(
+                    "[package]\nnamespace = \"ns\"\nname = \"a\"\nversion = \"{version}\"\n\n\
+                     [dependencies]\n{deps}"
+                )
+                .parse()
+                .unwrap(),
+                integrity: format!("sha256:{}", version.replace('.', "")),
+            };
+            let mut provider = InMemoryDependencyProvider::new();
+            // The newest release names `x` by an https URL nothing serves, and
+            // a workspace dependency no release may declare: it is passed over.
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:a",
+                Version::parse("2.0.0").unwrap(),
+                release(
+                    "2.0.0",
+                    "\"lib:x\" = { git = \"https://github.com/acme/x\", ref = \"main\" }\n\
+                     \"ns:w\" = { workspace = true }\n",
+                ),
+            );
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:a",
+                Version::parse("1.0.0").unwrap(),
+                release(
+                    "1.0.0",
+                    &format!("\"lib:x\" = {{ git = \"{ssh}\", ref = \"main\" }}\n"),
+                ),
+            );
+            provider.add_git_ref(ssh, "main", "c1");
+            provider.add_git_manifest(ssh, "c1", leaf_manifest("x", "0.1.0"));
+            let locked = resolve(&root(r#""ns:a" = { version = "latest" }"#), &provider)
+                .await
+                .unwrap();
+            let x = locked.iter().find(|p| p.id.ends_with("acme/x")).unwrap();
+            assert_eq!(x.url.as_deref(), Some(ssh));
         });
     }
 
