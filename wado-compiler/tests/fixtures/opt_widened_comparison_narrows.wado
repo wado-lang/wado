@@ -34,6 +34,35 @@ fn is_zero(x: i32) -> bool {
     return x as i64 == 0;
 }
 
+#[inline("never")]
+fn constant_left(x: i32) -> bool {
+    return -5 > (x as i64);
+}
+
+// A constant no 32-bit value extends to: narrowing it would wrap.
+#[inline("never")]
+fn past_signed(x: i32) -> bool {
+    return (x as i64) < 3_000_000_000;
+}
+
+#[inline("never")]
+fn below_unsigned(x: u32) -> bool {
+    return (x as i64) > -1;
+}
+
+// A promotion to f64 is exact, so the f32 comparison answers the same, NaN
+// included.
+#[inline("never")]
+fn promoted_constant(a: f32) -> bool {
+    return (a as f64) <= 0.5;
+}
+
+// 0.1 is no f32, and 0.1 as f32 is above it.
+#[inline("never")]
+fn inexact_constant(a: f32) -> bool {
+    return (a as f64) <= 0.1;
+}
+
 // One side sign-extended and the other zero-extended: no 32-bit order agrees.
 #[inline("never")]
 fn mixed(a: i32, b: u32) -> bool {
@@ -48,13 +77,20 @@ export fn run() with Stdout {
     println(`${zero_extended(builtin::black_box(4_100_000_000))} ${zero_extended(builtin::black_box(7))}`);
     println(`${is_zero(builtin::black_box(0))} ${is_zero(n)}`);
     println(`${mixed(n, builtin::black_box(1))}`);
+    println(`${constant_left(n)} ${constant_left(builtin::black_box(-5))}`);
+    println(`${past_signed(builtin::black_box(0))} ${below_unsigned(builtin::black_box(7))}`);
+    println(`${promoted_constant(builtin::black_box(0.25 as f32))} ${promoted_constant(f32::NAN)}`);
+    println(`${inexact_constant(builtin::black_box(0.1 as f32))}`);
 }
 
 __DATA__
 {
-    "stdout": "150 0\ntrue false\ntrue false\ntrue false\ntrue false\ntrue\n",
+    "stdout": "150 0\ntrue false\ntrue false\ntrue false\ntrue false\ntrue\ntrue false\ntrue true\ntrue false\nfalse\n",
     "wir_pass": {"O2": ["wir/run_peephole", "wir/fold_forwarded_comparisons"]},
-    "wir_contrast": {"O2": [{"fn mixed(a: i32, b: u32)": "fn mixed(a: i32, b: i32)"}]},
+    "wir_contrast": {"O2": [
+        {"fn mixed(a: i32, b: u32)": "fn mixed(a: i32, b: i32)"},
+        {"(a as f64) <= 0.1": "(a as f64) <= 0.375"}
+    ]},
     "wir_lines": {
         "O2": [
             {"contains": ["x <=u 200"], "count": 1},
@@ -62,6 +98,9 @@ __DATA__
             {"contains": ["a <= b"], "count": 1},
             {"contains": ["x >u -294967296"], "count": 1},
             {"contains": ["x == 0"], "count": 1},
+            {"contains": ["-5 > x"], "count": 1},
+            {"contains": ["a <= 0.5_f32"], "count": 1},
+            {"contains": ["f64_promote_f32(a) <="], "count": 1},
             {"contains": ["i64_extend_i32_s(a) < builtin::i64_extend_i32_u(b)"], "count": 1}
         ]
     }

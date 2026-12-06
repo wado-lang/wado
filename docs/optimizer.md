@@ -469,8 +469,9 @@ Drop a field store the next store to the same field replaces before any read.
 
 Instruction selection: `select`, rotates, fused sign extension, a branch a
 constant decides, and redundant casts and null checks dropped. A 64-bit
-comparison of two values extended from 32 bits the same way, or of one and a
-constant in the 32-bit range, becomes the 32-bit comparison.
+comparison of two values widened from 32 bits the same way (sign-extended,
+zero-extended or promoted), or of one and a constant the widening reproduces,
+becomes the 32-bit comparison.
 
 ### `flatten_seq_assignments`
 
@@ -562,9 +563,10 @@ Remove a local the tee fusion left unread.
 
 ### `fold_forwarded_comparisons`
 
-Repeat two comparison folds of `run_peephole` on what forwarding a local left:
-an `eqz` of a comparison becomes the opposite comparison, and a 64-bit
-comparison of values extended from 32 bits becomes the 32-bit one.
+Repeat the comparison folds of `run_peephole` on what forwarding a local left:
+a test for zero becomes an `eqz`, a 64-bit comparison of widened 32-bit values
+becomes the 32-bit one, and an `eqz` of a comparison becomes the opposite
+comparison.
 
 ## Branch Hints
 
