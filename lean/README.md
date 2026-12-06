@@ -328,10 +328,12 @@ stops matching them.
   refill ORs a word over bits it already holds, which the input agrees with
   (`lsb_or_overlap`), so its buffer holds the next 64 bits. The proofs use
   only Lean's standard axioms.
-- `TranslatedInflateDynamicRun.dyn_reaches`: from a fitting bit buffer, an
-  empty table area of 1450 entries and the input in memory, the translated
-  `read_dynamic_tables` ends where the spec's `dynamicTables` does
-  (`DynPost`). Where the spec errs, it fails. Otherwise it reaches the spec's
+- `TranslatedInflateDynamicRun.dyn_reaches`: from a fitting bit buffer, a
+  lengths array of 320 entries and a work array of 288, an empty table area of
+  1450 entries whose frame keeps the input in memory, and fuel past
+  `data.size * 8 + 2 ^ 16`, the translated `read_dynamic_tables` ends as the
+  spec's `dynamicTables` does (`DynPost`). Where the spec errs, it fails, at a
+  cursor not stated. Otherwise it reaches the spec's
   bit position and leaves the spec's two codes: the literal/length table
   complete at the area's start, and the distance table after it, complete or
   empty (`DistTab`). Of a distance table of one code it states only the code
@@ -339,7 +341,8 @@ stops matching them.
   standard axioms.
 - `TranslatedAllocatorRealloc`: `realloc` over the translated allocator keeps
   `Heap`. `realloc_alloc_ok`: from nothing, `n` bytes with `0 < n < 2^31`,
-  given fuel past the blocks' count and room under 4 GiB past the frontier,
+  given fuel past `bs.length + 33` and room for the rounded block under 4 GiB
+  (`fr + wide n < 2^32`, where `wide n` adds the tags and rounds to 16 bytes),
   are handed out unwritten, within memory and apart from every block handed
   out. `realloc_free_ok`: a block handed out is given back, its bytes
   unwritten. Each keeps the bytes and written flags of every other block

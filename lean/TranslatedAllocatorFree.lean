@@ -28,24 +28,6 @@ theorem Core.used_out {bs : List Blk} {xs : List Nat} {W : Nat → Nat} (h : Cor
   subst this
   rw [hu] at hCu; cases hCu
 
-/-- The block `Core.unlink` takes out is in no bin after it. -/
-theorem Core.unlinked {bs : List Blk} {xs : List Nat} {W : Nat → Nat} (h : Core bs bins fr xs W) (j i : Nat)
-    (hi : i < (bins j).length) (k : Nat) :
-    nth (bins j) i ∉ (fun k => if k = j then (bins j).eraseIdx i else bins k) k := fun hk => by
-  by_cases hkj : k = j
-  · subst hkj
-    simp only [↓reduceIte] at hk
-    obtain ⟨p, hp, hpi, hpe⟩ := List.mem_eraseIdx_iff_getElem.mp hk
-    rw [nth_lt hi] at hpe
-    exact hpi ((List.Nodup.getElem_inj (h.nodup k)).mp hpe)
-  · simp only [hkj, ↓reduceIte] at hk
-    obtain ⟨B, hB, hBa, -, hBk⟩ := h.member hi
-    obtain ⟨C, hC, hCa, -, hCk⟩ := h.binned k _ hk
-    have := h.align hB; have := h.align hC
-    have := h.own hB hC (o := 0) (o' := 0) (by omega) (by omega) (by omega)
-    subst this
-    exact hkj (hCk.symm.trans hBk)
-
 theorem erased_sub {j i k x : Nat} {bins : Nat → List Nat}
     (hx : x ∈ (fun k => if k = j then (bins j).eraseIdx i else bins k) k) : x ∈ bins k := by
   by_cases hkj : k = j

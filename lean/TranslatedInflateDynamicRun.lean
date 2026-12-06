@@ -78,16 +78,10 @@ def DynPost (st : State) (data out : ByteArray) (Q : Nat) (Fr : Mem → Prop)
 
 /-- A store into a table leaves the words at other indices. -/
 theorem Words.stored_other {P k v : Nat} {f : Nat → Option Nat} {mem mem' : Mem}
-    (hs : Stored (P + 4 * k) 4 v mem mem') (hk : f k = none) (h : Words P f mem) : Words P f mem' := by
-  obtain ⟨hsz, -, -, -, -, hj⟩ := hs
-  intro j u hu
-  have hjk : j ≠ k := fun e => by subst e; rw [hk] at hu; cases hu
-  obtain ⟨h1, h2, h3⟩ := h j u hu
-  refine ⟨by omega, h2, fun t ht => ?_⟩
-  · have := hj (P + 4 * j + t)
-    simp only [show ¬ (P + 4 * k ≤ P + 4 * j + t ∧ P + 4 * j + t < P + 4 * k + 4) by omega, ↓reduceIte] at this
-    rw [this.1, this.2]
-    exact h3 t ht
+    (hs : Stored (P + 4 * k) 4 v mem mem') (hk : f k = none) (h : Words P f mem) : Words P f mem' :=
+  Wado.Words.stored_other hs (fun j u hu => by
+    have hjk : j ≠ k := fun e => by subst e; rw [hk] at hu; cases hu
+    omega) h
 
 /-- A length in `1..15` makes a code. -/
 theorem offOf_pos (la : Array UInt16) (lo n s : Nat) (hs : s < n) (h1 : 1 ≤ la[lo + s]!.toNat)
@@ -278,8 +272,9 @@ theorem dynPost_work {st : State} {x : L16} {data out : ByteArray} {Q : Nat} {Fr
   obtain ⟨res, st'⟩ := r
   cases res <;> exact h
 
-/-- `read_dynamic_tables` ends where `dynamicTables` does, whatever code length
-code the header gives. -/
+/-- `read_dynamic_tables` fails where `dynamicTables` errs, and otherwise ends
+where it does, whatever code length code the header gives. Where it fails, the
+cursor it leaves is not stated. -/
 theorem dyn_reaches (st : State) (data : ByteArray) (w : Nat) (input : Input) (P Q pos b F : Nat)
     (out : ByteArray) (Fr : Mem → Prop) (la0 wa0 : Array UInt16)
     (hl : st.lens = { repr := la0, used := Int32.ofNat 320 }) (hla : la0.size = 320)

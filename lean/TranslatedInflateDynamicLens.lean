@@ -246,37 +246,55 @@ def stL (st0 : State) (la : Array UInt16) : State := { st0 with lens := { repr :
 
 /-- `la` with the `i` places from `h` set to `v`. -/
 def fillL (la : Array UInt16) (h : Nat) (v : UInt16) (i : Nat) : Array UInt16 :=
-  (List.range i).foldl (fun a j => a.set! (h + j) v) la
+  ((List.range la.size).map fun k => if h ≤ k ∧ k < h + i then v else la[k]!).toArray
 
-theorem fillL_size (la : Array UInt16) (h : Nat) (v : UInt16) (i : Nat) : (fillL la h v i).size = la.size :=
-  foldl_set_size (h + ·) (fun _ => v) _ la
+theorem fillL_size (la : Array UInt16) (h : Nat) (v : UInt16) (i : Nat) : (fillL la h v i).size = la.size := by
+  simp [fillL]
 
-theorem fillL_get (la : Array UInt16) (h : Nat) (v : UInt16) (k : Nat) (hk : k < la.size) :
-    ∀ i, (fillL la h v i)[k]! = if h ≤ k ∧ k < h + i then v else la[k]!
-  | 0 => by simp only [fillL, List.range_zero, List.foldl_nil]; split <;> first | omega | rfl
-  | i + 1 => by
-    have ih := fillL_get la h v k hk i
-    simp only [fillL, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil] at ih ⊢
-    rw [set!_get! _ _ _ _ (by rw [foldl_set_size (h + ·) (fun _ => v)]; exact hk), ih]
-    by_cases e : h + i = k
-    · simp only [e, ↓reduceIte, show h ≤ k ∧ k < h + (i + 1) by omega, and_self]
-    · simp only [e, ↓reduceIte]
-      by_cases c : h ≤ k ∧ k < h + i
-      · simp only [c, show h ≤ k ∧ k < h + (i + 1) by omega, and_self, ↓reduceIte]
-      · simp only [c, show ¬ (h ≤ k ∧ k < h + (i + 1)) by omega, ↓reduceIte]
+theorem fillL_get (la : Array UInt16) (h : Nat) (v : UInt16) (k : Nat) (hk : k < la.size) (i : Nat) :
+    (fillL la h v i)[k]! = if h ≤ k ∧ k < h + i then v else la[k]! := by
+  rw [getElem!_pos (fillL la h v i) k (by rw [fillL_size]; exact hk)]
+  simp [fillL]
+
+theorem fillL_zero (la : Array UInt16) (h : Nat) (v : UInt16) : fillL la h v 0 = la := by
+  apply Array.ext (fillL_size la h v 0)
+  intro k h1 h2
+  have := fillL_get la h v k h2 0
+  rw [getElem!_pos _ k h1, getElem!_pos la k h2] at this
+  rw [this]
+  simp only [Nat.add_zero, show ¬ (h ≤ k ∧ k < h) by omega, ↓reduceIte]
+
+/-- The loop's next store. -/
+theorem fillL_succ (la : Array UInt16) (h : Nat) (v : UInt16) (i : Nat) :
+    fillL la h v (i + 1) = (fillL la h v i).set! (h + i) v := by
+  apply Array.ext (by rw [Array.size_set!, fillL_size, fillL_size])
+  intro k h1 h2
+  rw [fillL_size] at h1
+  have e1 := fillL_get la h v k h1 (i + 1)
+  have e2 := set!_get! (fillL la h v i) (h + i) k v (by rw [fillL_size]; exact h1)
+  rw [fillL_get la h v k h1 i] at e2
+  rw [getElem!_pos _ k (by rw [fillL_size]; exact h1)] at e1
+  rw [getElem!_pos _ k h2] at e2
+  rw [e1, e2]
+  by_cases e : h + i = k
+  · simp only [e, ↓reduceIte, show h ≤ k ∧ k < h + (i + 1) by omega, and_self]
+  · simp only [e, ↓reduceIte]
+    by_cases c : h ≤ k ∧ k < h + i
+    · simp only [c, show h ≤ k ∧ k < h + (i + 1) by omega, and_self, ↓reduceIte]
+    · simp only [c, show ¬ (h ≤ k ∧ k < h + (i + 1)) by omega, ↓reduceIte]
 
 theorem rep_loop_yields (st0 : State) (data : ByteArray) (pos b : Nat) (la : Array UInt16) (h : Nat) (v : UInt16)
     (r F : Nat) (H : Mem → Prop) (hla : la.size = 320) (hr : h + r ≤ 320) (hF : r < F) :
     Yields F (Wado.loop (seek (stL st0 la) data pos b, Int32.ofNat h, (0 : Int32)) (repPass v (Int32.ofNat r)))
       (0, (seek (stL st0 (fillL la h v r)) data pos b, Int32.ofNat (h + r), Int32.ofNat r)) H := by
   refine loop_yields _ _ (fun i => (seek (stL st0 (fillL la h v i)) data pos b, Int32.ofNat (h + i), Int32.ofNat i))
-    r F (by simp [fillL]) hF ?_ ?_
+    r F (by simp [fillL_zero]) hF ?_ ?_
   · intro i hi
     simp only [repPass, i32_lt i r (by omega) (by omega), hi, decide_true, Bool.not_true, Bool.false_eq_true,
       ↓reduceIte]
     refine Yields.bind (set_yields _ 320 (by rw [fillL_size, hla]) (by decide) (h + i) F (by omega) v H) ?_
     apply Yields.pure_of_eq
-    simp only [i32_lit, i32_add, fillL, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, Nat.add_assoc]
+    simp only [i32_lit, i32_add, fillL_succ, Nat.add_assoc]
     rfl
   · simp only [repPass, i32_lt r r (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
     exact Yields.pure _ _ _

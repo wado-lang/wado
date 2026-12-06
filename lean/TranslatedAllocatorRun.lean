@@ -194,6 +194,24 @@ def Gave (bs : List Blk) (W : Nat → Nat) (fr : Nat) (mem : Mem) (s r a : Nat) 
     (∀ b, b ∈ bs' ∧ b.used = true ↔ (b ∈ bs ∧ b.used = true) ∨ b = ⟨a, s', true, r⟩) ∧
     (∀ b ∈ bs, b.used = true → b.addr + b.size ≤ a ∨ a + s' ≤ b.addr) ∧ Untouched bs W (wd mem)
 
+/-- The block `Core.unlink` takes out is in no bin after it. -/
+theorem Core.unlinked {bs : List Blk} {xs : List Nat} {W : Nat → Nat} (h : Core bs bins fr xs W) (j i : Nat)
+    (hi : i < (bins j).length) (k : Nat) :
+    nth (bins j) i ∉ (fun k => if k = j then (bins j).eraseIdx i else bins k) k := fun hk => by
+  by_cases hkj : k = j
+  · subst hkj
+    simp only [↓reduceIte] at hk
+    obtain ⟨p, hp, hpi, hpe⟩ := List.mem_eraseIdx_iff_getElem.mp hk
+    rw [nth_lt hi] at hpe
+    exact hpi ((List.Nodup.getElem_inj (h.nodup k)).mp hpe)
+  · simp only [hkj, ↓reduceIte] at hk
+    obtain ⟨B, hB, hBa, -, hBk⟩ := h.member hi
+    obtain ⟨C, hC, hCa, -, hCk⟩ := h.binned k _ hk
+    have := h.align hB; have := h.align hC
+    have := h.own hB hC (o := 0) (o' := 0) (by omega) (by omega) (by omega)
+    subst this
+    exact hkj (hCk.symm.trans hBk)
+
 /-- `fl_unlink` and `fl_carve` of the `i`th block of bin `j`, big enough. -/
 theorem use_ok {bs : List Blk} (mem : Mem) (F : Nat) (W : Nat → Nat) (hW : ∀ c, c % 4 = 0 → wd mem c = W c)
     (h : Core bs bins fr [] W) (hfr : fr ≤ mem.bytes.size) (h32 : mem.bytes.size ≤ 2 ^ 32) (j i : Nat)
@@ -211,19 +229,8 @@ theorem use_ok {bs : List Blk} (mem : Mem) (F : Nat) (W : Nat → Nat) (hW : ∀
   subst hBB
   rw [← hBa] at e1 hc1
   obtain ⟨pre, post, rfl⟩ := List.append_of_mem hB'
-  have hx : ∀ k, B'.addr ∉ (fun k => if k = j then (bins j).eraseIdx i else bins k) k := fun k hk => by
-    by_cases hkj : k = j
-    · subst hkj
-      simp only [↓reduceIte] at hk
-      obtain ⟨p, hp, hpi, hpe⟩ := List.mem_eraseIdx_iff_getElem.mp hk
-      rw [hBa, nth_lt hi] at hpe
-      exact hpi ((List.Nodup.getElem_inj (h.nodup k)).mp hpe)
-    · simp only [hkj, ↓reduceIte] at hk
-      obtain ⟨C, hC, hCa, -, hCk⟩ := h.binned k _ hk
-      have := h.align hC; have := h.align hB'
-      have := h.own hB' hC (o := 0) (o' := 0) (by omega) (by omega) (by omega)
-      subst this
-      exact hkj (hCk.symm.trans hB'k)
+  have hx : ∀ k, B'.addr ∉ (fun k => if k = j then (bins j).eraseIdx i else bins k) k := fun k => by
+    rw [hBa]; exact h.unlinked j i hi k
   have hfr1 : fr ≤ m1.bytes.size := by rw [hs1.1]; exact hfr
   obtain ⟨m2, e2, hs2, s', rest, bins', hss, hrest, hc2, hu2⟩ :=
     carve_ok m1 F (wd m1) (fun _ _ => rfl) hc1 hx hB'u s r hs16 hs32 hsB hfr1 (by rw [hs1.1]; exact h32)
