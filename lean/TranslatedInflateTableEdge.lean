@@ -4,9 +4,13 @@ import TranslatedInflateTableHuffman
 # `inflate_table` on lengths that form no complete code
 
 `inflate_table_empty`: with no length at all, the table's two entries mark an
-invalid code. `inflate_table_rejects`: lengths that ask for more codes than
-there are, or leave some unused outside section 3.2.7's one exception, return
--1 and write nothing.
+invalid code. `inflate_table_oversubscribed` and `inflate_table_incomplete`:
+lengths that ask for more codes than there are, or leave some unused outside
+section 3.2.7's one exception, return -1 and write nothing.
+`inflate_table_one`: that exception, a distance code of one length-1 code.
+
+`check_ok_iff`, `empty_decodes` and `one_decodes` say the spec's check and
+decode agree at each of these edges.
 -/
 
 open Wado Translated Zlib Zlib.Canonical TranslatedInflateBits TranslatedInflateTable TranslatedInflateTableRun
@@ -92,18 +96,11 @@ theorem incomplete_yields (ct d F : Nat) (H : Mem → Prop) (hct : ct < 2 ^ 31) 
   simp only [i32_lit, i32_bne ct 2 hct (by decide), i32_bne d 1 hd (by decide)]
   by_cases h : ct = 2 <;> simp [h]
 
-/-- Lengths that leave codes unused return -1 and write nothing, except for a
-distance code of one length-1 code. -/
-theorem inflate_table_incomplete (ct : Nat) (la : Array UInt16) (nl lo n : Nat) (t : Table) (ts R0 : Nat)
-    (wa : L16) (F : Nat) (H : Mem → Prop)
-    (hla : la.size = nl) (hnl : nl < 2 ^ 31) (hin : lo + n ≤ nl) (hn : n < 2 ^ 15)
-    (hl16 : ∀ s, s < n → la[lo + s]!.toNat < 16) (hR0 : R0 ≤ 15) (hpos : 0 < offOf (cntOf la lo n) 16)
-    (hok : ∀ D, D ≤ 15 → 0 ≤ lft (cntOf la lo n) D) (hleft : 0 < lft (cntOf la lo n) 15)
-    (hone : ¬ (ct = 2 ∧ down (cntOf la lo n) 15 = 1)) (hct : ct < 2 ^ 31) (hF : 2 ^ 16 < F) :
-    Runs F («core:zlib/inflate_table» (Int32.ofNat ct) { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo)
-        (Int32.ofNat n) t (Int32.ofNat ts) (Int32.ofNat R0) wa)
-      (((-1 : Int32), (0 : Int32), (0 : Int32)), t, wa) H H := by
-  inflate_facts
+set_option hygiene false in
+/-- From the start to the test for the distance code of one length-1 code, for
+lengths the Kraft check accepts that leave codes unused. Needs `hok`, `hleft`
+and what `inflate_to_check` needs. -/
+local macro "inflate_to_incomplete" : tactic => `(tactic| (
   inflate_to_check
   refine Runs.bind (Yields.runs (kraft_loop_ok (cntOf la lo n) F default _ _ (by omega)
     ⟨fun a j hj ha => kraft_pass_yields _ a j F _ _ hj ha (hc _), fun _ => kraft_end_yields _ _ F _ _⟩ hok)
@@ -121,7 +118,21 @@ theorem inflate_table_incomplete (ct : Nat) (la : Array UInt16) (nl lo n : Nat) 
   · have h15 : (2 : Int) ^ 15 = 32768 := by decide
     simp only [i32_lit, gt_iff_lt, i32_lt 0 (lft (cntOf la lo n) 15).toNat (by decide) (by omega)]
     simp only [decide_eq_true_iff]; omega
-  refine Runs.bind (Yields.runs (incomplete_yields ct _ F _ hct (by omega)) (fun _ _ => trivial)) ?_
+  refine Runs.bind (Yields.runs (incomplete_yields _ _ F _ (by omega) (by omega)) (fun _ _ => trivial)) ?_))
+
+/-- Lengths that leave codes unused return -1 and write nothing, except for a
+distance code of one length-1 code. -/
+theorem inflate_table_incomplete (ct : Nat) (la : Array UInt16) (nl lo n : Nat) (t : Table) (ts R0 : Nat)
+    (wa : L16) (F : Nat) (H : Mem → Prop)
+    (hla : la.size = nl) (hnl : nl < 2 ^ 31) (hin : lo + n ≤ nl) (hn : n < 2 ^ 15)
+    (hl16 : ∀ s, s < n → la[lo + s]!.toNat < 16) (hR0 : R0 ≤ 15) (hpos : 0 < offOf (cntOf la lo n) 16)
+    (hok : ∀ D, D ≤ 15 → 0 ≤ lft (cntOf la lo n) D) (hleft : 0 < lft (cntOf la lo n) 15)
+    (hone : ¬ (ct = 2 ∧ down (cntOf la lo n) 15 = 1)) (hct : ct < 2 ^ 31) (hF : 2 ^ 16 < F) :
+    Runs F («core:zlib/inflate_table» (Int32.ofNat ct) { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo)
+        (Int32.ofNat n) t (Int32.ofNat ts) (Int32.ofNat R0) wa)
+      (((-1 : Int32), (0 : Int32), (0 : Int32)), t, wa) H H := by
+  inflate_facts
+  inflate_to_incomplete
   refine runs_if_true (by simp only [decide_eq_true_eq]; omega) ?_
   exact Runs.pure _ _ _
 
@@ -199,6 +210,20 @@ theorem offOf_flat (c : Nat → Nat) (hz : ∀ L, 1 < L → L ≤ 15 → c L = 0
     rw [show 2 + (d + 1) = 2 + d + 1 by omega, offOf_succ c _ (by omega), offOf_flat c hz d (by omega),
       hz (2 + d) (by omega) (by omega), Nat.add_zero]
 
+theorem one_facts (c : Nat → Nat) (hone : offOf c 16 = 1) (hc1 : c 1 = 1) :
+    (∀ L, 1 < L → L ≤ 15 → c L = 0) ∧ down c 15 = 1 ∧ blk c 0 = 1 ∧ ∀ R0, rootOf R0 c = 1 := by
+  have hz : ∀ L, 1 < L → L ≤ 15 → c L = 0 := by
+    intro L a b
+    have e1 := offOf_le c 2 L (by omega)
+    have e2 := offOf_le c (L + 1) 16 (by omega)
+    rw [offOf_succ _ L (by omega)] at e2
+    rw [offOf_succ _ 1 (by omega), offOf_one] at e1
+    omega
+  have hd1 : down c 15 = 1 := down_eq _ 1 (Nat.le_refl _) (by omega) 15 (by omega) (fun L a b => hz L a b)
+  have hb1 : blk c 0 = 1 :=
+    blk_eq _ 0 1 (by omega) ⟨by rw [offOf_one]; omega, by rw [offOf_succ _ 1 (Nat.le_refl _), offOf_one]; omega⟩
+  exact ⟨hz, hd1, hb1, fun R0 => by simp only [rootOf, hd1, hb1]; omega⟩
+
 /-- Section 3.2.7's one exception, as the counts say it: a code whose longest
 length is 1 that leaves codes unused has one code. -/
 theorem one_code_iff (c : Nat → Nat) (hleft : 0 < lft c 15) :
@@ -216,28 +241,7 @@ theorem one_code_iff (c : Nat → Nat) (hleft : 0 < lft c 15) :
     have : c 1 = 1 := by omega
     exact ⟨by rw [offOf_flat c hz 14 (by omega)]; exact this, this⟩
   · rintro ⟨ho, hc1⟩
-    have hz : ∀ L, 1 < L → L ≤ 15 → c L = 0 := by
-      intro L a b
-      have e1 := offOf_le c 2 L (by omega)
-      have e2 := offOf_le c (L + 1) 16 (by omega)
-      rw [offOf_succ c L (by omega)] at e2
-      rw [offOf_succ c 1 (by omega), offOf_one] at e1
-      omega
-    exact down_eq c 1 (Nat.le_refl _) (by omega) 15 (by omega) (fun L a b => hz L a b)
-
-theorem one_facts (c : Nat → Nat) (hone : offOf c 16 = 1) (hc1 : c 1 = 1) :
-    (∀ L, 1 < L → L ≤ 15 → c L = 0) ∧ down c 15 = 1 ∧ blk c 0 = 1 ∧ ∀ R0, rootOf R0 c = 1 := by
-  have hz : ∀ L, 1 < L → L ≤ 15 → c L = 0 := by
-    intro L a b
-    have e1 := offOf_le c 2 L (by omega)
-    have e2 := offOf_le c (L + 1) 16 (by omega)
-    rw [offOf_succ _ L (by omega)] at e2
-    rw [offOf_succ _ 1 (by omega), offOf_one] at e1
-    omega
-  have hd1 : down c 15 = 1 := down_eq _ 1 (Nat.le_refl _) (by omega) 15 (by omega) (fun L a b => hz L a b)
-  have hb1 : blk c 0 = 1 :=
-    blk_eq _ 0 1 (by omega) ⟨by rw [offOf_one]; omega, by rw [offOf_succ _ 1 (Nat.le_refl _), offOf_one]; omega⟩
-  exact ⟨hz, hd1, hb1, fun R0 => by simp only [rootOf, hd1, hb1]; omega⟩
+    exact (one_facts c ho hc1).2.1
 
 /-- A distance code of one length-1 code: `inflate_table` writes the code's
 entry at index 0 of a one-bit root table and marks index 1 invalid. -/
@@ -272,24 +276,7 @@ theorem inflate_table_one (la : Array UInt16) (nl lo n : Nat) (t : Table) (ts R0
   have hmn := offOf_cnt_le la lo n 16
   have hsorted := sorted_at la wa0 lo n 0 (by omega) (by omega) (by rw [hwa]; omega)
   inflate_facts
-  inflate_to_check
-  refine Runs.bind (Yields.runs (kraft_loop_ok (cntOf la lo n) F default _ _ (by omega)
-    ⟨fun a j hj ha => kraft_pass_yields _ a j F _ _ hj ha (hc _), fun _ => kraft_end_yields _ _ F _ _⟩ hok)
-    (fun _ _ => trivial)) ?_
-  split
-  rename_i heq
-  cases heq
-  split
-  rename_i heq
-  cases heq
-  refine runs_if_false rfl ?_
-  have hl := lft_le (cntOf la lo n) 15
-  extract_lets
-  refine runs_if_true ?_ ?_
-  · have h15 : (2 : Int) ^ 15 = 32768 := by decide
-    simp only [i32_lit, gt_iff_lt, i32_lt 0 (lft (cntOf la lo n) 15).toNat (by decide) (by omega)]
-    simp only [decide_eq_true_iff]; omega
-  refine Runs.bind (Yields.runs (incomplete_yields 2 _ F _ (by decide) (by omega)) (fun _ _ => trivial)) ?_
+  inflate_to_incomplete
   refine runs_if_false (by simp only [hd1]; decide) ?_
   inflate_sort
   have hsym' : n ≤ if 2 = 0 then 19 else if 2 = 1 then 288 else 32 := by simpa using hsym
