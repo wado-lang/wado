@@ -1095,7 +1095,6 @@ fn version_order(a: &str, b: &str) -> std::cmp::Ordering {
     }
 }
 
-// Join a path dep onto its declarer's dir; `..` is normalized by the filesystem.
 /// A chain of packages that take each other by path, back to the first, in
 /// the graph `takes` maps each package to those it takes by path in.
 fn path_cycle(takes: &BTreeMap<String, BTreeSet<String>>) -> Option<Vec<String>> {
@@ -1128,6 +1127,8 @@ fn path_cycle(takes: &BTreeMap<String, BTreeSet<String>>) -> Option<Vec<String>>
         .find_map(|package| walk(package, takes, &mut Vec::new(), &mut done))
 }
 
+/// `path`, a path dependency, joined onto its declarer's directory `base`;
+/// the filesystem resolves any `..` it holds.
 fn join_base(base: &str, path: &str) -> String {
     if base.is_empty() || is_absolute(path) {
         path.to_string()
