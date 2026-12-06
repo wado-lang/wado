@@ -82,9 +82,10 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
             );
             count += 1;
         } else if let Some(sha) = &package.resolved_ref {
-            let url = split_git_id(&package.id)
-                .ok_or_else(|| CliExit::error(format!("unexpected lock id {:?}", package.id)))?
-                .to_string();
+            let url = package
+                .url
+                .clone()
+                .expect("the resolver records a git package's URL");
             let (version, sha) = (package.version.clone(), sha.clone());
             let directory = package.directory.clone();
             let url_for_msg = url.clone();
@@ -152,14 +153,6 @@ pub(crate) fn split_registry_id(id: &str) -> Option<(&str, &str, &str)> {
     let (registry_url, coordinate) = rest.rsplit_once('/')?;
     let (_namespace, name) = coordinate.split_once(':')?;
     Some((registry_url, coordinate, name))
-}
-
-/// The git URL of a git lock id `git+<url>/<coordinate>`. The coordinate is the
-/// trailing `ns:pkg` segment, so the final `/` splits the URL from it.
-pub(crate) fn split_git_id(id: &str) -> Option<&str> {
-    let rest = id.strip_prefix("git+")?;
-    let (url, _coordinate) = rest.rsplit_once('/')?;
-    Some(url)
 }
 
 #[cfg(test)]

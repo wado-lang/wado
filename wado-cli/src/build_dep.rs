@@ -89,6 +89,7 @@ impl ResolvedBuildDep {
         LockedPackage {
             id: registry_lock_id(&self.registry_url, &self.coordinate),
             version: self.version.clone(),
+            url: None,
             resolved_ref: None,
             directory: None,
             integrity: Some(integrity),

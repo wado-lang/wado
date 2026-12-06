@@ -158,15 +158,33 @@ pub fn registry_lock_id(registry_url: &str, package: &str) -> String {
 }
 
 /// The lock id a git package pins under: its repository's identity, however
-/// the URL is spelled, and its directory there. A URL with no identity is
-/// kept as written.
+/// the URL is spelled, and its directory there. A URL with no identity keeps
+/// its spelling without a scheme or a `user@`, so no id of today reads as one
+/// an older wado wrote (see [`legacy_git_url`]).
 #[must_use]
 pub fn git_lock_id(url: &str, directory: Option<&str>) -> String {
-    let repository = git_identity(url).unwrap_or_else(|| url.to_string());
+    let repository = git_identity(url).unwrap_or_else(|| {
+        let after_scheme = url.split_once("://").map_or(url, |(_, rest)| rest);
+        let after_user = after_scheme
+            .rsplit_once('@')
+            .map_or(after_scheme, |(_, rest)| rest);
+        after_user.trim_matches('/').to_string()
+    });
     match package_directory(directory) {
         Some(directory) => format!("git+{repository}#{directory}"),
         None => format!("git+{repository}"),
     }
+}
+
+/// The repository URL of a git lock id an older wado wrote,
+/// `git+<url as written>/<dependency key>`; `None` for any other id. Only
+/// that form holds a scheme, a `user@` or a leading `/`.
+#[must_use]
+pub fn legacy_git_url(id: &str) -> Option<&str> {
+    let rest = id.strip_prefix("git+")?;
+    let (url, _key) = rest.rsplit_once('/')?;
+    let as_written = url.contains("://") || url.contains('@') || url.starts_with('/');
+    (as_written && !rest.contains('#')).then_some(url)
 }
 
 /// The newest of `candidates` satisfying `specifier`. A candidate that is not
@@ -213,7 +231,7 @@ mod tests {
 
     use super::{
         RegistryComponentNeed, best_matching_version, check_source_package, git_lock_id,
-        key_coordinate, registry_component_need,
+        key_coordinate, legacy_git_url, registry_component_need,
     };
     use crate::Manifest;
 
@@ -336,6 +354,38 @@ mod tests {
             git_lock_id("https://github.com/acme/mono", None),
             "git+github.com/acme/mono"
         );
+        assert_eq!(
+            git_lock_id("https://user@example.com/repo/", None),
+            "git+example.com/repo"
+        );
+    }
+
+    #[test]
+    fn a_legacy_git_lock_id_is_told_from_one_of_today() {
+        for (id, url) in [
+            (
+                "git+https://github.com/acme/mono.git/lib:foo",
+                "https://github.com/acme/mono.git",
+            ),
+            (
+                "git+git@github.com:acme/mono/bare",
+                "git@github.com:acme/mono",
+            ),
+            ("git+/tmp/t/acme/greet/lib:greet", "/tmp/t/acme/greet"),
+        ] {
+            assert_eq!(legacy_git_url(id), Some(url), "{id}");
+        }
+        for url in [
+            "https://github.com/acme/mono",
+            "file:///tmp/t/acme/greet",
+            "https://user@example.com/repo",
+            "not a url",
+        ] {
+            for directory in [None, Some("packages/foo")] {
+                let id = git_lock_id(url, directory);
+                assert_eq!(legacy_git_url(&id), None, "{id}");
+            }
+        }
     }
 
     #[test]

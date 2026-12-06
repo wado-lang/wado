@@ -10,8 +10,8 @@ use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::Mutex;
 
 use wado_manifest::dependency::{
-    RegistryComponentNeed, best_matching_version, git_pins, registry_component_needs_locked,
-    registry_lock_id, registry_pins as locked_registry_pins,
+    RegistryComponentNeed, best_matching_version, git_lock_id, git_pins,
+    registry_component_needs_locked, registry_lock_id, registry_pins as locked_registry_pins,
 };
 use wado_manifest::workspace::{MANIFEST_FILENAME, WORKSPACE_FILENAME, workspace_governs};
 use wado_manifest::{
@@ -450,7 +450,7 @@ fn git_dependency_entry(
     files: &dyn PackageFiles,
     cache_root: Option<&Path>,
 ) -> Result<PathBuf, String> {
-    let id = format!("git+{url}/{name}");
+    let id = git_lock_id(url, directory);
     let (version, resolved_ref) = locked
         .get(&id)
         .ok_or_else(|| format!("no `wado.lock` entry for {name:?}; run `wado update`"))?;
@@ -481,7 +481,7 @@ fn git_dependency_entry(
 /// the workspace.
 pub fn lock_dir(manifest_dir: &Path, files: &dyn PackageFiles) -> Result<PathBuf, String> {
     let Some((workspace_dir, _)) = governing_workspace(manifest_dir, files) else {
-        return Ok(manifest_dir.to_path_buf());
+        return Ok(normalize_path(&absolutize(manifest_dir)));
     };
     let own = manifest_dir.join(LOCK_FILENAME);
     if files.find(&own).is_some() {
@@ -699,7 +699,10 @@ mod tests {
             .path()
             .join(wado_manifest::cache::git_checkout_ready_relative(&relative));
         std::fs::write(&checkout_marker, "").unwrap();
-        let locked = BTreeMap::from([(format!("git+{url}/foo"), (version.to_string(), sha))]);
+        let locked = BTreeMap::from([(
+            git_lock_id(url, Some("pkgs/foo")),
+            (version.to_string(), sha),
+        )]);
         let source = DependencySource::Git {
             url: url.to_string(),
             pin: wado_manifest::GitPin::Ref("main".to_string()),

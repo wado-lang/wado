@@ -9,7 +9,7 @@ use wado_lsp::host::discovery::{
     resolve_member_manifest, slash_separated,
 };
 use wado_manifest::{
-    LOCK_FILENAME, MANIFEST_FILENAME, Manifest, ManifestError, WORKSPACE_FILENAME,
+    LOCK_FILENAME, LockFile, MANIFEST_FILENAME, Manifest, ManifestError, WORKSPACE_FILENAME,
     WorkspaceManifest,
 };
 use wado_path_pattern::PathPattern;
@@ -151,6 +151,16 @@ impl LockScope {
             lines.push_str(&format!("{relative}\0{}\n", manifest.deps_hash()));
         }
         Integrity::of(lines.as_bytes()).to_string()
+    }
+
+    /// A lock for this scope that pins nothing yet.
+    pub fn empty_lock(&self) -> LockFile {
+        LockFile {
+            deps_hash: self.deps_hash(),
+            packages: Vec::new(),
+            build_dependencies: Vec::new(),
+            remotes: Vec::new(),
+        }
     }
 }
 

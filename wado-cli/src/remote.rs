@@ -607,15 +607,9 @@ fn record_pin(
 ) -> Result<(), SourceError> {
     let mut lock_file = match lock_file {
         Some(lock_file) => lock_file,
-        None => LockFile {
-            version: 1,
-            deps_hash: LockScope::at(root.to_path_buf())
-                .map_err(|message| lock_error(root, message))?
-                .deps_hash(),
-            packages: Vec::new(),
-            build_dependencies: Vec::new(),
-            remotes: Vec::new(),
-        },
+        None => LockScope::at(root.to_path_buf())
+            .map_err(|message| lock_error(root, message))?
+            .empty_lock(),
     };
     lock_file.remotes.push(LockedRemote {
         url: url.to_string(),

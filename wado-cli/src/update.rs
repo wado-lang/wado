@@ -86,11 +86,9 @@ pub(crate) async fn write_lock(scope: &LockScope) -> Result<(PathBuf, usize), St
     // A remote pin is dropped: the next build records what it reads then, as
     // only a build knows how far a Kiln probe reads.
     let lock = LockFile {
-        version: 1,
-        deps_hash: scope.deps_hash(),
         packages,
         build_dependencies,
-        remotes: Vec::new(),
+        ..scope.empty_lock()
     };
     let _held = hold_lock_file(&scope.dir).map_err(|e| format!("holding wado.lock: {e}"))?;
     write_atomic(&lock_path, lock.to_toml().as_bytes())
@@ -130,13 +128,9 @@ pub(crate) fn record_resolved(lock: &RootLock, run: &RunCache) -> Result<(), Str
         Ok(text) => text
             .parse::<LockFile>()
             .map_err(|e| format!("{}: {e}", path.display()))?,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => LockFile {
-            version: 1,
-            deps_hash: LockScope::at(dir.to_path_buf())?.deps_hash(),
-            packages: Vec::new(),
-            build_dependencies: Vec::new(),
-            remotes: Vec::new(),
-        },
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            LockScope::at(dir.to_path_buf())?.empty_lock()
+        }
         Err(e) => return Err(format!("{}: {e}", path.display())),
     };
     let mut added = Vec::new();
@@ -160,17 +154,20 @@ pub(crate) fn record_resolved(lock: &RootLock, run: &RunCache) -> Result<(), Str
     Ok(())
 }
 
-/// Write afresh the lock pinning the package that holds `dir` where it cannot
-/// be read, best effort: a merge conflict or a hand edit leaves one, and its
-/// remote pins are recorded again by what the next build reads. Where the
-/// dependencies cannot be resolved, the lock is removed, since it pinned
-/// nothing a build could read.
+/// Refresh the lock pinning the package that holds `dir`, warning that it did,
+/// where an older wado wrote it or it cannot be read.
+///
+/// What an older wado wrote is written back as migrated, pins and all. One
+/// that cannot be read is written afresh, best effort: a merge conflict or a
+/// hand edit leaves one, and its remote pins are recorded again by what the
+/// next build reads. Where the dependencies cannot be resolved, the lock is
+/// removed, since it pinned nothing a build could read.
 ///
 /// # Errors
 ///
 /// The lock's place or its packages cannot be read, or the lock cannot be
-/// removed.
-pub(crate) async fn refresh_unreadable_lock(dir: &Path) -> Result<(), String> {
+/// written or removed.
+pub(crate) async fn refresh_lock(dir: &Path) -> Result<(), String> {
     let Some(root) = nearest_manifest_dir(dir, &Disk) else {
         return Ok(());
     };
@@ -179,8 +176,18 @@ pub(crate) async fn refresh_unreadable_lock(dir: &Path) -> Result<(), String> {
     let reason = match fs::read_to_string(&path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(e) => e.to_string(),
-        Ok(text) => match text.parse::<LockFile>() {
-            Ok(_) => return Ok(()),
+        Ok(text) => match LockFile::parse_migrating(&text) {
+            Ok((_, false)) => return Ok(()),
+            Ok((lock, true)) => {
+                let _held = hold_lock_file(&lock_dir)?;
+                write_atomic(&path, lock.to_toml().as_bytes())
+                    .map_err(|e| format!("writing {}: {e}", path.display()))?;
+                eprintln!(
+                    "warning: refreshed {} (migrated from an older wado)",
+                    path.display()
+                );
+                return Ok(());
+            }
             Err(e) => e.to_string(),
         },
     };

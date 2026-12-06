@@ -109,6 +109,102 @@ fn git_dependency_resolves_fetches_and_runs() {
         .success();
 }
 
+/// A lock an older wado wrote, with a `version` header and a git id naming the
+/// repository by its URL as written, is migrated and written back, pins kept:
+/// the build stays on the locked commit though the branch moved on.
+#[test]
+fn a_lock_an_older_wado_wrote_is_migrated_with_its_pins() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let cache = root.join("wado-cache");
+    let greet = root.join("greet");
+    fs::create_dir_all(greet.join("src")).unwrap();
+    fs::write(
+        greet.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"greet\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
+    )
+    .unwrap();
+    let commit = |greeting: &str| {
+        fs::write(
+            greet.join("src/lib.wado"),
+            format!("pub fn hello() -> String {{\n    return \"{greeting}\";\n}}\n"),
+        )
+        .unwrap();
+        git(&greet, &["add", "-A"]);
+        git(&greet, &["commit", "-q", "-m", greeting]);
+        let out = Command::new("git")
+            .current_dir(&greet)
+            .args(["rev-parse", "HEAD"])
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    git(&greet, &["init", "-q", "-b", "main"]);
+    let locked_sha = commit("hello from the locked commit");
+    let url = format!("file://{}", greet.display());
+
+    let app = root.join("app");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::write(
+        app.join("wado.toml"),
+        format!(
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+             [dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"
+        ),
+    )
+    .unwrap();
+    fs::write(
+        app.join("src/main.wado"),
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { hello } from \"lib:greet\";\n\n\
+         export fn run() with Stdout {\n    println(hello());\n}\n",
+    )
+    .unwrap();
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .arg("update")
+        .assert()
+        .success();
+    let deps_hash = fs::read_to_string(app.join("wado.lock"))
+        .unwrap()
+        .parse::<wado_manifest::LockFile>()
+        .unwrap()
+        .deps_hash;
+    fs::write(
+        app.join("wado.lock"),
+        format!(
+            "version = 1\ndeps-hash = \"{deps_hash}\"\n\n[[package]]\n\
+             id = \"git+{url}/lib:greet\"\nversion = \"0.1.0\"\n\
+             resolved-ref = \"{locked_sha}\"\ndeps = []\n"
+        ),
+    )
+    .unwrap();
+    commit("hello from a later commit");
+
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hello from the locked commit"))
+        .stderr(predicate::str::contains("migrated from an older wado"));
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    let expected_id = wado_manifest::dependency::git_lock_id(&url, None);
+    assert!(lock.contains(&format!("id = \"{expected_id}\"")), "{lock}");
+    assert!(lock.contains(&format!("url = \"{url}\"")), "{lock}");
+    assert!(lock.contains(&locked_sha), "{lock}");
+    assert!(!lock.contains("version = 1"), "{lock}");
+
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hello from the locked commit"))
+        .stderr(predicate::str::contains("warning").not());
+}
+
 /// A path dependency's own git dependency is pinned by the consumer's lock and
 /// materialized by its build, as the consumer's own is.
 #[test]
@@ -129,7 +225,7 @@ fn an_undeclared_packages_git_dependency_is_materialized() {
     let (_tmp, app, cache, run) = run_through_mid("", "../../mid/src/lib.wado");
     run.stderr(predicate::str::contains("warning: refreshed"));
     let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
-    assert!(lock.contains("/lib:greet\""), "{lock}");
+    assert!(lock.contains("/greet\"\n"), "{lock}");
     wado_in(&app)
         .env("WADO_ROOT", &cache)
         .args(["run", "src/main.wado"])

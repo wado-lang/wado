@@ -21,7 +21,7 @@ use pubgrub::{
     resolve as pubgrub_solve,
 };
 
-use crate::dependency::registry_lock_id;
+use crate::dependency::{git_lock_id, registry_lock_id};
 use crate::lockfile::LockedPackage;
 use crate::manifest::{Dependency, DependencySource, GitPin, Manifest, registry_url};
 use crate::provider::{DependencyProvider, ProviderError};
@@ -131,6 +131,7 @@ struct VerData {
     edges: Vec<Edge>,
     world: IndexMap<String, String>,
     integrity: Option<String>,
+    url: Option<String>,
     resolved_ref: Option<String>,
     directory: Option<String>,
 }
@@ -259,7 +260,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                         pin,
                         directory,
                     } => {
-                        let id = format!("git+{url}/{key}");
+                        let id = git_lock_id(url, directory.as_deref());
                         let req = match pin {
                             GitPin::Version(v) => Some(parse_req(key, v)?),
                             GitPin::Ref(_) => None,
@@ -440,6 +441,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     edges,
                     world: world_of(&info.manifest),
                     integrity: Some(info.integrity),
+                    url: None,
                     resolved_ref: None,
                     directory: None,
                 })
@@ -452,7 +454,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     .await
                     .map_err(ResolveError::Provider)?;
                 let base = Base::Git {
-                    url,
+                    url: url.clone(),
                     version: version.clone(),
                     sha: sha.clone(),
                     directory: directory.clone().unwrap_or_default(),
@@ -464,6 +466,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     edges,
                     world: world_of(&manifest),
                     integrity: None,
+                    url: Some(url),
                     resolved_ref: Some(sha),
                     directory,
                 })
@@ -520,6 +523,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                 LockedPackage {
                     id: id.clone(),
                     version: version.to_string(),
+                    url: data.url.clone(),
                     resolved_ref: data.resolved_ref.clone(),
                     directory: data.directory.clone(),
                     integrity: data.integrity.clone(),
@@ -1123,7 +1127,8 @@ version = "0.1.0"
             let locked = resolve(&manifest, &provider).await.unwrap();
             assert_eq!(locked.len(), 1, "{locked:?}");
             let p = &locked[0];
-            assert_eq!(p.id, "git+https://github.com/user/router.git/user:router");
+            assert_eq!(p.id, "git+github.com/user/router");
+            assert_eq!(p.url.as_deref(), Some("https://github.com/user/router.git"));
             assert_eq!(p.version, "1.2.0");
             assert_eq!(p.resolved_ref.as_deref(), Some("bbbb2222"));
             assert!(p.integrity.is_none());

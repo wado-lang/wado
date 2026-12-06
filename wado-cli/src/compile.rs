@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use wado_manifest::dependency::git_lock_id;
 use wado_manifest::{DependencySource, MANIFEST_FILENAME, MetadataSection, registry_url};
 
 use lexopt::Arg::Value;
@@ -33,7 +34,7 @@ use crate::manifest::{DiscoveryError, absolute, manifest_in, openable_dir};
 use crate::metadata_embed::{clean_git_revision, embed_metadata_sections};
 use crate::registry::FilesystemProvider;
 use crate::run_cache::RunCache;
-use crate::update::{record_resolved, refresh_unreadable_lock};
+use crate::update::{record_resolved, refresh_lock};
 use crate::wit::default_interface_name;
 use wado_compiler::world_registry::WorldSurface;
 use wado_host::kiln::driver::{
@@ -586,7 +587,7 @@ async fn manifest_and_component_index(
     // Acquire for every package of the build, the consumer's and each source
     // dependency's at any depth, inline ones included, before indexing it, so
     // the offline pass finds their git worktrees warm.
-    refresh_unreadable_lock(project.map_or(base_path, |p| &p.root)).await?;
+    refresh_lock(project.map_or(base_path, |p| &p.root)).await?;
     let (lock, mut index) = match project {
         Some(project) => {
             let lock = RootLock::of(&project.root, files);
@@ -787,17 +788,15 @@ async fn materialize_git_dependencies(
     root: &Path,
     lock: &RootLock,
 ) -> Result<(), String> {
-    let git_id = |name: &str, url: &str| format!("git+{url}/{name}");
     let mut locked = lock.git_pins()?;
-    let unpinned = manifest
-        .dependencies
-        .iter()
-        .any(|(name, dep)| match &dep.source {
-            DependencySource::Git { url, .. } => !locked.contains_key(&git_id(name, url)),
-            DependencySource::Path { .. }
-            | DependencySource::Registry { .. }
-            | DependencySource::Workspace => false,
-        });
+    let unpinned = manifest.dependencies.values().any(|dep| match &dep.source {
+        DependencySource::Git { url, directory, .. } => {
+            !locked.contains_key(&git_lock_id(url, directory.as_deref()))
+        }
+        DependencySource::Path { .. }
+        | DependencySource::Registry { .. }
+        | DependencySource::Workspace => false,
+    });
     if unpinned {
         let provider = FilesystemProvider::new(root.to_path_buf());
         let resolved = wado_manifest::resolve(manifest, &provider)
@@ -810,7 +809,7 @@ async fn materialize_git_dependencies(
         let DependencySource::Git { url, directory, .. } = &dep.source else {
             continue;
         };
-        let (version, sha) = &locked[&git_id(name, url)];
+        let (version, sha) = &locked[&git_lock_id(url, directory.as_deref())];
         let (url, version, sha, directory) =
             (url.clone(), version.clone(), sha.clone(), directory.clone());
         joined(
