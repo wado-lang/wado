@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796516565327,
+  "lastUpdate": 1796527526701,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -87901,6 +87901,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 332792,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fadb374e2eb55ffc637e5770a04794bb896e35c0",
+          "message": "Merge pull request #2910 from wado-lang/loam/shared-bytes\n\nperf(loam): compute gpt-oss-20b's missing experts on workers",
+          "timestamp": "2026-12-06T12:06:44+09:00",
+          "tree_id": "dbbaf07f389853ddf36c8f690be5c9b16e655967",
+          "url": "https://github.com/wado-lang/wado/commit/fadb374e2eb55ffc637e5770a04794bb896e35c0"
+        },
+        "date": 1796527526207,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3499,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7732,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27574,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333553,
             "unit": "bytes"
           }
         ]
