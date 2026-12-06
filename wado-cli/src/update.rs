@@ -518,7 +518,7 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    use crate::fingerprint::InputKey;
+    use crate::fingerprint::{Input, InputKey};
     use wado_lsp::host::discovery::absolutize;
 
     // A lock is written only once the scope's members are found: a workspace
@@ -692,6 +692,33 @@ mod tests {
                 "{read} not among {reads:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_member_a_glob_newly_matches_changes_what_a_build_read() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = tmp.path();
+        let member = |name: &str| {
+            fs::create_dir(ws.join(name)).unwrap();
+            fs::write(
+                ws.join(name).join("wado.toml"),
+                format!("[package]\nnamespace = \"acme\"\nname = \"{name}\"\nversion = \"0.1.0\"\n"),
+            )
+            .unwrap();
+        };
+        fs::write(
+            ws.join("wado-workspace.toml"),
+            "[workspace]\nmembers = [\"*\"]\n",
+        )
+        .unwrap();
+        member("a");
+        let run = RunCache::new().scoped();
+        futures::executor::block_on(keep_generator_pins(&ws.join("a"), &run, &BTreeSet::new()))
+            .unwrap();
+        let reads = run.reads().expect("tracked");
+        assert!(reads.iter().all(Input::unchanged), "{reads:?}");
+        member("b");
+        assert!(!reads.iter().all(Input::unchanged), "{reads:?}");
     }
 
     #[test]

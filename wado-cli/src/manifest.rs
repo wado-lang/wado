@@ -76,7 +76,7 @@ pub fn discover(
 /// The workspace manifest cannot be read.
 fn package_dirs(dir: &Path, files: &dyn PackageFiles) -> Result<Vec<PathBuf>, String> {
     Ok(match workspace_in(dir, files).map_err(|e| e.to_string())? {
-        Some(workspace) => workspace_member_dirs(dir, &workspace.workspace.members)?,
+        Some(workspace) => workspace_member_dirs(dir, &workspace.workspace.members, files)?,
         None => vec![dir.to_path_buf()],
     })
 }
@@ -341,7 +341,8 @@ fn own_manifest_declares_license_slot(content: &str) -> bool {
 /// directories below it that some `members` pattern matches and that hold a
 /// `wado.toml`. The walk enters only directories a pattern leads through,
 /// following symbolic links as `workspace_governs` reads a path, and never a
-/// directory its own path already passed through.
+/// directory its own path already passed through. It lists each directory and
+/// looks for each `wado.toml` through `files`.
 ///
 /// # Errors
 ///
@@ -350,6 +351,7 @@ fn own_manifest_declares_license_slot(content: &str) -> bool {
 pub(crate) fn workspace_member_dirs(
     root_dir: &Path,
     members: &[String],
+    files: &dyn PackageFiles,
 ) -> Result<Vec<PathBuf>, String> {
     let patterns: Vec<PathPattern> = members
         .iter()
@@ -368,16 +370,13 @@ pub(crate) fn workspace_member_dirs(
             continue;
         }
         let passed = Rc::new(passed.iter().cloned().chain([canon]).collect::<Vec<_>>());
-        for entry in fs::read_dir(&dir).map_err(unlisted)? {
-            let entry = entry.map_err(unlisted)?;
-            if !entry.path().is_dir() {
-                continue;
-            }
-            let child = rel.join(entry.file_name());
+        for name in files.subdirs(&dir).map_err(unlisted)? {
+            let child = rel.join(&name);
+            let path = dir.join(&name);
             if patterns.iter().any(|p| p.matches(&child))
-                && entry.path().join(MANIFEST_FILENAME).is_file()
+                && files.find(&path.join(MANIFEST_FILENAME)).is_some()
             {
-                dirs.push(entry.path());
+                dirs.push(path);
             }
             pending.push((child, passed.clone()));
         }
@@ -1073,7 +1072,7 @@ authors = ["Alice"]
             "[package]\nname = \"b\"\n",
         );
         fs::create_dir_all(tmp.path().join("packages/empty")).unwrap();
-        let dirs = workspace_member_dirs(tmp.path(), &["packages/*".to_string()]).unwrap();
+        let dirs = workspace_member_dirs(tmp.path(), &["packages/*".to_string()], &Disk).unwrap();
         assert_eq!(
             dirs,
             vec![tmp.path().join("packages/a"), tmp.path().join("packages/b")]
@@ -1090,7 +1089,7 @@ authors = ["Alice"]
             &root.join("packages/a/wado.toml"),
             "[package]\nname = \"a\"\n",
         );
-        let dirs = workspace_member_dirs(&root, &["packages/*".to_string()]).unwrap();
+        let dirs = workspace_member_dirs(&root, &["packages/*".to_string()], &Disk).unwrap();
         assert_eq!(dirs, vec![root.join("packages/a")]);
     }
 
@@ -1103,7 +1102,7 @@ authors = ["Alice"]
                 "[package]\nname = \"m\"\n",
             );
         }
-        let dirs = workspace_member_dirs(tmp.path(), &["packages/**".to_string()]).unwrap();
+        let dirs = workspace_member_dirs(tmp.path(), &["packages/**".to_string()], &Disk).unwrap();
         assert_eq!(
             dirs,
             vec![
@@ -1127,7 +1126,7 @@ authors = ["Alice"]
         fs::create_dir_all(root.join("packages")).unwrap();
         std::os::unix::fs::symlink(root.join("shared/a"), root.join("packages/a")).unwrap();
         std::os::unix::fs::symlink(root, root.join("packages/loop")).unwrap();
-        let dirs = workspace_member_dirs(root, &["packages/**".to_string()]).unwrap();
+        let dirs = workspace_member_dirs(root, &["packages/**".to_string()], &Disk).unwrap();
         assert_eq!(dirs, vec![root.join("packages/a")]);
     }
 
@@ -1145,7 +1144,8 @@ authors = ["Alice"]
         }
         std::os::unix::fs::symlink(root.join("shared"), root.join("a")).unwrap();
         std::os::unix::fs::symlink(root.join("shared"), root.join("b")).unwrap();
-        let dirs = workspace_member_dirs(root, &["a/x".to_string(), "b/y".to_string()]).unwrap();
+        let dirs =
+            workspace_member_dirs(root, &["a/x".to_string(), "b/y".to_string()], &Disk).unwrap();
         assert_eq!(dirs, vec![root.join("a/x"), root.join("b/y")]);
     }
 

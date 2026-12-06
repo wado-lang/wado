@@ -5,6 +5,7 @@
 //! out what is there happens here, inside the host a browser never runs.
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::io;
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::Mutex;
@@ -42,6 +43,33 @@ pub trait PackageFiles: Sync {
             read => Some(read),
         }
     }
+
+    /// The names of the directories in `dir`, as [`subdirs_of`] lists them.
+    ///
+    /// # Errors
+    ///
+    /// Whatever listing `dir` fails with.
+    fn subdirs(&self, dir: &Path) -> io::Result<Vec<OsString>> {
+        subdirs_of(dir)
+    }
+}
+
+/// The names of the directories in `dir`, a symbolic link to one included,
+/// sorted.
+///
+/// # Errors
+///
+/// Whatever listing `dir` fails with.
+pub fn subdirs_of(dir: &Path) -> io::Result<Vec<OsString>> {
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry.path().is_dir() {
+            names.push(entry.file_name());
+        }
+    }
+    names.sort();
+    Ok(names)
 }
 
 /// The files as the disk holds them, recorded nowhere.
