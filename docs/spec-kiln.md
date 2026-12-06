@@ -69,7 +69,7 @@ use calc from "./Calc.g4"
     with {
         generator: {
             module: "wado-lang:gale",
-            options: { highlight: false, trace: false },
+            options: { trace: false, prediction: "exact" },
         },
     };
 ```
@@ -326,7 +326,7 @@ used only at build time and apart from the program's `[dependencies]`:
 
 ```toml
 [build-dependencies]
-"wado-lang:gale" = { version = "^0.0.9" }
+"wado-lang:gale" = { version = "^0.0.46" }
 ```
 
 A generator named by a relative path needs no entry. The path names its entry
