@@ -185,11 +185,12 @@ impl ExpertsOnHost {
             _::Gated => 2,
             _::Down => 1,
         };
-        let mut values: List<f32> = [];
-        for let row of rows {
-            values.extend(row);
+        let width = rows[0].len();
+        let each = row_bytes(width);
+        let mut flat = LinearArray::<u8>::filled(each * rows.len(), 0);
+        for let [i, row] of rows.into_iter().enumerate() {
+            flat.copy_from(i * each, &QuantizedRow::of(row).bytes, 0, each);
         }
-        let flat = LinearArray::from_slice(&values).cast::<u8>();
         let mut pending: List<AsyncCall<Result<Message, RequestError>>> = [];
         for let w of 0..<self.workers.len() {
             let [_, count] = rows_of(shape.rows, self.workers.len(), w);
@@ -199,7 +200,7 @@ impl ExpertsOnHost {
                 at: *at,
                 shape: ProjectionShape { ..shape, rows: count },
                 experts: *experts,
-                width: rows[0].len(),
+                width,
                 picks: *picks,
             };
             let mut message = encode(&Request::Work(work)).unwrap();
@@ -335,9 +336,10 @@ enum Stage {
 
 /// `stage` for each of the rows of `width` that the message's buffer carries,
 /// through its expert in `picks`, from the worker's rows of the projection at
-/// `at` of `layer`. The rows, and the values answered, travel as little-endian
-/// f32 in a buffer: encoded as a message's bytes, they cost a round of six
-/// workers ten times as much.
+/// `at` of `layer`. The rows travel quantized, as `QuantizedRow::of` lays them,
+/// so that the host quantizes each once rather than every worker, and the
+/// values answered as little-endian f32: encoded as a message's bytes, they
+/// cost a round of six workers ten times as much.
 struct Work {
     stage: Stage,
     layer: HostLayer,
@@ -360,7 +362,8 @@ fn answered(request: Message) -> Message with SharedBytes {
             encode(&0).unwrap();
         },
         Work(w) => {
-            let out = LinearArray::from_slice(&HELD.computed(&w, &floats_of(&request.buffers[0]))).cast::<u8>();
+            let rows = &request.buffers[0];
+            let out = LinearArray::from_slice(&HELD.computed(&w, &rows.read(0, rows.len()))).cast::<u8>();
             Message {
                 bytes: [],
                 buffers: [SharedBytes::new(&out)],
@@ -391,13 +394,14 @@ fn copied(buffer: &SharedBytes) -> LinearArray64<u8> with SharedBytes {
 }
 
 impl ExpertsOnHost {
-    /// What `work` asks of the rows held for `rows`, one stretch of values for
-    /// each row.
-    fn computed(&self, work: &Work, rows: &List<f32>) -> List<f32> {
+    /// What `work` asks of the rows held for `rows`, the bytes of a
+    /// `QuantizedRow` for each pick, one stretch of values for each row.
+    fn computed(&self, work: &Work, rows: &ByteList) -> List<f32> {
         let p = self.projection(&work.at, work.shape, work.layer);
+        let each = row_bytes(work.width);
         let mut out: List<f32> = [];
         for let i of 0..<work.picks.len() {
-            let x = QuantizedRow::of(&rows[i * work.width..<(i + 1) * work.width].to_list());
+            let x = QuantizedRow::read(rows, i * each, work.width);
             out.extend(&match work.stage {
                 _::Gated => gated(&p, work.picks[i], &x, &work.experts),
                 _::Down => product(&p, work.picks[i], &x),
@@ -414,11 +418,12 @@ global LARGEST: f32 = 16383.0;
 /// `v` stand for `v · scale`. A block's 64 bytes hold the values' `high` at
 /// its even places, then at its odd ones, then their `low` likewise, as a
 /// weight's byte holds an even place in its low bits and the next in its high
-/// bits. `sums` holds each block's values summed in its first lane.
+/// bits. Each block's values summed follow in its first lane of 16 bytes,
+/// then each block's scale. The bytes are one block, so a worker takes a row
+/// as the host quantized it.
 affine struct QuantizedRow {
-    values: LinearArray<u8>,
-    scales: List<f32>,
-    sums: LinearArray<u8>,
+    bytes: LinearArray<u8>,
+    blocks: i32,
 }
 
 impl QuantizedRow {
@@ -426,9 +431,7 @@ impl QuantizedRow {
         contract x.len() % BLOCK == 0, "a row spans whole blocks"
     {
         let blocks = x.len() / BLOCK;
-        let mut values = LinearArray::<u8>::filled(2 * x.len(), 0);
-        let mut scales = List::<f32>::filled(blocks, 0.0);
-        let mut sums = LinearArray::<u8>::filled(16 * blocks, 0);
+        let mut row = QuantizedRow { bytes: LinearArray::<u8>::filled(row_bytes(x.len()), 0), blocks };
         for let b of 0..<blocks {
             let first = b * BLOCK;
             let mut largest: f32 = 0.0;
@@ -439,30 +442,61 @@ impl QuantizedRow {
                 continue;
             }
             let scale = largest / LARGEST;
-            scales[b] = scale;
+            row.bytes.store_at::<f32>(row.scale_at(b), scale);
             let mut sum = 0;
             for let i of 0..<BLOCK {
                 let v = f32::round(x[first + i] / scale) as i32;
                 let place = 2 * first + if i % 2 == 0 { i / 2 } else { BLOB + i / 2 };
-                values[place] = (v >> 7) as u8;
-                values[place + BLOCK] = (v & 127) as u8;
+                row.bytes[place] = (v >> 7) as u8;
+                row.bytes[place + BLOCK] = (v & 127) as u8;
                 sum += v;
             }
-            sums.store_at::<i32>(16 * b, sum);
+            row.bytes.store_at::<i32>(row.sum_at(b), sum);
         }
-        return QuantizedRow { values, scales, sums };
+        return row;
     }
 
-    /// The 16 bytes of `values` from `at`.
-    fn at(&self, at: i32) -> i8x16 {
-        return unchecked self.values.load_at::<v128>(at) as i8x16;
+    /// The row of `width` values `bytes` holds from `from`, as `of` lays one.
+    fn read(bytes: &ByteList, from: i32, width: i32) -> QuantizedRow {
+        return QuantizedRow {
+            bytes: LinearArray::<u8>::of_bytes(bytes, from, row_bytes(width)),
+            blocks: width / BLOCK,
+        };
     }
+
+    /// The 16 bytes of the values from `at`.
+    fn at(&self, at: i32) -> i8x16 {
+        return unchecked self.bytes.load_at::<v128>(at) as i8x16;
+    }
+
+    /// Where block `b`'s sum is, in the first lane of 16 bytes.
+    fn sum_at(&self, b: i32) -> i32 {
+        return 2 * BLOCK * self.blocks + 16 * b;
+    }
+
+    /// Where block `b`'s scale is.
+    fn scale_at(&self, b: i32) -> i32 {
+        return 2 * BLOCK * self.blocks + 16 * self.blocks + 4 * b;
+    }
+
+    fn sums(&self, b: i32) -> i32x4 {
+        return unchecked self.bytes.load_at::<v128>(self.sum_at(b)) as i32x4;
+    }
+
+    fn scale(&self, b: i32) -> f32 {
+        return unchecked self.bytes.load_at::<f32>(self.scale_at(b));
+    }
+}
+
+/// The bytes `QuantizedRow::of` lays a row of `width` values in.
+fn row_bytes(width: i32) -> i32 {
+    return 2 * width + 20 * (width / BLOCK);
 }
 
 /// Each row of expert `expert`'s weight in `p` times `x`, plus its bias.
 fn product(p: &HostProjection, expert: i32, x: &QuantizedRow) -> List<f32> {
     let shape = &p.shape;
-    assert shape.blob == BLOB && shape.blocks == x.scales.len(), "the row spans the weight's blocks";
+    assert shape.blob == BLOB && shape.blocks == x.blocks, "the row spans the weight's blocks";
     assert shape.rows % ROWS_AT_ONCE == 0, "a projection's rows come in fours";
     let blocks = shape.blocks as i64;
     let mut out = List::<f32>::filled(shape.rows, 0.0);
@@ -484,8 +518,8 @@ fn product(p: &HostProjection, expert: i32, x: &QuantizedRow) -> List<f32> {
                 x.at(at + BLOCK),
                 x.at(at + BLOCK + BLOB),
             ];
-            let sums = unchecked x.sums.load_at::<v128>(16 * b) as i32x4;
-            let x_scale = unchecked x.scales[b];
+            let sums = x.sums(b);
+            let x_scale = x.scale(b);
             let block = row * blocks + b as i64;
             let scaled = |n: i32| -> f32x4 {
                 let offset = sums * i32x4::splat(zero_point(p, row + n as i64, b));
