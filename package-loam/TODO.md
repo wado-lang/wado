@@ -18,9 +18,9 @@ The devices keep in step. An item is finished on `Cpu`, `WebGpuBackend` and
 beside the roadmap and holds no item up.
 
 1. [ ] gpt-oss-20b at speed. Finished when Loam's `WebGpuBackend` generates
-   tokens on the RTX 4060 Ti at least 1/1.5 times as fast as the fastest of
-   llama.cpp's Vulkan arms
-   ([measured](./benchmark/README.md#gpt-oss-20b)). Loading the model is not
+   tokens on the RTX 4060 Ti with the latency of the fastest of llama.cpp's
+   Vulkan arms ([measured](./benchmark/README.md#gpt-oss-20b)). Loading the
+   model is not
    timed. [The Experts on WebGPU](./docs/experts-on-webgpu.md) sketches
    making a pass cheap on the host, and [Experts on the CPU](./docs/cpu-experts.md)
    computing the experts the device lacks.

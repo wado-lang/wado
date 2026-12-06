@@ -1,7 +1,7 @@
 # Experts on the CPU
 
-A design sketch for roadmap item 1 of [TODO.md](../TODO.md): gpt-oss-20b at
-1/1.5 of llama.cpp's speed on the RTX 4060 Ti. The GPU holds as many experts as
+A design sketch for roadmap item 1 of [TODO.md](../TODO.md): gpt-oss-20b with
+llama.cpp's latency on the RTX 4060 Ti. The GPU holds as many experts as
 its budget allows. Today an expert it lacks is written into a pool slot before
 the layer runs. Under this design, the CPU computes that expert where the bytes
 already are, and only the expert's input and output cross PCIe.
@@ -93,10 +93,9 @@ computing.
 
 ## The budget
 
-The target is 1/1.5 of llama.cpp's 40.38 tokens/s, which is 26.9 tokens/s. At
-5 GB the GPU lacks 19.2% of 96 picks, 18.4 experts. At the 4.68 GB/s a whole
-expert runs at, one core computing them all takes 148% of a token's budget at
-that target, so one core cannot compute every miss: a step writes most of them
+The target is llama.cpp's latency. At 5 GB the GPU lacks 19.2% of 96 picks,
+18.4 experts. At the 4.68 GB/s a whole expert runs at, one core computing them
+all takes 2.2 times as long as llama.cpp takes for a token, so one core cannot compute every miss: a step writes most of them
 into slots, as the choice per expert below does. The GPU's own work overlaps
 what the host computes, so a token takes the longer of the two plus one round
 trip per layer.
