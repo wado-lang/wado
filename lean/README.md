@@ -84,6 +84,10 @@ the RFCs are the standard instead:
   translated `inflate_table`. `TranslatedInflateTableHuffman.lean` ties the
   table to `Huffman.ofLengths`, and `TranslatedInflateTableEdge.lean` covers
   the lengths that form no complete code.
+- `TranslatedInflateDecode.lean` proves the translated `InflateState::decode`
+  reads a symbol from that table as `Huffman.decode` does.
+  `TranslatedInflateOutput.lean` proves the translated `Output` appends a
+  literal as `emit` does and a match as `copyBack` does.
 
 ### Running
 
@@ -122,7 +126,8 @@ the repository. Last, it builds `TranslatedLoops.lean`, `TranslatedTraps.lean`,
 whose checks run the translations on the same inputs as the Wado tests, and
 `TranslatedAdler32.lean`, `TranslatedAdler32Combine.lean`,
 `TranslatedCrc32.lean`, `TranslatedCrc32Combine.lean`,
-`TranslatedInflateBits.lean` and the `TranslatedInflateTable` files, whose
+`TranslatedInflateBits.lean`, the `TranslatedInflateTable` files,
+`TranslatedInflateDecode.lean` and `TranslatedInflateOutput.lean`, whose
 proofs fail to build if the translation stops matching them.
 
 ### What is proved
@@ -253,6 +258,27 @@ proofs fail to build if the translation stops matching them.
   refuses lengths all zero, for which `inflate_table` builds the invalid-code
   table. The proofs use only
   Lean's standard axioms.
+- `TranslatedInflateDecode.decode_yields`: over the table of a complete code
+  (`Complete`, the assumptions of `inflate_table_runs`), the translated
+  `InflateState::decode` does what `Huffman.decode` does. Where the spec reads
+  a symbol, `decode` returns its entry (`decEnt`), with the bit position past
+  its code, having pulled the bytes that code needs. Where the spec fails, the
+  input ends before any code does, and `decode` fails with
+  `InvalidDeflateData`. `match_unique`: under Kraft's inequality, no bits start
+  with two codes, so the entry `decode` finds among the bits it holds is the
+  spec's symbol. `decode` only reads memory. The proof uses only Lean's
+  standard axioms.
+- `TranslatedInflateOutput`: the translated `Output` holds the spec's output
+  in linear memory from its `start` (`Outs`). `literal_runs`: a literal below
+  `max` appends the byte `emit` does. `copy_match_runs`: a match whose
+  distance is at least 1 and within both the output and the window appends
+  the bytes `copyBack` does, given room for the copy's last vector and a
+  length within `max`. Each of the three ways `copy_forward` copies, a byte, a
+  word or a vector at a time, reads only bytes already written
+  (`copyFwd_runs`). `copy_match_far`: a distance past the output's start or
+  the window fails in both. `literal_full` and `copy_match_full`: output past
+  `max` fails with `OutputExceedsMax`, which the spec has no counterpart of.
+  The proofs use only Lean's standard axioms.
 
 ### Choices the RFCs leave to a decoder
 
@@ -329,7 +355,7 @@ the Lean decoder by a factor of three.
     - [x] Cover the lengths that form no complete code: none, too many, the
       one-code distance table and the rest of the incomplete ones; then lower
       `ENOUGH_DISTS` to the proved bound
-  - [ ] `decode` and `Output` equal the spec's decode, emit and copy
+  - [x] `decode` and `Output` equal the spec's decode, emit and copy
   - [ ] Stored blocks, dynamic tables, `inflate_codes` and `inflate_fast`
   - [ ] The whole `inflate`, for outputs within its memory bounds
 - [ ] Prove the translated `inflate` inverts the translated `deflate`

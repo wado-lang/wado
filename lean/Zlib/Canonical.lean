@@ -145,7 +145,7 @@ theorem go_ok (h : Huffman) (input out : ByteArray) (pos0 x : Nat) (st : State) 
     Huffman.decode.go h len (readMsb input pos0 (len - 1) * 2) (firstCode (h.count[·]!) len)
         (indexOf (h.count[·]!) len) ⟨input, w⟩ ⟨pos0 + len - 1, out⟩ = .ok (x, st) →
     ∃ L, len ≤ L ∧ L ≤ maxBits ∧ Hits h input pos0 L ∧ x = symbolAt h input pos0 L ∧
-      st = ⟨pos0 + L, out⟩ := by
+      st = ⟨pos0 + L, out⟩ ∧ (pos0 + L - 1) / 8 < input.size := by
   intro len h1 hok
   induction hk : maxBits + 1 - len generalizing len with
   | zero =>
@@ -163,7 +163,7 @@ theorem go_ok (h : Huffman) (input out : ByteArray) (pos0 x : Nat) (st : State) 
       · next hit =>
         simp only [Except.ok.injEq, Prod.mk.injEq] at hok
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hit
-        exact ⟨l + 1, Nat.le_refl _, hlen, hit, hok.1.symm, by rw [← hok.2, Nat.add_assoc]⟩
+        exact ⟨l + 1, Nat.le_refl _, hlen, hit, hok.1.symm, by rw [← hok.2, Nat.add_assoc], hb⟩
       · obtain ⟨L, h2, rest⟩ :=
           ih (l + 2) (by omega) (by simpa [firstCode, indexOf, Nat.add_assoc] using hok) (by omega)
         exact ⟨L, by omega, rest⟩
@@ -289,12 +289,13 @@ theorem decode_sound (lengths : Array Nat) (input : ByteArray) (pos : Nat) (out 
     (x : Nat) (st : State)
     (hok : (Huffman.ofLengths lengths).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok (x, st)) :
     x < lengths.size ∧ 1 ≤ lengths[x]! ∧ lengths[x]! ≤ maxBits ∧
-      st = ⟨pos + lengths[x]!, out⟩ ∧ readMsb input pos lengths[x]! = code lengths x := by
+      st = ⟨pos + lengths[x]!, out⟩ ∧ readMsb input pos lengths[x]! = code lengths x ∧
+      (pos + lengths[x]! - 1) / 8 < input.size := by
   let h := Huffman.ofLengths lengths
   have hc : ∀ l, l ≤ maxBits → h.count[l]! = blCount lengths l := count_ofLengths lengths
   have h0 : h.count[0]! = 0 := by rw [hc 0 (by decide)]; rfl
   have hgo : Huffman.decode.go h 1 0 0 0 ⟨input, w⟩ ⟨pos, out⟩ = .ok (x, st) := hok
-  obtain ⟨L, hL1, hL, ⟨lo, hi⟩, hx, hst⟩ := go_ok h input out pos x st 1 (Nat.le_refl _)
+  obtain ⟨L, hL1, hL, ⟨lo, hi⟩, hx, hst, hin⟩ := go_ok h input out pos x st 1 (Nat.le_refl _)
     (by simpa [readMsb, firstCode, indexOf, h0] using hgo)
   have hfirst : firstCode (h.count[·]!) L = nextCode lengths L :=
     firstCode_congr _ _ L (fun l' hl' => hc l' (by omega))
@@ -312,7 +313,7 @@ theorem decode_sound (lengths : Array Nat) (input : ByteArray) (pos : Nat) (out 
   obtain ⟨hrank, hsym⟩ := withLength_rank lengths x L hxs hxL
   have hrj : ((List.range x).filter (lengths[·]! == L)).length = j :=
     (List.Nodup.getElem_inj (List.nodup_range.filter _)).mp (hsym.trans hx)
-  refine ⟨hxs, hxL ▸ hL1, hxL ▸ hL, hxL ▸ hst, ?_⟩
+  refine ⟨hxs, hxL ▸ hL1, hxL ▸ hL, hxL ▸ hst, ?_, hxL ▸ hin⟩
   simp only [code, hxL, hrj, nextCode]
   have : firstCode (blCount lengths) L = firstCode (h.count[·]!) L := hfirst.symm
   omega

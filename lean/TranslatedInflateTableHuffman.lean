@@ -159,6 +159,8 @@ theorem table_decodes (ct : Nat) (la : Array UInt16) (lo n R0 ts : Nat) (wa0 : A
         tabOf ct R0 ts la lo n wa0 (ts + b % 2 ^ rootOf R0 (cntOf la lo n)) =
           some (pack (symEnt ct s).1 (lensOf la lo n)[s]! (symEnt ct s).2)) ∧
       (rootOf R0 (cntOf la lo n) < (lensOf la lo n)[s]! → ∃ E V, 1 ≤ E ∧ E ≤ 15 ∧
+        V ≤ 2 ^ rootOf R0 (cntOf la lo n) +
+          subSum (blk (cntOf la lo n)) (offOf (cntOf la lo n) 16) (rootOf R0 (cntOf la lo n)) (offOf (cntOf la lo n) 16) ∧
         tabOf ct R0 ts la lo n wa0 (ts + b % 2 ^ rootOf R0 (cntOf la lo n)) =
           some (pack E (rootOf R0 (cntOf la lo n)) V) ∧
         tabOf ct R0 ts la lo n wa0 (ts + V + b / 2 ^ rootOf R0 (cntOf la lo n) % 2 ^ E) =
@@ -201,7 +203,13 @@ theorem table_decodes (ct : Nat) (la : Array UInt16) (lo n R0 ts : Nat) (wa0 : A
     obtain ⟨-, -, hre, -⟩ := hC.runStart_spec i hi hR
     simp only at hRe hEM hre
     simp only [ptrEntry, hre] at h1
-    refine ⟨_, _, by omega, by omega, h1, ?_⟩
+    have hrs := runStart_le (blk (cntOf la lo n)) (rootOf R0 (cntOf la lo n)) i
+    have hmono := subSum_mono (blk (cntOf la lo n)) (offOf (cntOf la lo n) 16) (rootOf R0 (cntOf la lo n))
+      (offOf (cntOf la lo n) 16 - runStart (blk (cntOf la lo n)) (rootOf R0 (cntOf la lo n)) i)
+      (runStart (blk (cntOf la lo n)) (rootOf R0 (cntOf la lo n)) i)
+    rw [show runStart (blk (cntOf la lo n)) (rootOf R0 (cntOf la lo n)) i + (offOf (cntOf la lo n) 16 -
+      runStart (blk (cntOf la lo n)) (rootOf R0 (cntOf la lo n)) i) = offOf (cntOf la lo n) 16 by omega] at hmono
+    refine ⟨_, _, by omega, by omega, by omega, h1, ?_⟩
     simp only [tabOf, entry, paramsOf, hent, base] at h2 ⊢
     simpa only [Nat.add_assoc] using h2
   · intro input out pos w hlsb hbits
