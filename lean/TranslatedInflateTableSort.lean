@@ -195,6 +195,35 @@ theorem cntOf_hit (la : Array UInt16) (lo L r : Nat) :
         exact ⟨n, by omega, e, by omega⟩
       · simp only [e, ↓reduceIte] at h; omega
 
+theorem offOf_cnt_succ (la : Array UInt16) (lo n : Nat) : ∀ K, offOf (cntOf la lo (n + 1)) K =
+    offOf (cntOf la lo n) K + if 1 ≤ la[lo + n]!.toNat ∧ la[lo + n]!.toNat < K then 1 else 0
+  | 0 => by simp [offOf]
+  | K + 1 => by
+    have ih := offOf_cnt_succ la lo n K
+    simp only [offOf, ih, cntOf_succ]
+    by_cases hK : K = 0
+    · subst hK; simp; omega
+    · simp only [hK, ↓reduceIte]
+      by_cases e : la[lo + n]!.toNat = K
+      · simp only [e, ↓reduceIte, Nat.lt_irrefl, and_false, Nat.lt_succ_self, and_true]
+        split <;> omega
+      · simp only [e, ↓reduceIte]
+        split <;> split <;> omega
+
+/-- The sorted symbols are among the `n` the sort reads. -/
+theorem offOf_cnt_le (la : Array UInt16) (lo : Nat) : ∀ n K, offOf (cntOf la lo n) K ≤ n
+  | 0, K => by
+    have : ∀ K, offOf (cntOf la lo 0) K = 0 := by
+      intro K
+      induction K with
+      | zero => rfl
+      | succ K ih => simp [offOf, ih, cntOf]
+    rw [this]; exact Nat.le_refl _
+  | n + 1, K => by
+    rw [offOf_cnt_succ]
+    have := offOf_cnt_le la lo n K
+    split <;> omega
+
 /-- Where the sort places symbol `s`. -/
 def pos (la : Array UInt16) (lo n s : Nat) : Nat :=
   offOf (cntOf la lo n) la[lo + s]!.toNat + cntOf la lo s la[lo + s]!.toNat

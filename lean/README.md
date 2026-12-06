@@ -79,6 +79,9 @@ the RFCs are the standard instead:
   index it.
   `TranslatedInflateTableRun.lean` proves one pass of a copy of the translated
   loop body runs `step`, and `TranslatedInflateTableLoop.lean` the whole loop.
+  `TranslatedInflateTablePre.lean` and `TranslatedInflateTableSort.lean` run
+  the code before the loop, and `TranslatedInflateTableMain.lean` the whole
+  translated `inflate_table`.
 
 ### Running
 
@@ -116,11 +119,9 @@ the repository. Last, it builds `TranslatedLoops.lean`, `TranslatedTraps.lean`,
 `TranslatedGlobals.lean`, `TranslatedCells.lean` and `TranslatedDeflate.lean`,
 whose checks run the translations on the same inputs as the Wado tests, and
 `TranslatedAdler32.lean`, `TranslatedAdler32Combine.lean`,
-`TranslatedCrc32.lean`, `TranslatedCrc32Combine.lean` and
-`TranslatedInflateBits.lean`, whose proofs fail to build if the translation
-stops matching them. The `TranslatedInflateTable` files build with the rest, but
-prove a copy of the loop body, so a change to the translation does not break
-them.
+`TranslatedCrc32.lean`, `TranslatedCrc32Combine.lean`,
+`TranslatedInflateBits.lean` and the `TranslatedInflateTable` files, whose
+proofs fail to build if the translation stops matching them.
 
 ### What is proved
 
@@ -210,6 +211,17 @@ them.
   translated loop body, moves its locals and the table in linear memory as
   `step` does. `TranslatedInflateTableLoop.main_loop_runs`: the whole loop
   writes `run`'s table. The proofs use only Lean's standard axioms.
+- `TranslatedInflateTableMain.inflate_table_runs`: the translated
+  `inflate_table` writes the table `run` holds after the last code, for the
+  code sequence the counting sort gives (`blk`, `workArr`), and returns the
+  root's bits and the end of the entries it used. It runs `passBody` as the
+  main loop, so the proofs above are about the translation. It assumes the
+  lengths form a complete code: at least one is nonzero, each is below 16, and
+  the Kraft check leaves no code unused. It also assumes no more symbols than
+  `codetype`'s table covers (19, 288 or 32), and that the root table and its
+  sub-tables fit in `enough`, the bound `inflate_table` asserts. That last
+  assumption is not yet proved for the roots the decoder asks for. The proof
+  uses only Lean's standard axioms.
 
 ### Choices the RFCs leave to a decoder
 
@@ -279,7 +291,10 @@ the Lean decoder by a factor of three.
   - [ ] `inflate_table` builds a table that decodes `Huffman.ofLengths`
     - [x] A model of the main loop holds each code's entry where its bits index
     - [x] A copy of the translated loop body runs the model
-    - [ ] Tie `passBody` to the translation, and run the code before the loop
+    - [x] Tie `passBody` to the translation, and run the code before the loop
+    - [ ] Prove `inflate_table_runs`' `enough` assumption from the bounds
+      `Codes.enough_lens` and `Codes.enough_dists` prove, at the roots the
+      decoder asks for
     - [ ] Cover the tables `run_decode` and the bounds leave out: a root
       lowered to the longest length, the fixed tables (distance root 5), and
       the one-code distance table; then lower `ENOUGH_DISTS` to the proved
