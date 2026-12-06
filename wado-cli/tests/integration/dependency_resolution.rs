@@ -15,7 +15,7 @@
 use predicates::prelude::*;
 use std::fs;
 
-use crate::common::wado_in;
+use crate::common::{cache_registry_component, wado_in};
 
 /// Lay out an `app` package that depends, via a relative `path` dependency,
 /// on a sibling `greet` library package, and import `greet`'s exported
@@ -123,10 +123,13 @@ fn a_cached_registry_dependency_resolves_without_a_lock() {
     .unwrap();
     wado_in(&lib).args(["build", "--lib"]).assert().success();
 
-    let cached = cache.join("ghcr.io/acme/demo-lib/0.1.2");
-    fs::create_dir_all(&cached).unwrap();
-    fs::copy(lib.join("build/lib.wasm"), cached.join("component.wasm")).unwrap();
-    fs::write(cached.join("integrity"), "sha256:0123").unwrap();
+    cache_registry_component(
+        &cache,
+        "demo-lib",
+        "0.1.2",
+        &lib.join("build/lib.wasm"),
+        "sha256:0123",
+    );
 
     let app = root.join("app");
     fs::create_dir_all(app.join("src")).unwrap();

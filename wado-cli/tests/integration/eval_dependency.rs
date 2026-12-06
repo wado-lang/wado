@@ -5,7 +5,7 @@
 use std::fs;
 use std::path::Path;
 
-use crate::common::{wado_in, write_library};
+use crate::common::{cache_registry_component, wado_in, write_library};
 use crate::kiln_build_dep::greeting_generator;
 
 /// `greet`, whose `hello` returns `greeting`, and `app`, whose test evaluates a
@@ -291,9 +291,13 @@ fn an_evaluated_program_imports_a_registry_dependency() {
     )
     .unwrap();
     wado_in(&lib).args(["build", "--lib"]).assert().success();
-    let cached = cache.join("ghcr.io/acme/demo-lib/0.1.2");
-    fs::create_dir_all(&cached).unwrap();
-    fs::copy(lib.join("build/lib.wasm"), cached.join("component.wasm")).unwrap();
+    cache_registry_component(
+        &cache,
+        "demo-lib",
+        "0.1.2",
+        &lib.join("build/lib.wasm"),
+        "sha256:0123",
+    );
 
     let app = tmp.path().join("app");
     fs::create_dir_all(&app).unwrap();
@@ -340,9 +344,13 @@ fn an_evaluated_program_reaches_a_dependencys_registry_dependency() {
     )
     .unwrap();
     wado_in(&lib).args(["build", "--lib"]).assert().success();
-    let cached = cache.join("ghcr.io/acme/demo-lib/0.1.2");
-    fs::create_dir_all(&cached).unwrap();
-    fs::copy(lib.join("build/lib.wasm"), cached.join("component.wasm")).unwrap();
+    cache_registry_component(
+        &cache,
+        "demo-lib",
+        "0.1.2",
+        &lib.join("build/lib.wasm"),
+        "sha256:0123",
+    );
 
     write_packages(tmp.path(), "unused", "hi through greet");
     let greet = tmp.path().join("greet");

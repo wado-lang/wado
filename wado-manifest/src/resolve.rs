@@ -1549,6 +1549,21 @@ json = { workspace = true }
         provider
     }
 
+    /// A lock entry pinning `id` at `version`, and a git package at commit `sha`.
+    fn pin(id: &str, version: &str, sha: Option<&str>) -> LockedPackage {
+        LockedPackage {
+            id: id.to_string(),
+            version: version.to_string(),
+            url: None,
+            resolved_ref: sha.map(str::to_string),
+            directory: None,
+            integrity: None,
+            dev: false,
+            world: IndexMap::new(),
+            deps: Vec::new(),
+        }
+    }
+
     fn locked_version_of<'a>(locked: &'a [LockedPackage], id: &str) -> (&'a str, Option<&'a str>) {
         let p = locked.iter().find(|p| p.id == id).unwrap();
         (&p.version, p.resolved_ref.as_deref())
@@ -1590,17 +1605,8 @@ json = { workspace = true }
             // A lock pinning the release that takes `new` does not make `new`
             // and `old` agree.
             let pinned = [
-                LockedPackage::registry(
-                    "registry+https://wa.dev/ns:a".to_string(),
-                    "1.1.0".to_string(),
-                    "sha256:1.1.0".to_string(),
-                ),
-                LockedPackage {
-                    url: Some(url.to_string()),
-                    resolved_ref: Some("c1".to_string()),
-                    integrity: None,
-                    ..LockedPackage::registry(X.to_string(), "0.1.0".to_string(), String::new())
-                },
+                pin("registry+https://wa.dev/ns:a", "1.1.0", None),
+                pin(X, "0.1.0", Some("c1")),
             ];
             let locked = resolve_pinned(&manifest, &pinned, &provider).await.unwrap();
             assert_eq!(
@@ -1616,17 +1622,6 @@ json = { workspace = true }
         block_on(async {
             let url = "https://github.com/acme/x";
             let provider = two_commits_of_x(url);
-            let pin = |id: &str, version: &str, sha: Option<&str>| LockedPackage {
-                id: id.to_string(),
-                version: version.to_string(),
-                url: None,
-                resolved_ref: sha.map(str::to_string),
-                directory: None,
-                integrity: None,
-                dev: false,
-                world: IndexMap::new(),
-                deps: Vec::new(),
-            };
             // The lock took `x` at `new` when it named c1, which moved since.
             let pinned = [
                 pin("registry+https://wa.dev/ns:a", "1.1.0", None),
@@ -1701,17 +1696,7 @@ json = { workspace = true }
                 r#""ns:a" = { version = "^1.0.0" }
 "ns:b" = { version = "^1.0.0" }"#,
             );
-            let pinned = [LockedPackage {
-                id: "registry+https://wa.dev/ns:a".to_string(),
-                version: "1.0.0".to_string(),
-                url: None,
-                resolved_ref: None,
-                directory: None,
-                integrity: None,
-                dev: false,
-                world: IndexMap::new(),
-                deps: Vec::new(),
-            }];
+            let pinned = [pin("registry+https://wa.dev/ns:a", "1.0.0", None)];
             let locked = resolve_pinned(&manifest, &pinned, &provider).await.unwrap();
             assert_eq!(
                 locked_version_of(&locked, "registry+https://wa.dev/ns:a").0,
