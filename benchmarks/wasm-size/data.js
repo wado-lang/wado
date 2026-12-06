@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796551846123,
+  "lastUpdate": 1796553110548,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88189,6 +88189,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5c989f6b1fa7ff31e32708eb43d2d48c7bd00620"
         },
         "date": 1796551844947,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333554,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "56fdd1cd13ccb615d67ef4b28f8ab8c1623efa0b",
+          "message": "Merge pull request #2915 from wado-lang/ccr-0a1416c4-704p3b\n\nrefactor(reify): every body a check reads has TIR, trait defaults included",
+          "timestamp": "2026-12-06T19:12:28+09:00",
+          "tree_id": "3d9121fc2e3bbac7e2c2899ce9311c36b4853e7e",
+          "url": "https://github.com/wado-lang/wado/commit/56fdd1cd13ccb615d67ef4b28f8ab8c1623efa0b"
+        },
+        "date": 1796553109557,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
