@@ -179,7 +179,11 @@ impl Walk<'_> {
                 // layout not one this pass reads, so its fields are read whole.
                 let demands: Vec<u64> = match &self.types[type_id.index() as usize] {
                     WirTypeDef::Struct(def) => {
-                        assert_eq!(def.fields.len(), fields.len(), "struct.new sets every field");
+                        assert_eq!(
+                            def.fields.len(),
+                            fields.len(),
+                            "struct.new sets every field"
+                        );
                         def.fields.iter().map(|f| stored(&f.ty)).collect()
                     }
                     _ => vec![ALL; fields.len()],

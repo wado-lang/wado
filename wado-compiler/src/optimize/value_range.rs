@@ -19,7 +19,6 @@ use crate::tir::TypeId;
 use crate::type_table::TypeTable;
 
 use super::arena_query::{BodyView, binary_parts, operand_local, stmt_diverges};
-use super::bounds::continues_this_loop;
 use super::condition_implication::{Binds, collect_operands_as, if_parts, negated_operand};
 
 /// Inclusive range.
@@ -46,7 +45,10 @@ pub(super) enum Binding {
     },
     /// Bound once by a `let` to `entry`, and assigned once more: maybe a loop's
     /// counter.
-    SteppedOnce { def: StmtId, entry: Operand },
+    SteppedOnce {
+        def: StmtId,
+        entry: Operand,
+    },
     Other,
 }
 
@@ -96,7 +98,8 @@ impl RangeEnv for EngineRanges<'_, '_> {
         match (def, value) {
             (Some(def), Some(entry))
                 if e.local_bindings(local) == 1
-                    && e.local_assigned_values(local).is_some_and(|v| v.count() == 1) =>
+                    && e.local_assigned_values(local)
+                        .is_some_and(|v| v.count() == 1) =>
             {
                 Binding::SteppedOnce { def, entry }
             }
@@ -173,7 +176,11 @@ fn range(env: &mut impl RangeEnv, op: Operand, at: NodeRef, depth: u32) -> Optio
         None
     };
     // A value outside its type's range wrapped, or was cast with a wrap.
-    Some(found.filter(|r| own.0 <= r.0 && r.1 <= own.1).unwrap_or(own))
+    Some(
+        found
+            .filter(|r| own.0 <= r.0 && r.1 <= own.1)
+            .unwrap_or(own),
+    )
 }
 
 fn type_range(env: &impl RangeEnv, ty: TypeId) -> Option<Range> {
@@ -529,4 +536,20 @@ fn binary_range(op: NirBinaryOp, a: Range, b: Range) -> Option<Range> {
         }
         _ => None,
     }
+}
+
+/// Whether `node` holds a `continue` that restarts the loop whose body it sits
+/// in, rather than one of a loop nested inside it.
+pub(super) fn continues_this_loop(body: &Body, node: NodeRef) -> bool {
+    match node {
+        NodeRef::Stmt(s) => match &body.stmts[s].kind {
+            StmtKind::Continue => return true,
+            StmtKind::Loop { .. } => return false,
+            _ => {}
+        },
+        NodeRef::Expr(_) | NodeRef::Block(_) | NodeRef::Pat(_) => {}
+    }
+    let mut found = false;
+    body.for_each_child(node, |c| found |= continues_this_loop(body, c));
+    found
 }

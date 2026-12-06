@@ -372,19 +372,3 @@ impl<'b, F: Fn(FuncId) -> Option<&'b BuiltinDeclaration>> Scan<'_, F> {
         }
     }
 }
-
-/// Whether `node` holds a `continue` that restarts the loop whose body it sits
-/// in, rather than one of a loop nested inside it.
-pub(super) fn continues_this_loop(body: &Body, node: NodeRef) -> bool {
-    match node {
-        NodeRef::Stmt(s) => match &body.stmts[s].kind {
-            StmtKind::Continue => return true,
-            StmtKind::Loop { .. } => return false,
-            _ => {}
-        },
-        NodeRef::Expr(_) | NodeRef::Block(_) | NodeRef::Pat(_) => {}
-    }
-    let mut found = false;
-    body.for_each_child(node, |c| found |= continues_this_loop(body, c));
-    found
-}
