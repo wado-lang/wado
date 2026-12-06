@@ -29,6 +29,45 @@ theorem Core.head {bs : List Blk} {xs : List Nat} {W : Nat → Nat} (h : Core bs
     rw [← hCa]
     omega
 
+/-- Every entry of a bin, and past its end, is 0 or the header of a block. -/
+theorem Core.entry {bs : List Blk} {xs : List Nat} {W : Nat → Nat} (h : Core bs bins fr xs W) (k i : Nat) :
+    nth (bins k) i = 0 ∨ nth (bins k) i % 16 = 8 ∧ 152 ≤ nth (bins k) i ∧ nth (bins k) i + 32 ≤ fr := by
+  by_cases hi : i < (bins k).length
+  · obtain ⟨C, hC, hCa, -, -⟩ := h.member hi
+    have := h.align hC
+    rw [← hCa]
+    omega
+  · exact .inl (nth_ge (by omega))
+
+/-- `fl_unlink` of the `i`th block of bin `j`. -/
+theorem take_ok {bs : List Blk} (mem : Mem) (F : Nat) (W : Nat → Nat) (hW : ∀ c, c % 4 = 0 → wd mem c = W c)
+    (h : Core bs bins fr [] W) (hfr : fr ≤ mem.bytes.size) (h32 : mem.bytes.size ≤ 2 ^ 32) (j i : Nat)
+    (hj : j < 33) (hi : i < (bins j).length) :
+    ∃ mem', «core:allocator/fl_unlink» (UInt32.ofNat (nth (bins j) i)) mem F = .ok ((), mem') ∧ Same mem mem' ∧
+      Core bs (fun k => if k = j then (bins j).eraseIdx i else bins k) fr [nth (bins j) i] (wd mem') ∧
+      Untouched bs W (wd mem') := by
+  obtain ⟨B, hB, hBa, hBu, hBk⟩ := h.member hi
+  have hal := h.align hB
+  have hl := (h.linked j hj).2 i hi
+  have hn := h.entry j (i + 1)
+  have hp : (if i = 0 then 0 else nth (bins j) (i - 1)) = 0 ∨
+      (if i = 0 then 0 else nth (bins j) (i - 1)) % 16 = 8 ∧ 152 ≤ (if i = 0 then 0 else nth (bins j) (i - 1)) ∧
+      (if i = 0 then 0 else nth (bins j) (i - 1)) + 32 ≤ fr := by
+    by_cases hi0 : i = 0
+    · simp only [hi0, ↓reduceIte, true_or]
+    · simp only [hi0, ↓reduceIte]; exact h.entry j (i - 1)
+  have ht := (h.tags B hB).1
+  simp only [Blk.tag, hBu, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at ht
+  rw [hBa] at hal ht
+  obtain ⟨mem', e, hs, hW'⟩ := fl_unlink_ok (nth (bins j) i) mem F W hW (by omega) (by omega) (by omega) h32
+    (by rw [hl.1]; omega) (by rw [hl.2]; omega) (fun _ => by rw [hl.1]; omega) (fun _ => by rw [hl.2]; omega)
+    (fun _ => by rw [ht]; omega)
+  have hE : ∀ c, c % 4 = 0 → wd mem' c = eraseW W j (bins j) i c := fun c hc => by
+    rw [hW' c hc, hl.1, hl.2, ht, show 8 * (B.size / 8) = B.size by omega, hBk]
+    simp only [eraseW]
+    split <;> rfl
+  exact ⟨mem', e, hs, (h.unlink j i hj hi).congr hE, (h.unlink_untouched j i hj hi).congr hE⟩
+
 /-- `fl_carve` of a free block, unlinked: the block in use first, and the
 rest, if it makes a block, free in its bin. -/
 theorem carve_ok {pre post : List Blk} {B : Blk} (mem : Mem) (F : Nat) (W : Nat → Nat)
@@ -133,5 +172,100 @@ theorem carve_ok {pre post : List Blk} {B : Blk} (mem : Mem) (F : Nat) (W : Nat 
       exact hc.congr hW1
     · exact (untouched _ fun y hy ho => by
         simp only [upd, show ¬ y = B.addr + B.size - 8 by omega, show ¬ y = B.addr by omega, ↓reduceIte]).congr hW1
+
+/-- What handing out a block of at least `s` bytes at `a`, `r` of them asked
+for, leaves of the records `bs` and words `W` it started from. -/
+def Gave (bs : List Blk) (W : Nat → Nat) (fr : Nat) (mem : Mem) (s r a : Nat) : Prop :=
+  ∃ bs' bins' s', s ≤ s' ∧ Core bs' bins' fr [] (wd mem) ∧ (⟨a, s', true, r⟩ : Blk) ∈ bs' ∧
+    (∀ b, b ∈ bs' ∧ b.used = true ↔ (b ∈ bs ∧ b.used = true) ∨ b = ⟨a, s', true, r⟩) ∧ Untouched bs W (wd mem)
+
+/-- `fl_unlink` and `fl_carve` of the `i`th block of bin `j`, big enough. -/
+theorem use_ok {bs : List Blk} (mem : Mem) (F : Nat) (W : Nat → Nat) (hW : ∀ c, c % 4 = 0 → wd mem c = W c)
+    (h : Core bs bins fr [] W) (hfr : fr ≤ mem.bytes.size) (h32 : mem.bytes.size ≤ 2 ^ 32) (j i : Nat)
+    (hj : j < 33) (hi : i < (bins j).length) (s r : Nat) (hs16 : s % 16 = 0) (hs32 : 32 ≤ s) {B : Blk}
+    (hB : B ∈ bs) (hBa : B.addr = nth (bins j) i) (hsB : s ≤ B.size) :
+    ∃ m1 m2, «core:allocator/fl_unlink» (UInt32.ofNat B.addr) mem F = .ok ((), m1) ∧
+      «core:allocator/fl_carve» (UInt32.ofNat B.addr) (UInt32.ofNat B.size) (UInt32.ofNat s) m1 F =
+        .ok ((), m2) ∧ Same mem m2 ∧ Gave bs W fr m2 s r B.addr := by
+  obtain ⟨m1, e1, hs1, hc1, hu1⟩ := take_ok mem F W hW h hfr h32 j i hj hi
+  obtain ⟨-, -, hBu, hBk⟩ := h.member hi
+  obtain ⟨B', hB', hB'a, hB'u, hB'k⟩ := h.member hi
+  have hBB : B' = B := by
+    have := h.align hB; have := h.align hB'
+    exact h.own hB' hB (o := 0) (o' := 0) (by omega) (by omega) (by omega)
+  subst hBB
+  rw [← hBa] at e1 hc1
+  obtain ⟨pre, post, rfl⟩ := List.append_of_mem hB'
+  have hx : ∀ k, B'.addr ∉ (fun k => if k = j then (bins j).eraseIdx i else bins k) k := fun k hk => by
+    by_cases hkj : k = j
+    · subst hkj
+      simp only [↓reduceIte] at hk
+      obtain ⟨p, hp, hpi, hpe⟩ := List.mem_eraseIdx_iff_getElem.mp hk
+      rw [hBa, nth_lt hi] at hpe
+      exact hpi ((List.Nodup.getElem_inj (h.nodup k)).mp hpe)
+    · simp only [hkj, ↓reduceIte] at hk
+      obtain ⟨C, hC, hCa, -, hCk⟩ := h.binned k _ hk
+      have := h.align hC; have := h.align hB'
+      have := h.own hB' hC (o := 0) (o' := 0) (by omega) (by omega) (by omega)
+      subst this
+      exact hkj (hCk.symm.trans hB'k)
+  have hfr1 : fr ≤ m1.bytes.size := by rw [hs1.1]; exact hfr
+  obtain ⟨m2, e2, hs2, s', rest, bins', hss, hrest, hc2, hu2⟩ :=
+    carve_ok m1 F (wd m1) (fun _ _ => rfl) hc1 hx hB'u s r hs16 hs32 hsB hfr1 (by rw [hs1.1]; exact h32)
+  refine ⟨m1, m2, e1, e2, hs1.trans hs2, _, bins', s', hss, hc2, by simp, fun b => ?_, ?_⟩
+  · simp only [List.mem_append, List.mem_cons]
+    constructor
+    · rintro ⟨(hb | rfl | hb) | hb, hu⟩
+      · exact .inl ⟨.inl hb, hu⟩
+      · exact .inr rfl
+      · rw [hrest b hb] at hu; cases hu
+      · exact .inl ⟨.inr (.inr hb), hu⟩
+    · rintro (⟨hb | rfl | hb, hu⟩ | rfl)
+      · exact ⟨.inl (.inl hb), hu⟩
+      · rw [hB'u] at hu; cases hu
+      · exact ⟨.inr hb, hu⟩
+      · exact ⟨.inl (.inr (.inl rfl)), rfl⟩
+  · refine hu1.trans fun b hb hu => ?_
+    rcases List.mem_append.mp hb with hb | hb
+    · exact hu2 b (List.mem_append_left _ hb) hu
+    · rcases List.mem_cons.mp hb with rfl | hb
+      · rw [hB'u] at hu; cases hu
+      · exact hu2 b (List.mem_append_right _ hb) hu
+
+/-- A loop that steps through positions `pos i` up to `pos L`, passing each
+where `P` fails and leaving at `pos L`, runs to the first position where `P`
+holds, or leaves at `pos L` if there is none. -/
+theorem loopN_scan {α σ : Type} (body : α × σ → M (Step (α × σ))) (pos : Nat → α) (L : Nat) (P : Nat → Prop)
+    [DecidablePred P] (mem : Mem) (F : Nat) (ret : σ)
+    (hskip : ∀ i, i < L → ¬ P i → body (pos i, ret) mem F = .ok (.next (pos (i + 1), ret), mem))
+    (hend : body (pos L, ret) mem F = .ok (.done 0 (pos L, ret), mem)) :
+    ∀ d i n, L - i = d → i ≤ L → L - i < n →
+      (∀ i', i ≤ i' → i' < L → ¬ P i') ∧ loopN body n (pos i, ret) mem F = .ok ((0, (pos L, ret)), mem) ∨
+      ∃ i', i ≤ i' ∧ i' < L ∧ P i' ∧ i' - i < n ∧
+        loopN body n (pos i, ret) mem F = loopN body (n - (i' - i)) (pos i', ret) mem F := by
+  intro d
+  induction d with
+  | zero =>
+    intro i n hd hi hn
+    obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+    have hiL : i = L := by omega
+    subst hiL
+    refine .inl ⟨fun i' h1 h2 => absurd h2 (by omega), ?_⟩
+    simp only [loopN, bind, StateT.bind, ReaderT.bind, Except.bind, hend]
+    rfl
+  | succ d ih =>
+    intro i n hd hi hn
+    by_cases hP : P i
+    · exact .inr ⟨i, Nat.le_refl _, by omega, hP, by omega, by rw [Nat.sub_self, Nat.sub_zero]⟩
+    obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+    have e : loopN body (m + 1) (pos i, ret) mem F = loopN body m (pos (i + 1), ret) mem F := by
+      simp only [loopN, bind, StateT.bind, ReaderT.bind, Except.bind, hskip i (by omega) hP]
+    rw [e]
+    rcases ih (i + 1) m (by omega) (by omega) (by omega) with ⟨hn', h'⟩ | ⟨i', h1, h2, h3, h4, h5⟩
+    · refine .inl ⟨fun i' h1 h2 => ?_, h'⟩
+      by_cases hi' : i' = i
+      · exact hi' ▸ hP
+      · exact hn' i' (by omega) h2
+    · exact .inr ⟨i', by omega, h2, h3, by omega, by rw [h5, show m - (i' - (i + 1)) = m + 1 - (i' - i) by omega]⟩
 
 end TranslatedAllocator
