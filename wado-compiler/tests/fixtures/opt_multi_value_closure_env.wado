@@ -1,0 +1,52 @@
+// A closure's `$call` takes its environment one field per Wasm parameter: a
+// direct call hands it the captures without building the environment, and the
+// function-table wrapper an indirect call goes through reads them off it.
+
+#[inline(never)]
+fn weigh(a: i32, b: i32, c: i32, n: i32) -> i32 {
+    return (a * 31 + b * 17 + c * n) % 1009;
+}
+
+#[inline(never)]
+fn total(xs: &List<i32>, k: i32) -> i32 {
+    let mut s = 0;
+    for let i of 0..<xs.len() {
+        let a = xs[i];
+        let b = a + k;
+        let c = a * k;
+        let scaled = |n: i32| -> i32 {
+            let w = weigh(a, b, c, n);
+            let v = weigh(b, c, a, n + w);
+            let u = weigh(c, a, b, v + w);
+            return weigh(u, v, w, a + b + c) + weigh(v, w, u, n) * weigh(w, u, v, n);
+        };
+        s += scaled(i) + scaled(s % 7);
+    }
+    return s;
+}
+
+#[inline(never)]
+fn through_table(k: i32) -> i32 {
+    let a = builtin::black_box(k);
+    let b = a + 1;
+    let fs: List<fn(i32) -> i32> = [|n: i32| weigh(a, b, n, n), |n: i32| weigh(b, a, n, 1)];
+    let mut s = 0;
+    for let f of fs {
+        s += f(k);
+    }
+    return s;
+}
+
+export fn run() {
+    let xs: List<i32> = [1, 2, 3];
+    assert total(&builtin::black_box(xs), builtin::black_box(5)) == 2305929;
+    assert through_table(4) == 452;
+}
+
+__DATA__
+{
+    "stdout": "",
+    "wir_pass": {"O2": ["nir/multi_value_param"]},
+    "wir_scope": "opt_multi_value_closure_env.wado/total",
+    "wir_not_expect:O2": ["struct.new"]
+}

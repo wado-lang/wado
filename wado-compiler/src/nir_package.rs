@@ -992,10 +992,9 @@ impl NirPackage {
         &self,
         interface: &'a CmInterfaceInfo,
     ) -> Vec<&'a CmFunctionInfo> {
-        let prefix = interface.path.split('@').next().unwrap_or(&interface.path);
         let resources: IndexSet<&str> = self
             .cm_interface_registry
-            .resources_for_interface(prefix)
+            .resources_for_interface(&interface.path)
             .map(|(wado_name, _)| wado_name)
             .collect();
         let of_resource = |func: &CmFunctionInfo| resources.contains(func.interface_name.as_str());

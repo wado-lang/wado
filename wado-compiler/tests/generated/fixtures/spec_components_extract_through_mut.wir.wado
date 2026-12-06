@@ -7,40 +7,35 @@ struct core:prelude//$Resource {  // TypeId(0)
     mut backing: ref null eq,
 }
 
-struct core:prelude/list.wado//List<wasi:http/types.wado/Fields> {  // TypeId(1)
-    mut repr: ref null "Array<wasi:http/types.wado/Fields>",
-    mut used: i32,
-}
+array Array<wasi:http/types.wado/Fields> (mut ref null "core:prelude//$Resource");  // TypeId(1)
 
-array Array<wasi:http/types.wado/Fields> (mut ref null "core:prelude//$Resource");  // TypeId(2)
+type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(2)
 
-type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(3)
+type "functype//wasi/stream-write" = fn(i32, i32, i32) -> i32;  // TypeId(3)
 
-type "functype//wasi/stream-write" = fn(i32, i32, i32) -> i32;  // TypeId(4)
+type "functype//wasi/waitable-join" = fn(i32, i32);  // TypeId(4)
 
-type "functype//wasi/waitable-join" = fn(i32, i32);  // TypeId(5)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(5)
 
-type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(6)
+type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(6)
 
-type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(7)
+type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(7)
 
-type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
+type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(8)
 
-type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
+type "functype//spec_components_extract_through_mut.wado/$test_0" = fn();  // TypeId(9)
 
-type "functype//spec_components_extract_through_mut.wado/$test_0" = fn();  // TypeId(10)
+type "functype//spec_components_extract_through_mut.wado/$cm_export__$test_0" = fn();  // TypeId(10)
 
-type "functype//spec_components_extract_through_mut.wado/$cm_export__$test_0" = fn();  // TypeId(11)
+type "functype//wasi/resource-drop:wasi:http/types.wado#Fields" = fn(i32);  // TypeId(11)
 
-type "functype//wasi/resource-drop:wasi:http/types.wado#Fields" = fn(i32);  // TypeId(12)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(12)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(13)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(13)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(14)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(14)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(15)
-
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(16)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(15)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -57,22 +52,20 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 fn "spec_components_extract_through_mut.wado/$test_0"() {
-    let list_0: ref null "core:prelude/list.wado//List<wasi:http/types.wado/Fields>";
-    let $slots_1: ref null "Array<wasi:http/types.wado/Fields>";
     let $index_3: i32;
     let $slot_4: ref null "core:prelude//$Resource";
-    list_0 = struct.new "core:prelude/list.wado//List<wasi:http/types.wado/Fields>" { repr: array.new_fixed<ref null "core:prelude//$Resource">(), used: 0 };
+    let $moved_2: ref null "Array<wasi:http/types.wado/Fields>";
+    $moved_2 = array.new_fixed<ref null "core:prelude//$Resource">();
     $thread_$inline_take_last_0: block {
         break $thread_$inline_take_last_0;
     };
     block {
     };
-    $slots_1 = list_0.repr;
     $index_3 = 0;
     b1: block {
         l2: loop {
             break_if b1 $index_3 >= 0;
-            if ref.is_null(local.tee $slot_4(builtin::array_get_value<ref null "core:prelude//$Resource">($slots_1, $index_3))) == 0 {
+            if ref.is_null(local.tee $slot_4(builtin::array_get_value<ref null "core:prelude//$Resource">($moved_2, $index_3))) == 0 {
                 if ref.is_null($slot_4.backing) == 0 {
                 } else {
                     let $cm_handle_2: i32;

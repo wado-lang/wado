@@ -9,6 +9,8 @@
 
 use { eprintln, Environment, Stderr, Stdout } from "core:cli";
 use { Preopens } from "core:fs";
+use { Responder } from "core:message";
+use { Worker } from "core:worker";
 use { MonotonicClock } from "wasi:clocks";
 use {
     Webgpu,
@@ -50,11 +52,12 @@ impl<affine Bk: Backend> Generator for Model<Bk> {
     }
 }
 
-export fn run() with (Environment, Stdout, Stderr, Preopens, MonotonicClock, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
-    let Some(gpu) = WebGpuBackend::new() else {
+export fn run() with (Environment, Stdout, Stderr, Preopens, MonotonicClock, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64, Worker, Responder) {
+    let Some(mut gpu) = WebGpuBackend::new() else {
         eprintln("no WebGPU adapter");
         return;
     };
+    gpu.spread_experts();
     let mut model = Model::load(gpu, WEBGPU_BUDGET).unwrap();
     timed_by("gpt-oss-20b, Loam WebGPU", &mut model, |m, ids| m.continued(ids, STEPS).0);
 }

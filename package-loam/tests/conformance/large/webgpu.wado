@@ -5,6 +5,7 @@
 //!     wado run-webgpu --max-memory 32m large/webgpu.wado
 
 use { args, println, Environment, Stdout } from "core:cli";
+use { Responder } from "core:message";
 use { Preopens } from "core:fs";
 use {
     Webgpu,
@@ -27,7 +28,7 @@ use {
 use { Cpu, WebGpuBackend } from "wado-lang:loam";
 use { misplaced } from "./chain.wado";
 
-export fn run() with (Stdout, Environment, Preopens, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
+export fn run() with (Stdout, Environment, Preopens, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
     if args().contains_str("cpu") {
         println(`misplaced ${misplaced(&mut Cpu {})}`);
         return;

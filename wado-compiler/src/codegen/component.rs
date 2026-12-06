@@ -17,9 +17,10 @@ use crate::codegen_flags::CodegenFlags;
 use crate::compiler_item::CompilerItem;
 use crate::component_model::{
     CmDefined, CmFunctionInfo, CmInterfaceInfo, CmInterfaceRegistry, CmTypeGen, CmTypeSink,
-    ERROR_CODE_WADO_NAME, FIELDS_WADO_NAME, InstanceSink, RESPONSE_WADO_NAME, WorldFunctionSite,
-    classify_future_payload_from_ast, classify_stream_payload_from_ast, cm_decl_in_interface,
-    cm_instance_key, cm_return_needs_outptr, emit_cm_defined, one_per_cm_name, parse_resource_func,
+    ERROR_CODE_WADO_NAME, FIELDS_WADO_NAME, InstanceSink, RESPONSE_WADO_NAME, ResourceExports,
+    WorldFunctionSite, classify_future_payload_from_ast, classify_stream_payload_from_ast,
+    cm_decl_in_interface, cm_instance_key, cm_return_needs_outptr, emit_cm_defined,
+    one_per_cm_name, parse_resource_func,
 };
 use crate::coverage;
 use crate::defs::DefId;
@@ -529,7 +530,7 @@ fn export_provided_types(
     type_idx: &mut u32,
     type_gen: &mut CmTypeGen,
     project: &NirPackage,
-    resource_exports: &IndexMap<&str, u32>,
+    resource_exports: &ResourceExports,
     interface: &str,
     provides: &IndexSet<String>,
 ) {
@@ -634,24 +635,41 @@ impl ResourceHandles {
     }
 }
 
-/// The resources under their CM names, as [`CmTypeGen`] asks for them, with
-/// the handles the instance already defines registered in `type_gen`.
+/// The resources as [`CmTypeGen`] asks for them, with the handles the instance
+/// already defines registered in `type_gen`.
 fn resource_exports_for<'a>(
     type_gen: &mut CmTypeGen,
-    resource_handles: &ResourceHandles,
+    resource_handles: &'a ResourceHandles,
     registry: &'a CmInterfaceRegistry,
-) -> IndexMap<&'a str, u32> {
-    resource_handles
-        .0
-        .iter()
-        .map(|((source, wado_name), handles)| {
-            let cm_name = registry
-                .get_resource_cm_name_by_source(source, wado_name)
-                .expect("an instance defines handles only over a registered resource");
-            type_gen.register_resource_handles(cm_name, handles.own, handles.borrow);
-            (cm_name, handles.resource)
-        })
-        .collect()
+) -> ResourceExports<'a> {
+    let mut exports = ResourceExports::default();
+    for ((source, wado_name), handles) in &resource_handles.0 {
+        let cm_name = registry
+            .get_resource_cm_name_by_source(source, wado_name)
+            .expect("an instance defines handles only over a registered resource");
+        type_gen.register_resource_handles(source, cm_name, handles.own, handles.borrow);
+        exports.insert(source, cm_name, handles.resource);
+    }
+    exports
+}
+
+/// Export each of `resources`, `interface`'s own as `(wado name, CM name)`,
+/// ahead of any other type of `instance_type`, so each one's type index is its
+/// position.
+fn export_own_resources<'a>(
+    instance_type: &mut InstanceType,
+    interface: &'a str,
+    resources: &'a [(String, String)],
+) -> ResourceExports<'a> {
+    let mut exports = ResourceExports::default();
+    for (i, (_, cm_name)) in resources.iter().enumerate() {
+        instance_type.export(
+            cm_name,
+            wasm_encoder::ComponentTypeRef::Type(TypeBounds::SubResource),
+        );
+        exports.insert(interface, cm_name, i as u32);
+    }
+    exports
 }
 
 /// Emit the memory/allocator core module.
@@ -1427,7 +1445,7 @@ fn prebuild_value_named_types(
 ) {
     let registry = &project.cm_interface_registry;
     let mut local_type_gen = CmTypeGen::new();
-    let no_resources: IndexMap<&str, u32> = IndexMap::default();
+    let no_resources = ResourceExports::default();
     for (def, decl) in canonical_value_decls(canonical_intrinsics) {
         if ctx.has_decl_type(def) {
             continue;
@@ -1759,7 +1777,7 @@ fn lib_task_return_valtype(
         return None;
     }
     let type_gen = lib_type_gen.as_mut()?;
-    let no_resources: IndexMap<&str, u32> = IndexMap::default();
+    let no_resources = ResourceExports::default();
     let resolved = project.cm_interface_registry.resolve_type(result_type);
     let mut sink = TopLevelSink { builder, ctx };
     Some(type_gen.ast_type_to_cm(
@@ -1966,7 +1984,7 @@ fn emit_world_exports(
     result_unit_type: u32,
     lib_type_gen: &mut Option<CmTypeGen>,
 ) {
-    let no_resources: IndexMap<&str, u32> = IndexMap::default();
+    let no_resources = ResourceExports::default();
 
     for export in &component_plan.world_exports {
         // The Component Model requires kebab-case extern names. A core export
@@ -2298,9 +2316,17 @@ fn import_function_interface(
     // describes the imported interface, which exports each name once.
     let cm_functions = one_per_cm_name(supported_functions.iter().copied());
 
-    let needed_resources = project
-        .cm_interface_registry
-        .resources_in_signatures(&cm_functions);
+    // Every resource the interface defines, beside those its used signatures
+    // reach elsewhere: the plan imports an interface once, so this import is
+    // also the type source for a later one handing out a resource no function
+    // used here reaches.
+    let registry = &project.cm_interface_registry;
+    let mut needed_resources = registry.resources_in_signatures(&cm_functions);
+    needed_resources.extend(
+        registry
+            .resources_for_interface(&interface_info.path)
+            .map(|(wado_name, _)| (interface_info.path.clone(), wado_name.to_string())),
+    );
 
     let instance_type_name = format!("{}-instance-type", interface_info.interface);
     let instance_type_idx = ctx.register_type(&instance_type_name);
@@ -2531,7 +2557,7 @@ fn export_func_in_instance_type(
     type_idx: &mut u32,
     type_gen: &mut CmTypeGen,
     project: &NirPackage,
-    resource_exports: &IndexMap<&str, u32>,
+    resource_exports: &ResourceExports,
     func: &CmFunctionInfo,
 ) {
     let registry = &project.cm_interface_registry;
@@ -2586,11 +2612,10 @@ fn import_resource_defining_interface(
 ) {
     let types_fq = interface.path.as_str();
     let pkg = fq_name_package(types_fq).to_string();
-    let types_prefix = types_fq.split('@').next().unwrap_or(types_fq).to_string();
 
     let http_resources: Vec<(String, String)> = project
         .cm_interface_registry
-        .resources_for_interface(&types_prefix)
+        .resources_for_interface(types_fq)
         .map(|(wado, cm)| (wado.to_string(), cm.to_string()))
         .collect();
 
@@ -2618,22 +2643,9 @@ fn import_resource_defining_interface(
     {
         let (_, enc) = builder.ty(Some(&instance_type_name));
         let mut instance_type = InstanceType::new();
-
-        for (_, cm_name) in &http_resources {
-            instance_type.export(
-                cm_name,
-                wasm_encoder::ComponentTypeRef::Type(TypeBounds::SubResource),
-            );
-        }
-
-        // Type indices start after the SubResource exports; the sink shares
-        // this counter with the func-type allocations below.
+        let resource_exports = export_own_resources(&mut instance_type, types_fq, &http_resources);
+        // The sink shares this counter with the func-type allocations below.
         let mut type_idx = http_resources.len() as u32;
-        let resource_exports: IndexMap<&str, u32> = http_resources
-            .iter()
-            .enumerate()
-            .map(|(i, (_, cm_name))| (cm_name.as_str(), i as u32))
-            .collect();
 
         export_provided_types(
             &mut instance_type,
@@ -2883,18 +2895,8 @@ fn import_type_source(
     {
         let (_, enc) = builder.ty(Some(&instance_type_name));
         let mut instance_type = InstanceType::new();
-        for (_, cm_name) in &resources {
-            instance_type.export(
-                cm_name,
-                wasm_encoder::ComponentTypeRef::Type(TypeBounds::SubResource),
-            );
-        }
+        let resource_exports = export_own_resources(&mut instance_type, interface, &resources);
         let mut type_idx = resources.len() as u32;
-        let resource_exports: IndexMap<&str, u32> = resources
-            .iter()
-            .enumerate()
-            .map(|(i, (_, cm_name))| (cm_name.as_str(), i as u32))
-            .collect();
         export_provided_types(
             &mut instance_type,
             &mut type_idx,
@@ -3190,7 +3192,7 @@ fn generate_cm_world_func_imports(
     ctx: &mut ComponentModelContext,
     project: &NirPackage,
 ) {
-    let no_resources: IndexMap<&str, u32> = IndexMap::default();
+    let no_resources = ResourceExports::default();
     let mut type_gen = CmTypeGen::new();
     for func in project.cm_interface_registry.world_import_functions() {
         let local_name = func.local_alias_name();

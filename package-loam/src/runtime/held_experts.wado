@@ -5,7 +5,7 @@
 
 use { HashMap } from "core:collections";
 use { LoadError, WeightSource } from "./checkpoint.wado";
-use { ExpertsOnHost } from "./cpu_experts.wado";
+use { HostLayer } from "./cpu_experts.wado";
 use { Picked, Pool, Tokens } from "./experts.wado";
 use { Backend, One, Quantized } from "./hlo.wado";
 use { Any, Untyped, typed } from "./recorded.wado";
@@ -490,7 +490,8 @@ impl HeldExperts {
     }
 
     /// Fills at most `most` slots a layer in a step of one token, on a
-    /// backend that computes misses.
+    /// backend that computes misses from experts the host holds whole. Where
+    /// workers hold them, such a step fills none.
     pub fn limit_step_fills(&mut self, most: i32) {
         self.step_fills = most;
     }
@@ -545,9 +546,10 @@ impl HeldExperts {
                 if !run.shared() {
                     let experts: List<i32> = (0..<layout.experts).into_iter().collect();
                     written(g, source, &layout.layers[run.first], &experts, &experts, &mut pools);
-                } else if let Some(host) = g.experts_on_host(&layout.quantized, &pools[0]) {
+                } else if g.experts_on_host(&layout.quantized) matches { Some(_) } {
                     for let layer of run.first..<run.first + run.count {
-                        held_on_host(host, source, &layout.layers[layer], layout.experts, layout.steps[layer]);
+                        let on_host = g.host_layer(&pools[0], layout.steps[layer]);
+                        held_on_host(g, source, &layout.layers[layer], layout.experts, on_host);
                     }
                 }
                 for let layer of run.first..<run.first + run.count {
@@ -564,9 +566,10 @@ impl HeldExperts {
     /// The host step `step`: the experts `read[0]` picks, each written into a
     /// slot of its run's pools unless one holds it already; then each expert's
     /// slot, the picked experts in order, and how many they are. Where the
-    /// backend has [`Backend::experts_on_host`], a slot is written from there,
-    /// and in a step of one token at most [`Self::limit_step_fills`]: the slot
-    /// of each other expert the pools lack is -1.
+    /// backend has [`Backend::experts_on_host`], a step of one token fills at
+    /// most [`Self::limit_step_fills`] slots from what the host holds whole,
+    /// or none where workers hold the rows: the slot of each other expert the
+    /// pools lack is -1. Any other slot is written from `source`.
     pub fn fetched<affine G: Backend, affine Src: WeightSource>(
         &mut self,
         g: &mut G,
@@ -596,8 +599,14 @@ impl HeldExperts {
         let slot_bytes = layout.slot_bytes();
         let first = shared.run.first;
         let mut pools: List<Any<G>> = layout.weights[first].into_iter().map(|p| weights[p]).collect();
-        let on_host = g.experts_on_host(&layout.quantized, &pools[0]);
-        let step_fills = if on_host matches { Some(_) } { self.step_fills } else { experts };
+        let on_host = g.experts_on_host(&layout.quantized);
+        let step_fills = match &on_host {
+            Some(host) && host.holds_whole() => self.step_fills,
+            // Workers hold only rows, so a fill reads the files: at 2 a step,
+            // gpt-oss-20b's 32 tokens ran 0.57 times as fast as at none.
+            Some(_) => 0,
+            null => experts,
+        };
         let most = most_filled(picks.extents[0], picked.len(), experts, step_fills);
         let placed = shared.slots.placed(layer - first, &picked, |_| unreachable(), most);
         let mut loading: List<i32> = [];
@@ -611,14 +620,15 @@ impl HeldExperts {
             }
         }
         match on_host {
-            Some(host) => {
+            Some(host) && host.holds_whole() => {
+                let on_host_layer = g.host_layer(&pools[0], step);
                 for let [i, expert] of loading.into_iter().enumerate() {
                     for let w of 0..<pools.len() {
-                        g.written(&mut pools[w], into[i], host.of(step, w).expert(expert));
+                        g.written(&mut pools[w], into[i], host.of(on_host_layer, w).expert(expert));
                     }
                 }
             },
-            null => written(g, source, &layout.layers[layer], &loading, &into, &mut pools),
+            _ => written(g, source, &layout.layers[layer], &loading, &into, &mut pools),
         }
         for let l of first..<first + shared.run.count {
             for let [w, pool] of pools.into_iter().enumerate() {
@@ -700,14 +710,13 @@ fn written<affine G: Backend, affine Src: WeightSource>(
     }
 }
 
-/// Every expert of `stored`, a layer's weights whose host step is `step`, held
-/// by `host`.
-fn held_on_host<affine Src: WeightSource>(
-    host: &mut ExpertsOnHost,
+/// Every expert of `stored`, the weights of `layer`, held on `g`'s host.
+fn held_on_host<affine G: Backend, affine Src: WeightSource>(
+    g: &mut G,
     source: &Src,
     stored: &List<StoredExperts>,
     experts: i32,
-    step: i32,
+    layer: HostLayer,
 ) with _ {
     for let [i, w] of stored.into_iter().enumerate() {
         let size = experts * w.slice_bytes();
@@ -720,7 +729,7 @@ fn held_on_host<affine Src: WeightSource>(
         };
         let mut extents: List<i32> = [experts];
         extents.extend(&w.extents);
-        host.held(step, i, &HostWeight::stored(w.kind, extents, bytes));
+        g.held_on_host(layer, i, &HostWeight::stored(w.kind, extents, bytes));
     }
 }
 

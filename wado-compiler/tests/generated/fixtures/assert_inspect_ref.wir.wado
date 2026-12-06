@@ -93,41 +93,45 @@ fn "assert_inspect_ref.wado/$cm_export__run"() {
 }
 
 fn "assert_inspect_ref.wado/run$cold0$dae[$v_1]"(r) {
-    let $load_1: ref Array<u8>;
-    let $load_3: i32;
-    let out_8: ref "core:prelude/string.wado//String";
+    let new_used_126: i32;
     let start_127: i32;
+    let $sroa_out_repr_594: ref Array<u8>;
+    let $sroa_out_used_595: i32;
+    let $sroa_write_back_596: ref "core:prelude/string.wado//String";
     if ref.is_null(global:assert_inspect_ref.wado::$const_obj_4) {
         global:assert_inspect_ref.wado::$const_obj_4 = array.new_data<u8>("Assertion failed in run at assert_inspect_ref.wado:7
 condition: *r == 99
 r: ");
     }
-    builtin::array_copy<u8>(local.tee $load_1(local.tee out_8(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(114), used: 0 }).repr), 0, global:assert_inspect_ref.wado::$const_obj_4, 0, 76);
-    builtin::array_copy<u8>($load_1, 76, global:assert_inspect_ref.wado::$const_obj_1, 0, 1);
-    out_8.used = local.tee $load_3(79);
-    "core:prelude/numeric.wado/write_decimal_digits"($load_1, 77, 42_i64, 2);
-    if @unlikely(local.tee $load_3($load_3 + 5) > builtin::array_len($load_1)) {
+    builtin::array_copy<u8>(local.tee $sroa_out_repr_594(builtin::array_new<u8>(114)), 0, global:assert_inspect_ref.wado::$const_obj_4, 0, 76);
+    builtin::array_copy<u8>($sroa_out_repr_594, 76, global:assert_inspect_ref.wado::$const_obj_1, 0, 1);
+    $sroa_out_used_595 = 79;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_594, 77, 42_i64, 2);
+    if @unlikely(local.tee new_used_126($sroa_out_used_595 + 5) > builtin::array_len($sroa_out_repr_594)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_8, $load_3);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_596(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_594, used: $sroa_out_used_595 }), new_used_126);
+        $sroa_out_repr_594 = $sroa_write_back_596.repr;
     }
-    start_127 = out_8.used;
-    out_8.used = $load_3;
-    builtin::array_copy<u8>(local.tee $load_1(out_8.repr), start_127, global:assert_inspect_ref.wado::$const_obj_3, 0, 5);
-    if @unlikely(local.tee $load_3($load_3 + 2) > builtin::array_len($load_1)) {
+    start_127 = $sroa_out_used_595;
+    $sroa_out_used_595 = new_used_126;
+    builtin::array_copy<u8>($sroa_out_repr_594, start_127, global:assert_inspect_ref.wado::$const_obj_3, 0, 5);
+    if @unlikely(local.tee new_used_126($sroa_out_used_595 + 2) > builtin::array_len($sroa_out_repr_594)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_8, $load_3);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_596(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_594, used: $sroa_out_used_595 }), new_used_126);
+        $sroa_out_repr_594 = $sroa_write_back_596.repr;
     }
-    start_127 = out_8.used;
-    out_8.used = $load_3;
-    "core:prelude/numeric.wado/write_decimal_digits"(local.tee $load_1(out_8.repr), start_127, 42_i64, 2);
-    if @unlikely(local.tee $load_3($load_3 + 1) > builtin::array_len($load_1)) {
+    start_127 = $sroa_out_used_595;
+    $sroa_out_used_595 = new_used_126;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_594, start_127, 42_i64, 2);
+    if @unlikely(local.tee new_used_126($sroa_out_used_595 + 1) > builtin::array_len($sroa_out_repr_594)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_8, $load_3);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_596(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_594, used: $sroa_out_used_595 }), new_used_126);
+        $sroa_out_repr_594 = $sroa_write_back_596.repr;
     }
-    start_127 = out_8.used;
-    out_8.used = $load_3;
-    builtin::array_copy<u8>(local.tee $load_1(out_8.repr), start_127, global:assert_inspect_ref.wado::$const_obj_2, 0, 1);
-    "core:rt/panic"($load_1, $load_3);
+    start_127 = $sroa_out_used_595;
+    $sroa_out_used_595 = new_used_126;
+    builtin::array_copy<u8>($sroa_out_repr_594, start_127, global:assert_inspect_ref.wado::$const_obj_2, 0, 1);
+    "core:rt/panic"($sroa_out_repr_594, $sroa_out_used_595);
     unreachable;
 }
 
