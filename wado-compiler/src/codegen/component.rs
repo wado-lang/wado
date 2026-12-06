@@ -653,6 +653,25 @@ fn resource_exports_for<'a>(
     exports
 }
 
+/// Export each of `resources`, `interface`'s own as `(wado name, CM name)`,
+/// ahead of any other type of `instance_type`, so each one's type index is its
+/// position.
+fn export_own_resources<'a>(
+    instance_type: &mut InstanceType,
+    interface: &'a str,
+    resources: &'a [(String, String)],
+) -> ResourceExports<'a> {
+    let mut exports = ResourceExports::default();
+    for (i, (_, cm_name)) in resources.iter().enumerate() {
+        instance_type.export(
+            cm_name,
+            wasm_encoder::ComponentTypeRef::Type(TypeBounds::SubResource),
+        );
+        exports.insert(interface, cm_name, i as u32);
+    }
+    exports
+}
+
 /// Emit the memory/allocator core module.
 fn build_memory_module(
     strip_names: bool,
@@ -2624,21 +2643,9 @@ fn import_resource_defining_interface(
     {
         let (_, enc) = builder.ty(Some(&instance_type_name));
         let mut instance_type = InstanceType::new();
-
-        for (_, cm_name) in &http_resources {
-            instance_type.export(
-                cm_name,
-                wasm_encoder::ComponentTypeRef::Type(TypeBounds::SubResource),
-            );
-        }
-
-        // Type indices start after the SubResource exports; the sink shares
-        // this counter with the func-type allocations below.
+        let resource_exports = export_own_resources(&mut instance_type, types_fq, &http_resources);
+        // The sink shares this counter with the func-type allocations below.
         let mut type_idx = http_resources.len() as u32;
-        let mut resource_exports = ResourceExports::default();
-        for (i, (_, cm_name)) in http_resources.iter().enumerate() {
-            resource_exports.insert(types_fq, cm_name, i as u32);
-        }
 
         export_provided_types(
             &mut instance_type,
@@ -2888,17 +2895,8 @@ fn import_type_source(
     {
         let (_, enc) = builder.ty(Some(&instance_type_name));
         let mut instance_type = InstanceType::new();
-        for (_, cm_name) in &resources {
-            instance_type.export(
-                cm_name,
-                wasm_encoder::ComponentTypeRef::Type(TypeBounds::SubResource),
-            );
-        }
+        let resource_exports = export_own_resources(&mut instance_type, interface, &resources);
         let mut type_idx = resources.len() as u32;
-        let mut resource_exports = ResourceExports::default();
-        for (i, (_, cm_name)) in resources.iter().enumerate() {
-            resource_exports.insert(interface, cm_name, i as u32);
-        }
         export_provided_types(
             &mut instance_type,
             &mut type_idx,
