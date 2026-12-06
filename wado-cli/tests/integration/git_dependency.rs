@@ -294,6 +294,40 @@ fn head(dir: &Path) -> String {
 /// all, and removed.
 #[test]
 fn a_members_own_lock_is_merged_into_the_workspaces() {
+    let (_tmp, workspace, app, locked_sha, run) = run_a_member_with_its_own_lock(None);
+    run.stdout(predicate::str::contains("hello from the locked commit"))
+        .stderr(predicate::str::contains("merged into"));
+    assert!(!app.join("wado.lock").exists());
+    let lock = fs::read_to_string(workspace.join("wado.lock")).unwrap();
+    assert!(lock.contains(&locked_sha), "{lock}");
+}
+
+/// A workspace lock that is not one is written afresh before a member's own
+/// lock is merged into it, and its pin wins.
+#[test]
+fn an_unreadable_workspace_lock_is_written_afresh_before_a_members_is_merged() {
+    let (_tmp, workspace, app, locked_sha, run) =
+        run_a_member_with_its_own_lock(Some("<<<<<<< HEAD\n"));
+    run.stdout(predicate::str::contains("hello from a later commit"))
+        .stderr(predicate::str::contains("refreshed").and(predicate::str::contains("merged into")));
+    assert!(!app.join("wado.lock").exists());
+    let lock = fs::read_to_string(workspace.join("wado.lock")).unwrap();
+    assert!(!lock.contains(&locked_sha), "{lock}");
+}
+
+/// Run the member `app` of a workspace, which pins `greet` at an older commit
+/// in a lock of its own, where the workspace's lock holds `workspace_lock`.
+/// Answers the directory the run is in, the workspace, the member, the
+/// commit the member's lock pins, and the run.
+fn run_a_member_with_its_own_lock(
+    workspace_lock: Option<&str>,
+) -> (
+    tempfile::TempDir,
+    PathBuf,
+    PathBuf,
+    String,
+    assert_cmd::assert::Assert,
+) {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let cache = root.join("wado-cache");
@@ -334,17 +368,16 @@ fn a_members_own_lock_is_merged_into_the_workspaces() {
         ),
     )
     .unwrap();
+    if let Some(text) = workspace_lock {
+        fs::write(workspace.join("wado.lock"), text).unwrap();
+    }
 
-    wado_in(&app)
+    let run = wado_in(&app)
         .env("WADO_ROOT", &cache)
         .args(["run", "src/main.wado"])
         .assert()
-        .success()
-        .stdout(predicate::str::contains("hello from the locked commit"))
-        .stderr(predicate::str::contains("merged into"));
-    assert!(!app.join("wado.lock").exists());
-    let lock = fs::read_to_string(workspace.join("wado.lock")).unwrap();
-    assert!(lock.contains(&locked_sha), "{lock}");
+        .success();
+    (tmp, workspace, app, locked_sha, run)
 }
 
 /// A package `root/app` that takes `greet_repository`'s `main` without a lock.

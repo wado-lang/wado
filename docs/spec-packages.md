@@ -756,7 +756,9 @@ A workspace has one lock, beside its `wado-workspace.toml`, which pins every
 member as one graph. A member holding a `wado.lock` of its own would pin it
 apart from the others, so a build, `wado update` and `wado fetch` merge that
 lock into the workspace's and remove it, warning that they did. The
-workspace's pin wins where both pin a package. A member's lock whose content is
+workspace's pin wins where both pin a package. A workspace lock that is not a
+lock is first written afresh, as [An Unreadable Lock](#an-unreadable-lock)
+says, and a member's lock is merged into that; until then it is left in place. A member's lock whose content is
 not a lock pins nothing to merge, and is removed all the same.
 
 ## Workspaces

@@ -217,7 +217,8 @@ fn remove_if_present(path: &Path) -> Result<(), String> {
 
 /// Merge the lock each member of `scope` holds of its own into the scope's
 /// lock, and remove it, warning that it did. A member's lock that is not one
-/// pins nothing to merge, and is removed all the same.
+/// pins nothing to merge, and is removed all the same. A scope's lock that is
+/// not one is left, members' and all, for a build to write afresh first.
 ///
 /// # Errors
 ///
@@ -231,10 +232,7 @@ pub(crate) fn absorb_member_locks(scope: &LockScope, run: &RunCache) -> Result<(
     let mut lock = match read_lock_state(&path)? {
         LockState::Current(lock) | LockState::Migrated(lock) => lock,
         LockState::Absent => scope.empty_lock(),
-        LockState::Unreadable(reason) => {
-            eprintln!("warning: refreshed {} ({reason})", path.display());
-            scope.empty_lock()
-        }
+        LockState::Unreadable(_) => return Ok(()),
     };
     let mut merged = Vec::new();
     for own in &scope.member_locks {
@@ -269,7 +267,7 @@ pub(crate) fn absorb_member_locks(scope: &LockScope, run: &RunCache) -> Result<(
 /// recorded again by what the next build reads. Where the dependencies cannot
 /// be resolved, the lock is removed, since it pinned nothing a build could
 /// read. The lock is held from the read that decides to the write, so a
-/// concurrent build's refresh is read, not overwritten. First, a lock a
+/// concurrent build's refresh is read, not overwritten. Then a lock a
 /// workspace member holds of its own is merged into the workspace's.
 ///
 /// # Errors
@@ -281,9 +279,16 @@ pub(crate) async fn refresh_lock(dir: &Path, run: &RunCache) -> Result<(), Strin
         return Ok(());
     };
     let lock_dir = unchecked_lock_dir(&root, &Disk);
+    refresh_scope_lock(&lock_dir, run).await?;
     if member_lock(&root, &Disk).is_some() {
-        absorb_member_locks(&LockScope::at(lock_dir.clone())?, run)?;
+        absorb_member_locks(&LockScope::at(lock_dir)?, run)?;
     }
+    Ok(())
+}
+
+/// [`refresh_lock`]'s own part: the lock in `lock_dir`, migrated or written
+/// afresh.
+async fn refresh_scope_lock(lock_dir: &Path, run: &RunCache) -> Result<(), String> {
     let path = lock_dir.join(LOCK_FILENAME);
     if matches!(
         read_lock_state(&path)?,
@@ -291,7 +296,7 @@ pub(crate) async fn refresh_lock(dir: &Path, run: &RunCache) -> Result<(), Strin
     ) {
         return Ok(());
     }
-    let _held = hold_lock_file(&lock_dir)?;
+    let _held = hold_lock_file(lock_dir)?;
     let reason = match read_lock_state(&path)? {
         LockState::Absent | LockState::Current(_) => return Ok(()),
         LockState::Migrated(lock) => {
@@ -304,7 +309,7 @@ pub(crate) async fn refresh_lock(dir: &Path, run: &RunCache) -> Result<(), Strin
         }
         LockState::Unreadable(reason) => reason,
     };
-    match resolve_lock(&LockScope::at(lock_dir)?).await {
+    match resolve_lock(&LockScope::at(lock_dir.to_path_buf())?).await {
         Ok(lock) => {
             write_held(&path, &lock, run)?;
             eprintln!("warning: refreshed {} ({reason})", path.display());
