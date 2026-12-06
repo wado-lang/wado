@@ -113,7 +113,11 @@ pub(crate) fn record_resolved(lock: &RootLock, run: &RunCache) -> Result<(), Str
         );
         return Ok(());
     };
-    record_pins(dir, run, Section::Packages, resolved)
+    let read = match lock.get() {
+        Ok(Some(file)) => file.packages.clone(),
+        Ok(None) | Err(_) => Vec::new(),
+    };
+    record_pins(dir, run, Section::Packages, resolved, &read)
 }
 
 /// The lock ids of `packages`, for a warning.
@@ -151,17 +155,22 @@ impl Section {
 }
 
 /// Record `pins` in `section` of the lock file in `dir`, each it does not pin
-/// yet or pins otherwise, and warn that it was refreshed. `run` records the
+/// yet or pins otherwise, and warn that it was refreshed. `read` is the
+/// section as the build read it when it selected `pins`. `run` records the
 /// lock written.
 ///
 /// # Errors
 ///
-/// The lock file cannot be held, read or written.
+/// The lock file cannot be held, read or written, or another build pinned one
+/// of `pins` otherwise since `read`: the two builds took different versions,
+/// and writing over its pin would leave the lock naming what that one did not
+/// build.
 fn record_pins(
     dir: &Path,
     run: &RunCache,
     section: Section,
     pins: Vec<LockedPackage>,
+    read: &[LockedPackage],
 ) -> Result<(), String> {
     let _held = hold_lock_file(dir).map_err(|e| format!("holding wado.lock: {e}"))?;
     let path = dir.join(LOCK_FILENAME);
@@ -180,6 +189,19 @@ fn record_pins(
                 held.push(pin);
             }
             Some(held) if section.moved(held, &pin) => {
+                let pinned_since = read
+                    .iter()
+                    .find(|p| p.id == pin.id)
+                    .is_none_or(|was| section.moved(was, held));
+                if pinned_since {
+                    return Err(format!(
+                        "{}: another build pinned {} at {} while this one took {}; build again",
+                        path.display(),
+                        pin.id,
+                        held.version,
+                        pin.version
+                    ));
+                }
                 moved.push(pin.clone());
                 *held = pin;
             }
@@ -227,9 +249,11 @@ pub(crate) async fn keep_generator_pins(
         .to_path_buf();
     let scope = LockScope::at(dir.clone())?;
     let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
-    let pins = pin_build_dependencies(&manifests, &locked_generators(&lock)).await?;
+    let read = locked_generators(&lock);
+    let pins = pin_build_dependencies(&manifests, &read).await?;
     if !pins.is_empty() {
-        record_pins(&dir, run, Section::BuildDependencies, pins.clone())?;
+        let read: Vec<LockedPackage> = read.into_values().collect();
+        record_pins(&dir, run, Section::BuildDependencies, pins.clone(), &read)?;
     }
     Ok(pins.into_iter().map(|pin| (pin.id.clone(), pin)).collect())
 }
@@ -507,13 +531,32 @@ mod tests {
         let mut lock = LockScope::at(tmp.path().to_path_buf())
             .unwrap()
             .empty_lock();
-        lock.build_dependencies.push(LockedPackage::registry(
-            GALE.to_string(),
-            "1.0.0".to_string(),
-            "sha256:one".to_string(),
-        ));
+        lock.build_dependencies
+            .push(gale_pin("1.0.0", "sha256:one"));
         fs::write(tmp.path().join(LOCK_FILENAME), lock.to_toml()).unwrap();
         tmp
+    }
+
+    fn gale_pin(version: &str, integrity: &str) -> LockedPackage {
+        LockedPackage::registry(GALE.to_string(), version.to_string(), integrity.to_string())
+    }
+
+    // A build that read no pin, while another build pinned a version it did
+    // not take, fails rather than write over the pin that build used.
+    #[test]
+    fn a_pin_another_build_recorded_since_this_one_read_is_not_overwritten() {
+        let tmp = package_pinning_gale("^2.0.0");
+        let err = record_pins(
+            tmp.path(),
+            &RunCache::new(),
+            Section::BuildDependencies,
+            vec![gale_pin("2.0.0", "sha256:two")],
+            &[],
+        )
+        .unwrap_err();
+        assert!(err.contains("another build pinned"), "{err}");
+        let lock = fs::read_to_string(tmp.path().join(LOCK_FILENAME)).unwrap();
+        assert!(lock.contains("sha256:one"), "{lock}");
     }
 
     #[test]
@@ -530,13 +573,12 @@ mod tests {
     #[test]
     fn a_build_records_the_generator_pin_it_selects() {
         let tmp = package_pinning_gale("^2.0.0");
-        let moved =
-            LockedPackage::registry(GALE.to_string(), "2.0.0".to_string(), "sha256:two".into());
         record_pins(
             tmp.path(),
             &RunCache::new(),
             Section::BuildDependencies,
-            vec![moved],
+            vec![gale_pin("2.0.0", "sha256:two")],
+            &[gale_pin("1.0.0", "sha256:one")],
         )
         .unwrap();
         let lock: LockFile = fs::read_to_string(tmp.path().join(LOCK_FILENAME))
