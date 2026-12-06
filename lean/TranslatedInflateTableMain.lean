@@ -229,6 +229,39 @@ theorem enough_ok (ct R0 n : Nat) (c : Nat → Nat) (hmn : offOf c 16 ≤ n) (hp
 /-! ## The whole function -/
 
 set_option hygiene false in
+/-- The code up to the check for no lengths at all, the same for every input:
+the tables, the count, the longest length and the root bounded by it. Needs
+`hla`, `hnl`, `hl16`, `hc` and `hM` in the context. -/
+macro "inflate_head" : tactic => `(tactic| (
+  unfold «core:zlib/inflate_table»
+  refine Runs.bind (Yields.runs (from_yields _ F (fun _ => True)) (fun _ _ => trivial)) ?_
+  refine Runs.bind (Yields.runs (from_yields _ F (fun _ => True)) (fun _ _ => trivial)) ?_
+  refine Runs.bind (Yields.runs (from_yields _ F (fun _ => True)) (fun _ _ => trivial)) ?_
+  refine Runs.bind (Yields.runs (from_yields _ F (fun _ => True)) (fun _ _ => trivial)) ?_
+  refine Runs.bind (Yields.runs (Yields.pure F (15 : Int32) (fun _ => True)) (fun _ _ => trivial)) ?_
+  refine Runs.bind (Yields.runs (filled_yields F (fun _ => True)) (fun _ _ => trivial)) ?_
+  refine Runs.bind (Yields.runs (Yields.pure F (15 : Int32) (fun _ => True)) (fun _ _ => trivial)) ?_
+  refine Runs.bind (Yields.runs (filled_yields F (fun _ => True)) (fun _ _ => trivial)) ?_
+  refine Runs.bind (Yields.runs (loop_exits _ _ (fun i => (cntList (cntOf la lo i), Int32.ofNat i)) n F _
+    (by congr) (by omega)
+    (fun i hi => count_pass_yields la nl lo n i F _ hla hnl (by omega) hi (by omega) (hl16 i hi))
+    (count_end_yields la nl lo n F _ _ (by omega))) (fun _ _ => trivial)) ?_
+  refine Runs.bind (Yields.runs (Yields.pure F (15 : Int32) (fun _ => True)) (fun _ _ => trivial)) ?_
+  refine Runs.bind (Yields.runs (max_loop_yields (cntOf la lo n) 15 F _ _ (by omega) hc
+    (fun j hj => max_pass_yields _ j F _ (by omega))) (fun _ _ => trivial)) ?_
+  split
+  rename_i heq
+  cases heq
+  split
+  extract_lets
+  refine runs_jp _ _ _ _ (Int32.ofNat (min R0 (down (cntOf la lo n) 15))) ?_ ?_
+  · by_cases h : down (cntOf la lo n) 15 < R0
+    · simp (config := { zetaDelta := true }) only [gt_iff_lt, i32_lt (down (cntOf la lo n) 15) R0 (by omega) (by omega),
+        h, decide_true, ↓reduceIte, show min R0 (down (cntOf la lo n) 15) = down (cntOf la lo n) 15 by omega]
+    · simp (config := { zetaDelta := true }) only [gt_iff_lt, i32_lt (down (cntOf la lo n) 15) R0 (by omega) (by omega),
+        h, decide_false, Bool.false_eq_true, ↓reduceIte, show min R0 (down (cntOf la lo n) 15) = R0 by omega]))
+
+set_option hygiene false in
 /-- What follows the bound `enough`, the same for each `codetype`: the
 assertion, the main loop and the last entry's check. -/
 local macro "inflate_tail" : tactic => `(tactic| (
@@ -330,33 +363,7 @@ theorem inflate_table_runs (ct : Nat) (hct : ct ≤ 2) (la : Array UInt16) (nl l
     fun i hi => sorted_at la wa0 lo n i (by omega) (by omega) (by rw [hwa]; omega)
   rw [hn'] at hE ⊢
   -- The count, the longest and shortest lengths, the check, the offsets and the sort.
-  unfold «core:zlib/inflate_table»
-  refine Runs.bind (Yields.runs (from_yields _ F (fun _ => True)) (fun _ _ => trivial)) ?_
-  refine Runs.bind (Yields.runs (from_yields _ F (fun _ => True)) (fun _ _ => trivial)) ?_
-  refine Runs.bind (Yields.runs (from_yields _ F (fun _ => True)) (fun _ _ => trivial)) ?_
-  refine Runs.bind (Yields.runs (from_yields _ F (fun _ => True)) (fun _ _ => trivial)) ?_
-  refine Runs.bind (Yields.runs (Yields.pure F (15 : Int32) (fun _ => True)) (fun _ _ => trivial)) ?_
-  refine Runs.bind (Yields.runs (filled_yields F (fun _ => True)) (fun _ _ => trivial)) ?_
-  refine Runs.bind (Yields.runs (Yields.pure F (15 : Int32) (fun _ => True)) (fun _ _ => trivial)) ?_
-  refine Runs.bind (Yields.runs (filled_yields F (fun _ => True)) (fun _ _ => trivial)) ?_
-  refine Runs.bind (Yields.runs (loop_exits _ _ (fun i => (cntList (cntOf la lo i), Int32.ofNat i)) n F _
-    (by congr) (by omega)
-    (fun i hi => count_pass_yields la nl lo n i F _ hla hnl (by omega) hi (by omega) (hl16 i hi))
-    (count_end_yields la nl lo n F _ _ (by omega))) (fun _ _ => trivial)) ?_
-  refine Runs.bind (Yields.runs (Yields.pure F (15 : Int32) (fun _ => True)) (fun _ _ => trivial)) ?_
-  refine Runs.bind (Yields.runs (max_loop_yields (cntOf la lo n) 15 F _ _ (by omega) hc
-    (fun j hj => max_pass_yields _ j F _ (by omega))) (fun _ _ => trivial)) ?_
-  split
-  next _ _ _ heq =>
-  cases heq
-  split
-  extract_lets
-  refine runs_jp _ _ _ _ (Int32.ofNat (min R0 (down (cntOf la lo n) 15))) ?_ ?_
-  · by_cases h : down (cntOf la lo n) 15 < R0
-    · simp (config := { zetaDelta := true }) only [gt_iff_lt, i32_lt (down (cntOf la lo n) 15) R0 (by omega) (by omega),
-        h, decide_true, ↓reduceIte, show min R0 (down (cntOf la lo n) 15) = down (cntOf la lo n) 15 by omega]
-    · simp (config := { zetaDelta := true }) only [gt_iff_lt, i32_lt (down (cntOf la lo n) 15) R0 (by omega) (by omega),
-        h, decide_false, Bool.false_eq_true, ↓reduceIte, show min R0 (down (cntOf la lo n) 15) = R0 by omega]
+  inflate_head
   refine runs_if_false (i32_ne_zero _ hM1 (by omega)) ?_
   refine Runs.bind (Yields.runs (min_loop_yields (cntOf la lo n) _ 1 F _ _ hM1 (by omega) hc
     (fun j _ hj => min_pass_yields _ _ j F _ (by omega) (by omega))) (fun _ _ => trivial)) ?_
