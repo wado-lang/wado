@@ -3986,18 +3986,17 @@ fn "core:cbor/core:cbor/CborDeserializer::read_signed_i128$sroa[return]"(self) {
     let $qm_e_3: ref "core:serde//DeserializeError";
     let arg: u64;
     let $pattern_temp_0: ref "tuple//[u8, u8, u64, bool]";
-    let $licm_high_35: u64;
-    let $licm_low_36: u64;
-    let $licm_pos_37: i32;
-    $licm_high_35 = local.tee i128_max(global:core:cbor::I128_MAX_AS_U128).high;
-    $licm_low_36 = i128_max.low;
+    let $licm_pos_35: i32;
+    let $av_49: u64;
+    let $av_51: u64;
+    i128_max = global:core:cbor::I128_MAX_AS_U128;
     block {
         l497: loop {
             let $mv$$vr_15$0: i32;
             let $mv$$vr_15$1: ref null "tuple//[u8, u8, u64, bool]";
             let $mv$$vr_15$2: ref null "core:serde//DeserializeError";
             multivalue_bind [$mv$$vr_15$0, $mv$$vr_15$1, $mv$$vr_15$2] = "core:cbor/core:cbor/CborDeserializer::read_head$sroa[return]"(self);
-            $licm_pos_37 = self.pos;
+            $licm_pos_35 = self.pos;
             $mv$$vr_15$0 = local.tee $pattern_temp_0((if @likely($mv$$vr_15$0 == 0) -> ref "tuple//[u8, u8, u64, bool]" {
                 ref.as_non_null($mv$$vr_15$1);
             } else if @likely($mv$$vr_15$0 == 1) -> ref "tuple//[u8, u8, u64, bool]" {
@@ -4015,10 +4014,12 @@ fn "core:cbor/core:cbor/CborDeserializer::read_signed_i128$sroa[return]"(self) {
                 return 0, struct.new "core:prelude/int128.wado//i128" { low: arg ^ -1_i64, high: -1_i64 }, ref.null none;
             } else if @likely($mv$$vr_15$0 == 6) {
                 continue_if l497 @likely(((((((arg == 0_i64) | (arg == 1_i64)) | (arg == 21_i64)) | (arg == 22_i64)) | (arg == 23_i64)) | (arg == 37_i64)) | (arg == 55799_i64));
+                $av_49 = i128_max.high;
+                $av_51 = i128_max.low;
                 if arg == 2_i64 {
                     let $mv$$vr_16$1: ref null "core:prelude/int128.wado//u128";
                     multivalue_bind [$mv$$vr_15$0, $mv$$vr_16$1, $mv$$vr_15$2] = "core:cbor/core:cbor/CborDeserializer::read_bignum_mag$sroa[return]"(self);
-                    $licm_pos_37 = self.pos;
+                    $licm_pos_35 = self.pos;
                     i128_max = (if @likely($mv$$vr_15$0 == 0) -> ref "core:prelude/int128.wado//u128" {
                         ref.as_non_null($mv$$vr_16$1);
                     } else if @likely($mv$$vr_15$0 == 1) -> ref "core:prelude/int128.wado//u128" {
@@ -4030,16 +4031,16 @@ fn "core:cbor/core:cbor/CborDeserializer::read_signed_i128$sroa[return]"(self) {
                         unreachable;
                     });
                     if @likely($inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_3: block -> "core:prelude/traits.wado//enum:Ordering" {
-                        if local.tee arg(i128_max.high) <u $licm_high_35 {
+                        if local.tee arg(i128_max.high) <u $av_49 {
                             break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_3: 0;
                         }
-                        if arg >u $licm_high_35 {
+                        if arg >u $av_49 {
                             break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_3: 2;
                         }
-                        if local.tee $licm_high_35(i128_max.low) <u $licm_low_36 {
+                        if local.tee arg(i128_max.low) <u $av_51 {
                             break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_3: 0;
                         }
-                        if $licm_high_35 >u $licm_low_36 {
+                        if arg >u $av_51 {
                             break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_3: 2;
                         }
                         break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_3: 1;
@@ -4047,10 +4048,10 @@ fn "core:cbor/core:cbor/CborDeserializer::read_signed_i128$sroa[return]"(self) {
                         return 0, struct.new "core:prelude/int128.wado//i128" { low: i128_max.low, high: i128_max.high }, ref.null none;
                     }
                     cold_path;
-                    return 1, ref.null none, struct.new "core:serde//DeserializeError" { kind: 5, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("bignum exceeds i128"), used: 19 }, offset: builtin::i64_extend_i32_s($licm_pos_37), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
+                    return 1, ref.null none, struct.new "core:serde//DeserializeError" { kind: 5, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("bignum exceeds i128"), used: 19 }, offset: builtin::i64_extend_i32_s($licm_pos_35), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
                 } else if arg == 3_i64 {
                     multivalue_bind [$mv$$vr_15$0, $mv$$vr_16$1, $mv$$vr_15$2] = "core:cbor/core:cbor/CborDeserializer::read_bignum_mag$sroa[return]"(self);
-                    $licm_pos_37 = self.pos;
+                    $licm_pos_35 = self.pos;
                     i128_max = (if @likely($mv$$vr_15$0 == 0) -> ref "core:prelude/int128.wado//u128" {
                         ref.as_non_null($mv$$vr_16$1);
                     } else if @likely($mv$$vr_15$0 == 1) -> ref "core:prelude/int128.wado//u128" {
@@ -4062,16 +4063,16 @@ fn "core:cbor/core:cbor/CborDeserializer::read_signed_i128$sroa[return]"(self) {
                         unreachable;
                     });
                     if @likely($inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_7: block -> "core:prelude/traits.wado//enum:Ordering" {
-                        if local.tee arg(i128_max.high) <u $licm_high_35 {
+                        if local.tee arg(i128_max.high) <u $av_49 {
                             break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_7: 0;
                         }
-                        if arg >u $licm_high_35 {
+                        if arg >u $av_49 {
                             break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_7: 2;
                         }
-                        if local.tee $licm_high_35(i128_max.low) <u $licm_low_36 {
+                        if local.tee arg(i128_max.low) <u $av_51 {
                             break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_7: 0;
                         }
-                        if $licm_high_35 >u $licm_low_36 {
+                        if arg >u $av_51 {
                             break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_7: 2;
                         }
                         break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_7: 1;
@@ -4079,14 +4080,14 @@ fn "core:cbor/core:cbor/CborDeserializer::read_signed_i128$sroa[return]"(self) {
                         return 0, struct.new "core:prelude/int128.wado//i128" { low: i128_max.low ^ -1_i64, high: i128_max.high ^ -1_i64 }, ref.null none;
                     }
                     cold_path;
-                    return 1, ref.null none, struct.new "core:serde//DeserializeError" { kind: 5, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("bignum exceeds i128"), used: 19 }, offset: builtin::i64_extend_i32_s($licm_pos_37), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
+                    return 1, ref.null none, struct.new "core:serde//DeserializeError" { kind: 5, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("bignum exceeds i128"), used: 19 }, offset: builtin::i64_extend_i32_s($licm_pos_35), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
                 } else {
                 }
                 cold_path;
-                return 1, ref.null none, struct.new "core:serde//DeserializeError" { kind: 0, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("expected integer"), used: 16 }, offset: builtin::i64_extend_i32_s($licm_pos_37), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
+                return 1, ref.null none, struct.new "core:serde//DeserializeError" { kind: 0, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("expected integer"), used: 16 }, offset: builtin::i64_extend_i32_s($licm_pos_35), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
             } else {
                 cold_path;
-                return 1, ref.null none, struct.new "core:serde//DeserializeError" { kind: 0, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("expected integer"), used: 16 }, offset: builtin::i64_extend_i32_s($licm_pos_37), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
+                return 1, ref.null none, struct.new "core:serde//DeserializeError" { kind: 0, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("expected integer"), used: 16 }, offset: builtin::i64_extend_i32_s($licm_pos_35), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
             }
             unreachable;
         };
@@ -5774,13 +5775,11 @@ fn "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::slice"($mv$self$r
 
 fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Deserialize::deserialize<core:cbor/CborDeserializer>$sroa[return]"(d) {
     let $load_3: ref Array<i32>;
+    let $load_13: ref "core:prelude/slice.wado//Slice<u8>";
     let seq: ref null "core:cbor//CborSeqAccess";
     let items: ref "core:prelude/list.wado//List<i32>";
     let $qm_e_24: ref "core:serde//DeserializeError";
     let $pattern_temp_0: ref "tuple//[i64, bool, i32]";
-    let $licm_input_88: ref "core:prelude/slice.wado//Slice<u8>";
-    let $licm_repr_91: ref Array<u8>;
-    let $clamped_bound_108: i32;
     let $mv$$vr_7$0: i32;
     let $mv$$vr_7$1: ref null "tuple//[i64, bool, i32]";
     let $mv$$vr_7$2: ref null "core:serde//DeserializeError";
@@ -5812,19 +5811,11 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Deserialize::deserial
     if $vr_discriminant_$mv$$vr_20$1 == 1 {
         builtin::array_set<i32>(local.tee $load_3(local.tee items(struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_new<i32>(2), used: 0 }).repr), 0, $vr_payload_0_$mv$$vr_20$1);
         items.used = 1;
-        $mv$$vr_7$0 = seq.indef;
-        $vr_discriminant_$mv$$vr_20$1 = local.tee $licm_input_88(local.tee d(seq.de).input).end;
-        $vr_payload_0_$mv$$vr_20$1 = $licm_input_88.start;
-        $licm_repr_91 = $licm_input_88.repr;
-        $clamped_bound_108 = local.tee $vr_discriminant_$mv$$vr_20$1($vr_discriminant_$mv$$vr_20$1 - $vr_payload_0_$mv$$vr_20$1) & (($vr_discriminant_$mv$$vr_20$1 >> 31) ^ -1);
         block {
             l773: loop {
-                let $mv$$vr_21$0: i32;
-                let $vr_discriminant_$mv$$vr_21$1: i32;
-                let $vr_payload_0_$mv$$vr_21$1: i32;
-                multivalue_bind [$mv$$vr_21$0, $vr_discriminant_$mv$$vr_21$1, $vr_payload_0_$mv$$vr_21$1, $mv$$vr_7$2] = "core:cbor/core:cbor/CborSeqAccess^core:serde/DeserializeSeq::next_element<i32>$sroa[return]"(seq);
-                if @likely($mv$$vr_21$0 == 0) {
-                } else if @likely($mv$$vr_21$0 == 1) {
+                multivalue_bind [$mv$$vr_7$0, $vr_discriminant_$mv$$vr_20$1, $vr_payload_0_$mv$$vr_20$1, $mv$$vr_7$2] = "core:cbor/core:cbor/CborSeqAccess^core:serde/DeserializeSeq::next_element<i32>$sroa[return]"(seq);
+                if @likely($mv$$vr_7$0 == 0) {
+                } else if @likely($mv$$vr_7$0 == 1) {
                     cold_path;
                     $qm_e_24 = ref.as_non_null($mv$$vr_7$2);
                     cold_path;
@@ -5832,38 +5823,38 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Deserialize::deserial
                 } else {
                     unreachable;
                 }
-                if $vr_discriminant_$mv$$vr_21$1 == 1 {
-                    if @unlikely(local.tee $mv$$vr_21$0(items.used) >= builtin::array_len($load_3)) {
+                if $vr_discriminant_$mv$$vr_20$1 == 1 {
+                    if @unlikely(local.tee $mv$$vr_7$0(items.used) >= builtin::array_len($load_3)) {
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(items);
                         $load_3 = items.repr;
                     }
-                    builtin::array_set<i32>($load_3, $mv$$vr_21$0, $vr_payload_0_$mv$$vr_21$1);
-                    items.used = $mv$$vr_21$0 + 1;
+                    builtin::array_set<i32>($load_3, $mv$$vr_7$0, $vr_payload_0_$mv$$vr_20$1);
+                    items.used = $mv$$vr_7$0 + 1;
                 } else {
                     $thread_$inline_core_cbor_CborSeqAccess_core_serde_DeserializeSeq__end_0: block {
                         break_if $thread_$inline_core_cbor_CborSeqAccess_core_serde_DeserializeSeq__end_0 seq.done;
-                        if $mv$$vr_7$0 {
-                            if @unlikely(if @unlikely(local.tee $mv$$vr_7$0(d.pos) >= $vr_discriminant_$mv$$vr_20$1) {
+                        if seq.indef {
+                            if @unlikely(if @unlikely(local.tee $mv$$vr_7$0(local.tee d(seq.de).pos) >= (local.tee $vr_discriminant_$mv$$vr_20$1(local.tee $load_13(d.input).end) - local.tee $vr_payload_0_$mv$$vr_20$1($load_13.start))) {
                                 cold_path;
                                 $qm_e_24 = "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s($mv$$vr_7$0));
                                 cold_path;
                                 cold_path;
                                 return 1, ref.null none, $qm_e_24;
-                            }; if @unlikely($mv$$vr_7$0 >=u $clamped_bound_108) {
+                            }; $vr_discriminant_$mv$$vr_20$1 = $vr_discriminant_$mv$$vr_20$1 - $vr_payload_0_$mv$$vr_20$1; if @unlikely(((0 <= $mv$$vr_7$0) & ($mv$$vr_7$0 < $vr_discriminant_$mv$$vr_20$1)) == 0) {
                                 cold_path;
                                 "core:cbor/core:cbor/CborDeserializer::peek_byte$cold0$sroa[self.pos]"($mv$$vr_7$0, $vr_discriminant_$mv$$vr_20$1);
                                 unreachable;
-                            }; builtin::array_get_value<u8>($licm_repr_91, $vr_payload_0_$mv$$vr_20$1 + $mv$$vr_7$0) != 255) {
+                            }; builtin::array_get_value<u8>($load_13.repr, $vr_payload_0_$mv$$vr_20$1 + $mv$$vr_7$0) != 255) {
                                 cold_path;
-                                $qm_e_24 = struct.new "core:serde//DeserializeError" { kind: 4, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array has more elements than expected"), used: 37 }, offset: builtin::i64_extend_i32_s($mv$$vr_7$0), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
+                                $qm_e_24 = struct.new "core:serde//DeserializeError" { kind: 4, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array has more elements than expected"), used: 37 }, offset: builtin::i64_extend_i32_s(d.pos), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
                                 cold_path;
                                 return 1, ref.null none, $qm_e_24;
                             }
-                            d.pos = $mv$$vr_7$0 + 1;
+                            d.pos = d.pos + 1;
                         } else if @unlikely(seq.remaining > 0_i64) {
                             cold_path;
-                            $qm_e_24 = struct.new "core:serde//DeserializeError" { kind: 4, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array has more elements than expected"), used: 37 }, offset: builtin::i64_extend_i32_s(d.pos), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
+                            $qm_e_24 = struct.new "core:serde//DeserializeError" { kind: 4, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array has more elements than expected"), used: 37 }, offset: builtin::i64_extend_i32_s(seq.de.pos), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
                             cold_path;
                             return 1, ref.null none, $qm_e_24;
                         }
@@ -5878,7 +5869,7 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Deserialize::deserial
         $thread_$inline_core_cbor_CborSeqAccess_core_serde_DeserializeSeq__end_4: block {
             break_if $thread_$inline_core_cbor_CborSeqAccess_core_serde_DeserializeSeq__end_4 seq.done;
             if seq.indef {
-                if @unlikely(if @unlikely(local.tee $mv$$vr_7$0(local.tee d(seq.de).pos) >= (local.tee $vr_discriminant_$mv$$vr_20$1(local.tee $licm_input_88(d.input).end) - local.tee $vr_payload_0_$mv$$vr_20$1($licm_input_88.start))) {
+                if @unlikely(if @unlikely(local.tee $mv$$vr_7$0(local.tee d(seq.de).pos) >= (local.tee $vr_discriminant_$mv$$vr_20$1(local.tee $load_13(d.input).end) - local.tee $vr_payload_0_$mv$$vr_20$1($load_13.start))) {
                     cold_path;
                     $qm_e_24 = "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s($mv$$vr_7$0));
                     cold_path;
@@ -5888,7 +5879,7 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Deserialize::deserial
                     cold_path;
                     "core:cbor/core:cbor/CborDeserializer::peek_byte$cold0$sroa[self.pos]"($mv$$vr_7$0, $vr_discriminant_$mv$$vr_20$1);
                     unreachable;
-                }; builtin::array_get_value<u8>($licm_input_88.repr, $vr_payload_0_$mv$$vr_20$1 + $mv$$vr_7$0) != 255) {
+                }; builtin::array_get_value<u8>($load_13.repr, $vr_payload_0_$mv$$vr_20$1 + $mv$$vr_7$0) != 255) {
                     cold_path;
                     $qm_e_24 = struct.new "core:serde//DeserializeError" { kind: 4, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array has more elements than expected"), used: 37 }, offset: builtin::i64_extend_i32_s(d.pos), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
                     cold_path;

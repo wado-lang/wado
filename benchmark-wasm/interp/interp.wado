@@ -1,0 +1,111 @@
+// A stack-machine bytecode interpreter running a counted loop. One indirect
+// branch per instruction: what a `match` dispatch loop costs.
+
+use { Stdout } from "core:cli";
+use { MonotonicClock } from "wasi:clocks";
+use { Benchmark } from "core:benchmark";
+
+variant Op {
+    Push(i64),
+    Load(i32),
+    Store(i32),
+    Add,
+    Mul,
+    And,
+    Lt,
+    JumpIfFalse(i32),
+    Jump(i32),
+    Halt,
+}
+
+fn execute(code: &List<Op>) -> i64 {
+    let mut stack = List::<i64>::filled(256, 0);
+    let mut regs = List::<i64>::filled(8, 0);
+    let mut sp = 0;
+    let mut pc = 0;
+    loop {
+        let op = code[pc];
+        pc += 1;
+        match op {
+            Push(v) => {
+                stack[sp] = v;
+                sp += 1;
+            },
+            Load(r) => {
+                stack[sp] = regs[r];
+                sp += 1;
+            },
+            Store(r) => {
+                sp -= 1;
+                regs[r] = stack[sp];
+            },
+            _::Add => {
+                sp -= 1;
+                stack[sp - 1] += stack[sp];
+            },
+            _::Mul => {
+                sp -= 1;
+                stack[sp - 1] *= stack[sp];
+            },
+            _::And => {
+                sp -= 1;
+                stack[sp - 1] &= stack[sp];
+            },
+            _::Lt => {
+                sp -= 1;
+                stack[sp - 1] = (stack[sp - 1] < stack[sp]) as i64;
+            },
+            JumpIfFalse(target) => {
+                sp -= 1;
+                if stack[sp] == 0 {
+                    pc = target;
+                }
+            },
+            Jump(target) => pc = target,
+            _::Halt => {
+                return stack[sp - 1];
+            },
+        }
+    }
+}
+
+/// `i = 0; acc = 0; while i < n { acc = (acc * 31 + i) & 0xFFFFFFFF; i += 1; }`
+fn program(n: i64) -> List<Op> {
+    return [
+        Push(0),
+        Store(0),
+        Push(0),
+        Store(1),
+        Load(0),
+        Push(n),
+        _::Lt,
+        JumpIfFalse(21),
+        Load(1),
+        Push(31),
+        _::Mul,
+        Load(0),
+        _::Add,
+        Push(0xFFFFFFFF),
+        _::And,
+        Store(1),
+        Load(0),
+        Push(1),
+        _::Add,
+        Store(0),
+        Jump(4),
+        Load(1),
+        _::Halt,
+    ];
+}
+
+test "ten iterations" {
+    assert execute(&program(10)) == 165029893;
+}
+
+export fn run() with (Stdout, MonotonicClock) {
+    let n = 1000000 as i64;
+    let code = program(builtin::black_box(n));
+    let mut b = Benchmark { name: "interp", work_per_iter: Option::Some(17.0 * n as f64 + 10.0), unit: "instrs" };
+    let acc = b.run("", || execute(builtin::black_box(&code)));
+    b.println(`result: ${acc}`);
+}

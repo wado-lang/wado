@@ -857,6 +857,11 @@ impl HeapEffects<'_> {
             || source.is_none_or(|a| self.elements_hold_reference(body.operand_type(a), copied))
     }
 
+    /// Whether `call` may write an object of `key` that its caller can reach.
+    pub(super) fn call_may_write(&self, body: &Body, call: ExprId, key: TypeId) -> bool {
+        self.call_writes(body, call).contains(key)
+    }
+
     /// Every object type `call` may write that its caller can reach: through
     /// an argument, or held elsewhere.
     fn call_writes(&self, body: &Body, call: ExprId) -> ObjectTypes {

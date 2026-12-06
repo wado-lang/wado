@@ -1,0 +1,39 @@
+// The inner loop reads `cs[i]` first, before it writes anything, so the read
+// moves ahead of the loop behind the loop's own entry test: where the loop runs,
+// the first iteration would have read the same element at the same point, and
+// where it does not, the read is skipped as it would have been.
+
+use { println, Stdout } from "core:cli";
+
+struct Cell {
+    v: f64,
+    acc: f64,
+}
+
+#[inline(never)]
+fn spread(cs: &mut List<Cell>) {
+    let n = cs.len();
+    for let i of 0..<n {
+        for let j of i + 1..<n {
+            let w = cs[i].v * cs[j].v + cs[i].acc;
+            cs[j].acc += w;
+            cs[i].acc -= w;
+        }
+    }
+}
+
+export fn run() with Stdout {
+    let mut cs: List<Cell> = [{ v: 1.0, acc: 0.0 }, { v: 2.0, acc: 0.0 }, { v: 3.0, acc: 0.0 }];
+    spread(builtin::black_box(&mut cs));
+    println(`${cs[0].acc} ${cs[1].acc} ${cs[2].acc}`);
+}
+
+__DATA__
+{
+    "stdout": "-3 -6 9\n",
+    "wir_pass": {"O2": ["nir/entry_guarded_hoist"]},
+    "wir_expect:O2": ["$licm_entry"],
+    "wir_contrast": {"O2": [
+        {"let w = cs[i].v": "cs[j].acc += 0.0;\n            let w = cs[i].v"}
+    ]}
+}

@@ -895,11 +895,10 @@ fn "hash_float.wado/$test_0_zeroes_and_nans_are_one_key_each"() {
     let e_71: i32;
     let $licm_fps_20_86: ref Array<i32>;
     let $licm_keys_23_89: ref Array<f64>;
-    let $licm_alive_25_91: ref Array<bool>;
-    let $sroa_h_state_20_112: u64;
-    let $sroa_h_key_21_113: u64;
-    let $licm_fps_20_135: ref Array<i32>;
-    let bits_151: u64;
+    let $sroa_h_state_20_111: u64;
+    let $sroa_h_key_21_112: u64;
+    let $licm_fps_20_134: ref Array<i32>;
+    let bits_149: u64;
     seed = global:core:collections/hashmap.wado::DEFAULT_HASH_SEED;
     "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f64,i32>::insert"(local.tee m(struct.new "core:collections/hashmap.wado//HashMap<f64,i32>" { log: struct.new "core:collections/entries.wado//EntryLog<f64,i32>" { keys: builtin::array_new<f64>(0), values: builtin::array_new<i32>(0), alive: builtin::array_new<bool>(0), count: 0, size: 0 }, fps: builtin::array_new<i32>(0), table: builtin::array_new<i32>(0), shift: 32, seed: seed }), 0, 1);
     "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f64,i32>::insert"(m, -0, 2);
@@ -916,9 +915,9 @@ fn "hash_float.wado/$test_0_zeroes_and_nans_are_one_key_each"() {
         unreachable;
     }
     if @unlikely(local.tee self_33($inline_core_collections_hashmap_wado_HashMap_f64_i32___find_entry__Closure_0_sroa_is_key__capture_0__spec0_sroa_is_key_value__0: block -> i32 {
-        $sroa_h_state_20_112 = local.tee seed(m.seed).k0;
-        $sroa_h_key_21_113 = (seed.k1 ^ -7046029254386353131_i64) | 1_i64;
-        self_33 = builtin::i32_wrap_i64(multivalue_bind [$sroa_h_state_20_112, $sroa_h_key_21_113] = i64.mul_wide_u($sroa_h_state_20_112, $sroa_h_key_21_113); $sroa_h_state_20_112 ^ $sroa_h_key_21_113 >>u 32_i64);
+        $sroa_h_state_20_111 = local.tee seed(m.seed).k0;
+        $sroa_h_key_21_112 = (seed.k1 ^ -7046029254386353131_i64) | 1_i64;
+        self_33 = builtin::i32_wrap_i64(multivalue_bind [$sroa_h_state_20_111, $sroa_h_key_21_112] = i64.mul_wide_u($sroa_h_state_20_111, $sroa_h_key_21_112); $sroa_h_state_20_111 ^ $sroa_h_key_21_112 >>u 32_i64);
         if $load_0.count == 0 {
             break $inline_core_collections_hashmap_wado_HashMap_f64_i32___find_entry__Closure_0_sroa_is_key__capture_0__spec0_sroa_is_key_value__0: -1;
         }
@@ -926,7 +925,6 @@ fn "hash_float.wado/$test_0_zeroes_and_nans_are_one_key_each"() {
         s_70 = self_33 >>u m.shift;
         $licm_fps_20_86 = m.fps;
         $licm_keys_23_89 = $load_0.keys;
-        $licm_alive_25_91 = $load_0.alive;
         block {
             l4: loop {
                 if local.tee e_71(builtin::array_get_value<i32>($load_6, s_70)) == -1 {
@@ -934,7 +932,7 @@ fn "hash_float.wado/$test_0_zeroes_and_nans_are_one_key_each"() {
                 }
                 if builtin::array_get_value<i32>($licm_fps_20_86, e_71) == self_33 {
                     if builtin::array_get_value<f64>($licm_keys_23_89, e_71) == 0 {
-                        break $inline_core_collections_hashmap_wado_HashMap_f64_i32___find_entry__Closure_0_sroa_is_key__capture_0__spec0_sroa_is_key_value__0: select i32(builtin::array_get_value<bool>($licm_alive_25_91, e_71), e_71, -1);
+                        break $inline_core_collections_hashmap_wado_HashMap_f64_i32___find_entry__Closure_0_sroa_is_key__capture_0__spec0_sroa_is_key_value__0: select i32(builtin::array_get_value<bool>($load_0.alive, e_71), e_71, -1);
                     }
                 }
                 s_70 = (s_70 + 1) & mask_69;
@@ -954,33 +952,32 @@ fn "hash_float.wado/$test_0_zeroes_and_nans_are_one_key_each"() {
     }
     key_22 = builtin::f64_reinterpret_i64(9221120237041090560_i64);
     if @unlikely(local.tee self_33($inline_core_collections_hashmap_wado_HashMap_f64_i32___find_entry__Closure_0_sroa_is_key__capture_0_value__2: block -> i32 {
-        $sroa_h_state_20_112 = local.tee seed(m.seed).k0;
-        $sroa_h_key_21_113 = (seed.k1 ^ -7046029254386353131_i64) | 1_i64;
-        bits_151 = (if key_22 != key_22 -> u64 {
+        $sroa_h_state_20_111 = local.tee seed(m.seed).k0;
+        $sroa_h_key_21_112 = (seed.k1 ^ -7046029254386353131_i64) | 1_i64;
+        bits_149 = (if key_22 != key_22 -> u64 {
             builtin::i64_reinterpret_f64(builtin::f64_reinterpret_i64(9221120237041090560_i64));
         } else if key_22 == 0 -> u64 {
             0_i64;
         } else {
             builtin::i64_reinterpret_f64(key_22);
         });
-        self_33 = builtin::i32_wrap_i64(multivalue_bind [$sroa_h_state_20_112, $sroa_h_key_21_113] = i64.mul_wide_u($sroa_h_state_20_112 ^ bits_151, $sroa_h_key_21_113); $sroa_h_state_20_112 ^ $sroa_h_key_21_113 >>u 32_i64);
+        self_33 = builtin::i32_wrap_i64(multivalue_bind [$sroa_h_state_20_111, $sroa_h_key_21_112] = i64.mul_wide_u($sroa_h_state_20_111 ^ bits_149, $sroa_h_key_21_112); $sroa_h_state_20_111 ^ $sroa_h_key_21_112 >>u 32_i64);
         if $load_0.count == 0 {
             break $inline_core_collections_hashmap_wado_HashMap_f64_i32___find_entry__Closure_0_sroa_is_key__capture_0_value__2: -1;
         }
         mask_69 = builtin::array_len(local.tee $licm_fps_20_86(m.table)) - 1;
         s_70 = self_33 >>u m.shift;
-        $licm_fps_20_135 = m.fps;
+        $licm_fps_20_134 = m.fps;
         $licm_keys_23_89 = $load_0.keys;
-        $licm_alive_25_91 = $load_0.alive;
         block {
             l14: loop {
                 if local.tee e_71(builtin::array_get_value<i32>($licm_fps_20_86, s_70)) == -1 {
                     break $inline_core_collections_hashmap_wado_HashMap_f64_i32___find_entry__Closure_0_sroa_is_key__capture_0_value__2: -1;
                 }
-                if builtin::array_get_value<i32>($licm_fps_20_135, e_71) == self_33 {
+                if builtin::array_get_value<i32>($licm_fps_20_134, e_71) == self_33 {
                     let $float_cmp_1: f64;
                     if (local.tee $float_cmp_1(builtin::array_get_value<f64>($licm_keys_23_89, e_71)) == key_22) | (($float_cmp_1 != $float_cmp_1) & (key_22 != key_22)) {
-                        break $inline_core_collections_hashmap_wado_HashMap_f64_i32___find_entry__Closure_0_sroa_is_key__capture_0_value__2: select i32(builtin::array_get_value<bool>($licm_alive_25_91, e_71), e_71, -1);
+                        break $inline_core_collections_hashmap_wado_HashMap_f64_i32___find_entry__Closure_0_sroa_is_key__capture_0_value__2: select i32(builtin::array_get_value<bool>($load_0.alive, e_71), e_71, -1);
                     }
                 }
                 s_70 = (s_70 + 1) & mask_69;
@@ -1000,26 +997,25 @@ fn "hash_float.wado/$test_0_zeroes_and_nans_are_one_key_each"() {
     }
     $inline_core_collections_hashmap_wado_HashMap_f64_i32___get_sroa_return__23: block {
         if local.tee self_33($inline_core_collections_hashmap_wado_HashMap_f64_i32___find_entry__Closure_0_sroa_is_key__capture_0__spec1_sroa_is_key_value__4: block -> i32 {
-            $sroa_h_state_20_112 = local.tee seed(m.seed).k0;
-            $sroa_h_key_21_113 = (seed.k1 ^ -7046029254386353131_i64) | 1_i64;
-            bits_151 = builtin::i64_reinterpret_f64(-1.5);
-            self_33 = builtin::i32_wrap_i64(multivalue_bind [$sroa_h_state_20_112, $sroa_h_key_21_113] = i64.mul_wide_u($sroa_h_state_20_112 ^ bits_151, $sroa_h_key_21_113); $sroa_h_state_20_112 ^ $sroa_h_key_21_113 >>u 32_i64);
+            $sroa_h_state_20_111 = local.tee seed(m.seed).k0;
+            $sroa_h_key_21_112 = (seed.k1 ^ -7046029254386353131_i64) | 1_i64;
+            bits_149 = builtin::i64_reinterpret_f64(-1.5);
+            self_33 = builtin::i32_wrap_i64(multivalue_bind [$sroa_h_state_20_111, $sroa_h_key_21_112] = i64.mul_wide_u($sroa_h_state_20_111 ^ bits_149, $sroa_h_key_21_112); $sroa_h_state_20_111 ^ $sroa_h_key_21_112 >>u 32_i64);
             if $load_0.count == 0 {
                 break $inline_core_collections_hashmap_wado_HashMap_f64_i32___find_entry__Closure_0_sroa_is_key__capture_0__spec1_sroa_is_key_value__4: -1;
             }
             mask_69 = builtin::array_len(local.tee $licm_fps_20_86(m.table)) - 1;
             s_70 = self_33 >>u m.shift;
-            $licm_fps_20_135 = m.fps;
+            $licm_fps_20_134 = m.fps;
             $licm_keys_23_89 = $load_0.keys;
-            $licm_alive_25_91 = $load_0.alive;
             block {
                 l22: loop {
                     if local.tee e_71(builtin::array_get_value<i32>($licm_fps_20_86, s_70)) == -1 {
                         break $inline_core_collections_hashmap_wado_HashMap_f64_i32___find_entry__Closure_0_sroa_is_key__capture_0__spec1_sroa_is_key_value__4: -1;
                     }
-                    if builtin::array_get_value<i32>($licm_fps_20_135, e_71) == self_33 {
+                    if builtin::array_get_value<i32>($licm_fps_20_134, e_71) == self_33 {
                         if builtin::array_get_value<f64>($licm_keys_23_89, e_71) == -1.5 {
-                            break $inline_core_collections_hashmap_wado_HashMap_f64_i32___find_entry__Closure_0_sroa_is_key__capture_0__spec1_sroa_is_key_value__4: select i32(builtin::array_get_value<bool>($licm_alive_25_91, e_71), e_71, -1);
+                            break $inline_core_collections_hashmap_wado_HashMap_f64_i32___find_entry__Closure_0_sroa_is_key__capture_0__spec1_sroa_is_key_value__4: select i32(builtin::array_get_value<bool>($load_0.alive, e_71), e_71, -1);
                         }
                     }
                     s_70 = (s_70 + 1) & mask_69;
@@ -1077,7 +1073,6 @@ fn "hash_float.wado/$test_1_f32_keys"() {
     let e_75: i32;
     let $licm_fps_20_90: ref Array<i32>;
     let $licm_keys_23_93: ref Array<f32>;
-    let $licm_alive_25_95: ref Array<bool>;
     let $mv$s_0$inner: ref "core:collections/hashmap.wado//HashMap<f32,()>";
     multivalue_bind [$mv$s_0$inner] = "core:collections/hashmap.wado/core:collections/hashmap.wado/HashSet<f32>^core:prelude/traits.wado/From<Array<T#core:collections/hashmap.wado/2226>>::from"(array.new_fixed<f32>(0_f32, -0_f32, builtin::f32_reinterpret_i32(2143289344), builtin::f32_reinterpret_i32(2143289344), 2.5_f32));
     if @unlikely(local.tee self_6(local.tee $load_0($mv$s_0$inner.log).size) != 3) {
@@ -1096,7 +1091,6 @@ fn "hash_float.wado/$test_1_f32_keys"() {
         s_74 = self_6 >>u $mv$s_0$inner.shift;
         $licm_fps_20_90 = $mv$s_0$inner.fps;
         $licm_keys_23_93 = $load_0.keys;
-        $licm_alive_25_95 = $load_0.alive;
         block {
             l34: loop {
                 if local.tee e_75(builtin::array_get_value<i32>($load_6, s_74)) == -1 {
@@ -1104,7 +1098,7 @@ fn "hash_float.wado/$test_1_f32_keys"() {
                 }
                 if builtin::array_get_value<i32>($licm_fps_20_90, e_75) == self_6 {
                     if builtin::array_get_value<f32>($licm_keys_23_93, e_75) == -0_f32 {
-                        break $inline_core_collections_hashmap_wado_HashMap_f32______find_entry__Closure_2_sroa_is_key__capture_0__spec0_sroa_is_key_value__0: select i32(builtin::array_get_value<bool>($licm_alive_25_95, e_75), e_75, -1);
+                        break $inline_core_collections_hashmap_wado_HashMap_f32______find_entry__Closure_2_sroa_is_key__capture_0__spec0_sroa_is_key_value__0: select i32(builtin::array_get_value<bool>($load_0.alive, e_75), e_75, -1);
                     }
                 }
                 s_74 = (s_74 + 1) & mask_73;
@@ -1129,7 +1123,6 @@ fn "hash_float.wado/$test_1_f32_keys"() {
         s_74 = self_6 >>u $mv$s_0$inner.shift;
         $licm_fps_20_90 = $mv$s_0$inner.fps;
         $licm_keys_23_93 = $load_0.keys;
-        $licm_alive_25_95 = $load_0.alive;
         block {
             l41: loop {
                 if local.tee e_75(builtin::array_get_value<i32>($load_6, s_74)) == -1 {
@@ -1137,7 +1130,7 @@ fn "hash_float.wado/$test_1_f32_keys"() {
                 }
                 if builtin::array_get_value<i32>($licm_fps_20_90, e_75) == self_6 {
                     if builtin::array_get_value<f32>($licm_keys_23_93, e_75) == -2.5_f32 {
-                        break $inline_core_collections_hashmap_wado_HashMap_f32______find_entry__Closure_2_sroa_is_key__capture_0__spec1_sroa_is_key_value__1: select i32(builtin::array_get_value<bool>($licm_alive_25_95, e_75), e_75, -1);
+                        break $inline_core_collections_hashmap_wado_HashMap_f32______find_entry__Closure_2_sroa_is_key__capture_0__spec1_sroa_is_key_value__1: select i32(builtin::array_get_value<bool>($load_0.alive, e_75), e_75, -1);
                     }
                 }
                 s_74 = (s_74 + 1) & mask_73;
@@ -5186,14 +5179,12 @@ fn "hash_float.wado/core:collections/hashmap.wado/HashMap<hash_float.wado/Readin
     let e: i32;
     let held: ref "hash_float.wado//Reading";
     let $licm_keys_29: ref "Array<hash_float.wado/Reading>";
-    let $licm_alive_30: ref Array<bool>;
     if $mv$self$log.count == 0 {
         return -1;
     }
     mask = builtin::array_len($mv$self$table) - 1;
     $mv$self$shift = fp >>u $mv$self$shift;
     $licm_keys_29 = $mv$self$log.keys;
-    $licm_alive_30 = $mv$self$log.alive;
     block {
         l578: loop {
             if local.tee e(builtin::array_get_value<i32>($mv$self$table, $mv$self$shift)) == -1 {
@@ -5209,7 +5200,7 @@ fn "hash_float.wado/core:collections/hashmap.wado/HashMap<hash_float.wado/Readin
                 } else {
                     0;
                 }) {
-                    return select i32(builtin::array_get_value<bool>($licm_alive_30, e), e, -1);
+                    return select i32(builtin::array_get_value<bool>($mv$self$log.alive, e), e, -1);
                 }
             }
             $mv$self$shift = ($mv$self$shift + 1) & mask;

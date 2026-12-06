@@ -29,7 +29,7 @@ use crate::optimize::writes::{
     Stored, Summaries, Summary, Write, for_each_write, is_panic_call, modifies_any_root,
     reachable_elsewhere, read_kinds, subtree_quiet,
 };
-use crate::tir::TypeId;
+use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 use crate::{hashmap, nir_arena};
 
@@ -138,6 +138,17 @@ impl FieldPath {
             return None;
         }
         Some(FieldPath(self.0 << Self::SLOT_BITS | slot))
+    }
+
+    /// The field indices, outermost first.
+    fn fields(self) -> impl Iterator<Item = u32> {
+        let mut slots = Vec::new();
+        let mut packed = self.0;
+        while packed != 0 {
+            slots.push((packed & ((1 << Self::SLOT_BITS) - 1)) as u32 - 1);
+            packed >>= Self::SLOT_BITS;
+        }
+        slots.into_iter().rev()
     }
 }
 
@@ -596,11 +607,10 @@ fn is_length_valued(engine: &mut Engine, binds: &Binds, op: Operand) -> bool {
     let Some(local) = operand_local(engine.body, op) else {
         return false;
     };
-    let bound_to_length = engine.local_bindings(local) == 1
-        && engine.local_def(local).is_some_and(|def| {
-            matches!(engine.body.stmts[def].kind, StmtKind::Let { value: Some(v), .. }
+    let bound_to_length = sole_let(engine, local).is_some_and(|def| {
+        matches!(engine.body.stmts[def].kind, StmtKind::Let { value: Some(v), .. }
                 if is_length_read(engine, binds, v))
-        });
+    });
     // `is_length_read` takes the engine the assignments borrow.
     bound_to_length
         && engine
@@ -1185,14 +1195,6 @@ fn pool_int_const(view: &impl BodyView, v: ValueId) -> Option<i64> {
     (signed || i64::try_from(val).is_ok()).then_some(val as i64)
 }
 
-/// The local that `BoundKey` reads through, if any (for write-tracking).
-fn bound_root(b: BoundKey) -> Option<u32> {
-    match b {
-        BoundKey::Local(l) | BoundKey::Field(l, _) => Some(l),
-        BoundKey::Const(_) => None,
-    }
-}
-
 /// Conservatively, does statement `s` modify `var` or `bound`'s backing, as
 /// [`modified_root`] counts a modification? Sound
 /// over-approximation: a false "modifies" only forgoes an elimination. The
@@ -1205,20 +1207,51 @@ pub(super) fn stmt_modifies(engine: &Engine, s: StmtId, var: u32, bound: BoundKe
 /// [`stmt_modifies`] over an arbitrary node subtree (e.g. the right operand of a
 /// short-circuit `||`).
 pub(super) fn node_modifies(engine: &Engine, node: NodeRef, var: u32, bound: BoundKey) -> bool {
-    let roots: Vec<u32> = guard_roots(var, bound).collect();
-    modifies_any_root(engine, node, &roots)
+    Summaries::default()
+        .of(engine, node)
+        .modifies_guard(engine, var, bound)
 }
 
-/// The locals a guard `var < bound` reads.
-fn guard_roots(var: u32, bound: BoundKey) -> impl Iterator<Item = u32> {
-    [Some(var), bound_root(bound)].into_iter().flatten()
+/// The kinds of object a read of `root` through `path` passes, as
+/// [`read_kinds`](super::writes::read_kinds) names them: each container on the
+/// way to the field. `None` where a type on the way has no fields registered.
+fn path_read_kinds(engine: &Engine, root: u32, path: FieldPath) -> Option<Vec<TypeId>> {
+    let types = engine.type_table();
+    let mut container = engine.locals()[root as usize].type_id;
+    let mut kinds = Vec::new();
+    for field in path.fields() {
+        kinds.push(types.object_kind(container));
+        let holder = types.peel_refs(container);
+        container = match types.get(holder) {
+            ResolvedType::Struct { .. } => {
+                *types.struct_field_types(holder)?.get(field as usize)?
+            }
+            ResolvedType::Tuple(elements) => *elements.get(field as usize)?,
+            _ => return None,
+        };
+    }
+    Some(kinds)
 }
 
 impl Summary {
     /// Whether the subtree may change `var` or what `bound` reads, as
-    /// [`node_modifies`] answers.
+    /// [`node_modifies`] answers. A store through an alias changes a field
+    /// bound only where it reaches an object the bound's read passes: a write
+    /// to a list's element leaves the list's length.
     fn modifies_guard(&self, engine: &Engine, var: u32, bound: BoundKey) -> bool {
-        guard_roots(var, bound).any(|root| self.modifies(engine, root))
+        self.modifies(engine, var) || self.modifies_bound(engine, bound)
+    }
+
+    /// Whether the subtree may change what `bound` reads.
+    fn modifies_bound(&self, engine: &Engine, bound: BoundKey) -> bool {
+        match bound {
+            BoundKey::Local(local) => self.modifies(engine, local),
+            BoundKey::Field(root, path) => {
+                let kinds = path_read_kinds(engine, root, path);
+                self.modifies_read(engine, root, kinds.as_deref())
+            }
+            BoundKey::Const(_) => false,
+        }
     }
 }
 
@@ -1305,7 +1338,7 @@ fn structural_loop_guard(
             || matches!(strategy, GuardStrategy::LeLocal(gbl)
                 if !modifies_any_root(engine, NodeRef::Block(loop_body), &[gbl])))
         && !modified_outside_guard_block(engine, loop_body, head, var))
-    .then(|| induction_entry(engine, binds, parent, loop_stmt, head, var))
+    .then(|| induction_floor(engine, binds, parent, loop_stmt, head, var))
     .flatten()
     .map(|lo| Floor { var, lo, alone, hi });
     // A `let c = var` under the guard holds what the guard proved of `var` for
@@ -1367,9 +1400,15 @@ fn refute_past_cap(engine: &mut Engine, node: NodeRef, binds: &Binds, var: u32, 
         else {
             return;
         };
-        let (konst, op) = if parse_var_offset(engine, binds, left) == Some((var, 0)) {
+        // A copy `var` the guard covers may itself be bound to the counter it
+        // copies, which a later write leaves behind; a read of `var` is `var`.
+        let reads_var = |op: Operand| {
+            operand_local(engine.body, op) == Some(var)
+                || parse_var_offset(engine, binds, op) == Some((var, 0))
+        };
+        let (konst, op) = if reads_var(left) {
             (right, op)
-        } else if parse_var_offset(engine, binds, right) == Some((var, 0))
+        } else if reads_var(right)
             && let Some(converse) = op.converse()
         {
             (left, converse)
@@ -2687,7 +2726,7 @@ fn invalidate(engine: &Engine, node: NodeRef, facts: &mut Vec<Fact>, summaries: 
         }
         return;
     }
-    let kept = |key: BoundKey| bound_root(key).is_none_or(|root| !summary.modifies(engine, root));
+    let kept = |key: BoundKey| !summary.modifies_bound(engine, key);
     let quiet = !facts.iter().any(|f| matches!(f, Fact::Site(_))) || summary.quiet;
     facts.retain(|f| match *f {
         Fact::Site(Site { var, bound, .. }) => {
@@ -2807,6 +2846,117 @@ pub(super) fn induction_entry(
         .flatten()
 }
 
+/// A floor on what a `+ 1` counting loop's variable enters at: the constant
+/// [`induction_entry`] reads, or `counter + k` for `k` of 0 or 1 and a read of
+/// `counter` an enclosing loop's guard bounds ([`guarded_read_floor`]). The
+/// guard leaves the read below its bound, so the `+ 1` cannot wrap. The caller rules out the
+/// wrap of the loop's own steps, as for [`induction_entry`].
+fn induction_floor(
+    engine: &Engine,
+    binds: &Binds,
+    parent: BlockId,
+    loop_stmt: StmtId,
+    loop_body: BlockId,
+    var: u32,
+) -> Option<i64> {
+    if let Some(entry) = induction_entry(engine, binds, parent, loop_stmt, loop_body, var) {
+        return Some(entry);
+    }
+    let entry = sole_unconditional_write(engine, parent, var, Some(loop_stmt))?;
+    let Some(InductionStep::Const(1)) = induction_step(engine, binds, loop_body, var) else {
+        return None;
+    };
+    let (lo, k) = guarded_copy_offset(engine, binds, entry, None, 0)?;
+    (0..=1).contains(&k).then_some(lo + k)
+}
+
+/// The value an immutable `let local` binds, which it holds wherever it is read.
+fn immutable_let_value(engine: &Engine, local: u32) -> Option<Operand> {
+    match engine.body.stmts[sole_let(engine, local)?].kind {
+        StmtKind::Let {
+            is_mut: false,
+            value,
+            ..
+        } => value,
+        _ => None,
+    }
+}
+
+/// `op`, read at the statement `at`, as `counter + k` with the floor of a
+/// [`guarded_read_floor`] read of `counter`, through immutable `let`s, each of
+/// whose values is read where it binds.
+fn guarded_copy_offset(
+    engine: &Engine,
+    binds: &Binds,
+    op: Operand,
+    at: Option<StmtId>,
+    depth: u32,
+) -> Option<(i64, i64)> {
+    if depth >= VAR_OFFSET_MAX_DEPTH {
+        return None;
+    }
+    if let Some(local) = operand_local(engine.body, op) {
+        if let Some(lo) = at.and_then(|at| guarded_read_floor(engine, binds, local, at)) {
+            return Some((lo, 0));
+        }
+        let value = binds
+            .get(&local)
+            .copied()
+            .or_else(|| immutable_let_value(engine, local))?;
+        return guarded_copy_offset(engine, binds, value, sole_let(engine, local), depth + 1);
+    }
+    let Operand::Expr(e) = resolve(engine, binds, op) else {
+        return None;
+    };
+    let ExprKind::Binary {
+        left,
+        op: NirBinaryOp::Add,
+        right,
+    } = engine.body.exprs[e].kind
+    else {
+        return None;
+    };
+    let c = parse_const_i64(engine, binds, right)?;
+    let (lo, k) = guarded_copy_offset(engine, binds, left, at, depth + 1)?;
+    Some((lo, k.checked_add(c)?))
+}
+
+/// The floor of `var` read at `at`, a statement in the head of a loop guarded
+/// by `var < bound`, ahead of any write to `var` there, where `var` counts up
+/// by one from a constant: that constant. The guard leaves the read below
+/// `bound`, so adding 1 to it cannot wrap.
+fn guarded_read_floor(engine: &Engine, binds: &Binds, var: u32, at: StmtId) -> Option<i64> {
+    let Some(NodeRef::Block(head)) = engine.parent_of(NodeRef::Stmt(at)) else {
+        return None;
+    };
+    let mut up = NodeRef::Block(head);
+    let (loop_stmt, loop_body) = loop {
+        up = engine.parent_of(up)?;
+        if let NodeRef::Stmt(s) = up
+            && let StmtKind::Loop { body } = engine.body.stmts[s].kind
+        {
+            break (s, body);
+        }
+    };
+    if guard_block(engine, loop_body) != head
+        || modified_outside_guard_block(engine, loop_body, head, var)
+    {
+        return None;
+    }
+    let (guard_idx, gcond) = parse_break_guard_head(engine, head)?;
+    let (gvar, 0, _, NirBinaryOp::Lt) = break_guard_cmp(engine, binds, gcond)? else {
+        return None;
+    };
+    let at_idx = position_before_write(engine, head, at, var)?;
+    if gvar != var || at_idx < guard_idx {
+        return None;
+    }
+    let Some(NodeRef::Block(parent)) = engine.parent_of(NodeRef::Stmt(loop_stmt)) else {
+        return None;
+    };
+    induction_entry(engine, binds, parent, loop_stmt, head, var)
+}
+
 /// How far `var` advances each iteration: a constant, or a local the caller
 /// must still prove loop-invariant.
 pub(super) enum InductionStep {
@@ -2823,9 +2973,20 @@ pub(super) fn induction_step(
     var: u32,
 ) -> Option<InductionStep> {
     let step = sole_unconditional_write(engine, loop_body, var, None)?;
-    if let Some((v, k)) = parse_var_offset(engine, binds, step) {
-        return (v == var || is_snapshot_before_write(engine, loop_body, v, var))
-            .then_some(InductionStep::Const(k));
+    if let Some((mut v, mut k)) = parse_var_offset(engine, binds, step) {
+        // An immutable `let` ahead of the write holds what it read of `var`
+        // then, as the step does: `let next = current + 1; var = next`.
+        for _ in 0..VAR_OFFSET_MAX_DEPTH {
+            if v == var || is_snapshot_before_write(engine, loop_body, v, var) {
+                return Some(InductionStep::Const(k));
+            }
+            let value = immutable_let_value(engine, v)
+                .filter(|_| is_let_before_write(engine, loop_body, v, var))?;
+            let (inner, offset) = parse_var_offset(engine, binds, value)?;
+            v = inner;
+            k = k.checked_add(offset)?;
+        }
+        return None;
     }
     let Operand::Expr(e) = resolve(engine, binds, step) else {
         return None;
@@ -2850,13 +3011,47 @@ pub(super) fn induction_step(
 /// from such a copy, which the copy bindings cannot see through once the copy
 /// is read again past the step.
 fn is_snapshot_before_write(engine: &Engine, block: BlockId, copy: u32, var: u32) -> bool {
-    let first_write = engine.body.blocks[block]
+    sole_unconditional_write(engine, block, copy, first_write(engine, block, var))
+        .is_some_and(|value| operand_local(engine.body, value) == Some(var))
+}
+
+/// The first of `block`'s statements that writes `var`.
+fn first_write(engine: &Engine, block: BlockId, var: u32) -> Option<StmtId> {
+    engine.body.blocks[block]
         .stmts
         .iter()
         .copied()
-        .find(|&s| write_count(engine, s, var) > 0);
-    sole_unconditional_write(engine, block, copy, first_write)
-        .is_some_and(|value| operand_local(engine.body, value) == Some(var))
+        .find(|&s| write_count(engine, s, var) > 0)
+}
+
+/// Whether `local`'s `let` is one of `block`'s statements ahead of its first
+/// write to `var`.
+fn is_let_before_write(engine: &Engine, block: BlockId, local: u32, var: u32) -> bool {
+    sole_let(engine, local)
+        .and_then(|def| position_before_write(engine, block, def, var))
+        .is_some()
+}
+
+/// The `let` binding `local`, when no other binds it: a value read off the
+/// first of several may not be the one a read sees.
+fn sole_let(engine: &Engine, local: u32) -> Option<StmtId> {
+    if engine.local_bindings(local) == 1 {
+        engine.local_def(local)
+    } else {
+        None
+    }
+}
+
+/// Where `stmt` stands among `block`'s statements, when it is one of them ahead
+/// of the first that writes `var`.
+fn position_before_write(engine: &Engine, block: BlockId, stmt: StmtId, var: u32) -> Option<usize> {
+    let stmts = &engine.body.blocks[block].stmts;
+    let position = |s| stmts.iter().position(|&t| t == s);
+    let at = position(stmt)?;
+    first_write(engine, block, var)
+        .and_then(position)
+        .is_none_or(|write| at < write)
+        .then_some(at)
 }
 
 /// The operand `block` writes to `var` when exactly one of its own statements

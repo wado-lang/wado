@@ -1,0 +1,25 @@
+// `unchecked a[i]` on a linear array or view vouches for the range its index
+// impl requires, which is all the accessor behind it asks too, so a build
+// without contract checks reads with no range check at all.
+use { println, Stdout } from "core:cli";
+use { LinearArray, ListView } from "core:linear";
+
+fn third(v: &ListView<i32>) -> i32 {
+    return unchecked v[builtin::black_box(2)];
+}
+
+export fn run() with Stdout {
+    let a = LinearArray::<i32>::filled(4, 7);
+    println(`${unchecked a[builtin::black_box(1)]}`);
+    println(`${third(&a)}`);
+}
+
+__DATA__
+{
+    "stdout": "7\n7\n",
+    "wir_not_expect:O2": ["$contract_report"],
+    "wir_contrast": {"O2": [
+        {"unchecked a[builtin": "a[builtin"},
+        {"unchecked v[builtin": "v[builtin"}
+    ]}
+}

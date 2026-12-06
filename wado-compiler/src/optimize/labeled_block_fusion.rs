@@ -2226,10 +2226,7 @@ fn thread_exit(
 
     // Clone the arm body and split it into leading statements plus the tail
     // value the fused break carries.
-    let cloned = match arm_body {
-        Operand::Value(v) => Operand::Value(v),
-        Operand::Expr(e) => Operand::Expr(engine.clone_expr(e)),
-    };
+    let cloned = engine.clone_operand(arm_body);
     let tail = split_tail(engine, cloned, &mut out);
 
     match tail {

@@ -1,0 +1,27 @@
+// Regression: a loop bound read through a tuple, `pair.0.len()`, names the
+// tuple as a container on its way to the list's length; asking for its fields
+// as a struct's crashed the compiler.
+
+use { println, Stdout } from "core:cli";
+
+struct Cell {
+    acc: i32,
+}
+
+#[inline(never)]
+fn bump(pair: &mut [List<Cell>, i32]) {
+    for let i of 0..<pair.0.len() {
+        pair.0[i].acc += pair.1;
+    }
+}
+
+export fn run() with Stdout {
+    let mut pair: [List<Cell>, i32] = [[{ acc: 1 }, { acc: 2 }], 10];
+    bump(builtin::black_box(&mut pair));
+    println(`${pair.0[0].acc} ${pair.0[1].acc}`);
+}
+
+__DATA__
+{
+    "stdout": "11 12\n"
+}

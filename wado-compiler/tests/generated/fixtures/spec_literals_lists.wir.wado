@@ -4949,14 +4949,12 @@ fn "spec_literals_lists.wado/core:collections/hashmap.wado/HashMap<core:prelude/
     let $licm_repr_29: ref Array<u8>;
     let $licm_repr_30: ref Array<u8>;
     let $licm_keys_35: ref "Array<core:prelude/string.wado/String>";
-    let $licm_alive_36: ref Array<bool>;
     if $mv$self$log.count == 0 {
         return -1;
     }
     mask = builtin::array_len($mv$self$table) - 1;
     $mv$self$shift = fp >>u $mv$self$shift;
     $licm_keys_35 = $mv$self$log.keys;
-    $licm_alive_36 = $mv$self$log.alive;
     block {
         l628: loop {
             if local.tee e(builtin::array_get_value<i32>($mv$self$table, $mv$self$shift)) == -1 {
@@ -5004,7 +5002,7 @@ fn "spec_literals_lists.wado/core:collections/hashmap.wado/HashMap<core:prelude/
                     };
                     break $inline_spec_literals_lists_wado__Closure_1___call_4: 1;
                 } {
-                    return select i32(builtin::array_get_value<bool>($licm_alive_36, e), e, -1);
+                    return select i32(builtin::array_get_value<bool>($mv$self$log.alive, e), e, -1);
                 }
             }
             $mv$self$shift = ($mv$self$shift + 1) & mask;
