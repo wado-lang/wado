@@ -584,8 +584,11 @@ What each check sees follows from what reify emits:
   what it judges depends on the type argument.
 - A tuple `for-of` is unrolled per element, so a check sees each element's
   types and dispatch rather than the first walk's.
-- A trait's default body is replayed per impl and checked in each replay. A
-  diagnostic is reported once per position and message.
+- A trait's default body is reified once more in the trait's own frame, with
+  `Self` the trait's, and checked there, so a trait no impl implements is
+  checked too. An `affine trait`'s default body treats `Self` as affine there
+  (`spec-affine.md`). The per-impl replays are not checked again, as the copies
+  of a parameter default a call site makes are not.
 - The ownership pass computes the modes over TIR and marks the moves and the
   extended temporaries on the nodes, the marks reify wrote from the AST modes.
   The move check reads the same marks, so the static rule and drop elaboration
@@ -961,8 +964,20 @@ measured against.
 ### The checks read sugar rather than TIR
 
 The five readers in "Every check reads the sugar itself" each interpret the
-sugar on their own. Each step below lands on its own, and the `compile_error`
-fixtures pass unchanged after each, positions included.
+sugar on their own. Each step below lands on its own pull request, and the
+`compile_error` fixtures pass unchanged after each, positions included.
+
+Three rules hold for every step:
+
+- No question is answered by two implementations when a step lands. A step
+  that moves a judgment moves its readers with it and deletes the old one. A
+  check that reads a TIR answer back onto the AST is the same judgment twice,
+  since TIR carries no `AstId` to say which expression a node stands for: the
+  check walks TIR itself.
+- A step first writes the guarantee it keeps and the conditions it rests on,
+  here, and is reviewed against that list.
+- A step changes no rule of the language. A rule the port finds wrong stops the
+  step and becomes its own proposal.
 
 - [x] Reify on the language service's path too, and delete `build_tir`.
 - [x] Reify every clean body, live or not, and move the liveness gate to a
@@ -980,9 +995,14 @@ fixtures pass unchanged after each, positions included.
   its declaring frame.
 - [ ] Give each node reify synthesizes for a sugar the span of the source node
   it stands for.
-- [ ] Compute the ownership modes over TIR, after reify, and mark the moves
-  and extended temporaries there. `assert` asks the operand's TIR.
-- [ ] Port the affine move check to TIR.
+- [ ] Reify each trait default body in the trait's frame, so every body an AST
+  check reads has TIR.
+- [ ] Compute the ownership modes over TIR, after reify, and port the affine
+  move check to read them, in one step that deletes `ownership::body_modes`
+  and the move check's AST walk. Reify marks the moves and extended
+  temporaries from the TIR modes, and `assert` asks the operand's TIR. The
+  step first writes down what a place is (a local, a field path, a cast, a
+  dereference, a borrow) and the order each sugar evaluates its operands in.
 - [ ] Port the scoped-place check to TIR.
 - [ ] Port the effect and purity checks to TIR.
 - [ ] Decide closure captures from the walk's record, and delete
