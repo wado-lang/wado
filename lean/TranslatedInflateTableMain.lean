@@ -86,7 +86,7 @@ def selOf (ct : Nat) (wa : Array UInt16) : Nat × Array UInt16 × Array UInt16 :
   if ct = 0 then (20, wa, wa) else if ct = 1 then (257, lextArr, lbaseArr) else (0, dextArr, dbaseArr)
 
 /-- The entries `inflate_table` may use, by `codetype`. -/
-def enoughOf (ct : Nat) : Nat := if ct = 1 then 852 else if ct = 2 then 1602 else 2454
+def enoughOf (ct : Nat) : Nat := if ct = 1 then 852 else if ct = 2 then 598 else 1450
 
 /-- The root table's bits: `bits_in`, no more than the longest length and no
 less than the shortest. -/
@@ -223,7 +223,7 @@ theorem enough_ok (ct R0 n : Nat) (c : Nat → Nat) (hmn : offOf c 16 ≤ n) (hp
       simpa [enoughOf] using this
     · have hroot := hsmall _ hmin (show offOf c 16 < 2 ^ 6 by omega)
       have := hC.enough_dists hfull hroot hM (by omega)
-      simp only at this; rw [show enoughOf 2 = 1602 from rfl]; omega
+      simp only at this; rw [show enoughOf 2 = 598 from rfl]; omega
     · omega
 
 /-! ## The whole function -/

@@ -81,7 +81,9 @@ the RFCs are the standard instead:
   loop body runs `step`, and `TranslatedInflateTableLoop.lean` the whole loop.
   `TranslatedInflateTablePre.lean` and `TranslatedInflateTableSort.lean` run
   the code before the loop, and `TranslatedInflateTableMain.lean` the whole
-  translated `inflate_table`.
+  translated `inflate_table`. `TranslatedInflateTableHuffman.lean` ties the
+  table to `Huffman.ofLengths`, and `TranslatedInflateTableEdge.lean` covers
+  the lengths that form no complete code.
 
 ### Running
 
@@ -205,8 +207,10 @@ proofs fail to build if the translation stops matching them.
   length fits the root, the model's table, after the main loop's last pass,
   holds, for any bits, the entry of the code they start with. A short code's
   entry is in the root table. A long code's root entry points to a sub-table,
-  which holds the code's entry. How the decoder reads the entries is open work. `Codes.enough_lens` and `Codes.enough_dists` bound the entries used
-  by 852 and 598 under roots of 9 and 6 bits.
+  which holds the code's entry. How the decoder reads the entries is open
+  work. `Codes.enough_lens` and `Codes.enough_dists` bound the entries used by
+  852 and 598 under roots of 9 and 6 bits, the `ENOUGH_LENS` and
+  `ENOUGH_DISTS` of `core:zlib`.
   `TranslatedInflateTableRun.pass_runs`: one pass of `passBody`, a copy of the
   translated loop body, moves its locals and the table in linear memory as
   `step` does. `TranslatedInflateTableLoop.main_loop_runs`: the whole loop
@@ -223,6 +227,24 @@ proofs fail to build if the translation stops matching them.
   length. `enough_ok` proves the root table and its sub-tables then fit in
   `enough`, the bound `inflate_table` asserts. The proof uses only Lean's
   standard axioms.
+- `TranslatedInflateTableHuffman.table_decodes`: for such a code, any bits
+  start with the code of a symbol, the one `Huffman.decode` of
+  `Huffman.ofLengths` returns from them. The root entry at the bits' first
+  `root` bits holds that symbol's entry, or points to a sub-table entry that
+  does. An entry's operation and value are the symbol's by `codetype`
+  (`symEnt`). The proof uses only Lean's standard axioms.
+- `TranslatedInflateTableEdge`: what `inflate_table` does with lengths that
+  form no complete code, and what the spec does with them.
+  `inflate_table_empty`: with no lengths, both entries of a one-bit root table
+  mark an invalid code; `empty_decodes`: `Huffman.decode` returns no symbol.
+  `inflate_table_oversubscribed` and `inflate_table_incomplete`: lengths that
+  ask for more codes than there are, or leave some unused, return -1 and write
+  nothing, except for a distance code of one length-1 code.
+  `inflate_table_one`: that code's table holds its entry at a 0 bit and an
+  invalid code at a 1 bit; `one_decodes`: `Huffman.decode` reads the symbol
+  from a 0 bit and none from a 1 bit. `check_ok_iff`: `Huffman.check` accepts
+  exactly the lengths `inflate_table` builds a table for. The proofs use only
+  Lean's standard axioms.
 
 ### Choices the RFCs leave to a decoder
 
@@ -289,17 +311,16 @@ the Lean decoder by a factor of three.
 - [ ] Translate recursion
 - [ ] Prove the translated `inflate` equals `Zlib.decompress .zlib`
   - [x] Its bit buffer reads the spec decoder's bits
-  - [ ] `inflate_table` builds a table that decodes `Huffman.ofLengths`
+  - [x] `inflate_table` builds a table that decodes `Huffman.ofLengths`
     - [x] A model of the main loop holds each code's entry where its bits index
     - [x] A copy of the translated loop body runs the model
     - [x] Tie `passBody` to the translation, and run the code before the loop
     - [x] Prove `inflate_table_runs`' `enough` assumption from the bounds
       `Codes.enough_lens` and `Codes.enough_dists` prove, at the roots the
       decoder asks for
-    - [ ] Cover the tables `run_decode` and the bounds leave out: a root
-      lowered to the longest length, the fixed tables (distance root 5), and
-      the one-code distance table; then lower `ENOUGH_DISTS` to the proved
-      bound
+    - [x] Cover the lengths that form no complete code: none, too many, the
+      one-code distance table and the rest of the incomplete ones; then lower
+      `ENOUGH_DISTS` to the proved bound
   - [ ] `decode` and `Output` equal the spec's decode, emit and copy
   - [ ] Stored blocks, dynamic tables, `inflate_codes` and `inflate_fast`
   - [ ] The whole `inflate`, for outputs within its memory bounds
