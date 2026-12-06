@@ -6,7 +6,7 @@
 
 use predicates::prelude::*;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::common::wado_in;
@@ -113,27 +113,44 @@ fn git_dependency_resolves_fetches_and_runs() {
 /// materialized by its build, as the consumer's own is.
 #[test]
 fn a_dependencys_git_dependency_is_materialized() {
-    run_through_mid(
+    let (_tmp, _, _, run) = run_through_mid(
         "\n[dependencies]\n\"lib:mid\" = { path = \"../mid\" }\n",
         "lib:mid",
-    )
-    .stderr(predicate::str::contains("resolved afresh").not());
+    );
+    run.stderr(predicate::str::contains("warning").not());
 }
 
 /// A package a path reaches, which no manifest declares, has its own git
 /// dependency materialized by the consumer's build, as a declared one does.
-/// The consumer's lock cannot pin it, so the build resolves it afresh.
+/// `wado update` cannot reach it, so the build resolves it afresh and records
+/// it in the consumer's lock, which the next build reads.
 #[test]
 fn an_undeclared_packages_git_dependency_is_materialized() {
-    run_through_mid("", "../../mid/src/lib.wado").stderr(predicate::str::contains(
-        "warning: wado.lock pins no [\"lib:greet\"]",
-    ));
+    let (_tmp, app, cache, run) = run_through_mid("", "../../mid/src/lib.wado");
+    run.stderr(predicate::str::contains("warning: refreshed"));
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(lock.contains("/lib:greet\""), "{lock}");
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("warning").not());
 }
 
 /// Run an app that imports `mid` as `specifier`, its manifest ending in
 /// `dependencies`, where `mid` depends on a git package no build has
-/// materialized yet.
-fn run_through_mid(dependencies: &str, specifier: &str) -> assert_cmd::assert::Assert {
+/// materialized yet. Answers the directory the run is in, with the app's
+/// directory, the cache and the run.
+fn run_through_mid(
+    dependencies: &str,
+    specifier: &str,
+) -> (
+    tempfile::TempDir,
+    PathBuf,
+    PathBuf,
+    assert_cmd::assert::Assert,
+) {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let cache = root.join("wado-cache");
@@ -195,12 +212,13 @@ fn run_through_mid(dependencies: &str, specifier: &str) -> assert_cmd::assert::A
         .arg("update")
         .assert()
         .success();
-    wado_in(&app)
+    let run = wado_in(&app)
         .env("WADO_ROOT", &cache)
         .args(["run", "src/main.wado"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("hello through mid"))
+        .stdout(predicate::str::contains("hello through mid"));
+    (tmp, app, cache, run)
 }
 
 /// A monorepo git dependency: one repository holds several packages in
@@ -600,9 +618,7 @@ fn an_inline_git_sources_git_dependency_is_materialized() {
         .assert()
         .success()
         .stdout(predicate::str::contains("hello through inline mid"))
-        .stderr(predicate::str::contains(
-            "warning: wado.lock pins no [\"lib:greet\"]",
-        ));
+        .stderr(predicate::str::contains("with no wado.lock to pin them"));
 }
 
 /// Checking a package reads each member's inline sources as a file of its own:

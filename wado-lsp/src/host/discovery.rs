@@ -498,16 +498,19 @@ pub fn lock_dir(manifest_dir: &Path, files: &dyn PackageFiles) -> Result<PathBuf
 /// The `wado.lock` that pins a build: its root package's, read once. It pins
 /// every package the build reaches, a dependency's own lock never. What it
 /// does not pin, a package no manifest declares reaching one, say, the build
-/// resolves afresh and adds here.
+/// resolves afresh and adds here, for the lock file to record.
 #[derive(Debug)]
 pub struct RootLock {
+    /// The directory the lock is in, `None` for a build in no package.
+    dir: Option<PathBuf>,
     lock: Result<Option<LockFile>, String>,
     resolved: Mutex<Vec<LockedPackage>>,
 }
 
 impl RootLock {
-    fn new(lock: Result<Option<LockFile>, String>) -> Self {
+    fn new(dir: Option<PathBuf>, lock: Result<Option<LockFile>, String>) -> Self {
         Self {
+            dir,
             lock,
             resolved: Mutex::new(Vec::new()),
         }
@@ -518,18 +521,20 @@ impl RootLock {
     /// each locked dependency reports.
     #[must_use]
     pub fn of(manifest_dir: &Path, files: &dyn PackageFiles) -> Self {
-        Self::new(lock_dir(manifest_dir, files).and_then(|dir| {
-            let path = dir.join(LOCK_FILENAME);
-            let Some(text) = files.find(&path) else {
-                return Ok(None);
-            };
+        let dir = match lock_dir(manifest_dir, files) {
+            Ok(dir) => dir,
+            Err(reason) => return Self::new(None, Err(reason)),
+        };
+        let path = dir.join(LOCK_FILENAME);
+        let lock = files.find(&path).map_or(Ok(None), |text| {
             let unreadable =
                 |e: &dyn std::fmt::Display| format!("{}: {e}; run `wado update`", path.display());
             let text = text.map_err(|e| unreadable(&e))?;
             text.parse::<LockFile>()
                 .map(Some)
                 .map_err(|e| unreadable(&e))
-        }))
+        });
+        Self::new(Some(dir), lock)
     }
 
     /// The lock pinning the package that holds `dir`. A directory in no
@@ -538,8 +543,14 @@ impl RootLock {
     pub fn enclosing(dir: &Path, files: &dyn PackageFiles) -> Self {
         match nearest_manifest_dir(dir, files) {
             Some(root) => Self::of(&root, files),
-            None => Self::new(Ok(None)),
+            None => Self::new(None, Ok(None)),
         }
+    }
+
+    /// The directory the lock is in, `None` for a build in no package.
+    #[must_use]
+    pub fn dir(&self) -> Option<&Path> {
+        self.dir.as_deref()
     }
 
     /// The lock, absent or not, or why it cannot be read.
@@ -572,6 +583,12 @@ impl RootLock {
             .lock()
             .expect("never poisoned")
             .extend(packages);
+    }
+
+    /// What the build resolved afresh, for the lock file to record.
+    #[must_use]
+    pub fn resolved(&self) -> Vec<LockedPackage> {
+        self.resolved.lock().expect("never poisoned").clone()
     }
 }
 

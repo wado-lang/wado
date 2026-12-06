@@ -1,17 +1,19 @@
 //! `wado update` — resolve the project's dependency graph and write `wado.lock`.
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
 use wado_host::atomic_write::write_atomic;
-use wado_lsp::host::discovery::{Disk, lock_dir, nearest_manifest_dir};
+use wado_lsp::host::discovery::{Disk, RootLock, lock_dir, nearest_manifest_dir};
 use wado_manifest::{LOCK_FILENAME, LockFile, LockedPackage, Manifest};
 
 use crate::args::{self, CliExit};
 use crate::build_dep::resolve_build_dependencies;
 use crate::manifest::{LockScope, hold_lock_file};
 use crate::registry::FilesystemProvider;
+use crate::run_cache::RunCache;
 
 #[derive(Debug)]
 pub struct UpdateOptions {}
@@ -94,6 +96,68 @@ pub(crate) async fn write_lock(scope: &LockScope) -> Result<(PathBuf, usize), St
     write_atomic(&lock_path, lock.to_toml().as_bytes())
         .map_err(|e| format!("writing wado.lock: {e}"))?;
     Ok((lock_path, count))
+}
+
+/// Record in the lock file each package `lock`'s build resolved afresh that it
+/// does not pin yet, and warn that it was refreshed; a build in no package has
+/// no lock file, and only warns. `run` records the lock written, which is what
+/// a later run reads.
+///
+/// # Errors
+///
+/// The lock file cannot be held, read or written.
+pub(crate) fn record_resolved(lock: &RootLock, run: &RunCache) -> Result<(), String> {
+    let resolved = lock.resolved();
+    if resolved.is_empty() {
+        return Ok(());
+    }
+    let ids = |packages: &[LockedPackage]| {
+        packages
+            .iter()
+            .map(|p| p.id.clone())
+            .collect::<BTreeSet<_>>()
+    };
+    let Some(dir) = lock.dir() else {
+        eprintln!(
+            "warning: resolved {:?} afresh, with no wado.lock to pin them",
+            ids(&resolved)
+        );
+        return Ok(());
+    };
+    let _held = hold_lock_file(dir).map_err(|e| format!("holding wado.lock: {e}"))?;
+    let path = dir.join(LOCK_FILENAME);
+    let mut file = match fs::read_to_string(&path) {
+        Ok(text) => text
+            .parse::<LockFile>()
+            .map_err(|e| format!("{}: {e}", path.display()))?,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => LockFile {
+            version: 1,
+            deps_hash: LockScope::at(dir.to_path_buf())?.deps_hash(),
+            packages: Vec::new(),
+            build_dependencies: Vec::new(),
+            remotes: Vec::new(),
+        },
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    let mut added = Vec::new();
+    for package in resolved {
+        if !file.packages.iter().any(|p| p.id == package.id) {
+            added.push(package.clone());
+            file.packages.push(package);
+        }
+    }
+    if added.is_empty() {
+        return Ok(());
+    }
+    let text = file.to_toml();
+    write_atomic(&path, text.as_bytes()).map_err(|e| format!("writing wado.lock: {e}"))?;
+    run.observe_written(&path, text.as_bytes());
+    eprintln!(
+        "warning: refreshed {}: pinned {:?}, which `wado update` does not reach",
+        path.display(),
+        ids(&added)
+    );
+    Ok(())
 }
 
 /// Write afresh the lock pinning the package that holds `dir` where it cannot

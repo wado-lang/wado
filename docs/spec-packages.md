@@ -707,9 +707,13 @@ what it reads. That is how a package accepts new content at a URL.
 A build reads one lock, its root package's, and it pins every package the
 build reaches. A dependency's own lock is never read. Some packages are out of
 its reach: a package a `use` reaches by a relative path that no manifest
-declares, or one an inline git source names. Where the lock does not pin such
-a package's git dependency, the build resolves that package's dependencies
-afresh, as refreshing a lock would, and warns that it did.
+declares, or one an inline git source names. Where the lock does not pin a
+package's git dependency, the build resolves that package's dependencies
+afresh, as refreshing a lock would. It adds each package the lock does not
+pin yet to the lock, and warns that it refreshed the lock. A build in no
+package has no lock to add them to, and warns that it resolved them afresh.
+`wado update` drops these entries, as it drops remote pins, and the next build
+records them again.
 
 ### An Unreadable Lock
 

@@ -33,7 +33,7 @@ use crate::manifest::{DiscoveryError, absolute, manifest_in, openable_dir};
 use crate::metadata_embed::{clean_git_revision, embed_metadata_sections};
 use crate::registry::FilesystemProvider;
 use crate::run_cache::RunCache;
-use crate::update::refresh_unreadable_lock;
+use crate::update::{record_resolved, refresh_unreadable_lock};
 use crate::wit::default_interface_name;
 use wado_compiler::world_registry::WorldSurface;
 use wado_host::kiln::driver::{
@@ -580,8 +580,9 @@ async fn manifest_and_component_index(
     base_path: &Path,
     sources: &[&str],
     tier: Acquisition,
-    files: &dyn PackageFiles,
+    run: &RunCache,
 ) -> Result<wado_compiler::DependencyIndex, String> {
+    let files: &dyn PackageFiles = run;
     // Acquire for every package of the build, the consumer's and each source
     // dependency's at any depth, inline ones included, before indexing it, so
     // the offline pass finds their git worktrees warm.
@@ -628,6 +629,7 @@ async fn manifest_and_component_index(
             index.unresolved.insert(name, reason);
         }
     }
+    record_resolved(&lock, run)?;
     Ok(index)
 }
 
@@ -666,7 +668,9 @@ async fn acquire_undeclared_packages(host: &FilesystemCompilerHost) -> Result<bo
         // offline index already says why.
         let acquired = if let Ok(Some(manifest)) = manifest_in(root, &*run) {
             let lock = RootLock::enclosing(&read.base, &*run);
-            acquired_index(&manifest, root, &read.base, &lock, tier, &*run).await?
+            let acquired = acquired_index(&manifest, root, &read.base, &lock, tier, &*run).await?;
+            record_resolved(&lock, &run)?;
+            acquired
         } else {
             host.adopt_acquired(read, offline);
             continue;
@@ -770,8 +774,9 @@ fn bind_once(
 /// Materialize the worktree of every git dependency of the package at `root`,
 /// whose manifest is `manifest`, so the build path reads a git dep straight
 /// from the warm cache — no separate `wado fetch`; a warm package is a fast
-/// no-op inside [`crate::git::materialize_package`]. One `lock` does not pin
-/// is resolved afresh, with a warning, as a refreshed lock would pin it.
+/// no-op inside [`crate::git::materialize_package`]. Where `lock` pins one
+/// of them not, the package's dependencies are resolved afresh, as a refreshed
+/// lock would pin them, for [`record_resolved`] to write down.
 ///
 /// Only `[dependencies]` are materialized, mirroring `dependency_index_from`,
 /// which indexes only `[dependencies]`. `[dev-dependencies]` of any source are
@@ -784,24 +789,20 @@ async fn materialize_git_dependencies(
 ) -> Result<(), String> {
     let git_id = |name: &str, url: &str| format!("git+{url}/{name}");
     let mut locked = lock.git_pins()?;
-    let unpinned: Vec<&String> = manifest
+    let unpinned = manifest
         .dependencies
         .iter()
-        .filter(|(name, dep)| match &dep.source {
+        .any(|(name, dep)| match &dep.source {
             DependencySource::Git { url, .. } => !locked.contains_key(&git_id(name, url)),
-            _ => false,
-        })
-        .map(|(name, _)| name)
-        .collect();
-    if !unpinned.is_empty() {
+            DependencySource::Path { .. }
+            | DependencySource::Registry { .. }
+            | DependencySource::Workspace => false,
+        });
+    if unpinned {
         let provider = FilesystemProvider::new(root.to_path_buf());
         let resolved = wado_manifest::resolve(manifest, &provider)
             .await
             .map_err(|e| format!("{}: resolving dependencies: {e}", root.display()))?;
-        eprintln!(
-            "warning: wado.lock pins no {unpinned:?}, which {} depends on; resolved afresh",
-            root.join(MANIFEST_FILENAME).display()
-        );
         lock.add_resolved(resolved);
         locked = lock.git_pins()?;
     }
