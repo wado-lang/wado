@@ -457,14 +457,13 @@ global CODES_TYPE: i32 = 0;
 global LENS_TYPE: i32 = 1;
 global DISTS_TYPE: i32 = 2;
 
-// The most entries a complete code can take. zlib's `enough` utility proves 852
-// for 286 literal/length symbols under a 9-bit root table. HDIST admits 32
-// distance symbols, and under a 6-bit root a sub-table of 2^k entries (k <= 9)
-// holds a complete code of at least k + 1 of them, so the sub-tables hold at
-// most 3 * 2^9 + 2^1 entries.
+// The most entries a complete code can take: 852 for 286 literal/length
+// symbols under a 9-bit root table, and 598 for the 32 distance symbols HDIST
+// admits under a 6-bit root. `Codes.enough_lens` and `Codes.enough_dists` in
+// lean/TranslatedInflateTable.lean prove both.
 
 global ENOUGH_LENS: i32 = 852;
-global ENOUGH_DISTS: i32 = 64 + 3 * 512 + 2;
+global ENOUGH_DISTS: i32 = 598;
 global ENOUGH: i32 = ENOUGH_LENS + ENOUGH_DISTS;
 global MAXBITS: i32 = 15;
 global STORED_MAX: i32 = 65535;  // largest DEFLATE stored block, bounded by the 16-bit LEN field

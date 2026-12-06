@@ -58,15 +58,6 @@ def rows (i : Nat) : Array UInt32 :=
 
 theorem rows_size (i : Nat) : (rows i).size = 256 := by simp [rows]
 
-theorem replicate_set (m k : Nat) (v : UInt32) :
-    (Array.replicate m v).set! k v = Array.replicate m v := by
-  apply Array.ext
-  · simp
-  · intro j h1 h2
-    simp only [Array.set!]
-    rw [Array.getElem_setIfInBounds (by simpa using h2)]
-    simp
-
 theorem rows_zero : rows 0 = Array.replicate 256 0 := by
   apply Array.ext
   · simp [rows]
@@ -92,20 +83,12 @@ theorem filled_yields (n F : Nat) (hn : n < 2 ^ 31) (H : Mem → Prop) :
     Yields F («core:prelude/list.wado/core:prelude/list.wado/List<u32>::filled» (Int32.ofNat n) 0)
       ({ repr := Array.replicate n 0, used := Int32.ofNat n } : Table) H := by
   intro mem _
-  have hfill : ∀ (l : List Nat) (a : Array UInt32), a = Array.replicate n 0 →
-      l.foldl (fun acc k => acc.set! ((0 : Int32).toInt.toNat + k) (Slot.write (0 : UInt32))) a
-        = Array.replicate n 0 := by
-    intro l
-    induction l with
-    | nil => intro a h; exact h
-    | cons k l ih =>
-      intro a h
-      exact ih _ (by subst h; exact replicate_set _ _ _)
   have hn' := Int32.toInt_ofNat_of_lt hn
   simp only [«core:prelude/list.wado/core:prelude/list.wado/List<u32>::filled», Builtin.array_new,
     show ¬ Int32.ofNat n < 0 by rw [Int32.lt_iff_toInt_lt, hn']; simp, ↓reduceIte, hn',
-    Int.toNat_natCast, pure_bind, Builtin.array_fill, Array.size_replicate, Builtin.inside_whole n hn]
-  simp only [hfill _ _ (rfl : (Array.replicate n default : Array UInt32) = Array.replicate n 0)]
+    Int.toNat_natCast, pure_bind, Builtin.array_fill, Array.size_replicate, Builtin.inside_whole n hn,
+    show (default : UInt32) = 0 from rfl, show ∀ x : UInt32, Slot.write x = x from fun _ => rfl,
+    fill_replicate]
   rfl
 
 /-- `n` bit steps from `c`. -/
