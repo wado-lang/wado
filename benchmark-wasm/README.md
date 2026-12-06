@@ -76,13 +76,20 @@ arithmetic over a small array of structs. Result: `-0.169079859`.
 | Rust (Wasm)    | 29.32 M steps/s |   3.411 | 1.01x   |
 | Wado (Wasm)    | 15.95 M steps/s |   6.268 | 1.86x   |
 
-Why Rust runs 1.4x faster than C, natively and in Wasm, is not measured.
+C and Rust both size the array at five bodies, a constant, yet compile it
+differently. In Rust's Wasm code the loop over steps holds all ten pairs,
+unrolled, two at a time in SIMD (`f64x2`), and reads and writes no linear
+memory: the 35 numbers of the five bodies live in registers and the native
+stack. In C's, `advance` stays a loop over pairs, one at a time, over the
+bodies in linear memory, with 38 memory accesses in its loops. Why LLVM
+promotes Rust's array and not C's was not examined.
 
-C and Rust size the array at five bodies, a constant, and C's Wasm code shows
-clang unrolling the pairs and computing two at once in SIMD (`f64x2`). That is
-not what keeps C ahead of Wado: C (Wasm) with the count read at run time and
-vectorization off (`-fno-vectorize -fno-slp-vectorize`) ran 0.99x the time of
-C (Wasm) beside it.
+Natively, Rust with vectorization off (`-C no-vectorize-loops -C no-vectorize-slp`) ran 1.29x the time of Rust beside it, still ahead of C.
+Rust written with `bodies[i]` and `bodies[j]` instead of `split_at_mut` ran as
+fast as the original, so the borrow it proves is not what makes the
+difference. C with vectorization off ran 0.94x the time of C, and C (Wasm)
+with the count read at run time and vectorization off 0.99x the time of
+C (Wasm).
 
 Wado's bodies are a `List` of GC structs. Wado's own index checks are gone: the
 optimizer proves each index in range, and moves the read of `bodies[i]` out of
@@ -96,8 +103,8 @@ code, not timed.
 
 Taking the five bodies out of the `List` once per step and passing them to an
 inlined pair function, which leaves no `array.get` among the pairs, ran 1.02x
-the time of C (Wasm) beside it. That copy also unrolls the pairs, as C's code
-does, and the two changes were not timed apart.
+the time of C (Wasm) beside it. That copy also unrolls the pairs, which C's
+code does not, and the two changes were not timed apart.
 
 ### Fannkuch-redux
 
@@ -151,11 +158,17 @@ C calls `malloc` and `free` per node, Rust allocates a `Box` and drops it: glibc
 natively, wasi-libc's dlmalloc and Rust's dlmalloc in Wasm. Wado allocates on
 the WasmGC heap, and frees nothing itself.
 
-Why Wado is fastest is not measured. wasmtime's copying collector allocates by
-bumping a pointer and, when it collects, never touches a node already dead,
-which would explain it. But the GC heap starts at 256 MiB, the size `wado run`
-sets, and whether the collector runs at all during this benchmark has not been
-checked. If it does not, the row measures allocation without reclamation.
+The collector does run. wasmtime's trace log (`WASMTIME_LOG=wasmtime::runtime::vm::gc=trace`)
+counts 40 collections in one run of the benchmark, each leaving 1 to 1.7 MiB
+live of a heap that starts at 256 MiB, the size `wado run` sets. The run's
+resident memory peaks at 275 MiB. A copying collector allocates by bumping a
+pointer and copies only what is live, so each collection touches about a
+megabyte while the nodes that died before it cost nothing to free.
+
+How much of the time the collections take was not measured. A smaller heap
+changes it: in single runs, a 16 MiB initial heap ran 0.88x the time of
+256 MiB, collecting more often over a heap that fits in cache, and a 1 MiB one
+ran 1.49x.
 
 ### Bytecode interpreter
 
@@ -200,10 +213,17 @@ first and the last are array access. The middle one is dispatch, and it follows
 from how Wado represents a `variant`: a GC struct type per case. A tag field
 read by a `br_table` would be another representation; it was not measured.
 
-The LinearArray row keeps its index checks. Marking the stack and program
-accesses `unchecked` brings it to the last row of the table. Why the optimizer
-leaves those checks in place is not examined; a likely reason is that the stack
-pointer `sp` moves with the data, so no loop bound holds it in range.
+The LinearArray row keeps its index checks: in its compiled code, each read of
+the program and each access to the stack and registers tests its index. The
+indices are `pc`, `sp` and a register number, which the program sets, so no
+loop bound holds them in range. Marking those accesses `unchecked` brings it to
+the last row of the table.
+
+Wado compiles each of these `match`es, on a `variant`, an `enum` or an
+integer, to a chain of tests, one case after another; C's `switch` becomes a
+jump table. The last row reaches C with the chain in place, so on this program
+of 17 instructions in a fixed order the chain costs little. A program whose
+dispatch the branch predictor cannot learn was not measured.
 
 ## Summary
 
