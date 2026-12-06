@@ -173,4 +173,81 @@ theorem symbol_len (v : Nat) (h : lit.decode env st = .ok (v, st1)) (h1 : 257 �
 
 end
 
+/-! ## The output only grows -/
+
+open TranslatedInflateOutput
+
+theorem value_out (r : Row) (data : ByteArray) (w pos : Nat) (out : ByteArray) (hpos : pos ≤ data.size * 8)
+    (x : Nat) (st : Zlib.State) (h : r.value ⟨data, w⟩ ⟨pos, out⟩ = .ok (x, st)) :
+    st = ⟨pos + r.extra, out⟩ ∧ pos + r.extra ≤ data.size * 8 := by
+  rw [value_run r data w pos out hpos] at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  cases h; exact ⟨rfl, by omega⟩
+
+/-- A symbol moves forward through the input and only appends to the output. -/
+theorem symbol_moves (l1 l2 : Array Nat) (data : ByteArray) (w pos : Nat) (out : ByteArray) (b : Bool)
+    (st : Zlib.State) (h : symbol (Huffman.ofLengths l1) (Huffman.ofLengths l2) ⟨data, w⟩ ⟨pos, out⟩ = .ok (b, st)) :
+    out.size ≤ st.out.size ∧ pos < st.pos ∧ st.pos ≤ data.size * 8 := by
+  cases hd : (Huffman.ofLengths l1).decode ⟨data, w⟩ ⟨pos, out⟩ with
+  | error e => rw [symbol_dec_err _ _ _ _ e hd] at h; cases h
+  | ok r =>
+    obtain ⟨v, st1⟩ := r
+    obtain ⟨-, hL1, -, rfl, -, hin⟩ := Zlib.Canonical.decode_sound _ data pos out v st1 hd
+    by_cases hlit : v < 256
+    · rw [symbol_lit _ _ _ _ _ v hd hlit] at h; cases h; simp; omega
+    by_cases hend : v = 256
+    · subst hend; rw [symbol_end _ _ _ _ _ hd] at h; cases h; simp only [Nat.le_refl, true_and]; omega
+    by_cases hbad : 286 ≤ v
+    · rw [symbol_bad _ _ _ _ _ v hd hbad] at h; cases h
+    rw [symbol_len _ _ _ _ _ v hd (by omega) (by omega), dec_bind] at h
+    cases hr1 : (lengthRows[v - 257]!).value ⟨data, w⟩ ⟨pos + l1[v]!, out⟩ with
+    | error e => rw [hr1] at h; cases h
+    | ok r1 =>
+    obtain ⟨len, st2⟩ := r1
+    rw [hr1] at h
+    obtain ⟨rfl, hp2⟩ := value_out _ data w _ out (by omega) _ _ hr1
+    dsimp only at h
+    rw [dec_bind] at h
+    cases hr2 : (Huffman.ofLengths l2).decode ⟨data, w⟩ ⟨pos + l1[v]! + (lengthRows[v - 257]!).extra, out⟩ with
+    | error e => rw [hr2] at h; cases h
+    | ok r2 =>
+    obtain ⟨d, st3⟩ := r2
+    rw [hr2] at h
+    obtain ⟨-, -, -, rfl, -, hin3⟩ := Zlib.Canonical.decode_sound _ data _ out d st3 hr2
+    dsimp only at h
+    by_cases hd30 : d < 30
+    · simp only [hd30, ↓reduceIte] at h
+      rw [dec_bind] at h
+      cases hr4 : (distanceRows[d]!).value ⟨data, w⟩ ⟨pos + l1[v]! + (lengthRows[v - 257]!).extra + l2[d]!, out⟩ with
+      | error e => rw [hr4] at h; cases h
+      | ok r4 =>
+      obtain ⟨dv, st4⟩ := r4
+      rw [hr4] at h
+      obtain ⟨rfl, hp4⟩ := value_out _ data w _ out (by omega) _ _ hr4
+      dsimp only at h
+      rw [dec_bind] at h
+      by_cases hc : dv ≤ out.size ∧ dv ≤ w
+      · rw [copyBack_ok _ _ _ _ _ _ hc.1 hc.2] at h
+        cases h; simp only [copied_size]; omega
+      · rw [copyBack_far _ _ _ _ _ _ (by omega)] at h; cases h
+    · simp only [hd30, ↓reduceIte] at h; cases h
+
+theorem codes_grows (l1 l2 : Array Nat) (data : ByteArray) (w : Nat) :
+    ∀ f pos (out : ByteArray) (st : Zlib.State),
+      codes (Huffman.ofLengths l1) (Huffman.ofLengths l2) f ⟨data, w⟩ ⟨pos, out⟩ = .ok ((), st) →
+      out.size ≤ st.out.size
+  | 0, _, _, _, h => by cases h
+  | f + 1, pos, out, st, h => by
+    rw [codes_symbol] at h
+    split at h
+    · rename_i st' hs; cases h; exact (symbol_moves l1 l2 data w pos out _ _ hs).1
+    · rename_i st' hs
+      have := (symbol_moves l1 l2 data w pos out _ _ hs).1
+      have := codes_grows l1 l2 data w f st'.pos st'.out st h
+      omega
+    · cases h
+
 end TranslatedInflateSymbol
