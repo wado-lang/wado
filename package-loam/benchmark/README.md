@@ -173,11 +173,12 @@ llama.cpp is the arm to reach. It keeps the experts of the first layers on the
 CPU, as its `--n-cpu-moe` does, and the rest on the device; with none on the
 CPU, the device runs out of memory. Its release reads ggml-org's MXFP4 GGUF,
 the precision OpenAI released the experts in. Loam reads the `q4f16` export
-`example/gpt-oss-20b/fetch.sh` downloads and holds 5 GB of its experts on the
-device. The prompt writes the rest to the device from the files as it picks
-them. A generated token writes none, and computes them on workers, one for
-every two hardware threads from 4 up, each holding its share of every expert's
-rows.
+`example/gpt-oss-20b/fetch.sh` downloads and holds 6.2 GB of its experts on the
+device, and the embedding on the host. The prompt writes the experts it picks
+to the device from the files. A generated token writes a pick only into an
+empty slot, and computes the rest on workers, one for every two hardware
+threads from 4 up, each holding its share of every expert's rows. The warm-up
+runs the same prompt, so the timed run starts with the slots it filled.
 
 | Arm                  | Program                                                        |
 | -------------------- | -------------------------------------------------------------- |
@@ -189,7 +190,7 @@ the first 8 that `example/gpt-oss-20b/generate.json` records.
 
 | Implementation                         |     Throughput |     ms/iter | vs best |
 | -------------------------------------- | -------------: | ----------: | ------- |
-| llama.cpp Vulkan, 10 layers on the CPU | 40.35 tokens/s |  793.142 ms | 1.00x   |
-| llama.cpp Vulkan, 14 layers on the CPU | 33.48 tokens/s |  955.899 ms | 1.21x   |
-| llama.cpp Vulkan, 24 layers on the CPU | 22.29 tokens/s | 1435.814 ms | 1.81x   |
-| **Loam** `WebGpuBackend`               | 12.43 tokens/s | 2575.125 ms | 3.25x   |
+| llama.cpp Vulkan, 10 layers on the CPU | 40.44 tokens/s |  791.352 ms | 1.00x   |
+| llama.cpp Vulkan, 14 layers on the CPU | 32.09 tokens/s |  997.309 ms | 1.26x   |
+| llama.cpp Vulkan, 24 layers on the CPU | 22.19 tokens/s | 1441.823 ms | 1.82x   |
+| **Loam** `WebGpuBackend`               | 27.25 tokens/s | 1174.304 ms | 1.48x   |
