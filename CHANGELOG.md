@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.0.47](https://github.com/wado-lang/wado/compare/v0.0.46...v0.0.47) - 2026-12-06
+
+- perf(optimizer): drop narrowing masks a guard or the readers make redundant by @gfx in https://github.com/wado-lang/wado/pull/2905
+- feat!: editing tools preview by default and write under --apply by @gfx in https://github.com/wado-lang/wado/pull/2906
+- feat(lean): prove the zlib decoder's fuel never runs out, the translated bit buffer, and inflate_table's main-loop model by @gfx in https://github.com/wado-lang/wado/pull/2909
+- perf(loam): compute gpt-oss-20b's missing experts on workers by @gfx in https://github.com/wado-lang/wado/pull/2910
+- fix(compiler): run a Kiln generator on Windows by @gfx in https://github.com/wado-lang/wado/pull/2911
+
 ## [v0.0.46](https://github.com/wado-lang/wado/compare/v0.0.45...v0.0.46) - 2026-12-05
 
 - feat: run work on every core with core:worker by @gfx in https://github.com/wado-lang/wado/pull/2901

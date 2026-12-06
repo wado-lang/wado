@@ -1,7 +1,8 @@
 # lean
 
 Lean 4 models and proofs. [README.md](./README.md) says what is proved and how
-fast the models run.
+fast the models run. [REVIEW.md](./REVIEW.md) says what a review checks: the
+statements, not the proofs.
 
 ## Rules
 

@@ -3441,6 +3441,9 @@ fn convert_function_kind(kind: &tir::FunctionKind) -> nir::FunctionKind {
         tir::FunctionKind::DefaultsHolder { of } => {
             unreachable!("the prune after the checks drops the defaults holder of {of:?}")
         }
+        tir::FunctionKind::TraitDefault { of } => {
+            unreachable!("the prune after the checks drops the trait's copy of {of:?}")
+        }
         tir::FunctionKind::FnCanonicalDispatch { arity, return_type } => {
             nir::FunctionKind::FnCanonicalDispatch {
                 arity: *arity,

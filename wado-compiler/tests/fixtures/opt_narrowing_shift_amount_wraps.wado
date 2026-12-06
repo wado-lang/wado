@@ -1,0 +1,19 @@
+// A shift of a `u16` takes its amount modulo 16, so `x >> 20` is `x >> 4` and
+// keeps bits past `u8`'s range: the narrowing must keep its mask.
+
+use { println, Stdout } from "core:cli";
+
+#[inline("never")]
+#[allow(arithmetic_overflow)]
+fn shifted(x: u16) -> u8 {
+    return (x >> 20) as u8;
+}
+
+export fn run() with Stdout {
+    println(`${shifted(builtin::black_box(0xffff))}`);
+}
+
+__DATA__
+{
+    "stdout": "255\n"
+}

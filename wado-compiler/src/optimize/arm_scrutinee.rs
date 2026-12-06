@@ -92,16 +92,17 @@ fn bound_value(engine: &mut Engine, scrutinee: ExprId, matched: ExprId) -> Optio
     let ExprKind::Local { index, .. } = engine.body.exprs[scrutinee].kind else {
         return None;
     };
-    let (def, value) = bound_once(engine, index)?;
-    let Some(NodeRef::Stmt(held)) = engine.parent_of(NodeRef::Expr(matched)) else {
-        return None;
-    };
-    let Some(NodeRef::Block(block)) = engine.parent_of(NodeRef::Stmt(def)) else {
-        return None;
-    };
-    let stmts = &engine.body.blocks[block].stmts;
-    let at = stmts.iter().position(|&s| s == def)?;
-    (stmts.get(at + 1) == Some(&held)).then_some(value)
+    bound_once(engine, index, |engine, def, value| {
+        let Some(NodeRef::Stmt(held)) = engine.parent_of(NodeRef::Expr(matched)) else {
+            return None;
+        };
+        let Some(NodeRef::Block(block)) = engine.parent_of(NodeRef::Stmt(def)) else {
+            return None;
+        };
+        let stmts = &engine.body.blocks[block].stmts;
+        let at = stmts.iter().position(|&s| s == def)?;
+        (stmts.get(at + 1) == Some(&held)).then_some(value)
+    })
 }
 
 /// The scrutinee of the `match` or `switch` `id`, and each arm one value

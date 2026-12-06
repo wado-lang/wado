@@ -1,0 +1,11 @@
+// Prints a greeting a Kiln generator wrote from `greeting.txt` at compile time.
+
+use { println, Stdout } from "core:cli";
+use { greeting } from "./greeting.txt"
+    with {
+        generator: { module: "./greeting_generator.wado" },
+    };
+
+export fn run() with Stdout {
+    println(greeting());
+}

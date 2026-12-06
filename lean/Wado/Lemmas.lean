@@ -435,6 +435,17 @@ theorem cast_i32_u32 (n : Nat) (h : n < 2 ^ 31) :
   simp only [Wado.cast, WInt.toInt, WInt.ofInt, Int32.toInt_ofNat_of_lt h, UInt32.ofInt]
   congr 1; omega
 
+theorem cast_i32_u8 (n : Nat) (h : n < 2 ^ 8) : (Wado.cast (Int32.ofNat n) : UInt8) = UInt8.ofNat n := by
+  have h31 : n < 2 ^ 31 := by omega
+  simp only [Wado.cast, WInt.toInt, WInt.ofInt, Int32.toInt_ofNat_of_lt h31, UInt8.ofInt]
+  congr 1; omega
+
+theorem cast_i32_u16 (n : Nat) (h : n < 2 ^ 16) :
+    (Wado.cast (Int32.ofNat n) : UInt16) = UInt16.ofNat n := by
+  have h31 : n < 2 ^ 31 := by omega
+  simp only [Wado.cast, WInt.toInt, WInt.ofInt, Int32.toInt_ofNat_of_lt h31, UInt16.ofInt]
+  congr 1; omega
+
 theorem cast_u32_u64 (n : Nat) (h : n < 2 ^ 32) :
     (Wado.cast (UInt32.ofNat n) : UInt64) = UInt64.ofNat n := by
   simp only [Wado.cast, WInt.toInt, WInt.ofInt, UInt64.ofInt, UInt32.toNat_ofNat']
@@ -807,5 +818,23 @@ theorem i32x4_extract_lanes (x : Nat → Nat) (k : Nat) (hk : k < 4) (hx : x k <
   simp only [Builtin.i32x4_extract_lane, address, show (Int32.ofNat k).toBitVec.toNat = k % 2 ^ 32 from rfl,
     Nat.mod_eq_of_lt (show k < 2 ^ 32 by omega), slane_nat 32 x rfl (by decide) k hk hx,
     Int32.ofInt_eq_ofNat]
+
+/-! ## Filling an array -/
+
+/-- Filling an array of `v`s with `v` leaves it as it was: what `array_fill`
+does to the array `array_new` makes, where `v` is the element's default. -/
+theorem fill_replicate {α : Type} (n o : Nat) (v : α) :
+    ∀ l : List Nat, l.foldl (fun acc k => acc.set! (o + k) v) (Array.replicate n v) = Array.replicate n v
+  | [] => rfl
+  | k :: l => by
+    have hs : (Array.replicate n v).set! (o + k) v = Array.replicate n v := by
+      apply Array.ext
+      · simp
+      · intro j h1 h2
+        simp only [Array.set!]
+        rw [Array.getElem_setIfInBounds (by simpa using h2)]
+        simp
+    rw [List.foldl_cons, hs]
+    exact fill_replicate n o v l
 
 end Wado

@@ -213,8 +213,9 @@ each recomputation of the scrutinee to that value.
 
 ##### `guarded_narrowing`
 
-Fold `x as u16 as u64` to `x` where an enclosing `if` or an earlier early exit
-already holds `x` in `u16`'s range, so the narrowing's mask changes nothing.
+Fold `x as u16 as u64` to `x` where `x` is already in `u16`'s range, so the
+narrowing's mask changes nothing: an enclosing `if`, an earlier early exit, the
+value `x` was bound to, or the bound of a loop counting `x` holds it there.
 
 ##### `identity_cast`
 
@@ -408,8 +409,8 @@ operands.
 
 #### `exact_narrowing`
 
-Lower a narrowing cast without its mask or sign extension where a guard already
-holds the value in the target's range.
+Lower a narrowing cast without its mask or sign extension where the value is
+already in the target's range, as `guarded_narrowing` finds it.
 
 ## WIR Passes
 
@@ -467,7 +468,10 @@ Drop a field store the next store to the same field replaces before any read.
 ### `run_peephole`
 
 Instruction selection: `select`, rotates, fused sign extension, a branch a
-constant decides, and redundant casts and null checks dropped.
+constant decides, and redundant casts and null checks dropped. A 64-bit
+comparison of two values widened from 32 bits the same way (sign-extended,
+zero-extended or promoted), or of one and a constant the widening reproduces,
+becomes the 32-bit comparison.
 
 ### `flatten_seq_assignments`
 
@@ -556,6 +560,14 @@ Turn a `local.set` and the read right after it into a `local.tee`.
 ### `elide_fused_write_only_locals`
 
 Remove a local the tee fusion left unread.
+
+### `fold_forwarded_comparisons`
+
+Repeat three folds of `run_peephole` on what forwarding a local left: an
+integer `== 0` becomes an `eqz`, a 64-bit comparison of widened 32-bit values
+becomes the 32-bit one, and an `eqz` of an integer comparison, or of a float
+`eq` or `ne`, becomes the opposite comparison. An ordered float comparison keeps
+its `eqz`, since its opposite is not its negation once a NaN is involved.
 
 ## Branch Hints
 
