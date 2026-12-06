@@ -681,8 +681,10 @@ scheme, no `user@`, no trailing `/` and no trailing `.git`. The path keeps its
 letter case. A local repository is `file` followed by its absolute path. So
 `https://GitHub.com/acme/mono.git` and `git@github.com:acme/mono` are one
 repository, `github.com/acme/mono`, and two dependencies naming one package
-there resolve to one entry. The package is fetched from the URL a manifest
-writes, which the entry records as `url`.
+there resolve to one entry. They must agree on its commit: two different `ref`s,
+or a `ref` and a `version`, are an error, while two `version` requirements must
+both hold. The package is fetched from the URL a manifest writes, which the
+entry records as `url`.
 
 Entries are sorted by `id`, then by `version`.
 
@@ -719,8 +721,8 @@ A build reads one lock, its root package's, and it pins every package the
 build reaches. A dependency's own lock is never read. Some packages are out of
 its reach: a package a `use` reaches by a relative path that no manifest
 declares, or one an inline git source names. Where the lock does not pin a
-package's git dependency, the build resolves that package's dependencies
-afresh, as refreshing a lock would. It adds each package the lock does not
+package's git dependency, the build resolves that package's dependencies,
+its dev-dependencies aside, afresh, as refreshing a lock would. It adds each package the lock does not
 pin yet to the lock, and warns that it refreshed the lock. A build in no
 package has no lock to add them to, and warns that it resolved them afresh.
 `wado update` drops these entries, as it drops remote pins, and the next build
@@ -728,11 +730,13 @@ records them again.
 
 ### An Unreadable Lock
 
-A build that finds a lock it cannot read writes it afresh, as `wado update`
-would, and warns that it refreshed the lock. Its remote pins are lost with it,
-so the build records each remote file it reads again. Where the dependencies
-cannot be resolved, the build removes the lock instead, since it pinned
-nothing the build could read.
+A build that finds a lock whose content is not a lock, such as one a merge
+conflict left, writes it afresh, as `wado update` would, and warns that it
+refreshed the lock. Its remote pins are lost with it, so the build records each
+remote file it reads again. Where the dependencies cannot be resolved, the
+build removes the lock instead, since it pinned nothing the build could read. A
+lock the build cannot open is an error, and `wado query` refreshes no lock: it
+reports what the lock leaves unpinned.
 
 ## Workspaces
 
