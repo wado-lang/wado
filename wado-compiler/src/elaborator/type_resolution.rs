@@ -495,9 +495,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
             }
             // A parameter standing in for `Self` carries the frame's bounds, so
-            // `Self::Base` at `T: Constrained` asks what `T::Base` asks. Where
-            // the bounds declare it, the trait this frame is written in
-            // answers first: two of them may each declare the name.
+            // `Self::Base` at `T: Constrained` asks what `T::Base` asks: what a
+            // bound binds it to, `T: Constrained<Base = u8>`, else the
+            // projection. Where the bounds declare it, the trait this frame is
+            // written in answers first: two of them may each declare the name.
+            if let Some(self_type) = self.annotate_ctx.trait_ctx.self_type
+                && let Some(family) = self.frame_projection(BoundsOf::Type(self_type), &namespaced.name)
+            {
+                return Some(AssocTarget::Family {
+                    owner: declared,
+                    family,
+                });
+            }
             if let Some(self_type) = self.annotate_ctx.trait_ctx.self_type
                 && let Some(owner) = self
                     .bound_declaring_assoc_type(BoundsOf::Type(self_type), &namespaced.name)
