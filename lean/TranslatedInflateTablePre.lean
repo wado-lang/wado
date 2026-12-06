@@ -236,4 +236,148 @@ theorem min_loop_yields (c : Nat → Nat) (mx J F : Nat) (H : Mem → Prop) (bod
         rfl
   exact this (mx - J) J (by omega) (Nat.le_refl _) F (by omega)
 
+/-! ## The check that the lengths form a code -/
+
+/-- The codes of length `k` left unused once the lengths up to `k` take theirs:
+negative when they ask for more codes than there are. -/
+def lft (c : Nat → Nat) : Nat → Int
+  | 0 => 1
+  | k + 1 => 2 * lft c k - c (k + 1)
+
+theorem lft_le (c : Nat → Nat) : ∀ k, lft c k ≤ 2 ^ k
+  | 0 => by simp [lft]
+  | k + 1 => by
+    have := lft_le c k
+    simp only [lft]; push_cast [Nat.pow_succ]; omega
+
+theorem i32_sub_int (a b : Nat) : Int32.ofNat a - Int32.ofNat b = Int32.ofInt ((a : Int) - b) := by
+  rw [Int32.ofInt_sub, Int32.ofInt_eq_ofNat, Int32.ofInt_eq_ofNat]
+
+set_option linter.unusedVariables false in
+/-- One pass of the check, at length `j + 1`, with `a` codes left after length `j`. -/
+theorem kraft_pass_yields (c : Nat → Nat) (a j F : Nat) (r : Int32 × Int32 × Int32) (H : Mem → Prop)
+    (hj : j < 15) (ha : a ≤ 2 ^ 15) (hc : c (j + 1) < 2 ^ 16) :
+    Yields F
+      ((fun ((left, «clen$20», «$returned») : Int32 × Int32 × (Int32 × Int32 × Int32)) => do
+        let mut left := left
+        let mut «clen$20» := «clen$20»
+        let mut «$returned» := «$returned»
+        if (!(decide («clen$20» ≤ (← «core:zlib/MAXBITS»)))) then
+          return Step.done 0 (left, «clen$20», «$returned»)
+        left := (left <<< (1 : Int32))
+        left := (left - (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» (cntList c) «clen$20») : Int32))
+        if (decide (left < (0 : Int32))) then
+          «$returned» := ((-1 : Int32), (0 : Int32), (0 : Int32))
+          return Step.done 1 (left, «clen$20», «$returned»)
+        «clen$20» := («clen$20» + (1 : Int32))
+        return Step.next (left, «clen$20», «$returned»)) (Int32.ofNat a, Int32.ofNat (j + 1), r))
+      (if (2 * a : Int) - c (j + 1) < 0 then
+        .done 1 (Int32.ofInt ((2 * a : Int) - c (j + 1)), Int32.ofNat (j + 1), ((-1 : Int32), (0 : Int32), (0 : Int32)))
+       else .next (Int32.ofNat (2 * a - c (j + 1)), Int32.ofNat (j + 2), r)) H := by
+  simp only [«core:zlib/MAXBITS», pure_bind, i32_lit, i32_le (j + 1) 15 (by omega) (by decide),
+    show j + 1 ≤ 15 by omega, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+    i32_shl a 1 (by decide), Nat.pow_one]
+  refine Yields.bind (cntList_get c (j + 1) F (by omega) H) ?_
+  simp only [cast_u16_i32, UInt16.toNat_ofNat', Nat.mod_eq_of_lt hc, i32_sub_int,
+    show ((a * 2 : Nat) : Int) - c (j + 1) = (2 * a : Int) - c (j + 1) by push_cast; omega]
+  have hv : (Int32.ofInt ((2 * a : Int) - c (j + 1))).toInt = (2 * a : Int) - c (j + 1) :=
+    Int32.toInt_ofInt_of_le (by omega) (by omega)
+  by_cases hn : (2 * a : Int) - c (j + 1) < 0
+  · simp only [Int32.lt_iff_toInt_lt, hv, show (Int32.ofNat 0).toInt = 0 from rfl, hn, decide_true,
+      ↓reduceIte]
+    exact Yields.pure _ _ _
+  · simp only [Int32.lt_iff_toInt_lt, hv, show (Int32.ofNat 0).toInt = 0 from rfl, hn, decide_false,
+      Bool.false_eq_true, ↓reduceIte, i32_add]
+    refine Yields.pure_of_eq ?_
+    rw [show (2 * a : Int) - c (j + 1) = ((2 * a - c (j + 1) : Nat) : Int) by omega, Int32.ofInt_eq_ofNat]
+
+set_option linter.unusedVariables false in
+/-- The check ends past the longest length. -/
+theorem kraft_end_yields (c : Nat → Nat) (left : Int32) (F : Nat) (r : Int32 × Int32 × Int32) (H : Mem → Prop) :
+    Yields F
+      ((fun ((left, «clen$20», «$returned») : Int32 × Int32 × (Int32 × Int32 × Int32)) => do
+        let mut left := left
+        let mut «clen$20» := «clen$20»
+        let mut «$returned» := «$returned»
+        if (!(decide («clen$20» ≤ (← «core:zlib/MAXBITS»)))) then
+          return Step.done 0 (left, «clen$20», «$returned»)
+        left := (left <<< (1 : Int32))
+        left := (left - (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» (cntList c) «clen$20») : Int32))
+        if (decide (left < (0 : Int32))) then
+          «$returned» := ((-1 : Int32), (0 : Int32), (0 : Int32))
+          return Step.done 1 (left, «clen$20», «$returned»)
+        «clen$20» := («clen$20» + (1 : Int32))
+        return Step.next (left, «clen$20», «$returned»)) (left, Int32.ofNat 16, r))
+      (.done 0 (left, Int32.ofNat 16, r)) H := by
+  simp only [«core:zlib/MAXBITS», pure_bind, i32_lit, i32_le 16 15 (by decide) (by decide),
+    show ¬ 16 ≤ 15 by omega, decide_false, Bool.not_false, ↓reduceIte]
+  exact Yields.pure _ _ _
+
+/-- The pass at length `j + 1`, given `a` codes left after length `j`, as
+`kraft_pass_yields` states it. -/
+def KraftPass (c : Nat → Nat) (F : Nat) (r : Int32 × Int32 × Int32) (H : Mem → Prop)
+    (body : Int32 × Int32 × (Int32 × Int32 × Int32) → M (Step (Int32 × Int32 × (Int32 × Int32 × Int32)))) :
+    Prop :=
+  (∀ a j, j < 15 → a ≤ 2 ^ 15 → Yields F (body (Int32.ofNat a, Int32.ofNat (j + 1), r))
+    (if (2 * a : Int) - c (j + 1) < 0 then
+      .done 1 (Int32.ofInt ((2 * a : Int) - c (j + 1)), Int32.ofNat (j + 1), ((-1 : Int32), (0 : Int32), (0 : Int32)))
+     else .next (Int32.ofNat (2 * a - c (j + 1)), Int32.ofNat (j + 2), r)) H) ∧
+  ∀ left, Yields F (body (left, Int32.ofNat 16, r)) (.done 0 (left, Int32.ofNat 16, r)) H
+
+/-- The check passes when no length asks for more codes than are left. -/
+theorem kraft_loop_ok (c : Nat → Nat) (F : Nat) (r : Int32 × Int32 × Int32) (H : Mem → Prop)
+    (body : Int32 × Int32 × (Int32 × Int32 × Int32) → M (Step (Int32 × Int32 × (Int32 × Int32 × Int32))))
+    (hF : 15 < F) (hb : KraftPass c F r H body) (hok : ∀ j, j ≤ 15 → 0 ≤ lft c j) :
+    Yields F (Wado.loop (Int32.ofNat 1, Int32.ofNat 1, r) body)
+      (0, (Int32.ofNat (lft c 15).toNat, Int32.ofNat 16, r)) H := by
+  refine loop_leaves _ body (fun j => (Int32.ofNat (lft c j).toNat, Int32.ofNat (j + 1), r)) 15 F 0 _ rfl hF ?_ (hb.2 _)
+  intro j hj
+  have h1 := hok j (by omega)
+  have h2 := hok (j + 1) (by omega)
+  have hl := lft_le c j
+  have hp : (2 ^ j : Nat) ≤ 2 ^ 15 := Nat.pow_le_pow_right (by decide) (by omega)
+  have hp' : ((2 ^ j : Nat) : Int) = 2 ^ j := by push_cast; rfl
+  have := hb.1 (lft c j).toNat j hj (by omega)
+  simp only [lft] at h2
+  simp only [show ¬ ((2 * ((lft c j).toNat : Int)) - c (j + 1) < 0) by omega, ↓reduceIte] at this
+  have e : 2 * (lft c j).toNat - c (j + 1) = (lft c (j + 1)).toNat := by simp only [lft]; omega
+  rw [e] at this
+  exact this
+
+/-- The check fails at the first length that asks for more codes than are left. -/
+theorem kraft_loop_bad (c : Nat → Nat) (F j0 : Nat) (r : Int32 × Int32 × Int32) (H : Mem → Prop)
+    (body : Int32 × Int32 × (Int32 × Int32 × Int32) → M (Step (Int32 × Int32 × (Int32 × Int32 × Int32))))
+    (hF : 15 < F) (hb : KraftPass c F r H body) (hj0 : 1 ≤ j0) (hj15 : j0 ≤ 15)
+    (hok : ∀ j, j < j0 → 0 ≤ lft c j) (hbad : lft c j0 < 0) :
+    Yields F (Wado.loop (Int32.ofNat 1, Int32.ofNat 1, r) body)
+      (1, (Int32.ofInt (lft c j0), Int32.ofNat j0, ((-1 : Int32), (0 : Int32), (0 : Int32)))) H := by
+  obtain ⟨k, rfl⟩ : ∃ k, j0 = k + 1 := ⟨j0 - 1, by omega⟩
+  have hpass : ∀ j, j ≤ k → Yields F (body (Int32.ofNat (lft c j).toNat, Int32.ofNat (j + 1), r))
+      (if j = k then .done 1 (Int32.ofInt (lft c (k + 1)), Int32.ofNat (k + 1), ((-1 : Int32), (0 : Int32), (0 : Int32)))
+       else .next (Int32.ofNat (lft c (j + 1)).toNat, Int32.ofNat (j + 1 + 1), r)) H := by
+    intro j hj
+    have h1 := hok j (by omega)
+    have hl := lft_le c j
+    have hp : (2 ^ j : Nat) ≤ 2 ^ 15 := Nat.pow_le_pow_right (by decide) (by omega)
+    have hp' : ((2 ^ j : Nat) : Int) = 2 ^ j := by push_cast; rfl
+    have := hb.1 (lft c j).toNat j (by omega) (by omega)
+    have e2 : (2 * ((lft c j).toNat : Int)) - c (j + 1) = lft c (j + 1) := by simp only [lft]; omega
+    rw [e2] at this
+    by_cases hjk : j = k
+    · subst hjk
+      simp only [hbad, ↓reduceIte] at this
+      simpa using this
+    · have h2 := hok (j + 1) (by omega)
+      simp only [show ¬ lft c (j + 1) < 0 by omega, ↓reduceIte, hjk] at this ⊢
+      rw [show 2 * (lft c j).toNat - c (j + 1) = (lft c (j + 1)).toNat by simp only [lft] at h2 ⊢; omega] at this
+      exact this
+  refine loop_leaves _ body (fun j => (Int32.ofNat (lft c j).toNat, Int32.ofNat (j + 1), r)) k F 1 _ rfl
+    (by omega) (fun j hj => ?_) ?_
+  · have := hpass j (by omega)
+    simp only [show j ≠ k by omega, ↓reduceIte] at this
+    exact this
+  · have := hpass k (Nat.le_refl _)
+    simp only [↓reduceIte] at this
+    exact this
+
 end TranslatedInflateTablePre
