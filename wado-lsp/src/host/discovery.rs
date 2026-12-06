@@ -409,7 +409,9 @@ fn registry_pins(manifest: &Manifest, lock: Option<&LockFile>) -> BTreeMap<Strin
         } = &dep.source
             && let Some(url) = registry_url(&manifest.registries, registry.as_deref())
             && let id = registry_lock_id(url, package)
-            && locked.get(&id).is_some_and(|version| !admits(&dep.source, version))
+            && locked
+                .get(&id)
+                .is_some_and(|version| !admits(&dep.source, version))
         {
             locked.remove(&id);
         }

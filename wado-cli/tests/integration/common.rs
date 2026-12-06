@@ -85,34 +85,37 @@ pub fn runtime() -> tokio::runtime::Runtime {
         .unwrap()
 }
 
-/// A library package `acme:{name}` in `dir`, whose `src/lib.wado` is `lib`.
-pub fn write_library(dir: &Path, name: &str, lib: &str) {
+/// A package `acme:{name}` at version 0.1.0 in `dir`, whose `wado.toml` goes
+/// on with `rest` and whose `src/{file}` is `source`.
+fn write_package(dir: &Path, name: &str, rest: &str, file: &str, source: &str) {
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::write(
         dir.join("wado.toml"),
-        format!(
-            "[package]\nnamespace = \"acme\"\nname = \"{name}\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n"
-        ),
+        format!("[package]\nnamespace = \"acme\"\nname = \"{name}\"\nversion = \"0.1.0\"\n{rest}"),
     )
     .unwrap();
-    std::fs::write(dir.join("src/lib.wado"), lib).unwrap();
+    std::fs::write(dir.join("src").join(file), source).unwrap();
+}
+
+/// A library package `acme:{name}` in `dir`, whose `src/lib.wado` is `lib`.
+pub fn write_library(dir: &Path, name: &str, lib: &str) {
+    write_package(dir, name, "lib = \"src/lib.wado\"\n", "lib.wado", lib);
+}
+
+/// A package `acme:app` in `dir`, whose `wado.toml` ends with `tables` and
+/// whose `src/main.wado` is `main`.
+pub fn write_app(dir: &Path, tables: &str, main: &str) {
+    write_package(dir, "app", &format!("\n{tables}"), "main.wado", main);
 }
 
 /// A one-schema Kiln project under `root`: `generator` turns `src/schema.bin`
 /// into a `hello()` that `src/main.wado` prints.
 pub fn write_kiln_project(root: &Path, package: &str, generator: &str, schema: &[u8]) {
-    std::fs::write(
-        root.join("wado.toml"),
-        format!(
-            "[package]\nnamespace = \"acme\"\nname = \"{package}\"\nversion = \"0.1.0\"\n\n[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n"
-        ),
-    )
-    .unwrap();
-    std::fs::create_dir_all(root.join("src")).unwrap();
-    std::fs::write(root.join("src/gen.wado"), generator).unwrap();
-    std::fs::write(root.join("src/schema.bin"), schema).unwrap();
-    std::fs::write(
-        root.join("src/main.wado"),
+    write_package(
+        root,
+        package,
+        "\n[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
+        "main.wado",
         r#"use { println, Stdout } from "core:cli";
 use { hello } from "./schema.bin"
     with { generator: { module: "./gen.wado" } };
@@ -121,8 +124,9 @@ export fn run() with Stdout {
     println(`${hello()}`);
 }
 "#,
-    )
-    .unwrap();
+    );
+    std::fs::write(root.join("src/gen.wado"), generator).unwrap();
+    std::fs::write(root.join("src/schema.bin"), schema).unwrap();
 }
 
 /// The custom sections `(name, payload)` of a compiled component at `wasm_path`.

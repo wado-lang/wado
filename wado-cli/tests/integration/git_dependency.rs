@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::common::{wado_in, write_library};
+use crate::common::{wado_in, write_app, write_library};
 
 fn git(dir: &Path, args: &[&str]) {
     let status = Command::new("git")
@@ -234,24 +234,15 @@ fn run_through_mid(
     .unwrap();
 
     let app = root.join("app");
-    fs::create_dir_all(app.join("src")).unwrap();
-    fs::write(
-        app.join("wado.toml"),
-        format!(
-            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
-             [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n{dependencies}"
-        ),
-    )
-    .unwrap();
-    fs::write(
-        app.join("src/main.wado"),
-        format!(
+    write_app(
+        &app,
+        &format!("[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n{dependencies}"),
+        &format!(
             "use {{ println, Stdout }} from \"core:cli\";\n\
              use {{ mid }} from \"{specifier}\";\n\n\
              export fn run() with Stdout {{\n    println(mid());\n}}\n"
         ),
-    )
-    .unwrap();
+    );
     wado_in(&app)
         .env("WADO_ROOT", &cache)
         .arg("update")
@@ -360,20 +351,11 @@ fn a_members_own_lock_is_merged_into_the_workspaces() {
 fn greet_consumer(root: &Path) -> PathBuf {
     let url = greet_repository(root, "hello");
     let app = root.join("app");
-    fs::create_dir_all(app.join("src")).unwrap();
-    fs::write(
-        app.join("wado.toml"),
-        format!(
-            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
-             [dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"
-        ),
-    )
-    .unwrap();
-    fs::write(
-        app.join("src/main.wado"),
+    write_app(
+        &app,
+        &format!("[dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"),
         "use { hello } from \"lib:greet\";\nexport fn run() { hello(); }\n",
-    )
-    .unwrap();
+    );
     app
 }
 
@@ -422,21 +404,19 @@ fn tagged_greet_repository(root: &Path) -> String {
 /// A package `dir` that takes `greet` as `requirement`, a manifest table's
 /// inline value, and prints its `hello`.
 fn write_greeter(dir: &Path, requirement: &str) {
-    fs::create_dir_all(dir.join("src")).unwrap();
-    fs::write(
-        dir.join("wado.toml"),
-        format!(
-            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
-             [dependencies]\n\"lib:greet\" = {requirement}\n"
-        ),
+    write_app(
+        dir,
+        &format!("[dependencies]\n\"lib:greet\" = {requirement}\n"),
+        &printing_hello_of("lib:greet"),
+    );
+}
+
+/// A `main.wado` that prints the `hello` of `specifier`.
+fn printing_hello_of(specifier: &str) -> String {
+    format!(
+        "use {{ println, Stdout }} from \"core:cli\";\nuse {{ hello }} from \"{specifier}\";\n\
+         export fn run() with Stdout {{ println(hello()); }}\n"
     )
-    .unwrap();
-    fs::write(
-        dir.join("src/main.wado"),
-        "use { println, Stdout } from \"core:cli\";\nuse { hello } from \"lib:greet\";\n\
-         export fn run() with Stdout { println(hello()); }\n",
-    )
-    .unwrap();
 }
 
 /// A lock pin the manifest has moved past is pinned again, not used.
@@ -452,9 +432,15 @@ fn a_pin_the_manifest_moved_past_is_pinned_again() {
             .assert()
             .success()
     };
-    write_greeter(&app, &format!("{{ git = \"{url}\", version = \"=0.1.0\" }}"));
+    write_greeter(
+        &app,
+        &format!("{{ git = \"{url}\", version = \"=0.1.0\" }}"),
+    );
     run().stdout("0.1.0\n");
-    write_greeter(&app, &format!("{{ git = \"{url}\", version = \"=0.2.0\" }}"));
+    write_greeter(
+        &app,
+        &format!("{{ git = \"{url}\", version = \"=0.2.0\" }}"),
+    );
     run()
         .stdout("0.2.0\n")
         .stderr(predicate::str::contains("again"));
@@ -482,19 +468,14 @@ fn two_refs_of_one_git_package_in_a_build_are_an_error() {
         .unwrap();
     };
     let app = tmp.path().join("app");
-    write_greeter(&app, &format!("{{ git = \"{url}\", ref = \"v0.2.0\" }}"));
-    let manifest = fs::read_to_string(app.join("wado.toml")).unwrap();
-    fs::write(
-        app.join("wado.toml"),
-        format!("{manifest}\"lib:mid\" = {{ path = \"../mid\" }}\n"),
-    )
-    .unwrap();
-    fs::write(
-        app.join("src/main.wado"),
-        "use { println, Stdout } from \"core:cli\";\nuse { hello } from \"lib:mid\";\n\
-         export fn run() with Stdout { println(hello()); }\n",
-    )
-    .unwrap();
+    write_app(
+        &app,
+        &format!(
+            "[dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"v0.2.0\" }}\n\
+             \"lib:mid\" = {{ path = \"../mid\" }}\n"
+        ),
+        &printing_hello_of("lib:mid"),
+    );
     let run = || {
         wado_in(&app)
             .env("WADO_ROOT", tmp.path().join("wado-cache"))
@@ -505,13 +486,11 @@ fn two_refs_of_one_git_package_in_a_build_are_an_error() {
     run().success().stdout("0.2.0\n");
     // The lock pins `greet` now, so no resolution compares the two.
     mid_takes("v0.1.0");
-    run()
-        .failure()
-        .stderr(
-            predicate::str::contains("v0.1.0")
-                .and(predicate::str::contains("v0.2.0"))
-                .and(predicate::str::contains("one package takes one pin")),
-        );
+    run().failure().stderr(
+        predicate::str::contains("v0.1.0")
+            .and(predicate::str::contains("v0.2.0"))
+            .and(predicate::str::contains("one package takes one pin")),
+    );
 }
 
 /// A workspace file that cannot be read is an error naming it, never a
@@ -520,14 +499,10 @@ fn two_refs_of_one_git_package_in_a_build_are_an_error() {
 fn an_unreadable_workspace_file_is_an_error() {
     let tmp = tempfile::tempdir().unwrap();
     fs::write(tmp.path().join("wado-workspace.toml"), [0xff, 0xfe]).unwrap();
-    wado_in(tmp.path())
-        .arg("update")
-        .assert()
-        .failure()
-        .stderr(
-            predicate::str::contains("wado-workspace.toml")
-                .and(predicate::str::contains("panicked").not()),
-        );
+    wado_in(tmp.path()).arg("update").assert().failure().stderr(
+        predicate::str::contains("wado-workspace.toml")
+            .and(predicate::str::contains("panicked").not()),
+    );
 }
 
 /// A query answers where the lock cannot be kept, and warns.

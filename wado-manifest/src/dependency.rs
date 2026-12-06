@@ -186,8 +186,7 @@ pub fn legacy_git_url(id: &str) -> Option<&str> {
     let host = &url[..url.find('/').unwrap_or(url.len())];
     // An `@` or a `:` past the host is part of a path; ahead of the first `/`,
     // one opens a `user@` and the other closes an scp-like host.
-    let as_written =
-        url.contains("://") || host.contains(['@', ':']) || url.starts_with('/');
+    let as_written = url.contains("://") || host.contains(['@', ':']) || url.starts_with('/');
     (as_written && !rest.contains('#')).then_some(url)
 }
 
@@ -238,7 +237,10 @@ pub fn admits(source: &DependencySource, version: &str) -> bool {
             unreachable!("a path or workspace dependency takes no pin")
         }
     };
-    match (VersionSpecifier::parse(requirement), Version::parse(version)) {
+    match (
+        VersionSpecifier::parse(requirement),
+        Version::parse(version),
+    ) {
         (Ok(spec), Ok(version)) => spec.matches(&version),
         (Ok(_) | Err(_), Err(_)) | (Err(_), Ok(_)) => false,
     }
