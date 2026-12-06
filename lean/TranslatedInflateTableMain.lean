@@ -395,7 +395,7 @@ theorem inflate_table_runs (ct : Nat) (hct : ct ≤ 2) (la : Array UInt16) (nl l
     (hzero : lft (cntOf la lo n) 15 = 0)
     (hcall : Caller ct R0 n (down (cntOf la lo n) 15))
     (htp : t.block.ptr = Int32.ofNat P) (htl : t.len = Int32.ofNat N) (hEN : ts + enoughOf ct ≤ N)
-    (hN : N < 2 ^ 31) (hF : 2 ^ 16 < F) (hFr : Framed P N Fr) :
+    (hN : N < 2 ^ 31) (hF : 2 ^ 16 < F) (hFr : Framed P ts N Fr) :
     Runs F («core:zlib/inflate_table» (Int32.ofNat ct) { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo)
         (Int32.ofNat n) t (Int32.ofNat ts) (Int32.ofNat R0) { repr := wa0, used := Int32.ofNat nw })
       (((0 : Int32), Int32.ofNat (rootOf R0 (cntOf la lo n)),

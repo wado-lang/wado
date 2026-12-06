@@ -28,7 +28,7 @@ theorem inflate_table_empty (ct : Nat) (la : Array UInt16) (nl lo n : Nat) (t : 
     (hla : la.size = nl) (hnl : nl < 2 ^ 31) (hin : lo + n ≤ nl) (hn : n < 2 ^ 15)
     (hl16 : ∀ s, s < n → la[lo + s]!.toNat < 16) (hR0 : R0 ≤ 15) (hM0 : down (cntOf la lo n) 15 = 0)
     (htp : t.block.ptr = Int32.ofNat P) (htl : t.len = Int32.ofNat N) (hts : ts + 2 ≤ N)
-    (hN : N < 2 ^ 31) (hF : 2 ^ 16 < F) (hFr : Framed P N Fr) :
+    (hN : N < 2 ^ 31) (hF : 2 ^ 16 < F) (hFr : Framed P ts N Fr) :
     Runs F («core:zlib/inflate_table» (Int32.ofNat ct) { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo)
         (Int32.ofNat n) t (Int32.ofNat ts) (Int32.ofNat R0) { repr := wa0, used := Int32.ofNat nw })
       (((0 : Int32), (1 : Int32), Int32.ofNat ts + 2), t, { repr := wa0, used := Int32.ofNat nw })
@@ -41,14 +41,14 @@ theorem inflate_table_empty (ct : Nat) (la : Array UInt16) (nl lo n : Nat) (t : 
   refine Runs.bind (Yields.runs (code_pack_yields 64 1 0 F (by decide) (by decide) (by decide) _)
     (fun _ _ => trivial)) ?_
   have hv : pack 64 1 0 < 2 ^ 31 := by decide
-  refine Runs.bind (table_set_runs t P N ts (pack 64 1 0) F f Fr htp htl hN (by omega) hv hFr) ?_
+  refine Runs.bind (table_set_runs t P ts N ts (pack 64 1 0) F f Fr htp htl hN (by omega) (by omega) hv hFr) ?_
   split
   rename_i heq
   cases heq
   refine Runs.bind (Yields.runs (code_pack_yields 64 1 0 F (by decide) (by decide) (by decide) _)
     (fun _ _ => trivial)) ?_
   simp only [i32_lit 1, i32_add]
-  refine Runs.bind (table_set_runs t P N (ts + 1) (pack 64 1 0) F _ Fr htp htl hN (by omega) hv hFr) ?_
+  refine Runs.bind (table_set_runs t P ts N (ts + 1) (pack 64 1 0) F _ Fr htp htl hN (by omega) (by omega) hv hFr) ?_
   exact Runs.pure _ _ _
 
 /-- Lengths that ask, at some length, for more codes than there are return -1
@@ -151,7 +151,7 @@ theorem one_loop_runs (p : Params) (cnt : Nat → Nat) (hl0 : p.l 0 = 1) (hM : p
     (hop : (p.ent 0).1 < 256) (hval : (p.ent 0).2 < 2 ^ 15)
     (hts : p.ts = ts) (htp : t.block.ptr = Int32.ofNat P) (htl : t.len = Int32.ofNat N)
     (hE : 2 ≤ E) (hE15 : E < 2 ^ 15) (hEN : ts + 2 ≤ N)
-    (hN : N < 2 ^ 31) (hF : 2 ^ 16 < F) (hFr : Framed P N Fr)
+    (hN : N < 2 ^ 31) (hF : 2 ^ 16 < F) (hFr : Framed P ts N Fr)
     (hla : la.size = nl) (hnl : nl < 2 ^ 31) :
     Runs F (Wado.loop (enc t (start p cnt)) (passBody (Int32.ofNat ts) { repr := wa, used := Int32.ofNat nw }
         (Int32.ofNat mv) { repr := ea, used := Int32.ofNat ea.size } { repr := ba, used := Int32.ofNat ba.size }
@@ -169,7 +169,7 @@ theorem one_loop_runs (p : Params) (cnt : Nat → Nat) (hl0 : p.l 0 = 1) (hM : p
     refine pass_runs p (start p cnt) t ts wa nw mv ea ba la nl off E F P N Fr rfl hwa hnw (by simp [start]; omega)
       hmv hent hw heb hea' hba' (by simp [start, hl0]) (by simp [start, hl0]) (by omega) (by omega)
       (by simp [start]) ?_ (Or.inl rfl) hts htp htl ?_ (by omega) (by rw [hR]; omega) (fun ho => absurd ho hno)
-      (by simp [start]) (by simp [start, hl0, hR]) (by simp [start, hR]) (by simp [start, hl0]) ?_ hN hop hval hF hFr
+      (by simp [start]) (by simp [start, hl0, hR]) (by simp [start, hR]) (by simp [start, hl0]) ?_ hN hop hval hF (by simp [start, hts]) hFr
       hcnt16 (by simp [start, hl0, hc1]) hcnt' hla hnl (fun _ hne => absurd (show (start p cnt).len = p.M by simp [start, hl0, hM]) hne)
     · simp [St.len', St.cnt', start, hl0, hM, hc1]
     · show (if (start p cnt).Opening p then _ else (start p cnt).used) ≤ E
@@ -252,7 +252,7 @@ theorem inflate_table_one (la : Array UInt16) (nl lo n : Nat) (t : Table) (ts R0
     (hwa : wa0.size = nw) (hnw : nw < 2 ^ 31) (hnn : n ≤ nw) (hR0 : R0 ≤ 15)
     (hone : offOf (cntOf la lo n) 16 = 1) (hc1 : cntOf la lo n 1 = 1)
     (htp : t.block.ptr = Int32.ofNat P) (htl : t.len = Int32.ofNat N) (hEN : ts + enoughOf 2 ≤ N)
-    (hN : N < 2 ^ 31) (hF : 2 ^ 16 < F) (hFr : Framed P N Fr) :
+    (hN : N < 2 ^ 31) (hF : 2 ^ 16 < F) (hFr : Framed P ts N Fr) :
     Runs F («core:zlib/inflate_table» (Int32.ofNat 2) { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo)
         (Int32.ofNat n) t (Int32.ofNat ts) (Int32.ofNat R0) { repr := wa0, used := Int32.ofNat nw })
       (((0 : Int32), Int32.ofNat 1, Int32.ofNat ts + Int32.ofNat 2),
@@ -339,7 +339,7 @@ theorem inflate_table_one (la : Array UInt16) (nl lo n : Nat) (t : Table) (ts R0
     (fun _ _ => trivial)) ?_
   have hv : pack 64 1 0 < 2 ^ 31 := by decide
   rw [cast_u32_i32 1 (by decide), i32_add]
-  refine Runs.bind (table_set_runs t P N (ts + 1) (pack 64 1 0) F _ Fr htp htl hN (by omega) hv hFr) ?_
+  refine Runs.bind (table_set_runs t P ts N (ts + 1) (pack 64 1 0) F _ Fr htp htl hN (by omega) (by omega) hv hFr) ?_
   split
   rename_i heq
   cases heq
