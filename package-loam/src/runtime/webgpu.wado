@@ -3067,7 +3067,7 @@ impl WebGpuBackend {
 
     /// Records the shader `shader` makes of the bindings `operands` take, as
     /// `bindable` binds them, writing `out`. Its parameters are `head`, then
-    /// each operand's offset and strides.
+    /// each operand's offset and strides, then `tail`.
     fn dispatch_bound(
         &mut self,
         operands: &List<DeviceTensor>,
@@ -3075,6 +3075,7 @@ impl WebGpuBackend {
         head: List<u32>,
         shader: fn(List<i32>) -> ShaderKey,
         groups: [i32, i32, i32],
+        tail: List<u32> = [],
     ) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         let Some(bound) = self.bindable(operands) else {
             panic("loam: a kernel's operands do not bind, which `binds` said they would");
@@ -3083,6 +3084,7 @@ impl WebGpuBackend {
         for let o of bound.views {
             push_view(&mut params, o.offset, &o.strides);
         }
+        params.extend(&tail);
         let mut spans = bound.spans;
         spans.push(out);
         self.dispatch(shader(bound.bindings), spans, params, groups);
@@ -3430,10 +3432,11 @@ impl WebGpuBackend {
     /// result held as `new_tensor` holds what `then` stores. Where `paired`,
     /// the weights' rows alternate between two products', and `then` reads
     /// both over `[M, N / 2]`: `operand(0)` the even column's sum and
-    /// `operand(1)` the odd one's. Where a `pick`, a `[1]` view, names the
-    /// expert, the weight, its scales, its zero points and any epilogue
-    /// operand of three axes lead with an axis along a pool's slots, and the
-    /// product reads the slot the pick holds. `None` where they do not bind.
+    /// `operand(1)` the odd one's. Where `rows_at` names each row's expert,
+    /// the weight, its scales, its zero points and any epilogue operand of
+    /// three axes lead with an axis along a pool's slots, each workgroup sums
+    /// one row through its slot, and a row of slot -1 is zero. `None` where
+    /// they do not bind.
     internal fn quantized_product_kernel<Out>(
         &mut self,
         operands: &List<DeviceTensor>,
@@ -3442,10 +3445,10 @@ impl WebGpuBackend {
         half: Option<HalfFloat>,
         then: &Epilogue<PlacedRead<Out>>,
         paired: bool,
-        pick: Option<DeviceTensor> = null,
+        rows_at: Option<ExpertRows> = null,
     ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         let [m, k] = [operands[0].extents[0], operands[0].extents[1]];
-        let picked = pick matches { Some(_) };
+        let picked = rows_at matches { Some(_) };
         let lead = if picked { 1 } else { 0 };
         let packed = &operands[1].extents[lead..<operands[1].extents.len()].to_list();
         let n = packed[0];
@@ -3472,17 +3475,30 @@ impl WebGpuBackend {
                 all.push(DeviceTensor { ..o.view, extents: product, strides: stretched(&o.view, &product) });
             }
         }
-        if let Some(p) = pick {
-            all.push(p);
-        } else {
-            slotted = [];
-        }
+        let mut tail: List<u32> = [];
+        let slots_from = match rows_at {
+            Some(Picks(p)) => {
+                assert p.extents == [m], "a pick for each row";
+                all.push(p);
+                Option::Some(SlotsFrom::Picks);
+            },
+            Some(Slots(slots)) => {
+                assert slots.len() == m, "a slot for each row";
+                tail = slots.into_iter().map(|s| s as u32).collect();
+                Option::Some(SlotsFrom::Parameters);
+            },
+            null => {
+                slotted = [];
+                null;
+            },
+        };
         if m * n > self.max_binding || !self.binds(&all) {
             return null;
         }
         let out = self.new_tensor(product, rounds_to_f16(&then.op));
-        // An empty input dispatches no workgroup, whatever its rows.
-        let rows = i32::clamp(m, 1, QUANTIZED_ROWS);
+        // An empty input dispatches no workgroup, whatever its rows. A row of
+        // its own slot sums alone.
+        let rows = if picked { 1 } else { i32::clamp(m, 1, QUANTIZED_ROWS) };
         let groups = n.div_ceil(QUANTIZED_COLUMNS) * m.div_ceil(rows);
         let [gx, gy] = spread(groups);
         let zero_points = operands.len() > 3;
@@ -3506,6 +3522,7 @@ impl WebGpuBackend {
             padded: k % block != 0,
             staged,
             slotted,
+            slots_from,
         };
         self.dispatch_bound(
             &all,
@@ -3513,6 +3530,7 @@ impl WebGpuBackend {
             [groups as u32, gx as u32, m as u32, k as u32, n as u32, packed[1] as u32, blob as u32],
             |bindings| ShaderKey::QuantizedProduct([then.op, bindings, shape]),
             [gx, gy, 1],
+            tail,
         );
         return Option::Some(out);
     }
@@ -3546,15 +3564,15 @@ impl WebGpuBackend {
         return Option::Some(out);
     }
 
-    /// The first projection of the expert `at` names over `row`, `[1, K]`,
-    /// then the SwiGLU of each gate and up value: one quantized product whose
-    /// weight's rows alternate between gate and up, read where `pool` holds
-    /// them. `None` where it does not bind.
+    /// For each row of `input`, `[M, K]`, the first projection of the expert
+    /// `at` names for it, then the SwiGLU of each gate and up value: one
+    /// quantized product whose weight's rows alternate between gate and up,
+    /// read where `pool` holds them. `None` where it does not bind.
     internal fn gated_up(
         &mut self,
-        row: &DeviceTensor,
+        input: &DeviceTensor,
         pool: &ExpertPool,
-        at: &ExpertAt,
+        at: &ExpertRows,
         experts: &Experts,
     ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         let rows = pool.shape.rows;
@@ -3564,11 +3582,11 @@ impl WebGpuBackend {
             operand(1),
         ];
         if let Some(b) = &pool.bias {
-            let view = slot_view(b, at, [1, rows / 2]);
-            let mut strides = view.strides;
-            strides[strides.len() - 2] = 0;
-            strides[strides.len() - 1] = 2 * b.strides[1];
-            let gates = DeviceTensor { ..view, strides };
+            let view = slots_view(b, [1, rows / 2]);
+            let gates = DeviceTensor {
+                ..view,
+                strides: [view.strides[0], 0, 2 * b.strides[1]],
+            };
             reads.push(PlacedRead::<Untyped> { view: gates });
             reads.push(PlacedRead::<Untyped> {
                 view: DeviceTensor { ..gates, offset: gates.offset + b.strides[1] },
@@ -3584,53 +3602,51 @@ impl WebGpuBackend {
             .binary(BinaryOp::Mul, &sigmoid)
             .binary(BinaryOp::Mul, &up.binary(BinaryOp::Add, &constant(experts.beta)));
         return self.quantized_product_kernel(
-            &pool.operands(row, at),
+            &pool.operands(input),
             experts.quantized.bits,
             experts.quantized.block,
             null,
             &Epilogue { operands: reads, op },
             true,
-            at.pick(),
+            Option::Some(*at),
         );
     }
 
-    /// `total`, or zero, plus the second projection of the expert `at` names
-    /// over `inner`, `[1, K]`, and its bias, times `weight`, a `[1, 1]` view,
+    /// For each row of `inner`, `[M, K]`, the second projection of the expert
+    /// `at` names for it, and its bias, times its weight of `weights`, `[M, 1]`,
     /// where that is positive: one quantized product read where `pool` holds
-    /// it. `None` where it does not bind.
+    /// them. `None` where it does not bind.
     internal fn weighed_down(
         &mut self,
         inner: &DeviceTensor,
         pool: &ExpertPool,
-        at: &ExpertAt,
-        weight: &DeviceTensor,
-        total: Option<&DeviceTensor>,
+        at: &ExpertRows,
+        weights: &DeviceTensor,
         quantized: &Quantized,
     ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         let mut reads: List<PlacedRead<Untyped>> = [];
         let mut out = operand(0);
         if let Some(b) = &pool.bias {
-            reads.push(PlacedRead::<Untyped> { view: slot_view(b, at, [1, pool.shape.rows]) });
+            let view = slots_view(b, [1, pool.shape.rows]);
+            reads.push(PlacedRead::<Untyped> {
+                view: DeviceTensor {
+                    ..view,
+                    strides: [view.strides[0], 0, view.strides[2]],
+                },
+            });
             out = out.binary(BinaryOp::Add, &operand(reads.len()));
         }
-        reads.push(PlacedRead::<Untyped> { view: *weight });
+        reads.push(PlacedRead::<Untyped> { view: *weights });
         let w = operand(reads.len());
         let weighed = w.binary(BinaryOp::Gt, &constant(0.0)).select(&out.binary(BinaryOp::Mul, &w), &constant(0.0));
-        let before = match total {
-            Some(t) => {
-                reads.push(PlacedRead::<Untyped> { view: *t });
-                operand(reads.len());
-            },
-            null => constant(0.0),
-        };
         return self.quantized_product_kernel(
-            &pool.operands(inner, at),
+            &pool.operands(inner),
             quantized.bits,
             quantized.block,
             null,
-            &Epilogue { operands: reads, op: before.binary(BinaryOp::Add, &weighed) },
+            &Epilogue { operands: reads, op: weighed },
             false,
-            at.pick(),
+            Option::Some(*at),
         );
     }
 
@@ -3811,54 +3827,45 @@ internal struct ExpertPool {
 
 impl ExpertPool {
     /// A quantized product's operands over `input`, the weight, scales and
-    /// any zero points those of the expert `at` names.
-    fn operands(&self, input: &DeviceTensor, at: &ExpertAt) -> List<DeviceTensor> {
+    /// any zero points along the pool's slots.
+    fn operands(&self, input: &DeviceTensor) -> List<DeviceTensor> {
         let s = &self.shape;
         let mut operands: List<DeviceTensor> = [
             *input,
-            slot_view(&self.packed, at, [s.rows, s.blocks, s.blob]),
-            slot_view(&self.scales, at, [s.rows, s.blocks]),
+            slots_view(&self.packed, [s.rows, s.blocks, s.blob]),
+            slots_view(&self.scales, [s.rows, s.blocks]),
         ];
         if let Some(z) = &self.zero_points {
-            operands.push(slot_view(z, at, [s.rows, s.zero_bytes]));
+            operands.push(slots_view(z, [s.rows, s.zero_bytes]));
         }
         return operands;
     }
 }
 
-/// Where a pool holds an expert: in a slot the host knows, or in the one a
-/// pick on the device holds, a `[1]` view.
-internal variant ExpertAt {
-    Slot(i32),
-    Pick(DeviceTensor),
+/// The slot of a pool that holds each row's expert: one the host knows, or -1
+/// for an expert the host computes itself, or the one each pick on the device
+/// holds, a `[M]` view.
+internal variant ExpertRows {
+    Slots(List<i32>),
+    Picks(DeviceTensor),
 }
 
-impl ExpertAt {
-    fn pick(&self) -> Option<DeviceTensor> {
-        return match self {
-            Slot(_) => null,
-            Pick(p) => Option::Some(*p),
-        };
-    }
+/// What a quantized product's shader reads a row's slot from.
+enum SlotsFrom {
+    Parameters,
+    Picks,
 }
 
-/// The expert `at` names of `pool`, a row of each slot's elements laid flat, as
-/// `extents` row-major: after an axis along the slots where a pick names it.
-fn slot_view(pool: &DeviceTensor, at: &ExpertAt, extents: List<i32>) -> DeviceTensor {
-    let mut strides = row_major(&extents);
-    for let d of 0..<strides.len() {
-        strides[d] *= pool.strides[1];
+/// Every slot of `pool`, each slot's elements laid flat as `extents`
+/// row-major, after an axis along the slots.
+fn slots_view(pool: &DeviceTensor, extents: List<i32>) -> DeviceTensor {
+    let mut strides: List<i32> = [pool.strides[0]];
+    for let s of row_major(&extents) {
+        strides.push(s * pool.strides[1]);
     }
-    return match at {
-        Slot(slot) => DeviceTensor { ..*pool, offset: pool.offset + *slot * pool.strides[0], extents, strides },
-        Pick(_) => {
-            let mut all_extents: List<i32> = [pool.extents[0]];
-            all_extents.extend(&extents);
-            let mut all_strides: List<i32> = [pool.strides[0]];
-            all_strides.extend(&strides);
-            DeviceTensor { ..*pool, extents: all_extents, strides: all_strides };
-        },
-    };
+    let mut all: List<i32> = [pool.extents[0]];
+    all.extend(&extents);
+    return DeviceTensor { ..*pool, extents: all, strides };
 }
 
 /// A view of `extents` laid out row-major from `offset`.
@@ -5056,8 +5063,9 @@ fn zero(n: u32, b: u32) -> f32 {
 /// whether the weight's columns each start a word, whether its columns pair,
 /// as `quantized_product_kernel` says, whether its last block pads past
 /// the inner extent, the chunks a row staged whole holds, or 0 where the
-/// chunks stage one at a time, and, where a pick names the expert, which
-/// operands lead with an axis along the pool's slots: none where a slot does.
+/// chunks stage one at a time, and, where each row names its expert, which
+/// operands lead with an axis along the pool's slots and what holds each
+/// row's slot.
 struct QuantizedShape {
     bits: i32,
     block: i32,
@@ -5069,6 +5077,7 @@ struct QuantizedShape {
     padded: bool,
     staged: i32,
     slotted: List<bool>,
+    slots_from: Option<SlotsFrom>,
 }
 
 /// The values of a quantized product's chunk, a segment for each lane of a
@@ -5089,16 +5098,19 @@ fn quantized_chunk(block: i32) -> i32 {
 /// whose `operand(0)` is the sum and `operand(i)` the `i - 1`th epilogue
 /// operand; where `paired`, only an even column's lanes write, with `operand(1)`
 /// the odd column's sum and the epilogue's operands from `operand(2)`.
-/// Where a pick names the expert, the workgroup first reads its slot, which
-/// the `slotted` views take as their leading coordinate.
+/// Where each row names its expert, a workgroup sums one row: it first reads
+/// the row's slot, which the `slotted` views take as their leading
+/// coordinate, and a row of slot -1 writes zeros.
 /// Parameters: the workgroups, the workgroups per row of the grid, `M`, `K`,
 /// `N`, the blocks, the bytes of a block, then the views of the input
 /// `[M, K]`, the packed weight, the scales, any zero points and the epilogue's
-/// operands over `[M, N]`, or `[M, N / 2]` where `paired`, then any pick's.
+/// operands over `[M, N]`, or `[M, N / 2]` where `paired`, then any picks',
+/// then any rows' slots.
 fn quantized_product_shader(op: &Expr, bindings: &List<i32>, shape: &QuantizedShape, words: &List<Words>) -> String {
-    let QuantizedShape { bits, block, zero_points, half, rows, aligned, paired, padded, staged, slotted } = *shape;
+    let QuantizedShape { bits, block, zero_points, half, rows, aligned, paired, padded, staged, slotted, slots_from } = *shape;
     let picked = !slotted.is_empty();
-    let operands = if picked { bindings.len() - 1 } else { bindings.len() };
+    assert picked == slots_from matches { Some(_) }, "a slotted view reads each row's slot";
+    let operands = if slots_from matches { Some(_::Picks) } { bindings.len() - 1 } else { bindings.len() };
     let slotted_at = |i: i32| picked && slotted[i];
     // Each view's parameters: its offset, then a stride for each axis.
     let mut at: List<i32> = [];
@@ -5233,13 +5245,23 @@ ${segment_sums(true)}            }
             "", staging, "        workgroupBarrier();\n", "",
         ];
     };
+    let writes = `lane < rows && n < p[4]${if paired { " && n % 2u == 0u" } else { "" }}`;
+    let slot_of_row = match slots_from {
+        Some(_::Picks) => `u32(${view_load_wgsl(bindings[operands], at[operands], &(["m0"] as List<String>))})`,
+        Some(_::Parameters) => `p[${next}u + m0]`,
+        null => "",
+    };
+    // A row's slot is the workgroup's, so the whole workgroup leaves alike.
     let [slot_declared, slot_read] = if picked {
         [
-            "var<private> slot: u32;\n", `    slot = u32(${view_load_wgsl(
-                bindings[operands],
-                at[operands],
-                &(["0u"] as List<String>),
-            )});\n`,
+            "var<private> slot: u32;\n", `    slot = ${slot_of_row};
+    if slot == 0xffffffffu {
+        if ${writes} {
+            put((m0 + lane) * ${columns} + ${column}, 0.0);
+        }
+        return;
+    }
+`,
         ];
     } else {
         ["", ""];
@@ -5254,13 +5276,12 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
     if flat >= p[0] {
         return;
     }
-${slot_read}
     let column_groups = (p[4] + ${QUANTIZED_COLUMNS - 1}u) / ${QUANTIZED_COLUMNS}u;
     let n = flat % column_groups * ${QUANTIZED_COLUMNS}u + lid / ${lanes}u;
     let lane = lid % ${lanes}u;
     let m0 = flat / column_groups * ${rows}u;
     let rows = min(${rows}u, p[2] - m0);
-    var acc: array<f32, ${rows}>;
+${slot_read}    var acc: array<f32, ${rows}>;
     let row_stride = bitcast<i32>(p[8]);
     let k_stride = bitcast<i32>(p[9]);
     let x_at = bitcast<i32>(p[7]) + i32(m0) * row_stride;
@@ -5286,7 +5307,7 @@ ${summing}    for (var r = 0u; r < ${rows}u; r++) {
         }
         workgroupBarrier();
     }
-    if lane < rows && n < p[4]${if paired { " && n % 2u == 0u" } else { "" }} {
+    if ${writes} {
         let m = m0 + lane;
 ${epilogue}        put(m * ${columns} + ${column}, s${op.steps.len() - 1});
     }
